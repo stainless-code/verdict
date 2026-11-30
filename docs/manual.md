@@ -4633,13 +4633,15 @@ verdict's on macOS, so verdict does not wrap it. codex confines its writes —
 its shell included — to the snapshot, but nothing hides the credential table
 from its reads, and `run` warns so. Your own flags after `--` that decide its
 sandbox — `-s`/`--sandbox` in any spelling (`-sdanger-full-access`
-included), `-c`/`--config` (all but [model settings](#codex-config-overrides)),
-`-p`/`--profile`, `--full-auto`, and the rest — drop codex's sandbox, and the
-launch takes verdict's instead; so do `--enable`/`--disable`, `--remote` (an
-app server outside any sandbox), `--trust`, and
-`-o`/`--output-last-message`. On macOS codex's own sandbox then fails nested
-inside verdict's, and `run` warns: pass `--sandbox danger-full-access` after
-`--` so verdict's sandbox alone confines it. codex's own sandbox also gets
+included), `-c`/`--config` (a model, connection, or provider setting listed
+under [codex config overrides](#codex-config-overrides) passes; every other
+override counts), `-p`/`--profile`, `--full-auto`, and the rest — drop
+codex's sandbox, and the launch takes verdict's instead; so do
+`--enable`/`--disable`, `--remote` (an app server outside any sandbox),
+`--trust`, and `-o`/`--output-last-message`. On macOS codex's own sandbox
+then fails nested inside verdict's, and `run` warns: pass
+`--sandbox danger-full-access` after `--` so verdict's sandbox alone confines
+it. codex's own sandbox also gets
 `-c sandbox_workspace_write.writable_roots=[]`, so a writable root in your
 `config.toml` cannot widen it past the snapshot.
 
@@ -4766,7 +4768,8 @@ is not one of its writable roots
 ([Codex config](https://github.com/openai/codex/blob/main/docs/config.md)). A `--print` render never carries it — the printed command runs
 wherever you run it — and your own `--sandbox`, `--ask-for-approval`,
 `--full-auto`, `--add-dir`, or a `-c` override other than a
-[model setting](#codex-config-overrides) after `--` drops it.
+[model, connection, or provider setting](#codex-config-overrides) after `--`
+drops it.
 ([Claude Code permission rules](https://code.claude.com/docs/en/permissions),
 [Codex README](https://github.com/openai/codex/blob/main/README.md))
 

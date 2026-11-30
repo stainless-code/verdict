@@ -1292,7 +1292,12 @@ const (
 // server, a notify or hook command, a profile, a feature, project trust, or a
 // sandbox setting would start or widen something outside every sandbox (codex
 // merges `-c` overrides, so none can clear a seeded one), so none belongs
-// here.
+// here. The connection and provider keys are safe to forward because they
+// start nothing and leave codex's sandbox as it is, and verdict takes them
+// only from the operator's `--` tail and own config.toml. Their values can
+// still carry credentials (a URL, header, or query parameter) and choose
+// where codex sends one, so a render refuses them and a launch record redacts
+// them.
 func codexModelKeys() []string {
 	return []string{
 		"model", "model_provider", "model_reasoning_effort", "model_reasoning_summary",

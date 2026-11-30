@@ -50,25 +50,57 @@ func rowsWithModelConfig() []string {
 	return names
 }
 
-// TestModelConfigKeysReachNoSandboxSetting proves no allowed key names,
-// contains, or sits under a setting verdict passes to hold codex in its
-// snapshot, so no operator override can replace one.
+// sandboxWord is the part of a codex setting's name that marks it as holding
+// or widening a launch, "" for none: its sandbox, approvals and permissions,
+// tools and shell, MCP servers, hooks and notifications, feature switches,
+// and the profiles and project trust that can set any of them. A word
+// anywhere in the name counts, so a table, a dotted path, and a dotless key
+// are all caught.
+func sandboxWord(key string) string {
+	words := []string{
+		"sandbox", "writable", "approval", "permission", "tool", "shell", "mcp", "hook", "notify",
+		"feature", "experimental", "profile", "project", "trust",
+	}
+	if i := slices.IndexFunc(words, func(w string) bool { return strings.Contains(key, w) }); i >= 0 {
+		return words[i]
+	}
+	return ""
+}
+
+// TestModelConfigKeysReachNoSandboxSetting proves no allowed key names, or
+// is a table or prefix of, a setting that holds or widens a codex launch.
 func TestModelConfigKeysReachNoSandboxSetting(t *testing.T) {
 	t.Parallel()
 	codex, _ := Lookup("codex")
-	own := []string{
-		"sandbox_workspace_write.exclude_slash_tmp=true", "sandbox_workspace_write.writable_roots=[]",
-	}
-	for _, set := range own {
-		if !slices.Contains(codex.Launch.SnapshotWriteArgs, set) {
-			t.Fatalf("codex no longer passes %q: %q", set, codex.Launch.SnapshotWriteArgs)
+	for _, key := range codex.Launch.ModelConfigKeys {
+		if word := sandboxWord(key); word != "" {
+			t.Errorf("allowed key %q carries %q, the mark of a setting that holds or widens a launch", key, word)
 		}
-		table, _, _ := strings.Cut(set, ".")
-		if i := slices.IndexFunc(codex.Launch.ModelConfigKeys, func(key string) bool {
-			head, _, _ := strings.Cut(key, ".")
-			return head == table
-		}); i >= 0 {
-			t.Errorf("allowed key %q reaches verdict's own %q", codex.Launch.ModelConfigKeys[i], set)
+	}
+}
+
+// TestSandboxWordMarksEverySettingItGuards proves the guard above catches
+// each family of setting it exists to keep out, and every setting verdict
+// itself passes to hold codex in its snapshot.
+func TestSandboxWordMarksEverySettingItGuards(t *testing.T) {
+	t.Parallel()
+	settings := []string{
+		"sandbox_mode", "sandbox", "sandbox_permissions", "sandbox_workspace_write",
+		"sandbox_workspace_write.writable_roots", "writable_roots", "approval_policy", "approvals_reviewer",
+		"default_permissions", "permissions.x.network", "tools", "tools.web_search", "allow_login_shell",
+		"shell_environment_policy.inherit", "mcp_servers", "mcp_servers.x.command", "hooks.session_start",
+		"notify", "features.x", "experimental_instructions_file", "profile", "profiles.x.model",
+		"projects.x.trust_level",
+	}
+	codex, _ := Lookup("codex")
+	for _, arg := range codex.Launch.SnapshotWriteArgs {
+		if key, _, ok := strings.Cut(arg, "="); ok {
+			settings = append(settings, key)
+		}
+	}
+	for _, key := range settings {
+		if sandboxWord(key) == "" {
+			t.Errorf("the guard passes %q", key)
 		}
 	}
 }
