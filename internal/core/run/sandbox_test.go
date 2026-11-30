@@ -938,6 +938,109 @@ func TestEphemeralHomesSitInThePrivateTmp(t *testing.T) {
 	}
 }
 
+// TestEphemeralSeedRefusesALinkedSeedFile proves a seed that is a link
+// refuses the launch whatever its target — absolute, a sibling name, or a
+// relative one that climbs with `..` and stays below the state directory —
+// and says to copy the file instead; nothing is seeded from it.
+func TestEphemeralSeedRefusesALinkedSeedFile(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	for _, tc := range []struct{ name, target string }{
+		{name: "absolute"},
+		{name: "relative", target: "real.json"},
+		{name: "relative dotdot", target: filepath.Join("..", "opencode", "real.json")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assertLinkedSeedRefused(t, tc.target)
+		})
+	}
+}
+
+// assertLinkedSeedRefused plants opencode's login as a link with target (empty
+// for a sibling's absolute path) and proves the launch refuses it, names the
+// seed with the copy remedy, and seeds nothing.
+func assertLinkedSeedRefused(t *testing.T, target string) {
+	t.Helper()
+	home, tmp := mustResolve(t, t.TempDir()), t.TempDir()
+	seed := plantLinkedSeed(t, home, target)
+	def, _ := lookupAgent("opencode")
+	_, _, err := ephemeralEnv(&def, []string{"HOME=" + home}, tmp)
+	if err == nil {
+		t.Fatalf("a link to %q was seeded", target)
+	}
+	for _, want := range []string{seed, "copy the file"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal = %v, want it to carry %q", err, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "home-xdg_data_home", "opencode", "auth.json")); err == nil {
+		t.Error("the linked seed was copied into the throwaway home")
+	}
+}
+
+// plantLinkedSeed writes opencode's login below home as a link to a sibling,
+// with target as the link should read (empty for the sibling's absolute
+// path), and returns the seed path.
+func plantLinkedSeed(t *testing.T, home, target string) string {
+	t.Helper()
+	data := filepath.Join(home, ".local", "share")
+	seed := filepath.Join(data, "opencode", "auth.json")
+	writeUnder(t, data, filepath.Join("opencode", "real.json"), "login")
+	if target == "" {
+		target = filepath.Join(data, "opencode", "real.json")
+	}
+	if err := os.Symlink(target, seed); err != nil {
+		t.Fatal(err)
+	}
+	return seed
+}
+
+// TestReviewRefusesALinkedSeed proves the launch refusal a review reports for
+// a linked seed names the seed and carries the seed remedy, not the binary's,
+// and starts nothing.
+func TestReviewRefusesALinkedSeed(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	home := mustResolve(t, t.TempDir())
+	codex := filepath.Join(home, ".codex")
+	writeUnder(t, codex, "real.json", "login")
+	seed := filepath.Join(codex, "auth.json")
+	if err := os.Symlink("real.json", seed); err != nil {
+		t.Fatal(err)
+	}
+	req, cmdr := sandboxRequest(t, "codex", lookNoSandbox)
+	req.Environ = append(req.Environ, "HOME="+home)
+	_, ref := Run(t.Context(), req)
+	assertSeedPathRefusal(t, ref, seed)
+	if cmdr.calls != 0 {
+		t.Errorf("the agent ran %d time(s) after the refusal", cmdr.calls)
+	}
+}
+
+// assertSeedPathRefusal proves ref is the linked seed's refusal: it names the
+// seed, carries the copy remedy, and no longer offers the binary's.
+func assertSeedPathRefusal(t *testing.T, ref *core.RefusalError, seed string) {
+	t.Helper()
+	if ref == nil || ref.Code != "seed-path-unsafe" {
+		t.Fatalf("refusal = %v, want seed-path-unsafe", ref)
+	}
+	if !strings.Contains(ref.Message, seed) || !strings.Contains(ref.Message, "copy the file") {
+		t.Errorf("message = %q, want it to name %s and the copy", ref.Message, seed)
+	}
+	hint := core.RefusalHint(ref)
+	if !strings.Contains(hint, "copy of the file") {
+		t.Errorf("hint = %q, want the seed remedy", hint)
+	}
+	if strings.Contains(hint, "permissions, shebang") {
+		t.Errorf("hint = %q, want no binary remedy", hint)
+	}
+}
+
 // TestEphemeralSeedRefusesALinkedSource proves seeding refuses a real
 // directory reached through a symlink — opencode's data directory linked to
 // another agent's — whether the link is the directory itself or one above

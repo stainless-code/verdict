@@ -1411,6 +1411,12 @@ Cause: the fix touched files outside the anchor path.
 
 Fix: revert or stash files outside the anchor path, then re-run `fix`.
 
+## `seed-path-unsafe`
+
+Cause: a login or configuration file a review launch copies into its throwaway home is a symlink. The launch refuses rather than seed from whatever the link names.
+
+Fix: replace the link with a copy of the file it names, then re-run `verdict run`.
+
 ## `serve-listen-failed`
 
 Cause: the listener cannot bind — the address is in use, unavailable, or not a local interface.

@@ -4504,8 +4504,10 @@ verdict's sandbox, in the agent's own, or opted out — points the variable at
 a fresh directory in its private `TMPDIR`, seeded with copies of a few files
 from the real one, each read through a root handle without following a link
 (a real directory reached through a symlink, or a seed that is a link, not a
-regular file, or over 1 MiB, refuses the launch). Everything it writes there
-goes with the launch, including a token it refreshes:
+regular file, or over 1 MiB, refuses the launch — `seed-path-unsafe` when the
+seed itself is a link, naming the file and the copy that replaces it).
+Everything it writes there goes with the launch, including a token it
+refreshes:
 
 - `opencode`: `XDG_DATA_HOME` and `XDG_STATE_HOME`, seeded with its logins
   (`opencode/auth.json`, `opencode/mcp-auth.json`). Current opencode keeps its
@@ -5005,6 +5007,7 @@ agent's own failure visible to CI:
 | `agent-record-failed`   | the launcher could not write its provenance record                                                                 | 1           |
 | `repair-exhausted`      | every round left an invalid `review.json` (or a round repeated the prior bytes)                                    | 1           |
 | `rounds-path-unsafe`    | the bundle's `.run.rounds` is a symlink or another non-directory                                                   | 1           |
+| `seed-path-unsafe`      | a login or configuration file seeded into the launch's throwaway home is a symlink                                 | 1           |
 
 An agent exiting `1`, `2`, or `3` is indistinguishable on the exit code alone
 from verdict's own refusal, usage, and canceled codes; `--json` disambiguates
