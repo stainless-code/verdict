@@ -9,7 +9,7 @@ exit: 1
   "next": "",
   "warnings": [
     "$.findings[0].rigor: rigor is unset",
-    "evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs)",
+    "evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt",
     "evidence: hunk notes.txt\tNEW\t1\t7 has no matched receipt",
     "evidence: hunk notes.txt\tNEW\t11\t17 has no matched receipt",
     "evidence: hunk notes.txt\tNEW\t21\t27 has no matched receipt",
@@ -26,7 +26,7 @@ exit: 1
 }
 --- stderr ---
 warn: $.findings[0].rigor: rigor is unset
-warn: evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs)
+warn: evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt
 warn: evidence: hunk notes.txt	NEW	1	7 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	11	17 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	21	27 has no matched receipt

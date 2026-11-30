@@ -577,6 +577,15 @@ line, an invalid range — is `quote-not-checkable`. Either code is an error on 
 finding that would gate and a warning below the approval tier, so a weak quote on
 an informational note never blocks publication.
 
+A `quote-mismatch` with reason `text-differs` also says where the quote does sit
+among that file's hunk lines on the cited side, matched by the same rule. The
+message ends `quote matches <path>:<N>, cited <line>`, where `N` is the first
+matching line; with several matches it names the one nearest `<line>` (the
+earlier on a tie) and adds `(nearest of <count> matches)`. A multi-line quote
+must match as one unbroken run inside a hunk. Otherwise the message ends
+`quote matches no line in <path>`. The location is a pointer for the repair: the
+quote stays unverified.
+
 **Receipts.** A review whose findings are all below the approval tier, and which
 violates no spec item, must also show it read the change: `receipts[]` holds one
 entry per non-exempt hunk, `hunk` being the exact row `hunks.tsv` prints for it

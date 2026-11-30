@@ -45,17 +45,45 @@ func FuzzMatchQuote(f *testing.F) {
 		"newLineWithLongText",
 	)
 
+	// A malformed hunk can number a line 0, which no citation can name.
+	f.Add(
+		"diff --git a/z.go b/z.go\n--- a/z.go\n+++ b/z.go\n@@ -0,0 +0,9 @@\n+zeroNumberedLine\n+b\n+c\n+d\n+e\n+f\n+g\n+h\n+i\n",
+		"z.go",
+		"RIGHT",
+		8,
+		0,
+		"zeroNumberedLine",
+	)
+
 	f.Fuzz(func(t *testing.T, diff, path, side string, line, startLine int, quote string) {
 		idx := evidence.IndexDiff([]byte(diff))
-		res := evidence.MatchQuote(idx, evidence.QuoteRequest{
+		req := evidence.QuoteRequest{
 			Path:      path,
 			Side:      side,
 			Line:      line,
 			StartLine: startLine,
 			Quote:     quote,
-		})
+		}
+		res := evidence.MatchQuote(idx, req)
 		assertValidQuoteResult(t, res)
+		if res.Reason == "text-differs" {
+			assertNamedLineVerifies(t, idx, req)
+		}
 	})
+}
+
+// assertNamedLineVerifies holds the line LocateQuote names for a text-differs
+// quote to its meaning: citing it verifies the quote.
+func assertNamedLineVerifies(t *testing.T, idx *evidence.DiffIndex, req evidence.QuoteRequest) {
+	t.Helper()
+	loc := evidence.LocateQuote(idx, req)
+	if loc.Matches == 0 {
+		return
+	}
+	req.Line, req.StartLine = loc.Nearest, 0
+	if got := evidence.MatchQuote(idx, req); got.Status != "verified" {
+		t.Fatalf("citing the named line %d = %+v, want verified", req.Line, got)
+	}
 }
 
 // assertValidQuoteResult verifies that every MatchQuote outcome uses only the

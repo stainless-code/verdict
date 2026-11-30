@@ -42,6 +42,9 @@ const (
 const (
 	msgEvidenceDrift         = "hunks.tsv disagrees with full.diff (hunk-index-drift); receipts were checked against the diff"
 	msgQuoteMismatch         = "finding %d quote does not match full.diff at %s:%d (%s)"
+	msgQuoteOnNoLine         = " — quote matches no line in %s"
+	msgQuoteOnLine           = " — quote matches %s:%d, cited %d"
+	msgQuoteNearestOf        = " (nearest of %d matches)"
 	msgQuoteNotCheckable     = "finding %d at %s:%d cannot be checked from the bundle (%s)"
 	msgReceiptUnknown        = "receipt hunk %q is not a changed hunk in hunks.tsv"
 	msgReceiptMismatch       = "receipt for %s quotes text that hunk does not carry (%s)"
@@ -288,13 +291,14 @@ func (p *evidencePass) checkOneQuote(index int, m *jq.Obj) {
 	path, _ := m.Get(fieldPath)
 	side, _ := m.Get(fieldSide)
 	quote, _ := m.Get(fieldQuote)
-	res := evidence.MatchQuote(p.idx, evidence.QuoteRequest{
+	req := evidence.QuoteRequest{
 		Path:      jq.R(path),
 		Side:      canonicalSide(jq.R(side)),
 		Quote:     jq.R(quote),
 		Line:      intField(m, fieldLine),
 		StartLine: intField(m, fieldStartLine),
-	})
+	}
+	res := evidence.MatchQuote(p.idx, req)
 	m.Set(verificationKey, jq.NewObj(fieldQuote, res.Status))
 	p.quotes = append(p.quotes, core.EvidenceQuote{
 		Path:   jq.R(path),
@@ -307,17 +311,34 @@ func (p *evidencePass) checkOneQuote(index int, m *jq.Obj) {
 		return
 	}
 	p.add(fmt.Sprintf(findingsQuotePath, index), core.QuoteProblemCode(res.Reason),
-		p.quoteLevel(index, res), p.quoteMessage(index, m, res), quoteFix(res.Reason))
+		p.quoteLevel(index, res), p.quoteMessage(index, req, res), quoteFix(res.Reason))
 }
 
-// quoteMessage names the line and the machine reason the quote failed.
-func (p *evidencePass) quoteMessage(index int, m *jq.Obj, res evidence.QuoteResult) string {
-	path, _ := m.Get(fieldPath)
-	line := intField(m, fieldLine)
-	if core.QuoteProblemCode(res.Reason) == core.ProblemCodeQuoteMismatch {
-		return fmt.Sprintf(msgQuoteMismatch, index+1, jq.R(path), line, res.Reason)
+// quoteMessage names the line and the machine reason the quote failed, and for
+// differing text where the quote does sit, so the repair knows whether the line
+// number or the text is wrong.
+func (p *evidencePass) quoteMessage(index int, req evidence.QuoteRequest, res evidence.QuoteResult) string {
+	if core.QuoteProblemCode(res.Reason) != core.ProblemCodeQuoteMismatch {
+		return fmt.Sprintf(msgQuoteNotCheckable, index+1, req.Path, req.Line, res.Reason)
 	}
-	return fmt.Sprintf(msgQuoteNotCheckable, index+1, jq.R(path), line, res.Reason)
+	msg := fmt.Sprintf(msgQuoteMismatch, index+1, req.Path, req.Line, res.Reason)
+	if res.Reason != evidence.ReasonTextDiffers {
+		return msg
+	}
+	return msg + quoteWhereabouts(req, evidence.LocateQuote(p.idx, req))
+}
+
+// quoteWhereabouts ends a text-differs message with the cited side's answer: no
+// line carries the quote, or the nearest one that does.
+func quoteWhereabouts(req evidence.QuoteRequest, loc evidence.QuoteLocation) string {
+	if loc.Matches == 0 {
+		return fmt.Sprintf(msgQuoteOnNoLine, req.Path)
+	}
+	where := fmt.Sprintf(msgQuoteOnLine, req.Path, loc.Nearest, req.Line)
+	if loc.Matches == 1 {
+		return where
+	}
+	return where + fmt.Sprintf(msgQuoteNearestOf, loc.Matches)
 }
 
 // quoteFix states the repair for the reason: a text mismatch re-quotes the
