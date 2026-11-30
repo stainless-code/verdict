@@ -1131,21 +1131,25 @@ func (st *state) reviewShapeRefusal(args *launchArgs, res *core.Result) *core.Re
 	if readRef != nil {
 		return readRef
 	}
-	check, checkRef := args.checkReview(review)
+	produced, checkRef := args.checkReview(review)
 	if checkRef != nil {
 		return checkRef
 	}
-	if ref := coverageRefusal(check, ""); ref != nil {
-		if args.coverageSoft {
-			return nil
-		}
-		return ref
-	}
-	check = withoutCoverage(check)
+	check := withoutCoverage(produced)
 	if ref := recordcore.ReviewRefusal(check, false); ref != nil {
 		return ref
 	}
-	return repair.InsufficientRefusal(check, "")
+	if ref := repair.InsufficientRefusal(check, ""); ref != nil {
+		return ref
+	}
+	// The coverage gap comes last, as in the loop: it outlives the evidence
+	// error that made coverageRefusal yield, so a one-shot run cannot accept a
+	// review record --require-coverage would reject. A finder's gap is the
+	// union's to settle, and its review stands.
+	if args.coverageSoft {
+		return nil
+	}
+	return coverageGapRefusal(produced, "")
 }
 
 // refused is the response that accompanies a refusal: it exists only so a
