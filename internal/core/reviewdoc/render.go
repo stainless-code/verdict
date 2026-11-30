@@ -325,7 +325,7 @@ func renderEvidenceGaps(a *core.ApprovalReceipt, ev *core.EvidenceReceipt) []str
 		return []string{"**Evidence gaps**", bulletPrefix + msg}
 	}
 	bullets := appendEvidenceTallies(nil, ev)
-	bullets = appendGapList(bullets, ev.Gaps)
+	bullets = appendGapList(bullets, ev)
 	if len(bullets) == 0 {
 		bullets = append(bullets, bulletPrefix+"evidence checks insufficient")
 	}
@@ -369,17 +369,17 @@ func receiptTallyLine(r core.EvidenceReceipts) string {
 	return line
 }
 
-func appendGapList(bullets, gaps []string) []string {
-	if len(gaps) == 0 {
+func appendGapList(bullets []string, ev *core.EvidenceReceipt) []string {
+	if len(ev.Gaps) == 0 {
 		return bullets
 	}
 	bullets = append(bullets, "- Gaps:")
-	shown := min(len(gaps), maxEvidenceGaps)
+	shown := min(len(ev.Gaps), maxEvidenceGaps)
 	for i := range shown {
-		bullets = append(bullets, "  - "+formatGapText(gaps[i]))
+		bullets = append(bullets, "  - "+formatGapText(ev.Gaps[i]))
 	}
-	if len(gaps) > maxEvidenceGaps {
-		bullets = append(bullets, fmt.Sprintf("  - (+%d more — see record.json)", len(gaps)-maxEvidenceGaps))
+	if more := ev.GapCount() - shown; more > 0 {
+		bullets = append(bullets, fmt.Sprintf("  - (+%d more — see record.json)", more))
 	}
 	return bullets
 }

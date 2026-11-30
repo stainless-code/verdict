@@ -1,6 +1,7 @@
 package reviewdoc_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -459,6 +460,25 @@ func TestRenderBodyDeterministicOrdering(t *testing.T) {
 	idxImpB := strings.Index(first, "Important B.")
 	if idxCrit < 0 || idxImpA < 0 || idxImpB < 0 || idxCrit >= idxImpA || idxImpA >= idxImpB {
 		t.Fatalf("unexpected rank order: crit=%d impA=%d impB=%d\n%s", idxCrit, idxImpA, idxImpB, first)
+	}
+}
+
+// TestRenderBodyCountsOmittedGaps proves the body's overflow line counts the
+// gaps the receipt's own cap left out, beside the ones the body does not show.
+func TestRenderBodyCountsOmittedGaps(t *testing.T) {
+	t.Parallel()
+	var ev core.EvidenceReceipt
+	raw := `{"gaps":["a","b","c","d","e","f","g","h"],"gaps_omitted":100,"insufficient":true}`
+	if err := json.Unmarshal([]byte(raw), &ev); err != nil {
+		t.Fatal(err)
+	}
+	got := reviewdoc.Render(&reviewdoc.RenderInput{
+		Review:   jq.NewObj("findings", []any{}),
+		Approval: &core.ApprovalReceipt{Approved: false, Insufficient: true, Reason: "missing evidence"},
+		Evidence: &ev,
+	})
+	if !strings.Contains(got, "  - (+103 more — see record.json)") {
+		t.Errorf("the overflow line skips the omitted gaps:\n%s", got)
 	}
 }
 

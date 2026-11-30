@@ -638,8 +638,9 @@ var (
 )
 
 // MergeRepairs folds the repairs NormalizeReview reported into the checker's
-// problem list in document order, then reapplies the 50-problem cap. Repairs
-// are warnings; strict promotion happens after this merge.
+// problem list in document order, then reapplies the 50-problem cap, which no
+// repair can take from an error. Repairs are warnings; strict promotion happens
+// after this merge.
 func MergeRepairs(res CheckResult, repairs []Problem, normalized []byte) CheckResult {
 	if len(repairs) == 0 {
 		return res
@@ -693,16 +694,13 @@ func sortRanked(items []rankedProblem) {
 
 // capRanked reapplies the 50-problem cap and counts every repair as warned.
 func capRanked(res CheckResult, items []rankedProblem, nrepairs int) CheckResult {
-	total := len(items) + res.Truncated
-	if total > problemCap {
-		items = items[:problemCap]
-	}
 	merged := make([]Problem, len(items))
 	for i := range items {
 		merged[i] = items[i].problem
 	}
-	res.Problems = merged
-	res.Truncated = total - len(merged)
+	listed, omitted := listProblems(merged)
+	res.Problems = listed
+	res.Truncated += omitted
 	res.Warnings += nrepairs
 	return res
 }

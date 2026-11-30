@@ -251,3 +251,29 @@ func requireApproval(t *testing.T, resp *reportcore.Response, approved, insuffic
 			got, approved, insufficient, reason)
 	}
 }
+
+// TestEvidenceGateCountsOmittedGaps proves the gate's tally is every gap the
+// receipt reports, the omitted ones included, not the listed ones.
+func TestEvidenceGateCountsOmittedGaps(t *testing.T) {
+	req := fixture(t, "[]")
+	var ev core.EvidenceReceipt
+	raw := `{"head":"` + storeHeadSHA + `","diff_sha256":"` + strings.Repeat("d", 64) + `",` +
+		`"gaps":["first gap","second gap"],"gaps_omitted":7,"insufficient":true,` +
+		`"receipts":{"complete":true},"spec":{"met":true}}`
+	if err := json.Unmarshal([]byte(raw), &ev); err != nil {
+		t.Fatal(err)
+	}
+	writeRecordWithEvidence(t, &ev)
+	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{
+		ReadRequest: req,
+		Flags:       reportcore.Flags{Check: "important", Live: "skip"},
+	})
+	if ref != nil {
+		t.Fatalf("Run refusal: %v", ref)
+	}
+	dim := findEvidenceDim(t, resp)
+	const want = "evidence checks insufficient (9 evidence gap(s)) [review-insufficient]"
+	if dim.Count == nil || *dim.Count != 9 || dim.Detail != want {
+		t.Errorf("dimension = %+v, want count 9 and %q", dim, want)
+	}
+}

@@ -53,7 +53,7 @@ func coverageRefusal(check recordcore.CheckResult, note string) *core.RefusalErr
 	if check.Evidence != nil && check.Evidence.Errors > 0 {
 		return nil
 	}
-	msg := onlyCoverageError(check.Problems)
+	msg := onlyCoverageError(check)
 	if msg == "" {
 		return nil
 	}
@@ -85,18 +85,19 @@ func coverageMessageRefusal(msg, note string) *core.RefusalError {
 	return &core.RefusalError{Code: coverage.CodeIncomplete, Message: core.Msgf("%s", core.Trusted(msg))}
 }
 
-// onlyCoverageError is the coverage item's message when it is the only
-// error among problems, "" otherwise.
-func onlyCoverageError(problems []core.Problem) string {
-	msg := ""
-	for i := range problems {
-		switch {
-		case problems[i].Level != core.ProblemLevelError:
-		case problems[i].Code != core.ProblemCodeCoverageIncomplete:
-			return ""
-		default:
-			msg = problems[i].Message
+// onlyCoverageError is the coverage item's message when every error check
+// counts is a coverage item, "" otherwise. It compares against the count
+// because the list is capped.
+func onlyCoverageError(check recordcore.CheckResult) string {
+	msg, found := "", 0
+	for i := range check.Problems {
+		if p := &check.Problems[i]; p.Level == core.ProblemLevelError && p.Code == core.ProblemCodeCoverageIncomplete {
+			msg = p.Message
+			found++
 		}
+	}
+	if found != check.Errors {
+		return ""
 	}
 	return msg
 }

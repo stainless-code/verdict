@@ -214,9 +214,9 @@ type RunRepair struct { //nolint:govet // field order is the published property 
 }
 
 // RunAttempt is one launch-to-check round: the prompt hash the agent saw, the
-// review hash it left, whether the checks passed, the checker's problems in
-// full, the checker's overflow past its problem cap, the round's evidence
-// summary, and its wall time in seconds.
+// review hash it left, whether the checks passed, the listed problems of the
+// shape and evidence checks, how many their 50-problem caps left out, the
+// round's evidence summary, and its wall time in seconds.
 type RunAttempt struct { //nolint:govet // field order is the published property order
 	Round        int          `json:"round"`
 	PromptSHA256 string       `json:"prompt_sha256"`
