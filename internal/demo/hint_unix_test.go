@@ -80,20 +80,23 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 		return "printf '%s' '" + body + "' >.verdict/state/local-demo/review.json"
 	}
 	rerun := []string{"--agent", "--keep"}
-	for _, tc := range []struct {
-		code   string
-		agent  string
-		script string
-		args   []string
-		names  []string
-	}{
+	for _, tc := range []demoLaunch{
 		{code: "agent-timeout", script: "sleep 30", args: []string{"--timeout", "1"}, names: []string{"--timeout"}},
 		{code: "agent-mismatch", agent: "bob", script: "echo another tool", names: []string{"--agent"}},
-		{code: "repair-exhausted", script: writes(`{"schema_version":"1"}`), names: rerun},
+		// The two ways the repair rounds end on a malformed review: a round
+		// that repeats the last one's bytes, and a spent round cap.
 		{
-			code:   "bad-review-input",
-			script: `printf '{"schema_version":"1","round":%s}' "$$" >.verdict/state/local-demo/review.json`,
-			names:  rerun,
+			code: "repair-exhausted", cause: "byte-identical to round 1",
+			script: writes(`{"schema_version":"1"}`), names: rerun,
+		},
+		// The second directive carries the fix list, so its length tells the
+		// rounds apart. A process id would not: the Linux review sandbox gives
+		// every round a fresh PID namespace.
+		{
+			code: "bad-review-input", cause: "repair exhausted after 2 round(s)",
+			script: `for arg in "$@"; do prompt="$arg"; done
+printf '{"schema_version":"1","round":%s}' "${#prompt}" >.verdict/state/local-demo/review.json`,
+			names: rerun,
 		},
 		{
 			code:   "review-insufficient",
@@ -111,14 +114,31 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 			names:  rerun,
 		},
 	} {
-		t.Run(tc.code, func(t *testing.T) {
-			agent := cmp.Or(tc.agent, "claude")
-			demoCheckout(t, agent, tc.script)
-			diag := runDecliningDemo(t, tc.code, append([]string{"--agent", agent}, tc.args...)...)
-			if got := testkit.HintNames(diag); !slices.Equal(got, tc.names) {
-				t.Errorf("try: line names %q, want %q\n%s", got, tc.names, diag)
-			}
-		})
+		t.Run(tc.code, func(t *testing.T) { checkDemoLaunch(t, &tc) })
+	}
+}
+
+// demoLaunch is one agent behavior and the refusal it puts demo in: cause is
+// the text that tells apart two stops sharing a script shape.
+type demoLaunch struct {
+	code   string
+	agent  string
+	script string
+	cause  string
+	args   []string
+	names  []string
+}
+
+func checkDemoLaunch(t *testing.T, tc *demoLaunch) {
+	t.Helper()
+	agent := cmp.Or(tc.agent, "claude")
+	demoCheckout(t, agent, tc.script)
+	diag := runDecliningDemo(t, tc.code, append([]string{"--agent", agent}, tc.args...)...)
+	if !strings.Contains(diag, tc.cause) {
+		t.Errorf("refusal does not say %q\n%s", tc.cause, diag)
+	}
+	if got := testkit.HintNames(diag); !slices.Equal(got, tc.names) {
+		t.Errorf("try: line names %q, want %q\n%s", got, tc.names, diag)
 	}
 }
 
@@ -168,6 +188,7 @@ func demoCheckout(t *testing.T, agent, script string) string {
 	tmp := t.TempDir()
 	t.Chdir(repo)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testenv.ClearAgentEnv(t)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("TMPDIR", tmp)

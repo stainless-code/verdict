@@ -86,6 +86,7 @@ func replayCheckout(t *testing.T, exit string) string {
 	write(filepath.Join(bin, "claude"), "#!/bin/sh\necho 'stub: declined' >&2\nexit "+exit+"\n", 0o700)
 	t.Chdir(root)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testenv.ClearAgentEnv(t)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("TMPDIR", t.TempDir())
 	return root

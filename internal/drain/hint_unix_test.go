@@ -110,6 +110,7 @@ func checkDrainHint(t *testing.T, wantCode, exit string, names []string) {
 // installDrainAgent puts script on PATH as the agent binary named agent.
 func installDrainAgent(t *testing.T, agent, script string) {
 	t.Helper()
+	isolateAgentEnv(t)
 	binDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(binDir, agent), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
 		t.Fatal(err)
