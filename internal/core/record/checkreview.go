@@ -17,9 +17,10 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 )
 
-// CheckResult is CheckReview's output: every problem in document order, the
-// overflow past the 50-problem cap, the evidence receipt the bundle bytes
-// support, and the summary a clean dry run reports.
+// CheckResult is CheckReview's output: the problems in document order, at most
+// 50 of them with errors ahead of warnings for a place, the overflow past that
+// cap, the evidence receipt the bundle bytes support, and the summary a clean
+// dry run reports.
 type CheckResult struct {
 	Evidence  *EvidenceCheck    `json:"evidence,omitempty"`
 	Problems  []Problem         `json:"problems"`
@@ -33,15 +34,19 @@ type CheckResult struct {
 
 // EvidenceCheck is the check's evidence half, kept behind one pointer so
 // CheckResult stays small enough to pass by value: the receipt the bundle
-// stores, the pass's gaps as ordinary problems in the pass's order, and how
-// many of those gaps are errors. The gaps are separate from Problems so a
-// consumer that refuses on a malformed document (record's bad-review-input)
-// keeps reading only the shape check, while the repair loop feeds both lists to
-// the agent in one re-prompt.
+// stores, the pass's gaps as ordinary problems in the pass's order, how many of
+// all the gaps are errors, and how many the capped list left out. The gaps are
+// separate from Problems so a consumer that refuses on a malformed document
+// (record's bad-review-input) keeps reading only the shape check, while the
+// repair loop feeds both lists to the agent in one re-prompt.
 type EvidenceCheck struct {
 	Receipt  *core.EvidenceReceipt `json:"receipt,omitempty"`
 	Problems []Problem             `json:"problems"`
-	Errors   int                   `json:"errors"`
+	// every holds the problems before the cap, so a later change of level
+	// recounts all of them. A literal that lists them all leaves it nil.
+	every     []Problem
+	Errors    int `json:"errors"`
+	Truncated int `json:"problems_truncated,omitempty"`
 }
 
 // evidenceReceipt returns the stored receipt, or nil when the bytes never
@@ -192,6 +197,7 @@ type checker struct {
 }
 
 func (c *checker) result() *CheckResult {
+	c.capProblems()
 	c.res.Summary = core.CheckSummary{
 		Findings:           c.comments,
 		AnchorsMovedToBody: c.moved,
@@ -210,11 +216,19 @@ func (c *checker) add(p Problem) {
 	case core.ProblemLevelWarning:
 		c.res.Warnings++
 	}
-	if len(c.res.Problems) >= problemCap {
-		c.res.Truncated++
-		return
-	}
 	c.res.Problems = append(c.res.Problems, p)
+	// Capping in batches keeps memory bounded on a document that is mostly
+	// problems, and picks the same list one pass at the end would.
+	if len(c.res.Problems) >= 2*problemCap {
+		c.capProblems()
+	}
+}
+
+// capProblems cuts the list to the cap and counts what it drops.
+func (c *checker) capProblems() {
+	listed, omitted := listProblems(c.res.Problems)
+	c.res.Problems = listed
+	c.res.Truncated += omitted
 }
 
 func (c *checker) problem(path, code, level, message, fix string, example ...any) Problem {

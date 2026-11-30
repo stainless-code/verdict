@@ -241,6 +241,11 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "gaps_omitted": {
+          "description": "How many gaps the 50-problem cap left out of gaps; absent when the list is complete. Each one still counts toward insufficient.",
+          "type": "integer",
+          "minimum": 0
+        },
         "receipts": { "$ref": "#/$defs/evidenceReceipts" },
         "spec": { "$ref": "#/$defs/evidenceSpec" },
         "diagram": {

@@ -396,7 +396,10 @@ var publishedSemantics = map[string]string{
 	// loop's wall-clock limit is a timeout (a rename before loopData first
 	// ships): the stop enum value wall-budget becomes timeout and the required
 	// budget_s becomes timeout_s, so "budget" no longer names a duration.
-	"envelope.schema.json": "aa013b55281f016e1904f5af364340b4dd7cd04444c693a31e9b4dc7cdd186d9",
+	// problem cap: additive optional integer gaps_omitted on
+	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
+	// existing property, required key, enum, or type changed.
+	"envelope.schema.json": "01b8bad058394ca0f882b53f784729f0ef9823ed37dd571dfd5df10bc08c1c7b",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).
@@ -455,7 +458,10 @@ var publishedSemantics = map[string]string{
 	// diagram honesty round: descriptions now say each element cites a
 	// NEW-side hunk line and the relation stays the agent's claim.
 	// diagram checking limit: the dropped descriptions name it.
-	"post.schema.json": "632bdc73212fd7fdf7830a4b31ad541c2f2a097add69375df4abf571d6d2408e",
+	// problem cap: additive optional integer gaps_omitted on
+	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
+	// existing property, required key, enum, or type changed.
+	"post.schema.json": "7356a90920fc5f9bcaba0ea11576f07e29a1cd7d8bf737ea95273a376d2934f1",
 	// patch identity: additive $defs/identity root (new bundle document) —
 	// no existing property, required key, or type changed.
 	// fixtures.schema.json descriptions only: hallucination now names the pinned
@@ -589,7 +595,10 @@ var publishedSemantics = map[string]string{
 	// diagram honesty round: descriptions now say each element cites a
 	// NEW-side hunk line and the relation stays the agent's claim.
 	// diagram checking limit: the dropped descriptions name it.
-	"record.schema.json": "babbb9621d0000d93db47353ce4b3d9694c5ba88b61a5c79477883f6137f0f62",
+	// problem cap: additive optional integer gaps_omitted on
+	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
+	// existing property, required key, enum, or type changed.
+	"record.schema.json": "c875018a30efdd3fc00010f7d6296f3da46a610deba22ebdf1037cd01a1e1926",
 
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable comment.brief
 	// (optional; no existing property, required key, or type changed). The

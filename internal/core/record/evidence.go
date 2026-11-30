@@ -78,9 +78,10 @@ func checkBundleEvidence(dir string, review *jq.Obj, diagrams bool) evidenceOutc
 }
 
 // evidenceOutcome is one evidence pass's whole answer: the receipt the bundle
-// stores, the settled behavioral diagram the body renders, and the problems the
-// repair loop re-prompts with. One pass produces all three, so the counts in
-// the receipt and the picture in the body cannot disagree.
+// stores, the settled behavioral diagram the body renders, and every problem
+// the pass found, uncapped, for the check to count and list. One pass produces
+// all three, so the counts in the receipt and the picture in the body cannot
+// disagree.
 type evidenceOutcome struct {
 	receipt  *core.EvidenceReceipt
 	problems []Problem
@@ -105,7 +106,7 @@ func evidencePhaseOf(dir string, review *jq.Obj, discovery, diagrams bool) evide
 	}
 	receipt := pass.result()
 	execution.ApplyEvidence(receipt)
-	return evidenceOutcome{receipt: receipt, diagram: pass.diagram, problems: pass.problemList()}
+	return evidenceOutcome{receipt: receipt, diagram: pass.diagram, problems: pass.problems}
 }
 
 // phaseEvidenceOf runs the evidence pass over normalized review bytes. Bytes
@@ -123,18 +124,6 @@ func phaseEvidenceOf(dir string, normalized []byte, discovery bool) evidenceOutc
 	return evidencePhaseOf(dir, review, discovery, false)
 }
 
-// problemList renders the pass's problems as the published shape: a stable
-// copy in the order the checks found them, as the pass's own problemCap already
-// capped them.
-func (p *evidencePass) problemList() []Problem {
-	if len(p.problems) == 0 {
-		return nil
-	}
-	out := make([]Problem, len(p.problems))
-	copy(out, p.problems)
-	return out
-}
-
 // evidencePass carries one pass: the parsed bundle bytes, the review document,
 // and the outcomes the receipt and problem list are built from.
 type evidencePass struct {
@@ -145,8 +134,6 @@ type evidencePass struct {
 	gating    []bool
 	quotes    []core.EvidenceQuote
 	problems  []Problem
-	errorGaps []string
-	warnGaps  []string
 	dir       string
 	head      string
 	sha       string
@@ -742,20 +729,19 @@ func contextBlockOf(lines []string) contextBlock {
 	return contextBlock{source: lines[0], body: strings.Join(lines[1:], newline)}
 }
 
-// result assembles the receipt. Insufficiency is exactly the presence of an
-// error-level problem other than an `unmet` spec row: every level is set at its
-// emission site from the gating decision, so the receipt cannot disagree with
-// the problems the agent would be shown. An unmet row withholds through the
-// decision's spec-failure list instead — see insufficient.
+// result assembles the receipt. Insufficiency is exactly the presence of a
+// problem that blocks the evidence, among all of them: every level is set at
+// its emission site from the gating decision, so the receipt cannot disagree
+// with the problems the agent would be shown. An unmet row withholds through
+// the decision's spec-failure list instead — see blocksEvidence.
 func (p *evidencePass) result() *core.EvidenceReceipt {
-	if p.drift {
-		p.errorGaps = append(p.errorGaps, msgEvidenceDrift)
-	}
+	listed, omitted := listProblems(p.problems)
 	return &core.EvidenceReceipt{
 		Head:         p.head,
 		DiffSHA256:   p.sha,
 		Quotes:       p.quotes,
-		Gaps:         p.gapList(),
+		Gaps:         p.gapList(listed),
+		GapsOmitted:  omitted,
 		Receipts:     p.receiptSummary(),
 		Spec:         p.specSummary(),
 		Diagram:      p.diagram.Summary(),
@@ -763,23 +749,30 @@ func (p *evidencePass) result() *core.EvidenceReceipt {
 	}
 }
 
-// gapList is every gap sentence, errors first: the decision names the first gap
-// as its reason, and a warning may never speak for a refusal. The set is the
-// problem set either way, so a reader who reads all of them loses nothing.
-func (p *evidencePass) gapList() []string {
-	out := make([]string, 0, len(p.errorGaps)+len(p.warnGaps))
-	out = append(out, p.errorGaps...)
-	return append(out, p.warnGaps...)
+// gapList is every listed gap sentence, errors first: the decision names the
+// first gap as its reason, and a warning may never speak for a refusal. The
+// hunks.tsv drift sentence follows the errors.
+func (p *evidencePass) gapList(listed []Problem) []string {
+	out := make([]string, 0, len(listed))
+	var warnings []string
+	for i := range listed {
+		if listed[i].Level == core.ProblemLevelError {
+			out = append(out, listed[i].Message)
+			continue
+		}
+		warnings = append(warnings, listed[i].Message)
+	}
+	if p.drift {
+		out = append(out, msgEvidenceDrift)
+	}
+	return append(out, warnings...)
 }
 
-// insufficient reports whether any evidence problem is an error: only an error
-// withholds approval. A `spec-check-unmet` row is deliberately not counted: the
-// row verified, and it withholds through the spec-failure list the way a
-// `violated` row does. Reading it as insufficient here would tell the operator
-// the review could not be verified, which is the opposite of what the row says.
+// insufficient reports whether any evidence problem blocks: only an error
+// withholds approval.
 func (p *evidencePass) insufficient() bool {
 	for i := range p.problems {
-		if p.problems[i].Level == core.ProblemLevelError && p.problems[i].Code != core.ProblemCodeSpecCheckUnmet {
+		if blocksEvidence(&p.problems[i]) {
 			return true
 		}
 	}
@@ -809,13 +802,10 @@ func (p *evidencePass) specSummary() core.EvidenceSpec {
 	}
 }
 
-// add records one problem and its gap sentence, kept in the level the emission
-// site decided. Past the problem cap the receipt still carries the counts and
-// the gap list stops growing.
+// add records one problem in the level the emission site decided. The pass
+// keeps every one: the verdict reads them all, and only the lists built from
+// them are capped.
 func (p *evidencePass) add(path, code, level, message, fix string) {
-	if len(p.problems) >= problemCap {
-		return
-	}
 	p.problems = append(p.problems, Problem{
 		Path:    path,
 		Code:    code,
@@ -823,9 +813,4 @@ func (p *evidencePass) add(path, code, level, message, fix string) {
 		Message: message,
 		Fix:     fix,
 	})
-	if level == core.ProblemLevelError {
-		p.errorGaps = append(p.errorGaps, message)
-		return
-	}
-	p.warnGaps = append(p.warnGaps, message)
 }

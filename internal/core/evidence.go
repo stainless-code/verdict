@@ -26,11 +26,16 @@ type EvidenceReceipt struct { //nolint:govet // field order is the published pro
 	DiffSHA256   string           `json:"diff_sha256"`
 	Quotes       []EvidenceQuote  `json:"quotes,omitempty"`
 	Gaps         []string         `json:"gaps,omitempty"`
+	GapsOmitted  int              `json:"gaps_omitted,omitempty" min:"0"`
 	Receipts     EvidenceReceipts `json:"receipts"`
 	Spec         EvidenceSpec     `json:"spec"`
-	Diagram      *EvidenceDiagram `anyOf:"null"            json:"diagram,omitempty" optional:"true"`
+	Diagram      *EvidenceDiagram `anyOf:"null"                  json:"diagram,omitempty" optional:"true"`
 	Insufficient bool             `json:"insufficient"`
 }
+
+// GapCount is every gap the check found: the listed ones and the ones the
+// list's cap left out. A tally reads it, never the list's length.
+func (r *EvidenceReceipt) GapCount() int { return len(r.Gaps) + r.GapsOmitted }
 
 // EvidenceDiagram is the settled disposition of the review's behavioral
 // diagram: how many of the supplied nodes and edges the diff anchored, how many

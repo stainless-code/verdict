@@ -112,11 +112,12 @@ func (st *state) repairLoop(ctx context.Context, args *launchArgs, n int) (*core
 
 // roundState is what round k inherits from round k-1: the quote locators its
 // re-prompt asked to fix, which bounds every quote to one targeted repair
-// round, and the bytes it left, for the no-progress comparison and the
-// re-prompt's prior section.
+// round, the bytes it left, for the no-progress comparison and the re-prompt's
+// prior section, and the problems its capped lists left out.
 type roundState struct {
-	asked map[string]bool
-	prior []byte
+	asked    map[string]bool
+	prior    []byte
+	unlisted repair.Unlisted
 }
 
 // roundOutcome is one round's answer to the loop. stop ends the loop with resp
@@ -210,10 +211,12 @@ func (st *state) checkedRound(args *launchArgs, rec *launcher, rep *core.RunRepa
 		Evidence:     evidenceSummary(effective, settled),
 		CheckOK:      publishable(effective),
 		Problems:     repair.Problems(effective),
-		Truncated:    effective.Truncated,
+		Truncated:    repair.Omitted(effective),
 		WallS:        out.wallS,
 	})
-	next := roundState{prior: out.review, asked: repair.RepairableQuotes(effective, settled)}
+	next := roundState{
+		prior: out.review, asked: repair.RepairableQuotes(effective, settled), unlisted: repair.UnlistedOf(effective),
+	}
 	last := roundOutcome{review: out.review, res: res, art: art, next: next, check: out.check, work: effective}
 	if k > 1 && bytes.Equal(out.review, in.prior) {
 		last.noProgress, last.stop = true, true
@@ -250,7 +253,7 @@ func (st *state) roundPrompt(args *launchArgs, rep *core.RunRepair, in roundStat
 		return args.prompt
 	}
 	return repair.RoundPrompt(args.prompt, repair.Nonce(), in.prior, k, n,
-		rep.Attempts[len(rep.Attempts)-1].Problems, args.artifact)
+		rep.Attempts[len(rep.Attempts)-1].Problems, in.unlisted, args.artifact)
 }
 
 // stopped ends the loop on one round's refusal, recording the outcome first so
