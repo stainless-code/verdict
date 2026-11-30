@@ -1023,6 +1023,78 @@ func TestReplayMissingAgentStopsTheRun(t *testing.T) {
 	}
 }
 
+// TestReplayStopsOnALinkedSeed proves a seed the launch cannot make ends the
+// walk: every later candidate would refuse the same way, so the run reports
+// seed-path-unsafe instead of a failed row per candidate.
+func TestReplayStopsOnALinkedSeed(t *testing.T) {
+	t.Parallel()
+	f := newReplayFixture(t)
+	f.plant(t, "write", "")
+	home := t.TempDir()
+	plantLinkedCodexLogin(t, home)
+	f.setEnv("HOME", home)
+	plantFakeBinary(t, filepath.Join(f.agentPath(), "codex"))
+	ref := runReplayRefusal(t, f.request(t, codexWithSeeding(f)))
+	if ref.Code != "seed-path-unsafe" {
+		t.Fatalf("code = %q, want seed-path-unsafe (%s)", ref.Code, ref.Message)
+	}
+	if got := f.launches(t); got != 0 {
+		t.Errorf("launches = %d, want 0", got)
+	}
+	if _, err := os.Stat(filepath.Join(f.repo.dir, ".verdict", "backtest", replayTestRun, "prs")); !os.IsNotExist(err) {
+		t.Errorf("a stopped run wrote resume records: %v", err)
+	}
+}
+
+// TestReplayStopsOnTheSandboxPolicy proves a launch the review sandbox refuses
+// ends the walk: the next candidate would meet the same policy on this host.
+func TestReplayStopsOnTheSandboxPolicy(t *testing.T) {
+	t.Parallel()
+	f := newReplayFixture(t)
+	f.plant(t, "write", "")
+	f.setEnv("CODEX_HOME", "gone"+string(filepath.Separator)+".."+string(filepath.Separator)+"x")
+	plantFakeBinary(t, filepath.Join(f.agentPath(), "codex"))
+	ref := runReplayRefusal(t, f.request(t, func(r *ReplayRequest) { r.Agent = "codex" }))
+	if ref.Code != "review-sandbox-unavailable" {
+		t.Fatalf("code = %q, want review-sandbox-unavailable (%s)", ref.Code, ref.Message)
+	}
+	if got := f.launches(t); got != 0 {
+		t.Errorf("launches = %d, want 0", got)
+	}
+	if _, err := os.Stat(filepath.Join(f.repo.dir, ".verdict", "backtest", replayTestRun, "prs")); !os.IsNotExist(err) {
+		t.Errorf("a stopped run wrote resume records: %v", err)
+	}
+}
+
+// plantLinkedCodexLogin writes codex's login below home as a link to a sibling.
+func plantLinkedCodexLogin(t *testing.T, home string) {
+	t.Helper()
+	codex := filepath.Join(home, ".codex")
+	if err := os.MkdirAll(codex, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(codex, "real.json"), []byte("login"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real.json", filepath.Join(codex, "auth.json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// codexWithSeeding replays codex through a runner that starts host processes:
+// the fixture's own runner is a simulation, which takes no review-sandbox
+// decision and so seeds no throwaway home.
+func codexWithSeeding(f *replayFixture) func(*ReplayRequest) {
+	return func(r *ReplayRequest) {
+		r.Agent = "codex"
+		r.Runtime.Commander = realProcesses{f.runner()}
+	}
+}
+
+// realProcesses is the fixture's runner with its simulation flag dropped, so a
+// launch through it is sandboxed and seeded like a host launch.
+type realProcesses struct{ core.Commander }
+
 // TestReplayUnpricedReviewReportsUnknownSpend proves a review that reported no
 // price is unknown spend, never zero dollars.
 func TestReplayUnpricedReviewReportsUnknownSpend(t *testing.T) {

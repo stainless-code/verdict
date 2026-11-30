@@ -1073,6 +1073,11 @@ func TestAllFindersFailedCountsOnlyAgentFailures(t *testing.T) {
 		{"both wrote nothing", "no-review-artifact", pair("no-review-artifact", "no-review-artifact"), nil},
 		{"identity probe failed", "agent-mismatch", pair("agent-mismatch", "agent-mismatch"), nil},
 		{"not installed", "agent-missing", pair("agent-missing", "agent-missing"), nil},
+		{"both seeds refused", "seed-path-unsafe", pair("seed-path-unsafe", "seed-path-unsafe"), nil},
+		{
+			"both sandboxes refused", "review-sandbox-unavailable",
+			pair("review-sandbox-unavailable", "review-sandbox-unavailable"), nil,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) { checkAllFailed(t, &tc) })
