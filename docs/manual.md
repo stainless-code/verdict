@@ -4060,8 +4060,11 @@ again, while a gating one makes the run end in `review-insufficient`. Receipt
 and spec gaps re-prompt on every round until they are fixed or the cap is spent;
 a review whose only remaining error is a `spec_checks[]` row it graded `unmet`
 is handed off when the loop ends — on the cap, or on a byte-identical repeat —
-with one warning naming the row and the repeat, because the receipt calls that
-review's evidence sufficient and `record` records it. A crash, a timeout, a
+with one warning naming the unmet rows (up to three, then `+N more`), and the
+repeat when one stopped the loop, because the receipt calls that review's
+evidence sufficient and `record` records it. A finder's warning is led by its
+phase name (`x-finder-1`) and says the review goes to the union. The one-shot
+`--rounds 1` hand-off emits no warning. A crash, a timeout, a
 missing or stale artifact, or a byte-identical repeat stops the loop at once; a
 repeat with evidence gaps left is `review-insufficient`, and a shape-only repeat
 stays `repair-exhausted`. `--json` carries the loop in
@@ -4174,7 +4177,7 @@ and `--resume` where the run would launch one finder is `cannot-resume`.
 
 ### Agents, arguments, and `--print`
 
-`run --print` accepts only `--model`, `-m`, `--max-budget-usd`, `--max-cost`, and `--max-turns` with simple model identifiers or numeric values. Other arguments refuse printing; launch them directly. Credentials belong in the environment. Provenance hides arguments outside this allowlist. Missing agent binaries are checked before directive assembly and report an install step.
+`run --print` accepts only `--model`, `-m`, `--max-budget-usd`, `--max-cost`, and `--max-turns` with simple model identifiers or numeric values, and on `codex` also `-c`/`--config` setting a key in the Model row of [codex config overrides](#codex-config-overrides) to such a value. Other arguments refuse printing, a codex connection setting included, since its value can carry a credential; launch them directly. Credentials belong in the environment. Provenance hides arguments outside this allowlist. Missing agent binaries are checked before directive assembly and report an install step.
 
 Agent definitions are data: a name, a binary, the non-interactive argument
 shape, and optionally a flag that takes the directive as its value. The launcher
@@ -4649,8 +4652,10 @@ verdict's on macOS, so verdict does not wrap it. codex confines its writes —
 its shell included — to the snapshot, but nothing hides the credential table
 from its reads, and `run` warns so. Your own flags after `--` that decide its
 sandbox — `-s`/`--sandbox` in any spelling (`-sdanger-full-access`
-included), `-c`/`--config`, `-p`/`--profile`, `--full-auto`, and the rest —
-drop codex's sandbox, and the launch takes verdict's instead; so do
+included), `-c`/`--config` (a model, connection, or provider setting listed
+under [codex config overrides](#codex-config-overrides) passes; every other
+override counts), `-p`/`--profile`, `--full-auto`, and the rest — drop
+codex's sandbox, and the launch takes verdict's instead; so do
 `--enable`/`--disable`, `--remote` (an app server outside any sandbox),
 `--trust`, and `-o`/`--output-last-message`. On macOS codex's own sandbox
 then fails nested inside verdict's, and `run` warns: pass
@@ -4713,6 +4718,30 @@ path, so neither the wrapper nor a bare launch resolves the name again
 against a `PATH` that may reach into the snapshot. The loop's fix spawn is
 never sandboxed: editing your checkout is its job.
 
+#### codex config overrides
+
+A config override that only chooses codex's model or its connection keeps
+codex's sandbox and reaches codex as you wrote it, as in
+`-- -c model_reasoning_effort=high`. Write `-c` or `--config`, then
+`key=value` as the next argument, with one of these keys — the ones the
+review's copy of your `config.toml` keeps:
+
+| Settings   | Keys                                                                                                                                                                                                                                                        |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model      | `model`, `model_provider`, `model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity`, `model_context_window`, `model_max_output_tokens`                                                                                                        |
+| Connection | `forced_login_method`, `chatgpt_base_url`                                                                                                                                                                                                                   |
+| Provider   | `model_providers.<id>.` followed by `name`, `base_url`, `env_key`, `env_key_instructions`, `wire_api`, `query_params`, `http_headers`, `env_http_headers`, `request_max_retries`, `stream_max_retries`, `stream_idle_timeout_ms`, or `requires_openai_auth` |
+
+Each key segment, `<id>` included, is bare (letters, digits, `_`, `-`), and
+the value is bare text or one quoted string, not blank, with no further quote,
+backslash, bracket, brace, or control character. A table or an array — the
+usual shape of `query_params` and the headers — does not pass: keep it in
+`config.toml`. Anything else counts as deciding the sandbox: another key, a
+deeper dotted path, `-ckey=value`, `--config=key=value`, a missing value, or a
+value outside that form. One of those anywhere after `--` is enough, however
+many allowed overrides sit beside it. `loop` refuses `-c` after its `--`
+whatever the key.
+
 ### Review write grant
 
 `claude -p` in its default permission mode denies the `review.json` write, so
@@ -4757,7 +4786,9 @@ artifacts, and `-c sandbox_workspace_write.exclude_slash_tmp=true`, so `/tmp`
 is not one of its writable roots
 ([Codex config](https://github.com/openai/codex/blob/main/docs/config.md)). A `--print` render never carries it — the printed command runs
 wherever you run it — and your own `--sandbox`, `--ask-for-approval`,
-`--full-auto`, or `--add-dir` after `--` drops it.
+`--full-auto`, `--add-dir`, or a `-c` override other than a
+[model, connection, or provider setting](#codex-config-overrides) after `--`
+drops it.
 ([Claude Code permission rules](https://code.claude.com/docs/en/permissions),
 [Codex README](https://github.com/openai/codex/blob/main/README.md))
 

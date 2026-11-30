@@ -301,8 +301,7 @@ func (st *state) grantFor(def *agentcatalog.Launch, dir string) []string {
 // command runs wherever the operator runs it, and when the operator's `--`
 // tail decides the agent's permissions or tool set itself.
 func (st *state) snapshotGrant(def *agentcatalog.Launch) []string {
-	if st.req.Print || len(def.SnapshotWriteArgs) == 0 ||
-		operatorSpells(st.req.PassThrough, slices.Concat(def.PermissionFlags, def.DiscoveryOverrideFlags)) {
+	if st.req.Print || len(def.SnapshotWriteArgs) == 0 || decidesPermissions(def, st.req.PassThrough) {
 		return nil
 	}
 	return slices.Clone(def.SnapshotWriteArgs)
@@ -432,7 +431,7 @@ func (st *state) invoke(ctx context.Context, args *launchArgs, rounds int) (*cor
 		if ref := st.printRoundsRefusal(rounds); ref != nil {
 			return nil, ref
 		}
-		if !printablePassThrough(st.req.PassThrough, st.req.Environ) {
+		if !printablePassThrough(&args.def, st.req.PassThrough, st.req.Environ) {
 			return nil, st.refuse(codeBadFlags, "--print accepts only model and cost options with safe values; "+
 				"supply credentials through the environment")
 		}
@@ -657,18 +656,21 @@ type launchTarget struct {
 // bundle and its review path, the timeout, the discovery restriction this argv
 // carries, and the exact argv.
 type launchArgs struct {
-	guard       func() *core.RefusalError
-	target      launchTarget
-	def         agentcatalog.Launch
-	bin         string
-	probe       *launcherProbe
-	plan        *recipe.Plan
-	staged      *staged
-	dir         string
-	bundle      string
-	artifact    string
-	abs         string
-	prompt      string
+	guard    func() *core.RefusalError
+	target   launchTarget
+	def      agentcatalog.Launch
+	bin      string
+	probe    *launcherProbe
+	plan     *recipe.Plan
+	staged   *staged
+	dir      string
+	bundle   string
+	artifact string
+	abs      string
+	prompt   string
+	// finder is a finder launch's phase name, "" for every other launch. It is
+	// set with or without --require-coverage, unlike coverageSoft.
+	finder      string
 	argv        []string
 	restriction []string
 	// review is the row's ReviewArgs, carried by every review launch.
