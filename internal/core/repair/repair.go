@@ -44,6 +44,28 @@ const promptBudget = 24_000
 // a single pathological field cannot spend the whole feedback budget.
 const problemFieldCap = 512
 
+// Unlisted counts the problems a check's capped lists left out, so a re-prompt
+// reports every problem although it names only the listed ones.
+type Unlisted struct{ Errors, Warnings int }
+
+// UnlistedOf counts what res's lists leave out: the errors it counts beyond the
+// ones listed, and the rest of the omitted problems as warnings.
+func UnlistedOf(res recordcore.CheckResult) Unlisted {
+	omitted := Omitted(res)
+	listed, _ := countLevels(Problems(res))
+	errors := min(max(res.Errors-listed, 0), omitted)
+	return Unlisted{Errors: errors, Warnings: omitted - errors}
+}
+
+// Omitted is how many problems the shape and evidence lists left out between
+// them.
+func Omitted(res recordcore.CheckResult) int {
+	if res.Evidence == nil {
+		return res.Truncated
+	}
+	return res.Truncated + res.Evidence.Truncated
+}
+
 // Nonce makes one round's untrusted-fence nonce: 16 lowercase hex chars from
 // 8 crypto-random bytes, the same shape fetch fences its dumps with. Each
 // round-k prompt mints its own nonce after the prior round's review exists,
@@ -62,13 +84,16 @@ func Nonce() string {
 // rewrite. Prior bytes and problem text are neutralized before fencing, so a
 // forged fence marker stays payload, and both data sections shrink until the
 // escaped prompt fits the argv budget.
-func RoundPrompt(base, nonce string, prior []byte, round, total int, problems []core.Problem, artifact string) string {
+func RoundPrompt(base, nonce string, prior []byte, round, total int,
+	problems []core.Problem, unlisted Unlisted, artifact string,
+) string {
 	fields := truncateProblems(problems)
 	errors, warnings := countLevels(fields)
 	kept, omitted := keepProblems(fields)
 	p := &promptDraft{
 		kept: kept, base: base, nonce: nonce, artifact: artifact, round: round, total: total,
-		errors: errors, warnings: warnings, omitted: omitted,
+		errors: errors + unlisted.Errors, warnings: warnings + unlisted.Warnings,
+		omitted: omitted + unlisted.Errors + unlisted.Warnings,
 	}
 	p.prior, p.priorCut = capPrior(sanitizeFences(string(prior)))
 	p.fit()
@@ -383,13 +408,11 @@ func Settle(res recordcore.CheckResult, asked map[string]bool) (recordcore.Check
 	if len(settled) == 0 {
 		return res, nil
 	}
-	demoted := demoteSettled(res.Evidence.Problems, ev.Quotes, settled)
 	shape := res.ShapeErrors()
-	check := *res.Evidence
-	check.Problems = demoted
-	check.Errors = countErrors(demoted)
-	res.Evidence = &check
-	res.Errors = shape + check.Errors
+	res.Evidence = res.Evidence.Demote(func(p *core.Problem) bool {
+		return namesSettledQuote(p, ev.Quotes, settled)
+	})
+	res.Errors = shape + res.Evidence.Errors
 	return res, sortedKeys(settled)
 }
 
@@ -404,21 +427,6 @@ func askedAndUnverified(quotes []core.EvidenceQuote, asked map[string]bool) map[
 		}
 	}
 	return settled
-}
-
-// demoteSettled copies the problem list with every settled quote's problem
-// lowered to a warning: the loop stops asking, so the problem stops being the
-// reason a round runs. Every other gap keeps the level that decides whether the
-// run publishes.
-func demoteSettled(problems []core.Problem, quotes []core.EvidenceQuote, settled map[string]bool) []core.Problem {
-	out := make([]core.Problem, len(problems))
-	copy(out, problems)
-	for i := range out {
-		if namesSettledQuote(&out[i], quotes, settled) {
-			out[i].Level = core.ProblemLevelWarning
-		}
-	}
-	return out
 }
 
 // namesSettledQuote reports whether p is the quote problem of a finding whose
@@ -473,14 +481,16 @@ func InsufficientRefusal(res recordcore.CheckResult, note string) *core.RefusalE
 		return nil
 	}
 	gaps := evidenceProblems(res)
-	lead := fmt.Sprintf("%d evidence error(s)", countErrors(gaps))
+	lead := fmt.Sprintf("%d evidence error(s)", res.Evidence.Errors)
 	if first := firstError(gaps); first != "" {
 		lead += ": " + first
 	}
 	if note != "" {
 		lead = note + ": " + lead
 	}
-	return core.InsufficientRefusal(lead+"; fix every one, then re-run", errorsFirst(gaps))
+	ref := core.InsufficientRefusal(lead+"; fix every one, then re-run", errorsFirst(gaps))
+	ref.ProblemsTruncated = res.Evidence.Truncated
+	return ref
 }
 
 // firstError returns the first error-level problem's message, which is the one
@@ -498,17 +508,6 @@ func firstError(problems []core.Problem) string {
 // one-round budget governs.
 func quoteProblem(p *core.Problem) bool {
 	return p.Code == core.ProblemCodeQuoteMismatch || p.Code == core.ProblemCodeQuoteNotCheckable
-}
-
-// countErrors counts the error-level problems in one list.
-func countErrors(problems []core.Problem) int {
-	n := 0
-	for i := range problems {
-		if problems[i].Level == core.ProblemLevelError {
-			n++
-		}
-	}
-	return n
 }
 
 func errorsFirst(problems []core.Problem) []core.Problem {

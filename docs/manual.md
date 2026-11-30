@@ -482,7 +482,9 @@ summaries, claims, triage, spec checks, receipts, and verification shapes all
 reach one list. It walks
 the document in order, collects every problem with its JSONPath and exact fix,
 caps the list at 50 (`error.problems_truncated` counts the overflow), and
-refuses once as `bad-review-input`. A clean dry run exits 0, writes nothing,
+refuses once as `bad-review-input`. The cap bounds only what is listed: every
+problem is counted and decides the outcome, and past the cap a warning takes a
+place only when no error wants it. A clean dry run exits 0, writes nothing,
 and reports `data.check` — the finding count and the anchors that leave the inline set
 for the rendered body. Human
 mode prints every problem before the `try:`/`re-enter:` lines; JSON mode
@@ -635,7 +637,11 @@ row: no requirement asked for it.
 Every gap becomes an ordinary review-input problem, so one list names it
 everywhere. A bundle stores the outcome as the evidence receipt in `record.json`
 — one entry per finding quote, the hunk coverage, the spec coverage, the gap
-sentences, and a single `insufficient` flag.
+sentences, and a single `insufficient` flag. `gaps` lists the sentences of at
+most 50 problems, errors ahead of warnings for a place (the notes that are not
+problems, such as hunk-index drift, come on top), and `gaps_omitted` counts the
+problems it leaves out. `insufficient`, the approval, and every count read all
+of them.
 
 | Verb     | What it does with the evidence verdict                                                                                                                                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -4066,13 +4072,23 @@ warnings never do. A finding quote gets one targeted round: when the same
 `path:line` still fails in the next round that finding is permanently
 unverified, its problems drop to warnings, and no later round asks about it
 again, while a gating one makes the run end in `review-insufficient`. Receipt
-and spec gaps re-prompt on every round until they are fixed or the cap is spent.
-A crash, a timeout, a missing or stale artifact, or a byte-identical repeat stops
-the loop at once; a repeat with evidence gaps left is `review-insufficient`, and
-a shape-only repeat stays `repair-exhausted`. `--json` carries the loop in
+and spec gaps re-prompt on every round until they are fixed or the cap is spent;
+a review whose only remaining error is a `spec_checks[]` row it graded `unmet`
+is handed off when the loop ends — on the cap, or on a byte-identical repeat —
+with one warning naming the unmet rows (up to three, then `+N more`), and the
+repeat when one stopped the loop, because the receipt calls that review's
+evidence sufficient and `record` records it. A finder's warning is led by its
+phase name (`x-finder-1`) and says the review goes to the union. The one-shot
+`--rounds 1` hand-off emits no warning. A crash, a timeout, a
+missing or stale artifact, or a byte-identical repeat stops the loop at once; a
+repeat with evidence gaps left is `review-insufficient`, and a shape-only repeat
+stays `repair-exhausted`. `--json` carries the loop in
 `data.repair` (rounds, rounds to valid, per-round hashes, problems, and each
 round's evidence summary); each round's bytes, check, and evidence receipt stay
-in the bundle's `.run.rounds/` files.
+in the bundle's `.run.rounds/` files. Each round lists at most 50 shape problems
+and 50 evidence problems: the attempt's `truncated` and a refusal's
+`error.problems_truncated` count the ones left out, and the fix list's error and
+warning counts include them.
 
 `--require-coverage` carries `record --require-coverage` into the launch, with
 the same meaning: an absent or partial diff-coverage attestation on a
@@ -4083,7 +4099,10 @@ list, so the agent gets a repair round for it, and the directive states the
 requirement up front so a first attempt usually carries it. A run that ends
 with the coverage gap as its only error refuses `coverage-incomplete` with
 record's own message; any other error left keeps its own refusal
-(`bad-review-input`, `repair-exhausted`, `review-insufficient`). It applies to
+(`bad-review-input`, `repair-exhausted`, `review-insufficient`), and a gap beside
+a review the loop or the one-shot path would otherwise accept still refuses
+`coverage-incomplete` at every `--rounds` value, so `run` never accepts a review
+`record --require-coverage` would reject. It applies to
 the review artifacts, never to cross-checks or drain. With two finders each
 finder gets the repair round, but a finder whose only gap is coverage still
 counts (the union's attestation is what the run requires): the union is
@@ -4173,7 +4192,7 @@ and `--resume` where the run would launch one finder is `cannot-resume`.
 
 ### Agents, arguments, and `--print`
 
-`run --print` accepts only `--model`, `-m`, `--max-budget-usd`, `--max-cost`, and `--max-turns` with simple model identifiers or numeric values. Other arguments refuse printing; launch them directly. Credentials belong in the environment. Provenance hides arguments outside this allowlist. Missing agent binaries are checked before directive assembly and report an install step.
+`run --print` accepts only `--model`, `-m`, `--max-budget-usd`, `--max-cost`, and `--max-turns` with simple model identifiers or numeric values, and on `codex` also `-c`/`--config` setting a key in the Model row of [codex config overrides](#codex-config-overrides) to such a value. Other arguments refuse printing, a codex connection setting included, since its value can carry a credential; launch them directly. Credentials belong in the environment. Provenance hides arguments outside this allowlist. Missing agent binaries are checked before directive assembly and report an install step.
 
 Agent definitions are data: a name, a binary, the non-interactive argument
 shape, and optionally a flag that takes the directive as its value. The launcher
@@ -4648,8 +4667,10 @@ verdict's on macOS, so verdict does not wrap it. codex confines its writes —
 its shell included — to the snapshot, but nothing hides the credential table
 from its reads, and `run` warns so. Your own flags after `--` that decide its
 sandbox — `-s`/`--sandbox` in any spelling (`-sdanger-full-access`
-included), `-c`/`--config`, `-p`/`--profile`, `--full-auto`, and the rest —
-drop codex's sandbox, and the launch takes verdict's instead; so do
+included), `-c`/`--config` (a model, connection, or provider setting listed
+under [codex config overrides](#codex-config-overrides) passes; every other
+override counts), `-p`/`--profile`, `--full-auto`, and the rest — drop
+codex's sandbox, and the launch takes verdict's instead; so do
 `--enable`/`--disable`, `--remote` (an app server outside any sandbox),
 `--trust`, and `-o`/`--output-last-message`. On macOS codex's own sandbox
 then fails nested inside verdict's, and `run` warns: pass
@@ -4712,6 +4733,30 @@ path, so neither the wrapper nor a bare launch resolves the name again
 against a `PATH` that may reach into the snapshot. The loop's fix spawn is
 never sandboxed: editing your checkout is its job.
 
+#### codex config overrides
+
+A config override that only chooses codex's model or its connection keeps
+codex's sandbox and reaches codex as you wrote it, as in
+`-- -c model_reasoning_effort=high`. Write `-c` or `--config`, then
+`key=value` as the next argument, with one of these keys — the ones the
+review's copy of your `config.toml` keeps:
+
+| Settings   | Keys                                                                                                                                                                                                                                                        |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model      | `model`, `model_provider`, `model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity`, `model_context_window`, `model_max_output_tokens`                                                                                                        |
+| Connection | `forced_login_method`, `chatgpt_base_url`                                                                                                                                                                                                                   |
+| Provider   | `model_providers.<id>.` followed by `name`, `base_url`, `env_key`, `env_key_instructions`, `wire_api`, `query_params`, `http_headers`, `env_http_headers`, `request_max_retries`, `stream_max_retries`, `stream_idle_timeout_ms`, or `requires_openai_auth` |
+
+Each key segment, `<id>` included, is bare (letters, digits, `_`, `-`), and
+the value is bare text or one quoted string, not blank, with no further quote,
+backslash, bracket, brace, or control character. A table or an array — the
+usual shape of `query_params` and the headers — does not pass: keep it in
+`config.toml`. Anything else counts as deciding the sandbox: another key, a
+deeper dotted path, `-ckey=value`, `--config=key=value`, a missing value, or a
+value outside that form. One of those anywhere after `--` is enough, however
+many allowed overrides sit beside it. `loop` refuses `-c` after its `--`
+whatever the key.
+
 ### Review write grant
 
 `claude -p` in its default permission mode denies the `review.json` write, so
@@ -4756,7 +4801,9 @@ artifacts, and `-c sandbox_workspace_write.exclude_slash_tmp=true`, so `/tmp`
 is not one of its writable roots
 ([Codex config](https://github.com/openai/codex/blob/main/docs/config.md)). A `--print` render never carries it — the printed command runs
 wherever you run it — and your own `--sandbox`, `--ask-for-approval`,
-`--full-auto`, or `--add-dir` after `--` drops it.
+`--full-auto`, `--add-dir`, or a `-c` override other than a
+[model, connection, or provider setting](#codex-config-overrides) after `--`
+drops it.
 ([Claude Code permission rules](https://code.claude.com/docs/en/permissions),
 [Codex README](https://github.com/openai/codex/blob/main/README.md))
 
@@ -5069,7 +5116,9 @@ repetition is the launch→check pair: an invalid `review.json` re-prompts the
 agent with the checker's fix list, up to N rounds; a shape problem left after
 the rounds refuses `repair-exhausted` (a byte-identical repeat) or
 `bad-review-input` (a spent cap), and evidence left insufficient refuses
-`review-insufficient`.
+`review-insufficient`. A review whose only remaining error is an `unmet`
+`spec_checks[]` row is handed off instead, with one warning naming the row: its
+evidence is sufficient and the row is the review's own verdict.
 
 The launch is recorded in `.verdict/state/<bundle>/launcher.json`: agent name,
 resolved binary path, the argv shape (directive replaced by `<prompt>`,

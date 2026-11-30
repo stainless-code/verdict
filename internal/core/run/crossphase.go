@@ -185,7 +185,7 @@ func (c *coordinator) bindCrossOutcome(out *crossOutcome, plan *crossPlan) {
 func (c *coordinator) repromptCross(plan *crossPlan, attempt int, problems []core.Problem) {
 	prior, _ := crashReviewBytes(plan.args.bundleRoot(), plan.args.abs)
 	plan.args.prompt = repair.RoundPrompt(crossDirective(c.dir, plan.output, plan.args.abs), repair.Nonce(), prior,
-		attempt+2, min(c.rounds, finderCount), problems, plan.args.artifact)
+		attempt+2, min(c.rounds, finderCount), problems, repair.Unlisted{}, plan.args.artifact)
 }
 
 func (st *state) keepCrossAttempt(args *launchArgs, round int) {

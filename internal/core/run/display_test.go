@@ -6,18 +6,20 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stainless-code/verdict/internal/agentcatalog"
 )
 
 // TestDisplayPassThrough pins the agent launch contract.
 func TestDisplayPassThrough(t *testing.T) {
 	t.Parallel()
 	args := []string{"--model", "opus", "--max-budget-usd=2.5"}
-	got, safe := displayPassThrough(args, nil)
+	got, safe := displayPassThrough(&agentcatalog.Launch{}, args, nil)
 	if !safe || !slices.Equal(got, []string{"--model", "opus", "--max-budget-usd=2.5"}) {
 		t.Fatalf("safe options = %q, %v", got, safe)
 	}
 	for _, args := range [][]string{{"--token", "credential"}, {"https://user:password@host"}, {"--model", "secretvalue"}, {"--custom=private-value-123"}} {
-		got, safe := displayPassThrough(args, []string{"API_KEY=secretvalue"})
+		got, safe := displayPassThrough(&agentcatalog.Launch{}, args, []string{"API_KEY=secretvalue"})
 		if safe || strings.Contains(strings.Join(got, " "), "credential") || strings.Contains(strings.Join(got, " "), "secretvalue") {
 			t.Fatalf("unsafe options exposed: %q, %v", got, safe)
 		}

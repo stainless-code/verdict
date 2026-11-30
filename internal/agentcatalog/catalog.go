@@ -107,6 +107,13 @@ type Launch struct {
 	// loop refuses them outright, since its `--` reaches the review of
 	// untrusted content. PermissionCitation names the doc.
 	PermissionFlags []string
+	// ModelConfigFlags are the row's config-override flags, and
+	// ModelConfigKeys the settings (a `*` segment is one table name) such an
+	// override may set without deciding the agent's permissions: model,
+	// provider, and connection settings alone, none that starts, runs, or
+	// widens anything. Every other override stays a PermissionFlags spelling.
+	ModelConfigFlags []string
+	ModelConfigKeys  []string
 	// ReviewWriteArgs is the documented grant that lets a review launch write
 	// its artifacts without a prompt, scoped to the launch's own output
 	// directory: [ReviewDir] in each argument is replaced by that directory as
@@ -655,9 +662,11 @@ var catalog = []Agent{
 				"-c", "--config", "-p", "--profile", "--enable", "--disable", "--remote",
 				"--remote-auth-token-env", "--trust", "-o", "--output-last-message",
 			},
-			KeyEnv:         "OPENAI_API_KEY",
-			KeyEnvCitation: docCodexReadme,
-			Binary:         nameCodex, ModelFlag: modelFlag,
+			ModelConfigFlags: []string{"-c", "--config"},
+			ModelConfigKeys:  codexModelKeys(),
+			KeyEnv:           "OPENAI_API_KEY",
+			KeyEnvCitation:   docCodexReadme,
+			Binary:           nameCodex, ModelFlag: modelFlag,
 			Args:           []string{argsExec},
 			ResumeArgs:     []string{"resume"},
 			ResumeCitation: docCodexReadme,
@@ -677,22 +686,7 @@ var catalog = []Agent{
 			StateEphemeral: []EphemeralVar{
 				{
 					Name: envCodexHome, Root: dirCodex, Seed: []string{"auth.json", fileCodexConfig},
-					// Model, provider, and connection keys alone: an MCP server,
-					// a notify or hook command, a profile, a feature, project
-					// trust, or a sandbox setting would start or widen something
-					// outside every sandbox (codex merges `-c` overrides, so
-					// none can clear them).
-					SeedKeys: map[string][]string{fileCodexConfig: {
-						"model", "model_provider", "model_reasoning_effort", "model_reasoning_summary",
-						"model_verbosity", "model_context_window", "model_max_output_tokens",
-						"forced_login_method", "chatgpt_base_url",
-						"model_providers.*.name", "model_providers.*.base_url", "model_providers.*.env_key",
-						"model_providers.*.env_key_instructions", "model_providers.*.wire_api",
-						"model_providers.*.query_params", "model_providers.*.http_headers",
-						"model_providers.*.env_http_headers", "model_providers.*.request_max_retries",
-						"model_providers.*.stream_max_retries", "model_providers.*.stream_idle_timeout_ms",
-						"model_providers.*.requires_openai_auth",
-					}},
+					SeedKeys: map[string][]string{fileCodexConfig: codexModelKeys()},
 				},
 			},
 			StateEnv:      []StateVar{{Name: envCodexHome, Root: dirCodex}},
@@ -1292,6 +1286,32 @@ const (
 	fileCodexConfig = "config.toml"
 )
 
+// codexModelKeys are codex's model, provider, and connection settings: the
+// keys its review's copy of config.toml keeps, and the only ones an
+// operator's override may set without deciding its permissions. An MCP
+// server, a notify or hook command, a profile, a feature, project trust, or a
+// sandbox setting would start or widen something outside every sandbox (codex
+// merges `-c` overrides, so none can clear a seeded one), so none belongs
+// here. The connection and provider keys are safe to forward because they
+// start nothing and leave codex's sandbox as it is, and verdict takes them
+// only from the operator's `--` tail and own config.toml. Their values can
+// still carry credentials (a URL, header, or query parameter) and choose
+// where codex sends one, so a render refuses them and a launch record redacts
+// them.
+func codexModelKeys() []string {
+	return []string{
+		"model", "model_provider", "model_reasoning_effort", "model_reasoning_summary",
+		"model_verbosity", "model_context_window", "model_max_output_tokens",
+		"forced_login_method", "chatgpt_base_url",
+		"model_providers.*.name", "model_providers.*.base_url", "model_providers.*.env_key",
+		"model_providers.*.env_key_instructions", "model_providers.*.wire_api",
+		"model_providers.*.query_params", "model_providers.*.http_headers",
+		"model_providers.*.env_http_headers", "model_providers.*.request_max_retries",
+		"model_providers.*.stream_max_retries", "model_providers.*.stream_idle_timeout_ms",
+		"model_providers.*.requires_openai_auth",
+	}
+}
+
 // cloneEphemeral copies the ephemeral variables and their seeds.
 func cloneEphemeral(in []EphemeralVar) []EphemeralVar {
 	out := slices.Clone(in)
@@ -1337,6 +1357,8 @@ func All() []Agent {
 			v.ModelFlagAliases = slices.Clone(v.ModelFlagAliases)
 			v.EditArgs = slices.Clone(v.EditArgs)
 			v.PermissionFlags = slices.Clone(v.PermissionFlags)
+			v.ModelConfigFlags = slices.Clone(v.ModelConfigFlags)
+			v.ModelConfigKeys = slices.Clone(v.ModelConfigKeys)
 			v.ReviewWriteArgs = slices.Clone(v.ReviewWriteArgs)
 			v.SnapshotWriteArgs = slices.Clone(v.SnapshotWriteArgs)
 			v.StateWritable = slices.Clone(v.StateWritable)

@@ -53,30 +53,51 @@ func coverageRefusal(check recordcore.CheckResult, note string) *core.RefusalErr
 	if check.Evidence != nil && check.Evidence.Errors > 0 {
 		return nil
 	}
-	msg := onlyCoverageError(check.Problems)
+	msg := onlyCoverageError(check)
 	if msg == "" {
 		return nil
 	}
+	return coverageMessageRefusal(msg, note)
+}
+
+// coverageGapRefusal is the coverage item's refusal whether or not other errors
+// sit beside it. coverageRefusal yields to those errors so each keeps its own
+// code; this is the fallback for a review they leave standing, where the
+// attestation record --require-coverage would refuse is still owed.
+func coverageGapRefusal(check recordcore.CheckResult, note string) *core.RefusalError {
+	for i := range check.Problems {
+		if problem := check.Problems[i]; problem.Level == core.ProblemLevelError &&
+			problem.Code == core.ProblemCodeCoverageIncomplete {
+			return coverageMessageRefusal(problem.Message, note)
+		}
+	}
+	return nil
+}
+
+// coverageMessageRefusal is the coverage-incomplete refusal record's own
+// message describes, led by note when the loop has one. Both halves are
+// verdict's own text: the note is composed here and the message is record's,
+// already built with Msgf.
+func coverageMessageRefusal(msg, note string) *core.RefusalError {
 	if note != "" {
 		msg = note + ": " + msg
 	}
-	// Both halves are verdict's own text: the note is composed here and the
-	// message is record's, already built with Msgf.
 	return &core.RefusalError{Code: coverage.CodeIncomplete, Message: core.Msgf("%s", core.Trusted(msg))}
 }
 
-// onlyCoverageError is the coverage item's message when it is the only
-// error among problems, "" otherwise.
-func onlyCoverageError(problems []core.Problem) string {
-	msg := ""
-	for i := range problems {
-		switch {
-		case problems[i].Level != core.ProblemLevelError:
-		case problems[i].Code != core.ProblemCodeCoverageIncomplete:
-			return ""
-		default:
-			msg = problems[i].Message
+// onlyCoverageError is the coverage item's message when every error check
+// counts is a coverage item, "" otherwise. It compares against the count
+// because the list is capped.
+func onlyCoverageError(check recordcore.CheckResult) string {
+	msg, found := "", 0
+	for i := range check.Problems {
+		if p := &check.Problems[i]; p.Level == core.ProblemLevelError && p.Code == core.ProblemCodeCoverageIncomplete {
+			msg = p.Message
+			found++
 		}
+	}
+	if found != check.Errors {
+		return ""
 	}
 	return msg
 }

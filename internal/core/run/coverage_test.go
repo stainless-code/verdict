@@ -346,6 +346,70 @@ func TestTwoFindersRequireCoverageAcceptsTheUnion(t *testing.T) {
 	}
 }
 
+// unmetSpecCoordinatorDoc is coordinatorReview plus the two spec rows the spec
+// context enumerates: one met with a diff line, one unmet with its note.
+const unmetSpecCoordinatorDoc = `{"schema_version":"1","findings":[` + coordinatorFinding + `],` +
+	fixtureReceipts + `,"spec_checks":[` +
+	`{"item":"- the record must verify quotes","status":"met",` +
+	`"evidence":{"path":"a.go","line":1,"quote":"new line 1"}},` +
+	`{"item":"- the record must receipt every hunk","status":"unmet",` +
+	`"note":"the receipts table is not wired yet"}]}`
+
+// TestTwoFindersHandOffBesideUnmetSpecRow proves a finder whose only error
+// left is an unmet spec row stands, both reviews reach the union, and the
+// execution completes, each finder warning under its own name and promising the
+// union, never record. With --require-coverage only finder 1 attests, so finder
+// 2 stands through the soft coverage gap: that gap is the union's to settle.
+func TestTwoFindersHandOffBesideUnmetSpecRow(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name            string
+		requireCoverage bool
+	}{
+		{name: "require coverage", requireCoverage: true},
+		{name: "no coverage requirement"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkFinderHandOffs(t, tc.requireCoverage)
+		})
+	}
+}
+
+// checkFinderHandOffs runs two finders that each leave an unmet spec row, only
+// finder 1 attesting coverage, and checks the execution and both warnings.
+func checkFinderHandOffs(t *testing.T, requireCoverage bool) {
+	t.Helper()
+	const handOff = ": repair stopped after round 2/2: review.json is byte-identical to round 1 (no progress); " +
+		"handing the review to the union: " +
+		`$.spec_checks[1].status: spec check 1 ("- the record must receipt every hunk") is unmet`
+	req, phases := coordinatorFixture(t)
+	req.FindersRaw, req.RoundsRaw, req.RequireCoverage = "2", "2", requireCoverage
+	specContext(t, phases.dir)
+	phases.finderDoc = unmetSpecCoordinatorDoc
+	phases.attests = map[string]bool{"x-finder-1": true}
+	resp, ref := Run(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("run refused: %v", ref)
+	}
+	manifest := readPhaseObject(t, filepath.Join(phases.dir, launcherFile))
+	if status := readcommon.FieldOf(manifest, "status"); status != "complete" {
+		t.Errorf("status = %v, want complete: a finder's gap beside an unmet row is the union's", status)
+	}
+	if n := phases.phaseCalls("x-cross-1") + phases.phaseCalls("x-cross-2"); n != 2 {
+		t.Errorf("cross checks launched %d time(s), want both: neither finder failed", n)
+	}
+	var got []string
+	for _, warning := range resp.Warnings {
+		if strings.Contains(warning, "handing the review") {
+			got = append(got, warning)
+		}
+	}
+	if want := []string{"x-finder-1" + handOff, "x-finder-2" + handOff}; !slices.Equal(got, want) {
+		t.Errorf("hand-off warnings = %q, want %q", got, want)
+	}
+}
+
 // TestResumeSealsRequireCoverage proves --require-coverage is sealed in the
 // launcher record: resuming with the flag as it was continues, and flipping it
 // either way is a different run, refused resume-drift before any agent starts.
