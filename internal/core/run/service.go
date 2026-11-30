@@ -301,8 +301,7 @@ func (st *state) grantFor(def *agentcatalog.Launch, dir string) []string {
 // command runs wherever the operator runs it, and when the operator's `--`
 // tail decides the agent's permissions or tool set itself.
 func (st *state) snapshotGrant(def *agentcatalog.Launch) []string {
-	if st.req.Print || len(def.SnapshotWriteArgs) == 0 ||
-		operatorSpells(st.req.PassThrough, slices.Concat(def.PermissionFlags, def.DiscoveryOverrideFlags)) {
+	if st.req.Print || len(def.SnapshotWriteArgs) == 0 || decidesPermissions(def, st.req.PassThrough) {
 		return nil
 	}
 	return slices.Clone(def.SnapshotWriteArgs)
@@ -432,7 +431,7 @@ func (st *state) invoke(ctx context.Context, args *launchArgs, rounds int) (*cor
 		if ref := st.printRoundsRefusal(rounds); ref != nil {
 			return nil, ref
 		}
-		if !printablePassThrough(st.req.PassThrough, st.req.Environ) {
+		if !printablePassThrough(&args.def, st.req.PassThrough, st.req.Environ) {
 			return nil, st.refuse(codeBadFlags, "--print accepts only model and cost options with safe values; "+
 				"supply credentials through the environment")
 		}
