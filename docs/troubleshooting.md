@@ -460,6 +460,8 @@ Cause: a pull or merge request URL could not become a target: credentials, a dot
 
 Fix: paste the plain URL (`https://github.com/<owner>/<repo>/pull/<number>`), or pass `<owner/repo> <pr> --provider <name>`.
 
+`run` and `loop` take no `--provider`: give `run` the `<owner/repo> <pr|local-name>` of a fetched bundle, and `loop` the `<owner/repo>` alone.
+
 ## `bad-timeout`
 
 Cause: `--timeout` is not a positive number of seconds.
@@ -1563,6 +1565,8 @@ Fix: re-run the write once the other one finishes; a holder that crashed or was 
 Cause: no `<owner/repo> <pr>` was given and none could be settled: no checkout or `origin`, a detached HEAD, no or several bundles recording the branch, or a host lookup that found none, several, or failed. Exits 2.
 
 Fix: pass the target the message names (`verdict <verb> <owner/repo> <pr>`) or a pull request URL.
+
+`loop` takes `<owner/repo>` alone.
 
 ## `test-conflict`
 

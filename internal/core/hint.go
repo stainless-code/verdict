@@ -23,10 +23,13 @@ type HintRule struct {
 // verbLines replaces a row's hint for the verbs that cannot follow it, "" where
 // they can: hint speaks for `run` and the fetch and record verbs, and these
 // compose the same services with their own flags, artifact, and bundle
-// lifetime. Most rows need none, so a row carries only the pointer.
+// lifetime; run and loop need one only where the front door's line names an
+// argument they refuse. Most rows need none, so a row carries only the pointer.
 type verbLines struct {
 	demo  string
 	drain string
+	loop  string
+	run   string
 }
 
 // The per-verb lines more than one [hintRules] row shares.
@@ -229,9 +232,21 @@ var hintRules = []HintRule{
 	{codes: []string{"skill-not-installed"}, hint: "try: install first with " +
 		"'verdict skill install --dir <skills-dir>', or check the target"},
 	{codes: []string{"bad-timeout"}, hint: "try: pass --timeout <positive-seconds> (default 300)"},
-	{codes: []string{"bad-target-url"}, hint: "try: paste the plain pull request URL (https://github.com/<owner>/<repo>/pull/<number>), " +
-		"or pass <owner/repo> <pr> --provider <name>"},
-	{codes: []string{"target-unresolved"}, hint: "try: pass the target explicitly as <owner/repo> <pr>, or a pull request URL"},
+	{
+		codes: []string{"bad-target-url"}, hint: "try: paste the plain pull request URL " +
+			"(https://github.com/<owner>/<repo>/pull/<number>), or pass <owner/repo> <pr> --provider <name>",
+		verbs: &verbLines{
+			loop: "try: pass <owner/repo>, or paste a plain pull request URL to name the repository",
+			run: "try: paste the plain pull request URL (https://github.com/<owner>/<repo>/pull/<number>), " +
+				"or pass <owner/repo> <pr|local-name> for a fetched bundle",
+		},
+	},
+	{
+		codes: []string{"target-unresolved"}, hint: "try: pass the target explicitly as <owner/repo> <pr>, or a pull request URL",
+		verbs: &verbLines{
+			loop: "try: pass the target explicitly as <owner/repo>, or a pull request URL",
+		},
+	},
 	{codes: []string{"host-mismatch"}, hint: "try: point the target, the bundle, and the host variable named above " +
 		"at one host, then re-run"},
 	{codes: []string{"bad-approve"}, hint: "try: pass --approve=true|false"},
@@ -573,6 +588,10 @@ func (r HintRule) own(verb string) string {
 		return r.verbs.demo
 	case verb == "drain":
 		return r.verbs.drain
+	case verb == "loop":
+		return r.verbs.loop
+	case verb == "run":
+		return r.verbs.run
 	}
 	return ""
 }
