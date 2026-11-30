@@ -29,6 +29,7 @@ func writeTransitiveFixture(f *fixture) {
 // test is transitive-import at the hop count that reaches it, a direct import
 // stays the direct mechanism, and the c↔d cycle terminates.
 func TestTestsForTransitiveImportDepth(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeTransitiveFixture(f)
 	f.commit("one")
@@ -46,6 +47,7 @@ func TestTestsForTransitiveImportDepth(t *testing.T) {
 // language's own import data: a TypeScript and a Python test two package hops
 // out are transitive candidates at depth 2.
 func TestTestsForTransitiveScannedLanguages(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("src/a.ts", "export function target(a: number) { return a; }\n")
 	f.write("lib/b.ts", "import { target } from '../src/a.js';\n\nexport function use() {\n  return target(1);\n}\n")
@@ -68,6 +70,7 @@ func TestTestsForTransitiveScannedLanguages(t *testing.T) {
 // `testing`, and that a test naming the declaring package itself keeps the
 // direct mechanism at that same hop.
 func TestTestsForPackageImportIsOneHop(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/a.go", "package a\n\nfunc Target() {}\n")
@@ -88,6 +91,7 @@ func TestTestsForPackageImportIsOneHop(t *testing.T) {
 // TestTestsForDepthCapTruncates proves the depth cap bounds the rows and counts
 // the candidates one hop past it instead of dropping them silently.
 func TestTestsForDepthCapTruncates(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeTransitiveFixture(f)
 	f.commit("one")
@@ -144,6 +148,7 @@ func assertDepthCap(t *testing.T, f *fixture, p string, depth int, rows []TestRo
 // two-hop chain named at depth 2, in Go and in TypeScript, and a one-hop cap
 // counts that file instead of dropping it.
 func TestTestsForSiblingTestKeepsTransitiveCandidate(t *testing.T) {
+	t.Parallel()
 	t.Run("go", func(t *testing.T) {
 		f := newFixture(t)
 		f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
@@ -202,6 +207,7 @@ func TestTestsForSiblingTestKeepsTransitiveCandidate(t *testing.T) {
 // TestTestsForDepthRefusesOutOfRange proves the depth bound refuses through the
 // service, where every transport passes, not only the CLI parser.
 func TestTestsForDepthRefusesOutOfRange(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeTransitiveFixture(f)
 	f.commit("one")

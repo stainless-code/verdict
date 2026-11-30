@@ -25,9 +25,10 @@ const (
 	fakeAgentCostEnv = "VERDICT_TEST_FAKE_AGENT_COST"
 )
 
-// fakeSleep outlives any test's --timeout, so the watchdog is what ends the
-// launch, never the stub.
-const fakeSleep = 5 * time.Second
+// fakeSleep outlives any test's --timeout and however long a loaded machine
+// takes to deliver a cancel, so the watchdog or the cancel is what ends the
+// launch, never the stub. It elapses only when neither kill works.
+const fakeSleep = 2 * time.Minute
 
 // fakeSummary is the optional prose the review document carries. The record
 // path renders the body from the findings, so the summary never has to carry a

@@ -27,8 +27,9 @@ means a human reviewer is the only gate.
 - **Poll with `testenv.Until(t, cond)`.** One 15 s bound and one failure shape
   for every wait the test goroutine blocks on, so a child that never reaches
   the awaited state fails the test instead of the suite's global timeout. A
-  driver goroutine that must act on either outcome keeps its own bounded loop,
-  because `t.Fatalf` cannot run there. — review-only: a raw `time.Sleep` poll
+  driver goroutine that must act on either outcome keeps its own loop, because
+  `t.Fatalf` cannot run there, and ends it when the call it drives returns,
+  never after a count of sleeps. — review-only: a raw `time.Sleep` poll
   compiles and passes.
 - **A test that spawns its own `-race` binary starts it under
   `GORACE=atexit_sleep_ms=0`.** The race runtime sleeps a full second before

@@ -17,6 +17,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	fetchcore "github.com/stainless-code/verdict/internal/core/fetch"
 	"github.com/stainless-code/verdict/internal/core/reviewflow"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -37,8 +38,11 @@ type agentCommander struct {
 	costAt string
 	// severity is the finding's severity; "" is important.
 	severity string
-	spawns   []string
-	argvs    [][]string
+	// stands is where a host process that names no directory starts; "" is
+	// the test process's own.
+	stands string
+	spawns []string
+	argvs  [][]string
 	// dirs is each agent spawn's working directory, beside spawns.
 	dirs           []string
 	fixExit        int
@@ -87,7 +91,7 @@ var (
 
 func (a *agentCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) == 0 || cmd.Argv[0] != agentBinary {
-		return coreexec.Watchdog{}.Run(ctx, cmd)
+		return hostRun(ctx, startedIn(a.stands, cmd))
 	}
 	a.argvs = append(a.argvs, cmd.Argv)
 	if a.rejectUsage && slices.Contains(cmd.Argv, "--output-format") {
@@ -111,6 +115,46 @@ func (a *agentCommander) Run(ctx context.Context, cmd *core.Command) (core.Resul
 	}
 	return core.Result{ExitCode: a.fixExit, Stdout: a.stdout("0.3")}, nil
 }
+
+// hostRun runs a process that is not the agent under the production watchdog.
+// A git helper loses the context's deadline and keeps its cancel: once a
+// deadline exists the watchdog notices a finished child only at its next
+// one-second poll, and the loop's timeout would add that second to each of the
+// verify snapshot's git calls in every leg. The verify command keeps both.
+//
+// This works around the watchdog latency bug in Linear STA-564: remove
+// hostRun's git branch when that fix lands.
+func hostRun(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	if len(cmd.Argv) > 0 && cmd.Argv[0] == "git" {
+		unbudgeted, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		defer cancel()
+		defer context.AfterFunc(ctx, cancel)()
+		ctx = unbudgeted
+	}
+	return coreexec.Watchdog{}.Run(ctx, cmd)
+}
+
+// startedIn is cmd, started in dir when it names no directory of its own.
+func startedIn(dir string, cmd *core.Command) *core.Command {
+	if cmd.Dir != "" {
+		return cmd
+	}
+	pinned := *cmd
+	pinned.Dir = dir
+	return &pinned
+}
+
+// stationed is the fetch commander of a loop standing in dir.
+type stationed struct {
+	inner fetchcore.Commander
+	dir   string
+}
+
+func (s stationed) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	return s.inner.Run(ctx, startedIn(s.dir, cmd))
+}
+
+func (s stationed) LookPath(tool string) error { return s.inner.LookPath(tool) }
 
 // stdout is a spawn's captured output: the measured json result, or nothing.
 func (a *agentCommander) stdout(usd string) string {
@@ -392,6 +436,18 @@ func flowRequest(t *testing.T, repo string, agent *agentCommander) *Request {
 	}
 }
 
+// sideBySide is flowRequest for a leg that runs beside others, so it cannot
+// move the test process into repo, where the shipped loop's own process stands:
+// both commanders start there instead. Serial, these legs sum past go test's
+// package timeout on a busy machine.
+func sideBySide(t *testing.T, repo string, agent *agentCommander) *Request {
+	t.Helper()
+	req := flowRequest(t, repo, agent)
+	req.Flow.Commander = stationed{inner: req.Flow.Commander, dir: repo}
+	agent.stands = repo
+	return req
+}
+
 // TestLoopThroughTheShippedServices proves the production wiring end to end:
 // round 1 reviews, records, fails the gate, fixes, and verifies; round 2
 // re-fetches the fixed tree and passes. Both spawns of round 1 reach the
@@ -402,8 +458,9 @@ func flowRequest(t *testing.T, repo string, agent *agentCommander) *Request {
 // it, so the pass also proves the handoff asks for what the default gate
 // requires.
 //
-// fetch-local reads the process working directory, so the test chdirs and
-// cannot run in parallel.
+// fetch-local reads the process working directory, so this leg chdirs, proving
+// the shipped posture, and cannot run in parallel; the other legs stand their
+// commanders in the repository instead ([sideBySide]).
 func TestLoopThroughTheShippedServices(t *testing.T) {
 	repo := flowRepo(t)
 	t.Chdir(repo)
@@ -463,10 +520,10 @@ func assertFixedRound(t *testing.T, rd *Round) {
 // counts as unknown spend, and a loop with --max-cost-usd stops before round
 // 2's review instead of spending blind.
 func TestLoopUnreportedFixSpendStopsACostCeiling(t *testing.T) {
+	t.Parallel()
 	repo := flowRepo(t)
-	t.Chdir(repo)
 	agent := &agentCommander{t: t}
-	req := flowRequest(t, repo, agent)
+	req := sideBySide(t, repo, agent)
 	req.MaxCostUSD = "5"
 	resp, ref := Run(t.Context(), req)
 	if ref != nil {
@@ -488,8 +545,7 @@ func TestLoopUnreportedFixSpendStopsACostCeiling(t *testing.T) {
 func flowLoop(t *testing.T, agent *agentCommander, maxCost string) (*Response, string) {
 	t.Helper()
 	repo := flowRepo(t)
-	t.Chdir(repo)
-	req := flowRequest(t, repo, agent)
+	req := sideBySide(t, repo, agent)
 	req.MaxCostUSD = maxCost
 	resp, ref := Run(t.Context(), req)
 	if ref != nil {
@@ -505,10 +561,10 @@ func flowLoop(t *testing.T, agent *agentCommander, maxCost string) (*Response, s
 // review spawn carries claude's scoped bundle grant and no edit grant, the fix
 // spawn carries the edit grant, and the operator's `--` tail reaches all.
 func TestLoopRepairsAReviewThatOmitsCoverage(t *testing.T) {
+	t.Parallel()
 	agent := &agentCommander{t: t, coverageLate: true, reportFixCost: true}
 	repo := flowRepo(t)
-	t.Chdir(repo)
-	req := flowRequest(t, repo, agent)
+	req := sideBySide(t, repo, agent)
 	req.AgentArgs = []string{"--model", "opus"}
 	resp, ref := Run(t.Context(), req)
 	if ref != nil {
@@ -562,10 +618,10 @@ const shellDenial = "--disallowedTools=Bash,PowerShell"
 // reaches the gate: an informational finding stays open and shown, and the
 // default tier passes the round instead of spending a fix on it.
 func TestLoopPassesAtImportantWithAnInformationalFinding(t *testing.T) {
+	t.Parallel()
 	repo := flowRepo(t)
-	t.Chdir(repo)
 	agent := &agentCommander{t: t, severity: "informational"}
-	req := flowRequest(t, repo, agent)
+	req := sideBySide(t, repo, agent)
 	req.MaxSeverity = "important"
 	resp, ref := Run(t.Context(), req)
 	if ref != nil {
@@ -584,11 +640,11 @@ func TestLoopPassesAtImportantWithAnInformationalFinding(t *testing.T) {
 // 1 without a fix spawn: the agent attests the empty change as the procedure
 // asks, so the default gate grades coverage as nothing to measure.
 func TestLoopPassesACleanTree(t *testing.T) {
+	t.Parallel()
 	repo := flowRepo(t)
 	git(t, repo, "checkout", "--", "notes.txt")
-	t.Chdir(repo)
 	agent := &agentCommander{t: t, followsProcedure: true}
-	resp, ref := Run(t.Context(), flowRequest(t, repo, agent))
+	resp, ref := Run(t.Context(), sideBySide(t, repo, agent))
 	if ref != nil {
 		t.Fatalf("loop refused: %v", ref)
 	}
@@ -605,6 +661,7 @@ func TestLoopPassesACleanTree(t *testing.T) {
 // which the month-to-date scan counts itself, prices the review's receipt at
 // zero beside it instead of adding the amount twice.
 func TestLoopDatedCostIsNotCountedTwice(t *testing.T) {
+	t.Parallel()
 	resp, repo := flowLoop(t, &agentCommander{t: t, reportFixCost: true, datedCost: true}, "5")
 	if resp.Data.Stop != StopPass {
 		t.Fatalf("stop=%s refusal=%+v, want a pass", resp.Data.Stop, resp.Data.Refusal)
@@ -618,6 +675,7 @@ func TestLoopDatedCostIsNotCountedTwice(t *testing.T) {
 // TestLoopFixThatNeverStartedIsFree proves a fix whose process never started
 // is priced at zero rather than left as unknown spend forever.
 func TestLoopFixThatNeverStartedIsFree(t *testing.T) {
+	t.Parallel()
 	resp, repo := flowLoop(t, &agentCommander{t: t, fixNeverStarts: true}, "")
 	if resp.Data.Stop != StopRefused || resp.Data.Refusal == nil || resp.Data.Refusal.Code != "agent-spawn-failed" {
 		t.Fatalf("stop=%s refusal=%+v, want refused carrying agent-spawn-failed", resp.Data.Stop, resp.Data.Refusal)
@@ -631,6 +689,7 @@ func TestLoopFixThatNeverStartedIsFree(t *testing.T) {
 // TestLoopFailedFixKeepsItsReportedSpend proves a fix that exits non-zero
 // after reporting its spend is still priced: it ran, so it spent.
 func TestLoopFailedFixKeepsItsReportedSpend(t *testing.T) {
+	t.Parallel()
 	resp, repo := flowLoop(t, &agentCommander{t: t, reportFixCost: true, fixExit: 3}, "")
 	if resp.Data.Stop != StopAgentFailed {
 		t.Fatalf("stop=%s refusal=%+v, want agent-failed", resp.Data.Stop, resp.Data.Refusal)
@@ -647,6 +706,7 @@ func TestLoopFailedFixKeepsItsReportedSpend(t *testing.T) {
 // overwrites it. Two $0.1 attempts, the $0.3 fix, and round 2's $0.1 review
 // make $0.6.
 func TestLoopPricesEachReviewAttemptFromItsOwnRecord(t *testing.T) {
+	t.Parallel()
 	agent := &agentCommander{t: t, reportFixCost: true, repairFirst: true}
 	resp, repo := flowLoop(t, agent, "5")
 	if resp.Data.Stop != StopPass {
@@ -665,6 +725,7 @@ func TestLoopPricesEachReviewAttemptFromItsOwnRecord(t *testing.T) {
 // wrote no cost record is unknown, never priced from the earlier attempt's
 // file and never free, so a cost-ceilinged loop stops on it.
 func TestLoopAttemptWithoutItsOwnRecordStaysUnknown(t *testing.T) {
+	t.Parallel()
 	agent := &agentCommander{t: t, reportFixCost: true, repairFirst: true, repairNoCost: true}
 	resp, repo := flowLoop(t, agent, "5")
 	if resp.Data.Stop != StopCostBudget || resp.Data.Refusal == nil || resp.Data.Refusal.Code != codeBudgetUnknown {
@@ -680,6 +741,7 @@ func TestLoopAttemptWithoutItsOwnRecordStaysUnknown(t *testing.T) {
 // scan cannot count (here malformed) prices the review from its est_usd
 // instead of vanishing from every total.
 func TestLoopUncountedDatedCostIsPriced(t *testing.T) {
+	t.Parallel()
 	agent := &agentCommander{t: t, reportFixCost: true, datedCost: true, costAt: "yesterday"}
 	resp, repo := flowLoop(t, agent, "5")
 	if resp.Data.Stop != StopPass {
@@ -696,6 +758,7 @@ func TestLoopUncountedDatedCostIsPriced(t *testing.T) {
 // from the json result the CLI prints — requested on every loop spawn — so a
 // cost-ceilinged loop proceeds past round 1 and the monthly scan counts it.
 func TestLoopMeasuresSpendFromTheCLIsOwnOutput(t *testing.T) {
+	t.Parallel()
 	agent := &agentCommander{t: t, measured: true}
 	resp, repo := flowLoop(t, agent, "5")
 	if resp.Data.Stop != StopPass || len(resp.Data.Rounds) != 2 {
@@ -736,6 +799,7 @@ func assertPricedBy(t *testing.T, repo, source string) {
 // median of past measured spawns of the same agent — the loop proceeds under
 // its cost ceiling with the receipt labeled projected.
 func TestLoopProjectsAnUnreportedSpawnFromPastMeasuredRuns(t *testing.T) {
+	t.Parallel()
 	repo := flowRepo(t)
 	past := filepath.Join(readcommon.StateDir(repo), "local-loop-earlier-1")
 	if err := os.MkdirAll(past, 0o755); err != nil {
@@ -750,9 +814,8 @@ func TestLoopProjectsAnUnreportedSpawnFromPastMeasuredRuns(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(past, "budget.json"), []byte(ledger), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(repo)
 	agent := &agentCommander{t: t}
-	req := flowRequest(t, repo, agent)
+	req := sideBySide(t, repo, agent)
 	req.MaxCostUSD = "5"
 	resp, ref := Run(t.Context(), req)
 	if ref != nil {
@@ -772,6 +835,7 @@ func TestLoopProjectsAnUnreportedSpawnFromPastMeasuredRuns(t *testing.T) {
 // match the CLI's documented shape measures nothing: the spawns fall to the
 // next source, the agent's own cost record and fix-cost.json.
 func TestLoopMalformedOutputFallsToTheSelfReport(t *testing.T) {
+	t.Parallel()
 	agent := &agentCommander{t: t, brokenOutput: true, reportFixCost: true}
 	resp, repo := flowLoop(t, agent, "5")
 	if resp.Data.Stop != StopPass {
@@ -792,6 +856,7 @@ func TestLoopMalformedOutputFallsToTheSelfReport(t *testing.T) {
 // its own: beside the measured receipts it counts nowhere, so the round costs
 // exactly what the CLIs measured.
 func TestLoopMeasuredOutranksTheSelfReport(t *testing.T) {
+	t.Parallel()
 	agent := &agentCommander{t: t, measured: true, selfReportToo: true, reportFixCost: true, datedCost: true}
 	resp, repo := flowLoop(t, agent, "5")
 	if resp.Data.Stop != StopPass {
@@ -808,6 +873,7 @@ func TestLoopMeasuredOutranksTheSelfReport(t *testing.T) {
 // here on the capture cap — spent: its receipt is unknown, never priced zero
 // as a launch that never started.
 func TestLoopCappedFixIsNotFree(t *testing.T) {
+	t.Parallel()
 	resp, repo := flowLoop(t, &agentCommander{t: t, fixCapped: true}, "")
 	if resp.Data.Refusal == nil {
 		t.Fatalf("stop=%s, want the capped fix's refusal", resp.Data.Stop)
@@ -822,6 +888,7 @@ func TestLoopCappedFixIsNotFree(t *testing.T) {
 // for the structured-output flag never fails the loop: the first spawn is
 // retried without it, and the loop stops asking for it.
 func TestLoopRetriesAnAgentThatRejectsTheUsageFlag(t *testing.T) {
+	t.Parallel()
 	agent := &agentCommander{t: t, rejectUsage: true, reportFixCost: true}
 	resp, _ := flowLoop(t, agent, "")
 	if resp.Data.Stop != StopPass {

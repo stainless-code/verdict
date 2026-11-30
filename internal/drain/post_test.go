@@ -10,24 +10,27 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/cli"
 	"github.com/stainless-code/verdict/internal/core"
 	draincore "github.com/stainless-code/verdict/internal/core/drain"
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
+	"github.com/stainless-code/verdict/internal/storelock"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 type drainHostStub struct {
 	postedCount  map[string]int
 	forbidWrites func([]string)
-	pageJSON     string
-	self         string
-	failRootID   string
-	calls        []string
-	postDelay    time.Duration
-	mu           sync.Mutex
+	// onPost runs before each reply post is answered.
+	onPost     func()
+	pageJSON   string
+	self       string
+	failRootID string
+	calls      []string
+	mu         sync.Mutex
 }
 
 func (s *drainHostStub) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
@@ -39,7 +42,9 @@ func (s *drainHostStub) Run(_ context.Context, cmd *core.Command) (core.Result, 
 		}
 	}
 	if isPostReply(cmd.Argv) {
-		s.maybeDelay()
+		if s.onPost != nil {
+			s.onPost()
+		}
 		return s.handlePostReply(cmd.Argv[4], joined)
 	}
 	return s.handleReadOrResolve(cmd.Argv, joined)
@@ -51,16 +56,6 @@ func (s *drainHostStub) recordCall(joined string) {
 	s.calls = append(s.calls, joined)
 	if s.postedCount == nil {
 		s.postedCount = map[string]int{}
-	}
-}
-
-func (s *drainHostStub) maybeDelay() {
-	s.mu.Lock()
-	delay := s.postDelay
-	first := len(s.postedCount) == 0
-	s.mu.Unlock()
-	if delay > 0 && first {
-		time.Sleep(delay)
 	}
 }
 
@@ -390,6 +385,11 @@ func assertSingleIncompleteEnvelope(t *testing.T, out string) {
 	}
 }
 
+// TestPostConcurrentRunsSerialize proves one post at a time owns a bundle: a
+// run that arrives while another is mid-post is refused with zero host calls,
+// and a run after it posts nothing twice. The first run is held inside its
+// first reply until the second has returned, so the two overlap on every
+// machine and the second's lock wait can only expire.
 func TestPostConcurrentRunsSerialize(t *testing.T) {
 	t.Parallel()
 	root, dir := setupDrainBundle(t)
@@ -398,17 +398,132 @@ func TestPostConcurrentRunsSerialize(t *testing.T) {
 		{ThreadID: "PRRT_2", WaitingCommentID: "202", Disposition: draincore.DispositionAnswer, Body: "Answer two."},
 	}
 	writePlanAndDrafts(t, dir, "github", replies, "")
-	cmdr := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot", postDelay: 80 * time.Millisecond}
-	codes, outs, diags := runConcurrentPosts(t, root, cmdr)
-	for i, code := range codes {
-		if code != cli.ExitOK {
-			t.Fatalf("worker %d exit = %d, out=%s, diag=%s", i, code, outs[i], diags[i])
-		}
+	holder := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot"}
+	release := holdFirstPost(t, root, holder, cli.ExitOK)
+	late := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot"}
+	out, diag, code := runDrainTest(t, root, late, []string{"--post"})
+	if code == cli.ExitOK || !strings.Contains(out, storelock.ErrBusy.Error()) {
+		t.Errorf("overlapping run exit = %d, want a busy-lock refusal (out=%s diag=%s)", code, out, diag)
 	}
-	if cmdr.postCount("PRRT_1") != 1 || cmdr.postCount("PRRT_2") != 1 {
-		t.Errorf("post counts = (1:%d, 2:%d), want (1, 1)", cmdr.postCount("PRRT_1"), cmdr.postCount("PRRT_2"))
+	if calls := late.callLog(); len(calls) != 0 {
+		t.Errorf("overlapping run made host calls under another run's lock: %v", calls)
+	}
+	release()
+	if out, diag, code := runDrainTest(t, root, holder, []string{"--post"}); code != cli.ExitOK {
+		t.Fatalf("later run exit = %d, out=%s, diag=%s", code, out, diag)
+	}
+	if holder.postCount("PRRT_1") != 1 || holder.postCount("PRRT_2") != 1 {
+		t.Errorf("post counts = (1:%d, 2:%d), want (1, 1)", holder.postCount("PRRT_1"), holder.postCount("PRRT_2"))
 	}
 	assertConcurrentLedgerAndPlan(t, dir)
+}
+
+// TestPostConcurrentRunWaitsForTheLockThenPosts proves a run that arrives
+// while another is mid-post waits for the lock, then reads what that run left:
+// it posts the one reply the host refused the first run, and nothing twice. The
+// bubble puts the lock wait on a fake clock that moves only once every run is
+// blocked, so no machine speed can expire it.
+func TestPostConcurrentRunWaitsForTheLockThenPosts(t *testing.T) {
+	t.Parallel()
+	root, dir := setupDrainBundle(t)
+	replies := []draincore.Reply{
+		{ThreadID: "PRRT_1", WaitingCommentID: "102", Disposition: draincore.DispositionAnswer, Body: "Answer one."},
+		{ThreadID: "PRRT_2", WaitingCommentID: "202", Disposition: draincore.DispositionAnswer, Body: "Answer two."},
+	}
+	writePlanAndDrafts(t, dir, "github", replies, "")
+	synctest.Test(t, func(t *testing.T) {
+		holder := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot", failRootID: "201"}
+		release := holdFirstPost(t, root, holder, cli.ExitRefused)
+		waiter := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot"}
+		finish := startWaitingPost(t, root, waiter)
+		release()
+		finish()
+		assertPostCounts(t, "first run", holder, 1, 0)
+		assertPostCounts(t, "waiting run", waiter, 0, 1)
+		assertConcurrentLedgerAndPlan(t, dir)
+	})
+}
+
+// startWaitingPost starts a post run inside a synctest bubble, against a bundle
+// another run holds, and returns once it is asleep between lock tries, with no
+// host call made. finish waits for it and fails the test unless it succeeded.
+func startWaitingPost(t *testing.T, root string, cmdr *drainHostStub) (finish func()) {
+	t.Helper()
+	var out, diag string
+	var code int
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		out, diag, code = runDrainTest(t, root, cmdr, []string{"--post"})
+	}()
+	// The clock stops when the bubble's test function exits, so a failed
+	// assertion must not leave this run asleep.
+	t.Cleanup(func() { <-done })
+	// Returns once every other run is blocked or has returned.
+	synctest.Wait()
+	select {
+	case <-done:
+		t.Fatalf("second run ended instead of waiting for the lock: exit = %d, out=%s, diag=%s", code, out, diag)
+	default:
+	}
+	if calls := cmdr.callLog(); len(calls) != 0 {
+		t.Errorf("waiting run made host calls under another run's lock: %v", calls)
+	}
+	return func() {
+		t.Helper()
+		<-done
+		if code != cli.ExitOK {
+			t.Fatalf("waiting run exit = %d, out=%s, diag=%s", code, out, diag)
+		}
+	}
+}
+
+func assertPostCounts(t *testing.T, run string, cmdr *drainHostStub, first, second int) {
+	t.Helper()
+	if got1, got2 := cmdr.postCount("PRRT_1"), cmdr.postCount("PRRT_2"); got1 != first || got2 != second {
+		t.Errorf("%s post counts = (1:%d, 2:%d), want (%d, %d)", run, got1, got2, first, second)
+	}
+}
+
+// holdFirstPost starts a post run and returns once it is blocked inside its
+// first reply, holding the bundle's lock. release lets it finish and fails the
+// test unless it exits wantCode.
+func holdFirstPost(t *testing.T, root string, cmdr *drainHostStub, wantCode int) (release func()) {
+	t.Helper()
+	posting, resume := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	cmdr.onPost = func() {
+		once.Do(func() {
+			close(posting)
+			<-resume
+		})
+	}
+	let := sync.OnceFunc(func() { close(resume) })
+	var out, diag string
+	var code int
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		out, diag, code = runDrainTest(t, root, cmdr, []string{"--post"})
+	}()
+	// A failed assertion must not leave the held run blocked past the test.
+	t.Cleanup(func() {
+		let()
+		<-done
+	})
+	select {
+	case <-posting:
+	case <-done:
+		t.Fatalf("first run ended before posting: exit = %d, out=%s, diag=%s", code, out, diag)
+	}
+	return func() {
+		t.Helper()
+		let()
+		<-done
+		if code != wantCode {
+			t.Fatalf("held run exit = %d, want %d (out=%s, diag=%s)", code, wantCode, out, diag)
+		}
+	}
 }
 
 func assertConcurrentLedgerAndPlan(t *testing.T, dir string) {
@@ -500,26 +615,6 @@ func assertFailedReceiptMergesAcrossRuns(t *testing.T) {
 	if len(plan.Failed) != 2 || plan.Failed[0].ThreadID != "PRRT_1" || plan.Failed[1].ThreadID != "PRRT_2" {
 		t.Errorf("plan.Failed = %+v, want [PRRT_1 PRRT_2]", plan.Failed)
 	}
-}
-
-func runConcurrentPosts(t *testing.T, root string, cmdr *drainHostStub) ([]int, []string, []string) {
-	t.Helper()
-	start := make(chan struct{})
-	var wg sync.WaitGroup
-	codes := make([]int, 2)
-	outs := make([]string, 2)
-	diags := make([]string, 2)
-	for i := range 2 {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			<-start
-			outs[idx], diags[idx], codes[idx] = runDrainTest(t, root, cmdr, []string{"--post"})
-		}(i)
-	}
-	close(start)
-	wg.Wait()
-	return codes, outs, diags
 }
 
 // siblingTmp makes a temp directory beside root and returns the injected
