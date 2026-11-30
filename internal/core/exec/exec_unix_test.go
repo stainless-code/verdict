@@ -538,11 +538,20 @@ func awaitResult(t *testing.T, done <-chan runOutcome) core.Result {
 	return o.res
 }
 
-// procState is ps(1)'s state column for pid, empty once ps no longer lists it:
-// a witness that is not the code under test.
+// psBound ends one ps(1) probe that stalls, so [testenv.Until] gets its turn
+// to retry or to fail.
+const psBound = 2 * time.Second
+
+// procState is ps(1)'s state column for pid, a witness that is not the code
+// under test. It is empty when ps lists nothing and when ps fails, so only a
+// state it names proves anything.
 func procState(t *testing.T, pid int) string {
 	t.Helper()
-	out, err := osexec.CommandContext(t.Context(), "ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+	ctx, cancel := context.WithTimeout(t.Context(), psBound)
+	defer cancel()
+	probe := osexec.CommandContext(ctx, "ps", "-o", "stat=", "-p", strconv.Itoa(pid))
+	probe.WaitDelay = psBound
+	out, err := probe.Output()
 	if err != nil {
 		return ""
 	}
@@ -585,7 +594,7 @@ func TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout(t *testing.T) {
 		}
 	})
 	touch(t, exitFile)
-	testenv.Until(t, func() bool { return procState(t, leader) == "" })
+	testenv.Until(t, func() bool { return !pidAlive(leader) })
 	letGo()
 	res := awaitResult(t, done)
 	if res.ExitCode != 3 || res.TimedOut || res.Decoy {
@@ -605,7 +614,7 @@ func TestCancelHookClaimsAStoppedLeader(t *testing.T) {
 	if err != nil || !expired {
 		t.Fatalf("hook = %v, expired %v; want the stopped leader killed as timed out", err, expired)
 	}
-	exitErr, ok := errors.AsType[*osexec.ExitError](proc.Wait())
+	exitErr, ok := errors.AsType[*osexec.ExitError](collect(t, proc))
 	if !ok {
 		t.Fatal("the stopped leader exited cleanly, want it killed")
 	}

@@ -118,8 +118,14 @@ func runnerCancel(ctx context.Context, proc *osexec.Cmd, grace time.Duration, ex
 // os/exec drops the Cancel hook once it collects the leader, while Wait may
 // still be draining a descendant's pipe, and the Runner has no sweep to end
 // that descendant later.
+//
+// Only a tree that still has a member is signaled. A group id cannot be reused
+// while the group has members, so a group that kept one since the leader exited
+// is this run's own, and can pass to another only after emptying between this
+// check and the signal. The check cannot tell a group that emptied during the
+// drain and had its id handed out again before the look.
 func endLeftBehind(ctx context.Context, proc *osexec.Cmd, grace time.Duration) {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil && treeSignalable(proc) {
 		terminateGroup(proc, grace)
 	}
 }

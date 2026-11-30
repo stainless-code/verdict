@@ -177,9 +177,38 @@ func hookAtDeadline(t *testing.T, hook hookMaker, proc *osexec.Cmd) (bool, error
 	return expired.Load(), err
 }
 
+// collect waits for proc under [testenv.Until]'s bound. A child that never
+// exits fails the test, and its tree is then ended so the Wait returns.
+func collect(t *testing.T, proc *osexec.Cmd) error {
+	t.Helper()
+	done := make(chan struct{})
+	var err error
+	go func() {
+		err = proc.Wait()
+		close(done)
+	}()
+	t.Cleanup(func() {
+		if !closed(done) {
+			_ = killGroup(proc) //nolint:errcheck // the test has already failed
+		}
+		<-done
+	})
+	testenv.Until(t, func() bool { return closed(done) })
+	return err
+}
+
+func closed(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
+}
+
 func wantExit(t *testing.T, proc *osexec.Cmd, code int) {
 	t.Helper()
-	err := proc.Wait()
+	err := collect(t, proc)
 	exitErr, ok := errors.AsType[*osexec.ExitError](err)
 	if !ok || exitErr.ExitCode() != code {
 		t.Fatalf("Wait = %v, want exit %d", err, code)

@@ -354,6 +354,12 @@ func leaderExited(p *os.Process) bool {
 	return exited || err != nil
 }
 
+// treeSignalable is always true: once the leader is collected a tree is ended
+// through its job, which names no pid, so ending an empty one reaches nobody.
+func treeSignalable(_ *osexec.Cmd) bool {
+	return true
+}
+
 func taskkillTree(pid int) error {
 	//nolint:gosec,noctx // G204: fixed argv over our own pid; noctx: the kill must outlive the expired context
 	kill := osexec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid))

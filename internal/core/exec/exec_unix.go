@@ -58,6 +58,12 @@ func terminateGroup(cmd *osexec.Cmd, grace time.Duration) {
 	_ = killGroup(cmd) //nolint:errcheck // no process left to report a kill failure to
 }
 
+// treeSignalable reports whether the process group still has a member a signal
+// would reach.
+func treeSignalable(cmd *osexec.Cmd) bool {
+	return cmd.Process != nil && syscall.Kill(-cmd.Process.Pid, 0) == nil
+}
+
 // signalStop asks the whole group to stop, reporting whether the signal was
 // delivered: a group that is already gone needs no escalation either.
 func signalStop(cmd *osexec.Cmd) bool {
