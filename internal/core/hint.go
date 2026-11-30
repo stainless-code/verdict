@@ -453,7 +453,7 @@ var hintRules = []HintRule{
 		"current review, then post — record.json's decision predates the review or the bundle"},
 	{
 		codes: []string{"repair-exhausted"}, hint: "try: fix every error named in error.problems, " +
-			"then re-run (when the cap was hit, raise --rounds up to 5; for no progress check the round files)",
+			"then re-run (check the round files)",
 		verbs: &verbLines{
 			demo: demoRerunHint,
 		},

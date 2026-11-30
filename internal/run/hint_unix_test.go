@@ -20,6 +20,22 @@ func TestRunHintNamesOnlyRunsFlagsAndFiles(t *testing.T) {
 	t.Run("agent-failed", checkRunFailedHint)
 	t.Run("agent-failed with two finders", checkRunTwoFinderFailedHint)
 	t.Run("no-review-artifact", checkRunNoArtifactHint)
+	t.Run("repair-exhausted", checkRunRepairExhaustedHint)
+}
+
+// checkRunRepairExhaustedHint drives a review that repeats unchanged: only
+// that stop earns the code, so no larger --rounds would answer it.
+func checkRunRepairExhaustedHint(t *testing.T) {
+	f := newFixture(t)
+	f.plant(t, "write")
+	src := filepath.Join(f.bin, "review-src.json")
+	writeFile(t, src, `{"schema_version":"1"}`)
+	t.Setenv("FAKE_REVIEW_SRC", src)
+	_, _, diag := runVerb(t, f, "--agent", "claude")
+	assertRunHint(t, diag, "byte-identical to round 1")
+	if !strings.Contains(diag, "try: fix every error named in error.problems") {
+		t.Errorf("not the repair-exhausted line:\n%s", diag)
+	}
 }
 
 func checkRunFailedHint(t *testing.T) {
