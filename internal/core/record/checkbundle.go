@@ -64,12 +64,7 @@ func withPhaseEvidence(dir string, normalized []byte, res CheckResult, discovery
 	if out.receipt == nil {
 		return res
 	}
-	check := &EvidenceCheck{Receipt: out.receipt, Problems: out.problems}
-	for i := range out.problems {
-		if out.problems[i].Level == core.ProblemLevelError {
-			check.Errors++
-		}
-	}
+	check := newEvidenceCheck(out.receipt, out.problems)
 	res.Evidence = check
 	res.Errors += check.Errors
 	return res

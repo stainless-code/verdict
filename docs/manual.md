@@ -482,7 +482,9 @@ summaries, claims, triage, spec checks, receipts, and verification shapes all
 reach one list. It walks
 the document in order, collects every problem with its JSONPath and exact fix,
 caps the list at 50 (`error.problems_truncated` counts the overflow), and
-refuses once as `bad-review-input`. A clean dry run exits 0, writes nothing,
+refuses once as `bad-review-input`. The cap bounds only what is listed: every
+problem is counted and decides the outcome, and past the cap a warning takes a
+place only when no error wants it. A clean dry run exits 0, writes nothing,
 and reports `data.check` — the finding count and the anchors that leave the inline set
 for the rendered body. Human
 mode prints every problem before the `try:`/`re-enter:` lines; JSON mode
@@ -620,7 +622,11 @@ row: no requirement asked for it.
 Every gap becomes an ordinary review-input problem, so one list names it
 everywhere. A bundle stores the outcome as the evidence receipt in `record.json`
 — one entry per finding quote, the hunk coverage, the spec coverage, the gap
-sentences, and a single `insufficient` flag.
+sentences, and a single `insufficient` flag. `gaps` lists the sentences of at
+most 50 problems, errors ahead of warnings for a place (the notes that are not
+problems, such as hunk-index drift, come on top), and `gaps_omitted` counts the
+problems it leaves out. `insufficient`, the approval, and every count read all
+of them.
 
 | Verb     | What it does with the evidence verdict                                                                                                                                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -4064,7 +4070,10 @@ repeat with evidence gaps left is `review-insufficient`, and a shape-only repeat
 stays `repair-exhausted`. `--json` carries the loop in
 `data.repair` (rounds, rounds to valid, per-round hashes, problems, and each
 round's evidence summary); each round's bytes, check, and evidence receipt stay
-in the bundle's `.run.rounds/` files.
+in the bundle's `.run.rounds/` files. Each round lists at most 50 shape problems
+and 50 evidence problems: the attempt's `truncated` and a refusal's
+`error.problems_truncated` count the ones left out, and the fix list's error and
+warning counts include them.
 
 `--require-coverage` carries `record --require-coverage` into the launch, with
 the same meaning: an absent or partial diff-coverage attestation on a

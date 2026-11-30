@@ -157,7 +157,8 @@ func (st *svc) addEvidenceWarnings(ev *core.EvidenceReceipt) {
 	}
 	for i, gap := range ev.Gaps {
 		if i >= evidenceWarnCap {
-			st.addWarning(fmt.Sprintf("%s+%d more gap(s) — see record.json evidence.gaps", evidencePrefix, len(ev.Gaps)-evidenceWarnCap))
+			st.addWarning(fmt.Sprintf("%s+%d more gap(s) — see record.json evidence.gaps",
+				evidencePrefix, ev.GapCount()-evidenceWarnCap))
 			return
 		}
 		st.addWarning(evidencePrefix + gap)

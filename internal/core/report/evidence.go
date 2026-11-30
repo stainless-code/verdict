@@ -265,7 +265,7 @@ func pendingCrossDetail(pending int) string {
 func gatePresentEvidence(ev *core.EvidenceReceipt) core.GateDimension {
 	if ev.Insufficient {
 		detail := evidenceInsufficientDetail(ev)
-		count := max(len(ev.Gaps), 1)
+		count := max(ev.GapCount(), 1)
 		return core.GateDimension{ID: dimEvidence, Status: dimFail, Count: new(count), Detail: detail}
 	}
 	detail := evidenceSatisfiedDetail(ev)
@@ -284,7 +284,7 @@ func evidenceInsufficientDetail(ev *core.EvidenceReceipt) string {
 	parts := evidenceGapParts(ev)
 	if len(parts) == 0 {
 		if len(ev.Gaps) > 0 {
-			parts = append(parts, fmt.Sprintf("%d evidence gap(s)", len(ev.Gaps)))
+			parts = append(parts, fmt.Sprintf("%d evidence gap(s)", ev.GapCount()))
 		} else {
 			parts = append(parts, core.CodeReviewInsufficient)
 		}
