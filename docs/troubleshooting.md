@@ -350,7 +350,7 @@ Fix: fix the clause named above and re-run.
 
 ## `bad-review-input`
 
-Cause: the agent input is malformed (the message names the field).
+Cause: the agent input is malformed (the message names the field). A launch that spends its `--rounds` cap on a malformed `review.json` ends here too.
 
 Fix: fix the malformed agent input named above; v2 `review.json` wants `{schema_version: "1", findings: [...]}`.
 
@@ -1347,9 +1347,9 @@ Fix: run `verdict record <repo> <slug>` again on the current review (then `post`
 
 ## `repair-exhausted`
 
-Cause: `run --rounds N` spent every round without a valid `review.json` (or a round repeated the prior bytes, so there was no progress to spend). The default is two rounds, so this is a review that stayed invalid across one repair attempt.
+Cause: a repair round repeated the prior `review.json` bytes while it was still malformed, so there was no progress to spend. A run that spends its round cap on a malformed review refuses `bad-review-input` instead.
 
-Fix: fix every error named in `error.problems`, then re-run (when the cap was hit, raise `--rounds` up to 5; for no progress check the round files).
+Fix: fix every error named in `error.problems` (the round files show what the agent wrote), then re-run.
 
 From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
 

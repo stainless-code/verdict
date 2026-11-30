@@ -25,8 +25,8 @@ import (
 )
 
 const (
-	// codeRepairExhausted is the refusal when every round left an invalid
-	// review: the loop spent its round cap without reaching a valid file.
+	// codeRepairExhausted is the refusal when a round repeated the prior bytes
+	// of a still-malformed review. A spent round cap refuses bad-review-input.
 	codeRepairExhausted = "repair-exhausted"
 	// codeRoundsPathUnsafe is the refusal when the bundle's .run.rounds entry
 	// is not a plain directory: ReadDir, Remove, and MkdirAll all follow a

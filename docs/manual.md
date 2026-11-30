@@ -5075,7 +5075,7 @@ agent's own failure visible to CI:
 | `stale-review-artifact` | `review.json` is older than this launch (an earlier run's)                                                         | 1           |
 | `unknown-agent`         | the name is not in the agent table                                                                                 | 1           |
 | `agent-record-failed`   | the launcher could not write its provenance record                                                                 | 1           |
-| `repair-exhausted`      | every round left an invalid `review.json` (or a round repeated the prior bytes)                                    | 1           |
+| `repair-exhausted`      | a round repeated the prior bytes of a malformed `review.json` (a spent cap is `bad-review-input`)                  | 1           |
 | `rounds-path-unsafe`    | the bundle's `.run.rounds` is a symlink or another non-directory                                                   | 1           |
 | `seed-path-unsafe`      | a login or configuration file seeded into the launch's throwaway home is a symlink                                 | 1           |
 
