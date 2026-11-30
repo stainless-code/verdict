@@ -3,6 +3,7 @@
 package backtest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -889,28 +890,54 @@ func checkCancelDuringTheReview(t *testing.T) {
 	f.plant(t, "sleep", "")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	req := f.request(t, nil)
-	done := make(chan *core.RefusalError, 1)
-	go func() {
-		_, ref := RunReplay(ctx, req)
-		done <- ref
-	}()
-	testenv.Until(t, func() bool { return f.launches(t) > 0 })
-	cancel()
-	var ref *core.RefusalError
-	testenv.Until(t, func() bool {
-		select {
-		case ref = <-done:
-			return true
-		default:
-			return false
-		}
-	})
+	cmdr := &cancelOnceLaunched{inner: f.runner(), cancel: cancel, log: f.log}
+	_, ref := RunReplay(ctx, f.request(t, func(r *ReplayRequest) { r.Runtime.Commander = cmdr }))
 	checkReplayCancelText(t, ref)
 	if got := f.launches(t); got != 1 {
 		t.Errorf("launches = %d; the canceled review is the only one", got)
 	}
 	checkNoLeftoverCheckouts(t, f)
+}
+
+// cancelOnceLaunched cancels the run once the agent it spawned has logged its
+// launch, so the cancel lands on a live review. The watch lasts exactly as long
+// as that command: how long the replay takes to reach it, and the child to
+// start, is the machine's business and never fails the test.
+type cancelOnceLaunched struct {
+	inner  core.Commander
+	cancel context.CancelFunc
+	log    string
+}
+
+// Run watches the launch log beside the agent command, then delegates.
+func (c *cancelOnceLaunched) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	if len(cmd.Argv) == 0 || filepath.Base(cmd.Argv[0]) != "claude" {
+		return c.inner.Run(ctx, cmd)
+	}
+	returned := make(chan struct{})
+	var watch sync.WaitGroup
+	watch.Go(func() { cancelOnLine(c.log, c.cancel, returned) })
+	defer watch.Wait()
+	defer close(returned)
+	return c.inner.Run(ctx, cmd)
+}
+
+// cancelOnLine cancels once path holds a whole line, and gives up only when the
+// command that would write it has returned.
+func cancelOnLine(path string, cancel context.CancelFunc, returned <-chan struct{}) {
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if raw, err := os.ReadFile(path); err == nil && bytes.ContainsRune(raw, '\n') {
+			cancel()
+			return
+		}
+		select {
+		case <-returned:
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 // agentRan notes whether the agent launch reached the commander, so a cancel

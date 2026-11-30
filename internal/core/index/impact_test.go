@@ -54,6 +54,7 @@ func (f *fixture) impactRefuse(index string) *core.RefusalError {
 // its callers to the depth cap, and the candidate tests, all read from the
 // index the operator named by ref.
 func TestImpactNamedRefAnswers(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -94,6 +95,7 @@ func TestImpactNamedRefAnswers(t *testing.T) {
 // operator built an index in answers through its HEAD, with no revision
 // argument.
 func TestImpactDirFormAnswers(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -108,6 +110,7 @@ func TestImpactDirFormAnswers(t *testing.T) {
 // another tree warns and keeps its rows: the operator asked for it, so the
 // bundle is never told the rows describe a tree they do not.
 func TestImpactStaleNamesTheAnsweredTree(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -131,6 +134,7 @@ func TestImpactStaleNamesTheAnsweredTree(t *testing.T) {
 // TestImpactUnresolvedHeadWarns proves a bundle head this clone cannot see
 // warns instead of mislabelling the rows, and never refuses.
 func TestImpactUnresolvedHeadWarns(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -150,6 +154,7 @@ func TestImpactUnresolvedHeadWarns(t *testing.T) {
 // TestImpactTruncatesEachList proves the row cap reaches every list and the
 // hidden rows are counted rather than dropped silently.
 func TestImpactTruncatesEachList(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -178,6 +183,7 @@ func TestImpactTruncatesEachList(t *testing.T) {
 // directory with no store, a revision this clone cannot resolve, a tree the
 // store never built, and a corrupt tree file.
 func TestImpactRefusals(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")

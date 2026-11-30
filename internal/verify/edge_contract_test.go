@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -433,7 +434,8 @@ func edgeCode(stdout string) string {
 func TestVerifyContractCancelIsNotATimeout(t *testing.T) {
 	dir := t.TempDir()
 	pid := pidFile(t)
-	edgePatch(t, dir, `sleep 30 & echo $! > "$EDGE_PID"; wait`)
+	// The child outlives any wait for its pid: only the cancel ends this tree.
+	edgePatch(t, dir, `sleep 120 & echo $! > "$EDGE_PID"; wait`)
 	code, stdout := runVerifyCanceledOnceUp(t, dir, pid)
 	if code != cli.ExitBroke {
 		t.Fatalf("exit = %d, want %d (canceled)\nstdout: %s", code, cli.ExitBroke, stdout)
@@ -453,7 +455,9 @@ func TestVerifyContractCancelIsNotATimeout(t *testing.T) {
 }
 
 // runVerifyCanceledOnceUp runs verify in dir and cancels its context once the
-// command has reported its grandchild pid, so a live tree is what dies.
+// command has reported its grandchild pid, so a live tree is what dies. The
+// watch ends with that report or with verify itself, never after a count of
+// sleeps: the snapshot and the shell take as long as the machine needs.
 func runVerifyCanceledOnceUp(t *testing.T, dir, pid string) (int, string) {
 	t.Helper()
 	home := t.TempDir()
@@ -468,20 +472,31 @@ func runVerifyCanceledOnceUp(t *testing.T, dir, pid string) (int, string) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go func() {
-		for range 400 {
-			if raw, err := os.ReadFile(pid); err == nil && strings.HasSuffix(string(raw), "\n") {
-				break
+	returned := make(chan struct{})
+	var watch sync.WaitGroup
+	watch.Go(func() {
+		for !pidReported(pid) {
+			select {
+			case <-returned:
+				return
+			case <-time.After(10 * time.Millisecond):
 			}
-			time.Sleep(10 * time.Millisecond)
 		}
 		cancel()
-	}()
+	})
 	t.Setenv("EDGE_PID", pid)
 	code := verify.Run(ctx, r, []string{"--env-allowlist", "EDGE_PID"}, readcommon.Request{
 		Runtime: &core.Runtime{Env: map[string]string{"HOME": home, "EDGE_PID": pid}}, Repo: "acme/app", Pr: "5201", Root: &dir,
 	})
+	close(returned)
+	watch.Wait()
 	return code, out.String()
+}
+
+// pidReported reports whether the command has written its whole pid line.
+func pidReported(path string) bool {
+	raw, err := os.ReadFile(path)
+	return err == nil && strings.HasSuffix(string(raw), "\n")
 }
 
 // mustRead returns a file's text, failing the test on any error.

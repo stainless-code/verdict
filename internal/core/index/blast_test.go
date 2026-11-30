@@ -80,6 +80,7 @@ func assertPartnerRows(t *testing.T, got []BlastPartnerRow, want ...BlastPartner
 // the file is a changed symbol, callers at depth 1 and 2 appear, and the known
 // depth-3 caller never does.
 func TestBlastPathsWalksDepthTwo(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -124,6 +125,7 @@ func TestBlastPathsWalksDepthTwo(t *testing.T) {
 // last row: the test four package hops out is counted once for every changed
 // symbol of its target file and never named.
 func TestBlastCountsTheDepthCappedTests(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.write("e/e.go", "package e\n\nimport \"example.com/m/d\"\n\nfunc Beyond() {\n\td.Deeper()\n}\n")
@@ -148,6 +150,7 @@ func TestBlastCountsTheDepthCappedTests(t *testing.T) {
 // TestBlastCycleTerminates proves a two-node call cycle answers once per edge
 // instead of growing a row chain.
 func TestBlastCycleTerminates(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -162,6 +165,7 @@ func TestBlastCycleTerminates(t *testing.T) {
 // TestBlastTruncatesEveryList proves the row limit truncates each list and
 // reports the hidden rows instead of dropping them silently.
 func TestBlastTruncatesEveryList(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -188,6 +192,7 @@ func TestBlastTruncatesEveryList(t *testing.T) {
 // TestBlastPRReadsBundleDiff proves --pr takes the changed paths and lines from
 // the fetched bundle's full.diff and reports the bundle head.
 func TestBlastPRReadsBundleDiff(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -218,6 +223,7 @@ func TestBlastPRReadsBundleDiff(t *testing.T) {
 // TestBlastPRFallsBackToHEAD proves a bundle head the store does not hold is
 // named once and the query answers from HEAD instead of refusing.
 func TestBlastPRFallsBackToHEAD(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -244,6 +250,7 @@ func TestBlastPRFallsBackToHEAD(t *testing.T) {
 // declaration it emptied, never the one that follows: deleting A's last body
 // line must not name B.
 func TestBlastDeletionAnchorsStayAboveTheRemovedLine(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/x.go", "package a\n\nfunc A() {\n\t_ = 1\n}\nfunc B() {}\n")
@@ -268,6 +275,7 @@ func TestBlastDeletionAnchorsStayAboveTheRemovedLine(t *testing.T) {
 // reads as a whole-file change and warns, so a rename is never mistaken for a
 // file that changed nothing.
 func TestBlastRenameOnlySectionNamesEveryDeclaration(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -295,6 +303,7 @@ func TestBlastRenameOnlySectionNamesEveryDeclaration(t *testing.T) {
 // TestBlastStaleBundleHead proves a bundle head whose tree is indexed answers
 // from that tree and reads stale when HEAD has moved past it.
 func TestBlastStaleBundleHead(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -332,6 +341,7 @@ func TestBlastStaleBundleHead(t *testing.T) {
 //
 //nolint:revive // the count matrix reads as one block
 func TestBlastNullCountsWithoutIndex(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -371,7 +381,8 @@ func TestBlastNullCountsWithoutIndex(t *testing.T) {
 // TestBlastMissingIndexNamesTheBuildCommand proves the absent-index hint names
 // the tree the operator asked for and the exact build that answers for it, the
 // way the callers and tests-for refusals do: "run verdict index build" alone
-// loses the checkout a --from hand-off read.
+// loses the checkout a --from hand-off read. The hand-off leg chdirs, so the
+// test stays serial.
 func TestBlastMissingIndexNamesTheBuildCommand(t *testing.T) {
 	f := newFixture(t)
 	writeBlastFixture(f)
@@ -402,6 +413,7 @@ func TestBlastMissingIndexNamesTheBuildCommand(t *testing.T) {
 // build --at <tree SHA>` reads as the recovery it is not, because build
 // resolves a commit and refuses every tree SHA with bad-at.
 func TestBlastRawTreeHintOmitsAnUnrunnableBuild(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -444,6 +456,7 @@ func assertAbsentIndex(t *testing.T, resp *Response, label, step, next string) {
 // the default minimum count keeps both partners, and a higher one drops the
 // rarer partner.
 func TestBlastCoChangePartners(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/target.go", "package a\n\nfunc Target() {}\n")
@@ -478,6 +491,7 @@ func TestBlastCoChangePartners(t *testing.T) {
 // partners counts the files they name: two changed paths sharing one partner
 // report two pairs over one partner file.
 func TestBlastCoChangeCountsPairsAndPartners(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/x.go", "package a\n\nfunc X() {}\n")
@@ -506,6 +520,7 @@ func TestBlastCoChangeCountsPairsAndPartners(t *testing.T) {
 
 // TestBlastRefusals pins the query's input refusals.
 func TestBlastRefusals(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -565,6 +580,7 @@ func TestBlastRefusals(t *testing.T) {
 // TestBlastWindowBounds pins the published bounds of --commits, --min-count,
 // and --limit.
 func TestBlastWindowBounds(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")
@@ -592,6 +608,7 @@ func TestBlastWindowBounds(t *testing.T) {
 // stays same-package even when the other changed package reaches it only
 // transitively.
 func TestBlastTestsKeepStrongestMechanism(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeBlastFixture(f)
 	f.commit("one")

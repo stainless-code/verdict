@@ -35,11 +35,28 @@ func sandboxTestEnv(home string) []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}
 }
 
+// probeHangBound is how long one real sandbox probe, a cold Go build included,
+// may run before it is canceled as hung. A loaded machine stays far inside it.
+const probeHangBound = 5 * time.Minute
+
+// probeContext bounds one probe by a cancel, not a deadline: once a deadline
+// exists the watchdog notices a finished child only at its next one-second
+// poll, which would add that second to every probe. It does not derive from the
+// test's context, which is already canceled when a cleanup runs.
+func probeContext() (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	timer := time.AfterFunc(probeHangBound, cancel)
+	return ctx, func() {
+		timer.Stop()
+		cancel()
+	}
+}
+
 // runWrapped runs one command under the shipped sandbox and returns its
 // captured result.
 func runWrapped(t *testing.T, sb *sandbox, env []string, root, vcmd string) core.Result {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := probeContext()
 	defer cancel()
 	res, err := (coreexec.Watchdog{}).Run(ctx, &core.Command{
 		Argv:      sb.argv(vcmd),
@@ -99,7 +116,7 @@ func sandboxExecHostFixture(t *testing.T) (string, string, string, string) {
 // returns the private TMPDIR it created.
 func prepareHostSandbox(t *testing.T, root string, env []string) (*sandbox, string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := probeContext()
 	defer cancel()
 	sb, ref := prepareSandbox(ctx, coreexec.Watchdog{}, root, root, sandboxInputs{childEnv: env}, false)
 	if ref != nil {
@@ -217,7 +234,7 @@ func TestSandboxExecEscapesAdversarialPaths(t *testing.T) {
 	writeSandboxFile(t, filepath.Join(root, "readable.txt"), "readable")
 	env := sandboxTestEnv(home)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := probeContext()
 	defer cancel()
 	sb, ref := prepareSandbox(ctx, coreexec.Watchdog{}, root, root, sandboxInputs{childEnv: env}, false)
 	if ref != nil {
@@ -719,7 +736,7 @@ func probeApp(t *testing.T) (string, string) {
 // variants that prove a single rule on its own.
 func runProfile(t *testing.T, profile string, env []string, root, vcmd string) core.Result {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := probeContext()
 	defer cancel()
 	res, err := (coreexec.Watchdog{}).Run(ctx, &core.Command{
 		Argv: []string{sandboxExecPath, "-p", profile, "bash", "-c", vcmd}, Env: env, Dir: root, OutputCap: sandboxProbeCap,

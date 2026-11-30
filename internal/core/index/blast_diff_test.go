@@ -12,6 +12,7 @@ import (
 //
 //nolint:revive // the diff-fixture table reads as one block
 func TestBlastChangesReadNewSideLines(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		diff string
@@ -157,6 +158,7 @@ index 0000000..1234567
 // header whose change sits after its start line, and a header the parser
 // cannot read.
 func TestBlastHunkSeed(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		header string
 		want   int

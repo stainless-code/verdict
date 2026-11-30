@@ -756,20 +756,21 @@ func TestInventoryCapsReadsAtTheBudgetLeft(t *testing.T) {
 }
 
 // TestInventoryBoundsAHugeDirectory proves enumeration reads only one batch:
-// a 10 000-entry chunks directory yields the source cap, reports truncation,
-// and never materializes the whole directory.
+// a chunks directory several caps deep yields the source cap, reports
+// truncation, and never materializes the whole directory. A few caps prove the
+// bound; every further file only costs the filesystem time on a busy machine.
 func TestInventoryBoundsAHugeDirectory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	chunks := filepath.Join(dir, "chunks")
-	writeChunkEntries(t, chunks, 10_000)
+	writeChunkEntries(t, chunks, 4*maxInventoryEntries)
 	assertBoundedBatch(t, chunks)
 	report := newLayer(dir).inventory(Root{Path: dir}, "1234", dir)
 	if len(report.sources) != maxInventoryEntries {
 		t.Errorf("sources = %d, want the %d-entry cap", len(report.sources), maxInventoryEntries)
 	}
 	if !report.cut {
-		t.Error("cut = false, want truncation reported for a 10 000-entry directory")
+		t.Error("cut = false, want truncation reported for a directory past the cap")
 	}
 }
 

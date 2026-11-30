@@ -24,6 +24,7 @@ func writeScannedFixture(f *fixture) {
 // TestBuildIndexesScannedLanguages proves the scanned file set, the per-file
 // language, and the language breakdown a build reports.
 func TestBuildIndexesScannedLanguages(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeScannedFixture(f)
 	f.commit("one")
@@ -50,6 +51,7 @@ func TestBuildIndexesScannedLanguages(t *testing.T) {
 // declaring directory are lexical rows, and that the same name elsewhere is
 // not attributed.
 func TestCallersTypeScriptRows(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeScannedFixture(f)
 	f.commit("one")
@@ -69,6 +71,7 @@ func TestCallersTypeScriptRows(t *testing.T) {
 // TestCallersPythonRows proves a Python call in the declared module's package
 // is a lexical row with its attribute sites.
 func TestCallersPythonRows(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeScannedFixture(f)
 	f.commit("one")
@@ -101,6 +104,7 @@ func callersOf(t *testing.T, f *fixture, symbol string) *Response {
 // not a caller of the module-level `save`, `log.write(...)` still names the
 // method `write`, and an attribute site naming a class is still a row.
 func TestCallersPythonRespectsDeclarationKind(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("lib/saver.py", "def save(value):\n    return value\n")
 	f.write("lib/store.py", "class Log:\n    def write(self, text):\n        return text\n")
@@ -127,6 +131,7 @@ func TestCallersPythonRespectsDeclarationKind(t *testing.T) {
 // still a candidate at one hop, because its own package imports the declaring
 // one.
 func TestTestsForScannedLanguages(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("util.ts", "export function target(a: number) { return a; }\n")
 	f.write("util.test.ts", "import { target } from './util';\n\ntarget(1);\n")
@@ -152,6 +157,7 @@ func TestTestsForScannedLanguages(t *testing.T) {
 // indexed directory or file contributes no import edge: a test whose only
 // import is missing is not a candidate for a package it never names.
 func TestTestsForUnresolvedSpecifierIsNoEdge(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("util.ts", "export function target(a: number) { return a; }\n")
 	f.write("tests/deep.spec.ts", "import { other } from '../nowhere';\n\nother(1);\n")
@@ -165,6 +171,7 @@ func TestTestsForUnresolvedSpecifierIsNoEdge(t *testing.T) {
 // neither under the shared blob, and that those parses are reported as parses
 // rather than as cache reuse — the shared paths are read again on every build.
 func TestSharedBlobParsesPerLanguage(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("same.ts", "shared(1)\n")
 	f.write("same.py", "shared(1)\n")
@@ -227,6 +234,7 @@ func assertScannedFile(t *testing.T, got *treeFile, path, lang, call string) {
 // TestScannedFileRefusal proves a query naming an unscanned path refuses with
 // the shipped message.
 func TestScannedFileRefusal(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeScannedFixture(f)
 	f.commit("one")
@@ -240,6 +248,7 @@ func TestScannedFileRefusal(t *testing.T) {
 // TestTestPathNamesEveryLanguageRule pins the test-file naming rule of every
 // scanned language.
 func TestTestPathNamesEveryLanguageRule(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		path string
 		want bool
@@ -279,6 +288,7 @@ func writeMixedLanguageFixture(f *fixture) {
 // languages: the Python test is not a candidate for the Go file beside it, nor
 // the Go test for the Python file.
 func TestCandidatesStayInsideOneLanguage(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeMixedLanguageFixture(f)
 	f.commit("one")
@@ -296,6 +306,7 @@ func TestCandidatesStayInsideOneLanguage(t *testing.T) {
 // a test file importing the queried one across a language family is never a
 // candidate, in either directory, and blast-radius inherits the answer.
 func TestImportEdgeStaysInsideOneLanguage(t *testing.T) {
+	t.Parallel()
 	const goTarget = "package pkg\n\nfunc Target() {}\n"
 	const tsTarget = "export function Target() {\n  return 1;\n}\n"
 	cases := []struct {
@@ -364,6 +375,7 @@ func TestImportEdgeStaysInsideOneLanguage(t *testing.T) {
 // TestCallersStayInsideOneLanguage proves a call in one language is not a
 // caller of another language's declaration that happens to share a directory.
 func TestCallersStayInsideOneLanguage(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("pkg/main.go", "package pkg\n\nfunc Target() {}\n")
@@ -385,6 +397,7 @@ func TestCallersStayInsideOneLanguage(t *testing.T) {
 // and that the same statement naming another submodule is only an import of the
 // declaring package: a candidate test, never a reference to this file.
 func TestTestsForPythonSubmoduleImport(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("lib/mod.py", "def helper(x):\n    return x\n")
@@ -403,6 +416,7 @@ func TestTestsForPythonSubmoduleImport(t *testing.T) {
 // not reused for another: renaming a file from `.py` to `.ts` keeps its bytes,
 // so only the recorded language can tell the build to read it again.
 func TestRenameAcrossLanguagesReparses(t *testing.T) {
+	t.Parallel()
 	const src = "function target(a) { return a; }\n"
 	f := newFixture(t)
 	f.write("same.py", src)
