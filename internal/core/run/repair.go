@@ -370,7 +370,7 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 	ref := neverValidRefusal(&attempt, last.check, check, rep.Rounds, last.noProgress, note)
 	// A finder's coverage gap is the union's to settle: its review stands.
 	if ref != nil && args.coverageSoft && ref.Code == coverage.CodeIncomplete {
-		st.handOff(&attempt, note)
+		st.handOff(args.finder, &attempt, note)
 		resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
 		return resp, okRef
 	}
@@ -386,7 +386,7 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 	// throw away the review for the ground it was already sent over, and the
 	// warning says why the rounds were spent so the exit lines are not read as
 	// a clean check.
-	st.handOff(&attempt, note)
+	st.handOff(args.finder, &attempt, note)
 	resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
 	return resp, okRef
 }
@@ -396,10 +396,12 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 const handOffRowCap = 3
 
 // handOff warns why a never-valid loop handed its review off: the error rows it
-// could not clear, and the repeat that stopped the loop when one did. A round
-// with no error row left has nothing to name — a finder's coverage gap alone
-// was always silent, because the union settles it.
-func (st *state) handOff(attempt *core.RunAttempt, note string) {
+// could not clear, and the repeat that stopped the loop when one did. A
+// finder's line names its phase and the union: both finders can hand off the
+// same rows, and the union may still refuse, so nothing promises that record
+// sees the review. A round with no error row left has nothing to name — a
+// finder's coverage gap alone was always silent, because the union settles it.
+func (st *state) handOff(finder string, attempt *core.RunAttempt, note string) {
 	rows := handOffRows(attempt.Problems)
 	if rows == "" {
 		return
@@ -407,6 +409,10 @@ func (st *state) handOff(attempt *core.RunAttempt, note string) {
 	lead := "the last repair round left no valid review"
 	if note != "" {
 		lead = note
+	}
+	if finder != "" {
+		st.warn(core.Msgf("%s: %s; handing the review to the union: %s", finder, lead, rows))
+		return
 	}
 	st.warn(core.Msgf("%s; handing the review off: %s — record records the review and withholds approval",
 		lead, rows))

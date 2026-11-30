@@ -506,9 +506,11 @@ func (c *coordinator) validateAggregate() *core.RefusalError {
 	if c.st.req.RequireCoverage {
 		check = withCoverage(c.dir, raw, check)
 	}
-	// No coverage-gap fallback after the evidence refusal is needed here:
-	// unionCoverageRefusal ran this same gate over these same bytes in freeze,
-	// before any cross check, and nothing rewrites c.review after it.
+	// No coverage-gap fallback after the evidence refusal is needed here: freeze
+	// already refused a union the gate rejects. dedupe may have replaced c.review
+	// since, but the verdict holds: mergedReview changes only findings, summary,
+	// and spec_checks[].finding_sig, while the gate reads only coverage, chunks,
+	// and bundle files.
 	if ref := coverageRefusal(check, ""); ref != nil {
 		return ref
 	}
@@ -793,6 +795,7 @@ func (c *coordinator) discoveryArgs(output string, index int) (*launchArgs, *cor
 	if ref == nil {
 		args.guard = c.checkpoint(output)
 		args.coverageSoft = args.coverage
+		args.finder = finderPhase(index)
 	}
 	return args, ref
 }

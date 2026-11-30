@@ -1,8 +1,12 @@
 package run
 
-import "strings"
+import (
+	"strings"
 
-func displayPassThrough(args, environ []string) ([]string, bool) {
+	"github.com/stainless-code/verdict/internal/agentcatalog"
+)
+
+func displayPassThrough(def *agentcatalog.Launch, args, environ []string) ([]string, bool) {
 	shape := make([]string, len(args))
 	for i := range shape {
 		shape[i] = redactedValue
@@ -10,7 +14,7 @@ func displayPassThrough(args, environ []string) ([]string, bool) {
 	safe := true
 	known := secretValues(environ)
 	for i := 0; i < len(args); {
-		n, ok := displayOption(args[i:], known)
+		n, ok := displayOption(def, args[i:], known)
 		if ok {
 			copy(shape[i:i+n], args[i:i+n])
 		} else {
@@ -21,7 +25,10 @@ func displayPassThrough(args, environ []string) ([]string, bool) {
 	return shape, safe
 }
 
-func displayOption(args, known []string) (int, bool) {
+func displayOption(def *agentcatalog.Launch, args, known []string) (int, bool) {
+	if key, value, ok := modelConfig(def, args); ok && modelSetting(key) {
+		return 2, displayValue(value, known)
+	}
 	name, value, inline := strings.Cut(args[0], "=")
 	switch name {
 	case modelFlag, "-m", "--max-budget-usd", "--max-cost", "--max-turns":
@@ -37,19 +44,26 @@ func displayOption(args, known []string) (int, bool) {
 	return 2, displayValue(args[1], known)
 }
 
+// modelSetting reports a config key that names or tunes the model itself. A
+// connection setting's value can be a URL or header carrying a credential, so
+// a render never shows one.
+func modelSetting(key string) bool {
+	return !strings.Contains(key, ".") && (key == "model" || strings.HasPrefix(key, "model_"))
+}
+
 func displayValue(value string, known []string) bool {
 	const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.:/"
 	return value != "" && strings.Trim(value, chars) == "" && !isSecretValue(value, known)
 }
 
-func printablePassThrough(args, environ []string) bool {
-	_, safe := displayPassThrough(args, environ)
+func printablePassThrough(def *agentcatalog.Launch, args, environ []string) bool {
+	_, safe := displayPassThrough(def, args, environ)
 	return safe
 }
 
 func (st *state) displayArgv(args *launchArgs) ([]string, []string) {
 	shape, secrets := recordArgv(args.argv, args.prompt, st.req.Environ)
-	displayed, _ := displayPassThrough(st.req.PassThrough, st.req.Environ)
+	displayed, _ := displayPassThrough(&args.def, st.req.PassThrough, st.req.Environ)
 	offset := argvPrefixLen(&args.def, args.model(), args.fixed())
 	for i, value := range displayed {
 		if value == redactedValue {

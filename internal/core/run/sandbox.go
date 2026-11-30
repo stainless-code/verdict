@@ -250,8 +250,7 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	if !core.StartsHostProcesses(st.commander()) {
 		return nil
 	}
-	owned := operatorSpells(st.req.PassThrough,
-		slices.Concat(def.PermissionFlags, def.DiscoveryOverrideFlags, def.ReviewOwnedFlags))
+	owned := decidesPermissions(def, st.req.PassThrough, def.ReviewOwnedFlags...)
 	if st.bareBox(def, owned) {
 		return nil
 	}

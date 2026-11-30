@@ -192,8 +192,7 @@ func attachedShort(arg, flag string) bool {
 // a grant the row documents could not be spelled for dir; the launch then
 // runs without it and the caller warns.
 func reviewGrant(def *agentcatalog.Launch, passthrough []string, cwd, stateRoot, dir string) (grant []string, why string) {
-	if len(def.ReviewWriteArgs) == 0 ||
-		operatorSpells(passthrough, slices.Concat(def.PermissionFlags, def.DiscoveryOverrideFlags)) {
+	if len(def.ReviewWriteArgs) == 0 || decidesPermissions(def, passthrough) {
 		return nil, ""
 	}
 	path, why := rulePath(cwd, stateRoot, dir)
