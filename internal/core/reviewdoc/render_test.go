@@ -311,7 +311,7 @@ func insufficientRenderInput() *reviewdoc.RenderInput {
 		Approval: &core.ApprovalReceipt{
 			Approved:     false,
 			Insufficient: true,
-			Reason:       "review-insufficient: finding 2 quote does not match full.diff at pkg/cache.go:19 (text-differs)",
+			Reason:       "review-insufficient: finding 2 quote does not match full.diff at pkg/cache.go:19 (text-differs) — quote matches no line in pkg/cache.go",
 			Tier:         "important",
 		},
 		Evidence: &core.EvidenceReceipt{
@@ -321,7 +321,7 @@ func insufficientRenderInput() *reviewdoc.RenderInput {
 			},
 			Receipts: core.EvidenceReceipts{Total: 2, Covered: 0, Complete: false},
 			Gaps: []string{
-				"finding 2 quote does not match full.diff at pkg/cache.go:19 (text-differs)",
+				"finding 2 quote does not match full.diff at pkg/cache.go:19 (text-differs) — quote matches no line in pkg/cache.go",
 				"hunk pkg/cache.go\tNEW\t1\t25 has no matched receipt",
 				"hunk pkg/auth.go\tNEW\t30\t55 has no matched receipt",
 			},

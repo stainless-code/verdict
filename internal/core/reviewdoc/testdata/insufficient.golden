@@ -1,5 +1,5 @@
 > ⛔ Evidence checks insufficient — no approval.
-> Decision: withheld — review-insufficient: finding 2 quote does not match full.diff at pkg/cache.go:19 (text-differs)
+> Decision: withheld — review-insufficient: finding 2 quote does not match full.diff at pkg/cache.go:19 (text-differs) — quote matches no line in pkg/cache.go
 > Basis: 0 reproduced · 0 ran · 1 walked · 1 pointed · 0 said · 0 rules cited · 0 verified fixes
 
 Reviewed auth and cache changes; one cache write appears unsynchronized.
@@ -22,7 +22,7 @@ if commits landed on feat/cache-fix since, treat every bug/file/line as POTENTIA
 - Quotes: 1/2 finding quotes verified
 - Receipts: 0/2 changed hunks verified
 - Gaps:
-  - finding 2 quote does not match full.diff at pkg/cache.go:19 (text-differs)
+  - finding 2 quote does not match full.diff at pkg/cache.go:19 (text-differs) — quote matches no line in pkg/cache.go
   - hunk pkg/cache.go:NEW:1-25 has no matched receipt
   - hunk pkg/auth.go:NEW:30-55 has no matched receipt
 

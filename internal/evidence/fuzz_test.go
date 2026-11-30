@@ -66,17 +66,17 @@ func FuzzMatchQuote(f *testing.F) {
 		}
 		res := evidence.MatchQuote(idx, req)
 		assertValidQuoteResult(t, res)
-		if res.Reason == "text-differs" {
+		if res.Reason == "text-differs" || res.Reason == "line-not-in-bundle" {
 			assertNamedLineVerifies(t, idx, req)
 		}
 	})
 }
 
-// assertNamedLineVerifies holds the line LocateQuote names for a text-differs
-// quote to its meaning: citing it verifies the quote.
+// assertNamedLineVerifies holds the line LocateQuote names for a quote refused
+// for its text or its line to its meaning: citing it verifies the quote.
 func assertNamedLineVerifies(t *testing.T, idx *evidence.DiffIndex, req evidence.QuoteRequest) {
 	t.Helper()
-	loc := evidence.LocateQuote(idx, req)
+	loc, _ := evidence.LocateQuote(idx, req)
 	if loc.Matches == 0 {
 		return
 	}

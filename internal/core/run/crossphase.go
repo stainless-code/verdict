@@ -465,10 +465,22 @@ func crossQuoteProblems(idx *evidence.DiffIndex, path string, verdict, raw any) 
 	}
 	if reason := crossQuoteMismatch(idx, quote, sides); reason != "" {
 		problems = append(problems, crossProblem(path, core.QuoteProblemCode(reason),
-			fmt.Sprintf("quote does not match full.diff at %s:%d (%s)", strconv.Quote(quote.Path), quote.Line, reason),
+			fmt.Sprintf("quote does not match full.diff at %s:%d (%s)", strconv.Quote(quote.Path), quote.Line, reason)+
+				crossWhereabouts(idx, quote, sides, reason),
 			"copy an exact line from that hunk of full.diff, or answer insufficient"))
 	}
 	return problems
+}
+
+// crossWhereabouts is record's message ending for the side the checker wrote,
+// with the path quoted as the rest of the message quotes it. A side that is
+// neither one was matched on both, so there is no cited side to answer for.
+func crossWhereabouts(idx *evidence.DiffIndex, quote panelcore.CodeQuote, sides []string, reason string) string {
+	if len(sides) != 1 {
+		return ""
+	}
+	req := evidence.QuoteRequest{Path: quote.Path, Side: sides[0], Line: quote.Line, Quote: quote.Text}
+	return recordcore.QuoteWhereabouts(idx, req, reason, strconv.Quote(quote.Path))
 }
 
 // crossQuoteFields are the only keys a checker quote carries: the receipt

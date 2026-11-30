@@ -97,22 +97,26 @@ func MatchQuote(idx *DiffIndex, req QuoteRequest) QuoteResult {
 }
 
 // LocateQuote tells a wrong line number apart from wrong text after a
-// text-differs result. It applies the matcher's own rule to every hunk of the
-// cited file on the cited side, so citing the line it names would verify, and
-// it reads hunk lines only, which bounds the cost by the diff. It verifies
-// nothing.
-func LocateQuote(idx *DiffIndex, req QuoteRequest) QuoteLocation {
+// text-differs or line-not-in-bundle result. It applies the matcher's own rule
+// to every hunk of the cited file on the cited side, so citing the line it
+// names would verify, and it reads hunk lines only, which bounds the cost by
+// the diff. It verifies nothing. It reports false when the request names no
+// path, side or line it can search, so that no match is never mistaken for it.
+func LocateQuote(idx *DiffIndex, req QuoteRequest) (QuoteLocation, bool) {
 	var loc QuoteLocation
-	_, quoteLines := NormalizeQuote(req.Quote)
 	df, side, reason := resolveQuoteTarget(idx, req)
-	if reason != "" || len(quoteLines) == 0 {
-		return loc
+	if reason != "" {
+		return loc, false
+	}
+	_, quoteLines := NormalizeQuote(req.Quote)
+	if len(quoteLines) == 0 {
+		return loc, true
 	}
 	for i := range df.Hunks {
 		lines, hStart, _ := hunkSideLines(&df.Hunks[i], side)
 		loc.scanHunk(lines, hStart, quoteLines, req.Line)
 	}
-	return loc
+	return loc, true
 }
 
 // scanHunk counts every run of quoteLines in one hunk's lines.
