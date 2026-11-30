@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,6 +62,65 @@ func TestBaseChildProcess(t *testing.T) {
 	}
 	if err := os.WriteFile(report, []byte(strings.Join(leaked, "\n")), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// agentNames are the variables a caller's agent setup exports; each one
+// would change what a fake agent's launch does.
+var agentNames = []string{
+	"CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR",
+	"XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+	"OPENCODE_DB", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
+}
+
+// TestClearAgentEnvUnsetsAndRestores proves each variable is absent, not
+// merely empty, for the test that cleared it, and is the caller's again after.
+func TestClearAgentEnvUnsetsAndRestores(t *testing.T) {
+	for _, name := range agentNames {
+		t.Setenv(name, "/caller/"+name)
+	}
+	t.Run("cleared", func(t *testing.T) {
+		testenv.ClearAgentEnv(t)
+		requireAgentNamesAbsent(t)
+	})
+	requireCallerValues(t)
+}
+
+// requireAgentNamesAbsent fails for each agent variable that is still set.
+func requireAgentNamesAbsent(t *testing.T) {
+	t.Helper()
+	for _, name := range agentNames {
+		if got, ok := os.LookupEnv(name); ok {
+			t.Errorf("%s is still set to %q", name, got)
+		}
+	}
+}
+
+// requireCallerValues fails for each agent variable the test did not give back.
+func requireCallerValues(t *testing.T) {
+	t.Helper()
+	for _, name := range agentNames {
+		if got := os.Getenv(name); got != "/caller/"+name {
+			t.Errorf("%s after the test = %q, want the caller's value", name, got)
+		}
+	}
+}
+
+// TestAgentVariablesNeverReachAChild proves both environments a fixture can
+// hand a launch drop the caller's agent variables and keep the rest.
+func TestAgentVariablesNeverReachAChild(t *testing.T) {
+	caller := []string{"PATH=/bin"}
+	for _, name := range agentNames {
+		t.Setenv(name, "/caller/"+name)
+		caller = append(caller, name+"=/caller/"+name)
+	}
+	if got := testenv.WithoutAgentEnv(caller); !slices.Equal(got, []string{"PATH=/bin"}) {
+		t.Errorf("WithoutAgentEnv = %q, want only PATH", got)
+	}
+	for _, kv := range testenv.Base(nil) {
+		if name, _, _ := strings.Cut(kv, "="); slices.Contains(agentNames, name) {
+			t.Errorf("Base kept %s", kv)
+		}
 	}
 }
 
@@ -131,6 +191,11 @@ func TestGitConfigPinsTheSystemScope(t *testing.T) {
 func TestEvalsHelperMatchesGo(t *testing.T) {
 	got := evalsHelperEnv(t)
 	checkEvalsDropped(t, got)
+	for _, name := range agentNames {
+		if value, ok := got[name]; ok {
+			t.Errorf("evals helper kept %s=%s", name, value)
+		}
+	}
 	checkEvalsGitConfig(t, got)
 }
 
@@ -195,6 +260,9 @@ func evalsHelperEnv(t *testing.T) map[string]string {
 	cmd.Env = append(os.Environ(),
 		"GH_TOKEN=fake", "GITHUB_TOKEN=fake", "NPM_TOKEN=fake",
 		"AWS_SECRET_ACCESS_KEY=fake", "AWS_REGION=fake", "SOME_KEY=fake")
+	for _, name := range agentNames {
+		cmd.Env = append(cmd.Env, name+"=/caller/"+name)
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("evals helper: %v\n%s", err, out)

@@ -2,7 +2,7 @@ exit: 1
 --- stdout ---
 
 --- stderr ---
-warn: evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs)
+warn: evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt
 warn: evidence: hunk notes.txt	NEW	1	7 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	11	17 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	21	27 has no matched receipt

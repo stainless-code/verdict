@@ -14,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	loopcore "github.com/stainless-code/verdict/internal/core/loop"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // newRunner builds the runner one call renders through.
@@ -164,9 +165,11 @@ func TestParseTimeoutRefuses(t *testing.T) {
 }
 
 // TestRunPrintRendersThePlan proves --print exits 0, writes nothing, and lists
-// every step under its round with the fix prompt the operator supplied.
+// every step under its round with the fix prompt the operator supplied. It
+// stays serial: the plan is checked against the process environment, which
+// has to be cleared of the caller's agent variables.
 func TestRunPrintRendersThePlan(t *testing.T) {
-	t.Parallel()
+	testenv.ClearAgentEnv(t)
 	req := request(t)
 	prompt := filepath.Join(t.TempDir(), "fix.md")
 	if err := os.WriteFile(prompt, []byte("Only fix the security findings."), 0o600); err != nil {

@@ -8,7 +8,7 @@ exit: 1
   "at": "0000-00-00T00:00:00Z",
   "next": "",
   "warnings": [
-    "evidence: finding 1 quote does not match full.diff at notes.txt:3 (text-differs)",
+    "evidence: finding 1 quote does not match full.diff at notes.txt:3 (text-differs) — quote matches no line in notes.txt",
     "evidence: hunk notes.txt\tNEW\t1\t7 has no matched receipt",
     "evidence: hunk notes.txt\tNEW\t11\t17 has no matched receipt",
     "evidence: hunk notes.txt\tNEW\t21\t27 has no matched receipt",
@@ -24,7 +24,7 @@ exit: 1
   }
 }
 --- stderr ---
-warn: evidence: finding 1 quote does not match full.diff at notes.txt:3 (text-differs)
+warn: evidence: finding 1 quote does not match full.diff at notes.txt:3 (text-differs) — quote matches no line in notes.txt
 warn: evidence: hunk notes.txt	NEW	1	7 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	11	17 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	21	27 has no matched receipt

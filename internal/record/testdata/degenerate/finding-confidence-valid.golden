@@ -9,7 +9,7 @@ exit: 0
   "next": "report or triage the local bundle; post stays refused (no PR target)",
   "warnings": [
     "$.findings[0].rigor: rigor is unset",
-    "evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs)",
+    "evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt",
     "evidence: hunk notes.txt\tNEW\t1\t7 has no matched receipt",
     "evidence: hunk notes.txt\tNEW\t11\t17 has no matched receipt",
     "evidence: hunk notes.txt\tNEW\t21\t27 has no matched receipt",
@@ -40,13 +40,13 @@ exit: 0
         "locator": "notes.txt:2"
       }
     ],
-    "evidence": {"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","diff_sha256":"a9823d4d377b7fd0c9dc0d92370323d29898489f9de88b6c3d32296dab229282","quotes":[{"path":"notes.txt","side":"RIGHT","status":"unverified","reason":"text-differs","line":2}],"gaps":["finding 1 quote does not match full.diff at notes.txt:2 (text-differs)","hunk notes.txt\tNEW\t1\t7 has no matched receipt","hunk notes.txt\tNEW\t11\t17 has no matched receipt","hunk notes.txt\tNEW\t21\t27 has no matched receipt","hunk notes.txt\tNEW\t31\t37 has no matched receipt","hunk other.txt\tNEW\t1\t3 has no matched receipt"],"receipts":{"total":5,"covered":0,"exempt":0,"complete":false},"spec":{"total":0,"covered":0,"min":0,"met":true},"insufficient":true}
+    "evidence": {"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","diff_sha256":"a9823d4d377b7fd0c9dc0d92370323d29898489f9de88b6c3d32296dab229282","quotes":[{"path":"notes.txt","side":"RIGHT","status":"unverified","reason":"text-differs","line":2}],"gaps":["finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt","hunk notes.txt\tNEW\t1\t7 has no matched receipt","hunk notes.txt\tNEW\t11\t17 has no matched receipt","hunk notes.txt\tNEW\t21\t27 has no matched receipt","hunk notes.txt\tNEW\t31\t37 has no matched receipt","hunk other.txt\tNEW\t1\t3 has no matched receipt"],"receipts":{"total":5,"covered":0,"exempt":0,"complete":false},"spec":{"total":0,"covered":0,"min":0,"met":true},"insufficient":true}
   },
   "error": null
 }
 --- stderr ---
 warn: $.findings[0].rigor: rigor is unset
-warn: evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs)
+warn: evidence: finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt
 warn: evidence: hunk notes.txt	NEW	1	7 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	11	17 has no matched receipt
 warn: evidence: hunk notes.txt	NEW	21	27 has no matched receipt
@@ -123,8 +123,8 @@ other.txt	NEW	1	3
   "validation_counts": {"confirmed":0,"rejected":0,"downgraded":0,"unvalidated":1},
   "validation_mode": "warn",
   "rigor_floors": {"critical":"walked","important":"pointed","informational":"said"},
-  "approval": {"reason":"review-insufficient: finding 1 quote does not match full.diff at notes.txt:2 (text-differs)","tier":"important","gating_sigs":[],"approved":false,"insufficient":true},
-  "evidence": {"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","diff_sha256":"a9823d4d377b7fd0c9dc0d92370323d29898489f9de88b6c3d32296dab229282","quotes":[{"path":"notes.txt","side":"RIGHT","status":"unverified","reason":"text-differs","line":2}],"gaps":["finding 1 quote does not match full.diff at notes.txt:2 (text-differs)","hunk notes.txt\tNEW\t1\t7 has no matched receipt","hunk notes.txt\tNEW\t11\t17 has no matched receipt","hunk notes.txt\tNEW\t21\t27 has no matched receipt","hunk notes.txt\tNEW\t31\t37 has no matched receipt","hunk other.txt\tNEW\t1\t3 has no matched receipt"],"receipts":{"total":5,"covered":0,"exempt":0,"complete":false},"spec":{"total":0,"covered":0,"min":0,"met":true},"insufficient":true}
+  "approval": {"reason":"review-insufficient: finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt","tier":"important","gating_sigs":[],"approved":false,"insufficient":true},
+  "evidence": {"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","diff_sha256":"a9823d4d377b7fd0c9dc0d92370323d29898489f9de88b6c3d32296dab229282","quotes":[{"path":"notes.txt","side":"RIGHT","status":"unverified","reason":"text-differs","line":2}],"gaps":["finding 1 quote does not match full.diff at notes.txt:2 (text-differs) — quote matches no line in notes.txt","hunk notes.txt\tNEW\t1\t7 has no matched receipt","hunk notes.txt\tNEW\t11\t17 has no matched receipt","hunk notes.txt\tNEW\t21\t27 has no matched receipt","hunk notes.txt\tNEW\t31\t37 has no matched receipt","hunk other.txt\tNEW\t1\t3 has no matched receipt"],"receipts":{"total":5,"covered":0,"exempt":0,"complete":false},"spec":{"total":0,"covered":0,"min":0,"met":true},"insufficient":true}
 }
 --- file C/.verdict/state/local-dg/store.json ---
 {
