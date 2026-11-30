@@ -153,9 +153,6 @@ func (st *state) prepareExecute(dir string) (core.Commander, *core.RefusalError)
 	if ref := st.prepareEnv(dir, readcommon.BundleBase(dir, nil)); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	if !coreexec.WatchdogEnforced() {
-		st.warn("no ps(1) — timeout unenforced for this run")
-	}
 	return commander, nil
 }
 

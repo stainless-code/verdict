@@ -322,7 +322,7 @@ func usageText() string {
 		"    a variable refuses as verify-indirection.\n" +
 		"  doctor [--provider github|gitlab|gitcafe|forgejo|bitbucket|azure] [--json]\n" +
 		"    preflight the configured host: its CLI and auth, plus .verdict storage\n" +
-		"    writability, hard-fail the run; scopes, git, ps, and API reachability warn\n" +
+		"    writability, hard-fail the run; scopes, git, and API reachability warn\n" +
 		"    only (never fail). --provider picks the host (default github); github reads\n" +
 		"    through gh, gitlab through glab, gitcafe through cafe, and\n" +
 		"    forgejo/bitbucket/azure check curl or az plus the credential variables\n" +

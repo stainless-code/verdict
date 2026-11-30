@@ -3,7 +3,6 @@
 package exec
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -33,13 +32,9 @@ const (
 	// jobLimitKillOnJobClose terminates survivors when the last job handle
 	// closes (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE).
 	jobLimitKillOnJobClose = 0x2000
-	// processQueryLimitedInformation lets us read the exit code.
-	processQueryLimitedInformation = 0x1000
 	// processSetQuota is required by AssignProcessToJobObject alongside
 	// PROCESS_TERMINATE.
 	processSetQuota = 0x0100
-	// stillActive is STILL_ACTIVE: the process has not exited.
-	stillActive = 259
 	// forcedExitCode is the exit status TerminateJobObject records.
 	forcedExitCode = 1
 )
@@ -50,7 +45,6 @@ var (
 	procAssignProcessToJob      = syscall.NewLazyDLL("kernel32.dll").NewProc("AssignProcessToJobObject")
 	procTerminateJobObject      = syscall.NewLazyDLL("kernel32.dll").NewProc("TerminateJobObject")
 	procQueryInformationJob     = syscall.NewLazyDLL("kernel32.dll").NewProc("QueryInformationJobObject")
-	procGetExitCodeProcess      = syscall.NewLazyDLL("kernel32.dll").NewProc("GetExitCodeProcess")
 	procThread32First           = syscall.NewLazyDLL("kernel32.dll").NewProc("Thread32First")
 	procThread32Next            = syscall.NewLazyDLL("kernel32.dll").NewProc("Thread32Next")
 	procOpenThread              = syscall.NewLazyDLL("kernel32.dll").NewProc("OpenThread")
@@ -332,8 +326,38 @@ func killGroup(cmd *osexec.Cmd) error {
 // terminateGroup ends the job object at once, grace or not: a graceful stop on
 // Windows needs a console control event a windowless job cannot be handed, so
 // the tree is killed the way every verb's tree is.
+//
+// The process handle is held across the kill, so the pid the taskkill fallback
+// names cannot be reused under it. Once Wait has released the handle only the
+// job, which names no pid, is ended, with whatever the leader left in it.
 func terminateGroup(cmd *osexec.Cmd, _ time.Duration) {
-	_ = killGroup(cmd) //nolint:errcheck // the job object is already gone or unreachable
+	if cmd.Process == nil {
+		return
+	}
+	released := cmd.Process.WithHandle(func(uintptr) {
+		_ = killGroup(cmd) //nolint:errcheck // the job object is already gone or unreachable
+	})
+	if tr := treeFor(cmd); released != nil && tr != nil {
+		tr.terminate()
+	}
+}
+
+// leaderExited reports whether the command's leader has exited, asked through
+// the handle os holds for it, which no reused pid can answer. Wait releases
+// that handle only after the exit, so a released one reads as exited.
+func leaderExited(p *os.Process) bool {
+	exited := false
+	err := p.WithHandle(func(handle uintptr) {
+		event, waitErr := syscall.WaitForSingleObject(syscall.Handle(handle), 0)
+		exited = waitErr == nil && event == syscall.WAIT_OBJECT_0
+	})
+	return exited || err != nil
+}
+
+// treeSignalable is always true: once the leader is collected a tree is ended
+// through its job, which names no pid, so ending an empty one reaches nobody.
+func treeSignalable(_ *osexec.Cmd) bool {
+	return true
 }
 
 func taskkillTree(pid int) error {
@@ -345,21 +369,6 @@ func taskkillTree(pid int) error {
 		return fmt.Errorf("taskkill verify tree: %v\n%s", err, out)
 	}
 	return nil
-}
-
-func processAlive(_ context.Context, cmd *osexec.Cmd) bool {
-	if cmd.Process == nil {
-		return false
-	}
-	handle, err := syscall.OpenProcess(processQueryLimitedInformation, false, pid32(cmd.Process.Pid))
-	if err != nil {
-		return false
-	}
-	defer closeHandle(handle) // the liveness read already rules
-	var code uint32
-	r, _, _ := procGetExitCodeProcess.Call( //nolint:errcheck // GetLastError, ruled by the result word
-		uintptr(handle), uintptr(unsafe.Pointer(&code)))
-	return win32OK(r) && code == stillActive
 }
 
 func sweepOrphans(cmd *osexec.Cmd) bool {
@@ -411,10 +420,6 @@ func waitStatusOf(exitErr *osexec.ExitError) (waitStatus, bool) {
 
 func timeoutExitCode() (int, bool) {
 	return sigkillExit, true
-}
-
-func havePS() bool {
-	return true
 }
 
 type waitStatus struct {

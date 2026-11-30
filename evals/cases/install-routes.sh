@@ -167,7 +167,7 @@ fi
 route_intercepts="$(( $(wc -l <"$EVAL_STUBLOG" | tr -d ' ') - stub_before ))"
 MINBIN="$EVAL_SANDBOX/minbin"
 mkdir -p "$MINBIN"
-for tool in bash dirname git ps readlink; do
+for tool in bash dirname git readlink; do
   ln -s "$(command -v "$tool")" "$MINBIN/$tool"
 done
 ln -s "$EVAL_STUBBIN/gh" "$MINBIN/gh"

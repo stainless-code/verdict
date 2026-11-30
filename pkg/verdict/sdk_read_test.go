@@ -265,9 +265,9 @@ func TestClientCalibrate(t *testing.T) {
 	requireRefusal(t, err, "bad-judgment", "try: re-run with one of the valid values named above")
 }
 
-// TestClientDoctor proves the doctor verb through the SDK: with no gh, git,
-// or ps on PATH the preflight rows are the typed unhealthy set (readBare
-// needs no repo/PR positionals).
+// TestClientDoctor proves the doctor verb through the SDK: with no gh on PATH
+// the preflight rows are the typed unhealthy set (readBare needs no repo/PR
+// positionals).
 func TestClientDoctor(t *testing.T) {
 	t.Chdir(t.TempDir())
 	onlyPath(t, "git")

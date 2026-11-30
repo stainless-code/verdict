@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	osexec "os/exec"
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 )
@@ -26,7 +28,9 @@ import (
 // (GO-EXEC-05). An over-cap stdout returns [core.OutputCappedError]: the
 // captured head cannot stand in for the whole document. A context deadline
 // that kills the tree records itself in [core.Result.TimedOut], so a caller
-// reads the kill instead of inferring one from the clock.
+// reads the kill instead of inferring one from the clock. A context that ends
+// after the leader exited, with Run still waiting, ends what the leader left in
+// its tree and records no timeout.
 //
 // The zero value is the read-verb posture: [ReadOutputCap], no missing-tool
 // pre-check, and inherits the caller's stdin. The fetch and scaffold verbs
@@ -70,12 +74,13 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	proc.WaitDelay = waitDelay
 	setGroup(proc, cmd.NewSession)
 	var expired atomic.Bool
-	proc.Cancel = newTerminator(proc, cmd.GracePeriod, &expired).cancel(ctx)
+	proc.Cancel = runnerCancel(ctx, proc, cmd.GracePeriod, &expired)
 	if err := startTree(proc); err != nil {
 		return core.Result{}, err
 	}
 	defer releaseTree(proc)
 	runErr := proc.Wait()
+	endLeftBehind(ctx, proc, cmd.GracePeriod)
 	res := core.Result{
 		Stdout:          stdout.String(),
 		Stderr:          stderr.String(),
@@ -92,6 +97,37 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		return res, &core.OutputCappedError{Stream: "stdout", Limit: limit, ReadBytes: stdout.Seen()}
 	}
 	return res, nil
+}
+
+// runnerCancel is the Runner's Cancel hook: [cancelHook], plus the end of what
+// an already exited leader left in its group. A group id stays taken while the
+// group has a member, so the signal reaches that tree alone, and an empty group
+// answers ESRCH.
+func runnerCancel(ctx context.Context, proc *osexec.Cmd, grace time.Duration, expired *atomic.Bool) func() error {
+	cancel := cancelHook(ctx, proc, grace, expired)
+	return func() error {
+		err := cancel()
+		if errors.Is(err, os.ErrProcessDone) {
+			terminateGroup(proc, grace)
+		}
+		return err
+	}
+}
+
+// endLeftBehind ends the tree of a collected leader when the context has ended.
+// os/exec drops the Cancel hook once it collects the leader, while Wait may
+// still be draining a descendant's pipe, and the Runner has no sweep to end
+// that descendant later.
+//
+// Only a tree that still has a member is signaled. A group id cannot be reused
+// while the group has members, so a group that kept one since the leader exited
+// is this run's own, and can pass to another only after emptying between this
+// check and the signal. The check cannot tell a group that emptied during the
+// drain and had its id handed out again before the look.
+func endLeftBehind(ctx context.Context, proc *osexec.Cmd, grace time.Duration) {
+	if ctx.Err() != nil && treeSignalable(proc) {
+		terminateGroup(proc, grace)
+	}
 }
 
 // argv is the argv Run spawns: the tool must resolve when MissingTool is set,

@@ -1,7 +1,7 @@
 // Package doctorcore is the doctor verb's domain service: the harness
 // preflight for one configured host (the host CLI, its auth, and API
 // reachability), the shared tool probes, and storage writability; auth, the
-// host CLI, and storage hard-fail the run, while scopes, git, ps, and
+// host CLI, and storage hard-fail the run, while scopes, git, and
 // reachability warn only. No repo/PR args, no writes, no network beyond the
 // host CLI reads through the injected commander. internal/doctor owns argv
 // parsing, progress routing, envelope rendering, and exit mapping.
@@ -190,7 +190,7 @@ type hostProbe func(ctx context.Context, st *state)
 
 // hostChecks is the per-host preflight table: head runs before the shared tool
 // rows and tail after them, so every host keeps one documented row order — its
-// own CLI, then ps and git, then its reachability read. A provider missing from
+// own CLI, then git, then its reachability read. A provider missing from
 // this table is refused before any probe runs, so adding a host is one row here
 // plus its probes, never a branch in the run.
 var hostChecks = map[string]struct{ head, tail []hostProbe }{
@@ -208,14 +208,13 @@ var hostChecks = map[string]struct{ head, tail []hostProbe }{
 	providerAzure:     {head: []hostProbe{checkAzCLI, checkAzureAuth}},
 }
 
-// examine runs the preflight: the host's own probes, the shared tool rows, the
+// examine runs the preflight: the host's own probes, the shared git row, the
 // host's reachability read, and storage.
 func (st *state) examine(ctx context.Context) {
 	host := hostChecks[st.host]
 	for _, probe := range host.head {
 		probe(ctx, st)
 	}
-	st.checkTool("ps", "verify runs without timeout enforcement")
 	st.checkTool("git", "check-tree and verify degraded without git")
 	for _, probe := range host.tail {
 		probe(ctx, st)
@@ -417,7 +416,6 @@ func (st *state) checkTool(name, missing string) {
 	detail := missing
 	if present {
 		detail = map[string]string{
-			"ps":  "verify timeout enforced",
 			"git": "check-tree/verify available",
 		}[name]
 	}

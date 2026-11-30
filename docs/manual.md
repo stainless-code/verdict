@@ -3086,7 +3086,7 @@ with `--live strict` (or accept the loudly-skipped local verdict with
 
 `doctor` preflights one code host with no repo/PR args and no writes: the
 host CLI, its auth, and `storage-writable` hard-fail the run (exit 1);
-`token-scopes`, `ps`, `git`, and `api-reachable` warn only and never fail it.
+`token-scopes`, `git`, and `api-reachable` warn only and never fail it.
 `--provider github|gitlab|gitcafe|forgejo|bitbucket|azure` takes the same enum
 and the same `bad-provider` refusal as `fetch --provider`, and defaults to
 `github`, so a bare `doctor` keeps its GitHub rows byte for byte. Each host

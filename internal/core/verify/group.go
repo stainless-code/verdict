@@ -220,9 +220,6 @@ func otherContent(run *validationRun, filtered []contenttree.Filtered) *core.Ref
 func (st *state) executeValidation(ctx context.Context, dir, now string, req *Request,
 	run *validationRun,
 ) (*Response, *core.RefusalError) {
-	if !coreexec.WatchdogEnforced() {
-		st.warn("no ps(1) — timeout unenforced for this run")
-	}
 	receipt := core.ValidationReceipt{
 		SchemaVersion: validationSchema, Run: run.rs.Name, InputsSHA256: run.rs.InputsSHA256,
 		Group: run.group.ID, ReviewedHead: run.reviewedHead, Tree: run.tree,

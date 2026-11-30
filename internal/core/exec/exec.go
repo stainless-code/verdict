@@ -10,8 +10,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	osexec "os/exec"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -28,24 +28,27 @@ type Watchdog struct{}
 // capture, returning the wait status. The context deadline is the watchdog
 // budget: expiry SIGKILLs the group and records itself, so TimedOut reports
 // the kill this watchdog made rather than a deadline read after the exit. A
-// nil Stdin or Env inherits the caller's. Infra failures (spawn) come back as
-// errors; completed processes — any exit code — come back as results.
+// budget adds no latency: Run waits on the exit itself. A nil Stdin or Env
+// inherits the caller's. Infra failures (spawn) come back as errors; completed
+// processes — any exit code — come back as results.
 func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) == 0 {
 		return core.Result{}, &core.StartError{Err: errEmptyArgv}
 	}
 	var expired atomic.Bool
-	proc, waitDone, out, term, err := spawnWatched(ctx, cmd, &expired)
+	proc, out, err := spawnWatched(ctx, cmd, &expired)
 	if err != nil {
 		return core.Result{}, &core.StartError{Err: err}
 	}
 	defer releaseTree(proc)
-	timedOut := false
-	if havePS() {
-		timedOut = pollTimeout(ctx, proc, term)
-	}
-	waitErr := <-waitDone
-	timedOut = timedOut || expired.Load()
+	// Wait returns once the child has exited and its output is drained, with
+	// waitDelay bounding a descendant that holds the pipe. Nothing polls beside
+	// it: os/exec calls the Cancel hook when the context ends while Wait is
+	// still collecting the child, and the hook claims only a leader that is
+	// running, so one that already exited is not read as killed while its tree
+	// lives on; the sweep below rules on that tree.
+	waitErr := proc.Wait()
+	timedOut := expired.Load()
 	exit := waitExit(proc, waitErr, timedOut)
 	decoy := false
 	if !timedOut && sweepOrphans(proc) {
@@ -64,22 +67,14 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 
 var errEmptyArgv = watchdogError("empty argv")
 
-// WatchdogEnforced reports whether the watchdog can poll and kill a tree.
-// POSIX needs ps(1) for the zombie arm; the Windows job object covers it.
-// The service warns through its own progress observer when false.
-func WatchdogEnforced() bool {
-	return havePS()
-}
-
 func spawnWatched(ctx context.Context, cmd *core.Command,
 	expired *atomic.Bool,
-) (*osexec.Cmd, chan error, *boundedBuffer, *terminator, error) {
+) (*osexec.Cmd, *boundedBuffer, error) {
 	//nolint:gosec // G204: argv is the operator's own verify command (the documented bash -c model), not external input.
 	proc := osexec.CommandContext(ctx, executable(cmd), cmd.Argv[1:]...)
 	proc.Args[0] = cmd.Argv[0]
 	setGroup(proc, cmd.NewSession)
-	term := newTerminator(proc, cmd.GracePeriod, expired)
-	proc.Cancel = term.cancel(ctx)
+	proc.Cancel = cancelHook(ctx, proc, cmd.GracePeriod, expired)
 	proc.WaitDelay = waitDelay
 	out := newBoundedBuffer(outputCap(cmd.OutputCap, VerifyOutputCap), captureTail)
 	proc.Stdout = out
@@ -95,91 +90,40 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 	proc.ExtraFiles = cmd.ExtraFiles
 	if err := proc.Start(); err != nil {
 		releaseTree(proc)
-		return nil, nil, nil, nil, watchdogError("start command: " + err.Error())
+		return nil, nil, watchdogError("start command: " + err.Error())
 	}
 	if err := armStarted(proc); err != nil {
 		releaseTree(proc)
-		return nil, nil, nil, nil, err
+		return nil, nil, err
 	}
-	waitDone := make(chan error, 1)
-	go func() { waitDone <- proc.Wait() }()
-	return proc, waitDone, out, term, nil
+	return proc, out, nil
 }
 
-// terminator owns one command's group termination: whichever arm fires first —
-// the context's Cancel hook or the watchdog's poll — signals the process group,
-// and the [sync.Once] keeps the second from signaling it again.
-type terminator struct {
-	proc    *osexec.Cmd
-	expired *atomic.Bool
-	grace   time.Duration
-	once    sync.Once
-}
-
-func newTerminator(proc *osexec.Cmd, grace time.Duration, expired *atomic.Bool) *terminator {
-	return &terminator{proc: proc, grace: grace, expired: expired}
-}
-
-// cancel is the Cancel hook both commanders install. A deadline is the budget
-// kill and records itself before the stop signal, so a child that catches
-// SIGTERM and exits 0 still reads as timed out; an operator cancel records
-// nothing, because it is not the watchdog firing.
-func (t *terminator) cancel(ctx context.Context) func() error {
+// cancelHook is the Cancel hook both commanders install: it ends the command's
+// process group when the context ends while the leader is running. os/exec can
+// also call it for a leader that has exited, reaped or not, because Wait
+// collects the child before it retires the context watcher. This budget did not
+// stop that leader, so the hook records nothing, signals nothing and returns
+// [os.ErrProcessDone]. What the leader left behind is the caller's: the
+// [Watchdog]'s orphan sweep ends and reports it, which a signal from here would
+// hide, and [runnerCancel] ends it for the [Runner].
+//
+// For a running leader a deadline is the budget kill and records itself before
+// the stop signal, so a child that catches SIGTERM and exits 0 still reads as
+// timed out; an operator cancel records nothing, because it is not the watchdog
+// firing. The look and the signal are two steps: a leader that exits between
+// them was still running after its budget ended.
+func cancelHook(ctx context.Context, proc *osexec.Cmd, grace time.Duration, expired *atomic.Bool) func() error {
 	return func() error {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			t.expired.Store(true)
+		overBudget := errors.Is(ctx.Err(), context.DeadlineExceeded)
+		if leaderExited(proc.Process) {
+			return os.ErrProcessDone
 		}
-		t.terminate()
+		if overBudget {
+			expired.Store(true)
+		}
+		terminateGroup(proc, grace)
 		return nil
-	}
-}
-
-func (t *terminator) terminate() {
-	t.once.Do(func() { terminateGroup(t.proc, t.grace) })
-}
-
-// stopTimedOut ends a group that outlived its budget and records the kill, so
-// the result names the watchdog even when the child chose its own exit code.
-func (t *terminator) stopTimedOut() bool {
-	t.expired.Store(true)
-	t.terminate()
-	return true
-}
-
-// timeoutPoll caps one poll sleep, so a child that exits early is noticed long
-// before its budget runs out.
-const timeoutPoll = time.Second
-
-// pollTimeout watches one budgeted command to its deadline. The deadline comes
-// from the context, never from a rounded second count, and an operator cancel
-// stops the run without claiming the watchdog fired: the context's Cancel hook
-// owns termination then, and [context.DeadlineExceeded] alone is the budget.
-func pollTimeout(ctx context.Context, cmd *osexec.Cmd, term *terminator) bool {
-	deadline, budgeted := ctx.Deadline()
-	if !budgeted {
-		return false
-	}
-	for processAlive(ctx, cmd) {
-		if errors.Is(ctx.Err(), context.Canceled) {
-			return false
-		}
-		if remaining := time.Until(deadline); remaining > 0 {
-			waitPoll(ctx, remaining)
-			continue
-		}
-		return term.stopTimedOut()
-	}
-	return false
-}
-
-// waitPoll sleeps for the shorter of the remaining budget and one poll
-// interval, waking early when the context ends.
-func waitPoll(ctx context.Context, remaining time.Duration) {
-	timer := time.NewTimer(min(remaining, timeoutPoll))
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-	case <-timer.C:
 	}
 }
 
