@@ -106,6 +106,57 @@ func requireCallerValues(t *testing.T) {
 	}
 }
 
+// TestIsolateHomeMovesTheProcessHome proves the process home and every
+// directory resolved through it move under one new empty directory, the agent
+// variables go, and remove takes the directory with what was written there.
+func TestIsolateHomeMovesTheProcessHome(t *testing.T) {
+	for _, name := range append([]string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}, agentNames...) {
+		t.Setenv(name, "/caller/"+name)
+	}
+	remove, err := testenv.IsolateHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(remove)
+	requireAgentNamesAbsent(t)
+	home := requireEmptyHome(t)
+	requireProfileDirs(t, home)
+	if err := os.WriteFile(filepath.Join(home, "written"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	remove()
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Errorf("stat %q after remove = %v, want not exist", home, err)
+	}
+}
+
+// requireEmptyHome returns HOME, failing unless it names an empty directory.
+func requireEmptyHome(t *testing.T) string {
+	t.Helper()
+	home := os.Getenv("HOME")
+	entries, err := os.ReadDir(home)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("HOME %q holds %d entries (%v), want an empty directory", home, len(entries), err)
+	}
+	return home
+}
+
+// requireProfileDirs fails for each Windows profile variable that does not
+// resolve under home.
+func requireProfileDirs(t *testing.T, home string) {
+	t.Helper()
+	sep := string(os.PathSeparator)
+	for name, want := range map[string]string{
+		"USERPROFILE":  home,
+		"APPDATA":      home + sep + "AppData" + sep + "Roaming",
+		"LOCALAPPDATA": home + sep + "AppData" + sep + "Local",
+	} {
+		if got := os.Getenv(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
 // TestAgentVariablesNeverReachAChild proves both environments a fixture can
 // hand a launch drop the caller's agent variables and keep the rest.
 func TestAgentVariablesNeverReachAChild(t *testing.T) {

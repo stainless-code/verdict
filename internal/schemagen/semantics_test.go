@@ -399,7 +399,12 @@ var publishedSemantics = map[string]string{
 	// problem cap: additive optional integer gaps_omitted on
 	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
 	// existing property, required key, enum, or type changed.
-	"envelope.schema.json": "30c79995337284efd7ab55a3c2ba2a2a0fbb5a8e2f8f487618bc38d793e90b03",
+	// problem list prose: error.problems names the three refusals that carry
+	// it and each producer's order and size (a repair refusal holds up to 100,
+	// errors first; record lists document order), problems_truncated names both
+	// caps, and problem.code and problem.level stop assuming bad-review-input.
+	// Descriptions only; no property, required key, enum, or type changed.
+	"envelope.schema.json": "27e279af2f19eaf1a97b80cf4c25e1c62e5546a80f9fa735c31b032b7ca9bd6f",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).

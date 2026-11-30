@@ -14,8 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-const envSignalChild = "VERDICT_TEST_SIGNAL_CHILD"
-
 // TestSignalChild is the child half of TestShutdownSignalsCancelTheVerb: it
 // runs the real front door and exits with its code. It is inert in a normal
 // suite run.

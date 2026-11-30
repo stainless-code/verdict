@@ -160,9 +160,9 @@ export interface RefusalErrorBody {
   message: string;
   candidates?: Array<Candidate>;
   retry_at?: string;
-  /** Review-input problems in document order, errors first (at most 50); present on a bad-review-input refusal and on a repair-exhausted refusal, with the exact fix for each. */
+  /** Review-input problems, each with its exact fix, on a bad-review-input, repair-exhausted, or review-insufficient refusal that lists them. record, run --rounds 1, and a two-finder run's merged-review check list shape problems in document order, at most 50. A run's repair loop lists bad-review-input and repair-exhausted problems errors first, up to 50 shape and 50 evidence problems. review-insufficient lists evidence problems errors first, at most 50. A coverage[] ranges type refusal from post or next --coverage is uncapped. */
   problems?: Array<Problem>;
-  /** How many problems were past the 50-problem cap; 0 when the list is complete. */
+  /** How many problems the 50-problem caps left out of problems; 0 when none were left out. */
   problems_truncated?: number;
   [key: string]: unknown;
 }
@@ -177,7 +177,7 @@ export interface Candidate {
 export interface Problem {
   /** JSONPath into review.json, for example $.findings[3].brief.questions. */
   path: string;
-  /** Published problem-code enum; the envelope error.code stays bad-review-input. */
+  /** Published problem-code enum; the envelope error.code names the refusal, not the problem. */
   code:
     | "anchor-outside-hunk"
     | "bad-enum"
@@ -210,7 +210,7 @@ export interface Problem {
     | "spec-note-missing"
     | "unknown-field"
     | "wrong-type";
-  /** error blocks record; warning lets it proceed and report what it did, unless strict input promotes it. */
+  /** error on a shape problem refuses the review, and on an evidence gap withholds approval; warning lets record proceed and report what it did, unless strict input promotes a shape warning. */
   level: "error" | "warning";
   message: string;
   /** The exact change that clears the problem. */
