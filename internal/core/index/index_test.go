@@ -278,6 +278,7 @@ func (c cappedCommander) Run(context.Context, *core.Command) (core.Result, error
 // index-capped naming the cap and, once the commander counted the stream, the
 // bytes git delivered — never index-failed pointing at a rebuild.
 func TestGitBatchCaptureCapRefuses(t *testing.T) {
+	t.Parallel()
 	t.Run("measured", func(t *testing.T) {
 		assertGitBatchCapRefusal(t, cappedCommander{readBytes: 118111600},
 			"git cat-file output exceeded the 101711872-byte capture cap after 118111600 bytes")
@@ -302,6 +303,7 @@ func assertGitBatchCapRefusal(t *testing.T, cmdr core.Commander, want string) {
 // TestIndexBytesAreDeterministic proves two builds of the same tree write
 // byte-identical stores.
 func TestIndexBytesAreDeterministic(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeCallFixture(f, "")
 	f.commit("one")
@@ -336,6 +338,7 @@ func unionKeys(a, b map[string]string) []string {
 // TestIndexTreeKeyIgnoresCommit proves two commits with the same content share
 // one tree file, and the second build parses nothing.
 func TestIndexTreeKeyIgnoresCommit(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeCallFixture(f, "")
 	f.commit("one")
@@ -356,6 +359,7 @@ func TestIndexTreeKeyIgnoresCommit(t *testing.T) {
 // TestIndexReparsesOnlyChangedBlob proves an edit parses one blob and a pure
 // rename parses none.
 func TestIndexReparsesOnlyChangedBlob(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n")
 	f.write("a/a.go", "package a\n\nfunc A() {}\n")
@@ -387,6 +391,7 @@ func TestIndexReparsesOnlyChangedBlob(t *testing.T) {
 // TestCallersCorruptTreeRefuses proves a truncated tree file refuses
 // index-corrupt instead of answering from a partial store.
 func TestCallersCorruptTreeRefuses(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeCallFixture(f, "")
 	f.commit("one")
@@ -405,6 +410,7 @@ func TestCallersCorruptTreeRefuses(t *testing.T) {
 // TestIndexVersionResetRebuilds proves a store written by another version is
 // reset and reparsed, never partially read.
 func TestIndexVersionResetRebuilds(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeCallFixture(f, "")
 	f.commit("one")
@@ -435,6 +441,7 @@ func TestIndexVersionResetRebuilds(t *testing.T) {
 // TestCallersMissingIndexRefuses proves a caller query before a build refuses
 // missing-index with the build instruction, not an empty answer.
 func TestCallersMissingIndexRefuses(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeCallFixture(f, "")
 	f.commit("one")
@@ -450,6 +457,7 @@ func TestCallersMissingIndexRefuses(t *testing.T) {
 // directory names that directory in the build command: the operator is not
 // standing in it, so a --at there would build the wrong tree.
 func TestQueriesNameTheirCheckoutInAMissingIndex(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("a/a.go", "package a\n\nfunc Target() {}\n")
 	f.commit("one")
@@ -486,6 +494,7 @@ func assertBuildFromCheckout(t *testing.T, ref *core.RefusalError, want string) 
 // the quoting a revision needs), the typed tree SHA itself — no `--at` builds
 // a tree, so that hand-off names the step in words — and the store's own scan.
 func TestMissingIndexRefusalNamesTheHandoff(t *testing.T) {
+	t.Parallel()
 	const tree = "6fa8100d5c1b2a3e4d5f60718293a4b5c6d7e8f9"
 	tests := []struct {
 		name string
@@ -549,6 +558,7 @@ func TestMissingIndexRefusalNamesTheHandoff(t *testing.T) {
 // reference cap is reparsed when the cap rises: reusing it would answer with
 // the truncated reference list.
 func TestShardIdentityIncludesRefsPerFile(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n")
 	f.write("a/a.go", "package a\n\nfunc Caller() {\n\tOne()\n\tTwo()\n}\n")
@@ -598,6 +608,7 @@ func assertTreeRefs(t *testing.T, store, tree string, truncated bool, names ...s
 // is charged once, so raising the cap cannot refuse a store that ends within
 // it.
 func TestShardCapCountsOverwritesOnce(t *testing.T) {
+	t.Parallel()
 	store := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(store, shardsDirName), 0o755); err != nil {
 		t.Fatal(err)
@@ -622,6 +633,7 @@ func TestShardCapCountsOverwritesOnce(t *testing.T) {
 // TestTruncatedShardRefuses proves a truncated shard is a typed refusal, never
 // read as empty.
 func TestTruncatedShardRefuses(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeCallFixture(f, "")
 	f.commit("one")
@@ -695,6 +707,7 @@ func QualifierShadow() {
 // no function-scope shadow — a local, a parameter, a local type, or a variable
 // masking an import qualifier — is ever recorded as a caller.
 func TestCallersExactnessLitmus(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeShadowFixture(f)
 	f.commit("one")
@@ -720,6 +733,7 @@ func TestCallersExactnessLitmus(t *testing.T) {
 // TestCallersCrossPackageNeedsImport proves a bare same-named reference in a
 // package with no import edge is never a lexical result.
 func TestCallersCrossPackageNeedsImport(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeCallFixture(f, "package d\n\nfunc Uses() {\n\tTarget()\n}\n")
 	f.commit("one")
@@ -741,6 +755,7 @@ func TestCallersCrossPackageNeedsImport(t *testing.T) {
 // so on the human line, while a selector naming a same-named function is not
 // a candidate at all.
 func TestCallersValueSelectorIsUnresolved(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/a.go", "package a\n\ntype Base struct{}\n\nfunc (b *Base) Touch() {}\n\nfunc Target() {}\n")
@@ -764,6 +779,7 @@ func TestCallersValueSelectorIsUnresolved(t *testing.T) {
 // TestCallersUnexportedMethodIsNotCrossPackage proves a selector in another
 // package is no candidate for an unexported method, which it cannot name.
 func TestCallersUnexportedMethodIsNotCrossPackage(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/a.go", "package a\n\ntype A struct{}\n\nfunc (A) save() {}\n")
@@ -778,6 +794,7 @@ func TestCallersUnexportedMethodIsNotCrossPackage(t *testing.T) {
 // TestCallersCountsEachUnresolvedSiteOnce proves one selector matching two
 // package declarations is one unresolved source site.
 func TestCallersCountsEachUnresolvedSiteOnce(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/a.go", "package a\n\ntype A struct{}\nfunc (A) Touch() {}\n")
@@ -795,6 +812,7 @@ func TestCallersCountsEachUnresolvedSiteOnce(t *testing.T) {
 // is counted unresolved on both tiers: in the declaring package and through
 // an import edge.
 func TestCallersGenericInstantiationIsUnresolved(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/a.go", "package a\n\nfunc Target[T any](v T) {}\n\nfunc Caller() {\n\tTarget[int](0)\n}\n")
@@ -817,6 +835,7 @@ func TestCallersGenericInstantiationIsUnresolved(t *testing.T) {
 // qualifier is checked, so a mistyped symbol answers zero rows instead of a
 // refusal and the reader has to check the name against the declarations.
 func TestCallersSymbolTypoIsAnEmptyAnswer(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeCallFixture(f, "")
 	f.commit("one")
@@ -836,6 +855,7 @@ func TestCallersSymbolTypoIsAnEmptyAnswer(t *testing.T) {
 // TestCallersQualifierRefusals proves an unmatched package qualifier refuses
 // instead of reporting no callers, and an ambiguous one still refuses.
 func TestCallersQualifierRefusals(t *testing.T) {
+	t.Parallel()
 	t.Run("unmatched", func(t *testing.T) {
 		f := newFixture(t)
 		writeCallFixture(f, "")
@@ -863,6 +883,7 @@ func TestCallersQualifierRefusals(t *testing.T) {
 // TestCallersLimitTruncates proves rows are truncated to the limit and the
 // human stream names what was withheld, never silently.
 func TestCallersLimitTruncates(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n")
 	f.write("a/a.go", `package a
@@ -907,6 +928,7 @@ func C() {
 // TestCallersLimitBoundsRefuse proves an out-of-range limit refuses on every
 // transport instead of rendering a negative truncation.
 func TestCallersLimitBoundsRefuse(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	writeCallFixture(f, "")
 	f.commit("one")
@@ -923,6 +945,7 @@ func TestCallersLimitBoundsRefuse(t *testing.T) {
 //
 //nolint:revive // the fixture walk reads as one block
 func TestIndexCapRefusal(t *testing.T) {
+	t.Parallel()
 	t.Run("repo over cap", func(t *testing.T) {
 		f := newFixture(t)
 		writeCallFixture(f, "")
@@ -956,6 +979,7 @@ func TestIndexCapRefusal(t *testing.T) {
 // once and takes no language with it: the language breakdown lists only the
 // files the build indexed.
 func TestIndexOversizeFileCountedOnce(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n")
 	f.write("a/a.go", "package a\n\nfunc A() {}\n")
@@ -978,6 +1002,7 @@ func TestIndexOversizeFileCountedOnce(t *testing.T) {
 // TestIndexPruneKeepsNewestFour proves prune keeps the four newest trees and
 // only the shards they reference.
 func TestIndexPruneKeepsNewestFour(t *testing.T) {
+	t.Parallel()
 	f, trees := fiveTreeFixture(t)
 	req := f.request(QueryPrune, nil)
 	resp, ref := Run(context.Background(), req)
@@ -1038,6 +1063,7 @@ func assertPruneKept(t *testing.T, trees, kept []string) {
 // TestIndexRenderedPathsAreEscaped proves a path with a newline and a fence
 // delimiter renders safely in human output.
 func TestIndexRenderedPathsAreEscaped(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n")
 	f.write("a/a.go", "package a\n\nfunc Target() {}\n\nfunc Caller() {\n\tTarget()\n}\n")
@@ -1063,6 +1089,7 @@ func TestIndexRenderedPathsAreEscaped(t *testing.T) {
 // operator back to a build that already happened: no tree for HEAD names the
 // build, an indexed HEAD names the query the index can answer.
 func TestIndexStatusNextFollowsTheBuildState(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.write("go.mod", "module example.com/m\n")
 	f.write("a/a.go", "package a\n\nfunc A() {}\n")

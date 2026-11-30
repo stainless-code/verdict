@@ -44,6 +44,7 @@ var pyDeclSource = strings.Join([]string{
 // TestScanPythonDeclarations proves `def`, `async def`, and `class` at every
 // indent, each method qualified by its class, and each import binding.
 func TestScanPythonDeclarations(t *testing.T) {
+	t.Parallel()
 	s := scanFile(t, langPython, pyDeclSource)
 	assertDecls(t, s.Decls, []decl{
 		{Name: "Widget", Kind: "type", Line: 10, Exported: true},
@@ -67,6 +68,7 @@ func TestScanPythonDeclarations(t *testing.T) {
 // TestScanPythonCallSites proves the call and attribute sites of the same file,
 // including the two inside its f-strings.
 func TestScanPythonCallSites(t *testing.T) {
+	t.Parallel()
 	s := scanFile(t, langPython, pyDeclSource)
 	assertRefs(t, s.Refs, []ref{
 		{Name: "decorator", Kind: KindCall, Line: 9, Col: 2},
@@ -81,6 +83,7 @@ func TestScanPythonCallSites(t *testing.T) {
 // TestScanPythonTripleQuotes proves a triple-quoted body and a comment never
 // declare or call anything, at top level and inside a function.
 func TestScanPythonTripleQuotes(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		`"""`,
 		`def fake(): pass`,
@@ -101,6 +104,7 @@ func TestScanPythonTripleQuotes(t *testing.T) {
 // TestScanPythonNestedScopes proves a class in a class, a function in a
 // method, and a later method's indent all resolve to the right receiver.
 func TestScanPythonNestedScopes(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		`class Outer:`,
 		`    class Inner:`,
@@ -135,6 +139,7 @@ func TestScanPythonNestedScopes(t *testing.T) {
 // TestScanPythonContinuations proves a bracketed or backslashed line keeps
 // reading one statement, and that the line after it starts a new one.
 func TestScanPythonContinuations(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		`total = first + \`,
 		`    second`,
@@ -158,6 +163,7 @@ func TestScanPythonContinuations(t *testing.T) {
 
 // TestScanPythonRefCap proves the per-file cap truncates and says so.
 func TestScanPythonRefCap(t *testing.T) {
+	t.Parallel()
 	s := parseShard("blob", []byte("a()\nb()\nc()\n"), langPython, 2)
 	if len(s.Refs) != 2 || !s.RefsTruncated {
 		t.Fatalf("refs = %+v truncated %v; want 2 refs, truncated", s.Refs, s.RefsTruncated)
@@ -185,6 +191,7 @@ func FuzzScanPython(f *testing.F) {
 // escaped pair never opens an interpolation, and the pair around an expression
 // never swallows it.
 func TestScanPythonFStringEscapedBraces(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		`def run():`,
 		`    a = f"{{escaped()}}"`,
@@ -206,6 +213,7 @@ func TestScanPythonFStringEscapedBraces(t *testing.T) {
 // in a raw string: `r'[\'"]'` is one literal, so the declarations and calls
 // after it are read at their own lines.
 func TestScanPythonRawStringEscapedQuote(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		`import re`,
 		``,

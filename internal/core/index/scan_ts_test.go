@@ -42,6 +42,7 @@ var tsDeclSource = strings.Join([]string{
 // TestScanTypeScriptDeclarations proves every declaration form, its kind, its
 // class, and its exported bit, plus every module edge the file writes.
 func TestScanTypeScriptDeclarations(t *testing.T) {
+	t.Parallel()
 	s := scanFile(t, langTypeScript, tsDeclSource)
 	assertDecls(t, s.Decls, []decl{
 		{Name: "cjs", Kind: "const", Line: 5},
@@ -74,6 +75,7 @@ func TestScanTypeScriptDeclarations(t *testing.T) {
 // TestScanTypeScriptCallSites proves the call and attribute sites of the same
 // file, with the position each one carries.
 func TestScanTypeScriptCallSites(t *testing.T) {
+	t.Parallel()
 	s := scanFile(t, langTypeScript, tsDeclSource)
 	assertRefs(t, s.Refs, []ref{
 		{Name: "require", Kind: "call", Line: 5, Col: 13},
@@ -94,6 +96,7 @@ func TestScanTypeScriptCallSites(t *testing.T) {
 // TestScanTypeScriptTemplateNesting proves a template inside an interpolation
 // is still tokenized as code, so a call three levels deep is a call site.
 func TestScanTypeScriptTemplateNesting(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		"const t = `a ${outer(1)} ${`b ${middle(2)} ${`c ${deep(3)}`}`}`;",
 		"const o = `x ${pick({k: 1}, also(2))} y`;",
@@ -114,6 +117,7 @@ func TestScanTypeScriptTemplateNesting(t *testing.T) {
 // a slash after a control paren starts a regex, and neither desynchronizes the
 // tokens that follow.
 func TestScanTypeScriptRegexVersusDivision(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		`const q = total / count;`,
 		`helper(q);`,
@@ -139,6 +143,7 @@ func TestScanTypeScriptRegexVersusDivision(t *testing.T) {
 // TestScanTypeScriptJSX proves markup text is never read as code while the
 // expressions inside it still are.
 func TestScanTypeScriptJSX(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		`const el = <div className="k" onClick={() => handler(1)}>text note() {inner(2)}</div>;`,
 		`const f = <T,>(x: T) => helper(x);`,
@@ -157,6 +162,7 @@ func TestScanTypeScriptJSX(t *testing.T) {
 // TestScanTypeScriptTypeBodies proves a signature inside an interface, type
 // literal, or enum is never read as a call site.
 func TestScanTypeScriptTypeBodies(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		`interface Shape { area(): number; draw(): void }`,
 		`type Fn = { call(x: number): void };`,
@@ -171,6 +177,7 @@ func TestScanTypeScriptTypeBodies(t *testing.T) {
 // nesting chain: a class declared inside a type literal is still type context,
 // so its `name(` sites are signatures, not calls.
 func TestScanTypeScriptClassInTypeBlock(t *testing.T) {
+	t.Parallel()
 	s := scanFile(t, langTypeScript, "type T = { a: class D { m() { return h(); } } }\n")
 	assertRefs(t, s.Refs, nil)
 }
@@ -178,6 +185,7 @@ func TestScanTypeScriptClassInTypeBlock(t *testing.T) {
 // TestScanTypeScriptPrivateAndOptionalChain proves a `#private` name survives
 // as one token and optional chaining still names the callee.
 func TestScanTypeScriptPrivateAndOptionalChain(t *testing.T) {
+	t.Parallel()
 	src := strings.Join([]string{
 		`class Store {`,
 		`  #load(k) { return this.#get(k)?.value; }`,
@@ -202,6 +210,7 @@ func TestScanTypeScriptPrivateAndOptionalChain(t *testing.T) {
 // cannot tell from a call: an object literal's method shorthand has the same
 // lexical form.
 func TestScanTypeScriptObjectMethodIsACallSite(t *testing.T) {
+	t.Parallel()
 	s := scanFile(t, langTypeScript, "const o = { m() { return inner(); } };\n")
 	assertRefs(t, s.Refs, []ref{
 		{Name: "m", Kind: "call", Line: 1, Col: 13},
@@ -211,6 +220,7 @@ func TestScanTypeScriptObjectMethodIsACallSite(t *testing.T) {
 
 // TestScanTypeScriptRefCap proves the per-file cap truncates and says so.
 func TestScanTypeScriptRefCap(t *testing.T) {
+	t.Parallel()
 	s := parseShard("blob", []byte("a(); b(); c();\n"), langTypeScript, 2)
 	if len(s.Refs) != 2 || !s.RefsTruncated {
 		t.Fatalf("refs = %+v truncated %v; want 2 refs, truncated", s.Refs, s.RefsTruncated)
@@ -247,6 +257,7 @@ func denseBlocks(size int) []byte {
 }
 
 func TestScanTypeScriptDenseBlocksIsLinear(t *testing.T) {
+	t.Parallel()
 	small := denseBlocks(defaultFileBytes / 8)
 	big := denseBlocks(defaultFileBytes)
 	if len(big) != defaultFileBytes-1 {
@@ -289,6 +300,7 @@ func BenchmarkScanTypeScriptDenseBlocks(b *testing.B) {
 // TestScanTypeScriptExportedModifiers proves an export is recorded through the
 // modifiers that can sit between `export` and the declaration keyword.
 func TestScanTypeScriptExportedModifiers(t *testing.T) {
+	t.Parallel()
 	src := "export async function handler() {}\n" +
 		"export declare const limit = 1;\n" +
 		"export abstract class Base {}\n" +
@@ -307,6 +319,7 @@ func TestScanTypeScriptExportedModifiers(t *testing.T) {
 // TestScanTypeScriptExportedTypeAlias proves an exported type alias opens a
 // type block, so its member signatures are not call sites.
 func TestScanTypeScriptExportedTypeAlias(t *testing.T) {
+	t.Parallel()
 	src := "export type Props = { onClick(): void };\nconst type = { a: handler() };\n"
 	s := scanFile(t, langTypeScript, src)
 	assertDecls(t, s.Decls, []decl{
@@ -321,6 +334,7 @@ func TestScanTypeScriptExportedTypeAlias(t *testing.T) {
 // a decorator, and a member that starts a new line without a semicolon, is a
 // method declaration rather than a call site.
 func TestScanTypeScriptDecoratedAndUnseparatedMembers(t *testing.T) {
+	t.Parallel()
 	src := "class Routes {\n" +
 		"  count = 0\n" +
 		"  @Get(':id')\n" +

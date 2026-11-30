@@ -107,6 +107,7 @@ func writeLegacyStore(t *testing.T) *fixture {
 // inside the declaring package, the lexical row through the import, and the
 // same-package candidate test.
 func TestLegacyTreeWithoutLanguageReadsAsGo(t *testing.T) {
+	t.Parallel()
 	f := writeLegacyStore(t)
 
 	req := f.request(QueryCallers, nil)
@@ -139,6 +140,7 @@ func TestLegacyTreeWithoutLanguageReadsAsGo(t *testing.T) {
 // reader: a store at the previous version reads as unbuilt, so status names the
 // rebuild instead of claiming a tree the build never wrote.
 func TestStoreVersionMarksAnOlderStoreStale(t *testing.T) {
+	t.Parallel()
 	f := writeLegacyStore(t)
 	req := f.request(QueryStatus, nil)
 	resp, ref := Run(context.Background(), req)
