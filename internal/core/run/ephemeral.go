@@ -136,25 +136,22 @@ func seedHome(source, dir string, v agentcatalog.EphemeralVar) error {
 }
 
 // nameSeed names the seed a refusal is about: a linked seed keeps its own type
-// for the command layer, dangling or not, and every other failure says which
-// seed it reads.
+// for the command layer, and every other failure says which seed it reads. A
+// link that names nothing gets the remedy a copy cannot follow; the stat is an
+// existence check on the operator's own file, never a read, and it sees a
+// target the root handle refuses to resolve because it leaves the root.
 func nameSeed(seed string, err error) error {
-	switch {
-	case errors.Is(err, errSeedLinked):
-		return &linkedSeedError{seed: seed}
-	case errors.Is(err, errSeedDangling):
-		return &linkedSeedError{seed: seed, dangling: true}
+	if errors.Is(err, errSeedLinked) {
+		_, missing := os.Stat(seed)
+		return &linkedSeedError{seed: seed, dangling: errors.Is(missing, fs.ErrNotExist)}
 	}
 	return jq.NewErrf("the seed %s: %v", seed, err)
 }
 
 // errSeedLinked is the leaf being a link, sighted before or after its open:
-// [seedHome] turns it into a [linkedSeedError] carrying the path to name.
+// [seedHome] turns it into a [linkedSeedError] carrying the path to name and
+// the remedy its target allows.
 var errSeedLinked = errors.New("the seed is a link")
-
-// errSeedDangling is the leaf being a link that names nothing: no copy of "the
-// file it names" fixes it, so [linkedSeedError] says so.
-var errSeedDangling = errors.New("the seed is a dangling link")
 
 // errSeedChanged is a leaf the agent CLI rewrote between its lstat and its
 // open — an atomic rename, not a link — which [openSeed] retries.
@@ -253,6 +250,12 @@ func openSeedRetrying(open func() (*os.File, error)) (*os.File, error) {
 	return nil, errSeedChanged //nolint:wrapcheck // names the seed, which the caller prefixes
 }
 
+// seedLeafOpened is the identity check one opened seed must pass: the file it
+// lstat'd, not another the agent CLI renamed over it. It is a seam only because
+// a test cannot stage that rename inside the open window; nothing else may
+// replace it.
+var seedLeafOpened = os.SameFile
+
 // openSeedLeaf lstat's the seed, opens it without following a link, and proves
 // the descriptor is the file that was lstat'd. The leaf's lstat comes first
 // because [os.Root] resolves a relative link inside the root before the open's
@@ -268,42 +271,40 @@ func openSeedLeaf(root *os.Root, rel string) (*os.File, error) {
 	case err != nil:
 		return nil, err //nolint:wrapcheck // the caller names the seed
 	case before.Mode()&fs.ModeSymlink != 0:
-		return nil, seedLink(root, rel)
+		return nil, errSeedLinked //nolint:wrapcheck // the caller names the seed
 	}
 	f, err := readcommon.OpenNoFollowIn(root, rel)
 	if err != nil {
-		return nil, swappedSeed(root, rel, err)
+		return nil, swappedSeed(root, rel, before, err)
 	}
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		_ = f.Close()
 		return nil, jq.NewErrf("not a regular file")
 	}
-	if os.SameFile(before, info) {
+	if seedLeafOpened(before, info) {
 		return f, nil
 	}
 	_ = f.Close()
-	return nil, swappedSeed(root, rel, errSeedChanged)
+	return nil, swappedSeed(root, rel, before, errSeedChanged)
 }
 
 // swappedSeed reports what a leaf that is not the file its lstat named is now:
-// a link earns the seed's own refusal, while a regular file the CLI renamed
-// over it is the rewrite [openSeed] retries. Any other failure keeps its error.
-func swappedSeed(root *os.Root, rel string, err error) error {
+// a link earns the seed's own refusal, a different regular file is the rewrite
+// [openSeed] retries — the non-unix open reports its own identity mismatch the
+// same way, so a rewrite there is retried too — and any other failure keeps its
+// error.
+func swappedSeed(root *os.Root, rel string, before fs.FileInfo, err error) error {
 	info, lerr := root.Lstat(rel)
-	if lerr != nil || info.Mode()&fs.ModeSymlink == 0 {
+	switch {
+	case lerr != nil:
 		return err
+	case info.Mode()&fs.ModeSymlink != 0:
+		return errSeedLinked //nolint:wrapcheck // the caller names the seed
+	case info.Mode().IsRegular() && !os.SameFile(before, info):
+		return errSeedChanged //nolint:wrapcheck // as above
 	}
-	return seedLink(root, rel)
-}
-
-// seedLink is the refusal a linked seed earns: dangling when the link names
-// nothing, which no copy of "the file it names" can fix.
-func seedLink(root *os.Root, rel string) error {
-	if _, err := root.Stat(rel); errors.Is(err, fs.ErrNotExist) {
-		return errSeedDangling //nolint:wrapcheck // nameSeed turns it into the refusal that names the seed
-	}
-	return errSeedLinked //nolint:wrapcheck // as above
+	return err
 }
 
 // dirsOnTheWay checks each directory below root on the way to a seed: false

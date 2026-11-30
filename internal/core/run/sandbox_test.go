@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -955,6 +956,8 @@ func TestEphemeralSeedRefusesALinkedSeedFile(t *testing.T) {
 		{name: "relative", target: "real.json", want: "copy the file it names"},
 		{name: "relative dotdot", target: filepath.Join("..", "opencode", "real.json"), want: "copy the file it names"},
 		{name: "dangling", target: "missing.json", want: "target is missing"},
+		{name: "absolute dangling", target: filepath.Join("outside", "missing.json"), want: "target is missing"},
+		{name: "escaping dangling", target: filepath.Join("..", "..", "..", "missing.json"), want: "target is missing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1088,9 +1091,17 @@ func assertSeedPathRefusal(t *testing.T, ref *core.RefusalError, seed string) {
 	if !strings.Contains(ref.Message, seed) || !strings.Contains(ref.Message, "copy the file") {
 		t.Errorf("message = %q, want it to name %s and the copy", ref.Message, seed)
 	}
-	hint := core.RefusalHint(ref)
-	if !strings.Contains(hint, "replace the link") {
-		t.Errorf("hint = %q, want the seed remedy", hint)
+	assertSeedHint(t, core.RefusalHint(ref))
+}
+
+// assertSeedHint proves the refusal's hint offers the seed remedy and not the
+// binary's.
+func assertSeedHint(t *testing.T, hint string) {
+	t.Helper()
+	for _, want := range []string{"replace the link with the real file", "remove it and sign in again"} {
+		if !strings.Contains(hint, want) {
+			t.Errorf("hint = %q, want it to carry %q", hint, want)
+		}
 	}
 	if strings.Contains(hint, "permissions, shebang") {
 		t.Errorf("hint = %q, want no binary remedy", hint)
@@ -1098,8 +1109,10 @@ func assertSeedPathRefusal(t *testing.T, ref *core.RefusalError, seed string) {
 }
 
 // TestSwappedSeedKeepsARewriteApartFromALink proves a leaf the agent CLI
-// renamed over is not reported as a link: only a leaf that is a link now earns
-// the seed's refusal, and a dangling one says its target is missing.
+// renamed over is not reported as a link: a different regular file is the
+// rewrite to retry — the non-unix open reports its own identity mismatch
+// through the same path — while a leaf that is a link now earns the refusal,
+// and any other failure keeps its own error.
 func TestSwappedSeedKeepsARewriteApartFromALink(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -1107,29 +1120,36 @@ func TestSwappedSeedKeepsARewriteApartFromALink(t *testing.T) {
 	}
 	dir := mustResolve(t, t.TempDir())
 	writeUnder(t, dir, "rewritten.json", "login")
-	for name, target := range map[string]string{
-		"linked.json": "rewritten.json", "dangling.json": "missing.json",
-	} {
-		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
-			t.Fatal(err)
-		}
+	writeUnder(t, dir, "older.json", "the login it replaced")
+	if err := os.Symlink("rewritten.json", filepath.Join(dir, "linked.json")); err != nil {
+		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = root.Close() }()
-	raced := jq.NewErr("open raced a rename")
-	assertSwapped(t, root, "rewritten.json", raced, raced)
-	assertSwapped(t, root, "linked.json", raced, errSeedLinked)
-	assertSwapped(t, root, "dangling.json", raced, errSeedDangling)
+	stale, err := os.Lstat(filepath.Join(dir, "older.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := os.Lstat(filepath.Join(dir, "rewritten.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := jq.NewErr("open was refused")
+	assertSwapped(t, root, "rewritten.json", stale, refused, errSeedChanged)
+	assertSwapped(t, root, "rewritten.json", current, refused, refused)
+	assertSwapped(t, root, "linked.json", current, refused, errSeedLinked)
+	assertSwapped(t, root, "gone.json", current, refused, refused)
 }
 
-// assertSwapped proves swappedSeed names what the leaf at rel is now: the
-// rewrite's own error for a regular file, the link refusal for a link.
-func assertSwapped(t *testing.T, root *os.Root, rel string, raced, want error) {
+// assertSwapped proves swappedSeed names what the leaf at rel is now, given the
+// leaf before the open: the rewrite for a different regular file, the link
+// refusal for a link, and the error it came with otherwise.
+func assertSwapped(t *testing.T, root *os.Root, rel string, before fs.FileInfo, err, want error) {
 	t.Helper()
-	if got := swappedSeed(root, rel, raced); !errors.Is(got, want) {
+	if got := swappedSeed(root, rel, before, err); !errors.Is(got, want) {
 		t.Errorf("swappedSeed(%s) = %v, want %v", rel, got, want)
 	}
 }
@@ -1161,6 +1181,68 @@ func TestOpenSeedRetryingRetriesARewrite(t *testing.T) {
 	})
 	if !errors.Is(err, errSeedChanged) || attempts != seedOpenAttempts {
 		t.Errorf("open = %v after %d attempts, want the rewrite refusal once the retries run out", err, attempts)
+	}
+}
+
+// TestOpenSeedRetriesARewriteProvenByItsOwnPath proves openSeed's own wiring,
+// not just the retry helper: a leaf its identity check reports as rewritten is
+// opened again, and a link that lands mid-open is refused as a link instead of
+// being reported as a rewrite. The identity check is the seam, because a test
+// cannot stage the rename inside the open window.
+//
+// It stays sequential: it swaps a package-level check other tests in this
+// package read through openSeed.
+func TestOpenSeedRetriesARewriteProvenByItsOwnPath(t *testing.T) {
+	dir := mustResolve(t, t.TempDir())
+	writeUnder(t, dir, "auth.json", "login")
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	restore := seedLeafOpened
+	defer func() { seedLeafOpened = restore }()
+	t.Run("a reported rewrite is retried", func(t *testing.T) { checkSeedRetried(t, root) })
+	t.Run("a link mid-open refuses as a link", func(t *testing.T) { checkSeedLinkMidOpen(t, root, dir) })
+}
+
+// checkSeedRetried reports every attempt but the last as a rewrite and proves
+// openSeed opens the seed on its last attempt.
+func checkSeedRetried(t *testing.T, root *os.Root) {
+	t.Helper()
+	attempts := 0
+	seedLeafOpened = func(fs.FileInfo, fs.FileInfo) bool {
+		attempts++
+		return attempts == seedOpenAttempts
+	}
+	f, err := openSeed(root, "auth.json")
+	if err != nil || attempts != seedOpenAttempts {
+		t.Fatalf("openSeed = %v after %d attempts, want the seed on the last one", err, attempts)
+	}
+	_ = f.Close()
+}
+
+// checkSeedLinkMidOpen replaces the seed with a link during the identity check
+// and proves openSeed refuses it as a link.
+func checkSeedLinkMidOpen(t *testing.T, root *os.Root, dir string) {
+	t.Helper()
+	seedLeafOpened = func(fs.FileInfo, fs.FileInfo) bool {
+		stageSeedLink(t, filepath.Join(dir, "auth.json"))
+		return false
+	}
+	if _, err := openSeed(root, "auth.json"); !errors.Is(err, errSeedLinked) {
+		t.Errorf("openSeed = %v, want the link refusal when a link lands mid-open", err)
+	}
+}
+
+// stageSeedLink replaces path with a link to a sibling that is not there.
+func stageSeedLink(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("stage the link: %v", err)
+	}
+	if err := os.Symlink("real.json", path); err != nil {
+		t.Fatalf("stage the link: %v", err)
 	}
 }
 
