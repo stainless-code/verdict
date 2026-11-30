@@ -2,6 +2,8 @@ package run
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +17,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/jq"
 )
 
 // hostScripted is a scripted commander that says it starts host processes,
@@ -935,6 +938,311 @@ func TestEphemeralHomesSitInThePrivateTmp(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(dir, "opencode", "auth.json")); string(got) != "login" {
 		t.Errorf("seeded login = %q (%v)", got, err)
+	}
+}
+
+// TestEphemeralSeedRefusesALinkedSeedFile proves a seed that is a link
+// refuses the launch whatever its target — absolute, a sibling name, a
+// relative one that climbs with `..` and stays below the state directory, or
+// one that names nothing — with the remedy each case can follow; nothing is
+// seeded from it.
+func TestEphemeralSeedRefusesALinkedSeedFile(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	for _, tc := range []struct{ name, target, want string }{
+		{name: "absolute", want: "copy the file it names"},
+		{name: "relative", target: "real.json", want: "copy the file it names"},
+		{name: "relative dotdot", target: filepath.Join("..", "opencode", "real.json"), want: "copy the file it names"},
+		{name: "dangling", target: "missing.json", want: "target is missing"},
+		{name: "absolute dangling", target: filepath.Join("outside", "missing.json"), want: "target is missing"},
+		{name: "escaping dangling", target: filepath.Join("..", "..", "..", "missing.json"), want: "target is missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assertLinkedSeedRefused(t, tc.target, tc.want)
+		})
+	}
+}
+
+// assertLinkedSeedRefused plants opencode's login as a link with target (empty
+// for a sibling's absolute path) and proves the launch refuses it, names the
+// seed with want, and seeds nothing.
+func assertLinkedSeedRefused(t *testing.T, target, want string) {
+	t.Helper()
+	home, tmp := mustResolve(t, t.TempDir()), t.TempDir()
+	seed := plantLinkedSeed(t, home, target)
+	def, _ := lookupAgent("opencode")
+	_, _, err := ephemeralEnv(&def, []string{"HOME=" + home}, tmp)
+	if err == nil {
+		t.Fatalf("a link to %q was seeded", target)
+	}
+	for _, frag := range []string{seed, want} {
+		if !strings.Contains(err.Error(), frag) {
+			t.Errorf("refusal = %v, want it to carry %q", err, frag)
+		}
+	}
+	if strings.Contains(err.Error(), "copy the file it names") && want != "copy the file it names" {
+		t.Errorf("refusal = %v, want no copy remedy for a link whose target is missing", err)
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "home-xdg_data_home", "opencode", "auth.json")); err == nil {
+		t.Error("the linked seed was copied into the throwaway home")
+	}
+}
+
+// plantLinkedSeed writes opencode's login below home as a link to a sibling,
+// with target as the link should read (empty for the sibling's absolute
+// path), and returns the seed path.
+func plantLinkedSeed(t *testing.T, home, target string) string {
+	t.Helper()
+	data := filepath.Join(home, ".local", "share")
+	seed := filepath.Join(data, "opencode", "auth.json")
+	writeUnder(t, data, filepath.Join("opencode", "real.json"), "login")
+	if target == "" {
+		target = filepath.Join(data, "opencode", "real.json")
+	}
+	if err := os.Symlink(target, seed); err != nil {
+		t.Fatal(err)
+	}
+	return seed
+}
+
+// TestReviewRefusesALinkedSeed proves the launch refusal a review reports for
+// a linked seed names the seed and carries the seed remedy, not the binary's,
+// and starts nothing.
+func TestReviewRefusesALinkedSeed(t *testing.T) {
+	t.Parallel()
+	home, seed := plantLinkedCodexSeed(t)
+	req, cmdr := sandboxRequest(t, "codex", lookNoSandbox)
+	req.Environ = append(req.Environ, "HOME="+home)
+	_, ref := Run(t.Context(), req)
+	assertSeedPathRefusal(t, ref, seed)
+	if cmdr.calls != 0 {
+		t.Errorf("the agent ran %d time(s) after the refusal", cmdr.calls)
+	}
+}
+
+// TestTwoFindersRefuseALinkedSeed proves the default two-finder launch reports
+// the seed's own refusal: both finders stop on the same seed, so the run has
+// nothing to judge and is not an evidence gap.
+func TestTwoFindersRefuseALinkedSeed(t *testing.T) {
+	t.Parallel()
+	home, seed := plantLinkedCodexSeed(t)
+	req, cmdr := capturedTwoFinder(t, "codex", lookNoSandbox)
+	req.Environ = append(req.Environ, "HOME="+home)
+	_, ref := Run(t.Context(), req)
+	assertSeedPathRefusal(t, ref, seed)
+	if cmdr.calls != 0 {
+		t.Errorf("the agent ran %d time(s) after the refusal", cmdr.calls)
+	}
+}
+
+// TestTwoFindersRefuseASandboxPolicy proves the default two-finder launch
+// reports the sandbox policy's own refusal when it refuses both finders,
+// rather than an evidence gap the operator cannot act on.
+func TestTwoFindersRefuseASandboxPolicy(t *testing.T) {
+	t.Parallel()
+	req, cmdr := capturedTwoFinder(t, "codex", lookNoSandbox)
+	sep := string(filepath.Separator)
+	req.Environ = append(req.Environ, "CODEX_HOME=gone"+sep+".."+sep+"x")
+	_, ref := Run(t.Context(), req)
+	assertUnavailable(t, ref, "CODEX_HOME")
+	if cmdr.calls != 0 {
+		t.Errorf("the agent ran %d time(s) after the refusal", cmdr.calls)
+	}
+}
+
+// capturedTwoFinder is a two-finder launch of agent over a captured run: the
+// coordinator fans out over one fetch, so it needs run.json where a one-finder
+// launch reads the bundle as it stands.
+func capturedTwoFinder(t *testing.T, agent string, look func(string) (string, error)) (*core.RunRequest, *hostScripted) {
+	t.Helper()
+	req, cmdr := sandboxRequest(t, agent, look)
+	writeCapture(t, bundleDir(req.RepoRoot), `{"schema_version":"1"}`)
+	req.FindersRaw = "2"
+	return req, cmdr
+}
+
+// plantLinkedCodexSeed writes codex's login below a fresh home as a link to a
+// sibling and returns the home and the seed path.
+func plantLinkedCodexSeed(t *testing.T) (home, seed string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	home = mustResolve(t, t.TempDir())
+	codex := filepath.Join(home, ".codex")
+	writeUnder(t, codex, "real.json", "login")
+	seed = filepath.Join(codex, "auth.json")
+	if err := os.Symlink("real.json", seed); err != nil {
+		t.Fatal(err)
+	}
+	return home, seed
+}
+
+// assertSeedPathRefusal proves ref is the linked seed's refusal: it names the
+// seed, carries the seed remedy, and no longer offers the binary's.
+func assertSeedPathRefusal(t *testing.T, ref *core.RefusalError, seed string) {
+	t.Helper()
+	if ref == nil || ref.Code != "seed-path-unsafe" {
+		t.Fatalf("refusal = %v, want seed-path-unsafe", ref)
+	}
+	if !strings.Contains(ref.Message, seed) || !strings.Contains(ref.Message, "copy the file") {
+		t.Errorf("message = %q, want it to name %s and the copy", ref.Message, seed)
+	}
+	assertSeedHint(t, core.RefusalHint(ref))
+}
+
+// assertSeedHint proves the refusal's hint offers the seed remedy and not the
+// binary's.
+func assertSeedHint(t *testing.T, hint string) {
+	t.Helper()
+	for _, want := range []string{"replace the link with the real file", "remove it and sign in again"} {
+		if !strings.Contains(hint, want) {
+			t.Errorf("hint = %q, want it to carry %q", hint, want)
+		}
+	}
+	if strings.Contains(hint, "permissions, shebang") {
+		t.Errorf("hint = %q, want no binary remedy", hint)
+	}
+}
+
+// TestSwappedSeedKeepsARewriteApartFromALink proves a leaf the agent CLI
+// renamed over is not reported as a link: a different regular file is the
+// rewrite to retry — the non-unix open reports its own identity mismatch
+// through the same path — while a leaf that is a link now earns the refusal,
+// and any other failure keeps its own error.
+func TestSwappedSeedKeepsARewriteApartFromALink(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := mustResolve(t, t.TempDir())
+	writeUnder(t, dir, "rewritten.json", "login")
+	writeUnder(t, dir, "older.json", "the login it replaced")
+	if err := os.Symlink("rewritten.json", filepath.Join(dir, "linked.json")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	stale, err := os.Lstat(filepath.Join(dir, "older.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := os.Lstat(filepath.Join(dir, "rewritten.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := jq.NewErr("open was refused")
+	assertSwapped(t, root, "rewritten.json", stale, refused, errSeedChanged)
+	assertSwapped(t, root, "rewritten.json", current, refused, refused)
+	assertSwapped(t, root, "linked.json", current, refused, errSeedLinked)
+	assertSwapped(t, root, "gone.json", current, refused, refused)
+}
+
+// assertSwapped proves swappedSeed names what the leaf at rel is now, given the
+// leaf before the open: the rewrite for a different regular file, the link
+// refusal for a link, and the error it came with otherwise.
+func assertSwapped(t *testing.T, root *os.Root, rel string, before fs.FileInfo, err, want error) {
+	t.Helper()
+	if got := swappedSeed(root, rel, before, err); !errors.Is(got, want) {
+		t.Errorf("swappedSeed(%s) = %v, want %v", rel, got, want)
+	}
+}
+
+// TestOpenSeedRetryingRetriesARewrite proves an in-place rewrite is retried a
+// bounded number of times and, when every attempt races, refuses as changed
+// rather than as a link.
+func TestOpenSeedRetryingRetriesARewrite(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeUnder(t, dir, "auth.json", "login")
+	path := filepath.Join(dir, "auth.json")
+	attempts := 0
+	f, err := openSeedRetrying(func() (*os.File, error) {
+		attempts++
+		if attempts < seedOpenAttempts {
+			return nil, errSeedChanged
+		}
+		return os.Open(path)
+	})
+	if err != nil || attempts != seedOpenAttempts {
+		t.Fatalf("open = %v after %d attempts, want the file on the last one", err, attempts)
+	}
+	_ = f.Close()
+	attempts = 0
+	_, err = openSeedRetrying(func() (*os.File, error) {
+		attempts++
+		return nil, errSeedChanged
+	})
+	if !errors.Is(err, errSeedChanged) || attempts != seedOpenAttempts {
+		t.Errorf("open = %v after %d attempts, want the rewrite refusal once the retries run out", err, attempts)
+	}
+}
+
+// TestOpenSeedRetriesARewriteProvenByItsOwnPath proves openSeed's own wiring,
+// not just the retry helper: a leaf its identity check reports as rewritten is
+// opened again, and a link that lands mid-open is refused as a link instead of
+// being reported as a rewrite. The identity check is the seam, because a test
+// cannot stage the rename inside the open window.
+//
+// It stays sequential: it swaps a package-level check other tests in this
+// package read through openSeed.
+func TestOpenSeedRetriesARewriteProvenByItsOwnPath(t *testing.T) {
+	dir := mustResolve(t, t.TempDir())
+	writeUnder(t, dir, "auth.json", "login")
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	restore := seedLeafOpened
+	defer func() { seedLeafOpened = restore }()
+	t.Run("a reported rewrite is retried", func(t *testing.T) { checkSeedRetried(t, root) })
+	t.Run("a link mid-open refuses as a link", func(t *testing.T) { checkSeedLinkMidOpen(t, root, dir) })
+}
+
+// checkSeedRetried reports every attempt but the last as a rewrite and proves
+// openSeed opens the seed on its last attempt.
+func checkSeedRetried(t *testing.T, root *os.Root) {
+	t.Helper()
+	attempts := 0
+	seedLeafOpened = func(fs.FileInfo, fs.FileInfo) bool {
+		attempts++
+		return attempts == seedOpenAttempts
+	}
+	f, err := openSeed(root, "auth.json")
+	if err != nil || attempts != seedOpenAttempts {
+		t.Fatalf("openSeed = %v after %d attempts, want the seed on the last one", err, attempts)
+	}
+	_ = f.Close()
+}
+
+// checkSeedLinkMidOpen replaces the seed with a link during the identity check
+// and proves openSeed refuses it as a link.
+func checkSeedLinkMidOpen(t *testing.T, root *os.Root, dir string) {
+	t.Helper()
+	seedLeafOpened = func(fs.FileInfo, fs.FileInfo) bool {
+		stageSeedLink(t, filepath.Join(dir, "auth.json"))
+		return false
+	}
+	if _, err := openSeed(root, "auth.json"); !errors.Is(err, errSeedLinked) {
+		t.Errorf("openSeed = %v, want the link refusal when a link lands mid-open", err)
+	}
+}
+
+// stageSeedLink replaces path with a link to a sibling that is not there.
+func stageSeedLink(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("stage the link: %v", err)
+	}
+	if err := os.Symlink("real.json", path); err != nil {
+		t.Fatalf("stage the link: %v", err)
 	}
 }
 

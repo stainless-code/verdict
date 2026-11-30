@@ -127,11 +127,53 @@ func seedHome(source, dir string, v agentcatalog.EphemeralVar) error {
 	}
 	defer func() { _ = root.Close() }()
 	for _, rel := range v.Seed {
+		seed := filepath.Join(source, filepath.FromSlash(rel))
 		if err := seedOne(root, filepath.Join(dir, filepath.FromSlash(rel)), rel, v.SeedKeys[rel]); err != nil {
-			return jq.NewErrf("the seed %s: %v", filepath.Join(source, filepath.FromSlash(rel)), err)
+			return nameSeed(seed, err)
 		}
 	}
 	return nil
+}
+
+// nameSeed names the seed a refusal is about: a linked seed keeps its own type
+// for the command layer, and every other failure says which seed it reads. A
+// link that names nothing gets the remedy a copy cannot follow; the stat is an
+// existence check on the operator's own file, never a read, and it sees a
+// target the root handle refuses to resolve because it leaves the root.
+func nameSeed(seed string, err error) error {
+	if errors.Is(err, errSeedLinked) {
+		_, missing := os.Stat(seed)
+		return &linkedSeedError{seed: seed, dangling: errors.Is(missing, fs.ErrNotExist)}
+	}
+	return jq.NewErrf("the seed %s: %v", seed, err)
+}
+
+// errSeedLinked is the leaf being a link, sighted before or after its open:
+// [seedHome] turns it into a [linkedSeedError] carrying the path to name and
+// the remedy its target allows.
+var errSeedLinked = errors.New("the seed is a link")
+
+// errSeedChanged is a leaf the agent CLI rewrote between its lstat and its
+// open — an atomic rename, not a link — which [openSeed] retries.
+var errSeedChanged = errors.New("changed while it was being opened")
+
+// linkedSeedError is a seed that is a link instead of a regular file. The
+// launch refuses rather than seed from whatever it points at: a copy is the
+// remedy, unless the link names nothing. The refusal carries the seed's path
+// so it can say which file, and stays inspectable up to the command layer,
+// which refuses it with its own code and hint rather than the binary's.
+type linkedSeedError struct {
+	seed     string
+	dangling bool
+}
+
+// Error implements error.
+func (e *linkedSeedError) Error() string {
+	if e.dangling {
+		return "the seed " + e.seed + " is a link whose target is missing: remove the link and sign in again, " +
+			"or copy a real file in its place"
+	}
+	return "the seed " + e.seed + " is a link, not a regular file: copy the file it names in its place"
 }
 
 // seedOne copies one seed to dst, keeping only keys of a JSON seed when the
@@ -157,24 +199,17 @@ func seedOne(root *os.Root, dst, rel string, keys []string) error {
 	return nil
 }
 
-// readSeed reads one seed below root, nil for a missing one: every directory
-// on its way must be a directory, not a link, and the file a regular file
-// opened without following a link, at most seedCap bytes.
+// readSeed reads one seed below root, nil for a missing one: [openSeed] opens
+// it without following a link, and it holds at most seedCap bytes.
 func readSeed(root *os.Root, rel string) ([]byte, error) {
-	if present, err := dirsOnTheWay(root, filepath.Dir(rel)); err != nil || !present {
-		return nil, err
-	}
-	f, err := readcommon.OpenNoFollowIn(root, rel)
+	f, err := openSeed(root, rel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the caller names the seed
+		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return nil, jq.NewErrf("not a regular file")
-	}
 	raw, err := io.ReadAll(io.LimitReader(f, seedCap+1))
 	switch {
 	case err != nil:
@@ -183,6 +218,93 @@ func readSeed(root *os.Root, rel string) ([]byte, error) {
 		return nil, jq.NewErrf("larger than a login or configuration file")
 	}
 	return raw, nil
+}
+
+// openSeed opens one seed below root, [fs.ErrNotExist] for a missing one:
+// every directory on its way must be a directory, not a link, and the file a
+// regular file opened without following a link. A leaf the agent CLI rewrote in
+// place while it was opened is retried, so a token refresh is not mistaken for
+// a link.
+func openSeed(root *os.Root, rel string) (*os.File, error) {
+	present, err := dirsOnTheWay(root, filepath.Dir(rel))
+	if err != nil {
+		return nil, err
+	}
+	if !present {
+		return nil, fs.ErrNotExist
+	}
+	return openSeedRetrying(func() (*os.File, error) { return openSeedLeaf(root, rel) })
+}
+
+// seedOpenAttempts bounds the retries of a seed rewritten while it is opened:
+// the agent's next rename leaves the leaf stable for the attempt after.
+const seedOpenAttempts = 3
+
+// openSeedRetrying runs one leaf open until it stops reporting a rewrite.
+func openSeedRetrying(open func() (*os.File, error)) (*os.File, error) {
+	for range seedOpenAttempts {
+		if f, err := open(); !errors.Is(err, errSeedChanged) {
+			return f, err
+		}
+	}
+	return nil, errSeedChanged //nolint:wrapcheck // names the seed, which the caller prefixes
+}
+
+// seedLeafOpened is the identity check one opened seed must pass: the file it
+// lstat'd, not another the agent CLI renamed over it. It is a seam only because
+// a test cannot stage that rename inside the open window; nothing else may
+// replace it.
+var seedLeafOpened = os.SameFile
+
+// openSeedLeaf lstat's the seed, opens it without following a link, and proves
+// the descriptor is the file that was lstat'd. The leaf's lstat comes first
+// because [os.Root] resolves a relative link inside the root before the open's
+// O_NOFOLLOW check, which would let a seed linked to a sibling read as that
+// sibling; every later step re-reads the leaf, so a link swapped in during the
+// open is refused rather than followed, and a regular file renamed over it is a
+// rewrite to retry.
+func openSeedLeaf(root *os.Root, rel string) (*os.File, error) {
+	before, err := root.Lstat(rel)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, fs.ErrNotExist
+	case err != nil:
+		return nil, err //nolint:wrapcheck // the caller names the seed
+	case before.Mode()&fs.ModeSymlink != 0:
+		return nil, errSeedLinked //nolint:wrapcheck // the caller names the seed
+	}
+	f, err := readcommon.OpenNoFollowIn(root, rel)
+	if err != nil {
+		return nil, swappedSeed(root, rel, before, err)
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, jq.NewErrf("not a regular file")
+	}
+	if seedLeafOpened(before, info) {
+		return f, nil
+	}
+	_ = f.Close()
+	return nil, swappedSeed(root, rel, before, errSeedChanged)
+}
+
+// swappedSeed reports what a leaf that is not the file its lstat named is now:
+// a link earns the seed's own refusal, a different regular file is the rewrite
+// [openSeed] retries — the non-unix open reports its own identity mismatch the
+// same way, so a rewrite there is retried too — and any other failure keeps its
+// error.
+func swappedSeed(root *os.Root, rel string, before fs.FileInfo, err error) error {
+	info, lerr := root.Lstat(rel)
+	switch {
+	case lerr != nil:
+		return err
+	case info.Mode()&fs.ModeSymlink != 0:
+		return errSeedLinked //nolint:wrapcheck // the caller names the seed
+	case info.Mode().IsRegular() && !os.SameFile(before, info):
+		return errSeedChanged //nolint:wrapcheck // as above
+	}
+	return err
 }
 
 // dirsOnTheWay checks each directory below root on the way to a seed: false
@@ -342,7 +464,7 @@ func (st *state) throwawayHomes(def *agentcatalog.Launch, v *view, env []string)
 	}
 	homes, warnings, err := ephemeralEnv(def, sourceEnv, v.tmp)
 	if err != nil {
-		return nil, &core.StartError{Err: jq.NewErrf("could not make its throwaway home (%v) — nothing ran", err)}
+		return nil, seedStart(err)
 	}
 	for _, w := range warnings {
 		if !slices.Contains(st.warnings, w) {
@@ -350,4 +472,14 @@ func (st *state) throwawayHomes(def *agentcatalog.Launch, v *view, env []string)
 		}
 	}
 	return hostsandbox.OverrideEnv(env, homes), nil
+}
+
+// seedStart is the start failure a seeding error becomes: a linked seed is
+// returned as itself, so the command layer refuses it with the seed's own code
+// and hint, and every other failure is sealed here with the home that failed.
+func seedStart(err error) error {
+	if linked, ok := errors.AsType[*linkedSeedError](err); ok {
+		return &core.StartError{Err: linked}
+	}
+	return &core.StartError{Err: jq.NewErrf("could not make its throwaway home (%v) — nothing ran", err)}
 }

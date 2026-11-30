@@ -323,6 +323,8 @@ var hintRules = []HintRule{
 		"(verdict owns that path as a plain file), then re-run"},
 	{codes: []string{"rounds-path-unsafe"}, hint: "try: remove the named path from the bundle " +
 		"(verdict owns it as a plain directory), then re-run"},
+	{codes: []string{"seed-path-unsafe"}, hint: "try: replace the link with the real file " +
+		"(or remove it and sign in again), then re-run"},
 	{codes: []string{"no-review-artifact"}, hint: "try: run the printed command yourself " +
 		"(--print) to see why no review.json appeared: fix the invocation and re-run, " +
 		"or if the agent declined the content, re-run with another agent (--agent <name>)"},

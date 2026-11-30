@@ -243,6 +243,7 @@ var refusalCodes = []string{
 	"sandbox-unavailable",
 	"sarif-too-large",
 	"scope-escape",
+	"seed-path-unsafe",
 	"serve-listen-failed",
 	"skill-bad-dir",
 	"skill-dir-foreign",
