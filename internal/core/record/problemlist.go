@@ -90,21 +90,38 @@ func (c *EvidenceCheck) take(every []Problem) {
 	c.every = every
 }
 
-// Demote returns a copy with every problem match picks lowered to a warning,
-// recounted and relisted over all of them: an error the cap left out is still
-// counted, and takes the place a demoted one gives up.
+// Demote returns a copy with every problem match picks lowered to a warning.
+// A fresh check recounts and relists all it found, so an error the cap left out
+// is still counted and takes the place a demoted one gives up. A check decoded
+// from JSON, or built as a literal, carries only the listed problems, so it
+// settles against its totals: only a listed error comes off the count, and the
+// ones the cap left out stay counted. Recounting its list instead would drop
+// them, which is how an error stops deciding the outcome.
 func (c *EvidenceCheck) Demote(match func(*Problem) bool) *EvidenceCheck {
-	every := c.every
-	if every == nil {
-		every = c.Problems
-	}
-	lowered := slices.Clone(every)
-	for i := range lowered {
-		if match(&lowered[i]) {
-			lowered[i].Level = core.ProblemLevelWarning
-		}
-	}
 	next := *c
-	next.take(lowered)
+	if c.every != nil {
+		every, _ := demoted(c.every, match)
+		next.take(every)
+		return &next
+	}
+	listed, errors := demoted(c.Problems, match)
+	next.Problems = listed
+	next.Errors -= errors
 	return &next
+}
+
+// demoted copies problems with every one match picks lowered to a warning, and
+// counts the errors among those.
+func demoted(problems []Problem, match func(*Problem) bool) (lowered []Problem, errors int) {
+	lowered = slices.Clone(problems)
+	for i := range lowered {
+		if !match(&lowered[i]) {
+			continue
+		}
+		if lowered[i].Level == core.ProblemLevelError {
+			errors++
+		}
+		lowered[i].Level = core.ProblemLevelWarning
+	}
+	return lowered, errors
 }

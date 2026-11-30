@@ -2,6 +2,8 @@ package run
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -126,5 +128,43 @@ func TestCoverageRefusalCountsEveryError(t *testing.T) {
 	}
 	if ref := coverageRefusal(recordcore.CheckResult{Problems: listed, Errors: 1}, ""); ref == nil {
 		t.Error("ref = nil, want coverage-incomplete for the only error")
+	}
+}
+
+// manyUnmetSpec writes a spec bundle of n requirements and returns a review
+// that grades every one `unmet`: n errors the receipt calls sufficient.
+func manyUnmetSpec(t *testing.T, dir string, n int) string {
+	t.Helper()
+	var bullets strings.Builder
+	rows := make([]string, n)
+	for i := range rows {
+		item := "- requirement " + strconv.Itoa(i+1)
+		bullets.WriteString(item + "\n")
+		rows[i] = `{"item":"` + item + `","status":"unmet","note":"not built"}`
+	}
+	specContext(t, dir)
+	fenced := "<<<UNTRUSTED nonce=abc123 source=context>>>\nSPEC.md\n" + bullets.String() +
+		"<<<END UNTRUSTED nonce=abc123>>>\n"
+	if err := os.WriteFile(filepath.Join(dir, "context.txt"), []byte(fenced), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return `{"schema_version":"1","summary":"> ✅ unmet Review text here.","findings":[],` +
+		`"spec_checks":[` + strings.Join(rows, ",") + `]}`
+}
+
+// TestRepairHandOffCountsEveryUnmetRow proves the hand-off warning counts the
+// rows past the ones it names from every error, the ones the capped list left
+// out included.
+func TestRepairHandOffCountsEveryUnmetRow(t *testing.T) {
+	t.Parallel()
+	root := repairFixture(t)
+	doc := manyUnmetSpec(t, bundleDir(root), 61)
+	var lines collector
+	_, ref := Run(t.Context(), repairRequest(root, perCall(t, root, doc, doc), "2", &lines))
+	requireRun(t, ref)
+	const tail = `$.spec_checks[2].status: spec check 2 ("- requirement 3") is unmet; +58 more` +
+		" — record records the review and withholds approval"
+	if len(lines.warns) != 1 || !strings.HasSuffix(lines.warns[0], tail) {
+		t.Errorf("warnings = %q, want one ending %q", lines.warns, tail)
 	}
 }

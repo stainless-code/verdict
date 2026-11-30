@@ -1,6 +1,7 @@
 package repair
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -679,6 +680,66 @@ func TestSettleAndRefusalCountEveryError(t *testing.T) {
 	if got, _ := countLevels(settled.Evidence.Problems); got != 50 {
 		t.Errorf("listed errors = %d, want the 50 left to fill the list", got)
 	}
+}
+
+// TestSettleOnADecodedCheckKeepsOmittedErrors proves a check that came back
+// from JSON, which carries only the listed problems, still settles against its
+// totals: a quote it does not list cannot be taken off the count.
+func TestSettleOnADecodedCheckKeepsOmittedErrors(t *testing.T) {
+	t.Parallel()
+	fresh, _ := sixtyWrongQuotes(t)
+	decoded := roundTrip(t, fresh)
+	// Lines 10..59 are listed and 60..69 are not.
+	for _, tc := range []struct {
+		name              string
+		first, last, want int
+	}{
+		{name: "listed", first: 10, last: 19, want: 50},
+		{name: "unlisted", first: 60, last: 69, want: 60},
+		{name: "every", first: 10, last: 69, want: 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			settled, _ := Settle(decoded, askedLines(tc.first, tc.last))
+			assertSettledAgainstTotals(t, settled, tc.want)
+		})
+	}
+}
+
+// roundTrip is res as a reader of its JSON gets it back.
+func roundTrip(t *testing.T, res recordcore.CheckResult) recordcore.CheckResult {
+	t.Helper()
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded recordcore.CheckResult
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	return decoded
+}
+
+// assertSettledAgainstTotals proves a settled decoded check still counts want
+// errors, stays invalid, and keeps the overflow it arrived with.
+func assertSettledAgainstTotals(t *testing.T, settled recordcore.CheckResult, want int) {
+	t.Helper()
+	if settled.Evidence.Errors != want || settled.Errors != want || Valid(settled) {
+		t.Errorf("evidence errors = %d, errors = %d, want %d and an invalid round",
+			settled.Evidence.Errors, settled.Errors, want)
+	}
+	if got := settled.Evidence.Truncated; got != 11 {
+		t.Errorf("omitted = %d, want the 11 the check arrived with", got)
+	}
+}
+
+// askedLines is the locator set of the notes.txt quotes on lines first..last.
+func askedLines(first, last int) map[string]bool {
+	asked := map[string]bool{}
+	for line := first; line <= last; line++ {
+		asked["notes.txt:RIGHT:"+strconv.Itoa(line)] = true
+	}
+	return asked
 }
 
 // sixtyWrongQuotes checks a review of 60 gating findings on 60 lines whose

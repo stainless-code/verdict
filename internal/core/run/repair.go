@@ -370,10 +370,13 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 	// the error that deferred it (see neverValidRefusal).
 	check := withoutCoverage(last.check)
 	attempt.Problems = withoutCoverageProblems(attempt.Problems)
+	// A hand-off names the errors the loop was still asking about, and counts
+	// them from the check: the attempt's list is capped.
+	owed := withoutCoverage(last.work).Errors
 	ref := neverValidRefusal(&attempt, last.check, check, rep.Rounds, last.noProgress, note)
 	// A finder's coverage gap is the union's to settle: its review stands.
 	if ref != nil && args.coverageSoft && ref.Code == coverage.CodeIncomplete {
-		st.handOff(&attempt, note)
+		st.handOff(&attempt, owed, note)
 		resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
 		return resp, okRef
 	}
@@ -389,21 +392,21 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 	// throw away the review for the ground it was already sent over, and the
 	// warning says why the rounds were spent so the exit lines are not read as
 	// a clean check.
-	st.handOff(&attempt, note)
+	st.handOff(&attempt, owed, note)
 	resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
 	return resp, okRef
 }
 
 // handOffRowCap bounds the rows a hand-off warning names: the operator needs
-// the reason, and the full list already rides in the round's .check.json.
+// the reason, and the longer list rides in the round's .check.json.
 const handOffRowCap = 3
 
 // handOff warns why a never-valid loop handed its review off: the error rows it
 // could not clear, and the repeat that stopped the loop when one did. A round
 // with no error row left has nothing to name — a finder's coverage gap alone
 // was always silent, because the union settles it.
-func (st *state) handOff(attempt *core.RunAttempt, note string) {
-	rows := handOffRows(attempt.Problems)
+func (st *state) handOff(attempt *core.RunAttempt, owed int, note string) {
+	rows := handOffRows(attempt.Problems, owed)
 	if rows == "" {
 		return
 	}
@@ -415,23 +418,17 @@ func (st *state) handOff(attempt *core.RunAttempt, note string) {
 		lead, rows))
 }
 
-// handOffRows renders the error-level problems as "path: message", capped with
-// a count for the rest.
-func handOffRows(problems []core.Problem) string {
+// handOffRows renders the first listed error-level problems as
+// "path: message", with a count for the rest of the total errors.
+func handOffRows(problems []core.Problem, total int) string {
 	rows := make([]string, 0, handOffRowCap)
-	more := 0
 	for i := range problems {
-		if problems[i].Level != core.ProblemLevelError {
-			continue
+		if len(rows) < handOffRowCap && problems[i].Level == core.ProblemLevelError {
+			rows = append(rows, problems[i].Path+": "+problems[i].Message)
 		}
-		if len(rows) == handOffRowCap {
-			more++
-			continue
-		}
-		rows = append(rows, problems[i].Path+": "+problems[i].Message)
 	}
 	out := strings.Join(rows, "; ")
-	if more > 0 {
+	if more := total - len(rows); len(rows) > 0 && more > 0 {
 		out += fmt.Sprintf("; +%d more", more)
 	}
 	return out

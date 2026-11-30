@@ -68,7 +68,7 @@
       "/$defs/postDiagram/properties/verified": "Nodes and edges anchored to a NEW-side diff line inside a hunk; an edge's relation is not checked.",
       "/$defs/postDiagram/properties/dropped": "Supplied elements that did not verify, were malformed, or were past the checking limit. verified + dropped = supplied.",
       "/$defs/postDiagram/properties/omitted": "One-line reason the whole block was left out; absent when it rendered.",
-      "/$defs/evidenceReceipt/properties/gaps_omitted": "How many gaps the 50-problem cap left out of gaps; absent when the list is complete. Each one still counts toward insufficient.",
+      "/$defs/evidenceReceipt/properties/gaps_omitted": "How many gaps the 50-problem cap left out of gaps; absent when the list is complete. The cap limits only the list: insufficient is decided over every gap problem, and an omitted one need not be blocking.",
       "/$defs/evidenceReceipt/properties/diagram": "Settled behavioral-diagram disposition. Every node and edge the block draws cites a real NEW-side diff line inside a hunk (added or context); the relation an edge draws is the agent's claim and is not checked. Counts how many supplied elements anchored, how many were dropped, and why the block was left out when it was. It never withholds approval.",
       "/$defs/evidenceDiagram": "Settled behavioral-diagram disposition. Every node and edge the block draws cites a real NEW-side diff line inside a hunk (added or context); the relation an edge draws is the agent's claim and is not checked. Counts how many supplied elements anchored, how many were dropped, and why the block was left out when it was. It never withholds approval.",
       "/$defs/evidenceDiagram/properties/type": "The rendered diagram type, absent when the supplied type was out of scope.",
@@ -389,7 +389,7 @@
   },
   "post": {
     "descriptions": {
-      "/$defs/evidenceReceipt/properties/gaps_omitted": "How many gaps the 50-problem cap left out of gaps; absent when the list is complete. Each one still counts toward insufficient.",
+      "/$defs/evidenceReceipt/properties/gaps_omitted": "How many gaps the 50-problem cap left out of gaps; absent when the list is complete. The cap limits only the list: insufficient is decided over every gap problem, and an omitted one need not be blocking.",
       "/$defs/evidenceReceipt/properties/diagram": "Settled behavioral-diagram disposition. Every node and edge the block draws cites a real NEW-side diff line inside a hunk (added or context); the relation an edge draws is the agent's claim and is not checked. Counts how many supplied elements anchored, how many were dropped, and why the block was left out when it was. It never withholds approval.",
       "/$defs/evidenceDiagram": "Settled behavioral-diagram disposition. Every node and edge the block draws cites a real NEW-side diff line inside a hunk (added or context); the relation an edge draws is the agent's claim and is not checked. Counts how many supplied elements anchored, how many were dropped, and why the block was left out when it was. It never withholds approval.",
       "/$defs/evidenceDiagram/properties/type": "The rendered diagram type, absent when the supplied type was out of scope.",
@@ -546,7 +546,7 @@
   },
   "record": {
     "descriptions": {
-      "/$defs/evidenceReceipt/properties/gaps_omitted": "How many gaps the 50-problem cap left out of gaps; absent when the list is complete. Each one still counts toward insufficient.",
+      "/$defs/evidenceReceipt/properties/gaps_omitted": "How many gaps the 50-problem cap left out of gaps; absent when the list is complete. The cap limits only the list: insufficient is decided over every gap problem, and an omitted one need not be blocking.",
       "/$defs/evidenceReceipt/properties/diagram": "Settled behavioral-diagram disposition. Every node and edge the block draws cites a real NEW-side diff line inside a hunk (added or context); the relation an edge draws is the agent's claim and is not checked. Counts how many supplied elements anchored, how many were dropped, and why the block was left out when it was. It never withholds approval.",
       "/$defs/evidenceDiagram": "Settled behavioral-diagram disposition. Every node and edge the block draws cites a real NEW-side diff line inside a hunk (added or context); the relation an edge draws is the agent's claim and is not checked. Counts how many supplied elements anchored, how many were dropped, and why the block was left out when it was. It never withholds approval.",
       "/$defs/evidenceDiagram/properties/type": "The rendered diagram type, absent when the supplied type was out of scope.",

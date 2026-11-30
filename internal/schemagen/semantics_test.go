@@ -399,7 +399,7 @@ var publishedSemantics = map[string]string{
 	// problem cap: additive optional integer gaps_omitted on
 	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
 	// existing property, required key, enum, or type changed.
-	"envelope.schema.json": "01b8bad058394ca0f882b53f784729f0ef9823ed37dd571dfd5df10bc08c1c7b",
+	"envelope.schema.json": "30c79995337284efd7ab55a3c2ba2a2a0fbb5a8e2f8f487618bc38d793e90b03",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).
@@ -461,7 +461,7 @@ var publishedSemantics = map[string]string{
 	// problem cap: additive optional integer gaps_omitted on
 	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
 	// existing property, required key, enum, or type changed.
-	"post.schema.json": "7356a90920fc5f9bcaba0ea11576f07e29a1cd7d8bf737ea95273a376d2934f1",
+	"post.schema.json": "6977d2b2e45b5573b32b7c941a5b88c173a6d7338786c88557967009bcc77564",
 	// patch identity: additive $defs/identity root (new bundle document) —
 	// no existing property, required key, or type changed.
 	// fixtures.schema.json descriptions only: hallucination now names the pinned
@@ -598,7 +598,7 @@ var publishedSemantics = map[string]string{
 	// problem cap: additive optional integer gaps_omitted on
 	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
 	// existing property, required key, enum, or type changed.
-	"record.schema.json": "c875018a30efdd3fc00010f7d6296f3da46a610deba22ebdf1037cd01a1e1926",
+	"record.schema.json": "e7fbe4b82a1393c29f29e69c15a3c14dc21c519c8afe03297dcac0ccfb7299fc",
 
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable comment.brief
 	// (optional; no existing property, required key, or type changed). The

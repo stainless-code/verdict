@@ -43,7 +43,8 @@ type EvidenceCheck struct {
 	Receipt  *core.EvidenceReceipt `json:"receipt,omitempty"`
 	Problems []Problem             `json:"problems"`
 	// every holds the problems before the cap, so a later change of level
-	// recounts all of them. A literal that lists them all leaves it nil.
+	// recounts all of them. It stays out of the JSON: see [EvidenceCheck.Demote]
+	// for a check that lacks it.
 	every     []Problem
 	Errors    int `json:"errors"`
 	Truncated int `json:"problems_truncated,omitempty"`
