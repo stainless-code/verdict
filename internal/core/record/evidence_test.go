@@ -181,7 +181,8 @@ func TestRecordEvidenceHallucinatedQuoteNeverGates(t *testing.T) {
 	if len(approval.GatingSigs) != 0 {
 		t.Errorf("gating_sigs = %v, want none: an unverified quote never gates", approval.GatingSigs)
 	}
-	if want := "review-insufficient: finding 1 quote does not match full.diff at notes.txt:2 (text-differs)"; approval.Reason != want {
+	if want := "review-insufficient: finding 1 quote does not match full.diff at notes.txt:2 (text-differs)" +
+		" — quote matches no line in notes.txt"; approval.Reason != want {
 		t.Errorf("reason = %q, want %q", approval.Reason, want)
 	}
 	if findings := readStore(t, dir+"/findings.json"); !strings.Contains(findings, `"quote": "unverified"`) {

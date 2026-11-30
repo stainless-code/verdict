@@ -42,6 +42,14 @@ func (r QuoteResult) Verified() bool {
 	return r.Status == StatusVerified
 }
 
+// QuoteLocation says where a quote's text sits on the side a request cites:
+// Matches counts the line runs inside single hunks that carry it, and Nearest
+// is the first line of the run closest to the cited line, zero without one.
+type QuoteLocation struct {
+	Matches int
+	Nearest int
+}
+
 // NormalizeQuote applies the §2.3 rule 1 normalization: replace CRLF with LF,
 // delete U+200B, collapse every run of Unicode whitespace per line to one ASCII
 // space, trim both ends of each line, drop empty leading and trailing lines,
@@ -86,6 +94,50 @@ func MatchQuote(idx *DiffIndex, req QuoteRequest) QuoteResult {
 		return res
 	}
 	return diagnoseQuoteMismatch(df, side, quoteLines, startLine, req.Line, winStart, winEnd)
+}
+
+// LocateQuote tells a wrong line number apart from wrong text after a
+// text-differs or line-not-in-bundle result. It applies the matcher's own rule
+// to every hunk of the cited file on the cited side, so citing the line it
+// names would verify, and it reads hunk lines only, which bounds the cost by
+// the diff. It verifies nothing. It reports false when the request names no
+// path, side or line it can search, so that no match is never mistaken for it.
+func LocateQuote(idx *DiffIndex, req QuoteRequest) (QuoteLocation, bool) {
+	var loc QuoteLocation
+	df, side, reason := resolveQuoteTarget(idx, req)
+	if reason != "" {
+		return loc, false
+	}
+	_, quoteLines := NormalizeQuote(req.Quote)
+	if len(quoteLines) == 0 {
+		return loc, true
+	}
+	for i := range df.Hunks {
+		lines, hStart, _ := hunkSideLines(&df.Hunks[i], side)
+		loc.scanHunk(lines, hStart, quoteLines, req.Line)
+	}
+	return loc, true
+}
+
+// scanHunk counts every run of quoteLines in one hunk's lines.
+func (loc *QuoteLocation) scanHunk(lines []string, hStart int, quoteLines []string, cited int) {
+	n := len(quoteLines)
+	for i := 0; i+n <= len(lines); i++ {
+		from := addClampedMax(hStart, i)
+		// A malformed hunk header can number a line 0, which nothing can cite.
+		if from >= 1 && matchLinesAt(lines[i:i+n], quoteLines) {
+			loc.add(from, cited)
+		}
+	}
+}
+
+// add counts one run and keeps it when it is strictly the nearest yet, so
+// equally near runs name the earlier one.
+func (loc *QuoteLocation) add(from, cited int) {
+	if loc.Matches == 0 || lineDistance(from, cited) < lineDistance(loc.Nearest, cited) {
+		loc.Nearest = from
+	}
+	loc.Matches++
 }
 
 // resolveQuoteTarget validates the path, side, head presence, and line floor.
@@ -488,6 +540,11 @@ func nonSpaceRunes(s string) int {
 // [bStart, bEnd] share at least one integer.
 func rangesOverlap(aStart, aEnd, bStart, bEnd int) bool {
 	return aStart <= bEnd && bStart <= aEnd
+}
+
+// lineDistance is how many lines separate two non-negative line numbers.
+func lineDistance(a, b int) int {
+	return max(a-b, b-a)
 }
 
 // addClampedMax returns a + b, saturating at [math.MaxInt] on overflow.

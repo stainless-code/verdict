@@ -573,11 +573,26 @@ evidence, and that pass is the one `record`, `record --dry-run`, `run` and the
 `path:line`. Whole lines must match exactly; a quote whose first or last line is
 partial still verifies when it carries at least twelve non-space characters, and
 a quote made only of whole lines needs no minimum. A miss is `quote-mismatch`
-(stacked hunks and a line outside every hunk included), and a place the diff
-cannot answer — a path it does not carry, a binary or deleted side, an oversized
-line, an invalid range — is `quote-not-checkable`. Either code is an error on a
-finding that would gate and a warning below the approval tier, so a weak quote on
-an informational note never blocks publication.
+(differing text, a deleted line cited on the new side, stacked hunks and an
+invalid range), and a place the diff cannot answer — a path it does not carry, a
+line outside every hunk, a binary or deleted side, or an oversized quote — is
+`quote-not-checkable`. Either code is an error on a finding that would gate and a
+warning below the approval tier, so a weak quote on an informational note never
+blocks publication.
+
+A quote that fails as `text-differs` or `line-not-in-bundle` also says where it
+does sit among that file's hunk lines on the cited side, matched by the same
+rule. The message ends `quote matches <path>:<N>, cited <line>`, where `N` is the
+first line of the match; with several matches it names the one nearest `<line>`
+(the earlier on a tie) and adds `(nearest of <count> matches)`. With no match it
+ends `quote matches no line in <path>`. A match is an unbroken run inside one
+hunk, so a multi-line quote whose lines only join across two hunks is no match:
+it ends that way when it fails for one of those two reasons, and has no such
+ending when the citation is refused as `range-crosses-hunks`. No other reason has
+the ending, and neither does a citation whose line is below 1 or whose side is
+neither `RIGHT` nor `LEFT`. A cross-check quote that fails for either of the two
+reasons ends the same way, with the path in quotes. The location is a pointer for
+the repair: the quote stays unverified.
 
 **Receipts.** A review whose findings are all below the approval tier, and which
 violates no spec item, must also show it read the change: `receipts[]` holds one
