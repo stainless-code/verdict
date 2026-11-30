@@ -4536,22 +4536,25 @@ No row but `claude` may write anything under your real `HOME`; the others
 get a throwaway home instead. Every review launch of these rows — in
 verdict's sandbox, in the agent's own, or opted out — points the variable at
 a fresh directory in its private `TMPDIR`, seeded with copies of a few files
-from the real one, each read through a root handle without following a link
-(a real directory reached through a symlink, or a seed that is a link, not a
-regular file, or over 1 MiB, refuses the launch — `seed-path-unsafe` when the
-seed itself is a link, naming the file and the copy that replaces it).
-Everything it writes there goes with the launch, including a token it
-refreshes:
+from the real one, each read through a root handle without following a link.
+The launch refuses `seed-path-unsafe`, naming the path and its remedy, when
+the real directory is reached through a symlink (the one an absolute
+relocation variable names included), a directory on the way to a seed is a
+link or not a directory, or a seed, opencode's database, or its write-ahead
+log is a link or not a regular file; a seed over 1 MiB refuses the launch too.
+In verdict's sandbox, a linked `XDG_DATA_HOME`, `XDG_STATE_HOME`, or
+`CODEX_HOME` value is refused first, as `review-sandbox-unavailable`.
+Everything the launch writes in its throwaway home goes with it, including a
+token it refreshes:
 
 - `opencode`: `XDG_DATA_HOME` and `XDG_STATE_HOME`, seeded with its logins
   (`opencode/auth.json`, `opencode/mcp-auth.json`). Current opencode keeps its
   logins in its database's credential table instead, so verdict reads that
   table read-only — from `opencode/opencode.db` and its write-ahead log, or
   where `OPENCODE_DB` points (a relative value below `opencode/`, as opencode
-  resolves it; `:memory:` seeds nothing), opening the file and the
-  directories below the data directory without following a link (the
-  directories above an absolute `OPENCODE_DB` are your path, followed as
-  written) — and writes each
+  resolves it; `:memory:` seeds nothing), opening the database and its log
+  without following a link (the directories an `OPENCODE_DB` value names above
+  the file are your path, followed as written) — and writes each
   provider's chosen login over the `auth.json` copy, which the launch's fresh
   database imports when it starts; an MCP server's login, which `auth.json`
   never held, is left out. A database it cannot open (permission denied) or
@@ -5077,7 +5080,7 @@ agent's own failure visible to CI:
 | `agent-record-failed`   | the launcher could not write its provenance record                                                                 | 1           |
 | `repair-exhausted`      | a round repeated the prior bytes of a malformed `review.json` (a spent cap is `bad-review-input`)                  | 1           |
 | `rounds-path-unsafe`    | the bundle's `.run.rounds` is a symlink or another non-directory                                                   | 1           |
-| `seed-path-unsafe`      | a login or configuration file seeded into the launch's throwaway home is a symlink                                 | 1           |
+| `seed-path-unsafe`      | a path the throwaway home is seeded from is a link, or not the file or directory it should be                      | 1           |
 
 An agent exiting `1`, `2`, or `3` is indistinguishable on the exit code alone
 from verdict's own refusal, usage, and canceled codes; `--json` disambiguates
@@ -8105,8 +8108,9 @@ bundle build — with an empty `bundle`, and the walk continues.
 
 Seven failures end the whole walk instead, because every later candidate would
 fail the same way: `agent-missing` (the binary is not on `PATH`),
-`agent-spawn-failed`, `seed-path-unsafe` (the launch's throwaway home cannot be
-seeded from a linked login or configuration file), `review-sandbox-unavailable`
+`agent-spawn-failed`, `seed-path-unsafe` (a path the launch's throwaway home is
+seeded from is a link, or not the file or directory it should be),
+`review-sandbox-unavailable`
 (the launch's review sandbox cannot be built), and `canceled`, plus
 `backtest-failed` when git vanishes
 mid-run — a repository whose git has already resolved and then disappears

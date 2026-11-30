@@ -1430,9 +1430,18 @@ func stateEntry(def *agentcatalog.Launch, home string, env []string, rel string)
 	}, nil
 }
 
+// stateLinkError is the symlink at where a state directory, or one above it,
+// should be. Its text is the review sandbox policy's; seeding reads at to
+// refuse the link with a remedy of its own.
+type stateLinkError struct{ at, text string }
+
+// Error implements error.
+func (e *stateLinkError) Error() string { return e.text }
+
 func resolveStateRoot(value string) (string, error) {
 	if info, err := os.Lstat(value); err == nil && info.Mode()&fs.ModeSymlink != 0 {
-		return "", jq.NewErrf("the state root %s is a symlink; point the variable at the directory the link names", value)
+		return "", &stateLinkError{at: value, text: "the state root " + value +
+			" is a symlink; point the variable at the directory the link names"}
 	}
 	return hostsandbox.ResolvePath(value) //nolint:wrapcheck // caller names the relocation variable
 }
@@ -1534,8 +1543,8 @@ func (s statePath) linkFree() error {
 		return jq.NewErrf("the state path %s is not below %s", s.path, s.base)
 	}
 	if at, linked := firstLink(s.base, rel); linked {
-		return jq.NewErrf("the state path %s reaches %s through a symlink; replace the link with "+
-			"the directory it names", s.path, at)
+		return &stateLinkError{at: at, text: "the state path " + s.path + " reaches " + at +
+			" through a symlink; replace the link with the directory it names"}
 	}
 	return s.prefixLinkFree()
 }

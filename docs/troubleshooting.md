@@ -1457,9 +1457,16 @@ Fix: revert or stash files outside the anchor path, then re-run `fix`.
 
 ## `seed-path-unsafe`
 
-Cause: a login or configuration file a review launch copies into its throwaway home is a symlink. The launch refuses rather than seed from whatever the link names, and a dangling link names nothing.
+Cause: a path a review launch reads to make the agent's throwaway home is a link, or not the file or directory it should be. That is the agent's state directory or one above it (`~/.codex`, `~/.local/share`), or the directory an absolute relocation variable names (`CODEX_HOME`); a directory on the way to a seeded file (`opencode/`); or a seeded login or configuration file, opencode's database, or its write-ahead log. Dotfile managers that symlink (stow, chezmoi's symlink mode) make such links. The launch refuses rather than read through one, and a dangling link names nothing. In verdict's sandbox, a linked `XDG_DATA_HOME`, `XDG_STATE_HOME`, or `CODEX_HOME` value refuses first, as [`review-sandbox-unavailable`](#review-sandbox-unavailable).
 
-Fix: copy the file the link names over it, or, when its target is missing, remove the link and sign in again, then re-run `verdict run`.
+Fix: apply the remedy the message gives for the path it names, then re-run:
+
+- a linked state directory: replace the link with the directory it names, or point the variable the message names at the real directory;
+- a linked directory on the way to a seeded file: replace the link with the directory it names;
+- a linked login or configuration file: copy the file it names in its place;
+- a linked opencode database: set `OPENCODE_DB` to the real path of the file it names (moving only that file would leave its log behind); a linked log: replace the link with the file it names;
+- a link whose target is missing: remove it, then sign in again if it held your login;
+- anything else that is not a regular file, or not a directory where one belongs: replace it with one, or move it aside and sign in again.
 
 ## `serve-listen-failed`
 
