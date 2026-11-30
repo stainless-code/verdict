@@ -56,11 +56,11 @@ type Launch struct {
 	KeychainLoginEnv   string
 	PermissionCitation string
 	// SandboxSignIn says whether this row's sign-in has been run live inside
-	// verdict's review sandbox. Every other row — a prefs-defined one
-	// included — has a login layout read from its CLI's docs, so a sandboxed
-	// review launch that fails says the sandbox may hide the login: the row's
-	// auth error names nothing verdict can act on, and no error text is
-	// matched to tell one cause from another.
+	// verdict's review sandbox. Every other row's sign-in — a prefs-defined
+	// agent's included — has not been run there, so a sandboxed review launch
+	// that fails says the sandbox may hide the login: the row's auth error
+	// names nothing verdict can act on, and no error text is matched to tell
+	// one cause from another.
 	SandboxSignIn     SignInVerification
 	LaunchWarning     string
 	ProbeMatch        string

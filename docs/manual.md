@@ -4612,20 +4612,20 @@ and a `claude` review under `--allow-shell` only through `ANTHROPIC_API_KEY`,
 which `run` warns about while it is unset; each warning names
 `--allow-unsandboxed-review` on the verbs that offer it.
 
-Sign-in inside verdict's review sandbox has been run live for `claude`,
-`opencode`, `codex` and `pi`; every other row's login layout — `agy`'s and a
-prefs-defined agent's included — comes from its CLI's docs, so when a sandboxed
-review launch exits non-zero the refusal adds that the agent's sign-in has not
-been verified inside the sandbox, which may hide its login, and names
-`--allow-unsandboxed-review` on the verbs that offer it as the way to rerun
-without the sandbox.
-
 Every other row declares none: in the sandbox it writes only its snapshot
 (with its private `TMPDIR`), so it cannot save its own login or sessions, and
 `run` says so in a warning, naming `--allow-unsandboxed-review` on the verbs
 that offer it; an agent you define in prefs declares its own writable data
 paths as `agents.<name>.state_locations` (see
 [Operator-defined agents](#operator-defined-agents)).
+
+Sign-in inside verdict's review sandbox has been run live for `claude`,
+`opencode`, `codex` and `pi`; every other row's sign-in — `agy`'s and a
+prefs-defined agent's included — has not been run there, so a sandboxed review
+launch that exits non-zero appends to its refusal that the agent's sign-in has
+not been verified inside the sandbox, which may hide its login, and names
+`--allow-unsandboxed-review` on the verbs that offer it as the way to rerun
+without the sandbox.
 
 `codex` keeps its own sandbox instead: its review launch already runs
 `--sandbox workspace-write`, whose Seatbelt profile cannot nest inside
