@@ -63,9 +63,7 @@ func newReplayFixture(t *testing.T) *replayFixture {
 // replacing an earlier value. The first call snapshots the process
 // environment, so a test never mutates it.
 func (f *replayFixture) setEnv(key, value string) {
-	if f.env == nil {
-		f.env = os.Environ()
-	}
+	f.env = f.environ()
 	prefix := key + "="
 	f.env = slices.DeleteFunc(slices.Clone(f.env), func(kv string) bool { return strings.HasPrefix(kv, prefix) })
 	f.env = append(f.env, prefix+value)
@@ -121,10 +119,11 @@ func (p plantedRunner) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	return p.inner.Run(ctx, cmd)
 }
 
-// environ is the environment the replayed agent inherits.
+// environ is the environment the replayed agent inherits: the process one,
+// less whatever would point the agent at the caller's own directories.
 func (f *replayFixture) environ() []string {
 	if f.env == nil {
-		return os.Environ()
+		return testenv.WithoutAgentEnv(os.Environ())
 	}
 	return f.env
 }
