@@ -16,13 +16,21 @@ Fix: address the error named above and re-run `verdict adopt`.
 
 Cause: the launched agent exited non-zero, for example over a broken invocation or because it declined the content.
 
-Fix: read the recorded tail in `.verdict/state/<bundle>/launcher.json`. Fix the invocation (the agent's own flags go after `--`) and re-run `verdict run`, or if the agent declined the content, re-run with another agent (`--agent <name>`).
+Fix: read the recorded tail in `launcher.json`. If the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
+
+- `run`: the record is `.verdict/state/<bundle>/launcher.json`, or the one under its `x-finder-N/` directory when two finders ran. Fix the invocation (the agent's own flags go after `--`) and re-run.
+- `drain`: the record is `.verdict/state/<pr>/launcher.json`. Fix the invocation (the agent's own flags go after `--`) and re-run.
+- `demo`: the record survives only with `--keep`, which prints where the bundle stayed. `demo` takes no agent arguments, so fix what the agent CLI reports and re-run.
+
+`loop` and `backtest` print no `try:` line for this code: `loop` names it in its stop line and `summary.json`, and `backtest` records it as that candidate's row `status`.
 
 ## `agent-mismatch`
 
 Cause: the binary resolved for a row with a binary-name clash failed its identity probe (non-zero exit, timeout, or missing match text).
 
 Fix: define the agent in settings.json `agents` with an absolute `binary` path, or re-run `verdict run` with `--agent` for the one you meant.
+
+`drain` and `demo` read no `settings.json` agents: put the real agent CLI first on `PATH`, or pass `--agent` for the one you meant.
 
 ## `agent-missing`
 
@@ -47,6 +55,8 @@ Fix: check the binary runs from your shell (permissions, shebang), then re-run `
 Cause: the watchdog killed the agent after `--timeout` seconds.
 
 Fix: re-run `verdict run` with a larger `--timeout`, or pass the agent's faster flags after `--`.
+
+`drain` takes both flags the same way; `demo` takes `--timeout` and no agent arguments.
 
 ## `already-adopted`
 
@@ -288,6 +298,8 @@ Cause: `verification/verdicts.json` has malformed results, duplicate `(sig, mode
 
 Fix: use schema version `1`, unique full signatures, named models, and verdicts `confirmed`, `refuted`, or `insufficient` with evidence. Correct `verification/verdicts.json` and retry.
 
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+
 ## `bad-params`
 
 Cause: an editor sent `verdict lsp` a `workspace/executeCommand` it does not advertise, or params it cannot read. This build advertises `verdict.refresh` alone; the JSON-RPC error is `-32602` with this code in `error.data`.
@@ -338,15 +350,19 @@ Fix: fix the clause named above and re-run.
 
 ## `bad-review-input`
 
-Cause: the agent input is malformed (the message names the field).
+Cause: the agent input is malformed (the message names the field). A launch that spends its `--rounds` cap on a malformed `review.json` ends here too.
 
 Fix: fix the malformed agent input named above; v2 `review.json` wants `{schema_version: "1", findings: [...]}`.
+
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
 
 ## `bad-review-schema`
 
 Cause: `review.json` does not stamp `"schema_version": "1"`.
 
 Fix: set `"schema_version": "1"` in `review.json`.
+
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
 
 ## `bad-rigor`
 
@@ -444,6 +460,8 @@ Cause: a pull or merge request URL could not become a target: credentials, a dot
 
 Fix: paste the plain URL (`https://github.com/<owner>/<repo>/pull/<number>`), or pass `<owner/repo> <pr> --provider <name>`.
 
+`run` and `loop` take no `--provider`: give `run` the `<owner/repo> <pr|local-name>` of a fetched bundle, and `loop` the `<owner/repo>` alone.
+
 ## `bad-timeout`
 
 Cause: `--timeout` is not a positive number of seconds.
@@ -473,6 +491,8 @@ Fix: fix the usage record named above to match the schema, then re-run.
 Cause: `validation.json` is malformed: an unknown key, trailing data after the object, a verdict outside `CONFIRMED|REJECTED|DOWNGRADED`, a reason outside 10-500 characters, a `DOWNGRADED` pair that is not exactly one rank or that names a `from_severity` the finding does not carry, a duplicate sig, or a sig that matches no single finding.
 
 Fix: rewrite the artifact to match `schemas/validation.schema.json`, or delete it to post without a validation pass.
+
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
 
 ## `bind-required`
 
@@ -587,6 +607,8 @@ Cause: the checkout lacks the base commit the controls are read from (shallow cl
 
 Fix: check out the PR base (`actions/checkout` with `fetch-depth: 0`, or `git fetch --depth=1 origin <base>`), then re-fetch; `fetch --allow-head-controls` is the explicit opt-out.
 
+From `demo`, which fetches on every run and has no opt-out, make the base commit readable in the checkout and re-run.
+
 ## `corpus-invalid`
 
 Cause: the benchmark case manifest is invalid, or a real bundle's reviewed `full.diff` is missing, empty, unreadable, or not a unified diff (no `@@` hunk header and no `---`/`+++` pair) — the message names the file and the reason.
@@ -641,6 +663,8 @@ Cause: `review.json` does not attest coverage for every changed file.
 
 Fix: stamp `review.json` `"coverage": [{"file": "...", "ranges": "1-240"}]` for every changed file, or re-run `next --coverage` to see the gaps, then post again.
 
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+
 ## `coverage-stale`
 
 Cause: the tracked working tree changed after `fetch-local`, or the dirty bundle
@@ -679,6 +703,8 @@ committed on the base revision — the ignore file is read from the base snapsho
 so a rule added on the head never applies to its own review. Paths after `--` on
 `fetch-local` are git pathspecs: they narrow the review to the matching files,
 they never exclude.
+
+From `demo`, which takes no range or ignore flag, review a smaller change or raise `REVIEW_MAX_BYTES` for a deliberate exception; use `fetch` or `fetch-local` to review a range.
 
 ## `download-failed`
 
@@ -958,11 +984,15 @@ Cause: the bundle lacks chunk coverage.
 
 Fix: re-fetch the bundle with `--chunk`, then re-synthesize across all chunks and re-run.
 
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+
 ## `missing-chunk-snapshot`
 
 Cause: the bundle lacks the chunk hunk snapshot.
 
 Fix: re-fetch the bundle with `--chunk`, then re-synthesize across all chunks and re-run.
+
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
 
 ## `missing-compare-bundle`
 
@@ -1076,9 +1106,15 @@ Fix: re-run `record` with a reproduction block so the bundle retains the artifac
 
 ## `no-review-artifact`
 
-Cause: the agent exited `0` but wrote no `review.json` (or a non-file), for example over a broken invocation or because it declined the content.
+Cause: the agent exited `0` but wrote no usable artifact (`review.json`, or `drain.replies.json` for `drain`): none, or a non-file. A broken invocation and a declined review both end here.
 
-Fix: run the printed command yourself (`--print`) to see why no `review.json` appeared. Fix the invocation and re-run, or if the agent declined the content, re-run with another agent (`--agent <name>`).
+Fix: if the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
+
+- `run`: run the printed command yourself (`--print --finders 1`; `--print` renders one command, so two finders refuse it) to see why no `review.json` appeared, then fix the invocation and re-run.
+- `drain`: read the recorded tail in `.verdict/state/<pr>/launcher.json`, then fix the invocation (the agent's own flags go after `--`) and re-run.
+- `demo`: read the recorded tail in `launcher.json`, which survives only with `--keep`, then fix what the agent CLI reports and re-run.
+
+`loop` and `backtest` print no `try:` line for this code: `loop` names it in its stop line and `summary.json`, and `backtest` records it as that candidate's row `status`.
 
 ## `no-run-bundle`
 
@@ -1201,6 +1237,8 @@ Cause: `verification/verdicts.json` names a different head from the current bund
 
 Fix: dispatch `verification/dispatch.md` against the current head and rewrite `verification/verdicts.json`; then retry `record` or `post`.
 
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+
 ## `panel-too-large`
 
 Cause: more than 100 inline findings or 4 verifiers would exceed the 400-dispatch limit.
@@ -1229,7 +1267,7 @@ Fix: narrow anchor drift or body size (see above), then re-run.
 
 Cause: a review draft carries a secret-shaped value — `review.json` for `post`, `drain.replies.json` for `drain --post`.
 
-Fix: remove the value from the draft and re-run. `post` can pass `--allow-secret-values` to publish it anyway; `drain --post` has no override, and `drain --post --dry-run` refuses the same way before any write.
+Fix: remove the value from the draft and re-run. `post` can pass `--allow-secret-values` to publish it anyway; `drain --post` has no override, and `drain --post --dry-run` refuses the same way before any write: remove the value from `drain.replies.json` (rotate it if it was real), then re-run `drain --post`.
 
 ## `post-timeout`
 
@@ -1309,9 +1347,11 @@ Fix: run `verdict record <repo> <slug>` again on the current review (then `post`
 
 ## `repair-exhausted`
 
-Cause: `run --rounds N` spent every round without a valid `review.json` (or a round repeated the prior bytes, so there was no progress to spend). The default is two rounds, so this is a review that stayed invalid across one repair attempt.
+Cause: a repair round repeated the prior `review.json` bytes while it was still malformed, so there was no progress to spend. A run that spends its round cap on a malformed review refuses `bad-review-input` instead.
 
-Fix: fix every error named in `error.problems`, then re-run (when the cap was hit, raise `--rounds` up to 5; for no progress check the round files).
+Fix: fix every error named in `error.problems` (the round files show what the agent wrote), then re-run.
+
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
 
 ## `report-failed`
 
@@ -1350,11 +1390,15 @@ binding approval with it, even under `--force`.
 
 Fix: run `record --dry-run` and read what it names — the finding quote at `path:line` that `full.diff` does not carry, the `hunks.tsv` row with no receipt, the spec item with no check or no code evidence — rewrite `review.json`, then re-run `record` or `run --rounds`. A quote gets one repair round; a receipt or spec gap re-prompts on every round.
 
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+
 ## `review-sandbox-unavailable`
 
-Cause: `run` or `loop` could not put a review launch in the OS sandbox, and the agent confines neither its writes nor its reads on its own. The message names why: no `bubblewrap` on Linux, no `sandbox-exec` on macOS, no OS sandbox at all (Windows), a sandbox probe that failed (unprivileged user namespaces restricted), `HOME` unset in the child environment, or a state path that would re-open more than the agent's own state (`HOME` itself, or a path holding `~/.ssh` and the rest of the credential table). A policy that cannot be built — an unset or relative `HOME`, a state path or relocation root that fails its checks — refuses every agent outright. Only a missing or failing mechanism lets an agent that confines its own review writes run warned instead: `codex` in its own sandbox (unless your `--` arguments decide its permissions), and `claude` unless `--allow-shell`, your own permission flags, or any write-tool allow rule in your own Claude settings (or settings that cannot be parsed) void that confinement. Every other agent refuses before it starts.
+Cause: verdict could not put a review launch in the OS sandbox, and the agent confines neither its writes nor its reads on its own. The message names why: no `bubblewrap` on Linux, no `sandbox-exec` on macOS, no OS sandbox at all (Windows), a sandbox probe that failed (unprivileged user namespaces restricted), `HOME` unset in the child environment, or a state path that would re-open more than the agent's own state (`HOME` itself, or a path holding `~/.ssh` and the rest of the credential table). A policy that cannot be built — an unset or relative `HOME`, a state path or relocation root that fails its checks — refuses every agent outright. Only a missing or failing mechanism lets an agent that confines its own review writes run warned instead: `codex` in its own sandbox (unless your `--` arguments decide its permissions), and `claude` unless `--allow-shell`, your own permission flags, or any write-tool allow rule in your own Claude settings (or settings that cannot be parsed) void that confinement. Every other agent refuses before it starts.
 
 Fix: on Linux install `bubblewrap` and allow unprivileged user namespaces; fix `HOME` or the relocation variable the message names; or re-run with `--allow-unsandboxed-review` for a PR you trust, which runs every review launch without the sandbox (a prompt-injected diff could then write anywhere you can and read your credentials).
+
+`drain` and `demo` offer no `--allow-unsandboxed-review`: fix the sandbox the message names and re-run.
 
 ## `rigor-below-floor`
 
@@ -1514,6 +1558,8 @@ Cause: `review.json` predates the launch (an earlier run's).
 
 Fix: delete the stale `review.json` (or let the agent overwrite it), then re-run.
 
+From `drain`, the file is `drain.replies.json`. From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
+
 ## `store-busy`
 
 Cause: another write held the store's lock — `.verdict/incidents.jsonl.lock` for `--incident`, `.verdict/kb.jsonl.lock` for `--rule`, `--pack`, `--retire`, and `--restore`, the same `kb.jsonl.lock` for the credit rewrite a `record` or `triage` flip performs, and `.verdict/reverts.jsonl.lock` for `backtest reverts` — for the whole five-second wait, so this write did nothing. The lock is the operating system's and its holder is alive, so nothing is stale to clear.
@@ -1525,6 +1571,8 @@ Fix: re-run the write once the other one finishes; a holder that crashed or was 
 Cause: no `<owner/repo> <pr>` was given and none could be settled: no checkout or `origin`, a detached HEAD, no or several bundles recording the branch, or a host lookup that found none, several, or failed. Exits 2.
 
 Fix: pass the target the message names (`verdict <verb> <owner/repo> <pr>`) or a pull request URL.
+
+`loop` takes `<owner/repo>` alone.
 
 ## `test-conflict`
 
@@ -1682,11 +1730,15 @@ Cause: the upstream diff is over the cap.
 
 Fix: re-fetch narrowed to a range via `--base-sha`/`--since`, or narrow with a paths filter, then re-run.
 
+From `demo`, pick a smaller pull request; to review part of this one, fetch a range of it with `verdict fetch`.
+
 ## `validation-stale`
 
 Cause: `validation.json` was written for a head that is not the bundle head, usually after a push that moved it.
 
 Fix: re-run the validation pass against the current head, or delete the artifact to post unreviewed.
+
+From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`) if this one repeats the problem; `--keep` keeps the bundle to inspect.
 
 ## `verify-credential-read`
 

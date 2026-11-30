@@ -41,6 +41,10 @@ const (
 	codeBadRange = "bad-range"
 	// codeFetchFailed is the fetch boundary's own code for an untyped failure.
 	codeFetchFailed = "fetch-failed"
+	// codeUpstreamDiffTooLarge is fetch's refusal for a diff the host will
+	// not render, and msgUpstreamDiffTooLarge is what demo says about it.
+	codeUpstreamDiffTooLarge = "upstream-diff-too-large"
+	msgUpstreamDiffTooLarge  = "upstream refused the diff (host will not render it)"
 	// codeMissingTool is the shared "install this binary" refusal.
 	codeMissingTool = "missing-tool"
 
@@ -451,13 +455,23 @@ func fetchRemote(
 	resp, ref := flowOf(req).FetchPR(ctx, &reviewflow.Bundle{Dir: dir, Repo: target.Slug(), Pr: target.Pr},
 		&fetchcore.Flags{Provider: providerGitHub, PublicRead: !signedIn, NoRepoLayer: true}, req.Warnings)
 	if ref != nil {
-		return bundle{}, nil, ref
+		return bundle{}, nil, remoteRefusal(ref)
 	}
 	via := binGh
 	if !signedIn {
 		via = fetchedViaPublicAPI
 	}
 	return bundle{dir: dir, repo: target.Slug(), pr: target.Pr, fetchedVia: via}, resp, nil
+}
+
+// remoteRefusal is a pull request read's refusal as demo reports it. Fetch's
+// advice on a diff the host will not render names range flags demo does not
+// take, so only the fact stays and the `try:` line carries the remedy.
+func remoteRefusal(ref *core.RefusalError) *core.RefusalError {
+	if ref.Code == codeUpstreamDiffTooLarge {
+		ref.Message = msgUpstreamDiffTooLarge
+	}
+	return ref
 }
 
 // fetchLocal reads the operator's own checkout into the temp root: an

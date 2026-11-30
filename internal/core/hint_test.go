@@ -85,7 +85,8 @@ func assertHintFragments(t *testing.T, hint, code string, want, deny []string) {
 }
 
 // TestHintGoldenPinsEveryRefusalCode walks the registry and pins what each
-// code resolves to: an exact row, an open family, or the generic fallback.
+// code resolves to: an exact row, an open family, or the generic fallback,
+// then each verb's own line where it replaces that row.
 // Deleting a row — `bad-since` included, whose family would otherwise absorb
 // it — moves the golden instead of silently degrading the operator's hint.
 func TestHintGoldenPinsEveryRefusalCode(t *testing.T) {
@@ -96,6 +97,11 @@ func TestHintGoldenPinsEveryRefusalCode(t *testing.T) {
 	var sb strings.Builder
 	for _, code := range codes {
 		sb.WriteString(code + "\t" + HintFor(code) + "\n")
+		for _, verb := range []string{"demo", "drain", "loop", "run"} {
+			if hint := ruleFor(code).own(verb); hint != "" {
+				sb.WriteString(code + " (" + verb + ")\t" + hint + "\n")
+			}
+		}
 	}
 	golden.Check(t, "hints", sb.String())
 }

@@ -186,7 +186,8 @@ func (r *Runner) RefuseExit(err error, code int) int {
 	}
 	r.refusal = ref.Code
 	code = ExitFor(ref, code)
-	msg := ref.Message + "\n" + core.RefusalHint(ref)
+	hint := core.VerbRefusalHint(r.Cmd, ref)
+	msg := ref.Message + "\n" + hint
 	if !r.JSONMode {
 		r.emitRefusalWarnings(ref.Warnings)
 	}
@@ -198,7 +199,7 @@ func (r *Runner) RefuseExit(err error, code int) int {
 	case len(ref.Problems) > 0:
 		r.writeErrorLine(ref.Message)
 		writeProblems(r.Diag, ref)
-		fmt.Fprintln(r.Diag, core.RefusalHint(ref))
+		fmt.Fprintln(r.Diag, hint)
 	default:
 		r.writeErrorLine(msg)
 	}

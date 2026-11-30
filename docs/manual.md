@@ -5075,7 +5075,7 @@ agent's own failure visible to CI:
 | `stale-review-artifact` | `review.json` is older than this launch (an earlier run's)                                                         | 1           |
 | `unknown-agent`         | the name is not in the agent table                                                                                 | 1           |
 | `agent-record-failed`   | the launcher could not write its provenance record                                                                 | 1           |
-| `repair-exhausted`      | every round left an invalid `review.json` (or a round repeated the prior bytes)                                    | 1           |
+| `repair-exhausted`      | a round repeated the prior bytes of a malformed `review.json` (a spent cap is `bad-review-input`)                  | 1           |
 | `rounds-path-unsafe`    | the bundle's `.run.rounds` is a symlink or another non-directory                                                   | 1           |
 | `seed-path-unsafe`      | a login or configuration file seeded into the launch's throwaway home is a symlink                                 | 1           |
 
@@ -5094,6 +5094,13 @@ stopped both finders before an agent ran (`seed-path-unsafe`,
 `review-sandbox-unavailable`) — naming every failed finder, not
 `review-insufficient`; when only one finder fails, the survivor's evidence is
 still judged and the refusal names the failed finder's cause beside the gap.
+Their `try:` line names only what the launching verb has: `run` points at
+`launcher.json` (under `x-finder-N/` when two finders ran) or at
+`--print --finders 1`, `drain` at its bundle's `launcher.json` and
+`drain.replies.json`, and `demo` at a `launcher.json` that survives only with
+`--keep`; `loop` and `backtest` report the code without a `try:` line. For
+every other refusal too, `drain` and `demo` print their own line where the
+shared one names a flag or a file they lack.
 `no-review-artifact` prints the agent's permission flag from the table above as
 a re-run line; verdict never adds it to the argv itself. The `re-enter:` line
 repeats the invocation as argv quoted the way `--print` quotes it, so no
