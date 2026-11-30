@@ -5069,7 +5069,9 @@ Their `try:` line names only what the launching verb has: `run` points at
 `launcher.json` (under `x-finder-N/` when two finders ran) or at
 `--print --finders 1`, `drain` at its bundle's `launcher.json` and
 `drain.replies.json`, and `demo` at a `launcher.json` that survives only with
-`--keep`; `loop` and `backtest` report the code without a `try:` line.
+`--keep`; `loop` and `backtest` report the code without a `try:` line. For
+every other refusal too, `drain` and `demo` print their own line where the
+shared one names a flag or a file they lack.
 `no-review-artifact` prints the agent's permission flag from the table above as
 a re-run line; verdict never adds it to the argv itself. The `re-enter:` line
 repeats the invocation as argv quoted the way `--print` quotes it, so no

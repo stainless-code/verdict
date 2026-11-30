@@ -49,7 +49,7 @@ func TestDispatchReportsRunsOwnRefusals(t *testing.T) {
 		{
 			res:  core.Result{TimedOut: true, ExitCode: -1},
 			code: codeAgentTimeout,
-			msg:  "claude ran past the 300s watchdog and was killed (raise --timeout, or pass its fast flags after '--')",
+			msg:  "claude ran past the 300s watchdog and was killed (raise --timeout)",
 		},
 	}
 	for _, tc := range cases {

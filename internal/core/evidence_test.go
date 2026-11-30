@@ -103,6 +103,9 @@ func TestReviewInsufficientHintNamesListedGapsOnly(t *testing.T) {
 		t.Errorf("listed gaps hint = %q, want the hint naming the listed gaps", got)
 	}
 	unlisted := &RefusalError{Code: CodeReviewInsufficient, Message: "execution: execution manifest is incomplete"}
+	if got := VerbRefusalHint("demo", unlisted); got != "try: address the gap the message above names, then re-run" {
+		t.Errorf("demo's unlisted hint = %q, want the shared gap line", got)
+	}
 	if got := RefusalHint(unlisted); got != "try: address the gap the message above names, then re-run" {
 		t.Errorf("unlisted gap hint = %q", got)
 	}

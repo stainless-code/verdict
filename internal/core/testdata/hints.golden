@@ -3,10 +3,13 @@ agent-failed	try: read the recorded tail in launcher.json (under x-finder-N/ whe
 agent-failed (demo)	try: read the recorded tail in launcher.json (demo keeps the bundle only with --keep): fix what the agent CLI reports and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
 agent-failed (drain)	try: read the recorded tail in launcher.json: fix the invocation (the agent's own flags go after '--') and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
 agent-mismatch	try: define it in settings.json agents with an absolute binary path, or pass --agent for the one you meant
+agent-mismatch (demo)	try: put the real agent CLI first on PATH (this verb launches only the built-in agent table), or pass --agent for the one you meant
+agent-mismatch (drain)	try: put the real agent CLI first on PATH (this verb launches only the built-in agent table), or pass --agent for the one you meant
 agent-missing	try: install the agent CLI (or put it on PATH), or re-run with --agent <name> for one you have
 agent-record-failed	try: make the bundle directory writable (or re-fetch the bundle), then re-run
 agent-spawn-failed	try: check the binary runs from your shell (permissions, shebang), then re-run
 agent-timeout	try: re-run with a larger --timeout, or pass the agent's faster flags after '--'
+agent-timeout (demo)	try: re-run with a larger --timeout
 already-adopted	try: use the verb named above for this bundle kind
 already-learned	try: cite the existing rule id instead of learning it twice
 already-posted	try: re-run with --force to override, or fetch --base-sha <posted-head> for the delta and review it instead — re-fetch if the earlier review was deleted
@@ -47,6 +50,7 @@ bad-override	try: re-run with one of the valid values named above
 bad-pack	try: fix pack.json against schemas/pack.schema.json (exact lowercase keys, every id paired with its markdown file), then re-run
 bad-pack-source	try: use https://host/path with no userinfo, ssh://user@host/path, or user@host:path — a token in the URL, ref, or path is recorded in the committed lock; use an ssh key or a public https URL
 bad-panel	try: fix verification/verdicts.json: one result per (sig, model), a known verdict, evidence 10–500 characters
+bad-panel (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 bad-params	try: send one of the commands initialize advertised in executeCommandProvider.commands (this build: verdict.refresh)
 bad-path	try: pass the path as Git spells it — repository-relative, forward slashes, no '..' segment
 bad-preset	try: re-run with one of the valid values named above
@@ -56,7 +60,9 @@ bad-reason	try: re-run with one of the valid values named above
 bad-recipe	try: fix the key named above in .verdict/recipes.json, commit it at the base, then re-fetch
 bad-requirement	try: re-run with one of the valid values named above
 bad-review-input	try: fix the malformed agent input named above (review.json wants findings[]; each finding wants path, line, severity, claim, quote and confidence), then re-run
+bad-review-input (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 bad-review-schema	try: set "schema_version": "1" in review.json
+bad-review-schema (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 bad-rigor	try: re-run with one of the valid values named above
 bad-rigor-policy	try: pass --require-rigor <tier>=<said|pointed|walked|ran|reproduced>, or fix rigor_policy in the trusted-base .verdict/config.json
 bad-root	try: pass --root <existing-directory>, or run serve inside a checkout
@@ -78,6 +84,7 @@ bad-triage-status	try: re-run with one of the valid values named above
 bad-until	try: pass --until <ref> that is an ancestor of HEAD
 bad-usage	try: fix the usage record named above to match schemas/usage.schema.json, then re-run
 bad-validation	try: fix validation.json to match schemas/validation.schema.json — a 10-500 character reason, one result per finding sig
+bad-validation (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 bind-required	try: address the cause above, then re-run the same command
 budget-exceeded	try: re-run with --consent-over-budget once the spend is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default
 budget-unknown	try: address the cause above, then re-run the same command
@@ -96,6 +103,7 @@ context-invalid	try: check each --context path (relative paths resolve against t
 controls-stale	try: re-fetch the bundle (controls changed under it), then re-run
 controls-too-large	try: trim the named control file under its cap, commit it at base, then re-fetch
 controls-unavailable	try: check out the PR base (actions/checkout fetch-depth: 0, or git fetch --depth=1 origin <base>), then re-fetch; fetch --allow-head-controls is the explicit opt-out
+controls-unavailable (demo)	try: make the base commit readable in this checkout (a full clone, or fetch that commit with git), then re-run
 corpus-invalid	try: address the cause above, then re-run the same command
 corrupt-compare-bundle	try: re-run record or post on the baseline bundle, or restore its findings.json from backup, then re-run
 corrupt-store	try: restore the file or directory the message names from backup (permissions included), or move it aside and rebuild the store, then re-run
@@ -105,11 +113,13 @@ cost-models-not-array	try: rewrite models as an array of named entries, then re-
 cost-panel-unresolved	try: pass the panel that ran, in order: --cost-names=<lead>,<lens-1>,<lens-2>
 cost-unreadable	try: fix or delete the cost record named above, then re-run
 coverage-incomplete	try: stamp review.json "coverage": [{"file": "...", "ranges": "1-240"}] for every changed file, or re-run next --coverage to see the gaps, then post again
+coverage-incomplete (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 coverage-stale	try: re-run fetch-local, review the new bundle, then record again
 dashboard-no-tty	try: run verdict dashboard in a terminal, or pass --once for a single plain-text frame
 dashboard-no-vt	try: run verdict dashboard in Windows Terminal or Windows 10+ conhost, or pass --once for a single plain-text frame
 diff-failed	try: address the cause above, then re-run the same command
 diff-too-large	try: split the range (--range/--base/--base-sha) or narrow with a paths filter, then re-fetch
+diff-too-large (demo)	try: review a smaller change, or raise REVIEW_MAX_BYTES for a deliberate exception; to review a range, use fetch or fetch-local instead of demo
 download-failed	try: address the cause above, then re-run the same command
 drafts-invalid	try: fix the named site in drain.replies.json, then re-run drain --agent
 drafts-stale	try: re-run drain for a fresh plan, then draft against its new plan_digest
@@ -151,7 +161,9 @@ mcp-config-unparseable	try: fix the JSON/TOML syntax (or move the file aside), t
 mcp-config-write-failed	try: check the config path and permissions named above, then re-run
 missing-bundle	try: run the fetch/record step named above first, then re-run
 missing-chunk-coverage	try: re-fetch the bundle with --chunk, then re-synthesize across all chunks and re-run
+missing-chunk-coverage (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 missing-chunk-snapshot	try: re-fetch the bundle with --chunk, then re-synthesize across all chunks and re-run
+missing-chunk-snapshot (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 missing-compare-bundle	try: pass an existing bundle directory, or the PR or local-<name> the prior run left under .verdict/state
 missing-diff	try: run the fetch/record step named above first, then re-run
 missing-findings	try: run the fetch/record step named above first, then re-run
@@ -191,11 +203,13 @@ pack-too-large	try: trim the pack under 64 KiB per file, 1 MiB total, 256 files,
 pack-unsafe-path	try: keep every pack path relative with no symlink components, then re-run
 panel-empty	try: configure defaults.panel with a synthesizer and verifiers, re-fetch, then re-run panel
 panel-stale	try: re-run verification/dispatch.md against the current bundle head and rewrite verification/verdicts.json
+panel-stale (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 panel-too-large	try: narrow the review or roster (100 findings, 4 verifiers maximum), then re-run panel
 partial-clone	try: re-clone without --filter=blob:none, then re-run
 post-content-changed	try: re-run the preview to see the review as it is now, then submit again
 post-failed	try: narrow anchor drift or body size (see above), then re-run
 post-secret-shaped	try: remove the value from the draft and re-run; post can pass --allow-secret-values to publish it anyway
+post-secret-shaped (drain)	try: remove the value from drain.replies.json (rotate it if it was real), then re-run drain --post
 post-timeout	try: check the pull request for the review, then re-run the preview and submit again only if it is absent
 pr-not-open	try: re-fetch the PR (bundle may be stale)
 pr-read-failed	try: run 'gh auth status' (GitHub) or 'glab auth status' (GitLab), confirm the repo/PR spelling, then re-run
@@ -208,12 +222,16 @@ read-only-tool	try: restart the MCP server without --read-only
 record-failed	try: address the cause above, then re-run the same command
 record-stale	try: run 'verdict record <repo> <slug>' again on the current review, then post — record.json's decision predates the review or the bundle
 repair-exhausted	try: fix every error named in error.problems, then re-run (when the cap was hit, raise --rounds up to 5; for no progress check the round files)
+repair-exhausted (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 report-failed	try: run the fetch/record step named above first, then re-run
 requirement-blocked	try: address the cause above, then re-run the same command
 requirement-unmet	try: address the cause above, then re-run the same command
 resume-drift	try: re-run without --resume to retire the interrupted execution and review the bundle as it stands; --resume only continues unchanged inputs
 review-insufficient	try: fix the evidence gaps named above (quote at path:line, receipt hunk key, spec item), rewrite review.json, then re-run record or run --rounds
+review-insufficient (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 review-sandbox-unavailable	try: on Linux install bubblewrap and allow unprivileged user namespaces, or re-run with --allow-unsandboxed-review for a PR you trust
+review-sandbox-unavailable (demo)	try: on Linux install bubblewrap and allow unprivileged user namespaces, then re-run
+review-sandbox-unavailable (drain)	try: on Linux install bubblewrap and allow unprivileged user namespaces, then re-run
 rigor-below-floor	try: deepen the evidence for the named findings, or re-run with --force to publish them and record the bypass
 rounds-path-unsafe	try: remove the named path from the bundle (verdict owns it as a plain directory), then re-run
 run-mismatch	try: pick another --run, or delete the existing run directory
@@ -235,6 +253,8 @@ skill-unknown-agent	try: address the cause above, then re-run the same command
 spec-too-large	try: narrow the --spec file under 150 checklist items or split the PR, then re-fetch
 spend-capped	try: re-run with --consent-over-budget once the spend is approved, or raise the ceiling the message names: the personal spend ceiling (spend.budget_usd in the operator settings) or the monthly ceiling (monthly_budget_usd), then re-run
 stale-review-artifact	try: delete the stale review.json (or let the agent overwrite it), then re-run
+stale-review-artifact (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
+stale-review-artifact (drain)	try: delete the stale drain.replies.json (or let the agent overwrite it), then re-run
 store-busy	try: wait for the write holding the store's lock (the OS drops the lock when its holder exits, so a retry after a crash succeeds), then re-run
 target-unresolved	try: pass the target explicitly as <owner/repo> <pr>, or a pull request URL
 test-conflict	try: resolve the named target or symlink by hand, then re-run fix --test
@@ -263,7 +283,9 @@ upgrade-skill-copy	try: address the cause above, then re-run the same command
 upgrade-unidentified	try: address the cause above, then re-run the same command
 upgrade-version-unsupported	try: address the cause above, then re-run the same command
 upstream-diff-too-large	try: re-fetch narrowed to a range via --base-sha/--since, or narrow with a paths filter, then re-run
+upstream-diff-too-large (demo)	try: pick a smaller pull request; to review part of this one, fetch a range of it with verdict fetch instead of demo
 validation-stale	try: re-run the validation pass against the current head, or delete validation.json to post unreviewed
+validation-stale (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 verify-credential-read	try: rewrite verifyCmd without reading credential paths or piping env into the network, then re-run
 verify-destructive	try: rewrite verifyCmd to stay in-repo and non-destructive (run the test runner, not rm/mkfs/dd), then re-run
 verify-failed	try: address the cause above, then re-run the same command

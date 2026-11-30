@@ -16,13 +16,31 @@ import (
 type HintRule struct {
 	prefix string
 	hint   string
+	verbs  *verbLines
 	codes  []string
 }
 
-// The launch codes whose rows a launching verb may replace.
+// verbLines replaces a row's hint for the verbs that cannot follow it, "" where
+// they can: hint speaks for `run` and the fetch and record verbs, and these
+// compose the same services with their own flags, artifact, and bundle
+// lifetime. Most rows need none, so a row carries only the pointer.
+type verbLines struct {
+	demo  string
+	drain string
+}
+
+// The per-verb lines more than one [hintRules] row shares.
 const (
-	codeAgentFailed      = "agent-failed"
-	codeNoReviewArtifact = "no-review-artifact"
+	// demoRerunHint answers a refusal about a bundle file: demo removes its
+	// bundle unless --keep, and every run builds a new one, so nothing edited
+	// or deleted in the old one reaches the next.
+	demoRerunHint = "try: re-run for a fresh bundle, or with another agent (--agent <name>) " +
+		"if this one repeats the problem named above; --keep keeps the bundle to inspect"
+	// shippedAgentHint and noOptOutSandboxHint serve the verbs that read no
+	// personal agents and offer no sandbox opt-out.
+	shippedAgentHint = "try: put the real agent CLI first on PATH (this verb launches only the " +
+		"built-in agent table), or pass --agent for the one you meant"
+	noOptOutSandboxHint = "try: on Linux install bubblewrap and allow unprivileged user namespaces, then re-run"
 )
 
 // hintRules is the ordered refusal-hint table (specific codes before the
@@ -39,10 +57,20 @@ var hintRules = []HintRule{
 	{codes: []string{"read-only-tool"}, hint: "try: restart the MCP server without --read-only"},
 	{codes: []string{"panel-empty"}, hint: "try: configure defaults.panel with a synthesizer and verifiers, re-fetch, then re-run panel"},
 	{codes: []string{"panel-too-large"}, hint: "try: narrow the review or roster (100 findings, 4 verifiers maximum), then re-run panel"},
-	{codes: []string{"bad-panel"}, hint: "try: fix verification/verdicts.json: " +
-		"one result per (sig, model), a known verdict, evidence 10–500 characters"},
-	{codes: []string{"panel-stale"}, hint: "try: re-run verification/dispatch.md against the current " +
-		"bundle head and rewrite verification/verdicts.json"},
+	{
+		codes: []string{"bad-panel"}, hint: "try: fix verification/verdicts.json: " +
+			"one result per (sig, model), a known verdict, evidence 10–500 characters",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
+	{
+		codes: []string{"panel-stale"}, hint: "try: re-run verification/dispatch.md against the current " +
+			"bundle head and rewrite verification/verdicts.json",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
 	{codes: []string{"auth-missing"}, hint: "try: export the credential named above, then re-run"},
 	{codes: []string{"context-invalid"}, hint: "try: check each --context path (relative paths resolve against " +
 		"the current directory), then re-run"},
@@ -68,8 +96,14 @@ var hintRules = []HintRule{
 	{codes: []string{"post-failed"}, hint: "try: narrow anchor drift or body size (see above), then re-run"},
 	{codes: []string{"post-timeout"}, hint: "try: check the pull request for the review, " +
 		"then re-run the preview and submit again only if it is absent"},
-	{codes: []string{"post-secret-shaped"}, hint: "try: remove the value from the draft and re-run; " +
-		"post can pass --allow-secret-values to publish it anyway"},
+	{
+		codes: []string{"post-secret-shaped"}, hint: "try: remove the value from the draft and re-run; " +
+			"post can pass --allow-secret-values to publish it anyway",
+		verbs: &verbLines{
+			drain: "try: remove the value from drain.replies.json " +
+				"(rotate it if it was real), then re-run drain --post",
+		},
+	},
 	{codes: []string{"fix-patch-secret"}, hint: "try: remove the value from the worktree (rotate it " +
 		"if it was real), then re-run fix"},
 	{codes: []string{"fixtures-failed"}, hint: "try: make .verdict writable, then re-run backtest fixtures"},
@@ -81,11 +115,26 @@ var hintRules = []HintRule{
 	{
 		codes: []string{"diff-too-large"},
 		hint:  "try: split the range (--range/--base/--base-sha) or narrow with a paths filter, then re-fetch",
+		verbs: &verbLines{
+			demo: "try: review a smaller change, or raise REVIEW_MAX_BYTES for a deliberate exception; " +
+				"to review a range, use fetch or fetch-local instead of demo",
+		},
 	},
-	{codes: []string{"upstream-diff-too-large"}, hint: "try: re-fetch narrowed to a range via --base-sha/--since, " +
-		"or narrow with a paths filter, then re-run"},
-	{codes: []string{"missing-chunk-coverage", "missing-chunk-snapshot"}, hint: "try: re-fetch the bundle with --chunk, " +
-		"then re-synthesize across all chunks and re-run"},
+	{
+		codes: []string{"upstream-diff-too-large"}, hint: "try: re-fetch narrowed to a range via --base-sha/--since, " +
+			"or narrow with a paths filter, then re-run",
+		verbs: &verbLines{
+			demo: "try: pick a smaller pull request; to review part of this one, " +
+				"fetch a range of it with verdict fetch instead of demo",
+		},
+	},
+	{
+		codes: []string{"missing-chunk-coverage", "missing-chunk-snapshot"}, hint: "try: re-fetch the bundle with --chunk, " +
+			"then re-synthesize across all chunks and re-run",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
 	{codes: []string{"html-not-export"}, hint: "try: choose a new, empty, or previous HTML export directory"},
 	{codes: []string{"html-symlink"}, hint: "try: choose an HTML export directory that is not a symlink"},
 	{codes: []string{"missing-index"}, hint: "try: run 'verdict index build' first"},
@@ -186,13 +235,28 @@ var hintRules = []HintRule{
 	{codes: []string{"host-mismatch"}, hint: "try: point the target, the bundle, and the host variable named above " +
 		"at one host, then re-run"},
 	{codes: []string{"bad-approve"}, hint: "try: pass --approve=true|false"},
-	{codes: []string{"bad-review-schema"}, hint: "try: set \"schema_version\": \"1\" in review.json"},
+	{
+		codes: []string{"bad-review-schema"}, hint: "try: set \"schema_version\": \"1\" in review.json",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
 	{codes: []string{"bad-rigor-policy"}, hint: "try: pass --require-rigor <tier>=<said|pointed|walked|ran|reproduced>, " +
 		"or fix rigor_policy in the trusted-base .verdict/config.json"},
-	{codes: []string{"bad-validation"}, hint: "try: fix validation.json to match " +
-		"schemas/validation.schema.json — a 10-500 character reason, one result per finding sig"},
-	{codes: []string{"validation-stale"}, hint: "try: re-run the validation pass against the current head, " +
-		"or delete validation.json to post unreviewed"},
+	{
+		codes: []string{"bad-validation"}, hint: "try: fix validation.json to match " +
+			"schemas/validation.schema.json — a 10-500 character reason, one result per finding sig",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
+	{
+		codes: []string{"validation-stale"}, hint: "try: re-run the validation pass against the current head, " +
+			"or delete validation.json to post unreviewed",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
 	{codes: []string{"rigor-below-floor"}, hint: "try: deepen the evidence for the named findings, " +
 		"or re-run with --force to publish them and record the bypass"},
 	{codes: []string{"approve-blocked"}, hint: "try: triage the findings or re-run with --force"},
@@ -234,18 +298,39 @@ var hintRules = []HintRule{
 		"(credentials never live there), then re-run"},
 	{codes: []string{"bad-settings"}, hint: "try: keep only " +
 		strings.Join(SettingsTopKeys(), "/") + " keys (see docs/manual.md), then re-run"},
-	{codes: []string{"controls-unavailable"}, hint: "try: check out the PR base (actions/checkout fetch-depth: 0, " +
-		"or git fetch --depth=1 origin <base>), then re-fetch; fetch --allow-head-controls is the explicit opt-out"},
+	{
+		codes: []string{"controls-unavailable"}, hint: "try: check out the PR base (actions/checkout fetch-depth: 0, " +
+			"or git fetch --depth=1 origin <base>), then re-fetch; fetch --allow-head-controls is the explicit opt-out",
+		verbs: &verbLines{
+			demo: "try: make the base commit readable in this checkout " +
+				"(a full clone, or fetch that commit with git), then re-run",
+		},
+	},
 	{codes: []string{"controls-stale"}, hint: "try: re-fetch the bundle (controls changed under it), then re-run"},
 	{codes: []string{"coverage-stale"}, hint: "try: re-run fetch-local, review the new bundle, then record again"},
-	{codes: []string{"coverage-incomplete"}, hint: "try: stamp review.json " +
-		"\"coverage\": [{\"file\": \"...\", \"ranges\": \"1-240\"}] for every changed file, " +
-		"or re-run next --coverage to see the gaps, then post again"},
+	{
+		codes: []string{"coverage-incomplete"}, hint: "try: stamp review.json " +
+			"\"coverage\": [{\"file\": \"...\", \"ranges\": \"1-240\"}] for every changed file, " +
+			"or re-run next --coverage to see the gaps, then post again",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
 	{codes: []string{"controls-too-large"}, hint: "try: trim the named control file under its cap, commit it at base, then re-fetch"},
-	{codes: []string{"bad-review-input"}, hint: "try: fix the malformed agent input named above " +
-		"(review.json wants findings[]; each finding wants path, line, severity, claim, quote and confidence), then re-run"},
-	{codes: []string{CodeReviewInsufficient}, hint: "try: fix the evidence gaps named above " +
-		"(quote at path:line, receipt hunk key, spec item), rewrite review.json, then re-run record or run --rounds"},
+	{
+		codes: []string{"bad-review-input"}, hint: "try: fix the malformed agent input named above " +
+			"(review.json wants findings[]; each finding wants path, line, severity, claim, quote and confidence), then re-run",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
+	{
+		codes: []string{CodeReviewInsufficient}, hint: "try: fix the evidence gaps named above " +
+			"(quote at path:line, receipt hunk key, spec item), rewrite review.json, then re-run record or run --rounds",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
 	{codes: []string{"index-capped"}, hint: "try: narrow --from/--at to a smaller tree " +
 		"(the 97 MiB git capture cap is fixed; the typed caps cover file, tree and shard bytes only)"},
 	{codes: []string{"index-corrupt", "index-failed"}, hint: "try: delete .verdict/index and rebuild with 'verdict index build'"},
@@ -296,25 +381,52 @@ var hintRules = []HintRule{
 	{codes: []string{"verify-repo-escape"}, hint: "try: rewrite verifyCmd with repo-relative paths (/tmp for scratch), then re-run"},
 	{codes: []string{"verify-indirection"}, hint: "try: write the tool word plainly instead of " +
 		"$VAR, then re-run"},
-	{codes: []string{"review-sandbox-unavailable"}, hint: "try: on Linux install bubblewrap and allow " +
-		"unprivileged user namespaces, or re-run with --allow-unsandboxed-review for a PR you trust"},
+	{
+		codes: []string{"review-sandbox-unavailable"}, hint: "try: on Linux install bubblewrap and allow " +
+			"unprivileged user namespaces, or re-run with --allow-unsandboxed-review for a PR you trust",
+		verbs: &verbLines{
+			demo:  noOptOutSandboxHint,
+			drain: noOptOutSandboxHint,
+		},
+	},
 	{codes: []string{"sandbox-unavailable"}, hint: "try: on Linux install bubblewrap and allow unprivileged " +
 		"user namespaces; on macOS sandbox-exec ships with the OS — or re-run without --sandbox on a command you trust"},
-	{codes: []string{"agent-mismatch"}, hint: "try: define it in settings.json agents with an absolute binary path, " +
-		"or pass --agent for the one you meant"},
+	{
+		codes: []string{"agent-mismatch"}, hint: "try: define it in settings.json agents with an absolute binary path, " +
+			"or pass --agent for the one you meant",
+		verbs: &verbLines{
+			demo:  shippedAgentHint,
+			drain: shippedAgentHint,
+		},
+	},
 	{codes: []string{"agent-missing"}, hint: "try: install the agent CLI (or put it on PATH), or re-run with " +
 		"--agent <name> for one you have"},
 	{codes: []string{"agent-spawn-failed"}, hint: "try: check the binary runs from your shell " +
 		"(permissions, shebang), then re-run"},
-	{codes: []string{"agent-timeout"}, hint: "try: re-run with a larger --timeout, " +
-		"or pass the agent's faster flags after '--'"},
+	{
+		codes: []string{"agent-timeout"}, hint: "try: re-run with a larger --timeout, " +
+			"or pass the agent's faster flags after '--'",
+		verbs: &verbLines{
+			demo: "try: re-run with a larger --timeout",
+		},
+	},
 	// A declined review fails like a broken command line, and no invocation fix
 	// clears it, so the launch hints carry both remedies rather than guess the
 	// cause from the agent's prose.
-	{codes: []string{codeAgentFailed}, hint: "try: read the recorded tail in launcher.json " +
-		"(under x-finder-N/ when two finders ran): " +
-		"fix the invocation (the agent's own flags go after '--') and re-run, " +
-		"or if the agent declined the content, re-run with another agent (--agent <name>)"},
+	{
+		codes: []string{"agent-failed"}, hint: "try: read the recorded tail in launcher.json " +
+			"(under x-finder-N/ when two finders ran): " +
+			"fix the invocation (the agent's own flags go after '--') and re-run, " +
+			"or if the agent declined the content, re-run with another agent (--agent <name>)",
+		verbs: &verbLines{
+			demo: "try: read the recorded tail in launcher.json " +
+				"(demo keeps the bundle only with --keep): fix what the agent CLI reports and re-run, " +
+				"or if the agent declined the content, re-run with another agent (--agent <name>)",
+			drain: "try: read the recorded tail in launcher.json: " +
+				"fix the invocation (the agent's own flags go after '--') and re-run, " +
+				"or if the agent declined the content, re-run with another agent (--agent <name>)",
+		},
+	},
 	{codes: []string{"agent-record-failed"}, hint: "try: make the bundle directory writable " +
 		"(or re-fetch the bundle), then re-run"},
 	{codes: []string{"cannot-resume"}, hint: "try: re-run without --resume with --finders 2 to " +
@@ -324,17 +436,41 @@ var hintRules = []HintRule{
 		"execution and review the bundle as it stands; --resume only continues unchanged inputs"},
 	{codes: []string{"record-stale"}, hint: "try: run 'verdict record <repo> <slug>' again on the " +
 		"current review, then post — record.json's decision predates the review or the bundle"},
-	{codes: []string{"repair-exhausted"}, hint: "try: fix every error named in error.problems, " +
-		"then re-run (when the cap was hit, raise --rounds up to 5; for no progress check the round files)"},
+	{
+		codes: []string{"repair-exhausted"}, hint: "try: fix every error named in error.problems, " +
+			"then re-run (when the cap was hit, raise --rounds up to 5; for no progress check the round files)",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+		},
+	},
 	{codes: []string{"artifact-path-unsafe"}, hint: "try: remove the named symlink from the bundle " +
 		"(verdict owns that path as a plain file), then re-run"},
 	{codes: []string{"rounds-path-unsafe"}, hint: "try: remove the named path from the bundle " +
 		"(verdict owns it as a plain directory), then re-run"},
-	{codes: []string{codeNoReviewArtifact}, hint: "try: run the printed command yourself " +
-		"(--print --finders 1) to see why no review.json appeared: fix the invocation and re-run, " +
-		"or if the agent declined the content, re-run with another agent (--agent <name>)"},
-	{codes: []string{"stale-review-artifact"}, hint: "try: delete the stale review.json " +
-		"(or let the agent overwrite it), then re-run"},
+	{
+		codes: []string{"no-review-artifact"}, hint: "try: run the printed command yourself " +
+			"(--print --finders 1) to see why no review.json appeared: fix the invocation and re-run, " +
+			"or if the agent declined the content, re-run with another agent (--agent <name>)",
+		verbs: &verbLines{
+			demo: "try: read the recorded tail in launcher.json " +
+				"(demo keeps the bundle only with --keep) to see why no review.json appeared: " +
+				"fix what the agent CLI reports and re-run, " +
+				"or if the agent declined the content, re-run with another agent (--agent <name>)",
+			drain: "try: read the recorded tail in launcher.json " +
+				"to see why no usable drain.replies.json appeared: " +
+				"fix the invocation (the agent's own flags go after '--') and re-run, " +
+				"or if the agent declined the content, re-run with another agent (--agent <name>)",
+		},
+	},
+	{
+		codes: []string{"stale-review-artifact"}, hint: "try: delete the stale review.json " +
+			"(or let the agent overwrite it), then re-run",
+		verbs: &verbLines{
+			demo: demoRerunHint,
+			drain: "try: delete the stale drain.replies.json " +
+				"(or let the agent overwrite it), then re-run",
+		},
+	},
 	{codes: []string{"store-busy"}, hint: "try: wait for the write holding the store's lock " +
 		"(the OS drops the lock when its holder exits, so a retry after a crash succeeds), then re-run"},
 	{codes: []string{"ledger-too-large"}, hint: "try: trim or archive rows in " +
@@ -362,31 +498,6 @@ var hintRules = []HintRule{
 		"--run and window, then replay it again"},
 	{codes: []string{"window-too-large"}, hint: "try: narrow --since (a shorter span or a later ref), then re-run"},
 	{codes: []string{"partial-clone"}, hint: "try: re-clone without --filter=blob:none, then re-run"},
-}
-
-// verbHints replaces a [hintRules] row, by verb then code, where that verb
-// cannot follow it. The launch rows speak for `run`; `drain` and `demo` launch
-// through the same service with their own flags, artifact, and bundle
-// lifetime.
-var verbHints = map[string]map[string]string{
-	"demo": {
-		codeAgentFailed: "try: read the recorded tail in launcher.json " +
-			"(demo keeps the bundle only with --keep): fix what the agent CLI reports and re-run, " +
-			"or if the agent declined the content, re-run with another agent (--agent <name>)",
-		codeNoReviewArtifact: "try: read the recorded tail in launcher.json " +
-			"(demo keeps the bundle only with --keep) to see why no review.json appeared: " +
-			"fix what the agent CLI reports and re-run, " +
-			"or if the agent declined the content, re-run with another agent (--agent <name>)",
-	},
-	"drain": {
-		codeAgentFailed: "try: read the recorded tail in launcher.json: " +
-			"fix the invocation (the agent's own flags go after '--') and re-run, " +
-			"or if the agent declined the content, re-run with another agent (--agent <name>)",
-		codeNoReviewArtifact: "try: read the recorded tail in launcher.json " +
-			"to see why no usable drain.replies.json appeared: " +
-			"fix the invocation (the agent's own flags go after '--') and re-run, " +
-			"or if the agent declined the content, re-run with another agent (--agent <name>)",
-	},
 }
 
 // matches reports whether the rule answers code.
@@ -425,20 +536,43 @@ func RefusalHint(ref *RefusalError) string {
 	return HintFor(ref.Code)
 }
 
-// VerbRefusalHint is [RefusalHint] as the operator of verb can follow it.
+// VerbRefusalHint is [RefusalHint] as the operator of verb can follow it. The
+// unlisted-gap line stands for every verb: it names no flag and no file.
 func VerbRefusalHint(verb string, ref *RefusalError) string {
-	if hint, ok := verbHints[verb][ref.Code]; ok {
-		return hint
+	hint := RefusalHint(ref)
+	if own := ruleFor(ref.Code).own(verb); own != "" && hint != hintGapUnlisted {
+		return own
 	}
-	return RefusalHint(ref)
+	return hint
 }
 
 // HintFor returns the remediation hint for a refusal code.
 func HintFor(code string) string {
-	for _, rule := range hintRules {
-		if rule.matches(code) {
-			return rule.hint
-		}
+	if hint := ruleFor(code).hint; hint != "" {
+		return hint
 	}
 	return "try: address the cause above, then re-run the same command"
+}
+
+// ruleFor is the first table row answering code, the zero row when none does.
+func ruleFor(code string) HintRule {
+	for _, rule := range hintRules {
+		if rule.matches(code) {
+			return rule
+		}
+	}
+	return HintRule{}
+}
+
+// own is the row's line for verb, "" when the shared one serves it.
+func (r HintRule) own(verb string) string {
+	switch {
+	case r.verbs == nil:
+		return ""
+	case verb == "demo":
+		return r.verbs.demo
+	case verb == "drain":
+		return r.verbs.drain
+	}
+	return ""
 }

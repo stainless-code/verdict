@@ -1184,7 +1184,7 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 		return st.refuse(codeAgentSpawnFailed, fmt.Sprintf("could not start agent '%s'", args.def.Name))
 	case res.TimedOut:
 		return st.refuse(codeAgentTimeout, fmt.Sprintf(
-			"%s ran past the %ds watchdog and was killed (raise --timeout, or pass its fast flags after '--')",
+			"%s ran past the %ds watchdog and was killed (raise --timeout)",
 			args.def.Name, args.timeout))
 	case res.ExitCode != 0:
 		return st.agentFailed(args, res)

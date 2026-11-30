@@ -1,8 +1,6 @@
 package core
 
 import (
-	"maps"
-	"slices"
 	"strings"
 	"testing"
 
@@ -99,8 +97,8 @@ func TestHintGoldenPinsEveryRefusalCode(t *testing.T) {
 	var sb strings.Builder
 	for _, code := range codes {
 		sb.WriteString(code + "\t" + HintFor(code) + "\n")
-		for _, verb := range slices.Sorted(maps.Keys(verbHints)) {
-			if hint, ok := verbHints[verb][code]; ok {
+		for _, verb := range []string{"demo", "drain"} {
+			if hint := ruleFor(code).own(verb); hint != "" {
 				sb.WriteString(code + " (" + verb + ")\t" + hint + "\n")
 			}
 		}

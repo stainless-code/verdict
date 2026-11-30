@@ -3,6 +3,7 @@
 package demo
 
 import (
+	"cmp"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -38,7 +39,7 @@ func TestDemoHintNamesOnlyDemosFlagsAndFiles(t *testing.T) {
 // line against what each run left behind.
 func checkDemoHint(t *testing.T, wantCode, exit string, names []string) {
 	t.Helper()
-	tmp := demoCheckout(t, exit)
+	tmp := demoCheckout(t, "claude", declines(exit))
 	diag := runDecliningDemo(t, wantCode, "--agent", "claude")
 	if got := testkit.HintNames(diag); !slices.Equal(got, names) {
 		t.Errorf("try: line names %q, want %q\n%s", got, names, diag)
@@ -62,10 +63,89 @@ func assertKeptTail(t *testing.T, tmp string) {
 	}
 }
 
+// cleanReview is a review of the fixture's one hunk that demo accepts, so a
+// script that spoils one thing about it earns that refusal alone.
+const cleanReview = `{"schema_version":"1","summary":"> ✅ no findings Reviewed the diff.",` +
+	`"findings":[],"receipts":[{"hunk":"notes.txt\tNEW\t1\t1","quote":"new"}]}`
+
+// declines is an agent that refuses on stderr, writes nothing, and exits with
+// exit.
+func declines(exit string) string { return "echo 'stub: declined' >&2\nexit " + exit }
+
+// TestDemoLaunchRefusalsNameOnlyDemosFlags drives the refusals an agent can
+// put demo in through the shipped services, so each line is held against a
+// code demo really emits.
+func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
+	writes := func(body string) string {
+		return "printf '%s' '" + body + "' >.verdict/state/local-demo/review.json"
+	}
+	rerun := []string{"--agent", "--keep"}
+	for _, tc := range []struct {
+		code   string
+		agent  string
+		script string
+		args   []string
+		names  []string
+	}{
+		{code: "agent-timeout", script: "sleep 30", args: []string{"--timeout", "1"}, names: []string{"--timeout"}},
+		{code: "agent-mismatch", agent: "bob", script: "echo another tool", names: []string{"--agent"}},
+		{code: "repair-exhausted", script: writes(`{"schema_version":"1"}`), names: rerun},
+		{
+			code:   "bad-review-input",
+			script: `printf '{"schema_version":"1","round":%s}' "$$" >.verdict/state/local-demo/review.json`,
+			names:  rerun,
+		},
+		{
+			code:   "review-insufficient",
+			script: writes(`{"schema_version":"1","summary":"> ✅ no findings Reviewed.","findings":[],"receipts":[]}`),
+			names:  rerun,
+		},
+		{
+			code:   "stale-review-artifact",
+			script: writes(cleanReview) + "\ntouch -t 202001010000 .verdict/state/local-demo/review.json",
+			names:  rerun,
+		},
+		{
+			code:   "bad-validation",
+			script: writes(cleanReview) + "\nprintf '{' >.verdict/state/local-demo/validation.json",
+			names:  rerun,
+		},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			agent := cmp.Or(tc.agent, "claude")
+			demoCheckout(t, agent, tc.script)
+			diag := runDecliningDemo(t, tc.code, append([]string{"--agent", agent}, tc.args...)...)
+			if got := testkit.HintNames(diag); !slices.Equal(got, tc.names) {
+				t.Errorf("try: line names %q, want %q\n%s", got, tc.names, diag)
+			}
+		})
+	}
+}
+
+// TestDemoOverCapHintNamesNoRangeFlag drives the byte cap, which refuses
+// before any launch, through demo's own fetch.
+func TestDemoOverCapHintNamesNoRangeFlag(t *testing.T) {
+	demoCheckout(t, "claude", declines("1"))
+	t.Setenv("REVIEW_MAX_BYTES", "10")
+	diag := runDecliningDemo(t, "diff-too-large", "--agent", "claude")
+	if got := testkit.HintNames(diag); len(got) != 0 || !strings.Contains(diag, "REVIEW_MAX_BYTES") {
+		t.Errorf("try: line names %q, want the byte cap and no flag\n%s", got, diag)
+	}
+}
+
+// TestDemoAcceptsTheFlagsItsHintsName keeps the names above honest: a flag
+// demo's parser stopped taking must leave its hints too.
+func TestDemoAcceptsTheFlagsItsHintsName(t *testing.T) {
+	r, _, diag := newRunner(t, false)
+	if _, _, bad := parseFlags(r, []string{"--agent", "claude", "--keep", "--timeout", "900"}); bad {
+		t.Errorf("demo refuses flags its hints name: %s", diag)
+	}
+}
+
 // demoCheckout stands the test in a checkout with one uncommitted change, with
-// an agent that refuses on stderr, writes nothing, and exits with exit. It
-// returns the directory the demo builds its disposable root under.
-func demoCheckout(t *testing.T, exit string) string {
+// script standing in for the agent binary. It returns the directory the demo
+// builds its disposable root under.
+func demoCheckout(t *testing.T, agent, script string) string {
 	t.Helper()
 	repo := t.TempDir()
 	notes := filepath.Join(repo, "notes.txt")
@@ -84,7 +164,7 @@ func demoCheckout(t *testing.T, exit string) string {
 	writeDemoFile(t, notes, "new\n", 0o600)
 
 	bin := t.TempDir()
-	writeDemoFile(t, filepath.Join(bin, "claude"), "#!/bin/sh\necho 'stub: declined' >&2\nexit "+exit+"\n", 0o700)
+	writeDemoFile(t, filepath.Join(bin, agent), "#!/bin/sh\n"+script+"\n", 0o700)
 	tmp := t.TempDir()
 	t.Chdir(repo)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -106,7 +186,10 @@ func writeDemoFile(t *testing.T, path, body string, mode os.FileMode) {
 func runDecliningDemo(t *testing.T, wantCode string, args ...string) string {
 	t.Helper()
 	r, out, diag := newRunner(t, false)
-	env := map[string]string{"HOME": os.Getenv("HOME"), "XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME")}
+	env := map[string]string{
+		"HOME": os.Getenv("HOME"), "XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME"),
+		"REVIEW_MAX_BYTES": os.Getenv("REVIEW_MAX_BYTES"),
+	}
 	code := Run(t.Context(), r, args, readcommon.Request{Runtime: &core.Runtime{Env: env}})
 	if code != cli.ExitRefused || r.RefusalCode() != wantCode {
 		t.Fatalf("demo %q = %d %q, want a %s refusal\nstdout: %s\nstderr: %s",

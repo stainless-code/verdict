@@ -3,6 +3,7 @@
 package drain
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -30,12 +31,59 @@ func TestDrainHintNamesOnlyDrainsFlagsAndFiles(t *testing.T) {
 	}
 }
 
+// TestDrainLaunchRefusalsNameOnlyDrainsFlags drives the refusals a draft
+// agent can put drain in through the shipped services, so each line is held
+// against a code drain really emits.
+func TestDrainLaunchRefusalsNameOnlyDrainsFlags(t *testing.T) {
+	for _, tc := range []struct {
+		code   string
+		agent  string
+		script string
+		args   []string
+		names  []string
+	}{
+		{code: "agent-mismatch", agent: "bob", script: "echo another tool", names: []string{"--agent"}},
+		{
+			code:   "stale-review-artifact",
+			script: draftsScript("Answer one.") + `touch -t 202001010000 "$target"`,
+			names:  []string{"drain.replies.json"},
+		},
+		{
+			code: "post-secret-shaped", script: draftsScript("key AKIAIOSFODNN7EXAMPLE"),
+			args: []string{"--post"}, names: []string{"--post", "drain.replies.json"},
+		},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			agent := cmp.Or(tc.agent, "claude")
+			root, _ := setupDrainBundle(t)
+			installDrainAgent(t, agent, tc.script)
+			cmdr := &drainHostStub{pageJSON: onePendingPageJSON(), self: "verdict-bot", forbidWrites: forbidHostWrites(t)}
+			out, _, _ := runDrainTest(t, root, cmdr, append([]string{"--agent", agent}, tc.args...))
+			message := refusalMessage(t, out, tc.code)
+			if got := testkit.HintNames(message); !slices.Equal(got, tc.names) {
+				t.Errorf("try: line names %q, want %q\n%s", got, tc.names, message)
+			}
+		})
+	}
+}
+
+// draftsScript is a draft agent that answers the one pending thread with body.
+func draftsScript(body string) string {
+	return `prompt=""
+for arg in "$@"; do prompt="$arg"; done
+target="${prompt#*Write exactly one file, }"
+target="${target%%,*}"
+digest="$(sed -n 's/.*"plan_digest": *"\([^"]*\)".*/\1/p' "$(dirname "$target")/drain.json" | head -n 1)"
+printf '{"schema_version":"1","plan_digest":"%s","replies":[{"thread_id":"PRRT_1","waiting_comment_id":"102","disposition":"answer","body":"` + body + `"}]}\n' "$digest" >"$target"
+`
+}
+
 // TestDrainAcceptsTheFlagsItsLaunchHintsName keeps the names above honest: a
 // flag drain's parser stopped taking must leave its hints too.
 func TestDrainAcceptsTheFlagsItsLaunchHintsName(t *testing.T) {
 	diag := &strings.Builder{}
 	r := &cli.Runner{Diag: diag}
-	if _, bad := CheckFlags(r, []string{"--agent", "claude", "--", "--model", "small"}); bad {
+	if _, bad := CheckFlags(r, []string{"--agent", "claude", "--post", "--", "--model", "small"}); bad {
 		t.Errorf("drain refuses flags its hints name: %s", diag)
 	}
 }
@@ -43,7 +91,7 @@ func TestDrainAcceptsTheFlagsItsLaunchHintsName(t *testing.T) {
 func checkDrainHint(t *testing.T, wantCode, exit string, names []string) {
 	t.Helper()
 	root, dir := setupDrainBundle(t)
-	installDecliningClaude(t, exit)
+	installDrainAgent(t, "claude", "echo 'stub: declined' >&2\nexit "+exit)
 	cmdr := &drainHostStub{pageJSON: onePendingPageJSON(), self: "verdict-bot"}
 	out, diag, code := runDrainTest(t, root, cmdr, []string{"--agent", "claude"})
 	if code != cli.ExitRefused {
@@ -59,13 +107,11 @@ func checkDrainHint(t *testing.T, wantCode, exit string, names []string) {
 	}
 }
 
-// installDecliningClaude installs a draft agent that refuses on stderr, writes
-// nothing, and exits with exit.
-func installDecliningClaude(t *testing.T, exit string) {
+// installDrainAgent puts script on PATH as the agent binary named agent.
+func installDrainAgent(t *testing.T, agent, script string) {
 	t.Helper()
 	binDir := t.TempDir()
-	script := "#!/bin/sh\necho 'stub: declined' >&2\nexit " + exit + "\n"
-	if err := os.WriteFile(filepath.Join(binDir, "claude"), []byte(script), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(binDir, agent), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
