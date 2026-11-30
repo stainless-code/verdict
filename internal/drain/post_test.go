@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/cli"
@@ -398,7 +399,7 @@ func TestPostConcurrentRunsSerialize(t *testing.T) {
 	}
 	writePlanAndDrafts(t, dir, "github", replies, "")
 	holder := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot"}
-	release := holdFirstPost(t, root, holder)
+	release := holdFirstPost(t, root, holder, cli.ExitOK)
 	late := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot"}
 	out, diag, code := runDrainTest(t, root, late, []string{"--post"})
 	if code == cli.ExitOK || !strings.Contains(out, storelock.ErrBusy.Error()) {
@@ -417,10 +418,77 @@ func TestPostConcurrentRunsSerialize(t *testing.T) {
 	assertConcurrentLedgerAndPlan(t, dir)
 }
 
+// TestPostConcurrentRunWaitsForTheLockThenPosts proves a run that arrives
+// while another is mid-post waits for the lock, then reads what that run left:
+// it posts the one reply the host refused the first run, and nothing twice. The
+// bubble puts the lock wait on a fake clock that moves only once every run is
+// blocked, so no machine speed can expire it.
+func TestPostConcurrentRunWaitsForTheLockThenPosts(t *testing.T) {
+	t.Parallel()
+	root, dir := setupDrainBundle(t)
+	replies := []draincore.Reply{
+		{ThreadID: "PRRT_1", WaitingCommentID: "102", Disposition: draincore.DispositionAnswer, Body: "Answer one."},
+		{ThreadID: "PRRT_2", WaitingCommentID: "202", Disposition: draincore.DispositionAnswer, Body: "Answer two."},
+	}
+	writePlanAndDrafts(t, dir, "github", replies, "")
+	synctest.Test(t, func(t *testing.T) {
+		holder := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot", failRootID: "201"}
+		release := holdFirstPost(t, root, holder, cli.ExitRefused)
+		waiter := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot"}
+		finish := startWaitingPost(t, root, waiter)
+		release()
+		finish()
+		assertPostCounts(t, "first run", holder, 1, 0)
+		assertPostCounts(t, "waiting run", waiter, 0, 1)
+		assertConcurrentLedgerAndPlan(t, dir)
+	})
+}
+
+// startWaitingPost starts a post run inside a synctest bubble, against a bundle
+// another run holds, and returns once it is asleep between lock tries, with no
+// host call made. finish waits for it and fails the test unless it succeeded.
+func startWaitingPost(t *testing.T, root string, cmdr *drainHostStub) (finish func()) {
+	t.Helper()
+	var out, diag string
+	var code int
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		out, diag, code = runDrainTest(t, root, cmdr, []string{"--post"})
+	}()
+	// The clock stops when the bubble's test function exits, so a failed
+	// assertion must not leave this run asleep.
+	t.Cleanup(func() { <-done })
+	// Returns once every other run is blocked or has returned.
+	synctest.Wait()
+	select {
+	case <-done:
+		t.Fatalf("second run ended instead of waiting for the lock: exit = %d, out=%s, diag=%s", code, out, diag)
+	default:
+	}
+	if calls := cmdr.callLog(); len(calls) != 0 {
+		t.Errorf("waiting run made host calls under another run's lock: %v", calls)
+	}
+	return func() {
+		t.Helper()
+		<-done
+		if code != cli.ExitOK {
+			t.Fatalf("waiting run exit = %d, out=%s, diag=%s", code, out, diag)
+		}
+	}
+}
+
+func assertPostCounts(t *testing.T, run string, cmdr *drainHostStub, first, second int) {
+	t.Helper()
+	if got1, got2 := cmdr.postCount("PRRT_1"), cmdr.postCount("PRRT_2"); got1 != first || got2 != second {
+		t.Errorf("%s post counts = (1:%d, 2:%d), want (%d, %d)", run, got1, got2, first, second)
+	}
+}
+
 // holdFirstPost starts a post run and returns once it is blocked inside its
 // first reply, holding the bundle's lock. release lets it finish and fails the
-// test unless it succeeded.
-func holdFirstPost(t *testing.T, root string, cmdr *drainHostStub) (release func()) {
+// test unless it exits wantCode.
+func holdFirstPost(t *testing.T, root string, cmdr *drainHostStub, wantCode int) (release func()) {
 	t.Helper()
 	posting, resume := make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -452,8 +520,8 @@ func holdFirstPost(t *testing.T, root string, cmdr *drainHostStub) (release func
 		t.Helper()
 		let()
 		<-done
-		if code != cli.ExitOK {
-			t.Fatalf("held run exit = %d, out=%s, diag=%s", code, out, diag)
+		if code != wantCode {
+			t.Fatalf("held run exit = %d, want %d (out=%s, diag=%s)", code, wantCode, out, diag)
 		}
 	}
 }

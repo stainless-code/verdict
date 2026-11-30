@@ -19,7 +19,7 @@ const hangBound = 2 * time.Minute
 
 // TestRepairCrashRoundSkipsFIFOReview proves the crash-evidence copy never
 // opens the artifact: a read on a FIFO blocks until a writer appears, so the
-// round stops with its own refusal and no evidence copy, promptly.
+// round stops with its own refusal and no evidence copy.
 func TestRepairCrashRoundSkipsFIFOReview(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)

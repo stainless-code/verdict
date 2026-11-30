@@ -121,6 +121,9 @@ func (a *agentCommander) Run(ctx context.Context, cmd *core.Command) (core.Resul
 // deadline exists the watchdog notices a finished child only at its next
 // one-second poll, and the loop's timeout would add that second to each of the
 // verify snapshot's git calls in every leg. The verify command keeps both.
+//
+// This works around the watchdog latency bug in Linear STA-564: remove
+// hostRun's git branch when that fix lands.
 func hostRun(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) > 0 && cmd.Argv[0] == "git" {
 		unbudgeted, cancel := context.WithCancel(context.WithoutCancel(ctx))
