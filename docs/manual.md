@@ -4057,10 +4057,14 @@ warnings never do. A finding quote gets one targeted round: when the same
 `path:line` still fails in the next round that finding is permanently
 unverified, its problems drop to warnings, and no later round asks about it
 again, while a gating one makes the run end in `review-insufficient`. Receipt
-and spec gaps re-prompt on every round until they are fixed or the cap is spent.
-A crash, a timeout, a missing or stale artifact, or a byte-identical repeat stops
-the loop at once; a repeat with evidence gaps left is `review-insufficient`, and
-a shape-only repeat stays `repair-exhausted`. `--json` carries the loop in
+and spec gaps re-prompt on every round until they are fixed or the cap is spent;
+a review whose only remaining error is a `spec_checks[]` row it graded `unmet`
+is handed off when the loop ends — on the cap, or on a byte-identical repeat —
+with one warning naming the row and the repeat, because the receipt calls that
+review's evidence sufficient and `record` records it. A crash, a timeout, a
+missing or stale artifact, or a byte-identical repeat stops the loop at once; a
+repeat with evidence gaps left is `review-insufficient`, and a shape-only repeat
+stays `repair-exhausted`. `--json` carries the loop in
 `data.repair` (rounds, rounds to valid, per-round hashes, problems, and each
 round's evidence summary); each round's bytes, check, and evidence receipt stay
 in the bundle's `.run.rounds/` files. Each round lists at most 50 shape problems
@@ -4077,7 +4081,10 @@ list, so the agent gets a repair round for it, and the directive states the
 requirement up front so a first attempt usually carries it. A run that ends
 with the coverage gap as its only error refuses `coverage-incomplete` with
 record's own message; any other error left keeps its own refusal
-(`bad-review-input`, `repair-exhausted`, `review-insufficient`). It applies to
+(`bad-review-input`, `repair-exhausted`, `review-insufficient`), and a gap beside
+a review the loop or the one-shot path would otherwise accept still refuses
+`coverage-incomplete` at every `--rounds` value, so `run` never accepts a review
+`record --require-coverage` would reject. It applies to
 the review artifacts, never to cross-checks or drain. With two finders each
 finder gets the repair round, but a finder whose only gap is coverage still
 counts (the union's attestation is what the run requires): the union is
@@ -4628,6 +4635,14 @@ that offer it; an agent you define in prefs declares its own writable data
 paths as `agents.<name>.state_locations` (see
 [Operator-defined agents](#operator-defined-agents)).
 
+Sign-in inside verdict's review sandbox has been run live for `claude`,
+`opencode`, `codex` and `pi`; every other row's sign-in — `agy`'s and a
+prefs-defined agent's included — has not been run there, so a sandboxed review
+launch that exits non-zero appends to its refusal that the agent's sign-in has
+not been verified inside the sandbox, which may hide its login, and names
+`--allow-unsandboxed-review` on the verbs that offer it as the way to rerun
+without the sandbox.
+
 `codex` keeps its own sandbox instead: its review launch already runs
 `--sandbox workspace-write`, whose Seatbelt profile cannot nest inside
 verdict's on macOS, so verdict does not wrap it. codex confines its writes —
@@ -5055,7 +5070,9 @@ repetition is the launch→check pair: an invalid `review.json` re-prompts the
 agent with the checker's fix list, up to N rounds; a shape problem left after
 the rounds refuses `repair-exhausted` (a byte-identical repeat) or
 `bad-review-input` (a spent cap), and evidence left insufficient refuses
-`review-insufficient`.
+`review-insufficient`. A review whose only remaining error is an `unmet`
+`spec_checks[]` row is handed off instead, with one warning naming the row: its
+evidence is sufficient and the row is the review's own verdict.
 
 The launch is recorded in `.verdict/state/<bundle>/launcher.json`: agent name,
 resolved binary path, the argv shape (directive replaced by `<prompt>`,

@@ -17,6 +17,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/core/coverage"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/core/repair"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -344,9 +345,11 @@ func (st *state) roundFailed(args *launchArgs, rec *launcher, rep *core.RunRepai
 	return st.refused(ref, res, ended), ref, res, art
 }
 
-// repairRefusal ends a never-valid run: the repair-exhausted refusal carrying
-// the final round's problems, with the no-progress cause when the last round
-// repeated the prior bytes instead of spending the cap.
+// repairRefusal ends a never-valid run: the typed refusal its last round earns,
+// with the no-progress cause when the last round repeated the prior bytes
+// instead of spending the cap. A last round that leaves nothing record would
+// refuse hands its review off instead: refusing there would lose an artifact
+// the pipeline downstream accepts.
 func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRepair,
 	started time.Time, last *roundOutcome, argSecrets []string,
 ) (*core.RunResponse, *core.RefusalError) {
@@ -363,30 +366,100 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 	// has to fix JSON before any quote can be checked against it. Only a
 	// well-shaped review whose evidence the bundle cannot confirm earns
 	// review-insufficient, which is the run's refusal when evidence errors
-	// survive the rounds.
-	// Two branches cover every way the loop stops short of a valid review: a
-	// shape error left, or an evidence gap left. Demotion only lowers a level,
-	// so a round that ends invalid either keeps a shape error or keeps an
-	// evidence error, and either one is a refusal below.
-	ref := coverageRefusal(last.check, note)
-	if ref != nil && args.coverageSoft {
-		// A finder's coverage gap is the union's to settle: its review stands.
+	// survive the rounds. The chain ends with the coverage gap, which outlives
+	// the error that deferred it (see neverValidRefusal).
+	check := withoutCoverage(last.check)
+	attempt.Problems = withoutCoverageProblems(attempt.Problems)
+	ref := neverValidRefusal(&attempt, last.check, check, rep.Rounds, last.noProgress, note)
+	// A finder's coverage gap is the union's to settle: its review stands.
+	if ref != nil && args.coverageSoft && ref.Code == coverage.CodeIncomplete {
+		st.handOff(&attempt, note)
 		resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
 		return resp, okRef
 	}
-	check := withoutCoverage(last.check)
-	attempt.Problems = withoutCoverageProblems(attempt.Problems)
-	if ref == nil {
-		ref = shapeRefusal(&attempt, check, rep.Rounds, last.noProgress, note)
+	if ref != nil {
+		ended := st.now()
+		if writeRef := st.recordOutcome(rec, args.dir, ended, started, last.res, last.art, rep, argSecrets); writeRef != nil {
+			st.warn(writeRef.Message)
+		}
+		return st.refused(ref, last.res, ended), ref
 	}
-	if ref == nil {
-		ref = repair.InsufficientRefusal(check, note)
+	// Nothing invalid remains: the last round left a review record accepts, so
+	// the loop hands it off the way the one-shot path does. Refusing here would
+	// throw away the review for the ground it was already sent over, and the
+	// warning says why the rounds were spent so the exit lines are not read as
+	// a clean check.
+	st.handOff(&attempt, note)
+	resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
+	return resp, okRef
+}
+
+// handOffRowCap bounds the rows a hand-off warning names: the operator needs
+// the reason, and the full list already rides in the round's .check.json.
+const handOffRowCap = 3
+
+// handOff warns why a never-valid loop handed its review off: the error rows it
+// could not clear, and the repeat that stopped the loop when one did. A round
+// with no error row left has nothing to name — a finder's coverage gap alone
+// was always silent, because the union settles it.
+func (st *state) handOff(attempt *core.RunAttempt, note string) {
+	rows := handOffRows(attempt.Problems)
+	if rows == "" {
+		return
 	}
-	ended := st.now()
-	if writeRef := st.recordOutcome(rec, args.dir, ended, started, last.res, last.art, rep, argSecrets); writeRef != nil {
-		st.warn(writeRef.Message)
+	lead := "the last repair round left no valid review"
+	if note != "" {
+		lead = note
 	}
-	return st.refused(ref, last.res, ended), ref
+	st.warn(core.Msgf("%s; handing the review off: %s — record records the review and withholds approval",
+		lead, rows))
+}
+
+// handOffRows renders the error-level problems as "path: message", capped with
+// a count for the rest.
+func handOffRows(problems []core.Problem) string {
+	rows := make([]string, 0, handOffRowCap)
+	more := 0
+	for i := range problems {
+		if problems[i].Level != core.ProblemLevelError {
+			continue
+		}
+		if len(rows) == handOffRowCap {
+			more++
+			continue
+		}
+		rows = append(rows, problems[i].Path+": "+problems[i].Message)
+	}
+	out := strings.Join(rows, "; ")
+	if more > 0 {
+		out += fmt.Sprintf("; +%d more", more)
+	}
+	return out
+}
+
+// neverValidRefusal picks the refusal a never-valid last round earns, in the
+// order the operator can act on, and reports nil when nothing record would
+// refuse remains. produced is the round's check as the checker made it; check
+// is the same result with its coverage items taken out.
+// Shape errors and insufficient evidence are not the whole space: a spec row
+// the review graded `unmet` is an error the receipt does not count as
+// insufficient — record records that review and withholds approval on the row —
+// so it earns no refusal of its own. A coverage gap beside it is still owed:
+// record --require-coverage refuses that review, and the run cannot hand off a
+// review record would reject.
+func neverValidRefusal(attempt *core.RunAttempt, produced, check recordcore.CheckResult,
+	rounds int, noProgress bool, note string,
+) *core.RefusalError {
+	if ref := coverageRefusal(produced, note); ref != nil {
+		return ref
+	}
+	if ref := shapeRefusal(attempt, check, rounds, noProgress, note); ref != nil {
+		return ref
+	}
+	if ref := repair.InsufficientRefusal(check, note); ref != nil {
+		return ref
+	}
+	return coverageGapRefusal(produced, note)
 }
 
 // shapeRefusal is the never-valid refusal for shape-only problems, keeping the

@@ -57,11 +57,31 @@ func coverageRefusal(check recordcore.CheckResult, note string) *core.RefusalErr
 	if msg == "" {
 		return nil
 	}
+	return coverageMessageRefusal(msg, note)
+}
+
+// coverageGapRefusal is the coverage item's refusal whether or not other errors
+// sit beside it. coverageRefusal yields to those errors so each keeps its own
+// code; this is the fallback for a review they leave standing, where the
+// attestation record --require-coverage would refuse is still owed.
+func coverageGapRefusal(check recordcore.CheckResult, note string) *core.RefusalError {
+	for i := range check.Problems {
+		if problem := check.Problems[i]; problem.Level == core.ProblemLevelError &&
+			problem.Code == core.ProblemCodeCoverageIncomplete {
+			return coverageMessageRefusal(problem.Message, note)
+		}
+	}
+	return nil
+}
+
+// coverageMessageRefusal is the coverage-incomplete refusal record's own
+// message describes, led by note when the loop has one. Both halves are
+// verdict's own text: the note is composed here and the message is record's,
+// already built with Msgf.
+func coverageMessageRefusal(msg, note string) *core.RefusalError {
 	if note != "" {
 		msg = note + ": " + msg
 	}
-	// Both halves are verdict's own text: the note is composed here and the
-	// message is record's, already built with Msgf.
 	return &core.RefusalError{Code: coverage.CodeIncomplete, Message: core.Msgf("%s", core.Trusted(msg))}
 }
 

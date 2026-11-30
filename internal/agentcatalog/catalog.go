@@ -55,10 +55,17 @@ type Launch struct {
 	// --allow-shell it stays closed to claude too.
 	KeychainLoginEnv   string
 	PermissionCitation string
-	LaunchWarning      string
-	ProbeMatch         string
-	DiscoveryCitation  string
-	ResumeCitation     string
+	// SandboxSignIn says whether this row's sign-in has been run live inside
+	// verdict's review sandbox. Every other row's sign-in — a prefs-defined
+	// agent's included — has not been run there, so a sandboxed review launch
+	// that fails says the sandbox may hide the login: the row's auth error
+	// names nothing verdict can act on, and no error text is matched to tell
+	// one cause from another.
+	SandboxSignIn     SignInVerification
+	LaunchWarning     string
+	ProbeMatch        string
+	DiscoveryCitation string
+	ResumeCitation    string
 	// EditCitation is the doc that states EditArgs.
 	EditCitation string
 	// ReviewWriteCitation is the doc that states ReviewWriteArgs' rule syntax.
@@ -181,6 +188,14 @@ type Launch struct {
 	// under the value instead.
 	StateEnv []StateVar
 }
+
+// SignInVerification is what a row's catalog entry says about its sign-in
+// inside verdict's review sandbox.
+type SignInVerification string
+
+// SignInVerified is a sign-in run live inside verdict's review sandbox; the
+// zero value says nobody has run it.
+const SignInVerified SignInVerification = "verified"
 
 // The Confinement values.
 const (
@@ -538,6 +553,7 @@ var catalog = []Agent{
 			// Its keychain sign-in is closed under --allow-shell, which gives
 			// it a shell; the API key signs it in instead.
 			KeychainLoginEnv: "ANTHROPIC_API_KEY",
+			SandboxSignIn:    SignInVerified,
 			// Bash and PowerShell denied (DiscoveryArgs) and Edit allowed only
 			// under the bundle (ReviewWriteArgs): Write/Edit outside an allow
 			// rule are denied in print mode.
@@ -681,6 +697,7 @@ var catalog = []Agent{
 			},
 			StateEnv:      []StateVar{{Name: envCodexHome, Root: dirCodex}},
 			StateCitation: docCodexReadme,
+			SandboxSignIn: SignInVerified,
 			// workspace-write runs codex's own Seatbelt (macOS) or
 			// Landlock/seccomp (Linux) sandbox, which confines its writes —
 			// shell included — to the working directory and temp roots.
@@ -1082,6 +1099,7 @@ var catalog = []Agent{
 				{Name: "XDG_CONFIG_HOME", Root: ".config"},
 			},
 			StateCitation: docOpenCodeStorage,
+			SandboxSignIn: SignInVerified,
 		},
 		Skills: &Skills{
 			Base:     "config",
@@ -1158,6 +1176,7 @@ var catalog = []Agent{
 			}},
 			StateEnv:      []StateVar{{Name: "PI_CODING_AGENT_DIR", Root: ".pi/agent"}},
 			StateCitation: docPiConfig,
+			SandboxSignIn: SignInVerified,
 		},
 	},
 	// --agent 'qoder' is the product slug.

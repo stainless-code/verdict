@@ -1132,21 +1132,25 @@ func (st *state) reviewShapeRefusal(args *launchArgs, res *core.Result) *core.Re
 	if readRef != nil {
 		return readRef
 	}
-	check, checkRef := args.checkReview(review)
+	produced, checkRef := args.checkReview(review)
 	if checkRef != nil {
 		return checkRef
 	}
-	if ref := coverageRefusal(check, ""); ref != nil {
-		if args.coverageSoft {
-			return nil
-		}
-		return ref
-	}
-	check = withoutCoverage(check)
+	check := withoutCoverage(produced)
 	if ref := recordcore.ReviewRefusal(check, false); ref != nil {
 		return ref
 	}
-	return repair.InsufficientRefusal(check, "")
+	if ref := repair.InsufficientRefusal(check, ""); ref != nil {
+		return ref
+	}
+	// The coverage gap comes last, as in the loop: it outlives the evidence
+	// error that made coverageRefusal yield, so a one-shot run cannot accept a
+	// review record --require-coverage would reject. A finder's gap is the
+	// union's to settle, and its review stands.
+	if args.coverageSoft {
+		return nil
+	}
+	return coverageGapRefusal(produced, "")
 }
 
 // refused is the response that accompanies a refusal: it exists only so a
@@ -1181,10 +1185,38 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 			"%s ran past the %ds watchdog and was killed (raise --timeout, or pass its fast flags after '--')",
 			args.def.Name, args.timeout))
 	case res.ExitCode != 0:
-		return &core.RefusalError{Code: codeAgentFailed, Message: core.Msgf("%s exited %d%s",
-			args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, res)))}
+		return st.agentFailed(args, res)
 	}
 	return st.artifactRefusal(args, art, res)
+}
+
+// agentFailed is the non-zero exit refusal: the code, the agent's own output
+// tail, and — for a launch verdict's sandbox wrapped whose row has no
+// live-verified sandboxed sign-in — why the sandbox may be the cause.
+func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalError {
+	hint := st.signInHint(args)
+	if hint != "" {
+		hint = newline + hint
+	}
+	return &core.RefusalError{Code: codeAgentFailed, Message: core.Msgf("%s exited %d%s%s",
+		args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, res)), hint)}
+}
+
+// signInHint names a sandboxed launch's unverified sign-in as a possible cause
+// of its failure, "" when the sandbox did not wrap the launch (codex's own, an
+// unsandboxed fallback, --allow-unsandboxed-review) or the row's sign-in is
+// verified. The opt-out is named only on a verb that offers it: it is the
+// remedy, but it also lets the agent read the operator's credentials.
+func (st *state) signInHint(args *launchArgs) core.Trusted {
+	if !st.box.sandboxed() || args.def.SandboxSignIn == agentcatalog.SignInVerified {
+		return ""
+	}
+	hint := core.Msgf("%s's sign-in hasn't been verified inside verdict's review sandbox, "+
+		"which may hide its login; report it", args.def.Name)
+	if st.req.UnsandboxedOptOut {
+		hint += ", or rerun with " + flagAllowUnsandboxed + " (the agent can then read your credentials)"
+	}
+	return core.Trusted(hint)
 }
 
 // messageTailCap bounds the agent output a refusal message carries. The full
