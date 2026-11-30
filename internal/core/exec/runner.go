@@ -70,7 +70,7 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	proc.WaitDelay = waitDelay
 	setGroup(proc, cmd.NewSession)
 	var expired atomic.Bool
-	proc.Cancel = newTerminator(proc, cmd.GracePeriod, &expired).cancel(ctx)
+	proc.Cancel = cancelHook(ctx, proc, cmd.GracePeriod, &expired)
 	if err := startTree(proc); err != nil {
 		return core.Result{}, err
 	}

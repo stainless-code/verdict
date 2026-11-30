@@ -3,7 +3,6 @@
 package exec
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -33,13 +32,9 @@ const (
 	// jobLimitKillOnJobClose terminates survivors when the last job handle
 	// closes (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE).
 	jobLimitKillOnJobClose = 0x2000
-	// processQueryLimitedInformation lets us read the exit code.
-	processQueryLimitedInformation = 0x1000
 	// processSetQuota is required by AssignProcessToJobObject alongside
 	// PROCESS_TERMINATE.
 	processSetQuota = 0x0100
-	// stillActive is STILL_ACTIVE: the process has not exited.
-	stillActive = 259
 	// forcedExitCode is the exit status TerminateJobObject records.
 	forcedExitCode = 1
 )
@@ -50,7 +45,6 @@ var (
 	procAssignProcessToJob      = syscall.NewLazyDLL("kernel32.dll").NewProc("AssignProcessToJobObject")
 	procTerminateJobObject      = syscall.NewLazyDLL("kernel32.dll").NewProc("TerminateJobObject")
 	procQueryInformationJob     = syscall.NewLazyDLL("kernel32.dll").NewProc("QueryInformationJobObject")
-	procGetExitCodeProcess      = syscall.NewLazyDLL("kernel32.dll").NewProc("GetExitCodeProcess")
 	procThread32First           = syscall.NewLazyDLL("kernel32.dll").NewProc("Thread32First")
 	procThread32Next            = syscall.NewLazyDLL("kernel32.dll").NewProc("Thread32Next")
 	procOpenThread              = syscall.NewLazyDLL("kernel32.dll").NewProc("OpenThread")
@@ -335,20 +329,6 @@ func taskkillTree(pid int) error {
 		return fmt.Errorf("taskkill verify tree: %v\n%s", err, out)
 	}
 	return nil
-}
-
-func processAlive(_ context.Context, cmd *osexec.Cmd) bool {
-	if cmd.Process == nil {
-		return false
-	}
-	handle, err := syscall.OpenProcess(processQueryLimitedInformation, false, pid32(cmd.Process.Pid))
-	if err != nil {
-		return false
-	}
-	defer closeHandle(handle) // the liveness read already rules
-	var code uint32
-	r := win32Call(procGetExitCodeProcess, uintptr(handle), uintptr(unsafe.Pointer(&code)))
-	return win32OK(r) && code == stillActive
 }
 
 func sweepOrphans(cmd *osexec.Cmd) bool {

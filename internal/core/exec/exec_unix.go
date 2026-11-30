@@ -3,10 +3,8 @@
 package exec
 
 import (
-	"context"
 	"fmt"
 	osexec "os/exec"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -80,21 +78,6 @@ func groupOutlived(pid int, grace time.Duration) bool {
 		}
 		time.Sleep(min(remaining, terminatePoll))
 	}
-}
-
-func processAlive(ctx context.Context, cmd *osexec.Cmd) bool {
-	if cmd.Process == nil {
-		return false
-	}
-	if err := syscall.Kill(cmd.Process.Pid, 0); err != nil {
-		return false
-	}
-	//nolint:gosec // G204: the pid is our own verify child, not external input.
-	out, err := osexec.CommandContext(ctx, "ps", "-p", strconv.Itoa(cmd.Process.Pid), "-o", "stat=").Output()
-	if err != nil {
-		return true
-	}
-	return !strings.Contains(string(out), "Z")
 }
 
 func sweepOrphans(cmd *osexec.Cmd) bool {

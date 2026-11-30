@@ -16,6 +16,10 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
+// processQueryLimitedInformation is the least access that answers questions
+// about a process.
+const processQueryLimitedInformation = 0x1000
+
 // TestExecuteTimeoutKillsTree proves the budget expiry kills the whole tree:
 // a grandchild that ignores TERM is dead once Run returns the timeout code.
 func TestExecuteTimeoutKillsTree(t *testing.T) {
@@ -39,13 +43,13 @@ func TestExecuteTimeoutKillsTree(t *testing.T) {
 // already inside the job, and the child is running afterwards.
 func TestSpawnedChildIsInJobBeforeItRuns(t *testing.T) {
 	var expired atomic.Bool
-	proc, waitDone, _, _, err := spawnWatched(t.Context(), &core.Command{
+	proc, _, err := spawnWatched(t.Context(), &core.Command{
 		Argv: []string{"bash", "-c", "exec sleep 30"}, Env: os.Environ(),
 	}, &expired)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reapWatched(t, proc, waitDone)
+	defer reapWatched(t, proc)
 	tr := treeFor(proc)
 	if tr == nil {
 		t.Fatal("no job registered for the spawned command")
@@ -148,25 +152,22 @@ func pidReport(file string) string {
 	return `cat /proc/$!/winpid > '` + file + `'`
 }
 
-// reapWatched kills the spawned tree, waits for the reaper goroutine, and
-// releases the job handle. Cleanup failures are logged, never failed here:
-// the test's assertions own the verdict.
-func reapWatched(t *testing.T, proc *osexec.Cmd, waitDone chan error) {
+// reapWatched kills the spawned tree, reaps the child, and releases the job
+// handle. Cleanup failures are logged, never failed here: the test's
+// assertions own the verdict.
+func reapWatched(t *testing.T, proc *osexec.Cmd) {
 	t.Helper()
 	if err := killGroup(proc); err != nil {
 		t.Logf("kill spawned child: %v", err)
 	}
-	if err := <-waitDone; err != nil {
+	if err := proc.Wait(); err != nil {
 		t.Logf("wait spawned child: %v", err)
 	}
 	releaseTree(proc)
 }
 
 func pidAlive(pid int) bool {
-	const (
-		processQueryLimitedInformation = 0x1000
-		stillActive                    = 259
-	)
+	const stillActive = 259
 	h, err := syscall.OpenProcess(processQueryLimitedInformation, false, pid32(pid))
 	if err != nil {
 		return false

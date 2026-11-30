@@ -421,6 +421,66 @@ func TestWatchdogCancelBeforeTheDeadlineIsNotATimeout(t *testing.T) {
 	}
 }
 
+// manualDeadline is a context that expires as a deadline does, at the moment
+// the test closes it.
+type manualDeadline chan struct{}
+
+func (manualDeadline) Deadline() (time.Time, bool) { return time.Time{}, false }
+
+func (d manualDeadline) Done() <-chan struct{} { return d }
+
+func (d manualDeadline) Err() error {
+	select {
+	case <-d:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
+func (manualDeadline) Value(any) any { return nil }
+
+// reapSettle is the room left between the leader's pid disappearing and the
+// expiry, for Wait to retire the context watcher: two adjacent statements.
+const reapSettle = 250 * time.Millisecond
+
+// TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill proves the budget claims
+// only a child that is still running: the leader exits, a descendant holds the
+// output open, and the deadline passes during that wait. The run reads as the
+// leader's own exit with its survivor swept, not as a watchdog kill.
+func TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill(t *testing.T) {
+	dir := t.TempDir()
+	leaderFile := filepath.Join(dir, "leader.pid")
+	holderFile := filepath.Join(dir, "holder.pid")
+	t.Cleanup(func() { killReportedPid(holderFile) })
+	ctx := make(manualDeadline)
+	type outcome struct {
+		err error
+		res core.Result
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := Watchdog{}.Run(ctx, &core.Command{
+			Argv: []string{"sh", "-c", `sleep 30 & echo $! > "$1"; echo $$ > "$2"`, "sh", holderFile, leaderFile},
+			Env:  os.Environ(),
+		})
+		done <- outcome{err: err, res: res}
+	}()
+	leader := readPid(t, leaderFile)
+	testenv.Until(t, func() bool { return !pidAlive(leader) })
+	time.Sleep(reapSettle)
+	close(ctx)
+	o := <-done
+	if o.err != nil {
+		t.Fatal(o.err)
+	}
+	if o.res.ExitCode != 0 || !o.res.TimedOut || !o.res.Decoy {
+		t.Errorf("result = exit %d timedOut %v decoy %v; want exit 0, timedOut true, decoy true",
+			o.res.ExitCode, o.res.TimedOut, o.res.Decoy)
+	}
+	assertPidDead(t, holderFile)
+}
+
 // shellQuote wraps one fixture path in single quotes for the child's shell.
 func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
