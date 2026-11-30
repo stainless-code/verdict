@@ -19,6 +19,12 @@ type HintRule struct {
 	codes  []string
 }
 
+// The launch codes whose rows a launching verb may replace.
+const (
+	codeAgentFailed      = "agent-failed"
+	codeNoReviewArtifact = "no-review-artifact"
+)
+
 // hintRules is the ordered refusal-hint table (specific codes before the
 // missing-*/bad-* catchalls). A rule sets either codes (exact matches) or
 // prefix (an open family), never both; HintRule orders its fields so the GC
@@ -305,7 +311,8 @@ var hintRules = []HintRule{
 	// A declined review fails like a broken command line, and no invocation fix
 	// clears it, so the launch hints carry both remedies rather than guess the
 	// cause from the agent's prose.
-	{codes: []string{"agent-failed"}, hint: "try: read the recorded tail in launcher.json: " +
+	{codes: []string{codeAgentFailed}, hint: "try: read the recorded tail in launcher.json " +
+		"(under x-finder-N/ when two finders ran): " +
 		"fix the invocation (the agent's own flags go after '--') and re-run, " +
 		"or if the agent declined the content, re-run with another agent (--agent <name>)"},
 	{codes: []string{"agent-record-failed"}, hint: "try: make the bundle directory writable " +
@@ -323,8 +330,8 @@ var hintRules = []HintRule{
 		"(verdict owns that path as a plain file), then re-run"},
 	{codes: []string{"rounds-path-unsafe"}, hint: "try: remove the named path from the bundle " +
 		"(verdict owns it as a plain directory), then re-run"},
-	{codes: []string{"no-review-artifact"}, hint: "try: run the printed command yourself " +
-		"(--print) to see why no review.json appeared: fix the invocation and re-run, " +
+	{codes: []string{codeNoReviewArtifact}, hint: "try: run the printed command yourself " +
+		"(--print --finders 1) to see why no review.json appeared: fix the invocation and re-run, " +
 		"or if the agent declined the content, re-run with another agent (--agent <name>)"},
 	{codes: []string{"stale-review-artifact"}, hint: "try: delete the stale review.json " +
 		"(or let the agent overwrite it), then re-run"},
@@ -355,6 +362,31 @@ var hintRules = []HintRule{
 		"--run and window, then replay it again"},
 	{codes: []string{"window-too-large"}, hint: "try: narrow --since (a shorter span or a later ref), then re-run"},
 	{codes: []string{"partial-clone"}, hint: "try: re-clone without --filter=blob:none, then re-run"},
+}
+
+// verbHints replaces a [hintRules] row, by verb then code, where that verb
+// cannot follow it. The launch rows speak for `run`; `drain` and `demo` launch
+// through the same service with their own flags, artifact, and bundle
+// lifetime.
+var verbHints = map[string]map[string]string{
+	"demo": {
+		codeAgentFailed: "try: read the recorded tail in launcher.json " +
+			"(demo keeps the bundle only with --keep): fix what the agent CLI reports and re-run, " +
+			"or if the agent declined the content, re-run with another agent (--agent <name>)",
+		codeNoReviewArtifact: "try: read the recorded tail in launcher.json " +
+			"(demo keeps the bundle only with --keep) to see why no review.json appeared: " +
+			"fix what the agent CLI reports and re-run, " +
+			"or if the agent declined the content, re-run with another agent (--agent <name>)",
+	},
+	"drain": {
+		codeAgentFailed: "try: read the recorded tail in launcher.json: " +
+			"fix the invocation (the agent's own flags go after '--') and re-run, " +
+			"or if the agent declined the content, re-run with another agent (--agent <name>)",
+		codeNoReviewArtifact: "try: read the recorded tail in launcher.json " +
+			"to see why no usable drain.replies.json appeared: " +
+			"fix the invocation (the agent's own flags go after '--') and re-run, " +
+			"or if the agent declined the content, re-run with another agent (--agent <name>)",
+	},
 }
 
 // matches reports whether the rule answers code.
@@ -391,6 +423,14 @@ func RefusalHint(ref *RefusalError) string {
 		return hintGapUnlisted
 	}
 	return HintFor(ref.Code)
+}
+
+// VerbRefusalHint is [RefusalHint] as the operator of verb can follow it.
+func VerbRefusalHint(verb string, ref *RefusalError) string {
+	if hint, ok := verbHints[verb][ref.Code]; ok {
+		return hint
+	}
+	return RefusalHint(ref)
 }
 
 // HintFor returns the remediation hint for a refusal code.

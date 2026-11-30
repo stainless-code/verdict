@@ -87,8 +87,9 @@ serves the Procedure and the schemas through `verdict skill`.
   binary is not on `PATH`. Fix: install the agent CLI or adjust `PATH`.
 - [`no-review-artifact`](/docs/troubleshooting#no-review-artifact) —
   the agent exited 0 and wrote no `review.json`. Fix: check the agent's own
-  output in `.run.out`, then fix the invocation and re-run, or if the agent
-  declined the content, re-run with another agent (`--agent <name>`).
+  output in `.run.out` (under `x-finder-N/` when two finders ran), then fix the
+  invocation and re-run, or if the agent declined the content, re-run with
+  another agent (`--agent <name>`).
 - [`stale-review-artifact`](/docs/troubleshooting#stale-review-artifact) —
   `review.json` predates this launch. Fix: delete the stale file and run again.
   A non-zero agent exit is the process exit code (`agent-failed`); the

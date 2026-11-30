@@ -16,7 +16,13 @@ Fix: address the error named above and re-run `verdict adopt`.
 
 Cause: the launched agent exited non-zero, for example over a broken invocation or because it declined the content.
 
-Fix: read the recorded tail in `.verdict/state/<bundle>/launcher.json`. Fix the invocation (the agent's own flags go after `--`) and re-run `verdict run`, or if the agent declined the content, re-run with another agent (`--agent <name>`).
+Fix: read the recorded tail in `launcher.json`. If the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
+
+- `run`: the record is `.verdict/state/<bundle>/launcher.json`, or the one under its `x-finder-N/` directory when two finders ran. Fix the invocation (the agent's own flags go after `--`) and re-run.
+- `drain`: the record is `.verdict/state/<pr>/launcher.json`. Fix the invocation (the agent's own flags go after `--`) and re-run.
+- `demo`: the record survives only with `--keep`, which prints where the bundle stayed. `demo` takes no agent arguments, so fix what the agent CLI reports and re-run.
+
+`loop` and `backtest` print no `try:` line for this code: `loop` names it in its stop line and `summary.json`, and `backtest` records it as that candidate's row `status`.
 
 ## `agent-mismatch`
 
@@ -1076,9 +1082,15 @@ Fix: re-run `record` with a reproduction block so the bundle retains the artifac
 
 ## `no-review-artifact`
 
-Cause: the agent exited `0` but wrote no `review.json` (or a non-file), for example over a broken invocation or because it declined the content.
+Cause: the agent exited `0` but wrote no usable artifact (`review.json`, or `drain.replies.json` for `drain`): none, or a non-file. A broken invocation and a declined review both end here.
 
-Fix: run the printed command yourself (`--print`) to see why no `review.json` appeared. Fix the invocation and re-run, or if the agent declined the content, re-run with another agent (`--agent <name>`).
+Fix: if the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
+
+- `run`: run the printed command yourself (`--print --finders 1`; `--print` renders one command, so two finders refuse it) to see why no `review.json` appeared, then fix the invocation and re-run.
+- `drain`: read the recorded tail in `.verdict/state/<pr>/launcher.json`, then fix the invocation (the agent's own flags go after `--`) and re-run.
+- `demo`: read the recorded tail in `launcher.json`, which survives only with `--keep`, then fix what the agent CLI reports and re-run.
+
+`loop` and `backtest` print no `try:` line for this code: `loop` names it in its stop line and `summary.json`, and `backtest` records it as that candidate's row `status`.
 
 ## `no-run-bundle`
 

@@ -5065,6 +5065,11 @@ launch fails, the run refuses with the agent's own code (`agent-failed` leads a
 missing artifact) and exit status, naming every failed finder, not
 `review-insufficient`; when only one finder fails, the survivor's evidence is
 still judged and the refusal names the failed finder's cause beside the gap.
+Their `try:` line names only what the launching verb has: `run` points at
+`launcher.json` (under `x-finder-N/` when two finders ran) or at
+`--print --finders 1`, `drain` at its bundle's `launcher.json` and
+`drain.replies.json`, and `demo` at a `launcher.json` that survives only with
+`--keep`; `loop` and `backtest` report the code without a `try:` line.
 `no-review-artifact` prints the agent's permission flag from the table above as
 a re-run line; verdict never adds it to the argv itself. The `re-enter:` line
 repeats the invocation as argv quoted the way `--print` quotes it, so no
