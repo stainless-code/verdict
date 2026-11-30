@@ -166,6 +166,20 @@ func reapWatched(t *testing.T, proc *osexec.Cmd) {
 	releaseTree(proc)
 }
 
+// unreaped reports that pid's process object is signaled, which the caller's
+// uncollected handle keeps open to ask. The exit code alone can be readable
+// before the object signals.
+func unreaped(t *testing.T, pid int) bool {
+	t.Helper()
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, pid32(pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeHandle(h)
+	event, err := syscall.WaitForSingleObject(h, 0)
+	return err == nil && event == syscall.WAIT_OBJECT_0
+}
+
 func pidAlive(pid int) bool {
 	const stillActive = 259
 	h, err := syscall.OpenProcess(processQueryLimitedInformation, false, pid32(pid))

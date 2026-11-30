@@ -63,17 +63,17 @@ func findCheck(t *testing.T, checks []Check, name string) Check {
 }
 
 // TestHostRowTables pins each host's row list: the host's own CLI rows, the
-// shared ps/git rows, its reachability row, and storage — so routing a host to
+// shared git row, its reachability row, and storage — so routing a host to
 // another host's probes fails here.
 func TestHostRowTables(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
-		"github":    {"gh-cli", "gh-auth", "token-scopes", "ps", "git", "api-reachable", "storage-writable"},
-		"gitlab":    {"glab-cli", "glab-auth", "ps", "git", "api-reachable", "storage-writable"},
-		"gitcafe":   {"cafe-cli", "ps", "git", "storage-writable"},
-		"forgejo":   {"curl", "forgejo-auth", "ps", "git", "storage-writable"},
-		"bitbucket": {"curl", "bitbucket-auth", "ps", "git", "storage-writable"},
-		"azure":     {"az", "azure-auth", "ps", "git", "storage-writable"},
+		"github":    {"gh-cli", "gh-auth", "token-scopes", "git", "api-reachable", "storage-writable"},
+		"gitlab":    {"glab-cli", "glab-auth", "git", "api-reachable", "storage-writable"},
+		"gitcafe":   {"cafe-cli", "git", "storage-writable"},
+		"forgejo":   {"curl", "forgejo-auth", "git", "storage-writable"},
+		"bitbucket": {"curl", "bitbucket-auth", "git", "storage-writable"},
+		"azure":     {"az", "azure-auth", "git", "storage-writable"},
 	}
 	for provider, names := range want {
 		t.Run(provider, func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestHostRowTables(t *testing.T) {
 func TestDefaultProviderIsGitHub(t *testing.T) {
 	t.Parallel()
 	got := rowNames(runDoctor(t, "", nil, &commander{}))
-	want := []string{"gh-cli", "gh-auth", "token-scopes", "ps", "git", "api-reachable", "storage-writable"}
+	want := []string{"gh-cli", "gh-auth", "token-scopes", "git", "api-reachable", "storage-writable"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("default rows = %v, want %v", got, want)
 	}
@@ -283,7 +283,7 @@ func TestDoctorWithoutCommanderDefaultsToGitHub(t *testing.T) {
 	if ref != nil {
 		t.Fatal(ref)
 	}
-	if got := strings.Join(rowNames(resp.Data.Checks), ","); got != "gh-cli,gh-auth,token-scopes,ps,git,api-reachable,storage-writable" {
+	if got := strings.Join(rowNames(resp.Data.Checks), ","); got != "gh-cli,gh-auth,token-scopes,git,api-reachable,storage-writable" {
 		t.Fatalf("default provider checks = %q", got)
 	}
 }

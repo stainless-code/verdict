@@ -32,12 +32,6 @@ exit: 1
         "detail": "no scopes header — fine-grained token, scopes proven at post time"
       },
       {
-        "name": "ps",
-        "severity": "warn",
-        "ok": true,
-        "detail": "verify timeout enforced"
-      },
-      {
         "name": "git",
         "severity": "warn",
         "ok": true,
@@ -63,7 +57,6 @@ exit: 1
 ok   gh-cli — 
 FAIL gh-auth — run gh auth login
 ok   token-scopes — no scopes header — fine-grained token, scopes proven at post time
-ok   ps — verify timeout enforced
 ok   git — check-tree/verify available
 WARN api-reachable — cannot reach api.github.com with this token
 ok   storage-writable — cwd writable — .verdict/state/ created on first fetch

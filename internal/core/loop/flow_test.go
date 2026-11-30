@@ -91,7 +91,7 @@ var (
 
 func (a *agentCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) == 0 || cmd.Argv[0] != agentBinary {
-		return hostRun(ctx, startedIn(a.stands, cmd))
+		return coreexec.Watchdog{}.Run(ctx, startedIn(a.stands, cmd))
 	}
 	a.argvs = append(a.argvs, cmd.Argv)
 	if a.rejectUsage && slices.Contains(cmd.Argv, "--output-format") {
@@ -114,24 +114,6 @@ func (a *agentCommander) Run(ctx context.Context, cmd *core.Command) (core.Resul
 		return core.Result{}, errCapped
 	}
 	return core.Result{ExitCode: a.fixExit, Stdout: a.stdout("0.3")}, nil
-}
-
-// hostRun runs a process that is not the agent under the production watchdog.
-// A git helper loses the context's deadline and keeps its cancel: once a
-// deadline exists the watchdog notices a finished child only at its next
-// one-second poll, and the loop's timeout would add that second to each of the
-// verify snapshot's git calls in every leg. The verify command keeps both.
-//
-// This works around the watchdog latency bug in Linear STA-564: remove
-// hostRun's git branch when that fix lands.
-func hostRun(ctx context.Context, cmd *core.Command) (core.Result, error) {
-	if len(cmd.Argv) > 0 && cmd.Argv[0] == "git" {
-		unbudgeted, cancel := context.WithCancel(context.WithoutCancel(ctx))
-		defer cancel()
-		defer context.AfterFunc(ctx, cancel)()
-		ctx = unbudgeted
-	}
-	return coreexec.Watchdog{}.Run(ctx, cmd)
 }
 
 // startedIn is cmd, started in dir when it names no directory of its own.

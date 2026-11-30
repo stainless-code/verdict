@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	osexec "os/exec"
 	"sync/atomic"
 	"time"
@@ -42,9 +43,10 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	defer releaseTree(proc)
 	// Wait returns once the child has exited and its output is drained, with
 	// waitDelay bounding a descendant that holds the pipe. Nothing polls beside
-	// it: os/exec calls the Cancel hook when the context ends before the child
-	// is reaped, and not after, so a child that exited inside its budget is not
-	// read as killed while its tree lives on; the sweep below rules on that tree.
+	// it: os/exec calls the Cancel hook when the context ends while Wait is
+	// still collecting the child, and the hook claims only a leader that is
+	// running, so one that already exited is not read as killed while its tree
+	// lives on; the sweep below rules on that tree.
 	waitErr := proc.Wait()
 	timedOut := expired.Load()
 	exit := waitExit(proc, waitErr, timedOut)
@@ -64,13 +66,6 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 }
 
 var errEmptyArgv = watchdogError("empty argv")
-
-// WatchdogEnforced reports whether ps(1) resolves, and is always true on
-// Windows. The verify service warns through its own progress observer when
-// false. The Cancel hook's deadline kill does not run ps.
-func WatchdogEnforced() bool {
-	return havePS()
-}
 
 func spawnWatched(ctx context.Context, cmd *core.Command,
 	expired *atomic.Bool,
@@ -105,13 +100,25 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 }
 
 // cancelHook is the Cancel hook both commanders install: it ends the command's
-// process group when the context ends. A deadline is the budget kill and
-// records itself before the stop signal, so a child that catches SIGTERM and
-// exits 0 still reads as timed out; an operator cancel records nothing, because
-// it is not the watchdog firing.
+// process group when the context ends while the leader is running. os/exec can
+// also call it for a leader that has exited, reaped or not, because Wait
+// collects the child before it retires the context watcher. This budget did not
+// stop that leader, and once reaped its id is free for reuse, so the hook
+// records and signals nothing and returns [os.ErrProcessDone]: waitDelay, and
+// for the [Watchdog] the orphan sweep, rule on what the leader left behind.
+//
+// For a running leader a deadline is the budget kill and records itself before
+// the stop signal, so a child that catches SIGTERM and exits 0 still reads as
+// timed out; an operator cancel records nothing, because it is not the watchdog
+// firing. The look and the signal are two steps: a leader that exits between
+// them was still running after its budget ended.
 func cancelHook(ctx context.Context, proc *osexec.Cmd, grace time.Duration, expired *atomic.Bool) func() error {
 	return func() error {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		overBudget := errors.Is(ctx.Err(), context.DeadlineExceeded)
+		if leaderExited(proc.Process) {
+			return os.ErrProcessDone
+		}
+		if overBudget {
 			expired.Store(true)
 		}
 		terminateGroup(proc, grace)

@@ -2,7 +2,11 @@ package exec
 
 import (
 	"context"
+	"errors"
 	"os"
+	osexec "os/exec"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -67,6 +71,98 @@ func TestHungChildIsKilledAtTheDeadline(t *testing.T) {
 	}
 	if elapsed < budget || elapsed > hungKillBound {
 		t.Errorf("Run took %v, want the kill between the %v budget and %v", elapsed, budget, hungKillBound)
+	}
+}
+
+// TestCancelHookLeavesAnUnreapedLeaderAlone proves what the hook does when
+// os/exec calls it for a leader that has exited and that Wait has not
+// collected yet.
+func TestCancelHookLeavesAnUnreapedLeaderAlone(t *testing.T) {
+	proc, stillAnswers := startWithSurvivor(t)
+	testenv.Until(t, func() bool { return unreaped(t, proc.Process.Pid) })
+	assertHookLeavesAlone(t, proc)
+	stillAnswers()
+	wantExit(t, proc, 3)
+}
+
+// TestCancelHookLeavesAReapedLeaderAlone proves the same for a leader Wait has
+// already collected, whose id is free for the kernel to reuse.
+func TestCancelHookLeavesAReapedLeaderAlone(t *testing.T) {
+	proc, stillAnswers := startWithSurvivor(t)
+	wantExit(t, proc, 3)
+	assertHookLeavesAlone(t, proc)
+	stillAnswers()
+}
+
+// startWithSurvivor starts a leader that exits 3 and leaves a descendant in its
+// group. The returned check asks that descendant for an answer, which only one
+// that was never signaled can give.
+func startWithSurvivor(t *testing.T) (*osexec.Cmd, func()) {
+	t.Helper()
+	dir := t.TempDir()
+	ask := filepath.ToSlash(filepath.Join(dir, "ask"))
+	answer := filepath.ToSlash(filepath.Join(dir, "answer"))
+	proc := startLeader(t,
+		`(while [ ! -e "$1" ]; do sleep 0.05; done; : > "$2") >/dev/null 2>&1 & exit 3`, ask, answer)
+	t.Cleanup(func() { touch(t, ask) })
+	return proc, func() {
+		t.Helper()
+		touch(t, ask)
+		testenv.Until(t, func() bool {
+			_, err := os.Stat(answer)
+			return err == nil
+		})
+	}
+}
+
+// assertHookLeavesAlone calls the hook under an expired deadline and wants no
+// timeout recorded and [os.ErrProcessDone], which keeps Wait on the leader's
+// own status.
+func assertHookLeavesAlone(t *testing.T, proc *osexec.Cmd) {
+	t.Helper()
+	expired, err := hookAtDeadline(t, proc)
+	if expired || !errors.Is(err, os.ErrProcessDone) {
+		t.Errorf("hook = %v, expired %v; want os.ErrProcessDone and no timeout", err, expired)
+	}
+}
+
+// startLeader starts one bash script the way the commanders start a child: the
+// leader of its own tree. The script reads args as "$1" onward.
+func startLeader(t *testing.T, script string, args ...string) *osexec.Cmd {
+	t.Helper()
+	proc := osexec.CommandContext(t.Context(), "bash", append([]string{"-c", script, "bash"}, args...)...)
+	setGroup(proc, false)
+	if err := startTree(proc); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { releaseTree(proc) })
+	return proc
+}
+
+// hookAtDeadline calls the Cancel hook under an expired deadline, reporting
+// whether it recorded the timeout.
+func hookAtDeadline(t *testing.T, proc *osexec.Cmd) (bool, error) {
+	t.Helper()
+	ctx, cancel := context.WithDeadline(t.Context(), time.Unix(0, 0))
+	defer cancel()
+	var expired atomic.Bool
+	err := cancelHook(ctx, proc, 0, &expired)()
+	return expired.Load(), err
+}
+
+func wantExit(t *testing.T, proc *osexec.Cmd, code int) {
+	t.Helper()
+	err := proc.Wait()
+	exitErr, ok := errors.AsType[*osexec.ExitError](err)
+	if !ok || exitErr.ExitCode() != code {
+		t.Fatalf("Wait = %v, want exit %d", err, code)
+	}
+}
+
+func touch(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Error(err)
 	}
 }
 

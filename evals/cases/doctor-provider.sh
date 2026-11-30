@@ -13,8 +13,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 FIX="$EVAL_ROOT/evals/fixtures/gitlab"
 MINBIN="$EVAL_SANDBOX/minbin"
 NOGLAB="$EVAL_SANDBOX/noglabbin"
-GITHUB_ROWS="gh-cli,gh-auth,token-scopes,ps,git,api-reachable,storage-writable"
-GITLAB_ROWS="glab-cli,glab-auth,ps,git,api-reachable,storage-writable"
+GITHUB_ROWS="gh-cli,gh-auth,token-scopes,git,api-reachable,storage-writable"
+GITLAB_ROWS="glab-cli,glab-auth,git,api-reachable,storage-writable"
 
 hoststub_init glab
 hoststub_prove_dead glab
@@ -35,7 +35,7 @@ unset GH_STUB_DOCTOR
 
 # S2: a PATH carrying the glab stub and no gh at all.
 mkdir -p "$MINBIN" "$NOGLAB"
-for tool in bash cat dirname git ps readlink; do
+for tool in bash cat dirname git readlink; do
   ln -s "$(command -v "$tool")" "$MINBIN/$tool"
   ln -s "$(command -v "$tool")" "$NOGLAB/$tool"
 done

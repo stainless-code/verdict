@@ -6,9 +6,11 @@ import (
 	"context"
 	"errors"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -387,9 +389,9 @@ func TestWatchdogGracePeriodEscalatesToSigkill(t *testing.T) {
 	testenv.Until(t, func() bool { return !pidAlive(pid) })
 }
 
-// TestWatchdogCancelBeforeTheDeadlineIsNotATimeout proves the second poll bug
-// is fixed: a budgeted run the operator cancels well inside its budget ends
-// without claiming the watchdog fired.
+// TestWatchdogCancelBeforeTheDeadlineIsNotATimeout proves a budgeted run the
+// operator cancels well inside its budget ends without claiming the watchdog
+// fired.
 func TestWatchdogCancelBeforeTheDeadlineIsNotATimeout(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "started")
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -440,9 +442,134 @@ func (d manualDeadline) Err() error {
 
 func (manualDeadline) Value(any) any { return nil }
 
-// reapSettle is the room left between the leader's pid disappearing and the
-// expiry, for Wait to retire the context watcher: two adjacent statements.
-const reapSettle = 250 * time.Millisecond
+// heldDeadline is a manualDeadline whose expired Err waits for release. The
+// Cancel hook reads Err before it looks at the leader, so the test holds the
+// hook there while the leader exits.
+type heldDeadline struct {
+	manualDeadline
+	asked   func()
+	release <-chan struct{}
+}
+
+func (d heldDeadline) Err() error {
+	err := d.manualDeadline.Err()
+	if err != nil {
+		d.asked()
+		<-d.release
+	}
+	return err
+}
+
+type runOutcome struct {
+	err error
+	res core.Result
+}
+
+// startWatched runs script under the watchdog in the background, reading args
+// as "$1" onward.
+func startWatched(ctx context.Context, script string, args ...string) <-chan runOutcome {
+	done := make(chan runOutcome, 1)
+	go func() {
+		res, err := Watchdog{}.Run(ctx, &core.Command{
+			Argv: append([]string{"sh", "-c", script, "sh"}, args...),
+			Env:  os.Environ(),
+		})
+		done <- runOutcome{err: err, res: res}
+	}()
+	return done
+}
+
+func awaitResult(t *testing.T, done <-chan runOutcome) core.Result {
+	t.Helper()
+	var o runOutcome
+	testenv.Until(t, func() bool {
+		select {
+		case o = <-done:
+			return true
+		default:
+			return false
+		}
+	})
+	if o.err != nil {
+		t.Fatal(o.err)
+	}
+	return o.res
+}
+
+// procState is ps(1)'s state column for pid, empty once ps no longer lists it:
+// a witness that is not the code under test.
+func procState(t *testing.T, pid int) string {
+	t.Helper()
+	out, err := osexec.CommandContext(t.Context(), "ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// unreaped reports that pid has exited and nothing has collected it.
+func unreaped(t *testing.T, pid int) bool {
+	t.Helper()
+	return strings.HasPrefix(procState(t, pid), "Z")
+}
+
+// TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout drives the order
+// os/exec allows: the deadline passes under a running leader, the leader exits
+// on its own and Wait reaps it, and only then does the Cancel hook look. The
+// run keeps the leader's exit and records no kill.
+func TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout(t *testing.T) {
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "leader.pid")
+	exitFile := filepath.Join(dir, "exit")
+	asked := make(chan struct{})
+	release := make(chan struct{})
+	letGo := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(func() { touch(t, exitFile); letGo() })
+	ctx := heldDeadline{
+		manualDeadline: make(manualDeadline),
+		asked:          sync.OnceFunc(func() { close(asked) }),
+		release:        release,
+	}
+	done := startWatched(ctx, `echo $$ > "$1"; while [ ! -e "$2" ]; do sleep 0.05; done; exit 3`, pidFile, exitFile)
+	leader := readPid(t, pidFile)
+	close(ctx.manualDeadline)
+	testenv.Until(t, func() bool {
+		select {
+		case <-asked:
+			return true
+		default:
+			return false
+		}
+	})
+	touch(t, exitFile)
+	testenv.Until(t, func() bool { return procState(t, leader) == "" })
+	letGo()
+	res := awaitResult(t, done)
+	if res.ExitCode != 3 || res.TimedOut || res.Decoy {
+		t.Errorf("result = exit %d timedOut %v decoy %v; want exit 3, timedOut false, decoy false",
+			res.ExitCode, res.TimedOut, res.Decoy)
+	}
+}
+
+// TestCancelHookClaimsAStoppedLeader proves a stopped child still counts as
+// running when its budget ends, though macOS reports it to a waitid that asked
+// for exits alone.
+func TestCancelHookClaimsAStoppedLeader(t *testing.T) {
+	proc := startLeader(t, `kill -STOP $$`)
+	t.Cleanup(func() { _ = killGroup(proc) }) //nolint:errcheck // best-effort reap; the hook normally killed it
+	testenv.Until(t, func() bool { return strings.HasPrefix(procState(t, proc.Process.Pid), "T") })
+	expired, err := hookAtDeadline(t, proc)
+	if err != nil || !expired {
+		t.Fatalf("hook = %v, expired %v; want the stopped leader killed as timed out", err, expired)
+	}
+	exitErr, ok := errors.AsType[*osexec.ExitError](proc.Wait())
+	if !ok {
+		t.Fatal("the stopped leader exited cleanly, want it killed")
+	}
+	if status, ok := waitStatusOf(exitErr); !ok || status.signal != int(syscall.SIGKILL) {
+		t.Errorf("wait status = %+v, want SIGKILL", status)
+	}
+}
 
 // TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill proves the budget claims
 // only a child that is still running: the leader exits, a descendant holds the
@@ -454,29 +581,14 @@ func TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill(t *testing.T) {
 	holderFile := filepath.Join(dir, "holder.pid")
 	t.Cleanup(func() { killReportedPid(holderFile) })
 	ctx := make(manualDeadline)
-	type outcome struct {
-		err error
-		res core.Result
-	}
-	done := make(chan outcome, 1)
-	go func() {
-		res, err := Watchdog{}.Run(ctx, &core.Command{
-			Argv: []string{"sh", "-c", `sleep 30 & echo $! > "$1"; echo $$ > "$2"`, "sh", holderFile, leaderFile},
-			Env:  os.Environ(),
-		})
-		done <- outcome{err: err, res: res}
-	}()
+	done := startWatched(ctx, `sleep 30 & echo $! > "$1"; echo $$ > "$2"`, holderFile, leaderFile)
 	leader := readPid(t, leaderFile)
 	testenv.Until(t, func() bool { return !pidAlive(leader) })
-	time.Sleep(reapSettle)
 	close(ctx)
-	o := <-done
-	if o.err != nil {
-		t.Fatal(o.err)
-	}
-	if o.res.ExitCode != 0 || !o.res.TimedOut || !o.res.Decoy {
+	res := awaitResult(t, done)
+	if res.ExitCode != 0 || !res.TimedOut || !res.Decoy {
 		t.Errorf("result = exit %d timedOut %v decoy %v; want exit 0, timedOut true, decoy true",
-			o.res.ExitCode, o.res.TimedOut, o.res.Decoy)
+			res.ExitCode, res.TimedOut, res.Decoy)
 	}
 	assertPidDead(t, holderFile)
 }

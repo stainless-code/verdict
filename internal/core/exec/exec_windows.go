@@ -326,8 +326,29 @@ func killGroup(cmd *osexec.Cmd) error {
 // terminateGroup ends the job object at once, grace or not: a graceful stop on
 // Windows needs a console control event a windowless job cannot be handed, so
 // the tree is killed the way every verb's tree is.
+//
+// The process handle is held across the kill, so the pid the taskkill fallback
+// names cannot be reused under it; once Wait has released the handle nothing is
+// signaled.
 func terminateGroup(cmd *osexec.Cmd, _ time.Duration) {
-	_ = killGroup(cmd) //nolint:errcheck // the job object is already gone or unreachable
+	if cmd.Process == nil {
+		return
+	}
+	_ = cmd.Process.WithHandle(func(uintptr) { //nolint:errcheck // a released handle: the child is reaped
+		_ = killGroup(cmd) //nolint:errcheck // the job object is already gone or unreachable
+	})
+}
+
+// leaderExited reports whether the command's leader has exited, asked through
+// the handle os holds for it, which no reused pid can answer. Wait releases
+// that handle only after the exit, so a released one reads as exited.
+func leaderExited(p *os.Process) bool {
+	exited := false
+	err := p.WithHandle(func(handle uintptr) {
+		event, waitErr := syscall.WaitForSingleObject(syscall.Handle(handle), 0)
+		exited = waitErr == nil && event == syscall.WAIT_OBJECT_0
+	})
+	return exited || err != nil
 }
 
 func taskkillTree(pid int) error {
@@ -390,10 +411,6 @@ func waitStatusOf(exitErr *osexec.ExitError) (waitStatus, bool) {
 
 func timeoutExitCode() (int, bool) {
 	return sigkillExit, true
-}
-
-func havePS() bool {
-	return true
 }
 
 type waitStatus struct {
