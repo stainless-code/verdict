@@ -302,8 +302,12 @@ var hintRules = []HintRule{
 		"(permissions, shebang), then re-run"},
 	{codes: []string{"agent-timeout"}, hint: "try: re-run with a larger --timeout, " +
 		"or pass the agent's faster flags after '--'"},
-	{codes: []string{"agent-failed"}, hint: "try: read the recorded tail in launcher.json, " +
-		"fix the invocation (the agent's own flags go after '--'), then re-run"},
+	// A declined review fails like a broken command line, and no invocation fix
+	// clears it, so the launch hints carry both remedies rather than guess the
+	// cause from the agent's prose.
+	{codes: []string{"agent-failed"}, hint: "try: read the recorded tail in launcher.json: " +
+		"fix the invocation (the agent's own flags go after '--') and re-run, " +
+		"or if the agent declined the content, re-run with another agent (--agent <name>)"},
 	{codes: []string{"agent-record-failed"}, hint: "try: make the bundle directory writable " +
 		"(or re-fetch the bundle), then re-run"},
 	{codes: []string{"cannot-resume"}, hint: "try: re-run without --resume with --finders 2 to " +
@@ -320,7 +324,8 @@ var hintRules = []HintRule{
 	{codes: []string{"rounds-path-unsafe"}, hint: "try: remove the named path from the bundle " +
 		"(verdict owns it as a plain directory), then re-run"},
 	{codes: []string{"no-review-artifact"}, hint: "try: run the printed command yourself " +
-		"(--print) to see why no review.json appeared, then re-run"},
+		"(--print) to see why no review.json appeared: fix the invocation and re-run, " +
+		"or if the agent declined the content, re-run with another agent (--agent <name>)"},
 	{codes: []string{"stale-review-artifact"}, hint: "try: delete the stale review.json " +
 		"(or let the agent overwrite it), then re-run"},
 	{codes: []string{"store-busy"}, hint: "try: wait for the write holding the store's lock " +
