@@ -370,6 +370,7 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 	ref := neverValidRefusal(&attempt, last.check, check, rep.Rounds, last.noProgress, note)
 	// A finder's coverage gap is the union's to settle: its review stands.
 	if ref != nil && args.coverageSoft && ref.Code == coverage.CodeIncomplete {
+		st.handOff(&attempt, note)
 		resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
 		return resp, okRef
 	}
@@ -382,9 +383,55 @@ func (st *state) repairRefusal(args *launchArgs, rec *launcher, rep *core.RunRep
 	}
 	// Nothing invalid remains: the last round left a review record accepts, so
 	// the loop hands it off the way the one-shot path does. Refusing here would
-	// throw away the review for the ground it was already sent over.
+	// throw away the review for the ground it was already sent over, and the
+	// warning says why the rounds were spent so the exit lines are not read as
+	// a clean check.
+	st.handOff(&attempt, note)
 	resp, okRef, _ := st.roundSucceeded(args, rec, rep, started, last.res, last.art, last.review, argSecrets)
 	return resp, okRef
+}
+
+// handOffRowCap bounds the rows a hand-off warning names: the operator needs
+// the reason, and the full list already rides in the round's .check.json.
+const handOffRowCap = 3
+
+// handOff warns why a never-valid loop handed its review off: the error rows it
+// could not clear, and the repeat that stopped the loop when one did. A round
+// with no error row left has nothing to name — a finder's coverage gap alone
+// was always silent, because the union settles it.
+func (st *state) handOff(attempt *core.RunAttempt, note string) {
+	rows := handOffRows(attempt.Problems)
+	if rows == "" {
+		return
+	}
+	lead := "the last repair round left no valid review"
+	if note != "" {
+		lead = note
+	}
+	st.warn(core.Msgf("%s; handing the review off: %s — record records the review and withholds approval",
+		lead, rows))
+}
+
+// handOffRows renders the error-level problems as "path: message", capped with
+// a count for the rest.
+func handOffRows(problems []core.Problem) string {
+	rows := make([]string, 0, handOffRowCap)
+	more := 0
+	for i := range problems {
+		if problems[i].Level != core.ProblemLevelError {
+			continue
+		}
+		if len(rows) == handOffRowCap {
+			more++
+			continue
+		}
+		rows = append(rows, problems[i].Path+": "+problems[i].Message)
+	}
+	out := strings.Join(rows, "; ")
+	if more > 0 {
+		out += fmt.Sprintf("; +%d more", more)
+	}
+	return out
 }
 
 // neverValidRefusal picks the refusal a never-valid last round earns, in the

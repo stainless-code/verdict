@@ -40,7 +40,10 @@ type phaseCommander struct {
 	prompts             map[string][]string
 	// attests names the finder phases whose review carries a whole-diff
 	// coverage[] attestation.
-	attests     map[string]bool
+	attests map[string]bool
+	// finderDoc, when set, is the review every finder writes, so a test can
+	// hand the finders rows coordinatorReview does not carry.
+	finderDoc   string
 	phases      []string
 	mu          sync.Mutex
 	fail        bool
@@ -204,6 +207,9 @@ func (p *phaseCommander) finderReview(phase string, attempt int) string {
 }
 
 func (p *phaseCommander) finderBody(phase string, attempt int) string {
+	if p.finderDoc != "" {
+		return p.finderDoc
+	}
 	if p.repair && attempt == 1 {
 		return `{"schema_version":"1","findings":"broken"}`
 	}
