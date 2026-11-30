@@ -61,6 +61,14 @@ var (
 // reports failure through that word — a NULL handle, FALSE, or (DWORD)-1 —
 // and its third Call return is GetLastError, meaningful only after a failure.
 // Callers read the word with win32OK, resumeOK, or a NULL-handle test.
+//
+// It takes handles and integers, never a pointer. A pointer converted to
+// uintptr stays valid across a call only under unsafe's rule (4), which here
+// rests on the //go:uintptrescapes directive of Proc.Call and LazyProc.Call:
+// it covers a conversion written in their own argument list. Converted on the
+// way into this wrapper, the object is not kept alive and may stay on a stack
+// that moves, leaving the kernel to write through the old address. A call that
+// passes a pointer goes to the proc directly; internal/archtest enforces it.
 func win32Call(proc *syscall.LazyProc, args ...uintptr) uintptr {
 	r, _, _ := proc.Call(args...) //nolint:errcheck // GetLastError, ruled by the result word
 	return r
@@ -163,7 +171,7 @@ func setGroup(cmd *osexec.Cmd, _ bool) {
 	if handle != 0 {
 		info := jobExtendedLimit{}
 		info.BasicLimit.LimitFlags = jobLimitKillOnJobClose
-		ok := win32Call(procSetInformationJobObject,
+		ok, _, _ := procSetInformationJobObject.Call( //nolint:errcheck // GetLastError, ruled by the result word
 			handle, jobObjectExtendedLimitInformation,
 			uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info),
 		)
@@ -264,13 +272,15 @@ func snapshotThreads(pid uint32) ([]uint32, error) {
 func threadsOf(snap syscall.Handle, pid uint32) []uint32 {
 	var ids []uint32
 	entry := threadEntry{Size: uint32(unsafe.Sizeof(threadEntry{}))}
-	more := win32Call(procThread32First, uintptr(snap), uintptr(unsafe.Pointer(&entry)))
+	more, _, _ := procThread32First.Call( //nolint:errcheck // GetLastError, ruled by the result word
+		uintptr(snap), uintptr(unsafe.Pointer(&entry)))
 	for win32OK(more) {
 		if entry.OwnerProcessID == pid {
 			ids = append(ids, entry.ThreadID)
 		}
 		entry.Size = uint32(unsafe.Sizeof(entry))
-		more = win32Call(procThread32Next, uintptr(snap), uintptr(unsafe.Pointer(&entry)))
+		more, _, _ = procThread32Next.Call( //nolint:errcheck // GetLastError, ruled by the result word
+			uintptr(snap), uintptr(unsafe.Pointer(&entry)))
 	}
 	return ids
 }
@@ -302,7 +312,7 @@ func (tr *tree) active() bool {
 		return false
 	}
 	var info jobAccounting
-	r := win32Call(procQueryInformationJob,
+	r, _, _ := procQueryInformationJob.Call( //nolint:errcheck // GetLastError, ruled by the result word
 		uintptr(tr.handle), jobObjectBasicAccountingInformation,
 		uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info), 0,
 	)
@@ -347,7 +357,8 @@ func processAlive(_ context.Context, cmd *osexec.Cmd) bool {
 	}
 	defer closeHandle(handle) // the liveness read already rules
 	var code uint32
-	r := win32Call(procGetExitCodeProcess, uintptr(handle), uintptr(unsafe.Pointer(&code)))
+	r, _, _ := procGetExitCodeProcess.Call( //nolint:errcheck // GetLastError, ruled by the result word
+		uintptr(handle), uintptr(unsafe.Pointer(&code)))
 	return win32OK(r) && code == stillActive
 }
 
