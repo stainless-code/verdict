@@ -15,6 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	draincore "github.com/stainless-code/verdict/internal/core/drain"
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 func TestRunAgentAndPostComposesOneRun(t *testing.T) {
@@ -28,8 +29,19 @@ func TestRunAgentAndPostComposesOneRun(t *testing.T) {
 	assertOneRunPosted(t, out, dir, cmdr)
 }
 
+// isolateAgentEnv keeps a draft launch, which inherits the process
+// environment, inside the test. HOME is replaced too: with the relocations
+// cleared, claude's state directories are created below it, and it would
+// otherwise be the developer's own.
+func isolateAgentEnv(t *testing.T) {
+	t.Helper()
+	testenv.ClearAgentEnv(t)
+	t.Setenv("HOME", t.TempDir())
+}
+
 func installStubClaude(t *testing.T) {
 	t.Helper()
+	isolateAgentEnv(t)
 	binDir := t.TempDir()
 	script := `#!/bin/sh
 set -eu
@@ -112,9 +124,11 @@ func onePendingPageJSON() string {
 
 // installProcedureCheckingClaude installs a draft stub that derives the
 // Procedure path from the directive it receives and records whether that file
-// matches the expected bytes while the agent runs.
-func installProcedureCheckingClaude(t *testing.T) {
+// matches the expected bytes while the agent runs. It returns the file the
+// stub records into.
+func installProcedureCheckingClaude(t *testing.T, expected []byte) string {
 	t.Helper()
+	isolateAgentEnv(t)
 	binDir := t.TempDir()
 	script := `#!/bin/sh
 set -eu
@@ -137,6 +151,8 @@ printf '{"schema_version":"1","plan_digest":"%s","replies":[{"thread_id":"PRRT_1
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// After the isolation, which would otherwise clear the relocation.
+	return procedureProbe(t, expected)
 }
 
 // literalDrainProcedure is the fact-aware drain assembly the dry run writes:
@@ -200,8 +216,7 @@ func runDryDraft(t *testing.T, root string, cmdr *drainHostStub) (string, string
 func TestDryRunDraftGetsBundleProcedureBeforeAgent(t *testing.T) {
 	root, dir := setupDrainBundle(t)
 	want := literalDrainProcedure(t)
-	probe := procedureProbe(t, want)
-	installProcedureCheckingClaude(t)
+	probe := installProcedureCheckingClaude(t, want)
 	// The first pass pins the exact feed and plan bytes a drain refresh writes;
 	// the second pass proves the dry run rewrites them byte-identically.
 	var before map[string][]byte
@@ -225,8 +240,7 @@ func TestDryRunDraftLeavesExistingBundleProcedureByteIdentical(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, draincore.KeyProcedureMD), sentinel, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	probe := procedureProbe(t, sentinel)
-	installProcedureCheckingClaude(t)
+	probe := installProcedureCheckingClaude(t, sentinel)
 	var before map[string][]byte
 	for pass := range 2 {
 		cmdr := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot", forbidWrites: forbidHostWrites(t)}

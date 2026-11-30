@@ -97,7 +97,8 @@ const fixtureDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old\n+new\n bottom\n"
 
 // newFixture builds a local bundle with a diff and its metadata, plus an empty
-// PATH directory for the fake agent and an isolated HOME.
+// PATH directory for the fake agent and an isolated HOME. The launch inherits
+// the process environment, so nothing there may move the agent out of it.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	root := t.TempDir()
@@ -109,6 +110,7 @@ func newFixture(t *testing.T) *fixture {
 		`{"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","head_ref":"work"}`)
 	writeFile(t, filepath.Join(dir, "full.diff"), fixtureDiff)
 	testenv.Checkout(t, root)
+	testenv.ClearAgentEnv(t)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

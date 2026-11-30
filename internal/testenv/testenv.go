@@ -18,6 +18,9 @@
 //   - Git's own location variables (GIT_DIR and friends) are dropped too.
 //     Git exports them to hooks, so a suite launched from a pre-push hook would
 //     otherwise retarget every fixture command at the developer's checkout.
+//   - So are the agent relocation variables (CLAUDE_CONFIG_DIR and friends),
+//     which would move an agent out of the fixture's HOME. A test whose launch
+//     reads the process environment calls [ClearAgentEnv].
 //   - Waits poll through [Until] under one fixed bound, so a child that never
 //     reaches the awaited state fails the test instead of the suite's global
 //     timeout.
@@ -43,8 +46,9 @@ import (
 // re-emitted by GitConfig so the caller's values cannot shadow the pinned ones.
 var dropPrefixes = []string{"REVIEW_", "GH_", "GITHUB_", "GIT_CONFIG_", "AWS_"}
 
-// dropNames are exact variables the harness always sets itself.
-var dropNames = []string{"HOME", "TMPDIR", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "NO_COLOR"}
+// dropNames are exact variables a child never inherits: those the harness
+// always sets itself, and the ones that would move an agent out of that HOME.
+var dropNames = slices.Concat([]string{"HOME", "TMPDIR", "NO_COLOR"}, agentRelocation)
 
 // gitLocation is git's escape hatch set: each one overrides the repository,
 // index, or object store that -C and the working directory would select, and
