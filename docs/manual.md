@@ -4523,8 +4523,10 @@ verdict's sandbox, in the agent's own, or opted out — points the variable at
 a fresh directory in its private `TMPDIR`, seeded with copies of a few files
 from the real one, each read through a root handle without following a link
 (a real directory reached through a symlink, or a seed that is a link, not a
-regular file, or over 1 MiB, refuses the launch). Everything it writes there
-goes with the launch, including a token it refreshes:
+regular file, or over 1 MiB, refuses the launch — `seed-path-unsafe` when the
+seed itself is a link, naming the file and the copy that replaces it).
+Everything it writes there goes with the launch, including a token it
+refreshes:
 
 - `opencode`: `XDG_DATA_HOME` and `XDG_STATE_HOME`, seeded with its logins
   (`opencode/auth.json`, `opencode/mcp-auth.json`). Current opencode keeps its
@@ -5060,6 +5062,7 @@ agent's own failure visible to CI:
 | `agent-record-failed`   | the launcher could not write its provenance record                                                                 | 1           |
 | `repair-exhausted`      | every round left an invalid `review.json` (or a round repeated the prior bytes)                                    | 1           |
 | `rounds-path-unsafe`    | the bundle's `.run.rounds` is a symlink or another non-directory                                                   | 1           |
+| `seed-path-unsafe`      | a login or configuration file seeded into the launch's throwaway home is a symlink                                 | 1           |
 
 An agent exiting `1`, `2`, or `3` is indistinguishable on the exit code alone
 from verdict's own refusal, usage, and canceled codes; `--json` disambiguates
@@ -5071,7 +5074,9 @@ status through; every other refusal exits with verdict's own code.
 (a provider's `402`, a refused write), scrubbed of your credentials, token shapes, authorization headers, and terminal
 escapes, and capped at 600 bytes; `.run.out` keeps the full stream. When every finder of a two-finder
 launch fails, the run refuses with the agent's own code (`agent-failed` leads a
-missing artifact) and exit status, naming every failed finder, not
+missing artifact) and exit status — or the launch's own code when the launch
+stopped both finders before an agent ran (`seed-path-unsafe`,
+`review-sandbox-unavailable`) — naming every failed finder, not
 `review-insufficient`; when only one finder fails, the survivor's evidence is
 still judged and the refusal names the failed finder's cause beside the gap.
 Their `try:` line names only what the launching verb has: `run` points at
@@ -8083,9 +8088,12 @@ whose checkout or range cannot be materialized is likewise one failed row —
 `backtest-failed` for a head git cannot check out, the range's own code for a
 bundle build — with an empty `bundle`, and the walk continues.
 
-Five failures end the whole walk instead, because every later candidate would
+Seven failures end the whole walk instead, because every later candidate would
 fail the same way: `agent-missing` (the binary is not on `PATH`),
-`agent-spawn-failed`, and `canceled`, plus `backtest-failed` when git vanishes
+`agent-spawn-failed`, `seed-path-unsafe` (the launch's throwaway home cannot be
+seeded from a linked login or configuration file), `review-sandbox-unavailable`
+(the launch's review sandbox cannot be built), and `canceled`, plus
+`backtest-failed` when git vanishes
 mid-run — a repository whose git has already resolved and then disappears
 refuses with the install hint rather than a row — and `backtest-failed` again
 when the state directory that holds the checkouts cannot be created. Those

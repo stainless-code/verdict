@@ -240,6 +240,7 @@ run-mismatch	try: pick another --run, or delete the existing run directory
 sandbox-unavailable	try: on Linux install bubblewrap and allow unprivileged user namespaces; on macOS sandbox-exec ships with the OS — or re-run without --sandbox on a command you trust
 sarif-too-large	try: split or trim the SARIF report under 8 MiB before ingesting
 scope-escape	try: revert or stash files outside the anchor path, then re-run fix
+seed-path-unsafe	try: replace the link with the real file (or remove it and sign in again), then re-run
 serve-listen-failed	try: pass --port 0 for a kernel-assigned port, or free the named address, then re-run
 skill-bad-dir	try: address the cause above, then re-run the same command
 skill-dir-foreign	try: address the cause above, then re-run the same command
