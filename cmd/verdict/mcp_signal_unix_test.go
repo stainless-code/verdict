@@ -18,8 +18,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-const envMCPChild = "VERDICT_TEST_MCP_CHILD"
-
 const mcpSignalExitBound = 15 * time.Second
 
 const mcpSignalToolCall = `{"jsonrpc":"2.0","id":2,"method":"tools/call",` +

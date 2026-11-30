@@ -20,7 +20,8 @@
 //     otherwise retarget every fixture command at the developer's checkout.
 //   - So are the agent relocation variables (CLAUDE_CONFIG_DIR and friends),
 //     which would move an agent out of the fixture's HOME. A test whose launch
-//     reads the process environment calls [ClearAgentEnv].
+//     reads the process environment calls [ClearAgentEnv]; a suite that runs
+//     home-writing code in-process calls [IsolateHome] from its TestMain.
 //   - Waits poll through [Until] under one fixed bound, so a child that never
 //     reaches the awaited state fails the test instead of the suite's global
 //     timeout.

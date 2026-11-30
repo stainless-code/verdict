@@ -10,16 +10,27 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/query"
 	"github.com/stainless-code/verdict/internal/golden"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 var harness *golden.Harness
 
-// TestMain builds the CLI once for the parity legs and runs the suite.
+// TestMain builds the CLI once for the parity legs and runs the suite under
+// an isolated home: a served discovery would otherwise write the caller's
+// projects.json.
 func TestMain(m *testing.M) {
 	if os.Getenv("VERDICT_CRASH_EXPORT") != "" {
 		os.Exit(m.Run())
 	}
-	os.Exit(golden.RunMain(m, &harness))
+	remove := func() {}
+	// The home moves in a hook, after the build: the go command finds its
+	// caches through HOME.
+	code := golden.RunMain(m, &harness, func(*golden.Harness) (err error) {
+		remove, err = testenv.IsolateHome()
+		return err
+	})
+	remove()
+	os.Exit(code)
 }
 
 // cliEnvelope runs one CLI command in dir and returns its decoded envelope.
