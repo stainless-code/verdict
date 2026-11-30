@@ -1,5 +1,5 @@
 adopt-failed	try: address the cause above, then re-run the same command
-agent-failed	try: read the recorded tail in launcher.json, fix the invocation (the agent's own flags go after '--'), then re-run
+agent-failed	try: read the recorded tail in launcher.json: fix the invocation (the agent's own flags go after '--') and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
 agent-mismatch	try: define it in settings.json agents with an absolute binary path, or pass --agent for the one you meant
 agent-missing	try: install the agent CLI (or put it on PATH), or re-run with --agent <name> for one you have
 agent-record-failed	try: make the bundle directory writable (or re-fetch the bundle), then re-run
@@ -167,7 +167,7 @@ no-open-findings	try: lower --min-severity, widen --paths, or read the bundle wi
 no-patch-match	try: pass --from <local-slug>, or re-fetch the target bundle so identity.json exists
 no-pr-target	try: run the fetch/record step named above first, then re-run
 no-reproduction	try: re-run record with a reproduction block, then re-run fix --test
-no-review-artifact	try: run the printed command yourself (--print) to see why no review.json appeared, then re-run
+no-review-artifact	try: run the printed command yourself (--print) to see why no review.json appeared: fix the invocation and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
 no-run-bundle	try: address the cause above, then re-run the same command
 no-selected-findings	try: re-fetch the PR for current reactions, widen --min-severity/--paths, or triage the selected sigs, then re-run
 no-threads	try: run the fetch/record step named above first, then re-run
