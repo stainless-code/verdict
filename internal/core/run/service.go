@@ -657,18 +657,21 @@ type launchTarget struct {
 // bundle and its review path, the timeout, the discovery restriction this argv
 // carries, and the exact argv.
 type launchArgs struct {
-	guard       func() *core.RefusalError
-	target      launchTarget
-	def         agentcatalog.Launch
-	bin         string
-	probe       *launcherProbe
-	plan        *recipe.Plan
-	staged      *staged
-	dir         string
-	bundle      string
-	artifact    string
-	abs         string
-	prompt      string
+	guard    func() *core.RefusalError
+	target   launchTarget
+	def      agentcatalog.Launch
+	bin      string
+	probe    *launcherProbe
+	plan     *recipe.Plan
+	staged   *staged
+	dir      string
+	bundle   string
+	artifact string
+	abs      string
+	prompt   string
+	// finder is a finder launch's phase name, "" for every other launch. It is
+	// set with or without --require-coverage, unlike coverageSoft.
+	finder      string
 	argv        []string
 	restriction []string
 	// review is the row's ReviewArgs, carried by every review launch.
