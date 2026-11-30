@@ -478,6 +478,42 @@ func TestRunRefusalsWithFakeBinaries(t *testing.T) {
 	}
 }
 
+// TestRunHintOffersAnotherAgentWhenTheAgentDeclines proves both refusals a
+// declining agent can land in point past the invocation: an agent that refuses
+// the content fails the same way a broken command line does, so the `try:` line
+// has to carry the remedy for each.
+func TestRunHintOffersAnotherAgentWhenTheAgentDeclines(t *testing.T) {
+	t.Run("declines and exits non-zero", func(t *testing.T) {
+		assertDeclineHint(t, "1", "claude exited 1")
+	})
+	t.Run("declines and exits clean", func(t *testing.T) {
+		assertDeclineHint(t, "0", "claude exited 0 but wrote no")
+	})
+}
+
+// assertDeclineHint launches a fake agent that refuses on stderr, writes
+// nothing, and exits with exit, then pins both remedies on the `try:` line.
+func assertDeclineHint(t *testing.T, exit, wantMsg string) {
+	t.Helper()
+	f := newFixture(t)
+	f.plant(t, "exit")
+	t.Setenv("FAKE_EXIT", exit)
+	code, out, diag := runVerb(t, f, "--agent", "claude")
+	if code != cli.ExitRefused || !strings.Contains(diag, wantMsg) {
+		t.Fatalf("exit = %d, want a refusal naming %q\nstdout: %s\nstderr: %s", code, wantMsg, out, diag)
+	}
+	_, hint, _ := strings.Cut(diag, "\ntry: ")
+	hint, _, _ = strings.Cut(hint, "\n")
+	for _, want := range []string{
+		"fix the invocation",
+		"if the agent declined the content, re-run with another agent (--agent <name>)",
+	} {
+		if !strings.Contains(hint, want) {
+			t.Errorf("try: line = %q, want %q", hint, want)
+		}
+	}
+}
+
 // TestRunUnknownAgentListsKnownNames proves an unknown name refuses typed
 // and names the table, which is the only place an operator learns it can
 // grow.

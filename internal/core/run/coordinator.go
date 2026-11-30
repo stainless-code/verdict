@@ -506,6 +506,9 @@ func (c *coordinator) validateAggregate() *core.RefusalError {
 	if c.st.req.RequireCoverage {
 		check = withCoverage(c.dir, raw, check)
 	}
+	// No coverage-gap fallback after the evidence refusal is needed here:
+	// unionCoverageRefusal ran this same gate over these same bytes in freeze,
+	// before any cross check, and nothing rewrites c.review after it.
 	if ref := coverageRefusal(check, ""); ref != nil {
 		return ref
 	}

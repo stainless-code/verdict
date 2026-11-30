@@ -14,9 +14,9 @@ Fix: address the error named above and re-run `verdict adopt`.
 
 ## `agent-failed`
 
-Cause: the launched agent exited non-zero.
+Cause: the launched agent exited non-zero, for example over a broken invocation or because it declined the content.
 
-Fix: read the recorded tail in `.verdict/state/<bundle>/launcher.json`, fix the invocation (the agent's own flags go after `--`), then re-run `verdict run`.
+Fix: read the recorded tail in `.verdict/state/<bundle>/launcher.json`. Fix the invocation (the agent's own flags go after `--`) and re-run `verdict run`, or if the agent declined the content, re-run with another agent (`--agent <name>`).
 
 ## `agent-mismatch`
 
@@ -1076,9 +1076,9 @@ Fix: re-run `record` with a reproduction block so the bundle retains the artifac
 
 ## `no-review-artifact`
 
-Cause: the agent exited `0` but wrote no `review.json` (or a non-file).
+Cause: the agent exited `0` but wrote no `review.json` (or a non-file), for example over a broken invocation or because it declined the content.
 
-Fix: run the printed command yourself (`--print`) to see why no `review.json` appeared, then re-run.
+Fix: run the printed command yourself (`--print`) to see why no `review.json` appeared. Fix the invocation and re-run, or if the agent declined the content, re-run with another agent (`--agent <name>`).
 
 ## `no-run-bundle`
 

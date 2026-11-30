@@ -346,6 +346,46 @@ func TestTwoFindersRequireCoverageAcceptsTheUnion(t *testing.T) {
 	}
 }
 
+// unmetSpecCoordinatorDoc is coordinatorReview plus the two spec rows the spec
+// context enumerates: one met with a diff line, one unmet with its note.
+const unmetSpecCoordinatorDoc = `{"schema_version":"1","findings":[` + coordinatorFinding + `],` +
+	fixtureReceipts + `,"spec_checks":[` +
+	`{"item":"- the record must verify quotes","status":"met",` +
+	`"evidence":{"path":"a.go","line":1,"quote":"new line 1"}},` +
+	`{"item":"- the record must receipt every hunk","status":"unmet",` +
+	`"note":"the receipts table is not wired yet"}]}`
+
+// TestTwoFindersSoftCoverageStandsBesideUnmetSpecRow proves a finder's coverage
+// gap is the union's to settle even when the round that leaves it also carries
+// an unmet spec row: the finder stands, both reviews reach the union, and the
+// execution completes.
+func TestTwoFindersSoftCoverageStandsBesideUnmetSpecRow(t *testing.T) {
+	t.Parallel()
+	req, phases := coordinatorFixture(t)
+	req.FindersRaw, req.RoundsRaw, req.RequireCoverage = "2", "2", true
+	specContext(t, phases.dir)
+	phases.finderDoc = unmetSpecCoordinatorDoc
+	phases.attests = map[string]bool{"x-finder-1": true}
+	resp, ref := Run(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("run refused: %v", ref)
+	}
+	manifest := readPhaseObject(t, filepath.Join(phases.dir, launcherFile))
+	if status := readcommon.FieldOf(manifest, "status"); status != "complete" {
+		t.Errorf("status = %v, want complete: a finder's gap beside an unmet row is the union's", status)
+	}
+	if n := phases.phaseCalls("x-cross-1") + phases.phaseCalls("x-cross-2"); n != 2 {
+		t.Errorf("cross checks launched %d time(s), want both: neither finder failed", n)
+	}
+	want := "repair stopped after round 2/2: review.json is byte-identical to round 1 (no progress); " +
+		"handing the review off: " +
+		`$.spec_checks[1].status: spec check 1 ("- the record must receipt every hunk") is unmet` +
+		" — record records the review and withholds approval"
+	if !slices.Contains(resp.Warnings, want) {
+		t.Errorf("warnings = %q, want the hand-off line %q", resp.Warnings, want)
+	}
+}
+
 // TestResumeSealsRequireCoverage proves --require-coverage is sealed in the
 // launcher record: resuming with the flag as it was continues, and flipping it
 // either way is a different run, refused resume-drift before any agent starts.
