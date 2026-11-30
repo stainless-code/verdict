@@ -103,9 +103,10 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 // process group when the context ends while the leader is running. os/exec can
 // also call it for a leader that has exited, reaped or not, because Wait
 // collects the child before it retires the context watcher. This budget did not
-// stop that leader, and once reaped its id is free for reuse, so the hook
-// records and signals nothing and returns [os.ErrProcessDone]: waitDelay, and
-// for the [Watchdog] the orphan sweep, rule on what the leader left behind.
+// stop that leader, so the hook records nothing, signals nothing and returns
+// [os.ErrProcessDone]. What the leader left behind is the caller's: the
+// [Watchdog]'s orphan sweep ends and reports it, which a signal from here would
+// hide, and [runnerCancel] ends it for the [Runner].
 //
 // For a running leader a deadline is the budget kill and records itself before
 // the stop signal, so a child that catches SIGTERM and exits 0 still reads as

@@ -66,9 +66,8 @@ func signalStop(cmd *osexec.Cmd) bool {
 
 // groupOutlived reports whether the process group still has a member when the
 // grace period runs out, which only ESRCH denies. The poll is a plain sleep,
-// not a context wait: the context that started the termination has already
-// ended, and the escalation must happen whether or not a caller is still
-// listening.
+// not a context wait: the escalation and the orphan sweep must happen whether
+// or not a caller is still listening.
 func groupOutlived(pid int, grace time.Duration) bool {
 	deadline := time.Now().Add(grace)
 	for {
@@ -83,21 +82,16 @@ func groupOutlived(pid int, grace time.Duration) bool {
 	}
 }
 
+// sweepOrphans ends what still runs in a collected leader's group once
+// sweepGrace is over. The group id stays taken while the group has a member, so
+// the signal reaches that tree alone. The grace is polled, so a group that
+// empties, whose id the kernel may then hand out again, is dropped at the next
+// look instead of signaled at the end.
 func sweepOrphans(cmd *osexec.Cmd) bool {
-	if cmd.Process == nil {
+	if cmd.Process == nil || !groupOutlived(cmd.Process.Pid, sweepGrace) {
 		return false
 	}
-	pgid := -cmd.Process.Pid
-	if syscall.Kill(pgid, 0) != nil {
-		return false
-	}
-	time.Sleep(sweepGrace)
-	if syscall.Kill(pgid, 0) != nil {
-		return false
-	}
-	if err := syscall.Kill(pgid, syscall.SIGKILL); err != nil {
-		return true
-	}
+	_ = killGroup(cmd) //nolint:errcheck // a survivor the kill cannot reach is still reported
 	return true
 }
 

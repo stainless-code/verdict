@@ -5,6 +5,7 @@ package exec
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -465,18 +466,59 @@ type runOutcome struct {
 	res core.Result
 }
 
-// startWatched runs script under the watchdog in the background, reading args
-// as "$1" onward.
-func startWatched(ctx context.Context, script string, args ...string) <-chan runOutcome {
+// startRun runs script through commander in the background, reading args as
+// "$1" onward.
+func startRun(ctx context.Context, commander core.Commander, stdin io.Reader,
+	script string, args ...string,
+) <-chan runOutcome {
 	done := make(chan runOutcome, 1)
 	go func() {
-		res, err := Watchdog{}.Run(ctx, &core.Command{
-			Argv: append([]string{"sh", "-c", script, "sh"}, args...),
-			Env:  os.Environ(),
+		res, err := commander.Run(ctx, &core.Command{
+			Argv:  append([]string{"sh", "-c", script, "sh"}, args...),
+			Env:   os.Environ(),
+			Stdin: stdin,
 		})
 		done <- runOutcome{err: err, res: res}
 	}()
 	return done
+}
+
+// heldInput is a stdin that ends only when its channel closes. os/exec waits
+// for the copy, so Wait cannot return before then.
+type heldInput <-chan struct{}
+
+func (h heldInput) Read([]byte) (int, error) {
+	<-h
+	return 0, io.EOF
+}
+
+// TestRunnerCancelAfterTheLeaderExitedEndsItsGroup proves a cancel that lands
+// after the leader exited, while Run still waits, ends the descendant left in
+// the leader's group and records no timeout.
+func TestRunnerCancelAfterTheLeaderExitedEndsItsGroup(t *testing.T) {
+	dir := t.TempDir()
+	leaderFile := filepath.Join(dir, "leader.pid")
+	survivorFile := filepath.Join(dir, "survivor.pid")
+	t.Cleanup(func() { killReportedPid(survivorFile) })
+	release := make(chan struct{})
+	letGo := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(letGo)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := startRun(ctx, Runner{}, heldInput(release),
+		`(while :; do sleep 0.05; done) & echo $! > "$1"; echo $$ > "$2"`, survivorFile, leaderFile)
+	leader := readPid(t, leaderFile)
+	testenv.Until(t, func() bool { return !pidAlive(leader) })
+	if left := readPid(t, survivorFile); !pidAlive(left) {
+		t.Fatalf("survivor %d is not running before the cancel", left)
+	}
+	cancel()
+	letGo()
+	res := awaitResult(t, done)
+	if res.ExitCode != 0 || res.TimedOut {
+		t.Errorf("result = exit %d timedOut %v; want the leader's exit 0 and no timeout", res.ExitCode, res.TimedOut)
+	}
+	assertPidDead(t, survivorFile)
 }
 
 func awaitResult(t *testing.T, done <-chan runOutcome) core.Result {
@@ -530,7 +572,8 @@ func TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout(t *testing.T) {
 		asked:          sync.OnceFunc(func() { close(asked) }),
 		release:        release,
 	}
-	done := startWatched(ctx, `echo $$ > "$1"; while [ ! -e "$2" ]; do sleep 0.05; done; exit 3`, pidFile, exitFile)
+	done := startRun(ctx, Watchdog{}, nil,
+		`echo $$ > "$1"; while [ ! -e "$2" ]; do sleep 0.05; done; exit 3`, pidFile, exitFile)
 	leader := readPid(t, pidFile)
 	close(ctx.manualDeadline)
 	testenv.Until(t, func() bool {
@@ -558,7 +601,7 @@ func TestCancelHookClaimsAStoppedLeader(t *testing.T) {
 	proc := startLeader(t, `kill -STOP $$`)
 	t.Cleanup(func() { _ = killGroup(proc) }) //nolint:errcheck // best-effort reap; the hook normally killed it
 	testenv.Until(t, func() bool { return strings.HasPrefix(procState(t, proc.Process.Pid), "T") })
-	expired, err := hookAtDeadline(t, proc)
+	expired, err := hookAtDeadline(t, cancelHook, proc)
 	if err != nil || !expired {
 		t.Fatalf("hook = %v, expired %v; want the stopped leader killed as timed out", err, expired)
 	}
@@ -581,7 +624,7 @@ func TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill(t *testing.T) {
 	holderFile := filepath.Join(dir, "holder.pid")
 	t.Cleanup(func() { killReportedPid(holderFile) })
 	ctx := make(manualDeadline)
-	done := startWatched(ctx, `sleep 30 & echo $! > "$1"; echo $$ > "$2"`, holderFile, leaderFile)
+	done := startRun(ctx, Watchdog{}, nil, `sleep 30 & echo $! > "$1"; echo $$ > "$2"`, holderFile, leaderFile)
 	leader := readPid(t, leaderFile)
 	testenv.Until(t, func() bool { return !pidAlive(leader) })
 	close(ctx)

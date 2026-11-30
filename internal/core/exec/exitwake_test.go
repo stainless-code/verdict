@@ -6,6 +6,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -74,53 +75,76 @@ func TestHungChildIsKilledAtTheDeadline(t *testing.T) {
 	}
 }
 
-// TestCancelHookLeavesAnUnreapedLeaderAlone proves what the hook does when
-// os/exec calls it for a leader that has exited and that Wait has not
+// TestCancelHooksOnAnUnreapedLeader proves what each commander's hook does
+// when os/exec calls it for a leader that has exited and that Wait has not
 // collected yet.
-func TestCancelHookLeavesAnUnreapedLeaderAlone(t *testing.T) {
-	proc, stillAnswers := startWithSurvivor(t)
+func TestCancelHooksOnAnUnreapedLeader(t *testing.T) {
+	switch runtime.GOOS {
+	case "linux", "darwin", "windows":
+	default:
+		t.Skipf("leaderExited reads only a collected exit on %s", runtime.GOOS)
+	}
+	proc, left := startWithSurvivor(t)
 	testenv.Until(t, func() bool { return unreaped(t, proc.Process.Pid) })
-	assertHookLeavesAlone(t, proc)
-	stillAnswers()
+	assertWatchdogHookLeaves(t, proc, left)
+	assertRunnerHookEnds(t, proc, left)
 	wantExit(t, proc, 3)
 }
 
-// TestCancelHookLeavesAReapedLeaderAlone proves the same for a leader Wait has
-// already collected, whose id is free for the kernel to reuse.
-func TestCancelHookLeavesAReapedLeaderAlone(t *testing.T) {
-	proc, stillAnswers := startWithSurvivor(t)
+// TestCancelHooksOnAReapedLeader proves the same for a leader Wait has already
+// collected.
+func TestCancelHooksOnAReapedLeader(t *testing.T) {
+	proc, left := startWithSurvivor(t)
 	wantExit(t, proc, 3)
-	assertHookLeavesAlone(t, proc)
-	stillAnswers()
+	assertWatchdogHookLeaves(t, proc, left)
+	assertRunnerHookEnds(t, proc, left)
 }
 
-// startWithSurvivor starts a leader that exits 3 and leaves a descendant in its
-// group. The returned check asks that descendant for an answer, which only one
-// that was never signaled can give.
-func startWithSurvivor(t *testing.T) (*osexec.Cmd, func()) {
+// survivor is the descendant a leader left running: it writes answer once ask
+// exists, which only a process nothing has signaled can do.
+type survivor struct{ pidFile, ask, answer string }
+
+// startWithSurvivor starts a leader that exits 3 and leaves a [survivor] in its
+// group.
+func startWithSurvivor(t *testing.T) (*osexec.Cmd, survivor) {
 	t.Helper()
 	dir := t.TempDir()
-	ask := filepath.ToSlash(filepath.Join(dir, "ask"))
-	answer := filepath.ToSlash(filepath.Join(dir, "answer"))
-	proc := startLeader(t,
-		`(while [ ! -e "$1" ]; do sleep 0.05; done; : > "$2") >/dev/null 2>&1 & exit 3`, ask, answer)
-	t.Cleanup(func() { touch(t, ask) })
-	return proc, func() {
-		t.Helper()
-		touch(t, ask)
-		testenv.Until(t, func() bool {
-			_, err := os.Stat(answer)
-			return err == nil
-		})
+	left := survivor{
+		pidFile: filepath.ToSlash(filepath.Join(dir, "survivor.pid")),
+		ask:     filepath.ToSlash(filepath.Join(dir, "ask")),
+		answer:  filepath.ToSlash(filepath.Join(dir, "answer")),
 	}
+	proc := startLeader(t, `(while [ ! -e "$1" ]; do sleep 0.05; done; : > "$2"; while :; do sleep 0.05; done) `+
+		`>/dev/null 2>&1 & `+pidReport(left.pidFile)+`; exit 3`, left.ask, left.answer)
+	t.Cleanup(func() { _ = killGroup(proc) }) //nolint:errcheck // reaps the survivor a failed check left
+	return proc, left
 }
 
-// assertHookLeavesAlone calls the hook under an expired deadline and wants no
+// assertWatchdogHookLeaves wants the Watchdog's hook to leave an exited
+// leader's descendant running, for the orphan sweep to end and report.
+func assertWatchdogHookLeaves(t *testing.T, proc *osexec.Cmd, left survivor) {
+	t.Helper()
+	assertExitedLeaderVerdict(t, cancelHook, proc)
+	touch(t, left.ask)
+	testenv.Until(t, func() bool {
+		_, err := os.Stat(left.answer)
+		return err == nil
+	})
+}
+
+// assertRunnerHookEnds wants the Runner's hook to end that descendant.
+func assertRunnerHookEnds(t *testing.T, proc *osexec.Cmd, left survivor) {
+	t.Helper()
+	assertExitedLeaderVerdict(t, runnerCancel, proc)
+	assertPidDead(t, left.pidFile)
+}
+
+// assertExitedLeaderVerdict calls a hook under an expired deadline and wants no
 // timeout recorded and [os.ErrProcessDone], which keeps Wait on the leader's
 // own status.
-func assertHookLeavesAlone(t *testing.T, proc *osexec.Cmd) {
+func assertExitedLeaderVerdict(t *testing.T, hook hookMaker, proc *osexec.Cmd) {
 	t.Helper()
-	expired, err := hookAtDeadline(t, proc)
+	expired, err := hookAtDeadline(t, hook, proc)
 	if expired || !errors.Is(err, os.ErrProcessDone) {
 		t.Errorf("hook = %v, expired %v; want os.ErrProcessDone and no timeout", err, expired)
 	}
@@ -139,14 +163,17 @@ func startLeader(t *testing.T, script string, args ...string) *osexec.Cmd {
 	return proc
 }
 
-// hookAtDeadline calls the Cancel hook under an expired deadline, reporting
+// hookMaker is [cancelHook] or [runnerCancel].
+type hookMaker func(context.Context, *osexec.Cmd, time.Duration, *atomic.Bool) func() error
+
+// hookAtDeadline calls a Cancel hook under an expired deadline, reporting
 // whether it recorded the timeout.
-func hookAtDeadline(t *testing.T, proc *osexec.Cmd) (bool, error) {
+func hookAtDeadline(t *testing.T, hook hookMaker, proc *osexec.Cmd) (bool, error) {
 	t.Helper()
 	ctx, cancel := context.WithDeadline(t.Context(), time.Unix(0, 0))
 	defer cancel()
 	var expired atomic.Bool
-	err := cancelHook(ctx, proc, 0, &expired)()
+	err := hook(ctx, proc, 0, &expired)()
 	return expired.Load(), err
 }
 

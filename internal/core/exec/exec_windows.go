@@ -328,15 +328,18 @@ func killGroup(cmd *osexec.Cmd) error {
 // the tree is killed the way every verb's tree is.
 //
 // The process handle is held across the kill, so the pid the taskkill fallback
-// names cannot be reused under it; once Wait has released the handle nothing is
-// signaled.
+// names cannot be reused under it. Once Wait has released the handle only the
+// job, which names no pid, is ended, with whatever the leader left in it.
 func terminateGroup(cmd *osexec.Cmd, _ time.Duration) {
 	if cmd.Process == nil {
 		return
 	}
-	_ = cmd.Process.WithHandle(func(uintptr) { //nolint:errcheck // a released handle: the child is reaped
+	released := cmd.Process.WithHandle(func(uintptr) {
 		_ = killGroup(cmd) //nolint:errcheck // the job object is already gone or unreachable
 	})
+	if tr := treeFor(cmd); released != nil && tr != nil {
+		tr.terminate()
+	}
 }
 
 // leaderExited reports whether the command's leader has exited, asked through
