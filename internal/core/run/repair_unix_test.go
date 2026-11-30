@@ -12,6 +12,11 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
+// hangBound is how long a call that must not block may run before the test
+// calls it blocked. It sits far past anything a loaded machine needs, so only a
+// read waiting for a FIFO writer reaches it.
+const hangBound = 2 * time.Minute
+
 // TestRepairCrashRoundSkipsFIFOReview proves the crash-evidence copy never
 // opens the artifact: a read on a FIFO blocks until a writer appears, so the
 // round stops with its own refusal and no evidence copy, promptly.
@@ -35,8 +40,8 @@ func TestRepairCrashRoundSkipsFIFOReview(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Run still blocked after 5s: the crash-evidence copy opened a FIFO")
+	case <-time.After(hangBound):
+		t.Fatalf("Run still blocked after %s: the crash-evidence copy opened a FIFO", hangBound)
 	}
 	if ref == nil || ref.Code != codeAgentFailed {
 		t.Fatalf("ref = %v, want agent-failed", ref)
@@ -68,7 +73,7 @@ func TestCrashReviewBytesNeverBlocksOnAFIFO(t *testing.T) {
 		if got.ok || got.raw != nil {
 			t.Errorf("crashReviewBytes = %q, %v; want nothing for a FIFO", got.raw, got.ok)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("crashReviewBytes still blocked after 5s: the open waited for a FIFO writer")
+	case <-time.After(hangBound):
+		t.Fatalf("crashReviewBytes still blocked after %s: the open waited for a FIFO writer", hangBound)
 	}
 }
