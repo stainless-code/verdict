@@ -4054,8 +4054,11 @@ again, while a gating one makes the run end in `review-insufficient`. Receipt
 and spec gaps re-prompt on every round until they are fixed or the cap is spent;
 a review whose only remaining error is a `spec_checks[]` row it graded `unmet`
 is handed off when the loop ends — on the cap, or on a byte-identical repeat —
-with one warning naming the row and the repeat, because the receipt calls that
-review's evidence sufficient and `record` records it. A crash, a timeout, a
+with one warning naming the unmet rows (up to three, then `+N more`), and the
+repeat when one stopped the loop, because the receipt calls that review's
+evidence sufficient and `record` records it. A finder's warning is led by its
+phase name (`x-finder-1`) and says the review goes to the union. The one-shot
+`--rounds 1` hand-off emits no warning. A crash, a timeout, a
 missing or stale artifact, or a byte-identical repeat stops the loop at once; a
 repeat with evidence gaps left is `review-insufficient`, and a shape-only repeat
 stays `repair-exhausted`. `--json` carries the loop in
