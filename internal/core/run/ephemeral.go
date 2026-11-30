@@ -35,9 +35,11 @@ const (
 // real directories env names (an absolute relocation value, else the
 // home-relative default), and returns the environment pointing at them, with
 // a warning for each login database it could not read. A real directory
-// reached through a symlink, a relocation that is unsafe as a state root, or
-// a seed or login database that is a link, not a regular file, or oversized
-// refuses the launch; a missing directory, seed, or database is left out.
+// reached through a symlink, a relocation that is unsafe as a state root, a
+// directory on the way to a seed that is a link or not a directory, a seed,
+// login database, or database log that is a link or not a regular file, or
+// an oversized seed refuses the launch; a missing directory, seed, or
+// database is left out.
 func ephemeralEnv(def *agentcatalog.Launch, env []string, tmp string) (homes, warnings []string, err error) {
 	if len(def.StateEphemeral) == 0 {
 		return nil, nil, nil
@@ -104,6 +106,9 @@ func ephemeralSource(v agentcatalog.EphemeralVar, home string, env []string) (st
 	s := statePath{path: home + string(filepath.Separator) + filepath.FromSlash(v.Root), base: home}
 	if value := hostsandbox.EnvLookup(env, v.Name); filepath.IsAbs(value) {
 		resolved, err := resolveStateRoot(value)
+		if _, linked := errors.AsType[*stateLinkError](err); linked {
+			return statePath{}, unsafeRelocation(v.Name, value)
+		}
 		if err != nil {
 			return statePath{}, err
 		}
@@ -112,7 +117,7 @@ func ephemeralSource(v agentcatalog.EphemeralVar, home string, env []string) (st
 	if err := checkBase(s, hostsandbox.ExpandRealpaths([]string{home})); err != nil {
 		return s, err
 	}
-	return s, s.linkFree()
+	return s, linkFreeSource(v.Name, s)
 }
 
 // seedHome copies each seed below the real directory into the throwaway
@@ -135,46 +140,21 @@ func seedHome(source, dir string, v agentcatalog.EphemeralVar) error {
 	return nil
 }
 
-// nameSeed names the seed a refusal is about: a linked seed keeps its own type
-// for the command layer, and every other failure says which seed it reads. A
-// link that names nothing gets the remedy a copy cannot follow; the stat is an
-// existence check on the operator's own file, never a read, and it sees a
-// target the root handle refuses to resolve because it leaves the root.
-func nameSeed(seed string, err error) error {
-	if errors.Is(err, errSeedLinked) {
-		_, missing := os.Stat(seed)
-		return &linkedSeedError{seed: seed, dangling: errors.Is(missing, fs.ErrNotExist)}
-	}
-	return jq.NewErrf("the seed %s: %v", seed, err)
-}
+// errSeedLinked and errSeedIrregular are a file seeding reads being a link,
+// sighted before or after its open, or another kind of file; the caller that
+// knows which file turns them into its [seedPathError].
+var (
+	errSeedLinked    = errors.New("is a link")
+	errSeedIrregular = errors.New("not a regular file")
+)
 
-// errSeedLinked is the leaf being a link, sighted before or after its open:
-// [seedHome] turns it into a [linkedSeedError] carrying the path to name and
-// the remedy its target allows.
-var errSeedLinked = errors.New("the seed is a link")
+// specialModes are the file types that are never a seed, refused from the
+// lstat: opening a socket fails with an error of its own.
+const specialModes = fs.ModeDir | fs.ModeNamedPipe | fs.ModeSocket | fs.ModeDevice | fs.ModeCharDevice
 
 // errSeedChanged is a leaf the agent CLI rewrote between its lstat and its
 // open — an atomic rename, not a link — which [openSeed] retries.
 var errSeedChanged = errors.New("changed while it was being opened")
-
-// linkedSeedError is a seed that is a link instead of a regular file. The
-// launch refuses rather than seed from whatever it points at: a copy is the
-// remedy, unless the link names nothing. The refusal carries the seed's path
-// so it can say which file, and stays inspectable up to the command layer,
-// which refuses it with its own code and hint rather than the binary's.
-type linkedSeedError struct {
-	seed     string
-	dangling bool
-}
-
-// Error implements error.
-func (e *linkedSeedError) Error() string {
-	if e.dangling {
-		return "the seed " + e.seed + " is a link whose target is missing: remove the link and sign in again, " +
-			"or copy a real file in its place"
-	}
-	return "the seed " + e.seed + " is a link, not a regular file: copy the file it names in its place"
-}
 
 // seedOne copies one seed to dst, keeping only keys of a JSON seed when the
 // row names them; a missing seed, or a JSON one that is not an object, is
@@ -272,6 +252,8 @@ func openSeedLeaf(root *os.Root, rel string) (*os.File, error) {
 		return nil, err //nolint:wrapcheck // the caller names the seed
 	case before.Mode()&fs.ModeSymlink != 0:
 		return nil, errSeedLinked //nolint:wrapcheck // the caller names the seed
+	case before.Mode()&specialModes != 0:
+		return nil, errSeedIrregular //nolint:wrapcheck // as above
 	}
 	f, err := readcommon.OpenNoFollowIn(root, rel)
 	if err != nil {
@@ -280,7 +262,7 @@ func openSeedLeaf(root *os.Root, rel string) (*os.File, error) {
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		_ = f.Close()
-		return nil, jq.NewErrf("not a regular file")
+		return nil, errSeedIrregular //nolint:wrapcheck // the caller names the seed
 	}
 	if seedLeafOpened(before, info) {
 		return f, nil
@@ -308,7 +290,8 @@ func swappedSeed(root *os.Root, rel string, before fs.FileInfo, err error) error
 }
 
 // dirsOnTheWay checks each directory below root on the way to a seed: false
-// when one is missing, an error when one is a link or not a directory.
+// when one is missing, a [seedPathError] when one is a link or not a
+// directory, and an error when one cannot be inspected.
 func dirsOnTheWay(root *os.Root, dir string) (bool, error) {
 	at := ""
 	for part := range strings.SplitSeq(dir, string(filepath.Separator)) {
@@ -320,8 +303,10 @@ func dirsOnTheWay(root *os.Root, dir string) (bool, error) {
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			return false, nil
-		case err != nil || !info.IsDir():
-			return false, jq.NewErrf("%s on its way is a link or not a directory", at)
+		case err != nil:
+			return false, jq.NewErrf("%s on its way cannot be inspected: %v", at, err)
+		case !info.IsDir():
+			return false, unsafeDirectory(filepath.Join(root.Name(), at), info.Mode())
 		}
 	}
 	return true, nil
@@ -474,12 +459,12 @@ func (st *state) throwawayHomes(def *agentcatalog.Launch, v *view, env []string)
 	return hostsandbox.OverrideEnv(env, homes), nil
 }
 
-// seedStart is the start failure a seeding error becomes: a linked seed is
-// returned as itself, so the command layer refuses it with the seed's own code
-// and hint, and every other failure is sealed here with the home that failed.
+// seedStart is the start failure a seeding error becomes: an unsafe seed path
+// is returned as itself, so the command layer refuses it with its own code and
+// hint, and every other failure is sealed here with the home that failed.
 func seedStart(err error) error {
-	if linked, ok := errors.AsType[*linkedSeedError](err); ok {
-		return &core.StartError{Err: linked}
+	if unsafe, ok := errors.AsType[*seedPathError](err); ok {
+		return &core.StartError{Err: unsafe}
 	}
 	return &core.StartError{Err: jq.NewErrf("could not make its throwaway home (%v) — nothing ran", err)}
 }

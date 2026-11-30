@@ -53,9 +53,8 @@ const loginDBAttempts = 3
 // environment entry that points c.Env at the copy's database. The real
 // database is the one the CLI opens: c.Env's value — absolute, or relative to
 // c.Path's directory below source, as opencode resolves it — else c.Path.
-// The file and the directories below its root handle are opened without
-// following a link (the directories above an absolute c.Env value are the
-// operator's own path, followed as written); one that is a link or not a
+// The file and its log are opened without following a link (the directories
+// above them are resolved, links included); one that is a link or not a
 // regular file refuses the launch, while one that is missing is left out and
 // one that cannot be read as a credential table is left out with a warning,
 // so the copied login file is all the launch gets. A database beside it the
@@ -74,7 +73,7 @@ func seedLoginDB(name string, c *agentcatalog.LoginDB, source, dir string, env [
 	logins, why, err := readLogins(dbDir, rel)
 	switch {
 	case err != nil:
-		return "", "", jq.NewErrf("the database %s: %v", filepath.Join(dbDir, rel), err)
+		return "", "", nameDatabase(c.Env, filepath.Join(dbDir, rel), err)
 	case why != "":
 		return entry, name + "'s logins in " + filepath.Join(dbDir, rel) + " could not be read (" + why +
 			"), so its review launch has only the copy of " + filepath.Base(c.Into), nil
@@ -223,8 +222,8 @@ func (e *unreadableError) Error() string { return e.err.Error() }
 
 // openRegular opens one file below root without following a link: an error
 // wrapping [fs.ErrNotExist] for a missing one, an [unreadableError] for a
-// regular one it cannot open, and an error for a link or a file that is not
-// regular.
+// regular one it cannot open, and an [fs.PathError] naming a link
+// (errSeedLinked) or a file that is not regular (errSeedIrregular).
 func openRegular(root *os.Root, rel string) (*os.File, error) {
 	info, err := root.Lstat(rel)
 	switch {
@@ -232,8 +231,10 @@ func openRegular(root *os.Root, rel string) (*os.File, error) {
 		return nil, fs.ErrNotExist
 	case err != nil:
 		return nil, &unreadableError{err: err}
+	case info.Mode()&fs.ModeSymlink != 0:
+		return nil, oddFile(root, rel, errSeedLinked)
 	case !info.Mode().IsRegular():
-		return nil, jq.NewErrf("%s is a link or not a regular file", rel)
+		return nil, oddFile(root, rel, errSeedIrregular)
 	}
 	f, err := readcommon.OpenNoFollowIn(root, rel)
 	if err != nil {
@@ -241,9 +242,14 @@ func openRegular(root *os.Root, rel string) (*os.File, error) {
 	}
 	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
 		_ = f.Close()
-		return nil, jq.NewErrf("%s is not a regular file", rel)
+		return nil, oddFile(root, rel, errSeedIrregular)
 	}
 	return f, nil
+}
+
+// oddFile names the file rel below root that is not one openRegular reads.
+func oddFile(root *os.Root, rel string, why error) error {
+	return &fs.PathError{Op: "open", Path: filepath.Join(root.Name(), rel), Err: why}
 }
 
 // readTable reads the credential table through the database and its log as

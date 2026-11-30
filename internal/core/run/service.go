@@ -46,9 +46,9 @@ const (
 	codeStaleArtifact    = "stale-review-artifact"
 	codeUnknownAgent     = "unknown-agent"
 	codeRecordFailed     = "agent-record-failed"
-	// codeSeedPathUnsafe is a seed in the operator's real home that is a link:
-	// seeding refuses it rather than read through it, and the remedy is the
-	// copy, not the binary.
+	// codeSeedPathUnsafe is a path in the operator's real home that seeding
+	// reads and finds a link or the wrong kind of file: it refuses rather than
+	// read through it, and the remedy is the path's, not the binary's.
 	codeSeedPathUnsafe = "seed-path-unsafe"
 	// codeBadSettings is reused from the settings vocabulary: a prefs-defined
 	// agent that collides with a shipped name is a bad settings file.
@@ -1170,21 +1170,21 @@ func (st *state) refused(ref *core.RefusalError, res *core.Result, ended time.Ti
 }
 
 // verdict picks the refusal the run reports, in the order the operator can act
-// on: a cancel outranks everything (the command never finished), then a linked
-// seed (its own path and remedy), a spawn failure, the watchdog, the non-zero
-// exit, and finally the artifact assertion.
+// on: a cancel outranks everything (the command never finished), then an unsafe
+// seed path (its own path and remedy), a spawn failure, the watchdog, the
+// non-zero exit, and finally the artifact assertion.
 func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result, spawnErr error,
 	art artifactState,
 ) *core.RefusalError {
 	policy, policyFailed := errors.AsType[*policyError](spawnErr)
-	linked, linkedSeed := errors.AsType[*linkedSeedError](spawnErr)
+	seed, unsafeSeed := errors.AsType[*seedPathError](spawnErr)
 	switch {
 	case ctx.Err() != nil:
 		return st.refuse(codeCanceled, msgCanceled)
 	case policyFailed:
 		return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox policy refused: %v — nothing ran", policy))
-	case linkedSeed:
-		return st.refuse(codeSeedPathUnsafe, fmt.Sprintf("%v — nothing ran", linked))
+	case unsafeSeed:
+		return st.refuse(codeSeedPathUnsafe, fmt.Sprintf("%v — nothing ran", seed))
 	case spawnErr != nil:
 		return st.refuse(codeAgentSpawnFailed, fmt.Sprintf(
 			"could not start agent '%s': %v", args.def.Name, spawnErr))

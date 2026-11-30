@@ -1094,17 +1094,12 @@ func assertSeedPathRefusal(t *testing.T, ref *core.RefusalError, seed string) {
 	assertSeedHint(t, core.RefusalHint(ref))
 }
 
-// assertSeedHint proves the refusal's hint offers the seed remedy and not the
-// binary's.
+// assertSeedHint proves the refusal's hint sends the operator to the remedy
+// its message gives for the path, not to the binary.
 func assertSeedHint(t *testing.T, hint string) {
 	t.Helper()
-	for _, want := range []string{"replace the link with the real file", "remove it and sign in again"} {
-		if !strings.Contains(hint, want) {
-			t.Errorf("hint = %q, want it to carry %q", hint, want)
-		}
-	}
-	if strings.Contains(hint, "permissions, shebang") {
-		t.Errorf("hint = %q, want no binary remedy", hint)
+	if want := "try: apply the fix the message gives for the path it names, then re-run"; hint != want {
+		t.Errorf("hint = %q, want %q", hint, want)
 	}
 }
 
