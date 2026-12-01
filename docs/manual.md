@@ -4542,8 +4542,10 @@ the real directory is reached through a symlink (the one an absolute
 relocation variable names included), a directory on the way to a seed is a
 link or not a directory, or a seed, opencode's database, or its write-ahead
 log is a link or not a regular file; a seed over 1 MiB refuses the launch too.
-In verdict's sandbox, a linked `XDG_DATA_HOME`, `XDG_STATE_HOME`, or
-`CODEX_HOME` value is refused first, as `review-sandbox-unavailable`.
+In verdict's sandbox, a linked `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
+`XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, or `XDG_CACHE_HOME`
+value is refused first, as `review-sandbox-unavailable`; claude's state is
+never seeded, so a linked `~/.claude` has no seed refusal and gets this one.
 Everything the launch writes in its throwaway home goes with it, including a
 token it refreshes:
 
