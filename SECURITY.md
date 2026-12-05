@@ -98,7 +98,12 @@ In scope (highest priority first):
   lone regular file within its cap, read from a pinned copy as the very file
   the walk saw, and written atomically into the pinned bundle — while anything
   else it wrote inside the copy's wrapper is discarded and named in a
-  warning. A write beyond the wrapper is not discarded by the copy: the OS
+  warning. That warning compares size, modification time, and mode for every
+  file of the snapshot, and content for files up to 1 MiB within a budget of
+  64 MiB or 16,384 files per launch, spent in walk order: a larger file, or one
+  past the budget, that is rewritten to the same size with its modification
+  time restored is neither detected nor named (the manual states the same
+  residual). A write beyond the wrapper is not discarded by the copy: the OS
   review sandbox (below) blocks it on macOS and Linux, and `claude`'s
   (while the operator's own Claude settings allow no write tool) and
   `codex`'s own tools keep them in their copy; on Windows, which has no OS

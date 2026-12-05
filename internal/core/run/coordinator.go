@@ -112,10 +112,19 @@ func (c *coordinator) resumableCancel(ref *core.RefusalError) {
 		c.resumable = true
 		return
 	}
+	// Trusted, not folded: the probe's refusal is verdict's own text, folded
+	// where it was built, and its lines are what lays out the cause.
 	ref.ResumeBlocked = true
-	ref.Message += "\n" + blocked.Message
+	ref.Message = core.Msgf("%s\n%s", core.Trusted(ref.Message), core.Trusted(blocked.Message))
 }
 
+// checkCanceledResume re-plans the interrupted execution on a copy of the
+// state, so the promise costs the response nothing: reads only, and the copy's
+// budget and reviews table never reach it. One guard is deliberately left out
+// — startResume's authorizeSpend — because the spend check takes the repo-wide
+// monthly lock and appends a receipt row, which a read-only probe must not do.
+// The spend cap is therefore checked only at `--resume`: a canceled run can be
+// advertised resumable here and still refuse for budget there.
 func (c *coordinator) checkCanceledResume() *core.RefusalError {
 	captured, ref := readFinderCapture(c.dir)
 	if ref != nil {

@@ -69,6 +69,29 @@ const (
 	treeHashFiles     = 16_384
 )
 
+// hashBudget is one view's allowance for the content checks those caps bound,
+// spent in copy order — the tree first, then the bundle copy — so whatever the
+// budget did not reach is still compared by metadata.
+type hashBudget struct {
+	bytes int64
+	files int
+}
+
+func newHashBudget() *hashBudget {
+	return &hashBudget{bytes: treeHashBytes, files: treeHashFiles}
+}
+
+// sum reports whether a file of size bytes fits the caps, spending them when it
+// does. An empty file is never summed: a rewrite of one changes its size.
+func (b *hashBudget) sum(_ string, size int64) bool {
+	if size == 0 || size > treeHashFileBytes || size > b.bytes || b.files == 0 {
+		return false
+	}
+	b.bytes -= size
+	b.files--
+	return true
+}
+
 // viewDirMode and viewFileMode are the owner bits every copied directory and
 // file keeps on top of its own, so verdict can fill and later remove it.
 const (
@@ -680,12 +703,14 @@ func bundleRel(bundle string) (string, error) {
 }
 
 // fill copies the tree, then the bundle, into the view, and gives it a git
-// directory and a temp directory of its own.
+// directory and a temp directory of its own. One budget covers both copies, so
+// the content checks stay bounded per launch however the files split.
 func (v *view) fill(tree, bundle, own string, expect expectation) error {
 	if err := os.Mkdir(v.tmp, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.tmp, err)
 	}
-	if err := v.copyTree(tree); err != nil {
+	budget := newHashBudget()
+	if err := v.copyTree(tree, budget); err != nil {
 		return err
 	}
 	if err := standaloneGit(v.cwd); err != nil {
@@ -694,7 +719,7 @@ func (v *view) fill(tree, bundle, own string, expect expectation) error {
 	if err := freshBundleDirs(v.cwd, v.rel); err != nil {
 		return err
 	}
-	return v.copyBundle(bundle, own, expect)
+	return v.copyBundle(bundle, own, expect, budget)
 }
 
 // walkRel walks src and hands visit each entry below it with its slash-form
@@ -730,22 +755,13 @@ func treeExcluded(rel string, d fs.DirEntry) bool {
 // excluded paths (treeExcluded). No symlink is copied: a link can lead out
 // of the view, directly or through another, and a review reads code, so
 // every committed symlink is left out, never followed, and named.
-func (v *view) copyTree(src string) error {
+func (v *view) copyTree(src string, budget *hashBudget) error {
 	v.tree = map[string]stamp{}
 	if err := os.Mkdir(v.cwd, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.cwd, err)
 	}
 	if src == "" {
 		return nil
-	}
-	bytesLeft, filesLeft := int64(treeHashBytes), treeHashFiles
-	sumTreeFile := func(_ string, size int64) bool {
-		if size == 0 || size > treeHashFileBytes || size > bytesLeft || filesLeft == 0 {
-			return false
-		}
-		bytesLeft -= size
-		filesLeft--
-		return true
 	}
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		switch {
@@ -755,7 +771,7 @@ func (v *view) copyTree(src string) error {
 			v.dropped = append(v.dropped, rel)
 			return nil
 		}
-		return copyEntry(p, filepath.Join(v.cwd, filepath.FromSlash(rel)), rel, d, v.tree, sumTreeFile)
+		return copyEntry(p, filepath.Join(v.cwd, filepath.FromSlash(rel)), rel, d, v.tree, budget.sum)
 	})
 }
 
@@ -788,7 +804,7 @@ func standaloneGit(cwd string) error {
 // outputs, and the launch's own output directory, but no other phase
 // directory (x-*) — a parallel phase is writing its own while this launch
 // starts, and this launch reads none of it. Lock files stay out.
-func (v *view) copyBundle(src, own string, expect expectation) error {
+func (v *view) copyBundle(src, own string, expect expectation, budget *hashBudget) error {
 	v.seed = map[string]stamp{}
 	ownTop, _, _ := strings.Cut(own, slash)
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
@@ -799,8 +815,10 @@ func (v *view) copyBundle(src, own string, expect expectation) error {
 		case strings.HasSuffix(d.Name(), storelock.LockSuffix):
 			return nil
 		}
-		return copyEntry(p, filepath.Join(v.bundle, filepath.FromSlash(rel)), rel, d,
-			v.seed, func(rel string, _ int64) bool { return expect(rel) > 0 })
+		// An expected artifact is always summed: copy-back has to know whether
+		// the agent wrote it, and its own cap bounds the read.
+		summed := func(rel string, size int64) bool { return expect(rel) > 0 || budget.sum(rel, size) }
+		return copyEntry(p, filepath.Join(v.bundle, filepath.FromSlash(rel)), rel, d, v.seed, summed)
 	})
 }
 
@@ -1089,18 +1107,24 @@ func (v *view) settleOne(from, to *os.Root, rel string, d fs.DirEntry, limit int
 }
 
 // changed reports whether the bundle copy's file at rel, as the walk saw it
-// (info), differs from what verdict seeded there: new, of another kind, size
-// or time, or — for an expected artifact — other bytes, read as copy-back
-// reads them.
+// (info), differs from what verdict seeded there: new, of another kind, mode,
+// size, or time, or — where the view's budget summed its bytes — other bytes,
+// read as copy-back reads them. limit is the expectation cap, 0 for a path this
+// launch may not write.
 func (v *view) changed(from *os.Root, rel string, info fs.FileInfo, limit int64) bool {
 	seed, ok := v.seed[rel]
-	if !ok || !info.Mode().IsRegular() || info.Size() != seed.size || !info.ModTime().Equal(seed.mtime) {
+	if !ok || !info.Mode().IsRegular() || info.Mode() != seed.mode ||
+		info.Size() != seed.size || !info.ModTime().Equal(seed.mtime) {
 		return true
 	}
-	if limit == 0 {
+	if seed.sum == ([sha256.Size]byte{}) {
 		return false
 	}
-	raw, _, why := readPinned(from, rel, info, limit)
+	readCap := limit
+	if readCap == 0 {
+		readCap = seed.size
+	}
+	raw, _, why := readPinned(from, rel, info, readCap)
 	return why != "" || sha256.Sum256(raw) != seed.sum
 }
 
