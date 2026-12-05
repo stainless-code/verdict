@@ -1,6 +1,7 @@
 package evidence
 
 import (
+	"cmp"
 	"math"
 	"strings"
 	"unicode"
@@ -30,11 +31,12 @@ type QuoteRequest struct {
 
 // QuoteResult reports whether a quote verified against full.diff bytes.
 type QuoteResult struct {
-	Status    string
-	Reason    string
-	HunkKey   string
-	MatchFrom int
-	MatchTo   int
+	Status     string
+	Reason     string
+	HunkKey    string
+	MatchFrom  int
+	MatchTo    int
+	Translated bool // The original citation used positions in full.diff.
 }
 
 // Verified reports whether the quote matched the diff under A2 rules.
@@ -93,7 +95,52 @@ func MatchQuote(idx *DiffIndex, req QuoteRequest) QuoteResult {
 	if res, matched := matchInSingleHunk(df, side, quoteLines, winStart, winEnd); matched {
 		return res
 	}
+	if res, matched := idx.matchDiffPosition(req, side, quoteLines); matched {
+		return res
+	}
 	return diagnoseQuoteMismatch(df, side, quoteLines, startLine, req.Line, winStart, winEnd)
+}
+
+// matchDiffPosition tries only the hunk and offset at the given diff position.
+// When a range is cited, both positions must bound the same run on that side.
+func (d *DiffIndex) matchDiffPosition(req QuoteRequest, side string, quoteLines []string) (QuoteResult, bool) {
+	n := len(quoteLines)
+	if n == 0 || req.Line > len(d.positions) {
+		return QuoteResult{}, false
+	}
+	end := &d.positions[req.Line-1]
+	start := &d.positions[cmp.Or(req.StartLine, req.Line)-1]
+	first := start.offset(req.Path, side)
+	if first == 0 || end.hunk != start.hunk ||
+		(req.StartLine > 0 && end.offset(req.Path, side)-first != n-1) {
+		return QuoteResult{}, false
+	}
+	lines, hStart, _ := hunkSideLines(start.hunk, side)
+	i := first - 1
+	from := addClampedMax(hStart, i)
+	if from < 1 || n > len(lines)-i || !matchLinesAt(lines[i:i+n], quoteLines) {
+		return QuoteResult{}, false
+	}
+	return QuoteResult{
+		Status:     StatusVerified,
+		HunkKey:    start.hunk.Key(),
+		MatchFrom:  from,
+		MatchTo:    addClampedMax(from, n-1),
+		Translated: true,
+	}, true
+}
+
+func (p *diffPosition) offset(path, side string) int {
+	if p.file == nil {
+		return 0
+	}
+	if side == SideLeft && path == p.file.OldPath {
+		return p.oldOffset
+	}
+	if side == SideRight && path == p.file.Canonical {
+		return p.newOffset
+	}
+	return 0
 }
 
 // LocateQuote tells a wrong line number apart from wrong text after a

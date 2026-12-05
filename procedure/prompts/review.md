@@ -93,14 +93,14 @@
      refute-only for load-bearing claims: unknown keeps (marked `unproven`), only ground truth drops;
    - on high-stakes diffs, staff one lens adversarially — its job is to break the change,
      not review it; only run-proven kills survive.
-   - ask for findings with file paths + NEW line numbers.
+   - ask for findings with file paths and the file's own NEW line numbers.
    - Do NOT summarize the PR, curate a reading list, pre-shape the schema, or mention
      other lenses. Retry a failed lens once; if still failing, resolve yourself; if
      disposition-changing and unresolved, surface the limitation and do not approve.
 6. **Aggregate & draft.** Merge, de-dup overlaps (two lenses catching same = higher confidence — record per finding which lenses independently found it).
-   Chunked bundles: draft per-chunk findings with NEW line numbers from the
-   chunk diffs, then merge, de-dupe by signature, re-tier severity, and emit
-   exactly one review document across all chunks — same structured findings shape
+   Chunked bundles: draft per-chunk findings with the file's own NEW line
+   numbers from the chunk hunk headers. Then merge, de-dupe by signature, re-tier severity,
+   and emit exactly one review document across all chunks — same structured findings shape
    and evidence-rung tags as a small-PR review (rungs unchanged).
    Trace each finding yourself. Drop praise, style prefs, speculative/unverified, pre-existing
    code unrelated to the PR (heuristic: root cause in lines this PR added/modified = in scope,
@@ -123,7 +123,11 @@
    Each finding names `path`, a strict integer `line`, `severity`, `claim`, `quote` and `confidence`; optional `rigor`,
    `category`, `suggestion`, `brief`, `sources` and `kb` stay as published. Verdict renders the body and derives approval,
    so never write `approved`, `body` or `comments[]` — those are the refused v1 shape.
-   Draft findings with NEW line numbers. Every `claim`: actionable, 2–3 sentences max,
+   Use the file's own line numbers for citations — NEW by default, OLD for `side: "LEFT"`.
+   Start each side's count at its `@@` header number. Count `+` on NEW, `-` on OLD, and context on both.
+   In `@@ -40 +60 @@`, the `-` row is OLD line `40` and the `+` row is NEW line `60`.
+   Never cite a row's position in `full.diff` or a chunk diff.
+   Every `claim`: actionable, 2–3 sentences max,
    one per root cause. When the fix is non-trivial or cross-file, attach a structured `brief` —
    `{sites: [{path, line?}], outcome, approach?, questions?}` — where `sites` names the other
    affected changed files (≤10; each line must sit inside a reviewed hunk or it drops with a

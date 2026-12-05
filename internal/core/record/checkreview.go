@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/recipe"
 	"github.com/stainless-code/verdict/internal/diagram"
+	"github.com/stainless-code/verdict/internal/evidence"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/kb"
@@ -154,6 +155,7 @@ func CheckReviewInput(review []byte, in CheckInput) CheckResult {
 	c := &checker{
 		res:             CheckResult{Problems: []Problem{}},
 		hunks:           hunks.Parse(in.Diff),
+		diff:            in.Diff,
 		excludedPaths:   in.ExcludedPaths,
 		headSHA:         in.HeadSHA,
 		chunkNames:      in.ChunkNames,
@@ -185,8 +187,10 @@ func CheckReviewInput(review []byte, in CheckInput) CheckResult {
 
 type checker struct {
 	excludedPaths   map[string]bool
+	diffIndex       *evidence.DiffIndex
 	hunks           []hunks.Hunk
 	chunkNames      []string
+	diff            string
 	chunkManifest   string
 	headSHA         string
 	verification    []byte
@@ -1155,10 +1159,31 @@ func (c *checker) checkAnchor(base string, m *jq.Obj, path string, pathOK bool) 
 	if hunks.Contains(c.hunks, path, want, lo, hi) || hunks.Contains(c.hunks, stripDiffPrefix(path), want, lo, hi) {
 		return
 	}
+	if c.anchorTranslates(m, want) {
+		return
+	}
 	c.moved++
 	c.add(c.problem(base+".line", core.ProblemCodeAnchorOutsideHunk, core.ProblemLevelWarning,
 		fmt.Sprintf("anchor %d-%d (%s) is outside every reviewed hunk; record moves it to the body", lo, hi, side),
 		"set line/start_line inside a reviewed hunk and keep the finding inline"))
+}
+
+// The shape check runs before the merge can move a verified citation onto
+// its source line. A recovered anchor should pass here even in strict mode.
+func (c *checker) anchorTranslates(m *jq.Obj, side string) bool {
+	if unknownSide(m) {
+		return false
+	}
+	if c.diffIndex == nil {
+		c.diffIndex = evidence.IndexDiff([]byte(c.diff))
+	}
+	req := findingQuoteRequest(m)
+	res := evidence.MatchQuote(c.diffIndex, req)
+	if !res.Translated {
+		return false
+	}
+	lo, hi := translatedAnchor(req, res)
+	return hunks.Contains(c.hunks, req.Path, side, lo, hi)
 }
 
 func (c *checker) checkRigor(base string, v any) {

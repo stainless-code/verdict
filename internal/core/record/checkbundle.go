@@ -56,9 +56,8 @@ func checkPhase(dir string, normalized []byte, repairs []Problem, discovery bool
 // withPhaseEvidence attaches the evidence receipt the bundle bytes support
 // and folds its gaps into the result: the same pass the shared merge runs, so
 // the check path and the stored receipt cannot disagree about what the bundle
-// proves. Evidence warnings stay out of res.Warnings — that count is the shape
-// checker's, and a stale-head or normalized-fence warning refusing under
-// --strict must not depend on how many quotes failed.
+// proves. Translation notes stay with their quote receipts so they can be
+// shown by callers without counting as shape warnings under --strict.
 func withPhaseEvidence(dir string, normalized []byte, res CheckResult, discovery bool) CheckResult {
 	out := phaseEvidenceOf(dir, normalized, discovery)
 	if out.receipt == nil {

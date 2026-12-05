@@ -52,12 +52,14 @@ type EvidenceDiagram struct { //nolint:govet // field order is the published pro
 }
 
 // EvidenceQuote records one finding's deterministic quote-check outcome.
+// Translation preserves the operator note alongside the resolved source line.
 type EvidenceQuote struct {
-	Path   string `json:"path"`
-	Side   string `enum:"RIGHT|LEFT"          json:"side"`
-	Status string `enum:"verified|unverified" json:"status"`
-	Reason string `json:"reason,omitempty"`
-	Line   int    `json:"line"                min:"0"`
+	Path        string `json:"path"`
+	Side        string `enum:"RIGHT|LEFT"            json:"side"`
+	Status      string `enum:"verified|unverified"   json:"status"`
+	Reason      string `json:"reason,omitempty"`
+	Translation string `json:"translation,omitempty"`
+	Line        int    `json:"line"                  min:"0"`
 }
 
 // EvidenceReceipts summarizes changed-hunk reading receipt coverage.

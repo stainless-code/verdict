@@ -124,7 +124,7 @@ reverts.jsonl.lock
   "confidence": null,
   "security_summary": null,
   "tool_version": "VERSION",
-  "prompts_hash": "e3a6c6874bf8ced03cc37cd44232f4f8e63ed9c3168adab84f9c12e6a345266f",
+  "prompts_hash": "b55125735319d9a7776c1ee2aaea47ace4c970ee44a136f8db96c281f73adcb9",
   "model": null,
   "author": null,
   "review_models": [],
