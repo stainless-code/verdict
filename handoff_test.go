@@ -341,8 +341,12 @@ func TestSpecChecklistStaysInTheFactSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertContainsAll(t, "spec section", section, []string{
-		"Every bullet and every table row in those sources is one checklist item",
-		"the item, quoted verbatim",
+		"Every bullet, numbered item, and table row in those sources is one checklist item",
+		"Copy the item text from the spec",
+		"The leading list or checklist marker is optional unless multiple items have the same text without it",
+		"then copy the original marker to identify the item",
+		"you can use the displayed text when it identifies one goal",
+		"if several goals share it, cite the full text",
 		`"met|violated|unmet|n/a"`,
 		"Code or test source the diff changes is evidence",
 		"`unmet` means nothing implements the item",
