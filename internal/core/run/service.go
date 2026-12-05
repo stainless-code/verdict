@@ -1041,13 +1041,14 @@ func (st *state) spawnAt(ctx context.Context, path string, argv []string, timeou
 	tctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
 	defer cancel()
 	cmd := &core.Command{
-		Path:        path,
-		Argv:        argv,
-		Env:         env,
-		Dir:         dir,
-		OutputCap:   coreexec.VerifyOutputCap,
-		GracePeriod: agentGracePeriod,
-		NewSession:  session,
+		Path:          path,
+		Argv:          argv,
+		Env:           env,
+		Dir:           dir,
+		OutputCap:     coreexec.VerifyOutputCap,
+		StderrTailCap: tailCap,
+		GracePeriod:   agentGracePeriod,
+		NewSession:    session,
 	}
 	if tap != nil {
 		cmd.StdoutTap = tap
@@ -1208,11 +1209,15 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 // tail, and — for a launch verdict's sandbox wrapped whose row has no
 // live-verified sandboxed sign-in — why the sandbox may be the cause.
 func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalError {
-	hint := st.signInHint(args)
+	limited := agentUsageLimited(args.def.Name, len(args.usage) != 0, res)
+	var hint core.Trusted
+	if !limited {
+		hint = st.signInHint(args)
+	}
 	if hint != "" {
 		hint = newline + hint
 	}
-	return &core.RefusalError{Code: codeAgentFailed, Message: core.Msgf("%s exited %d%s%s",
+	return &core.RefusalError{Code: codeAgentFailed, AgentUsageLimited: limited, Message: core.Msgf("%s exited %d%s%s",
 		args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, res)), hint)}
 }
 

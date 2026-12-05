@@ -544,9 +544,15 @@ func ExactRefusalCodes() []string {
 // at a list would send the reader looking for problems that are not there.
 const hintGapUnlisted = "try: address the gap the message above names, then re-run"
 
+const hintAgentUsageLimit = "try: the agent hit its usage limit — wait for the reset or re-run with another agent"
+
 // RefusalHint returns the remediation hint for one refusal: [HintFor] its
-// code, except a review-insufficient refusal that lists no evidence problems.
+// code, refined when an agent hits its usage limit or the review lists no
+// evidence problems.
 func RefusalHint(ref *RefusalError) string {
+	if ref.AgentUsageLimited {
+		return hintAgentUsageLimit
+	}
 	if ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0 {
 		return hintGapUnlisted
 	}
@@ -557,6 +563,13 @@ func RefusalHint(ref *RefusalError) string {
 // unlisted-gap line stands for every verb: it names no flag and no file.
 func VerbRefusalHint(verb string, ref *RefusalError) string {
 	hint := RefusalHint(ref)
+	if ref.AgentUsageLimited {
+		switch verb {
+		case "run", "demo", "drain":
+			return hint + " (--agent <name>)"
+		}
+		return hint
+	}
 	if own := ruleFor(ref.Code).own(verb); own != "" && hint != hintGapUnlisted {
 		return own
 	}

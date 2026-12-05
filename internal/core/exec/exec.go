@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	osexec "os/exec"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -36,7 +37,7 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		return core.Result{}, &core.StartError{Err: errEmptyArgv}
 	}
 	var expired atomic.Bool
-	proc, out, err := spawnWatched(ctx, cmd, &expired)
+	proc, out, stderr, err := spawnWatched(ctx, cmd, &expired)
 	if err != nil {
 		return core.Result{}, &core.StartError{Err: err}
 	}
@@ -55,21 +56,29 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		timedOut = true
 		decoy = true
 	}
-	return core.Result{
+	res := core.Result{
 		Stdout:          out.String(),
 		ExitCode:        exit,
 		TimedOut:        timedOut,
 		Decoy:           decoy,
 		StdoutTruncated: out.Truncated(),
 		StdoutTapped:    cmd.StdoutTap != nil,
-	}, nil
+	}
+	if stderr != nil {
+		res.StderrTail = stderr.String()
+		if stderr.Truncated() {
+			// A partial first line could make quoted text look like a diagnostic.
+			_, res.StderrTail, _ = strings.Cut(res.StderrTail, "\n")
+		}
+	}
+	return res, nil
 }
 
 var errEmptyArgv = watchdogError("empty argv")
 
 func spawnWatched(ctx context.Context, cmd *core.Command,
 	expired *atomic.Bool,
-) (*osexec.Cmd, *boundedBuffer, error) {
+) (*osexec.Cmd, *boundedBuffer, *boundedBuffer, error) {
 	//nolint:gosec // G204: argv is the operator's own verify command (the documented bash -c model), not external input.
 	proc := osexec.CommandContext(ctx, executable(cmd), cmd.Argv[1:]...)
 	proc.Args[0] = cmd.Argv[0]
@@ -84,19 +93,24 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 		proc.Stdout = io.MultiWriter(out, cmd.StdoutTap)
 	}
 	proc.Stderr = out
+	var stderr *boundedBuffer
+	if cmd.StderrTailCap > 0 {
+		stderr = newBoundedBuffer(cmd.StderrTailCap, captureTail)
+		proc.Stderr = io.MultiWriter(out, stderr)
+	}
 	proc.Env = cmd.Env
 	proc.Stdin = cmd.Stdin
 	proc.Dir = cmd.Dir
 	proc.ExtraFiles = cmd.ExtraFiles
 	if err := proc.Start(); err != nil {
 		releaseTree(proc)
-		return nil, nil, watchdogError("start command: " + err.Error())
+		return nil, nil, nil, watchdogError("start command: " + err.Error())
 	}
 	if err := armStarted(proc); err != nil {
 		releaseTree(proc)
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return proc, out, nil
+	return proc, out, stderr, nil
 }
 
 // cancelHook is the Cancel hook both commanders install: it ends the command's

@@ -644,9 +644,11 @@ func (c *coordinator) allFindersFailed(outcomes []discoveryOutcome, skipped []bo
 	c.response = outcomes[lead].response
 	// Each line is a finder's own refusal, its message already folded where
 	// it was built, so the list keeps one finder per line.
+	cause := finderCause(&outcomes[lead])
 	return &core.RefusalError{
-		Code:    finderCause(&outcomes[lead]).Code,
-		Message: core.Msgf("every finder failed:\n%s", core.Trusted(strings.Join(lines, "\n"))),
+		Code:              cause.Code,
+		Message:           core.Msgf("every finder failed:\n%s", core.Trusted(strings.Join(lines, "\n"))),
+		AgentUsageLimited: cause.AgentUsageLimited,
 	}
 }
 

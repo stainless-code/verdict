@@ -17,14 +17,17 @@ type Command struct {
 	Stdin io.Reader
 	// Path, when set, is the executable to run in place of resolving
 	// Argv[0] against PATH again; Argv[0] stays the name the child sees.
-	Path        string
-	StdoutTap   io.Writer
-	Dir         string
-	Argv        []string
-	Env         []string
-	ExtraFiles  []*os.File
-	OutputCap   int
-	GracePeriod time.Duration
+	Path       string
+	StdoutTap  io.Writer
+	Dir        string
+	Argv       []string
+	Env        []string
+	ExtraFiles []*os.File
+	OutputCap  int
+	// StderrTailCap asks the watchdog to retain this many bytes of stderr
+	// independently of the combined log. Zero keeps only the combined log.
+	StderrTailCap int
+	GracePeriod   time.Duration
 	// NewSession starts the child in a session of its own, with no
 	// controlling terminal, instead of only a process group of its own: it
 	// cannot open the operator's /dev/tty to push input into it (TIOCSTI).
@@ -45,6 +48,7 @@ type Command struct {
 type Result struct {
 	Stdout          string
 	Stderr          string
+	StderrTail      string
 	ExitCode        int
 	TimedOut        bool
 	Decoy           bool
