@@ -36,6 +36,15 @@ func TestVerbHelpPrintsOnlyThatVerb(t *testing.T) {
 	}
 }
 
+func TestBacktestHelpNamesTheSnapshotTimeout(t *testing.T) {
+	hermeticEnv(t)
+	code, out, derr := runCapture(t, []string{"backtest", "--help"})
+	const want = "--timeout gives Git snapshot setup and each agent launch separate budgets"
+	if code != 0 || derr != "" || !strings.Contains(out, want) {
+		t.Errorf("backtest --help = exit %d stderr %q, want stdout containing %q", code, derr, want)
+	}
+}
+
 // TestVerifyHelpNamesGroupValidationFlags proves `verify --help` documents
 // the deep group-validation pair the adapter already parses: both flags and
 // the receipt they write, so a caller never has to read verify's source.

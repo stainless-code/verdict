@@ -550,8 +550,8 @@ func usageText() string {
 		"    launch (the same table run uses; everything after -- goes to it), and a\n" +
 		"    record pass, so findings.json carries the historical review. This is the\n" +
 		"    backtest step that spends: the ceiling is --max-reviews, --budget-usd (stops\n" +
-		"    before a review whose projected cost would cross it), and --timeout (stops a\n" +
-		"    review that runs too long).\n" +
+		"    before a review whose projected cost would cross it).\n" +
+		"    --timeout gives Git snapshot setup and each agent launch separate budgets.\n" +
 		"    A priced review is the agent-reported estimate; an agent that reports none is\n" +
 		"    unknown spend, never $0. Writes .verdict/backtest/<run>/prs/<NNN>/replay.json\n" +
 		"    plus a backtest.json marker in every bundle it builds: trend skips a marked\n" +

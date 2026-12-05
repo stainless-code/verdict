@@ -100,14 +100,35 @@ func (st *state) coordinate(ctx context.Context, base *launchArgs, rounds int) (
 	return c.response, ref
 }
 
-// resumableCancel marks a canceled execution resumable once it published its
-// in-progress record: that record, with its resume block, is what --resume
-// continues, reusing every phase it bound. A cancel before the first publish
-// left nothing to continue.
+// A published record only earns a resume hint if the bundle still passes
+// resume planning. Keep the probe's recovered phases and budget out of the
+// response describing the interrupted attempt.
 func (c *coordinator) resumableCancel(ref *core.RefusalError) {
-	if ref != nil && ref.Code == codeCanceled && c.record != nil {
-		c.resumable = true
+	if ref == nil || ref.Code != codeCanceled || c.record == nil {
+		return
 	}
+	blocked := c.checkCanceledResume()
+	if blocked == nil {
+		c.resumable = true
+		return
+	}
+	ref.ResumeBlocked = true
+	ref.Message += "\n" + blocked.Message
+}
+
+func (c *coordinator) checkCanceledResume() *core.RefusalError {
+	captured, ref := readFinderCapture(c.dir)
+	if ref != nil {
+		return ref
+	}
+	st := *c.st
+	if st.budget != nil {
+		budget := *st.budget
+		st.budget = &budget
+	}
+	probe := coordinator{st: &st, base: c.base, dir: c.dir, reviews: make([]*jq.Obj, finderCount)}
+	_, ref = probe.planResume(captured)
+	return ref
 }
 
 // settleExit keeps the agent's exit status on the response only when the run's

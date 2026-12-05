@@ -141,7 +141,7 @@ func refusalReentry(req *readcommon.Request, f *flags, jsonMode bool, environ []
 	switch {
 	case resp != nil && resp.Resumable:
 		resume = true
-	case slices.Contains(codesRefusingResume, ref.Code):
+	case ref.ResumeBlocked || slices.Contains(codesRefusingResume, ref.Code):
 		resume = false
 	}
 	return reentry(req, f, jsonMode, resume, environ)
