@@ -31,6 +31,18 @@ func TestDrainHintNamesOnlyDrainsFlagsAndFiles(t *testing.T) {
 	}
 }
 
+func TestDrainUsageLimitHintNamesOnlyAgent(t *testing.T) {
+	root, _ := setupDrainBundle(t)
+	installDrainAgent(t, "claude", "echo \"You've hit your limit · resets 4pm (UTC)\" >&2\nexit 1")
+	cmdr := &drainHostStub{pageJSON: onePendingPageJSON(), self: "verdict-bot"}
+	out, _, _ := runDrainTest(t, root, cmdr, []string{"--agent", "claude"})
+	message := refusalMessage(t, out, "agent-failed")
+	if got := testkit.HintNames(message); !slices.Equal(got, []string{"--agent"}) ||
+		!strings.Contains(message, "the agent hit its usage limit") {
+		t.Errorf("hint names %q, want the usage limit hint with --agent:\n%s", got, message)
+	}
+}
+
 // TestDrainLaunchRefusalsNameOnlyDrainsFlags drives the refusals a draft
 // agent can put drain in through the shipped services, so each line is held
 // against a code drain really emits.

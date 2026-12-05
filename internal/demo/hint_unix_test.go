@@ -81,7 +81,14 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 	}
 	rerun := []string{"--agent", "--keep"}
 	for _, tc := range []demoLaunch{
-		{code: "agent-timeout", script: "sleep 30", args: []string{"--timeout", "1"}, names: []string{"--timeout"}},
+		{
+			code: "agent-timeout", script: "sleep 30", args: []string{"--timeout", "5"},
+			cause: "claude ran past the 5s watchdog and was killed", names: []string{"--timeout"},
+		},
+		{
+			code: "agent-failed", script: "echo \"You've hit your limit · resets 4pm (UTC)\" >&2\nexit 1",
+			cause: "the agent hit its usage limit", names: []string{"--agent"},
+		},
 		{code: "agent-mismatch", agent: "bob", script: "echo another tool", names: []string{"--agent"}},
 		// The two ways the repair rounds end on a malformed review: a round
 		// that repeats the last one's bytes, and a spent round cap.
@@ -115,6 +122,28 @@ printf '{"schema_version":"1","round":%s}' "${#prompt}" >.verdict/state/local-de
 		},
 	} {
 		t.Run(tc.code, func(t *testing.T) { checkDemoLaunch(t, &tc) })
+	}
+}
+
+func TestDemoSnapshotTimeoutNamesGit(t *testing.T) {
+	demoCheckout(t, "claude", "exit 7")
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	writeDemoFile(t, filepath.Join(bin, "git"), `#!/bin/sh
+case "$*" in *"ls-files -z --stage"*) exec /bin/sleep 30 ;; esac
+exec "$VERDICT_TEST_REAL_GIT" "$@"
+`, 0o700)
+	t.Setenv("VERDICT_TEST_REAL_GIT", git)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	diag := runDecliningDemo(t, "agent-timeout", "--agent", "claude", "--timeout", "1")
+	if !strings.Contains(diag, "Git timed out") || !strings.Contains(diag, "the agent did not start") {
+		t.Errorf("refusal does not name snapshot timeout:\n%s", diag)
+	}
+	if got := testkit.HintNames(diag); !slices.Equal(got, []string{"--timeout"}) || !strings.Contains(diag, "lock files") {
+		t.Errorf("hint names %q, want Git troubleshooting and --timeout:\n%s", got, diag)
 	}
 }
 

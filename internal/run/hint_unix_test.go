@@ -46,6 +46,11 @@ func TestRunUsageLimitHint(t *testing.T) {
 			stderr: "ERROR: unexpected status 429 Too Many Requests: rate limit exceeded\n", hint: limitHint,
 		},
 		{
+			name: "codex HTTP with metadata", agent: "codex",
+			stderr: "ERROR: exceeded retry limit, last status: 429 Too Many Requests\nrequest id: fixture\n",
+			hint:   limitHint,
+		},
+		{
 			name: "codex stream limit", agent: "codex",
 			stderr: "ERROR: rate limit exceeded: too many requests\n", hint: limitHint,
 		},
@@ -95,6 +100,10 @@ func TestRunUsageLimitHint(t *testing.T) {
 			stderr: "ERROR: You've hit your usage limit.\n" + strings.Repeat("retry output\n", 400) +
 				"failed to write review\n", hint: "fix the invocation",
 		},
+		{
+			name: "earlier limit followed by a different failure", agent: "codex",
+			stderr: "ERROR: You've hit your usage limit.\nERROR: failed to write review\n", hint: "fix the invocation",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -107,20 +116,37 @@ func TestRunUsageLimitHint(t *testing.T) {
 }
 
 func TestRunStructuredUsageLimitHint(t *testing.T) {
-	tests := []struct{ agent, output string }{
-		{"claude", `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit · resets 4pm (UTC)"}`},
-		{"codex", `{"type":"turn.failed","error":{"message":"You’ve hit your usage limit. Try again later."}}`},
-		{"opencode", `{"type":"error","error":{"type":"provider","message":"429 Too Many Requests"}}`},
+	tests := []struct {
+		name, agent, output string
+		limited             bool
+	}{
+		{
+			name: "claude", agent: "claude", limited: true,
+			output: `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit · resets 4pm (UTC)"}`,
+		},
+		{
+			name: "codex", agent: "codex", limited: true,
+			output: `{"type":"turn.failed","error":{"message":"You’ve hit your usage limit. Try again later."}}`,
+		},
+		{
+			name: "opencode", agent: "opencode", limited: true,
+			output: `{"type":"error","error":{"type":"provider","message":"429 Too Many Requests"}}`,
+		},
+		{
+			name: "earlier error event", agent: "codex",
+			output: `{"type":"error","message":"You’ve hit your usage limit. Try again later."}` + "\n" +
+				`{"type":"turn.failed","error":{"message":"failed to write review"}}`,
+		},
 	}
 	for _, tc := range tests {
-		t.Run(tc.agent, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
 			seedControls(t, f)
 			writeFile(t, filepath.Join(f.dir, "PR.json"), `{"headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`)
 			writeFile(t, filepath.Join(f.dir, "procedure.md"), "authoritative procedure")
 			out := runFailedDiagnostic(t, f, tc.agent, tc.output+"\n", "", "--finders", "2")
-			if !strings.Contains(out, "hit its usage limit — wait for the reset or re-run with another agent (--agent <name>)") {
-				t.Errorf("want the usage limit hint, got %s", out)
+			if got := strings.Contains(out, "hit its usage limit — wait for the reset or re-run with another agent (--agent <name>)"); got != tc.limited {
+				t.Errorf("usage limit hint present = %t, want %t:\n%s", got, tc.limited, out)
 			}
 		})
 	}

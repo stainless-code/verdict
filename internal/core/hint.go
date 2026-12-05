@@ -546,12 +546,17 @@ const hintGapUnlisted = "try: address the gap the message above names, then re-r
 
 const hintAgentUsageLimit = "try: the agent hit its usage limit — wait for the reset or re-run with another agent"
 
+const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
+
 // RefusalHint returns the remediation hint for one refusal: [HintFor] its
-// code, refined when an agent hits its usage limit or the review lists no
-// evidence problems.
+// code, refined for a snapshot timeout, an agent usage limit, or a review
+// that lists no evidence problems.
 func RefusalHint(ref *RefusalError) string {
 	if ref.AgentUsageLimited {
 		return hintAgentUsageLimit
+	}
+	if ref.SnapshotTimedOut {
+		return hintSnapshotTimeout
 	}
 	if ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0 {
 		return hintGapUnlisted
@@ -563,11 +568,16 @@ func RefusalHint(ref *RefusalError) string {
 // unlisted-gap line stands for every verb: it names no flag and no file.
 func VerbRefusalHint(verb string, ref *RefusalError) string {
 	hint := RefusalHint(ref)
-	if ref.AgentUsageLimited {
-		switch verb {
-		case "run", "demo", "drain":
+	switch verb {
+	case "run", "demo", "drain", "loop":
+		switch {
+		case ref.AgentUsageLimited:
 			return hint + " (--agent <name>)"
+		case ref.SnapshotTimedOut:
+			return hint + ". Raise --timeout if the repository legitimately takes longer to snapshot"
 		}
+	}
+	if ref.AgentUsageLimited || ref.SnapshotTimedOut {
 		return hint
 	}
 	if own := ruleFor(ref.Code).own(verb); own != "" && hint != hintGapUnlisted {

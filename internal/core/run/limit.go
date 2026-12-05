@@ -9,22 +9,37 @@ import (
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 )
 
-// agentUsageLimited reads only the bounded diagnostic tail after a non-zero
-// exit. Review prose and tool output can quote an HTTP status on stdout.
+// agentUsageLimited checks the final diagnostic after a non-zero exit; any
+// earlier error could be a recovered retry or a line quoted by a tool.
 func agentUsageLimited(agent string, structured bool, res *core.Result) bool {
 	stderr := res.StderrTail
 	if stderr == "" {
 		stderr = tailOf(res.Stderr, tailCap)
 	}
-	for line := range strings.SplitSeq(verifycore.SanitizeTail(stderr, nil), "\n") {
-		if limitDiagnostic(agent, strings.TrimSuffix(line, "\r")) {
-			return true
-		}
+	if limitDiagnostic(agent, finalDiagnostic(agent, verifycore.SanitizeTail(stderr, nil))) {
+		return true
 	}
 	if structured {
 		return structuredLimit(agent, res.Stdout)
 	}
 	return agent == nameClaude && claudePrintLimit(res)
+}
+
+func finalDiagnostic(agent, stderr string) string {
+	var last string
+	for line := range strings.SplitSeq(stderr, "\n") {
+		line = strings.TrimRight(line, " \t\r")
+		if line != "" && (agent != nameCodex || !codexErrorMetadata(line)) {
+			last = line
+		}
+	}
+	return last
+}
+
+func codexErrorMetadata(line string) bool {
+	// Codex appends transport metadata after the error, even after retries.
+	// https://github.com/openai/codex/issues/26050
+	return strings.HasPrefix(line, "request id: ") || strings.HasPrefix(line, "url: ") || strings.HasPrefix(line, "cf-ray: ")
 }
 
 func claudePrintLimit(res *core.Result) bool {
@@ -40,16 +55,20 @@ func claudePrintLimit(res *core.Result) bool {
 func limitDiagnostic(agent, line string) bool {
 	switch agent {
 	case nameClaude:
-		// Claude Code #24687 and the Claude API's 429 rate_limit_error.
 		return claudeLimit(line)
 	case nameCodex:
+		// Codex exec labels its stderr errors in event_processor_with_human_output.rs.
+		// https://github.com/openai/codex/tree/main/codex-rs/exec/src
 		message, ok := strings.CutPrefix(line, "ERROR: ")
 		return ok && codexLimit(message)
 	case nameOpenCode:
+		// OpenCode run renders UI.error on stderr with this prefix.
+		// https://github.com/anomalyco/opencode/blob/v1.17.13/packages/opencode/src/cli/ui.ts
 		message, ok := strings.CutPrefix(line, "Error: ")
 		return ok && opencodeLimit(message)
 	case "pi":
-		// Pi's openai-codex-responses.ts builds the error printed by print-mode.ts.
+		// Pi formats the provider's limit as a plan-specific or unqualified message.
+		// https://github.com/earendil-works/pi/blob/main/packages/ai/src/api/openai-codex-responses.ts#L1620-L1643
 		return strings.HasPrefix(line, "You have hit your ChatGPT usage limit.") ||
 			strings.HasPrefix(line, "You have hit your ChatGPT usage limit (")
 	case "gemini":
@@ -61,27 +80,38 @@ func limitDiagnostic(agent, line string) bool {
 }
 
 func claudeLimit(line string) bool {
+	// Claude Code prints the reset time in both subscription variants.
+	// https://github.com/anthropics/claude-code/issues/24687
+	// https://github.com/anthropics/claude-code/issues/93148
 	if message, ok := strings.CutPrefix(line, "You've hit your "); ok {
 		return strings.HasPrefix(strings.TrimPrefix(message, "session "), "limit · resets ")
 	}
-	return line == "API Error: 429" || strings.HasPrefix(line, "API Error: 429 ")
+	// Claude Code 2.1.337 embeds the "API Error: <status>" prefix in the
+	// executable. The API documents the rate_limit_error type for HTTP 429.
+	// https://platform.claude.com/docs/en/api/errors
+	// https://github.com/anthropics/claude-code/issues/66149
+	return strings.HasPrefix(strings.TrimPrefix(line, "API "), "Error: 429 ") && strings.Contains(line, "rate_limit_error")
 }
 
 func codexLimit(message string) bool {
-	// codex-rs/protocol/src/error.rs supplies the CLI's error text.
+	// Codex renders the usage, quota, upstream rate limit, and HTTP status here.
+	// https://github.com/openai/codex/blob/main/codex-rs/protocol/src/error.rs
+	// https://github.com/openai/codex/issues/26050
 	message = strings.ReplaceAll(message, "’", "'")
 	return strings.HasPrefix(message, "You've hit your usage limit.") ||
 		strings.HasPrefix(message, "You've hit your usage limit for ") ||
 		strings.HasPrefix(message, "unexpected status 429 Too Many Requests:") ||
+		message == "exceeded retry limit, last status: 429 Too Many Requests" ||
 		strings.HasPrefix(message, "rate limit exceeded: ") ||
 		message == "Quota exceeded. Check your plan and billing details."
 }
 
 func opencodeLimit(message string) bool {
-	// OpenCode v1.17.13 session/retry.ts and #40014.
+	// OpenCode normalizes provider errors to these messages before rendering.
+	// https://github.com/anomalyco/opencode/blob/v1.17.13/packages/opencode/src/session/retry.ts
+	// https://github.com/anomalyco/opencode/issues/40014
 	message = strings.ToLower(message)
-	return message == "too many requests" || message == "rate limited" ||
-		message == "429 too many requests" || strings.HasPrefix(message, "429 too many requests:")
+	return message == "too many requests" || message == "rate limited" || message == "429 too many requests"
 }
 
 func structuredLimit(agent, output string) bool {
@@ -89,17 +119,22 @@ func structuredLimit(agent, output string) bool {
 		// The first line may have lost its event header at the cut.
 		_, output, _ = strings.Cut(tailOf(output, tailCap), "\n")
 	}
+	var last string
 	for line := range strings.SplitSeq(output, "\n") {
-		if structuredLimitEvent(agent, line) {
-			return true
+		// The combined capture can also contain stderr and a truncation notice.
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "{") {
+			last = line
 		}
 	}
-	return false
+	return last != "" && structuredLimitEvent(agent, last)
 }
 
 func structuredLimitEvent(agent, line string) bool {
 	// Only the CLI's error events carry these fields. Assistant text and tool
 	// results are nested inside other event types, even when they quote JSON.
+	// https://code.claude.com/docs/en/headless
+	// https://github.com/openai/codex/blob/main/codex-rs/exec/src/exec_events.rs
+	// https://github.com/anomalyco/opencode/blob/main/packages/cli-rs/crates/cli/src/commands/run.rs
 	var event struct {
 		Type    string `json:"type"`
 		Message string `json:"message"`
@@ -132,8 +167,10 @@ func structuredLimitEvent(agent, line string) bool {
 }
 
 func geminiLimit(line string) bool {
-	// Gemini CLI renders the quota error's status in headless mode and its
-	// class name in debug mode (cli/index.ts and utils/formatError.ts).
+	// Gemini CLI reports quota exhaustion by error class or message and status.
+	// https://github.com/google-gemini/gemini-cli/issues/23665
+	// https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/utils/googleQuotaErrors.ts
+	// https://github.com/google-gemini/gemini-cli/blob/main/packages/cli/src/utils/formatError.ts
 	if strings.HasPrefix(line, "TerminalQuotaError: ") {
 		return true
 	}
@@ -144,7 +181,8 @@ func geminiLimit(line string) bool {
 }
 
 func agyLimit(line string) bool {
-	// Antigravity CLI #1018 records the headless diagnostic envelope.
+	// Antigravity emits a structured error on stderr for a headless quota failure.
+	// https://github.com/google-antigravity/antigravity-cli/issues/1018
 	body, ok := strings.CutPrefix(line, "AGY_ERROR: ")
 	if !ok {
 		return false

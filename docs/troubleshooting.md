@@ -14,7 +14,8 @@ Fix: address the error named above and re-run `verdict adopt`.
 
 ## `agent-failed`
 
-Cause: the launched agent exited non-zero, for example over a broken invocation or because it declined the content.
+Cause: the launched agent exited non-zero. If the hint identifies a provider
+usage limit, wait for the reset or re-run with another agent (`--agent <name>`).
 
 Fix: read the recorded tail in `launcher.json`. If the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
 
@@ -22,7 +23,9 @@ Fix: read the recorded tail in `launcher.json`. If the agent declined the conten
 - `drain`: the record is `.verdict/state/<pr>/launcher.json`. Fix the invocation (the agent's own flags go after `--`) and re-run.
 - `demo`: the record survives only with `--keep`, which prints where the bundle stayed. `demo` takes no agent arguments, so fix what the agent CLI reports and re-run.
 
-`loop` and `backtest` print no `try:` line for this code: `loop` names it in its stop line and `summary.json`, and `backtest` records it as that candidate's row `status`.
+`loop` names the refusal in its stop line and `summary.json`. It also prints
+and records the usage-limit hint when the agent reports a recognized limit.
+`backtest` records the failure as that candidate's row `status`.
 
 ## `agent-mismatch`
 
@@ -52,9 +55,15 @@ Fix: check the binary runs from your shell (permissions, shebang), then re-run `
 
 ## `agent-timeout`
 
-Cause: the watchdog killed the agent after `--timeout` seconds.
+Cause: Git snapshot setup or the agent watchdog reached its deadline. The
+refusal names the operation.
 
-Fix: re-run `verdict run` with a larger `--timeout`, or pass the agent's faster flags after `--`.
+Fix: For a snapshot timeout, check the repository and worktree for a stuck
+Git process, lock files, or large LFS/filter operations. Raise `--timeout`
+if snapshotting the repository legitimately takes longer.
+
+If the agent itself timed out, re-run with a larger `--timeout`, or pass
+the agent's faster flags after `--` on verbs that accept agent arguments.
 
 `drain` takes both flags the same way; `demo` takes `--timeout` and no agent arguments.
 

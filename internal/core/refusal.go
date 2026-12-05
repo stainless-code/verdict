@@ -15,7 +15,7 @@ import (
 // envelope stays byte-identical); the adapter copies them onto the runner
 // before rendering. RetryAt carries the RFC 3339 time a retryable refusal
 // becomes due (empty on every non-retryable refusal, so the envelope key
-// stays dropped). AgentUsageLimited refines the agent-failed hint.
+// stays dropped). AgentUsageLimited and SnapshotTimedOut refine launch hints.
 type RefusalError struct {
 	Code              string
 	Message           string
@@ -25,6 +25,7 @@ type RefusalError struct {
 	Problems          []Problem
 	ProblemsTruncated int
 	AgentUsageLimited bool
+	SnapshotTimedOut  bool
 }
 
 // Error implements error.

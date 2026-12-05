@@ -700,6 +700,7 @@ export interface LoopVerify {
 export interface LoopRefusal {
   code: string;
   message: string;
+  hint?: string;
   [key: string]: unknown;
 }
 

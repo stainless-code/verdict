@@ -646,6 +646,22 @@ func TestLoopSurfacesAgentFailedAsIs(t *testing.T) {
 	})
 }
 
+func TestLoopKeepsTheReviewUsageLimitHint(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 3)
+	h.script.reviewRef = map[int]*core.RefusalError{1: {
+		Code: "agent-failed", Message: "claude exited 7", AgentUsageLimited: true,
+	}}
+	d := h.run(t).Data
+	const want = "try: the agent hit its usage limit — wait for the reset or re-run with another agent (--agent <name>)"
+	if d.Stop != StopAgentFailed || d.Refusal == nil || d.Refusal.Hint != want {
+		t.Fatalf("stop = %q, refusal = %+v, want the agent limit hint", d.Stop, d.Refusal)
+	}
+	if d.Rounds[0].Refusal == nil || d.Rounds[0].Refusal.Hint != want {
+		t.Errorf("round refusal = %+v, want the agent limit hint", d.Rounds[0].Refusal)
+	}
+}
+
 // assertAgentFailed proves the stop and both receipts carry run's refusal.
 func assertAgentFailed(t *testing.T, d *Data) {
 	t.Helper()

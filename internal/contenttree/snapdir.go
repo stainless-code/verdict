@@ -129,14 +129,20 @@ func Resolved(path string) string {
 
 // SnapshotUnder makes a fresh snapshot directory under the validated temp
 // root tmp, named for deadline ([NewSnapshotDir]), and snapshots the
-// checkout's content into it ([Git.Snapshot]). A failed snapshot leaves
-// neither its directory nor its registration behind.
+// checkout's content into it ([Git.Snapshot]). A failed snapshot removes the
+// directory. Git registration cleanup needs a live context.
 func (g Git) SnapshotUnder(ctx context.Context, tmp string, deadline time.Time) (string, Content, error) {
 	dir, err := NewSnapshotDir(g.Root, tmp, deadline)
 	if err != nil {
 		return "", Content{}, err
 	}
 	content, err := g.Snapshot(ctx, dir)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		// The expired budget cannot be used to launch Git cleanup. Delete
+		// the directory locally so the worktree is no longer usable.
+		//nolint:wrapcheck // the caller names the root around Git's reasons
+		return "", Content{}, errors.Join(ctx.Err(), err, RemoveTree(dir))
+	}
 	if err != nil {
 		// If setup was budgeted, cleanup must not start another unbounded
 		// Git process. RemoveCheckout still removes the files locally.

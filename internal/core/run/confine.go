@@ -163,6 +163,9 @@ func (w *workspace) canonical(ctx context.Context, timeout int) (string, error) 
 		w.tree, w.err = w.take(sctx)
 		if errors.Is(sctx.Err(), context.DeadlineExceeded) {
 			w.err = errSnapshotTimeout
+			if w.tree != "" && contenttree.RemoveTree(w.tree) == nil {
+				w.tree = ""
+			}
 		}
 	}
 	return w.tree, w.err
@@ -1348,11 +1351,11 @@ func reviewDirs(target *launchTarget) (bundle, own string, err error) {
 
 // viewFailure is the start error a view that could not be made reports.
 func (st *state) viewFailure(ctx context.Context, err error) error {
-	if ctx.Err() != nil {
-		return &core.StartError{Err: ctx.Err()}
-	}
 	if errors.Is(err, errSnapshotTimeout) {
 		return &core.StartError{Err: errSnapshotTimeout}
+	}
+	if ctx.Err() != nil {
+		return &core.StartError{Err: ctx.Err()}
 	}
 	return &core.StartError{Err: jq.NewErrf("could not make its review snapshot of %s (%v) — a review "+
 		"runs only in a disposable snapshot of the reviewed tree, never in your checkout; nothing ran",

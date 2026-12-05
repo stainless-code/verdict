@@ -649,6 +649,7 @@ func (c *coordinator) allFindersFailed(outcomes []discoveryOutcome, skipped []bo
 		Code:              cause.Code,
 		Message:           core.Msgf("every finder failed:\n%s", core.Trusted(strings.Join(lines, "\n"))),
 		AgentUsageLimited: cause.AgentUsageLimited,
+		SnapshotTimedOut:  cause.SnapshotTimedOut,
 	}
 }
 

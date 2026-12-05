@@ -15,7 +15,8 @@ func usageText() string {
 		"    github.com, the anonymous API otherwise) or your own working tree when the argument\n" +
 		"    is omitted. Every artifact lands in one disposable temp directory, removed on exit\n" +
 		"    unless --keep, so nothing is written in your repository. The first installed agent\n" +
-		"    CLI on PATH is used with a single finder; --agent names one instead. It records the\n" +
+		"    CLI on PATH is used with a single finder; --agent names one instead. --timeout\n" +
+		"    gives Git snapshot setup and each agent launch separate budgets (default 300s). It records the\n" +
 		"    review and prints it — posting is structurally out of reach. Exit 2 is usage, 1 a\n" +
 		"    typed refusal, 3 a cancel.\n" +
 		"  fetch <owner/repo> <pr> [--base-sha|--since <sha>] [--provider github|gitlab|gitcafe|forgejo|bitbucket|azure] " +
@@ -142,6 +143,7 @@ func usageText() string {
 		"    A flag that takes the prompt places it immediately before the directive.\n" +
 		"    A binary whose name clashes with another tool answers a harmless help probe\n" +
 		"    before launch; a mismatch refuses agent-mismatch without starting an agent.\n" +
+		"    --timeout gives Git snapshot setup and each agent launch separate budgets.\n" +
 		"    A non-zero agent exit is the process exit code (agent-failed); the watchdog\n" +
 		"    timeout (agent-timeout), a missing binary (agent-missing), and a spawn failure\n" +
 		"    (agent-spawn-failed) refuse typed with a hint. Provenance lands in\n" +
@@ -402,7 +404,8 @@ func usageText() string {
 		"    '--' reach every spawn and take only the agent's model flag (anything else: bad-flags). The next\n" +
 		"    round re-fetches and re-reviews the fixes. --agent takes any\n" +
 		"    agent table row or settings.json agent. Stops: pass, max-rounds, timeout (--timeout bounds\n" +
-		"    every phase and spawn; exit 1), cost-budget (--max-cost-usd over the summed round cost_usd receipts, a round\n" +
+		"    every phase and spawn, including Git snapshot setup; exit 1),\n" +
+		"    cost-budget (--max-cost-usd over the summed round cost_usd receipts, a round\n" +
 		"    whose spend could not be measured while --max-cost-usd is set, or the monthly spend ceiling\n" +
 		"    refusing a spawn — every review attempt and fix leaves a budget.json receipt), no-progress (no\n" +
 		"    finding open after the previous round was resolved), agent-failed, refused. Receipts:\n" +
@@ -429,7 +432,8 @@ func usageText() string {
 		"    .verdict/state/<pr>/drain.json with the pending list, typed skips, and a plan digest.\n" +
 		"    Zero pending is success and launches no agent. --max-threads defaults to 20;\n" +
 		"    older questions are taken first and the rest are deferred. --agent drafts one\n" +
-		"    drain.replies.json through the run launcher. --post validates those drafts,\n" +
+		"    drain.replies.json through the run launcher. --timeout gives Git snapshot setup\n" +
+		"    and the agent launch separate budgets (default 300s). --post validates those drafts,\n" +
 		"    re-reads threads, posts one marked reply per draft, and appends replies.json\n" +
 		"    after each write; withdraw also resolves its thread. GitHub and GitLab carry\n" +
 		"    replies; other hosts refuse provider-unimplemented. A failed write records\n" +
