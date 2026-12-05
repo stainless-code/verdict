@@ -143,15 +143,27 @@ func TestRegistryHitRendersTheCallersVerb(t *testing.T) {
 	assertNoServeWarnings(t, got.Warnings, "dashboard")
 }
 
-// TestLegacyRegistryRebuildsOnce proves a schema-1 registry file rebuilds
-// cleanly under schema 2 and then hits: the version bump is what stops an
-// older binary replaying warnings stored in the new form.
+// TestLegacyRegistryRebuildsOnce proves a registry file from an older or
+// newer schema rebuilds silently under schema 2 and then hits: nothing is
+// corrupt, so no caller gains a warning line, and the version bump is what
+// stops an older binary replaying warnings stored in the new form.
 func TestLegacyRegistryRebuildsOnce(t *testing.T) {
 	t.Parallel()
+	for _, version := range []string{"1", "9"} {
+		t.Run("schema "+version, func(t *testing.T) {
+			t.Parallel()
+			testLegacyRegistryRebuildsOnce(t, version)
+		})
+	}
+}
+
+func testLegacyRegistryRebuildsOnce(t *testing.T, version string) {
+	t.Helper()
 	root := t.TempDir()
 	makeRepo(t, root, ".")
 	registryPath := filepath.Join(t.TempDir(), "projects.json")
-	if err := os.WriteFile(registryPath, []byte(`{"schema_version":"1","roots":[]}`), 0o600); err != nil {
+	seed := `{"schema_version":"` + version + `","roots":[]}`
+	if err := os.WriteFile(registryPath, []byte(seed), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	opts := DiscoveryOptions{Depth: 1, Now: discoveryNow(), Verb: "dashboard"}
@@ -162,7 +174,9 @@ func TestLegacyRegistryRebuildsOnce(t *testing.T) {
 	if first.Cached {
 		t.Fatalf("first discovery = %+v, want a rebuild of the legacy file", first)
 	}
-	assertWarningsStartWith(t, first.Warnings, "dashboard: registry unavailable or corrupt; rebuilding")
+	if len(first.Warnings) != 0 {
+		t.Errorf("first warnings = %q, want none: a schema switch rebuilds silently", first.Warnings)
+	}
 	raw, err := os.ReadFile(registryPath)
 	if err != nil {
 		t.Fatal(err)
@@ -174,8 +188,13 @@ func TestLegacyRegistryRebuildsOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !second.Cached {
-		t.Fatalf("second discovery = %+v, want a hit on the rebuilt entry", second)
+	assertCached(t, &second)
+}
+
+func assertCached(t *testing.T, got *Discovery) {
+	t.Helper()
+	if !got.Cached {
+		t.Fatalf("discovery = %+v, want a hit on the rebuilt entry", got)
 	}
 }
 

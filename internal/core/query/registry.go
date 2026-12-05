@@ -29,6 +29,7 @@ var (
 	errUnsafeRegistryFile      = errors.New("unsafe registry file")
 	errUnsafeRegistryDirectory = errors.New("unsafe registry directory")
 	errInvalidRegistryPath     = errors.New("invalid registry path")
+	errWrongRegistryVersion    = errors.New("wrong registry version")
 )
 
 type registry struct {
@@ -86,10 +87,16 @@ func loadRegistry(path string, disabled bool, verb string) (registry, string) {
 	if err == nil {
 		err = json.Unmarshal(raw, &saved)
 		if err == nil && saved.Version != registrySchemaVer {
-			err = errors.New("wrong registry version")
+			err = errWrongRegistryVersion
 		}
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, errWrongRegistryVersion):
+		// An older or newer schema is an expected upgrade, not corruption:
+		// rebuild without warning, so a format switch adds no line to any
+		// caller's output.
+		return registry{}, ""
+	case err != nil:
 		return registry{}, verbOrDefault(verb) + ": registry unavailable or corrupt; rebuilding"
 	}
 	return saved, ""

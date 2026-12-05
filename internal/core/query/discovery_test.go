@@ -189,12 +189,14 @@ func assertRegistryMode(t *testing.T, registryPath string) {
 	}
 }
 
-// TestRegistryCorruptIsRebuilt rejects an unsupported schema and rebuilds.
+// TestRegistryCorruptIsRebuilt rejects an unparseable registry and rebuilds,
+// warning that it was corrupt: a schema mismatch alone rebuilds silently
+// (TestLegacyRegistryRebuildsOnce), a parse failure is real corruption.
 func TestRegistryCorruptIsRebuilt(t *testing.T) {
 	root := t.TempDir()
 	makeRepo(t, root, ".")
 	registryPath := filepath.Join(t.TempDir(), "projects.json")
-	if err := os.WriteFile(registryPath, []byte(`{"schema_version":"9"}`), 0o600); err != nil {
+	if err := os.WriteFile(registryPath, []byte(`{"schema_version":`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	got, err := DiscoverCached(root, DiscoveryOptions{Depth: 1, Now: discoveryNow()}, registryPath, false, false)
