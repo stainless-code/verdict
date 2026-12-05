@@ -188,7 +188,7 @@ func openLayer(ctx context.Context, r *cli.Runner, opts *options, req Request) (
 	// A --once frame is one compose, so it never starts the watcher.
 	layerOpts := query.Options{
 		NoWatch: opts.noWatch || opts.once, Interval: opts.interval, Sweep: opts.sweep,
-		Check: opts.check, MaxBundles: query.DefaultMaxBundles, Clock: r.Now,
+		Check: opts.check, MaxBundles: query.DefaultMaxBundles, Clock: r.Now, Verb: verb,
 	}
 	runtime := &core.Runtime{Now: r.Now}
 	if opts.root == "" {
@@ -215,7 +215,7 @@ func openLayer(ctx context.Context, r *cli.Runner, opts *options, req Request) (
 // the dashboard's one write, outside every repository.
 func discover(root string, now func() time.Time) (query.Discovery, error) {
 	opts := query.DiscoveryOptions{
-		Depth: query.DefaultDiscoveryDepth, MaxVisits: query.DefaultMaxVisits, MaxRepos: query.DefaultMaxRepos, Now: now(),
+		Depth: query.DefaultDiscoveryDepth, MaxVisits: query.DefaultMaxVisits, MaxRepos: query.DefaultMaxRepos, Now: now(), Verb: verb,
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

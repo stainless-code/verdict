@@ -323,7 +323,7 @@ func configuredLayer(cfg *Config) (Layer, error) {
 		Runtime: &core.Runtime{Now: cfg.Now},
 	}, query.Options{
 		Check: cfg.Check, MaxBundles: cfg.MaxBundles, NoWatch: cfg.NoWatch,
-		Interval: cfg.Interval, Sweep: cfg.Sweep, Clock: cfg.Now,
+		Interval: cfg.Interval, Sweep: cfg.Sweep, Clock: cfg.Now, Verb: verbServe,
 	}), nil
 }
 
@@ -557,7 +557,7 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 
 func discoveryLayer(root string, now func() time.Time, req Request, opts *serveOptions) (*query.Layer, error) {
 	discoveryOptions := query.DiscoveryOptions{
-		Depth: opts.depth, MaxVisits: opts.maxVisits, MaxRepos: opts.maxRepos, Now: now(),
+		Depth: opts.depth, MaxVisits: opts.maxVisits, MaxRepos: opts.maxRepos, Now: now(), Verb: verbServe,
 	}
 	var discovery query.Discovery
 	var err error
@@ -579,7 +579,7 @@ func discoveryLayer(root string, now func() time.Time, req Request, opts *serveO
 		Version: req.Version, Roots: discovery.Roots, Runtime: &core.Runtime{Now: now}, Discovery: discovery,
 	}, query.Options{
 		Check: opts.check, MaxBundles: opts.maxBundles, NoWatch: opts.noWatch,
-		Interval: opts.interval, Sweep: opts.sweep, Clock: now,
+		Interval: opts.interval, Sweep: opts.sweep, Clock: now, Verb: verbServe,
 	}), nil
 }
 

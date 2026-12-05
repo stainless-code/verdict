@@ -96,14 +96,28 @@ type Snapshot struct {
 
 // Options are the layer's resolved serve flags.
 type Options struct {
-	Stat       func(string) (os.FileInfo, error)
-	ReadDir    func(string) ([]os.DirEntry, error)
-	Clock      func() time.Time
-	Check      string
+	Stat    func(string) (os.FileInfo, error)
+	ReadDir func(string) ([]os.DirEntry, error)
+	Clock   func() time.Time
+	Check   string
+	// Verb names the caller actually running (serve, dashboard, mcp, …) at
+	// the head of every warning and refusal this layer composes; empty
+	// reads as serve, the spelling existing serve output pins.
+	Verb       string
 	NoWatch    bool
 	MaxBundles int
 	Interval   time.Duration
 	Sweep      time.Duration
+}
+
+// defaultVerb is the caller a layer names when none was supplied.
+const defaultVerb = "serve"
+
+func verbOrDefault(verb string) string {
+	if verb == "" {
+		return defaultVerb
+	}
+	return verb
 }
 
 // Layer is the in-memory read model. Its cache is a derived optimisation,
@@ -113,6 +127,7 @@ type Layer struct { //nolint:govet // fields group by role (options, read seams,
 	discovery  Discovery
 	roots      []Root
 	runtime    *core.Runtime
+	verb       string
 	check      string
 	maxBundles int
 	noWatch    bool
@@ -136,6 +151,7 @@ func New(s Snapshot, o Options) *Layer { //nolint:gocritic // public API keeps t
 		version:    s.Version,
 		discovery:  s.Discovery,
 		runtime:    s.Runtime,
+		verb:       verbOrDefault(o.Verb),
 		check:      o.Check,
 		maxBundles: o.MaxBundles,
 		noWatch:    o.NoWatch,
@@ -150,6 +166,12 @@ func New(s Snapshot, o Options) *Layer { //nolint:gocritic // public API keeps t
 	layer.applyDefaults()
 	layer.roots = normalizeRoots(s.Roots)
 	return layer
+}
+
+// prefixed names this layer's caller at the head of one composed line, so
+// a dashboard run never reports a warning as serve's.
+func (l *Layer) prefixed(line string) string {
+	return l.verb + ": " + line
 }
 
 // applyDefaults fills the zero values the constructor accepts.
@@ -264,7 +286,7 @@ func (l *Layer) rootByID(id string) (Root, bool) {
 // bundle-ambiguous instead of reading that sibling.
 func (l *Layer) resolve(root Root, bundle string) (string, bool, *core.RefusalError) {
 	names, _, _ := l.listBundles(root)
-	return resolveAmong(root, bundle, bundleSet(names))
+	return l.resolveAmong(root, bundle, bundleSet(names))
 }
 
 func bundleSet(names []string) map[string]bool {
@@ -278,29 +300,29 @@ func bundleSet(names []string) map[string]bool {
 // resolveAmong maps one bundle name onto its directory against the names a
 // listing already discovered, so one request scans the state directory once
 // however many rows it composes.
-func resolveAmong(root Root, bundle string, names map[string]bool) (string, bool, *core.RefusalError) {
+func (l *Layer) resolveAmong(root Root, bundle string, names map[string]bool) (string, bool, *core.RefusalError) {
 	dir, ref := readcommon.ResolveBundleDir(root.Path, bundle)
 	if ref != nil {
 		return "", false, ref
 	}
-	if ref := rootTrust(root); ref != nil {
+	if ref := l.rootTrust(root); ref != nil {
 		return "", false, ref
 	}
 	if storeOutside(root) {
-		return "", false, outsideRoot(bundle)
+		return "", false, l.outsideRoot(bundle)
 	}
 	if !names[bundle] {
 		return "", false, nil
 	}
 	if !insideRoot(root.Path, dir) {
-		return "", false, outsideRoot(bundle)
+		return "", false, l.outsideRoot(bundle)
 	}
 	want := filepath.ToSlash(filepath.Join(readcommon.StateDir(root.Path), bundle))
 	if dir != want {
 		return "", false, &core.RefusalError{
 			Code: "bundle-ambiguous",
-			Message: core.Msgf("serve: bundle %q resolves to %s, not %s "+
-				"(address the local bundle as local-%s)", bundle, dir, want, bundle),
+			Message: core.Msgf("%s: bundle %q resolves to %s, not %s "+
+				"(address the local bundle as local-%s)", l.verb, bundle, dir, want, bundle),
 		}
 	}
 	return dir, true, nil
@@ -309,10 +331,10 @@ func resolveAmong(root Root, bundle string, names map[string]bool) (string, bool
 // outsideRoot refuses a bundle whose directory resolves outside the served
 // root: a committed .verdict or .verdict/state symlink must not let one
 // repository serve another's bundles.
-func outsideRoot(bundle string) *core.RefusalError {
+func (l *Layer) outsideRoot(bundle string) *core.RefusalError {
 	return &core.RefusalError{
 		Code:    config.CodeBadConfig,
-		Message: core.Msgf("serve: bundle %q resolves outside this served root — refusing to read through it", bundle),
+		Message: core.Msgf("%s: bundle %q resolves outside this served root — refusing to read through it", l.verb, bundle),
 	}
 }
 
@@ -328,7 +350,7 @@ var errStoreOutside error = storeOutsideError{}
 // the home passes (the listing, the watcher), so none can follow a committed
 // .verdict or .verdict/state symlink out of the root.
 func (l *Layer) readStore(root Root) ([]os.DirEntry, error) {
-	if ref := rootTrust(root); ref != nil {
+	if ref := l.rootTrust(root); ref != nil {
 		return nil, ref
 	}
 	if storeOutside(root) {

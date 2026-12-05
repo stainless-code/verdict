@@ -416,7 +416,7 @@ func productionLayer(cfg *Config, roots []servedRoot) *query.Layer {
 		Roots:   qroots,
 		Runtime: &core.Runtime{Now: cfg.Now},
 	}, query.Options{
-		Check: cfg.Check, MaxBundles: cfg.MaxBundles,
+		Check: cfg.Check, MaxBundles: cfg.MaxBundles, Verb: "lsp",
 		Interval: cfg.Interval, Sweep: cfg.Sweep, NoWatch: cfg.NoWatch, Clock: cfg.Now,
 	})
 }

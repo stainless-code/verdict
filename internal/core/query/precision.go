@@ -32,7 +32,7 @@ type precisionBucket struct {
 func (l *Layer) Precision(ctx context.Context, by string) (*View, error) {
 	if !slices.Contains(precisionDimensions, by) {
 		return nil, &core.RefusalError{Code: "bad-by", Message: core.Msgf(
-			"serve precision by %q is unsupported (want category or tier)", by)}
+			"%s: precision by %q is unsupported (want category or tier)", l.verb, by)}
 	}
 	aggregate := &precisionAggregate{view: l.newView(), tier: by == precisionTier, buckets: map[string]*precisionBucket{}}
 	collectBundles(ctx, l, aggregate)
@@ -50,7 +50,7 @@ type precisionAggregate struct {
 }
 
 func (a *precisionAggregate) addBundle(layer *Layer, root Root, bundle string, known map[string]bool) {
-	dir, ok, ref := resolveAmong(root, bundle, known)
+	dir, ok, ref := layer.resolveAmong(root, bundle, known)
 	if ref != nil || !ok {
 		a.fail(root, bundle, "corrupt-store", "bundle could not be resolved")
 		return
@@ -69,7 +69,7 @@ func (a *precisionAggregate) addBundle(layer *Layer, root Root, bundle string, k
 		a.fail(root, bundle, code, err.Error())
 		return
 	}
-	feed, _, err := storedFeed(dir)
+	feed, _, err := storedFeed(dir, layer.verb)
 	if err != nil {
 		a.fail(root, bundle, "corrupt-store", err.Error())
 		return
@@ -168,20 +168,20 @@ func (a *precisionAggregate) dimension() string {
 // storedFeed reads a bundle's threads.json the way threadView does: a link
 // or any other non-regular entry reads as absent, so the feed never follows a
 // link out of the bundle.
-func storedFeed(dir string) (*threadscore.File, bool, error) {
+func storedFeed(dir string, verb string) (*threadscore.File, bool, error) {
 	path := dir + slashSep + threadscore.KeyThreadsJSON
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return nil, false, nil
 	} else if err != nil {
-		return nil, true, jq.Sealed("serve: inspect stored threads", err)
+		return nil, true, jq.Sealed(verbOrDefault(verb)+": inspect stored threads", err)
 	}
 	if !info.Mode().IsRegular() {
 		return nil, false, nil
 	}
 	feed, err := threadscore.ReadFile(path)
 	if err != nil {
-		return nil, true, jq.Sealed("serve: read stored threads", err)
+		return nil, true, jq.Sealed(verbOrDefault(verb)+": read stored threads", err)
 	}
 	return feed, true, nil
 }

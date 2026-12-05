@@ -66,7 +66,7 @@ func htmlLayer(root string, discover bool, version string) (*query.Layer, error)
 	}
 	return query.New(query.Snapshot{
 		Version: version, Roots: []query.Root{{Path: root}}, Runtime: &core.Runtime{Now: clock},
-	}, query.Options{Clock: clock, NoWatch: true}), nil
+	}, query.Options{Clock: clock, NoWatch: true, Verb: verbServe}), nil
 }
 
 type htmlSnapshot map[string]string

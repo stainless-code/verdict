@@ -39,6 +39,7 @@ type registry struct {
 type registryRoot struct {
 	ScannedAt       time.Time `json:"scanned_at"`
 	Path            string    `json:"path"`
+	Verb            string    `json:"verb,omitempty"`
 	Repos           []string  `json:"repos"`
 	Warnings        []string  `json:"warnings"`
 	Depth           int       `json:"depth"`
@@ -54,7 +55,7 @@ type registryRoot struct {
 // registry entry.
 func DiscoverCached(root string, opts DiscoveryOptions, registryPath string, force, disabled bool) (Discovery, error) {
 	opts = normalizeDiscoveryOptions(opts)
-	saved, warning := loadRegistry(registryPath, disabled)
+	saved, warning := loadRegistry(registryPath, disabled, opts.Verb)
 	if !disabled && !force {
 		if discovery, ok, err := findCached(root, opts, saved); ok || err != nil {
 			return discovery, err
@@ -78,7 +79,7 @@ func rebuildDiscovery(root string, opts DiscoveryOptions, path string, saved reg
 	return result, nil
 }
 
-func loadRegistry(path string, disabled bool) (registry, string) {
+func loadRegistry(path string, disabled bool, verb string) (registry, string) {
 	if disabled {
 		return registry{}, ""
 	}
@@ -91,7 +92,7 @@ func loadRegistry(path string, disabled bool) (registry, string) {
 		}
 	}
 	if err != nil {
-		return registry{}, "serve: registry unavailable or corrupt; rebuilding"
+		return registry{}, verbOrDefault(verb) + ": registry unavailable or corrupt; rebuilding"
 	}
 	return saved, ""
 }
@@ -200,7 +201,7 @@ func persistRegistry(root string, opts DiscoveryOptions, path string, saved regi
 		err = writeRegistry(path, raw)
 	}
 	if err != nil {
-		return append(result.Warnings, "serve: registry write failed: "+err.Error())
+		return append(result.Warnings, verbOrDefault(opts.Verb)+": registry write failed: "+err.Error())
 	}
 	return result.Warnings
 }
@@ -219,7 +220,7 @@ func writeRegistry(path string, raw []byte) error {
 
 func registryEntry(root string, opts DiscoveryOptions, result *Discovery, warnings []string) registryRoot {
 	item := registryRoot{
-		Path: root, Depth: opts.Depth, MaxVisits: opts.MaxVisits, MaxRepos: opts.MaxRepos,
+		Path: root, Verb: verbOrDefault(opts.Verb), Depth: opts.Depth, MaxVisits: opts.MaxVisits, MaxRepos: opts.MaxRepos,
 		ScannedAt: result.ScannedAt, Truncated: result.Truncated, Visits: result.Visits,
 		Symlinks: result.Symlinks, SkippedPatterns: result.SkippedPatterns,
 		Warnings: warnings,
@@ -234,7 +235,9 @@ func replaceRegistryRoot(roots []registryRoot, item *registryRoot) []registryRoo
 	kept := make([]registryRoot, 0, len(roots)+1)
 	for i := range roots {
 		old := &roots[i]
-		if old.Path == item.Path && old.Depth == item.Depth && old.MaxVisits == item.MaxVisits && old.MaxRepos == item.MaxRepos {
+		sameScan := old.Path == item.Path && verbOrDefault(old.Verb) == item.Verb &&
+			old.Depth == item.Depth && old.MaxVisits == item.MaxVisits && old.MaxRepos == item.MaxRepos
+		if sameScan {
 			continue
 		}
 		kept = append(kept, *old)
@@ -243,7 +246,10 @@ func replaceRegistryRoot(roots []registryRoot, item *registryRoot) []registryRoo
 }
 
 func registryMatches(item *registryRoot, root string, opts DiscoveryOptions) bool {
-	return item.Path == root && item.Depth == opts.Depth && item.MaxVisits == opts.MaxVisits &&
+	// A cached entry only answers its own verb: its warnings were composed
+	// under that name, so another caller must rescan under its own.
+	return item.Path == root && verbOrDefault(item.Verb) == verbOrDefault(opts.Verb) &&
+		item.Depth == opts.Depth && item.MaxVisits == opts.MaxVisits &&
 		item.MaxRepos == opts.MaxRepos && !item.ScannedAt.IsZero()
 }
 

@@ -34,8 +34,11 @@ type Discovery struct {
 
 // DiscoveryOptions bounds a repository scan.
 type DiscoveryOptions struct {
-	ReadDir                    func(*os.Root, string) ([]os.DirEntry, error)
-	Now                        time.Time
+	ReadDir func(*os.Root, string) ([]os.DirEntry, error)
+	Now     time.Time
+	// Verb names the caller actually running at the head of every scan
+	// warning; empty reads as serve.
+	Verb                       string
 	Depth, MaxVisits, MaxRepos int
 }
 
@@ -50,6 +53,7 @@ type discoveryWalk struct {
 	realRoot string
 	root     *os.Root
 	seen     map[string]bool
+	verb     string
 	opts     DiscoveryOptions
 	result   Discovery
 }
@@ -70,6 +74,7 @@ func normalizeDiscoveryOptions(opts DiscoveryOptions) DiscoveryOptions {
 	if opts.Now.IsZero() {
 		opts.Now = time.Now()
 	}
+	opts.Verb = verbOrDefault(opts.Verb)
 	return opts
 }
 
@@ -99,7 +104,7 @@ func Discover(root string, opts DiscoveryOptions) (Discovery, error) {
 	}
 	defer func() { _ = confined.Close() }()
 	walk := discoveryWalk{
-		rootPath: root, realRoot: realRoot, root: confined, opts: opts,
+		rootPath: root, realRoot: realRoot, root: confined, opts: opts, verb: opts.Verb,
 		result: Discovery{ScannedAt: opts.Now.UTC()}, seen: map[string]bool{},
 	}
 	return walk.run(), nil
@@ -131,7 +136,7 @@ func (w *discoveryWalk) visitLimitReached(item walkItem) bool {
 	}
 	w.result.Truncated = true
 	path := displayPath(w.rootPath, item.rel)
-	addDiscoveryWarning(&w.result, fmt.Sprintf("serve: max visits %d reached at %s", w.opts.MaxVisits, path))
+	addDiscoveryWarning(&w.result, fmt.Sprintf("%s: max visits %d reached at %s", w.verb, w.opts.MaxVisits, path))
 	return true
 }
 
@@ -140,7 +145,7 @@ func (w *discoveryWalk) visit(item walkItem, stack *[]walkItem) bool {
 	w.result.Visits++
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			addDiscoveryWarning(&w.result, fmt.Sprintf("serve: cannot read %s: %v", displayPath(w.rootPath, item.rel), err))
+			addDiscoveryWarning(&w.result, fmt.Sprintf("%s: cannot read %s: %v", w.verb, displayPath(w.rootPath, item.rel), err))
 		}
 		return false
 	}
@@ -201,7 +206,7 @@ func (w *discoveryWalk) recordRepository(item walkItem) bool {
 	w.result.Truncated = true
 	path := displayPath(w.rootPath, item.rel)
 	addDiscoveryWarning(&w.result, fmt.Sprintf(
-		"serve: max repos %d reached at %s", w.opts.MaxRepos, path,
+		"%s: max repos %d reached at %s", w.verb, w.opts.MaxRepos, path,
 	))
 	return true
 }
