@@ -7,6 +7,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/config"
+	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -14,6 +15,19 @@ func operatorDef(name string) config.PersonalAgent {
 	return config.PersonalAgent{
 		Name: name, Binary: "local-agent", Args: []string{"exec"},
 		PromptFlag: "-t", ModelFlag: "-m", Install: "brew install local-agent",
+	}
+}
+
+func TestOperatorAgentUsageLimitFollowsItsBinary(t *testing.T) {
+	t.Parallel()
+	def := operatorDef("local")
+	def.Binary = "codex"
+	cmdr := &scripted{res: core.Result{ExitCode: 7, Stderr: "ERROR: You've hit your usage limit.\n"}}
+	req := request(fixtureRoot(t), cmdr)
+	req.Agent = "local"
+	_, ref := WithAgents(t.Context(), req, []config.PersonalAgent{def})
+	if ref == nil || ref.Code != "agent-failed" || !ref.AgentUsageLimited {
+		t.Fatalf("refusal = %+v, want a usage limit for the prefs-defined Codex agent", ref)
 	}
 }
 

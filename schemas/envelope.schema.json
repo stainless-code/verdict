@@ -1346,7 +1346,8 @@
       "type": "object",
       "properties": {
         "code": { "type": "string" },
-        "message": { "type": "string" }
+        "message": { "type": "string" },
+        "hint": { "type": "string" }
       },
       "required": ["code", "message"],
       "additionalProperties": true

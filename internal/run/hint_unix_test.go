@@ -23,6 +23,149 @@ func TestRunHintNamesOnlyRunsFlagsAndFiles(t *testing.T) {
 	t.Run("repair-exhausted", checkRunRepairExhaustedHint)
 }
 
+func TestRunUsageLimitHint(t *testing.T) {
+	const limitHint = "hit its usage limit — wait for the reset or re-run with another agent (--agent <name>)"
+	tests := []struct {
+		name, agent, stdout, stderr, hint string
+	}{
+		{
+			name: "claude subscription", agent: "claude",
+			stdout: "You've hit your limit · resets 4pm (UTC)\n", hint: limitHint,
+		},
+		{
+			name: "claude API", agent: "claude",
+			stderr: "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\"}}\n",
+			hint:   limitHint,
+		},
+		{
+			name: "codex subscription", agent: "codex",
+			stderr: "ERROR: You’ve hit your usage limit. Try again later.\n", hint: limitHint,
+		},
+		{
+			name: "codex HTTP", agent: "codex",
+			stderr: "ERROR: unexpected status 429 Too Many Requests: rate limit exceeded\n", hint: limitHint,
+		},
+		{
+			name: "codex HTTP with metadata", agent: "codex",
+			stderr: "ERROR: exceeded retry limit, last status: 429 Too Many Requests\nrequest id: fixture\n",
+			hint:   limitHint,
+		},
+		{
+			name: "codex stream limit", agent: "codex",
+			stderr: "ERROR: rate limit exceeded: too many requests\n", hint: limitHint,
+		},
+		{
+			name: "codex quota", agent: "codex",
+			stderr: "ERROR: Quota exceeded. Check your plan and billing details.\n", hint: limitHint,
+		},
+		{
+			name: "opencode", agent: "opencode",
+			stderr: "\x1b[31mError: \x1b[0m429 Too Many Requests\n", hint: limitHint,
+		},
+		{
+			name: "opencode rate limited", agent: "opencode",
+			stderr: "Error: Rate Limited\n", hint: limitHint,
+		},
+		{
+			name: "opencode too many requests", agent: "opencode",
+			stderr: "Error: Too Many Requests\n", hint: limitHint,
+		},
+		{
+			name: "pi", agent: "pi",
+			stderr: "You have hit your ChatGPT usage limit (plus plan). Try again in ~12 min.\n", hint: limitHint,
+		},
+		{
+			name: "gemini", agent: "gemini",
+			stderr: "TerminalQuotaError: You have exhausted your capacity on this model.\n", hint: limitHint,
+		},
+		{
+			name: "gemini headless", agent: "gemini",
+			stderr: "An unexpected critical error occurred: You have exhausted your daily quota on this model. (Status: 429)\n",
+			hint:   limitHint,
+		},
+		{
+			name: "agy", agent: "agy",
+			stderr: "AGY_ERROR: {\"short_error\":\"RESOURCE_EXHAUSTED (code 429): Individual quota reached.\"," +
+				"\"status\":\"RESOURCE_EXHAUSTED\",\"error_code\":429,\"code_kind\":\"http\",\"retryable\":true}\n",
+			hint: limitHint,
+		},
+		{name: "ordinary failure", agent: "claude", stderr: "unknown option\n", hint: "fix the invocation"},
+		{
+			name: "review quoting a diagnostic", agent: "codex",
+			stdout: "The changed code returns HTTP 429.\n```\nERROR: unexpected status 429 Too Many Requests: review fixture\n```\n",
+			stderr: "failed to write review\n", hint: "fix the invocation",
+		},
+		{
+			name: "diagnostic outside the tail", agent: "codex",
+			stderr: "ERROR: You've hit your usage limit.\n" + strings.Repeat("retry output\n", 400) +
+				"failed to write review\n", hint: "fix the invocation",
+		},
+		{
+			name: "earlier limit followed by a different failure", agent: "codex",
+			stderr: "ERROR: You've hit your usage limit.\nERROR: failed to write review\n", hint: "fix the invocation",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			out := runFailedDiagnostic(t, newFixture(t), tc.agent, tc.stdout, tc.stderr)
+			if !strings.Contains(out, tc.hint) {
+				t.Errorf("want hint containing %q, got %s", tc.hint, out)
+			}
+		})
+	}
+}
+
+func TestRunStructuredUsageLimitHint(t *testing.T) {
+	tests := []struct {
+		name, agent, output string
+		limited             bool
+	}{
+		{
+			name: "claude", agent: "claude", limited: true,
+			output: `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit · resets 4pm (UTC)"}`,
+		},
+		{
+			name: "codex", agent: "codex", limited: true,
+			output: `{"type":"turn.failed","error":{"message":"You’ve hit your usage limit. Try again later."}}`,
+		},
+		{
+			name: "opencode", agent: "opencode", limited: true,
+			output: `{"type":"error","error":{"type":"provider","message":"429 Too Many Requests"}}`,
+		},
+		{
+			name: "earlier error event", agent: "codex",
+			output: `{"type":"error","message":"You’ve hit your usage limit. Try again later."}` + "\n" +
+				`{"type":"turn.failed","error":{"message":"failed to write review"}}`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			seedControls(t, f)
+			writeFile(t, filepath.Join(f.dir, "PR.json"), `{"headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`)
+			writeFile(t, filepath.Join(f.dir, "procedure.md"), "authoritative procedure")
+			out := runFailedDiagnostic(t, f, tc.agent, tc.output+"\n", "", "--finders", "2")
+			if got := strings.Contains(out, "hit its usage limit — wait for the reset or re-run with another agent (--agent <name>)"); got != tc.limited {
+				t.Errorf("usage limit hint present = %t, want %t:\n%s", got, tc.limited, out)
+			}
+		})
+	}
+}
+
+func runFailedDiagnostic(t *testing.T, f *fixture, agent, stdout, stderr string, extra ...string) string {
+	t.Helper()
+	f.plantAs(t, agent, "diagnostic")
+	t.Setenv("FAKE_ARGV", "")
+	t.Setenv("FAKE_STDOUT", stdout)
+	t.Setenv("FAKE_STDERR", stderr)
+	argv := append([]string{"--agent", agent, "--allow-unsandboxed-review", "--json"}, extra...)
+	code, out, diag := runVerb(t, f, argv...)
+	if code != 7 || !strings.Contains(out, `"code": "agent-failed"`) {
+		t.Fatalf("exit = %d, want agent failure 7\nstdout: %s\nstderr: %s", code, out, diag)
+	}
+	return out
+}
+
 // checkRunRepairExhaustedHint drives a review that repeats unchanged: only
 // that stop earns the code, so no larger --rounds would answer it.
 func checkRunRepairExhaustedHint(t *testing.T) {

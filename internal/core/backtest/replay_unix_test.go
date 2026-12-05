@@ -660,7 +660,9 @@ func TestReplayWatchdogTimeoutIsAgentTimeout(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
 	f.plant(t, "sleep", "")
-	data := runReplayOK(t, f.request(t, func(r *ReplayRequest) { r.TimeoutRaw = "1" })).Data
+	// Leave room for real Git under parallel race tests so this exercises
+	// the hung agent rather than the snapshot deadline.
+	data := runReplayOK(t, f.request(t, func(r *ReplayRequest) { r.TimeoutRaw = "5" })).Data
 	if data.StopReason != stopCompleteCode || len(data.PRs) != len(replayRowPRs) {
 		t.Fatalf("stop reason = %q rows = %d; want a timeout row per candidate", data.StopReason, len(data.PRs))
 	}
@@ -669,7 +671,7 @@ func TestReplayWatchdogTimeoutIsAgentTimeout(t *testing.T) {
 			t.Errorf("row %d status = %q, want %q", i+1, row.Status, agentTimeoutCode)
 		}
 	}
-	if detail := storedPR(t, f, 1).Detail; !strings.Contains(detail, "ran past the 1s watchdog and was killed") {
+	if detail := storedPR(t, f, 1).Detail; !strings.Contains(detail, "ran past the 5s watchdog and was killed") {
 		t.Errorf("row 1 detail = %q, want the watchdog's kill message", detail)
 	}
 }

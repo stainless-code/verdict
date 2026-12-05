@@ -328,9 +328,13 @@ func linkedCheckout(dest string) ([]byte, error) {
 	return raw, nil
 }
 
-// RemoveCheckout removes a Snapshot's worktree and its registration, even
-// when the command left files in it or made them read-only.
+// RemoveCheckout removes a Snapshot's worktree, including read-only files.
+// While ctx is live, it also asks Git to remove the registration.
 func (g Git) RemoveCheckout(ctx context.Context, dest string) error {
+	if err := ctx.Err(); err != nil {
+		// Local cleanup still works after the Git budget expires.
+		return errors.Join(err, RemoveTree(dest)) //nolint:wrapcheck // preserve cancellation and any cleanup failure
+	}
 	_, err := g.runEnv(ctx, nil, cmdWorktree, "remove", "--force", dest)
 	if rerr := RemoveTree(dest); err == nil && rerr != nil {
 		err = rerr

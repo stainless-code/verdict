@@ -434,6 +434,9 @@ func render(w io.Writer, d *loopcore.Data) {
 		// coverage-incomplete does); the line names the code once.
 		msg := strings.TrimPrefix(d.Refusal.Message, d.Refusal.Code+": ")
 		fmt.Fprint(w, core.Msgf("loop: %s: %s\n", d.Refusal.Code, msg))
+		if d.Refusal.Hint != "" {
+			fmt.Fprintln(w, untrusted.Line(d.Refusal.Hint))
+		}
 	}
 }
 

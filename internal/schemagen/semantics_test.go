@@ -405,7 +405,7 @@ var publishedSemantics = map[string]string{
 	// caps, and problem.code and problem.level stop assuming bad-review-input.
 	// Descriptions only; no property, required key, enum, or type changed.
 	// An optional quote translation note travels with the resolved evidence.
-	"envelope.schema.json": "6aa3dc7814e9148cc5290ffb42af733e4dda872e5076675c1401c7431564fadf",
+	"envelope.schema.json": "eaf125d9b3f997d2846240d766a0891b4caee0ff23e2edf71e75456a21005722",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).

@@ -797,7 +797,11 @@ func asRefusal(ref *core.RefusalError) *Refusal {
 	if ref == nil {
 		return nil
 	}
-	return &Refusal{Code: ref.Code, Message: core.Msgf("%s", core.Trusted(ref.Message))}
+	out := &Refusal{Code: ref.Code, Message: core.Msgf("%s", core.Trusted(ref.Message))}
+	if ref.AgentUsageLimited || ref.SnapshotTimedOut {
+		out.Hint = core.VerbRefusalHint("loop", ref)
+	}
+	return out
 }
 
 // decimalNumber renders an exact decimal literal as the receipt's number,

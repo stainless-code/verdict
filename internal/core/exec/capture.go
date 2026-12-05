@@ -2,6 +2,7 @@ package exec
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 )
 
@@ -122,6 +123,11 @@ func truncationNotice(mode captureMode, limit int) string {
 		kept = "first"
 	}
 	return fmt.Sprintf("\n[verdict: output truncated at %d bytes; kept the %s %d bytes]\n", limit, kept, limit)
+}
+
+// TrimTailNotice removes the suffix attached to a truncated tail capture.
+func TrimTailNotice(output string, limit int) string {
+	return strings.TrimSuffix(output, truncationNotice(captureTail, limit))
 }
 
 func outputCap(cmdMax, dflt int) int {

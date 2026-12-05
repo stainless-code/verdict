@@ -35,8 +35,8 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// DefaultTimeoutS is the watchdog budget when --timeout is absent: the same
-// default verify gives the commands it spawns.
+// DefaultTimeoutS is the separate budget for Git snapshot setup and each
+// agent launch when --timeout is absent.
 const DefaultTimeoutS = runcore.DefaultTimeoutS
 
 // DefaultRounds is the launch-to-check round count when --rounds is absent:

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/cli"
 	"github.com/stainless-code/verdict/internal/testenv"
+	"github.com/stainless-code/verdict/internal/testkit"
 )
 
 // TestLoopPrintsNoHintForALaunchRefusal pins that loop reports a failed review
@@ -27,7 +28,7 @@ func TestLoopPrintsNoHintForALaunchRefusal(t *testing.T) {
 
 func checkLoopPrintsNoHint(t *testing.T, wantCode, exit string) {
 	t.Helper()
-	repo := loopCheckout(t, exit)
+	repo := loopCheckout(t, "echo 'stub: declined' >&2\nexit "+exit)
 	r, out, diag := newRunner(false)
 	req := request(t)
 	req.RepoRoot = repo
@@ -40,9 +41,25 @@ func checkLoopPrintsNoHint(t *testing.T, wantCode, exit string) {
 	}
 }
 
+func TestLoopPrintsTheReviewUsageLimitHint(t *testing.T) {
+	repo := loopCheckout(t, "echo \"You've hit your limit · resets 4pm (UTC)\" >&2\nexit 1")
+	r, out, diag := newRunner(false)
+	req := request(t)
+	req.RepoRoot = repo
+	code := Run(t.Context(), r, []string{"--agent", "claude", "--output", filepath.Join(t.TempDir(), "receipts")}, req)
+	printed := out.String() + diag.String()
+	if code != cli.ExitRefused || !strings.Contains(printed, "loop: agent-failed: ") ||
+		!strings.Contains(printed, "try: the agent hit its usage limit") {
+		t.Fatalf("exit = %d, want the agent-failed stop and usage hint:\n%s", code, printed)
+	}
+	if flags := testkit.HintNames(printed); strings.Join(flags, " ") != "--agent" {
+		t.Errorf("hint flags = %v, want only --agent", flags)
+	}
+}
+
 // loopCheckout stands the test in a checkout with one uncommitted change, with
-// an agent that refuses on stderr, writes nothing, and exits with exit.
-func loopCheckout(t *testing.T, exit string) string {
+// a script standing in for the agent.
+func loopCheckout(t *testing.T, script string) string {
 	t.Helper()
 	repo, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -71,7 +88,7 @@ func loopCheckout(t *testing.T, exit string) string {
 	write(notes, "new\n", 0o600)
 
 	bin := t.TempDir()
-	write(filepath.Join(bin, "claude"), "#!/bin/sh\necho 'stub: declined' >&2\nexit "+exit+"\n", 0o700)
+	write(filepath.Join(bin, "claude"), "#!/bin/sh\n"+script+"\n", 0o700)
 	t.Chdir(repo)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	testenv.ClearAgentEnv(t)

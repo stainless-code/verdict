@@ -51,6 +51,10 @@ func fakeAgent(mode string) int {
 	switch mode {
 	case "write":
 		return copyReview()
+	case "diagnostic":
+		fmt.Fprint(os.Stdout, os.Getenv("FAKE_STDOUT"))
+		fmt.Fprint(os.Stderr, os.Getenv("FAKE_STDERR"))
+		return 7
 	case "exit":
 		fmt.Fprintln(os.Stderr, "fake agent: the model refused the request")
 		code, err := strconv.Atoi(os.Getenv("FAKE_EXIT"))

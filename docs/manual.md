@@ -206,9 +206,9 @@ shortlist with its install command. Detection is a presence probe, not an
 authentication check, so an installed-but-unauthenticated agent fails later as
 its own typed refusal with its stderr recorded. The launch is one finder
 (`--finders 1` equivalent), the round count defaults to two so one repair round
-still applies, and the watchdog budget is 300 s unless `--timeout <secs>`
-names another; the run service validates it the same way `run --timeout` does
-(a non-positive or non-numeric value refuses `bad-timeout`).
+still applies. `--timeout <secs>` gives Git snapshot setup and each agent
+launch separate budgets of 300 seconds by default. A non-positive or
+non-numeric value refuses `bad-timeout`.
 
 The printed next steps name the full equivalent the operator would type —
 `fetch` (or `fetch-local`), `run`, then `record` (with `--dry-run` for a URL
@@ -729,8 +729,9 @@ review comment verdict authored, unresolved, and its last comment is a human
 question with no ledger entry answering it; the oldest questions come first and
 the rest are `deferred`. `--max-threads` defaults to 20. Zero pending is success
 and launches no agent. `--agent` drafts one `drain.replies.json` through the
-`run` launcher; `drafts-invalid` and `drafts-stale` name a bad site or a moved
-plan.
+`run` launcher. `--timeout <secs>` gives Git snapshot setup and the draft
+agent separate budgets of 300 seconds by default. `drafts-invalid` and
+`drafts-stale` name a bad site or a moved plan.
 
 `--post` validates the drafts first, checks the `thread_reply` capability, then
 refreshes threads and the login. A thread now resolved, answered in the
@@ -1432,6 +1433,10 @@ the behavior stays off until a layer above turns it on.
 | run                   | defaults.monthly_budget_usd    | unset            |
 
 <!-- defaults-at-a-glance:end -->
+
+The `--timeout` values for `demo` and `run` apply separately to Git
+snapshot setup and each agent launch. The `loop` deadline covers all
+phases, including Git snapshot setup.
 
 `post` binds an approval only when `--bind` is passed or the captured policy
 sets `requirements.require_bind`; `gate` needs one dimension
@@ -5088,7 +5093,7 @@ agent's own failure visible to CI:
 | `agent-mismatch`        | the binary answered the identity probe with a failure or the wrong text                                            | 1           |
 | `agent-missing`         | the binary is not on `PATH`                                                                                        | 1           |
 | `agent-spawn-failed`    | the binary resolved but could not be started                                                                       | 1           |
-| `agent-timeout`         | the watchdog killed it after `--timeout` seconds                                                                   | 1           |
+| `agent-timeout`         | Git snapshot setup exceeded its budget, or the watchdog killed the agent after `--timeout` seconds                 | 1           |
 | `agent-failed`          | it exited non-zero — **its exit code is the process exit code**                                                    | the agent's |
 | `no-review-artifact`    | it exited `0` and wrote no `review.json` (or a non-file), and no fenced findings block on stdout could be salvaged | 1           |
 | `stale-review-artifact` | `review.json` is older than this launch (an earlier run's)                                                         | 1           |
@@ -8421,8 +8426,9 @@ confirms it). A host without the sandbox stops the loop at that verify with
 unwrapped on its own. `--sandbox-network-only` cuts the network only — it gives
 no filesystem or PID isolation, so the command can still read and write as
 you — and `--no-sandbox` runs the command unsandboxed, as you, with a warning;
-the three are mutually exclusive. Every phase runs under the `--timeout` deadline, and the review's
-two launch-to-check attempts each get half the time that remains. The next
+the three are mutually exclusive. Every phase runs under the `--timeout`
+deadline, including Git snapshot setup. The review's two launch-to-check
+attempts each get half the time that remains. The next
 round fetches the working tree again and reviews the fixes from scratch, so a
 review never grades a tree that changed under it. The last round has no fix
 phase: nothing would review it. The loop never commits, stages, pushes, posts,
@@ -8468,7 +8474,7 @@ The loop stops on the first of:
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pass`         | the round's gate passed                                                                                                                                                                    |
 | `max-rounds`   | the last round's gate failed (`--max-rounds` 1–20, default 3)                                                                                                                              |
-| `timeout`      | the `--timeout` deadline (default `600s`; `600`, `600s`, `10m`) passed — a phase or a spawn's watchdog ran out of the time that remained                                                   |
+| `timeout`      | the `--timeout` deadline (default `600s`; `600`, `600s`, `10m`) ran out during a phase, Git snapshot setup, or an agent launch                                                             |
 | `cost-budget`  | the summed round `cost_usd` reached `--max-cost-usd`, a round's spend could not be measured while `--max-cost-usd` is set (`budget-unknown`), or the monthly spend ceiling refused a spawn |
 | `no-progress`  | no finding open after the previous round was resolved — every previous open sig is still open                                                                                              |
 | `agent-failed` | the agent process failed; the refusal is `run`'s own, carried as-is                                                                                                                        |
@@ -8524,7 +8530,8 @@ per round — the bundle, timestamps, `open` and `open_sigs`, `gate`, `cost_usd`
 `fix` (`null` when no fix ran; `fix.verify` is the verify receipt, `null` when
 the fix declared no command) and `refusal` — and `summary.json` with the stop
 reason, `passed`, the limits, the summed cost, the plan, and every round. A
-phase that never ran leaves its observation `null`. `--json` prints the same
+refusal from a Git snapshot timeout or a recognized agent usage limit includes
+a `hint`. A phase that never ran leaves its observation `null`. `--json` prints the same
 summary as the envelope's `data` (`$defs/loopData`). Exit 0 means the last gate
 passed (or a `--print` render); 1 any other stop, a `timeout` stop whose
 deadline canceled a phase included; 2 usage; 3 an operator cancel — a `^C`
