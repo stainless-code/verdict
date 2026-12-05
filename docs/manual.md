@@ -4672,8 +4672,9 @@ With `--allow-shell`, the review sandbox hides `.credentials.json*` under
 Linux, bubblewrap masks files present at launch. On macOS, the sandbox also
 closes the login keychain. Set `ANTHROPIC_API_KEY` to sign in to a sandboxed
 Claude Code shell review. When the active login file exists and the key is
-unset, verdict warns that the review cannot sign in. The macOS keychain
-warning also applies when the key is unset. Each warning names
+unset, verdict warns that the review cannot sign in. On macOS, this file
+warning replaces the keychain warning. If the login file is absent and the
+key is unset, macOS reviews still get the keychain warning. Each warning names
 `--allow-unsandboxed-review` on the verbs that offer it.
 
 Every other row declares none: in the sandbox it writes only its snapshot

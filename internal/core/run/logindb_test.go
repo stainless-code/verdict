@@ -255,10 +255,14 @@ func assertSeatbeltClaudesFileLogin(t *testing.T, shell bool, wantWarning string
 	}
 	stem := `(regex "^` + config + `/\\.credentials\\.json`
 	writable := strings.Contains(profile, `(allow file-read* file-write* `+stem+`[^/]*$"))`)
-	hidden := strings.Contains(profile, `(deny file-read* file-write* `+stem+`[^/]*(/|$)"))`)
+	denyLogin := `(deny file-read* file-write* ` + stem + `[^/]*(/|$)"))`
+	hidden := strings.Contains(profile, denyLogin)
 	if writable == shell || hidden != shell {
 		t.Errorf("Seatbelt shell=%t: hidden = %t, writable = %t, want hidden = %t, writable = %t",
 			shell, hidden, writable, shell, !shell)
+	}
+	if shell && !strings.HasSuffix(profile, denyLogin) {
+		t.Error("the file-login deny must be the final Seatbelt rule for a shell review")
 	}
 	st.warnSandboxLogin(&def)
 	if got := strings.Join(st.warnings, "\n"); got != wantWarning {
