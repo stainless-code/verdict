@@ -125,7 +125,7 @@ other.txt	NEW	1	3
   "confidence": null,
   "security_summary": null,
   "tool_version": "VERSION",
-  "prompts_hash": "3eb97457d1ec0415b089c281612b1352c6c354b00a42872d99bb72aeaec1fb1f",
+  "prompts_hash": "e3a6c6874bf8ced03cc37cd44232f4f8e63ed9c3168adab84f9c12e6a345266f",
   "model": null,
   "author": null,
   "review_models": [],

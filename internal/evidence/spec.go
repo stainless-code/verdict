@@ -20,6 +20,8 @@ const (
 	SpecStatusNA       = "n/a"
 
 	ReasonSpecItemUnknown        = "spec-item-unknown"
+	ReasonSpecAmbiguousMarker    = "spec-item-ambiguous-marker"
+	ReasonSpecAmbiguousGoal      = "spec-item-ambiguous-goal"
 	ReasonSpecEvidenceNotCode    = "spec-evidence-not-code"
 	ReasonSpecEvidenceMismatch   = "spec-evidence-mismatch"
 	ReasonSpecEvidenceUnexpected = "spec-evidence-unexpected"
@@ -70,6 +72,15 @@ type SpecItem struct {
 	fullText   string
 	BlockIndex int
 	Line       int
+}
+
+// CitationText returns the full item text a reviewer can cite, including any
+// suffix omitted from the display text.
+func (item *SpecItem) CitationText() string {
+	if item.fullText != "" {
+		return item.fullText
+	}
+	return item.Text
 }
 
 // SpecCheckInput is one agent-supplied check against an enumerated spec item.
@@ -174,18 +185,14 @@ func MeetsSpecCoverage(covered, total, minPercent int) bool {
 // code evidence for met and violated entries with A2 and A8b, and evaluates
 // coverage against minPercent.
 func VerifySpecChecks(idx *DiffIndex, items []SpecItem, checks []SpecCheckInput, minPercent int) SpecCoverage {
-	exact, markerless := specItemKeys(items)
+	keys := specItemKeys(items)
 
 	results := make([]SpecCheckResult, len(checks))
 	covered := make(map[string]struct{}, len(items))
 	allValid := true
 	for i, chk := range checks {
-		text := normalizeLine(chk.Item)
-		item := exact[text]
-		if item == nil {
-			item = markerless[stripSpecMarker(text)]
-		}
-		res := verifyOneSpecCheck(idx, item, i, chk)
+		item, reason := keys.match(chk.Item)
+		res := verifyOneSpecCheck(idx, item, reason, i, chk)
 		results[i] = res
 		if !res.Valid {
 			allValid = false
@@ -211,52 +218,92 @@ func VerifySpecChecks(idx *DiffIndex, items []SpecItem, checks []SpecCheckInput,
 	}
 }
 
-// specItemKeys indexes full text and unambiguous markerless references.
-func specItemKeys(items []SpecItem) (exact, markerless map[string]*SpecItem) {
-	exact = make(map[string]*SpecItem, len(items))
-	markerless = make(map[string]*SpecItem, len(items))
-	for i := range items {
-		item := &items[i]
-		text := item.Text
-		if item.fullText != "" {
-			text = item.fullText
-		}
-		exact[text] = item
-		key := stripSpecMarker(text)
-		if _, exists := markerless[key]; exists {
-			// A markerless reference cannot distinguish these requirements.
-			markerless[key] = nil
-		} else {
-			markerless[key] = item
-		}
-	}
-	return exact, markerless
+type specAlias struct {
+	item   *SpecItem
+	capped bool
 }
 
-// stripSpecMarker removes a list marker and optional checkbox from text
+type specItemIndex struct {
+	exact   map[string]*SpecItem
+	aliases map[string]specAlias
+}
+
+// specItemKeys keeps exact citations available when shorter forms collide.
+func specItemKeys(items []SpecItem) specItemIndex {
+	keys := specItemIndex{
+		exact:   make(map[string]*SpecItem, len(items)),
+		aliases: make(map[string]specAlias, len(items)),
+	}
+	for i := range items {
+		item := &items[i]
+		text := item.CitationText()
+		keys.exact[text] = item
+		keys.addAlias(text, item, false)
+		if item.fullText != "" {
+			keys.addAlias(normalizeLine(item.Text), item, true)
+		}
+	}
+	return keys
+}
+
+func (keys specItemIndex) addAlias(text string, item *SpecItem, capped bool) {
+	key := stripSpecMarker(text)
+	alias, exists := keys.aliases[key]
+	if exists && alias.item != item {
+		// Once a citation is ambiguous, later items cannot make it unique.
+		item = nil
+	}
+	keys.aliases[key] = specAlias{item: item, capped: capped || alias.capped}
+}
+
+func (keys specItemIndex) match(citation string) (*SpecItem, string) {
+	text := normalizeLine(citation)
+	if item := keys.exact[text]; item != nil {
+		return item, ""
+	}
+	alias, exists := keys.aliases[stripSpecMarker(text)]
+	switch {
+	case !exists:
+		return nil, ReasonSpecItemUnknown
+	case alias.item != nil:
+		return alias.item, ""
+	case alias.capped:
+		return nil, ReasonSpecAmbiguousGoal
+	default:
+		return nil, ReasonSpecAmbiguousMarker
+	}
+}
+
+// stripSpecMarker removes a list or heading marker from text
 // whose whitespace has already been normalized.
 func stripSpecMarker(text string) string {
-	if isBulletItem(text) {
-		text = text[2:]
-		for _, checkbox := range []string{"[ ] ", "[x] ", "[X] "} {
-			if rest, ok := strings.CutPrefix(text, checkbox); ok {
-				return rest
-			}
+	if heading, ok := atxHeadingText(text); ok && heading != "" {
+		return heading
+	}
+	if isNumberedItem(text) {
+		return text[strings.IndexAny(text, ".)")+2:]
+	}
+	if !isBulletItem(text) {
+		return text
+	}
+	text = text[2:]
+	// Checkbox state does not affect whether a requirement is covered.
+	for _, checkbox := range []string{"[ ] ", "[x] ", "[X] "} {
+		if rest, ok := strings.CutPrefix(text, checkbox); ok {
+			return rest
 		}
-	} else if isNumberedItem(text) {
-		text = text[strings.IndexAny(text, ".)")+2:]
 	}
 	return text
 }
 
 // verifyOneSpecCheck grades a check against its matched item and the diff.
-func verifyOneSpecCheck(idx *DiffIndex, item *SpecItem, index int, chk SpecCheckInput) SpecCheckResult {
+func verifyOneSpecCheck(idx *DiffIndex, item *SpecItem, matchReason string, index int, chk SpecCheckInput) SpecCheckResult {
 	if item == nil {
 		return SpecCheckResult{
 			Index:  index,
 			Item:   chk.Item,
 			Status: chk.Status,
-			Reason: ReasonSpecItemUnknown,
+			Reason: matchReason,
 		}
 	}
 	reason, quoteReason := specEvidenceFailure(idx, chk)

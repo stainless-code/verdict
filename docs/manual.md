@@ -620,8 +620,10 @@ promotes.
 
 A spec source that enumerates nothing still states a goal, so one item is
 synthesized from the source's first heading or, if there is no heading, its
-first prose line. Verdict caps the displayed goal at 300 runes. Copy its full
-text into the check so Verdict can tell goals with the same opening apart.
+first prose line. You may include the Markdown heading marker. Verdict caps
+the displayed goal at 300 runes. You can cite that displayed text when it
+identifies one goal. If several goals share the same displayed text, cite the
+full goal.
 
 Every enumerated item needs a check — the threshold does not relax that. A
 missing entry is `spec-check-missing` (error) at any coverage level, so

@@ -613,7 +613,7 @@ func TestVerifySpecChecksAmbiguousMarkers(t *testing.T) {
 	}, 100)
 	assertSpecCoverage(t, &got, 2, 1, false, false)
 	for _, chk := range got.Checks[1:] {
-		assertSpecCheckReason(t, &chk, "spec-item-unknown", "")
+		assertSpecCheckReason(t, &chk, "spec-item-ambiguous-marker", "")
 	}
 	if len(got.Missing) != 1 || got.Missing[0].ID != "0:2" {
 		t.Fatalf("missing = %+v, want only 0:2", got.Missing)
@@ -647,5 +647,27 @@ func TestVerifySpecChecksLongGoals(t *testing.T) {
 	assertSpecCoverage(t, &got, 2, 2, true, true)
 	if got.Checks[1].ItemID != "1:1" || got.Checks[1].Item != strings.Repeat("é", 300) {
 		t.Errorf("second check = %+v, want 1:1 with display text capped at 300 runes", got.Checks[1])
+	}
+}
+
+func TestVerifySpecChecksCappedGoal(t *testing.T) {
+	t.Parallel()
+	display := strings.Repeat("é", 299)
+	items := evidence.EnumerateSpecItems([]evidence.SpecBlock{{Text: display + " require a reset"}})
+	got := evidence.VerifySpecChecks(nil, items, []evidence.SpecCheckInput{
+		{Item: display + " ", Status: "n/a"},
+	}, 100)
+	assertSpecCoverage(t, &got, 1, 1, true, true)
+}
+
+func TestVerifySpecChecksHeadingMarkers(t *testing.T) {
+	t.Parallel()
+	items := evidence.EnumerateSpecItems([]evidence.SpecBlock{{Text: "###### Reject expired tokens"}})
+	got := evidence.VerifySpecChecks(nil, items, []evidence.SpecCheckInput{
+		{Item: "###### Reject expired tokens ###", Status: "n/a"},
+	}, 100)
+	assertSpecCoverage(t, &got, 1, 1, true, true)
+	if got.Checks[0].Item != "Reject expired tokens" {
+		t.Errorf("item = %q, want heading text", got.Checks[0].Item)
 	}
 }
