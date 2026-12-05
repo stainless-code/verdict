@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -162,7 +163,7 @@ func testLegacyRegistryRebuildsOnce(t *testing.T, version string) {
 	root := t.TempDir()
 	makeRepo(t, root, ".")
 	registryPath := filepath.Join(t.TempDir(), "projects.json")
-	seed := `{"schema_version":"` + version + `","roots":[]}`
+	seed := legacyRegistrySeed(root, version)
 	if err := os.WriteFile(registryPath, []byte(seed), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -189,6 +190,20 @@ func testLegacyRegistryRebuildsOnce(t *testing.T, version string) {
 		t.Fatal(err)
 	}
 	assertCached(t, &second)
+}
+
+// legacyRegistrySeed renders a registry file from another schema. A
+// schema-1 entry carries its warnings as plain strings, the shape a full
+// decode into the schema-2 form would reject before ever reaching the
+// version check.
+func legacyRegistrySeed(root, version string) string {
+	if version != "1" {
+		return `{"schema_version":"` + version + `","roots":[]}`
+	}
+	quoted := strconv.Quote(root)
+	return `{"schema_version":"1","roots":[{"scanned_at":"2026-11-12T09:00:00Z","path":` + quoted +
+		`,"repos":[` + quoted + `],"warnings":[` + strconv.Quote("serve: max visits 1 reached at "+root) +
+		`],"depth":1,"max_visits":20000,"max_repos":500,"visits":1,"symlinks":0,"skipped_patterns":0,"truncated":true}]}`
 }
 
 func assertCached(t *testing.T, got *Discovery) {

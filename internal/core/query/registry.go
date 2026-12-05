@@ -29,7 +29,6 @@ var (
 	errUnsafeRegistryFile      = errors.New("unsafe registry file")
 	errUnsafeRegistryDirectory = errors.New("unsafe registry directory")
 	errInvalidRegistryPath     = errors.New("invalid registry path")
-	errWrongRegistryVersion    = errors.New("wrong registry version")
 )
 
 type registry struct {
@@ -82,21 +81,25 @@ func loadRegistry(path string, disabled bool, verb string) (registry, string) {
 	if disabled {
 		return registry{}, ""
 	}
-	var saved registry
 	raw, err := readRegistry(path)
-	if err == nil {
-		err = json.Unmarshal(raw, &saved)
-		if err == nil && saved.Version != registrySchemaVer {
-			err = errWrongRegistryVersion
-		}
+	if err != nil {
+		return registry{}, verbOrDefault(verb) + ": registry unavailable or corrupt; rebuilding"
 	}
-	switch {
-	case errors.Is(err, errWrongRegistryVersion):
-		// An older or newer schema is an expected upgrade, not corruption:
-		// rebuild without warning, so a format switch adds no line to any
-		// caller's output.
+	// Only the schema version is decoded first: a file from another schema
+	// stores warnings in that schema's shape, so a full decode would fail
+	// before the version could be checked and misreport an expected
+	// upgrade as corruption. A mismatch rebuilds silently.
+	var probe struct {
+		Version string `json:"schema_version"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return registry{}, verbOrDefault(verb) + ": registry unavailable or corrupt; rebuilding"
+	}
+	if probe.Version != registrySchemaVer {
 		return registry{}, ""
-	case err != nil:
+	}
+	var saved registry
+	if err := json.Unmarshal(raw, &saved); err != nil {
 		return registry{}, verbOrDefault(verb) + ": registry unavailable or corrupt; rebuilding"
 	}
 	return saved, ""

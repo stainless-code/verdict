@@ -2650,7 +2650,10 @@ model", "get one finding plus its fix prompt") straight from `internal/core/quer
 with the same envelope (`at`, `repo`, `pr`, `next`, `warnings` plus the view
 data) `verdict serve` renders. The `warnings` name the surface that composed
 them — `mcp:` from these tools, `serve:` over HTTP — so a capped listing
-reads `mcp: bundle cap …` here. The served root is the repository the server
+reads `mcp: bundle cap …` here. One exception passes through unprefixed on
+every surface: a warning the read service composed itself, such as
+`reproduced finding … has no runnable artifact` from a single-finding read,
+is the service's sentence, not the surface's. The served root is the repository the server
 runs in (its git top level, as `acp` and the target-taking tools resolve it),
 never the directory the binary is installed in:
 
@@ -2770,7 +2773,9 @@ unknown methods answer `-32601`.
 
 Four `verdict/`-namespaced extension methods carry the reads, and each result
 is the query view's data fields plus `at`, `repo`, `pr`, `next`, and
-`warnings` (naming `acp:`, the surface that composed them):
+`warnings` (naming `acp:`, the surface that composed them; a warning the
+read service composed itself — `reproduced finding … has no runnable
+artifact` — passes through unprefixed, as on the MCP tools):
 
 - `verdict/bundles/list` (`{pattern?}`) lists every bundle under the served
   root (via `query.Layer.Bundles`), one row each with its counts and head.
@@ -3731,7 +3736,10 @@ verdict dashboard [<owner/repo>] [--root <dir>] [--once] [--tab <name>]
   (depth 6, 20000 directory visits, 500 repositories) and the 24-hour
   registry cache it shares with `serve` — one entry per root and scan
   limits, its stored warnings carrying no command name, so a warm hit
-  renders `dashboard:` here and `serve:` there.
+  renders `dashboard:` here and `serve:` there. The `.gitignore`
+  skipped-pattern warnings and their `… and N more` summary stay path-led
+  and unprefixed, fresh and cached alike: they name a file and line, not a
+  command.
 - `<owner/repo>` narrows the Overview, the Queue, and the default bundle to
   that repository's bundles. The totals are summed over them, and withheld
   (`—`) when one of them refused, when a listing was cut, or when a refused
@@ -3801,7 +3809,9 @@ refused, because those are rows and messages in the frame, not failures. The
 frame is the terminal's size when stdout is a terminal, and 80×24 otherwise;
 `--width`/`--height` override both. It never carries an escape sequence,
 color or otherwise, never starts the watcher, and the layer's warnings go to
-stderr as `warn:` lines naming `dashboard:`. `--once` has no `--json` form (usage error, exit 2):
+stderr as `warn:` lines naming `dashboard:` — except the path-led
+`.gitignore` skipped-pattern warnings and their `… and N more` summary,
+which name a file and line and stay unprefixed, fresh and cached alike. `--once` has no `--json` form (usage error, exit 2):
 read the same views as JSON through `verdict serve` or the MCP query tools.
 
 **Look.** Color uses the 16 ANSI colors only, so the terminal's own theme
