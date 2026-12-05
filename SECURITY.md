@@ -139,9 +139,10 @@ In scope (highest priority first):
   homes opencode, codex and pi get there — `XDG_DATA_HOME`/`XDG_STATE_HOME`,
   `CODEX_HOME`, `PI_CODING_AGENT_DIR` — seeded with no-follow copies of
   their logins and model configuration, for every review launch, sandboxed or
-  not), and, for claude alone, its debug log, its login's token refresh, its
-  CLI cache, and its launch's own `~/.claude/projects/<slug>` (made before
-  the launch and removed after), and the devices a process needs; no other
+  not), and, for claude alone, its debug log, its login's token refresh while
+  the shell is denied, its macOS CLI cache, and its launch's own
+  `~/.claude/projects/<slug>` (made before the launch and removed after),
+  and the devices a process needs; no other
   row writes anything under the real `HOME`. It cannot write
   anything a later session loads as instructions or code or trusts
   (`~/.claude.json`, claude's settings, hooks, plugins, shell snapshots,
@@ -162,8 +163,8 @@ In scope (highest priority first):
   that holds them), pi, claude, copilot and gemini, the X11
   cookie, the 1Password, Bitwarden and Secretive ssh-agent socket
   directories, the rest of that list and the variables that relocate them),
-  except its own login, nor the host temp roots (and on Linux `/run`). On
-  macOS it cannot connect to a unix socket beyond the resolver's and
+  except its own login where allowed, nor the host temp roots (and on Linux
+  `/run`). On macOS it cannot connect to a unix socket beyond the resolver's and
   syslog's, and cannot look up a Mach service beyond the allowlist
   (directory lookups, trustd, SystemConfiguration, and for claude without
   `--allow-shell` the keychain brokers) — so no preference write,
@@ -185,10 +186,13 @@ In scope (highest priority first):
   outside a hidden temp root too); on Linux the network namespace is the
   host's, so an abstract-namespace unix socket (a `dbus-launch` session bus,
   an X11 display without its cookie) and a filesystem socket under `HOME`
-  outside the table stay reachable; claude's own data paths stay writable,
-  so it can alter its own logs, CLI cache, or token store, though nothing a
-  later session loads or trusts; the review shell is denied by flags only for
-  `claude`, `bob`, and `pi` — every other row's agent has a live shell
+  outside the table stay reachable. Without `--allow-shell`, Claude Code's
+  Linux login file stays writable so it can renew its token. A review would
+  have to get past Claude Code's own permissions to replace the file. The
+  launch denies shell tools, scopes the write grant to the review folder,
+  and starts no MCP servers. With `--allow-shell`, verdict's review sandbox
+  hides Claude Code's saved login on both Linux and macOS. Only `claude`,
+  `bob`, and `pi` deny the review shell by flag. Every other row has a live shell
   inside the sandbox. `codex` runs in its own `--sandbox workspace-write`
   sandbox instead of verdict's — a nested Seatbelt profile fails on macOS —
   so codex confines its writes to the snapshot but nothing hides the

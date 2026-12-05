@@ -181,6 +181,8 @@ type reviewBox struct {
 	state       []statePath
 	readOnly    []statePath
 	dirs        []statePath
+	// Login prefixes can include copies left by a token refresh.
+	shellFileLogins []statePath
 	// hiddenDataDirs are the credential directories a Linux launch makes
 	// when missing, so bwrap, which mounts only what exists, hides them.
 	hiddenDataDirs []string
@@ -266,9 +268,17 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	}
 	st.box = box
 	st.warnStateless(def)
-	st.warnKeychainLogin(def)
+	st.warnSandboxLogin(def)
 	st.warnNested(def)
 	return nil
+}
+
+func (st *state) warnSandboxLogin(def *agentcatalog.Launch) {
+	if len(st.box.shellFileLogins) > 0 && def.KeyEnv != "" && hostsandbox.EnvLookup(st.childEnv(), def.KeyEnv) == "" {
+		st.boxWarn(core.Msgf("%s's saved Linux sign-in is hidden by verdict's review sandbox under %s; "+
+			"set %s for its review launches%s", def.Name, flagAllowShell, def.KeyEnv, st.optOutRemedy()))
+	}
+	st.warnKeychainLogin(def)
 }
 
 // warnKeychainLogin warns a macOS launch of a row whose saved sign-in is the
@@ -309,6 +319,21 @@ func (b *reviewBox) dropKeychain() {
 	keychain := filepath.Join(b.home, keychainState)
 	b.state = slices.DeleteFunc(b.state, func(s statePath) bool { return !s.prefix && s.path == keychain })
 	b.shellKeychain = true
+}
+
+// dropFileLogins lets the credential table mask saved sign-ins even when a
+// catalog row would normally keep them writable for token renewal.
+func (b *reviewBox) dropFileLogins() {
+	if b.operator {
+		return
+	}
+	b.state = slices.DeleteFunc(b.state, func(s statePath) bool {
+		if !slices.Contains(b.credentials, s.path) {
+			return false
+		}
+		b.shellFileLogins = append(b.shellFileLogins, s)
+		return true
+	})
 }
 
 // valueFullAccess is codex's sandbox mode that starts no sandbox of its own.
@@ -471,23 +496,43 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	return box, why, perr
 }
 
-// policyBox resolves the launch's state and what it must hide: on Linux
-// the credential directories a launch makes when missing, and under
-// --allow-shell no keychain.
+// policyBox resolves the launch's state and credential masks for the host.
 func (st *state) policyBox(def *agentcatalog.Launch, env, credentials []string, in hostsandbox.Inputs,
 	mechanism string,
 ) (*reviewBox, error) {
+	if mechanism == hostsandbox.BwrapTool {
+		return st.bwrapPolicyBox(def, env, credentials, in)
+	}
 	box, err := newReviewBox(def, env, credentials)
 	if err != nil {
 		return nil, err
 	}
-	if mechanism == hostsandbox.BwrapTool {
-		if box.hiddenDataDirs, err = openCodeDataDirs(in); err != nil {
-			return nil, err
-		}
-	}
 	if st.req.AllowShell {
 		box.dropKeychain()
+	}
+	return box, nil
+}
+
+func (st *state) bwrapPolicyBox(def *agentcatalog.Launch, env, credentials []string, in hostsandbox.Inputs,
+) (*reviewBox, error) {
+	if def.Source != agentSourcePrefs {
+		// The catalog's Library paths belong to macOS. A prefs row can name
+		// a different Library directory for its own data on Linux.
+		linux := *def
+		linux.StateWritable = slices.DeleteFunc(slices.Clone(def.StateWritable), func(rel string) bool {
+			return strings.HasPrefix(rel, "Library/")
+		})
+		def = &linux
+	}
+	box, err := newReviewBox(def, env, credentials)
+	if err != nil {
+		return nil, err
+	}
+	if box.hiddenDataDirs, err = openCodeDataDirs(in); err != nil {
+		return nil, err
+	}
+	if st.req.AllowShell {
+		box.dropFileLogins()
 	}
 	return box, nil
 }
@@ -1032,6 +1077,7 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) []string {
 	// (~/.pi, ~/.codex) would otherwise expose the real file again — less the
 	// agent's own login, which its writable state binds.
 	others := slices.DeleteFunc(slices.Clone(box.credentials), box.ownLogin())
+	others = append(others, existingState(box.shellFileLogins)...)
 	var hiddenDirs []string
 	for _, mount := range hostsandbox.CredentialMounts(others) {
 		argv = append(argv, mount.Argv()...)

@@ -164,6 +164,80 @@ const agyKeychainWarning = "agy's saved macOS sign-in is in your login keychain,
 	"agy to sign in with it rather than your saved account; pass --allow-unsandboxed-review to review without " +
 	"the sandbox"
 
+func TestBwrapClaudesLogin(t *testing.T) {
+	t.Parallel()
+	posixOnly(t)
+	const warning = "claude's saved Linux sign-in is hidden by verdict's review sandbox under --allow-shell; " +
+		"set ANTHROPIC_API_KEY for its review launches"
+	for _, tc := range []struct {
+		name, config, key, wantWarning string
+		shell, optOut                  bool
+	}{
+		{name: "default", config: ".claude"},
+		{
+			name: "shell", config: ".claude", shell: true, optOut: true,
+			wantWarning: warning + "; pass --allow-unsandboxed-review to review without the sandbox",
+		},
+		{name: "relocated", config: "config", shell: true, wantWarning: warning},
+		{name: "api key", config: ".claude", shell: true, key: "k"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			home := mustResolve(t, t.TempDir())
+			config := filepath.Join(home, tc.config)
+			env := []string{"HOME=" + home, "ANTHROPIC_API_KEY=" + tc.key}
+			if tc.config != ".claude" {
+				env = append(env, "CLAUDE_CONFIG_DIR="+config)
+			}
+			st := &state{req: &core.RunRequest{Environ: env, AllowShell: tc.shell, UnsandboxedOptOut: tc.optOut}}
+			assertBwrapClaudesLogin(t, st, home, config, tc.wantWarning)
+		})
+	}
+}
+
+func assertBwrapClaudesLogin(t *testing.T, st *state, home, config, wantWarning string) {
+	t.Helper()
+	const login, backup = ".credentials.json", ".credentials.json.backup"
+	writeUnder(t, config, login, "fixture")
+	writeUnder(t, config, backup, "fixture")
+	env := st.req.Environ
+	in := hostsandbox.Inputs{ChildEnv: env}
+	credentials, err := in.CredentialLocations(t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, _ := lookupAgent("claude")
+	st.box, err = st.policyBox(&def, env, credentials, in, hostsandbox.BwrapTool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.box.mechanism = hostsandbox.BwrapTool
+	argv, err := st.box.prefix([]string{t.TempDir()}, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBwrapLoginMount(t, argv, filepath.Join(config, login), st.req.AllowShell)
+	assertBwrapLoginMount(t, argv, filepath.Join(config, backup), st.req.AllowShell)
+	if _, err := os.Lstat(filepath.Join(home, "Library")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("a Linux review creates macOS Library state")
+	}
+	st.warnSandboxLogin(&def)
+	if got := strings.Join(st.warnings, "\n"); got != wantWarning {
+		t.Errorf("warning = %q, want %q", got, wantWarning)
+	}
+}
+
+func assertBwrapLoginMount(t *testing.T, argv []string, path string, closed bool) {
+	t.Helper()
+	args := strings.Join(argv, "\x00") + "\x00"
+	writable := strings.Contains(args, "--bind\x00"+path+"\x00"+path+"\x00")
+	hidden := strings.Contains(args, "--ro-bind\x00/dev/null\x00"+path+"\x00")
+	if hidden != closed || writable == closed {
+		t.Errorf("bwrap login %s: hidden = %t, writable = %t, want hidden = %t, writable = %t",
+			filepath.Base(path), hidden, writable, closed, !closed)
+	}
+}
+
 // TestAgyKeychainLoginWarnsUnderSeatbelt proves a macOS sandbox launch of
 // agy, whose saved sign-in is the keychain its profile keeps closed, names
 // the variable that signs it in instead and the setting it needs — still
@@ -278,13 +352,18 @@ func TestAllowShellClosesClaudesKeychain(t *testing.T) {
 // the keychain is its own exactly when the shell is denied.
 func assertShellKeychain(t *testing.T, shell bool) {
 	t.Helper()
-	req, _ := sandboxRequest(t, "claude", lookEverything)
-	req.Print, req.AllowShell = true, shell
-	st := &state{req: req}
-	def, _ := st.lookupAgent("claude")
-	box, why, err := st.buildBox(t.Context(), &def)
-	if err != nil || why != "" {
-		t.Fatalf("shell %v: buildBox = %v, %q", shell, err, why)
+	home := mustResolve(t, t.TempDir())
+	env := []string{"HOME=" + home}
+	in := hostsandbox.Inputs{ChildEnv: env}
+	credentials, err := in.CredentialLocations(t.TempDir(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &state{req: &core.RunRequest{AllowShell: shell}}
+	def, _ := lookupAgent("claude")
+	box, err := st.policyBox(&def, env, credentials, in, hostsandbox.SandboxExecTool)
+	if err != nil {
+		t.Fatalf("shell %v: policyBox: %v", shell, err)
 	}
 	profile, err := seatbeltReviewProfile([]string{"/w"}, "", box)
 	if err != nil {
@@ -296,6 +375,10 @@ func assertShellKeychain(t *testing.T, shell bool) {
 		strings.Contains(profile, "(allow file-read* file-write* "+keychain) != own {
 		t.Errorf("shell %v: keychain() = %v; profile:\n%s", shell, box.keychain(), profile)
 	}
+	if err := box.makeStateDirs(); err != nil {
+		t.Fatal(err)
+	}
+	assertPrivateDir(t, filepath.Join(home, "Library", "Caches", "claude-cli-nodejs"))
 }
 
 // TestMakeHiddenDirMakesAMissingDataDir proves a missing opencode data
