@@ -29,14 +29,14 @@ func (l *Layer) Compare(ctx context.Context, rootID, bundle, baseline string) (*
 	// resolved against the same discovered set.
 	names, _, _ := l.listBundles(root)
 	set := bundleSet(names)
-	dir, ok, ref := resolveAmong(root, bundle, set)
+	dir, ok, ref := l.resolveAmong(root, bundle, set)
 	if ref != nil {
 		return nil, ref
 	}
 	if !ok {
 		return nil, ErrNotFound
 	}
-	baseDir, ref := baselineAmong(root, baseline, set)
+	baseDir, ref := l.baselineAmong(root, baseline, set)
 	if ref != nil {
 		return nil, ref
 	}
@@ -55,7 +55,7 @@ func (l *Layer) Compare(ctx context.Context, rootID, bundle, baseline string) (*
 		Next:     reportCommand(bundleRepo(dir), bundle, filepath.Base(baseDir)),
 		Repo:     bundleRepo(dir),
 		Pr:       bundle,
-		Warnings: detailWarnings(resp.Warnings, bundle, inv),
+		Warnings: l.detailWarnings(resp.Warnings, bundle, inv),
 		Data:     normalizeReportData(root.Path, resp.Data),
 		Sources:  inv.sources,
 	}
@@ -70,33 +70,33 @@ func (l *Layer) Compare(ctx context.Context, rootID, bundle, baseline string) (*
 // this root does not hold reads missing, not malformed, and a directory whose
 // physical path leaves the root refuses: a symlinked state home must not widen
 // what one served root exposes.
-func baselineAmong(root Root, baseline string, names map[string]bool) (string, *core.RefusalError) {
+func (l *Layer) baselineAmong(root Root, baseline string, names map[string]bool) (string, *core.RefusalError) {
 	if _, ref := config.BundleDir(root.Path, baseline); ref != nil {
-		return "", badBaseline(baseline, ref.Message)
+		return "", l.badBaseline(baseline, ref.Message)
 	}
-	dir, ok, ref := resolveAmong(root, baseline, names)
+	dir, ok, ref := l.resolveAmong(root, baseline, names)
 	switch {
 	case ref != nil:
-		return "", badBaseline(baseline, ref.Message)
+		return "", l.badBaseline(baseline, ref.Message)
 	case !ok:
 		return "", &core.RefusalError{
 			Code: "missing-compare-bundle",
-			Message: core.Msgf("serve compare: baseline %q is not a bundle in this served root "+
-				"(fetch, record, or post that bundle first)", baseline),
+			Message: core.Msgf("%s compare: baseline %q is not a bundle in this served root "+
+				"(fetch, record, or post that bundle first)", l.verb, baseline),
 		}
 	case !insideRoot(root.Path, dir):
-		return "", badBaseline(baseline, "it resolves outside this served root")
+		return "", l.badBaseline(baseline, "it resolves outside this served root")
 	}
 	return dir, nil
 }
 
 // badBaseline renders the one refusal a baseline value that cannot name a
 // bundle in the served root receives.
-func badBaseline(baseline, detail string) *core.RefusalError {
+func (l *Layer) badBaseline(baseline, detail string) *core.RefusalError {
 	return &core.RefusalError{
 		Code: "bad-baseline",
-		Message: core.Msgf("serve compare: baseline %q must name a bundle in this served root: %s",
-			baseline, detail),
+		Message: core.Msgf("%s compare: baseline %q must name a bundle in this served root: %s",
+			l.verb, baseline, detail),
 	}
 }
 

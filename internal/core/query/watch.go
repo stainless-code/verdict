@@ -74,7 +74,7 @@ func newWatchState(ctx context.Context, layer *Layer) *watchState {
 }
 
 func (w *watchState) primeRoot(ctx context.Context, root Root) rootWatch {
-	if rootTrust(root) != nil {
+	if w.layer.rootTrust(root) != nil {
 		return rootWatch{bundles: map[string]bundleWatch{}}
 	}
 	stateDir := readcommon.StateDir(root.Path)
@@ -152,7 +152,7 @@ func (w *watchState) Tick() []Change {
 }
 
 func (w *watchState) tickRoot(root Root) []Change {
-	if rootTrust(root) != nil {
+	if w.layer.rootTrust(root) != nil {
 		return nil
 	}
 	old := w.roots[root.ID]
@@ -245,7 +245,7 @@ func (w *watchState) Sweep() []Change {
 }
 
 func (w *watchState) sweepRoot(root Root) []Change {
-	if rootTrust(root) != nil {
+	if w.layer.rootTrust(root) != nil {
 		return nil
 	}
 	old := w.roots[root.ID]

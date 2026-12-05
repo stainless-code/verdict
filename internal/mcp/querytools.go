@@ -138,7 +138,7 @@ func queryLayerFor(root, version string, now func() time.Time) (*query.Layer, st
 		Version: version,
 		Roots:   []query.Root{{Path: abs}},
 		Runtime: &core.Runtime{Now: now},
-	}, query.Options{NoWatch: true, Clock: now})
+	}, query.Options{NoWatch: true, Clock: now, Verb: "mcp"})
 	return layer, id
 }
 

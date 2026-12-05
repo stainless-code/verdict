@@ -663,7 +663,7 @@ func assertStoreLinkServesNothing(t *testing.T, link string) {
 	if len(names) != 0 || len(errs) != 1 || errs[0].Code != "corrupt-store" {
 		t.Errorf("listBundles = %v, %v; want no names and one corrupt-store row", names, errs)
 	}
-	_, found, ref := resolveAmong(served, "1234", map[string]bool{"1234": true})
+	_, found, ref := layer.resolveAmong(served, "1234", map[string]bool{"1234": true})
 	if found || ref == nil || ref.Code != "bad-config" {
 		t.Errorf("resolveAmong = found %v, %v; want the bad-config refusal", found, ref)
 	}

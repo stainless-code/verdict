@@ -26,10 +26,11 @@ type HintRule struct {
 // lifetime; run and loop need one only where the front door's line names an
 // argument they refuse. Most rows need none, so a row carries only the pointer.
 type verbLines struct {
-	demo  string
-	drain string
-	loop  string
-	run   string
+	demo   string
+	drain  string
+	loop   string
+	report string
+	run    string
 }
 
 // The per-verb lines more than one [hintRules] row shares.
@@ -206,6 +207,9 @@ var hintRules = []HintRule{
 	{
 		codes: []string{"bad-root"},
 		hint:  "try: pass --root <existing-directory>, or run serve inside a checkout",
+		verbs: &verbLines{
+			report: "try: pass --root <existing-directory>, or run report inside a checkout",
+		},
 	},
 	{
 		codes: []string{"bundle-ambiguous"},
@@ -615,6 +619,8 @@ func (r HintRule) own(verb string) string {
 		return r.verbs.drain
 	case verb == "loop":
 		return r.verbs.loop
+	case verb == "report":
+		return r.verbs.report
 	case verb == "run":
 		return r.verbs.run
 	}

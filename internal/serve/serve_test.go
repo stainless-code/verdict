@@ -684,7 +684,7 @@ func newDiscoveredWatchLayer(t *testing.T) (string, string, *query.Layer) {
 		check: "critical", maxBundles: 500,
 		interval: 100 * time.Millisecond, sweep: 300 * time.Millisecond,
 	}
-	layer, err := discoveryLayer(workspace, fixedNow, Request{Version: "1.2.3"}, opts)
+	layer, err := discoveryLayer(workspace, fixedNow, Request{Version: "1.2.3"}, opts, verbServe)
 	if err != nil {
 		t.Fatalf("discoveryLayer: %v", err)
 	}

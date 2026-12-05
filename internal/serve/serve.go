@@ -323,7 +323,7 @@ func configuredLayer(cfg *Config) (Layer, error) {
 		Runtime: &core.Runtime{Now: cfg.Now},
 	}, query.Options{
 		Check: cfg.Check, MaxBundles: cfg.MaxBundles, NoWatch: cfg.NoWatch,
-		Interval: cfg.Interval, Sweep: cfg.Sweep, Clock: cfg.Now,
+		Interval: cfg.Interval, Sweep: cfg.Sweep, Clock: cfg.Now, Verb: verbServe,
 	}), nil
 }
 
@@ -530,13 +530,13 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	if done {
 		return code
 	}
-	root, ref := resolveRoot(ctx, opts.root)
+	root, ref := resolveRoot(ctx, opts.root, verbServe)
 	if ref != nil {
 		return r.Refuse(ref)
 	}
 	warnExposure(r, &opts)
 	if opts.root != "" {
-		layer, err := discoveryLayer(root, r.Now, req, &opts)
+		layer, err := discoveryLayer(root, r.Now, req, &opts, verbServe)
 		if err != nil {
 			return r.Refuse(&cli.RefusalError{Code: codeBadRoot, Message: core.Msgf(msgErrText, err)})
 		}
@@ -555,9 +555,15 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return serveExit(ctx, err)
 }
 
-func discoveryLayer(root string, now func() time.Time, req Request, opts *serveOptions) (*query.Layer, error) {
+// discoveryLayer builds the layer over every repository discovery finds.
+// The exported views keep serve's name; startupVerb names the command that
+// asked for the scan in the one error that can refuse the start, so a
+// `report --html` failure reports report, not serve.
+func discoveryLayer(
+	root string, now func() time.Time, req Request, opts *serveOptions, startupVerb string,
+) (*query.Layer, error) {
 	discoveryOptions := query.DiscoveryOptions{
-		Depth: opts.depth, MaxVisits: opts.maxVisits, MaxRepos: opts.maxRepos, Now: now(),
+		Depth: opts.depth, MaxVisits: opts.maxVisits, MaxRepos: opts.maxRepos, Now: now(), Verb: verbServe,
 	}
 	var discovery query.Discovery
 	var err error
@@ -573,13 +579,13 @@ func discoveryLayer(root string, now func() time.Time, req Request, opts *serveO
 		discovery, err = query.DiscoverCached(root, discoveryOptions, registryPath, opts.rediscover, false)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("serve: discover repositories: %w", err) //nolint:wrapcheck // adds serve context and preserves the cause.
+		return nil, fmt.Errorf("%s: discover repositories: %w", startupVerb, err) //nolint:wrapcheck // adds the caller context.
 	}
 	return query.New(query.Snapshot{
 		Version: req.Version, Roots: discovery.Roots, Runtime: &core.Runtime{Now: now}, Discovery: discovery,
 	}, query.Options{
 		Check: opts.check, MaxBundles: opts.maxBundles, NoWatch: opts.noWatch,
-		Interval: opts.interval, Sweep: opts.sweep, Clock: now,
+		Interval: opts.interval, Sweep: opts.sweep, Clock: now, Verb: verbServe,
 	}), nil
 }
 
@@ -663,42 +669,43 @@ func announce(r *cli.Runner, server *Server) {
 
 // resolveRoot resolves the served root: --root first (clean, absolute,
 // existing directory), then the repository probe every read verb shares.
-func resolveRoot(ctx context.Context, given string) (string, *cli.RefusalError) {
+func resolveRoot(ctx context.Context, given, verb string) (string, *cli.RefusalError) {
 	if given != "" {
-		return resolveGivenRoot(given)
+		return resolveGivenRoot(given, verb)
 	}
-	return resolveProbeRoot(ctx)
+	return resolveProbeRoot(ctx, verb)
 }
 
 // resolveGivenRoot validates an explicit --root.
-func resolveGivenRoot(given string) (string, *cli.RefusalError) {
+func resolveGivenRoot(given, verb string) (string, *cli.RefusalError) {
 	abs, err := filepath.Abs(given)
 	if err != nil {
-		return "", &cli.RefusalError{Code: codeBadRoot, Message: core.Msgf("serve: --root %s is not addressable: %s", given, err.Error())}
+		return "", &cli.RefusalError{Code: codeBadRoot, Message: core.Msgf(
+			"%s: --root %s is not addressable: %s", verb, given, err.Error())}
 	}
 	info, err := os.Stat(abs)
 	if err != nil {
-		return "", &cli.RefusalError{Code: codeBadRoot, Message: core.Msgf("serve: --root %s does not exist or is unreadable", abs)}
+		return "", &cli.RefusalError{Code: codeBadRoot, Message: core.Msgf("%s: --root %s does not exist or is unreadable", verb, abs)}
 	}
 	if !info.IsDir() {
-		return "", &cli.RefusalError{Code: codeBadRoot, Message: core.Msgf("serve: --root %s is not a directory", abs)}
+		return "", &cli.RefusalError{Code: codeBadRoot, Message: core.Msgf("%s: --root %s is not a directory", verb, abs)}
 	}
 	return abs, nil
 }
 
 // resolveProbeRoot resolves the current repository like every read verb.
-func resolveProbeRoot(ctx context.Context) (string, *cli.RefusalError) {
+func resolveProbeRoot(ctx context.Context, verb string) (string, *cli.RefusalError) {
 	root, err := readcommon.RepoRoot(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
-			return "", &cli.RefusalError{Code: cli.CodeCanceled, Message: "canceled before serve completed"}
+			return "", &cli.RefusalError{Code: cli.CodeCanceled, Message: core.Msgf("canceled before %s completed", verb)}
 		}
 		return "", &cli.RefusalError{Code: "not-a-repo", Message: core.Msgf(msgErrText, err)}
 	}
 	abs, aerr := filepath.Abs(root)
 	if aerr != nil {
 		return "", &cli.RefusalError{Code: codeBadRoot, Message: core.Msgf(
-			"serve: repository root %s is not addressable: %s", root, aerr.Error())}
+			"%s: repository root %s is not addressable: %s", verb, root, aerr.Error())}
 	}
 	return abs, nil
 }

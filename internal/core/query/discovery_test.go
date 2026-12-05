@@ -209,7 +209,7 @@ func TestRegistryCorruptIsRebuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var decoded registry
-	if err := json.Unmarshal(data, &decoded); err != nil || decoded.Version != "1" {
+	if err := json.Unmarshal(data, &decoded); err != nil || decoded.Version != "2" {
 		t.Fatalf("registry after rebuild = %s, decode error %v", data, err)
 	}
 }

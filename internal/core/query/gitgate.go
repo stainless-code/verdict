@@ -80,9 +80,16 @@ func runGit(ctx context.Context, root string, args ...string) (*core.Result, err
 var gate = newTrustGate()
 
 // rootTrust is the gate every reader of a root's verdict data passes: the
-// store listing, every bundle resolution, and the watcher.
-func rootTrust(root Root) *core.RefusalError {
-	return gate.check(root.Path)
+// store listing, every bundle resolution, and the watcher. The cached
+// refusal carries no caller name, so each reader prefixes its own verb.
+func (l *Layer) rootTrust(root Root) *core.RefusalError {
+	raw := gate.check(root.Path)
+	if raw == nil {
+		return nil
+	}
+	out := *raw
+	out.Message = core.Msgf("%s: %s", l.verb, raw.Message)
+	return &out
 }
 
 func (g *trustGate) check(root string) *core.RefusalError {
@@ -139,7 +146,7 @@ func (g *trustGate) scan(root string) *core.RefusalError {
 		mode, _, _ := bytes.Cut(meta, []byte{' '})
 		if m := string(mode); m == modeSymlink || m == modeGitlink {
 			return &core.RefusalError{Code: config.CodeBadConfig, Message: core.Msgf(
-				"serve: %s is a tracked link in this checkout — verdict data under .verdict is not read "+
+				"%s is a tracked link in this checkout — verdict data under .verdict is not read "+
 					"while the repository commits a symlink there; remove it from the index", string(name))}
 		}
 	}
@@ -163,7 +170,7 @@ func (g *trustGate) git(root string, args ...string) (*core.Result, *core.Refusa
 
 func gateFailure(sub, cause string) *core.RefusalError {
 	return &core.RefusalError{Code: config.CodeBadConfig, Message: core.Msgf(
-		"serve: cannot verify this checkout's .verdict holds no tracked symlink — git %s failed: %s", sub, cause)}
+		"cannot verify this checkout's .verdict holds no tracked symlink — git %s failed: %s", sub, cause)}
 }
 
 // stampIndex reads the index file's identity for the cache.

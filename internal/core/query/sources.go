@@ -46,7 +46,7 @@ type inventoryReport struct {
 // every file it does read goes through the store cap.
 func (l *Layer) inventory(root Root, bundle, dir string) inventoryReport {
 	collector := &sourceCollector{
-		root: root, rootPath: root.Path,
+		root: root, rootPath: root.Path, verb: l.verb,
 		maxEntries: maxInventoryEntries, maxBytes: maxInventoryBytes,
 	}
 	walkBundle(collector, bundle, dir, "")
@@ -84,6 +84,7 @@ var overrideFragments = []string{
 type sourceCollector struct { //nolint:govet // grouped as one collector
 	root       Root
 	rootPath   string
+	verb       string
 	maxEntries int
 	maxBytes   int64
 	bytes      int64
@@ -202,7 +203,7 @@ func (c *sourceCollector) charge(size int64) {
 // skip marks coverage cut and names the artifact and reason.
 func (c *sourceCollector) skip(rel, reason string) {
 	c.truncated = true
-	c.notes = append(c.notes, fmt.Sprintf("serve: source inventory skipped %s: %s",
+	c.notes = append(c.notes, fmt.Sprintf("%s: source inventory skipped %s: %s", verbOrDefault(c.verb),
 		filepath.ToSlash(rel), reason))
 }
 
@@ -232,7 +233,7 @@ func (c *sourceCollector) readDir(dir string) ([]os.DirEntry, bool) {
 	entries, more, err := readcommon.ReadDirLimit(dir, limit)
 	if err != nil {
 		c.truncated = true
-		c.notes = append(c.notes, fmt.Sprintf("serve: source inventory could not list %s: %s",
+		c.notes = append(c.notes, fmt.Sprintf("%s: source inventory could not list %s: %s", verbOrDefault(c.verb),
 			c.relPath(dir), err))
 		return nil, false
 	}

@@ -10,8 +10,9 @@ import (
 
 // The two verbs a route renders.
 const (
-	verbServe = "serve"
-	verbShow  = "show"
+	verbServe  = "serve"
+	verbShow   = "show"
+	verbReport = "report"
 )
 
 // route is one table row. The table registers GET only under --read-only; a
