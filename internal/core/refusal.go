@@ -16,6 +16,8 @@ import (
 // before rendering. RetryAt carries the RFC 3339 time a retryable refusal
 // becomes due (empty on every non-retryable refusal, so the envelope key
 // stays dropped). AgentUsageLimited and SnapshotTimedOut refine launch hints.
+// ResumeBlocked suppresses a resume suggestion when a canceled run's bundle
+// fails the resume checks.
 type RefusalError struct {
 	Code              string
 	Message           string
@@ -26,6 +28,7 @@ type RefusalError struct {
 	ProblemsTruncated int
 	AgentUsageLimited bool
 	SnapshotTimedOut  bool
+	ResumeBlocked     bool
 }
 
 // Error implements error.
@@ -99,6 +102,8 @@ const (
 	// ProblemCodeCoverageIncomplete is `run --require-coverage`'s repair item:
 	// the diff-coverage attestation record --require-coverage would refuse.
 	ProblemCodeCoverageIncomplete = "coverage-incomplete"
+	// ProblemCodeExecutionIncomplete reports a gap in two-finder evidence.
+	ProblemCodeExecutionIncomplete = "execution-incomplete"
 
 	ProblemLevelError   = "error"
 	ProblemLevelWarning = "warning"
@@ -110,8 +115,8 @@ const (
 type Problem struct { //nolint:govet // field order is the published property order
 	Path string `json:"path"`
 	//nolint:revive // published enum tag exceeds the line limit
-	Code    string `enum:"anchor-outside-hunk|bad-enum|coverage-incomplete|diagram-invalid|empty-findings-needs-summary|enum-synonym|invalid-json|key-alias|missing-field|normalized-extracted|normalized-fence|normalized-trivia|out-of-range|path-not-in-diff|quote-mismatch|quote-not-checkable|receipt-hunk-unknown|receipt-mismatch|receipt-missing|rigor-unset|risk-stale-head|scalar-to-array|spec-check-missing|spec-check-unmet|spec-evidence-mismatch|spec-evidence-not-code|spec-item-unknown|spec-na-unjustified|spec-note-missing|unknown-field|wrong-type" json:"code"`
-	Level   string `enum:"error|warning"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 json:"level"` //nolint:revive // published enum tag exceeds the line limit
+	Code    string `enum:"anchor-outside-hunk|bad-enum|coverage-incomplete|diagram-invalid|empty-findings-needs-summary|enum-synonym|execution-incomplete|invalid-json|key-alias|missing-field|normalized-extracted|normalized-fence|normalized-trivia|out-of-range|path-not-in-diff|quote-mismatch|quote-not-checkable|receipt-hunk-unknown|receipt-mismatch|receipt-missing|rigor-unset|risk-stale-head|scalar-to-array|spec-check-missing|spec-check-unmet|spec-evidence-mismatch|spec-evidence-not-code|spec-item-unknown|spec-na-unjustified|spec-note-missing|unknown-field|wrong-type" json:"code"`
+	Level   string `enum:"error|warning"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      json:"level"` //nolint:revive // published enum tag exceeds the line limit
 	Message string `json:"message"`
 	Fix     string `json:"fix"`
 	Example any    `json:"example,omitempty"`
@@ -151,6 +156,7 @@ var problemCodeLevels = map[string]string{
 	ProblemCodeSpecEvidenceMismatch:      ProblemLevelError,
 	ProblemCodeDiagramInvalid:            ProblemLevelWarning,
 	ProblemCodeCoverageIncomplete:        ProblemLevelError,
+	ProblemCodeExecutionIncomplete:       ProblemLevelError,
 }
 
 // ProblemCodes returns the published problem-code enum in lexical order.

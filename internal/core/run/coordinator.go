@@ -100,14 +100,44 @@ func (st *state) coordinate(ctx context.Context, base *launchArgs, rounds int) (
 	return c.response, ref
 }
 
-// resumableCancel marks a canceled execution resumable once it published its
-// in-progress record: that record, with its resume block, is what --resume
-// continues, reusing every phase it bound. A cancel before the first publish
-// left nothing to continue.
+// A published record only earns a resume hint if the bundle still passes
+// resume planning. Keep the probe's recovered phases and budget out of the
+// response describing the interrupted attempt.
 func (c *coordinator) resumableCancel(ref *core.RefusalError) {
-	if ref != nil && ref.Code == codeCanceled && c.record != nil {
-		c.resumable = true
+	if ref == nil || ref.Code != codeCanceled || c.record == nil {
+		return
 	}
+	blocked := c.checkCanceledResume()
+	if blocked == nil {
+		c.resumable = true
+		return
+	}
+	// Trusted, not folded: the probe's refusal is verdict's own text, folded
+	// where it was built, and its lines are what lays out the cause.
+	ref.ResumeBlocked = true
+	ref.Message = core.Msgf("%s\n%s", core.Trusted(ref.Message), core.Trusted(blocked.Message))
+}
+
+// checkCanceledResume re-plans the interrupted execution on a copy of the
+// state, so the promise costs the response nothing: reads only, and the copy's
+// budget and reviews table never reach it. One guard is deliberately left out
+// — startResume's authorizeSpend — because the spend check takes the repo-wide
+// monthly lock and appends a receipt row, which a read-only probe must not do.
+// The spend cap is therefore checked only at `--resume`: a canceled run can be
+// advertised resumable here and still refuse for budget there.
+func (c *coordinator) checkCanceledResume() *core.RefusalError {
+	captured, ref := readFinderCapture(c.dir)
+	if ref != nil {
+		return ref
+	}
+	st := *c.st
+	if st.budget != nil {
+		budget := *st.budget
+		st.budget = &budget
+	}
+	probe := coordinator{st: &st, base: c.base, dir: c.dir, reviews: make([]*jq.Obj, finderCount)}
+	_, ref = probe.planResume(captured)
+	return ref
 }
 
 // settleExit keeps the agent's exit status on the response only when the run's

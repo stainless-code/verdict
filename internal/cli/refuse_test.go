@@ -163,6 +163,33 @@ func TestRefuseHumanLine(t *testing.T) {
 	}
 }
 
+// TestRefuseCanceledResumeBlockedHint prints a `try:` line the refusal can
+// follow: a canceled run whose bundle no longer passes the resume checks must
+// not tell the operator to re-run "the same command", which carries the
+// `--resume` the message just took away.
+//
+// Break killed: dropping the ResumeBlocked arm in core.RefusalHint restores
+// the generic "re-run the same command" line under a message that refuses it.
+func TestRefuseCanceledResumeBlockedHint(t *testing.T) {
+	t.Parallel()
+	var out, diag bytes.Buffer
+	r := &cli.Runner{Out: &out, Diag: &diag, Human: &out, Cmd: "run", Effective: cli.Defaults(), Now: fixedClock}
+	code := r.Refuse(&cli.RefusalError{
+		Code:          cli.CodeCanceled,
+		Message:       "canceled before run completed\ncannot resume: full.diff changed; re-run without --resume",
+		ResumeBlocked: true,
+	})
+	if code != cli.ExitBroke {
+		t.Errorf("exit = %d; want %d", code, cli.ExitBroke)
+	}
+	got := diag.String()
+	want := "error: canceled before run completed\ncannot resume: full.diff changed; re-run without --resume\n" +
+		"try: address the cause above, then re-run without --resume to start a fresh execution\n"
+	if got != want {
+		t.Errorf("stderr = %q; want %q", got, want)
+	}
+}
+
 func checkHumanRefusal(t *testing.T, color, want string) {
 	t.Helper()
 	var out, diag bytes.Buffer

@@ -399,7 +399,7 @@
         },
         "retry_at": { "type": "string", "format": "date-time" },
         "problems": {
-          "description": "Review-input problems, each with its exact fix, on a bad-review-input, repair-exhausted, or review-insufficient refusal that lists them. record, run --rounds 1, and a two-finder run's merged-review check list shape problems in document order, at most 50. A run's repair loop lists bad-review-input and repair-exhausted problems errors first, up to 50 shape and 50 evidence problems. review-insufficient lists evidence problems errors first, at most 50. A coverage[] ranges type refusal from post or next --coverage is uncapped.",
+          "description": "Review-input or evidence problems, each with its exact fix, on a bad-review-input, repair-exhausted, or review-insufficient refusal that lists them. record, run --rounds 1, and a two-finder run's merged-review check list shape problems in document order, at most 50. A run's repair loop lists bad-review-input and repair-exhausted problems errors first, up to 50 shape and 50 evidence problems. review-insufficient lists evidence problems errors first, at most 50. A coverage[] ranges type refusal from post or next --coverage lists at most 50 errors in document order.",
           "type": "array",
           "items": { "$ref": "#/$defs/problem" }
         },
@@ -425,7 +425,7 @@
       "type": "object",
       "properties": {
         "path": {
-          "description": "JSONPath into review.json, for example $.findings[3].brief.questions.",
+          "description": "JSONPath into review.json, for example $.findings[3].brief.questions. $.execution also identifies a gap in the captured execution.",
           "type": "string"
         },
         "code": {
@@ -437,6 +437,7 @@
             "diagram-invalid",
             "empty-findings-needs-summary",
             "enum-synonym",
+            "execution-incomplete",
             "invalid-json",
             "key-alias",
             "missing-field",

@@ -160,7 +160,7 @@ export interface RefusalErrorBody {
   message: string;
   candidates?: Array<Candidate>;
   retry_at?: string;
-  /** Review-input problems, each with its exact fix, on a bad-review-input, repair-exhausted, or review-insufficient refusal that lists them. record, run --rounds 1, and a two-finder run's merged-review check list shape problems in document order, at most 50. A run's repair loop lists bad-review-input and repair-exhausted problems errors first, up to 50 shape and 50 evidence problems. review-insufficient lists evidence problems errors first, at most 50. A coverage[] ranges type refusal from post or next --coverage is uncapped. */
+  /** Review-input or evidence problems, each with its exact fix, on a bad-review-input, repair-exhausted, or review-insufficient refusal that lists them. record, run --rounds 1, and a two-finder run's merged-review check list shape problems in document order, at most 50. A run's repair loop lists bad-review-input and repair-exhausted problems errors first, up to 50 shape and 50 evidence problems. review-insufficient lists evidence problems errors first, at most 50. A coverage[] ranges type refusal from post or next --coverage lists at most 50 errors in document order. */
   problems?: Array<Problem>;
   /** How many problems the 50-problem caps left out of problems; 0 when none were left out. */
   problems_truncated?: number;
@@ -175,7 +175,7 @@ export interface Candidate {
 
 /** One review-input problem: its JSONPath in review.json, the published code, the level, the message, the exact fix, and an optional example of the accepted shape. --strict and controls strict_input promote warnings to errors. */
 export interface Problem {
-  /** JSONPath into review.json, for example $.findings[3].brief.questions. */
+  /** JSONPath into review.json, for example $.findings[3].brief.questions. $.execution also identifies a gap in the captured execution. */
   path: string;
   /** Published problem-code enum; the envelope error.code names the refusal, not the problem. */
   code:
@@ -185,6 +185,7 @@ export interface Problem {
     | "diagram-invalid"
     | "empty-findings-needs-summary"
     | "enum-synonym"
+    | "execution-incomplete"
     | "invalid-json"
     | "key-alias"
     | "missing-field"

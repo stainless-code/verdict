@@ -562,6 +562,7 @@ used `[ev-N]` reference definitions so links stay self-contained.
 | `spec-evidence-not-code`       | error   | A `met` or `violated` spec check cites a non-code or test-output path instead of changed code.                                                    |
 | `spec-evidence-mismatch`       | error   | A `met` or `violated` spec check's `evidence.quote` does not match `full.diff`, or an `unmet`/`n/a` check carries evidence it may not.            |
 | `coverage-incomplete`          | error   | With `run --require-coverage` only: the coverage attestation `record --require-coverage` would refuse, carrying record's message.                 |
+| `execution-incomplete`         | error   | The captured two-finder execution lacks required cross-check evidence.                                                                            |
 
 ### Evidence checks
 
@@ -1434,8 +1435,8 @@ the behavior stays off until a layer above turns it on.
 
 <!-- defaults-at-a-glance:end -->
 
-The `--timeout` values for `demo` and `run` apply separately to Git
-snapshot setup and each agent launch. The `loop` deadline covers all
+The `--timeout` values for `backtest replay`, `demo`, and `run` apply separately
+to Git snapshot setup and each agent launch. The `loop` deadline covers all
 phases, including Git snapshot setup.
 
 `post` binds an approval only when `--bind` is passed or the captured policy
@@ -1787,7 +1788,8 @@ rather than count twice. A malformed range string warns and makes that entry
 count as unattested; it never silently attests the file. A `ranges` value that
 is neither a string nor `null` — an array, number, or object — refuses
 `bad-review-input` naming `$.coverage[N].ranges` on `record`, `post`, and
-`next --coverage`, so it can never measure as an unattested 0%.
+`next --coverage`. The JSON refusal lists up to 50 problems
+and counts the remaining problems in `error.problems_truncated`.
 
 Coverage is computed from `hunks.tsv`, the snapshot `fetch` already writes —
 never from a second diff parse and never from `toc.txt` line counts. Paths the
@@ -3979,7 +3981,9 @@ lesser of `--rounds` and 2 attempts. A check still failing after them records
 `cross-incomplete`, and the run refuses `review-insufficient` naming every
 failed phase and, for an execution `--resume` can continue, that recovery; one
 it cannot (a missing manifest or diff, a binding mismatch) says to re-run
-without `--resume`.
+without `--resume`. An incomplete execution also counts as an evidence error.
+When it withholds approval, the receipt names the execution gap first. If the
+gap is the only remaining error, the repair loop stops after the current round.
 
 Two finders rarely word one defect the same way, so the cross-check also folds
 reworded duplicates. Each request lists the checker's own findings
@@ -4200,14 +4204,17 @@ resumed execution keeps its original id, so `review.json`,
 always did; a plain (non-resume) re-run still retires the interrupted execution
 to `x-superseded/<id>` as before.
 
-Because a resumed attempt continues the record it read, an interruption at any
-point is resumable again: each barrier publishes the artifacts it bound and the
-phases still failing, and the next attempt carries both forward. Only a
-_published_ binding is sealed: a finder that finished before its barrier
-published the binding re-runs on the next resume, because no record vouches for
-its bytes yet. A published binding permits reuse only when the conditions above
-also pass — the manifest does not name the phase failed, its artifact still
-validates, and for a cross check every finder was reused.
+Each barrier publishes the artifacts it bound and the phases still failing, so a
+later attempt can carry both forward. On cancellation, `run` checks the stored
+execution and current inputs before suggesting `--resume`. If the check fails,
+the refusal names the reason and the `re-enter:` command starts fresh. The check
+is read-only, so it does not consult the spend ceiling: the ceiling is checked
+only at `--resume` itself, and a canceled run can still be refused for budget
+there. Only a _published_ binding is sealed: a finder that finished before its
+barrier published the binding re-runs on the next resume, because no record
+vouches for its bytes yet. A published binding permits reuse only when the
+conditions above also pass — the manifest does not name the phase failed, its
+artifact still validates, and for a cross check every finder was reused.
 
 `--resume` on an execution that already completed verifies the same fingerprint
 and launches nothing: both finders and both checks are reused, `executed` names
@@ -4375,8 +4382,13 @@ process cannot redirect it; the copy is written atomically with the agent's
 own modification time set before it lands, so the freshness check still reads
 the agent's write. Anything else the agent wrote inside the copy's wrapper —
 `src/main.go`, `../outside.txt`, a `findings.json` only verdict writes, a
-deleted bundle file — stays there, is deleted with it, and is named in one
-warning, which is worth reading as evidence of an injection attempt. A write
+deleted bundle file — stays there and is deleted with it. The discarded-writes
+warning checks the review snapshot's files — the tree's and the bundle copy's
+alike — for changes to size, modification time, and mode. It also checks
+content for files up to 1 MiB, spending one budget of 64 MiB or 16,384 files
+per launch in walk order, tree first; a larger file, or one past the budget, is
+compared by metadata only, so a same-size rewrite that restores its
+modification time can slip through there. A write
 beyond the wrapper (further up with `..`, or to an absolute path) is neither
 discarded nor seen by the copy: the review sandbox blocks it on macOS and
 Linux, and `claude`'s (while your own Claude settings allow no write tool)
@@ -4646,21 +4658,21 @@ link, or reaches its target through one below `HOME` or its relocation root
 other than the agent's own login or sits inside one; the check runs again
 before every launch. On Linux `bwrap` binds a writable file as itself, so a
 CLI that saves it by writing a sibling and renaming it over the original
-cannot save it there; one that writes in place can (`claude`'s Linux login,
-`.credentials.json`, is such a file). `claude` reaches its API with
+cannot save it there. `claude` can renew its Linux token in place in
+`.credentials.json` while the shell is denied. `claude` reaches its API with
 `~/.claude.json` and every config path read-only, and its own scratch
 directory (`CLAUDE_CODE_TMPDIR`, otherwise `/tmp/claude-<uid>`) follows the
 launch's `TMPDIR`. An agent binary in a hidden root itself (`/tmp/agent`) is
 made readable alone, by its path and the file it resolves to, never its
 directory.
 
-| Name       | Writable (relative to `HOME`)                                                                                                              | Read-only (loaded or trusted later)                                                                                                                                                                                                                                                              | Per launch                                                                                                                                  | Relocated by                                                                                         | Source                                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `agy`      | none                                                                                                                                       | `.gemini` (all of it: settings, MCP config, plugins, skills, conversations, memories, summaries)                                                                                                                                                                                                 | none                                                                                                                                        | none                                                                                                 | [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)                                |
-| `claude`   | `.claude/debug`, `.claude/.credentials.json*` (the Linux login); `Library/Caches/claude-cli-nodejs`; `Library/Keychains` (the macOS login) | `.claude.json` (`mcpServers`), `.claude/` `settings.json`, `settings.local.json`, `plugins`, `skills`, `agents`, `commands`, `hooks`, `output-styles`, `CLAUDE.md`, `shell-snapshots`, `session-env`, `sessions`, `todos`, `file-history`, `backups`, `cache`, `statsig`; `projects` but its own | its own `.claude/projects/<slug>` (its `memory` read-only), removed after                                                                   | `CLAUDE_CONFIG_DIR` (for `.claude`)                                                                  | [Claude settings](https://code.claude.com/docs/en/settings), [IAM](https://code.claude.com/docs/en/iam) |
-| `codex`    | none                                                                                                                                       | `.codex` (all of it: login, config, cache, scratch, `tmp/arg0*`, sessions, goals, memories, plugins, skills)                                                                                                                                                                                     | `CODEX_HOME` in its private `TMPDIR`, seeded with `auth.json` and `config.toml`'s model and provider keys; `--ephemeral`                    | `CODEX_HOME`                                                                                         | [Codex README](https://github.com/openai/codex/blob/main/README.md)                                     |
-| `opencode` | none                                                                                                                                       | `.config/opencode`, `.cache/opencode` (installed packages), `.local/share/opencode` (logins, database, shadow repositories, managed tools), `.local/state/opencode`                                                                                                                              | `XDG_DATA_HOME`, `XDG_STATE_HOME` in its private `TMPDIR`, seeded with its logins, its database's among them; `OPENCODE_DB` at the copy     | `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `OPENCODE_DB` (its database) | [OpenCode troubleshooting](https://opencode.ai/docs/troubleshooting/)                                   |
-| `pi`       | none                                                                                                                                       | `.pi` (all of it: login, settings, models, sessions, extensions, skills, prompts, themes, install)                                                                                                                                                                                               | `PI_CODING_AGENT_DIR` in its private `TMPDIR`, seeded with `auth.json`, `models.json`, and settings' model and network keys; `--no-session` | `PI_CODING_AGENT_DIR` (for `.pi/agent`)                                                              | [pi config.ts](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/src/config.ts)       |
+| Name       | Writable (relative to `HOME`)                                                                            | Read-only (loaded or trusted later)                                                                                                                                                                                                                                                              | Per launch                                                                                                                                  | Relocated by                                                                                         | Source                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `agy`      | none                                                                                                     | `.gemini` (all of it: settings, MCP config, plugins, skills, conversations, memories, summaries)                                                                                                                                                                                                 | none                                                                                                                                        | none                                                                                                 | [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)                                |
+| `claude`   | `.claude/debug`, macOS `Library/Caches/claude-cli-nodejs`, and its saved login while the shell is denied | `.claude.json` (`mcpServers`), `.claude/` `settings.json`, `settings.local.json`, `plugins`, `skills`, `agents`, `commands`, `hooks`, `output-styles`, `CLAUDE.md`, `shell-snapshots`, `session-env`, `sessions`, `todos`, `file-history`, `backups`, `cache`, `statsig`; `projects` but its own | its own `.claude/projects/<slug>` (its `memory` read-only), removed after                                                                   | `CLAUDE_CONFIG_DIR` (for `.claude`)                                                                  | [Claude settings](https://code.claude.com/docs/en/settings), [IAM](https://code.claude.com/docs/en/iam) |
+| `codex`    | none                                                                                                     | `.codex` (all of it: login, config, cache, scratch, `tmp/arg0*`, sessions, goals, memories, plugins, skills)                                                                                                                                                                                     | `CODEX_HOME` in its private `TMPDIR`, seeded with `auth.json` and `config.toml`'s model and provider keys; `--ephemeral`                    | `CODEX_HOME`                                                                                         | [Codex README](https://github.com/openai/codex/blob/main/README.md)                                     |
+| `opencode` | none                                                                                                     | `.config/opencode`, `.cache/opencode` (installed packages), `.local/share/opencode` (logins, database, shadow repositories, managed tools), `.local/state/opencode`                                                                                                                              | `XDG_DATA_HOME`, `XDG_STATE_HOME` in its private `TMPDIR`, seeded with its logins, its database's among them; `OPENCODE_DB` at the copy     | `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `OPENCODE_DB` (its database) | [OpenCode troubleshooting](https://opencode.ai/docs/troubleshooting/)                                   |
+| `pi`       | none                                                                                                     | `.pi` (all of it: login, settings, models, sessions, extensions, skills, prompts, themes, install)                                                                                                                                                                                               | `PI_CODING_AGENT_DIR` in its private `TMPDIR`, seeded with `auth.json`, `models.json`, and settings' model and network keys; `--no-session` | `PI_CODING_AGENT_DIR` (for `.pi/agent`)                                                              | [pi config.ts](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/src/config.ts)       |
 
 `codex`'s read-only list applies only when your `--` decides its permissions;
 otherwise it runs in its own sandbox (below), still with its throwaway
@@ -4673,12 +4685,17 @@ sandbox keeps the keychain closed to it: agy keeps a shell in every review,
 and with the keychain brokers open that shell could read every item stored
 through `security` — your `gh` token among them — into review text verdict may
 post. The keychain opens only to `claude`, whose login it is, and only while
-its shell is denied: under `--allow-shell` it stays closed to claude too. So a
-sandboxed macOS `agy` review signs in only through `GEMINI_API_KEY` in its
-environment with agy configured to sign in with it — agy ignores the variable
-otherwise, so `run` warns before every such launch, the variable set or not —
-and a `claude` review under `--allow-shell` only through `ANTHROPIC_API_KEY`,
-which `run` warns about while it is unset; each warning names
+its shell is denied. A sandboxed macOS `agy` review signs in through
+`GEMINI_API_KEY` when agy is configured to use it. `run` warns even when the
+variable is set, because agy may still be configured to use its saved account.
+With `--allow-shell`, the review sandbox hides `.credentials.json*` under
+`~/.claude` on Linux and macOS, or under `CLAUDE_CONFIG_DIR` when set. On
+Linux, bubblewrap masks files present at launch. On macOS, the sandbox also
+closes the login keychain. Set `ANTHROPIC_API_KEY` to sign in to a sandboxed
+Claude Code shell review. When the active login file exists and the key is
+unset, verdict warns that the review cannot sign in. On macOS, this file
+warning replaces the keychain warning. If the login file is absent and the
+key is unset, macOS reviews still get the keychain warning. Each warning names
 `--allow-unsandboxed-review` on the verbs that offer it.
 
 Every other row declares none: in the sandbox it writes only its snapshot
@@ -8123,9 +8140,10 @@ Budgets bound the spend, and each one is a real refusal path, not a warning:
   price contributes no projection sample, so unknown spend is never projected
   as zero.
 - `--timeout <secs>` (default 300) and `--rounds <n>` (default 2) are `run`'s
-  watchdog and repair-round flags, applied to each review. `--rounds` is
-  checked here (1–5) before any worktree or bundle exists, so an unsupported
-  count refuses `bad-flags` without spending anything.
+  watchdog and repair-round flags, applied to each review. Git snapshot setup
+  and each agent launch get separate `--timeout` budgets. `--rounds` is checked
+  here (1–5) before any worktree or bundle exists, so an unsupported count
+  refuses `bad-flags` without spending anything.
 
 A review that fails is that candidate's row, not the run's refusal: an agent
 that exits non-zero, times out, leaves no artifact, or writes one the record

@@ -555,7 +555,9 @@ Fix: make the bundle directory writable, then re-run.
 
 Cause: the run was canceled (`SIGINT`/`SIGTERM`) before the verb completed.
 
-Fix: re-run the same command (a cancel exits 3, never 0).
+Fix: re-run the same command (a cancel exits 3, never 0). A canceled `run`
+whose bundle no longer matches the interrupted execution says so, and then the
+command to re-run is the one without `--resume`.
 
 ## `cannot-resume`
 
