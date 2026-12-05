@@ -157,8 +157,7 @@ func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult,
 	// each finding's quote standing, and the entries read that stamp, so the
 	// stored verification and the receipt are one calculation.
 	execution := panelcore.CheckExecution(st.dir, in.Review)
-	evidence := checkBundleEvidence(st.dir, in.Review, st.effective.AnchoredDiagram())
-	st.evidence, st.diagram = evidence.receipt, evidence.diagram
+	st.checkBundleEvidence()
 	if err := st.validateAndMerge(); err != nil {
 		return MergeResult{}, err
 	}

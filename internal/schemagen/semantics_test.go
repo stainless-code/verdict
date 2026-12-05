@@ -404,7 +404,8 @@ var publishedSemantics = map[string]string{
 	// errors first; record lists document order), problems_truncated names both
 	// caps, and problem.code and problem.level stop assuming bad-review-input.
 	// Descriptions only; no property, required key, enum, or type changed.
-	"envelope.schema.json": "27e279af2f19eaf1a97b80cf4c25e1c62e5546a80f9fa735c31b032b7ca9bd6f",
+	// An optional quote translation note travels with the resolved evidence.
+	"envelope.schema.json": "6aa3dc7814e9148cc5290ffb42af733e4dda872e5076675c1401c7431564fadf",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).
@@ -466,7 +467,8 @@ var publishedSemantics = map[string]string{
 	// problem cap: additive optional integer gaps_omitted on
 	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
 	// existing property, required key, enum, or type changed.
-	"post.schema.json": "6977d2b2e45b5573b32b7c941a5b88c173a6d7338786c88557967009bcc77564",
+	// Post preserves the quote translation note for later gate and report runs.
+	"post.schema.json": "849d1c72b6708a2abc16e22a7dc83c88f24dfda803d5231bfd5e629aafc14627",
 	// patch identity: additive $defs/identity root (new bundle document) —
 	// no existing property, required key, or type changed.
 	// fixtures.schema.json descriptions only: hallucination now names the pinned
@@ -603,7 +605,8 @@ var publishedSemantics = map[string]string{
 	// problem cap: additive optional integer gaps_omitted on
 	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
 	// existing property, required key, enum, or type changed.
-	"record.schema.json": "e7fbe4b82a1393c29f29e69c15a3c14dc21c519c8afe03297dcac0ccfb7299fc",
+	// Record preserves the quote translation note for later gate and report runs.
+	"record.schema.json": "244b27af7f071a712de69057dd46f7f0264ee344adc49cba04288c99ae7b9edc",
 
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable comment.brief
 	// (optional; no existing property, required key, or type changed). The

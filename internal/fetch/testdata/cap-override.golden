@@ -356,8 +356,8 @@ rather than becoming ground truth.
 --- file C/.verdict/state/4703/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "99b64258dc18f368882efd987bcc82ba272472bfca501a308ab5425c6988ea34",
-  "prompts_hash": "27eb5eff3fd10fc6fb6545014327af2f2791d0fd405c9eadb93d556ee52c2664",
+  "run_id": "3833435cf672cd0683dd673d19784255a53a421b8e3ae3ed6925aeb4fddff578",
+  "prompts_hash": "b55125735319d9a7776c1ee2aaea47ace4c970ee44a136f8db96c281f73adcb9",
   "inputs": [
     {
       "kind": "prompt",
@@ -440,8 +440,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "prompts/handoff/spec.md",
       "status": "included",
-      "sha256": "a3e3a15f4124f2ce309d9e4b0e7731e5cebb8ba0ce2c09fdefc496874ea660db",
-      "bytes": 1338
+      "sha256": "acdbb06ebfcb0825f8d1448e981e161b88c93b73ee25a2ef40891aba660bfe80",
+      "bytes": 1661
     },
     {
       "kind": "prompt",
@@ -461,15 +461,15 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "prompts/review.md",
       "status": "included",
-      "sha256": "168b2792d0d366b950fd71a04575505c118d4214ebad9eadf5df060a49697924",
-      "bytes": 20517
+      "sha256": "ab87845152becce126b5dbbd9acdeea1e45a0cef49eecb6c879a3ba9ca760ee7",
+      "bytes": 21269
     },
     {
       "kind": "prompt",
       "name": "prompts/reviewer-subagent.md",
       "status": "included",
-      "sha256": "47e761b19c547f465a3926df8dc6039a05662347d7241ee7bf4fa3589a068e86",
-      "bytes": 4063
+      "sha256": "fac1d56a8808d23955b477c19167c97ebf2959619c64601e8556386fa25f0caf",
+      "bytes": 4267
     },
     {
       "kind": "prompt",
@@ -613,15 +613,15 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/review-checklist.md",
       "status": "included",
-      "sha256": "30201066cf4b60f5ef23c7a4fe320e1b779ec6788c6a705e92b5a38d4b10065a",
-      "bytes": 19309
+      "sha256": "e08c38c40eb13a86d3687f74f6ccdc81c211a4d3a699ac1a41727c92e933fa64",
+      "bytes": 20061
     },
     {
       "kind": "bundle",
       "name": "refs/reviewer-subagent.md",
       "status": "included",
-      "sha256": "47e761b19c547f465a3926df8dc6039a05662347d7241ee7bf4fa3589a068e86",
-      "bytes": 4063
+      "sha256": "fac1d56a8808d23955b477c19167c97ebf2959619c64601e8556386fa25f0caf",
+      "bytes": 4267
     },
     {
       "kind": "bundle",

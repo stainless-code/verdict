@@ -1,6 +1,7 @@
 package recordcore_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -8,9 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/cli"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
+	reportcore "github.com/stainless-code/verdict/internal/core/report"
+	"github.com/stainless-code/verdict/internal/gate"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/testkit"
 )
@@ -208,6 +212,94 @@ func TestRecordEvidenceVerifiedQuoteGates(t *testing.T) {
 	approval := requireApproval(t, storedRecord(t, dir), false, false)
 	if approval.Reason != "open findings at-or-above important" || len(approval.GatingSigs) != 1 {
 		t.Errorf("approval = %+v, want one gating signature at the important tier", approval)
+	}
+}
+
+func TestRecordEvidenceDiffPosition(t *testing.T) {
+	finding := strings.Replace(evidenceFinding("new line"), `"line":2`, `"line":8`, 1)
+	dir := evidenceBundle(t, evidenceReview([]string{finding}, receiptFragment), nil)
+	req := &recordcore.Request{Effective: core.Defaults(), Strict: true}
+	req.Runtime = testRuntime(&testkit.Collector{})
+	req.Repo, req.Pr = "acme/app", evidenceSlug
+	resp, ref := recordcore.Run(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("record refusal: %v", ref)
+	}
+	record := storedRecord(t, dir)
+	ev := record.Evidence
+	requireQuote(t, ev, "verified", "")
+	if got := ev.Quotes[0].Line; got != 2 {
+		t.Errorf("receipt line = %d, want 2", got)
+	}
+	const note = "evidence: finding 1 translated full.diff line 8 to notes.txt:2 (RIGHT)"
+	if !slices.Contains(resp.Warnings, note) {
+		t.Errorf("warnings = %q, want %q", resp.Warnings, note)
+	}
+	assertReportedTranslation(t, req.ReadRequest, "notes.txt:2", note)
+	if got, want := resp.Data.Anchors, (core.AnchorsSummary{Kept: 1}); got != want {
+		t.Errorf("anchors = %+v, want %+v", got, want)
+	}
+	requireApproval(t, record, false, false)
+}
+
+func TestRecordEvidenceDiffPositionRange(t *testing.T) {
+	finding := strings.Replace(evidenceFinding(`top\nnew line\nbottom`), `"line":2`, `"start_line":6,"line":9`, 1)
+	diff := strings.Replace(evidenceDiff, "@@ -1,3 +1,3 @@", "@@ -600,3 +600,3 @@", 1)
+	const receipt = `"receipts":[{"hunk":"notes.txt\tNEW\t600\t602","quote":"new line"}],`
+	dir := evidenceBundle(t, evidenceReview([]string{finding}, receipt), map[string]string{"full.diff": diff})
+	resp, ref := recordEvidence(t, false)
+	if ref != nil {
+		t.Fatalf("record refusal: %v", ref)
+	}
+	ev := storedRecord(t, dir).Evidence
+	requireQuote(t, ev, "verified", "")
+	if got := ev.Quotes[0].Line; got != 602 {
+		t.Errorf("recorded quote line = %d, want 602", got)
+	}
+	const note = "evidence: finding 1 translated full.diff lines 6-9 to notes.txt:600-602 (RIGHT)"
+	if !slices.Contains(resp.Warnings, note) {
+		t.Errorf("record warnings = %q, want %q", resp.Warnings, note)
+	}
+	req := core.ReadRequest{Repo: "acme/app", Pr: evidenceSlug}
+	assertReportedTranslation(t, req, "notes.txt:602", note)
+}
+
+func assertReportedTranslation(t *testing.T, req core.ReadRequest, locator, note string) {
+	t.Helper()
+	resp, ref := reportcore.Run(t.Context(), &reportcore.Request{
+		ReadRequest: req,
+		Flags:       reportcore.Flags{Check: "important", Live: "skip"},
+	})
+	if ref != nil {
+		t.Fatalf("report check refusal: %v", ref)
+	}
+	if items := resp.Data.Items; len(items) != 1 || items[0].Locator != locator {
+		t.Errorf("report findings = %+v, want one finding at %s", items, locator)
+	}
+	if !slices.Contains(resp.Warnings, note) {
+		t.Errorf("report check warnings = %q, want %q", resp.Warnings, note)
+	}
+	assertGateTranslation(t, req, note)
+}
+
+func assertGateTranslation(t *testing.T, req core.ReadRequest, note string) {
+	t.Helper()
+	var out, diag bytes.Buffer
+	r := &cli.Runner{Out: &out, Human: &diag, Diag: &diag, JSONMode: true, Now: testkit.FixedNow}
+	gateReq := gate.Request{Repo: req.Repo, Pr: req.Pr}
+	code := gate.Run(t.Context(), r, []string{"--max-severity", "important", "--coverage", "warn", "--live", "skip"}, gateReq)
+	if code != cli.ExitRefused {
+		t.Errorf("gate exit = %d, want %d for the open finding", code, cli.ExitRefused)
+	}
+	if !strings.Contains(diag.String(), "warn: "+note+"\n") {
+		t.Errorf("gate diagnostics = %q, want %q", diag.String(), note)
+	}
+	var envelope core.Envelope
+	if err := json.Unmarshal(out.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode gate envelope: %v", err)
+	}
+	if !slices.Contains(envelope.Warnings, note) {
+		t.Errorf("gate envelope warnings = %q, want %q", envelope.Warnings, note)
 	}
 }
 
@@ -802,4 +894,42 @@ func TestRecordSigSuppressedApprovalNeedsCompleteReceipts(t *testing.T) {
 	if approval.Reason != wantReason {
 		t.Errorf("reason = %q, want %q", approval.Reason, wantReason)
 	}
+}
+
+func TestRecordSharedGoalPrefixGuidesCitation(t *testing.T) {
+	prefix := strings.Repeat("a", 320)
+	goal := prefix + " reset budget"
+	contextText := strings.Replace(specContext("SPEC.md"), specBullets, goal+"\n", 1) +
+		strings.Replace(specContext("OTHER.md"), specBullets, prefix+" record receipt\n", 1)
+	manifest := strings.TrimSuffix(specManifest("SPEC.md", "spec"), "]") +
+		"," + strings.TrimPrefix(specManifest("OTHER.md", "spec"), "[")
+	res := checkEvidence(t, ambiguousSpecReview(strings.Repeat("a", 300)), map[string]string{
+		"context.txt": contextText, "context.json": manifest,
+	})
+	problem := assertSpecProblem(t, res, "$.spec_checks[0].item", "spec-item-unknown", "error")
+	if !strings.Contains(problem.Message, "matches several spec goals") || problem.Fix != "copy the full goal from context.txt" {
+		t.Errorf("citation problem = %+v, want it to ask for the full goal", problem)
+	}
+	missing := assertSpecProblem(t, res, "$.spec_checks", "spec-check-missing", "error")
+	if !strings.Contains(missing.Message, goal) {
+		t.Errorf("missing problem = %+v, want it to quote %q", missing, goal)
+	}
+}
+
+func TestRecordSharedMarkerlessTextGuidesCitation(t *testing.T) {
+	contextText := strings.Replace(specContext("SPEC.md"), specBullets, "- [ ] Reset budget\n* Reset budget\n", 1)
+	res := checkEvidence(t, ambiguousSpecReview("Reset budget"), map[string]string{
+		"context.txt": contextText, "context.json": specManifest("SPEC.md", "spec"),
+	})
+	problem := assertSpecProblem(t, res, "$.spec_checks[0].item", "spec-item-unknown", "error")
+	if !strings.Contains(problem.Message, "matches several spec items") ||
+		problem.Fix != "copy the item with its original list or checklist marker" {
+		t.Errorf("citation problem = %+v, want it to ask for the original marker", problem)
+	}
+}
+
+func ambiguousSpecReview(citation string) string {
+	return evidenceReview(nil, receiptFragment+specChecks(
+		`{"item":"`+citation+`","status":"n/a","note":"Out of scope for this change"}`,
+	))
 }

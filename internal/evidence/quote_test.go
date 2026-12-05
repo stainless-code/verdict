@@ -58,6 +58,7 @@ func TestMatchQuoteA2(t *testing.T) {
 	t.Parallel()
 	diff := "" +
 		"diff --git a/pkg/service.go b/pkg/service.go\n" +
+		"index 1111111..2222222 100644\n" +
 		"--- a/pkg/service.go\n" +
 		"+++ b/pkg/service.go\n" +
 		"@@ -10,12 +10,12 @@ func handle(ctx context.Context) error {\n" +
@@ -418,6 +419,135 @@ func TestMatchQuoteA2(t *testing.T) {
 			if got.Status != tc.wantStatus || got.Reason != tc.wantReason {
 				t.Fatalf("MatchQuote = {Status:%q Reason:%q}, want {Status:%q Reason:%q}",
 					got.Status, got.Reason, tc.wantStatus, tc.wantReason)
+			}
+		})
+	}
+}
+
+const diffPositionFixture = `patch preamble
+diff --git a/a.go b/a.go
+--- a/a.go
++++ b/a.go
+@@ -400,3 +600,3 @@
+ context before
+-old value
+\ No newline at end of file
++new value := readConfig()
+ context after
+@@ -501 +701 @@
+-old second hunk
++new second hunk
+diff --git a/b.go b/b.go
+--- a/b.go
++++ b/b.go
+@@ -800 +900 @@
+-old value
++new value := readConfig()
+`
+
+func TestMatchQuoteDiffPosition(t *testing.T) {
+	t.Parallel()
+	idx := evidence.IndexDiff([]byte(diffPositionFixture))
+	tests := []struct {
+		name string
+		req  evidence.QuoteRequest
+		want evidence.QuoteResult
+	}{
+		{
+			name: "NEW position uses the existing fragment rule",
+			req:  evidence.QuoteRequest{Path: "a.go", Line: 9, Quote: "value := readConfig()"},
+			want: evidence.QuoteResult{Status: "verified", HunkKey: "a.go\tNEW\t600\t602", MatchFrom: 601, MatchTo: 601, Translated: true},
+		},
+		{
+			name: "OLD position",
+			req:  evidence.QuoteRequest{Path: "a.go", Side: "LEFT", Line: 7, Quote: "old value"},
+			want: evidence.QuoteResult{Status: "verified", HunkKey: "a.go\tNEW\t600\t602", MatchFrom: 401, MatchTo: 401, Translated: true},
+		},
+		{
+			name: "range skips lines from the opposite side and the marker",
+			req:  evidence.QuoteRequest{Path: "a.go", StartLine: 6, Line: 10, Quote: "context before\nnew value := readConfig()\ncontext after"},
+			want: evidence.QuoteResult{Status: "verified", HunkKey: "a.go\tNEW\t600\t602", MatchFrom: 600, MatchTo: 602, Translated: true},
+		},
+		{
+			name: "second hunk",
+			req:  evidence.QuoteRequest{Path: "a.go", Line: 13, Quote: "new second hunk"},
+			want: evidence.QuoteResult{Status: "verified", HunkKey: "a.go\tNEW\t701\t701", MatchFrom: 701, MatchTo: 701, Translated: true},
+		},
+		{
+			name: "source line still verifies",
+			req:  evidence.QuoteRequest{Path: "a.go", Line: 601, Quote: "new value := readConfig()"},
+			want: evidence.QuoteResult{Status: "verified", HunkKey: "a.go\tNEW\t600\t602", MatchFrom: 601, MatchTo: 601},
+		},
+		{
+			name: "same quote at a position in another file",
+			req:  evidence.QuoteRequest{Path: "a.go", Line: 19, Quote: "new value := readConfig()"},
+			want: evidence.QuoteResult{Status: "unverified", Reason: "line-not-in-bundle"},
+		},
+		{
+			name: "position on a different line in the same hunk",
+			req:  evidence.QuoteRequest{Path: "a.go", Line: 10, Quote: "new value := readConfig()"},
+			want: evidence.QuoteResult{Status: "unverified", Reason: "line-not-in-bundle"},
+		},
+		{
+			name: "position on the opposite side",
+			req:  evidence.QuoteRequest{Path: "a.go", Side: "LEFT", Line: 9, Quote: "old value"},
+			want: evidence.QuoteResult{Status: "unverified", Reason: "line-not-in-bundle"},
+		},
+		{
+			name: "position on a no-newline marker",
+			req:  evidence.QuoteRequest{Path: "a.go", Line: 8, Quote: "new value := readConfig()"},
+			want: evidence.QuoteResult{Status: "unverified", Reason: "line-not-in-bundle"},
+		},
+		{
+			name: "range end does not match the quote",
+			req:  evidence.QuoteRequest{Path: "a.go", StartLine: 6, Line: 9, Quote: "context before\nnew value := readConfig()\ncontext after"},
+			want: evidence.QuoteResult{Status: "unverified", Reason: "line-not-in-bundle"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := evidence.MatchQuote(idx, tc.req); got != tc.want {
+				t.Errorf("MatchQuote(%+v) = %+v, want %+v", tc.req, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMatchQuoteDiffPositionAfterSourceCheck(t *testing.T) {
+	t.Parallel()
+	idx := evidence.IndexDiff([]byte(`diff --git a/a.go b/a.go
+--- a/a.go
++++ b/a.go
+@@ -9 +9 @@
+-old input
++first := readConfigValue()
+@@ -700 +700 @@
+-old output
++second := readConfigValue()
+`))
+	tests := []struct {
+		name  string
+		quote string
+		want  evidence.QuoteResult
+	}{
+		{
+			name:  "source line takes priority over an identical diff fragment",
+			quote: "readConfigValue()",
+			want:  evidence.QuoteResult{Status: "verified", HunkKey: "a.go\tNEW\t9\t9", MatchFrom: 9, MatchTo: 9},
+		},
+		{
+			name:  "diff position can recover from different text at the same source line",
+			quote: "second := readConfigValue()",
+			want:  evidence.QuoteResult{Status: "verified", HunkKey: "a.go\tNEW\t700\t700", MatchFrom: 700, MatchTo: 700, Translated: true},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := evidence.QuoteRequest{Path: "a.go", Line: 9, Quote: tc.quote}
+			if got := evidence.MatchQuote(idx, req); got != tc.want {
+				t.Errorf("MatchQuote(%+v) = %+v, want %+v", req, got, tc.want)
 			}
 		})
 	}
