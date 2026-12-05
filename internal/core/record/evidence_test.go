@@ -163,6 +163,24 @@ func TestRecordExecutionGapWarningUsesOnePrefix(t *testing.T) {
 	}
 }
 
+// TestStoredExecutionGapCarriesOnePrefix proves the receipt record writes
+// carries the prefixed gap, the surface the approval reason prints verbatim:
+// the warning line trims that prefix, so only the stored gap pins the add.
+func TestStoredExecutionGapCarriesOnePrefix(t *testing.T) {
+	dir := evidenceBundle(t, cleanEvidenceReview, map[string]string{
+		"record.json": `{"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","verification":{"finders":{"completed":1}}}`,
+	})
+	if _, ref := recordEvidence(t, false); ref != nil {
+		t.Fatalf("record refused: %v", ref)
+	}
+	const gap = "execution: captured execution artifacts missing"
+	record := storedRecord(t, dir)
+	requireGaps(t, record.Evidence, gap)
+	if approval := requireApproval(t, record, false, true); approval.Reason != "review-insufficient: "+gap {
+		t.Errorf("reason = %q, want %q", approval.Reason, "review-insufficient: "+gap)
+	}
+}
+
 // evidenceLines returns the warnings that report an evidence gap, so a case can
 // assert the absence of one without walking the whole list itself.
 func evidenceLines(warnings []string) []string {

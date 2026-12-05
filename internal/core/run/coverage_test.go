@@ -73,6 +73,55 @@ func TestRequireCoverageCountsOmittedRangeErrors(t *testing.T) {
 	}
 }
 
+// TestCoverageIncompleteGapJoinsTheCappedList proves the missing-attestation
+// arm answers to the same cap as the malformed-attestation one: a check already
+// at the cap keeps 50 listed problems, counts the gap as omitted, and counts
+// every error, so the refusal's count and its overflow agree with what it
+// shows.
+func TestCoverageIncompleteGapJoinsTheCappedList(t *testing.T) {
+	t.Parallel()
+	dir := bundleDir(repairFixture(t))
+	check := withCoverage(dir, []byte(repairReviewDoc), cappedShapeCheck())
+	if len(check.Problems) != core.ProblemCap {
+		t.Errorf("listed %d problems, want %d", len(check.Problems), core.ProblemCap)
+	}
+	if check.Truncated != 1 || check.Errors != core.ProblemCap+1 {
+		t.Errorf("truncated %d, errors %d; want 1 and %d", check.Truncated, check.Errors, core.ProblemCap+1)
+	}
+	assertCappedCoverageRefusal(t, recordcore.ReviewRefusal(check, false))
+}
+
+// cappedShapeCheck is a check already listing every place the cap keeps: one
+// path error per finding, the state a review anchoring every finding outside
+// the diff reaches.
+func cappedShapeCheck() recordcore.CheckResult {
+	problems := make([]core.Problem, core.ProblemCap)
+	for i := range problems {
+		problems[i] = core.Problem{
+			Path:    fmt.Sprintf("$.findings[%d].path", i),
+			Code:    core.ProblemCodePathNotInDiff,
+			Level:   core.ProblemLevelError,
+			Message: `path "elsewhere.txt" is not in the fetched diff`,
+		}
+	}
+	return recordcore.CheckResult{Problems: problems, Errors: core.ProblemCap}
+}
+
+// assertCappedCoverageRefusal pins the refusal a full list earns: the cap's
+// places, the gap behind them, and every problem counted.
+func assertCappedCoverageRefusal(t *testing.T, ref *core.RefusalError) {
+	t.Helper()
+	if ref == nil || ref.Code != recordcore.CodeBadReviewInput {
+		t.Fatalf("refusal = %v, want bad-review-input", ref)
+	}
+	if len(ref.Problems) != core.ProblemCap || ref.ProblemsTruncated != 1 {
+		t.Errorf("refusal lists %d, truncated %d; want %d and 1", len(ref.Problems), ref.ProblemsTruncated, core.ProblemCap)
+	}
+	if !strings.HasPrefix(ref.Message, "review.json has 51 problem(s)") {
+		t.Errorf("message = %q, want it to count all 51 problems", ref.Message)
+	}
+}
+
 // TestWithoutRequireCoverageAnUnattestedReviewPasses pins the default: the
 // same unattested review succeeds in one round and the directive says nothing
 // about coverage.

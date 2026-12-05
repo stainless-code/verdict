@@ -23,7 +23,10 @@ const coverageFix = `stamp top-level "coverage": [{"file": "...", "ranges": "1-2
 // the gap becomes an error the repair round names, so the agent fixes it
 // before record would refuse the review. A malformed attestation is the
 // evaluator's bad-review-input, whose problems the shape check already
-// reports; they are added only when the shape check let them through.
+// reports; they are added only when the shape check let them through. Every
+// arm that grows the list re-lists it through the cap, so the gap counts
+// toward the overflow like any other problem instead of pushing a list past
+// the bound its reader relies on.
 func withCoverage(dir string, review []byte, check recordcore.CheckResult) recordcore.CheckResult {
 	gate := recordcore.CoverageGate(dir, review)
 	switch {
@@ -38,11 +41,13 @@ func withCoverage(dir string, review []byte, check recordcore.CheckResult) recor
 		check.Truncated += gate.ProblemsTruncated + omitted
 		return check
 	}
-	check.Problems = append(check.Problems, core.Problem{
+	listed, omitted := core.ListProblems(append(check.Problems, core.Problem{
 		Path: "$." + coverage.Field, Code: core.ProblemCodeCoverageIncomplete, Level: core.ProblemLevelError,
 		Message: gate.Message, Fix: coverageFix,
-	})
+	}))
+	check.Problems = listed
 	check.Errors++
+	check.Truncated += omitted
 	return check
 }
 
