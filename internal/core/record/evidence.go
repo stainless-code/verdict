@@ -51,6 +51,8 @@ const (
 	msgReceiptLarge          = "receipt for %s quotes more than %d lines"
 	msgReceiptsUnkeyable     = "full.diff carries changed hunks but none of their paths can be keyed (a path holds a tab or newline)"
 	msgSpecItemUnknown       = "spec check item %q is not an item in context.txt"
+	msgSpecMarkerAmbiguous   = "spec check item %q matches several spec items without their markers"
+	msgSpecGoalAmbiguous     = "spec check item %q matches several spec goals at this length"
 	msgSpecNotCode           = "spec check for %q cites %s, which is test output rather than code"
 	msgSpecNotInDiff         = "spec check for %q cites %s, which is not a path in full.diff"
 	msgSpecAmbiguous         = "spec check for %q cites %s, which matches more than one path in full.diff"
@@ -63,6 +65,8 @@ const (
 	fixReceiptQuote   = "quote one exact line from that hunk"
 	fixReceiptKeys    = "re-fetch the bundle so full.diff carries keyable paths"
 	fixSpecItem       = "quote one bullet, numbered line or table row from the spec verbatim"
+	fixSpecMarker     = "copy the item with its original list or checklist marker"
+	fixSpecGoal       = "copy the full goal from context.txt"
 	fixSpecEvidence   = "cite a path changed in full.diff and quote the exact line from it"
 	fixSpecNoEvidence = `delete the row's "evidence" object and say why in "note"`
 )
@@ -623,7 +627,7 @@ func (p *evidencePass) specProblems(cov *evidence.SpecCoverage) {
 		p.specUnmetProblem(&cov.Checks[i])
 	}
 	for i, item := range cov.Missing {
-		problem := core.SpecCheckMissingProblem(i+1, item.Text)
+		problem := core.SpecCheckMissingProblem(i+1, item.CitationText())
 		p.add(problem.Path, problem.Code, problem.Level, problem.Message, problem.Fix)
 	}
 }
@@ -651,6 +655,12 @@ func (p *evidencePass) specProblem(check *evidence.SpecCheckResult) {
 	case evidence.ReasonSpecItemUnknown:
 		p.add(fmt.Sprintf(specItemPath, check.Index), core.ProblemCodeSpecItemUnknown,
 			core.ProblemLevelError, fmt.Sprintf(msgSpecItemUnknown, check.Item), fixSpecItem)
+	case evidence.ReasonSpecAmbiguousMarker:
+		p.add(fmt.Sprintf(specItemPath, check.Index), core.ProblemCodeSpecItemUnknown,
+			core.ProblemLevelError, fmt.Sprintf(msgSpecMarkerAmbiguous, check.Item), fixSpecMarker)
+	case evidence.ReasonSpecAmbiguousGoal:
+		p.add(fmt.Sprintf(specItemPath, check.Index), core.ProblemCodeSpecItemUnknown,
+			core.ProblemLevelError, fmt.Sprintf(msgSpecGoalAmbiguous, check.Item), fixSpecGoal)
 	case evidence.ReasonSpecEvidenceNotCode:
 		p.add(fmt.Sprintf(specEvidencePath, check.Index), core.ProblemCodeSpecEvidenceNotCode,
 			core.ProblemLevelError, p.specNotCodeMessage(check), fixSpecEvidence)

@@ -20,6 +20,8 @@ const (
 	SpecStatusNA       = "n/a"
 
 	ReasonSpecItemUnknown        = "spec-item-unknown"
+	ReasonSpecAmbiguousMarker    = "spec-item-ambiguous-marker"
+	ReasonSpecAmbiguousGoal      = "spec-item-ambiguous-goal"
 	ReasonSpecEvidenceNotCode    = "spec-evidence-not-code"
 	ReasonSpecEvidenceMismatch   = "spec-evidence-mismatch"
 	ReasonSpecEvidenceUnexpected = "spec-evidence-unexpected"
@@ -31,9 +33,7 @@ const (
 	backtickByte    = '`'
 	tildeByte       = '~'
 	atxHashByte     = '#'
-	// maxSpecItemRunes caps one item's text, so a single long prose line
-	// cannot become a 100 KB requirement. The renderer caps the same field at
-	// the same number when it prints it.
+	// maxSpecItemRunes bounds the display text of a synthesized goal.
 	maxSpecItemRunes = 300
 	// minHeadingIndent is the deepest indentation Markdown still reads as an
 	// ATX heading, and maxHeadingLevel its deepest level.
@@ -69,8 +69,18 @@ type SpecBlock struct {
 type SpecItem struct {
 	ID         string
 	Text       string
+	fullText   string
 	BlockIndex int
 	Line       int
+}
+
+// CitationText returns the full item text a reviewer can cite, including any
+// suffix omitted from the display text.
+func (item *SpecItem) CitationText() string {
+	if item.fullText != "" {
+		return item.fullText
+	}
+	return item.Text
 }
 
 // SpecCheckInput is one agent-supplied check against an enumerated spec item.
@@ -175,16 +185,14 @@ func MeetsSpecCoverage(covered, total, minPercent int) bool {
 // code evidence for met and violated entries with A2 and A8b, and evaluates
 // coverage against minPercent.
 func VerifySpecChecks(idx *DiffIndex, items []SpecItem, checks []SpecCheckInput, minPercent int) SpecCoverage {
-	byText := make(map[string]SpecItem, len(items))
-	for _, item := range items {
-		byText[item.Text] = item
-	}
+	keys := specItemKeys(items)
 
 	results := make([]SpecCheckResult, len(checks))
 	covered := make(map[string]struct{}, len(items))
 	allValid := true
 	for i, chk := range checks {
-		res := verifyOneSpecCheck(idx, byText, i, chk)
+		item, reason := keys.match(chk.Item)
+		res := verifyOneSpecCheck(idx, item, reason, i, chk)
 		results[i] = res
 		if !res.Valid {
 			allValid = false
@@ -210,16 +218,92 @@ func VerifySpecChecks(idx *DiffIndex, items []SpecItem, checks []SpecCheckInput,
 	}
 }
 
-// verifyOneSpecCheck checks one SpecCheckInput against the item index and diff.
-func verifyOneSpecCheck(idx *DiffIndex, byText map[string]SpecItem, index int, chk SpecCheckInput) SpecCheckResult {
-	normItem := normalizeLine(strings.ReplaceAll(chk.Item, crlfSeq, diffNewline))
-	item, ok := byText[normItem]
-	if !ok {
+type specAlias struct {
+	item   *SpecItem
+	capped bool
+}
+
+type specItemIndex struct {
+	exact   map[string]*SpecItem
+	aliases map[string]specAlias
+}
+
+// specItemKeys keeps exact citations available when shorter forms collide.
+func specItemKeys(items []SpecItem) specItemIndex {
+	keys := specItemIndex{
+		exact:   make(map[string]*SpecItem, len(items)),
+		aliases: make(map[string]specAlias, len(items)),
+	}
+	for i := range items {
+		item := &items[i]
+		text := item.CitationText()
+		keys.exact[text] = item
+		keys.addAlias(text, item, false)
+		if item.fullText != "" {
+			keys.addAlias(normalizeLine(item.Text), item, true)
+		}
+	}
+	return keys
+}
+
+func (keys specItemIndex) addAlias(text string, item *SpecItem, capped bool) {
+	key := stripSpecMarker(text)
+	alias, exists := keys.aliases[key]
+	if exists && alias.item != item {
+		// Once a citation is ambiguous, later items cannot make it unique.
+		item = nil
+	}
+	keys.aliases[key] = specAlias{item: item, capped: capped || alias.capped}
+}
+
+func (keys specItemIndex) match(citation string) (*SpecItem, string) {
+	text := normalizeLine(citation)
+	if item := keys.exact[text]; item != nil {
+		return item, ""
+	}
+	alias, exists := keys.aliases[stripSpecMarker(text)]
+	switch {
+	case !exists:
+		return nil, ReasonSpecItemUnknown
+	case alias.item != nil:
+		return alias.item, ""
+	case alias.capped:
+		return nil, ReasonSpecAmbiguousGoal
+	default:
+		return nil, ReasonSpecAmbiguousMarker
+	}
+}
+
+// stripSpecMarker removes a list or heading marker from text
+// whose whitespace has already been normalized.
+func stripSpecMarker(text string) string {
+	if heading, ok := atxHeadingText(text); ok && heading != "" {
+		return heading
+	}
+	if isNumberedItem(text) {
+		return text[strings.IndexAny(text, ".)")+2:]
+	}
+	if !isBulletItem(text) {
+		return text
+	}
+	text = text[2:]
+	// Checkbox state does not affect whether a requirement is covered.
+	for _, checkbox := range []string{"[ ] ", "[x] ", "[X] "} {
+		if rest, ok := strings.CutPrefix(text, checkbox); ok {
+			return rest
+		}
+	}
+	return text
+}
+
+// verifyOneSpecCheck grades a check against its matched item and the diff.
+func verifyOneSpecCheck(idx *DiffIndex, item *SpecItem, matchReason string, index int, chk SpecCheckInput) SpecCheckResult {
+	if item == nil {
 		return SpecCheckResult{
 			Index:  index,
 			Item:   chk.Item,
 			Status: chk.Status,
-			Reason: ReasonSpecItemUnknown,
+			Reason: matchReason,
 		}
 	}
 	reason, quoteReason := specEvidenceFailure(idx, chk)
@@ -328,8 +412,13 @@ func enumerateSpecBlock(blk SpecBlock, seen map[string]struct{}, items []SpecIte
 	if len(items) > before {
 		return items
 	}
-	if text, line := blockGoal(lines); text != "" {
-		items = appendSpecItem(items, seen, blk.Index, line, text)
+	text, line := blockGoal(lines)
+	items = appendSpecItem(items, seen, blk.Index, line, text)
+	if len(items) > before {
+		goal := &items[before]
+		if display := capSpecRunes(text); display != text {
+			goal.Text, goal.fullText = display, text
+		}
 	}
 	return items
 }
@@ -345,13 +434,12 @@ func blockGoal(lines []string) (string, int) {
 	return blockProse(lines)
 }
 
-// blockHeading returns the first ATX heading in the block, capped like every
-// other item.
+// blockHeading returns the first ATX heading in the block.
 func blockHeading(lines []string) (string, int) {
 	text, line := "", 0
 	(&goalScan{}).each(lines, func(i int, ln string) bool {
 		if heading, ok := atxHeadingText(ln); ok {
-			text, line = capSpecRunes(heading), i+1
+			text, line = heading, i+1
 			return false
 		}
 		return true
@@ -359,13 +447,12 @@ func blockHeading(lines []string) (string, int) {
 	return text, line
 }
 
-// blockProse returns the first line of the block that carries prose, capped
-// like every other item.
+// blockProse returns the first line of the block that carries prose.
 func blockProse(lines []string) (string, int) {
 	text, line := "", 0
 	(&goalScan{}).each(lines, func(i int, ln string) bool {
 		if normalized := normalizeLine(ln); normalized != "" {
-			text, line = capSpecRunes(normalized), i+1
+			text, line = normalized, i+1
 			return false
 		}
 		return true
@@ -415,10 +502,7 @@ func atxHeadingText(ln string) (string, bool) {
 	return strings.TrimRight(normalizeLine(rest), headingTrailingChars), true
 }
 
-// capSpecRunes truncates s to maxSpecItemRunes Unicode runes at a rune
-// boundary. The cut is silent because the truncated text is itself the item
-// the agent quotes: an ellipsis would never match what the agent is told to
-// check.
+// capSpecRunes truncates display text to maxSpecItemRunes Unicode runes.
 func capSpecRunes(s string) string {
 	if utf8.RuneCountInString(s) <= maxSpecItemRunes {
 		return s

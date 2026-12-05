@@ -465,7 +465,8 @@ rather than becoming ground truth.
 
 ## Spec checklist
 
-At least one `context.txt` source carries `role: spec`. Every bullet and every table row in those sources is one checklist item, and a source that enumerates none still states a goal in its first heading, else in its first prose line — that goal is one item. `spec_checks[]` holds one entry per item: `{"item":"<the item, quoted verbatim>","status":"met|violated|unmet|n/a"}`. `violated` also becomes a finding whose `claim` quotes the item.
+At least one `context.txt` source carries `role: spec`. Every bullet, numbered item, and table row in those sources is one checklist item, and a source that enumerates none still states a goal in its first heading, else in its first prose line — that goal is one item. `spec_checks[]` holds one entry per item: `{"item":"<the item text>","status":"met|violated|unmet|n/a"}`. Copy the item text from the spec. The leading list or checklist marker is optional unless multiple items have the same text without it — then copy the original marker to identify the item. For a synthesized goal, you can use the displayed text when it identifies one goal — if several goals share it, cite the full text.
+`violated` also becomes a finding whose `claim` quotes the item.
 `met` and `violated` each need `evidence` — a `path` the diff changes, its `line`, and the exact `quote` from that line. Code or test source the diff changes is evidence; test output (logs, goldens, snapshots, testdata) is not.
 `unmet` means nothing implements the item, so it carries no `evidence` — there is no changed line to quote — and a one-line `note` saying what is missing. `n/a` means the item does not apply: no `evidence`, and a one-line `note` saying why. Never explain a status in evidence, and never echo a `note` into a finding.
 A change the goal does not ask for is a finding with `category: "accidental-commit"` whose `quote` is the changed line — never a `violated` or `unmet` row, because no item asked for it.
@@ -473,8 +474,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
 --- file C/.verdict/state/4701/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "fbb7ba88fc1210bd1087a8dbea5f1b281f947f15c941828b62b3712c3644ad58",
-  "prompts_hash": "4d604a50f3e65c1e9441d1f1963852a279e334e06051190c331f11f36549c1aa",
+  "run_id": "c06fa5dfad18d7c4874e872fcb3b20634c41e3f544e1e79791954d14e3745056",
+  "prompts_hash": "b55125735319d9a7776c1ee2aaea47ace4c970ee44a136f8db96c281f73adcb9",
   "inputs": [
     {
       "kind": "prompt",
@@ -557,8 +558,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "prompt",
       "name": "prompts/handoff/spec.md",
       "status": "included",
-      "sha256": "a3e3a15f4124f2ce309d9e4b0e7731e5cebb8ba0ce2c09fdefc496874ea660db",
-      "bytes": 1338
+      "sha256": "acdbb06ebfcb0825f8d1448e981e161b88c93b73ee25a2ef40891aba660bfe80",
+      "bytes": 1661
     },
     {
       "kind": "prompt",
@@ -578,8 +579,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "prompt",
       "name": "prompts/review.md",
       "status": "included",
-      "sha256": "5f3cf260eb1dd4d1d88c866455e7af10029b0689d3f38eaf3070d7ac25559927",
-      "bytes": 20865
+      "sha256": "ab87845152becce126b5dbbd9acdeea1e45a0cef49eecb6c879a3ba9ca760ee7",
+      "bytes": 21269
     },
     {
       "kind": "prompt",
@@ -744,8 +745,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "bundle",
       "name": "procedure.md",
       "status": "included",
-      "sha256": "cd16f8820563206709bd2e8cb1bdda3265f679452b6b35200308177c8db65fce",
-      "bytes": 5296
+      "sha256": "ffbf5dc0b8d5281d3b09145aa58932c31ad91266c5af337e330667520904c536",
+      "bytes": 5619
     },
     {
       "kind": "bundle",
@@ -779,8 +780,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "bundle",
       "name": "refs/review-checklist.md",
       "status": "included",
-      "sha256": "0ae28d25cf4ca977fca3a09512f062c3d4597ccf4c83b9b1850e0d5366cfa5f8",
-      "bytes": 19657
+      "sha256": "e08c38c40eb13a86d3687f74f6ccdc81c211a4d3a699ac1a41727c92e933fa64",
+      "bytes": 20061
     },
     {
       "kind": "bundle",

@@ -611,9 +611,13 @@ diff whose hunk paths cannot be keyed at all (a path containing a tab) is itself
 reported as the gap rather than silently reading as covered.
 
 **Spec checks.** When the bundle carries a `role: spec` source — a linked
-issue, `--issue`, or `--spec` — every enumerated bullet and table row needs a
-`spec_checks[]` entry: `item` quoted verbatim, and a `status` of `met`,
-`violated`, `unmet` or `n/a`. `met` and `violated` need an `evidence` naming a
+issue, `--issue`, or `--spec` — every enumerated bullet, numbered item, and
+table row needs a `spec_checks[]` entry with the full `item` text and a `status`
+of `met`, `violated`, `unmet` or `n/a`. The leading list or checklist marker
+is optional. When multiple items have the same text without their markers,
+copy each item with its original marker to identify it.
+
+`met` and `violated` need an `evidence` naming a
 path the diff changes with its `line` and exact `quote`; `unmet` (nothing
 implements the requirement) and `n/a` (the requirement does not apply) carry no
 evidence at all, because neither has a diff line an agent could honestly cite.
@@ -623,9 +627,11 @@ warning on `n/a` (`spec-na-unjustified`), which `--strict` or `strict_input`
 promotes.
 
 A spec source that enumerates nothing still states a goal, so one item is
-synthesized from it: the source's first heading, else its first prose line, cut
-at 300 runes. An ordinary prose issue therefore owes exactly one checklist row,
-and a source that already enumerates bullets or table rows is untouched.
+synthesized from the source's first heading or, if there is no heading, its
+first prose line. You may include the Markdown heading marker. Verdict caps
+the displayed goal at 300 runes. You can cite that displayed text when it
+identifies one goal. If several goals share the same displayed text, cite the
+full goal.
 
 Every enumerated item needs a check — the threshold does not relax that. A
 missing entry is `spec-check-missing` (error) at any coverage level, so

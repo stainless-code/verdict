@@ -352,8 +352,8 @@ api-base-panel
 --- file C/.verdict/state/4701/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "f5f97af7b0c3f8fc0203d481cf4392bf2015b64a76bef2666fc5049d15feb256",
-  "prompts_hash": "4d604a50f3e65c1e9441d1f1963852a279e334e06051190c331f11f36549c1aa",
+  "run_id": "6194fddaba6ae8c5001aa325797a0aecf17afad567409b46718338e24e01faab",
+  "prompts_hash": "b55125735319d9a7776c1ee2aaea47ace4c970ee44a136f8db96c281f73adcb9",
   "panel": [
     "api-base-panel"
   ],
@@ -439,8 +439,8 @@ api-base-panel
       "kind": "prompt",
       "name": "prompts/handoff/spec.md",
       "status": "included",
-      "sha256": "a3e3a15f4124f2ce309d9e4b0e7731e5cebb8ba0ce2c09fdefc496874ea660db",
-      "bytes": 1338
+      "sha256": "acdbb06ebfcb0825f8d1448e981e161b88c93b73ee25a2ef40891aba660bfe80",
+      "bytes": 1661
     },
     {
       "kind": "prompt",
@@ -460,8 +460,8 @@ api-base-panel
       "kind": "prompt",
       "name": "prompts/review.md",
       "status": "included",
-      "sha256": "5f3cf260eb1dd4d1d88c866455e7af10029b0689d3f38eaf3070d7ac25559927",
-      "bytes": 20865
+      "sha256": "ab87845152becce126b5dbbd9acdeea1e45a0cef49eecb6c879a3ba9ca760ee7",
+      "bytes": 21269
     },
     {
       "kind": "prompt",
@@ -623,8 +623,8 @@ api-base-panel
       "kind": "bundle",
       "name": "refs/review-checklist.md",
       "status": "included",
-      "sha256": "0ae28d25cf4ca977fca3a09512f062c3d4597ccf4c83b9b1850e0d5366cfa5f8",
-      "bytes": 19657
+      "sha256": "e08c38c40eb13a86d3687f74f6ccdc81c211a4d3a699ac1a41727c92e933fa64",
+      "bytes": 20061
     },
     {
       "kind": "bundle",

@@ -895,3 +895,41 @@ func TestRecordSigSuppressedApprovalNeedsCompleteReceipts(t *testing.T) {
 		t.Errorf("reason = %q, want %q", approval.Reason, wantReason)
 	}
 }
+
+func TestRecordSharedGoalPrefixGuidesCitation(t *testing.T) {
+	prefix := strings.Repeat("a", 320)
+	goal := prefix + " reset budget"
+	contextText := strings.Replace(specContext("SPEC.md"), specBullets, goal+"\n", 1) +
+		strings.Replace(specContext("OTHER.md"), specBullets, prefix+" record receipt\n", 1)
+	manifest := strings.TrimSuffix(specManifest("SPEC.md", "spec"), "]") +
+		"," + strings.TrimPrefix(specManifest("OTHER.md", "spec"), "[")
+	res := checkEvidence(t, ambiguousSpecReview(strings.Repeat("a", 300)), map[string]string{
+		"context.txt": contextText, "context.json": manifest,
+	})
+	problem := assertSpecProblem(t, res, "$.spec_checks[0].item", "spec-item-unknown", "error")
+	if !strings.Contains(problem.Message, "matches several spec goals") || problem.Fix != "copy the full goal from context.txt" {
+		t.Errorf("citation problem = %+v, want it to ask for the full goal", problem)
+	}
+	missing := assertSpecProblem(t, res, "$.spec_checks", "spec-check-missing", "error")
+	if !strings.Contains(missing.Message, goal) {
+		t.Errorf("missing problem = %+v, want it to quote %q", missing, goal)
+	}
+}
+
+func TestRecordSharedMarkerlessTextGuidesCitation(t *testing.T) {
+	contextText := strings.Replace(specContext("SPEC.md"), specBullets, "- [ ] Reset budget\n* Reset budget\n", 1)
+	res := checkEvidence(t, ambiguousSpecReview("Reset budget"), map[string]string{
+		"context.txt": contextText, "context.json": specManifest("SPEC.md", "spec"),
+	})
+	problem := assertSpecProblem(t, res, "$.spec_checks[0].item", "spec-item-unknown", "error")
+	if !strings.Contains(problem.Message, "matches several spec items") ||
+		problem.Fix != "copy the item with its original list or checklist marker" {
+		t.Errorf("citation problem = %+v, want it to ask for the original marker", problem)
+	}
+}
+
+func ambiguousSpecReview(citation string) string {
+	return evidenceReview(nil, receiptFragment+specChecks(
+		`{"item":"`+citation+`","status":"n/a","note":"Out of scope for this change"}`,
+	))
+}
