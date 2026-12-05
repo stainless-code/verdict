@@ -51,6 +51,16 @@ func TestRunUsageLimitHint(t *testing.T) {
 			hint:   limitHint,
 		},
 		{
+			name: "codex HTTP with inline request ID", agent: "codex",
+			stderr: "ERROR: exceeded retry limit, last status: 429 Too Many Requests, request id: fixture\n",
+			hint:   limitHint,
+		},
+		{
+			name: "codex HTTP unavailable with inline request ID", agent: "codex",
+			stderr: "ERROR: exceeded retry limit, last status: 503 Service Unavailable, request id: fixture\n",
+			hint:   "fix the invocation",
+		},
+		{
 			name: "codex stream limit", agent: "codex",
 			stderr: "ERROR: rate limit exceeded: too many requests\n", hint: limitHint,
 		},

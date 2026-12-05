@@ -112,10 +112,11 @@ func codexLimit(message string) bool {
 	// https://github.com/openai/codex/blob/main/codex-rs/protocol/src/error.rs
 	// https://github.com/openai/codex/issues/26050
 	message = strings.ReplaceAll(message, "’", "'")
+	const retryLimit429 = "exceeded retry limit, last status: 429 Too Many Requests"
 	return strings.HasPrefix(message, "You've hit your usage limit.") ||
 		strings.HasPrefix(message, "You've hit your usage limit for ") ||
 		strings.HasPrefix(message, "unexpected status 429 Too Many Requests:") ||
-		message == "exceeded retry limit, last status: 429 Too Many Requests" ||
+		message == retryLimit429 || strings.HasPrefix(message, retryLimit429+", request id: ") ||
 		strings.HasPrefix(message, "rate limit exceeded: ") ||
 		message == "Quota exceeded. Check your plan and billing details."
 }
@@ -152,7 +153,7 @@ func structuredLimitEvent(agent, line string) bool {
 	// results are nested inside other event types, even when they quote JSON.
 	// https://code.claude.com/docs/en/headless
 	// https://github.com/openai/codex/blob/main/codex-rs/exec/src/exec_events.rs
-	// https://github.com/anomalyco/opencode/blob/main/packages/cli-rs/crates/cli/src/commands/run.rs
+	// https://github.com/anomalyco/opencode/blob/dev/packages/cli-rs/crates/cli/src/commands/run.rs
 	var event struct {
 		Type    string `json:"type"`
 		Message string `json:"message"`

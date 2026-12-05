@@ -946,6 +946,45 @@ func TestTempAndCacheDirectoriesFollowThePlatform(t *testing.T) {
 	}
 }
 
+func TestDiscardedWritesNameSameSizeRewriteAndChmod(t *testing.T) {
+	t.Parallel()
+	ws, root := fakeCanonical(t, map[string]string{
+		"chmod.go": "original", "rewrite.go": "original", "untouched.go": "original",
+	})
+	expect := expectedArtifacts(here, reviewFile, nil)
+	v, err := ws.open(t.Context(), bundleDir(root), here, expect, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := v.discard(); err != nil {
+			t.Error(err)
+		}
+	})
+	rewritePreservingMtime(t, filepath.Join(v.cwd, "rewrite.go"))
+	if err := os.Chmod(filepath.Join(v.cwd, "chmod.go"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	strays := v.settle(bundleDir(root), expect).strays
+	if want := []string{"chmod.go", "rewrite.go"}; !slices.Equal(strays, want) {
+		t.Errorf("discarded writes = %q, want %q", strays, want)
+	}
+}
+
+func rewritePreservingMtime(t *testing.T, name string) {
+	t.Helper()
+	info, err := os.Stat(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte("modified"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(name, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestDeletedSeedsAreNamed proves a bundle file the agent deleted from its
 // copy is named among the discarded writes, while the bundle keeps it.
 func TestDeletedSeedsAreNamed(t *testing.T) {

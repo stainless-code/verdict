@@ -1210,7 +1210,11 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 // tail, and — for a launch verdict's sandbox wrapped whose row has no
 // live-verified sandboxed sign-in — why the sandbox may be the cause.
 func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalError {
-	binary := strings.TrimSuffix(strings.ToLower(filepath.Base(args.def.Binary)), ".exe")
+	binary := strings.ToLower(filepath.Base(args.def.Binary))
+	switch ext := filepath.Ext(binary); ext {
+	case ".exe", ".cmd", ".bat", ".ps1":
+		binary = strings.TrimSuffix(binary, ext)
+	}
 	limited := agentUsageLimited(binary, len(args.usage) != 0 || (binary == nameCodex && codexJSON(args.argv)), res)
 	var hint core.Trusted
 	if !limited {
