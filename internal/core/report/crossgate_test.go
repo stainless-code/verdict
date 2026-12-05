@@ -11,6 +11,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/core/repair"
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
@@ -146,6 +147,29 @@ func TestCrossGateIncompleteExecutionNeverReadsAsNoFindings(t *testing.T) {
 	if evidence.Status != "fail" || evidence.Detail != crossLine+" (the execution is incomplete)" {
 		t.Fatalf("evidence = %+v", evidence)
 	}
+}
+
+func TestCrossIncompleteNamesTheExecutionEvidenceError(t *testing.T) {
+	incompleteBundle(t, "")
+	check, ref := repair.Check(crossStore, []byte(crossReview))
+	if ref != nil || check.Evidence == nil {
+		t.Fatalf("check = %+v, refusal = %v; want an evidence check", check, ref)
+	}
+	const gap = "execution: execution manifest is incomplete"
+	ref = repair.InsufficientRefusal(check, "")
+	if ref == nil || !strings.HasPrefix(ref.Message, "1 evidence error(s): "+gap) {
+		t.Errorf("refusal = %v, want one evidence error naming the execution gap", ref)
+	}
+	if ref != nil && (len(ref.Problems) < 2 || ref.Problems[0].Code != "execution-incomplete" ||
+		ref.Problems[0].Level != "error" || ref.Problems[1].Level != "warning") {
+		t.Errorf("problems = %+v, want the execution error followed by a receipt warning", ref.Problems)
+	}
+	// A stored receipt may predate the execution problem and still list a warning first.
+	receipt := check.Evidence.Receipt
+	receipt.Gaps = []string{"hunk notes.txt\tNEW\t1\t1 has no matched receipt", gap}
+	writeRecordWithEvidence(t, receipt)
+	requireApproval(t, runCross(t), false, true,
+		"review-insufficient: "+gap+" blocking cross check missing, unverified or contested")
 }
 
 // TestCrossGateIncompleteExecutionResumesInEveryMode proves any execution that

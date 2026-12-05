@@ -2,6 +2,7 @@ package recordcore
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/config"
@@ -73,32 +74,25 @@ const (
 
 // checkBundleEvidence uses the same evidence pass as the bundle checker so the
 // receipt and the decision agree about what the bundle proves.
-func (st *state) checkBundleEvidence() {
-	out := evidencePhaseOf(st.dir, st.review, false, st.effective.AnchoredDiagram())
-	st.evidence, st.diagram = out.receipt, out.diagram
-	for _, quote := range out.receipt.Quotes {
+func (st *state) checkBundleEvidence() *evidencePass {
+	pass := collectEvidence(st.dir, st.review, st.effective.AnchoredDiagram())
+	st.diagram = pass.diagram
+	for _, quote := range pass.quotes {
 		if quote.Translation != "" {
 			st.warn(quote.Translation)
 		}
 	}
+	return pass
 }
 
-// evidenceOutcome keeps the merge receipt and rendered diagram in agreement
-// and gives the checker the full problem list to count before capping it.
+// evidenceOutcome keeps the complete problem list so the checker can count
+// every error before capping what it shows.
 type evidenceOutcome struct {
 	receipt  *core.EvidenceReceipt
 	problems []Problem
-	diagram  diagram.Result
 }
 
-// evidencePhaseOf runs the pass over one review document. The check phase
-// never settles the diagram: a diagram yields no problem for the repair loop,
-// and only the merge — which knows the knob — publishes one.
-func evidencePhaseOf(dir string, review *jq.Obj, discovery, diagrams bool) evidenceOutcome {
-	execution := &panelcore.Execution{}
-	if !discovery {
-		execution = panelcore.CheckExecution(dir, review)
-	}
+func collectEvidence(dir string, review *jq.Obj, diagrams bool) *evidencePass {
 	pass := newEvidencePass(dir, review)
 	pass.classifyGating()
 	pass.checkQuotes()
@@ -107,9 +101,15 @@ func evidencePhaseOf(dir string, review *jq.Obj, discovery, diagrams bool) evide
 	if diagrams {
 		pass.checkDiagram()
 	}
-	receipt := pass.result()
-	execution.ApplyEvidence(receipt)
-	return evidenceOutcome{receipt: receipt, diagram: pass.diagram, problems: pass.problems}
+	return pass
+}
+
+// addExecutionProblem puts the execution error first so the receipt's approval
+// reason names it even when warnings precede it or the list is full.
+func (p *evidencePass) addExecutionProblem(execution *panelcore.Execution) {
+	if problem := execution.EvidenceProblem(); problem != nil {
+		p.problems = slices.Insert(p.problems, 0, *problem)
+	}
 }
 
 // phaseEvidenceOf runs the evidence pass over normalized review bytes. Bytes
@@ -124,7 +124,15 @@ func phaseEvidenceOf(dir string, normalized []byte, discovery bool) evidenceOutc
 	if !ok {
 		return evidenceOutcome{}
 	}
-	return evidencePhaseOf(dir, review, discovery, false)
+	var execution *panelcore.Execution
+	if !discovery {
+		execution = panelcore.CheckExecution(dir, review)
+	}
+	pass := collectEvidence(dir, review, false)
+	if execution != nil {
+		pass.addExecutionProblem(execution)
+	}
+	return evidenceOutcome{receipt: pass.result(), problems: pass.problems}
 }
 
 // evidencePass carries one pass: the parsed bundle bytes, the review document,
@@ -805,9 +813,9 @@ func contextBlockOf(lines []string) contextBlock {
 // problem that blocks the evidence, among all of them: every level is set at
 // its emission site from the gating decision, so the receipt cannot disagree
 // with the problems the agent would be shown. An unmet row withholds through
-// the decision's spec-failure list instead — see blocksEvidence.
+// the decision's spec-failure list instead — see [core.Problem.BlocksEvidence].
 func (p *evidencePass) result() *core.EvidenceReceipt {
-	listed, omitted := listProblems(p.problems)
+	listed, omitted := core.ListProblems(p.problems)
 	return &core.EvidenceReceipt{
 		Head:         p.head,
 		DiffSHA256:   p.sha,
@@ -844,7 +852,7 @@ func (p *evidencePass) gapList(listed []Problem) []string {
 // withholds approval.
 func (p *evidencePass) insufficient() bool {
 	for i := range p.problems {
-		if blocksEvidence(&p.problems[i]) {
+		if p.problems[i].BlocksEvidence() {
 			return true
 		}
 	}

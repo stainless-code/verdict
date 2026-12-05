@@ -210,10 +210,12 @@ func Evaluate(dir string, review *jq.Obj, generated func(string) bool) (Summary,
 }
 
 func badReviewInput(problems []core.Problem) *core.RefusalError {
+	listed, omitted := core.ListProblems(problems)
 	return &core.RefusalError{
-		Code:     CodeBadReviewInput,
-		Message:  core.Msgf(msgReviewProblem, len(problems)),
-		Problems: problems,
+		Code:              CodeBadReviewInput,
+		Message:           core.Msgf(msgReviewProblem, len(problems)),
+		Problems:          listed,
+		ProblemsTruncated: omitted,
 	}
 }
 
