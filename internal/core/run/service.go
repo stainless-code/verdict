@@ -1180,13 +1180,13 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 	policy, policyFailed := errors.AsType[*policyError](spawnErr)
 	seed, unsafeSeed := errors.AsType[*seedPathError](spawnErr)
 	switch {
-	case errors.Is(spawnErr, errSnapshotTimeout) && !errors.Is(ctx.Err(), context.Canceled):
+	case ctx.Err() != nil:
+		return st.refuse(codeCanceled, msgCanceled)
+	case errors.Is(spawnErr, errSnapshotTimeout):
 		ref := st.refuse(codeAgentTimeout, fmt.Sprintf(
 			"Git timed out while reading the repository for %s's review snapshot; the agent did not start", args.def.Name))
 		ref.SnapshotTimedOut = true
 		return ref
-	case ctx.Err() != nil:
-		return st.refuse(codeCanceled, msgCanceled)
 	case policyFailed:
 		return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox policy refused: %v — nothing ran", policy))
 	case unsafeSeed:
@@ -1211,7 +1211,7 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 // live-verified sandboxed sign-in — why the sandbox may be the cause.
 func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalError {
 	binary := strings.TrimSuffix(strings.ToLower(filepath.Base(args.def.Binary)), ".exe")
-	limited := agentUsageLimited(binary, len(args.usage) != 0, res)
+	limited := agentUsageLimited(binary, len(args.usage) != 0 || (binary == nameCodex && codexJSON(args.argv)), res)
 	var hint core.Trusted
 	if !limited {
 		hint = st.signInHint(args)

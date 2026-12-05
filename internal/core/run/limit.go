@@ -3,11 +3,21 @@ package run
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
+	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 )
+
+// codexJSON checks the argv Codex receives, including the operator's flags.
+func codexJSON(argv []string) bool {
+	if end := slices.Index(argv, "--"); end >= 0 {
+		argv = argv[:end]
+	}
+	return slices.Contains(argv, "--json")
+}
 
 // agentUsageLimited checks the final diagnostic after a non-zero exit; any
 // earlier error could be a recovered retry or a line quoted by a tool.
@@ -20,7 +30,11 @@ func agentUsageLimited(agent string, structured bool, res *core.Result) bool {
 		return true
 	}
 	if structured {
-		return structuredLimit(agent, res.Stdout)
+		output := res.Stdout
+		if res.StdoutTruncated {
+			output = coreexec.TrimTailNotice(output, coreexec.VerifyOutputCap)
+		}
+		return structuredLimit(agent, output)
 	}
 	return agent == nameClaude && claudePrintLimit(res)
 }
@@ -115,13 +129,17 @@ func opencodeLimit(message string) bool {
 }
 
 func structuredLimit(agent, output string) bool {
-	if len(output) > tailCap {
-		// The first line may have lost its event header at the cut.
-		_, output, _ = strings.Cut(tailOf(output, tailCap), "\n")
+	if cut := len(output) - tailCap; cut > 0 {
+		startsLine := output[cut-1] == '\n'
+		output = output[cut:]
+		if !startsLine {
+			// The first line may have lost its event header at the cut.
+			_, output, _ = strings.Cut(output, "\n")
+		}
 	}
 	var last string
 	for line := range strings.SplitSeq(output, "\n") {
-		// The combined capture can also contain stderr and a truncation notice.
+		// The combined capture can also contain stderr.
 		if line = strings.TrimSpace(line); strings.HasPrefix(line, "{") {
 			last = line
 		}

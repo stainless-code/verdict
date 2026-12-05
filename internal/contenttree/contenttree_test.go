@@ -162,6 +162,22 @@ func TestSnapshotCopiesTheContent(t *testing.T) {
 	requireNoTrace(t, root)
 }
 
+func TestRemoveCheckoutReturnsCancellationAfterLocalCleanup(t *testing.T) {
+	t.Parallel()
+	dest := filepath.Join(t.TempDir(), "snap")
+	write(t, dest, "app.go", "snapshot content")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	g := contenttree.Git{}
+	if err := g.RemoveCheckout(ctx, dest); !errors.Is(err, context.Canceled) {
+		t.Errorf("RemoveCheckout = %v, want context.Canceled", err)
+	}
+	if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("snapshot still present after canceled cleanup: stat = %v", err)
+	}
+}
+
 // TestSnapshotCleansLikeGitAddAndRunsNoRepoCode pins the two properties a
 // content receipt rests on, on a checkout set up to defeat both: `* text=auto`
 // cleans line endings, a `filter=mark` attribute names a required

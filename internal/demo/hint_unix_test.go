@@ -4,6 +4,8 @@ package demo
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -11,9 +13,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stainless-code/verdict/internal/cli"
 	"github.com/stainless-code/verdict/internal/core"
+	democore "github.com/stainless-code/verdict/internal/core/demo"
+	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/testenv"
 	"github.com/stainless-code/verdict/internal/testkit"
@@ -82,10 +87,6 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 	rerun := []string{"--agent", "--keep"}
 	for _, tc := range []demoLaunch{
 		{
-			code: "agent-timeout", script: "sleep 30", args: []string{"--timeout", "5"},
-			cause: "claude ran past the 5s watchdog and was killed", names: []string{"--timeout"},
-		},
-		{
 			code: "agent-failed", script: "echo \"You've hit your limit · resets 4pm (UTC)\" >&2\nexit 1",
 			cause: "the agent hit its usage limit", names: []string{"--agent"},
 		},
@@ -125,6 +126,48 @@ printf '{"schema_version":"1","round":%s}' "${#prompt}" >.verdict/state/local-de
 	}
 }
 
+// hungDemoAgent lets Git prepare the real snapshot and waits for the agent
+// deadline on the fake clock. Watchdog process kills are tested in core/exec.
+type hungDemoAgent struct{}
+
+func (hungDemoAgent) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	if cmd.GracePeriod == 0 {
+		return (coreexec.Watchdog{}).Run(ctx, cmd)
+	}
+	<-ctx.Done()
+	return core.Result{ExitCode: 137, TimedOut: errors.Is(ctx.Err(), context.DeadlineExceeded)}, nil
+}
+
+func TestDemoWatchdogTimeoutNamesTimeoutFlag(t *testing.T) {
+	demoCheckout(t, "claude", "exit 7")
+	synctest.Test(t, checkDemoWatchdogHint)
+}
+
+func checkDemoWatchdogHint(t *testing.T) {
+	t.Helper()
+	r, _, diag := newRunner(t, false)
+	r.Human = r.Diag
+	r.Rentry = rentry("", "claude")
+	in := readcommon.Request{Runtime: &core.Runtime{Env: map[string]string{
+		"HOME": os.Getenv("HOME"), "XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME"),
+	}}}
+	req := demoRequest(t.Context(), r, &in, flags{agent: "claude", timeout: "1"})
+	req.AgentCommander = hungDemoAgent{}
+	_, ref := democore.Run(t.Context(), req)
+	if ref == nil || ref.Code != "agent-timeout" {
+		t.Fatalf("demo refusal = %v, want agent-timeout", ref)
+	}
+	if code := refuse(r, ref); code != cli.ExitRefused {
+		t.Errorf("rendered exit = %d, want %d", code, cli.ExitRefused)
+	}
+	if !strings.Contains(diag.String(), "claude ran past the 1s watchdog and was killed") {
+		t.Errorf("refusal does not name the agent watchdog:\n%s", diag)
+	}
+	if got := testkit.HintNames(diag.String()); !slices.Equal(got, []string{"--timeout"}) {
+		t.Errorf("hint names %q, want --timeout:\n%s", got, diag)
+	}
+}
+
 func TestDemoSnapshotTimeoutNamesGit(t *testing.T) {
 	demoCheckout(t, "claude", "exit 7")
 	git, err := exec.LookPath("git")
@@ -154,7 +197,6 @@ type demoLaunch struct {
 	agent  string
 	script string
 	cause  string
-	args   []string
 	names  []string
 }
 
@@ -162,7 +204,7 @@ func checkDemoLaunch(t *testing.T, tc *demoLaunch) {
 	t.Helper()
 	agent := cmp.Or(tc.agent, "claude")
 	demoCheckout(t, agent, tc.script)
-	diag := runDecliningDemo(t, tc.code, append([]string{"--agent", agent}, tc.args...)...)
+	diag := runDecliningDemo(t, tc.code, "--agent", agent)
 	if !strings.Contains(diag, tc.cause) {
 		t.Errorf("refusal does not say %q\n%s", tc.cause, diag)
 	}

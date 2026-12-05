@@ -68,7 +68,7 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		res.StderrTail = stderr.String()
 		if stderr.Truncated() {
 			// A partial first line could make quoted text look like a diagnostic.
-			res.StderrTail = strings.TrimSuffix(res.StderrTail, truncationNotice(captureTail, cmd.StderrTailCap))
+			res.StderrTail = TrimTailNotice(res.StderrTail, cmd.StderrTailCap)
 			_, res.StderrTail, _ = strings.Cut(res.StderrTail, "\n")
 		}
 	}

@@ -382,6 +382,19 @@ func TestRunTrustsTheRecordedWatchdog(t *testing.T) {
 	}
 }
 
+func TestSnapshotRefusalPrefersParentDeadline(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	st := state{}
+	args := launchArgs{}
+	ref := st.verdict(ctx, &args, nil, &core.StartError{Err: errSnapshotTimeout}, artifactState{})
+	if ref == nil || ref.Code != "canceled" || ref.SnapshotTimedOut {
+		t.Fatalf("refusal = %+v, want canceled without a snapshot timeout", ref)
+	}
+}
+
 // TestRunRefusals pins the six failure modes plus the two pre-flight refusals:
 // code, message fragment, and a non-empty hint for every one.
 func TestRunRefusals(t *testing.T) {
