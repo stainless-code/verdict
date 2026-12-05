@@ -86,7 +86,6 @@ type CheckInput struct {
 type Problem = core.Problem
 
 const (
-	problemCap           = 50
 	nearestKeyMax        = 64
 	problemRoot          = "$"
 	fieldSchemaVersion   = "schema_version"
@@ -224,14 +223,14 @@ func (c *checker) add(p Problem) {
 	c.res.Problems = append(c.res.Problems, p)
 	// Capping in batches keeps memory bounded on a document that is mostly
 	// problems, and picks the same list one pass at the end would.
-	if len(c.res.Problems) >= 2*problemCap {
+	if len(c.res.Problems) >= 2*core.ProblemCap {
 		c.capProblems()
 	}
 }
 
 // capProblems cuts the list to the cap and counts what it drops.
 func (c *checker) capProblems() {
-	listed, omitted := listProblems(c.res.Problems)
+	listed, omitted := core.ListProblems(c.res.Problems)
 	c.res.Problems = listed
 	c.res.Truncated += omitted
 }

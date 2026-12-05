@@ -149,6 +149,38 @@ func requireApproval(t *testing.T, rec *core.Record, approved, insufficient bool
 	return approval
 }
 
+func TestRecordExecutionGapWarningUsesOnePrefix(t *testing.T) {
+	evidenceBundle(t, cleanEvidenceReview, map[string]string{
+		"record.json": `{"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","verification":{"finders":{"completed":1}}}`,
+	})
+	resp, ref := recordEvidence(t, true)
+	if ref != nil {
+		t.Fatalf("record refused: %v", ref)
+	}
+	const want = "evidence: captured execution artifacts missing"
+	if got := evidenceLines(resp.Warnings); !slices.Equal(got, []string{want}) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+}
+
+// TestStoredExecutionGapCarriesOnePrefix proves the receipt record writes
+// carries the prefixed gap, the surface the approval reason prints verbatim:
+// the warning line trims that prefix, so only the stored gap pins the add.
+func TestStoredExecutionGapCarriesOnePrefix(t *testing.T) {
+	dir := evidenceBundle(t, cleanEvidenceReview, map[string]string{
+		"record.json": `{"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","verification":{"finders":{"completed":1}}}`,
+	})
+	if _, ref := recordEvidence(t, false); ref != nil {
+		t.Fatalf("record refused: %v", ref)
+	}
+	const gap = "execution: captured execution artifacts missing"
+	record := storedRecord(t, dir)
+	requireGaps(t, record.Evidence, gap)
+	if approval := requireApproval(t, record, false, true); approval.Reason != "review-insufficient: "+gap {
+		t.Errorf("reason = %q, want %q", approval.Reason, "review-insufficient: "+gap)
+	}
+}
+
 // evidenceLines returns the warnings that report an evidence gap, so a case can
 // assert the absence of one without walking the whole list itself.
 func evidenceLines(warnings []string) []string {

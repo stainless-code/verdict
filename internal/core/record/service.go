@@ -15,6 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/coverage"
 	packcore "github.com/stainless-code/verdict/internal/core/pack"
+	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/identity"
@@ -161,7 +162,7 @@ func (st *svc) addEvidenceWarnings(ev *core.EvidenceReceipt) {
 				evidencePrefix, ev.GapCount()-evidenceWarnCap))
 			return
 		}
-		st.addWarning(evidencePrefix + gap)
+		st.addWarning(evidencePrefix + strings.TrimPrefix(gap, panelcore.ExecutionEvidencePrefix))
 	}
 }
 
