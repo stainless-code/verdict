@@ -1,5 +1,14 @@
 # @stainless-code/verdict
 
+## 0.8.4
+
+### Patch Changes
+
+- 027f3b6: A Claude Code review run with `--allow-shell` no longer exposes the saved sign-in: the review sandbox hides the login file on Linux and macOS, so the shell cannot read the token or replace it. Set `ANTHROPIC_API_KEY` for those reviews — Claude Code can no longer sign in from the saved login. Linux reviews also stop creating Claude Code's macOS-only state directories.
+- 36d62a7: A refusal for `coverage[].ranges` values of the wrong type now lists at most 50 problems and says how many it left out, and a missing attestation counts toward the same 50. A two-finder review whose captured execution is incomplete now counts as an evidence error (`execution-incomplete`) and names the missing execution in its refusal and approval reason, where it used to report no evidence errors. The repair loop stops once that gap is the only error left, instead of spending another agent round on it.
+- 0da15de: Refusal messages and warnings from the shared query layer now name the command actually running: `verdict dashboard` reports `dashboard:` warnings instead of `serve:`, the MCP, ACP, and LSP surfaces name themselves too, and a `report --html` startup refusal names `report` while its exported snapshot keeps serve's envelopes. `verdict serve` keeps its warning and refusal spellings. Serve and dashboard now share one cached scan per root instead of one per command, so a warm cache hit renders its warnings under the command that asked; the cache format changed, so upgrading rebuilds it once and `discovery.cached` and `scanned_at` change on that first run.
+- 462ca02: A canceled review that can no longer resume now says which input changed, and its hint and re-entry line drop `--resume` so the next command starts a fresh execution. A write that keeps a file's size, or changes only its permissions, no longer slips past the snapshot's discarded-write check — the bundle copy included — with content compared within a per-launch budget, and size, modification time, and permissions always. Codex usage limits are recognized from more error forms, including a retry error that carries its request id, and from binaries named `.cmd`, `.bat`, or `.ps1`. `backtest --timeout` now documents that it gives Git snapshot setup and each agent launch separate budgets.
+
 ## 0.8.3
 
 ### Patch Changes
