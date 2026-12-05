@@ -1185,6 +1185,10 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 		return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox policy refused: %v — nothing ran", policy))
 	case unsafeSeed:
 		return st.refuse(codeSeedPathUnsafe, fmt.Sprintf("%v — nothing ran", seed))
+	case errors.Is(spawnErr, errSnapshotTimeout):
+		return st.refuse(codeAgentTimeout, fmt.Sprintf(
+			"preparing the review snapshot for %s exceeded the %ds watchdog; the agent did not start",
+			args.def.Name, args.timeout))
 	case spawnErr != nil:
 		return st.refuse(codeAgentSpawnFailed, fmt.Sprintf(
 			"could not start agent '%s': %v", args.def.Name, spawnErr))

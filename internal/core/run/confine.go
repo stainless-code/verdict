@@ -151,12 +151,19 @@ func viewName(root string) string {
 // canonical takes the execution's snapshot on the first call and returns it
 // on every call: concurrent finders wait for the one snapshot. A tree
 // outside any git checkout is "": its views hold the bundle alone.
-func (w *workspace) canonical(ctx context.Context) (string, error) {
+func (w *workspace) canonical(ctx context.Context, timeout int) (string, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.taken {
 		w.taken = true
-		w.tree, w.err = w.take(ctx)
+		// Taking the shared snapshot has a budget of its own so it leaves
+		// the review agent its full budget.
+		sctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+		defer cancel()
+		w.tree, w.err = w.take(sctx)
+		if errors.Is(sctx.Err(), context.DeadlineExceeded) {
+			w.err = errSnapshotTimeout
+		}
 	}
 	return w.tree, w.err
 }
@@ -183,19 +190,13 @@ func (w *workspace) take(ctx context.Context) (string, error) {
 	if w.git.Cmdr == nil {
 		return "", errNoCommander
 	}
-	// The watchdog commander polls a command whose context carries a
-	// deadline once a second, so each short git read of the snapshot would
-	// cost a second under a budgeted run; the run's end still cancels them.
-	gctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	defer context.AfterFunc(ctx, cancel)()
-	defer cancel()
-	contenttree.SweepSnapshots(gctx, w.git, base, time.Now())
-	dir, _, err := w.git.SnapshotUnder(gctx, base, w.deadline)
+	contenttree.SweepSnapshots(ctx, w.git, base, time.Now())
+	dir, _, err := w.git.SnapshotUnder(ctx, base, w.deadline)
 	if err != nil {
 		return "", jq.Sealed("snapshot the reviewed tree", err)
 	}
-	if err := w.detach(gctx, dir); err != nil {
-		return "", jq.Sealed("detach the snapshot", errors.Join(err, w.git.RemoveCheckout(context.WithoutCancel(ctx), dir)))
+	if err := w.detach(ctx, dir); err != nil {
+		return "", jq.Sealed("detach the snapshot", errors.Join(err, w.git.RemoveCheckout(ctx, dir)))
 	}
 	if err := w.seal(dir); err != nil {
 		return "", jq.Sealed("seal the snapshot", errors.Join(err, contenttree.RemoveTree(dir)))
@@ -557,7 +558,7 @@ type stamp struct {
 // own is the launch's output directory relative to the bundle ("." for the
 // bundle itself); expect names the artifacts the launch may write.
 func (w *workspace) open(ctx context.Context, bundle, own string, expect expectation, timeout int) (*view, error) {
-	tree, err := w.canonical(ctx)
+	tree, err := w.canonical(ctx, timeout)
 	if err != nil {
 		return nil, err
 	}
@@ -586,6 +587,8 @@ func (w *workspace) open(ctx context.Context, bundle, own string, expect expecta
 	}
 	return v, nil
 }
+
+var errSnapshotTimeout = errors.New("review snapshot exceeded its deadline")
 
 // pinBundle records the bundle copy and its ancestors below the view's root
 // and opens the bundle copy as a root, all before the agent starts.
@@ -1347,6 +1350,9 @@ func reviewDirs(target *launchTarget) (bundle, own string, err error) {
 func (st *state) viewFailure(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return &core.StartError{Err: ctx.Err()}
+	}
+	if errors.Is(err, errSnapshotTimeout) {
+		return &core.StartError{Err: errSnapshotTimeout}
 	}
 	return &core.StartError{Err: jq.NewErrf("could not make its review snapshot of %s (%v) — a review "+
 		"runs only in a disposable snapshot of the reviewed tree, never in your checkout; nothing ran",

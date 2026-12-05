@@ -70,7 +70,7 @@ func NewSnapshotDir(root, tmp string, deadline time.Time) (string, error) {
 func SweepSnapshots(ctx context.Context, g Git, tmp string, now time.Time) {
 	if SweepStranded(g.Root, tmp, now) {
 		// Best effort: a failed prune is retried by the next sweep.
-		_ = g.Prune(context.WithoutCancel(ctx)) //nolint:errcheck // see above
+		_ = g.Prune(ctx) //nolint:errcheck // see above
 	}
 }
 
@@ -138,8 +138,14 @@ func (g Git) SnapshotUnder(ctx context.Context, tmp string, deadline time.Time) 
 	}
 	content, err := g.Snapshot(ctx, dir)
 	if err != nil {
+		// If setup was budgeted, cleanup must not start another unbounded
+		// Git process. RemoveCheckout still removes the files locally.
+		cleanup := ctx
+		if _, bounded := ctx.Deadline(); !bounded {
+			cleanup = context.WithoutCancel(ctx)
+		}
 		//nolint:wrapcheck // the caller names the root around git's reasons
-		return "", Content{}, errors.Join(err, g.RemoveCheckout(context.WithoutCancel(ctx), dir))
+		return "", Content{}, errors.Join(err, g.RemoveCheckout(cleanup, dir))
 	}
 	return dir, content, nil
 }
