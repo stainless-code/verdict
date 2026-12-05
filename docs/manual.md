@@ -562,6 +562,7 @@ used `[ev-N]` reference definitions so links stay self-contained.
 | `spec-evidence-not-code`       | error   | A `met` or `violated` spec check cites a non-code or test-output path instead of changed code.                                                    |
 | `spec-evidence-mismatch`       | error   | A `met` or `violated` spec check's `evidence.quote` does not match `full.diff`, or an `unmet`/`n/a` check carries evidence it may not.            |
 | `coverage-incomplete`          | error   | With `run --require-coverage` only: the coverage attestation `record --require-coverage` would refuse, carrying record's message.                 |
+| `execution-incomplete`         | error   | The captured two-finder execution lacks required cross-check evidence.                                                                            |
 
 ### Evidence checks
 
@@ -1787,7 +1788,8 @@ rather than count twice. A malformed range string warns and makes that entry
 count as unattested; it never silently attests the file. A `ranges` value that
 is neither a string nor `null` — an array, number, or object — refuses
 `bad-review-input` naming `$.coverage[N].ranges` on `record`, `post`, and
-`next --coverage`, so it can never measure as an unattested 0%.
+`next --coverage`. The JSON refusal lists up to 50 problems
+and counts the remaining problems in `error.problems_truncated`.
 
 Coverage is computed from `hunks.tsv`, the snapshot `fetch` already writes —
 never from a second diff parse and never from `toc.txt` line counts. Paths the
@@ -3970,7 +3972,9 @@ lesser of `--rounds` and 2 attempts. A check still failing after them records
 `cross-incomplete`, and the run refuses `review-insufficient` naming every
 failed phase and, for an execution `--resume` can continue, that recovery; one
 it cannot (a missing manifest or diff, a binding mismatch) says to re-run
-without `--resume`.
+without `--resume`. An incomplete execution also counts as an evidence error.
+When it withholds approval, the receipt names the execution gap first. If the
+gap is the only remaining error, the repair loop stops after the current round.
 
 Two finders rarely word one defect the same way, so the cross-check also folds
 reworded duplicates. Each request lists the checker's own findings

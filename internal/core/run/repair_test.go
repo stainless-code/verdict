@@ -285,6 +285,29 @@ func TestRepairValidFirstRoundStopsAtOne(t *testing.T) {
 	}
 }
 
+func TestRepairExecutionGapStopsAfterOneRound(t *testing.T) {
+	t.Parallel()
+	root := repairFixture(t)
+	dir := bundleDir(root)
+	writeUnder(t, dir, "PR.json", `{"number":42,"state":"OPEN","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`)
+	writeUnder(t, dir, "record.json",
+		`{"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","verification":{"finders":{"completed":1}}}`)
+	cmdr := &sequenced{write: func(int) { writeDoc(t, root, repairReviewDoc) }}
+	_, ref := Run(t.Context(), repairRequest(root, cmdr, "3", &collector{}))
+	assertSpawns(t, cmdr, 1)
+	if ref == nil || ref.Code != "review-insufficient" {
+		t.Fatalf("refusal = %v, want review-insufficient", ref)
+	}
+	const want = "1 evidence error(s): captured execution artifacts missing; fix every one, then re-run"
+	if ref.Message != want {
+		t.Errorf("message = %q, want %q", ref.Message, want)
+	}
+	evidence := recordedEvidence(t, dir, 1)
+	if fmt.Sprint(evidence["errors"]) != "1" || evidence["insufficient"] != true {
+		t.Errorf("round evidence = %v, want one error and insufficient evidence", evidence)
+	}
+}
+
 // TestRepairInvalidThenValid proves the loop re-prompts: two spawns, the
 // second round's bytes in place, and rounds_to_valid 2.
 func TestRepairInvalidThenValid(t *testing.T) {

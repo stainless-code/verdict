@@ -698,7 +698,7 @@ func capRanked(res CheckResult, items []rankedProblem, nrepairs int) CheckResult
 	for i := range items {
 		merged[i] = items[i].problem
 	}
-	listed, omitted := listProblems(merged)
+	listed, omitted := core.ListProblems(merged)
 	res.Problems = listed
 	res.Truncated += omitted
 	res.Warnings += nrepairs
