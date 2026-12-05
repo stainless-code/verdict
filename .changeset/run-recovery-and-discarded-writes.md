@@ -2,8 +2,4 @@
 "@stainless-code/verdict": patch
 ---
 
-Explain why a canceled review cannot resume when its inputs change, and answer
-it with a hint that drops `--resume` too. Report permission changes and
-same-size rewrites discarded from the review snapshot — the bundle copy
-included. Recognize more Codex usage-limit errors, including those from Windows
-script shims, and clarify the backtest timeout.
+A canceled review that can no longer resume now says which input changed, and its hint and re-entry line drop `--resume` so the next command starts a fresh execution. A write that keeps a file's size, or changes only its permissions, no longer slips past the snapshot's discarded-write check — the bundle copy included — with content compared within a per-launch budget, and size, modification time, and permissions always. Codex usage limits are recognized from more error forms, including a retry error that carries its request id, and from binaries named `.cmd`, `.bat`, or `.ps1`. `backtest --timeout` now documents that it gives Git snapshot setup and each agent launch separate budgets.
