@@ -40,7 +40,7 @@ const (
 type notFoundError struct{}
 
 // Error renders the sentinel.
-func (notFoundError) Error() string { return "serve: not found" }
+func (notFoundError) Error() string { return "not found" }
 
 // ErrNotFound addresses a root or bundle outside the served set.
 var ErrNotFound error = notFoundError{}
@@ -89,7 +89,7 @@ func (l *Layer) Roots(_ context.Context) *View {
 	}
 	if truncated {
 		view.Warnings = append(view.Warnings,
-			fmt.Sprintf("serve: bundle cap %d reached; a root listing is truncated", l.maxBundles))
+			l.prefixed(fmt.Sprintf("bundle cap %d reached; a root listing is truncated", l.maxBundles)))
 	}
 	view.Data = jq.NewObj(
 		"roots", roots,
@@ -224,11 +224,11 @@ func (l *Layer) foldRoot(ctx context.Context, root Root, pattern string, view *V
 	if cut {
 		view.Truncation = core.ScanCut(true, 0)
 		view.Warnings = append(view.Warnings,
-			fmt.Sprintf("serve: bundle cap %d reached under %s; listing truncated", l.maxBundles, root.Path))
+			l.prefixed(fmt.Sprintf("bundle cap %d reached under %s; listing truncated", l.maxBundles, root.Path)))
 	}
 	if inv.cut {
 		view.Truncation = core.ScanCut(true, 0)
-		view.Warnings = append(view.Warnings, inventoryWarning(root.Path))
+		view.Warnings = append(view.Warnings, l.inventoryWarning(root.Path))
 	}
 	view.Warnings = append(view.Warnings, inv.notes...)
 	return rows, errs, sum, cut || inv.cut || len(errs) > 0
@@ -313,7 +313,7 @@ func (l *Layer) collectBundle(
 func (l *Layer) row(
 	ctx context.Context, root Root, bundle string, names map[string]bool,
 ) (any, *reportcore.Response, []ErrRow, inventoryReport) {
-	dir, ok, ref := resolveAmong(root, bundle, names)
+	dir, ok, ref := l.resolveAmong(root, bundle, names)
 	if ref != nil {
 		row := jq.NewObj(
 			keyRoot, root.ID, keyBundle, bundle, keyDir, bundleDir(bundle),
@@ -389,7 +389,7 @@ func (l *Layer) Detail(ctx context.Context, rootID, bundle string) (*View, error
 		Next:     "run verdict show <repo> " + bundle + " --sig <sig> to read one finding",
 		Repo:     bundleRepo(dir),
 		Pr:       bundle,
-		Warnings: detailWarnings(resp.Warnings, bundle, inv),
+		Warnings: l.detailWarnings(resp.Warnings, bundle, inv),
 		Data:     data,
 		Sources:  inv.sources,
 		Errors:   errs,
@@ -398,16 +398,16 @@ func (l *Layer) Detail(ctx context.Context, rootID, bundle string) (*View, error
 }
 
 // inventoryWarning names the source-inventory caps that truncated a view.
-func inventoryWarning(where string) string {
-	return fmt.Sprintf("serve: source inventory capped at %d entries, %d MiB, or %d MiB per artifact under %s; sources[] is incomplete",
-		maxInventoryEntries, maxInventoryMiB, sourceCap>>mibShift, where)
+func (l *Layer) inventoryWarning(where string) string {
+	return l.prefixed(fmt.Sprintf("source inventory capped at %d entries, %d MiB, or %d MiB per artifact under %s; sources[] is incomplete",
+		maxInventoryEntries, maxInventoryMiB, sourceCap>>mibShift, where))
 }
 
 // detailWarnings adds the inventory warnings to a detail's composed warnings.
-func detailWarnings(base []string, bundle string, inv inventoryReport) []string {
+func (l *Layer) detailWarnings(base []string, bundle string, inv inventoryReport) []string {
 	warnings := append([]string{}, base...)
 	if inv.cut {
-		warnings = append(warnings, inventoryWarning("bundle "+bundle))
+		warnings = append(warnings, l.inventoryWarning("bundle "+bundle))
 	}
 	return append(warnings, inv.notes...)
 }

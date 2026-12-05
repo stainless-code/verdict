@@ -37,7 +37,7 @@ type costBucket struct {
 func (l *Layer) Cost(ctx context.Context, by string) (*View, error) {
 	if !slices.Contains(costDimensions, by) {
 		return nil, &core.RefusalError{Code: "bad-by", Message: core.Msgf(
-			"serve cost by %q is unsupported (want repo, week, or model)", by)}
+			"%s cost by %q is unsupported (want repo, week, or model)", l.verb, by)}
 	}
 	aggregate := &costAggregate{view: l.newView(), by: by, buckets: map[string]*costBucket{}}
 	collectBundles(ctx, l, aggregate)
@@ -52,7 +52,7 @@ type costAggregate struct {
 }
 
 func (a *costAggregate) addBundle(layer *Layer, root Root, bundle string, known map[string]bool) {
-	dir, ok, ref := resolveAmong(root, bundle, known)
+	dir, ok, ref := layer.resolveAmong(root, bundle, known)
 	if ref != nil || !ok {
 		a.fail(root, bundle, "corrupt-store", "bundle could not be resolved")
 		return

@@ -34,8 +34,11 @@ type Discovery struct {
 
 // DiscoveryOptions bounds a repository scan.
 type DiscoveryOptions struct {
-	ReadDir                    func(*os.Root, string) ([]os.DirEntry, error)
-	Now                        time.Time
+	ReadDir func(*os.Root, string) ([]os.DirEntry, error)
+	Now     time.Time
+	// Verb names the caller actually running at the head of every scan
+	// warning; empty reads as serve.
+	Verb                       string
 	Depth, MaxVisits, MaxRepos int
 }
 
@@ -45,13 +48,35 @@ type walkItem struct {
 	depth int
 }
 
+// scanWarning is one discovery warning in its stored form: the text
+// without the caller's name, with Verb marking the lines that take the
+// running caller's prefix when rendered. Path-led gitignore lines and
+// their summary store Verb false and render exactly as written.
+type scanWarning struct {
+	Text string `json:"text"`
+	Verb bool   `json:"verb,omitempty"`
+}
+
 type discoveryWalk struct {
 	rootPath string
 	realRoot string
 	root     *os.Root
 	seen     map[string]bool
+	verb     string
+	stored   []scanWarning
 	opts     DiscoveryOptions
 	result   Discovery
+}
+
+// addWarning records one warning rendered for this walk's caller and, in
+// stored form, without that caller's name.
+func (w *discoveryWalk) addWarning(text string, verb bool) {
+	rendered := text
+	if verb {
+		rendered = w.verb + ": " + text
+	}
+	w.result.Warnings = append(w.result.Warnings, rendered)
+	w.stored = append(w.stored, scanWarning{Text: text, Verb: verb})
 }
 
 func normalizeDiscoveryOptions(opts DiscoveryOptions) DiscoveryOptions {
@@ -70,6 +95,7 @@ func normalizeDiscoveryOptions(opts DiscoveryOptions) DiscoveryOptions {
 	if opts.Now.IsZero() {
 		opts.Now = time.Now()
 	}
+	opts.Verb = verbOrDefault(opts.Verb)
 	return opts
 }
 
@@ -88,21 +114,27 @@ func rootReadDir(root *os.Root, name string) ([]os.DirEntry, error) {
 
 // Discover walks root without following directory symlinks.
 func Discover(root string, opts DiscoveryOptions) (Discovery, error) {
+	result, _, err := discoverScan(root, opts)
+	return result, err
+}
+
+func discoverScan(root string, opts DiscoveryOptions) (Discovery, []scanWarning, error) {
 	opts = normalizeDiscoveryOptions(opts)
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return Discovery{}, fmt.Errorf("resolve discovery root: %w", err) //nolint:wrapcheck // preserves the path resolution cause.
+		return Discovery{}, nil, fmt.Errorf("resolve discovery root: %w", err) //nolint:wrapcheck // preserves the path resolution cause.
 	}
 	confined, err := os.OpenRoot(root)
 	if err != nil {
-		return Discovery{}, fmt.Errorf("open discovery root: %w", err) //nolint:wrapcheck // preserves the root opening cause.
+		return Discovery{}, nil, fmt.Errorf("open discovery root: %w", err) //nolint:wrapcheck // preserves the root opening cause.
 	}
 	defer func() { _ = confined.Close() }()
 	walk := discoveryWalk{
-		rootPath: root, realRoot: realRoot, root: confined, opts: opts,
+		rootPath: root, realRoot: realRoot, root: confined, opts: opts, verb: opts.Verb,
 		result: Discovery{ScannedAt: opts.Now.UTC()}, seen: map[string]bool{},
 	}
-	return walk.run(), nil
+	result := walk.run()
+	return result, walk.stored, nil
 }
 
 func (w *discoveryWalk) run() Discovery {
@@ -118,9 +150,9 @@ func (w *discoveryWalk) run() Discovery {
 		}
 	}
 	if w.result.SkippedPatterns > maxIgnoreWarnings {
-		w.result.Warnings = append(w.result.Warnings, fmt.Sprintf(
+		w.addWarning(fmt.Sprintf(
 			"… and %d more skipped patterns", w.result.SkippedPatterns-maxIgnoreWarnings,
-		))
+		), false)
 	}
 	return w.result
 }
@@ -131,7 +163,7 @@ func (w *discoveryWalk) visitLimitReached(item walkItem) bool {
 	}
 	w.result.Truncated = true
 	path := displayPath(w.rootPath, item.rel)
-	addDiscoveryWarning(&w.result, fmt.Sprintf("serve: max visits %d reached at %s", w.opts.MaxVisits, path))
+	w.addWarning(fmt.Sprintf("max visits %d reached at %s", w.opts.MaxVisits, path), true)
 	return true
 }
 
@@ -140,17 +172,22 @@ func (w *discoveryWalk) visit(item walkItem, stack *[]walkItem) bool {
 	w.result.Visits++
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			addDiscoveryWarning(&w.result, fmt.Sprintf("serve: cannot read %s: %v", displayPath(w.rootPath, item.rel), err))
+			w.addWarning(fmt.Sprintf("cannot read %s: %v", displayPath(w.rootPath, item.rel), err), true)
 		}
 		return false
 	}
 	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 	rules := append([]ignoreRule(nil), item.rules...)
 	ignorePath := relativePath(item.rel, ".gitignore")
+	var ignoreWarnings []string
 	rules = append(rules, readIgnore(
 		w.root, w.rootPath, ignorePath, filepath.ToSlash(item.rel),
-		&w.result.Warnings, &w.result.SkippedPatterns,
+		&ignoreWarnings, &w.result.SkippedPatterns,
 	)...)
+	for _, warning := range ignoreWarnings {
+		// Path-led: stored and rendered exactly as written, never prefixed.
+		w.addWarning(warning, false)
+	}
 	if w.recordRepositories(item, entries) {
 		return true
 	}
@@ -200,9 +237,9 @@ func (w *discoveryWalk) recordRepository(item walkItem) bool {
 	}
 	w.result.Truncated = true
 	path := displayPath(w.rootPath, item.rel)
-	addDiscoveryWarning(&w.result, fmt.Sprintf(
-		"serve: max repos %d reached at %s", w.opts.MaxRepos, path,
-	))
+	w.addWarning(fmt.Sprintf(
+		"max repos %d reached at %s", w.opts.MaxRepos, path,
+	), true)
 	return true
 }
 
@@ -263,6 +300,19 @@ func displayPath(root, rel string) string {
 	return filepath.Join(root, rel)
 }
 
-func addDiscoveryWarning(result *Discovery, warning string) {
-	result.Warnings = append(result.Warnings, warning)
+// renderScanWarnings renders stored warnings for one caller: only the
+// lines marked Verb take that caller's prefix.
+func renderScanWarnings(stored []scanWarning, verb string) []string {
+	if len(stored) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(stored))
+	for _, warning := range stored {
+		text := warning.Text
+		if warning.Verb {
+			text = verbOrDefault(verb) + ": " + text
+		}
+		out = append(out, text)
+	}
+	return out
 }

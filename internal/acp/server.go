@@ -110,7 +110,7 @@ func productionLayer(cfg *Config) *query.Layer {
 		Version: cfg.Version,
 		Roots:   []query.Root{{Path: cfg.Root}},
 		Runtime: &core.Runtime{Now: cfg.Now},
-	}, query.Options{Check: cfg.Check, MaxBundles: cfg.MaxBundles, NoWatch: true, Clock: cfg.Now})
+	}, query.Options{Check: cfg.Check, MaxBundles: cfg.MaxBundles, NoWatch: true, Clock: cfg.Now, Verb: "acp"})
 }
 
 // absRoot makes the served root absolute, falling back to the clean spelling

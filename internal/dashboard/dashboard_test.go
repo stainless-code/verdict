@@ -91,6 +91,27 @@ func TestRunOnceDrawsOnePlainFrame(t *testing.T) {
 	}
 }
 
+// TestRunOnceWarningsNameDashboard proves a query warning the dashboard
+// triggers names the dashboard, not serve: the first --root scan rebuilds a
+// missing discovery registry, and that warning reaches the frame.
+func TestRunOnceWarningsNameDashboard(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	root := t.TempDir()
+	r, _, diag := runner(false)
+	if code := Run(t.Context(), r, []string{"--once", "--root", root}, Request{}); code != cli.ExitOK {
+		t.Fatalf("exit = %d, want 0; stderr: %s", code, diag.String())
+	}
+	if !strings.Contains(diag.String(), "warn: dashboard: registry unavailable or corrupt; rebuilding") {
+		t.Fatalf("stderr = %q, want a dashboard: registry warning", diag.String())
+	}
+	if strings.Contains(diag.String(), "serve:") {
+		t.Fatalf("stderr = %q, want no serve: warning from a dashboard run", diag.String())
+	}
+}
+
 // TestRunOnceDiscoversNestedRepositories proves --root walks below the root
 // with serve's depth: a repository two directories down is served. The walk
 // depth is not defaulted by the layer, so a zero depth would read the root
