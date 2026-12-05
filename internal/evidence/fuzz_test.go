@@ -54,6 +54,9 @@ func FuzzMatchQuote(f *testing.F) {
 		0,
 		"zeroNumberedLine",
 	)
+	f.Add(diffPositionFixture, "a.go", "RIGHT", 9, 0, "value := readConfig()")
+	f.Add(diffPositionFixture, "a.go", "LEFT", 7, 0, "old value")
+	f.Add(diffPositionFixture, "a.go", "RIGHT", 10, 6, "context before\nnew value := readConfig()\ncontext after")
 
 	f.Fuzz(func(t *testing.T, diff, path, side string, line, startLine int, quote string) {
 		idx := evidence.IndexDiff([]byte(diff))
@@ -66,10 +69,24 @@ func FuzzMatchQuote(f *testing.F) {
 		}
 		res := evidence.MatchQuote(idx, req)
 		assertValidQuoteResult(t, res)
+		if res.Translated {
+			assertTranslatedQuoteMatches(t, idx, req, res)
+		}
 		if res.Reason == "text-differs" || res.Reason == "line-not-in-bundle" {
 			assertNamedLineVerifies(t, idx, req)
 		}
 	})
+}
+
+// Lookup puts an exact match ahead of every nearby one, so equality here
+// rules out a translation that merely lands near the quoted run.
+func assertTranslatedQuoteMatches(t *testing.T, idx *evidence.DiffIndex, req evidence.QuoteRequest, res evidence.QuoteResult) {
+	t.Helper()
+	req.Line, req.StartLine = res.MatchFrom, 0
+	loc, searched := evidence.LocateQuote(idx, req)
+	if !res.Verified() || !searched || loc.Matches == 0 || loc.Nearest != res.MatchFrom {
+		t.Fatalf("translated quote = %+v, no exact match at source line %d (location %+v)", res, res.MatchFrom, loc)
+	}
 }
 
 // assertNamedLineVerifies holds the line LocateQuote names for a quote refused

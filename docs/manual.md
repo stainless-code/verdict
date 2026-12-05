@@ -580,6 +580,13 @@ line outside every hunk, a binary or deleted side, or an oversized quote — is
 warning below the approval tier, so a weak quote on an informational note never
 blocks publication.
 
+Citations use the source file's line numbers on the NEW side by default and
+the OLD side for `LEFT`. If the source-line check fails, Verdict also checks
+the cited row of `full.diff`. It translates the citation only when that row
+maps to the same path and side and the quote matches there within one hunk.
+For `start_line` ranges, both diff positions must bound the quoted lines.
+`record` and `post` warn when they use the translated source line.
+
 A quote that fails as `text-differs` or `line-not-in-bundle` also says where it
 does sit among that file's hunk lines on the cited side, matched by the same
 rule. The message ends `quote matches <path>:<N>, cited <line>`, where `N` is the

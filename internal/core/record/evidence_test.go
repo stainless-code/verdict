@@ -211,6 +211,32 @@ func TestRecordEvidenceVerifiedQuoteGates(t *testing.T) {
 	}
 }
 
+func TestRecordEvidenceDiffPosition(t *testing.T) {
+	finding := strings.Replace(evidenceFinding("new line"), `"line":2`, `"line":8`, 1)
+	dir := evidenceBundle(t, evidenceReview([]string{finding}, receiptFragment), nil)
+	req := &recordcore.Request{Effective: core.Defaults(), Strict: true}
+	req.Runtime = testRuntime(&testkit.Collector{})
+	req.Repo, req.Pr = "acme/app", evidenceSlug
+	resp, ref := recordcore.Run(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("record refusal: %v", ref)
+	}
+	record := storedRecord(t, dir)
+	ev := record.Evidence
+	requireQuote(t, ev, "verified", "")
+	if got := ev.Quotes[0].Line; got != 2 {
+		t.Errorf("receipt line = %d, want 2", got)
+	}
+	const note = "evidence: finding 1 translated full.diff line 8 to notes.txt:2 (RIGHT)"
+	if !slices.Contains(resp.Warnings, note) {
+		t.Errorf("warnings = %q, want %q", resp.Warnings, note)
+	}
+	if got, want := resp.Data.Anchors, (core.AnchorsSummary{Kept: 1}); got != want {
+		t.Errorf("anchors = %+v, want %+v", got, want)
+	}
+	requireApproval(t, record, false, false)
+}
+
 // TestRecordEvidenceCleanReviewNeedsReceipts proves a review with no gating
 // finding and no receipt is insufficient, is not approved, still records, and
 // says which hunk it is missing.

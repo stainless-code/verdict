@@ -107,6 +107,16 @@ type DiffIndex struct {
 	byHunkKey map[string]*DiffHunk
 	byOldRow  map[string]*DiffHunk
 	files     []*DiffFile
+	positions []diffPosition
+}
+
+// A context row may map to both sides. One-based offsets leave zero for a
+// side the row doesn't carry, or a row outside the hunk body.
+type diffPosition struct {
+	file      *DiffFile
+	hunk      *DiffHunk
+	oldOffset int
+	newOffset int
 }
 
 // IndexDiff parses full.diff bytes into per-file OLD and NEW line maps and
@@ -128,8 +138,9 @@ func IndexDiff(diff []byte) *DiffIndex {
 		return idx
 	}
 	lines := strings.Split(strings.TrimSuffix(text, diffNewline), diffNewline)
+	idx.positions = make([]diffPosition, len(lines))
 	for i := range sections {
-		df := indexSection(&sections[i], lines)
+		df := indexSection(&sections[i], lines, idx.positions)
 		idx.addFile(df)
 	}
 	return idx
@@ -364,17 +375,18 @@ func compareReceiptKeyEntries(a, b receiptKeyEntry) int {
 
 // sectionScanner scans one `diff --git` section into a DiffFile.
 type sectionScanner struct {
-	df     *DiffFile
-	cur    *DiffHunk
-	oldCur int
-	newCur int
-	oldRem int
-	newRem int
-	inHunk bool
+	df       *DiffFile
+	cur      *DiffHunk
+	position *diffPosition
+	oldCur   int
+	newCur   int
+	oldRem   int
+	newRem   int
+	inHunk   bool
 }
 
 // indexSection parses one hunks.File section's slice of diff lines.
-func indexSection(sec *hunks.File, allLines []string) *DiffFile {
+func indexSection(sec *hunks.File, allLines []string, positions []diffPosition) *DiffFile {
 	oldPath, newPath := hunks.HeaderPaths(sec.Header)
 	df := &DiffFile{
 		OldPath:   oldPath,
@@ -389,8 +401,8 @@ func indexSection(sec *hunks.File, allLines []string) *DiffFile {
 		return df
 	}
 	sc := &sectionScanner{df: df}
-	for _, ln := range allLines[startIdx+1 : endIdx] {
-		sc.visitLine(ln)
+	for i := startIdx + 1; i < endIdx; i++ {
+		sc.visitLine(allLines[i], &positions[i])
 	}
 	sc.flushHunk()
 	return df
@@ -398,13 +410,17 @@ func indexSection(sec *hunks.File, allLines []string) *DiffFile {
 
 // visitLine routes one line inside a diff section to either header or hunk body
 // handling.
-func (s *sectionScanner) visitLine(ln string) {
+func (s *sectionScanner) visitLine(ln string, position *diffPosition) {
 	if strings.HasPrefix(ln, diffHunkPrefix) {
 		s.openHunk(ln)
 		return
 	}
 	if s.inHunk {
+		s.position = position
 		s.visitHunkLine(ln)
+		if position.oldOffset > 0 || position.newOffset > 0 {
+			position.file, position.hunk = s.df, s.cur
+		}
 		return
 	}
 	s.visitHeaderLine(ln)
@@ -524,6 +540,7 @@ func (s *sectionScanner) addContext(text string) {
 // addOld records one OLD-side line and advances the OLD cursor.
 func (s *sectionScanner) addOld(text string, deleted bool) {
 	s.cur.OldLines = append(s.cur.OldLines, text)
+	s.position.oldOffset = len(s.cur.OldLines)
 	s.cur.OldIsDeleted = append(s.cur.OldIsDeleted, deleted)
 	s.df.OldLines[s.oldCur] = text
 	if s.oldCur < math.MaxInt {
@@ -535,6 +552,7 @@ func (s *sectionScanner) addOld(text string, deleted bool) {
 // addNew records one NEW-side line and advances the NEW cursor.
 func (s *sectionScanner) addNew(text string) {
 	s.cur.NewLines = append(s.cur.NewLines, text)
+	s.position.newOffset = len(s.cur.NewLines)
 	s.df.NewLines[s.newCur] = text
 	if s.newCur < math.MaxInt {
 		s.newCur++
