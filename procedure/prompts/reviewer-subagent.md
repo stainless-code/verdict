@@ -55,7 +55,10 @@ Context: <task pasted verbatim, no summary, no reading list, no severity schema>
 Third-party contracts in scope? Verify via web search and quote source URLs. Unknown keeps
 the finding (mark `unproven`); only verified ground truth drops it — and only for
 load-bearing claims.
-Return: file paths + NEW line numbers + evidence for/against.
+Return: file paths, the file's own line numbers, and evidence for or against.
+Use the `@@` hunk header numbers — NEW by default, OLD for `side: "LEFT"`.
+Count `+` on NEW, `-` on OLD, and context on both. Never cite a row's position in
+`full.diff` or a chunk diff.
 Cap scope per lens: name at most ~12 files.
 
 ## Panel formation (roles, never slugs)

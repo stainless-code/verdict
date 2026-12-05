@@ -159,9 +159,10 @@ func (st *state) evidenceAbsence() string {
 	}
 }
 
-// warnEvidence prints one advisory warning when an un-checked report sees an
-// insufficient, stale, or unreadable evidence receipt, without failing.
+// warnEvidence reports translations on both read paths. Plain reports also
+// need an advisory for evidence gaps because they have no evidence dimension.
 func warnEvidence(st *state) {
+	warnQuoteTranslations(st)
 	if st.flags.Check != "" || st.evidence == nil {
 		return
 	}
@@ -177,6 +178,20 @@ func warnEvidence(st *state) {
 	case evidenceMissing:
 		if st.evidence.recordExists {
 			st.warn(evidenceWarnPrefix + evidenceMissingDetail(st.headSHA))
+		}
+	}
+}
+
+// Reuse the note from the receipt that backs the gate, since rereading a
+// changed review.json could describe a citation the bundle never recorded.
+func warnQuoteTranslations(st *state) {
+	receipt := st.currentEvidenceReceipt()
+	if receipt == nil {
+		return
+	}
+	for _, quote := range receipt.Quotes {
+		if quote.Translation != "" {
+			st.warn(quote.Translation)
 		}
 	}
 }

@@ -347,8 +347,8 @@ rather than becoming ground truth.
 --- file C/.verdict/state/4716/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "50950e5453bbbee85a354746bad415cf65a2435624c85ff281b7578d5e063980",
-  "prompts_hash": "7968cc7d7c9792bd24bc171c79ed3bb3dd002852ecd0aca7df1013eccb2a2a6f",
+  "run_id": "c9eae357bac08eb15b4fbe1d2b3f7b06b0031497a2d9c57f6a76cfd8db93735d",
+  "prompts_hash": "4d604a50f3e65c1e9441d1f1963852a279e334e06051190c331f11f36549c1aa",
   "inputs": [
     {
       "kind": "prompt",
@@ -459,8 +459,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "prompts/reviewer-subagent.md",
       "status": "included",
-      "sha256": "47e761b19c547f465a3926df8dc6039a05662347d7241ee7bf4fa3589a068e86",
-      "bytes": 4063
+      "sha256": "fac1d56a8808d23955b477c19167c97ebf2959619c64601e8556386fa25f0caf",
+      "bytes": 4267
     },
     {
       "kind": "prompt",
@@ -611,8 +611,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/reviewer-subagent.md",
       "status": "included",
-      "sha256": "47e761b19c547f465a3926df8dc6039a05662347d7241ee7bf4fa3589a068e86",
-      "bytes": 4063
+      "sha256": "fac1d56a8808d23955b477c19167c97ebf2959619c64601e8556386fa25f0caf",
+      "bytes": 4267
     },
     {
       "kind": "bundle",

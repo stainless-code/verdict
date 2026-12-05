@@ -72,8 +72,10 @@ const (
 func (st *state) checkBundleEvidence() {
 	out := evidencePhaseOf(st.dir, st.review, false, st.effective.AnchoredDiagram())
 	st.evidence, st.diagram = out.receipt, out.diagram
-	for _, warning := range out.warnings {
-		st.warn(warning)
+	for _, quote := range out.receipt.Quotes {
+		if quote.Translation != "" {
+			st.warn(quote.Translation)
+		}
 	}
 }
 
@@ -82,7 +84,6 @@ func (st *state) checkBundleEvidence() {
 type evidenceOutcome struct {
 	receipt  *core.EvidenceReceipt
 	problems []Problem
-	warnings []string
 	diagram  diagram.Result
 }
 
@@ -104,7 +105,7 @@ func evidencePhaseOf(dir string, review *jq.Obj, discovery, diagrams bool) evide
 	}
 	receipt := pass.result()
 	execution.ApplyEvidence(receipt)
-	return evidenceOutcome{receipt: receipt, diagram: pass.diagram, problems: pass.problems, warnings: pass.warnings}
+	return evidenceOutcome{receipt: receipt, diagram: pass.diagram, problems: pass.problems}
 }
 
 // phaseEvidenceOf runs the evidence pass over normalized review bytes. Bytes
@@ -132,7 +133,6 @@ type evidencePass struct {
 	gating    []bool
 	quotes    []core.EvidenceQuote
 	problems  []Problem
-	warnings  []string
 	dir       string
 	head      string
 	sha       string
@@ -274,24 +274,27 @@ func (p *evidencePass) checkOneQuote(index int, m *jq.Obj) {
 	req := findingQuoteRequest(m)
 	res := evidence.MatchQuote(p.idx, req)
 	m.Set(verificationKey, jq.NewObj(fieldQuote, res.Status))
-	line := req.Line
-	if res.Translated {
-		lo, hi := translatedAnchor(req, res)
-		line = hi
-		m.Set(fieldLine, hi)
-		if req.StartLine > 0 {
-			m.Set(fieldStartLine, lo)
-		}
-		p.warnings = append(p.warnings, fmt.Sprintf("%sfinding %d translated full.diff line %d to %s:%d (%s)",
-			evidencePrefix, index+1, req.Line, req.Path, line, req.Side))
-	}
-	p.quotes = append(p.quotes, core.EvidenceQuote{
+	quote := core.EvidenceQuote{
 		Path:   req.Path,
 		Side:   req.Side,
 		Status: res.Status,
 		Reason: res.Reason,
-		Line:   line,
-	})
+		Line:   req.Line,
+	}
+	if res.Translated {
+		lo, hi := translatedAnchor(req, res)
+		quote.Line = hi
+		m.Set(fieldLine, hi)
+		if req.StartLine > 0 {
+			m.Set(fieldStartLine, lo)
+			quote.Translation = fmt.Sprintf("%sfinding %d translated full.diff lines %d-%d to %s:%d-%d (%s)",
+				evidencePrefix, index+1, req.StartLine, req.Line, req.Path, lo, hi, req.Side)
+		} else {
+			quote.Translation = fmt.Sprintf("%sfinding %d translated full.diff line %d to %s:%d (%s)",
+				evidencePrefix, index+1, req.Line, req.Path, hi, req.Side)
+		}
+	}
+	p.quotes = append(p.quotes, quote)
 	if res.Verified() {
 		return
 	}
