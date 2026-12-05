@@ -187,11 +187,13 @@ In scope (highest priority first):
   host's, so an abstract-namespace unix socket (a `dbus-launch` session bus,
   an X11 display without its cookie) and a filesystem socket under `HOME`
   outside the table stay reachable. Without `--allow-shell`, Claude Code's
-  Linux login file stays writable so it can renew its token. A review would
+  login file stays writable on Linux and macOS so it can renew its token. A review would
   have to get past Claude Code's own permissions to replace the file. The
   launch denies shell tools, scopes the write grant to the review folder,
   and starts no MCP servers. With `--allow-shell`, verdict's review sandbox
-  hides Claude Code's saved login on both Linux and macOS. Only `claude`,
+  hides the login file and its siblings in Claude Code's active configuration
+  directory on both platforms. Linux masks files present at launch. On macOS,
+  the sandbox also closes the login keychain. Only `claude`,
   `bob`, and `pi` deny the review shell by flag. Every other row has a live shell
   inside the sandbox. `codex` runs in its own `--sandbox workspace-write`
   sandbox instead of verdict's — a nested Seatbelt profile fails on macOS —

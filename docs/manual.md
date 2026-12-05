@@ -4667,11 +4667,13 @@ post. The keychain opens only to `claude`, whose login it is, and only while
 its shell is denied. A sandboxed macOS `agy` review signs in through
 `GEMINI_API_KEY` when agy is configured to use it. `run` warns even when the
 variable is set, because agy may still be configured to use its saved account.
-With `--allow-shell`, the review sandbox hides the macOS login in
-`Library/Keychains` and the Linux login in `.claude/.credentials.json*`,
-including when `CLAUDE_CONFIG_DIR` relocates the Linux files.
-Set `ANTHROPIC_API_KEY` to sign in to a sandboxed Claude Code shell review.
-Verdict warns if the key is unset. Each warning names
+With `--allow-shell`, the review sandbox hides `.credentials.json*` under
+`~/.claude` on Linux and macOS, or under `CLAUDE_CONFIG_DIR` when set. On
+Linux, bubblewrap masks files present at launch. On macOS, the sandbox also
+closes the login keychain. Set `ANTHROPIC_API_KEY` to sign in to a sandboxed
+Claude Code shell review. When the active login file exists and the key is
+unset, verdict warns that the review cannot sign in. The macOS keychain
+warning also applies when the key is unset. Each warning names
 `--allow-unsandboxed-review` on the verbs that offer it.
 
 Every other row declares none: in the sandbox it writes only its snapshot

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
@@ -167,8 +168,6 @@ const agyKeychainWarning = "agy's saved macOS sign-in is in your login keychain,
 func TestBwrapClaudesLogin(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
-	const warning = "claude's saved Linux sign-in is hidden by verdict's review sandbox under --allow-shell; " +
-		"set ANTHROPIC_API_KEY for its review launches"
 	for _, tc := range []struct {
 		name, config, key, wantWarning string
 		shell, optOut                  bool
@@ -176,9 +175,9 @@ func TestBwrapClaudesLogin(t *testing.T) {
 		{name: "default", config: ".claude"},
 		{
 			name: "shell", config: ".claude", shell: true, optOut: true,
-			wantWarning: warning + "; pass --allow-unsandboxed-review to review without the sandbox",
+			wantWarning: claudeFileLoginWarning + "; pass --allow-unsandboxed-review to review without the sandbox",
 		},
-		{name: "relocated", config: "config", shell: true, wantWarning: warning},
+		{name: "relocated", config: "config", shell: true, wantWarning: claudeFileLoginWarning},
 		{name: "api key", config: ".claude", shell: true, key: "k"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -195,23 +194,16 @@ func TestBwrapClaudesLogin(t *testing.T) {
 	}
 }
 
+const claudeFileLoginWarning = "the review sandbox hides the saved file login under --allow-shell. " +
+	"claude can't sign in for this review unless ANTHROPIC_API_KEY is set"
+
 func assertBwrapClaudesLogin(t *testing.T, st *state, home, config, wantWarning string) {
 	t.Helper()
 	const login, backup = ".credentials.json", ".credentials.json.backup"
 	writeUnder(t, config, login, "fixture")
 	writeUnder(t, config, backup, "fixture")
-	env := st.req.Environ
-	in := hostsandbox.Inputs{ChildEnv: env}
-	credentials, err := in.CredentialLocations(t.TempDir(), false)
-	if err != nil {
-		t.Fatal(err)
-	}
 	def, _ := lookupAgent("claude")
-	st.box, err = st.policyBox(&def, env, credentials, in, hostsandbox.BwrapTool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.box.mechanism = hostsandbox.BwrapTool
+	st.box = loginTestBox(t, st, &def, hostsandbox.BwrapTool)
 	argv, err := st.box.prefix([]string{t.TempDir()}, "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -225,6 +217,69 @@ func assertBwrapClaudesLogin(t *testing.T, st *state, home, config, wantWarning 
 	if got := strings.Join(st.warnings, "\n"); got != wantWarning {
 		t.Errorf("warning = %q, want %q", got, wantWarning)
 	}
+}
+
+func TestBwrapShellLoginWarningRequiresAnActiveFile(t *testing.T) {
+	t.Parallel()
+	posixOnly(t)
+	home := mustResolve(t, t.TempDir())
+	writeUnder(t, home, ".claude/.credentials.json.backup", "fixture")
+	st := &state{req: &core.RunRequest{Environ: []string{"HOME=" + home}, AllowShell: true}}
+	def, _ := lookupAgent("claude")
+	st.box = loginTestBox(t, st, &def, hostsandbox.BwrapTool)
+	st.warnSandboxLogin(&def)
+	if len(st.warnings) != 0 {
+		t.Errorf("no active saved login, want no warning, got %q", st.warnings)
+	}
+}
+
+func TestSeatbeltClaudesFileLogin(t *testing.T) {
+	t.Parallel()
+	posixOnly(t)
+	assertSeatbeltClaudesFileLogin(t, false, "")
+	assertSeatbeltClaudesFileLogin(t, true, claudeFileLoginWarning)
+}
+
+func assertSeatbeltClaudesFileLogin(t *testing.T, shell bool, wantWarning string) {
+	t.Helper()
+	home := mustResolve(t, t.TempDir())
+	config := filepath.Join(home, "claude-config")
+	writeUnder(t, config, ".credentials.json", "fixture")
+	writeUnder(t, config, ".credentials.json.backup", "fixture")
+	st := &state{req: &core.RunRequest{Environ: []string{"HOME=" + home, "CLAUDE_CONFIG_DIR=" + config}, AllowShell: shell}}
+	def, _ := lookupAgent("claude")
+	st.box = loginTestBox(t, st, &def, hostsandbox.SandboxExecTool)
+	profile, err := seatbeltReviewProfile([]string{"/w"}, "", st.box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stem := `(regex "^` + config + `/\\.credentials\\.json`
+	writable := strings.Contains(profile, `(allow file-read* file-write* `+stem+`[^/]*$"))`)
+	hidden := strings.Contains(profile, `(deny file-read* file-write* `+stem+`[^/]*(/|$)"))`)
+	if writable == shell || hidden != shell {
+		t.Errorf("Seatbelt shell=%t: hidden = %t, writable = %t, want hidden = %t, writable = %t",
+			shell, hidden, writable, shell, !shell)
+	}
+	st.warnSandboxLogin(&def)
+	if got := strings.Join(st.warnings, "\n"); got != wantWarning {
+		t.Errorf("Seatbelt shell=%t: warning = %q, want %q", shell, got, wantWarning)
+	}
+}
+
+func loginTestBox(t *testing.T, st *state, def *agentcatalog.Launch, mechanism string) *reviewBox {
+	t.Helper()
+	env := st.req.Environ
+	in := hostsandbox.Inputs{ChildEnv: env}
+	credentials, err := in.CredentialLocations(t.TempDir(), mechanism == hostsandbox.SandboxExecTool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, err := st.policyBox(def, env, credentials, in, mechanism)
+	if err != nil {
+		t.Fatal(err)
+	}
+	box.mechanism = mechanism
+	return box
 }
 
 func assertBwrapLoginMount(t *testing.T, argv []string, path string, closed bool) {
