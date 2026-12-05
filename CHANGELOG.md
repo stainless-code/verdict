@@ -1,5 +1,14 @@
 # @stainless-code/verdict
 
+## 0.8.3
+
+### Patch Changes
+
+- 4d6c415: When a review agent stops because it hit its provider's usage limit, `run` and `loop` now say so and suggest waiting for the limit to reset or rerunning with another agent (`--agent <name>`), instead of telling you to fix the invocation. Agents you define in settings get the same hint when they run one of the supported CLIs.
+- 99ec72d: Keep a finding when its quote matches the cited position in `full.diff` on the same file and side. Verdict uses the source line and reports the translation when recording, posting, or checking the review. The review and lens prompts now explain how to cite source line numbers.
+- a2fd176: A Git command that hangs while verdict snapshots your repository for a review is now stopped at the run's `--timeout`, and the refusal says the agent never started and points at the hung Git read instead of the agent. `--timeout` now covers this snapshot step as well as the agent.
+- 1736fbe: Accept spec item references with or without their list, checklist, numbered, or heading marker when the item is unambiguous; when several items read the same without it, the original marker is required. Long spec goals that share the same displayed text each require a check citing the full goal.
+
 ## 0.8.2
 
 ### Patch Changes
