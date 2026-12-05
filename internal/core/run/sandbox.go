@@ -181,6 +181,8 @@ type reviewBox struct {
 	state       []statePath
 	readOnly    []statePath
 	dirs        []statePath
+	// Login prefixes can include copies left by a token refresh.
+	shellFileLogins []statePath
 	// hiddenDataDirs are the credential directories a Linux launch makes
 	// when missing, so bwrap, which mounts only what exists, hides them.
 	hiddenDataDirs []string
@@ -266,9 +268,22 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	}
 	st.box = box
 	st.warnStateless(def)
-	st.warnKeychainLogin(def)
+	st.warnSandboxLogin(def)
 	st.warnNested(def)
 	return nil
+}
+
+func (st *state) warnSandboxLogin(def *agentcatalog.Launch) {
+	if def.KeyEnv != "" && hostsandbox.EnvLookup(st.childEnv(), def.KeyEnv) == "" &&
+		slices.ContainsFunc(st.box.shellFileLogins, func(s statePath) bool {
+			info, err := os.Lstat(s.path)
+			return err == nil && info.Mode().IsRegular()
+		}) {
+		st.boxWarn(core.Msgf("the review sandbox hides the saved file login under %s. "+
+			"%s can't sign in for this review unless %s is set%s", flagAllowShell, def.Name, def.KeyEnv, st.optOutRemedy()))
+		return
+	}
+	st.warnKeychainLogin(def)
 }
 
 // warnKeychainLogin warns a macOS launch of a row whose saved sign-in is the
@@ -309,6 +324,21 @@ func (b *reviewBox) dropKeychain() {
 	keychain := filepath.Join(b.home, keychainState)
 	b.state = slices.DeleteFunc(b.state, func(s statePath) bool { return !s.prefix && s.path == keychain })
 	b.shellKeychain = true
+}
+
+// dropFileLogins lets the credential table mask saved sign-ins even when a
+// catalog row would normally keep them writable for token renewal.
+func (b *reviewBox) dropFileLogins() {
+	if b.operator {
+		return
+	}
+	b.state = slices.DeleteFunc(b.state, func(s statePath) bool {
+		if !slices.Contains(b.credentials, s.path) {
+			return false
+		}
+		b.shellFileLogins = append(b.shellFileLogins, s)
+		return true
+	})
 }
 
 // valueFullAccess is codex's sandbox mode that starts no sandbox of its own.
@@ -471,23 +501,44 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	return box, why, perr
 }
 
-// policyBox resolves the launch's state and what it must hide: on Linux
-// the credential directories a launch makes when missing, and under
-// --allow-shell no keychain.
+// policyBox resolves the launch's state and credential masks for the host.
 func (st *state) policyBox(def *agentcatalog.Launch, env, credentials []string, in hostsandbox.Inputs,
 	mechanism string,
 ) (*reviewBox, error) {
+	var box *reviewBox
+	var err error
+	if mechanism == hostsandbox.BwrapTool {
+		box, err = bwrapPolicyBox(def, env, credentials, in)
+	} else {
+		box, err = newReviewBox(def, env, credentials)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if st.req.AllowShell {
+		box.dropKeychain()
+		box.dropFileLogins()
+	}
+	return box, nil
+}
+
+func bwrapPolicyBox(def *agentcatalog.Launch, env, credentials []string, in hostsandbox.Inputs,
+) (*reviewBox, error) {
+	if def.Source != agentSourcePrefs {
+		// The catalog's Library paths belong to macOS. A prefs row can name
+		// a different Library directory for its own data on Linux.
+		linux := *def
+		linux.StateWritable = slices.DeleteFunc(slices.Clone(def.StateWritable), func(rel string) bool {
+			return strings.HasPrefix(rel, "Library/")
+		})
+		def = &linux
+	}
 	box, err := newReviewBox(def, env, credentials)
 	if err != nil {
 		return nil, err
 	}
-	if mechanism == hostsandbox.BwrapTool {
-		if box.hiddenDataDirs, err = openCodeDataDirs(in); err != nil {
-			return nil, err
-		}
-	}
-	if st.req.AllowShell {
-		box.dropKeychain()
+	if box.hiddenDataDirs, err = openCodeDataDirs(in); err != nil {
+		return nil, err
 	}
 	return box, nil
 }
@@ -808,7 +859,8 @@ func (b *reviewBox) prefix(writable []string, bin string, resolve bool) ([]strin
 //  6. the row's data paths re-allowed, reads and writes, so a login the
 //     table would hide stays the agent's, each directory's own entry pinned
 //     so it cannot be swapped for a link;
-//  7. the row's config and code denied writes last.
+//  7. the row's config and code denied writes;
+//  8. shell reviews denied reads and writes of any saved login siblings.
 func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (string, error) {
 	var b strings.Builder
 	b.WriteString(seatbeltReviewHeader)
@@ -824,6 +876,7 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 		func() error { return hostsandbox.WriteRules(&b, "deny", box.credentials) },
 		func() error { return seatbeltStateRules(&b, box.state, true) },
 		func() error { return seatbeltStateRules(&b, box.readOnly, false) },
+		func() error { return seatbeltLoginDenials(&b, box.shellFileLogins) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -985,6 +1038,19 @@ func seatbeltStateRule(b *strings.Builder, s statePath, writable bool) error {
 	return hostsandbox.WriteRules(b, "allow", hostsandbox.ExpandRealpaths([]string{s.path})) //nolint:wrapcheck // as above
 }
 
+// The credential table covers the active file. A prefix rule also covers
+// its refresh siblings, including ones created after the profile is installed.
+func seatbeltLoginDenials(b *strings.Builder, logins []statePath) error {
+	for _, s := range logins {
+		if s.prefix {
+			if err := seatbeltPrefix(b, "deny file-read* file-write*", s, "[^/]*(/|$)"); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // seatbeltPrefix renders one prefix entry's rule on its directory's
 // spellings, the stem followed by tail.
 func seatbeltPrefix(b *strings.Builder, rule string, s statePath, tail string) error {
@@ -1032,6 +1098,7 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) []string {
 	// (~/.pi, ~/.codex) would otherwise expose the real file again — less the
 	// agent's own login, which its writable state binds.
 	others := slices.DeleteFunc(slices.Clone(box.credentials), box.ownLogin())
+	others = append(others, existingState(box.shellFileLogins)...)
 	var hiddenDirs []string
 	for _, mount := range hostsandbox.CredentialMounts(others) {
 		argv = append(argv, mount.Argv()...)
