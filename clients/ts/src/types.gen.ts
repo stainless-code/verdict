@@ -917,6 +917,7 @@ export interface EvidenceQuote {
   side: "RIGHT" | "LEFT";
   status: "verified" | "unverified";
   reason?: string;
+  translation?: string;
   line: number;
   [key: string]: unknown;
 }

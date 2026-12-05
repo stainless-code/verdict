@@ -1807,6 +1807,7 @@
         "side": { "enum": ["RIGHT", "LEFT"] },
         "status": { "enum": ["verified", "unverified"] },
         "reason": { "type": "string" },
+        "translation": { "type": "string" },
         "line": { "type": "integer", "minimum": 0 }
       },
       "required": ["path", "side", "status", "line"],

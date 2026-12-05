@@ -28,7 +28,7 @@ var infoWord = regexp.MustCompile(`^[A-Za-z0-9_+.-]*$`)
 // verifies and renders) instead of the retired raw-mermaid wrapper.
 func TestPromptsHashUnchanged(t *testing.T) {
 	t.Chdir(t.TempDir())
-	const want = "27eb5eff3fd10fc6fb6545014327af2f2791d0fd405c9eadb93d556ee52c2664"
+	const want = "4d604a50f3e65c1e9441d1f1963852a279e334e06051190c331f11f36549c1aa"
 	if got := PromptsHash(); got != want {
 		t.Fatalf("PromptsHash = %s, want %s from the embedded payload", got, want)
 	}

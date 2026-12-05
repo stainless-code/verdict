@@ -67,24 +67,20 @@ const (
 	fixSpecNoEvidence = `delete the row's "evidence" object and say why in "note"`
 )
 
-// checkBundleEvidence assembles the evidence input from the bundle's own bytes
-// and runs the deterministic checks over one review document: quote matching
-// against full.diff (A2), per-hunk read receipts (A3), and the spec checklist
-// when the bundle carries `role: spec` sources (A1). Record's check path and
-// the shared merge both call it, so `record --dry-run` and `record` cannot
-// disagree about what the bundle proves. diagrams is the
-// publish.diagrams.anchored knob: with it off the behavioral diagram is never
-// settled, so no receipt, body, or dry run carries one and every output keeps
-// the bytes it had before the feature existed.
-func checkBundleEvidence(dir string, review *jq.Obj, diagrams bool) evidenceOutcome {
-	return evidencePhaseOf(dir, review, false, diagrams)
+// checkBundleEvidence uses the same evidence pass as the bundle checker so the
+// receipt and the decision agree about what the bundle proves.
+func (st *state) checkBundleEvidence() {
+	out := evidencePhaseOf(st.dir, st.review, false, st.effective.AnchoredDiagram())
+	st.evidence, st.diagram = out.receipt, out.diagram
+	for _, quote := range out.receipt.Quotes {
+		if quote.Translation != "" {
+			st.warn(quote.Translation)
+		}
+	}
 }
 
-// evidenceOutcome is one evidence pass's whole answer: the receipt the bundle
-// stores, the settled behavioral diagram the body renders, and every problem
-// the pass found, uncapped, for the check to count and list. One pass produces
-// all three, so the counts in the receipt and the picture in the body cannot
-// disagree.
+// evidenceOutcome keeps the merge receipt and rendered diagram in agreement
+// and gives the checker the full problem list to count before capping it.
 type evidenceOutcome struct {
 	receipt  *core.EvidenceReceipt
 	problems []Problem
@@ -275,30 +271,55 @@ func (p *evidencePass) checkQuotes() {
 // checkOneQuote verifies and stamps one finding, adding its problem when the
 // quote does not verify.
 func (p *evidencePass) checkOneQuote(index int, m *jq.Obj) {
+	req := findingQuoteRequest(m)
+	res := evidence.MatchQuote(p.idx, req)
+	m.Set(verificationKey, jq.NewObj(fieldQuote, res.Status))
+	quote := core.EvidenceQuote{
+		Path:   req.Path,
+		Side:   req.Side,
+		Status: res.Status,
+		Reason: res.Reason,
+		Line:   req.Line,
+	}
+	if res.Translated {
+		lo, hi := translatedAnchor(req, res)
+		quote.Line = hi
+		m.Set(fieldLine, hi)
+		if req.StartLine > 0 {
+			m.Set(fieldStartLine, lo)
+			quote.Translation = fmt.Sprintf("%sfinding %d translated full.diff lines %d-%d to %s:%d-%d (%s)",
+				evidencePrefix, index+1, req.StartLine, req.Line, req.Path, lo, hi, req.Side)
+		} else {
+			quote.Translation = fmt.Sprintf("%sfinding %d translated full.diff line %d to %s:%d (%s)",
+				evidencePrefix, index+1, req.Line, req.Path, hi, req.Side)
+		}
+	}
+	p.quotes = append(p.quotes, quote)
+	if res.Verified() {
+		return
+	}
+	p.add(fmt.Sprintf(findingsQuotePath, index), core.QuoteProblemCode(res.Reason),
+		p.quoteLevel(index, res), p.quoteMessage(index, m, req, res), quoteFix(res.Reason))
+}
+
+func findingQuoteRequest(m *jq.Obj) evidence.QuoteRequest {
 	path, _ := m.Get(fieldPath)
 	side, _ := m.Get(fieldSide)
 	quote, _ := m.Get(fieldQuote)
-	req := evidence.QuoteRequest{
+	return evidence.QuoteRequest{
 		Path:      jq.R(path),
 		Side:      canonicalSide(jq.R(side)),
 		Quote:     jq.R(quote),
 		Line:      intField(m, fieldLine),
 		StartLine: intField(m, fieldStartLine),
 	}
-	res := evidence.MatchQuote(p.idx, req)
-	m.Set(verificationKey, jq.NewObj(fieldQuote, res.Status))
-	p.quotes = append(p.quotes, core.EvidenceQuote{
-		Path:   jq.R(path),
-		Side:   canonicalSide(jq.R(side)),
-		Status: res.Status,
-		Reason: res.Reason,
-		Line:   intField(m, fieldLine),
-	})
-	if res.Verified() {
-		return
+}
+
+func translatedAnchor(req evidence.QuoteRequest, res evidence.QuoteResult) (lo, hi int) {
+	if req.StartLine > 0 {
+		return res.MatchFrom, res.MatchTo
 	}
-	p.add(fmt.Sprintf(findingsQuotePath, index), core.QuoteProblemCode(res.Reason),
-		p.quoteLevel(index, res), p.quoteMessage(index, m, req, res), quoteFix(res.Reason))
+	return res.MatchFrom, res.MatchFrom
 }
 
 // quoteMessage names the line and the machine reason the quote failed, then
