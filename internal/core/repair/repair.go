@@ -304,11 +304,20 @@ func Check(dir string, review []byte) (recordcore.CheckResult, *core.RefusalErro
 	return recordcore.CheckBundle(dir, review)
 }
 
-// Valid reports whether the check result lets the loop stop: no errors.
-// Warnings are reported in the attempt but never by themselves run another
-// round.
+// Valid reports whether the agent has anything left to repair. Execution
+// gaps still withhold approval, but only the operator can resolve them.
 func Valid(res recordcore.CheckResult) bool {
-	return res.Errors == 0
+	if res.Errors == 0 {
+		return true
+	}
+	remaining := res.Errors
+	gaps := evidenceProblems(res)
+	for i := range gaps {
+		if gaps[i].Code == core.ProblemCodeExecutionIncomplete && gaps[i].Level == core.ProblemLevelError {
+			remaining--
+		}
+	}
+	return remaining == 0
 }
 
 // Problems returns the checker's problems with errors first, the order the

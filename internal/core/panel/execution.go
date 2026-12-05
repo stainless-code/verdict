@@ -536,13 +536,40 @@ func (s *Execution) stampEntry(row any) {
 	entry.Set(executionVerification, verification)
 }
 
-// ApplyEvidence makes a broken execution insufficient even for an empty union.
+// ExecutionEvidencePrefix identifies the execution gap in a stored receipt.
+const ExecutionEvidencePrefix = "execution: "
+
+// EvidenceProblem gives the execution gate the same error accounting as the
+// rest of the evidence pass, even when the review contains no findings.
+func (s *Execution) EvidenceProblem() *core.Problem {
+	if !s.CrossRequired || (s.Gap == "" && s.BlockingGap == "") {
+		return nil
+	}
+	fix := "re-run the review to obtain complete cross checks"
+	if s.Incomplete() {
+		fix = "continue the execution with run --resume"
+	}
+	return &core.Problem{
+		Path:    "$.execution",
+		Code:    core.ProblemCodeExecutionIncomplete,
+		Level:   core.ProblemLevelError,
+		Message: strings.TrimSpace(s.Gap + " " + s.BlockingGap),
+		Fix:     fix,
+	}
+}
+
+// ApplyEvidence refreshes the execution gap on a previously stored receipt.
+// The decision reads its first gap, so an older warning cannot lead it.
 func (s *Execution) ApplyEvidence(receipt *core.EvidenceReceipt) {
-	if !s.CrossRequired || (s.Gap == "" && s.BlockingGap == "") || receipt == nil {
+	problem := s.EvidenceProblem()
+	if problem == nil || receipt == nil {
 		return
 	}
 	receipt.Insufficient = true
-	receipt.Gaps = append(receipt.Gaps, "execution: "+strings.TrimSpace(s.Gap+" "+s.BlockingGap))
+	receipt.Gaps = slices.DeleteFunc(receipt.Gaps, func(gap string) bool {
+		return strings.HasPrefix(gap, ExecutionEvidencePrefix)
+	})
+	receipt.Gaps = slices.Insert(receipt.Gaps, 0, ExecutionEvidencePrefix+problem.Message)
 }
 
 // The gaps a stopped run leaves and `run --resume` repairs: a failed phase

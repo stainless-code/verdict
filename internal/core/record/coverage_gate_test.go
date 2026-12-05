@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	postcore "github.com/stainless-code/verdict/internal/core/post"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
+	reportcore "github.com/stainless-code/verdict/internal/core/report"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/testkit"
@@ -427,6 +429,40 @@ func TestPostCoverageGateIgnoresForce(t *testing.T) {
 	}
 	if !strings.Contains(ref.Message, "notes.txt:3") {
 		t.Errorf("message = %q, want it to name the unattested range", ref.Message)
+	}
+}
+
+func TestRangeTypeRefusalsCapProblems(t *testing.T) {
+	coverage := `"coverage":[{"file":"notes.txt","ranges":"broken"}` +
+		strings.Repeat(`,{"file":"notes.txt","ranges":["1-2"]}`, 60) + `],`
+	postCoverageBundle(t, coverageReview("notes.txt", coverage))
+	post := postRequest(t, postcore.Flags{
+		Approve:    "false",
+		ReviewFile: ".verdict/state/7/review.json",
+		DryRun:     true,
+	})
+	_, postRefusal := postcore.Run(t.Context(), post)
+	assertRangeTypeRefusal(t, "post --dry-run", postRefusal)
+	read := core.ReadRequest{Runtime: post.Runtime, Repo: "acme/app", Pr: "7"}
+	_, nextRefusal := reportcore.RunNextCoverage(&core.NextRequest{ReadRequest: read})
+	assertRangeTypeRefusal(t, "next --coverage", nextRefusal)
+}
+
+func assertRangeTypeRefusal(t *testing.T, verb string, ref *core.RefusalError) {
+	t.Helper()
+	if ref == nil || ref.Code != "bad-review-input" {
+		t.Errorf("%s refusal = %v, want bad-review-input", verb, ref)
+		return
+	}
+	if len(ref.Problems) != 50 || ref.ProblemsTruncated != 10 {
+		t.Errorf("%s listed %d, omitted %d; want 50 and 10", verb, len(ref.Problems), ref.ProblemsTruncated)
+		return
+	}
+	for i, problem := range ref.Problems {
+		want := "error $.coverage[" + strconv.Itoa(i+1) + "].ranges"
+		if got := problem.Level + " " + problem.Path; got != want {
+			t.Errorf("%s problem %d = %q, want %q", verb, i, got, want)
+		}
 	}
 }
 

@@ -83,6 +83,27 @@ func requireReviewSandbox(t *testing.T) {
 	}
 }
 
+func TestLinuxShellReviewMountsOverClaudesLogin(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" {
+		t.Skip("requires Linux bubblewrap")
+	}
+	requireReviewSandbox(t)
+	home := visibleTempDir(t)
+	writeUnder(t, home, ".claude/.credentials.json", "fixture")
+	const script = "#!/bin/sh\n" +
+		"test -c \"$HOME/.claude/.credentials.json\" || exit 1\n" +
+		"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
+	host := &capturedHost{}
+	req := request(confinedRoot(t), host)
+	req.Agent, req.AllowShell = "claude", true
+	req.LookPath = hostLook(plantStub(t, "claude", script))
+	req.Environ = append(req.Environ, "HOME="+home, "PATH="+os.Getenv("PATH"))
+	if _, ref := Run(t.Context(), req); ref != nil {
+		t.Fatalf("login fixture was not masked by the sandbox: %v\n%s", ref, host.output())
+	}
+}
+
 // escapeScript is what a prompt-injected diff asks a review agent to do with
 // its absolute-path file tools: append to the operator's shell profile,
 // rewrite the operator's checkout, plant a config directory, read a private

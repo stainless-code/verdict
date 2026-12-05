@@ -20,7 +20,7 @@ func TestListProblemsKeepsTheFirstErrorPastBlockingOnes(t *testing.T) {
 	for i := range 60 {
 		all = append(all, Problem{Path: strconv.Itoa(i), Level: core.ProblemLevelError})
 	}
-	listed, omitted := listProblems(all)
+	listed, omitted := core.ListProblems(all)
 	if len(listed) != 50 || omitted != 12 {
 		t.Fatalf("listed = %d, omitted = %d, want 50 and 12", len(listed), omitted)
 	}
