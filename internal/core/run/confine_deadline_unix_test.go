@@ -102,10 +102,15 @@ func TestReviewSnapshotKillsHungGitAtDeadline(t *testing.T) {
 			t.Errorf("parent context = %v, agent launches = %d, want live context and no launches", ctx.Err(), len(git.launches()))
 		}
 	})
+	assertHungSnapshotCleanup(t, git, req.Env["TMPDIR"])
+}
+
+func assertHungSnapshotCleanup(t *testing.T, git *hungSnapshotGit, snapshotParent string) {
+	t.Helper()
 	if git.cleanupGit {
 		t.Error("timed-out snapshot launched Git cleanup under its expired context")
 	}
-	entries, err := os.ReadDir(req.Env["TMPDIR"])
+	entries, err := os.ReadDir(snapshotParent)
 	if err != nil || len(entries) != 0 {
 		t.Errorf("snapshot parent contains %v (%v), want no snapshot or staging directory", entries, err)
 	}
