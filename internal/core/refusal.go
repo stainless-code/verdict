@@ -16,6 +16,8 @@ import (
 // before rendering. RetryAt carries the RFC 3339 time a retryable refusal
 // becomes due (empty on every non-retryable refusal, so the envelope key
 // stays dropped). AgentUsageLimited and SnapshotTimedOut refine launch hints.
+// ResumeBlocked suppresses a resume suggestion when a canceled run's bundle
+// fails the resume checks.
 type RefusalError struct {
 	Code              string
 	Message           string
@@ -26,6 +28,7 @@ type RefusalError struct {
 	ProblemsTruncated int
 	AgentUsageLimited bool
 	SnapshotTimedOut  bool
+	ResumeBlocked     bool
 }
 
 // Error implements error.

@@ -68,6 +68,27 @@ func TestHintForPostSecretShaped(t *testing.T) {
 		[]string{"AKIA", "ghp_", "sk-ant"})
 }
 
+// TestHintForBlockedResumeDropsTheSameCommand proves a canceled run whose
+// bundle cannot resume gets a hint it can follow: the message above it says
+// `--resume` cannot continue the execution, so the hint may not advertise the
+// command as typed. A cancel that can resume keeps the generic line, which
+// its `re-enter:` command completes with `--resume`.
+func TestHintForBlockedResumeDropsTheSameCommand(t *testing.T) {
+	blocked := VerbRefusalHint("run", &RefusalError{Code: "canceled", ResumeBlocked: true})
+	for _, want := range []string{"without --resume", "then re-run"} {
+		if !strings.Contains(blocked, want) {
+			t.Errorf("blocked-resume hint = %q, want %q", blocked, want)
+		}
+	}
+	if strings.Contains(blocked, "the same command") {
+		t.Errorf("blocked-resume hint = %q, must not name the command the refusal rejects", blocked)
+	}
+	const generic = "try: address the cause above, then re-run the same command"
+	if got := VerbRefusalHint("run", &RefusalError{Code: "canceled"}); got != generic {
+		t.Errorf("resumable cancel hint = %q, want %q", got, generic)
+	}
+}
+
 // assertHintFragments proves the hint contains every required fragment and
 // none of the forbidden ones.
 func assertHintFragments(t *testing.T, hint, code string, want, deny []string) {

@@ -798,6 +798,32 @@ func TestCanceledExecutionIsResumable(t *testing.T) {
 	}
 }
 
+func TestCanceledExecutionWithDriftCannotResume(t *testing.T) {
+	t.Parallel()
+	req, commander := resumeFixture(t, "local-resume-canceled-drift")
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	commander.cancelOn = "x-cross-1"
+	var driftErr error
+	commander.cancel = func() {
+		driftErr = os.WriteFile(filepath.Join(commander.dir, "full.diff"), []byte(fixtureDiff+"\n"), 0o600)
+		cancel()
+	}
+	response, ref := Run(ctx, req)
+	if driftErr != nil {
+		t.Fatal(driftErr)
+	}
+	if ref == nil || ref.Code != "canceled" {
+		t.Fatalf("canceled attempt refusal = %v", ref)
+	}
+	if response == nil || response.Resumable {
+		t.Fatalf("canceled execution with input drift: response present = %t, want present without a resume suggestion", response != nil)
+	}
+	if !ref.ResumeBlocked || !strings.Contains(ref.Message, "full.diff changed") {
+		t.Errorf("cancellation refusal = %+v, want blocked resume with full.diff drift", ref)
+	}
+}
+
 // cancelOnWarn cancels the run at its first replayed warning: the coordinator
 // replays the finders' buffered warnings after both have ended and before it
 // reads the cancel, so the cancel lands after every finder finished its phase.

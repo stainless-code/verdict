@@ -61,6 +61,37 @@ const (
 	mebibyte          = 1 << 20
 )
 
+// These caps bound the extra work of detecting writes that preserve size and
+// mtime. Larger files and entries beyond the per-view budget use metadata.
+const (
+	treeHashFileBytes = mebibyte
+	treeHashBytes     = 64 * mebibyte
+	treeHashFiles     = 16_384
+)
+
+// hashBudget is one view's allowance for the content checks those caps bound,
+// spent in copy order — the tree first, then the bundle copy — so whatever the
+// budget did not reach is still compared by metadata.
+type hashBudget struct {
+	bytes int64
+	files int
+}
+
+func newHashBudget() *hashBudget {
+	return &hashBudget{bytes: treeHashBytes, files: treeHashFiles}
+}
+
+// sum reports whether a file of size bytes fits the caps, spending them when it
+// does. An empty file is never summed: a rewrite of one changes its size.
+func (b *hashBudget) sum(_ string, size int64) bool {
+	if size == 0 || size > treeHashFileBytes || size > b.bytes || b.files == 0 {
+		return false
+	}
+	b.bytes -= size
+	b.files--
+	return true
+}
+
 // viewDirMode and viewFileMode are the owner bits every copied directory and
 // file keeps on top of its own, so verdict can fill and later remove it.
 const (
@@ -547,13 +578,13 @@ type pin struct {
 	path string
 }
 
-// stamp is what a file looked like when verdict copied it in. sum is set
-// only for an expected artifact, whose rewrite with the same size in the
-// same timestamp tick must still read as a write.
+// stamp records the copy's metadata. A nonzero sum lets settlement detect a
+// rewrite even when size and mtime match.
 type stamp struct {
 	mtime time.Time
 	size  int64
 	sum   [sha256.Size]byte
+	mode  fs.FileMode
 }
 
 // open makes one launch's view: a fresh wrapper named for the launch's own
@@ -672,12 +703,14 @@ func bundleRel(bundle string) (string, error) {
 }
 
 // fill copies the tree, then the bundle, into the view, and gives it a git
-// directory and a temp directory of its own.
+// directory and a temp directory of its own. One budget covers both copies, so
+// the content checks stay bounded per launch however the files split.
 func (v *view) fill(tree, bundle, own string, expect expectation) error {
 	if err := os.Mkdir(v.tmp, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.tmp, err)
 	}
-	if err := v.copyTree(tree); err != nil {
+	budget := newHashBudget()
+	if err := v.copyTree(tree, budget); err != nil {
 		return err
 	}
 	if err := standaloneGit(v.cwd); err != nil {
@@ -686,7 +719,7 @@ func (v *view) fill(tree, bundle, own string, expect expectation) error {
 	if err := freshBundleDirs(v.cwd, v.rel); err != nil {
 		return err
 	}
-	return v.copyBundle(bundle, own, expect)
+	return v.copyBundle(bundle, own, expect, budget)
 }
 
 // walkRel walks src and hands visit each entry below it with its slash-form
@@ -722,7 +755,7 @@ func treeExcluded(rel string, d fs.DirEntry) bool {
 // excluded paths (treeExcluded). No symlink is copied: a link can lead out
 // of the view, directly or through another, and a review reads code, so
 // every committed symlink is left out, never followed, and named.
-func (v *view) copyTree(src string) error {
+func (v *view) copyTree(src string, budget *hashBudget) error {
 	v.tree = map[string]stamp{}
 	if err := os.Mkdir(v.cwd, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.cwd, err)
@@ -738,7 +771,7 @@ func (v *view) copyTree(src string) error {
 			v.dropped = append(v.dropped, rel)
 			return nil
 		}
-		return copyEntry(p, filepath.Join(v.cwd, filepath.FromSlash(rel)), rel, d, v.tree, nil)
+		return copyEntry(p, filepath.Join(v.cwd, filepath.FromSlash(rel)), rel, d, v.tree, budget.sum)
 	})
 }
 
@@ -771,7 +804,7 @@ func standaloneGit(cwd string) error {
 // outputs, and the launch's own output directory, but no other phase
 // directory (x-*) — a parallel phase is writing its own while this launch
 // starts, and this launch reads none of it. Lock files stay out.
-func (v *view) copyBundle(src, own string, expect expectation) error {
+func (v *view) copyBundle(src, own string, expect expectation, budget *hashBudget) error {
 	v.seed = map[string]stamp{}
 	ownTop, _, _ := strings.Cut(own, slash)
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
@@ -782,8 +815,10 @@ func (v *view) copyBundle(src, own string, expect expectation) error {
 		case strings.HasSuffix(d.Name(), storelock.LockSuffix):
 			return nil
 		}
-		return copyEntry(p, filepath.Join(v.bundle, filepath.FromSlash(rel)), rel, d,
-			v.seed, func(rel string) bool { return expect(rel) > 0 })
+		// An expected artifact is always summed: copy-back has to know whether
+		// the agent wrote it, and its own cap bounds the read.
+		summed := func(rel string, size int64) bool { return expect(rel) > 0 || budget.sum(rel, size) }
+		return copyEntry(p, filepath.Join(v.bundle, filepath.FromSlash(rel)), rel, d, v.seed, summed)
 	})
 }
 
@@ -829,9 +864,9 @@ func realDir(dir string, mayExist bool) error {
 
 // copyEntry copies one walked directory or regular file to dst, a file with
 // its mode and modification time, and stamps a file in stamps under rel.
-// Anything else — a symlink, socket, FIFO, or device — is left out. summed,
-// when set, selects the files whose bytes are summed too.
-func copyEntry(src, dst, rel string, d fs.DirEntry, stamps map[string]stamp, summed func(string) bool) error {
+// Anything else — a symlink, socket, FIFO, or device — is left out. summed
+// selects the files whose bytes are summed too.
+func copyEntry(src, dst, rel string, d fs.DirEntry, stamps map[string]stamp, summed func(string, int64) bool) error {
 	info, err := d.Info()
 	if err != nil {
 		return jq.Sealed("stat "+src, err)
@@ -842,10 +877,22 @@ func copyEntry(src, dst, rel string, d fs.DirEntry, stamps map[string]stamp, sum
 			return jq.Sealed(opCreate+dst, err)
 		}
 	case d.Type().IsRegular():
-		sum, err := copyFile(src, dst, info, summed != nil && summed(rel))
-		stamps[rel] = stamp{mtime: info.ModTime(), size: info.Size(), sum: sum}
+		return copyStampedFile(src, dst, info, summed(rel, info.Size()), rel, stamps)
+	}
+	return nil
+}
+
+func copyStampedFile(src, dst string, info fs.FileInfo, summed bool, rel string, stamps map[string]stamp) error {
+	sum, err := copyFile(src, dst, info, summed)
+	if err != nil {
 		return err
 	}
+	// The umask and host can change the copied permissions.
+	copied, err := os.Stat(dst)
+	if err != nil {
+		return jq.Sealed("stat "+dst, err)
+	}
+	stamps[rel] = stamp{mtime: info.ModTime(), size: info.Size(), mode: copied.Mode(), sum: sum}
 	return nil
 }
 
@@ -873,7 +920,9 @@ func copyFile(src, dst string, info fs.FileInfo, summed bool) (sum [sha256.Size]
 	if err != nil {
 		return sum, jq.Sealed("copy "+src, err)
 	}
-	copy(sum[:], hash.Sum(nil))
+	if summed {
+		copy(sum[:], hash.Sum(nil))
+	}
 	if err := os.Chtimes(dst, info.ModTime(), info.ModTime()); err != nil {
 		return sum, jq.Sealed("stamp "+dst, err)
 	}
@@ -961,7 +1010,11 @@ type settled struct {
 func (v *view) settle(bundle string, expect expectation) settled {
 	var out settled
 	v.settleBundle(bundle, expect, &out)
-	v.treeStrays(&out)
+	root, err := pinnedDir(v.cwd)
+	if err == nil {
+		defer func() { _ = root.Close() }()
+	}
+	v.treeStrays(root, &out)
 	v.wrapperStrays(&out)
 	slices.Sort(out.strays)
 	return out
@@ -1054,18 +1107,24 @@ func (v *view) settleOne(from, to *os.Root, rel string, d fs.DirEntry, limit int
 }
 
 // changed reports whether the bundle copy's file at rel, as the walk saw it
-// (info), differs from what verdict seeded there: new, of another kind, size
-// or time, or — for an expected artifact — other bytes, read as copy-back
-// reads them.
+// (info), differs from what verdict seeded there: new, of another kind, mode,
+// size, or time, or — where the view's budget summed its bytes — other bytes,
+// read as copy-back reads them. limit is the expectation cap, 0 for a path this
+// launch may not write.
 func (v *view) changed(from *os.Root, rel string, info fs.FileInfo, limit int64) bool {
 	seed, ok := v.seed[rel]
-	if !ok || !info.Mode().IsRegular() || info.Size() != seed.size || !info.ModTime().Equal(seed.mtime) {
+	if !ok || !info.Mode().IsRegular() || info.Mode() != seed.mode ||
+		info.Size() != seed.size || !info.ModTime().Equal(seed.mtime) {
 		return true
 	}
-	if limit == 0 {
+	if seed.sum == ([sha256.Size]byte{}) {
 		return false
 	}
-	raw, _, why := readPinned(from, rel, info, limit)
+	readCap := limit
+	if readCap == 0 {
+		readCap = seed.size
+	}
+	raw, _, why := readPinned(from, rel, info, readCap)
 	return why != "" || sha256.Sum256(raw) != seed.sum
 }
 
@@ -1138,7 +1197,7 @@ func copyBack(from, to *os.Root, rel string, walked fs.FileInfo, limit int64) st
 // treeStrays names every tree file the agent added, changed, or removed
 // outside the bundle copy and the view's own .git. Directories are not
 // compared: an empty directory carries nothing.
-func (v *view) treeStrays(out *settled) {
+func (v *view) treeStrays(root *os.Root, out *settled) {
 	seen := map[string]bool{}
 	//nolint:errcheck // best effort: a write the walk cannot read is still discarded
 	_ = walkRel(v.cwd, func(_, rel string, d fs.DirEntry) error {
@@ -1149,7 +1208,7 @@ func (v *view) treeStrays(out *settled) {
 			return nil
 		}
 		seen[rel] = true
-		if v.treeChanged(rel, d) {
+		if v.treeChanged(root, rel, d) {
 			out.strays = append(out.strays, rel)
 		}
 		return nil
@@ -1163,10 +1222,18 @@ func (v *view) treeStrays(out *settled) {
 
 // treeChanged reports whether one tree entry differs from its copy-time
 // stamp.
-func (v *view) treeChanged(rel string, d fs.DirEntry) bool {
+func (v *view) treeChanged(root *os.Root, rel string, d fs.DirEntry) bool {
 	want, ok := v.tree[rel]
 	info, err := d.Info()
-	return !ok || err != nil || !d.Type().IsRegular() || info.Size() != want.size || !info.ModTime().Equal(want.mtime)
+	if !ok || err != nil || !info.Mode().IsRegular() || info.Mode() != want.mode ||
+		info.Size() != want.size || !info.ModTime().Equal(want.mtime) {
+		return true
+	}
+	if root == nil || want.sum == ([sha256.Size]byte{}) {
+		return false
+	}
+	raw, _, why := readPinned(root, rel, info, want.size)
+	return why != "" || sha256.Sum256(raw) != want.sum
 }
 
 // wrapperStrays names what the agent wrote beside its working directory,

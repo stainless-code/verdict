@@ -544,6 +544,12 @@ func ExactRefusalCodes() []string {
 // at a list would send the reader looking for problems that are not there.
 const hintGapUnlisted = "try: address the gap the message above names, then re-run"
 
+// hintResumeBlocked answers a canceled run whose bundle no longer passes the
+// resume checks. The message it follows has just taken `--resume` away, so the
+// generic "the same command" line would hand it back: pasting that line buys a
+// second refusal (`resume-drift`) instead of the fresh run it promises.
+const hintResumeBlocked = "try: address the cause above, then re-run without --resume to start a fresh execution"
+
 const hintAgentUsageLimit = "try: the agent hit its usage limit — wait for the reset or re-run with another agent"
 
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
@@ -552,6 +558,9 @@ const hintSnapshotTimeout = "try: check the repository and worktree for a stuck 
 // code, refined for a snapshot timeout, an agent usage limit, or a review
 // that lists no evidence problems.
 func RefusalHint(ref *RefusalError) string {
+	if ref.ResumeBlocked {
+		return hintResumeBlocked
+	}
 	if ref.AgentUsageLimited {
 		return hintAgentUsageLimit
 	}

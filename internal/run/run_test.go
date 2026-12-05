@@ -506,6 +506,16 @@ func TestReentryDropsAResumeTheRefusalRejects(t *testing.T) {
 	}
 }
 
+func TestReentryDropsBlockedResumeAfterCancellation(t *testing.T) {
+	t.Parallel()
+	f := &flags{agent: "claude", resume: true, timeout: DefaultTimeoutS, rounds: DefaultRounds}
+	ref := &core.RefusalError{Code: "canceled", ResumeBlocked: true}
+	const want = "verdict run acme/app 42 --agent claude"
+	if got := refusalReentry(testReq(), f, false, nil, nil, ref); got != want {
+		t.Errorf("re-entry = %s, want %s", got, want)
+	}
+}
+
 // TestReentryQuotesEveryOperand proves every value flag the line repeats is
 // quoted, so a pasted line runs verdict with the operand it was given and
 // never a second command.

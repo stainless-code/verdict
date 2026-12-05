@@ -1435,8 +1435,8 @@ the behavior stays off until a layer above turns it on.
 
 <!-- defaults-at-a-glance:end -->
 
-The `--timeout` values for `demo` and `run` apply separately to Git
-snapshot setup and each agent launch. The `loop` deadline covers all
+The `--timeout` values for `backtest replay`, `demo`, and `run` apply separately
+to Git snapshot setup and each agent launch. The `loop` deadline covers all
 phases, including Git snapshot setup.
 
 `post` binds an approval only when `--bind` is passed or the captured policy
@@ -4195,14 +4195,17 @@ resumed execution keeps its original id, so `review.json`,
 always did; a plain (non-resume) re-run still retires the interrupted execution
 to `x-superseded/<id>` as before.
 
-Because a resumed attempt continues the record it read, an interruption at any
-point is resumable again: each barrier publishes the artifacts it bound and the
-phases still failing, and the next attempt carries both forward. Only a
-_published_ binding is sealed: a finder that finished before its barrier
-published the binding re-runs on the next resume, because no record vouches for
-its bytes yet. A published binding permits reuse only when the conditions above
-also pass — the manifest does not name the phase failed, its artifact still
-validates, and for a cross check every finder was reused.
+Each barrier publishes the artifacts it bound and the phases still failing, so a
+later attempt can carry both forward. On cancellation, `run` checks the stored
+execution and current inputs before suggesting `--resume`. If the check fails,
+the refusal names the reason and the `re-enter:` command starts fresh. The check
+is read-only, so it does not consult the spend ceiling: the ceiling is checked
+only at `--resume` itself, and a canceled run can still be refused for budget
+there. Only a _published_ binding is sealed: a finder that finished before its
+barrier published the binding re-runs on the next resume, because no record
+vouches for its bytes yet. A published binding permits reuse only when the
+conditions above also pass — the manifest does not name the phase failed, its
+artifact still validates, and for a cross check every finder was reused.
 
 `--resume` on an execution that already completed verifies the same fingerprint
 and launches nothing: both finders and both checks are reused, `executed` names
@@ -4370,8 +4373,13 @@ process cannot redirect it; the copy is written atomically with the agent's
 own modification time set before it lands, so the freshness check still reads
 the agent's write. Anything else the agent wrote inside the copy's wrapper —
 `src/main.go`, `../outside.txt`, a `findings.json` only verdict writes, a
-deleted bundle file — stays there, is deleted with it, and is named in one
-warning, which is worth reading as evidence of an injection attempt. A write
+deleted bundle file — stays there and is deleted with it. The discarded-writes
+warning checks the review snapshot's files — the tree's and the bundle copy's
+alike — for changes to size, modification time, and mode. It also checks
+content for files up to 1 MiB, spending one budget of 64 MiB or 16,384 files
+per launch in walk order, tree first; a larger file, or one past the budget, is
+compared by metadata only, so a same-size rewrite that restores its
+modification time can slip through there. A write
 beyond the wrapper (further up with `..`, or to an absolute path) is neither
 discarded nor seen by the copy: the review sandbox blocks it on macOS and
 Linux, and `claude`'s (while your own Claude settings allow no write tool)
@@ -8123,9 +8131,10 @@ Budgets bound the spend, and each one is a real refusal path, not a warning:
   price contributes no projection sample, so unknown spend is never projected
   as zero.
 - `--timeout <secs>` (default 300) and `--rounds <n>` (default 2) are `run`'s
-  watchdog and repair-round flags, applied to each review. `--rounds` is
-  checked here (1–5) before any worktree or bundle exists, so an unsupported
-  count refuses `bad-flags` without spending anything.
+  watchdog and repair-round flags, applied to each review. Git snapshot setup
+  and each agent launch get separate `--timeout` budgets. `--rounds` is checked
+  here (1–5) before any worktree or bundle exists, so an unsupported count
+  refuses `bad-flags` without spending anything.
 
 A review that fails is that candidate's row, not the run's refusal: an agent
 that exits non-zero, times out, leaves no artifact, or writes one the record

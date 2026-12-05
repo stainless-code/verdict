@@ -31,6 +31,23 @@ func TestOperatorAgentUsageLimitFollowsItsBinary(t *testing.T) {
 	}
 }
 
+func TestOperatorAgentUsageLimitRecognizesWindowsShims(t *testing.T) {
+	t.Parallel()
+	for _, binary := range []string{"codex.cmd", "Codex.BAT", "codex.ps1"} {
+		t.Run(binary, func(t *testing.T) {
+			def := operatorDef("local")
+			def.Binary = binary
+			cmdr := &scripted{res: core.Result{ExitCode: 7, Stderr: "ERROR: You've hit your usage limit.\n"}}
+			req := request(fixtureRoot(t), cmdr)
+			req.Agent = "local"
+			_, ref := WithAgents(t.Context(), req, []config.PersonalAgent{def})
+			if ref == nil || ref.Code != "agent-failed" || !ref.AgentUsageLimited {
+				t.Fatalf("refusal = %+v, want a usage limit for %s", ref, binary)
+			}
+		})
+	}
+}
+
 // TestBuiltinNamesMatchTheConfigList keeps the prefs parser's collision list
 // equal to the shipped table: a new row that the parser does not refuse as a
 // name would let a prefs file shadow it.
