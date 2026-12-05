@@ -81,7 +81,7 @@ func (l *Layer) baselineAmong(root Root, baseline string, names map[string]bool)
 	case !ok:
 		return "", &core.RefusalError{
 			Code: "missing-compare-bundle",
-			Message: core.Msgf("%s: compare: baseline %q is not a bundle in this served root "+
+			Message: core.Msgf("%s compare: baseline %q is not a bundle in this served root "+
 				"(fetch, record, or post that bundle first)", l.verb, baseline),
 		}
 	case !insideRoot(root.Path, dir):
@@ -95,7 +95,7 @@ func (l *Layer) baselineAmong(root Root, baseline string, names map[string]bool)
 func (l *Layer) badBaseline(baseline, detail string) *core.RefusalError {
 	return &core.RefusalError{
 		Code: "bad-baseline",
-		Message: core.Msgf("%s: compare: baseline %q must name a bundle in this served root: %s",
+		Message: core.Msgf("%s compare: baseline %q must name a bundle in this served root: %s",
 			l.verb, baseline, detail),
 	}
 }

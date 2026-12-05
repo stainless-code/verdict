@@ -2646,7 +2646,9 @@ and points hosts at the `review` prompt or `verdict://skill/PROCEDURE.md`.
 questions ("open findings in this repo", "list bundles", "cost this week by
 model", "get one finding plus its fix prompt") straight from `internal/core/query`,
 with the same envelope (`at`, `repo`, `pr`, `next`, `warnings` plus the view
-data) `verdict serve` renders. The served root is the repository the server
+data) `verdict serve` renders. The `warnings` name the surface that composed
+them — `mcp:` from these tools, `serve:` over HTTP — so a capped listing
+reads `mcp: bundle cap …` here. The served root is the repository the server
 runs in (its git top level, as `acp` and the target-taking tools resolve it),
 never the directory the binary is installed in:
 
@@ -2766,7 +2768,7 @@ unknown methods answer `-32601`.
 
 Four `verdict/`-namespaced extension methods carry the reads, and each result
 is the query view's data fields plus `at`, `repo`, `pr`, `next`, and
-`warnings`:
+`warnings` (naming `acp:`, the surface that composed them):
 
 - `verdict/bundles/list` (`{pattern?}`) lists every bundle under the served
   root (via `query.Layer.Bundles`), one row each with its counts and head.
@@ -2935,7 +2937,8 @@ the spelling the client used.
 A bundle read that fails keeps the last good diagnostics: a store caught
 mid-write (`corrupt-store`), an unreadable diff, or a failed listing logs a
 Warning (`window/logMessage` and stderr) and changes nothing, so an
-unreadable bundle never reads as "no findings". The set clears only when the
+unreadable bundle never reads as "no findings". The log line keeps its
+`verdict:` context; a query-layer refusal inside it names `lsp:`. The set clears only when the
 selection really changes (the bundle lost its `findings.json`, or another
 bundle now wins) or the bundle directory is gone.
 
@@ -3374,6 +3377,10 @@ whole-segment `**` terms is also skipped with a warning to bound matching work.
 The local registry is `~/.config/verdict/projects.json`, or
 `$XDG_CONFIG_HOME/verdict/projects.json` when `XDG_CONFIG_HOME` is set. The
 server writes it atomically with mode `0600`, and it expires after 24 hours.
+One entry per root and scan limits is shared with `dashboard` (schema 2; a
+schema-1 file rebuilds once): stored scan warnings carry no command name,
+and each caller renders its own prefix — `serve:` here — over the lines
+that take one, while `.gitignore` lines and their summary render as written.
 `--rediscover` forces a walk; `--no-registry` bypasses registry reads and writes. A warm start
 reports `discovery.cached: true` and `scanned_at` in `/v1/health`, `/v1/roots`,
 and the inbox response. The server warns and rebuilds when the registry is
@@ -3719,8 +3726,10 @@ verdict dashboard [<owner/repo>] [--root <dir>] [--once] [--tab <name>]
   refuses `not-a-repo`, and a directory with no checkout at all is read as is
   (an empty portfolio, as `serve` shows). With `--root`, it reads every
   repository discovery finds below that directory, with `serve`'s defaults
-  (depth 6, 20000 directory visits, 500 repositories) and its 24-hour
-  registry cache.
+  (depth 6, 20000 directory visits, 500 repositories) and the 24-hour
+  registry cache it shares with `serve` — one entry per root and scan
+  limits, its stored warnings carrying no command name, so a warm hit
+  renders `dashboard:` here and `serve:` there.
 - `<owner/repo>` narrows the Overview, the Queue, and the default bundle to
   that repository's bundles. The totals are summed over them, and withheld
   (`—`) when one of them refused, when a listing was cut, or when a refused
@@ -3790,7 +3799,7 @@ refused, because those are rows and messages in the frame, not failures. The
 frame is the terminal's size when stdout is a terminal, and 80×24 otherwise;
 `--width`/`--height` override both. It never carries an escape sequence,
 color or otherwise, never starts the watcher, and the layer's warnings go to
-stderr as `warn:` lines. `--once` has no `--json` form (usage error, exit 2):
+stderr as `warn:` lines naming `dashboard:`. `--once` has no `--json` form (usage error, exit 2):
 read the same views as JSON through `verdict serve` or the MCP query tools.
 
 **Look.** Color uses the 16 ANSI colors only, so the terminal's own theme

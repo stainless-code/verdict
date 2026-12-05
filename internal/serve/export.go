@@ -23,7 +23,7 @@ func RunHTML(ctx context.Context, r *cli.Runner, args []string, version string) 
 	if usage != nil {
 		return r.ReportUsage(usage)
 	}
-	resolved, ref := resolveRoot(ctx, root)
+	resolved, ref := resolveRoot(ctx, root, verbReport)
 	if ref != nil {
 		return r.Refuse(ref)
 	}
@@ -62,7 +62,7 @@ func htmlLayer(root string, discover bool, version string) (*query.Layer, error)
 	if discover {
 		return discoveryLayer(root, clock, Request{Version: version}, &serveOptions{
 			depth: query.DefaultDiscoveryDepth, noRegistry: true, rediscover: true, noWatch: true, check: defaultCheck,
-		})
+		}, verbReport)
 	}
 	return query.New(query.Snapshot{
 		Version: version, Roots: []query.Root{{Path: root}}, Runtime: &core.Runtime{Now: clock},

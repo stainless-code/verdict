@@ -297,6 +297,29 @@ func TestHTMLRefusalParity(t *testing.T) {
 	}
 }
 
+// TestHTMLMissingRootNamesReport proves a `report --html` startup refusal
+// names report, not serve, in both the message and the hint: the exported
+// envelopes keep serve's name, the command's own error does not.
+func TestHTMLMissingRootNamesReport(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	runner := &cli.Runner{Cmd: "report", Out: &out, Diag: &out, Human: &out, Now: fixedNow}
+	missing := filepath.Join(exportTempDir(t), "absent-root")
+	args := []string{"--html", filepath.Join(exportTempDir(t), "export"), "--root", missing}
+	if code := RunHTML(t.Context(), runner, args, "test"); code != cli.ExitRefused {
+		t.Fatalf("missing-root export exit = %d, want %d; output: %s", code, cli.ExitRefused, out.String())
+	}
+	if !strings.Contains(out.String(), "report: --root "+missing+" does not exist or is unreadable") {
+		t.Errorf("output = %q, want a report: --root refusal", out.String())
+	}
+	if !strings.Contains(out.String(), "try: pass --root <existing-directory>, or run report inside a checkout") {
+		t.Errorf("output = %q, want the report bad-root hint", out.String())
+	}
+	if strings.Contains(out.String(), "serve") {
+		t.Errorf("output = %q, want no serve naming from a report startup refusal", out.String())
+	}
+}
+
 // TestHTMLCancellation returns the shared cancellation exit code.
 func TestHTMLCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())

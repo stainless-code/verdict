@@ -2,6 +2,9 @@ package query
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -59,6 +62,120 @@ func TestLayerWarningsNameTheCallerVerb(t *testing.T) {
 			assertWarningsStartWith(t, view.Warnings, tc.want+"bundle cap 1 reached")
 			assertNoServeWarnings(t, view.Warnings, tc.verb)
 		})
+	}
+}
+
+// TestServeRefusalSpellingsArePinned pins the four refusal messages a serve
+// layer has always emitted, byte for byte: naming the caller must not move
+// serve's spelling (a space, not a colon, before cost/precision/compare).
+func TestServeRefusalSpellingsArePinned(t *testing.T) {
+	t.Parallel()
+	dir, _ := fixture(t)
+	layer := newLayer(dir)
+	rootID := RootID(mustAbs(t, dir))
+
+	_, costErr := layer.Cost(context.Background(), "invalid")
+	var costRef *core.RefusalError
+	if !errors.As(costErr, &costRef) {
+		t.Fatalf("Cost error = %T, want *core.RefusalError", costErr)
+	}
+	if want := `serve cost by "invalid" is unsupported (want repo, week, or model)`; costRef.Message != want {
+		t.Errorf("Cost message = %q, want %q", costRef.Message, want)
+	}
+
+	_, precErr := layer.Precision(context.Background(), "invalid")
+	var precRef *core.RefusalError
+	if !errors.As(precErr, &precRef) {
+		t.Fatalf("Precision error = %T %v, want *core.RefusalError", precErr, precErr)
+	}
+	if want := `serve precision by "invalid" is unsupported (want category or tier)`; precRef.Message != want {
+		t.Errorf("Precision message = %q, want %q", precRef.Message, want)
+	}
+
+	_, cmpErr := layer.Compare(context.Background(), rootID, "1234", "local-missing")
+	var cmpRef *core.RefusalError
+	if !errors.As(cmpErr, &cmpRef) {
+		t.Fatalf("Compare error = %T %v, want *core.RefusalError", cmpErr, cmpErr)
+	}
+	if want := `serve compare: baseline "local-missing" is not a bundle in this served root (fetch, record, or post that bundle first)`; cmpRef.Message != want {
+		t.Errorf("Compare message = %q, want %q", cmpRef.Message, want)
+	}
+
+	bad := layer.badBaseline("local-missing", "it resolves outside this served root")
+	if want := `serve compare: baseline "local-missing" must name a bundle in this served root: it resolves outside this served root`; bad.Message != want {
+		t.Errorf("badBaseline message = %q, want %q", bad.Message, want)
+	}
+}
+
+// TestRegistryHitRendersTheCallersVerb proves one registry entry per path
+// and scan limits serves every caller: a warm serve scan answers a dashboard
+// lookup from cache (no directory reads through the walk seam) and renders
+// its stored scan warning under dashboard's name.
+func TestRegistryHitRendersTheCallersVerb(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	makeRepo(t, root, ".")
+	makeRepo(t, root, "a")
+	makeRepo(t, root, "b")
+	registryPath := filepath.Join(t.TempDir(), "projects.json")
+	reads := 0
+	serveOpts := DiscoveryOptions{
+		Depth: 5, MaxVisits: 1, MaxRepos: 10, Now: discoveryNow(),
+		ReadDir: countingReadDir(&reads),
+	}
+	if _, err := DiscoverCached(root, serveOpts, registryPath, false, false); err != nil {
+		t.Fatal(err)
+	}
+	readsAfterServe := reads
+	dashOpts := serveOpts
+	dashOpts.Verb = "dashboard"
+	got, err := DiscoverCached(root, dashOpts, registryPath, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Cached {
+		t.Fatalf("dashboard discovery = %+v, want a cache hit on serve's entry", got)
+	}
+	if reads != readsAfterServe {
+		t.Errorf("directory reads = %d after the dashboard hit, want %d (zero rescans)", reads, readsAfterServe)
+	}
+	assertWarningsStartWith(t, got.Warnings, "dashboard: max visits 1 reached")
+	assertNoServeWarnings(t, got.Warnings, "dashboard")
+}
+
+// TestLegacyRegistryRebuildsOnce proves a schema-1 registry file rebuilds
+// cleanly under schema 2 and then hits: the version bump is what stops an
+// older binary replaying warnings stored in the new form.
+func TestLegacyRegistryRebuildsOnce(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	makeRepo(t, root, ".")
+	registryPath := filepath.Join(t.TempDir(), "projects.json")
+	if err := os.WriteFile(registryPath, []byte(`{"schema_version":"1","roots":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opts := DiscoveryOptions{Depth: 1, Now: discoveryNow(), Verb: "dashboard"}
+	first, err := DiscoverCached(root, opts, registryPath, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Cached {
+		t.Fatalf("first discovery = %+v, want a rebuild of the legacy file", first)
+	}
+	assertWarningsStartWith(t, first.Warnings, "dashboard: registry unavailable or corrupt; rebuilding")
+	raw, err := os.ReadFile(registryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"schema_version":"2"`) {
+		t.Fatalf("registry after rebuild = %s, want schema_version 2", raw)
+	}
+	second, err := DiscoverCached(root, opts, registryPath, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.Cached {
+		t.Fatalf("second discovery = %+v, want a hit on the rebuilt entry", second)
 	}
 }
 

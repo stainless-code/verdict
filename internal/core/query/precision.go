@@ -32,7 +32,7 @@ type precisionBucket struct {
 func (l *Layer) Precision(ctx context.Context, by string) (*View, error) {
 	if !slices.Contains(precisionDimensions, by) {
 		return nil, &core.RefusalError{Code: "bad-by", Message: core.Msgf(
-			"%s: precision by %q is unsupported (want category or tier)", l.verb, by)}
+			"%s precision by %q is unsupported (want category or tier)", l.verb, by)}
 	}
 	aggregate := &precisionAggregate{view: l.newView(), tier: by == precisionTier, buckets: map[string]*precisionBucket{}}
 	collectBundles(ctx, l, aggregate)

@@ -21,7 +21,7 @@ const (
 	registryReadCap   = 8 << 20
 	registryDirMode   = 0o700
 	registryFileMode  = 0o600
-	registrySchemaVer = "1"
+	registrySchemaVer = "2"
 	registryWriteMask = 0o022
 )
 
@@ -37,18 +37,17 @@ type registry struct {
 }
 
 type registryRoot struct {
-	ScannedAt       time.Time `json:"scanned_at"`
-	Path            string    `json:"path"`
-	Verb            string    `json:"verb,omitempty"`
-	Repos           []string  `json:"repos"`
-	Warnings        []string  `json:"warnings"`
-	Depth           int       `json:"depth"`
-	MaxVisits       int       `json:"max_visits"`
-	MaxRepos        int       `json:"max_repos"`
-	Visits          int       `json:"visits"`
-	Symlinks        int       `json:"symlinks"`
-	SkippedPatterns int       `json:"skipped_patterns"`
-	Truncated       bool      `json:"truncated"`
+	ScannedAt       time.Time     `json:"scanned_at"`
+	Path            string        `json:"path"`
+	Repos           []string      `json:"repos"`
+	Warnings        []scanWarning `json:"warnings"`
+	Depth           int           `json:"depth"`
+	MaxVisits       int           `json:"max_visits"`
+	MaxRepos        int           `json:"max_repos"`
+	Visits          int           `json:"visits"`
+	Symlinks        int           `json:"symlinks"`
+	SkippedPatterns int           `json:"skipped_patterns"`
+	Truncated       bool          `json:"truncated"`
 }
 
 // DiscoverCached loads a fresh walk or scans and atomically replaces its
@@ -65,16 +64,15 @@ func DiscoverCached(root string, opts DiscoveryOptions, registryPath string, for
 }
 
 func rebuildDiscovery(root string, opts DiscoveryOptions, path string, saved registry, warning string, disabled bool) (Discovery, error) {
-	result, err := Discover(root, opts)
+	result, stored, err := discoverScan(root, opts)
 	if err != nil {
 		return result, err
 	}
-	scanWarnings := append([]string(nil), result.Warnings...)
 	if warning != "" {
 		result.Warnings = append(result.Warnings, warning)
 	}
 	if !disabled {
-		result.Warnings = persistRegistry(root, opts, path, saved, &result, scanWarnings)
+		result.Warnings = persistRegistry(root, opts, path, saved, &result, stored)
 	}
 	return result, nil
 }
@@ -183,13 +181,15 @@ func findCached(root string, opts DiscoveryOptions, saved registry) (Discovery, 
 		if !registryMatches(item, root, opts) || opts.Now.Before(item.ScannedAt) || opts.Now.Sub(item.ScannedAt) >= registryTTL {
 			continue
 		}
-		result, err := cachedDiscovery(root, item)
+		result, err := cachedDiscovery(root, item, opts.Verb)
 		return result, true, err
 	}
 	return Discovery{}, false, nil
 }
 
-func persistRegistry(root string, opts DiscoveryOptions, path string, saved registry, result *Discovery, scanWarnings []string) []string {
+func persistRegistry(
+	root string, opts DiscoveryOptions, path string, saved registry, result *Discovery, scanWarnings []scanWarning,
+) []string {
 	item := registryEntry(root, opts, result, scanWarnings)
 	saved.Version = registrySchemaVer
 	saved.Roots = replaceRegistryRoot(saved.Roots, &item)
@@ -218,9 +218,9 @@ func writeRegistry(path string, raw []byte) error {
 	return nil
 }
 
-func registryEntry(root string, opts DiscoveryOptions, result *Discovery, warnings []string) registryRoot {
+func registryEntry(root string, opts DiscoveryOptions, result *Discovery, warnings []scanWarning) registryRoot {
 	item := registryRoot{
-		Path: root, Verb: verbOrDefault(opts.Verb), Depth: opts.Depth, MaxVisits: opts.MaxVisits, MaxRepos: opts.MaxRepos,
+		Path: root, Depth: opts.Depth, MaxVisits: opts.MaxVisits, MaxRepos: opts.MaxRepos,
 		ScannedAt: result.ScannedAt, Truncated: result.Truncated, Visits: result.Visits,
 		Symlinks: result.Symlinks, SkippedPatterns: result.SkippedPatterns,
 		Warnings: warnings,
@@ -235,7 +235,7 @@ func replaceRegistryRoot(roots []registryRoot, item *registryRoot) []registryRoo
 	kept := make([]registryRoot, 0, len(roots)+1)
 	for i := range roots {
 		old := &roots[i]
-		sameScan := old.Path == item.Path && verbOrDefault(old.Verb) == item.Verb &&
+		sameScan := old.Path == item.Path &&
 			old.Depth == item.Depth && old.MaxVisits == item.MaxVisits && old.MaxRepos == item.MaxRepos
 		if sameScan {
 			continue
@@ -246,14 +246,11 @@ func replaceRegistryRoot(roots []registryRoot, item *registryRoot) []registryRoo
 }
 
 func registryMatches(item *registryRoot, root string, opts DiscoveryOptions) bool {
-	// A cached entry only answers its own verb: its warnings were composed
-	// under that name, so another caller must rescan under its own.
-	return item.Path == root && verbOrDefault(item.Verb) == verbOrDefault(opts.Verb) &&
-		item.Depth == opts.Depth && item.MaxVisits == opts.MaxVisits &&
+	return item.Path == root && item.Depth == opts.Depth && item.MaxVisits == opts.MaxVisits &&
 		item.MaxRepos == opts.MaxRepos && !item.ScannedAt.IsZero()
 }
 
-func cachedDiscovery(root string, item *registryRoot) (Discovery, error) {
+func cachedDiscovery(root string, item *registryRoot, verb string) (Discovery, error) {
 	confined, err := os.OpenRoot(root)
 	if err != nil {
 		return Discovery{}, fmt.Errorf("open cached discovery root: %w", err) //nolint:wrapcheck // preserves the root opening cause.
@@ -262,7 +259,7 @@ func cachedDiscovery(root string, item *registryRoot) (Discovery, error) {
 	result := Discovery{
 		Cached: true, ScannedAt: item.ScannedAt, Truncated: item.Truncated,
 		Visits: item.Visits, Symlinks: item.Symlinks, SkippedPatterns: item.SkippedPatterns,
-		Warnings: append([]string(nil), item.Warnings...),
+		Warnings: renderScanWarnings(item.Warnings, verb),
 	}
 	for _, repo := range item.Repos {
 		if cachedRepoIsPresent(confined, root, repo) {

@@ -37,7 +37,7 @@ type costBucket struct {
 func (l *Layer) Cost(ctx context.Context, by string) (*View, error) {
 	if !slices.Contains(costDimensions, by) {
 		return nil, &core.RefusalError{Code: "bad-by", Message: core.Msgf(
-			"%s: cost by %q is unsupported (want repo, week, or model)", l.verb, by)}
+			"%s cost by %q is unsupported (want repo, week, or model)", l.verb, by)}
 	}
 	aggregate := &costAggregate{view: l.newView(), by: by, buckets: map[string]*costBucket{}}
 	collectBundles(ctx, l, aggregate)
