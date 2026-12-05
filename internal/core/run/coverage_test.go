@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
+	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
@@ -51,6 +52,24 @@ func TestRequireCoverageRepairsAMissingAttestation(t *testing.T) {
 	}
 	if !strings.Contains(lastPrompt(cmdr, 2), `"code":"coverage-incomplete"`) {
 		t.Errorf("round-2 prompt does not name the coverage gap:\n%s", lastPrompt(cmdr, 2))
+	}
+}
+
+func TestRequireCoverageCountsOmittedRangeErrors(t *testing.T) {
+	t.Parallel()
+	dir := bundleDir(repairFixture(t))
+	review := []byte(`{"coverage":[` + strings.Repeat(`{"file":"notes.txt","ranges":["1-2"]},`, 59) +
+		`{"file":"notes.txt","ranges":["1-2"]}]}`)
+	check := withCoverage(dir, review, recordcore.CheckResult{})
+	ref := recordcore.ReviewRefusal(check, false)
+	if ref == nil || ref.Code != "bad-review-input" {
+		t.Fatalf("refusal = %v, want bad-review-input", ref)
+	}
+	if len(ref.Problems) != 50 || ref.ProblemsTruncated != 10 {
+		t.Errorf("listed %d, omitted %d; want 50 and 10", len(ref.Problems), ref.ProblemsTruncated)
+	}
+	if !strings.HasPrefix(ref.Message, "review.json has 60 problem(s)") {
+		t.Errorf("message = %q, want it to count all 60 range errors", ref.Message)
 	}
 }
 

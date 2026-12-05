@@ -155,7 +155,7 @@ func TestCrossIncompleteNamesTheExecutionEvidenceError(t *testing.T) {
 	if ref != nil || check.Evidence == nil {
 		t.Fatalf("check = %+v, refusal = %v; want an evidence check", check, ref)
 	}
-	const gap = "execution: execution manifest is incomplete"
+	const gap = "execution manifest is incomplete"
 	ref = repair.InsufficientRefusal(check, "")
 	if ref == nil || !strings.HasPrefix(ref.Message, "1 evidence error(s): "+gap) {
 		t.Errorf("refusal = %v, want one evidence error naming the execution gap", ref)
@@ -166,10 +166,10 @@ func TestCrossIncompleteNamesTheExecutionEvidenceError(t *testing.T) {
 	}
 	// A stored receipt may predate the execution problem and still list a warning first.
 	receipt := check.Evidence.Receipt
-	receipt.Gaps = []string{"hunk notes.txt\tNEW\t1\t1 has no matched receipt", gap}
+	receipt.Gaps = []string{"hunk notes.txt\tNEW\t1\t1 has no matched receipt", "execution: " + gap}
 	writeRecordWithEvidence(t, receipt)
 	requireApproval(t, runCross(t), false, true,
-		"review-insufficient: "+gap+" blocking cross check missing, unverified or contested")
+		"review-insufficient: execution: "+gap+" blocking cross check missing, unverified or contested")
 }
 
 // TestCrossGateIncompleteExecutionResumesInEveryMode proves any execution that

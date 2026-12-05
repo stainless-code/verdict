@@ -149,6 +149,20 @@ func requireApproval(t *testing.T, rec *core.Record, approved, insufficient bool
 	return approval
 }
 
+func TestRecordExecutionGapWarningUsesOnePrefix(t *testing.T) {
+	evidenceBundle(t, cleanEvidenceReview, map[string]string{
+		"record.json": `{"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","verification":{"finders":{"completed":1}}}`,
+	})
+	resp, ref := recordEvidence(t, true)
+	if ref != nil {
+		t.Fatalf("record refused: %v", ref)
+	}
+	const want = "evidence: captured execution artifacts missing"
+	if got := evidenceLines(resp.Warnings); !slices.Equal(got, []string{want}) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+}
+
 // evidenceLines returns the warnings that report an evidence gap, so a case can
 // assert the absence of one without walking the whole list itself.
 func evidenceLines(warnings []string) []string {

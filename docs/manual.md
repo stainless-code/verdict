@@ -3973,7 +3973,8 @@ lesser of `--rounds` and 2 attempts. A check still failing after them records
 failed phase and, for an execution `--resume` can continue, that recovery; one
 it cannot (a missing manifest or diff, a binding mismatch) says to re-run
 without `--resume`. An incomplete execution also counts as an evidence error.
-When it withholds approval, the receipt names the execution gap first.
+When it withholds approval, the receipt names the execution gap first. If the
+gap is the only remaining error, the repair loop stops after the current round.
 
 Two finders rarely word one defect the same way, so the cross-check also folds
 reworded duplicates. Each request lists the checker's own findings

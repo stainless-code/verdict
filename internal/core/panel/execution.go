@@ -536,7 +536,8 @@ func (s *Execution) stampEntry(row any) {
 	entry.Set(executionVerification, verification)
 }
 
-const executionEvidencePrefix = "execution: "
+// ExecutionEvidencePrefix identifies the execution gap in a stored receipt.
+const ExecutionEvidencePrefix = "execution: "
 
 // EvidenceProblem gives the execution gate the same error accounting as the
 // rest of the evidence pass, even when the review contains no findings.
@@ -552,7 +553,7 @@ func (s *Execution) EvidenceProblem() *core.Problem {
 		Path:    "$.execution",
 		Code:    core.ProblemCodeExecutionIncomplete,
 		Level:   core.ProblemLevelError,
-		Message: executionEvidencePrefix + strings.TrimSpace(s.Gap+" "+s.BlockingGap),
+		Message: strings.TrimSpace(s.Gap + " " + s.BlockingGap),
 		Fix:     fix,
 	}
 }
@@ -566,9 +567,9 @@ func (s *Execution) ApplyEvidence(receipt *core.EvidenceReceipt) {
 	}
 	receipt.Insufficient = true
 	receipt.Gaps = slices.DeleteFunc(receipt.Gaps, func(gap string) bool {
-		return strings.HasPrefix(gap, executionEvidencePrefix)
+		return strings.HasPrefix(gap, ExecutionEvidencePrefix)
 	})
-	receipt.Gaps = slices.Insert(receipt.Gaps, 0, problem.Message)
+	receipt.Gaps = slices.Insert(receipt.Gaps, 0, ExecutionEvidencePrefix+problem.Message)
 }
 
 // The gaps a stopped run leaves and `run --resume` repairs: a failed phase

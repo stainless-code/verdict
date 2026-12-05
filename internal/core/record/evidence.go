@@ -837,7 +837,11 @@ func (p *evidencePass) gapList(listed []Problem) []string {
 	var warnings []string
 	for i := range listed {
 		if listed[i].Level == core.ProblemLevelError {
-			out = append(out, listed[i].Message)
+			msg := listed[i].Message
+			if listed[i].Code == core.ProblemCodeExecutionIncomplete {
+				msg = panelcore.ExecutionEvidencePrefix + msg
+			}
+			out = append(out, msg)
 			continue
 		}
 		warnings = append(warnings, listed[i].Message)

@@ -32,8 +32,10 @@ func withCoverage(dir string, review []byte, check recordcore.CheckResult) recor
 	case gate.Code != coverage.CodeIncomplete && check.ShapeErrors() > 0:
 		return check
 	case gate.Code != coverage.CodeIncomplete && len(gate.Problems) > 0:
-		check.Problems = append(check.Problems, gate.Problems...)
-		check.Errors += len(gate.Problems)
+		listed, omitted := core.ListProblems(append(check.Problems, gate.Problems...))
+		check.Problems = listed
+		check.Errors += len(gate.Problems) + gate.ProblemsTruncated
+		check.Truncated += gate.ProblemsTruncated + omitted
 		return check
 	}
 	check.Problems = append(check.Problems, core.Problem{
