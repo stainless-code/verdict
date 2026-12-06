@@ -83,6 +83,27 @@ func requireReviewSandbox(t *testing.T) {
 	}
 }
 
+// TestReviewSandboxRefusesABadLoopbackPort proves the settings allowance fails
+// closed: a port that is not a port refuses the launch outright, naming the
+// key, and starts nothing — a typo narrows the allowance, never widens it.
+func TestReviewSandboxRefusesABadLoopbackPort(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	req, cmdr := sandboxRequest(t, "pi", lookEverything)
+	writeUnder(t, hostsandboxEnv(req.Environ, "HOME"), filepath.Join(".config", "verdict", "settings.json"),
+		`{"sandbox":{"loopback_ports":["11434"]}}`)
+	_, ref := Run(t.Context(), req)
+	if ref == nil {
+		t.Fatal("Run accepted a settings file whose port is a string")
+	}
+	if !strings.Contains(ref.Message, "$.sandbox.loopback_ports[0]") {
+		t.Errorf("refusal = %q, want it to name the offending key", ref.Message)
+	}
+	if cmdr.calls != 0 || cmdr.probes != 0 {
+		t.Errorf("agent runs = %d, probes = %d; want nothing started", cmdr.calls, cmdr.probes)
+	}
+}
+
 func TestLinuxShellReviewMountsOverClaudesLogin(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {

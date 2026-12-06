@@ -47,6 +47,15 @@ type PersonalPrivacy struct {
 	Exclusions []string
 }
 
+// PersonalSandbox is the review sandbox's one operator allowance: the loopback
+// ports a review launch may reach. A launch may always reach the network, and
+// on macOS never a loopback address, except the ports listed here — a local
+// model server, typically. Anything listening on a listed port is reachable
+// by the agent, so the list is a trust decision, not a preference.
+type PersonalSandbox struct {
+	LoopbackPorts []int
+}
+
 // PersonalAgent is one operator-defined run agent from the prefs file. It has
 // the same launch fields as a shipped row; Source is set by the run service,
 // never by the document.
@@ -67,14 +76,15 @@ type PersonalAgent struct {
 
 // PersonalSettings is the parsed personal layer: review defaults (every
 // defaults key except budget_usd, which lives in spend), the spend
-// constraint, the privacy constraint, the explicit org pack paths, and the
-// operator-defined run agents.
+// constraint, the privacy constraint, the review sandbox allowance, the
+// explicit org pack paths, and the operator-defined run agents.
 //
 //nolint:govet // the sections read in resolver order
 type PersonalSettings struct {
 	Review  Partial
 	Spend   PersonalSpend
 	Privacy PersonalPrivacy
+	Sandbox PersonalSandbox
 	Packs   []string
 	Agents  []PersonalAgent
 }
@@ -89,6 +99,22 @@ const packsPath = "$.packs"
 const (
 	agentsPath = "$.agents"
 	pathDot    = "."
+)
+
+// sandboxPath addresses the review sandbox allowance section.
+const sandboxPath = "$.sandbox"
+
+// loopbackPortsPath addresses the allowance list itself.
+const loopbackPortsPath = sandboxPath + pathDot + "loopback_ports"
+
+// Loopback port bounds: a JSON integer inside the TCP port range, and a cap on
+// how many the allowance may list. Each port renders about 60 bytes into the
+// review profile, so an unbounded list could hand sandbox-exec a profile of
+// megabytes to compile: the cap keeps a refusal legible instead.
+const (
+	minLoopbackPort  = 1
+	maxLoopbackPort  = 65535
+	maxLoopbackPorts = 64
 )
 
 // Shared diagnostics for the closed agents shape.
@@ -141,7 +167,7 @@ func checkPersonalUnknown(root map[string]any) *core.RefusalError {
 	return checkPersonalSections(root)
 }
 
-// checkPersonalSections walks the three personal sections when present. The
+// checkPersonalSections walks the typed personal sections when present. The
 // review section carries the same defaults shape as the repository layer, so it
 // gets the same recursive walk: checking only its top level let a misspelled
 // kb_policy member keep the built-in threshold while the identical typo in
@@ -158,6 +184,7 @@ func checkPersonalSections(root map[string]any) *core.RefusalError {
 	}{
 		{personalSectionSpend, personalSpendFields},
 		{personalSectionPrivacy, personalPrivacyFields},
+		{personalSectionSandbox, personalSandboxFields},
 	} {
 		if ref := checkPresent(root, section.key, flatKeys("$."+section.key, section.fields)); ref != nil {
 			return ref
@@ -242,6 +269,10 @@ func buildPersonal(root map[string]any) (*PersonalSettings, *core.RefusalError) 
 		{key: personalSectionAgents, build: func(raw any) *core.RefusalError {
 			val, ref := buildPersonalAgents(raw)
 			return assignSection(&out.Agents, val, ref)
+		}},
+		{key: personalSectionSandbox, build: func(raw any) *core.RefusalError {
+			val, ref := buildPersonalSandbox(raw)
+			return assignSection(&out.Sandbox, val, ref)
 		}},
 	}
 	// The section order is fixed: it decides which refusal a document
@@ -561,6 +592,50 @@ func buildPersonalPrivacy(raw any) (PersonalPrivacy, *core.RefusalError) {
 	return PersonalPrivacy{Exclusions: exclusions}, nil
 }
 
+// buildPersonalSandbox validates the review sandbox allowance. Absent reads as
+// no listed ports. A document that names anything but a port — a string, a
+// fraction, a value outside 1-65535 — refuses rather than reviewing with a
+// list the operator did not write, so a typo narrows the allowance, never
+// widens it. A repeated port renders one more allow for the same port, which
+// adds nothing.
+func buildPersonalSandbox(raw any) (PersonalSandbox, *core.RefusalError) {
+	var zero PersonalSandbox
+	obj, ref := asObject(raw, sandboxPath)
+	if ref != nil {
+		return zero, settingsRefusal(ref)
+	}
+	rawPorts, ok := obj["loopback_ports"]
+	if !ok {
+		return PersonalSandbox{}, nil
+	}
+	items, ref := asArray(rawPorts, loopbackPortsPath)
+	if ref != nil {
+		return zero, settingsRefusal(ref)
+	}
+	if len(items) > maxLoopbackPorts {
+		return zero, refuse(CodeBadSettings, "%s: %d entries, over the cap of %d",
+			loopbackPortsPath, len(items), maxLoopbackPorts)
+	}
+	ports := make([]int, 0, len(items))
+	for i, item := range items {
+		port, ref := boundedIntRange(item, arrayPath(loopbackPortsPath, i), minLoopbackPort, maxLoopbackPort)
+		if ref != nil {
+			return zero, settingsRefusal(ref)
+		}
+		ports = append(ports, port)
+	}
+	return PersonalSandbox{LoopbackPorts: ports}, nil
+}
+
+// settingsRefusal keeps one diagnostic in the settings refusal family with the
+// JSON path the operator has to edit.
+func settingsRefusal(ref *core.RefusalError) *core.RefusalError {
+	if ref == nil {
+		return nil
+	}
+	return refuse(CodeBadSettings, "%s", ref.Message)
+}
+
 // LoadPersonal reads the operator settings file at path without creating
 // it: absent reads as no personal layer. Parse refusals pass through.
 func LoadPersonal(path string) (*PersonalSettings, *core.RefusalError) {
@@ -578,10 +653,10 @@ func LoadPersonal(path string) (*PersonalSettings, *core.RefusalError) {
 // personalSections are the settings sections this parser owns.
 var personalSections = []string{
 	personalSectionReview, personalSectionSpend, personalSectionPrivacy,
-	personalSectionPacks, personalSectionAgents,
+	personalSectionPacks, personalSectionAgents, personalSectionSandbox,
 }
 
-// ValidatePersonalSections checks the four typed personal sections of an
+// ValidatePersonalSections checks the typed personal sections of an
 // already-decoded settings document: unknown fields inside them, a
 // misplaced budget_usd, and semantic violations refuse with the typed
 // configuration codes. Presentation sections and unknown top-level
