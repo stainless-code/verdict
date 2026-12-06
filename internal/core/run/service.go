@@ -567,7 +567,7 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 	if len(out) > probeOutputCap {
 		out = out[:probeOutputCap]
 	}
-	if result := probeFailure(pctx, out, res, err, args.def.ProbeMatch); result != "" {
+	if result := probeFailure(pctx, out, &res, err, args.def.ProbeMatch); result != "" {
 		return st.refuse(codeAgentMismatch, fmt.Sprintf(
 			"agent '%s' at %s failed its identity probe: %s", args.def.Name, args.bin, result))
 	}
@@ -586,7 +586,7 @@ func (st *state) probeBudget() time.Duration {
 
 // probeFailure names why an identity probe cannot vouch for the binary, and
 // stays empty when the match is present in the captured window.
-func probeFailure(pctx context.Context, out string, res core.Result, err error, match string) string {
+func probeFailure(pctx context.Context, out string, res *core.Result, err error, match string) string {
 	switch {
 	case pctx.Err() != nil || res.TimedOut:
 		return "timed out"
@@ -1160,12 +1160,22 @@ func (st *state) reviewShapeRefusal(args *launchArgs, res *core.Result) *core.Re
 	return coverageGapRefusal(produced, "")
 }
 
+// failedExit is the process exit code a failed agent's run reports: its own
+// wait code, or 1 for a stream that reported the failure while its process
+// exited 0, so a failed round never reads as success to CI.
+func failedExit(res *core.Result) int {
+	if res.ExitCode == 0 {
+		return 1
+	}
+	return res.ExitCode
+}
+
 // refused is the response that accompanies a refusal: it exists only so a
 // non-zero agent exit can become the process exit code.
 func (st *state) refused(ref *core.RefusalError, res *core.Result, ended time.Time) *core.RunResponse {
 	resp := &core.RunResponse{Repo: st.req.Repo, Pr: st.req.Pr, At: core.NowUTC(ended)}
 	if res != nil && ref.Code == codeAgentFailed {
-		resp.Exit = res.ExitCode
+		resp.Exit = failedExit(res)
 	}
 	return resp
 }
@@ -1202,6 +1212,8 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 			args.def.Name, args.timeout))
 	case res.ExitCode != 0:
 		return st.agentFailed(args, res)
+	case res.StreamFailure != "":
+		return st.streamFailed(args, res)
 	}
 	return st.artifactRefusal(args, art, res)
 }
@@ -1225,6 +1237,18 @@ func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalEr
 	}
 	return &core.RefusalError{Code: codeAgentFailed, AgentUsageLimited: limited, Message: core.Msgf("%s exited %d%s%s",
 		args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, res)), hint)}
+}
+
+// streamFailed is the refusal for an agent whose own structured stream
+// reported a failed or cut-short run while its process exited 0: pi's JSON
+// mode names the failure in the stream, so the wait code alone would read as
+// a clean round.
+func (st *state) streamFailed(args *launchArgs, res *core.Result) *core.RefusalError {
+	binary := strings.ToLower(filepath.Base(args.def.Binary))
+	limited := agentUsageLimited(binary, len(args.usage) != 0, res)
+	return &core.RefusalError{Code: codeAgentFailed, AgentUsageLimited: limited, Message: core.Msgf(
+		"%s reported a failed run in its output — %s — its structured mode exits 0 on a failed response, "+
+			"so the round is a failed agent, not a review", args.def.Name, core.Trusted(res.StreamFailure))}
 }
 
 // signInHint names a sandboxed launch's unverified sign-in as a possible cause

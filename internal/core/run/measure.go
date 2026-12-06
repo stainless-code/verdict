@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -21,8 +22,11 @@ import (
 // meter totals one invocation's measured spend across every spawn its
 // launches make, parallel phases included; a two-finder execution settles its
 // spend receipt from it.
-type meter struct {
-	priced     []agentusage.Measurement
+type meter struct { //nolint:govet // measured spend reads before the counters that qualify it
+	priced []agentusage.Measurement
+	// warned is every agent and model the invocation has already warned is
+	// unpriced, so a parallel two-finder run warns once, not once per spawn.
+	warned     map[string]bool
 	mu         sync.Mutex
 	unpriced   int
 	notStarted int
@@ -53,6 +57,24 @@ func (m *meter) never() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.notStarted++
+}
+
+// firstUnpriced reports the first spawn of one agent and model whose token
+// usage no price covers, so the run warns about it once.
+func (m *meter) firstUnpriced(key string) bool {
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.warned[key] {
+		return false
+	}
+	if m.warned == nil {
+		m.warned = map[string]bool{}
+	}
+	m.warned[key] = true
+	return true
 }
 
 // total is the summed spend and how it was priced, false while any spawn is
@@ -154,17 +176,35 @@ func (st *state) spawnTapped(ctx context.Context, args *launchArgs, prompt strin
 	var tap *agentusage.Tap
 	if len(args.usage) > 0 {
 		tap = agentusage.NewTap(args.def.Usage.Format)
+		// The operator's prices are the only table a token-only CLI is priced
+		// from; a launch without one reports its usage as unpriced.
+		tap.Prices(Prices(st.req.Env))
 	}
 	res, err := st.spawnLaunch(ctx, args, argv, tap)
 	if res != nil && tap != nil && !res.StdoutTapped {
 		tap = untapped(tap, res)
 	}
+	recordStreamFailure(res, tap)
 	if err != nil {
 		// The verdict reads a failed spawn by its error alone; its capture
 		// served the measurement above.
 		res = nil
 	}
 	return spawned{res: res, tap: tap}, err
+}
+
+// recordStreamFailure marks a launch whose agent reported its own failure
+// inside a structured stream that exits 0: pi's JSON mode does, where print
+// mode exits nonzero. The rest of the run reads the signal as the agent
+// failure it is — no salvage, no clean round — so a failed response cannot be
+// replaced by a block an earlier message printed.
+func recordStreamFailure(res *core.Result, tap *agentusage.Tap) {
+	if res == nil || tap == nil || res.TimedOut || res.ExitCode != 0 {
+		return
+	}
+	if reason, failed := agentusage.Failure(tap); failed {
+		res.StreamFailure = reason
+	}
 }
 
 // spawnLaunch runs one launch: a review launch in its own view of the
@@ -236,12 +276,37 @@ func (st *state) recordSpend(args *launchArgs, attempt int, out spawned, err err
 	}
 	measured, ok := agentusage.Measure(out.tap, model)
 	if !ok {
+		st.warnUnpriced(&args.def, model)
 		st.meter.miss()
 		return agentusage.Measurement{}, false
 	}
 	st.meter.add(measured)
 	st.reportSpend(attempt, measured.USD, measured.PricedBy)
 	return measured, true
+}
+
+// warnUnpriced reports a spawn whose token usage no price covers: without a
+// cap the launch still runs, its tokens are reported, and its cost says
+// unpriced rather than inventing an amount. Only a token-only agent has this
+// much to say — one that reports its cost has simply reported nothing usable.
+func (st *state) warnUnpriced(def *agentcatalog.Launch, model string) {
+	if def.Usage == nil || !st.meter.firstUnpriced(def.Name+"\x00"+model) {
+		return
+	}
+	switch def.Usage.Format {
+	case agentcatalog.UsageCodexJSONL:
+		if model == "" {
+			st.warn(def.Name + " reported token usage for a model it does not name, so its spend is unpriced — " +
+				"name the model (`-- -m <model>`) and price it in your settings: " +
+				fmt.Sprintf(priceFixTemplate, "<model>"))
+			return
+		}
+		st.warn(def.Name + " on " + model + " reported token usage, so its spend is unpriced — price " +
+			model + " in your settings: " + fmt.Sprintf(priceFixTemplate, model))
+	case agentcatalog.UsagePiJSON:
+		st.warn(def.Name + " reported no cost for its run (a zero total is an unknown price, not a free run), " +
+			"so its spend is unpriced")
+	}
 }
 
 func (st *state) reportSpend(attempt int, usd, pricedBy string) {

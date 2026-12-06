@@ -1,0 +1,3 @@
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"```json\n{\"findings\": []}\n```"}],"usage":{"input":1200,"output":90,"cacheRead":0,"cacheWrite":0,"totalTokens":1290,"cost":{"input":0.004,"output":0.003,"cacheRead":0,"cacheWrite":0,"total":0.007}},"stopReason":"stop","timestamp":1796493601000}}
+{"type":"message_end","message":{"role":"assistant","content":[],"usage":{"input":2000,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":2000,"cost":{"input":0.006,"output":0,"cacheRead":0,"cacheWrite":0,"total":0.006}},"stopReason":"error","errorMessage":"upstream 503: model overloaded","timestamp":1796493602000}}
+{"type":"agent_settled","aborted":false}

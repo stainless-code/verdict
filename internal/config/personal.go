@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/big"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/spend"
 )
 
 // SettingsPath returns the operator settings file path from HOME and
@@ -31,13 +33,25 @@ func SettingsPath(home, xdg string) string {
 // existing behavior and adopts these sections in a later consumer slice.
 
 // PersonalSpend holds the operator authorization limit and the strictness
-// guards. The repository can never raise the personal limit: spend is a
-// constraint, never a default.
+// guards, plus the price table a token-only agent CLI is measured against.
+// The repository can never raise the personal limit: spend is a constraint,
+// never a default.
 type PersonalSpend struct {
+	// Prices are the model prices the operator set, keyed by model. Verdict
+	// ships no prices: an agent CLI that reports its cost needs none, and one
+	// that reports only token usage is priced only from here.
+	Prices               map[string]agentcatalog.PriceOverride
 	BudgetUSD            *float64
 	MonthlyBudgetUSD     *float64
 	RequireKnownEstimate bool
 	EnforceCap           bool
+}
+
+// IsZero reports a spend section that states nothing: no ceiling, no consent
+// rule, and no price.
+func (s PersonalSpend) IsZero() bool {
+	return s.BudgetUSD == nil && s.MonthlyBudgetUSD == nil && !s.RequireKnownEstimate &&
+		!s.EnforceCap && len(s.Prices) == 0
 }
 
 // PersonalPrivacy holds the exclusion globs fetch enforces before any
@@ -163,7 +177,34 @@ func checkPersonalSections(root map[string]any) *core.RefusalError {
 			return ref
 		}
 	}
+	if ref := checkPresent(root, personalSectionSpend, checkPriceRowKeys); ref != nil {
+		return ref
+	}
 	return checkPresent(root, personalSectionAgents, checkAgentKeys)
+}
+
+// checkPriceRowKeys refuses an unknown key inside one operator price row: a
+// misspelled `cached_input` would otherwise price every cached token at the
+// full input rate.
+func checkPriceRowKeys(raw any) *core.RefusalError {
+	spendObj, ok := raw.(map[string]any)
+	if !ok {
+		return nil
+	}
+	prices, ok := spendObj["prices"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	for _, model := range sortedObjectKeys(prices) {
+		row, ok := prices[model].(map[string]any)
+		if !ok {
+			continue
+		}
+		if ref := checkKeys("$.spend.prices."+model, row, personalPriceFields); ref != nil {
+			return ref
+		}
+	}
+	return nil
 }
 
 // checkAgentKeys refuses unknown keys and wrong shapes inside the agents
@@ -312,7 +353,92 @@ func buildPersonalSpend(raw any) (PersonalSpend, *core.RefusalError) {
 	if out.EnforceCap, err = presentBool(obj, "enforce_cap", spendPath); err != nil {
 		return zero, err
 	}
+	if out.Prices, err = buildPrices(obj, spendPath); err != nil {
+		return zero, err
+	}
 	return out, nil
+}
+
+// pricesKey is the spend section's price table: the operator's per-model
+// rates, the only prices a token-only agent CLI is measured against.
+const pricesKey = "prices"
+
+// buildPrices reads the operator's price table. Absent reads as no price at
+// all, which prices nothing rather than everything.
+func buildPrices(obj map[string]any, path string) (map[string]agentcatalog.PriceOverride, *core.RefusalError) {
+	raw, ok := obj[pricesKey]
+	if !ok {
+		return nil, nil
+	}
+	pricePath := path + pathDot + pricesKey
+	entries, ref := asObject(raw, pricePath)
+	if ref != nil {
+		return nil, ref
+	}
+	out := make(map[string]agentcatalog.PriceOverride, len(entries))
+	for _, model := range sortedObjectKeys(entries) {
+		if why := agentcatalog.ModelNameShape(model); why != "" {
+			return nil, refuse(CodeBadConfig, "%s: model %q %s", pricePath, model, why)
+		}
+		row, ref := buildPriceRow(entries[model], pricePath+pathDot+model)
+		if ref != nil {
+			return nil, ref
+		}
+		out[model] = row
+	}
+	return out, nil
+}
+
+// buildPriceRow validates one model's three rates: USD per million tokens,
+// parsed the way every other amount is, with a zero rate only where a free
+// tier exists (cached input).
+func buildPriceRow(raw any, path string) (agentcatalog.PriceOverride, *core.RefusalError) {
+	var zero agentcatalog.PriceOverride
+	obj, ref := asObject(raw, path)
+	if ref != nil {
+		return zero, ref
+	}
+	input, inputRat, ref := priceRate(obj, "input", path)
+	if ref != nil {
+		return zero, ref
+	}
+	cached, cachedRat, ref := priceRate(obj, "cached_input", path)
+	if ref != nil {
+		return zero, ref
+	}
+	output, outputRat, ref := priceRate(obj, "output", path)
+	if ref != nil {
+		return zero, ref
+	}
+	if inputRat.Sign() == 0 {
+		return zero, refuse(CodeBadConfig, "%s.input: want a rate above 0 (USD per million input tokens)", path)
+	}
+	if outputRat.Sign() == 0 {
+		return zero, refuse(CodeBadConfig, "%s.output: want a rate above 0 (USD per million output tokens)", path)
+	}
+	if cachedRat.Cmp(inputRat) > 0 {
+		return zero, refuse(CodeBadConfig, "%s.cached_input: want a rate no higher than input's %s, got %s",
+			path, input, cached)
+	}
+	return agentcatalog.PriceOverride{InputUSD: input, CachedInputUSD: cached, OutputUSD: output}, nil
+}
+
+// priceRate reads one required rate as a nonnegative decimal literal, in the
+// canonical form the price arithmetic parses. presentValue names a missing
+// key as a wrong type, so the pair is checked before it is read.
+func priceRate(obj map[string]any, key, path string) (string, *big.Rat, *core.RefusalError) {
+	if _, ok := obj[key]; !ok {
+		return "", nil, refuse(CodeBadConfig, "%s: %s is required (USD per million tokens)", path, key)
+	}
+	num, ref := toNumber(obj[key], path+pathDot+key, "a nonnegative number")
+	if ref != nil {
+		return "", nil, ref
+	}
+	rat, ok := spend.ParseAmount(num.literal)
+	if !ok {
+		return "", nil, refuse(CodeBadConfig, "%s: %q is not a bounded nonnegative amount", path+pathDot+key, num.literal)
+	}
+	return spend.FormatRat(rat), rat, nil
 }
 
 // presentBool reads one optional boolean key: absent reads false.

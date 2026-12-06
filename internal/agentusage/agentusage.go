@@ -1,6 +1,6 @@
 // Package agentusage measures one agent spawn's spend from the agent CLI's own
 // structured output: the cost the CLI reports, or the token usage it reports
-// priced from the agent catalog's dated price table. A Tap reads the spawn's
+// priced from the operator's settings prices. A Tap reads the spawn's
 // stdout as it streams — never stderr, never the launcher's tail-capped
 // capture — keeping only the lines its format needs, bounded line by line and
 // in total. A parse that does not match the documented shape, an over-long
@@ -40,13 +40,16 @@ type Measurement struct {
 // Tap collects one spawn's stdout for its format while the process runs. It
 // is an [io.Writer] that never fails, safe for the one writer goroutine a
 // process's stdout has.
-type Tap struct {
-	format   string
-	last     []byte
-	pending  []byte
-	lines    [][]byte
-	kept     int
+type Tap struct { //nolint:govet // the stream fields read in lifecycle order, not by size
+	lines   [][]byte
+	last    []byte
+	pending []byte
+	// prices is the operator's price table a token-only format is priced
+	// from; the zero table prices nothing.
+	prices   agentcatalog.Prices
 	mu       sync.Mutex
+	kept     int
+	format   string
 	overflow bool
 	skipping bool
 	wrote    bool
@@ -55,6 +58,14 @@ type Tap struct {
 // NewTap is a tap for one format.
 func NewTap(format string) *Tap {
 	return &Tap{format: format}
+}
+
+// Prices sets the table a token-only format is priced from: the operator's
+// settings prices. A tap without one reports token usage as unpriced.
+func (t *Tap) Prices(prices agentcatalog.Prices) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.prices = prices
 }
 
 // Capture is a finished tap over one complete capture, for a caller that
@@ -141,16 +152,17 @@ func (t *Tap) endLine() {
 }
 
 // settled is the tap's view once the stream ended: the kept lines and the
-// final non-empty line, a trailing unterminated line included. ok is false
-// when the stream cannot be measured: an over-long line, an overflow, or an
-// object line anywhere that never finished.
-func (t *Tap) settled() (kept [][]byte, last []byte, ok bool) {
+// final non-empty line, a trailing unterminated line included, with the price
+// table the measurement reads. ok is false when the stream cannot be
+// measured: an over-long line, an overflow, or an object line anywhere that
+// never finished.
+func (t *Tap) settled() (kept [][]byte, last []byte, prices agentcatalog.Prices, ok bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if len(bytes.TrimSpace(t.pending)) > 0 || t.skipping {
 		t.endLine()
 	}
-	return t.lines, t.last, !t.overflow
+	return t.lines, t.last, t.prices, !t.overflow
 }
 
 // keeps reports whether one line is one the format reads. The check is a
@@ -164,6 +176,9 @@ func keeps(format string, line []byte) bool {
 		return bytes.Contains(line, []byte(codexTurnCompleted)) || bytes.Contains(line, []byte(codexAgentMessage))
 	case agentcatalog.UsageOpenCodeJSONL:
 		return bytes.Contains(line, []byte(openCodeStepFinish)) || bytes.Contains(line, []byte(`"text"`))
+	case agentcatalog.UsagePiJSON:
+		return bytes.Contains(line, []byte(piMessageEnd)) || bytes.Contains(line, []byte(piCompactionEnd)) ||
+			bytes.Contains(line, []byte(piAgentSettled))
 	}
 	// Claude's result is read from the final line alone.
 	return false
@@ -171,9 +186,9 @@ func keeps(format string, line []byte) bool {
 
 // Measure reads one spawn's spend from its tap. model is the model the launch
 // runs (empty when unknown); a token-only format prices only a model the
-// price table carries.
+// operator's price table carries.
 func Measure(t *Tap, model string) (Measurement, bool) {
-	kept, last, ok := t.settled()
+	kept, last, prices, ok := t.settled()
 	if !ok {
 		return Measurement{}, false
 	}
@@ -181,9 +196,11 @@ func Measure(t *Tap, model string) (Measurement, bool) {
 	case agentcatalog.UsageClaudeJSON:
 		return claudeCost(last)
 	case agentcatalog.UsageCodexJSONL:
-		return codexCost(kept, model)
+		return codexCost(kept, model, prices)
 	case agentcatalog.UsageOpenCodeJSONL:
 		return openCodeCost(kept)
+	case agentcatalog.UsagePiJSON:
+		return piCost(kept)
 	}
 	return Measurement{}, false
 }
@@ -192,7 +209,7 @@ func Measure(t *Tap, model string) (Measurement, bool) {
 // agent printed instead of saving is still found. It reads false when the
 // stream holds no text in the documented shape.
 func Text(t *Tap) (string, bool) {
-	kept, last, ok := t.settled()
+	kept, last, _, ok := t.settled()
 	if !ok {
 		return "", false
 	}
@@ -203,12 +220,14 @@ func Text(t *Tap) (string, bool) {
 		return codexText(kept)
 	case agentcatalog.UsageOpenCodeJSONL:
 		return openCodeText(kept)
+	case agentcatalog.UsagePiJSON:
+		return piText(kept)
 	}
 	return "", false
 }
 
 // Sum totals measurements exactly. The total is token-priced when any part
-// was, since it then rests on the price table.
+// was, since it then rests on the operator's prices.
 func Sum(parts []Measurement) (usd, pricedBy string, ok bool) {
 	total := new(big.Rat)
 	pricedBy = spend.PricedMeasured
