@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,19 +103,20 @@ const machScript = "#!/bin/sh\n" +
 // Shortcuts, or connect to the window server, yet still resolves localhost,
 // completes a TLS handshake, and has trustd evaluate a certificate.
 //
-// It stays sequential: its stub servers are on loopback, so it renders the
-// profile without the loopback denial through the seam other tests in this
-// package read.
+// Its stub servers are on loopback, so the launch's settings file lists their
+// ports: the profile keeps the loopback denial and re-opens exactly those two,
+// which is the operator allowance the manual documents.
 func TestReviewSandboxDeniesMachServicesPastTheAllowlist(t *testing.T) {
 	requireReviewSandbox(t)
-	restore := seatbeltLoopbackDenial
-	seatbeltLoopbackDenial = ""
-	t.Cleanup(func() { seatbeltLoopbackDenial = restore })
 	// The planted app lives in the launch's private TMPDIR, removed with it:
 	// a registration that got through names a bundle that is gone.
 	plain, tlsSrv, cert := machStubs(t, t.TempDir())
-	_, ref, log := sandboxedRun(t, confinedRoot(t), t.TempDir(), machScript,
-		"STUB_PORT="+stubPort(t, plain),
+	plainPort, tlsPort := stubPort(t, plain), portOf(t, tlsSrv.URL)
+	home := t.TempDir()
+	writeUnder(t, home, filepath.Join(".config", "verdict", "settings.json"),
+		`{"sandbox":{"loopback_ports":[`+plainPort+`,`+tlsPort+`]}}`)
+	_, ref, log := sandboxedRun(t, confinedRoot(t), home, machScript,
+		"STUB_PORT="+plainPort,
 		"STUB_TLS="+tlsSrv.URL, "STUB_CERT="+cert)
 	if ref != nil {
 		t.Fatalf("review refused: %v", ref)
@@ -240,6 +242,16 @@ func TestReviewSandboxAllowsListedLoopbackPort(t *testing.T) {
 	}
 	// The unlisted stub is a live listener: the denial above is the profile's.
 	reachLoopback(t, "127.0.0.1:"+unlisted.port)
+}
+
+// portOf reads the port a stub server's URL names.
+func portOf(t *testing.T, raw string) string {
+	t.Helper()
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Port() == "" {
+		t.Fatalf("stub URL %q names no port: %v", raw, err)
+	}
+	return parsed.Port()
 }
 
 // loopbackStub is a service listening on a loopback address outside any

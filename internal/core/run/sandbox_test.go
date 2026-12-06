@@ -515,6 +515,63 @@ func TestSeatbeltReviewProfileAllowsListedLoopbackPorts(t *testing.T) {
 	}
 }
 
+// TestSeatbeltProfileExemptsSelfLoopbackRows proves the exemption is per row
+// and data-driven: every catalog row whose own transport is loopback renders a
+// profile with no loopback rule at all (the denial would break its client, and
+// no listed port can name a kernel-assigned port), and every other row keeps
+// the denial. The exempt set is pinned by name, so adding a row to it is a
+// reviewed decision rather than a silent widening.
+func TestSeatbeltProfileExemptsSelfLoopbackRows(t *testing.T) {
+	t.Parallel()
+	posixOnly(t)
+	exempt := []string{"opencode"}
+	seen := make(map[string]bool, len(exempt))
+	for _, row := range agentcatalog.All() {
+		if row.Launch != nil {
+			assertRowLoopback(t, row.Name, row.Launch, exempt, seen)
+		}
+	}
+	for _, name := range exempt {
+		if !seen[name] {
+			t.Errorf("%s was expected to be exempt, but no shipped row by that name rendered a profile", name)
+		}
+	}
+}
+
+// assertRowLoopback checks one shipped row's loopback rule: an exempt row
+// renders no network rule at all, and every other row keeps the denial.
+func assertRowLoopback(t *testing.T, name string, def *agentcatalog.Launch, exempt []string, seen map[string]bool) {
+	t.Helper()
+	profile := shippedRowProfile(t, def)
+	if !slices.Contains(exempt, name) {
+		if !strings.Contains(profile, seatbeltLoopbackDenial) {
+			t.Errorf("%s carries no loopback denial and declares no loopback transport:\n%s", name, profile)
+		}
+		return
+	}
+	seen[name] = true
+	if strings.Contains(profile, "(remote ip") {
+		t.Errorf("%s declares a loopback transport but its profile carries a network rule:\n%s", name, profile)
+	}
+}
+
+// shippedRowProfile renders the macOS profile one shipped row's launch gets,
+// through the same decision path a review takes.
+func shippedRowProfile(t *testing.T, def *agentcatalog.Launch) string {
+	t.Helper()
+	st := &state{req: &core.RunRequest{}}
+	box, err := st.decidedBox(def, []string{"HOME=" + t.TempDir()}, nil,
+		hostsandbox.Inputs{}, hostsandbox.SandboxExecTool, "sandbox-exec")
+	if err != nil {
+		t.Fatalf("%s: %v", def.Name, err)
+	}
+	profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, "", box)
+	if err != nil {
+		t.Fatalf("%s: %v", def.Name, err)
+	}
+	return profile
+}
+
 // TestSeatbeltMachAllowlistIsMinimal pins the services every macOS review
 // launch may look up: a new one is a security decision, not a default.
 func TestSeatbeltMachAllowlistIsMinimal(t *testing.T) {

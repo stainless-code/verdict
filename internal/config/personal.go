@@ -107,10 +107,14 @@ const sandboxPath = "$.sandbox"
 // loopbackPortsPath addresses the allowance list itself.
 const loopbackPortsPath = sandboxPath + pathDot + "loopback_ports"
 
-// Loopback port bounds: a JSON integer inside the TCP port range.
+// Loopback port bounds: a JSON integer inside the TCP port range, and a cap on
+// how many the allowance may list. Each port renders about 60 bytes into the
+// review profile, so an unbounded list could hand sandbox-exec a profile of
+// megabytes to compile: the cap keeps a refusal legible instead.
 const (
-	minLoopbackPort = 1
-	maxLoopbackPort = 65535
+	minLoopbackPort  = 1
+	maxLoopbackPort  = 65535
+	maxLoopbackPorts = 64
 )
 
 // Shared diagnostics for the closed agents shape.
@@ -607,6 +611,10 @@ func buildPersonalSandbox(raw any) (PersonalSandbox, *core.RefusalError) {
 	items, ref := asArray(rawPorts, loopbackPortsPath)
 	if ref != nil {
 		return zero, settingsRefusal(ref)
+	}
+	if len(items) > maxLoopbackPorts {
+		return zero, refuse(CodeBadSettings, "%s: %d entries, over the cap of %d",
+			loopbackPortsPath, len(items), maxLoopbackPorts)
 	}
 	ports := make([]int, 0, len(items))
 	for i, item := range items {

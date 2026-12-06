@@ -4459,8 +4459,9 @@ credentials. A disposable checkout alone is not that: it protects neither
 your other files nor a sibling launch's artifacts. Even inside the sandbox,
 the residuals it names remain: on Linux, loopback services and
 abstract-namespace unix sockets (STA-539). A review agent can always read the
-reviewed tree and the bundle, and use the network: every address but
-loopback's on macOS, loopback included on Linux. A review of a directory
+reviewed tree and the bundle, and use the network: every remote address on
+macOS, and (but for `opencode` and `codex`, above) no loopback service; on
+Linux loopback included. A review of a directory
 outside any git checkout — the temp directory `demo` reviews a pull request
 URL in, or a plain directory — copies none of it: its copy holds the bundle
 alone, from which a remote review reads its diff. A snapshot that cannot be
@@ -4482,13 +4483,17 @@ review text verdict may post. On macOS the launch runs under
 (bubblewrap, run by the path verdict resolved) with a read-only `/`, a fresh
 `/dev`, and a private PID namespace whose `/proc` hides other processes'
 environments. Remote egress stays open — the agent has to reach its model
-API — but on macOS every connection to the loopback addresses is denied, so
-a service listening on your own machine (a dev server, a database console,
-Docker's API) answers nothing to a review launch. A model server bound to
-loopback is out of reach too unless you list its port in settings (below):
-point the agent at a remote endpoint, list the port, or review with
+API — but on macOS a review launch connects to neither `127.0.0.1` nor `::1`,
+so a service listening on your own machine (a dev server, a database console,
+Docker's API) answers nothing to it. A model server bound to loopback is out
+of reach too unless you list its port in settings (below): point the agent at
+a remote endpoint, list the port, or review with
 `--allow-unsandboxed-review`. On Linux the launch shares the host's network
-namespace, loopback included (see Sockets below).
+namespace, loopback included (see Sockets below). Two rows are outside the
+bound as stated: `codex` runs its own sandbox instead of verdict's, so the
+rule is not part of its profile, and `opencode` drives a private server over
+loopback on a kernel-assigned port, so its launches carry no loopback rule at
+all (see "Sockets and services").
 
 - **Writes** reach only the launch's snapshot directory — its working copy
   and the private `TMPDIR` beside it, both removed after the launch — the
@@ -4543,12 +4548,21 @@ namespace, loopback included (see Sockets below).
   the tree and its own config.
 - **Sockets and services.** On macOS every unix socket is closed by the
   profile but the resolver's and syslog's — an ssh agent, gpg-agent, Docker
-  Desktop, tmux, a language server — and so is every connection to a
-  loopback address (`127.0.0.0/8`, `::1`): a local service that runs code,
-  such as a Docker TCP API, a debugger port, or a dev server with an eval
-  endpoint, is an escape route, and it needs no credential file to be worth
-  reaching. A connection is judged by the address it reaches, so a service
-  bound to the machine's own non-loopback address stays reachable. On
+  Desktop, tmux, a language server — and so is every connection to `127.0.0.1`
+  and `::1`: a local service that runs code, such as a Docker TCP API, a
+  debugger port, or a dev server with an eval endpoint, is an escape route,
+  and it needs no credential file to be worth reaching. A connection is judged
+  by the address it reaches, so a service bound to the machine's own
+  non-loopback address stays reachable, and so does one bound to a loopback
+  alias: the profile's host can only be `*` or `localhost`, and `localhost`
+  is what resolves to `127.0.0.1` and `::1`, so `127.0.0.2` and the rest of
+  127.0.0.0/8 stay outside what the profile can spell. **Two rows are
+  exempt:** `opencode` starts a private server on a kernel-assigned port for
+  its own `run` (`serve --stdio --port 0`, learned from the child's readiness
+  line) and dials it, which no listed port can name, so its launches carry
+  neither the denial nor the allows and reach every loopback service;
+  `codex` runs its own `--sandbox` instead of this profile, so no rule here
+  applies to it. On
   Linux the filesystem sockets in
   `/tmp`, `/var/tmp`, `/run`, and `/var/run` are hidden (the systemd user
   manager and its bus, the docker and podman sockets, tmux, a desktop ssh
@@ -4574,13 +4588,16 @@ namespace, loopback included (see Sockets below).
   ```
 
   Each listed port is re-opened for review launches (`11434` is Ollama's
-  default, LM Studio listens on `1234`); every other loopback address stays
-  closed. A port is an address, not a program: **anything listening on a
-  listed port is reachable by a review agent**, so list a port only when you
-  trust what serves it. Only a JSON integer from 1 to 65535 is accepted — a
-  string, a fraction, or a value out of range refuses `bad-settings` before
-  any review starts, naming the key, so a typo can only narrow the
-  allowance. Nothing on the command line sets it.
+  default, LM Studio listens on `1234`); every other connection to
+  `127.0.0.1` or `::1` stays closed (a loopback alias, `127.0.0.2` and the
+  rest of 127.0.0.0/8, is outside what the profile can name — see above). A
+  port is an address, not a program: **anything listening on a listed port is
+  reachable by a review agent**, so list a port only when you trust what
+  serves it. Only a JSON integer from 1 to 65535 is accepted, at most 64 of
+  them — a string, a fraction, a value out of range, or a longer list refuses
+  `bad-settings` before any review starts, naming the key, so a typo can only
+  narrow the allowance. Nothing on the command line sets it, and a row whose
+  own transport is loopback ignores it (see above).
 
 - **Mach services (macOS).** Every Mach service lookup is denied but a short
   allowlist: user and group lookups (`opendirectoryd.libinfo`), certificate

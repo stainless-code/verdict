@@ -139,8 +139,10 @@ In scope (highest priority first):
   any wrapper around them — only a test double that declares it simulates
   its processes skips it. On macOS the launch runs under `sandbox-exec` with
   a generated profile, on Linux under `bwrap`; the network stays open so the
-  agent reaches its model API, but no macOS connection to a loopback address
-  does (below). A review agent can write only its launch's
+  agent reaches its model API, but a macOS launch reaches no loopback service
+  by default (below). The bound is verdict's profile, so a row that runs its
+  own sandbox instead — codex, whose `--sandbox workspace-write` the launch
+  hands it — gets no loopback rule from verdict at all. A review agent can write only its launch's
   snapshot directory (its working copy, private `TMPDIR`, and the throwaway
   homes opencode, codex and pi get there — `XDG_DATA_HOME`/`XDG_STATE_HOME`,
   `CODEX_HOME`, `PI_CODING_AGENT_DIR` — seeded with no-follow copies of
@@ -171,13 +173,14 @@ In scope (highest priority first):
   directories, the rest of that list and the variables that relocate them),
   except its own login where allowed, nor the host temp roots (and on Linux
   `/run`). On macOS it cannot connect to a unix socket beyond the resolver's and
-  syslog's, cannot open a loopback connection at all (`127.0.0.0/8` or `::1`:
-  a service that runs code, a Docker TCP API or a debugger port among them,
-  needs no credential file to be an escape route) except a loopback port the
-  operator lists under `sandbox.loopback_ports` in settings — a listed port is
-  trusted, so anything listening on it is reachable by the agent, and a value
-  that is not an integer from 1 to 65535 refuses `bad-settings` before any
-  launch — and cannot look up a Mach service beyond the allowlist
+  syslog's, cannot open a connection to `127.0.0.1` or `::1` (a service that
+  runs code, a Docker TCP API or a debugger port among them, needs no
+  credential file to be an escape route) except a loopback port the operator
+  lists under `sandbox.loopback_ports` in settings — a listed port is trusted,
+  so anything listening on it is reachable by the agent; only a JSON integer
+  from 1 to 65535 is accepted, at most 64 of them, and anything else refuses
+  `bad-settings` before any launch — and cannot look up a Mach service beyond
+  the allowlist
   (directory lookups, trustd, SystemConfiguration, and for claude without
   `--allow-shell` the keychain brokers) — so no preference write,
   pasteboard, keychain (but claude's own while its shell is denied), LaunchServices registration, login item, window server, or
@@ -200,7 +203,15 @@ In scope (highest priority first):
   port), an abstract-namespace unix socket (a `dbus-launch` session bus, an
   X11 display without its cookie), and a filesystem socket under `HOME`
   outside the table stay reachable (STA-539); on macOS a service bound to the
-  machine's own non-loopback address stays reachable; and a debugger attach
+  machine's own non-loopback address stays reachable, and so does one bound to
+  a loopback alias — the profile's `remote ip` host can only be `*` or
+  `localhost`, and `localhost` is the name resolution of `127.0.0.1` and
+  `::1`, so `127.0.0.2` and the rest of 127.0.0.0/8 are outside what Seatbelt
+  can spell; a row whose own non-interactive transport is loopback
+  (`opencode`: its run starts a private server on a kernel-assigned port and
+  dials it, which no listed port can name) carries no loopback denial for its
+  own launches, so every loopback service is reachable from an opencode
+  review; and a debugger attach
   is what macOS itself refuses, not what the profile closes — while Developer
   Mode is off, the default, `task_for_pid` and `lldb -p` fail against a
   same-user process with the same error inside and outside the sandbox, so

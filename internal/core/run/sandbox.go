@@ -129,28 +129,40 @@ const seatbeltKeychainAllow = `(allow mach-lookup (global-name "com.apple.Securi
 // the operator's own loopback — a dev server, a database console, an admin
 // panel, Docker's API — which needs no credential file to be worth reaching
 // and, unlike a remote one, answers to a request a prompt-injected diff can
-// spell. Remote egress stays open: the agent reaches its model API. Seatbelt's
-// `localhost` host names the loopback addresses (127.0.0.0/8 and ::1) and no
-// other, and the rule sits after the header's allows because Seatbelt applies
+// spell. Remote egress stays open: the agent reaches its model API.
+//
+// Two bounds on what it covers are worth stating exactly. Seatbelt's
+// `remote ip` accepts only `*` or `localhost` as a host, and `localhost` names
+// the loopback addresses a name resolves to — `127.0.0.1` and `::1` — not all
+// of 127.0.0.0/8: a service on a loopback alias (`127.0.0.2`, a second
+// `ifconfig lo0 alias`) stays reachable, because the profile cannot spell that
+// address. The rule also sits after the header's allows, since Seatbelt applies
 // the last matching rule. A service bound to the machine's own non-loopback
 // address stays reachable, and on Linux every loopback service does (STA-539).
 //
-// A var, not a const, only for the one test whose stub servers are loopback
-// (a TLS handshake that proves trustd answers, a lookup that proves the
-// resolver's socket is open): nothing a user can pass clears it.
-var seatbeltLoopbackDenial = `(deny network-outbound (remote ip "localhost:*"))`
+// A row whose own transport is loopback (opencode's private server) omits the
+// rule for its own launches: see Launch.LoopbackTransport, and SECURITY.md for
+// the residual that leaves.
+const seatbeltLoopbackDenial = `(deny network-outbound (remote ip "localhost:*"))`
 
-// seatbeltLoopbackAllows re-opens the loopback ports the operator listed in
-// settings, after the denial: a local model server, typically. Seatbelt applies
-// the last matching rule, so these allows survive the denial above them, and a
-// port the operator did not list stays closed. Anything listening on a listed
-// port is therefore reachable by the launch, which is what the setting trusts.
-func seatbeltLoopbackAllows(ports []int) string {
-	allows := make([]string, 0, len(ports))
-	for _, port := range ports {
+// seatbeltLoopbackRules renders the launch's loopback rules: the denial, then
+// one allow per port the operator listed in settings, because Seatbelt applies
+// the last matching rule, so an allow survives the denial above it and a port
+// nobody listed stays closed. Anything listening on a listed port is therefore
+// reachable by the launch, which is what the setting trusts.
+//
+// A row whose own transport is loopback gets neither rule: its client dials a
+// server it started on a kernel-assigned port, which no listed port can name,
+// so the denial would break the launch rather than bound it.
+func seatbeltLoopbackRules(box *reviewBox) string {
+	if box.loopbackTransport {
+		return ""
+	}
+	allows := make([]string, 0, len(box.loopbackPorts))
+	for _, port := range box.loopbackPorts {
 		allows = append(allows, `(allow network-outbound (remote ip "localhost:`+strconv.Itoa(port)+`"))`)
 	}
-	return strings.Join(allows, "")
+	return seatbeltLoopbackDenial + strings.Join(allows, "")
 }
 
 // seatbeltTTYDenial closes every terminal to a review launch, after the
@@ -221,7 +233,12 @@ type reviewBox struct {
 	// hiddenDataDirs are the credential directories a Linux launch makes
 	// when missing, so bwrap, which mounts only what exists, hides them.
 	hiddenDataDirs []string
-	operator       bool
+	// loopbackTransport marks a row whose own non-interactive transport is a
+	// loopback connection on a kernel-assigned port, which no listed port can
+	// name (opencode's private server): the profile carries no loopback rule
+	// for its launches, and SECURITY.md names the residual.
+	loopbackTransport bool
+	operator          bool
 	// shellKeychain marks a keychain login dropped for a launch's shell.
 	shellKeychain bool
 }
@@ -546,6 +563,7 @@ func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string,
 		return nil, err
 	}
 	box.mechanism, box.runner, box.posture = mechanism, runner, postureSandboxed
+	box.loopbackTransport = def.LoopbackTransport != ""
 	if box.loopbackPorts, err = st.loopbackPorts(env); err != nil {
 		return nil, err
 	}
@@ -935,8 +953,7 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 	if box.keychain() {
 		b.WriteString(seatbeltKeychainAllow)
 	}
-	b.WriteString(seatbeltLoopbackDenial)
-	b.WriteString(seatbeltLoopbackAllows(box.loopbackPorts))
+	b.WriteString(seatbeltLoopbackRules(box))
 	steps := []func() error{
 		func() error { return seatbeltReadDenials(&b, writable) },
 		func() error { return hostsandbox.WriteRules(&b, "allow", writable) },

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +24,15 @@ func TestPersonalSandboxLoopbackPorts(t *testing.T) {
 	if len(absent.Sandbox.LoopbackPorts) != 0 {
 		t.Errorf("loopback ports = %v, want none without the section", absent.Sandbox.LoopbackPorts)
 	}
+}
+
+// cappedPorts renders a loopback_ports list of n distinct ports.
+func cappedPorts(n int) string {
+	ports := make([]string, 0, n)
+	for i := range n {
+		ports = append(ports, strconv.Itoa(1000+i))
+	}
+	return `{"sandbox":{"loopback_ports":[` + strings.Join(ports, ",") + `]}}`
 }
 
 // TestPersonalSandboxRefusals proves the allowance fails closed: a value that
@@ -67,6 +78,10 @@ func TestPersonalSandboxRefusals(t *testing.T) {
 		{
 			name: "a misspelled key", give: `{"sandbox":{"loopback_port":[11434]}}`,
 			want: "$.sandbox.loopback_port: unknown field", code: CodeBadConfig,
+		},
+		{
+			name: "a list past the cap", give: cappedPorts(65),
+			want: "$.sandbox.loopback_ports: 65 entries, over the cap of 64",
 		},
 	}
 	for _, tc := range tests {
