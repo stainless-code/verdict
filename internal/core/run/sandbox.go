@@ -36,8 +36,10 @@ import (
 // filesystem rules (an ssh agent, docker, systemd, tmux) — on Linux an
 // abstract-namespace socket in the shared network namespace stays reachable
 // — and on macOS every Mach service but a short allowlist (the keychain's
-// only for an agent whose login it is). The network stays open: the agent
-// has to reach its model API.
+// only for an agent whose login it is). The network stays open for the model
+// API the agent has to reach, but on macOS the loopback addresses are
+// denied, so a local service answers nothing; Linux shares the host's
+// network namespace and keeps its loopback (STA-539).
 // macOS wraps the launch in sandbox-exec with a generated profile, Linux in
 // bwrap; any other host has none.
 
@@ -87,6 +89,7 @@ const reviewProbeScript = `p=$(mktemp "$TMPDIR/verdict-probe.XXXXXX") && printf 
 // of a planted app), login items, the window server (synthetic input under
 // the terminal's Accessibility grant), Shortcuts. The rules after it
 // re-open only what they name, Seatbelt applying the last matching rule.
+// The loopback denial joins the profile after this header's allows.
 const seatbeltReviewHeader = `(version 1)(allow default)` + hostsandbox.SeatbeltServiceDenials +
 	`(deny file-write* (subpath "/"))` +
 	`(deny user-preference-write)` +
@@ -120,6 +123,21 @@ const seatbeltMachAllow = `(allow mach-lookup` +
 // could ask for any stored token by name.
 const seatbeltKeychainAllow = `(allow mach-lookup (global-name "com.apple.SecurityServer")` +
 	` (global-name "com.apple.securityd.xpc"))`
+
+// seatbeltLoopbackDenial keeps a review launch off the services listening on
+// the operator's own loopback — a dev server, a database console, an admin
+// panel, Docker's API — which needs no credential file to be worth reaching
+// and, unlike a remote one, answers to a request a prompt-injected diff can
+// spell. Remote egress stays open: the agent reaches its model API. Seatbelt's
+// `localhost` host names the loopback addresses (127.0.0.0/8 and ::1) and no
+// other, and the rule sits after the header's allows because Seatbelt applies
+// the last matching rule. A service bound to the machine's own non-loopback
+// address stays reachable, and on Linux every loopback service does (STA-539).
+//
+// A var, not a const, only for the one test whose stub servers are loopback
+// (a TLS handshake that proves trustd answers, a lookup that proves the
+// resolver's socket is open): nothing a user can pass clears it.
+var seatbeltLoopbackDenial = `(deny network-outbound (remote ip "localhost:*"))`
 
 // seatbeltTTYDenial closes every terminal to a review launch, after the
 // shared device writes re-open /dev/tty: with a terminal fd an agent can push
@@ -847,7 +865,7 @@ func (b *reviewBox) prefix(writable []string, bin string, resolve bool) ([]strin
 //
 //  1. the header: everything allowed but the service channels, every
 //     write, preference writes, every Mach service past the allowlist, and
-//     unix sockets;
+//     unix sockets, and the loopback addresses denied after those allows;
 //  2. the keychain brokers opened when the keychain is the agent's login;
 //  3. reads denied in the shared temp roots and in every other snapshot
 //     directory beside the launch's own;
@@ -867,6 +885,7 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 	if box.keychain() {
 		b.WriteString(seatbeltKeychainAllow)
 	}
+	b.WriteString(seatbeltLoopbackDenial)
 	steps := []func() error{
 		func() error { return seatbeltReadDenials(&b, writable) },
 		func() error { return hostsandbox.WriteRules(&b, "allow", writable) },
