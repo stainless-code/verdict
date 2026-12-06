@@ -33,6 +33,10 @@ func TestUnpriceableNamesWhatNoMeasurementCanPrice(t *testing.T) {
 		`{"spend":{"prices":{"gpt-5":{"input":1.25,"cached_input":0.125,"output":10}}}}`)
 	other := t.TempDir()
 	writeUnder(t, other, filepath.Join(".codex", "config.toml"), "model = \"gpt-5\"\nmodel_provider = \"ollama\"\n")
+	pricedLocal := t.TempDir()
+	writeUnder(t, pricedLocal, filepath.Join(".codex", "config.toml"), "model = \"llama\"\nmodel_provider = \"ollama\"\n")
+	writeUnder(t, pricedLocal, filepath.Join(".config", "verdict", "settings.json"),
+		`{"spend":{"prices":{"llama":{"input":0.2,"cached_input":0,"output":0.4}}}}`)
 	for _, tc := range []struct {
 		agent, home, want string
 		pass              []string
@@ -43,6 +47,7 @@ func TestUnpriceableNamesWhatNoMeasurementCanPrice(t *testing.T) {
 		{agent: "codex", home: priced, pass: []string{"-m", "gpt-5"}},
 		{agent: "codex", home: priced, pass: []string{"--model=gpt-5-mini"}},
 		{agent: "codex", home: configured},
+		{agent: "codex", home: pricedLocal, pass: []string{"--oss", "-m", "llama"}},
 		{
 			agent: "codex", home: home, pass: []string{"-m", "gpt-5"},
 			want: "codex reports only token usage and verdict ships no prices",
@@ -52,10 +57,14 @@ func TestUnpriceableNamesWhatNoMeasurementCanPrice(t *testing.T) {
 			want: "codex's model unpriced has no price under spend.prices",
 		},
 		{agent: "codex", home: priced, want: "codex reports only token usage and verdict cannot price it: no model is named"},
-		{agent: "codex", home: home, pass: []string{"--oss", "-m", "gpt-5"}, want: "codex reports only token usage " +
-			"and verdict cannot price it: --oss or --local-provider runs a local model"},
-		{agent: "codex", home: other, want: "codex reports only token usage and verdict cannot price it: its " +
-			"model_provider is not openai"},
+		{
+			agent: "codex", home: home, pass: []string{"--oss", "-m", "gpt-5"},
+			want: "codex reports only token usage and verdict ships no prices",
+		},
+		{
+			agent: "codex", home: other,
+			want: "codex reports only token usage and verdict ships no prices",
+		},
 		{agent: "codex", home: home, pass: []string{"-c", "profiles.x.model=gpt-5"}, want: "codex reports only " +
 			"token usage and verdict cannot price it: a `-c` override names a model, provider, or profile key"},
 		{

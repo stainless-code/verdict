@@ -176,7 +176,8 @@ func TestTapReadsStdoutPastTheCaptureAndFlagsOverflow(t *testing.T) {
 
 // TestCodexModelFollowsTheLaunchAndConfig proves the model a codex launch is
 // priced for: an explicit flag or override first, then the selected profile,
-// then config.toml's model; local and non-OpenAI providers are never priced.
+// then config.toml's model. A local or non-OpenAI provider is named like any
+// other, because the operator prices whatever model codex runs.
 func TestCodexModelFollowsTheLaunchAndConfig(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -192,15 +193,15 @@ func TestCodexModelFollowsTheLaunchAndConfig(t *testing.T) {
 		ok    bool
 	}{
 		{name: "default profile", args: []string{"exec"}, model: "gpt-6-luna", ok: true},
-		{name: "named profile", args: []string{"exec", "-p", "local"}},
+		{name: "named local profile", args: []string{"exec", "-p", "local"}, model: "llama", ok: true},
 		{name: "explicit model", args: []string{"exec", "--model=gpt-5"}, model: "gpt-5", ok: true},
 		{name: "override against the profile", args: []string{"exec", "-c", `model="gpt-5-mini"`}},
 		{name: "override without a profile", args: []string{"exec", "-p", "bare", "-c", "model=gpt-5-mini"}, model: "gpt-5-mini", ok: true},
 		{name: "flag beats a later override", args: []string{"exec", "-m", "gpt-6.2-astra", "-c", "model=gpt-6-luna"}, model: "gpt-6.2-astra", ok: true},
-		{name: "profile override", args: []string{"exec", "-c", "profile=local"}},
+		{name: "profile override", args: []string{"exec", "-c", "profile=local"}, model: "llama", ok: true},
 		{name: "flag and override disagree on the profile", args: []string{"exec", "-p", "fast", "-c", "profile=local"}},
 		{name: "dotted model override", args: []string{"exec", "-c", "profiles.fast.model=gpt-6.2-astra"}},
-		{name: "open-source run", args: []string{"exec", "--oss"}},
+		{name: "open-source run", args: []string{"exec", "--oss"}, model: "gpt-6-luna", ok: true},
 	}
 	for _, tc := range cases {
 		if model, ok := CodexModel(home, tc.args); model != tc.model || ok != tc.ok {
@@ -227,7 +228,10 @@ func TestCodexConfigCommentsAndProfileFiles(t *testing.T) {
 			config: "model = \"gpt-6.2-sol\"\nprofile = \"fast\" # default\n[profiles.fast] # cheap\nmodel = \"gpt-6-luna\" # small\n",
 			model:  "gpt-6-luna", ok: true,
 		},
-		{name: "commented local provider", config: "model = \"gpt-6.2-sol\"\nmodel_provider = \"ollama\" # local\n"},
+		{
+			name: "commented local provider", config: "model = \"gpt-6.2-sol\"\nmodel_provider = \"ollama\" # local\n",
+			model: "gpt-6.2-sol", ok: true,
+		},
 		{name: "hash inside the value", config: "model = \"gpt-6.2-sol#x\"\n", model: "gpt-6.2-sol#x", ok: true},
 		{
 			name: "profile file", config: "model = \"gpt-6.2-sol\"\n", profileFile: "model = \"gpt-6-luna\"\n",
@@ -235,7 +239,8 @@ func TestCodexConfigCommentsAndProfileFiles(t *testing.T) {
 		},
 		{
 			name: "profile file names another provider", config: "model = \"gpt-6.2-sol\"\n",
-			profileFile: "model_provider = \"ollama\"\n", args: []string{"-p", "fast"},
+			profileFile: "model = \"llama\"\nmodel_provider = \"ollama\"\n", args: []string{"-p", "fast"},
+			model: "llama", ok: true,
 		},
 		{name: "unreadable model", config: "model = 5\n"},
 		{name: "dotted profile model", config: "model = \"gpt-6.2-sol\"\nprofiles.fast.model = \"gpt-6-luna\"\n"},

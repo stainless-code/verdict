@@ -1410,8 +1410,8 @@ const maxModelNameBytes = 128
 
 // ModelNameShape says why a price-table key cannot name a model, "" when it
 // can: the key is matched exactly against what an agent CLI reports, so a
-// blank, over-long, or whitespace-bearing key prices nothing and is refused
-// instead of stored.
+// blank, edge-padded, control-bearing, or over-long key prices nothing and is
+// refused instead of stored. Interior spaces are kept as written.
 func ModelNameShape(model string) string {
 	switch {
 	case strings.TrimSpace(model) == "":

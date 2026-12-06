@@ -410,9 +410,15 @@ func buildPriceRow(raw any, path string) (agentcatalog.PriceOverride, *core.Refu
 	if ref != nil {
 		return zero, ref
 	}
-	if inputRat.Sign() == 0 || outputRat.Sign() == 0 || cachedRat.Cmp(inputRat) > 0 {
-		return zero, refuse(CodeBadConfig, "%s.input: want a rate above 0, at least the cached_input rate %s",
-			path, cached)
+	if inputRat.Sign() == 0 {
+		return zero, refuse(CodeBadConfig, "%s.input: want a rate above 0 (USD per million input tokens)", path)
+	}
+	if outputRat.Sign() == 0 {
+		return zero, refuse(CodeBadConfig, "%s.output: want a rate above 0 (USD per million output tokens)", path)
+	}
+	if cachedRat.Cmp(inputRat) > 0 {
+		return zero, refuse(CodeBadConfig, "%s.cached_input: want a rate no higher than input's %s, got %s",
+			path, input, cached)
 	}
 	return agentcatalog.PriceOverride{InputUSD: input, CachedInputUSD: cached, OutputUSD: output}, nil
 }

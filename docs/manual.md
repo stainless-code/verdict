@@ -1471,9 +1471,9 @@ re-fetch keeps the bundle directory that was already there; files the run
 wrote into it before the refusal stay as written. Layer order is flags, environment
 (`REVIEW_BUDGET_USD` and friends), repository scopes and shared defaults,
 personal review settings, built-ins. The personal layer lives in the operator
-settings file and carries only a spend ceiling, privacy exclusions, and review
-defaults — it can never raise the repository budget, and its exclusions are
-enforced before any model-facing export while the raw bundle keeps every byte.
+settings file and carries a spend ceiling, operator-set model prices, privacy
+exclusions, and review defaults — it can never raise the repository budget, and
+its exclusions are enforced before any model-facing export while the raw bundle keeps every byte.
 
 Each fetch persists a run bundle (`.verdict/state/<pr>/` or
 `.verdict/state/local-<slug>/`) with the allowlisted fetch-time evidence and
@@ -5287,15 +5287,17 @@ The key is the model name exactly as the CLI reports it, and the three rates are
 USD per million tokens: `input`, `cached_input`, and `output`. Every rate is a
 plain nonnegative number parsed the way every other amount is; `input` and
 `output` must be above zero, `cached_input` may be zero, and `cached_input` may
-not exceed `input`. A blank, padded, or over-long model key refuses, because a
-price stored under a name no CLI reports would silently price nothing. The
+not exceed `input`. A blank, edge-padded, control-bearing, or over-long model
+key refuses, because a price stored under a name no CLI reports would silently
+price nothing; a name with interior spaces is stored as written. The
 settings file is read under the same parser as every other personal section, so
 a bad row refuses `bad-config` with the path to fix.
 
 Without a price a capped launch refuses typed `budget-unpriceable` before it
 spends anything, and the refusal names the exact row to add. Without a cap the
-launch still runs: the token usage it reported is recorded, and its cost reads
-unpriced instead of a number nothing could justify.
+launch still runs, and its spend reads unpriced — a warning line naming the
+settings row — instead of a number nothing could justify; nothing books it as
+$0.
 
 The monthly ceiling (`monthly_budget_usd`) is month-to-date spend — exact
 decimal sum of cost receipts in `.verdict/state/*/budget.json` and `cost.json`
@@ -5416,11 +5418,12 @@ rejects the flag (a non-zero exit naming it beside an unknown-option error) has
 that spawn retried once without it, and the run — and the rest of the loop —
 stops asking for it rather than failing.
 
-| Agent      | Requested output       | What is read                                                                                                                                    | `priced_by` |
-| ---------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `claude`   | `--output-format json` | the result object's `total_cost_usd` (the final text in `result` still feeds review salvage)                                                    | `measured`  |
-| `codex`    | `--json`               | the last `turn.completed` event's `usage` (a running total for the thread), priced from the catalog's dated table for the model the launch runs | `tokens`    |
-| `opencode` | `--format json`        | the sum of every `step_finish` event's `part.cost`                                                                                              | `measured`  |
+| Agent      | Requested output       | What is read                                                                                                                                               | `priced_by` |
+| ---------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `claude`   | `--output-format json` | the result object's `total_cost_usd` (the final text in `result` still feeds review salvage)                                                               | `measured`  |
+| `codex`    | `--json`               | the last `turn.completed` event's `usage` (a running total for the thread), priced from the operator's `spend.prices` row for the model the launch runs    | `tokens`    |
+| `opencode` | `--format json`        | the sum of every `step_finish` event's `part.cost`                                                                                                         | `measured`  |
+| `pi`       | `--mode json`          | the sum of every `message_end` event's `message.usage.cost.total` plus a `compaction_end`'s summarization cost (the final text still feeds review salvage) | `measured`  |
 
 Codex's stream names no model, so verdict resolves the model the launch runs
 with Codex's own precedence: `-m`/`--model` first; otherwise a `-c model=…`
@@ -5432,13 +5435,12 @@ override or the selected profile's `model` — which must agree when both are se
 comments are ignored; a model, provider, or profile key verdict cannot read (a
 non-string value, a dotted path, an inline table), or two sources that
 disagree, leave the spawn unpriced rather than priced as the cheaper guess. A
-Codex spawn is token-priced only for a model the table carries; an open-source
-or local run (`--oss`, `--local-provider`) or a `model_provider` other than
-`openai` in any layer is never priced from it, and neither is usage with prompt-cache writes (priced per
-retention tier) or an all-zero usage report. The same resolved model is recorded
-on the spawn's receipt and keys its projection. The table is standard-tier, short-context API pricing
-read 2026-11-25 from OpenAI's pricing and model pages; the catalog cites each
-row.
+Codex spawn is token-priced only for a model the operator priced under
+`spend.prices`; the provider is not a reason to refuse one, so a priced local or
+non-OpenAI model (`--oss`, `--local-provider`, another `model_provider`) prices
+the same way. Usage with prompt-cache writes (priced per retention tier) and an
+all-zero usage report are never priced. The same resolved model is recorded on
+the spawn's receipt and keys its projection.
 
 A spawn the CLI did not price falls through, in order: the agent's own
 self-report (`cost.json` for a review, `fix-cost.json` for a fix) as `agent`;
@@ -5465,7 +5467,9 @@ every surface reads the same receipt join, so a bundle whose spend only settled
 receipts recorded is priced by all of them, never `missing-cost`. `report
 --cost` adds a `measured: $<usd> from <n> spend receipt(s)` line (`measured_usd`
 and `measured_receipts` in the JSON cost object, and on the query layer's cost
-totals and rows) summing the bundle's `measured` and `tokens` receipts, and its
+totals and repo/week rows) summing the bundle's `measured` and `tokens`
+receipts — a `by: model` grouping carries it on the totals only, since a receipt
+names no model bucket — and its
 `receipts:` line counts only the rows an operator's `--consent-over-budget`
 wrote. The publish footer prices a
 two-finder bundle from its current execution once every invocation of it

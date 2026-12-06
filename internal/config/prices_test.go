@@ -35,8 +35,9 @@ func TestPersonalPrices(t *testing.T) { //nolint:revive // the refusal matrix re
 		{"no input", `{"cached_input":0,"output":2}`, "$.spend.prices.m: input is required"},
 		{"string rate", `{"input":"1","cached_input":0,"output":2}`, "$.spend.prices.m.input"},
 		{"unknown key", `{"input":1,"cached_input":0,"output":2,"outpt":9}`, "$.spend.prices.m.outpt"},
-		{"zero output", `{"input":1,"cached_input":0,"output":0}`, "$.spend.prices.m.input"},
-		{"cached over input", `{"input":1,"cached_input":2,"output":3}`, "$.spend.prices.m.input"},
+		{"zero input", `{"input":0,"cached_input":0,"output":2}`, "$.spend.prices.m.input"},
+		{"zero output", `{"input":1,"cached_input":0,"output":0}`, "$.spend.prices.m.output"},
+		{"cached over input", `{"input":1,"cached_input":2,"output":3}`, "$.spend.prices.m.cached_input"},
 		{"row not an object", `1`, "$.spend.prices.m"},
 		{"table not an object", `[]`, "$.spend.prices"},
 	} {

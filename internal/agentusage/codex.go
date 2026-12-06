@@ -20,11 +20,11 @@ const (
 // tokensPerPrice is the token count a catalog price is quoted for.
 const tokensPerPrice = 1_000_000
 
-// codexCost prices the last turn.completed event's usage. Codex fills that
-// usage from the thread's running total, so the last one is the run's whole
-// usage and summing turns would count earlier turns twice. The stream names
-// no model, so only a model the launch named and the operator priced can be
-// priced.
+// codexCost prices the last turn.completed event's usage from the operator's
+// price table — verdict ships none. Codex fills that usage from the thread's
+// running total, so the last one is the run's whole usage and summing turns
+// would count earlier turns twice. The stream names no model, so only a model
+// the launch named and the operator priced can be priced.
 func codexCost(kept [][]byte, model string, prices agentcatalog.Prices) (Measurement, bool) {
 	usage, ok := lastCodexUsage(objects(kept))
 	if !ok || model == "" {

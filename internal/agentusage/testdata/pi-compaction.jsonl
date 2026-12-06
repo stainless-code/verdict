@@ -1,0 +1,3 @@
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Wrote review.json."}],"usage":{"input":1000,"output":200,"cacheRead":0,"cacheWrite":0,"totalTokens":1200,"cost":{"total":0.02}},"stopReason":"stop","timestamp":1796493601000}}
+{"type":"compaction_end","reason":"threshold","result":{"summary":"Summary of conversation...","firstKeptEntryId":"abc","tokensBefore":150000,"estimatedTokensAfter":32000,"usage":{"input":150000,"output":3000,"cacheRead":0,"cacheWrite":0,"totalTokens":153000,"cost":{"total":0.13}},"details":{}},"aborted":false,"willRetry":false}
+{"type":"agent_settled","aborted":false}

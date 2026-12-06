@@ -56,6 +56,11 @@ type Result struct {
 	StderrTruncated bool
 	// StdoutTapped reports that the commander fed Command.StdoutTap.
 	StdoutTapped bool
+	// StreamFailure is why the agent's own structured stream says its run
+	// failed while the process still exited 0: a JSON-mode pi run reports an
+	// error, aborted, or length stop in the stream instead of in its wait
+	// code. Empty for a run the stream did not fault.
+	StreamFailure string
 }
 
 // Commander runs one process to completion. The production implementation

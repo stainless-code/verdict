@@ -1,0 +1,4 @@
+{"type":"session","version":3,"id":"s-2","timestamp":"2026-12-05T20:00:00.000Z","cwd":"/work"}
+{"type":"message_end","message":{"role":"user","content":"Review this repository","timestamp":1796493600000}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Wrote review.json."}],"usage":{"input":1200,"output":180,"cacheRead":0,"cacheWrite":0,"totalTokens":1380,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1796493601000}}
+{"type":"agent_settled","aborted":false}

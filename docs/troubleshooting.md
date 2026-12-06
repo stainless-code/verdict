@@ -523,9 +523,9 @@ Fix: re-run with `--consent-over-budget` to consent to the blind run (or relax `
 
 ## `budget-unpriceable`
 
-Cause: a cost cap is set — `loop --max-cost-usd`, or a monthly ceiling with `require_known_estimate` on `run` — and verdict cannot price the agent's launch: its CLI reports neither its cost nor token usage (pi), or it reports only tokens and its model is not named or not in the built-in price table (codex with no `model`). Its spend would be unknown, so the cap could not be enforced; verdict refuses before the first spawn instead of paying for one blind — except a `run` whose invocation passes `--consent-over-budget`, which accepts the unknown spend.
+Cause: a cost cap is set — `loop --max-cost-usd`, or a monthly ceiling with `require_known_estimate` on `run` — and verdict cannot price the agent's launch: it reports only token usage (codex) and its model is unnamed, or the operator has not priced the model it names. Its spend would be unknown, so the cap could not be enforced; verdict refuses before the first spawn instead of paying for one blind — except a `run` whose invocation passes `--consent-over-budget`, which accepts the unknown spend. An agent CLI that reports its own cost (`claude`, `opencode`, `pi`) is priced and never refused.
 
-Fix: for codex, name a priced model — `-- -m <model>`, or `model` in its `config.toml`; or review with an agent whose CLI reports its cost (claude, opencode). Otherwise drop the cap and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation). Declaring a price or `"free"` per model is planned (STA-527/STA-543).
+Fix: price the model the launch runs, under `spend.prices` in the operator settings, e.g. `{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}}`; for codex also name the model — `-- -m <model>`, or `model` in its `config.toml`. The refusal prints the exact row for the model it resolved. Alternatively review with an agent whose CLI reports its cost, or drop the cap and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation).
 
 ## `bundle-ambiguous`
 

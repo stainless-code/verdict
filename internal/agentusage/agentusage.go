@@ -1,6 +1,6 @@
 // Package agentusage measures one agent spawn's spend from the agent CLI's own
 // structured output: the cost the CLI reports, or the token usage it reports
-// priced from the agent catalog's dated price table. A Tap reads the spawn's
+// priced from the operator's settings prices. A Tap reads the spawn's
 // stdout as it streams — never stderr, never the launcher's tail-capped
 // capture — keeping only the lines its format needs, bounded line by line and
 // in total. A parse that does not match the documented shape, an over-long
@@ -177,7 +177,8 @@ func keeps(format string, line []byte) bool {
 	case agentcatalog.UsageOpenCodeJSONL:
 		return bytes.Contains(line, []byte(openCodeStepFinish)) || bytes.Contains(line, []byte(`"text"`))
 	case agentcatalog.UsagePiJSON:
-		return bytes.Contains(line, []byte(piMessageEnd))
+		return bytes.Contains(line, []byte(piMessageEnd)) || bytes.Contains(line, []byte(piCompactionEnd)) ||
+			bytes.Contains(line, []byte(piAgentSettled))
 	}
 	// Claude's result is read from the final line alone.
 	return false
@@ -226,7 +227,7 @@ func Text(t *Tap) (string, bool) {
 }
 
 // Sum totals measurements exactly. The total is token-priced when any part
-// was, since it then rests on the price table.
+// was, since it then rests on the operator's prices.
 func Sum(parts []Measurement) (usd, pricedBy string, ok bool) {
 	total := new(big.Rat)
 	pricedBy = spend.PricedMeasured
