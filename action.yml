@@ -48,7 +48,7 @@ runs:
         [[ -n "$TOKEN" ]] || exit 2
     - name: Install verdict
       id: install
-      uses: stainless-code/verdict/setup-verdict@b4c36344f03375985a8edf859b9092ba7d59f077 # v0.7.0
+      uses: stainless-code/verdict/setup-verdict@d50033407bd5b26d109febea580f0201b3d27efb # v0.8.2
       with:
         version: ${{ inputs.version }}
 
