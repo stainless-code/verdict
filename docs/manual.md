@@ -5266,6 +5266,37 @@ unenforced. `enforce_cap: true` refuses typed `unsupported-cap` before any
 budget check, force, or consent — the guard is a pre-run projection, never a
 billing cap. Estimates cover the review run about to start, not the fetch reads.
 
+#### Measured spend and the price table (`spend.prices`)
+
+An agent CLI that reports its own cost (`claude`, `opencode`, and `pi` in its
+JSON mode) needs no price at all: verdict records what the CLI reported,
+`measured`. Codex reports only token usage, so its spend is priced only from
+prices the operator sets — verdict ships none, and no price is ever guessed:
+
+```json
+{
+  "spend": {
+    "prices": {
+      "gpt-5.2": { "input": 1.25, "cached_input": 0.125, "output": 10 }
+    }
+  }
+}
+```
+
+The key is the model name exactly as the CLI reports it, and the three rates are
+USD per million tokens: `input`, `cached_input`, and `output`. Every rate is a
+plain nonnegative number parsed the way every other amount is; `input` and
+`output` must be above zero, `cached_input` may be zero, and `cached_input` may
+not exceed `input`. A blank, padded, or over-long model key refuses, because a
+price stored under a name no CLI reports would silently price nothing. The
+settings file is read under the same parser as every other personal section, so
+a bad row refuses `bad-config` with the path to fix.
+
+Without a price a capped launch refuses typed `budget-unpriceable` before it
+spends anything, and the refusal names the exact row to add. Without a cap the
+launch still runs: the token usage it reported is recorded, and its cost reads
+unpriced instead of a number nothing could justify.
+
 The monthly ceiling (`monthly_budget_usd`) is month-to-date spend — exact
 decimal sum of cost receipts in `.verdict/state/*/budget.json` and `cost.json`
 whose `at` timestamp is in the current UTC `YYYY-MM` — plus the pending run's
@@ -5428,13 +5459,15 @@ with no newer invocation of that execution in between, is not counted. Receipts
 count per invocation, settled or not, so a resumed execution's spend is counted
 for every invocation that spent.
 
-`report --cost`, the publish footer, and the `fetch` estimate show that
-measured spend; the dashboard cost rollup (`query-cost`, `verdict://cost`,
-`serve`) still reads agent-written `cost.json` records only. `report --cost`
-adds a `measured: $<usd> from <n> spend receipt(s)` line (`measured_usd` and
-`measured_receipts` in the JSON cost object) summing the bundle's `measured`
-and `tokens` receipts, and its `receipts:` line counts only the rows an
-operator's `--consent-over-budget` wrote. The publish footer prices a
+`report --cost`, the publish footer, the `fetch` estimate, and the dashboard
+cost rollup (`query-cost`, `verdict://cost`, `serve`) show that measured spend:
+every surface reads the same receipt join, so a bundle whose spend only settled
+receipts recorded is priced by all of them, never `missing-cost`. `report
+--cost` adds a `measured: $<usd> from <n> spend receipt(s)` line (`measured_usd`
+and `measured_receipts` in the JSON cost object, and on the query layer's cost
+totals and rows) summing the bundle's `measured` and `tokens` receipts, and its
+`receipts:` line counts only the rows an operator's `--consent-over-budget`
+wrote. The publish footer prices a
 two-finder bundle from its current execution once every invocation of it
 settled, before any agent-written phase record, and a bundle no self-report
 priced from its measured spawn receipts. The `fetch` estimate reads each
@@ -8531,11 +8564,11 @@ alone; the agent's own `cost.json` there is read only as a spawn's self-report.
 
 The receipts are then priced by source, in order (see **Measured agent spend**
 under Cost control): the agent CLI's own cost from the structured output every
-loop spawn requests (`measured`, or `tokens` from the catalog's price table);
-else the spawn's self-report; else the median of past measured spawns
-(`projected`); else unknown. Each review attempt is a fresh agent process that
-rewrites the bundle's `cost.json` for its own run, so the loop keeps each
-attempt's record before the next attempt can overwrite it, and the self-report
+loop spawn requests (`measured` from the CLI's own cost, or `tokens` priced from
+the operator's settings prices); else the spawn's self-report; else the median
+of past measured spawns (`projected`); else unknown. Each review attempt is a
+fresh agent process that rewrites the bundle's `cost.json` for its own run, so
+the loop keeps each attempt's record before the next attempt can overwrite it, and the self-report
 of an attempt is its own record's root `est_usd` (the undated schema-2 shape the
 prompt asks for). A fix's
 self-report is the `{"est_usd": <dollars>}` it writes to `fix-cost.json`, read
@@ -8551,15 +8584,28 @@ amounts. With `--max-cost-usd` set, a
 round whose spend could not be measured stops the loop before its next spawn
 (`cost-budget`, refusal `budget-unknown`) rather than spending blind; without
 it, the loop warns and continues. A launch nothing could price never starts
-under the ceiling: when the agent's CLI reports neither its cost nor token
-usage (`pi`), or reports only tokens and its model is not named or not in the
-price table (`codex` with no `-m`/`--model` and no `model` in its
-`config.toml`), `--max-cost-usd` refuses typed `budget-unpriceable` before the
-first spawn and before any receipt is written, the plan (`--print`) included.
-Name a priced model (`-- -m <model>`), review with an agent that reports its
-cost (`claude`, `opencode`), or drop the ceiling and bound the loop with
-`--max-rounds` and `--timeout`; declaring a price or `"free"` per model is
-planned (STA-527/STA-543). Without `--max-cost-usd` nothing changes.
+under the ceiling: when the agent's CLI reports only token usage (`codex`) and
+the model it runs is unnamed — no `-m`/`--model` and no `model` in its
+`config.toml` — or the model it names has no price, `--max-cost-usd` refuses
+typed `budget-unpriceable` before the first spawn and before any receipt is
+written, the plan (`--print`) included. The refusal names the exact settings
+row that would price it:
+
+```json
+{
+  "spend": {
+    "prices": {
+      "gpt-5.2": { "input": 1.25, "cached_input": 0.125, "output": 10 }
+    }
+  }
+}
+```
+
+Name the model (`-- -m <model>`), review with an agent that reports its own cost
+(`claude`, `opencode`, `pi`), or drop the ceiling and bound the loop with
+`--max-rounds` and `--timeout`. Without `--max-cost-usd` nothing changes: an
+unpriced launch still runs, reports the token usage it saw, and its cost reads
+unpriced rather than inventing an amount.
 
 Receipts go to `--output <dir>`, a new directory (an existing one refuses
 `bad-flags`; default `.verdict/loop/<stamp>` in the checkout): `round-N.json`

@@ -103,7 +103,7 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	// OnSpend, when set, receives each spawn's measured spend — the attempt
 	// counting from 1 as for Admit, the exact USD literal, and how it was
 	// priced (measured from the CLI's own cost, or tokens from the catalog's
-	// price table). A spawn the CLI reported nothing usable for is not
+	// settings prices). A spawn the CLI reported nothing usable for is not
 	// reported.
 	OnSpend func(attempt int, usd, pricedBy string) `json:"-"`
 	// OnUsageRejected, when set, is told that the agent CLI rejected the

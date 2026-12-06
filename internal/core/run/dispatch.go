@@ -229,7 +229,7 @@ func Personal(env map[string]string) ([]config.PersonalAgent, *spend.Policy, *co
 }
 
 func personalPolicy(settings config.PersonalSpend) *spend.Policy {
-	if (settings == config.PersonalSpend{}) {
+	if settings.IsZero() {
 		return nil
 	}
 	policy := &spend.Policy{RequireKnown: settings.RequireKnownEstimate, EnforceCap: settings.EnforceCap}

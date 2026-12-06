@@ -10,6 +10,22 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
+// operatorPrices is the price table these cases price codex tokens against:
+// the rates gpt-6.2-sol costs, as the operator would state them.
+func operatorPrices() agentcatalog.Prices {
+	return agentcatalog.PricesOf(map[string]agentcatalog.PriceOverride{
+		"gpt-6.2-sol": {InputUSD: "2.00", CachedInputUSD: "0.10", OutputUSD: "10.00"},
+	})
+}
+
+// pricedCapture is a finished capture whose tap prices tokens from the
+// operator's table, the way a measuring launch builds one.
+func pricedCapture(format string, out []byte) *Tap {
+	tap := Capture(format, out)
+	tap.Prices(operatorPrices())
+	return tap
+}
+
 func fixture(t *testing.T, name string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", name))
@@ -52,7 +68,7 @@ func TestMeasureReadsEachCLIsOwnShape(t *testing.T) {
 		// The last turn.completed is the thread's running total: 315 fresh
 		// input at $2, 24448 cached at $0.10, 122 output at $10, per million.
 		{
-			"codex tokens", agentcatalog.UsageCodexJSONL, "codex.jsonl", "gpt-6.2-sol",
+			"codex tokens priced by the operator", agentcatalog.UsageCodexJSONL, "codex.jsonl", "gpt-6.2-sol",
 			Measurement{USD: "0.0042948", PricedBy: spend.PricedTokens, Model: "gpt-6.2-sol"},
 			true,
 		},
@@ -69,17 +85,25 @@ func TestMeasureReadsEachCLIsOwnShape(t *testing.T) {
 		},
 		{"opencode step without a cost", agentcatalog.UsageOpenCodeJSONL, "opencode-nocost.jsonl", "", Measurement{}, false},
 		{"opencode truncated", agentcatalog.UsageOpenCodeJSONL, "opencode-truncated.jsonl", "", Measurement{}, false},
+		{
+			"pi reports each message's cost", agentcatalog.UsagePiJSON, "pi.jsonl", "",
+			Measurement{USD: "0.0341", PricedBy: spend.PricedMeasured},
+			true,
+		},
+		{"pi without a cost", agentcatalog.UsagePiJSON, "pi-nocost.jsonl", "", Measurement{}, false},
+		{"pi negative cost", agentcatalog.UsagePiJSON, "pi-negative-cost.jsonl", "", Measurement{}, false},
+		{"pi string cost", agentcatalog.UsagePiJSON, "pi-string-cost.jsonl", "", Measurement{}, false},
 		{"claude result not the final line", agentcatalog.UsageClaudeJSON, "claude-result-not-last.out", "", Measurement{}, false},
 		{"claude literal past the bound", agentcatalog.UsageClaudeJSON, "claude-long-number.out", "", Measurement{}, false},
 		{"claude exponent past the bound", agentcatalog.UsageClaudeJSON, "claude-huge-exponent.out", "", Measurement{}, false},
 		{"codex cut mid-stream", agentcatalog.UsageCodexJSONL, "codex-mid-truncated.jsonl", "gpt-6.2-sol", Measurement{}, false},
 		{"claude output read as codex", agentcatalog.UsageCodexJSONL, "claude-success.out", "gpt-6.2-sol", Measurement{}, false},
-		{"unknown format", "pi-json", "claude-success.out", "", Measurement{}, false},
+		{"unknown format", "not-a-format", "claude-success.out", "", Measurement{}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, ok := Measure(Capture(tc.format, fixture(t, tc.file)), tc.model)
+			got, ok := Measure(pricedCapture(tc.format, fixture(t, tc.file)), tc.model)
 			if ok != tc.ok || got != tc.want {
 				t.Fatalf("Measure = %+v, %v; want %+v, %v", got, ok, tc.want, tc.ok)
 			}
@@ -100,6 +124,7 @@ func TestTextReadsTheAgentsFinalMessage(t *testing.T) {
 		{agentcatalog.UsageCodexJSONL, "codex.jsonl", "Wrote review.json with one finding.", true},
 		{agentcatalog.UsageCodexJSONL, "codex-two-messages.jsonl", "Here is the review: {\"findings\": []}\nDone.", true},
 		{agentcatalog.UsageOpenCodeJSONL, "opencode.jsonl", "Reading the bundle now.\nWrote review.json.", true},
+		{agentcatalog.UsagePiJSON, "pi.jsonl", "Reading the bundle now.\nWrote review.json.", true},
 	}
 	for _, tc := range cases {
 		got, ok := Text(Capture(tc.format, fixture(t, tc.file)))

@@ -9,14 +9,28 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
+// pricedHome is a HOME whose operator settings price two models: the table
+// verdict ships is gone, so this is the only price codex spend has.
+func pricedHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	writeUnder(t, home, filepath.Join(".config", "verdict", "settings.json"),
+		`{"spend":{"prices":{"gpt-5":{"input":1.25,"cached_input":0.125,"output":10},`+
+			`"gpt-5-mini":{"input":0.25,"cached_input":0.025,"output":2}}}}`)
+	return home
+}
+
 // TestUnpriceableNamesWhatNoMeasurementCanPrice pins which launches a cost
 // cap can be enforced over: a CLI that reports its own cost, and codex on a
-// model the price table carries, named by -m/--model or its config.toml.
+// model named by -m/--model or its config.toml and priced by the operator.
 func TestUnpriceableNamesWhatNoMeasurementCanPrice(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
+	priced := pricedHome(t)
 	configured := t.TempDir()
 	writeUnder(t, configured, filepath.Join(".codex", "config.toml"), "model = \"gpt-5\"\n")
+	writeUnder(t, configured, filepath.Join(".config", "verdict", "settings.json"),
+		`{"spend":{"prices":{"gpt-5":{"input":1.25,"cached_input":0.125,"output":10}}}}`)
 	other := t.TempDir()
 	writeUnder(t, other, filepath.Join(".codex", "config.toml"), "model = \"gpt-5\"\nmodel_provider = \"ollama\"\n")
 	for _, tc := range []struct {
@@ -25,21 +39,25 @@ func TestUnpriceableNamesWhatNoMeasurementCanPrice(t *testing.T) {
 	}{
 		{agent: "claude", home: home},
 		{agent: "opencode", home: home},
-		{agent: "codex", home: home, pass: []string{"-m", "gpt-5"}},
-		{agent: "codex", home: home, pass: []string{"--model=gpt-5-mini"}},
+		{agent: "pi", home: home},
+		{agent: "codex", home: priced, pass: []string{"-m", "gpt-5"}},
+		{agent: "codex", home: priced, pass: []string{"--model=gpt-5-mini"}},
 		{agent: "codex", home: configured},
-		{agent: "codex", home: home, want: "codex reports only token usage and verdict cannot price it: no model is named"},
+		{
+			agent: "codex", home: home, pass: []string{"-m", "gpt-5"},
+			want: "codex reports only token usage and verdict ships no prices",
+		},
+		{
+			agent: "codex", home: priced, pass: []string{"-m", "unpriced"},
+			want: "codex's model unpriced has no price under spend.prices",
+		},
+		{agent: "codex", home: priced, want: "codex reports only token usage and verdict cannot price it: no model is named"},
 		{agent: "codex", home: home, pass: []string{"--oss", "-m", "gpt-5"}, want: "codex reports only token usage " +
 			"and verdict cannot price it: --oss or --local-provider runs a local model"},
 		{agent: "codex", home: other, want: "codex reports only token usage and verdict cannot price it: its " +
 			"model_provider is not openai"},
 		{agent: "codex", home: home, pass: []string{"-c", "profiles.x.model=gpt-5"}, want: "codex reports only " +
 			"token usage and verdict cannot price it: a `-c` override names a model, provider, or profile key"},
-		{
-			agent: "codex", home: home, pass: []string{"-m", "not-a-priced-model"},
-			want: "codex's model not-a-priced-model is not in verdict's built-in price table",
-		},
-		{agent: "pi", home: home, want: "pi reports neither its cost nor token usage verdict can price"},
 		{
 			agent: "claude", home: home, pass: []string{"--output-format", "text"},
 			want: "your `--` arguments choose claude's output format",
@@ -52,6 +70,30 @@ func TestUnpriceableNamesWhatNoMeasurementCanPrice(t *testing.T) {
 		if tc.want == "" && got != "" || tc.want != "" && !strings.HasPrefix(got, tc.want) {
 			t.Errorf("%s %q (home %s): Unpriceable = %q, want %q", tc.agent, tc.pass, tc.home, got, tc.want)
 		}
+	}
+}
+
+// TestUnpriceableFixShowsTheSettingsSnippet proves the capped refusal names
+// the exact settings key and row that would price the model it runs.
+func TestUnpriceableFixShowsTheSettingsSnippet(t *testing.T) {
+	t.Parallel()
+	req := &core.RunRequest{Agent: "codex", PassThrough: []string{"-m", "gpt-5.2"}}
+	req.Runtime = &core.Runtime{Env: map[string]string{"HOME": t.TempDir()}}
+	fix := UnpriceableFix(req, nil, "bound the loop")
+	for _, want := range []string{
+		`"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}`,
+		"review with an agent whose CLI reports its cost",
+		"bound the loop",
+	} {
+		if !strings.Contains(fix, want) {
+			t.Errorf("fix %q lacks %q", fix, want)
+		}
+	}
+	noModel := &core.RunRequest{Agent: "codex"}
+	noModel.Runtime = &core.Runtime{Env: map[string]string{"HOME": t.TempDir()}}
+	if fix := UnpriceableFix(noModel, nil, "bound the loop"); !strings.Contains(fix, "-- -m <model>") ||
+		!strings.Contains(fix, `"<model>"`) {
+		t.Errorf("fix for an unnamed model = %q, want the model flag and a <model> row", fix)
 	}
 }
 
@@ -68,12 +110,12 @@ func TestRunRefusesAnUnpriceableLaunchUnderAStrictCeiling(t *testing.T) {
 		consent        bool
 		refuse         bool
 	}{
-		{agent: "pi", ceiling: "10", strict: true, refuse: true},
 		{agent: "codex", ceiling: "10", strict: true, refuse: true},
+		{agent: "pi", ceiling: "10", strict: true},
 		{agent: "claude", ceiling: "10", strict: true},
-		{agent: "pi", ceiling: "10", strict: true, consent: true},
-		{agent: "pi", ceiling: "10"},
-		{agent: "pi", strict: true},
+		{agent: "codex", ceiling: "10", strict: true, consent: true},
+		{agent: "codex", ceiling: "10"},
+		{agent: "codex", strict: true},
 	} {
 		root, dir, proj := setupMonthlyBundle(t, tc.ceiling, "")
 		st := monthlyState(t, root, &scripted{}, tc.strict)

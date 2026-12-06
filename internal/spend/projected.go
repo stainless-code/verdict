@@ -14,7 +14,7 @@ const (
 	// PricedMeasured is the agent CLI's own reported cost.
 	PricedMeasured = "measured"
 	// PricedTokens is the CLI's reported token usage priced from the agent
-	// catalog's dated price table.
+	// operator's settings prices.
 	PricedTokens = "tokens"
 	// PricedAgent is the agent's self-reported cost record.
 	PricedAgent = "agent"

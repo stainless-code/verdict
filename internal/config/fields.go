@@ -46,7 +46,8 @@ var (
 	// owns (output, layout, color, publish), which parse but never feed
 	// the resolver.
 	personalTopFields     = core.SettingsTopKeys()
-	personalSpendFields   = []string{"budget_usd", "monthly_budget_usd", "require_known_estimate", "enforce_cap"}
+	personalSpendFields   = []string{"budget_usd", "monthly_budget_usd", "require_known_estimate", "enforce_cap", "prices"}
+	personalPriceFields   = []string{"input", "cached_input", "output"}
 	personalPrivacyFields = []string{"exclusions"}
 	personalAgentFields   = []string{
 		"binary", "args", "prompt_flag", "model_flag", "install", "probe_args", "probe_match",

@@ -1075,9 +1075,10 @@ func (hostAgents) Run(context.Context, *core.Command) (core.Result, error) { ret
 func (hostAgents) SimulatesProcesses() bool { return false }
 
 // TestLoopRefusesAnUnpriceableCappedLaunch proves --max-cost-usd refuses,
-// before any spawn or receipt, a launch verdict cannot price — codex with no
-// model named, pi, which reports no cost — while a priced launch (claude,
-// codex on a table model) proceeds, and without the cap every one does.
+// before any spawn or receipt, a launch verdict cannot price — codex, which
+// reports only token usage, with no model named or no operator price for the
+// model it names — while a launch that reports its own cost (claude, pi)
+// proceeds, and without the cap every one does.
 func TestLoopRefusesAnUnpriceableCappedLaunch(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1087,8 +1088,8 @@ func TestLoopRefusesAnUnpriceableCappedLaunch(t *testing.T) {
 		refuse bool
 	}{
 		{agent: "codex", cap: "2", refuse: true},
-		{agent: "codex", cap: "2", args: []string{"-m", "gpt-5"}},
-		{agent: "pi", cap: "2", refuse: true},
+		{agent: "codex", cap: "2", args: []string{"-m", "gpt-5"}, refuse: true},
+		{agent: "pi", cap: "2"},
 		{agent: "claude", cap: "2"},
 		{agent: "codex"},
 		{agent: "pi"},
@@ -1128,9 +1129,9 @@ func assertUnpriceable(t *testing.T, agent string, ref *core.RefusalError, h *ha
 // assertRemedy checks the refusal names every fix for the agent.
 func assertRemedy(t *testing.T, agent, msg string) {
 	t.Helper()
-	want := []string{"--max-cost-usd 2 cannot be enforced", "--max-rounds and --timeout", "STA-527/STA-543"}
+	want := []string{"--max-cost-usd 2 cannot be enforced", "--max-rounds and --timeout"}
 	if agent == "codex" {
-		want = append(want, "`-- -m <model>`", "`model` in its config.toml")
+		want = append(want, "spend.prices")
 	}
 	for _, w := range want {
 		if !strings.Contains(msg, w) {
