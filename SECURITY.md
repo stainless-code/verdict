@@ -173,8 +173,11 @@ In scope (highest priority first):
   `/run`). On macOS it cannot connect to a unix socket beyond the resolver's and
   syslog's, cannot open a loopback connection at all (`127.0.0.0/8` or `::1`:
   a service that runs code, a Docker TCP API or a debugger port among them,
-  needs no credential file to be an escape route), and cannot look up a Mach
-  service beyond the allowlist
+  needs no credential file to be an escape route) except a loopback port the
+  operator lists under `sandbox.loopback_ports` in settings — a listed port is
+  trusted, so anything listening on it is reachable by the agent, and a value
+  that is not an integer from 1 to 65535 refuses `bad-settings` before any
+  launch — and cannot look up a Mach service beyond the allowlist
   (directory lookups, trustd, SystemConfiguration, and for claude without
   `--allow-shell` the keychain brokers) — so no preference write,
   pasteboard, keychain (but claude's own while its shell is denied), LaunchServices registration, login item, window server, or

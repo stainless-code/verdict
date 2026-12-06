@@ -4484,10 +4484,11 @@ review text verdict may post. On macOS the launch runs under
 environments. Remote egress stays open — the agent has to reach its model
 API — but on macOS every connection to the loopback addresses is denied, so
 a service listening on your own machine (a dev server, a database console,
-Docker's API) answers nothing to a review launch, and neither does a model
-server bound to loopback: point the agent at a remote endpoint, or review
-with `--allow-unsandboxed-review`. On Linux the launch shares the host's
-network namespace, loopback included (see Sockets below).
+Docker's API) answers nothing to a review launch. A model server bound to
+loopback is out of reach too unless you list its port in settings (below):
+point the agent at a remote endpoint, list the port, or review with
+`--allow-unsandboxed-review`. On Linux the launch shares the host's network
+namespace, loopback included (see Sockets below).
 
 - **Writes** reach only the launch's snapshot directory — its working copy
   and the private `TMPDIR` beside it, both removed after the launch — the
@@ -4564,6 +4565,23 @@ network namespace, loopback included (see Sockets below).
   does a filesystem socket under `HOME` outside the credential table.
   Closing those takes a private network namespace with an egress proxy,
   which verdict does not do yet (STA-539).
+- **Local services (macOS).** A local server — a model server, a dev proxy —
+  is out of reach unless you list its port under `sandbox.loopback_ports` in
+  your settings file:
+
+  ```json
+  { "sandbox": { "loopback_ports": [11434] } }
+  ```
+
+  Each listed port is re-opened for review launches (`11434` is Ollama's
+  default, LM Studio listens on `1234`); every other loopback address stays
+  closed. A port is an address, not a program: **anything listening on a
+  listed port is reachable by a review agent**, so list a port only when you
+  trust what serves it. Only a JSON integer from 1 to 65535 is accepted — a
+  string, a fraction, or a value out of range refuses `bad-settings` before
+  any review starts, naming the key, so a typo can only narrow the
+  allowance. Nothing on the command line sets it.
+
 - **Mach services (macOS).** Every Mach service lookup is denied but a short
   allowlist: user and group lookups (`opendirectoryd.libinfo`), certificate
   trust (`trustd.agent`), and the system proxy and resolver settings
@@ -4931,9 +4949,9 @@ auto-commits by default. An operator can still define it below.
 
 Names can also come from your own settings file,
 `${XDG_CONFIG_HOME:-$HOME/.config}/verdict/settings.json`, under `agents`.
-The file accepts ten top-level keys in total (including `$schema`): `$schema`,
-`output`, `layout`, `color`, `publish`, `review`, `spend`, `privacy`, `packs`,
-and `agents`:
+The file accepts eleven top-level keys in total (including `$schema`):
+`$schema`, `output`, `layout`, `color`, `publish`, `review`, `spend`,
+`privacy`, `packs`, `agents`, and `sandbox`:
 
 ```json
 {
@@ -5517,10 +5535,11 @@ The prefs file ends env sprawl without forcing migration. Path:
 respected, `$schema` key carries a schema hint that is never fetched).
 The file carries the four presentation namespaces below plus the typed personal
 layer (`review`, `spend`, `privacy`) described under "Typed repository
-configuration" above, operator-defined agents under `agents`, and the org pack
-list under `packs`, so it accepts ten top-level keys in total (including
-`$schema`): `$schema`, `output`, `layout`, `color`, `publish`, `review`,
-`spend`, `privacy`, `packs`, `agents`. Anything else —
+configuration" above, operator-defined agents under `agents`, the org pack
+list under `packs`, and the review sandbox allowance under `sandbox`, so it
+accepts eleven top-level keys in total (including `$schema`): `$schema`,
+`output`, `layout`, `color`, `publish`, `review`, `spend`, `privacy`, `packs`,
+`agents`, `sandbox`. Anything else —
 server-shaped or `org.*` keys included — refuses typed `bad-settings`. The
 presentation sample:
 

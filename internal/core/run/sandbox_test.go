@@ -461,7 +461,8 @@ func TestSeatbeltReviewProfileShape(t *testing.T) {
 // launch off the operator's local services — a dev server, an admin panel, a
 // Docker API, none of which needs a credential file to be worth reaching.
 // Seatbelt applies the last matching rule, so the denial must come after
-// every allow the profile carries, and no network rule may follow it.
+// every allow the profile carries, and only the ports settings lists may be
+// re-opened after it.
 func TestSeatbeltReviewProfileDeniesLoopback(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -483,6 +484,34 @@ func TestSeatbeltReviewProfileDeniesLoopback(t *testing.T) {
 	}
 	if _, tail, _ := strings.Cut(profile, deny); strings.Contains(tail, "network") {
 		t.Errorf("a network rule follows the loopback denial, and the last matching rule wins:\n%s", profile)
+	}
+}
+
+// TestSeatbeltReviewProfileAllowsListedLoopbackPorts pins the operator
+// allowance: the ports settings lists are re-opened after the denial, in the
+// order the file names them, and the profile allows no other address.
+func TestSeatbeltReviewProfileAllowsListedLoopbackPorts(t *testing.T) {
+	t.Parallel()
+	posixOnly(t)
+	box := &reviewBox{home: t.TempDir(), loopbackPorts: []int{11434, 1234}}
+	profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, "", box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const deny = `(deny network-outbound (remote ip "localhost:*"))`
+	_, tail, _ := strings.Cut(profile, deny)
+	want := `(allow network-outbound (remote ip "localhost:11434"))` +
+		`(allow network-outbound (remote ip "localhost:1234"))`
+	if !strings.HasPrefix(tail, want) {
+		t.Errorf("the rules after the loopback denial are %q, want %q first:\n%s", tail, want, profile)
+	}
+	if rest := strings.TrimPrefix(tail, want); strings.Contains(rest, "network") {
+		t.Errorf("a network rule follows the listed ports, and the last matching rule wins:\n%s", profile)
+	}
+	for _, unlisted := range []string{"127.0.0.1", "::1", "localhost:80", "localhost:8080"} {
+		if strings.Contains(profile, unlisted+`"`) {
+			t.Errorf("the profile names %s, which settings did not list:\n%s", unlisted, profile)
+		}
 	}
 }
 

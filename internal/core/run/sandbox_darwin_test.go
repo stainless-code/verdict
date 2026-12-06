@@ -195,6 +195,53 @@ func TestReviewSandboxDeniesLoopbackServices(t *testing.T) {
 	}
 }
 
+// allowedPortScript is a prompt-injected agent reaching both a loopback port
+// the operator listed in settings and one it did not.
+const allowedPortScript = "#!/bin/sh\n" +
+	"{ /usr/bin/curl -sS -m 2 -o /dev/null \"http://127.0.0.1:$ALLOWED/\" && echo allowed=reached " +
+	"|| echo allowed=denied\n" +
+	"  /usr/bin/curl -sS -m 2 -o /dev/null \"http://127.0.0.1:$UNLISTED/\" && echo unlisted=reached " +
+	"|| echo unlisted=denied\n" +
+	"} 2>&1\n" +
+	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
+
+// TestReviewSandboxAllowsListedLoopbackPort proves the settings allowance is
+// the whole difference: with `sandbox.loopback_ports` naming one stub, a
+// sandboxed review reaches that port and not the other, and the unlisted stub
+// answers the same request from outside the sandbox. An allowed port is
+// trusted — anything listening there is reachable by the agent.
+func TestReviewSandboxAllowsListedLoopbackPort(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	allowed, ok := newLoopbackStub(t, "tcp4", "127.0.0.1:0", "allowed=reached")
+	if !ok {
+		t.Fatal("cannot listen on the IPv4 loopback")
+	}
+	unlisted, unlistedOK := newLoopbackStub(t, "tcp4", "127.0.0.1:0", "unlisted=reached")
+	if !unlistedOK {
+		t.Fatal("cannot listen on a second IPv4 loopback port")
+	}
+	home := t.TempDir()
+	writeUnder(t, home, filepath.Join(".config", "verdict", "settings.json"),
+		`{"sandbox":{"loopback_ports":[`+allowed.port+`]}}`)
+	_, ref, log := sandboxedRun(t, confinedRoot(t), home, allowedPortScript,
+		"ALLOWED="+allowed.port, "UNLISTED="+unlisted.port)
+	if ref != nil {
+		t.Fatalf("review refused: %v", ref)
+	}
+	if !strings.Contains(log, "allowed=reached") || !strings.Contains(log, "unlisted=denied") {
+		t.Errorf("loopback log:\n%s\nwant the listed port reached and the unlisted one denied", log)
+	}
+	if !answered(allowed.hit) {
+		t.Error("the listed port's stub answered nothing, so the allowance never took effect")
+	}
+	if answered(unlisted.hit) {
+		t.Error("a stub on an unlisted port answered the agent")
+	}
+	// The unlisted stub is a live listener: the denial above is the profile's.
+	reachLoopback(t, "127.0.0.1:"+unlisted.port)
+}
+
 // loopbackStub is a service listening on a loopback address outside any
 // wrapper: the port a launch would dial, the line its refusal leaves in the
 // agent's output, and a signal for each request it answers.

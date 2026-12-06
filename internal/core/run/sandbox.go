@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -139,6 +140,19 @@ const seatbeltKeychainAllow = `(allow mach-lookup (global-name "com.apple.Securi
 // resolver's socket is open): nothing a user can pass clears it.
 var seatbeltLoopbackDenial = `(deny network-outbound (remote ip "localhost:*"))`
 
+// seatbeltLoopbackAllows re-opens the loopback ports the operator listed in
+// settings, after the denial: a local model server, typically. Seatbelt applies
+// the last matching rule, so these allows survive the denial above them, and a
+// port the operator did not list stays closed. Anything listening on a listed
+// port is therefore reachable by the launch, which is what the setting trusts.
+func seatbeltLoopbackAllows(ports []int) string {
+	allows := make([]string, 0, len(ports))
+	for _, port := range ports {
+		allows = append(allows, `(allow network-outbound (remote ip "localhost:`+strconv.Itoa(port)+`"))`)
+	}
+	return strings.Join(allows, "")
+}
+
 // seatbeltTTYDenial closes every terminal to a review launch, after the
 // shared device writes re-open /dev/tty: with a terminal fd an agent can push
 // input into the operator's shell (TIOCSTI), read-only or not. The launch
@@ -199,6 +213,9 @@ type reviewBox struct {
 	state       []statePath
 	readOnly    []statePath
 	dirs        []statePath
+	// loopbackPorts are the local services the operator listed in settings: the
+	// only loopback addresses a macOS launch may reach.
+	loopbackPorts []int
 	// Login prefixes can include copies left by a token refresh.
 	shellFileLogins []statePath
 	// hiddenDataDirs are the credential directories a Linux launch makes
@@ -499,11 +516,10 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	if err != nil {
 		return nil, "", err //nolint:wrapcheck // the shared resolver's message is the refusal's reason
 	}
-	box, err := st.policyBox(def, env, credentials, in, mechanism)
+	box, err := st.decidedBox(def, env, credentials, in, mechanism, runner)
 	if err != nil {
 		return nil, "", err
 	}
-	box.mechanism, box.runner, box.posture = mechanism, runner, postureSandboxed
 	if _, err := box.prefix([]string{os.TempDir()}, "", false); err != nil {
 		return nil, "", err
 	}
@@ -517,6 +533,40 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	}
 	why, perr := st.probeBox(ctx, box)
 	return box, why, perr
+}
+
+// decidedBox resolves one launch's policy and stamps it with the decided
+// mechanism, the runner, the posture, and the operator's loopback allowance:
+// what the profile and the wrapper need before the launch starts.
+func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string, in hostsandbox.Inputs,
+	mechanism, runner string,
+) (*reviewBox, error) {
+	box, err := st.policyBox(def, env, credentials, in, mechanism)
+	if err != nil {
+		return nil, err
+	}
+	box.mechanism, box.runner, box.posture = mechanism, runner, postureSandboxed
+	if box.loopbackPorts, err = st.loopbackPorts(env); err != nil {
+		return nil, err
+	}
+	return box, nil
+}
+
+// loopbackPorts reads the review sandbox allowance from the operator's settings
+// file: the loopback ports a launch may reach. A document that cannot be parsed
+// is the policy's refusal, never a launch with a wider allowance, and a HOME
+// that cannot name the file lists nothing — the launch keeps every loopback
+// address closed.
+func (st *state) loopbackPorts(env []string) ([]int, error) {
+	home, ok := hostsandbox.Home(env)
+	if !ok || !filepath.IsAbs(home) {
+		return nil, nil
+	}
+	settings, ref := config.LoadPersonal(config.SettingsPath(home, hostsandbox.EnvLookup(env, "XDG_CONFIG_HOME")))
+	if ref != nil {
+		return nil, &policyError{err: errors.New(ref.Message)}
+	}
+	return settings.Sandbox.LoopbackPorts, nil
 }
 
 // policyBox resolves the launch's state and credential masks for the host.
@@ -886,6 +936,7 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 		b.WriteString(seatbeltKeychainAllow)
 	}
 	b.WriteString(seatbeltLoopbackDenial)
+	b.WriteString(seatbeltLoopbackAllows(box.loopbackPorts))
 	steps := []func() error{
 		func() error { return seatbeltReadDenials(&b, writable) },
 		func() error { return hostsandbox.WriteRules(&b, "allow", writable) },

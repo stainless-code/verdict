@@ -83,9 +83,11 @@ portability — these stay runtime-specific and the parity tests pin the
 split instead of weakening either side.
 
 `$schema` is recognized metadata, never fetched; non-string refuses
-`bad-config`. Personal settings (`settings.json` `review`/`spend`/`privacy`
-sections) parse under the same order via `config.ParsePersonal`; a
-`budget_usd` inside personal `review` refuses as misplaced.
+`bad-config`. Personal settings (`settings.json` `review`/`spend`/`privacy`/
+`sandbox` sections) parse under the same order via `config.ParsePersonal`; a
+`budget_usd` inside personal `review` refuses as misplaced, and a
+`sandbox.loopback_ports` value that is not an integer from 1 to 65535 refuses
+`bad-settings` naming the key.
 
 ## Resolver
 
