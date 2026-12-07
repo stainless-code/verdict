@@ -89,6 +89,20 @@ func TestHintForBlockedResumeDropsTheSameCommand(t *testing.T) {
 	}
 }
 
+// TestBadRootHintNamesTheRunningVerb proves the bad-root try line names the
+// verb the operator ran for dashboard, acp, and lsp, each of which shares
+// serve's root refusal but not its name.
+func TestBadRootHintNamesTheRunningVerb(t *testing.T) {
+	for _, verb := range []string{"dashboard", "acp", "lsp"} {
+		t.Run(verb, func(t *testing.T) {
+			want := "try: pass --root <existing-directory>, or run " + verb + " inside a checkout"
+			if got := VerbRefusalHint(verb, &RefusalError{Code: "bad-root"}); got != want {
+				t.Errorf("bad-root hint for %s = %q, want %q", verb, got, want)
+			}
+		})
+	}
+}
+
 // assertHintFragments proves the hint contains every required fragment and
 // none of the forbidden ones.
 func assertHintFragments(t *testing.T, hint, code string, want, deny []string) {

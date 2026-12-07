@@ -205,7 +205,7 @@ var hintRules = []HintRule{
 		hint:  "try: run verdict dashboard in Windows Terminal or Windows 10+ conhost, or pass --once for a single plain-text frame",
 	},
 	{
-		codes: []string{"bad-root"},
+		codes: []string{codeBadRoot},
 		hint:  "try: pass --root <existing-directory>, or run serve inside a checkout",
 		verbs: &verbLines{
 			report: "try: pass --root <existing-directory>, or run report inside a checkout",
@@ -581,14 +581,8 @@ func RefusalHint(ref *RefusalError) string {
 // unlisted-gap line stands for every verb: it names no flag and no file.
 func VerbRefusalHint(verb string, ref *RefusalError) string {
 	hint := RefusalHint(ref)
-	switch verb {
-	case "run", "demo", "drain", "loop":
-		switch {
-		case ref.AgentUsageLimited:
-			return hint + " (--agent <name>)"
-		case ref.SnapshotTimedOut:
-			return hint + ". Raise --timeout if the repository legitimately takes longer to snapshot"
-		}
+	if line, ok := verbSpecialHint(verb, ref, hint); ok {
+		return line
 	}
 	if ref.AgentUsageLimited || ref.SnapshotTimedOut {
 		return hint
@@ -602,13 +596,36 @@ func VerbRefusalHint(verb string, ref *RefusalError) string {
 	return hint
 }
 
+const (
+	codeBadRoot = "bad-root"
+	verbDrain   = "drain"
+	verbLoop    = "loop"
+)
+
+// verbSpecialHint extends a usage-limit or snapshot hint for the verbs
+// whose launches carry the agent and timeout it names.
+func verbSpecialHint(verb string, ref *RefusalError, hint string) (string, bool) {
+	switch verb {
+	case "run", "demo", verbDrain, verbLoop:
+	default:
+		return "", false
+	}
+	switch {
+	case ref.AgentUsageLimited:
+		return hint + " (--agent <name>)", true
+	case ref.SnapshotTimedOut:
+		return hint + ". Raise --timeout if the repository legitimately takes longer to snapshot", true
+	}
+	return "", false
+}
+
 // providerHintVerbs are the verbs whose own flag parser takes --provider, so
 // only they may be offered it.
-var providerHintVerbs = map[string]bool{"fetch": true, "threads": true, "drain": true, "pr-wait": true, "doctor": true}
+var providerHintVerbs = map[string]bool{"fetch": true, "threads": true, verbDrain: true, "pr-wait": true, "doctor": true}
 
 // repoOnlyHintVerbs are the verbs that take a repository and no number, so
 // no remedy may offer them one.
-var repoOnlyHintVerbs = map[string]bool{"loop": true, "trend": true, "risk": true}
+var repoOnlyHintVerbs = map[string]bool{verbLoop: true, "trend": true, "risk": true}
 
 // verbRemedyHint rewrites a target remedy for a verb that takes no
 // --provider, because the shared line spells that flag for the verbs that
@@ -618,25 +635,45 @@ func verbRemedyHint(verb, code string) (string, bool) {
 		return "", false
 	}
 	switch code {
+	case codeBadRoot:
+		return badRootHint(verb)
 	case CodeBadTargetURL:
-		if repoOnlyHintVerbs[verb] {
-			return "try: pass <owner/repo>, or paste a plain pull request URL to name the repository", true
-		}
-		return "try: paste the plain pull request URL " +
-			"(https://github.com/<owner>/<repo>/pull/<number>), or pass <owner/repo> <pr>", true
+		return badTargetHint(verb), true
 	case CodeTargetUnresolved:
 		if repoOnlyHintVerbs[verb] {
 			return "try: pass the target explicitly as <owner/repo>, or a pull request URL", true
 		}
 	case codeProviderUnknown:
-		if repoOnlyHintVerbs[verb] {
-			return "try: pass <owner/repo> on a supported host, " +
-				"or set GITLAB_HOST or FORGEJO_HOST for a self-hosted one", true
-		}
-		return "try: pass <owner/repo> <pr> on a supported host, " +
-			"or set GITLAB_HOST or FORGEJO_HOST for a self-hosted one", true
+		return providerUnknownHint(verb), true
 	}
 	return "", false
+}
+
+// badRootHint names the running verb, because dashboard, acp, and lsp share
+// serve's root refusal but not its name.
+func badRootHint(verb string) (string, bool) {
+	switch verb {
+	case "dashboard", "acp", "lsp":
+		return "try: pass --root <existing-directory>, or run " + verb + " inside a checkout", true
+	}
+	return "", false
+}
+
+func badTargetHint(verb string) string {
+	if repoOnlyHintVerbs[verb] {
+		return "try: pass <owner/repo>, or paste a plain pull request URL to name the repository"
+	}
+	return "try: paste the plain pull request URL " +
+		"(https://github.com/<owner>/<repo>/pull/<number>), or pass <owner/repo> <pr>"
+}
+
+func providerUnknownHint(verb string) string {
+	if repoOnlyHintVerbs[verb] {
+		return "try: pass <owner/repo> on a supported host, " +
+			"or set GITLAB_HOST or FORGEJO_HOST for a self-hosted one"
+	}
+	return "try: pass <owner/repo> <pr> on a supported host, " +
+		"or set GITLAB_HOST or FORGEJO_HOST for a self-hosted one"
 }
 
 // HintFor returns the remediation hint for a refusal code.
@@ -664,9 +701,9 @@ func (r HintRule) own(verb string) string {
 		return ""
 	case verb == "demo":
 		return r.verbs.demo
-	case verb == "drain":
+	case verb == verbDrain:
 		return r.verbs.drain
-	case verb == "loop":
+	case verb == verbLoop:
 		return r.verbs.loop
 	case verb == "report":
 		return r.verbs.report

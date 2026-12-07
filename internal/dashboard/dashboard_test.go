@@ -171,7 +171,7 @@ func TestRunFlagRefusals(t *testing.T) {
 		{
 			name: "missing root", args: []string{"--once", "--root", missing}, code: cli.ExitRefused,
 			stderr: "error: dashboard: --root " + missing + " is not an existing directory\n" +
-				"try: pass --root <existing-directory>, or run serve inside a checkout\n",
+				"try: pass --root <existing-directory>, or run dashboard inside a checkout\n",
 		},
 		{
 			name: "two repos", args: []string{"acme/app", "acme/web", "--once"}, code: cli.ExitUsage,
