@@ -235,6 +235,7 @@ type reviewBox struct {
 	// binary the sandbox runs as the relay, and the launch's proxy socket.
 	egressHosts []string
 	egressEnv   []string
+	upstreamEnv []string
 	relayBinary string
 	relaySocket string
 	// Login prefixes can include copies left by a token refresh.
@@ -561,10 +562,11 @@ func (st *state) warnStateless(def *agentcatalog.Launch) {
 }
 
 // buildBox resolves the policy and proves the mechanism with a no-op. It
-// says why the host cannot sandbox the launch (no runner, a failed probe),
-// or returns the policy error that refuses it outright: a credential or
-// state path that cannot be resolved or would re-open more than the agent's
-// own data, or a profile that cannot be spelled.
+// says why the host cannot sandbox the launch (no runner, a failed Seatbelt
+// probe), or returns the policy error that refuses it outright: a credential
+// or state path that cannot be resolved or would re-open more than the
+// agent's own data, a profile that cannot be spelled, or a bubblewrap that
+// did not pass its probe.
 func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*reviewBox, string, error) {
 	mechanism, runner, why := st.reviewMechanism()
 	if why != "" {
@@ -595,7 +597,17 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 		return nil, "", err
 	}
 	why, perr := st.probeBox(ctx, box)
-	return box, why, perr
+	return box, why, unproven(box.mechanism, why, perr)
+}
+
+// unproven refuses a bubblewrap whose probe did not pass, however it failed.
+// It is installed, so the launch was meant to be sandboxed, and one without it
+// shares your network: only a missing bubblewrap is a host that cannot.
+func unproven(mechanism, why string, err error) error {
+	if err != nil || why == "" || mechanism != hostsandbox.BwrapTool {
+		return err
+	}
+	return &policyError{err: jq.NewErrf("%s; let bubblewrap create user and network namespaces", why)}
 }
 
 // decidedBox resolves one launch's policy and stamps it with the decided
@@ -618,7 +630,7 @@ func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string,
 	if mechanism != hostsandbox.BwrapTool {
 		return box, nil
 	}
-	return box, box.ownNetwork(def, allowance.EgressHosts, st.req.Environ)
+	return box, box.ownNetwork(def, allowance.EgressHosts, env, st.req.Environ)
 }
 
 // sandboxAllowance reads the review sandbox allowance from the operator's
@@ -749,10 +761,12 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 		return ctx.Err().Error(), nil
 	case err != nil:
 		return fmt.Sprintf("%s could not start (%v)", box.mechanism, err), nil
-	case res.TimedOut:
+	// A success past the deadline is no proof where only proof lets a launch
+	// start; Seatbelt keeps the answer, since failing it runs claude bare.
+	case res.TimedOut || box.mechanism == hostsandbox.BwrapTool && pctx.Err() != nil:
 		return fmt.Sprintf("%s did not finish its probe within %s", box.mechanism, reviewProbeTimeout), nil
 	case res.ExitCode != 0:
-		return st.probeExit(pctx, box, &core.Command{Env: env, Dir: private}, &res)
+		return st.probeExit(ctx, box, &core.Command{Env: env, Dir: private}, &res)
 	}
 	return "", nil
 }
@@ -768,10 +782,11 @@ func (st *state) probeExit(ctx context.Context, box *reviewBox, probe *core.Comm
 	return fmt.Sprintf("%s could not create the sandbox (exit %d: %s)", box.mechanism, res.ExitCode, detail), nil
 }
 
-// sandboxesWithoutNetwork tells a host with no sandbox from one that only
-// cannot make a network: on the second, running a self-confining row bare
-// would give up the file sandbox it had, so every row refuses there.
+// sandboxesWithoutNetwork tells a bubblewrap that cannot sandbox at all from
+// one that only cannot make a network, which is what the refusal then names.
 func (st *state) sandboxesWithoutNetwork(ctx context.Context, runner, dir string, env []string) bool {
+	ctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
+	defer cancel()
 	res, err := st.commander().Run(ctx, &core.Command{
 		Argv: []string{
 			runner, hostsandbox.ROBind, "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true",
@@ -784,7 +799,7 @@ func (st *state) sandboxesWithoutNetwork(ctx context.Context, runner, dir string
 // policyError is a review-sandbox policy that cannot be built — a credential
 // layout the sandbox cannot hide safely. It refuses every launch, a
 // self-confining row's included, unlike a host whose mechanism is missing
-// or fails its probe run.
+// or whose Seatbelt fails its probe run.
 type policyError struct{ err error }
 
 func (e *policyError) Error() string { return e.err.Error() }

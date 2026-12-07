@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // requireOwnNetwork skips where no review sandbox has a network of its own.
@@ -27,6 +28,7 @@ func requireOwnNetwork(t *testing.T) {
 	}
 	probe := exec.CommandContext(t.Context(), "bwrap", "--ro-bind", "/", "/", "--dev", "/dev",
 		"--proc", "/proc", "--unshare-pid", "--unshare-net", "true")
+	probe.WaitDelay = time.Second
 	if out, err := probe.CombinedOutput(); err != nil {
 		if os.Getenv("CI") != "" {
 			t.Fatalf("CI cannot create the network namespace: %v: %s", err, out)
@@ -98,8 +100,13 @@ func assertReached(t *testing.T, log string) {
 // assertAsked proves want is the one thing that left the machine.
 func assertAsked(t *testing.T, asked <-chan string, want string) {
 	t.Helper()
-	if got := <-asked; got != want {
-		t.Errorf("the operator's proxy was asked %q, want %q", got, want)
+	select {
+	case got := <-asked:
+		if got != want {
+			t.Errorf("the operator's proxy was asked %q, want %q", got, want)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatalf("the operator's proxy was never asked %q", want)
 	}
 	if len(asked) != 0 {
 		t.Errorf("the operator's proxy was also asked %q: a refused host left the machine", <-asked)

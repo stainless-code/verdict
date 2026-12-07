@@ -32,7 +32,10 @@ type MCP struct {
 
 // Launch describes one non-interactive invocation.
 type Launch struct {
-	Usage          *Usage
+	Usage *Usage
+	// ProxySetting names the key of a file in the ephemeral home that the CLI
+	// takes as its HTTPS proxy when the environment sets none.
+	ProxySetting   *SeedKey
 	KeyEnvCitation string
 	Citation       string
 	Name           string
@@ -252,6 +255,9 @@ type EphemeralVar struct {
 	Seed     []string
 }
 
+// SeedKey names one top-level key of a JSON file.
+type SeedKey struct{ File, Key string }
+
 // LoginDB is a login the CLI keeps in its SQLite database rather than a
 // file, as opencode's credential table: a review launch reads the table's
 // provider logins read-only from the real database — Path below the real
@@ -324,6 +330,8 @@ const (
 // modelFlag is the argument every shipped row takes a model name on; a row
 // whose binary spells it differently carries its own value.
 const modelFlag = "--model"
+
+const filePiSettings = "settings.json"
 
 // The docs each row cites for its CLI facts, shared by the launch citation and
 // the permission or continuation claim beside it.
@@ -1234,13 +1242,16 @@ var catalog = []Agent{
 			// third-party code a review does not need.
 			StateReadOnly: []string{".pi"},
 			StateEphemeral: []EphemeralVar{{
-				Name: "PI_CODING_AGENT_DIR", Root: ".pi/agent", Seed: []string{"auth.json", "models.json", "settings.json"},
-				SeedKeys: map[string][]string{"settings.json": {
+				Name: "PI_CODING_AGENT_DIR", Root: ".pi/agent", Seed: []string{"auth.json", "models.json", filePiSettings},
+				SeedKeys: map[string][]string{filePiSettings: {
 					"defaultProvider", "defaultModel", "defaultThinkingLevel", "modelThinkingLevels", "enabledModels",
 					"thinkingBudgets", "transport", "retry", "httpProxy", "httpIdleTimeoutMs",
 					"websocketConnectTimeoutMs", "websockets", "cacheWarming", "compaction",
 				}},
 			}},
+			// Applied only where HTTPS_PROXY is unset, per its docs and its
+			// CLI's source; Linux reviews set it to verdict's relay.
+			ProxySetting:  &SeedKey{File: filePiSettings, Key: "httpProxy"},
 			StateEnv:      []StateVar{{Name: "PI_CODING_AGENT_DIR", Root: ".pi/agent"}},
 			StateCitation: docPiConfig,
 			SandboxSignIn: SignInVerified,

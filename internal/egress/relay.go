@@ -12,7 +12,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
+	"time"
 )
 
 // RelayFlag is the hidden command that runs the relay inside the sandbox. It
@@ -31,6 +33,10 @@ const (
 // kernel's ephemeral range, so an agent's own server on a port it did not
 // choose cannot take it.
 const firstPort = 18080
+
+// relayLinger is how long a silent client keeps a connection whose host side
+// has finished.
+const relayLinger = 30 * time.Second
 
 // noForwards stands for an empty forward list in the relay's argv.
 const noForwards = "-"
@@ -197,16 +203,49 @@ func accept(ln net.Listener, open opener) {
 		if err != nil {
 			return
 		}
-		go carry(client, open)
+		go carry(client, open, relayLinger)
 	}
 }
 
-func carry(client net.Conn, open opener) {
+// carry ends once both sides have. After the host's side has, a client that
+// sends nothing for linger is let go: the host may have closed the whole
+// connection, which only a write would show.
+func carry(client net.Conn, open opener, linger time.Duration) {
 	defer func() { _ = client.Close() }()
 	remote, err := open(context.Background())
 	if err != nil {
 		return
 	}
 	defer func() { _ = remote.Close() }()
-	splice(client, client, remote, remote)
+	var finished atomic.Bool
+	silent := time.AfterFunc(linger, func() {
+		_ = client.Close()
+		_ = remote.Close()
+	})
+	silent.Stop()
+	defer silent.Stop()
+	sent := touching{from: client, touch: func() {
+		if finished.Load() {
+			silent.Reset(linger)
+		}
+	}}
+	splice(client, sent, remote, ending{from: remote, ended: func() {
+		finished.Store(true)
+		silent.Reset(linger)
+	}})
+}
+
+// ending reports the read that finds there is nothing more.
+type ending struct {
+	from  io.Reader
+	ended func()
+}
+
+// Read implements [io.Reader].
+func (e ending) Read(b []byte) (int, error) {
+	n, err := e.from.Read(b)
+	if err != nil {
+		e.ended()
+	}
+	return n, err //nolint:wrapcheck // io.Copy reads io.EOF itself
 }

@@ -143,7 +143,6 @@ func start(ctx context.Context, cfg Config, tune tuning) (*Proxy, error) {
 		MaxHeaderBytes: maxHeader,
 		// net/http would answer OPTIONS * itself, before the token is read.
 		DisableGeneralOptionsHandler: true,
-		BaseContext:                  func(net.Listener) context.Context { return p.ctx },
 	}
 	listener := &capped{Listener: ln, slots: make(chan struct{}, tune.MaxConns), over: p.overflow}
 	go func() { _ = p.server.Serve(listener) }() //nolint:errcheck // ends when Close closes the server
@@ -225,7 +224,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.refuse(w, r.Host, http.StatusForbidden, "verdict: this host is not on the review's egress allowlist")
 		return
 	}
-	remote, err := dial(r.Context())
+	// Not the request's context: net/http cancels it when a client that has
+	// finished sending is seen to, while it still waits for the tunnel.
+	remote, err := dial(p.ctx) //nolint:contextcheck // the proxy's lifetime on purpose, per above
 	switch {
 	case errors.Is(err, errHostLocal):
 		p.refuse(w, r.Host, http.StatusForbidden, "verdict: this host resolves to an address on this machine or its link")
@@ -331,9 +332,7 @@ func dialLoopback(ctx context.Context, port string) (net.Conn, error) {
 }
 
 // tunnel carries the two connections until both sides finish, the proxy
-// closes, or neither says anything for p.idle. The request's context may not
-// end it: net/http cancels that once a read of the hijacked connection reaches
-// the end, which is a client that has finished sending and awaits its answer.
+// closes, or neither says anything for p.idle.
 func (p *Proxy) tunnel(w http.ResponseWriter, remote net.Conn) {
 	defer func() { _ = remote.Close() }()
 	client, buffered, err := http.NewResponseController(w).Hijack()

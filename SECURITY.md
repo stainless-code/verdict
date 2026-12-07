@@ -147,9 +147,9 @@ In scope (highest priority first):
   listed under `sandbox.loopback_ports`. A listed host is checked at the
   address it resolves to as the proxy connects: loopback, unspecified,
   link-local, multicast, cloud metadata addresses, and their IPv4-mapped and
-  NAT64 spellings are refused, and so is a name that resolves to any other
-  address of the machine's own, so a name that rebinds opens nothing on the
-  machine. One launch holds at most 128 connections, and a tunnel silent for
+  NAT64 spellings are refused, and so is a name that resolves into the shared
+  address space (`100.64.0.0/10`) or to any other address of the machine's
+  own, so a name that rebinds opens nothing on the machine. One launch holds at most 128 connections, and a tunnel silent for
   15 minutes is closed. A row that has not been seen reaching
   its model through that proxy refuses `review-sandbox-unavailable`, as does a
   host whose `bwrap` cannot make the namespace. The bound is verdict's sandbox,
@@ -222,7 +222,8 @@ In scope (highest priority first):
   any account, a diff that talks an agent into it can send what the agent read
   to that provider under someone else's key, and whatever answers on a listed
   host or loopback port is the agent's to talk to, at a private or LAN address
-  too, and at the machine's own address when the operator's entry spells it;
+  too, and at a shared-space address or the machine's own when the operator's
+  entry spells it;
   behind the operator's own proxy, a name
   only that proxy resolves goes where the proxy sends it, since verdict can
   check only what the name resolves to on the machine; on macOS a service bound to the
@@ -251,8 +252,10 @@ In scope (highest priority first):
   inside the sandbox. `codex` runs in its own `--sandbox workspace-write`
   sandbox instead of verdict's — a nested Seatbelt profile fails on macOS —
   so codex confines its writes to the snapshot but nothing hides the
-  credential table from its reads. With no sandbox (Windows, Linux without
-  `bwrap`, a failed probe), and so in the host's network, `claude` (shell denied, write grant scoped to the
+  credential table from its reads. On Linux a `bwrap` that is installed but
+  does not pass its probe, however it fails, refuses every agent verdict
+  sandboxes. With no sandbox (Windows, Linux without `bwrap`, macOS where
+  `sandbox-exec` is missing or fails its probe), and so in the host's network, `claude` (shell denied, write grant scoped to the
   bundle, `--permission-mode default` pinned, and no write-tool allow rule
   at all in the operator's own settings) and `codex` (its own
   sandbox, no operator flag deciding it) run with a warning that their reads

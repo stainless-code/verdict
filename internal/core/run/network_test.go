@@ -143,7 +143,7 @@ func TestOwnNetworkJoinsTheRowsHostsAndTheOperators(t *testing.T) {
 	t.Parallel()
 	row := &agentcatalog.Launch{EgressHosts: []string{"api.provider.test"}}
 	box := &reviewBox{loopbackPorts: []int{1024}}
-	if err := box.ownNetwork(row, []string{"gateway.corp.test:8443"}, nil); err != nil {
+	if err := box.ownNetwork(row, []string{"gateway.corp.test:8443"}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"api.provider.test:443", "gateway.corp.test:8443"}; !slices.Equal(box.egressHosts, want) {
@@ -169,7 +169,7 @@ func TestOwnNetworkRefusesWhatItCannotServe(t *testing.T) {
 		{want: "ALL_PROXY must name an http or https proxy", env: []string{"ALL_PROXY=socks5://proxy.test:1080"}},
 	} {
 		box := &reviewBox{loopbackPorts: tc.ports}
-		if err := box.ownNetwork(&agentcatalog.Launch{}, tc.hosts, tc.env); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := box.ownNetwork(&agentcatalog.Launch{}, tc.hosts, nil, tc.env); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("ownNetwork = %v, want %q", err, tc.want)
 		}
 	}

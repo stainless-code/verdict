@@ -1,6 +1,7 @@
 package egress
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 	"testing"
@@ -92,7 +93,7 @@ func globalAddresses(t *testing.T) []netip.Addr {
 func TestOffLimits(t *testing.T) {
 	t.Parallel()
 	for _, own := range globalAddresses(t) {
-		if offLimits(own.String())(own) || !offLimits("llm.test")(own) {
+		if offLimits(own.String(), net.InterfaceAddrs)(own) || !offLimits("llm.test", net.InterfaceAddrs)(own) {
 			t.Error("this machine's own address is not held to names alone")
 		}
 	}
@@ -109,6 +110,45 @@ func TestOwnAddressReadsThroughNAT64(t *testing.T) {
 	} {
 		if got := isOneOf(own, netip.MustParseAddr(address)); got != held {
 			t.Errorf("isOneOf(%s) = %v, want %v", address, got, held)
+		}
+	}
+}
+
+// TestOffLimitsAsksForTheAddressesAsItDials: one this machine gains while a
+// name is looked up still counts, and not knowing them refuses.
+func TestOffLimitsAsksForTheAddressesAsItDials(t *testing.T) {
+	t.Parallel()
+	gained := netip.MustParseAddr("203.0.113.9")
+	var held []net.Addr
+	var failure error
+	refused := offLimits("llm.test", func() ([]net.Addr, error) { return held, failure })
+	if refused(gained) {
+		t.Fatal("refused before this machine held it")
+	}
+	held = []net.Addr{&net.IPNet{IP: net.ParseIP("203.0.113.9")}}
+	if !refused(gained) {
+		t.Error("an address gained after the lookup started was reached")
+	}
+	held, failure = nil, errors.New("no netlink")
+	if !refused(gained) {
+		t.Error("reached an address without knowing the machine's own")
+	}
+}
+
+// TestOffLimitsSharedSpace: a name may not lead there; spelling the address is
+// the operator's choice, and the metadata service inside it stays closed.
+func TestOffLimitsSharedSpace(t *testing.T) {
+	t.Parallel()
+	none := func() ([]net.Addr, error) { return nil, nil }
+	for address, want := range map[string]struct{ byName, spelled bool }{
+		"100.63.255.255": {}, "100.128.0.0": {},
+		"100.64.0.0": {byName: true}, "100.127.255.255": {byName: true}, "::ffff:100.64.0.1": {byName: true},
+		"100.100.100.200": {byName: true, spelled: true},
+	} {
+		addr := netip.MustParseAddr(address)
+		got := offLimits("llm.test", none)(addr)
+		if spelled := offLimits(address, none)(addr); got != want.byName || spelled != want.spelled {
+			t.Errorf("%s: by name %v, spelled %v; want %+v", address, got, spelled, want)
 		}
 	}
 }

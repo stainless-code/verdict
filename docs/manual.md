@@ -4586,7 +4586,9 @@ rule at all (see "Sockets and services").
   not in. **What stays open on Linux:** a filesystem socket outside those
   directories and the credential table, one under `HOME` for example, which
   belongs to no network namespace.
-- **Network (Linux).** The launch runs under `bwrap --unshare-net`: a network
+- **Network (Linux).** A launch in verdict's sandbox runs under
+  `bwrap --unshare-net` (`codex` keeps its own sandbox by default, so nothing here
+  applies to it unless your `--` arguments decide its permissions): a network
   namespace with its own loopback and no route anywhere, so it reaches no
   service on your machine's loopback and no remote host by itself, whether or
   not its client reads proxy variables. The way out is a proxy verdict runs
@@ -4601,20 +4603,24 @@ rule at all (see "Sockets and services").
   warning names each destination turned away. Nothing beyond bubblewrap is
   needed. Your own `HTTPS_PROXY` or `ALL_PROXY` (an `http` or `https` proxy;
   any other refuses `review-sandbox-unavailable`) is chained on the host side,
-  with your `NO_PROXY` deciding what goes direct.
+  with your `NO_PROXY` deciding what goes direct. A `pi` review chains the
+  `httpProxy` of its `settings.json` the same way when you set no
+  `HTTPS_PROXY`, as `pi` itself would.
 
   Listing a name does not list where it points. As it connects, the proxy
   checks the address the name resolved to, and answers 403 for loopback
-  (`127.0.0.0/8`, `::1`), unspecified (`0.0.0.0/8`, `::`), link-local (the
-  `169.254.169.254` metadata address among them), multicast, the IPv6 metadata
-  addresses `fd00:ec2::254` and `fd20:ce::254`, and the IPv4-mapped and NAT64
-  spellings of those (`64:ff9b::/96`, and all of `64:ff9b:1::/48`).
-  `loopback_ports` is the one way to your own loopback. A listed name that
-  resolves to any address of your machine's own is refused too; an entry that
-  spells that address is your choice and is reached. Other private and LAN
-  addresses stay reachable, for a gateway inside your network. Your own proxy
-  may be on loopback,
-  but not on an unspecified, link-local, or metadata address. A tunnel it
+  (`127.0.0.0/8`, `::1`), unspecified (`0.0.0.0/8`, `::`), link-local
+  (`169.254.0.0/16` and `fe80::/10`, where most clouds serve metadata),
+  multicast, the metadata addresses outside link-local (`100.100.100.200`,
+  `fd00:ec2::254`, `fd20:ce::254`), and the IPv4-mapped and NAT64 spellings of
+  all of those (`64:ff9b::/96`, and all of `64:ff9b:1::/48`).
+  `loopback_ports` is the one way to your own loopback. By default a listed
+  name is also refused when it resolves into the shared address space
+  `100.64.0.0/10` (carrier-grade NAT, which some VPNs number from) or to any
+  address of your machine's own; an entry that spells such an address is your
+  choice and is reached. Other private and LAN addresses stay reachable, for a
+  gateway inside your network. Your own proxy may be on loopback, but not on
+  an unspecified, link-local, or metadata address. A tunnel it
   carries, it resolves itself: verdict refuses a name that resolves to one of
   the addresses above on your machine, and a name only your proxy resolves is
   your proxy's to police. One launch holds at most 128 connections at once
@@ -4894,12 +4900,18 @@ that holds the reviewed tree, a path the profile cannot spell, or a
 credential layout the sandbox cannot hide safely (a location that is or
 resolves to a home, a link chain it cannot pin down, a credential directory
 it cannot make). These refusals apply to every agent, `claude` and `codex`
-included: none falls back to an unsandboxed run. With no
-sandbox at all — Windows, Linux without `bwrap`, a probe that fails (Ubuntu
-24.04 restricts the unprivileged user namespaces `bwrap` needs unless
-`kernel.apparmor_restrict_unprivileged_userns=0`) — `claude` (shell denied,
+included: none falls back to an unsandboxed run. With no sandbox to be had —
+Windows, Linux without `bwrap`, macOS where
+`sandbox-exec` is missing or fails its probe — `claude` (shell denied,
 write grant scoped to the bundle) and `codex` (its own sandbox) still run, warned
-that their reads are not confined; every other agent refuses
+that their reads are not confined, and on Linux that they share your network.
+A `bwrap` that is installed but does not pass its probe is not that case: it
+refuses every agent verdict sandboxes, `claude` included, whether the probe
+fails, cannot start, or does not finish in time (Ubuntu 24.04 restricts the
+unprivileged user namespaces `bwrap` needs unless
+`kernel.apparmor_restrict_unprivileged_userns=0`).
+
+With no sandbox, every other agent refuses
 `review-sandbox-unavailable` before it starts, as does `claude` with
 `--allow-shell`, your own permission flags, or any allow rule for a write
 tool (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`, whatever path it names)

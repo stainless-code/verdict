@@ -12,17 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/egress"
 )
 
-// freePort is a loopback port nothing held a moment ago.
-func freePort(t *testing.T) string {
-	t.Helper()
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = ln.Close() }()
-	return strconv.Itoa(portOf(t, ln))
-}
-
 // TestRelayAnswersWithTheAgentsExitStatus: the launch reads the relay's
 // status as the agent's.
 func TestRelayAnswersWithTheAgentsExitStatus(t *testing.T) {
@@ -36,7 +25,8 @@ func TestRelayAnswersWithTheAgentsExitStatus(t *testing.T) {
 		"signaled":    {argv: []string{"/bin/sh", "-c", "kill -TERM $$"}, want: 143},
 		"not started": {argv: []string{"/nonexistent/agent"}, want: 127},
 	} {
-		args := append([]string{"/nonexistent/proxy.sock", freePort(t), "-", "--"}, tc.argv...)
+		// Port 0: nothing connects to the proxy, so the kernel may choose.
+		args := append([]string{"/nonexistent/proxy.sock", "0", "-", "--"}, tc.argv...)
 		if got := egress.Relay(args, io.Discard); got != tc.want {
 			t.Errorf("%s: exit = %d, want %d", name, got, tc.want)
 		}

@@ -3,8 +3,11 @@ package run
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/core"
@@ -20,13 +23,16 @@ const relaySocketPlaceholder = "{egress-socket}"
 // capability inside its namespace.
 const minUnprivilegedPort = 1024
 
-// ownNetwork resolves what a Linux launch's proxy allows and the binary the
-// sandbox runs as its relay. env is the operator's: a proxy there that cannot
-// be chained refuses here, so --print says what a launch would do.
-func (b *reviewBox) ownNetwork(def *agentcatalog.Launch, extra, env []string) error {
-	if err := cmp.Or(egress.CheckEnv(env), relayable(b.loopbackPorts)); err != nil {
+// ownNetwork resolves what a Linux launch's proxy allows, what it chains
+// through, and the binary the sandbox runs as its relay. env is the launch's
+// and host the operator's: a proxy there that cannot be chained refuses here,
+// so --print says what a launch would do.
+func (b *reviewBox) ownNetwork(def *agentcatalog.Launch, extra, env, host []string) error {
+	chain, err := upstreamEnv(def, env, host)
+	if err := cmp.Or(err, relayable(b.loopbackPorts)); err != nil {
 		return &policyError{err: err}
 	}
+	b.upstreamEnv = chain
 	for _, entry := range slices.Concat(def.EgressHosts, extra) {
 		address, why := agentcatalog.EgressHost(entry)
 		if why != "" {
@@ -40,6 +46,71 @@ func (b *reviewBox) ownNetwork(def *agentcatalog.Launch, extra, env []string) er
 	}
 	b.relayBinary, b.relaySocket, b.egressEnv = self, relaySocketPlaceholder, def.EgressEnv
 	return nil
+}
+
+// upstreamEnv is the environment whose proxy the launch's own proxy chains
+// through: the operator's, or, where they set no HTTPS proxy and the agent
+// takes one from its settings, that setting — which the relay's variables
+// would otherwise override inside the sandbox. It refuses one that cannot be
+// chained.
+func upstreamEnv(def *agentcatalog.Launch, env, host []string) ([]string, error) {
+	value := settingProxy(def, env)
+	if value == "" || slices.ContainsFunc(host, setsHTTPSProxy) {
+		return host, egress.CheckEnv(host) //nolint:wrapcheck // the proxy's message is the refusal's reason
+	}
+	chain := append(slices.Clone(host), "HTTPS_PROXY="+value)
+	if err := egress.CheckEnv(chain); err != nil {
+		at := def.ProxySetting
+		return nil, jq.NewErrf("%s in %s's %s, read as HTTPS_PROXY: %v", at.Key, def.Name, at.File, err)
+	}
+	return chain, nil
+}
+
+// setsHTTPSProxy reports either spelling, empty included: a client that fills
+// in only an unset variable leaves an empty one alone.
+func setsHTTPSProxy(entry string) bool {
+	name, _, _ := strings.Cut(entry, inlineValue)
+	return name == "HTTPS_PROXY" || name == "https_proxy"
+}
+
+// settingProxy reads the proxy from the file the launch's throwaway home is
+// seeded from, "" when it names none. A file that cannot be read safely names
+// none here and refuses the launch when it is copied.
+func settingProxy(def *agentcatalog.Launch, env []string) string {
+	at := def.ProxySetting
+	if at == nil {
+		return ""
+	}
+	var settings map[string]any
+	for _, v := range def.StateEphemeral {
+		if json.Unmarshal(seededSetting(v, *at, env), &settings) == nil {
+			break
+		}
+	}
+	value, _ := settings[at.Key].(string) //nolint:errcheck // any other type names no proxy
+	return strings.TrimSpace(value)
+}
+
+// seededSetting is the proxy's file as the copy would keep it, that key alone.
+func seededSetting(v agentcatalog.EphemeralVar, at agentcatalog.SeedKey, env []string) []byte {
+	home, ok := hostsandbox.Home(env)
+	if !ok || !filepath.IsAbs(home) {
+		return nil
+	}
+	source, err := ephemeralSource(v, home, env)
+	if err != nil {
+		return nil
+	}
+	root, err := os.OpenRoot(source.path)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = root.Close() }()
+	raw, err := readSeed(root, filepath.FromSlash(at.File))
+	if err != nil || raw == nil {
+		return nil
+	}
+	return filterSeed(at.File, raw, []string{at.Key})
 }
 
 // relayable reports a listed port the relay could not listen on.
@@ -64,7 +135,7 @@ func (st *state) network(ctx context.Context, box *reviewBox, env []string,
 		return box, env, func(string) {}, nil
 	}
 	proxy, err := egress.Start(ctx, egress.Config{
-		Allow: box.egressHosts, LoopbackPorts: box.loopbackPorts, Env: st.req.Environ,
+		Allow: box.egressHosts, LoopbackPorts: box.loopbackPorts, Env: box.upstreamEnv,
 	})
 	if err != nil {
 		return nil, nil, nil, err //nolint:wrapcheck // the proxy's message is the refusal's reason

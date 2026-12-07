@@ -27,7 +27,10 @@ var (
 	nat64      = netip.MustParsePrefix("64:ff9b::/96")
 	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
 	// Cloud metadata services that answer outside link-local.
-	metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("fd20:ce::254")}
+	metadata = []netip.Addr{
+		netip.AddrFrom4([net.IPv4len]byte{100, 100, 100, 200}),
+		netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("fd20:ce::254"),
+	}
 )
 
 // Unwrapped is the address a connection to addr arrives at: an IPv4 address
@@ -41,9 +44,9 @@ func Unwrapped(addr netip.Addr) netip.Addr {
 	return netip.AddrFrom4([net.IPv4len]byte(wrapped[net.IPv6len-net.IPv4len:]))
 }
 
-// HostLocal reports an address that is this machine, its link, or its cloud's
-// metadata service: nowhere an egress host may lead, whatever name or IPv6
-// wrapping led there.
+// HostLocal reports an address that is this machine, its link (where most
+// clouds serve metadata), or a metadata service outside it: nowhere an egress
+// host may lead, whatever name or IPv6 wrapping led there.
 func HostLocal(addr netip.Addr) bool {
 	addr = Unwrapped(addr)
 	return addr.IsLoopback() || addr.IsUnspecified() || addr.IsLinkLocalUnicast() || addr.IsMulticast() ||
@@ -97,7 +100,10 @@ func unreachable(host string) string {
 		return ""
 	case err != nil || addr.Zone() != "":
 		return notAHost
-	case addr.IsLoopback() || addr.IsUnspecified():
+	case addr.IsUnspecified():
+		return "is an unspecified address, not a destination: name localhost and list its port under " +
+			"sandbox.loopback_ports for a service on this machine"
+	case addr.IsLoopback():
 		return ownLoopback
 	case HostLocal(addr):
 		return "is a link-local, multicast, or cloud metadata address, which the review proxy never connects to"
@@ -155,6 +161,11 @@ func dnsName(host string) bool {
 		}
 	}
 	last := labels[len(labels)-1]
-	return strings.ContainsFunc(last, func(r rune) bool { return r >= 'a' && r <= 'z' }) &&
-		!strings.HasPrefix(last, "0x")
+	return strings.ContainsFunc(last, func(r rune) bool { return r >= 'a' && r <= 'z' }) && !hexNumber(last)
+}
+
+// hexNumber reports a label a resolver reads as part of an address.
+func hexNumber(label string) bool {
+	digits, prefixed := strings.CutPrefix(label, "0x")
+	return prefixed && strings.Trim(digits, "0123456789abcdef") == ""
 }

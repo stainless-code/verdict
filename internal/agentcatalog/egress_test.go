@@ -67,6 +67,9 @@ func TestEgressHost(t *testing.T) {
 		"fd00::1":               "[fd00::1]:443",
 		"[fd00::1]:8443":        "[fd00::1]:8443",
 		"xn--bcher-kva.example": "xn--bcher-kva.example:443",
+		"0xgateway":             "0xgateway:443",
+		"api.0xg":               "api.0xg:443",
+		"100.64.0.1:8443":       "100.64.0.1:8443",
 		"2001:0DB8:0::1":        "[2001:db8::1]:443",
 		"[::ffff:10.1.2.3]:80":  "10.1.2.3:80",
 		"64:ff9b::808:808":      "[64:ff9b::808:808]:443",
@@ -81,7 +84,7 @@ func TestEgressHost(t *testing.T) {
 func TestEgressHostRefusals(t *testing.T) {
 	t.Parallel()
 	const shape, port, loopback = "is not a host", "needs a port", "sandbox.loopback_ports"
-	const never = "never connects to"
+	const never, unspecified = "never connects to", "is an unspecified address"
 	for entry, want := range map[string]string{
 		"": shape, "*": shape, "*.provider.test": shape, "https://provider.test": port,
 		"provider.test/v1": shape, "user@provider.test": shape, "a b": shape, "-a.test": shape,
@@ -90,7 +93,8 @@ func TestEgressHostRefusals(t *testing.T) {
 		"a:b:c":     shape,
 		"localhost": loopback, "LocalHost:11434": loopback, "api.localhost": loopback,
 		"127.0.0.1": loopback, "127.9.9.9:80": loopback, "::1": loopback, "[::ffff:127.0.0.1]": loopback,
-		"0.0.0.0": loopback, "::": loopback, "ip6-localhost": loopback, "ip6-loopback:80": loopback,
+		"0.0.0.0": unspecified, "[::]:11434": unspecified,
+		"0xdead": shape, "127.0.0.0x1": shape, "100.100.100.200": never, "64:ff9b::6464:64c8": never, "ip6-localhost": loopback, "ip6-loopback:80": loopback,
 		"localhost.localdomain": loopback, "localhost6": loopback,
 		"[provider.test]": shape, "[provider.test]:443": shape, "[10.1.2.3]": shape, "provider.test]": shape,
 		"[fd00::1": shape, "2001:db8::1%eth0": shape,

@@ -118,11 +118,12 @@ func usageText() string {
 		"    codex keeps its own workspace sandbox instead. With no sandbox (Windows, Linux without\n" +
 		"    bwrap) claude and codex run warned when they confine their own writes (claude: no --allow-shell,\n" +
 		"    no permission flags, no write allow rule in your Claude settings; codex: its own sandbox) and\n" +
-		"    every other agent refuses review-sandbox-unavailable; a policy that cannot be built refuses all;\n" +
-		"    --allow-unsandboxed-review runs every launch without it. verify --sandbox is untouched.\n" +
-		"    On Linux the sandbox also has a network of its own, left through verdict's HTTPS proxy\n" +
-		"    to the agent's provider hosts, your sandbox.egress_hosts, and your sandbox.loopback_ports;\n" +
-		"    claude, codex, opencode, pi and your agents with egress_hosts review there, others refuse.\n" +
+		"    every other agent refuses review-sandbox-unavailable; a policy that cannot be built, or a bwrap\n" +
+		"    that fails its check, refuses all; --allow-unsandboxed-review runs every launch without it.\n" +
+		"    verify --sandbox is untouched. On Linux the sandbox also has a network of its own, left through\n" +
+		"    verdict's HTTPS proxy to the agent's provider hosts, your sandbox.egress_hosts, and your\n" +
+		"    sandbox.loopback_ports; claude, opencode, pi and your agents with egress_hosts review there,\n" +
+		"    others refuse. codex's own sandbox is outside that network boundary.\n" +
 		"    claude launches also carry a write grant to the launch's own bundle directory\n" +
 		"    (--allowedTools=Edit(./.verdict/state/<pr>/**)) so the review.json write needs no permission\n" +
 		"    flag; it adds an allow rule and removes none from your Claude settings. Your own permission\n" +

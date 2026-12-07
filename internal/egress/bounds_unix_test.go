@@ -184,6 +184,8 @@ func TestProxyRefusesANameThatLeadsHome(t *testing.T) {
 	for name, addr := range map[string]string{
 		"loopback": "127.0.0.1", "ipv6 loopback": "::1", "unspecified": "0.0.0.0", "mapped": "::ffff:127.0.0.1",
 		"nat64": "64:ff9b::7f00:1", "metadata": "169.254.169.254", "ipv6 link-local": "fe80::1",
+		"alibaba metadata": "100.100.100.200", "translated alibaba metadata": "64:ff9b::6464:64c8",
+		"aws ipv6 metadata": "fd00:ec2::254", "shared address space": "100.64.0.1", "its far end": "100.127.255.254",
 	} {
 		operator := startOperator(t)
 		wantNoWayHome(t, name, addr, port, nil)

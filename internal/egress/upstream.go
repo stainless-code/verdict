@@ -24,6 +24,10 @@ import (
 // lookupTimeout bounds checking a name the operator's proxy will resolve.
 const lookupTimeout = 3 * time.Second
 
+// sharedSpace is RFC 6598's, which carriers and some VPNs number from and one
+// cloud serves its metadata inside.
+var sharedSpace = netip.PrefixFrom(netip.AddrFrom4([net.IPv4len]byte{100, 64}), 10)
+
 // errHostLocal is a destination that resolved to this machine, its link, or
 // its cloud's metadata service, where a listed host may not be.
 var errHostLocal = errors.New("the address is on this machine or its link")
@@ -116,7 +120,7 @@ func (u *upstream) dial(ctx context.Context, address string) (net.Conn, error) {
 		return nil, jq.Sealed("read the destination", err)
 	}
 	if u.proxy == nil || u.bypasses(host, port) {
-		return u.dialTCP(ctx, address, offLimits(host))
+		return u.dialTCP(ctx, address, offLimits(host, net.InterfaceAddrs))
 	}
 	if u.leadsHome(ctx, host) {
 		return nil, errHostLocal //nolint:wrapcheck // this package's own sentinel
@@ -124,16 +128,21 @@ func (u *upstream) dial(ctx context.Context, address string) (net.Conn, error) {
 	return u.through(ctx, address)
 }
 
-// offLimits is where the listed host may not lead. A name may not lead to an
-// address of this machine's either, where a service bound to every interface
-// answers; an entry that spells the address is the operator choosing it.
-func offLimits(host string) func(netip.Addr) bool {
+// offLimits is where the listed host may not lead. A name may not lead into
+// the shared address space, nor to an address of the machine's own, where a
+// service bound to every interface answers; an entry that spells such an
+// address is the operator choosing it. interfaces is asked as each address is
+// about to be reached, so one gained during the lookup counts.
+func offLimits(host string, interfaces func() ([]net.Addr, error)) func(netip.Addr) bool {
 	if _, err := netip.ParseAddr(host); err == nil {
 		return agentcatalog.HostLocal
 	}
-	own, err := net.InterfaceAddrs()
 	return func(addr netip.Addr) bool {
-		return err != nil || agentcatalog.HostLocal(addr) || isOneOf(own, addr)
+		if agentcatalog.HostLocal(addr) || sharedSpace.Contains(agentcatalog.Unwrapped(addr)) {
+			return true
+		}
+		own, err := interfaces()
+		return err != nil || isOneOf(own, addr)
 	}
 }
 
@@ -160,7 +169,7 @@ func (u *upstream) leadsHome(ctx context.Context, host string) bool {
 		resolver = net.DefaultResolver
 	}
 	addrs, err := resolver.LookupNetIP(ctx, "ip", host)
-	return err == nil && slices.ContainsFunc(addrs, offLimits(host))
+	return err == nil && slices.ContainsFunc(addrs, offLimits(host, net.InterfaceAddrs))
 }
 
 // dialTCP checks the address each attempt is about to reach, after resolution:
@@ -234,10 +243,14 @@ func connect(conn net.Conn, address, auth string) (net.Conn, error) {
 	if err != nil {
 		return nil, jq.Sealed(opening, err)
 	}
-	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		// Closing the body reads what is left of it, so the connection goes
+		// first.
+		_ = conn.Close()
+		_ = resp.Body.Close()
 		return nil, jq.NewErrf("the proxy answered %d to CONNECT", resp.StatusCode)
 	}
+	_ = resp.Body.Close()
 	if err := conn.SetDeadline(time.Time{}); err != nil {
 		return nil, jq.Sealed(opening, err)
 	}
