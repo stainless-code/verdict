@@ -150,8 +150,8 @@ func holdSources(mounts []mount) error {
 		case err != nil:
 			releaseSources(mounts)
 			return jq.NewErrf("%s cannot be held open while bubblewrap mounts it (%v), so a file swapped in there "+
-				"could not be told from it; nothing ran: make that path readable, or raise the open-file limit, and "+
-				"run it again", m.led, err)
+				"could not be told from it; nothing ran: let your user search every directory above it, or raise "+
+				"the open-file limit, and run it again", m.led, err)
 		}
 		m.held = h
 	}
