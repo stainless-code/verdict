@@ -35,7 +35,7 @@ func MeasuredSpend(bundleDir string) Measured {
 }
 
 // BundleMeasuredRows reads a bundle's budget.json measured rows; nil when the
-// ledger is absent or unreadable.
+// ledger is absent or unreadable. It describes a bundle and enforces nothing.
 func BundleMeasuredRows(bundleDir string) []MeasuredRow {
 	return MeasuredRows(readLedger(bundleDir))
 }

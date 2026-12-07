@@ -344,6 +344,9 @@ func localBudgetGates(ctx2 *fetchRunCtx, f *LocalFlags, root, dir string) (budge
 	if ref := ensureBundleDir(root, dir); ref != nil {
 		return budget, ref
 	}
+	if ref := checkReceiptLedger(&budget, dir); ref != nil {
+		return budget, ref
+	}
 	return budget, nil
 }
 

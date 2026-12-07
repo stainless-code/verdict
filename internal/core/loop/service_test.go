@@ -3,6 +3,7 @@ package loopcore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1190,5 +1191,42 @@ func TestLoopRefusalFoldsTheModelName(t *testing.T) {
 	}
 	if want := `"prices":{"a\"b\nerror: forged":{`; !strings.Contains(ref.Message, want) {
 		t.Errorf("refusal %q lacks the escaped settings key %q", ref.Message, want)
+	}
+}
+
+// unreadableSpend is a round whose receipts cannot all be read.
+type unreadableSpend struct{ *fake }
+
+func (u unreadableSpend) cost(string) spend.MTD {
+	return spend.MTD{KnownUSD: "1", KnownCount: 1, Unreadable: []error{errors.New("round/budget.json is a symlink")}}
+}
+
+func TestLoopStopsOnAnUnreadableReceiptUnderACeiling(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 3)
+	h.script.open[1] = 1
+	h.req.MaxCostUSD = "100"
+	resp, ref := run(context.Background(), h.req, unreadableSpend{&fake{t: t, s: h.script}})
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	if resp.Data.Stop != StopCostBudget || resp.Data.Refusal == nil || resp.Data.Refusal.Code != "spend-unreadable" {
+		t.Fatalf("stop = %q, refusal = %+v, want cost-budget with spend-unreadable", resp.Data.Stop, resp.Data.Refusal)
+	}
+	if slices.Contains(h.script.calls, "fix 1") {
+		t.Fatalf("calls = %q, want no spawn after the unreadable receipt", h.script.calls)
+	}
+}
+
+func TestLoopWarnsOnAnUnreadableReceiptWithoutACeiling(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 1)
+	resp, ref := run(context.Background(), h.req, unreadableSpend{&fake{t: t, s: h.script}})
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	want := "round 1's spend is incomplete: round/budget.json is a symlink"
+	if !slices.Contains(resp.Warnings, want) {
+		t.Fatalf("warnings = %q, want %q", resp.Warnings, want)
 	}
 }

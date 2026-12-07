@@ -225,8 +225,8 @@ func TestMTDUnreadableStateDirWarns(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := spend.AggregateMTD(state, time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC))
-	if got.Warning == "" {
-		t.Fatalf("unreadable state dir = %+v, want a warning (not silent zero)", got)
+	if len(got.Unreadable) != 1 {
+		t.Fatalf("unreadable state dir = %+v, want it named (not silent zero)", got)
 	}
 }
 
@@ -234,7 +234,7 @@ func TestMTDMissingStateDirIsSilent(t *testing.T) {
 	root := t.TempDir()
 	state := filepath.Join(root, "state")
 	got := spend.AggregateMTD(state, time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC))
-	if got.Warning != "" || got.KnownUSD != "" || got.KnownCount != 0 || got.UnknownCount != 0 {
+	if len(got.Unreadable) != 0 || got.KnownUSD != "" || got.KnownCount != 0 || got.UnknownCount != 0 {
 		t.Fatalf("missing state dir = %+v, want silent empty result (no warning)", got)
 	}
 }

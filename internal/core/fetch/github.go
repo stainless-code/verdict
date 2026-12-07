@@ -456,7 +456,7 @@ func phaseTwo(
 	if gateErr := budgetGate(ctx2.runner, budget, resolved, f.BudgetConsent); gateErr != nil {
 		return budgetRefusal(gateErr)
 	}
-	return nil
+	return checkReceiptLedger(budget, dir)
 }
 
 func prExtraPaths(prJSON string) string {

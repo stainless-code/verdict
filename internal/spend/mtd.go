@@ -21,10 +21,10 @@ import (
 type MTD struct {
 	Month    string
 	KnownUSD string // exact decimal, "" when no receipt contributed a known amount
-	// Warning is non-empty when the state directory scan itself failed
-	// for a reason other than absence (unreadable directory). Callers
-	// surface it as a warning; an absent directory stays silent.
-	Warning      string
+	// Unreadable names every receipt, bundle or state directory that is there
+	// but could not be counted. KnownUSD then misses an unknown amount, so no
+	// ceiling may be enforced over it. Absence is not listed.
+	Unreadable   []error
 	KnownCount   int
 	UnknownCount int
 }
@@ -56,28 +56,44 @@ func MonthFor(t time.Time) string {
 // sums those whose timestamp falls in the month of now. Receipts are the
 // recorded cost files (cost.json plus chunk cost files) and, when a
 // bundle carries none, its budget.json projected_usd ledger — one
-// authoritative source per bundle. The scan never fails: unreadable
-// files contribute nothing, prior-month receipts are excluded, and an
-// unreadable state directory reports through MTD.Warning.
+// authoritative source per bundle. The scan never fails: prior-month receipts
+// are excluded, and everything that cannot be read lands in MTD.Unreadable.
 func AggregateMTD(stateDir string, now time.Time) MTD {
 	month := MonthFor(now)
 	m := MTD{Month: month}
 	entries, err := os.ReadDir(stateDir)
 	if err != nil {
-		m.Warning = stateDirWarning(stateDir, err)
+		// Windows answers "path not found" for a file in the directory's
+		// place, so a second look decides what is absent.
+		if _, lerr := os.Lstat(stateDir); !errors.Is(lerr, fs.ErrNotExist) {
+			m.Unreadable = []error{accessError(stateDir, err)}
+		}
 		return m
 	}
 	sum := new(big.Rat)
 	known := 0
 	unknown := 0
 	for _, e := range entries {
-		if !e.IsDir() {
-			continue
+		dir := filepath.Join(stateDir, e.Name())
+		switch {
+		case strings.HasPrefix(e.Name(), CheckoutPrefix):
+		case e.IsDir():
+			m.Unreadable = append(m.Unreadable, aggregateBundle(dir, month, sum, &known, &unknown)...)
+		case e.Type() != 0:
+			m.Unreadable = append(m.Unreadable, linkedBundle(dir)...)
 		}
-		aggregateBundle(filepath.Join(stateDir, e.Name()), month, sum, &known, &unknown)
 	}
 	m.settle(sum, known, unknown)
 	return m
+}
+
+// linkedBundle reports a link where a bundle would be: verdict creates no such
+// thing, and its receipts are not counted. A link to a file is not a bundle.
+func linkedBundle(path string) []error {
+	if info, err := os.Stat(path); err == nil && !info.IsDir() {
+		return nil
+	}
+	return []error{unreadable(path, "is a symlink", fixLink)}
 }
 
 // BundleTotal sums every cost receipt one bundle holds, whatever its month,
@@ -90,7 +106,7 @@ func BundleTotal(bundleDir string) MTD {
 	sum := new(big.Rat)
 	known := 0
 	unknown := 0
-	aggregateBundle(bundleDir, allMonths, sum, &known, &unknown)
+	m.Unreadable = aggregateBundle(bundleDir, allMonths, sum, &known, &unknown)
 	m.settle(sum, known, unknown)
 	return m
 }
@@ -106,40 +122,29 @@ func (m *MTD) settle(sum *big.Rat, known, unknown int) {
 	m.UnknownCount = unknown
 }
 
-// stateDirWarning reports the MTD warning for a failed state directory
-// scan — "" when the directory is genuinely absent. On Windows,
-// [os.ReadDir] on a regular file returns ERROR_PATH_NOT_FOUND, which Go
-// maps to [fs.ErrNotExist] — the same error a genuinely absent directory
-// produces. [os.Stat] distinguishes the two so a state dir that is a
-// regular file warns on every platform, not just non-Windows ones.
-func stateDirWarning(stateDir string, err error) string {
-	info, statErr := os.Stat(stateDir)
-	switch {
-	case statErr != nil && errors.Is(statErr, fs.ErrNotExist):
-		return ""
-	case statErr == nil && !info.IsDir():
-		return "month-to-date scan unreadable — state directory is not a directory"
-	default:
-		return "month-to-date scan unreadable — state directory: " + err.Error()
-	}
-}
-
 // aggregateBundle counts one bundle's spend for month from two sources with
 // execution-level single-source within that month: recorded cost files are
 // always counted for their own month, and the budget.json ledger is counted
 // only for rows that are not the pre-run projection of already-counted
 // recorded cost in the same month. A recorded file from another month never
-// suppresses the requested month's ledger rows.
-func aggregateBundle(bundleDir, month string, sum *big.Rat, known, unknown *int) {
+// suppresses the requested month's ledger rows. It returns what it could not
+// read.
+func aggregateBundle(bundleDir, month string, sum *big.Rat, known, unknown *int) []error {
 	// A bundle whose spawns are receipted one by one (the self-review loop's)
 	// is counted from those receipts alone: each carries its own source, and
 	// the agent's bundle-level cost record would count the same spend again.
-	owners, perSpawn := readLedgerOwners(bundleDir)
+	var bad []error
+	ledger, err := ReadLedger(bundleDir)
+	if err != nil {
+		bad = []error{err}
+	}
+	owners, perSpawn := ledgerOwners(ledger)
 	meta := &recordedMeta{maxAt: map[string]time.Time{}, owners: owners}
 	if !perSpawn {
-		aggregateRecorded(bundleDir, month, sum, known, unknown, meta)
+		bad = append(bad, aggregateRecorded(bundleDir, month, sum, known, unknown, meta)...)
 	}
-	aggregateLedger(bundleDir, month, sum, known, unknown, meta)
+	aggregateLedger(ledger, month, sum, known, unknown, meta)
+	return bad
 }
 
 // ledgerOwner is one ledger row as a recorded cost file is matched to it:
@@ -150,12 +155,12 @@ type ledgerOwner struct {
 	measured bool
 }
 
-// readLedgerOwners reads the bundle's ledger rows that can own a recorded
-// cost file, and whether any row receipts a single spawn.
-func readLedgerOwners(bundleDir string) ([]ledgerOwner, bool) {
+// ledgerOwners picks the ledger rows that can own a recorded cost file, and
+// reports whether any row receipts a single spawn.
+func ledgerOwners(ledger []any) ([]ledgerOwner, bool) {
 	var owners []ledgerOwner
 	perSpawn := false
-	for _, row := range readLedger(bundleDir) {
+	for _, row := range ledger {
 		obj, ok := row.(*jq.Obj)
 		if !ok {
 			continue
@@ -168,18 +173,16 @@ func readLedgerOwners(bundleDir string) ([]ledgerOwner, bool) {
 	return owners, perSpawn
 }
 
-// readLedger is the bundle's budget.json rows; nil when it is absent or
-// unreadable.
+// readLedger is [ReadLedger] for the readers that only describe or estimate —
+// the publish footer, the fetch estimate, a projected price — where a ledger
+// that cannot be read contributes nothing. Nothing that enforces a ceiling or
+// rewrites the ledger uses it.
 func readLedger(bundleDir string) []any {
-	raw := openBundleFile(bundleDir, "budget.json")
-	if raw == nil {
-		return nil
-	}
-	doc, err := jq.DecodeOrdered(raw)
+	rows, err := ReadLedger(bundleDir)
 	if err != nil {
 		return nil
 	}
-	return sliceDoc(doc)
+	return rows
 }
 
 // ledgerOwnerOf is one row as an owner; false when its time is unreadable.
@@ -252,24 +255,40 @@ func (m *recordedMeta) note(exec string, at time.Time) {
 // timestamp falls in month and returns the meta describing those in-month
 // recorded receipts; records outside month, and records without a parseable
 // timestamp, name no month's spend and never suppress the ledger.
-func aggregateRecorded(bundleDir, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
-	for _, name := range recordedCostNames(bundleDir) {
-		countRecordedFile(bundleDir, name, month, sum, known, unknown, meta)
+func aggregateRecorded(bundleDir, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) []error {
+	var bad []error
+	names, err := recordedCostNames(bundleDir)
+	if err != nil {
+		bad = []error{err}
 	}
+	for _, name := range names {
+		records, err := readRows(bundleDir, name, true)
+		if err != nil {
+			bad = append(bad, err)
+		}
+		for _, rec := range records {
+			processCostRecord(rec, month, sum, known, unknown, meta)
+		}
+	}
+	return bad
 }
 
-func recordedCostNames(bundleDir string) []string {
-	names := []string{"cost.json"}
-	names = append(names, chunkCostNames(bundleDir)...)
+// recordedCostNames lists the bundle record and every chunk record. The error
+// is a chunk directory that is there but cannot be listed.
+func recordedCostNames(bundleDir string) ([]string, error) {
+	chunks, err := globChunkNames(bundleDir)
+	if err != nil {
+		return []string{"cost.json"}, err
+	}
+	names := append([]string{"cost.json"}, manifestChunkNames(bundleDir)...)
+	names = append(names, chunks...)
 	slices.Sort(names)
-	return slices.Compact(names)
+	return slices.Compact(names), nil
 }
 
-func chunkCostNames(bundleDir string) []string {
-	names := manifestChunkNames(bundleDir)
-	return append(names, globChunkNames(bundleDir)...)
-}
-
+// manifestChunkNames adds the chunk records the manifest names. An unreadable
+// manifest hides none: verdict names every chunk `chunk-NN`, which the
+// directory listing finds on its own.
 func manifestChunkNames(bundleDir string) []string {
 	raw := openBundleFile(bundleDir, filepath.Join(chunksDirName, "manifest.json"))
 	if raw == nil {
@@ -334,40 +353,40 @@ func chunkNameOf(v any) (string, bool) {
 	}
 }
 
-func globChunkNames(bundleDir string) []string {
-	ents, err := os.ReadDir(filepath.Join(bundleDir, chunksDirName))
+// chunkEntries lists the chunk directory: none when there is no directory,
+// an error when what is there cannot be listed.
+func chunkEntries(dir string) ([]os.DirEntry, error) {
+	info, err := os.Lstat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, accessError(dir, err)
+	case info.Mode()&fs.ModeSymlink != 0:
+		return nil, unreadable(dir, "is a symlink", fixLink)
+	case !info.IsDir():
+		return nil, unreadable(dir, "is not a directory", fixKind)
+	}
+	ents, err := os.ReadDir(dir)
 	if err != nil {
-		return nil
+		return nil, accessError(dir, err)
+	}
+	return ents, nil
+}
+
+func globChunkNames(bundleDir string) ([]string, error) {
+	ents, err := chunkEntries(filepath.Join(bundleDir, chunksDirName))
+	if err != nil {
+		return nil, err
 	}
 	var names []string
 	for _, e := range ents {
-		if e.IsDir() {
-			continue
-		}
 		name := e.Name()
-		if !strings.HasPrefix(name, "chunk-") || !strings.HasSuffix(name, ".cost.json") {
-			continue
+		if strings.HasPrefix(name, "chunk-") && strings.HasSuffix(name, ".cost.json") {
+			names = append(names, filepath.Join(chunksDirName, name))
 		}
-		names = append(names, filepath.Join(chunksDirName, name))
 	}
-	return names
-}
-
-// countRecordedFile counts one recorded cost file for month into sum and
-// records its in-month identity in meta. Files without a parseable record
-// contribute nothing.
-func countRecordedFile(bundleDir, name, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
-	raw := openBundleFile(bundleDir, name)
-	if raw == nil {
-		return
-	}
-	doc, err := jq.DecodeOrdered(raw)
-	if err != nil {
-		return
-	}
-	for _, rec := range sliceDoc(doc) {
-		processCostRecord(rec, month, sum, known, unknown, meta)
-	}
+	return names, nil
 }
 
 // processCostRecord counts one cost record when its timestamp falls in
@@ -407,9 +426,9 @@ func processCostRecord(rec any, month string, sum *big.Rat, known, unknown *int,
 // recorded — count once, so the ledger cannot double-count a retried
 // authorization. Rows already represented by in-month recorded cost are
 // suppressed via meta.
-func aggregateLedger(bundleDir, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
+func aggregateLedger(ledger []any, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
 	seen := map[string]bool{}
-	for _, receipt := range readLedger(bundleDir) {
+	for _, receipt := range ledger {
 		countLedgerReceipt(receipt, month, seen, sum, known, unknown, meta)
 	}
 }
@@ -479,9 +498,9 @@ func isLedgerSuppressed(obj *jq.Obj, at any, meta *recordedMeta) bool {
 const ScopeSpawn = "spawn"
 
 // ReadBundleFile reads one bundle file the way the cost scan does: a
-// non-blocking open confined to the bundle, a regular file only, bounded by
-// the cost-record cap. Anything else reads nil, so an agent-written path can
-// neither hang the reader nor point it outside the bundle.
+// non-blocking open confined to the bundle, a regular file only and no link,
+// bounded by the cost-record cap. Anything else reads nil, so an agent-written
+// path can neither hang the reader nor point it outside the bundle.
 func ReadBundleFile(bundleDir, name string) []byte {
 	return openBundleFile(bundleDir, name)
 }
@@ -547,34 +566,11 @@ func stringFieldOf(obj *jq.Obj, key string) string {
 	return ""
 }
 
-func sliceDoc(doc any) []any {
-	if arr, ok := doc.([]any); ok {
-		return arr
-	}
-	return []any{doc}
-}
-
-// openBundleFile reads one bundle file bounded to jq.MaxCostBytes,
-// refusing anything that is not a regular file after a non-blocking open
-// (openBundleFile dispatches to the platform open below): a FIFO in a
-// bundle can never hang the scan. An unreadable or non-regular file reads
-// nil — it contributes nothing.
+// openBundleFile is readReceipt for a caller that treats every failure as
+// "no record": the chunk manifest, and the loop's attempt prices, where a
+// missing record leaves the spend unknown, never free.
 func openBundleFile(bundleDir, name string) []byte {
-	root, err := os.OpenRoot(bundleDir)
-	if err != nil {
-		return nil
-	}
-	defer func() { _ = root.Close() }()
-	file, err := openNoBlock(root, name)
-	if err != nil {
-		return nil
-	}
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return nil
-	}
-	raw, err := jq.Capped(file, jq.MaxCostBytes)
+	raw, _, err := readReceipt(bundleDir, name)
 	if err != nil {
 		return nil
 	}

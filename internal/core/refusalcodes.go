@@ -258,6 +258,7 @@ var refusalCodes = []string{
 	"skill-unknown-agent",
 	"spec-too-large",
 	"spend-capped",
+	"spend-unreadable",
 	"stale-review-artifact",
 	"store-busy",
 	"target-unresolved",

@@ -14,8 +14,8 @@ import (
 )
 
 // TestMTDFIFOCostReturnsPromptly proves a FIFO named cost.json inside a
-// bundle cannot hang the month-to-date scan: the non-blocking open is
-// refused as non-regular and the ledger fallback still counts.
+// bundle cannot hang the month-to-date scan: it is refused as non-regular
+// and named, and the ledger still counts.
 func TestMTDFIFOCostReturnsPromptly(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, ".verdict", "state", "42")
@@ -43,7 +43,7 @@ func TestMTDFIFOCostReturnsPromptly(t *testing.T) {
 			return false
 		}
 	})
-	if got.KnownUSD != "5" || got.KnownCount != 1 {
-		t.Fatalf("FIFO scan = %+v, want ledger known 5 (FIFO cost skipped, not hung)", got)
+	if got.KnownUSD != "5" || got.KnownCount != 1 || len(got.Unreadable) != 1 {
+		t.Fatalf("FIFO scan = %+v, want ledger known 5 and the FIFO named, not hung", got)
 	}
 }

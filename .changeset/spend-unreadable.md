@@ -1,0 +1,12 @@
+---
+"@stainless-code/verdict": minor
+---
+
+A spend receipt that exists but cannot be counted is no longer read as $0. Before, a consented `fetch` over a `budget.json` it could not read or parse started a new ledger over the recorded spend, and the monthly ceiling, `loop --max-cost-usd`, and `report --cost` left unreadable receipts out of the total. Now only a missing file means no spend. The new `spend-unreadable` refusal names each file, what is wrong with it, and what to do.
+
+**Breaking:**
+
+- A `budget.json`, `cost.json`, or chunk cost record that is a symlink, is not a regular file, cannot be read, is larger than 8 MiB, or is not a JSON record (`budget.json` must be an array of objects) now refuses `spend-unreadable`. This applies to the bundle's own ledger on a consented `fetch`, `run`, or `loop`, and, under a monthly ceiling, to every bundle under `.verdict/state/`. `--consent-over-budget` does not lift it.
+- A symlinked bundle directory under `.verdict/state/`, or a state directory that cannot be listed, refuses the same way under a monthly ceiling.
+- `fetch` and `fetch-local` now refuse `record-failed` when a consented run's receipt cannot be written, instead of warning and continuing.
+- A personal `settings.json`, or its directory, that is a link to nothing now refuses `bad-config` instead of reading as no spend ceiling.

@@ -255,6 +255,7 @@ skill-target-file	try: address the cause above, then re-run the same command
 skill-unknown-agent	try: address the cause above, then re-run the same command
 spec-too-large	try: narrow the --spec file under 150 checklist items or split the PR, then re-fetch
 spend-capped	try: re-run with --consent-over-budget once the spend is approved, or raise the ceiling the message names: the personal spend ceiling (spend.budget_usd in the operator settings) or the monthly ceiling (monthly_budget_usd), then re-run
+spend-unreadable	try: apply the fix the message gives for each file it names, then re-run — no consent flag lifts this
 stale-review-artifact	try: delete the stale review.json (or let the agent overwrite it), then re-run
 stale-review-artifact (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 stale-review-artifact (drain)	try: delete the stale drain.replies.json (or let the agent overwrite it), then re-run

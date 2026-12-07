@@ -283,6 +283,8 @@ var hintRules = []HintRule{
 	{codes: []string{"approve-blocked"}, hint: "try: triage the findings or re-run with --force"},
 	{codes: []string{"budget-exceeded"}, hint: "try: re-run with --consent-over-budget once the spend " +
 		"is approved, or raise REVIEW_BUDGET_USD/the typed budget_usd default"},
+	{codes: []string{"spend-unreadable"}, hint: "try: apply the fix the message gives for " +
+		"each file it names, then re-run — no consent flag lifts this"},
 	{codes: []string{"spend-capped"}, hint: "try: re-run with --consent-over-budget once the spend is approved, " +
 		"or raise the ceiling the message names: the personal spend ceiling (spend.budget_usd in the operator settings) " +
 		"or the monthly ceiling (monthly_budget_usd), then re-run"},

@@ -5,10 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -163,8 +160,8 @@ func (st *state) authorizeMonthlyCap(projection spend.Projection, policy spend.P
 	now := st.now()
 	repoRoot := st.req.RepoRootPath()
 	mtd := spend.AggregateMTD(readcommon.StateDir(repoRoot), now)
-	if mtd.Warning != "" {
-		st.warn(mtd.Warning)
+	if len(mtd.Unreadable) > 0 {
+		return readcommon.SpendUnreadable(mtd.Unreadable...)
 	}
 	projected := projectedString(projection)
 	projUnknown := projectionUnknown(projection, projected)
@@ -383,15 +380,18 @@ func receiptNonce() string {
 // lock: the one writer run's spend receipt and the loop's spawn receipts
 // share, so both obey the same cap, lock, and atomic write.
 func (st *state) updateLedger(ctx context.Context, dir string, change func([]any) []any) *core.RefusalError {
-	path := filepath.Join(dir, "budget.json")
+	path := filepath.Join(dir, spend.LedgerFile)
 	unlock, err := storelock.AcquireContext(ctx, path, storelock.DefaultWait)
 	if err != nil {
 		return st.refuse(codeRecordFailed, fmt.Sprintf("cannot lock spend receipts: %v", err))
 	}
 	defer unlock()
-	ledger, message := spendLedger(dir)
-	if message != "" {
-		return st.refuse(codeRecordFailed, message)
+	ledger, err := spend.ReadLedger(dir)
+	if err != nil {
+		return readcommon.SpendUnreadable(err)
+	}
+	if ledger == nil {
+		ledger = []any{}
 	}
 	ledger = change(ledger)
 	raw := []byte(jq.PrettyOrdered(ledger) + "\n")
@@ -409,47 +409,6 @@ func budgetNumber(value string) any {
 		return nil
 	}
 	return json.Number(value)
-}
-
-func spendLedger(dir string) ([]any, string) {
-	raw, message := spendReceiptBytes(dir)
-	if message != "" {
-		return nil, message
-	}
-	if raw == nil {
-		return []any{}, ""
-	}
-	value, err := jq.DecodeOrdered(raw)
-	ledger, ok := value.([]any)
-	if err != nil || !ok {
-		return nil, "budget.json must remain a readable receipt ledger"
-	}
-	return ledger, ""
-}
-
-func spendReceiptBytes(dir string) ([]byte, string) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, "cannot open spend receipt directory"
-	}
-	defer func() { _ = root.Close() }()
-	file, err := readcommon.OpenNoBlockIn(root, "budget.json")
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ""
-	}
-	if err != nil {
-		return nil, "cannot read spend receipts"
-	}
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, "spend receipts must be a regular file"
-	}
-	raw, err := io.ReadAll(io.LimitReader(file, maxSpendReceiptBytes+1))
-	if err != nil || len(raw) > maxSpendReceiptBytes {
-		return nil, "spend receipts exceed read limit"
-	}
-	return raw, ""
 }
 
 func (st *state) budgetSource() string {

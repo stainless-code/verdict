@@ -62,6 +62,10 @@ func ReadFileRetry(path string) ([]byte, error) {
 	}
 }
 
+// Transient reports a file call that failed only because a concurrent replace
+// or scanner held the file for a moment. It is never true on POSIX.
+func Transient(err error) bool { return transientFileLock(err) }
+
 // WriteFile writes data to path atomically with mode 0o644 (the
 // umask-022 default for store files). The temp file lives in the target
 // directory so the rename never crosses filesystems.

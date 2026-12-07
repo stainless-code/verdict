@@ -2,6 +2,7 @@ package fetchcore
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
+	"github.com/stainless-code/verdict/internal/storelock"
 )
 
 // floatBitSize is the bit size of the float64 the budget values parse into.
@@ -555,7 +557,9 @@ func tierStats(recs []costRec, t string) tierStat {
 
 // estimateRecs owns the cost-history sweep: every readable record under
 // the reviewed repository's bundle home accumulates, while unreadable
-// files warn once naming every one.
+// files warn once naming every one. History only prices the coming run, and a
+// run it cannot price reads unknown; what past runs spent is counted by the
+// monthly ceiling, which refuses an unreadable receipt.
 func estimateRecs(r *session, usage []readcommon.ContractUsage) []costRec {
 	var recs []costRec
 	var bad []string
@@ -576,10 +580,11 @@ func estimateRecs(r *session, usage []readcommon.ContractUsage) []costRec {
 		joinMeasured(fileRecs, usage, f)
 		recs = append(recs, unownedRecs(fileRecs, idents, filepath.Dir(f))...)
 	}
-	if len(bad) > 0 {
+	measured, badLedgers := measuredRunRecs(r.repoRoot)
+	if bad = append(bad, badLedgers...); len(bad) > 0 {
 		r.Warn(fmt.Sprintf("cost history unreadable — skipped from estimate: %s ", strings.Join(bad, " ")))
 	}
-	return append(recs, measuredRunRecs(r.repoRoot)...)
+	return append(recs, measured...)
 }
 
 // measuredRunRecs reads every bundle's two-finder invocation receipts as
@@ -588,22 +593,38 @@ func estimateRecs(r *session, usage []readcommon.ContractUsage) []costRec {
 // an unsettled invocation is a run whose measured part is only a known lower
 // bound. A receipt names no effort tier, so it reads standard, as a cost
 // record without one does. Loop spawn receipts are single launches, not runs,
-// and stay out.
-func measuredRunRecs(repoRoot string) []costRec {
+// and stay out. bad names the ledgers it could not read.
+func measuredRunRecs(repoRoot string) (recs []costRec, bad []string) {
+	for _, dir := range historyBundles(repoRoot) {
+		if _, err := spend.ReadLedger(dir); err != nil {
+			bad = append(bad, filepath.ToSlash(filepath.Join(dir, spend.LedgerFile)))
+		}
+		recs = append(recs, invocationRecs(dir)...)
+	}
+	return recs, bad
+}
+
+// historyBundles lists the bundle directories past runs are read from.
+func historyBundles(repoRoot string) []string {
 	dirs, err := filepath.Glob(filepath.Join(repoRoot, ".verdict", "state", "*"))
 	if err != nil {
 		return nil
 	}
 	slices.Sort(dirs)
+	return slices.DeleteFunc(dirs, func(dir string) bool {
+		return !readcommon.IsDir(dir) || strings.HasPrefix(filepath.Base(dir), spend.CheckoutPrefix)
+	})
+}
+
+// invocationRecs is one bundle's invocation receipts as comparable runs.
+func invocationRecs(dir string) []costRec {
 	var recs []costRec
-	for _, dir := range dirs {
-		for _, run := range spend.InvocationRuns(dir) {
-			if !run.Complete {
-				recs = append(recs, costRec{tier: tierStandard, subtotal: run.USD})
-				continue
-			}
-			recs = append(recs, costRec{tier: tierStandard, measured: run.USD})
+	for _, run := range spend.InvocationRuns(dir) {
+		if !run.Complete {
+			recs = append(recs, costRec{tier: tierStandard, subtotal: run.USD})
+			continue
 		}
+		recs = append(recs, costRec{tier: tierStandard, measured: run.USD})
 	}
 	return recs
 }
@@ -708,57 +729,62 @@ func jsonFloat(lit string) any {
 	return jsonNumber(lit)
 }
 
-// writeBudgetReceipt records a consented over-budget
-// run appends one receipt to the bundle's budget.json ledger.
-func writeBudgetReceipt(r *session, st *budgetState, dir, now string) {
+// writeBudgetReceipt appends one receipt for a consented run to the bundle's
+// budget.json ledger, under the lock `run` writes it with. The receipt is what
+// the monthly ceiling counts, so a ledger it cannot read, or a receipt it
+// cannot record, refuses the run. The write is atomic: a failed one leaves the
+// ledger as it was.
+func writeBudgetReceipt(r *session, st *budgetState, dir, now string) *core.RefusalError {
 	if !st.receiptNeeded {
-		return
+		return nil
 	}
 	rc := jq.NewObj("at", now)
 	receiptProjectionBody(st, rc)
 	rc.Set("consent", "--consent-over-budget")
-	merged := budgetLedger(r, dir, rc)
-	if err := atomic.WriteFile(dir+"/budget.json", []byte(merged+newline)); err != nil {
-		r.Warn(fmt.Sprintf("could not write %s/budget.json: %v", dir, err))
-		return
-	}
-	fmt.Fprint(r.Human, core.Msgf("» receipt: %s recorded in %s/budget.json (%s)\n",
-		receiptKind(st), dir, receiptSummary(st)))
-}
-
-func budgetLedger(r *session, dir string, rc *jq.Obj) string {
-	merged := "[" + rc.MarshalPretty() + "]"
-	raw, err := noblock.ReadFile(dir + "/budget.json")
+	path := dir + "/" + spend.LedgerFile
+	unlock, err := storelock.Acquire(path, storelock.DefaultWait)
 	if err != nil {
-		return merged
+		return receiptFailed(path, err)
 	}
-	// An appended ledger renders jq-array-pretty (elements indented).
-	doc, derr := jq.DecodeOrdered(raw)
-	if derr != nil {
-		r.Warn("budget.json unreadable — starting a fresh receipt ledger")
-		return merged
+	defer unlock()
+	rows, err := spend.ReadLedger(dir)
+	if err != nil {
+		return readcommon.SpendUnreadable(err)
 	}
-	arr, ok := doc.([]any)
-	if !ok {
-		return merged
+	if err := atomic.WriteFile(path, []byte(budgetLedger(rows, rc)+newline)); err != nil {
+		return receiptFailed(path, err)
 	}
-	parts := make([]string, 0, len(arr)+1)
-	for _, e := range arr {
-		if o, ok := e.(*jq.Obj); ok {
-			parts = append(parts, indentPretty(o.MarshalPretty()))
-		} else {
-			parts = append(parts, "  "+jq.Compact(e))
-		}
-	}
-	return "[\n" + strings.Join(append(parts, indentPretty(rc.MarshalPretty())), ",\n") + "\n]"
+	fmt.Fprint(r.Human, core.Msgf("» receipt: %s recorded in %s (%s)\n",
+		receiptKind(st), path, receiptSummary(st)))
+	return nil
 }
 
-// indentPretty indents every line of a pretty object by two spaces,
-// matching jq's array-element layout.
-func indentPretty(pretty string) string {
-	lines := strings.Split(pretty, newline)
-	for i := range lines {
-		lines[i] = "  " + lines[i]
+func receiptFailed(path string, err error) *core.RefusalError {
+	fix := "make the bundle directory writable, then re-run"
+	if errors.Is(err, storelock.ErrBusy) {
+		fix = "another run is writing it; re-run once that run finishes"
 	}
-	return strings.Join(lines, newline)
+	return &core.RefusalError{Code: "record-failed", Message: core.Msgf(
+		"could not record the consented run in %s: %v — %s", path, err, fix)}
+}
+
+// checkReceiptLedger refuses, before the bundle is rewritten, a ledger the
+// tail receipt could not be appended to.
+func checkReceiptLedger(st *budgetState, dir string) *core.RefusalError {
+	if !st.receiptNeeded {
+		return nil
+	}
+	if _, err := spend.ReadLedger(dir); err != nil {
+		return readcommon.SpendUnreadable(err)
+	}
+	return nil
+}
+
+// budgetLedger renders the ledger with rc appended: jq-array-pretty, except a
+// first receipt, which keeps its compact brackets.
+func budgetLedger(rows []any, rc *jq.Obj) string {
+	if rows == nil {
+		return "[" + rc.MarshalPretty() + "]"
+	}
+	return strings.TrimSuffix(jq.PrettyOrdered(append(rows, rc)), newline)
 }

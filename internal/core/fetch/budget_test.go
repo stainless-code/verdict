@@ -188,7 +188,9 @@ func TestBudgetGateRequireKnownWithoutBudgetRefuses(t *testing.T) {
 // without attributing the run to a ceiling it never had.
 func assertBlindReceipt(t *testing.T, r *session, budget *budgetState, dir string) {
 	t.Helper()
-	writeBudgetReceipt(r, budget, dir, "2026-01-02T03:04:05Z")
+	if ref := writeBudgetReceipt(r, budget, dir, "2026-01-02T03:04:05Z"); ref != nil {
+		t.Fatal(ref)
+	}
 	raw, rerr := os.ReadFile(filepath.Join(dir, "budget.json"))
 	if rerr != nil {
 		t.Fatalf("read the consented receipt: %v", rerr)

@@ -215,9 +215,9 @@ Fix: pass a different baseline — a bundle directory, or a PR or `local-<name>`
 
 ## `bad-config`
 
-Cause: the repository configuration (or a fragment of it) is malformed or semantically invalid — the message names the exact key.
+Cause: the repository configuration (or a fragment of it) is malformed or semantically invalid, or the personal settings file cannot be read — a `settings.json` (or its directory) that links to nothing included. The message names the exact key or path.
 
-Fix: fix the named key (see `docs/manual.md` for the shape), then re-run.
+Fix: fix the named key (see `docs/manual.md` for the shape) or the named file, then re-run.
 
 ## `bad-config-credentials`
 
@@ -1348,9 +1348,9 @@ Fix: restart the server without `--read-only`.
 
 ## `record-failed`
 
-Cause: `record` could not write its capture (the message names the file and the error).
+Cause: `record` could not write its capture, or `fetch`/`fetch-local` could not record a consented run's receipt in the bundle's `budget.json` (the message names the file and the error). The ledger is left as it was.
 
-Fix: make the bundle directory writable (or re-fetch the bundle), then re-run.
+Fix: make the bundle directory writable (or re-fetch the bundle), then re-run. If the message says the lock is busy, another run is writing the ledger: re-run once it finishes.
 
 ## `record-stale`
 
@@ -1602,6 +1602,18 @@ Fix: narrow the `--spec` file under 150 checklist items or split the PR, then re
 Cause: the projected run cost exceeds the personal spend ceiling (`spend.budget_usd`, checked by `fetch`), or month-to-date spend plus the pending projection exceeds the monthly ceiling (`monthly_budget_usd`, checked by `run`). The message names which.
 
 Fix: re-run with `--consent-over-budget` once the spend is approved, or raise the ceiling the message names, then re-run. The monthly ceiling is the lower of `spend.monthly_budget_usd` in the operator settings and `defaults.monthly_budget_usd` in `.verdict/config.json`, so raise the lower one.
+
+## `spend-unreadable`
+
+Cause: a spend receipt (`budget.json`, `cost.json`, a chunk cost record, or the bundle or `.verdict/state` directory holding it) is there but cannot be counted, so verdict refuses instead of reading it as $0. The message names each file and what is wrong with it. `--consent-over-budget` does not lift this.
+
+Fix: apply the remedy for what the message says, then re-run.
+
+- `is a symlink`: replace the link with a file or directory of its own.
+- `cannot be read (…)`: make it readable; check its permissions and the disk.
+- `is not a regular file` or `is not a directory`: move it aside.
+- `is not a JSON spend record` or `is larger than any spend record`: repair the JSON. Or move the file aside after noting what it records, because verdict then stops counting it.
+- `changed while it was read`: wait for whatever is writing it.
 
 ## `stale-review-artifact`
 

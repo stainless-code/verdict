@@ -54,18 +54,11 @@ func MedianMeasured(stateDir, agent, model string) (string, bool) {
 }
 
 // measuredSpawns lists one bundle's measured spawn amounts for the agent and
-// model, read the way the cost scan reads the ledger.
+// model. An unreadable ledger offers no sample, and with no sample at all the
+// price is unknown.
 func measuredSpawns(bundleDir, agent, model string) []*big.Rat {
-	raw := openBundleFile(bundleDir, "budget.json")
-	if raw == nil {
-		return nil
-	}
-	doc, err := jq.DecodeOrdered(raw)
-	if err != nil {
-		return nil
-	}
 	var out []*big.Rat
-	for _, row := range sliceDoc(doc) {
+	for _, row := range readLedger(bundleDir) {
 		if rat, ok := measuredAmount(row, agent, model); ok {
 			out = append(out, rat)
 		}

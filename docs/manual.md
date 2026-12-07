@@ -5528,6 +5528,41 @@ then enforces against month-to-date known spend alone and warns about the unknow
 pending leg, unless `require_known_estimate` refuses the run typed
 `budget-unknown` until consented.
 
+#### Unreadable spend receipts (`spend-unreadable`)
+
+Only a missing file reads as no spend. A receipt that is there but cannot be
+counted refuses typed `spend-unreadable`, and `--consent-over-budget` does not
+lift it: consent approves spend over a limit, not spend nobody can read. The
+receipts are each bundle's `budget.json` (a JSON array of objects), `cost.json`,
+and `chunks/chunk-*.cost.json` (an object or an array of objects), plus the
+bundle directories and `.verdict/state` that hold them.
+
+- `fetch` and `fetch-local`, when a consented run has a receipt to record, check
+  the bundle's `budget.json` before building the bundle. A receipt that cannot
+  be written refuses `record-failed`.
+- `run` and `loop` check the bundle's `budget.json` before appending to it.
+- Under a monthly ceiling, `run` and `loop` also check every receipt under
+  `.verdict/state/` before a launch, older months included: a file's month is
+  unknown until it is read.
+- `loop --max-cost-usd` stops `cost-budget`, carrying this refusal, when a
+  round's receipt cannot be read.
+- `report --cost` and the `fetch` estimate authorize nothing, so they warn
+  instead; the `mtd` block then leaves the remaining ceiling unknown.
+
+The message names up to three files, each with what is wrong:
+
+| The file                                                        | Remedy                                                                                                |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `is a symlink`                                                  | Replace the link with a file or directory of its own; verdict writes no links here.                   |
+| `cannot be read (…)`                                            | Make it readable: check its permissions and the disk.                                                 |
+| `is not a regular file`, `is not a directory`                   | Move it aside.                                                                                        |
+| `is not a JSON spend record`, `is larger than any spend record` | Repair the JSON. Or move the file aside after noting what it records: verdict then stops counting it. |
+| `changed while it was read`                                     | Wait for whatever is writing it.                                                                      |
+
+Then re-run. Personal settings follow the same rule: a `settings.json`, or its
+directory, that is a link to nothing refuses `bad-config` instead of reading as
+no ceiling.
+
 Lens evidence and group costs are read by two consumers with different
 strictness, and both are visible in `report --cost` and the typed refusals.
 Aggregators — the rollup, the group estimate, the receipt — price the fields

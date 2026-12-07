@@ -149,6 +149,8 @@ notes.txt
   "comparable_runs": 2,
   "consent": "--consent-over-budget"
 }]
+--- file C/.verdict/state/4705/budget.json.lock ---
+
 --- file C/.verdict/state/4705/controls.json ---
 {
   "schema_version": "1",
@@ -515,6 +517,13 @@ rather than becoming ground truth.
       "status": "included",
       "sha256": "RUNTIME_SHA256",
       "bytes": 212
+    },
+    {
+      "kind": "bundle",
+      "name": "budget.json.lock",
+      "status": "included",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
     },
     {
       "kind": "bundle",

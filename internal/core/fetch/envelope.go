@@ -41,6 +41,17 @@ func writeEvidenceAndProcedure(
 	return writeBundleProcedure(ctx2.dir)
 }
 
+// writeTail lands a remote bundle's evidence, procedure, and consent receipt.
+func writeTail(ctx context.Context, ctx2 *fetchRunCtx, in impactInput, req *Request, f *Flags, budget *budgetState) error {
+	if err := writeEvidenceAndProcedure(ctx, ctx2, in, f.Context, f.Spec, req.TimeUTC()); err != nil {
+		return err
+	}
+	if ref := writeTailReceipt(ctx2, budget); ref != nil {
+		return ref
+	}
+	return nil
+}
+
 func fetchTailAfterSource(ctx context.Context, ctx2 *fetchRunCtx, req *Request, f *Flags, budget *budgetState,
 	fcap *fetchCap, chunkJSON any, incBase string,
 ) (*core.FetchData, string, error) {
@@ -48,10 +59,9 @@ func fetchTailAfterSource(ctx context.Context, ctx2 *fetchRunCtx, req *Request, 
 		return nil, "", ref
 	}
 	in := impactInput{index: f.Index, head: readcommon.PrField(ctx2.dir, keyHeadSHA)}
-	if err := writeEvidenceAndProcedure(ctx, ctx2, in, f.Context, f.Spec, req.TimeUTC()); err != nil {
+	if err := writeTail(ctx, ctx2, in, req, f, budget); err != nil {
 		return nil, "", err
 	}
-	writeTailReceipt(ctx2, budget)
 	s, dir := ctx2.runner, ctx2.dir
 	hint := authorRoutingHint(dir)
 	next := "feed " + dir + "/procedure.md + " +
@@ -478,7 +488,9 @@ func fetchTailLocal(
 	if err := writeBundleProcedure(ctx2.dir); err != nil {
 		return nil, "", err
 	}
-	writeTailReceipt(ctx2, budget)
+	if ref := writeTailReceipt(ctx2, budget); ref != nil {
+		return nil, "", ref
+	}
 	next := "feed " + ctx2.dir + "/procedure.md + " +
 		ctx2.dir + "/source.json + " + diffFeed(ctx2.dir, chunkJSON != nil, fullDiffFile) + impactFeed(ctx2.dir, f.Index) +
 		contextFeed(ctx2.dir) +
