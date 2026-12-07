@@ -93,6 +93,7 @@ func run(args []string, stdout, stderr *os.File, getenv func(string) string, rea
 		cmd, repo, pr = envelopeTarget(args)
 	}
 	r := newRunner(cmd, repo, pr, stdout, stderr, getenv)
+	r.Verb = uverb
 	defer r.Flush()
 	peekJSONMode(r, args)
 	if failed {

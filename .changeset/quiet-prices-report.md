@@ -1,9 +1,11 @@
 ---
-"@stainless-code/verdict": patch
+"@stainless-code/verdict": minor
 ---
 
-Verdict no longer ships a built-in price table, and every cost surface reads one
-rollup. A price now comes from what an agent CLI reports for itself — `claude`,
+Breaking: verdict no longer ships a built-in price table. With codex,
+`loop --max-cost-usd`, and `run` under a monthly ceiling with
+`require_known_estimate`, now need `spend.prices` in settings for the model that
+runs. A price now comes from what an agent CLI reports for itself — `claude`,
 `opencode`, and `pi`, which reports one because a measuring launch asks it for its
 JSON event stream — or from prices you set yourself:
 
@@ -38,7 +40,7 @@ a failed response in the stream instead of exiting nonzero, so verdict reads the
 stream's verdict and refuses before a review is salvaged from messages that
 failure never completed.
 
-`query-cost` and `verdict://cost` now read the same `budget.json` receipt join as
+Every cost surface now reads one rollup: `query-cost` and `verdict://cost` read the same `budget.json` receipt join as
 `report --cost`, so a two-finder bundle whose spend only settled receipts recorded
 is priced by every surface (`measured_usd` and `measured_receipts` on the totals
 and the repo/week rows; a `by: model` grouping carries them on the totals only)

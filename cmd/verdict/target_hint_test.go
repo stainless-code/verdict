@@ -36,6 +36,27 @@ func TestTargetHintsNameOnlyTheVerbsArguments(t *testing.T) {
 	}
 }
 
+// TestThreadsResolveIsNeverOfferedProvider holds `threads resolve`, which
+// takes no --provider, against the shared `threads` hint: neither the refusal
+// nor its `try:` line may name the flag, in either output mode.
+func TestThreadsResolveIsNeverOfferedProvider(t *testing.T) {
+	outsideACheckout(t)
+	for _, url := range []string{
+		"https://github.com/acme/app/issues/7",
+		"https://git.example.invalid/acme/app/pull/7",
+	} {
+		for _, mode := range []string{"--no-json", "--json"} {
+			args := []string{"threads", "resolve", url, mode}
+			code, out, diag := runCapture(t, args)
+			text := out + diag
+			if code == 0 || !strings.Contains(text, "try: paste the plain pull request URL") ||
+				!strings.Contains(text, "<owner/repo> <pr>") || strings.Contains(text, "--provider") {
+				t.Errorf("%q: exit %d, want a pair remedy without --provider\n%s", args, code, text)
+			}
+		}
+	}
+}
+
 // checkTargetHint pins the flags one invocation's `try:` line names, the
 // positionals it offers, and that loop is never offered a <pr>.
 func checkTargetHint(t *testing.T, args []string, takes string, names []string) {

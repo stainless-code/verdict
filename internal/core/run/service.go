@@ -1209,8 +1209,12 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, s
 	case unsafeSeed:
 		return st.refuse(codeSeedPathUnsafe, fmt.Sprintf("%v — nothing ran", seed))
 	case spawnErr != nil:
-		return st.refuse(codeAgentSpawnFailed, fmt.Sprintf(
+		ref := st.refuse(codeAgentSpawnFailed, fmt.Sprintf(
 			"could not start agent '%s': %v", args.def.Name, spawnErr))
+		if jobless, ok := errors.AsType[*core.JobObjectError](spawnErr); ok {
+			ref.JobObjectCode = uint32(jobless.Errno) //nolint:gosec // G115: Win32 error codes are DWORDs
+		}
+		return ref
 	case res == nil:
 		return st.refuse(codeAgentSpawnFailed, fmt.Sprintf("could not start agent '%s'", args.def.Name))
 	case res.TimedOut:

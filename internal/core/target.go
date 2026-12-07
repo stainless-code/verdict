@@ -64,11 +64,19 @@ const envAzureOrg = "AZURE_DEVOPS_ORG"
 // a different route, an unmapped host, credentials in the URL, a segment that
 // is empty, dot-relative, encoded, or flag-shaped, or a non-numeric number.
 func ParseTargetURL(raw string, env map[string]string) (Target, *RefusalError) {
+	return ParseTargetURLForVerb(raw, env, true, false)
+}
+
+// ParseTargetURLForVerb is [ParseTargetURL] with the remedy spelled for one
+// verb, because a remedy naming a flag or argument that verb refuses would
+// trade one refusal for another.
+func ParseTargetURLForVerb(raw string, env map[string]string, acceptsProvider, repoOnly bool) (Target, *RefusalError) {
+	remedy := urlRemedy{provider: acceptsProvider, repoOnly: repoOnly}
 	u, ref := parseURLShape(raw)
 	if ref != nil {
 		return Target{}, ref
 	}
-	provider, ref := urlProvider(u, env)
+	provider, ref := urlProvider(u, env, remedy)
 	if ref != nil {
 		return Target{}, ref
 	}
@@ -76,11 +84,40 @@ func ParseTargetURL(raw string, env map[string]string) (Target, *RefusalError) {
 	if ref != nil {
 		return Target{}, ref
 	}
-	repo, pr, ref := routeTarget(provider, segs, env)
+	repo, pr, ref := routeTarget(provider, segs, env, remedy)
 	if ref != nil {
 		return Target{}, ref
 	}
 	return Target{Provider: provider, Host: URLAuthority(u), Repo: repo, Pr: pr}, nil
+}
+
+// urlRemedy spells the typed target one verb accepts.
+type urlRemedy struct {
+	provider bool
+	repoOnly bool
+}
+
+func (r urlRemedy) pair(provider string) string {
+	if r.repoOnly {
+		return "pass <owner/repo>"
+	}
+	if r.provider {
+		if provider == "" {
+			provider = "<name>"
+		}
+		return "pass <owner/repo> <pr> --provider " + provider
+	}
+	return "pass <owner/repo> <pr>"
+}
+
+func (r urlRemedy) azurePair() string {
+	if r.repoOnly {
+		return "pass <project>/<repo>"
+	}
+	if r.provider {
+		return "pass <project>/<repo> <pr> --provider azure"
+	}
+	return "pass <project>/<repo> <pr>"
 }
 
 // TargetUnresolved is the refusal for an omitted target verdict could not
@@ -113,24 +150,24 @@ func parseURLShape(raw string) (*url.URL, *RefusalError) {
 
 // urlProvider maps the URL's host to a provider through the shared host
 // table and the environment's configured hosts.
-func urlProvider(u *url.URL, env map[string]string) (string, *RefusalError) {
+func urlProvider(u *url.URL, env map[string]string, remedy urlRemedy) (string, *RefusalError) {
 	host := strings.ToLower(u.Hostname())
-	chosen, ref := hostProvider(u, env)
+	chosen, ref := hostProvider(u, env, remedy)
 	switch {
 	case ref != nil:
 		return "", ref
 	case chosen == "":
 		return "", badURL("host %q is not a known code host; for a self-hosted GitLab or Forgejo set "+
-			"GITLAB_HOST or FORGEJO_HOST, otherwise pass <owner/repo> <pr> --provider <name>", host)
+			"GITLAB_HOST or FORGEJO_HOST, otherwise %s", host, remedy.pair(""))
 	case chosen == providerGitCafe:
-		return "", badURL("verdict has no pull request URL shape for gitcafe; pass <owner/repo> <pr> --provider gitcafe")
+		return "", badURL("verdict has no pull request URL shape for gitcafe; %s", remedy.pair(providerGitCafe))
 	}
 	return chosen, nil
 }
 
 // hostProvider is the table lookup: a public host on its default port, or a
 // configured host matched on host and port. Two mappings for one host refuse.
-func hostProvider(u *url.URL, env map[string]string) (string, *RefusalError) {
+func hostProvider(u *url.URL, env map[string]string, remedy urlRemedy) (string, *RefusalError) {
 	chosen := ""
 	if u.Port() == "" {
 		chosen = publicHosts[strings.ToLower(u.Hostname())]
@@ -140,8 +177,8 @@ func hostProvider(u *url.URL, env map[string]string) (string, *RefusalError) {
 			continue
 		}
 		if chosen != "" && chosen != c.provider {
-			return "", badURL("host %q maps to two providers (%s and %s); pass <owner/repo> <pr> --provider <name>",
-				u.Hostname(), chosen, c.provider)
+			return "", badURL("host %q maps to two providers (%s and %s); %s",
+				u.Hostname(), chosen, c.provider, remedy.pair(""))
 		}
 		chosen = c.provider
 	}
@@ -219,7 +256,7 @@ func decodeSegment(seg, provider string) (string, *RefusalError) {
 }
 
 // routeTarget matches the segments against the provider's one route shape.
-func routeTarget(provider string, segs []string, env map[string]string) (repo, pr string, ref *RefusalError) {
+func routeTarget(provider string, segs []string, env map[string]string, remedy urlRemedy) (repo, pr string, ref *RefusalError) {
 	switch provider {
 	case providerGitHub:
 		return fixedRoute(segs, "pull", []string{"files", viewCommits, "checks"})
@@ -230,7 +267,7 @@ func routeTarget(provider string, segs []string, env map[string]string) (repo, p
 	case providerGitLab:
 		return gitlabRoute(segs)
 	default:
-		return azureRoute(segs, env)
+		return azureRoute(segs, env, remedy)
 	}
 }
 
@@ -269,7 +306,7 @@ func gitlabRoute(segs []string) (repo, pr string, ref *RefusalError) {
 // azureRoute is `<org>/<project>/_git/<repo>/pullrequest/<number>`; the org
 // must be the one AZURE_DEVOPS_ORG already names, because the verbs read the
 // organization from the environment alone.
-func azureRoute(segs []string, env map[string]string) (repo, pr string, ref *RefusalError) {
+func azureRoute(segs []string, env map[string]string, remedy urlRemedy) (repo, pr string, ref *RefusalError) {
 	if len(segs) != azureSegs || segs[azureGitAt] != "_git" || segs[azurePRAt] != "pullrequest" {
 		return "", "", badURL("the URL is not an Azure DevOps pull request route " +
 			"(want .../<org>/<project>/_git/<repo>/pullrequest/<number>)")
@@ -277,7 +314,7 @@ func azureRoute(segs []string, env map[string]string) (repo, pr string, ref *Ref
 	org := strings.ToLower(path.Base(strings.TrimRight(configuredPath(env[envAzureOrg]), slash)))
 	if org == "" || org == "." || org != strings.ToLower(segs[azureOrg]) {
 		return "", "", badURL("the URL names Azure organization %q; set AZURE_DEVOPS_ORG=https://dev.azure.com/%s "+
-			"to match, or pass <project>/<repo> <pr> --provider azure", segs[azureOrg], segs[azureOrg])
+			"to match, or %s", segs[azureOrg], segs[azureOrg], remedy.azurePair())
 	}
 	pr, ref = numberOf(segs[azureNumber])
 	return segs[azureProject] + slash + segs[azureRepo], pr, ref

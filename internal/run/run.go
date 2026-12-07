@@ -139,7 +139,7 @@ func refusalReentry(req *readcommon.Request, f *flags, jsonMode bool, environ []
 ) string {
 	resume := f.resume
 	switch {
-	case resp != nil && resp.Resumable:
+	case resp != nil && resp.Resumable, ref.RestoreInput != "":
 		resume = true
 	case ref.ResumeBlocked || slices.Contains(codesRefusingResume, ref.Code):
 		resume = false

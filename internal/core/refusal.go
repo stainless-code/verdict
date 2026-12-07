@@ -16,16 +16,20 @@ import (
 // before rendering. RetryAt carries the RFC 3339 time a retryable refusal
 // becomes due (empty on every non-retryable refusal, so the envelope key
 // stays dropped). AgentUsageLimited and SnapshotTimedOut refine launch hints.
-// ResumeBlocked suppresses a resume suggestion when a canceled run's bundle
-// fails the resume checks.
+// ResumeBlocked suppresses a resume suggestion when the bundle fails the
+// resume checks, and RestoreInput names the input a resume waits for instead.
+// JobObjectCode is the Win32 error of a launch Windows refused
+// for want of a job object, 0 otherwise.
 type RefusalError struct {
 	Code              string
 	Message           string
 	RetryAt           string
+	RestoreInput      string
 	Warnings          []string
 	Candidates        []any
 	Problems          []Problem
 	ProblemsTruncated int
+	JobObjectCode     uint32
 	AgentUsageLimited bool
 	SnapshotTimedOut  bool
 	ResumeBlocked     bool

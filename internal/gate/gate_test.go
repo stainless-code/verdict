@@ -574,6 +574,19 @@ func TestGateHintRestartsAnExecutionResumeRefuses(t *testing.T) {
 	}
 }
 
+// TestGateHintNamesAnUnreadableResumeInput pins the recovery for a gate over
+// an execution whose sealed input cannot be read: restore it, with neither a
+// resume nor a fresh run offered.
+func TestGateHintNamesAnUnreadableResumeInput(t *testing.T) {
+	gate := &core.ReportGate{Blocked: "context.txt cannot be read as a regular file", Dimensions: []core.GateDimension{
+		{ID: "findings", Status: statusUnknown}, {ID: "evidence", Status: statusFail},
+	}}
+	want := "restore the input a resume reads (context.txt cannot be read as a regular file), then re-run gate"
+	if got := gateHint(gate); got != want {
+		t.Errorf("gateHint = %q, want %q", got, want)
+	}
+}
+
 // TestGateNextNamesCompliance pins the fourth dimension: a gate whose only
 // failing dimension is compliance used to publish "none — every requested
 // dimension passed" next to a FAIL verdict, with no recovery line at all.

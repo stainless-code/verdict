@@ -5,6 +5,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -41,17 +42,20 @@ type Runner struct {
 	Output             string
 	EnvReviewColorMode string
 	Cmd                string
-	Rentry             string
-	Pr                 string
-	Repo               string
-	refusal            string
-	Warnings           []string
-	Candidates         []any
-	JSONMode           bool
-	JSONPeeked         bool
-	EnvNoColor         bool
-	PrefColorSet       bool
-	NoColor            bool
+	// Verb is the name remedies are spelled for when a subverb accepts other
+	// flags than Cmd does ("threads resolve"); empty means Cmd.
+	Verb         string
+	Rentry       string
+	Pr           string
+	Repo         string
+	refusal      string
+	Warnings     []string
+	Candidates   []any
+	JSONMode     bool
+	JSONPeeked   bool
+	EnvNoColor   bool
+	PrefColorSet bool
+	NoColor      bool
 }
 
 // Effective is core's render configuration (alias of core.Effective).
@@ -186,7 +190,7 @@ func (r *Runner) RefuseExit(err error, code int) int {
 	}
 	r.refusal = ref.Code
 	code = ExitFor(ref, code)
-	hint := core.VerbRefusalHint(r.Cmd, ref)
+	hint := core.VerbRefusalHint(cmp.Or(r.Verb, r.Cmd), ref)
 	msg := ref.Message + "\n" + hint
 	if !r.JSONMode {
 		r.emitRefusalWarnings(ref.Warnings)

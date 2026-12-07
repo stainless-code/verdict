@@ -378,7 +378,7 @@ func assertThreadsMismatch(t *testing.T, resolve bool) {
 	req := threadsRequest(cmdr, "o/r", "7")
 	req.Provider, req.Resolve = "", resolve
 	_, ref := RunThreads(t.Context(), req)
-	assertProviderMismatchRef(t, ref)
+	assertProviderMismatchRef(t, ref, resolve)
 	if after := readThreadsFixture(t); !bytes.Equal(after, before) {
 		t.Fatalf("threads changed after refusal: %s", after)
 	}
@@ -396,15 +396,24 @@ func readThreadsFixture(t *testing.T) []byte {
 	return raw
 }
 
-func assertProviderMismatchRef(t *testing.T, ref *core.RefusalError) {
+// assertProviderMismatchRef pins the mismatch refusal and its remedy: only the
+// refresh takes --provider, so `threads resolve` is never told to pass it.
+func assertProviderMismatchRef(t *testing.T, ref *core.RefusalError, resolve bool) {
 	t.Helper()
 	if ref == nil || ref.Code != "bad-provider" {
 		t.Fatalf("mismatch refusal = %+v", ref)
 	}
-	for _, text := range []string{`origin provider "gitlab"`, `bundle provider "github"`, "--provider github"} {
+	remedy, flag := "pass --provider github", true
+	if resolve {
+		remedy, flag = "run threads resolve in a checkout whose origin is on github", false
+	}
+	for _, text := range []string{`origin provider "gitlab"`, `bundle provider "github"`, remedy} {
 		if !strings.Contains(ref.Message, text) {
 			t.Errorf("refusal %q misses %q", ref.Message, text)
 		}
+	}
+	if strings.Contains(ref.Message, "--provider") != flag {
+		t.Errorf("refusal %q names --provider: want %t", ref.Message, flag)
 	}
 }
 

@@ -27,6 +27,24 @@ func TestCodexUsageLimitWithOperatorJSON(t *testing.T) {
 	}
 }
 
+// TestUsageLimitTrimsTheNoticeBeforeClassifying proves the classifier
+// drops the capture's truncation notice before it looks for the limit
+// event: an event filling the diagnostic tail exactly is found only
+// because the notice after it does not push its head out of the tail.
+func TestUsageLimitTrimsTheNoticeBeforeClassifying(t *testing.T) {
+	t.Parallel()
+	const notice = "\n[verdict: output truncated at 1048576 bytes; kept the last 1048576 bytes]\n"
+	event := strings.TrimSuffix(codexLimitEvent, "}") + `,"detail":"`
+	event += strings.Repeat("x", 4000-len(event)-len("\"}\n")) + "\"}\n"
+	res := core.Result{
+		Stdout:          strings.Repeat("x", 1048576-1-len(event)) + "\n" + event + notice,
+		StdoutTruncated: true,
+	}
+	if !agentUsageLimited("codex", true, &res) {
+		t.Error("usage limit = false, want the event at the end of the kept bytes classified as a limit")
+	}
+}
+
 func TestStructuredLimitKeepsDiagnosticTailBeforeTruncationNotice(t *testing.T) {
 	t.Parallel()
 	const notice = "\n[verdict: output truncated at 1048576 bytes; kept the last 1048576 bytes]\n"
