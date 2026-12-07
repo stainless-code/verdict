@@ -231,12 +231,12 @@ func (tr *tree) attach(cmd *osexec.Cmd) error {
 	}
 	handle, err := syscall.OpenProcess(processSetQuota|syscall.PROCESS_TERMINATE, false, pid32(cmd.Process.Pid))
 	if err != nil {
-		return watchdogError("open verify process for job assignment: " + err.Error())
+		return jobError("open the process for job assignment", err)
 	}
 	defer closeHandle(handle) // the assignment error already rules
 	r, _, callErr := procAssignProcessToJob.Call(uintptr(tr.handle), uintptr(handle))
 	if !win32OK(r) {
-		return watchdogError("assign verify process to job object: " + callErr.Error())
+		return jobError("assign the process to the job object", callErr)
 	}
 	tr.attached = true
 	return nil
@@ -255,7 +255,8 @@ func armStarted(cmd *osexec.Cmd) error {
 		if killErr := cmd.Process.Kill(); killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
 			// A failed kill leaves the suspended child alive; Wait would block
 			// forever on a process that can never run.
-			return watchdogError(err.Error() + "; kill child process: " + killErr.Error())
+			//nolint:wrapcheck,errorlint // the job error stays on the chain; %v seals the kill error (GO-ERRORS-03)
+			return fmt.Errorf("%w; kill child process: %v", err, killErr)
 		}
 		_ = cmd.Wait() //nolint:errcheck // release the process handle and output copiers; the spawn error already rules
 		return err

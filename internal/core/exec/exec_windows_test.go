@@ -4,6 +4,7 @@ package exec
 
 import (
 	"context"
+	"errors"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -177,6 +178,20 @@ func spinWhileAlive(t *testing.T, pid int) {
 		if time.Now().After(deadline) {
 			t.Fatal("the process never exited")
 		}
+	}
+}
+
+// TestJobAssignmentFailureNamesTheWin32Code proves a refused assignment is the
+// typed job error a refused creation is, so its hint names the cause.
+func TestJobAssignmentFailureNamesTheWin32Code(t *testing.T) {
+	proc := startLeader(t, "exit 0")
+	err := (&tree{handle: syscall.InvalidHandle}).attach(proc)
+	jobErr, ok := errors.AsType[*core.JobObjectError](err)
+	if !ok || jobErr.Errno == 0 {
+		t.Errorf("attach = %#v, want a *core.JobObjectError with a Win32 code", err)
+	}
+	if err := collect(t, proc); err != nil {
+		t.Fatal(err)
 	}
 }
 

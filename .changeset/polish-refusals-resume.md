@@ -10,4 +10,4 @@ A stopped two-finder execution is offered `run --resume` only while what the bun
 
 The `bad-root` refusal's `try:` line now names the verb you ran — `dashboard`, `acp`, or `lsp` — instead of another verb.
 
-On Windows, a launch whose job object cannot be created now refuses with the Win32 error instead of running without the tree kill a cancel relies on. On every platform, a descendant that outlives its leader and holds the output pipe is ended when the context ends, so the run returns promptly instead of waiting out the pipe drain with the descendant still running.
+On Windows, a launch whose job object cannot be created, or cannot take the process, now refuses with the Win32 error instead of running without the tree kill a cancel relies on. On every platform, a descendant that outlives its leader and holds the output pipe is ended when the context ends, so the run returns promptly instead of waiting out the pipe drain with the descendant still running.
