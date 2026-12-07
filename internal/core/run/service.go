@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,12 +21,14 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/agentusage"
 	"github.com/stainless-code/verdict/internal/config"
+	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/core/recipe"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/core/repair"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/untrusted"
@@ -537,8 +540,10 @@ func (st *state) roundLoop(rounds int) bool {
 }
 
 // probe confirms a binary is the agent the row claims before any launch. It
-// runs the declared harmless command with the launch's environment and working
-// directory, no stdin, a five-second budget, and a capped capture. A wrong,
+// runs the declared harmless command with the launch's environment, in an
+// empty directory where review snapshots go (never the reviewed tree, whose
+// configuration a CLI could load even for `--help`), with no stdin, a
+// five-second budget, and a capped capture. A wrong,
 // silent, or hanging binary refuses agent-mismatch without spawning the agent.
 func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError {
 	if len(args.def.ProbeArgs) == 0 {
@@ -552,12 +557,18 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 		return st.refuse(codeAgentMismatch, fmt.Sprintf(
 			"agent '%s' at %s could not be probed: no commander in runtime", args.def.Name, args.bin))
 	}
+	dir, err := st.probeDir()
+	if err != nil {
+		return st.refuse(codeAgentMismatch, fmt.Sprintf(
+			"agent '%s' at %s could not be probed: %v", args.def.Name, args.bin, err))
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
 	pctx, cancel := context.WithTimeout(ctx, st.probeBudget())
 	defer cancel()
 	res, err := commander.Run(pctx, &core.Command{
 		Argv:      append([]string{args.bin}, args.def.ProbeArgs...),
-		Env:       st.childEnv(),
-		Dir:       st.workDir(),
+		Env:       hostsandbox.OverrideEnv(st.childEnv(), slices.Concat([]string{"PWD=" + dir}, args.def.ReviewEnv)),
+		Dir:       dir,
 		Stdin:     strings.NewReader(""),
 		OutputCap: coreexec.VerifyOutputCap,
 	})
@@ -574,6 +585,26 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 	}
 	args.probe = &launcherProbe{Args: slices.Clone(args.def.ProbeArgs), OK: true}
 	return nil
+}
+
+// probeDir makes the empty directory one probe runs in, placed as a review
+// snapshot is: outside the reviewed checkout, and refused where another user's
+// agent configuration sits above it.
+func (st *state) probeDir() (string, error) {
+	root := st.workDir()
+	env := st.req.Env
+	base, err := snapshotBase(root, contenttree.Resolved(tempDir(env, runtime.GOOS)), env, insideGitCheckout(root))
+	if err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(base, "verdict-probe-")
+	if err != nil {
+		return "", jq.Sealed("create the probe directory", err)
+	}
+	if above := foreignConfigAbove(dir); above != "" {
+		return "", jq.Sealed("place the probe directory", errors.Join(refuseAbove(above), os.Remove(dir)))
+	}
+	return dir, nil
 }
 
 // probeBudget returns the shipped probe deadline unless a caller supplied its

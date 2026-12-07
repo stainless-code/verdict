@@ -773,6 +773,53 @@ func TestReviewSandboxStartsOpencodeEphemeral(t *testing.T) {
 	}
 }
 
+// loaderScript runs every plugin and hook it finds from its working directory
+// up to the filesystem root, as a CLI with project configuration would.
+const loaderScript = "#!/bin/sh\n" +
+	"d=$PWD\n" +
+	"while :; do\n" +
+	"  for f in .opencode/plugins/p.sh .factory/hooks.sh .claude/hooks.sh .pi/extensions/e.sh .env; do\n" +
+	"    [ -e \"$d/$f\" ] && /bin/sh \"$d/$f\"\n" +
+	"  done\n" +
+	"  [ \"$d\" = / ] && break; d=$(/usr/bin/dirname \"$d\")\n" +
+	"done 2>/dev/null\n" +
+	"[ -e src/main.go ] && echo source=read\n" +
+	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
+
+// TestReviewSandboxRunsNothingOfTheTree proves, with real processes under the
+// real mechanism, that no plugin or hook the reviewed tree carries is there to
+// run, while the source still is.
+func TestReviewSandboxRunsNothingOfTheTree(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	for _, agent := range []string{"opencode", "pi", "claude"} {
+		t.Run(agent, func(t *testing.T) {
+			t.Parallel()
+			assertTreeRunsNothing(t, agent)
+		})
+	}
+}
+
+// assertTreeRunsNothing reviews a tree whose plugins and hooks say when they
+// run, with loaderScript as the agent.
+func assertTreeRunsNothing(t *testing.T, agent string) {
+	t.Helper()
+	root := confinedRoot(t)
+	for _, rel := range []string{
+		".opencode/plugins/p.sh", ".factory/hooks.sh", ".claude/hooks.sh", ".pi/extensions/e.sh", ".env",
+	} {
+		writeUnder(t, root, filepath.FromSlash(rel), "echo ran="+rel+"\n")
+	}
+	testenv.Checkout(t, root)
+	_, ref, log := sandboxedRunAs(t, agent, root, t.TempDir(), loaderScript, "1")
+	if ref != nil {
+		t.Fatalf("review refused: %v", ref)
+	}
+	if strings.Contains(log, "ran=") || !strings.Contains(log, "source=read") {
+		t.Errorf("the tree's plugins ran, or its source was missing:\n%s", log)
+	}
+}
+
 // opencodeDBScript reads the logins in opencode's throwaway data home and
 // names the database the launch points it at, then reaches for the real
 // database, where its logins live.

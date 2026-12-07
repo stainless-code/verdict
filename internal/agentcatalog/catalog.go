@@ -33,6 +33,10 @@ type MCP struct {
 // Launch describes one non-interactive invocation.
 type Launch struct {
 	Usage *Usage
+	// Project is what the CLI loads from the directory it starts in; a review
+	// launch's copy of the tree holds none of it, nor any other row's
+	// ([ProjectConfigPaths]).
+	Project ProjectConfig
 	// ProxySetting names the key of a file in the ephemeral home that the CLI
 	// takes as its HTTPS proxy when the environment sets none.
 	ProxySetting   *SeedKey
@@ -160,6 +164,11 @@ type Launch struct {
 	// tree's own agent configuration (settings, hooks, MCP servers) from
 	// loading, since that tree is untrusted content.
 	ReviewArgs []string
+	// ReviewEnv are `NAME=value` variables set on every review launch where
+	// the CLI documents one that turns its project configuration off: a second
+	// layer behind the copy that leaves it out. ReviewEnvCitation names it.
+	ReviewEnv         []string
+	ReviewEnvCitation string
 	// ReviewOwnedFlags are the flags that would undo ReviewArgs or point the
 	// agent at configuration or directories outside its review snapshot. An
 	// operator spelling of one after `--` refuses on a review launch, as a
@@ -438,6 +447,7 @@ var catalog = []Agent{
 	{
 		Name: "adal",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{".adal"}, Citation: "https://docs.sylph.ai/customize/plugins-and-skills.md"},
 			Citation: "https://docs.sylph.ai/integration/headless.md",
 			Binary:   "adal", ModelFlag: modelFlag, PromptFlag: "-q",
 			Install: "curl -fsSL https://adal.sylph.ai/install.sh | bash",
@@ -447,6 +457,7 @@ var catalog = []Agent{
 	{
 		Name: "agy",
 		Launch: &Launch{
+			Project:            ProjectConfig{Paths: []string{configGemini, configAgents, configAgent}, Citation: docAgy},
 			Citation:           docAgy,
 			PermissionHint:     "--dangerously-skip-permissions",
 			PermissionCitation: "https://github.com/google-antigravity/antigravity-cli",
@@ -470,6 +481,10 @@ var catalog = []Agent{
 	{
 		Name: "amp",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".amp", configAgents, configClaude},
+				Citation: "https://ampcode.com/docs/markdown/cli/settings",
+			},
 			Citation: "https://ampcode.com/docs/markdown/cli/execute-mode",
 			Binary:   "amp", ModelFlag: modelFlag, PromptFlag: "-x",
 			Install: "npm install -g @ampcode/cli",
@@ -480,6 +495,7 @@ var catalog = []Agent{
 	{
 		Name: "auggie",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{".augment"}, Citation: "https://docs.augmentcode.com/cli/hooks.md"},
 			Citation: "https://docs.augmentcode.com/cli/reference.md",
 			Binary:   "auggie", ModelFlag: modelFlag,
 			Args:    []string{"--print"},
@@ -491,6 +507,10 @@ var catalog = []Agent{
 	{
 		Name: "autohand",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".autohand"},
+				Citation: "https://github.com/autohandai/code-cli/blob/main/README.md",
+			},
 			Citation: "https://github.com/autohandai/code-cli/blob/main/src/index.ts",
 			Binary:   "autohand", ModelFlag: modelFlag,
 			Install: "curl -fsSL https://autohand.ai/install.sh | bash",
@@ -502,6 +522,7 @@ var catalog = []Agent{
 	{
 		Name: "bob",
 		Launch: &Launch{
+			Project:   ProjectConfig{Paths: []string{".bob"}, Citation: "https://bob.ibm.com/docs/shell/configuration/mcp/mcp-bobshell"},
 			Citation:  docBobShell,
 			Binary:    "bob",
 			Args:      []string{argsRun},
@@ -517,6 +538,7 @@ var catalog = []Agent{
 	{
 		Name: "claude",
 		Launch: &Launch{
+			Project:            ProjectConfig{Paths: []string{configClaude, configMCP}, Citation: docClaudeSettings},
 			Citation:           docClaudeCLI,
 			PermissionHint:     "--permission-mode acceptEdits",
 			PermissionCitation: docClaudeCLI,
@@ -641,6 +663,10 @@ var catalog = []Agent{
 	{
 		Name: "cline",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".cline", ".clinerules", configClaude, configAgents},
+				Citation: "https://github.com/cline/cline/blob/main/sdk/packages/shared/src/storage/paths.ts",
+			},
 			Citation: "https://github.com/cline/cline/blob/main/apps/cli/README.md",
 			Binary:   "cline", ModelFlag: modelFlag,
 			Install: "npm install -g cline",
@@ -662,6 +688,7 @@ var catalog = []Agent{
 	{
 		Name: "codebuddy",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{".codebuddy", configMCP}, Citation: "https://www.codebuddy.ai/docs/cli/settings"},
 			Citation: "https://www.codebuddy.ai/docs/cli/headless",
 			Binary:   "codebuddy", ModelFlag: modelFlag,
 			Args:    []string{"-p"},
@@ -672,6 +699,7 @@ var catalog = []Agent{
 	{
 		Name: "codex",
 		Launch: &Launch{
+			Project:            ProjectConfig{Paths: []string{configCodex, configAgents}, Citation: docCodexConfig},
 			Citation:           docCodexReadme,
 			PermissionHint:     "--sandbox workspace-write",
 			PermissionCitation: docCodexReadme,
@@ -775,6 +803,9 @@ var catalog = []Agent{
 	{
 		Name: "commandcode",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths: []string{".commandcode", configAgents, configMCP}, Citation: "https://commandcode.ai/docs/hooks",
+			},
 			Citation: "https://commandcode.ai/docs/headless",
 			Binary:   "commandcode", ModelFlag: modelFlag, PromptFlag: "-p",
 			Install: "npm i -g command-code@latest",
@@ -785,6 +816,10 @@ var catalog = []Agent{
 	{
 		Name: "continue",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".continue", configClaude},
+				Citation: "https://github.com/continuedev/continue/blob/main/extensions/cli/src/hooks/hookConfig.ts",
+			},
 			Citation: "https://github.com/continuedev/continue/blob/main/docs/cli/quickstart.mdx",
 			Binary:   "cn", ModelFlag: modelFlag,
 			Args:    []string{"-p"},
@@ -795,8 +830,18 @@ var catalog = []Agent{
 	{
 		Name: "copilot",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths: []string{
+					".github/copilot", ".github/hooks", ".github/mcp.json", ".github/lsp.json", ".github/agents",
+					".github/skills", ".github/extensions", configVSCode, configMCP, configClaude, configAgents,
+				},
+				Citation: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference",
+			},
 			Citation: "https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically",
 			Binary:   "copilot", ModelFlag: modelFlag, PromptFlag: "-p",
+			ReviewEnv: []string{"GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false"},
+			ReviewEnvCitation: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/" +
+				"cli-command-reference",
 			Install: "npm install -g @github/copilot",
 		},
 		Skills: &Skills{
@@ -820,6 +865,10 @@ var catalog = []Agent{
 	{
 		Name: "cortex",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".cortex", ".snowflake", configClaude},
+				Citation: "https://docs.snowflake.com/en/user-guide/cortex-code/extensibility",
+			},
 			Citation: "https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference",
 			Binary:   "cortex", ModelFlag: modelFlag, PromptFlag: "-p",
 			ProbeArgs: []string{argsHelp}, ProbeMatch: "--dangerously-allow-all-tool-calls",
@@ -830,6 +879,12 @@ var catalog = []Agent{
 	{
 		Name: "crush",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths: []string{
+					"crush.json", ".crush.json", "crushrc", ".crushrc", ".crush", configAgents, configClaude, configCursor,
+				},
+				Citation: "https://github.com/charmbracelet/crush/blob/main/internal/config/load.go",
+			},
 			Citation: "https://github.com/charmbracelet/crush/blob/main/internal/cmd/run.go",
 			Binary:   "crush", ModelFlag: modelFlag,
 			Args:    []string{argsRun},
@@ -840,6 +895,10 @@ var catalog = []Agent{
 	{
 		Name: "cursor",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{configCursor, configClaude, configCodex, configAgents},
+				Citation: "https://cursor.com/docs/context/mcp",
+			},
 			Citation: "https://cursor.com/docs/cli/headless",
 			Binary:   "cursor-agent", ModelFlag: modelFlag,
 			Args:    []string{"-p"},
@@ -865,6 +924,10 @@ var catalog = []Agent{
 	{
 		Name: "dcode",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".deepagents", configAgents, configMCP},
+				Citation: "https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/project_utils.py",
+			},
 			Citation: "https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/main.py",
 			Binary:   "dcode", ModelFlag: modelFlag, PromptFlag: "-n",
 			Install: "curl -LsSf https://langch.in/dcode | bash",
@@ -875,6 +938,10 @@ var catalog = []Agent{
 	{
 		Name: "devin",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".devin", configClaude},
+				Citation: "https://docs.devin.ai/cli/extensibility/hooks.md",
+			},
 			Citation: "https://docs.devin.ai/cli/reference/commands.md",
 			Binary:   "devin", ModelFlag: modelFlag, PromptFlag: "-p",
 			Install: "curl -fsSL https://cli.devin.ai/install.sh | bash",
@@ -884,6 +951,7 @@ var catalog = []Agent{
 	{
 		Name: "dexto",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{".dexto"}, Citation: "https://github.com/truffle-ai/dexto/blob/main/README.md"},
 			Citation: "https://github.com/truffle-ai/dexto/blob/main/packages/cli/src/cli/commands/run/register.ts",
 			Binary:   "dexto", ModelFlag: modelFlag,
 			Args:    []string{argsRun},
@@ -894,6 +962,12 @@ var catalog = []Agent{
 	{
 		Name: "droid",
 		Launch: &Launch{
+			// Its settings, hooks, MCP servers, droids, commands and skills all sit
+			// under .factory, and it reads the vendor-neutral directories too.
+			Project: ProjectConfig{
+				Paths:    []string{".factory", configAgent, configAgents, configClaude},
+				Citation: "https://docs.factory.com/droid-cli/settings.md",
+			},
 			Citation: "https://docs.factory.com/droid-cli/cli-reference.md",
 			Binary:   "droid", ModelFlag: modelFlag,
 			Args:    []string{argsExec},
@@ -906,6 +980,10 @@ var catalog = []Agent{
 	{
 		Name: "forge",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".forge", "forge.yaml", ".forge.toml", configMCP},
+				Citation: "https://github.com/tailcallhq/forgecode/blob/main/README.md",
+			},
 			Citation: "https://github.com/tailcallhq/forgecode/blob/main/crates/forge_main/src/cli.rs",
 			Binary:   "forge", PromptFlag: "-p",
 			ProbeArgs: []string{argsHelp}, ProbeMatch: "--conversation-id",
@@ -929,6 +1007,10 @@ var catalog = []Agent{
 	{
 		Name: "gemini",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{configGemini, configEnv, configAgents},
+				Citation: "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md",
+			},
 			Citation: "https://github.com/google-gemini/gemini-cli/blob/main/README.md",
 			Binary:   "gemini", ModelFlag: modelFlag, PromptFlag: "-p",
 			Install: "npm install -g @google/gemini-cli",
@@ -952,6 +1034,10 @@ var catalog = []Agent{
 	{
 		Name: valueGoose,
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".goose", configAgents},
+				Citation: "https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/plugins.md",
+			},
 			Citation: "https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/running-tasks.md",
 			Binary:   valueGoose, ModelFlag: modelFlag, PromptFlag: "-t",
 			Args:    []string{argsRun},
@@ -978,8 +1064,13 @@ var catalog = []Agent{
 	{
 		Name: "grok",
 		Launch: &Launch{
-			Citation: "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md",
-			Binary:   "grok", ModelFlag: modelFlag, PromptFlag: "-p",
+			Project: ProjectConfig{
+				Paths:    []string{".grok", configCursor, configClaude, configAgents, configMCP},
+				Citation: "https://docs.grok.com/build/features/hooks.md",
+			},
+			Citation: "https://github.com/xai-org/grok-build/blob/main/crates/codegen/" +
+				"xai-grok-pager/docs/user-guide/14-headless-mode.md",
+			Binary: "grok", ModelFlag: modelFlag, PromptFlag: "-p",
 			ProbeArgs: []string{argsHelp}, ProbeMatch: "--prompt-json",
 			Install: "curl -fsSL https://x.ai/cli/install.sh | bash",
 		},
@@ -989,9 +1080,14 @@ var catalog = []Agent{
 	{
 		Name: "hermes",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths: []string{".hermes"}, Citation: "https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py",
+			},
 			Citation: "https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/_parser.py",
 			Binary:   "hermes", ModelFlag: modelFlag, PromptFlag: "-z",
-			Install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash",
+			ReviewEnv:         []string{"HERMES_ENABLE_PROJECT_PLUGINS=0"},
+			ReviewEnvCitation: "https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py",
+			Install:           "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash",
 		},
 	},
 	// brew info jazz: no formula; brew search --formula /^jazz$/ -> none (no known clash, no probe).
@@ -1000,6 +1096,10 @@ var catalog = []Agent{
 	{
 		Name: "jazz",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".jazz", configAgents},
+				Citation: "https://github.com/lvndry/jazz/blob/main/docs/commands.md",
+			},
 			Citation: "https://github.com/lvndry/jazz/blob/main/docs/commands.md",
 			Binary:   "jazz",
 			Args:     []string{argsRun},
@@ -1011,6 +1111,7 @@ var catalog = []Agent{
 	{
 		Name: "junie",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{".junie"}, Citation: "https://junie.jetbrains.com/docs/junie-cli-hooks.html"},
 			Citation: "https://junie.jetbrains.com/docs/junie-headless.html",
 			Binary:   "junie", ModelFlag: modelFlag,
 			Install: "curl -fsSL https://junie.jetbrains.com/install.sh | bash",
@@ -1022,11 +1123,19 @@ var catalog = []Agent{
 	{
 		Name: "kilo",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths: []string{
+					configKilo, ".kilocode", configOCDir, "kilo.json", "kilo.jsonc", configOCJSON, configOCJSONC,
+				},
+				Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts",
+			},
 			Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/cli/cmd/run.ts",
 			Binary:   "kilo", ModelFlag: modelFlag,
 			Args:      []string{argsRun},
 			ProbeArgs: []string{argsRun, argsHelp}, ProbeMatch: "--cloud-fork",
-			Install: "npm install -g @kilocode/cli",
+			ReviewEnv:         []string{"KILO_DISABLE_PROJECT_CONFIG=1"},
+			ReviewEnvCitation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts",
+			Install:           "npm install -g @kilocode/cli",
 		},
 	},
 	// --agent 'kimchi' is the product slug.
@@ -1034,6 +1143,7 @@ var catalog = []Agent{
 	{
 		Name: "kimchi",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{".kimchi"}, Citation: "https://docs.kimchi.dev/docs/coding-headless.md"},
 			Citation: "https://docs.kimchi.dev/docs/coding-headless.md",
 			Binary:   "kimchi", ModelFlag: modelFlag, PromptFlag: "-p",
 			Install: "curl -fsSL https://github.com/getkimchi/kimchi/releases/latest/download/install.sh | bash",
@@ -1044,6 +1154,10 @@ var catalog = []Agent{
 	{
 		Name: "kimi",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".kimi-code", ".kimi", configAgents},
+				Citation: "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/config-files.md",
+			},
 			Citation: "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/reference/kimi-command.md",
 			Binary:   "kimi", ModelFlag: modelFlag, PromptFlag: "-p",
 			Install: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
@@ -1053,6 +1167,7 @@ var catalog = []Agent{
 	{
 		Name: "kiro",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{".kiro"}, Citation: "https://kiro.dev/docs/hooks.md"},
 			Citation: "https://kiro.dev/docs/cli/headless.md",
 			Binary:   "kiro-cli", ModelFlag: modelFlag,
 			Args:    []string{"chat", "--no-interactive"},
@@ -1064,6 +1179,10 @@ var catalog = []Agent{
 	{
 		Name: "kode",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".kode", configClaude, configMCP},
+				Citation: "https://github.com/shareAI-lab/Kode-CLI/blob/main/README.md",
+			},
 			Citation: "https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/cliParser/program.tsx",
 			Binary:   "kode", ModelFlag: modelFlag,
 			Args:    []string{"-p"},
@@ -1075,6 +1194,10 @@ var catalog = []Agent{
 	{
 		Name: "mcode",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".minimax"},
+				Citation: "https://github.com/MiniMax-AI/minimax-code/blob/main/README.md",
+			},
 			Citation: "https://github.com/MiniMax-AI/minimax-code/blob/main/packages/tui/src/cli/contract.ts",
 			Binary:   "mcode", ModelFlag: modelFlag,
 			Args:    []string{argsExec},
@@ -1085,6 +1208,9 @@ var catalog = []Agent{
 	{
 		Name: "neovate",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths: []string{".neovate"}, Citation: "https://github.com/neovateai/neovate-code/blob/master/src/paths.ts",
+			},
 			Citation: "https://github.com/neovateai/neovate-code/blob/master/src/index.ts",
 			Binary:   "neovate", ModelFlag: modelFlag,
 			Args:    []string{"-q"},
@@ -1096,6 +1222,10 @@ var catalog = []Agent{
 	{
 		Name: "openclaw",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".openclaw", configAgents},
+				Citation: "https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md",
+			},
 			Citation: "https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md",
 			Binary:   "openclaw", ModelFlag: modelFlag,
 			Args:    []string{"agent", argsExec},
@@ -1106,6 +1236,11 @@ var catalog = []Agent{
 	{
 		Name: "opencode",
 		Launch: &Launch{
+			// Its project walk goes from the start directory to the filesystem root.
+			Project: ProjectConfig{
+				Paths:    []string{configOCDir, configOCJSON, configOCJSONC, configClaude, configAgents},
+				Citation: "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config/discovery.ts",
+			},
 			Citation: docOpenCodeCLI,
 			Binary:   nameOpenCode, ModelFlag: modelFlag,
 			// Any of many providers: its own gateway and model catalog, and
@@ -1118,6 +1253,11 @@ var catalog = []Agent{
 			EgressCitation: egressVerifiedLive,
 			Args:           []string{argsRun},
 			ResumeArgs:     []string{"-c", "-s", "--fork"},
+			// No project walk at all. The first spelling outranks the second,
+			// so both are set over whatever the operator's environment holds.
+			ReviewEnv: []string{"OPENCODE_CONFIG_PROJECT_DISABLE=1", "OPENCODE_DISABLE_PROJECT_CONFIG=1"},
+			ReviewEnvCitation: "https://github.com/anomalyco/opencode/blob/v2.4.5/" +
+				"packages/cli/src/server-process.ts",
 			// `run` resolves a server before it sends the prompt: the shared
 			// background service, or with --standalone a private child started
 			// as `serve --stdio --port 0`, whose URL it learns from the child's
@@ -1191,6 +1331,7 @@ var catalog = []Agent{
 	{
 		Name: "pa",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{".positai", ".posit"}, Citation: "https://assistant.posit.co/docs/reference/tui/"},
 			Citation: "https://assistant.posit.co/docs/reference/tui/",
 			Binary:   "pa", ModelFlag: modelFlag,
 			Install: "curl -fsSL https://assistant.posit.co/builds/install-tui.sh | bash",
@@ -1200,6 +1341,7 @@ var catalog = []Agent{
 	{
 		Name: "pi",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{".pi", configAgents}, Citation: docPiCLI},
 			Citation: docPiQuickstart,
 			Binary:   "pi", ModelFlag: modelFlag,
 			// Any of many providers: Anthropic and OpenAI. Another provider is
@@ -1262,6 +1404,7 @@ var catalog = []Agent{
 	{
 		Name: "qoder",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{configQoder, configMCP}, Citation: "https://docs.qoder.com/cli/hooks.md"},
 			Citation: "https://docs.qoder.com/cli/run-in-scripts.md",
 			Binary:   "qoder", ModelFlag: modelFlag,
 			Args:    []string{"-p"},
@@ -1273,6 +1416,7 @@ var catalog = []Agent{
 	{
 		Name: "qodercn",
 		Launch: &Launch{
+			Project:  ProjectConfig{Paths: []string{configQoder}, Citation: "https://docs.qoder.com/cli/hooks.md"},
 			Citation: "https://docs.qoder.cn/cli/run-in-scripts.md",
 			Binary:   "qodercn", ModelFlag: modelFlag,
 			Args:    []string{"-p"},
@@ -1283,6 +1427,10 @@ var catalog = []Agent{
 	{
 		Name: "qwen",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".qwen", configEnv, configAgents},
+				Citation: "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md",
+			},
 			Citation: "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/top-level-options.ts",
 			Binary:   "qwen", ModelFlag: modelFlag,
 			Install: "npm install -g @qwen-code/qwen-code@latest",
@@ -1307,6 +1455,10 @@ var catalog = []Agent{
 	{
 		Name: "rovodev",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".rovodev"},
+				Citation: "https://support.atlassian.com/rovo/docs/connect-to-an-mcp-server-in-rovo-dev-cli/",
+			},
 			Citation: "https://support.atlassian.com/rovo/docs/rovo-dev-cli-commands/",
 			Binary:   "acli",
 			Args:     []string{"rovodev", argsRun},
@@ -1318,6 +1470,10 @@ var catalog = []Agent{
 	{
 		Name: "vibe",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".vibe", configAgents},
+				Citation: "https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/paths/_local_config_files.py",
+			},
 			Citation: "https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md",
 			Binary:   "vibe", ModelFlag: modelFlag, PromptFlag: "--prompt",
 			Install: "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
@@ -1328,6 +1484,10 @@ var catalog = []Agent{
 	{
 		Name: "zcode",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".zcode"},
+				Citation: "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md",
+			},
 			Citation: "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md",
 			Binary:   "zcode", PromptFlag: "-p",
 			Install: "build @zcode/cli from https://github.com/zai-org/ZCode",
@@ -1433,6 +1593,7 @@ func All() []Agent {
 		if a.Launch != nil {
 			v := *a.Launch
 			v.Name = a.Name
+			v.Project.Paths = slices.Clone(v.Project.Paths)
 			v.Args = slices.Clone(v.Args)
 			v.ProbeArgs = slices.Clone(v.ProbeArgs)
 			v.EgressHosts = slices.Clone(v.EgressHosts)
@@ -1455,6 +1616,7 @@ func All() []Agent {
 			v.TempEnv = slices.Clone(v.TempEnv)
 			v.StateEnv = slices.Clone(v.StateEnv)
 			v.ReviewArgs = slices.Clone(v.ReviewArgs)
+			v.ReviewEnv = slices.Clone(v.ReviewEnv)
 			v.ReviewOwnedFlags = slices.Clone(v.ReviewOwnedFlags)
 			a.Launch = &v
 		}

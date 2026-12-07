@@ -35,9 +35,10 @@ import (
 // one into editing the checkout. Every review launch — a one-shot review, a
 // finder, a cross check, a repair round, a drain draft — runs instead with
 // its working directory in a disposable view of the reviewed tree: verify's
-// content-bound snapshot (contenttree), copied afresh for each launch, with a
-// copy of the bundle at its usual relative path, so every relative path a
-// prompt names resolves unchanged. When the agent exits, verdict copies back
+// content-bound snapshot (contenttree) without the tree's symlinks and agent
+// configuration, copied afresh for each launch, with a copy of the bundle at
+// its usual relative path, so every relative path a prompt names resolves
+// unchanged. When the agent exits, verdict copies back
 // only the artifacts that launch is expected to write, validated, and deletes
 // the view with everything else the agent wrote in it.
 
@@ -140,9 +141,11 @@ type workspace struct {
 	tree     string
 	name     string
 	// print fingerprints the snapshot as it was taken; dropped names the
-	// tree's symlinks the snapshot left out.
+	// tree's symlinks the snapshot left out, and masked its agent
+	// configuration.
 	print   string
 	dropped []string
+	masked  maskedConfig
 	git     contenttree.Git
 	mu      sync.Mutex
 	taken   bool
@@ -245,7 +248,8 @@ func (w *workspace) take(ctx context.Context) (string, error) {
 // seal readies the snapshot to be shared by every launch's copy: it drops
 // every committed symlink — the snapshot sits beside each copy, where a
 // write through `../../<snapshot>/<link>` would follow a link to the
-// operator's own files — makes the rest read-only and owner-only
+// operator's own files — and the tree's agent configuration
+// (maskProjectConfig), makes the rest read-only and owner-only
 // (directories 0500, files at most 0500) so a plain file tool's write is
 // refused and no other user reads the copy, and fingerprints it, so a
 // change any launch made despite that is caught before the next copy.
@@ -255,6 +259,9 @@ func (w *workspace) seal(dir string) error {
 		return err
 	}
 	w.dropped = dropped
+	if w.masked, err = maskProjectConfig(dir); err != nil {
+		return err
+	}
 	if err := readOnly(dir); err != nil {
 		return err
 	}
@@ -568,6 +575,8 @@ type view struct {
 	// dropped names the tree's symlinks the view leaves out: every one, as
 	// the snapshot dropped them.
 	dropped []string
+	// masked is the agent configuration the view leaves out.
+	masked maskedConfig
 	// root is the bundle copy, opened before the agent starts: settlement
 	// reads only through it, so a directory the agent swaps for a link
 	// cannot redirect the copy-back. pins are the bundle copy and its
@@ -615,7 +624,10 @@ func (w *workspace) open(ctx context.Context, bundle, own string, expect expecta
 	}
 	v := &view{
 		wrapper: wrapper, cwd: filepath.Join(wrapper, w.name), tmp: filepath.Join(wrapper, privateTmp), rel: rel,
-		dropped: slices.Clone(w.dropped),
+		dropped: slices.Clone(w.dropped), masked: w.masked,
+	}
+	if above := foreignConfigAbove(v.cwd); above != "" {
+		return nil, jq.Sealed("place the view", errors.Join(refuseAbove(above), contenttree.RemoveTree(wrapper)))
 	}
 	v.bundle = filepath.Join(v.cwd, filepath.FromSlash(rel))
 	if err := v.fill(tree, bundle, own, expect); err != nil {
@@ -1386,7 +1398,8 @@ func (st *state) spawnReview(ctx context.Context, args *launchArgs, argv []strin
 	}
 	defer v.closeRoot()
 	st.warnDropped(v.dropped)
-	res, err := st.spawnBoxed(ctx, args, argv, tap, v)
+	st.warnMasked(v.masked.paths)
+	res, err := st.spawnBoxed(ctx, args, maskedNote(argv, v.masked.entries), tap, v)
 	if res != nil {
 		s := v.settle(bundle, expect)
 		st.warnSettled(args.def.Name, &s)
@@ -1416,7 +1429,7 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 	if err != nil {
 		return nil, &core.StartError{Err: &policyError{err: err}}
 	}
-	env = hostsandbox.OverrideEnv(stripSocketEnv(env), tempEnv(&args.def, v.tmp))
+	env = hostsandbox.OverrideEnv(stripSocketEnv(env), slices.Concat(tempEnv(&args.def, v.tmp), args.def.ReviewEnv))
 	if st.box == nil && core.StartsHostProcesses(st.commander()) {
 		return nil, &core.StartError{Err: errNoBox}
 	}

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -108,15 +111,28 @@ func assertProbeCommand(t *testing.T, root string, cmd *core.Command) {
 	if cmd.OutputCap != 1024*1024 {
 		t.Errorf("probe capture cap = %d, want 1048576", cmd.OutputCap)
 	}
-	if cmd.Dir != root || !slices.Equal(cmd.Env, []string{"ANTHROPIC_API_KEY=sk-ant-0123456789abcdef"}) {
-		t.Errorf("probe child = dir %q env %q; want the launch's dir and env", cmd.Dir, cmd.Env)
-	}
+	assertProbeDir(t, root, cmd)
 	if cmd.Stdin == nil {
 		t.Fatal("probe inherited stdin; want no stdin")
 	}
 	buf := make([]byte, 1)
 	if n, err := cmd.Stdin.Read(buf); n != 0 || err != io.EOF {
 		t.Errorf("probe stdin read = %d, %v; want EOF", n, err)
+	}
+}
+
+// assertProbeDir pins where the probe ran: an empty directory of its own,
+// never the reviewed checkout, gone once the probe answered.
+func assertProbeDir(t *testing.T, root string, cmd *core.Command) {
+	t.Helper()
+	if cmd.Dir == root || !strings.HasPrefix(filepath.Base(cmd.Dir), "verdict-probe-") {
+		t.Errorf("probe dir = %q; want a directory of its own, not %q", cmd.Dir, root)
+	}
+	if _, err := os.Lstat(cmd.Dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("probe dir %q survived the probe: %v", cmd.Dir, err)
+	}
+	if want := []string{"ANTHROPIC_API_KEY=sk-ant-0123456789abcdef", "PWD=" + cmd.Dir}; !slices.Equal(cmd.Env, want) {
+		t.Errorf("probe env = %q, want %q", cmd.Env, want)
 	}
 }
 
