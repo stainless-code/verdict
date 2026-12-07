@@ -15,12 +15,13 @@ import (
 // with session, of a session of its own (and so of its group, the group id
 // its pid either way): the group kill and sweep reach it the same way, and a
 // new session has no controlling terminal.
-func setGroup(cmd *osexec.Cmd, session bool) {
+func setGroup(cmd *osexec.Cmd, session bool) error {
 	if session {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		return
+		return nil
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return nil
 }
 
 func armStarted(_ *osexec.Cmd) error { return nil }

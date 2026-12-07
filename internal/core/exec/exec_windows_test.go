@@ -105,6 +105,38 @@ func TestCancelKillsGrandchildSpawnedAtStart(t *testing.T) {
 	assertPidDead(t, pidFile)
 }
 
+// TestLaunchRefusesWhenTheJobObjectCannotBeCreated proves a launch with no
+// job object refuses for both commanders instead of running a tree a cancel
+// could not end: the child never runs.
+func TestLaunchRefusesWhenTheJobObjectCannotBeCreated(t *testing.T) {
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	orig := createJobObject
+	createJobObject = func() (syscall.Handle, error) { return 0, watchdogError("job object refused by the test") }
+	t.Cleanup(func() { createJobObject = orig })
+	for _, tc := range []struct {
+		commander core.Commander
+		name      string
+	}{
+		{name: "watchdog", commander: Watchdog{}},
+		{name: "runner", commander: Runner{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { assertJoblessRefusal(t, tc.commander, marker) })
+	}
+}
+
+func assertJoblessRefusal(t *testing.T, commander core.Commander, marker string) {
+	t.Helper()
+	vcmd := `: > '` + marker + `'`
+	if _, err := commander.Run(t.Context(), &core.Command{
+		Argv: []string{"bash", "-c", vcmd}, Env: os.Environ(),
+	}); err == nil {
+		t.Error("Run = nil error, want a refusal when the job object cannot be created")
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Errorf("child ran without a job object: marker stat = %v", err)
+	}
+}
+
 // TestResumeOKReadsTheDWORD proves ResumeThread's verdict comes from the low
 // 32 bits: a failure whose upper half carries junk still reads as a failure,
 // not as a resumed thread that lets armStarted return success.

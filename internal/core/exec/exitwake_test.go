@@ -155,7 +155,9 @@ func assertExitedLeaderVerdict(t *testing.T, hook hookMaker, proc *osexec.Cmd) {
 func startLeader(t *testing.T, script string, args ...string) *osexec.Cmd {
 	t.Helper()
 	proc := osexec.CommandContext(t.Context(), "bash", append([]string{"-c", script, "bash"}, args...)...)
-	setGroup(proc, false)
+	if err := setGroup(proc, false); err != nil {
+		t.Fatal(err)
+	}
 	if err := startTree(proc); err != nil {
 		t.Fatal(err)
 	}

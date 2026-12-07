@@ -159,28 +159,42 @@ type tree struct {
 
 var trees sync.Map
 
-func setGroup(cmd *osexec.Cmd, _ bool) {
-	tr := &tree{}
+// createJobObject makes the job a launch's whole tree dies with. It is a
+// seam only because a test cannot make the kernel refuse one on demand;
+// nothing else may replace it.
+var createJobObject = func() (syscall.Handle, error) {
 	handle := win32Call(procCreateJobObject, 0, 0)
-	if handle != 0 {
-		info := jobExtendedLimit{}
-		info.BasicLimit.LimitFlags = jobLimitKillOnJobClose
-		ok, _, _ := procSetInformationJobObject.Call( //nolint:errcheck // GetLastError, ruled by the result word
-			handle, jobObjectExtendedLimitInformation,
-			uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info),
-		)
-		if win32OK(ok) {
-			tr.handle = syscall.Handle(handle)
-			tr.suspended = true
-			if cmd.SysProcAttr == nil {
-				cmd.SysProcAttr = &syscall.SysProcAttr{}
-			}
-			cmd.SysProcAttr.CreationFlags |= createSuspended
-		} else {
-			closeHandle(syscall.Handle(handle)) // creation failed; no tree to kill
-		}
+	if handle == 0 {
+		return 0, watchdogError("create a job object for the command tree")
 	}
+	info := jobExtendedLimit{}
+	info.BasicLimit.LimitFlags = jobLimitKillOnJobClose
+	ok, _, _ := procSetInformationJobObject.Call( //nolint:errcheck // GetLastError, ruled by the result word
+		handle, jobObjectExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info),
+	)
+	if !win32OK(ok) {
+		closeHandle(syscall.Handle(handle))
+		return 0, watchdogError("set the job object's kill-on-close limit")
+	}
+	return syscall.Handle(handle), nil
+}
+
+// setGroup refuses a launch whose job object could not be created, because
+// without it a cancel has no tree to end: the taskkill fallback names the
+// leader's pid, which a descendant that outlives it escapes.
+func setGroup(cmd *osexec.Cmd, _ bool) error {
+	handle, err := createJobObject()
+	if err != nil {
+		return err
+	}
+	tr := &tree{handle: handle, suspended: true}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= createSuspended
 	trees.Store(cmd, tr)
+	return nil
 }
 
 func treeFor(cmd *osexec.Cmd) *tree {

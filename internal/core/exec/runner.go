@@ -72,19 +72,32 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	proc.Env = cmd.Env
 	proc.Dir = cmd.Dir
 	proc.WaitDelay = waitDelay
-	setGroup(proc, cmd.NewSession)
+	if err := setGroup(proc, cmd.NewSession); err != nil {
+		return core.Result{}, err
+	}
 	var expired atomic.Bool
 	proc.Cancel = runnerCancel(ctx, proc, cmd.GracePeriod, &expired)
 	if err := startTree(proc); err != nil {
 		return core.Result{}, err
 	}
 	defer releaseTree(proc)
+	waitDone := make(chan struct{})
+	go endOnCancel(ctx, proc, cmd.GracePeriod, &expired, nil, waitDone)
 	runErr := proc.Wait()
+	close(waitDone)
 	endLeftBehind(ctx, proc, cmd.GracePeriod)
+	return waitResult(cmd, proc, runErr, stdout, stderr, limit, expired.Load())
+}
+
+// waitResult renders one collected process: its streams, its wait code, and
+// the over-cap refusal a truncated stdout earns.
+func waitResult(cmd *core.Command, proc *osexec.Cmd, runErr error,
+	stdout, stderr *boundedBuffer, limit int, timedOut bool,
+) (core.Result, error) {
 	res := core.Result{
 		Stdout:          stdout.String(),
 		Stderr:          stderr.String(),
-		TimedOut:        expired.Load(),
+		TimedOut:        timedOut,
 		StdoutTruncated: stdout.Truncated(),
 		StderrTruncated: stderr.Truncated(),
 	}

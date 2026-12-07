@@ -43,19 +43,18 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	}
 	defer releaseTree(proc)
 	// Wait returns once the child has exited and its output is drained, with
-	// waitDelay bounding a descendant that holds the pipe. Nothing polls beside
-	// it: os/exec calls the Cancel hook when the context ends while Wait is
-	// still collecting the child, and the hook claims only a leader that is
-	// running, so one that already exited is not read as killed while its tree
-	// lives on; the sweep below rules on that tree.
+	// waitDelay bounding a descendant that holds the pipe. The watcher ends
+	// the tree when the context ends, independently of that drain, because
+	// os/exec retires its own Cancel hook once it collects the leader: a
+	// descendant holding the pipe past that point would otherwise outlive
+	// the cancel until WaitDelay and the sweep caught up with it.
+	waitDone := make(chan struct{})
+	var leftKilled atomic.Bool
+	go endOnCancel(ctx, proc, cmd.GracePeriod, &expired, &leftKilled, waitDone)
 	waitErr := proc.Wait()
-	timedOut := expired.Load()
-	exit := waitExit(proc, waitErr, timedOut)
-	decoy := false
-	if !timedOut && sweepOrphans(proc) {
-		timedOut = true
-		decoy = true
-	}
+	close(waitDone)
+	timedOut, decoy := sweepVerdict(proc, expired.Load(), leftKilled.Load())
+	exit := waitExit(proc, waitErr, expired.Load())
 	res := core.Result{
 		Stdout:          out.String(),
 		ExitCode:        exit,
@@ -75,6 +74,19 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	return res, nil
 }
 
+// sweepVerdict settles the timeout flags after Wait: a left-behind tree the
+// cancel watcher already ended, or one the sweep still finds, is a decoy
+// timeout rather than the budget's own kill.
+func sweepVerdict(proc *osexec.Cmd, timedOut, leftKilled bool) (bool, bool) {
+	if leftKilled {
+		return true, true
+	}
+	if !timedOut && sweepOrphans(proc) {
+		return true, true
+	}
+	return timedOut, false
+}
+
 var errEmptyArgv = watchdogError("empty argv")
 
 func spawnWatched(ctx context.Context, cmd *core.Command,
@@ -83,7 +95,9 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 	//nolint:gosec // G204: argv is the operator's own verify command (the documented bash -c model), not external input.
 	proc := osexec.CommandContext(ctx, executable(cmd), cmd.Argv[1:]...)
 	proc.Args[0] = cmd.Argv[0]
-	setGroup(proc, cmd.NewSession)
+	if err := setGroup(proc, cmd.NewSession); err != nil {
+		return nil, nil, nil, err
+	}
 	proc.Cancel = cancelHook(ctx, proc, cmd.GracePeriod, expired)
 	proc.WaitDelay = waitDelay
 	out := newBoundedBuffer(outputCap(cmd.OutputCap, VerifyOutputCap), captureTail)
@@ -139,6 +153,43 @@ func cancelHook(ctx context.Context, proc *osexec.Cmd, grace time.Duration, expi
 		}
 		terminateGroup(proc, grace)
 		return nil
+	}
+}
+
+// endOnCancel ends the tree when ctx ends, and leaves when Wait returns.
+// It ends with waitDone or after the tree's grace, whichever the context
+// asked for first.
+func endOnCancel(ctx context.Context, proc *osexec.Cmd, grace time.Duration, expired, leftKilled *atomic.Bool, waitDone <-chan struct{}) {
+	select {
+	case <-ctx.Done():
+		endTreeOnCancel(ctx, proc, grace, expired, leftKilled)
+	case <-waitDone:
+	}
+}
+
+// endTreeOnCancel ends a running leader through the budget hook, and a
+// leader that already exited through the tree it left: the second look is
+// what a leader that exits while the hook is blocked needs.
+func endTreeOnCancel(ctx context.Context, proc *osexec.Cmd, grace time.Duration, expired, leftKilled *atomic.Bool) {
+	if leaderExited(proc.Process) {
+		killLeftBehind(ctx, proc, grace, leftKilled)
+		return
+	}
+	if err := cancelHook(ctx, proc, grace, expired)(); errors.Is(err, os.ErrProcessDone) {
+		killLeftBehind(ctx, proc, grace, leftKilled)
+	}
+}
+
+// killLeftBehind ends what an exited leader left in its tree, recording the
+// kill when a deadline made it, because that is the orphan sweep's verdict
+// arrived early: an empty tree was the leader's own exit, not a survivor.
+func killLeftBehind(ctx context.Context, proc *osexec.Cmd, grace time.Duration, leftKilled *atomic.Bool) {
+	if !treeSignalable(proc) {
+		return
+	}
+	terminateGroup(proc, grace)
+	if leftKilled != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		leftKilled.Store(true)
 	}
 }
 
