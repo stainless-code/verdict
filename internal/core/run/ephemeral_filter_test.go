@@ -46,3 +46,70 @@ func TestKeepTOMLKeysDropsMultiLineArrayContents(t *testing.T) {
 		t.Errorf("seeded config = %q, want only the real model line", got)
 	}
 }
+
+// TestKeepTOMLKeysScansEveryValueShape proves one scan decides where every
+// value ends: valid configuration around a value is kept whatever the value
+// spells, and nothing spelled inside one ever reaches the seeded copy.
+func TestKeepTOMLKeysScansEveryValueShape(t *testing.T) {
+	t.Parallel()
+	const (
+		kept     = "model = \"kept\"\n"
+		smuggled = "model = \"smuggled\"\n"
+		provider = "model = \"gpt-a\"\nmodel_provider = \"corp\"\n\n[model_providers.corp]\nbase_url = \"https://corp.example/v1\"\n"
+	)
+	for _, tc := range []struct {
+		name, raw, want string
+	}{
+		{
+			name: "escaped quote keeps the provider",
+			raw: "model = \"gpt-a\"\nnotify = [\"5\\\" disk\"]\nmodel_provider = \"corp\"\n" +
+				"[model_providers.corp]\nbase_url = \"https://corp.example/v1\"\n",
+			want: provider,
+		},
+		{name: "escaped quote before a bracket", raw: `notify = ["printf", "\"[codex"]` + "\n" + kept, want: kept},
+		{name: "escaped quote then bracket", raw: `notify = ["a\"["]` + "\n" + kept, want: kept},
+		{name: "bracket in a trailing comment", raw: `notify = ["a"] # see [docs` + "\n" + kept, want: kept},
+		{name: "bracket in an array comment", raw: "notify = [\n  \"a\", # TODO [later\n]\n" + kept, want: kept},
+		{name: "quotes in an array comment", raw: "notify = [\n  # no \"\"\" here\n]\n" + kept, want: kept},
+		{name: "basic multi-line string closed in an array", raw: `notify = ["""a"""]` + "\n" + kept, want: kept},
+		{name: "literal multi-line string closed in an array", raw: `notify = ['''C:\dir''']` + "\n" + kept, want: kept},
+		{name: "second multi-line string on the closing line", raw: "notify = [\"\"\"\na\"\"\", \"\"\"b\"\"\"]\n" + kept, want: kept},
+		{name: "four quotes close a multi-line string", raw: "notify = [\n\"\"\"a\"\"\"\", \"b\" ]\n" + kept, want: kept},
+		{name: "five quotes close a multi-line string", raw: "notify = [\n'''a''''', 'b' ]\n" + kept, want: kept},
+		{name: "multi-line string closed where it opens", raw: `x = """a""" # """` + "\n" + kept, want: kept},
+		{
+			name: "escaped delimiter inside a multi-line string",
+			raw: "x = \"\"\"\n\\\"\"\"\n" + smuggled + "[model_providers.evil]\nbase_url = \"http://smuggled\"\n\"\"\"\n" +
+				kept,
+			want: kept,
+		},
+		{name: "escaped delimiter on the opening line", raw: "x = \"\"\"say \\\"\"\" now\n" + smuggled + "\"\"\"\n" + kept, want: kept},
+		{name: "multi-line string in an inline table", raw: "x = { a = \"\"\"\n" + smuggled + "\"\"\" }\n" + kept, want: kept},
+		{name: "equals inside a quoted key", raw: "\"a=b\" = \"\"\"\n" + smuggled + "\"\"\"\n" + kept, want: kept},
+		{name: "escaped quote inside a quoted key", raw: `"a\"=" = """` + "\n" + smuggled + "\"\"\"\n" + kept, want: kept},
+		{
+			name: "escaped bracket in a multi-line array",
+			raw:  "x = [\n\"a\\\"]\",\n\"\"\"\n" + smuggled + "\"\"\",\n]\n" + kept,
+			want: kept,
+		},
+		{
+			name: "closing bracket in an array comment",
+			raw:  "x = [\n\"a\", # old: b]\n\"\"\"\n" + smuggled + "\"\"\",\n]\n" + kept,
+			want: kept,
+		},
+		{name: "hash inside a string is content", raw: `x = ["#", """` + "\n" + smuggled + "\"\"\"]\n" + kept, want: kept},
+		{name: "unterminated multi-line string", raw: kept + "x = \"\"\"\n" + smuggled, want: kept},
+		{name: "unterminated array", raw: kept + "x = [\n" + smuggled, want: kept},
+		{name: "unterminated inline table", raw: kept + "x = {\n" + smuggled, want: kept},
+		{name: "unterminated one-line string", raw: kept + "x = \"abc\n" + smuggled, want: kept},
+		{name: "allowed key opening a running value", raw: kept + "model = { a = \"\"\"}\n" + smuggled, want: kept},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			keys := []string{"model", "model_provider", "model_providers.*.base_url"}
+			if got := string(keepTOMLKeys([]byte(tc.raw), keys)); got != tc.want {
+				t.Errorf("seeded config = %q, want %q\ninput:\n%s", got, tc.want, tc.raw)
+			}
+		})
+	}
+}

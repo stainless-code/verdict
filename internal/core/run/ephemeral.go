@@ -333,44 +333,117 @@ const tomlOther = "-"
 func keepTOMLKeys(raw []byte, keys []string) []byte {
 	var out strings.Builder
 	table := ""
-	var scan tomlValueScan
+	var scan tomlScan
 	for line := range strings.Lines(string(raw)) {
 		trimmed := strings.TrimSpace(line)
 		if scan.open() {
-			scan.consume(trimmed)
+			scan.read(trimmed)
+			continue
+		}
+		if value, ok := tomlValue(trimmed); ok {
+			scan.read(value)
+		}
+		// The line that opens a running value goes with it, key and all.
+		if scan.open() {
 			continue
 		}
 		var kept string
 		kept, table = tomlLine(trimmed, table, keys)
 		out.WriteString(kept)
-		scan.observe(trimmed)
 	}
 	return []byte(strings.TrimPrefix(out.String(), newline))
 }
 
-// tomlValueScan tracks a value that runs past its line, because lines inside
-// it are content: a header or allowed key spelled there must never be read
-// as configuration.
-type tomlValueScan struct {
-	ml    string
-	depth int
+// tomlValue is what follows the `=` of a key line: the first one outside a
+// quoted key. A table header and a comment hold none.
+func tomlValue(line string) (string, bool) {
+	if strings.HasPrefix(line, tomlArrayOpen) {
+		return "", false
+	}
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == '\\' && quote == '"':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '#':
+			return "", false
+		case c == '=':
+			return line[i+1:], true
+		}
+	}
+	return "", false
 }
 
-func (s *tomlValueScan) open() bool { return s.ml != "" || s.depth > 0 }
+// tomlScan follows one value to its end, because every line before that end
+// is content: a header or allowed key spelled there must never be read as
+// configuration.
+type tomlScan struct {
+	quote string // delimiter of the open string, "" outside one
+	depth int    // open arrays and inline tables
+	// broken records a one-line string that ran off its line. The file is not
+	// TOML from there on, so nothing after it is trusted.
+	broken bool
+}
 
-func (s *tomlValueScan) observe(line string) {
-	_, value, ok := strings.Cut(line, "=")
-	if !ok || strings.HasPrefix(line, tomlArrayOpen) || strings.HasPrefix(line, "#") {
+func (s *tomlScan) open() bool { return s.broken || s.quote != "" || s.depth != 0 }
+
+func (s *tomlScan) read(text string) {
+	if s.broken {
 		return
 	}
-	value = strings.TrimSpace(value)
-	if delim, opens := mlStringOpening(value); opens {
-		s.ml = delim
-		return
+	for i := 0; i < len(text); {
+		switch {
+		case s.quote != "":
+			i += s.inString(text[i:])
+		case text[i] == '#':
+			i = len(text)
+		default:
+			i += s.outside(text[i:])
+		}
 	}
-	if strings.HasPrefix(value, tomlArrayOpen) {
-		s.depth, s.ml = scanTOMLArray(value, 0)
+	s.broken = len(s.quote) == 1
+}
+
+// outside consumes one token that is not in a string, returning its length.
+func (s *tomlScan) outside(rest string) int {
+	switch rest[0] {
+	case '"', '\'':
+		s.quote = rest[:1]
+		if multi := strings.Repeat(s.quote, len(tomlBasicML)); strings.HasPrefix(rest, multi) {
+			s.quote = multi
+		}
+		return len(s.quote)
+	case '[', '{':
+		s.depth++
+	case ']', '}':
+		s.depth--
 	}
+	return 1
+}
+
+// inString consumes one step of the open string, returning its length: an
+// escape and the byte it escapes, the closing delimiter, or one byte of
+// content.
+func (s *tomlScan) inString(rest string) int {
+	if rest[0] == '\\' && s.quote[0] == '"' {
+		return len(`\"`)
+	}
+	if !strings.HasPrefix(rest, s.quote) {
+		return 1
+	}
+	n := len(s.quote)
+	// A multi-line string may end in up to two quotes of its own.
+	for n > 1 && n < len(tomlBasicML)+2 && n < len(rest) && rest[n] == rest[0] {
+		n++
+	}
+	s.quote = ""
+	return n
 }
 
 const (
@@ -378,91 +451,6 @@ const (
 	tomlLiteralML = `'''`
 	tomlArrayOpen = "["
 )
-
-// mlStringOpening is the multi-line delimiter a value opens and does not
-// close on its own line, in either quote form.
-func mlStringOpening(value string) (string, bool) {
-	for _, delim := range []string{tomlBasicML, tomlLiteralML} {
-		if strings.HasPrefix(value, delim) {
-			return delim, !strings.Contains(value[len(delim):], delim)
-		}
-	}
-	return "", false
-}
-
-func (s *tomlValueScan) consume(line string) {
-	if s.ml != "" {
-		at := strings.Index(line, s.ml)
-		if at < 0 {
-			return
-		}
-		rest := line[at+len(s.ml):]
-		s.ml = ""
-		if s.depth > 0 {
-			s.depth, s.ml = scanTOMLArray(rest, s.depth)
-		}
-		return
-	}
-	s.depth, s.ml = scanTOMLArray(line, s.depth)
-}
-
-// scanTOMLArray counts brackets outside any string, because a bracket inside
-// one is content, and stops at a multi-line string opening for the same
-// reason: its lines belong to the string, not the array.
-func scanTOMLArray(line string, depth int) (int, string) {
-	scan := tomlArrayScanner{depth: depth}
-	for i := range len(line) {
-		if ml := scan.step(line, &i); ml != "" {
-			return scan.depth, ml
-		}
-	}
-	return scan.depth, ""
-}
-
-// tomlArrayScanner is the quote state of one array scan: inside a string a
-// bracket is content, never depth.
-type tomlArrayScanner struct {
-	quote byte
-	depth int
-}
-
-func (s *tomlArrayScanner) step(line string, i *int) string {
-	switch s.quote {
-	case '"':
-		s.stepBasic(line[*i], i)
-		return ""
-	case '\'':
-		if line[*i] == '\'' {
-			s.quote = 0
-		}
-		return ""
-	}
-	return s.stepPlain(line, i)
-}
-
-func (s *tomlArrayScanner) stepBasic(c byte, i *int) {
-	switch c {
-	case '\\':
-		*i++
-	case '"':
-		s.quote = 0
-	}
-}
-
-func (s *tomlArrayScanner) stepPlain(line string, i *int) string {
-	switch c := line[*i]; c {
-	case '"', '\'':
-		if strings.HasPrefix(line[*i:], tomlBasicML) || strings.HasPrefix(line[*i:], tomlLiteralML) {
-			return line[*i : *i+len(tomlBasicML)]
-		}
-		s.quote = c
-	case '[':
-		s.depth++
-	case ']':
-		s.depth--
-	}
-	return ""
-}
 
 // newline ends each kept TOML line.
 const newline = "\n"
