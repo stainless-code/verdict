@@ -633,6 +633,9 @@ func (s *Execution) resumeFix() string {
 	return "continue the execution with run --resume"
 }
 
+// absentInput is how a resume record spells a file that is not there.
+const absentInput = "absent"
+
 // sealedInputs are the bundle files a resume record seals, by record key.
 var sealedInputs = []struct{ file, key string }{
 	{"full.diff", "full_diff_sha256"},
@@ -654,7 +657,7 @@ func checkResume(dir string) resumeCheck {
 	if check := inputCheck(dir, recorded); check != (resumeCheck{}) {
 		return check
 	}
-	return resumeCheck{drift: identityDrift(dir, recorded)}
+	return identityCheck(dir, recorded)
 }
 
 // inputCheck compares each sealed file with the digest the record carries.
@@ -671,21 +674,26 @@ func inputCheck(dir string, recorded func(string) string) resumeCheck {
 	return resumeCheck{}
 }
 
-// identityDrift compares the prompts and head the record sealed with what this
-// binary and bundle would seal now.
-func identityDrift(dir string, recorded func(string) string) string {
+// identityCheck compares the prompts and head the record sealed with what this
+// binary and bundle would seal now. A receipt that is there and cannot be read
+// is no proof that the prompts moved.
+func identityCheck(dir string, recorded func(string) string) resumeCheck {
 	binary := provenance.PromptsHash()
+	digest, err := sealedFileDigest(dir, provenance.ReceiptFile)
 	receipt, _ := readObject(dir, provenance.ReceiptFile)
+	if err != nil || receipt == nil && digest != absentInput {
+		return resumeCheck{unreadable: provenance.ReceiptFile + " cannot be read"}
+	}
 	bundled := cmp.Or(jq.StrOf(readcommon.FieldOf(receipt, "prompts_hash")), binary)
 	switch {
 	case bundled != recorded("prompts_hash"):
-		return "the bundle's prompts_hash changed since the interrupted run"
+		return resumeCheck{drift: "the bundle's prompts_hash changed since the interrupted run"}
 	case binary != recorded("binary_prompts_hash"):
-		return "this binary's Procedure prompts differ from the interrupted run's"
+		return resumeCheck{drift: "this binary's Procedure prompts differ from the interrupted run's"}
 	case readcommon.OpenBundle(dir).Head() != recorded(executionHead):
-		return "the reviewed head changed since the interrupted run"
+		return resumeCheck{drift: "the reviewed head changed since the interrupted run"}
 	}
-	return ""
+	return resumeCheck{}
 }
 
 // sealedFileDigest is one bundle file's digest as a resume record spells it:
@@ -700,7 +708,7 @@ func sealedFileDigest(dir, name string) (string, error) {
 	}
 	defer func() { _ = root.Close() }()
 	if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
-		return "absent", nil
+		return absentInput, nil
 	}
 	file, err := readcommon.OpenRegularNoSymlinkIn(root, name)
 	if err != nil {

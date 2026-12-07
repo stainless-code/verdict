@@ -37,5 +37,5 @@ func TestCrossGateFIFOInputNeverBlocks(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("Run refusal: %v", ref)
 	}
-	assertBlockedGate(t, resp)
+	assertBlockedGate(t, resp, "context.txt cannot be read")
 }

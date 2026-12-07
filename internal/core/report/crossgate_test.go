@@ -379,14 +379,50 @@ func TestCrossGateUnreadableInputIsNamedNotDrift(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			incompleteBundle(t, crossEntryJSON("important", ""))
 			tc.make(t, crossStore+"/context.txt")
-			assertBlockedGate(t, runCross(t))
+			assertBlockedGate(t, runCross(t), "context.txt cannot be read")
 		})
 	}
 }
 
-func assertBlockedGate(t *testing.T, resp *reportcore.Response) {
+// TestCrossGateUnreadableReceiptIsNamedNotDrift proves a provenance receipt
+// that cannot be read stays an unreadable input even when the prompts hash the
+// record sealed differs from this binary's: nothing shows the prompts moved.
+func TestCrossGateUnreadableReceiptIsNamedNotDrift(t *testing.T) {
+	prompts := provenance.PromptsHash()
+	for _, tc := range []struct {
+		make func(t *testing.T, path string)
+		name string
+	}{
+		{name: "directory", make: func(t *testing.T, path string) {
+			t.Helper()
+			if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "not JSON", make: func(t *testing.T, path string) {
+			t.Helper()
+			writeFile(t, path, "{")
+		}},
+		{name: "not an object", make: func(t *testing.T, path string) {
+			t.Helper()
+			writeFile(t, path, "[]")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			incompleteBundle(t, crossEntryJSON("important", ""))
+			editLauncher(t, `"prompts_hash":"`+prompts+`","binary`, `"prompts_hash":"sealed","binary`)
+			path := crossStore + "/provenance.json"
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+			tc.make(t, path)
+			assertBlockedGate(t, runCross(t), "provenance.json cannot be read")
+		})
+	}
+}
+
+func assertBlockedGate(t *testing.T, resp *reportcore.Response, want string) {
 	t.Helper()
-	const want = "context.txt cannot be read"
 	if !resp.GateFailed || resp.Gate == nil || resp.Gate.Resume || resp.Gate.Restart != "" ||
 		!strings.Contains(resp.Gate.Blocked, want) {
 		t.Fatalf("gate = %+v, want blocked naming %q\n%s", resp.Gate, want, dimSummary(resp))
