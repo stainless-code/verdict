@@ -807,6 +807,22 @@ func TestAggregateReplansBeforeOfferingResume(t *testing.T) {
 	req, commander := resumeFixture(t, "local-resume-offer-drift")
 	interruptRun(t, req, commander, "x-cross-1")
 	writeUnder(t, commander.dir, "context.txt", "moved\n")
+	c := crossFailedCoordinator(t, req, commander)
+	ref := c.validateAggregate()
+	if ref == nil || ref.Code != "review-insufficient" || c.resumable || !ref.ResumeBlocked {
+		t.Fatalf("aggregate = %+v resumable %v, want a blocked resume", ref, c.resumable)
+	}
+	if !strings.Contains(ref.Message, "context.txt changed") ||
+		!strings.Contains(ref.Message, "re-run without --resume") ||
+		strings.Contains(ref.Message, "continue it with --resume") {
+		t.Errorf("message = %q, want the moved input named with a fresh run", ref.Message)
+	}
+}
+
+// crossFailedCoordinator is a coordinator about to settle an execution whose
+// first cross check failed.
+func crossFailedCoordinator(t *testing.T, req *core.RunRequest, commander *phaseCommander) *coordinator {
+	t.Helper()
 	st := &state{req: req, twoFinders: true}
 	def, ref := st.agent()
 	if ref != nil {
@@ -820,19 +836,29 @@ func TestAggregateReplansBeforeOfferingResume(t *testing.T) {
 	if ref != nil {
 		t.Fatal(ref)
 	}
-	c := &coordinator{
+	return &coordinator{
 		st: st, base: args, dir: commander.dir,
 		failures: []any{jq.NewObj(keyPhase, "x-cross-1", "code", "cross-incomplete")},
 		reviews:  make([]*jq.Obj, finderCount),
 	}
-	ref = c.validateAggregate()
-	if ref == nil || ref.Code != "review-insufficient" || c.resumable || !ref.ResumeBlocked {
-		t.Fatalf("aggregate = %+v resumable %v, want a blocked resume", ref, c.resumable)
+}
+
+// TestAggregateAsksForAnUnreadableReceiptBack proves an execution that stops
+// beside a receipt nobody can read waits for it instead of offering a resume
+// that would refuse or a fresh run that would drop its finished phases.
+func TestAggregateAsksForAnUnreadableReceiptBack(t *testing.T) {
+	t.Parallel()
+	req, commander := resumeFixture(t, "local-resume-offer-receipt")
+	interruptRun(t, req, commander, "x-cross-1")
+	breakReceipt(t, commander.dir, "{")
+	c := crossFailedCoordinator(t, req, commander)
+	ref := c.validateAggregate()
+	if ref == nil || c.resumable || ref.ResumeBlocked || ref.RestoreInput != "provenance.json cannot be read" {
+		t.Fatalf("aggregate = %+v resumable %v, want a wait on the receipt", ref, c.resumable)
 	}
-	if !strings.Contains(ref.Message, "context.txt changed") ||
-		!strings.Contains(ref.Message, "re-run without --resume") ||
-		strings.Contains(ref.Message, "continue it with --resume") {
-		t.Errorf("message = %q, want the moved input named with a fresh run", ref.Message)
+	if !strings.Contains(ref.Message, "provenance.json cannot be read") ||
+		strings.Contains(ref.Message, "without --resume") {
+		t.Errorf("message = %q, want the receipt named and no fresh run", ref.Message)
 	}
 }
 
@@ -1594,5 +1620,73 @@ func TestResumeDetectsPassThroughDrift(t *testing.T) {
 	}
 	if want := []string{"x-finder-1"}; !slices.Equal(response.Data.Resume.Reused, want) {
 		t.Fatalf("reused = %v, want %v", response.Data.Resume.Reused, want)
+	}
+}
+
+// TestResumeRefusesAReceiptWithNoPromptsHash proves a provenance receipt that
+// is there but yields no prompts hash refuses the resume naming it, with the
+// restore the gate offers, instead of standing in this binary's own hash.
+func TestResumeRefusesAReceiptWithNoPromptsHash(t *testing.T) {
+	t.Parallel()
+	const unreadable = "provenance.json cannot be read"
+	const noHash = "provenance.json records no prompts_hash"
+	for _, tc := range []struct {
+		name, slug, receipt, want string
+	}{
+		// An empty receipt stands for the directory the test puts in its place.
+		{name: "directory", slug: "local-receipt-dir", want: unreadable},
+		{name: "not JSON", slug: "local-receipt-json", receipt: "{", want: unreadable},
+		{name: "no prompts_hash", slug: "local-receipt-nohash", receipt: `{"schema_version":"1"}`, want: noHash},
+		{name: "empty prompts_hash", slug: "local-receipt-empty", receipt: `{"prompts_hash":""}`, want: noHash},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assertReceiptRefusal(t, tc.slug, tc.receipt, tc.want)
+		})
+	}
+}
+
+// assertReceiptRefusal interrupts a run, breaks its receipt, and proves the
+// resume waits on it: refused by name, nothing launched, the record untouched.
+func assertReceiptRefusal(t *testing.T, slug, receipt, want string) {
+	t.Helper()
+	req, commander := resumeFixture(t, slug)
+	interruptRun(t, req, commander, "x-cross-1")
+	breakReceipt(t, commander.dir, receipt)
+	path := filepath.Join(commander.dir, launcherFile)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commander.reset()
+	req.Resume = true
+	_, ref := Run(t.Context(), req)
+	if ref == nil || ref.Code != codeMissingBundle || !strings.Contains(ref.Message, want) {
+		t.Fatalf("resume refusal = %v, want %s naming %q", ref, codeMissingBundle, want)
+	}
+	fix := "restore the input a resume reads (" + want + "), then re-run with --resume"
+	if hint := core.VerbRefusalHint("run", ref); !strings.Contains(hint, fix) {
+		t.Errorf("hint = %q, want %q", hint, fix)
+	}
+	if launched := commander.launched(); len(launched) != 0 {
+		t.Errorf("refused resume launched %v", launched)
+	}
+	assertFileUntouched(t, path, before)
+}
+
+// breakReceipt puts content, or a directory when content is empty, where the
+// bundle's provenance receipt belongs.
+func breakReceipt(t *testing.T, dir, content string) {
+	t.Helper()
+	path := filepath.Join(dir, "provenance.json")
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	if content != "" {
+		writeUnder(t, dir, "provenance.json", content)
+		return
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
 	}
 }

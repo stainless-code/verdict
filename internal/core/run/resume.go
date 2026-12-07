@@ -1,6 +1,7 @@
 package run
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -483,6 +484,9 @@ func (c *coordinator) planResume(captured *config.RunState) (*resumePlan, *core.
 	if ref := c.checkResumeRecord(manifest, record); ref != nil {
 		return nil, ref
 	}
+	if ref := c.checkReceipt(); ref != nil {
+		return nil, ref
+	}
 	if ref := c.checkResumeCapture(record, captured); ref != nil {
 		return nil, ref
 	}
@@ -497,6 +501,19 @@ func (c *coordinator) planResume(captured *config.RunState) (*resumePlan, *core.
 	// fingerprint just proved is the one the interrupted run recorded.
 	c.id, c.source, c.fingerprint = record.ExecutionID, source, fingerprint
 	return c.sealedPlan(manifest, record, source, &c.fingerprint)
+}
+
+// checkReceipt refuses a bundle whose receipt yields no prompts hash, naming it
+// with the restore `gate` offers: this binary's own hash proves nothing about
+// the prompts the interrupted run read.
+func (c *coordinator) checkReceipt() *core.RefusalError {
+	_, problem := panelcore.BundlePrompts(c.dir)
+	if problem == "" {
+		return nil
+	}
+	ref := c.st.refuse(codeMissingBundle, fmt.Sprintf("cannot resume %s: %s", c.recordPath(), problem))
+	ref.RestoreInput = problem
+	return ref
 }
 
 // sealedPlan resolves which phases the interrupted execution may keep. It reads
@@ -877,10 +894,10 @@ func (c *coordinator) fingerprintNow(captured *config.RunState, source string) (
 		return resumeFingerprint{}, ref
 	}
 	binary := provenance.PromptsHash()
-	recorded := readcommon.JSONStr(filepath.Join(c.dir, provenance.ReceiptFile), keyPromptsHash)
-	if recorded == "" {
-		recorded = binary
-	}
+	// A resume has already refused a receipt that yields no hash; a fresh
+	// execution records this binary's own for one.
+	recorded, _ := panelcore.BundlePrompts(c.dir)
+	recorded = cmp.Or(recorded, binary)
 	fingerprint := resumeFingerprint{
 		FullDiffSHA256:    diff,
 		RunJSONSHA256:     state,

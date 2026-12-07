@@ -17,12 +17,14 @@ import (
 // becomes due (empty on every non-retryable refusal, so the envelope key
 // stays dropped). AgentUsageLimited and SnapshotTimedOut refine launch hints.
 // ResumeBlocked suppresses a resume suggestion when the bundle fails the
-// resume checks. JobObjectCode is the Win32 error of a launch Windows refused
+// resume checks, and RestoreInput names the input a resume waits for instead.
+// JobObjectCode is the Win32 error of a launch Windows refused
 // for want of a job object, 0 otherwise.
 type RefusalError struct {
 	Code              string
 	Message           string
 	RetryAt           string
+	RestoreInput      string
 	Warnings          []string
 	Candidates        []any
 	Problems          []Problem

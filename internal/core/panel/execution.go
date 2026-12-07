@@ -654,10 +654,15 @@ func checkResume(dir string) resumeCheck {
 		return resumeCheck{drift: "the launcher record carries no resume fingerprint this build can verify"}
 	}
 	recorded := func(key string) string { return jq.StrOf(readcommon.FieldOf(block, key)) }
+	// The receipt is read first, so no drift hides one that yields no hash.
+	bundled, problem := BundlePrompts(dir)
+	if problem != "" {
+		return resumeCheck{unreadable: problem}
+	}
 	if check := inputCheck(dir, recorded); check != (resumeCheck{}) {
 		return check
 	}
-	return identityCheck(dir, recorded)
+	return resumeCheck{drift: identityDrift(dir, bundled, recorded)}
 }
 
 // inputCheck compares each sealed file with the digest the record carries.
@@ -674,26 +679,38 @@ func inputCheck(dir string, recorded func(string) string) resumeCheck {
 	return resumeCheck{}
 }
 
-// identityCheck compares the prompts and head the record sealed with what this
-// binary and bundle would seal now. A receipt that is there and cannot be read
-// is no proof that the prompts moved.
-func identityCheck(dir string, recorded func(string) string) resumeCheck {
-	binary := provenance.PromptsHash()
+// BundlePrompts is the prompts hash the bundle's receipt records, with both
+// results empty when there is no receipt. problem names a receipt that is there
+// and yields no hash, which a resume never replaces with this binary's own.
+func BundlePrompts(dir string) (hash, problem string) {
 	digest, err := sealedFileDigest(dir, provenance.ReceiptFile)
+	if err == nil && digest == absentInput {
+		return "", ""
+	}
 	receipt, _ := readObject(dir, provenance.ReceiptFile)
-	if err != nil || receipt == nil && digest != absentInput {
-		return resumeCheck{unreadable: provenance.ReceiptFile + " cannot be read"}
+	if err != nil || receipt == nil {
+		return "", provenance.ReceiptFile + " cannot be read"
 	}
-	bundled := cmp.Or(jq.StrOf(readcommon.FieldOf(receipt, "prompts_hash")), binary)
+	hash = jq.StrOf(readcommon.FieldOf(receipt, "prompts_hash"))
+	if hash == "" {
+		return "", provenance.ReceiptFile + " records no prompts_hash"
+	}
+	return hash, ""
+}
+
+// identityDrift compares the prompts and head the record sealed with what this
+// binary and bundle would seal now; bundled is empty with no receipt.
+func identityDrift(dir, bundled string, recorded func(string) string) string {
+	binary := provenance.PromptsHash()
 	switch {
-	case bundled != recorded("prompts_hash"):
-		return resumeCheck{drift: "the bundle's prompts_hash changed since the interrupted run"}
+	case cmp.Or(bundled, binary) != recorded("prompts_hash"):
+		return "the bundle's prompts_hash changed since the interrupted run"
 	case binary != recorded("binary_prompts_hash"):
-		return resumeCheck{drift: "this binary's Procedure prompts differ from the interrupted run's"}
+		return "this binary's Procedure prompts differ from the interrupted run's"
 	case readcommon.OpenBundle(dir).Head() != recorded(executionHead):
-		return resumeCheck{drift: "the reviewed head changed since the interrupted run"}
+		return "the reviewed head changed since the interrupted run"
 	}
-	return resumeCheck{}
+	return ""
 }
 
 // sealedFileDigest is one bundle file's digest as a resume record spells it:

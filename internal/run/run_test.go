@@ -518,6 +518,20 @@ func TestReentryDropsBlockedResumeAfterCancellation(t *testing.T) {
 	}
 }
 
+// TestReentryKeepsResumeForAnInputToRestore proves a refusal that waits on an
+// input re-enters with --resume, whether or not the refused attempt carried it.
+func TestReentryKeepsResumeForAnInputToRestore(t *testing.T) {
+	t.Parallel()
+	const want = "verdict run acme/app 42 --resume --agent claude"
+	for _, resumed := range []bool{true, false} {
+		f := &flags{agent: "claude", resume: resumed, timeout: DefaultTimeoutS, rounds: DefaultRounds}
+		ref := &core.RefusalError{Code: "missing-bundle", RestoreInput: "provenance.json cannot be read"}
+		if got := refusalReentry(testReq(), f, false, nil, nil, ref); got != want {
+			t.Errorf("resumed %v: re-entry = %s, want %s", resumed, got, want)
+		}
+	}
+}
+
 // TestReentryQuotesEveryOperand proves every value flag the line repeats is
 // quoted, so a pasted line runs verdict with the operand it was given and
 // never a second command.

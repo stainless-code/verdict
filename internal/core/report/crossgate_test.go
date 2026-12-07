@@ -385,39 +385,50 @@ func TestCrossGateUnreadableInputIsNamedNotDrift(t *testing.T) {
 }
 
 // TestCrossGateUnreadableReceiptIsNamedNotDrift proves a provenance receipt
-// that cannot be read stays an unreadable input even when the prompts hash the
-// record sealed differs from this binary's: nothing shows the prompts moved.
+// that yields no prompts hash stays an input to restore even when other things
+// moved too: this binary's own hash shows nothing about the sealed prompts.
 func TestCrossGateUnreadableReceiptIsNamedNotDrift(t *testing.T) {
+	const unreadable = "provenance.json cannot be read"
+	const noHash = "provenance.json records no prompts_hash"
 	prompts := provenance.PromptsHash()
 	for _, tc := range []struct {
-		make func(t *testing.T, path string)
-		name string
+		name, receipt, sealed, want string
+		contextMoved                bool
 	}{
-		{name: "directory", make: func(t *testing.T, path string) {
-			t.Helper()
-			if err := os.Mkdir(path, 0o700); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{name: "not JSON", make: func(t *testing.T, path string) {
-			t.Helper()
-			writeFile(t, path, "{")
-		}},
-		{name: "not an object", make: func(t *testing.T, path string) {
-			t.Helper()
-			writeFile(t, path, "[]")
-		}},
+		// An empty receipt stands for the directory the test puts in its place.
+		{name: "directory", want: unreadable, sealed: "sealed"},
+		{name: "not JSON", receipt: "{", want: unreadable, sealed: "sealed"},
+		{name: "not an object", receipt: "[]", want: unreadable, sealed: "sealed"},
+		{name: "no prompts_hash", receipt: `{"schema_version":"1"}`, want: noHash, sealed: prompts},
+		{name: "empty prompts_hash", receipt: `{"prompts_hash":""}`, want: noHash, sealed: prompts},
+		{name: "beside a moved input", receipt: "{", want: unreadable, sealed: prompts, contextMoved: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			incompleteBundle(t, crossEntryJSON("important", ""))
-			editLauncher(t, `"prompts_hash":"`+prompts+`","binary`, `"prompts_hash":"sealed","binary`)
-			path := crossStore + "/provenance.json"
-			if err := os.RemoveAll(path); err != nil {
-				t.Fatal(err)
+			editLauncher(t, `"prompts_hash":"`+prompts+`","binary`, `"prompts_hash":"`+tc.sealed+`","binary`)
+			writeReceipt(t, tc.receipt)
+			if tc.contextMoved {
+				writeFile(t, crossStore+"/context.txt", "moved\n")
 			}
-			tc.make(t, path)
-			assertBlockedGate(t, runCross(t), "provenance.json cannot be read")
+			assertBlockedGate(t, runCross(t), tc.want)
 		})
+	}
+}
+
+// writeReceipt puts content, or a directory when content is empty, where the
+// bundle's provenance receipt belongs.
+func writeReceipt(t *testing.T, content string) {
+	t.Helper()
+	path := crossStore + "/provenance.json"
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	if content != "" {
+		writeFile(t, path, content)
+		return
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
 	}
 }
 

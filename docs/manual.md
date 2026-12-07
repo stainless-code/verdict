@@ -4195,9 +4195,12 @@ re-resolves the same `--finders`/`--budget` layers the interrupted run recorded
 rather than inheriting whatever this shell would default to. The same code also
 covers a bound finder or cross artifact that disappeared, changed, or stopped
 passing the check a fresh launch gets, and a phase path that is no longer a
-plain directory. A changed control file is caught one step earlier by the
-captured-state gate (`controls-stale`). `--resume` also refuses `cannot-resume`
-when there is no recorded execution (no `launcher.json`, a record predating the
+plain directory. A `provenance.json` that is there but cannot be read, or records
+no `prompts_hash`, refuses `missing-bundle` naming it instead: restore it and
+resume, as `gate` says, because the running binary's own hash proves nothing
+about the prompts that execution read. A changed control file is caught one step
+earlier by the captured-state gate (`controls-stale`). `--resume` also refuses
+`cannot-resume` when there is no recorded execution (no `launcher.json`, a record predating the
 fingerprint, a `run.json` that lost its execution reference) or the resolved
 shape is one finder. Neither refusal starts an agent, and neither rewrites
 `launcher.json`: the interrupted execution, its bound artifacts, and its

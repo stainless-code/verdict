@@ -117,8 +117,19 @@ func (c *coordinator) resumableCancel(ref *core.RefusalError) {
 	}
 	// Trusted, not folded: the probe's refusal is verdict's own text, folded
 	// where it was built, and its lines are what lays out the cause.
-	ref.ResumeBlocked = true
+	carryBlocked(ref, blocked)
 	ref.Message = core.Msgf("%s\n%s", core.Trusted(ref.Message), core.Trusted(blocked.Message))
+}
+
+// carryBlocked hands a refusal what took its resume away: an input to restore,
+// after which --resume continues, or else a fresh execution. A nil blocked
+// took nothing away.
+func carryBlocked(ref, blocked *core.RefusalError) {
+	if blocked == nil {
+		return
+	}
+	ref.RestoreInput = blocked.RestoreInput
+	ref.ResumeBlocked = blocked.RestoreInput == ""
 }
 
 // checkCanceledResume re-plans the interrupted execution on a copy of the
@@ -551,7 +562,7 @@ func (c *coordinator) validateAggregate() *core.RefusalError {
 	if execution.Problem() != "" {
 		c.settleResumable(execution)
 		ref := c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
-		ref.ResumeBlocked = c.resumeBlocked != nil
+		carryBlocked(ref, c.resumeBlocked)
 		return ref
 	}
 	raw := coordinatorBytes(c.review)

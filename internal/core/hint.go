@@ -555,6 +555,8 @@ const hintGapUnlisted = "try: address the gap the message above names, then re-r
 // second refusal (`resume-drift`) instead of the fresh run it promises.
 const hintResumeBlocked = "try: address the cause above, then re-run without --resume to start a fresh execution"
 
+const hintRestoreInput = "try: restore the input a resume reads (%s), then re-run with --resume"
+
 const hintAgentUsageLimit = "try: the agent hit its usage limit — wait for the reset or re-run with another agent"
 
 const hintJobObject = "try: Windows would not set up the job object that ends the agent's process tree " +
@@ -566,6 +568,9 @@ const hintSnapshotTimeout = "try: check the repository and worktree for a stuck 
 // code, refined for a snapshot timeout, an agent usage limit, or a review
 // that lists no evidence problems.
 func RefusalHint(ref *RefusalError) string {
+	if ref.RestoreInput != "" {
+		return fmt.Sprintf(hintRestoreInput, ref.RestoreInput)
+	}
 	if ref.ResumeBlocked {
 		return hintResumeBlocked
 	}
@@ -591,7 +596,7 @@ func VerbRefusalHint(verb string, ref *RefusalError) string {
 	if line, ok := verbSpecialHint(verb, ref, hint); ok {
 		return line
 	}
-	if ref.AgentUsageLimited || ref.SnapshotTimedOut {
+	if ref.AgentUsageLimited || ref.SnapshotTimedOut || ref.RestoreInput != "" {
 		return hint
 	}
 	if own := ruleFor(ref.Code).own(verb); own != "" && hint != hintGapUnlisted {
