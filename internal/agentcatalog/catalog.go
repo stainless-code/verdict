@@ -5,6 +5,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // Agent has optional capabilities; absence keeps it out of that verb.
@@ -286,11 +287,15 @@ const (
 	// carrying total_cost_usd and the final text in result.
 	UsageClaudeJSON = "claude-json"
 	// UsageCodexJSONL is `codex exec --json`: a JSONL event stream whose
-	// turn.completed events carry token usage, priced from the price table.
+	// turn.completed events carry token usage, priced from the operator's
+	// settings prices.
 	UsageCodexJSONL = "codex-jsonl"
 	// UsageOpenCodeJSONL is `opencode run --format json`: a JSONL event stream
 	// whose step_finish events carry each step's cost.
 	UsageOpenCodeJSONL = "opencode-jsonl"
+	// UsagePiJSON is `pi --mode json`: a JSONL event stream whose message_end
+	// records carry each message's cost.
+	UsagePiJSON = "pi-json"
 )
 
 // modelFlag is the argument every shipped row takes a model name on; a row
@@ -329,6 +334,9 @@ const (
 	docOpenCodeCLI  = "https://opencode.ai/docs/cli/"
 	docPiCLI        = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md"
 	docPiQuickstart = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/quickstart.md"
+	// docPiJSON states `pi --mode json` and its session-event stream, whose
+	// message_end records carry the usage (cost included) of one message.
+	docPiJSON = "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/json.md"
 	// docClaudeSettings names ~/.claude/settings.json and ~/.claude.json,
 	// and CLAUDE_CONFIG_DIR — read 2026-11-27.
 	docClaudeSettings = "https://code.claude.com/docs/en/settings"
@@ -1167,6 +1175,7 @@ var catalog = []Agent{
 			DiscoveryOverrideFlags: []string{
 				"--tools", "-t", "--no-builtin-tools", "-nbt", "--no-tools", "-nt",
 			},
+			Usage:   &Usage{Format: UsagePiJSON, Citation: docPiJSON, Args: []string{"--mode", valueJSON}},
 			Install: "curl -fsSL https://pi.dev/install.sh | sh",
 			// The agent directory (~/.pi/agent) holds auth.json and sessions
 			// beside settings.json, models.json, extensions, skills, prompts,
@@ -1412,6 +1421,28 @@ func Lookup(name string) (Agent, bool) {
 		}
 	}
 	return Agent{}, false
+}
+
+// maxModelNameBytes bounds a price-table key: the name is matched exactly
+// against what an agent CLI reports, and no CLI reports one this long.
+const maxModelNameBytes = 128
+
+// ModelNameShape says why a price-table key cannot name a model, "" when it
+// can: the key is matched exactly against what an agent CLI reports, so a
+// blank, edge-padded, control-bearing, or over-long key prices nothing and is
+// refused instead of stored. Interior spaces are kept as written.
+func ModelNameShape(model string) string {
+	switch {
+	case strings.TrimSpace(model) == "":
+		return "is blank"
+	case len(model) > maxModelNameBytes:
+		return "is longer than 128 bytes"
+	case strings.ContainsFunc(model, unicode.IsControl):
+		return "contains a control character"
+	case strings.TrimSpace(model) != model:
+		return "has leading or trailing space"
+	}
+	return ""
 }
 
 // StatePathShape checks one home-relative state entry, its trailing `*`

@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/atomic"
-	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 )
@@ -20,11 +19,13 @@ import (
 const salvageWarning = "review.json was missing or still the empty placeholder; salvaged the last fenced json block from the agent's stdout"
 
 // salvageAllowed gates a repair on a clean process: a crash, a watchdog kill,
-// a non-zero exit, or a canceled context leaves stdout as evidence only. The
-// run still refuses on the missing artifact, so a failed agent cannot bury a
-// review behind its failure.
-func salvageAllowed(ctx context.Context, res *core.Result, spawnErr error) bool {
-	return ctx.Err() == nil && spawnErr == nil && res != nil && !res.TimedOut && res.ExitCode == 0
+// a non-zero exit, a stream that reported its own failure, or a canceled
+// context leaves stdout as evidence only. The run still refuses on the missing
+// artifact, so a failed agent cannot bury a review behind its failure.
+func salvageAllowed(ctx context.Context, out spawned, spawnErr error) bool {
+	_, _, failed := out.streamFailure()
+	return ctx.Err() == nil && spawnErr == nil && out.res != nil && !out.res.TimedOut &&
+		out.res.ExitCode == 0 && !failed
 }
 
 // salvageReview writes a findings document the agent printed but never saved.

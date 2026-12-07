@@ -1,63 +1,45 @@
 package agentcatalog
 
-// Price is one model's standard-tier API price in USD per million tokens, as
-// literals, with the page it was read from and when: a token-only CLI's usage
-// is priced from it and labeled tokens, never as the CLI's own cost.
+// Price is one model's price in USD per million tokens, as the operator set
+// it: a token-only CLI's usage is priced from it and labeled tokens, never as
+// the CLI's own cost.
 type Price struct {
 	Model          string
 	InputUSD       string
 	CachedInputUSD string
 	OutputUSD      string
-	AsOf           string
-	Citation       string
 }
 
-// The pages the price table cites. OpenAI's pricing page lists the current
-// models; the older Codex models are priced on their own model pages.
-const (
-	docOpenAIPricing = "https://developers.openai.com/api/docs/pricing"
-	docOpenAIModels  = "https://developers.openai.com/api/docs/models/"
-	pricesAsOf       = "2026-11-25"
-)
-
-// tier is one price point several models share.
-type tier struct{ input, cached, output string }
-
-// The price points the table's rows share, per million tokens.
-var (
-	tierGPT5     = tier{input: "1.25", cached: "0.125", output: "10.00"}
-	tierGPT5Mini = tier{input: "0.25", cached: "0.025", output: "2.00"}
-)
-
-// row is one cited table entry at a price point.
-func row(model string, t tier, citation string) Price {
-	return Price{
-		Model: model, InputUSD: t.input, CachedInputUSD: t.cached, OutputUSD: t.output,
-		AsOf: pricesAsOf, Citation: citation,
-	}
+// PriceOverride is one model's three rates, as the settings file states them.
+type PriceOverride struct {
+	InputUSD       string
+	CachedInputUSD string
+	OutputUSD      string
 }
 
-// prices is the dated token price table for the models Codex CLI runs:
-// standard tier, short-context rates. A model missing here is never priced.
-var prices = []Price{
-	row("gpt-6.2-sol", tier{input: "2.00", cached: "0.10", output: tierGPT5.output}, docOpenAIPricing),
-	row("gpt-6.2-astra", tier{input: "8.00", cached: "0.40", output: "40.00"}, docOpenAIPricing),
-	row("gpt-6.1-terra", tier{input: "1.00", cached: "0.05", output: "5.00"}, docOpenAIPricing),
-	row("gpt-6-luna", tier{input: "0.10", cached: "0.01", output: "0.50"}, docOpenAIPricing),
-	row("gpt-5", tierGPT5, docOpenAIPricing),
-	row("gpt-5-mini", tierGPT5Mini, docOpenAIPricing),
-	row("gpt-5-codex", tierGPT5, docOpenAIModels+"gpt-5-codex"),
-	row("gpt-5.1-codex", tierGPT5, docOpenAIModels+"gpt-5.1-codex"),
-	row("gpt-5.1-codex-mini", tierGPT5Mini, docOpenAIModels+"gpt-5.1-codex-mini"),
-	row("codex-mini-latest", tier{input: "1.50", cached: "0.375", output: "6.00"}, docOpenAIModels+"codex-mini-latest"),
+// Prices is the operator's price table. Verdict ships no prices of its own:
+// a CLI that reports its cost needs none, and a CLI that reports only token
+// usage is priced only for a model the operator priced here.
+type Prices struct {
+	rows map[string]Price
 }
 
-// PriceFor is the table's price for one model, exact name only.
-func PriceFor(model string) (Price, bool) {
-	for _, p := range prices {
-		if p.Model == model {
-			return p, true
+// PricesOf is the table the settings file's overrides build.
+func PricesOf(overrides map[string]PriceOverride) Prices {
+	rows := make(map[string]Price, len(overrides))
+	for model, o := range overrides {
+		rows[model] = Price{
+			Model: model, InputUSD: o.InputUSD, CachedInputUSD: o.CachedInputUSD, OutputUSD: o.OutputUSD,
 		}
 	}
-	return Price{}, false
+	return Prices{rows: rows}
 }
+
+// For is the table's price for one model, exact name only.
+func (p Prices) For(model string) (Price, bool) {
+	price, ok := p.rows[model]
+	return price, ok
+}
+
+// Priced reports whether the table carries any model at all.
+func (p Prices) Priced() bool { return len(p.rows) > 0 }

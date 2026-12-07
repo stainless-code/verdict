@@ -12,11 +12,9 @@ import (
 // maxCodexConfigBytes bounds the config.toml read: a settings file, small.
 const maxCodexConfigBytes = 1 << 20
 
-// codexOpenAIProvider is the one model provider the price table prices.
-const codexOpenAIProvider = "openai"
-
-// CodexModel is the model a `codex exec` launch runs, and whether its usage
-// can be priced from the OpenAI table. Codex's own precedence decides it:
+// CodexModel is the model a `codex exec` launch runs, and whether verdict can
+// name it at all — a named model is priced only if the operator priced it.
+// Codex's own precedence decides it:
 // -m/--model over the merged configuration, where a `-c model=…` override,
 // the selected profile's model, and config.toml's top-level model layer.
 // The profile is -p/--profile, a `-c profile=…` override, or config.toml's
@@ -24,22 +22,20 @@ const codexOpenAIProvider = "openai"
 // <name>.config.toml file Codex now keeps beside config.toml. Where the order
 // between an override and a profile is not settled by Codex's source, the two
 // must agree: a disagreement, or a relevant key verdict cannot read, is no
-// price at all, never the cheaper guess. A local or open-source run (--oss,
-// --local-provider) or any model_provider other than openai is never priced
-// from the OpenAI table.
+// name at all, never the cheaper guess. The provider does not matter here: the
+// operator prices whatever model codex runs, local or hosted. An --oss or
+// --local-provider run takes its provider's own default model over the
+// configured one, so only -m names it.
 func CodexModel(home string, args []string) (string, bool) {
 	model, why := CodexModelWhy(home, args)
 	return model, why == ""
 }
 
-// CodexModelWhy is [CodexModel] with the reason a launch cannot be priced
-// from the OpenAI table, "" when it can: each names its cause and its fix.
+// CodexModelWhy is [CodexModel] with the reason a launch's model cannot be
+// named, "" when it can: each names its cause and its fix.
 func CodexModelWhy(home string, args []string) (model, why string) {
 	flags := scanCodexArgs(args)
-	switch {
-	case flags.local:
-		return "", "--oss or --local-provider runs a local model, which the OpenAI price table does not price"
-	case flags.unclear:
+	if flags.unclear {
 		return "", "a `-c` override names a model, provider, or profile key verdict cannot place; " +
 			"pass the model as -m <model> instead"
 	}
@@ -49,10 +45,11 @@ func CodexModelWhy(home string, args []string) (model, why string) {
 	case !ok:
 		return "", "its config.toml or selected profile has a model, provider, or profile key verdict " +
 			"cannot read, or names a profile it cannot find"
-	case !openAI(flags.provider, sel.provider, cfg.top["model_provider"]):
-		return "", "its model_provider is not openai, and only OpenAI models are in the price table"
 	case flags.model != "":
 		return flags.model, ""
+	case flags.local:
+		return "", "an --oss or --local-provider run uses its local provider's default model, " +
+			"which the launch does not name; pass it as -m <model>"
 	}
 	model, ok = agreed(flags.cfgModel, sel.model)
 	if !ok {
@@ -129,16 +126,6 @@ const (
 func relevantKey(key string) bool {
 	last := unquote(key[strings.LastIndex(key, ".")+1:])
 	return last == codexKeyModel || last == codexKeyProvider || last == codexKeyProfile
-}
-
-// openAI reports whether every provider any layer names is OpenAI's.
-func openAI(providers ...string) bool {
-	for _, p := range providers {
-		if p != "" && p != codexOpenAIProvider {
-			return false
-		}
-	}
-	return true
 }
 
 // agreed is the one value two sources name: either alone, or both when they

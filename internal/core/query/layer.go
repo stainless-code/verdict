@@ -653,6 +653,7 @@ var artifactNames = []string{
 	"record.json",
 	"patch.json",
 	"panel",
+	"budget.json",
 	"cost.json",
 	"controls.json",
 	"run.json",

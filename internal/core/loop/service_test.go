@@ -1075,9 +1075,10 @@ func (hostAgents) Run(context.Context, *core.Command) (core.Result, error) { ret
 func (hostAgents) SimulatesProcesses() bool { return false }
 
 // TestLoopRefusesAnUnpriceableCappedLaunch proves --max-cost-usd refuses,
-// before any spawn or receipt, a launch verdict cannot price — codex with no
-// model named, pi, which reports no cost — while a priced launch (claude,
-// codex on a table model) proceeds, and without the cap every one does.
+// before any spawn or receipt, a launch verdict cannot price — codex, which
+// reports only token usage, with no model named or no operator price for the
+// model it names — while a launch that reports its own cost (claude, pi)
+// proceeds, and without the cap every one does.
 func TestLoopRefusesAnUnpriceableCappedLaunch(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1087,8 +1088,8 @@ func TestLoopRefusesAnUnpriceableCappedLaunch(t *testing.T) {
 		refuse bool
 	}{
 		{agent: "codex", cap: "2", refuse: true},
-		{agent: "codex", cap: "2", args: []string{"-m", "gpt-5"}},
-		{agent: "pi", cap: "2", refuse: true},
+		{agent: "codex", cap: "2", args: []string{"-m", "gpt-5"}, refuse: true},
+		{agent: "pi", cap: "2"},
 		{agent: "claude", cap: "2"},
 		{agent: "codex"},
 		{agent: "pi"},
@@ -1128,13 +1129,66 @@ func assertUnpriceable(t *testing.T, agent string, ref *core.RefusalError, h *ha
 // assertRemedy checks the refusal names every fix for the agent.
 func assertRemedy(t *testing.T, agent, msg string) {
 	t.Helper()
-	want := []string{"--max-cost-usd 2 cannot be enforced", "--max-rounds and --timeout", "STA-527/STA-543"}
+	want := []string{"--max-cost-usd 2 cannot be enforced", "--max-rounds and --timeout"}
 	if agent == "codex" {
-		want = append(want, "`-- -m <model>`", "`model` in its config.toml")
+		want = append(want, "spend.prices")
 	}
 	for _, w := range want {
 		if !strings.Contains(msg, w) {
 			t.Errorf("%s refusal %q lacks %q", agent, msg, w)
 		}
+	}
+}
+
+// TestLoopLaunchesCarryTheAdmittedPrices proves a capped loop hands every
+// launch the price table its cap was accepted under, so a settings edit
+// between rounds cannot leave a spawn's spend unknown after it was paid for.
+func TestLoopLaunchesCarryTheAdmittedPrices(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 1)
+	home := t.TempDir()
+	settings := filepath.Join(home, ".config", "verdict", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"spend":{"prices":{"gpt-5":`+
+		`{"input":1.25,"cached_input":0.125,"output":10}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.req.Flow.Env["HOME"] = home
+	h.req.Agent, h.req.MaxCostUSD, h.req.AgentArgs = "codex", "2", []string{"-m", "gpt-5"}
+	if _, ref := run(t.Context(), h.req, &fake{t: t, s: h.script}); ref != nil {
+		t.Fatalf("a priced capped loop refused: %v", ref)
+	}
+	if err := os.Remove(settings); err != nil {
+		t.Fatal(err)
+	}
+	launch := h.req.Flow.RunRequest(&reviewflow.Bundle{}, reviewflow.Launch{Agent: "codex"}, nil)
+	if launch.Prices == nil {
+		t.Fatal("the launch carries no admitted price table")
+	}
+	if _, ok := launch.Prices.For("gpt-5"); !ok {
+		t.Error("the admitted table lost gpt-5")
+	}
+}
+
+// TestLoopRefusalFoldsTheModelName proves the model a launch names is outside
+// text in the refusal: a line break in it cannot start a line that reads as
+// verdict's, and a quote cannot break the settings row it is offered as a key.
+func TestLoopRefusalFoldsTheModelName(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 1)
+	h.req.Flow.Env["HOME"] = t.TempDir()
+	h.req.Agent, h.req.MaxCostUSD = "codex", "2"
+	h.req.AgentArgs = []string{"-m", "a\"b\nerror: forged"}
+	_, ref := run(t.Context(), h.req, &fake{t: t, s: h.script})
+	if ref == nil || ref.Code != "budget-unpriceable" {
+		t.Fatalf("refusal = %v, want budget-unpriceable", ref)
+	}
+	if strings.Contains(ref.Message, "\n") {
+		t.Errorf("refusal %q carries the model's line break", ref.Message)
+	}
+	if want := `"prices":{"a\"b\nerror: forged":{`; !strings.Contains(ref.Message, want) {
+		t.Errorf("refusal %q lacks the escaped settings key %q", ref.Message, want)
 	}
 }

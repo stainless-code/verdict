@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/spend"
 )
 
 const (
@@ -20,11 +22,15 @@ const (
 )
 
 type costBucket struct {
+	// measured is the rollup's settled spend, exact: the rollup carries the
+	// receipts' own decimal, and a float would round or drift it.
+	measured      *big.Rat
 	runs          int
 	modelRuns     int
 	input         float64
 	output        float64
 	est           float64
+	measuredRows  int
 	inputUnknown  bool
 	outputUnknown bool
 	estKnown      bool
@@ -44,48 +50,111 @@ func (l *Layer) Cost(ctx context.Context, by string) (*View, error) {
 	return aggregate.result(), nil
 }
 
-type costAggregate struct {
-	view    *View
+type costAggregate struct { //nolint:govet // the dimension and its measured sum read before the embedded state
 	buckets map[string]*costBucket
+	view    *View
 	by      string
+	// measured is the spend these bundles' receipts settled, summed the way
+	// report --cost sums it, and the receipts that priced it.
+	measured     *big.Rat
+	measuredRows int
 	aggregateState
 }
 
+// costBucket is one dimension's summed records.
+
 func (a *costAggregate) addBundle(layer *Layer, root Root, bundle string, known map[string]bool) {
+	dir, ok := a.observeBundle(layer, root, bundle, known)
+	if !ok {
+		return
+	}
+	records, bad, present := costRecords(dir)
+	if bad {
+		a.fail(root, bundle, "corrupt-store", "cost record is unreadable")
+		return
+	}
+	// The receipts join is the one rollup report --cost, the provenance
+	// footer, and the fetch estimate read, so the query layer reads it too: a
+	// bundle whose spend lives only in settled receipts is priced, not
+	// missing.
+	rollup := readcommon.CostRollup(dir)
+	if len(rollup.Warns) > 0 {
+		a.fail(root, bundle, "corrupt-store", strings.Join(rollup.Warns, "; "))
+		return
+	}
+	measured, measuredRows := rollupMeasured(rollup.Cost)
+	if !present && measuredRows == 0 {
+		a.fail(root, bundle, "missing-cost", "cost record is absent")
+		return
+	}
+	a.addMeasuredTotal(measured)
+	a.measuredRows += measuredRows
+	if a.by == keyModel {
+		addModelRecords(a.buckets, records)
+		return
+	}
+	label := costLabel(a.by, bundleRepo(dir), dir)
+	addRollupBucket(a.buckets, label, rollup.Cost, records)
+	addMeasured(costBucketFor(a.buckets, label), measured, measuredRows)
+}
+
+// observeBundle resolves one bundle and folds in what the scan saw of it. ok
+// is false when the bundle cannot be read as a store at all.
+func (a *costAggregate) observeBundle(layer *Layer, root Root, bundle string, known map[string]bool) (string, bool) {
 	dir, ok, ref := layer.resolveAmong(root, bundle, known)
 	if ref != nil || !ok {
 		a.fail(root, bundle, "corrupt-store", "bundle could not be resolved")
-		return
+		return "", false
 	}
 	inv := layer.inventory(root, bundle, dir)
 	a.view.Sources = mergeSources(a.view.Sources, inv.sources)
 	a.view.Warnings = append(a.view.Warnings, inv.notes...)
 	a.partial = a.partial || inv.cut
 	a.inventoryCut(inv.cut)
-	records, bad, present := costRecords(dir)
-	if bad {
-		a.fail(root, bundle, "corrupt-store", "cost record is unreadable")
+	return dir, true
+}
+
+// rollupMeasured reads the measured spend one bundle's rollup joined from its
+// receipts, and how many receipts contributed.
+func rollupMeasured(cost *jq.Obj) (*big.Rat, int) {
+	lit, ok := field(cost, readcommon.KeyMeasuredUSD).(jq.Number)
+	if !ok {
+		return nil, 0
+	}
+	usd, ok := spend.ParseAmount(string(lit))
+	if !ok {
+		return nil, 0
+	}
+	rows, _ := jq.IntOf(field(cost, readcommon.KeyMeasuredReceipts))
+	return usd, rows
+}
+
+// addMeasuredTotal folds one bundle's measured spend into the run's own sum.
+func (a *costAggregate) addMeasuredTotal(usd *big.Rat) {
+	if usd == nil {
 		return
 	}
-	if !present {
-		a.fail(root, bundle, "missing-cost", "cost record is absent")
+	if a.measured == nil {
+		a.measured = new(big.Rat)
+	}
+	a.measured.Add(a.measured, usd)
+}
+
+// addMeasured folds one bundle's measured spend into its bucket.
+func addMeasured(bucket *costBucket, usd *big.Rat, rows int) {
+	if rows == 0 || usd == nil {
 		return
 	}
-	if a.by == keyModel {
-		addModelRecords(a.buckets, records)
-		return
+	if bucket.measured == nil {
+		bucket.measured = new(big.Rat)
 	}
-	rollup := readcommon.CostTotal(dir)
-	if len(rollup.Warns) > 0 {
-		a.fail(root, bundle, "corrupt-store", strings.Join(rollup.Warns, "; "))
-		return
-	}
-	addRollupBucket(a.buckets, costLabel(a.by, bundleRepo(dir), dir), rollup.Cost, records)
+	bucket.measured.Add(bucket.measured, usd)
+	bucket.measuredRows += rows
 }
 
 func (a *costAggregate) result() *View {
 	rows := costRows(a.buckets, a.by)
-	var totals any = costTotals(a.buckets, a.by)
+	var totals any = costTotals(a.buckets, a.by, a.measured, a.measuredRows)
 	if a.partial {
 		totals = nil
 		rows = []any{}
@@ -223,18 +292,32 @@ func costRows(buckets map[string]*costBucket, by string) []any {
 	slices.Sort(keys)
 	rows := make([]any, 0, len(keys))
 	for _, key := range keys {
-		bucket := buckets[key]
-		rows = append(rows, jq.NewObj(
+		row := jq.NewObj(
 			"dimension", key,
-			"runs", bucket.runs,
-			"model_runs", bucket.modelRuns,
-			keyInputTokens, measuredCost(bucket.input, bucket.inputUnknown),
-			keyOutputTokens, measuredCost(bucket.output, bucket.outputUnknown),
-			"total_tokens", measuredCost(bucket.input+bucket.output, bucket.inputUnknown || bucket.outputUnknown),
-			"est_usd", costEstimate(by, bucket),
-		))
+			"runs", buckets[key].runs,
+			"model_runs", buckets[key].modelRuns,
+			keyInputTokens, measuredCost(buckets[key].input, buckets[key].inputUnknown),
+			keyOutputTokens, measuredCost(buckets[key].output, buckets[key].outputUnknown),
+			"total_tokens",
+			measuredCost(buckets[key].input+buckets[key].output, buckets[key].inputUnknown || buckets[key].outputUnknown),
+			"est_usd", costEstimate(by, buckets[key]),
+		)
+		addMeasuredKeys(row, buckets[key].measured, buckets[key].measuredRows)
+		rows = append(rows, row)
 	}
 	return rows
+}
+
+// addMeasuredKeys carries a settled spend amount on one wire object: absent
+// when no receipt priced it, so a bundle without receipts reads unchanged.
+// The amount is the rollup's own, unrounded: report --cost reports it at the
+// receipts' precision, and display rounding belongs to the human renderer.
+func addMeasuredKeys(obj *jq.Obj, usd *big.Rat, rows int) {
+	if rows == 0 || usd == nil {
+		return
+	}
+	obj.Set(readcommon.KeyMeasuredUSD, jq.Number(spend.FormatRat(usd)))
+	obj.Set(readcommon.KeyMeasuredReceipts, rows)
 }
 
 func costEstimate(by string, bucket *costBucket) any {
@@ -251,9 +334,9 @@ func measuredCost(value float64, unknown bool) any {
 	return roundCost(value)
 }
 
-func costTotals(buckets map[string]*costBucket, by string) *jq.Obj {
+func costTotals(buckets map[string]*costBucket, by string, measured *big.Rat, measuredRows int) *jq.Obj {
 	total := sumCostBuckets(buckets)
-	return jq.NewObj(
+	totals := jq.NewObj(
 		"runs", total.runs,
 		"model_runs", total.modelRuns,
 		keyInputTokens, measuredCost(total.input, total.inputUnknown),
@@ -261,6 +344,8 @@ func costTotals(buckets map[string]*costBucket, by string) *jq.Obj {
 		"total_tokens", measuredCost(total.input+total.output, total.inputUnknown || total.outputUnknown),
 		"est_usd", costEstimate(by, total),
 	)
+	addMeasuredKeys(totals, measured, measuredRows)
+	return totals
 }
 
 func sumCostBuckets(buckets map[string]*costBucket) *costBucket {

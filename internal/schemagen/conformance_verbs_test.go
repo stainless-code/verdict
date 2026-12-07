@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -1008,4 +1009,39 @@ func assertServeAggregateViews(t *testing.T, doc map[string]any, layer *query.La
 		t.Fatalf("Precision: %v", err)
 	}
 	assertEnvelope(t, doc, "serve", "", precision.At, precision.Next, precision.Warnings, precision.Data)
+}
+
+// TestServeCostSchemaDeclaresMeasuredSpend proves a schema reader finds the
+// settled-spend keys the cost view emits, as optional properties.
+func TestServeCostSchemaDeclaresMeasuredSpend(t *testing.T) {
+	t.Parallel()
+	doc := loadSchemaDocument(t, "envelope.schema.json")
+	for _, name := range []string{"serveCostBucket", "serveCostTotals"} {
+		assertOptionalProperty(t, doc, name, "measured_usd", `{"type":["number","null"]}`)
+		assertOptionalProperty(t, doc, name, "measured_receipts", `{"minimum":0,"type":"integer"}`)
+	}
+}
+
+// assertOptionalProperty checks one definition declares key as want and does
+// not require it.
+func assertOptionalProperty(t *testing.T, doc map[string]any, name, key, want string) {
+	t.Helper()
+	raw, err := json.Marshal(doc["$defs"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defs map[string]struct {
+		Properties map[string]any `json:"properties"`
+		Required   []string       `json:"required"`
+	}
+	if err := json.Unmarshal(raw, &defs); err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(defs[name].Properties[key])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want || slices.Contains(defs[name].Required, key) {
+		t.Errorf("%s.%s = %s (required %v), want optional %s", name, key, got, defs[name].Required, want)
+	}
 }

@@ -200,6 +200,10 @@ func run(ctx context.Context, req *Request, ph phases) (*Response, *core.Refusal
 	if ref != nil {
 		return nil, ref
 	}
+	// Read once: every round is measured with the rows the cap was accepted
+	// under, whatever the settings file says by then.
+	prices := runcore.Prices(req.Flow.Env)
+	req.Flow.Prices = &prices
 	if ref := lp.refuseUnpriceable(); ref != nil {
 		return nil, ref
 	}
@@ -482,7 +486,7 @@ func (lp *loop) refuseUnpriceable() *core.RefusalError {
 	}
 	return &core.RefusalError{Code: codeBudgetUnpriceable, Message: core.Msgf("%s — --max-cost-usd %s cannot be "+
 		"enforced, so the loop refuses before any spawn: %s", why, lp.req.MaxCostUSD,
-		core.Trusted(runcore.UnpriceableFix(lp.req.Agent, "bound the loop with --max-rounds and --timeout")))}
+		runcore.UnpriceableFix(req, lp.req.Flow.Agents, "bound the loop with --max-rounds and --timeout"))}
 }
 
 // unmeasured is the refusal a cost-ceilinged loop stops with when a round's

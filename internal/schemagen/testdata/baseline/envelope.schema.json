@@ -2242,7 +2242,9 @@
           "type": ["number", "null"],
           "minimum": 0
         },
-        "est_usd": { "type": ["number", "null"] }
+        "est_usd": { "type": ["number", "null"] },
+        "measured_usd": { "type": ["number", "null"] },
+        "measured_receipts": { "type": "integer", "minimum": 0 }
       },
       "required": [
         "dimension",
@@ -2276,7 +2278,9 @@
           "type": ["number", "null"],
           "minimum": 0
         },
-        "est_usd": { "type": ["number", "null"] }
+        "est_usd": { "type": ["number", "null"] },
+        "measured_usd": { "type": ["number", "null"] },
+        "measured_receipts": { "type": "integer", "minimum": 0 }
       },
       "required": [
         "runs",

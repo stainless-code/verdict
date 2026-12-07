@@ -167,7 +167,7 @@ func (st *state) repairRound(ctx context.Context, args *launchArgs, rec *launche
 	st.writeRoundOut(args, k, roundRes)
 	st.maybeSalvage(ctx, args, rec, spawn, spawnErr)
 	roundArt := inspectArtifact(args.abs, launched)
-	if ref := st.verdict(ctx, args, roundRes, spawnErr, roundArt); ref != nil {
+	if ref := st.verdict(ctx, args, spawn, spawnErr, roundArt); ref != nil {
 		st.writeCrashRoundReview(args, k)
 		return st.stopped(args, rec, rep, started, roundRes, roundArt, ref, argSecrets)
 	}
@@ -313,7 +313,7 @@ func (st *state) maybeSalvage(ctx context.Context, args *launchArgs, rec *launch
 	// The launcher describes the round that produced the final artifact, so
 	// last round's salvage must never survive into this one.
 	rec.Salvaged = false
-	if st.drainDigest != "" || !salvageAllowed(ctx, out.res, spawnErr) {
+	if st.drainDigest != "" || !salvageAllowed(ctx, out, spawnErr) {
 		return
 	}
 	rec.Salvaged = st.salvageReview(args, st.agentText(out))
