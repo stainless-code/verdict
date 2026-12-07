@@ -15,7 +15,7 @@ var (
 	remedyPairVerbs     = []string{
 		"run", "panel", "record", "adopt", "ingest", "fix", "post", "triage",
 		"report", "next", "show", "verify", "calibrate", "ready", "gate",
-		"handoff", "journal", "config",
+		"handoff", "journal", "config", "threads resolve",
 	}
 	remedyRepoVerbs = []string{"loop", "trend", "risk"}
 )

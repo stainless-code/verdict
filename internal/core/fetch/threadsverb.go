@@ -411,9 +411,12 @@ func (st *threadsRun) checkOriginProvider(ctx context.Context, provider string) 
 		return st.withWarnings(ref)
 	}
 	if source == "remote" && inferred != provider {
+		remedy := core.Msgf("pass --provider %s to select the bundle explicitly", provider)
+		if st.req.Resolve {
+			remedy = core.Msgf("run threads resolve in a checkout whose origin is on %s", provider)
+		}
 		return st.withWarnings(&core.RefusalError{Code: codeBadProvider, Message: core.Msgf(
-			"origin provider %q disagrees with bundle provider %q — "+
-				"pass --provider %s to select the bundle explicitly", inferred, provider, provider)})
+			"origin provider %q disagrees with bundle provider %q — %s", inferred, provider, core.Trusted(remedy))})
 	}
 	return nil
 }

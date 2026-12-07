@@ -643,8 +643,6 @@ func verbRemedyHint(verb, code string) (string, bool) {
 		if repoOnlyHintVerbs[verb] {
 			return "try: pass the target explicitly as <owner/repo>, or a pull request URL", true
 		}
-	case codeProviderUnknown:
-		return providerUnknownHint(verb), true
 	}
 	return "", false
 }
@@ -665,15 +663,6 @@ func badTargetHint(verb string) string {
 	}
 	return "try: paste the plain pull request URL " +
 		"(https://github.com/<owner>/<repo>/pull/<number>), or pass <owner/repo> <pr>"
-}
-
-func providerUnknownHint(verb string) string {
-	if repoOnlyHintVerbs[verb] {
-		return "try: pass <owner/repo> on a supported host, " +
-			"or set GITLAB_HOST or FORGEJO_HOST for a self-hosted one"
-	}
-	return "try: pass <owner/repo> <pr> on a supported host, " +
-		"or set GITLAB_HOST or FORGEJO_HOST for a self-hosted one"
 }
 
 // HintFor returns the remediation hint for a refusal code.
