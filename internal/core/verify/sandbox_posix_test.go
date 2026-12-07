@@ -176,7 +176,8 @@ func TestSandboxCredentialLocationsCoverEveryHomeAndRelocation(t *testing.T) {
 		".cargo/credentials.toml", ".cargo/credentials", ".vault-token", "Library/Keychains",
 		".config/glab-cli", ".codex/auth.json", ".local/share/opencode/auth.json", ".pi/agent/auth.json",
 		".claude/.credentials.json", ".config/github-copilot", ".gemini/oauth_creds.json", ".config/git/credentials",
-		".local/share/opencode/mcp-auth.json", ".Xauthority", ".1password", ".bitwarden-ssh-agent.sock",
+		".local/share/opencode/mcp-auth.json", ".factory/auth.v2.file", ".factory/auth.v2.key",
+		".factory/auth.encrypted", ".factory/mcp-oauth.v2.file", ".factory/mcp-oauth.v2.key", ".Xauthority", ".1password", ".bitwarden-ssh-agent.sock",
 		"Library/Group Containers/2BUA8C4S2C.com.1password", "Library/Containers/com.maxgoedjen.Secretive.SecretAgent",
 		".local/share/opencode",
 	}

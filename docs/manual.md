@@ -4514,7 +4514,9 @@ rule at all (see "Sockets and services").
   and the agent logins `~/.codex/auth.json`,
   `~/.local/share/opencode/auth.json`, `~/.pi/agent/auth.json`,
   `~/.local/share/opencode/mcp-auth.json`, `~/.claude/.credentials.json`,
-  `~/.config/github-copilot`, `~/.gemini/oauth_creds.json`, and opencode's
+  `~/.config/github-copilot`, `~/.gemini/oauth_creds.json`, droid's
+  file-stored logins under `~/.factory` (`auth.v2.file`, `auth.v2.key`,
+  `auth.encrypted`, `mcp-oauth.v2.file`, `mcp-oauth.v2.key`), and opencode's
   whole data directory `~/.local/share/opencode`, whose database holds its
   logins (and the directory `OPENCODE_DB` puts the database in), plus the
   directory the database — the default `opencode.db` or `OPENCODE_DB` — will
@@ -4539,7 +4541,8 @@ rule at all (see "Sockets and services").
   plus the stores `XDG_CONFIG_HOME`, `GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`,
   `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE`, `DOCKER_CONFIG`,
   `KUBECONFIG`, `CLOUDSDK_CONFIG`, `CODEX_HOME`, `XDG_DATA_HOME`,
-  `PI_CODING_AGENT_DIR`, `CLAUDE_CONFIG_DIR`, `OPENCODE_DB`, and `XAUTHORITY` move —
+  `PI_CODING_AGENT_DIR`, `CLAUDE_CONFIG_DIR`, `OPENCODE_DB`,
+  `FACTORY_HOME_OVERRIDE`, and `XAUTHORITY` move —
   except the agent's own login, which is its state: pi reads its own
   `auth.json`, never codex's. The host temp roots (`/tmp`, `/var/tmp`; on
   Linux `/run` and a real `/var/run` too) are hidden; on macOS the launch
@@ -4899,11 +4902,11 @@ that offer it; an agent you define in prefs declares its own writable data
 paths as `agents.<name>.state_locations` (see
 [Operator-defined agents](#operator-defined-agents)).
 
-Sign-in inside verdict's review sandbox has been run live for `claude`,
-`opencode`, `codex` and `pi`; every other row's sign-in — `agy`'s and a
-prefs-defined agent's included — has not been run there, so a sandboxed review
-launch that exits non-zero appends to its refusal that the agent's sign-in has
-not been verified inside the sandbox, which may hide its login, and names
+Which rows have signed in inside the review sandbox is listed under
+[Sandboxed sign-in status](#sandboxed-sign-in-status). For every other row — a
+prefs-defined agent's included — a sandboxed review launch that exits non-zero
+appends to its refusal that the agent's sign-in has not been verified inside
+the sandbox, which may hide its login, and names
 `--allow-unsandboxed-review` on the verbs that offer it as the way to rerun
 without the sandbox.
 
@@ -5015,6 +5018,28 @@ deeper dotted path, `-ckey=value`, `--config=key=value`, a missing value, or a
 value outside that form. One of those anywhere after `--` is enough, however
 many allowed overrides sit beside it. `loop` refuses `-c` after its `--`
 whatever the key.
+
+#### Sandboxed sign-in status
+
+A row is verified when a `run --agent` review signed in inside the sandbox and
+wrote its artifact. No row's sign-in has been probed on Linux: there was no
+signed-in Linux host.
+
+| Name       | macOS                                                                     |
+| ---------- | ------------------------------------------------------------------------- |
+| `claude`   | Verified live on 2026-12-07                                               |
+| `codex`    | Verified live on 2026-12-07, in its own sandbox and in verdict's          |
+| `opencode` | Verified live on 2026-12-07                                               |
+| `pi`       | Verified live on 2026-12-07                                               |
+| `droid`    | Does not run in the sandbox: it cannot create its session directory there |
+| `agy`      | Not probed. Its one sandboxed sign-in is `GEMINI_API_KEY`                 |
+
+Not probed on either platform: `adal`, `amp`, `auggie`, `autohand`, `bob`,
+`cline`, `codearts`, `codebuddy`, `commandcode`, `continue`, `copilot`,
+`cortex`, `crush`, `cursor`, `dcode`, `devin`, `dexto`, `forge`, `fx`,
+`gemini`, `goose`, `grok`, `hermes`, `jazz`, `junie`, `kilo`, `kimchi`,
+`kimi`, `kiro`, `kode`, `mcode`, `neovate`, `openclaw`, `pa`, `qoder`,
+`qodercn`, `qwen`, `rovodev`, `vibe`, `zcode`.
 
 ### Review write grant
 

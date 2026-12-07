@@ -184,7 +184,8 @@ In scope (highest priority first):
   the credential table `verify --sandbox` hides (`~/.ssh`, `~/.aws`, gh and
   glab tokens, `.netrc`, `.git-credentials`, the agent logins of codex,
   opencode (its whole data directory: logins, MCP logins, and the database
-  that holds them), pi, claude, copilot and gemini, the X11
+  that holds them), pi, claude, copilot, gemini and droid (its file-stored
+  logins), the X11
   cookie, the 1Password, Bitwarden and Secretive ssh-agent socket
   directories, the rest of that list and the variables that relocate them),
   except its own login where allowed, nor the host temp roots (and on Linux

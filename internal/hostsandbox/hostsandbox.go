@@ -113,6 +113,12 @@ var CredentialPaths = []string{
 	filepath.Join(".gemini", "oauth_creds.json"),
 	filepath.FromSlash(".config/git/credentials"),
 	filepath.Join(".local", "share", "opencode", "mcp-auth.json"),
+	// droid's file-stored logins, each beside the key that opens it.
+	filepath.Join(".factory", "auth.v2.file"),
+	filepath.Join(".factory", "auth.v2.key"),
+	filepath.Join(".factory", "auth.encrypted"),
+	filepath.Join(".factory", "mcp-oauth.v2.file"),
+	filepath.Join(".factory", "mcp-oauth.v2.key"),
 	// The X11 cookie: without it the display's socket, which a shared
 	// network namespace leaves reachable on Linux, refuses the connection.
 	".Xauthority",
@@ -149,6 +155,9 @@ const (
 	envOpenCodeDB = "OPENCODE_DB"
 )
 
+// envFactoryHome relocates the directory droid keeps .factory in.
+const envFactoryHome = "FACTORY_HOME_OVERRIDE"
+
 // credentialEnv is the relocation half of the table, read from both the
 // child environment and the verdict process environment, so a store moved by
 // the operator's shell is hidden even when the child never sees the
@@ -173,6 +182,11 @@ var credentialEnv = []credentialVar{
 	{name: xdgDataHome, suffix: filepath.Join("opencode", "mcp-auth.json")},
 	{name: "XAUTHORITY"},
 	{name: xdgDataHome, suffix: "opencode"},
+	{name: envFactoryHome, suffix: filepath.Join(".factory", "auth.v2.file")},
+	{name: envFactoryHome, suffix: filepath.Join(".factory", "auth.v2.key")},
+	{name: envFactoryHome, suffix: filepath.Join(".factory", "auth.encrypted")},
+	{name: envFactoryHome, suffix: filepath.Join(".factory", "mcp-oauth.v2.file")},
+	{name: envFactoryHome, suffix: filepath.Join(".factory", "mcp-oauth.v2.key")},
 }
 
 // Inputs is what a policy resolves the credential table against: the
