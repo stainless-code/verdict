@@ -293,6 +293,7 @@ func requireArgvTail(t *testing.T, root string, want []string) {
 	if ref != nil {
 		t.Fatalf("bwrapArgv: %v", ref)
 	}
+	argv = withoutRebuilt(argv)
 	start := slices.Index(argv, "--bind")
 	if start < 0 || len(argv) < start+len(want) || !slices.Equal(argv[start:start+len(want)], want) {
 		t.Errorf("argv = %q\nwant %q after the repo bind", argv[max(start, 0):], want)

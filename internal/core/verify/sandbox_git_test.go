@@ -68,6 +68,7 @@ func TestSandboxArgvMakesGitControlReadOnly(t *testing.T) {
 		"--ro-bind", physical, physical,
 		"--unshare-net",
 	}
+	argv = withoutRebuilt(argv)
 	start := slices.Index(argv, "--bind")
 	if start < 0 || len(argv) < start+len(want) || !slices.Equal(argv[start:start+len(want)], want) {
 		t.Errorf("argv = %v, want %v after the repo bind", argv, want)
@@ -192,10 +193,25 @@ func TestSandboxArgvPinsEveryDirectoryAPointerWalks(t *testing.T) {
 		"--ro-bind", filepath.Join(root, "g"), filepath.Join(root, "g"),
 		"--unshare-net",
 	}
+	argv = withoutRebuilt(argv)
 	start := slices.Index(argv, "--bind")
 	if start < 0 || len(argv) < start+len(want) || !slices.Equal(argv[start:start+len(want)], want) {
 		t.Errorf("argv = %v, want %v after the repo bind", argv, want)
 	}
+}
+
+// withoutRebuilt drops from a bwrap argv what keeps a credential created
+// mid-run out — the directories rebuilt after `--ro-bind / /` and their
+// read-only remounts — which depends on where the test's homes sit.
+func withoutRebuilt(argv []string) []string {
+	out := slices.Clone(argv)
+	if root, dev := slices.Index(out, "/"), slices.Index(out, "--dev"); root >= 0 && dev > root+2 {
+		out = slices.Delete(out, root+2, dev)
+	}
+	for i := slices.Index(out, "--remount-ro"); i >= 0; i = slices.Index(out, "--remount-ro") {
+		out = slices.Delete(out, i, i+2)
+	}
+	return out
 }
 
 // gitDirs is sandboxGitDirs for a layout that must not refuse.

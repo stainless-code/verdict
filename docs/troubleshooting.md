@@ -1411,6 +1411,8 @@ Cause: verdict could not put a review launch in the OS sandbox, and the agent co
 
 On Linux a review in verdict's sandbox also runs in a network of its own (`codex` keeps its own sandbox by default, so neither the network nor these causes apply to it unless your `--` arguments decide its permissions), and four more causes refuse: the agent is not verified to reach its model through verdict's proxy (`claude`, `codex`, `opencode`, and `pi` are; an agent you define needs `egress_hosts`), `bwrap` cannot make a network namespace, `sandbox.loopback_ports` lists a port below 1024, or your `HTTPS_PROXY`/`ALL_PROXY` (for `pi`, also the `httpProxy` of its `settings.json`) is not an `http` or `https` proxy, or names an unspecified, link-local, or metadata address.
 
+On Linux the sandbox also rebuilds each directory a credential could appear in, your home among them, from what it holds ([why](manual.md#credentials-created-during-a-launch-linux)), so two more causes refuse: `cannot list it (<error>); make it readable` names a directory you can enter but not list, and `over its limit of 1500` names the one holding the most entries; move files out of it into a subdirectory.
+
 A launch that runs but cannot reach its model there names the refused host in a warning. Add it under `sandbox.egress_hosts` in your settings if your model setup needs it; a model server on your own machine goes under `sandbox.loopback_ports`. A listed host that is still refused is either a remote endpoint spoken to in plain HTTP, which the proxy does not carry (it needs HTTPS, and no list entry changes that), or a name that resolves to your own machine, a link-local or metadata address, or the shared `100.64.0.0/10` range; for a shared-range or LAN address of your machine's, list the address itself.
 
 Fix: on Linux install `bubblewrap`, allow unprivileged user and network namespaces, and review with an agent named above; fix `HOME` or the relocation variable the message names; or re-run with `--allow-unsandboxed-review` for a PR you trust, which runs every review launch without the sandbox (a prompt-injected diff could then write anywhere you can and read your credentials).
@@ -1439,6 +1441,7 @@ Fix: pick another `--run <slug>`, or delete the existing run directory and mine 
 
 Cause: the sandbox cannot be enforced — on Linux, no `bubblewrap` or no unprivileged user namespaces; on macOS, no working `sandbox-exec`; on any other host, no enforced mechanism at all. The same code covers the inputs the sandbox must resolve before it can hide anything:
 
+- `cannot list it (<error>); make it readable` / `over its limit of 1500` (Linux) — the sandbox rebuilds each directory a credential could appear in, your home among them, from what it holds, so one it cannot list, or more entries than `bwrap` can bind in time, refuses. Make the named directory readable, or move files out of it into a subdirectory ([why](manual.md#credentials-created-during-a-launch-linux)).
 - `HOME is unset in the child environment` — the credential paths under `HOME` cannot be named. Keep `HOME` in the child environment (it is on the default allowlist; a `--env-allowlist` or `.verdict/verify-env` setup must not drop it).
 - `HOME "<value>" in the child environment is not an absolute path` — a relative `HOME` names no fixed location to hide. Export an absolute `HOME`.
 - `the reviewed root <root> is inside the credential path <path>` — hiding the path would hide the code under review, and allowing the root would expose the credential. Verify from a checkout outside your credential stores.
@@ -1474,7 +1477,7 @@ Fix: revert or stash files outside the anchor path, then re-run `fix`.
 
 ## `seed-path-unsafe`
 
-Cause: a path a review launch reads to make the agent's throwaway home is a link, or not the file or directory it should be. That is the agent's state directory or one above it (`~/.codex`, `~/.local/share`), or the directory an absolute relocation variable names (`CODEX_HOME`); a directory on the way to a seeded file (`opencode/`); or a seeded login or configuration file, opencode's database, or its write-ahead log. Dotfile managers that symlink (stow, chezmoi's symlink mode) make such links. The launch refuses rather than read through one, and a dangling link names nothing. In verdict's sandbox, a linked `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, or `XDG_CACHE_HOME` value refuses first, as [`review-sandbox-unavailable`](#review-sandbox-unavailable); claude's state is never seeded, so a linked `~/.claude` has no seed refusal and gets this one.
+Cause: a path a review launch reads to make the agent's throwaway home cannot be copied safely: it is a link, a hard link, unreadable, larger than a login or configuration file, changing as it is read, or not the file or directory it should be. That is the agent's state directory or one above it (`~/.codex`, `~/.local/share`), or the directory an absolute relocation variable names (`CODEX_HOME`); a directory on the way to a seeded file (`opencode/`); or a seeded login or configuration file, opencode's database, or its write-ahead log. Dotfile managers that symlink (stow, chezmoi's symlink mode) make such links. The launch refuses rather than read through one, and a dangling link names nothing. A hard link gives a file a second name, so what is read here may be another file's content; backup and deduplication tools make them. A `HOME` that is unset or relative refuses with this code too, since no real home can be named. In verdict's sandbox, a linked `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, or `XDG_CACHE_HOME` value refuses first, as [`review-sandbox-unavailable`](#review-sandbox-unavailable); claude's state is never seeded, so a linked `~/.claude` has no seed refusal and gets this one.
 
 Fix: apply the remedy the message gives for the path it names, then re-run:
 
@@ -1483,6 +1486,11 @@ Fix: apply the remedy the message gives for the path it names, then re-run:
 - a linked login or configuration file: copy the file it names in its place;
 - a linked opencode database: set `OPENCODE_DB` to the real path of the file it names (moving only that file would leave its log behind); a linked log: replace the link with the file it names;
 - a link whose target is missing: remove it, then sign in again if it held your login;
+- a hard-linked file: replace it with a copy of its own (`cp <file> <file>.copy && mv <file>.copy <file>`), leaving an opencode database's log beside it;
+- an unreadable file or directory: make it readable, or move it aside and sign in again;
+- a file larger than a login or configuration file: put the right file back, or move it aside and sign in again;
+- a file that keeps changing: re-run once nothing is rewriting it;
+- an unset or relative `HOME`: set it to your home directory;
 - anything else that is not a regular file, or not a directory where one belongs: replace it with one, or move it aside and sign in again.
 
 ## `serve-listen-failed`

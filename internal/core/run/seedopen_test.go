@@ -174,10 +174,11 @@ func assertNothingSeededFrom(t *testing.T, tmp, canary string) {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		if strings.Contains(string(readFile(t, path)), canary) {
+		raw, err := os.ReadFile(path)
+		if strings.Contains(string(raw), canary) {
 			t.Errorf("%s holds another agent's file", path)
 		}
-		return nil
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)

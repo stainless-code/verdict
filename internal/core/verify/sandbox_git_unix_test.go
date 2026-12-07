@@ -609,6 +609,7 @@ func requireSnapshotBinds(t *testing.T, snap string, dirs []string) {
 		"--ro-bind", dirs[1], dirs[1],
 		"--unshare-net",
 	}
+	argv = withoutRebuilt(argv)
 	start := slices.Index(argv, "--bind")
 	if start < 0 || len(argv) < start+len(want) || !slices.Equal(argv[start:start+len(want)], want) {
 		t.Errorf("argv = %v, want %v after the private mounts", argv, want)

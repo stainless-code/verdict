@@ -1218,9 +1218,8 @@ const firstRunScript = "#!/bin/sh\n" +
 // TestReviewSandboxHidesAFirstRunOpencodeDataDir proves, under the real
 // mechanism, that opencode's data directory — and its data root
 // (~/.local/share), both absent when a launch starts — stays hidden when a
-// host opencode makes them and writes its database during the launch: on
-// Linux verdict makes the missing chain first so bwrap can hide it. The home
-// sits outside the hidden temp roots (visibleTempDir), so a leak would
+// host opencode makes them and writes its database during the launch. The
+// home sits outside the hidden temp roots (visibleTempDir), so a leak would
 // show.
 func TestReviewSandboxHidesAFirstRunOpencodeDataDir(t *testing.T) {
 	t.Parallel()
@@ -1448,64 +1447,38 @@ func makeFIFO(t *testing.T, path string) {
 	}
 }
 
-// TestMakeHiddenDirRefusesAnUnwritableRoot proves a missing credential
-// directory that cannot be made — its data root is read-only — refuses,
-// naming the directory and the fix, rather than launching it unhidden.
-func TestMakeHiddenDirRefusesAnUnwritableRoot(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	locked := filepath.Join(root, "locked")
-	if err := os.Mkdir(locked, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := os.Chmod(locked, 0o700); err != nil {
-			t.Error(err)
-		}
-	})
-	if f, err := os.Create(filepath.Join(locked, "probe")); err == nil {
-		_ = f.Close()
-		t.Skip("this user writes a read-only directory (root); the refusal cannot be staged")
-	}
-	dir := filepath.Join(locked, "share", "opencode")
-	err := makeHiddenDir(dir)
-	if err == nil || !strings.Contains(err.Error(), "must hide "+dir) || !strings.Contains(err.Error(), "create "+dir) {
-		t.Fatalf("an unwritable root = %v, want a refusal naming %s", err, dir)
-	}
-}
-
 // TestReviewSandboxPolicyRefusalNeverRunsUnsandboxed proves, under the real
-// mechanism on Linux, that a credential directory the sandbox cannot make —
-// opencode's data root a file, or read-only (refused only once the launch
-// tries to make it), the directory missing — refuses claude, a
-// row that confines its own writes, typed review-sandbox-unavailable before
-// anything spawns, never running it unsandboxed with a warning; and codex
-// when its `--` arguments give it verdict's sandbox.
+// mechanism on Linux, that a credential layout the sandbox cannot hide — a
+// file where opencode's data root goes, or a directory it must rebuild and
+// cannot list (found only once it plans the view) — refuses claude, a row
+// that confines its own writes, typed review-sandbox-unavailable before
+// anything spawns, never running it unsandboxed with a warning; and codex when
+// its `--` arguments give it verdict's sandbox.
 func TestReviewSandboxPolicyRefusalNeverRunsUnsandboxed(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
 	if runtime.GOOS != "linux" {
-		t.Skip("a credential directory is made only before a bwrap launch")
+		t.Skip("only bwrap rebuilds a directory from its entries")
 	}
 	for _, tc := range []struct {
 		agent, layout string
 		pass          []string
 	}{
 		{agent: "claude", layout: "file"},
-		{agent: "claude", layout: "read-only"},
+		{agent: "claude", layout: "unlistable"},
 		{agent: "codex", layout: "file", pass: []string{"--sandbox", "danger-full-access"}},
-		{agent: "codex", layout: "read-only", pass: []string{"--sandbox", "danger-full-access"}},
+		{agent: "codex", layout: "unlistable", pass: []string{"--sandbox", "danger-full-access"}},
 	} {
 		t.Run(tc.agent+"/"+tc.layout, func(t *testing.T) { assertPolicyRefused(t, tc.agent, tc.layout, tc.pass) })
 	}
 }
 
-// assertPolicyRefused runs agent over an unmakeable data directory and
+// assertPolicyRefused runs agent over a layout the sandbox cannot hide and
 // checks the launch refuses on the policy and spawns nothing.
 func assertPolicyRefused(t *testing.T, agent, layout string, pass []string) {
 	t.Helper()
-	home := t.TempDir()
-	stageUnmakeableDataDir(t, home, layout)
+	home := visibleTempDir(t)
+	stageUnhideable(t, home, layout)
 	resp, ref, log := sandboxedRunWith(t, agent, confinedRoot(t), home, "#!/bin/sh\necho spawned=yes\n", "1", pass)
 	if ref == nil || ref.Code != codeReviewSandboxUnavailable || !strings.Contains(ref.Message, "policy refused") {
 		t.Errorf("refusal = %v (posture %q), want the policy refused", ref, postureOf(resp))
@@ -1515,43 +1488,41 @@ func assertPolicyRefused(t *testing.T, agent, layout string, pass []string) {
 	}
 }
 
-// stageUnmakeableDataDir leaves opencode's data directory missing below a
-// data root the sandbox cannot make it in: a file, or a read-only
-// directory (skipped for a user who writes one anyway, root).
-func stageUnmakeableDataDir(t *testing.T, home, layout string) {
+// stageUnhideable leaves home with a file where opencode's data root goes, or
+// a ~/.config that can be searched and not listed (skipped for a user who
+// lists one anyway, root).
+func stageUnhideable(t *testing.T, home, layout string) {
 	t.Helper()
-	share := filepath.Join(home, ".local", "share")
 	if layout == "file" {
 		writeUnder(t, home, filepath.Join(".local", "share"), "a file where the data root goes")
 		return
 	}
-	mustMkdir(t, share)
-	if err := os.Chmod(share, 0o500); err != nil {
+	config := filepath.Join(home, ".config")
+	mustMkdir(t, config)
+	if err := os.Chmod(config, 0o300); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := os.Chmod(share, 0o700); err != nil {
+		if err := os.Chmod(config, 0o700); err != nil {
 			t.Error(err)
 		}
 	})
-	if f, err := os.Create(filepath.Join(share, "probe")); err == nil {
-		_ = f.Close()
-		t.Skip("this user writes a read-only directory (root); the refusal cannot be staged")
+	if _, err := os.ReadDir(config); err == nil {
+		t.Skip("this user lists a directory without read access (root); the refusal cannot be staged")
 	}
 }
 
 // TestReviewSandboxLinkedDataRootStaysSandboxed proves, under the real
 // mechanism on Linux, that a data root that is a link — ~/.local/share on
-// another disk, opencode's directory missing — keeps claude sandboxed: the
-// directory is made at the link's target and hidden, never a refusal the
-// probe turns into an unsandboxed run.
+// another disk, opencode's directory missing — keeps claude sandboxed, with
+// nothing made at the link's target.
 func TestReviewSandboxLinkedDataRootStaysSandboxed(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
 	if runtime.GOOS != "linux" {
-		t.Skip("a credential directory is made only before a bwrap launch")
+		t.Skip("only bwrap rebuilds a directory from its entries")
 	}
-	home, disk := t.TempDir(), t.TempDir()
+	home, disk := visibleTempDir(t), visibleTempDir(t)
 	mustMkdir(t, filepath.Join(home, ".local"))
 	mustSymlink(t, disk, filepath.Join(home, ".local", "share"))
 	resp, ref, _ := sandboxedRunAs(t, "claude", confinedRoot(t), home, "#!/bin/sh\nprintf '%s' '"+reviewDoc+
@@ -1559,8 +1530,8 @@ func TestReviewSandboxLinkedDataRootStaysSandboxed(t *testing.T) {
 	if ref != nil || postureOf(resp) != postureSandboxed {
 		t.Fatalf("refusal = %v, posture %q; want a sandboxed review", ref, postureOf(resp))
 	}
-	if info, err := os.Lstat(filepath.Join(disk, "opencode")); err != nil || !info.IsDir() {
-		t.Errorf("opencode's directory was not made at the link's target (%v)", err)
+	if _, err := os.Lstat(filepath.Join(disk, "opencode")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("opencode's directory exists at the link's target (%v), want nothing made", err)
 	}
 }
 

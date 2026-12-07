@@ -67,7 +67,7 @@ func TestSandboxArgvMasksCredentialFiles(t *testing.T) {
 		"--die-with-parent",
 		"--",
 	)
-	if !slices.Equal(argv, want) {
+	if argv = withoutRebuilt(argv); !slices.Equal(argv, want) {
 		t.Errorf("argv = %v, want %v", argv, want)
 	}
 }

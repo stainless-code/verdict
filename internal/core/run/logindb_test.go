@@ -440,34 +440,6 @@ func assertShellKeychain(t *testing.T, shell bool) {
 	assertPrivateDir(t, filepath.Join(home, "Library", "Caches", "claude-cli-nodejs"))
 }
 
-// TestMakeHiddenDirMakesAMissingDataDir proves a missing opencode data
-// directory is made, empty and private, that one already there is left
-// alone, and that a missing data root is made too: every missing level from
-// the deepest existing ancestor down, each 0700.
-func TestMakeHiddenDirMakesAMissingDataDir(t *testing.T) {
-	t.Parallel()
-	share := t.TempDir()
-	dir := filepath.Join(share, "opencode")
-	if err := makeHiddenDir(dir); err != nil {
-		t.Fatal(err)
-	}
-	assertPrivateDir(t, dir)
-	writeUnder(t, dir, "kept", "x")
-	if err := makeHiddenDir(dir); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "kept")); err != nil {
-		t.Errorf("an existing directory was replaced: %v", err)
-	}
-	chain := filepath.Join(share, "local", "share", "opencode")
-	if err := makeHiddenDir(chain); err != nil {
-		t.Fatal(err)
-	}
-	for _, level := range []string{filepath.Join(share, "local"), filepath.Join(share, "local", "share"), chain} {
-		assertPrivateDir(t, level)
-	}
-}
-
 // assertPrivateDir fails unless dir is a directory of mode 0700 (any mode
 // on Windows, which has none).
 func assertPrivateDir(t *testing.T, dir string) {
@@ -478,55 +450,15 @@ func assertPrivateDir(t *testing.T, dir string) {
 	}
 }
 
-// TestMakeHiddenDirMakesBelowALinkedRoot proves a data root that is a link
-// gets its directory below the real directory it names — where the kernel,
-// and bwrap's mount over the link, land — never through the link.
-func TestMakeHiddenDirMakesBelowALinkedRoot(t *testing.T) {
-	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("symlinks need privileges on Windows")
-	}
-	base, elsewhere := t.TempDir(), t.TempDir()
-	share := filepath.Join(base, "share")
-	if err := os.Symlink(elsewhere, share); err != nil {
-		t.Fatal(err)
-	}
-	if err := makeHiddenDir(filepath.Join(share, "opencode")); err != nil {
-		t.Fatal(err)
-	}
-	assertPrivateDir(t, filepath.Join(elsewhere, "opencode"))
-}
-
-// TestLinuxLaunchMakesTheOpencodeDBDir proves the directories a Linux launch
-// makes before bwrap include the one an OPENCODE_DB in a missing directory
-// names, beside every opencode data directory, so its database is hidden
-// once a host opencode creates it.
-func TestLinuxLaunchMakesTheOpencodeDBDir(t *testing.T) {
-	t.Parallel()
-	base := mustResolve(t, t.TempDir())
-	home, db := filepath.Join(base, "h"), filepath.Join(base, "missing", "deeper", "oc.db")
-	dirs, err := openCodeDataDirs(hostsandbox.Inputs{ChildEnv: []string{"HOME=" + home, "OPENCODE_DB=" + db}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		filepath.Join(home, ".local", "share", "opencode"), mustResolve(t, filepath.Dir(db)),
-	} {
-		if !slices.Contains(dirs, want) {
-			t.Errorf("dirs = %q, want %s among them", dirs, want)
-		}
-	}
-}
-
 // TestProbeRefusesAPolicyItCannotBuild proves a wrapper the probe cannot
-// build — a credential directory that cannot be made — is a policy error,
+// build — a credential location the view cannot walk — is a policy error,
 // which refuses every launch, never a reason the host has no sandbox, which
 // would let a self-confining row run unsandboxed.
 func TestProbeRefusesAPolicyItCannotBuild(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file")
 	writeUnder(t, filepath.Dir(file), "file", "x")
-	box := &reviewBox{mechanism: hostsandbox.BwrapTool, runner: "/bin/false", hiddenDataDirs: []string{
+	box := &reviewBox{mechanism: hostsandbox.BwrapTool, runner: "/bin/false", written: []string{
 		filepath.Join(file, "share", "opencode"),
 	}}
 	st := &state{req: &core.RunRequest{}}

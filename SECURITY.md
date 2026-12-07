@@ -40,7 +40,8 @@ In scope (highest priority first):
   reviewed root (the snapshot `verify` runs in) and the per-run private
   `TMPDIR`, and the read denial of the
   credential table and the shared host temp roots; the credential-path hiding
-  on both; and the `sandbox-unavailable` refusal that never degrades to an
+  on both, a credential created or replaced while the command runs included;
+  and the `sandbox-unavailable` refusal that never degrades to an
   unwrapped run or to the network-only mode. **`sandboxed` means exactly that
   full shape** — `"sandboxed": true` in the patch record, the deep-group
   receipt, or `--json` data asserts `bwrap` or `sandbox-exec` enforced it. An
@@ -159,7 +160,8 @@ In scope (highest priority first):
   snapshot directory (its working copy, private `TMPDIR`, and the throwaway
   homes opencode, codex and pi get there — `XDG_DATA_HOME`/`XDG_STATE_HOME`,
   `CODEX_HOME`, `PI_CODING_AGENT_DIR` — seeded with no-follow copies of
-  their logins and model configuration, for every review launch, sandboxed or
+  their logins and model configuration, a linked or hard-linked source
+  refusing, for every review launch, sandboxed or
   not), and, for claude alone, its debug log, its login's token refresh while
   the shell is denied, its macOS CLI cache, and its launch's own
   `~/.claude/projects/<slug>` (made before the launch and removed after),
@@ -185,7 +187,8 @@ In scope (highest priority first):
   cookie, the 1Password, Bitwarden and Secretive ssh-agent socket
   directories, the rest of that list and the variables that relocate them),
   except its own login where allowed, nor the host temp roots (and on Linux
-  `/run`). On macOS it cannot connect to a unix socket beyond the resolver's and
+  `/run`). A location created or replaced while the launch runs stays unread
+  too. On macOS it cannot connect to a unix socket beyond the resolver's and
   syslog's, cannot open a connection to `127.0.0.1` or `::1` (a service that
   runs code, a Docker TCP API or a debugger port among them, needs no
   credential file to be an escape route) except a loopback port the operator

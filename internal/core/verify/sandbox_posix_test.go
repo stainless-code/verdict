@@ -8,10 +8,16 @@ package verifycore
 // pinned cross-platform by TestSandboxMechanismRefusesHostsWithoutOne.
 
 import (
+	"context"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/stainless-code/verdict/internal/core"
+	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
 // TestSandboxMechanismBuildsTheSeatbeltProfile pins the macOS shape: the
@@ -215,5 +221,50 @@ func TestSandboxHomeUsesTheLastHOME(t *testing.T) {
 	homes, ref := in.homes()
 	if ref != nil || !slices.Equal(homes, []string{"/h/last"}) {
 		t.Errorf("homes = %v, %v; want [/h/last]", homes, ref)
+	}
+}
+
+// probeHangBound is how long one real sandbox probe, a cold Go build included,
+// may run before it is canceled as hung. A loaded machine stays far inside it.
+const probeHangBound = 5 * time.Minute
+
+// probeContext bounds one probe by a cancel, not a deadline: once a deadline
+// exists the watchdog notices a finished child only at its next one-second
+// poll, which would add that second to every probe. It does not derive from the
+// test's context, which is already canceled when a cleanup runs.
+func probeContext() (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	timer := time.AfterFunc(probeHangBound, cancel)
+	return ctx, func() {
+		timer.Stop()
+		cancel()
+	}
+}
+
+// runWrapped runs one command under the shipped sandbox and returns its
+// captured result.
+func runWrapped(t *testing.T, sb *sandbox, env []string, root, vcmd string) core.Result {
+	t.Helper()
+	ctx, cancel := probeContext()
+	defer cancel()
+	res, err := (coreexec.Watchdog{}).Run(ctx, &core.Command{
+		Argv:      sb.argv(vcmd),
+		Env:       sb.childEnv(env),
+		Dir:       root,
+		OutputCap: sandboxProbeCap,
+	})
+	if err != nil {
+		t.Fatalf("run %q: %v", vcmd, err)
+	}
+	return res
+}
+
+func writeSandboxFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

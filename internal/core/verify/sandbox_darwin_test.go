@@ -35,41 +35,6 @@ func sandboxTestEnv(home string) []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}
 }
 
-// probeHangBound is how long one real sandbox probe, a cold Go build included,
-// may run before it is canceled as hung. A loaded machine stays far inside it.
-const probeHangBound = 5 * time.Minute
-
-// probeContext bounds one probe by a cancel, not a deadline: once a deadline
-// exists the watchdog notices a finished child only at its next one-second
-// poll, which would add that second to every probe. It does not derive from the
-// test's context, which is already canceled when a cleanup runs.
-func probeContext() (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithCancel(context.Background())
-	timer := time.AfterFunc(probeHangBound, cancel)
-	return ctx, func() {
-		timer.Stop()
-		cancel()
-	}
-}
-
-// runWrapped runs one command under the shipped sandbox and returns its
-// captured result.
-func runWrapped(t *testing.T, sb *sandbox, env []string, root, vcmd string) core.Result {
-	t.Helper()
-	ctx, cancel := probeContext()
-	defer cancel()
-	res, err := (coreexec.Watchdog{}).Run(ctx, &core.Command{
-		Argv:      sb.argv(vcmd),
-		Env:       sb.childEnv(env),
-		Dir:       root,
-		OutputCap: sandboxProbeCap,
-	})
-	if err != nil {
-		t.Fatalf("run %q: %v", vcmd, err)
-	}
-	return res
-}
-
 // TestSandboxExecHidesCredentialsAndHostTemp proves the macOS profile against
 // the real Seatbelt engine: credential reads and host /tmp reads/writes fail,
 // while the reviewed root and the per-run private TMPDIR remain usable.
@@ -336,16 +301,6 @@ func assertKeychainUnreachable(t *testing.T, sb *sandbox, env []string, root str
 	res := runWrapped(t, sb, env, root, `security find-generic-password -s verdict-sandbox-probe -w "`+keychain+`"`)
 	if res.ExitCode == 0 || strings.Contains(res.Stdout+res.Stderr, sentinel) {
 		t.Errorf("sandboxed keychain read = exit %d %q, want the broker denied", res.ExitCode, res.Stdout+res.Stderr)
-	}
-}
-
-func writeSandboxFile(t *testing.T, path, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
 	}
 }
 

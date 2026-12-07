@@ -69,6 +69,7 @@ func TestSandboxArgvMasksAccountHomeAndRelocations(t *testing.T) {
 		"--tmpfs", moved,
 		"--unshare-net",
 	}
+	argv = withoutRebuilt(argv)
 	start := slices.Index(argv, "--bind")
 	if start < 0 || !slices.Equal(argv[start:start+len(want)], want) {
 		t.Errorf("argv = %v, want the mounts %v after the repo bind", argv, want)

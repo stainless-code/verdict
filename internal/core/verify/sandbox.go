@@ -340,8 +340,9 @@ func unshareNetMechanism() *sandbox {
 // bwrapArgv is the enforced shape of the manual recipe: a read-only host, a
 // writable reviewed root, a private /tmp, an empty /run, a fresh /dev and
 // /proc under a private PID namespace, empty credential paths, and no
-// network. The repo bind is last so a checkout under /tmp or /run survives
-// the tmpfs that replaces its parent.
+// network. The directories a credential could appear in are rebuilt first
+// ([hostsandbox.View]). The repo bind follows the tmpfs mounts so a checkout
+// under /tmp or /run survives the one that replaces its parent.
 func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	repo, err := filepath.Abs(root)
 	if err != nil {
@@ -350,7 +351,7 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	if ref := sandboxFilesystemRootRefusal(repo, "bind"); ref != nil {
 		return nil, ref
 	}
-	locations, ref := in.credentialLocations(repo, false)
+	locations, ref := in.credentialLocations(repo, true)
 	if ref != nil {
 		return nil, ref
 	}
@@ -358,26 +359,52 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	if ref != nil {
 		return nil, ref
 	}
-	argv := []string{
-		bwrapTool,
-		bwrapROBind, "/", "/",
+	varRun := sandboxVarRunMount(lstatMode)
+	view, mounts, ref := bwrapView(in, locations, varRun)
+	if ref != nil {
+		return nil, ref
+	}
+	argv := slices.Concat([]string{bwrapTool, bwrapROBind, "/", "/"}, mounts, []string{
 		"--dev", "/dev",
 		"--proc", "/proc",
 		"--unshare-pid",
 		sandboxTmpfs, sandboxHostTmpDir,
 		sandboxTmpfs, sandboxRuntimeDir,
-	}
-	argv = append(argv, sandboxVarRunMount(lstatMode)...)
+	}, varRun)
 	argv = append(argv, bwrapBind, repo, repo)
 	argv = append(argv, gitBinds.argv()...)
 	for _, dir := range sandboxGitOutsideDirs(repo) {
-		argv = append(argv, bwrapROBind, dir, dir)
+		shown, err := view.ReadOnly(dir)
+		if err != nil {
+			return nil, unavailable(err)
+		}
+		argv = append(argv, shown...)
 	}
 	argv = append(argv, bwrapShareBinds(repo, in.sharedDirs())...)
 	for _, mount := range hostsandbox.CredentialMounts(locations) {
 		argv = append(argv, mount.Argv()...)
 	}
+	argv = append(argv, view.Remounts([]string{repo})...)
 	return append(argv, "--unshare-net", "--new-session", "--die-with-parent", "--"), nil
+}
+
+// bwrapView plans and mounts the rebuilt directories that keep a credential
+// created during the command out of it; varRun is the /var/run mount, if any.
+func bwrapView(in sandboxInputs, locations, varRun []string) (*hostsandbox.View, []string, *core.RefusalError) {
+	homes, ref := in.homes()
+	if ref != nil {
+		return nil, nil, ref
+	}
+	replaced := []string{sandboxHostTmpDir, sandboxRuntimeDir, "/dev", "/proc"}
+	if len(varRun) > 0 {
+		replaced = append(replaced, varRun[len(varRun)-1])
+	}
+	view, err := hostsandbox.NewView(locations, homes, replaced, nil)
+	if err != nil {
+		return nil, nil, unavailable(err)
+	}
+	mounts, err := view.Mounts()
+	return view, mounts, unavailable(err)
 }
 
 // sandboxGitBindTargets validates the reviewed root's git control locations

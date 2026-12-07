@@ -187,14 +187,23 @@ var seatbeltTempRoots = []string{"/tmp", "/private/tmp", "/var/tmp", "/private/v
 // process connect() lets past every filesystem rule.
 var bwrapHiddenRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 
-// bwrapReviewHead is the Linux shape's fixed part after the runner: a
-// read-only host, a fresh /dev, a /proc under a private PID namespace, so
-// other processes' environments stay hidden, and a network namespace holding
-// nothing but its own loopback, so neither the host's loopback services nor
-// its abstract-namespace sockets exist there.
-var bwrapReviewHead = []string{
-	hostsandbox.ROBind, "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--unshare-net",
-}
+// bwrapReviewHead and bwrapReviewSpaces are the Linux shape's fixed parts
+// after the runner: a read-only host, then, past the directories the view
+// rebuilds, a fresh /dev, a /proc under a private PID namespace, so other
+// processes' environments stay hidden, and a network namespace holding nothing
+// but its own loopback, so neither the host's loopback services nor its
+// abstract-namespace sockets exist there.
+var (
+	bwrapReviewHead   = []string{hostsandbox.ROBind, "/", "/"}
+	bwrapReviewSpaces = []string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--unshare-net"}
+)
+
+// bwrapOwnSpaces are the directories the sandbox always mounts of its own.
+var bwrapOwnSpaces = []string{"/dev", "/proc"}
+
+// placeholderView stands in a --print render for the rebuilt directories,
+// whose arguments name every entry of your home.
+const placeholderView = "{host-view}"
 
 // bwrapReviewTail starts the agent in its own session, so it cannot push
 // input into the operator's terminal, and kills it with verdict.
@@ -240,9 +249,12 @@ type reviewBox struct {
 	relaySocket string
 	// Login prefixes can include copies left by a token refresh.
 	shellFileLogins []statePath
-	// hiddenDataDirs are the credential directories a Linux launch makes
-	// when missing, so bwrap, which mounts only what exists, hides them.
-	hiddenDataDirs []string
+	// written are the credential locations as written, and homes the homes
+	// they resolve under: what a Linux launch's view is planned from.
+	written []string
+	homes   []string
+	// abridged names the rebuilt directories by one placeholder (a render).
+	abridged bool
 	// loopbackTransport marks a row whose own non-interactive transport is a
 	// loopback connection on a kernel-assigned port, which no listed port can
 	// name (opencode's private server): the profile carries no loopback rule
@@ -289,7 +301,9 @@ func (b *reviewBox) data(render bool) *core.RunSandbox {
 	if render {
 		// The profile was built once already when the box was settled; a
 		// failure here would only leave the wrapper out.
-		if wrapper, err := b.prefix([]string{placeholderSnapshot}, "", false); err == nil {
+		shown := *b
+		shown.abridged = true
+		if wrapper, err := shown.prefix([]string{placeholderSnapshot}, "", false); err == nil {
 			out.Wrapper = wrapper
 		}
 	}
@@ -577,7 +591,7 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 		return nil, "", err
 	}
 	in := hostsandbox.Inputs{AccountHome: hostsandbox.AccountHome(), ChildEnv: env, HostEnv: st.req.Environ}
-	credentials, err := in.CredentialLocations(st.workDir(), mechanism == hostsandbox.SandboxExecTool)
+	credentials, err := in.CredentialLocations(st.workDir(), true)
 	if err != nil {
 		return nil, "", err //nolint:wrapcheck // the shared resolver's message is the refusal's reason
 	}
@@ -591,11 +605,6 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	if st.req.Print {
 		return box, "", nil
 	}
-	// Made here, before the probe, so a directory that cannot be made is
-	// the policy's refusal, never a host without a sandbox.
-	if err := makeHiddenDirs(box.hiddenDataDirs); err != nil {
-		return nil, "", err
-	}
 	why, perr := st.probeBox(ctx, box)
 	return box, why, unproven(box.mechanism, why, perr)
 }
@@ -607,7 +616,7 @@ func unproven(mechanism, why string, err error) error {
 	if err != nil || why == "" || mechanism != hostsandbox.BwrapTool {
 		return err
 	}
-	return &policyError{err: jq.NewErrf("%s; let bubblewrap create user and network namespaces", why)}
+	return &policyError{err: jq.NewErrf("%s; fix what it names, or let bubblewrap create user and network namespaces", why)}
 }
 
 // decidedBox resolves one launch's policy and stamps it with the decided
@@ -670,8 +679,14 @@ func (st *state) policyBox(def *agentcatalog.Launch, env, credentials []string, 
 	return box, nil
 }
 
-func bwrapPolicyBox(def *agentcatalog.Launch, env, credentials []string, in hostsandbox.Inputs,
+// bwrapPolicyBox takes the credential locations as written and resolved: bwrap
+// mounts only resolved destinations, and the view also needs the written ones.
+func bwrapPolicyBox(def *agentcatalog.Launch, env, written []string, in hostsandbox.Inputs,
 ) (*reviewBox, error) {
+	credentials, err := hostsandbox.ResolvePaths(written, false)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the shared resolver names the offending location
+	}
 	if def.Source != agentSourcePrefs {
 		// The catalog's Library paths belong to macOS. A prefs row can name
 		// a different Library directory for its own data on Linux.
@@ -685,8 +700,9 @@ func bwrapPolicyBox(def *agentcatalog.Launch, env, credentials []string, in host
 	if err != nil {
 		return nil, err
 	}
-	if box.hiddenDataDirs, err = openCodeDataDirs(in); err != nil {
-		return nil, err
+	box.written = written
+	if box.homes, err = in.Homes(); err != nil {
+		return nil, err //nolint:wrapcheck // the shared resolver's message is the refusal's reason
 	}
 	return box, nil
 }
@@ -775,7 +791,7 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 func (st *state) probeExit(ctx context.Context, box *reviewBox, probe *core.Command, res *core.Result,
 ) (string, error) {
 	detail, _, _ := strings.Cut(strings.TrimSpace(res.Stdout+res.Stderr), "\n")
-	if box.mechanism == hostsandbox.BwrapTool && st.sandboxesWithoutNetwork(ctx, box.runner, probe.Dir, probe.Env) {
+	if box.mechanism == hostsandbox.BwrapTool && st.sandboxesWithoutNetwork(ctx, box, probe.Dir, probe.Env) {
 		return "", &policyError{err: jq.NewErrf("%s cannot give the review a network of its own (exit %d: %s); "+
 			"let it create network namespaces", box.mechanism, res.ExitCode, detail)}
 	}
@@ -784,13 +800,20 @@ func (st *state) probeExit(ctx context.Context, box *reviewBox, probe *core.Comm
 
 // sandboxesWithoutNetwork tells a bubblewrap that cannot sandbox at all from
 // one that only cannot make a network, which is what the refusal then names.
-func (st *state) sandboxesWithoutNetwork(ctx context.Context, runner, dir string, env []string) bool {
+func (st *state) sandboxesWithoutNetwork(ctx context.Context, box *reviewBox, dir string, env []string) bool {
+	view, err := box.hostView(hiddenRoots(lstatMode))
+	if err != nil {
+		return false
+	}
+	mounts, err := view.Mounts()
+	if err != nil {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
 	defer cancel()
 	res, err := st.commander().Run(ctx, &core.Command{
-		Argv: []string{
-			runner, hostsandbox.ROBind, "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true",
-		},
+		Argv: slices.Concat([]string{box.runner}, bwrapReviewHead, mounts,
+			[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true"}),
 		Env: env, Dir: dir, OutputCap: reviewProbeCap,
 	})
 	return err == nil && !res.TimedOut && res.ExitCode == 0
@@ -990,6 +1013,9 @@ func (b *reviewBox) wrap(wrapper, bin string, argv []string) ([]string, error) {
 		return nil, err
 	}
 	prefix, err := b.prefix([]string{wrapper}, bin, true)
+	if _, refused := errors.AsType[*policyError](err); refused {
+		return nil, err
+	}
 	if err != nil {
 		return nil, jq.Sealed("build the review sandbox", err)
 	}
@@ -1004,12 +1030,16 @@ func (b *reviewBox) wrap(wrapper, bin string, argv []string) ([]string, error) {
 // written.
 func (b *reviewBox) prefix(writable []string, bin string, resolve bool) ([]string, error) {
 	if resolve {
-		if err := b.makeLaunchDirs(); err != nil {
+		if err := b.makeStateDirs(); err != nil {
 			return nil, err
 		}
 	}
 	if b.mechanism == hostsandbox.BwrapTool {
-		return slices.Concat([]string{b.runner}, bwrapReviewArgv(writable, bin, b)), nil
+		argv, err := bwrapReviewArgv(writable, bin, b)
+		if err != nil {
+			return nil, &policyError{err: err}
+		}
+		return slices.Concat([]string{b.runner}, argv), nil
 	}
 	if resolve {
 		writable = hostsandbox.ExpandRealpaths(writable)
@@ -1253,42 +1283,58 @@ func seatbeltRegex(b *strings.Builder, rule, path, tail string) error {
 }
 
 // bwrapReviewArgv builds the Linux shape after the runner, in mount order —
-// a later mount covers an earlier one: the fixed head; /tmp, /var/tmp, /run,
-// and a real /var/run as empty tmpfs mounts (the resolver file behind
-// /etc/resolv.conf bound back read-only when it lives there); the launch's
-// directories bound writable and the agent binary read-only; the row's data
-// paths bound writable and its config and code read-only; then the
-// credential table hidden over all of them (empty tmpfs over a directory,
-// remounted read-only, /dev/null over a file), but the agent's own login;
-// then the hidden roots remounted read-only. bwrap can bind only what
-// exists: a missing writable directory was created first, and a missing file
-// stays read-only.
-func bwrapReviewArgv(writable []string, bin string, box *reviewBox) []string {
+// a later mount covers an earlier one: a read-only host; the directories a
+// credential could appear in, rebuilt from their entries ([hostsandbox.View]);
+// the fixed namespaces; /tmp, /var/tmp, /run, and a real /var/run as empty
+// tmpfs mounts (the resolver file behind /etc/resolv.conf bound back read-only
+// when it lives there); the launch's directories bound writable and the agent
+// binary read-only; the row's data paths bound writable and its config and
+// code read-only; then the credential table hidden over all of them (empty
+// tmpfs over a directory, remounted read-only, /dev/null over a file), but the
+// agent's own login; then the rebuilt and hidden directories remounted
+// read-only. bwrap can bind only what exists: a missing writable directory was
+// created first, and a missing file stays read-only.
+func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, error) {
 	hidden := hiddenRoots(lstatMode)
-	argv := slices.Concat(bwrapReviewHead, pairs(hostsandbox.Tmpfs, hidden))
+	view, err := box.hostView(hidden)
+	if err != nil {
+		return nil, err
+	}
+	mounts, err := view.Mounts()
+	if err != nil {
+		return nil, err
+	}
+	if box.abridged && len(mounts) > 0 {
+		mounts = []string{placeholderView}
+	}
+	argv := slices.Concat(bwrapReviewHead, mounts, bwrapReviewSpaces, pairs(hostsandbox.Tmpfs, hidden))
 	if resolver, ok := hiddenResolver(hidden); ok {
 		argv = append(argv, hostsandbox.ROBind, resolver, resolver)
 	}
 	argv = append(argv, binds(hostsandbox.Bind, writable)...)
-	argv = append(argv, binds(hostsandbox.ROBind, hiddenBinary(bin, hidden, writable))...)
-	argv = append(argv, binds(hostsandbox.Bind, existingState(box.state))...)
-	argv = append(argv, binds(hostsandbox.ROBind, existingState(box.readOnly))...)
-	// The credential table after every state bind — a later mount covers an
-	// earlier one, so a read-only bind of a directory holding a login
-	// (~/.pi, ~/.codex) would otherwise expose the real file again — less the
-	// agent's own login, which its writable state binds.
-	others := slices.DeleteFunc(slices.Clone(box.credentials), box.ownLogin())
-	others = append(others, existingState(box.shellFileLogins)...)
-	var hiddenDirs []string
-	for _, mount := range hostsandbox.CredentialMounts(others) {
-		argv = append(argv, mount.Argv()...)
-		if mount.Dir {
-			hiddenDirs = append(hiddenDirs, mount.Dest)
+	shown := func(paths []string) error {
+		for _, path := range paths {
+			if box.abridged {
+				argv = append(argv, hostsandbox.ROBind, path, path)
+				continue
+			}
+			args, err := view.ReadOnly(path)
+			if err != nil {
+				return err
+			}
+			argv = append(argv, args...)
 		}
+		return nil
 	}
-	// A hidden directory stays empty and read-only: a directory an agent's
-	// own data binds read-only (opencode's) must not turn writable under it.
-	argv = append(argv, pairs("--remount-ro", hiddenDirs)...)
+	if err := shown(hiddenBinary(bin, hidden, writable)); err != nil {
+		return nil, err
+	}
+	state := existingState(box.state)
+	argv = append(argv, binds(hostsandbox.Bind, state)...)
+	if err := shown(existingState(box.readOnly)); err != nil {
+		return nil, err
+	}
+	argv = append(argv, box.credentialMounts()...)
 	// A box with no relay keeps its empty network: nothing leaves it.
 	var relay []string
 	if box.relayBinary != "" {
@@ -1298,8 +1344,37 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) []string {
 			hostsandbox.ROBind, box.relaySocket, egress.RelaySocket)
 		relay = egress.RelayArgv(box.loopbackPorts)
 	}
+	if !box.abridged {
+		argv = append(argv, view.Remounts(slices.Concat(writable, state))...)
+	}
 	argv = append(argv, pairs("--remount-ro", hidden)...)
-	return slices.Concat(argv, bwrapReviewTail, relay)
+	return slices.Concat(argv, bwrapReviewTail, relay), nil
+}
+
+// hostView plans the directories a Linux launch rebuilds so a credential
+// created during it stays out, the agent's own login excepted.
+func (b *reviewBox) hostView(hidden []string) (*hostsandbox.View, error) {
+	return hostsandbox.NewView(slices.Concat(b.written, b.credentials), b.homes, //nolint:wrapcheck // the refusal's reason
+		slices.Concat(hidden, bwrapOwnSpaces), b.ownLogin())
+}
+
+// credentialMounts hides the credential table after every state bind — a later
+// mount covers an earlier one, so a read-only bind of a directory holding a
+// login would otherwise expose the real file again — less the agent's own
+// login, which its writable state binds. A hidden directory stays empty and
+// read-only: a directory an agent's own data binds read-only (opencode's) must
+// not turn writable under it.
+func (b *reviewBox) credentialMounts() []string {
+	others := slices.DeleteFunc(slices.Clone(b.credentials), b.ownLogin())
+	others = append(others, existingState(b.shellFileLogins)...)
+	var argv, hiddenDirs []string
+	for _, mount := range hostsandbox.CredentialMounts(others) {
+		argv = append(argv, mount.Argv()...)
+		if mount.Dir {
+			hiddenDirs = append(hiddenDirs, mount.Dest)
+		}
+	}
+	return append(argv, pairs("--remount-ro", hiddenDirs)...)
 }
 
 // hiddenBinary is what of the agent binary a hidden root covers, to bind
@@ -1420,131 +1495,6 @@ func (b *reviewBox) makeStateDirs() error {
 	}
 	return nil
 }
-
-// makeLaunchDirs makes, before a real launch, the state directories the
-// launch binds and the credential directories it must hide.
-func (b *reviewBox) makeLaunchDirs() error {
-	if err := b.makeStateDirs(); err != nil {
-		return err
-	}
-	return makeHiddenDirs(b.hiddenDataDirs)
-}
-
-// openCodeDataDirs is every directory a host opencode may make and write
-// its database in during a launch: its data directory under every data root
-// the child and host environments and the homes name, and the directories
-// its database (default or OPENCODE_DB) resolves to.
-func openCodeDataDirs(in hostsandbox.Inputs) ([]string, error) {
-	homes, err := in.Homes()
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the shared resolver's message is the refusal's reason
-	}
-	var dirs []string
-	for _, env := range [][]string{in.ChildEnv, in.HostEnv} {
-		db, err := hostsandbox.OpenCodeDBDirs(env, homes)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // as above
-		}
-		data, err := hostsandbox.ResolvedOpenCodeDataDirs(env, homes)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // as above
-		}
-		dirs = slices.Concat(dirs, data, db)
-	}
-	return hostsandbox.ResolvePaths(dirs, false) //nolint:wrapcheck // the shared resolver names the offending location
-}
-
-// makeHiddenDirs makes each missing credential directory, and every missing
-// directory above it, before a Linux launch: bwrap mounts only what exists,
-// so a directory a host opencode makes on its first run during the review
-// — or makes a whole data root for — would otherwise be readable through
-// the host's read-only root. Each level is made empty and private below a
-// root handle on the deepest existing ancestor and kept (opencode uses it
-// later). An ancestor that is (still) a link or not a directory, or a level
-// that cannot be made, refuses the launch: the directory could not be
-// hidden.
-func makeHiddenDirs(dirs []string) error {
-	for _, dir := range dirs {
-		if err := makeHiddenDir(dir); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// makeHiddenDir makes one missing directory and the missing chain above it.
-func makeHiddenDir(dir string) error {
-	// Resolved as the kernel walks it, so the chain is made below the real
-	// directory a linked data root names, and no link is followed after.
-	resolved, err := hostsandbox.ResolvePath(dir)
-	if err != nil {
-		return err //nolint:wrapcheck // the resolver's message names the path and the fix
-	}
-	ancestor, missing := missingChain(resolved)
-	if len(missing) == 0 {
-		return nil
-	}
-	if err := realDirectory(dir, ancestor); err != nil {
-		return err
-	}
-	root, err := os.OpenRoot(ancestor)
-	if err != nil {
-		return hiddenDirRefusal(dir, ancestor, err.Error())
-	}
-	defer func() { _ = root.Close() }()
-	return makeChain(root, dir, ancestor, missing)
-}
-
-// makeChain makes each missing level below the root handle, in order.
-func makeChain(root *os.Root, dir, ancestor string, missing []string) error {
-	rel := ""
-	for _, part := range missing {
-		rel = filepath.Join(rel, part)
-		if err := root.Mkdir(rel, hiddenDirMode); err != nil && !errors.Is(err, fs.ErrExist) {
-			return hiddenDirRefusal(dir, filepath.Join(ancestor, rel), err.Error())
-		}
-	}
-	return nil
-}
-
-// realDirectory refuses an ancestor the missing chain cannot be made below:
-// one that is (still) a link, or not a directory.
-func realDirectory(dir, ancestor string) error {
-	info, err := os.Lstat(ancestor)
-	switch {
-	case err != nil:
-		return hiddenDirRefusal(dir, ancestor, err.Error())
-	case info.Mode()&fs.ModeSymlink != 0:
-		return hiddenDirRefusal(dir, ancestor, "it is a symlink; replace the link with the directory it names")
-	case !info.IsDir():
-		return hiddenDirRefusal(dir, ancestor, "it is not a directory")
-	}
-	return nil
-}
-
-// missingChain splits dir into its deepest ancestor that exists (as
-// anything, a link included) and the missing components below it.
-func missingChain(dir string) (string, []string) {
-	var missing []string
-	for at := dir; ; at = filepath.Dir(at) {
-		// Any error walks up (ENOTDIR below a file included): the ancestor
-		// that does exist then decides, a file refusing.
-		if _, err := os.Lstat(at); err == nil || filepath.Dir(at) == at {
-			return at, missing
-		}
-		missing = append([]string{filepath.Base(at)}, missing...)
-	}
-}
-
-// hiddenDirRefusal is the refusal for a credential directory that cannot be
-// made where the review sandbox must hide it.
-func hiddenDirRefusal(dir, at, why string) error {
-	return jq.NewErrf("the review sandbox must hide %s, which does not exist yet, but cannot make it at %s (%s); "+
-		"create %s yourself, or fix that path", dir, at, why, dir)
-}
-
-// hiddenDirMode is a made credential directory's mode: the operator's own.
-const hiddenDirMode = 0o700
 
 // makeOwnDir makes a directory and confirms it is one, not a link.
 func makeOwnDir(path string) error {

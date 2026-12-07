@@ -83,8 +83,9 @@ const (
 // to every home the account answers to: directories behind an empty tmpfs,
 // files behind a read-only /dev/null bind on Linux, and denied reads and
 // writes under Seatbelt on macOS. Only entries that exist are mounted on
-// Linux; macOS denies the whole table. New entries go at the end so the
-// mount order of the existing ones never moves.
+// Linux, where the [View] keeps one created later out; macOS denies the whole
+// table. New entries go at the end so the mount order of the existing ones
+// never moves.
 var CredentialPaths = []string{
 	".aws",
 	".ssh",
@@ -266,7 +267,7 @@ func envLocations(env, homes []string) ([]string, error) {
 // ResolvedOpenCodeDataDirs is every opencode data directory as written and
 // where the kernel lands for it (ResolvePath): a data directory that is a
 // link — dangling included, which no mount or realpath spelling would follow
-// — is hidden, and made on Linux, at its target.
+// — is hidden at its target.
 func ResolvedOpenCodeDataDirs(env, homes []string) ([]string, error) {
 	raw := OpenCodeDataDirs(env, homes)
 	out := slices.Clone(raw)
@@ -365,20 +366,27 @@ func ResolveDBDir(path string) (string, error) {
 // The result is the real prefix plus that tail, the path
 // a file or directory created there will have.
 func ResolvePath(path string) (string, error) {
+	resolved, _, err := walk(path)
+	return resolved, err
+}
+
+// walk is ResolvePath, also returning the walk, which records the directories
+// whose entries decided where the path leads.
+func walk(path string) (string, *realWalk, error) {
 	if err := Representable(path); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !filepath.IsAbs(path) {
-		return "", jq.NewErrf("the path %s is not absolute, so the review sandbox cannot resolve it", path)
+		return "", nil, jq.NewErrf("the path %s is not absolute, so the review sandbox cannot resolve it", path)
 	}
 	w := &realWalk{path: path, prefix: pathRoot(path), queue: components(path)}
 	for len(w.queue) > 0 {
 		done, err := w.step()
 		if err != nil || done {
-			return w.result, err
+			return w.result, w, err
 		}
 	}
-	return w.prefix, nil
+	return w.prefix, w, nil
 }
 
 // realWalk is one ResolvePath walk: the real prefix, the components left,
@@ -387,6 +395,9 @@ type realWalk struct {
 	path, prefix, result string
 	queue                []string
 	hops                 int
+	// looked is every directory a name was looked up in; holding the ones
+	// where the path's own last name, or its first missing one, was.
+	looked, holding []string
 }
 
 // step takes the queue's first component; true once the walk ends early
@@ -403,6 +414,10 @@ func (w *realWalk) step() (bool, error) {
 	}
 	next := filepath.Join(w.prefix, comp)
 	info, err := os.Lstat(next)
+	w.looked = append(w.looked, w.prefix)
+	if errors.Is(err, fs.ErrNotExist) || !slices.ContainsFunc(w.queue, isName) {
+		w.holding = append(w.holding, w.prefix)
+	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		w.result, err = missingTail(w.path, w.prefix, append([]string{comp}, w.queue...))
@@ -422,6 +437,9 @@ func (w *realWalk) step() (bool, error) {
 	return true, jq.NewErrf("the path %s runs through the file %s, which is not a directory; fix the path",
 		w.path, next)
 }
+
+// isName reports a path component that names an entry.
+func isName(comp string) bool { return comp != "" && comp != "." }
 
 // follow puts a link's target at the front of the queue.
 func (w *realWalk) follow(link string) error {
@@ -691,8 +709,8 @@ func CredentialMounts(locations []string) []Mount {
 	return mounts
 }
 
-// CredentialLocations has already resolved every destination. Missing targets
-// cannot be mounted by bwrap; non-opencode stores retain the STA-545 limit.
+// CredentialLocations has already resolved every destination. A missing target
+// gets no mount: the [View] it can appear in never holds it.
 func credentialMount(dest string) (Mount, bool) {
 	dest, err := ResolvePath(dest)
 	if err != nil {

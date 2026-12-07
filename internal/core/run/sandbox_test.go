@@ -245,7 +245,8 @@ var printedWrapper = map[string]struct {
 		`/.ssh"))`,
 	}},
 	"linux": {mechanism: "bwrap", parts: []string{
-		"bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net ",
+		"bwrap --ro-bind / / ",
+		" --dev /dev --proc /proc --unshare-pid --unshare-net ",
 		"--bind {snapshot} {snapshot} ",
 		" {egress-socket} /run/verdict-egress/proxy.sock ",
 		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay " +
@@ -628,21 +629,22 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	}
 	sessions := filepath.Join(home, "sessions")
 	extensions := filepath.Join(home, "extensions")
-	for _, dir := range []string{sessions, extensions, filepath.Join(home, ".ssh")} {
+	plugins := filepath.Join(home, "plugins")
+	for _, dir := range []string{sessions, extensions, plugins, filepath.Join(home, ".ssh")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A login inside a read-only state directory, and the agent's own login.
-	inside := filepath.Join(extensions, "auth.json")
+	inside := filepath.Join(plugins, "auth.json")
 	own := filepath.Join(home, "own-login")
-	writeUnder(t, extensions, "auth.json", "login")
+	writeUnder(t, plugins, "auth.json", "login")
 	writeUnder(t, home, "own-login", "login")
 	box := &reviewBox{
 		mechanism: "bwrap", runner: "/usr/bin/bwrap", home: home,
 		credentials: []string{filepath.Join(home, ".ssh"), inside, own},
 		state:       []statePath{{path: sessions, base: home}, {path: own, base: home, prefix: true}},
-		readOnly:    []statePath{{path: extensions, base: home}},
+		readOnly:    []statePath{{path: extensions, base: home}, {path: plugins, base: home}},
 		relayBinary: "/opt/verdict", relaySocket: "/host/egress.sock", loopbackPorts: []int{11434},
 	}
 	argv, err := box.prefix([]string{"/w"}, "", false)
@@ -651,7 +653,8 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	}
 	joined := strings.Join(argv, " ")
 	ordered := []string{
-		"/usr/bin/bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net",
+		"/usr/bin/bwrap --ro-bind / /",
+		"--dev /dev --proc /proc --unshare-pid --unshare-net",
 		"--bind /w /w",
 		"--bind " + sessions + " " + sessions,
 		"--ro-bind " + extensions + " " + extensions,
@@ -664,6 +667,16 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	assertInOrder(t, joined, ordered)
 	if strings.Contains(joined, "/dev/null "+own) {
 		t.Errorf("the agent's own login was hidden from it: %s", joined)
+	}
+	// A directory holding a login is rebuilt, never bound from the host,
+	// where the login could be replaced under the mount over it.
+	// bubblewrap never runs on Windows, whose paths sit under no "/" root.
+	rebuilt := strings.Contains(joined, "--tmpfs "+plugins+" ") || strings.Contains(joined, "--dir "+plugins+" ")
+	if !rebuilt && runtime.GOOS != "windows" {
+		t.Errorf("the directory holding a login was not rebuilt: %s", joined)
+	}
+	if strings.Contains(joined, "bind "+plugins+" "+plugins) {
+		t.Errorf("the directory holding a login was bound from the host: %s", joined)
 	}
 	hidden := hiddenRoots(lstatMode)
 	for _, dir := range hidden {

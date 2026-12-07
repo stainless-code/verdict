@@ -1380,6 +1380,9 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 	}
 	wrapped, env, closeNetwork, err := st.wrapLaunch(ctx, launch.box, env,
 		func(box *reviewBox) ([]string, error) { return box.wrap(v.wrapper, args.bin, resolvedArgv(args, argv)) })
+	if policy, refused := errors.AsType[*policyError](err); refused {
+		return nil, &core.StartError{Err: policy}
+	}
 	if err != nil {
 		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
 	}
