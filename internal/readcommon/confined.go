@@ -173,8 +173,8 @@ func openDirectoryPart(root *os.Root, name string) (*os.Root, error) {
 }
 
 // OpenRegularNoSymlinkIn opens a regular file below root and verifies its
-// descriptor identity before any bytes are read. Unix opens also use O_NOFOLLOW
-// and O_NONBLOCK; other platforms are protected by the identity checks.
+// descriptor identity before any bytes are read. Unix opens do not wait for a
+// writer.
 func OpenRegularNoSymlinkIn(root *os.Root, name string) (*os.File, error) {
 	parent, err := OpenDirectoryIn(root, filepath.ToSlash(filepath.Dir(name)))
 	if err != nil {

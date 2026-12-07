@@ -74,5 +74,5 @@ func (h *Held) Close() {
 // SameFile reports whether got is the file want, neither being a link: one made
 // since may have the inode number of what it replaced.
 func SameFile(got, want fs.FileInfo) bool {
-	return want != nil && (got.Mode()|want.Mode())&fs.ModeSymlink == 0 && os.SameFile(got, want)
+	return got != nil && want != nil && (got.Mode()|want.Mode())&fs.ModeSymlink == 0 && os.SameFile(got, want)
 }

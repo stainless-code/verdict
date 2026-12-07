@@ -4401,7 +4401,10 @@ process cannot redirect it; the copy is written atomically with the agent's
 own modification time set before it lands, so the freshness check still reads
 the agent's write. Anything else the agent wrote inside the copy's wrapper —
 `src/main.go`, `../outside.txt`, a `findings.json` only verdict writes, a
-deleted bundle file — stays there and is deleted with it. The discarded-writes
+deleted bundle file — stays there and is deleted with it. On macOS, a file the
+agent left unreadable in the bundle copy is named as `(unreadable)` and not
+copied back, whether or not the launch expected it; Linux names one it did not
+expect with the other discarded writes. The discarded-writes
 warning checks the review snapshot's files — the tree's and the bundle copy's
 alike — for changes to size, modification time, and mode. It also checks
 content for files up to 1 MiB, spending one budget of 64 MiB or 16,384 files

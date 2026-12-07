@@ -14,7 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/journal"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storelock"
 )
@@ -107,15 +106,7 @@ func coordinatorBytes(value any) []byte { return []byte(jq.PrettyOrdered(value) 
 // regular file, so a swapped symlink cannot make the checkpoint hash a file
 // outside the bundle.
 func snapshotFileDigest(dir, name string) (string, *core.RefusalError) {
-	root, err := os.OpenRoot(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return snapshotAbsent, nil
-	}
-	if err != nil {
-		return "", snapshotUnreadable(name)
-	}
-	defer func() { _ = root.Close() }()
-	file, ref := openSnapshotLeaf(root, name)
+	file, ref := openSnapshot(dir, name)
 	if ref != nil {
 		return "", ref
 	}
@@ -130,25 +121,38 @@ func snapshotFileDigest(dir, name string) (string, *core.RefusalError) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-// openSnapshotLeaf opens a bound leaf without following it. A nil file and a
-// nil refusal mean the leaf is absent, which the checkpoint records as such.
-func openSnapshotLeaf(root *os.Root, name string) (*os.File, *core.RefusalError) {
-	leaf := filepath.ToSlash(name)
-	before, err := root.Lstat(leaf)
+// openSnapshot opens one snapshot file below the bundle dir. A nil file and a
+// nil refusal mean it is absent.
+func openSnapshot(dir, name string) (*os.File, *core.RefusalError) {
+	root, err := os.OpenRoot(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		// A bundle directory linked to nothing is not an absent one.
+		if _, lerr := os.Lstat(dir); errors.Is(lerr, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, snapshotUnsafe(name)
 	}
 	if err != nil {
 		return nil, snapshotUnreadable(name)
 	}
-	if !before.Mode().IsRegular() {
+	defer func() { _ = root.Close() }()
+	return openSnapshotLeaf(root, name)
+}
+
+// openSnapshotLeaf opens a bound leaf without following it. A nil file and a
+// nil refusal mean the leaf is absent, which the checkpoint records as such.
+func openSnapshotLeaf(root *os.Root, name string) (*os.File, *core.RefusalError) {
+	leaf := filepath.ToSlash(name)
+	if before, err := root.Lstat(leaf); err == nil && !before.Mode().IsRegular() {
 		return nil, snapshotUnsafe(name)
 	}
 	file, err := readcommon.OpenNoFollowIn(root, leaf)
-	if errors.Is(err, fs.ErrNotExist) {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil
-	}
-	if err != nil {
+	case errors.Is(err, readcommon.ErrSymlinkPath):
+		return nil, snapshotUnsafe(name)
+	case err != nil:
 		return nil, snapshotUnreadable(name)
 	}
 	info, err := file.Stat()
@@ -170,15 +174,12 @@ func snapshotUnreadable(name string) *core.RefusalError {
 // snapshotBytes reads one snapshot file whole for a consumer that needs its
 // contents, never for a digest.
 func snapshotBytes(dir, name string) ([]byte, *core.RefusalError) {
-	path := filepath.Join(dir, name)
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return nil, nil
+	file, ref := openSnapshot(dir, name)
+	if ref != nil || file == nil {
+		return nil, ref
 	}
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, snapshotUnsafe(name)
-	}
-	raw, err := noblock.ReadFile(path)
+	defer func() { _ = file.Close() }()
+	raw, err := io.ReadAll(file)
 	if err != nil {
 		return nil, snapshotUnreadable(name)
 	}
