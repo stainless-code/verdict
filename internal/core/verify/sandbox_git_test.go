@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // TestSandboxGitDirsFollowsPointers pins the resolved control locations: a
@@ -189,8 +192,11 @@ func requireWholeArgv(t *testing.T, root string, binds []string) {
 	if ref != nil {
 		t.Fatalf("bwrapArgv: %v", ref)
 	}
-	if want := wantBwrapArgv(t, home, binds...); !slices.Equal(argv, want) {
-		t.Errorf("argv = %q\nwant %q", argv, want)
+	// The wrapper's own spelling of home: links resolved.
+	physical, err := hostsandbox.ResolvePath(home)
+	mustSandboxFS(t, err)
+	if got, want := testenv.OwnView(argv, physical), wantBwrapArgv(t, home, binds...); !slices.Equal(got, want) {
+		t.Errorf("argv = %q\nwant %q", got, want)
 	}
 }
 

@@ -352,6 +352,8 @@ func unsafeCompare(what, why string) *core.RefusalError {
 	}
 }
 
+// sameFile reports whether a and b lead to one file. Neither is held: a match
+// only refuses.
 func sameFile(a, b string) bool {
 	ai, aerr := os.Stat(a)
 	bi, berr := os.Stat(b)

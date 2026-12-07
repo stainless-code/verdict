@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // TestSandboxRefusesARootInsideACredentialPath keeps a reviewed root under a
@@ -77,8 +78,8 @@ func TestSandboxArgvMasksAccountHomeAndRelocations(t *testing.T) {
 		besideReplaced(base, "--remount-ro", base),
 		[]string{"--unshare-net", "--new-session", "--die-with-parent", "--"},
 	)
-	if !slices.Equal(argv, want) {
-		t.Errorf("argv = %v, want %v", argv, want)
+	if got := testenv.OwnView(argv, base); !slices.Equal(got, want) {
+		t.Errorf("argv = %v, want %v", got, want)
 	}
 }
 

@@ -224,8 +224,8 @@ In scope (highest priority first):
   neither own nor can write, which takes another user; on both platforms a
   credential linked or moved, alone or with a directory above it, deeper into a
   readable directory (path rules cannot see it); on Linux a credential first
-  written after the launch was planned and moved onto a shown path before it
-  is mounted; on Linux a filesystem socket outside the
+  written after the launch was planned and moved, not linked, onto a shown path
+  before it is mounted; on Linux a filesystem socket outside the
   hidden roots and the table, one under `HOME` for example, stays reachable (a
   socket with a path belongs to no network namespace); the proxy's list is a matter of trust, not inspection —
   verdict never reads the tunnel, so an allowed provider host takes data under

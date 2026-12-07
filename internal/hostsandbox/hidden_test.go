@@ -3,9 +3,12 @@
 package hostsandbox
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -94,5 +97,41 @@ func TestHiddenAndViewRefuseAStoreTheyCannotInspect(t *testing.T) {
 	must(t, err)
 	if _, err := view.Mounts(); err == nil || !strings.Contains(err.Error(), "cannot check") {
 		t.Errorf("Mounts = %v, want a refusal", err)
+	}
+}
+
+// TestOnlyADirectoryThisUserCannotWriteIsPassedOver proves a closed directory
+// is skipped by whether this user can write it, not by who owns it: /var/tmp is
+// root's, and everyone's to write.
+func TestOnlyADirectoryThisUserCannotWriteIsPassedOver(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root writes any directory, so there is none it cannot write")
+	}
+	const shared, system = "/var/tmp", "/usr"
+	needsAnothers(t, shared, true)
+	needsAnothers(t, system, false)
+	if err := unseen(shared, fs.ErrPermission); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("another user's directory this one can write: err = %v, want it kept", err)
+	}
+	if err := unseen(system, fs.ErrPermission); err != nil {
+		t.Errorf("a directory this user cannot write: err = %v, want it passed over", err)
+	}
+}
+
+// needsAnothers skips the test unless dir is a directory of another user that
+// this one can write, or cannot, as writes says.
+func needsAnothers(t *testing.T, dir string, writes bool) {
+	t.Helper()
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		t.Skipf("%s is not a directory here (%v)", dir, err)
+	}
+	if owned(info) {
+		t.Skipf("this user owns %s here", dir)
+	}
+	const writeOK = 2
+	if can := syscall.Access(dir, writeOK) == nil; can != writes {
+		t.Skipf("this user can write %s: %t here, and the test needs %t", dir, can, writes)
 	}
 }

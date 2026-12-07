@@ -4393,7 +4393,10 @@ process cannot redirect it; the copy is written atomically with the agent's
 own modification time set before it lands, so the freshness check still reads
 the agent's write. Anything else the agent wrote inside the copy's wrapper —
 `src/main.go`, `../outside.txt`, a `findings.json` only verdict writes, a
-deleted bundle file — stays there and is deleted with it. The discarded-writes
+deleted bundle file — stays there and is deleted with it. On macOS, a file the
+agent left unreadable in the bundle copy is named as `(unreadable)` and not
+copied back, whether or not the launch expected it; Linux names one it did not
+expect with the other discarded writes. The discarded-writes
 warning checks the review snapshot's files — the tree's and the bundle copy's
 alike — for changes to size, modification time, and mode. It also checks
 content for files up to 1 MiB, spending one budget of 64 MiB or 16,384 files
@@ -4727,7 +4730,10 @@ A launch refuses (`review-sandbox-unavailable`, or `sandbox-unavailable` from
 - one of those directories cannot be listed, or together they hold more than
   1500 entries, or naming the entries takes more than 1 MiB of arguments;
 - a file in one of them is a hard link to a credential file;
-- a directory of yours inside a credential store cannot be read;
+- a directory inside a credential store that you own or can write, through
+  your own permissions, a group, or an ACL, cannot be read;
+- a bound path cannot be held open while `bwrap` mounts it, so a file swapped
+  in there could not be told from it;
 - the mounts and the environment together are more than the kernel starts a
   command with;
 - a bind that cannot be rebuilt would show a credential path, now or once it

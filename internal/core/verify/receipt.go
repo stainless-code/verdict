@@ -123,6 +123,7 @@ func (b *bundleHandle) dropReceipt() *core.RefusalError {
 // directory. verify then writes nothing, so no receipt lands anywhere.
 func (b *bundleHandle) unchanged() *core.RefusalError {
 	now, err := os.Lstat(b.dir)
+	// b.info is from b.root, open until close: no other directory has its number.
 	if err == nil && now.IsDir() && os.SameFile(now, b.info) {
 		return nil
 	}
