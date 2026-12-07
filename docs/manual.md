@@ -4746,7 +4746,7 @@ Three cases stay open:
 
 - a directory above a credential path that is outside your homes and that you
   neither own nor can write is bound from the host, and only another user can
-  replace it;
+  replace what it holds;
 - a credential linked or moved, alone or with a directory above it, deeper
   inside a directory that is bound whole is seen (macOS rules name paths, so a
   new name passes them too);
