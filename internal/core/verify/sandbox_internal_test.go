@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
 // wantVarRunMount mirrors the host fact the wrapper reads, so a supported
@@ -18,6 +19,35 @@ func wantVarRunMount() []string {
 		return []string{"--tmpfs", "/var/run"}
 	}
 	return nil
+}
+
+// besideTmp is args where a test's temp directory dir is outside the private
+// /tmp, and nothing under it: the tmpfs there already hides the host's, so no
+// view of it is mounted.
+func besideTmp(dir string, args ...string) []string {
+	if hostsandbox.Within(dir, sandboxHostTmpDir) {
+		return nil
+	}
+	return args
+}
+
+// wantBwrapArgv is the whole wrapper around binds for a home holding no
+// credential, its view included.
+func wantBwrapArgv(t *testing.T, home string, binds ...string) []string {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.Concat(
+		[]string{"bwrap", "--ro-bind", "/", "/"},
+		besideTmp(home, "--tmpfs", home),
+		[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--tmpfs", "/tmp", "--tmpfs", "/run"},
+		wantVarRunMount(),
+		binds,
+		besideTmp(home, "--remount-ro", home),
+		[]string{"--unshare-net", "--new-session", "--die-with-parent", "--"},
+	)
 }
 
 // TestSandboxArgvRefusesTheFilesystemRoot keeps the writable bind from ever
@@ -48,26 +78,12 @@ func TestSandboxArgvMasksCredentialFiles(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("bwrapArgv: %v", ref)
 	}
-	want := []string{
-		"bwrap",
-		"--ro-bind", "/", "/",
-		"--dev", "/dev",
-		"--proc", "/proc",
-		"--unshare-pid",
-		"--tmpfs", "/tmp",
-		"--tmpfs", "/run",
-	}
-	want = append(want, wantVarRunMount()...)
-	want = append(want,
+	want := wantBwrapArgv(t, home,
 		"--bind", root, root,
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
 		"--ro-bind", "/dev/null", filepath.Join(home, ".netrc"),
-		"--unshare-net",
-		"--new-session",
-		"--die-with-parent",
-		"--",
 	)
-	if argv = withoutRebuilt(argv); !slices.Equal(argv, want) {
+	if !slices.Equal(argv, want) {
 		t.Errorf("argv = %v, want %v", argv, want)
 	}
 }

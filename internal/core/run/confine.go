@@ -1393,9 +1393,23 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 		return nil, unbuiltSandbox(err)
 	}
 	defer closeNetwork(args.def.Name)
-	// A session of its own: the sandboxed agent has no controlling terminal
-	// to push input into (bwrap's --new-session does the same on Linux).
-	return st.spawnAt(ctx, "", wrapped, args.timeout, tap, v.cwd, env, true)
+	return gatedStart(launch.box, wrapped, func(held []string, files []*os.File) (*core.Result, error) {
+		// A session of its own: the sandboxed agent has no controlling terminal
+		// to push input into (bwrap's --new-session does the same on Linux).
+		return st.spawnAt(ctx, "", held, args.timeout, tap, v.cwd, env, true, files...)
+	})
+}
+
+// gatedStart runs spawn through box's gate; a refusal there is a launch that
+// never started.
+func gatedStart(box *reviewBox, argv []string, spawn func(held []string, files []*os.File) (*core.Result, error),
+) (*core.Result, error) {
+	var res *core.Result
+	var runErr error
+	if err := box.gated(argv, func(held []string, files []*os.File) { res, runErr = spawn(held, files) }); err != nil {
+		return nil, &core.StartError{Err: err}
+	}
+	return res, runErr
 }
 
 // resolvedArgv names the binary the resolution found in place of the bare

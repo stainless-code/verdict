@@ -71,6 +71,7 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	proc.Stdin = commandStdin(cmd, r.Stdin)
 	proc.Env = cmd.Env
 	proc.Dir = cmd.Dir
+	proc.ExtraFiles = cmd.ExtraFiles
 	proc.WaitDelay = waitDelay
 	if err := setGroup(proc, cmd.NewSession); err != nil {
 		return core.Result{}, err

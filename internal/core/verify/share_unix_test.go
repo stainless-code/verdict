@@ -430,3 +430,34 @@ func TestShareRefusesATrackedDirectoryUnderAnotherCase(t *testing.T) {
 		t.Fatalf("Run refusal = %v, want bad-config naming the tracked content", ref)
 	}
 }
+
+// TestSandboxRefusesAShareHoldingACredential proves a shared directory that is,
+// holds, or sits in a credential location refuses: bwrap shows it under the
+// snapshot, a name no credential mount covers.
+func TestSandboxRefusesAShareHoldingACredential(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := gitRoot(t)
+	for _, rel := range []string{".config", ".ssh", ".ssh/keys"} {
+		in := homeInputs(home)
+		in.shared = &[]sharedDir{openShare(t, home, rel)}
+		argv, ref := bwrapArgv(root, in)
+		if ref == nil || ref.Code != codeSandboxUnavailable ||
+			!strings.Contains(ref.Message, `verify.share entry "`+rel+`"`) {
+			t.Errorf("share %s: argv = %v, ref = %v; want a refusal naming it", rel, argv, ref)
+		}
+	}
+}
+
+// openShare makes rel below base and holds it open as a share of that name.
+func openShare(t *testing.T, base, rel string) sharedDir {
+	t.Helper()
+	path := filepath.Join(base, filepath.FromSlash(rel))
+	mustSandboxFS(t, os.MkdirAll(path, 0o700))
+	dir, err := os.Open(path)
+	mustSandboxFS(t, err)
+	t.Cleanup(func() { _ = dir.Close() })
+	return sharedDir{dir: dir, rel: rel, real: path}
+}

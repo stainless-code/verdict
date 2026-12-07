@@ -598,22 +598,12 @@ func TestSandboxReexposesALinkedWorktreesGitDir(t *testing.T) {
 // read-only, parent first.
 func requireSnapshotBinds(t *testing.T, snap string, dirs []string) {
 	t.Helper()
-	argv, ref := bwrapArgv(snap, homeInputs(t.TempDir()))
-	if ref != nil {
-		t.Fatalf("bwrapArgv: %v", ref)
-	}
-	want := []string{
+	requireWholeArgv(t, snap, []string{
 		"--bind", snap, snap,
 		"--ro-bind", filepath.Join(snap, ".git"), filepath.Join(snap, ".git"),
 		"--ro-bind", dirs[0], dirs[0],
 		"--ro-bind", dirs[1], dirs[1],
-		"--unshare-net",
-	}
-	argv = withoutRebuilt(argv)
-	start := slices.Index(argv, "--bind")
-	if start < 0 || len(argv) < start+len(want) || !slices.Equal(argv[start:start+len(want)], want) {
-		t.Errorf("argv = %v, want %v after the private mounts", argv, want)
-	}
+	})
 }
 
 // requireReadOnlyBindsAfterTmp checks each dir is bound read-only after the

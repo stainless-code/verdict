@@ -143,6 +143,36 @@ func TestRunnerStreamsStaySeparate(t *testing.T) {
 	}
 }
 
+// TestBothRunnersPassExtraFiles pins descriptor 3 for each: a held sandbox
+// launch reports and waits on descriptors it inherits.
+func TestBothRunnersPassExtraFiles(t *testing.T) {
+	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	for name, cmdr := range map[string]core.Commander{"runner": Runner{}, "watchdog": Watchdog{}} {
+		t.Run(name, func(t *testing.T) { assertExtraFile(tctx, t, cmdr) })
+	}
+}
+
+func assertExtraFile(ctx context.Context, t *testing.T, cmdr core.Commander) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "report")
+	report, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = report.Close() }()
+	res, err := cmdr.Run(ctx, &core.Command{
+		Argv: []string{"bash", "-c", `printf ran >&3`}, ExtraFiles: []*os.File{report}, OutputCap: 1024,
+	})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("result = %+v, %v", res, err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "ran" {
+		t.Errorf("descriptor 3 got %q, %v", got, err)
+	}
+}
+
 // TestRunnerStdin documents the one stdin quirk: a command that carries
 // a reader uses it (post's payload), and a nil command reader falls back to
 // the runner's Stdin, which itself defaults to inheriting this process's.

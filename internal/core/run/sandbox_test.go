@@ -713,8 +713,10 @@ func assertRebuilt(t *testing.T, argv, dir string) {
 	if !rebuilt && runtime.GOOS != "windows" {
 		t.Errorf("the directory holding a login was not rebuilt: %s", argv)
 	}
-	if strings.Contains(argv, "bind "+dir+" "+dir) {
-		t.Errorf("the directory holding a login was bound from the host: %s", argv)
+	for _, option := range []string{"--bind", "--ro-bind", "--bind-try", "--ro-bind-try"} {
+		if strings.Contains(argv+" ", option+" "+dir+" "+dir+" ") {
+			t.Errorf("the directory holding a login was bound from the host: %s", argv)
+		}
 	}
 }
 
@@ -1304,7 +1306,7 @@ func TestOpenSeedRetryingRetriesARewrite(t *testing.T) {
 	writeUnder(t, dir, "auth.json", "login")
 	path := filepath.Join(dir, "auth.json")
 	attempts := 0
-	f, err := openSeedRetrying(func() (*os.File, error) {
+	f, err := retrying(func() (*os.File, error) {
 		attempts++
 		if attempts < seedOpenAttempts {
 			return nil, errSeedChanged
@@ -1316,7 +1318,7 @@ func TestOpenSeedRetryingRetriesARewrite(t *testing.T) {
 	}
 	_ = f.Close()
 	attempts = 0
-	_, err = openSeedRetrying(func() (*os.File, error) {
+	_, err = retrying(func() (*os.File, error) {
 		attempts++
 		return nil, errSeedChanged
 	})
@@ -1575,5 +1577,36 @@ func posixOnly(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("Seatbelt and bwrap take POSIX paths, and neither runs on Windows")
+	}
+}
+
+// TestBwrapRefusesAWritablePathACredentialCanAppearIn proves a writable bind
+// is never of a directory a credential is reached through: replacing the link
+// there with the store would show it to the launch.
+func TestBwrapRefusesAWritablePathACredentialCanAppearIn(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("bubblewrap never runs on Windows")
+	}
+	home := mustResolve(t, t.TempDir())
+	state := filepath.Join(home, "state")
+	for _, dir := range []string{state, filepath.Join(home, "store", "gh")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	written := filepath.Join(state, "gh")
+	if err := os.Symlink("../store/gh", written); err != nil {
+		t.Fatal(err)
+	}
+	box := &reviewBox{
+		mechanism: "bwrap", runner: "/usr/bin/bwrap", home: home, homes: []string{home},
+		written: []string{written}, credentials: []string{filepath.Join(home, "store", "gh")},
+		state: []statePath{{path: state, base: home}},
+	}
+	argv, err := box.prefix([]string{"/w"}, "", false)
+	want := "the writable path " + state + " holds the credential path " + written
+	if _, refused := errors.AsType[*policyError](err); !refused || !strings.Contains(err.Error(), want) {
+		t.Errorf("argv = %v, err = %v; want a policy error with %q", argv, err, want)
 	}
 }

@@ -38,6 +38,10 @@ func viewHome(t *testing.T, files ...string) string {
 	return home
 }
 
+// fixed stands for a host where no directory outside a home can be replaced,
+// so what a view rebuilds does not depend on where the test's temp files are.
+func fixed(string) bool { return false }
+
 // mountsOf is the view of locations, named relative to home, and its mounts
 // as one line, with home written as ~.
 func mountsOf(t *testing.T, home string, own func(string) bool, locations ...string) (*View, string) {
@@ -45,7 +49,7 @@ func mountsOf(t *testing.T, home string, own func(string) bool, locations ...str
 	for i, location := range locations {
 		locations[i] = filepath.Join(home, location)
 	}
-	view, err := NewView(locations, []string{home}, nil, own)
+	view, err := newView(locations, []string{home}, nil, own, fixed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +134,7 @@ func TestViewNeverBindsAPlannedDirectoryInAReplacedRoot(t *testing.T) {
 	t.Parallel()
 	root := viewHome(t, "data/auth.json", "data/other", "plain/file")
 	login := filepath.Join(root, "data", "auth.json")
-	view, err := NewView([]string{login}, nil, []string{root}, nil)
+	view, err := newView([]string{login}, nil, []string{root}, nil, fixed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +157,7 @@ func TestViewNeverBindsAPlannedDirectoryInAReplacedRoot(t *testing.T) {
 // refusal is why home's view cannot be mounted, "" when it can.
 func refusal(t *testing.T, home string) string {
 	t.Helper()
-	view, err := NewView([]string{filepath.Join(home, ".netrc")}, []string{home}, nil, nil)
+	view, err := newView([]string{filepath.Join(home, ".netrc")}, []string{home}, nil, nil, fixed)
 	must(t, err)
 	if _, err := view.Mounts(); err != nil {
 		return err.Error()
@@ -192,5 +196,103 @@ func TestViewRefusesAnUnlistableDirectory(t *testing.T) {
 	got := refusal(t, closed)
 	if !strings.Contains(got, "cannot list it") || !strings.Contains(got, "make it readable") {
 		t.Errorf("unlistable = %q", got)
+	}
+}
+
+// TestViewRefusesAnotherNameOfAHiddenFile proves a rebuilt directory never
+// shows a hidden file under a second name, while a file linked to nothing
+// hidden is bound like any other.
+func TestViewRefusesAnotherNameOfAHiddenFile(t *testing.T) {
+	t.Parallel()
+	for _, hidden := range []string{".netrc", ".ssh/id"} {
+		home := viewHome(t, hidden, "plain")
+		must(t, os.Link(filepath.Join(home, "plain"), filepath.Join(home, "plain-too")))
+		locations := []string{filepath.Join(home, ".netrc"), filepath.Join(home, ".ssh")}
+		view, err := newView(locations, []string{home}, nil, nil, fixed)
+		must(t, err)
+		if _, err := view.Mounts(); err != nil {
+			t.Fatalf("a hard link to nothing hidden: %v", err)
+		}
+		alias := filepath.Join(home, "alias")
+		must(t, os.Link(filepath.Join(home, hidden), alias))
+		view, err = newView(locations, []string{home}, nil, nil, fixed)
+		must(t, err)
+		mounts, err := view.Mounts()
+		want := alias + " is a hard link to the credential file " + filepath.Join(home, hidden)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("mounts = %q, %v; want a refusal naming %q", mounts, err, want)
+		}
+	}
+}
+
+// TestViewReadOnlyNeverBindsALinkIntoARebuiltDirectory proves a read-only path
+// that is a link is judged by where it leads: a bind of it would show the live
+// directory the view rebuilt, or a hidden file under the link's name.
+func TestViewReadOnlyNeverBindsALinkIntoARebuiltDirectory(t *testing.T) {
+	t.Parallel()
+	home := viewHome(t, "store/keep", ".ssh/id")
+	must(t, os.Symlink("store", filepath.Join(home, "settings")))
+	must(t, os.Symlink(".ssh/id", filepath.Join(home, "setting")))
+	view, _ := mountsOf(t, home, nil, "store/token", ".ssh")
+	for _, link := range []string{"settings", "setting"} {
+		if got, err := view.ReadOnly(filepath.Join(home, link)); err != nil || got != nil {
+			t.Errorf("ReadOnly(%s) = %q, %v; want no bind", link, short(home, got), err)
+		}
+	}
+}
+
+// TestViewCountsADirectoryOnce proves a directory above a rebuilt one is not
+// bound and rebuilt again, which would count the same entries twice.
+func TestViewCountsADirectoryOnce(t *testing.T) {
+	t.Parallel()
+	root := viewHome(t, "meta/state/keep")
+	for i := range maxViewEntries / 2 {
+		must(t, os.WriteFile(filepath.Join(root, "meta", "state", strconv.Itoa(i)), nil, 0o600))
+	}
+	view, err := newView([]string{filepath.Join(root, "meta", "state", "gh")}, nil, nil, nil, fixed)
+	must(t, err)
+	_, err = view.Mounts()
+	must(t, err)
+	if got, err := view.ReadOnly(filepath.Join(root, "meta")); err != nil || got != nil {
+		t.Errorf("ReadOnly(meta) = %d arguments, %v; want none", len(got), err)
+	}
+}
+
+// TestViewRefusesTooManyArgumentBytes proves long paths are refused by their
+// weight, below the entry limit, before the kernel refuses to start bwrap.
+func TestViewRefusesTooManyArgumentBytes(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("d", 200)
+	home := viewHome(t, long+"/"+long+"/"+long+"/")
+	deep := filepath.Join(home, long, long, long)
+	for i := range maxViewEntries / 2 {
+		must(t, os.WriteFile(filepath.Join(deep, strconv.Itoa(i)+long), nil, 0o600))
+	}
+	view, err := newView([]string{filepath.Join(deep, "token")}, nil, nil, nil, fixed)
+	must(t, err)
+	_, err = view.Mounts()
+	if err == nil || !strings.Contains(err.Error(), "bytes of arguments") || !strings.Contains(err.Error(), deep) {
+		t.Errorf("mounts = %v, want a refusal naming the bytes and %s", err, deep)
+	}
+}
+
+// TestViewNamesWhatABindWouldShow proves a directory a hidden location is
+// below, or could appear below through a link, is reported, and a sibling is
+// not.
+func TestViewNamesWhatABindWouldShow(t *testing.T) {
+	t.Parallel()
+	home := viewHome(t, "work/", "other/", "store/gh/")
+	must(t, os.Symlink("../store/gh", filepath.Join(home, "work", "gh")))
+	view, _ := mountsOf(t, home, nil, "work/gh")
+	for dir, want := range map[string]string{
+		".": "store/gh", "store": "store/gh", "work": "work/gh", "other": "", "store/gh/deeper": "",
+	} {
+		got, ok := view.Holds(filepath.Join(home, dir))
+		if (want != "") != ok || ok && got != filepath.Join(home, want) {
+			t.Errorf("Holds(%s) = %q, %v; want %q", dir, got, ok, want)
+		}
+	}
+	if got, ok := view.Covering(filepath.Join(home, "store", "gh", "deeper")); !ok {
+		t.Errorf("Covering below a hidden directory = %q, %v", got, ok)
 	}
 }

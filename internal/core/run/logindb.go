@@ -179,21 +179,33 @@ func readLogins(from statePath, rel string) (map[string]json.RawMessage, string,
 
 // openLoginDB opens the database rel below from and its log without
 // following a link; [fs.ErrNotExist] when the database or a directory on
-// its way is missing.
+// its way is missing. Both are opened through one handle on their directory,
+// so a directory renamed between the two cannot pair one's database with
+// another's log, or with none.
 func openLoginDB(from statePath, rel string) (*loginFiles, error) {
-	root, err := openSource(from)
+	dir, err := openDBDir(from, filepath.Dir(rel))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fs.ErrNotExist
 	}
 	if err != nil {
 		return nil, unreadable(err)
 	}
-	files := &loginFiles{root: root}
-	if err := files.open(rel); err != nil {
+	files := &loginFiles{root: dir}
+	if err := files.open(filepath.Base(rel)); err != nil {
 		files.Close()
 		return nil, err
 	}
 	return files, nil
+}
+
+// openDBDir opens the directory rel below from, pinned.
+func openDBDir(from statePath, rel string) (*os.Root, error) {
+	root, err := openSource(from)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return retrying(func() (*os.Root, error) { return openDirs(root, rel) })
 }
 
 // open opens the database rel and its log below the root handle.

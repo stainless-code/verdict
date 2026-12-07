@@ -76,13 +76,12 @@ func TestSandboxArgvHoldsANestedRepository(t *testing.T) {
 	root := gitRoot(t)
 	gitCommittedRepo(t, filepath.Join(root, "libs", "sub"))
 	phys := physicalPath(t, root)
-	requireArgvTail(t, root, []string{
+	requireWholeArgv(t, root, []string{
 		"--bind", root, root,
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
 		"--bind", filepath.Join(phys, "libs"), filepath.Join(phys, "libs"),
 		"--bind", filepath.Join(phys, "libs", "sub"), filepath.Join(phys, "libs", "sub"),
 		"--ro-bind", filepath.Join(phys, "libs", "sub", ".git"), filepath.Join(phys, "libs", "sub", ".git"),
-		"--unshare-net",
 	})
 }
 
@@ -99,12 +98,11 @@ func TestSandboxArgvHoldsANonAbsorbedSubmodule(t *testing.T) {
 		t.Fatalf("sub/.git = %v (%v), want the non-absorbed git directory", info, err)
 	}
 	phys := physicalPath(t, root)
-	requireArgvTail(t, root, []string{
+	requireWholeArgv(t, root, []string{
 		"--bind", root, root,
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
 		"--bind", filepath.Join(phys, "sub"), filepath.Join(phys, "sub"),
 		"--ro-bind", filepath.Join(phys, "sub", ".git"), filepath.Join(phys, "sub", ".git"),
-		"--unshare-net",
 	})
 }
 
@@ -119,12 +117,11 @@ func TestSandboxArgvHoldsAnUnpopulatedSubmodulePath(t *testing.T) {
 	runGit(t, root, "update-index", "--add", "--cacheinfo", "160000,"+head+",vendor/lib")
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, "vendor", "lib"), 0o755))
 	phys := physicalPath(t, root)
-	requireArgvTail(t, root, []string{
+	requireWholeArgv(t, root, []string{
 		"--bind", root, root,
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
 		"--bind", filepath.Join(phys, "vendor"), filepath.Join(phys, "vendor"),
 		"--ro-bind", filepath.Join(phys, "vendor", "lib"), filepath.Join(phys, "vendor", "lib"),
-		"--unshare-net",
 	})
 	mustSandboxFS(t, os.Remove(filepath.Join(root, "vendor", "lib")))
 	requireGitRefusal(t, root, "the submodule path "+filepath.Join(phys, "vendor", "lib")+" is missing")
@@ -140,13 +137,12 @@ func TestSandboxFollowsANestedGitdirFile(t *testing.T) {
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, "sub"), 0o755))
 	writeGitPointer(t, filepath.Join(root, "sub", ".git"), "gitdir: ../meta-sub\n")
 	phys := physicalPath(t, root)
-	requireArgvTail(t, root, []string{
+	requireWholeArgv(t, root, []string{
 		"--bind", root, root,
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
 		"--ro-bind", filepath.Join(root, "meta-sub"), filepath.Join(root, "meta-sub"),
 		"--bind", filepath.Join(phys, "sub"), filepath.Join(phys, "sub"),
 		"--ro-bind", filepath.Join(phys, "sub", ".git"), filepath.Join(phys, "sub", ".git"),
-		"--unshare-net",
 	})
 	if dirs := gitDirs(t, root); !slices.Contains(dirs, filepath.Join(phys, "meta-sub")) {
 		t.Errorf("macOS git dirs = %q, want %s denied", dirs, filepath.Join(phys, "meta-sub"))
@@ -283,21 +279,6 @@ func TestSandboxAcceptsARecursiveLocalClone(t *testing.T) {
 	cause := "the git control file " + filepath.Join(inner, "config") + " has another hard link"
 	requireGitRefusal(t, clone, cause)
 	requireGitDirsRefusal(t, clone, cause)
-}
-
-// requireArgvTail asserts the Linux argv, from the root's writable bind
-// through `--unshare-net`, is exactly want.
-func requireArgvTail(t *testing.T, root string, want []string) {
-	t.Helper()
-	argv, ref := bwrapArgv(root, homeInputs(t.TempDir()))
-	if ref != nil {
-		t.Fatalf("bwrapArgv: %v", ref)
-	}
-	argv = withoutRebuilt(argv)
-	start := slices.Index(argv, "--bind")
-	if start < 0 || len(argv) < start+len(want) || !slices.Equal(argv[start:start+len(want)], want) {
-		t.Errorf("argv = %q\nwant %q after the repo bind", argv[max(start, 0):], want)
-	}
 }
 
 // TestSandboxNestedWalkFollowsASymlinkedRoot pins the walk to the physical

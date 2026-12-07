@@ -2,6 +2,7 @@ package run
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -189,5 +190,81 @@ func assertNothingSeededFrom(t *testing.T, tmp, canary string) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// renameDirOver stages, each time seeding reaches path and up to times, another
+// directory holding auth.json renamed into its place. It is not for parallel
+// tests: it replaces the seam every seeding passes through.
+func renameDirOver(t *testing.T, path string, times int) {
+	t.Helper()
+	restore := seedStepOpening
+	t.Cleanup(func() { seedStepOpening = restore })
+	staged := 0
+	seedStepOpening = func(at string) {
+		if at != path || staged >= times {
+			return
+		}
+		staged++
+		next := fmt.Sprintf("%s.next%d", path, staged)
+		writeUnder(t, next, "auth.json", `{"renamed":true}`)
+		if err := os.Rename(path, fmt.Sprintf("%s.was%d", path, staged)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestSeedingRetriesADirectoryRenamedOver proves a state directory another is
+// renamed over while it is opened is opened again, and refused only when that
+// happens at every attempt.
+func TestSeedingRetriesADirectoryRenamedOver(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		times   int
+		refused bool
+	}{
+		{name: "once", times: 1},
+		{name: "at every attempt", times: seedOpenAttempts, refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, tmp := mustResolve(t, t.TempDir()), t.TempDir()
+			writeUnder(t, home, ".codex/auth.json", `{"mine":true}`)
+			renameDirOver(t, filepath.Join(home, ".codex"), tc.times)
+			def, _ := lookupAgent("codex")
+			_, _, err := ephemeralEnv(&def, []string{"HOME=" + home}, tmp)
+			if (err != nil) != tc.refused {
+				t.Errorf("seeding = %v, want refused %v", err, tc.refused)
+			}
+		})
+	}
+}
+
+// TestLoginDatabaseAndLogComeFromOneDirectory proves a database directory
+// renamed after the database is opened cannot leave its log behind.
+func TestLoginDatabaseAndLogComeFromOneDirectory(t *testing.T) {
+	restore := seedStepOpening
+	t.Cleanup(func() { seedStepOpening = restore })
+	home := mustResolve(t, t.TempDir())
+	dir := filepath.Join(home, "opencode")
+	writeUnder(t, dir, "opencode.db", "db")
+	writeUnder(t, dir, "opencode.db-wal", "log")
+	seedStepOpening = func(at string) {
+		if at != filepath.Join(dir, "opencode.db") {
+			return
+		}
+		if err := errors.Join(os.Rename(dir, dir+".was"), os.Mkdir(dir, 0o700)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := openLoginDB(statePath{path: home, base: home}, filepath.Join("opencode", "opencode.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer files.Close()
+	if files.wal == nil {
+		t.Fatal("the log was lost with the renamed directory")
 	}
 }

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // lateCredentials are the credential files a host process writes during a
@@ -93,9 +95,20 @@ func duringReview(t *testing.T, home, script string, write func(), env ...string
 		done <- log
 	}()
 	w := openFIFOWriter(t, fifo, done)
+	// Closed on a failed write too; the close below is what releases the script.
+	defer func() { _ = w.Close() }()
 	write()
 	_ = w.Close()
-	return <-done
+	var log string
+	testenv.Until(t, func() bool {
+		select {
+		case log = <-done:
+			return true
+		default:
+			return false
+		}
+	})
+	return log
 }
 
 // rename moves from over to.

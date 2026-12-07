@@ -602,7 +602,8 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	if err != nil {
 		return nil, "", err
 	}
-	if _, err := box.prefix([]string{os.TempDir()}, "", false); err != nil {
+	// A stand-in for the launch's wrapper, which is made fresh and holds nothing.
+	if _, err := box.prefix([]string{filepath.Join(os.TempDir(), contenttree.SnapshotPrefix+"plan")}, "", false); err != nil {
 		return nil, "", err
 	}
 	if st.req.Print {
@@ -741,6 +742,14 @@ func bwrapMechanism(look func(string) (string, error)) (mechanism, runner, why s
 	return hostsandbox.BwrapTool, path, ""
 }
 
+// probeArgv puts what the probe runs inside the wrapper argv.
+func probeArgv(argv []string, mechanism string) []string {
+	if mechanism == hostsandbox.SandboxExecTool {
+		return append(argv, "bash", "-c", reviewProbeScript)
+	}
+	return append(argv, "true")
+}
+
 // probeBox runs the wrapper around a no-op in a throwaway private directory
 // before any agent starts, so a host that cannot build the sandbox (user
 // namespaces restricted, a profile Seatbelt rejects) is found here rather
@@ -764,17 +773,18 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 		// would let a self-confining row run unsandboxed.
 		return "", &policyError{err: err}
 	}
-	if box.mechanism == hostsandbox.SandboxExecTool {
-		argv = append(argv, "bash", "-c", reviewProbeScript)
-	} else {
-		argv = append(argv, "true")
-	}
+	argv = probeArgv(argv, box.mechanism)
 	pctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
 	defer cancel()
-	res, err := st.commander().Run(pctx, &core.Command{
-		Argv: argv, Env: env, Dir: private,
-		OutputCap: reviewProbeCap,
-	})
+	var res core.Result
+	if gerr := box.gated(argv, func(held []string, files []*os.File) {
+		res, err = st.commander().Run(pctx, &core.Command{
+			Argv: held, Env: env, Dir: private, ExtraFiles: files,
+			OutputCap: reviewProbeCap,
+		})
+	}); gerr != nil {
+		return "", gerr
+	}
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err().Error(), nil
@@ -788,6 +798,27 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 		return st.probeExit(ctx, box, &core.Command{Env: env, Dir: private}, &res)
 	}
 	return "", nil
+}
+
+// gated hands spawn the launch for argv. A bwrap one is held until its mounts
+// are checked ([hostsandbox.Gate]); one that fails the check ran nothing and
+// is the policy's refusal.
+func (b *reviewBox) gated(argv []string, spawn func(held []string, files []*os.File)) error {
+	if b.mechanism != hostsandbox.BwrapTool {
+		spawn(argv, nil)
+		return nil
+	}
+	gate, err := hostsandbox.NewGate(argv, nil, func() error {
+		return hostsandbox.Unmoved(b.written, b.credentials)
+	})
+	if err != nil {
+		return &policyError{err: err}
+	}
+	spawn(gate.Argv, gate.Files)
+	if err := gate.Finish(); err != nil {
+		return &policyError{err: err}
+	}
+	return nil
 }
 
 // probeExit reads a probe that ran and failed.
@@ -1319,6 +1350,9 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 		return nil, err
 	}
 	state := existingState(box.state)
+	if err := writableExposure(view, slices.Concat(writable, state)); err != nil {
+		return nil, err
+	}
 	argv = append(append(argv, binary...), binds(hostsandbox.Bind, state)...)
 	settings, err := box.readOnlyBinds(view, existingState(box.readOnly))
 	if err != nil {
@@ -1339,6 +1373,18 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	}
 	argv = append(argv, pairs("--remount-ro", hidden)...)
 	return slices.Concat(argv, bwrapReviewTail, relay), nil
+}
+
+// writableExposure refuses a writable bind that would show a credential: it
+// shows what the host writes there, so it cannot be rebuilt around one.
+func writableExposure(view *hostsandbox.View, writable []string) error {
+	for _, path := range hostsandbox.ExpandRealpaths(writable) {
+		if location, ok := view.Holds(path); ok {
+			return jq.NewErrf("the writable path %s holds the credential path %s, which would show there, even "+
+				"one created during the review; move the credential store out of it", path, location)
+		}
+	}
+	return nil
 }
 
 // viewMounts is the launch's view and the mounts that rebuild its directories,

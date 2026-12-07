@@ -162,7 +162,7 @@ const specialModes = fs.ModeDir | fs.ModeNamedPipe | fs.ModeSocket | fs.ModeDevi
 
 // errSeedChanged is a file or directory replaced by another of its kind
 // between its lstat and its open — an atomic rename, not a link — which
-// [openSeed] retries.
+// [retrying] retries.
 var errSeedChanged = errors.New("changed while it was being opened")
 
 // writeSeed writes one seed's bytes to dst, keeping only keys of a JSON seed
@@ -213,8 +213,14 @@ var seedStepOpening = func(string) {}
 
 // openSource opens the directory s a home is seeded from, its base and every
 // level below it pinned as [openDir] pins them; [fs.ErrNotExist] when it is
-// not there.
+// not there. A directory another was renamed over while it was opened is
+// opened again.
 func openSource(s statePath) (*os.Root, error) {
+	return retrying(func() (*os.Root, error) { return openSourceOnce(s) })
+}
+
+// openSourceOnce is one attempt of [openSource].
+func openSourceOnce(s statePath) (*os.Root, error) {
 	rel, err := filepath.Rel(s.base, s.path)
 	if err != nil {
 		return nil, jq.Sealed("name "+s.path+" below "+s.base, err)
@@ -265,8 +271,8 @@ func openDir(root *os.Root, name string) (*os.Root, error) {
 // pinDir opens the directory at path as the one its lstat names: [os.Root]
 // follows a link that stays inside it, so identity is what refuses a link
 // swapped in after the check. Missing is [fs.ErrNotExist]; a link or another
-// kind of file is a [seedPathError]; another directory renamed over it is
-// errSeedChanged.
+// kind of file is a [seedPathError]; another directory renamed over it, or one
+// moved away before the open, is errSeedChanged.
 func pinDir(path string, lstat func() (fs.FileInfo, error), open func() (*os.Root, error)) (*os.Root, error) {
 	before, err := lstat()
 	switch {
@@ -286,14 +292,19 @@ func pinDir(path string, lstat func() (fs.FileInfo, error), open func() (*os.Roo
 		}
 		_ = dir.Close()
 	}
+	return nil, unpinned(path, lstat, openErr)
+}
+
+// unpinned says why the directory at path did not open as the one first seen.
+func unpinned(path string, lstat func() (fs.FileInfo, error), openErr error) error {
 	now, err := lstat()
 	switch {
 	case err == nil && !now.IsDir():
-		return nil, unsafeDirectory(path, now.Mode())
-	case openErr != nil:
-		return nil, openErr //nolint:wrapcheck // the caller names the path
+		return unsafeDirectory(path, now.Mode())
+	case openErr != nil && !errors.Is(openErr, fs.ErrNotExist):
+		return openErr
 	}
-	return nil, errSeedChanged //nolint:wrapcheck // the caller names the path
+	return errSeedChanged //nolint:wrapcheck // the caller names the path
 }
 
 // openSeed opens one file below root as the login or configuration seeding
@@ -302,7 +313,7 @@ func pinDir(path string, lstat func() (fs.FileInfo, error), open func() (*os.Roo
 // following a link. One the agent CLI rewrote while it was opened is retried,
 // so a token refresh is not mistaken for a swap.
 func openSeed(root *os.Root, rel string) (*os.File, error) {
-	return openSeedRetrying(func() (*os.File, error) {
+	return retrying(func() (*os.File, error) {
 		dir, err := openDirs(root, filepath.Dir(rel))
 		if err != nil {
 			return nil, err
@@ -312,18 +323,19 @@ func openSeed(root *os.Root, rel string) (*os.File, error) {
 	})
 }
 
-// seedOpenAttempts bounds the retries of a seed rewritten while it is opened:
-// the agent's next rename leaves the leaf stable for the attempt after.
+// seedOpenAttempts bounds the retries of a seed or a directory rewritten while
+// it is opened: the agent's next rename leaves it stable for the attempt after.
 const seedOpenAttempts = 3
 
-// openSeedRetrying runs one open until it stops reporting a rewrite.
-func openSeedRetrying(open func() (*os.File, error)) (*os.File, error) {
+// retrying runs one open until it stops reporting a rewrite.
+func retrying[T any](open func() (T, error)) (T, error) {
 	for range seedOpenAttempts {
-		if f, err := open(); !errors.Is(err, errSeedChanged) {
-			return f, err
+		if got, err := open(); !errors.Is(err, errSeedChanged) {
+			return got, err
 		}
 	}
-	return nil, errSeedChanged //nolint:wrapcheck // names the seed, which the caller prefixes
+	var none T
+	return none, errSeedChanged //nolint:wrapcheck // names the seed, which the caller prefixes
 }
 
 // seedLeafOpened is the identity check one opened seed must pass: the file it

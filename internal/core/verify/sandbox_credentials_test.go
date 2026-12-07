@@ -38,17 +38,16 @@ func TestSandboxRefusesARootInsideACredentialPath(t *testing.T) {
 // past the child HOME: an existing store under the account home and one moved
 // by a host-only relocation variable are both mounted away.
 func TestSandboxArgvMasksAccountHomeAndRelocations(t *testing.T) {
-	root, child, account, moved := gitRoot(t), t.TempDir(), t.TempDir(), t.TempDir()
-	account, err := filepath.EvalSymlinks(account)
+	root := gitRoot(t)
+	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	moved, err = filepath.EvalSymlinks(moved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(filepath.Join(account, ".ssh"), 0o700); err != nil {
-		t.Fatal(err)
+	child, account, moved := filepath.Join(base, "child"), filepath.Join(base, "account"), filepath.Join(base, "moved")
+	for _, dir := range []string{child, account, moved, filepath.Join(account, ".ssh")} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.WriteFile(filepath.Join(account, ".vault-token"), []byte("token"), 0o600); err != nil {
 		t.Fatal(err)
@@ -61,18 +60,25 @@ func TestSandboxArgvMasksAccountHomeAndRelocations(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("bwrapArgv: %v", ref)
 	}
-	want := []string{
-		"--bind", root, root,
-		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
-		"--tmpfs", filepath.Join(account, ".ssh"),
-		"--ro-bind", "/dev/null", filepath.Join(account, ".vault-token"),
-		"--tmpfs", moved,
-		"--unshare-net",
-	}
-	argv = withoutRebuilt(argv)
-	start := slices.Index(argv, "--bind")
-	if start < 0 || !slices.Equal(argv[start:start+len(want)], want) {
-		t.Errorf("argv = %v, want the mounts %v after the repo bind", argv, want)
+	// base holds the moved store, so it is rebuilt with both homes in it, the
+	// moved directory left out.
+	want := slices.Concat(
+		[]string{"bwrap", "--ro-bind", "/", "/"},
+		besideTmp(base, "--tmpfs", base, "--dir", account, "--dir", child),
+		[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--tmpfs", "/tmp", "--tmpfs", "/run"},
+		wantVarRunMount(),
+		[]string{
+			"--bind", root, root,
+			"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
+			"--tmpfs", filepath.Join(account, ".ssh"),
+			"--ro-bind", "/dev/null", filepath.Join(account, ".vault-token"),
+			"--tmpfs", moved,
+		},
+		besideTmp(base, "--remount-ro", base),
+		[]string{"--unshare-net", "--new-session", "--die-with-parent", "--"},
+	)
+	if !slices.Equal(argv, want) {
+		t.Errorf("argv = %v, want %v", argv, want)
 	}
 }
 
@@ -167,4 +173,24 @@ type errCommander struct{ err error }
 
 func (c errCommander) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{}, c.err
+}
+
+// TestSandboxRefusesARootHoldingACredential proves the writable root is never
+// a directory a credential is in or can appear in: its bind would show what
+// the host writes there during the command.
+func TestSandboxRefusesARootHoldingACredential(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(base, "home")
+	for _, root := range []string{home, base} {
+		mustSandboxFS(t, os.MkdirAll(filepath.Join(root, ".git"), 0o755))
+		writeGitPointer(t, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
+		argv, ref := bwrapArgv(root, homeInputs(home))
+		want := "the reviewed root " + root + " holds the credential path " + home
+		if ref == nil || ref.Code != codeSandboxUnavailable || !strings.Contains(ref.Message, want) {
+			t.Errorf("root %s: argv = %v, ref = %v; want %q", root, argv, ref, want)
+		}
+	}
 }

@@ -58,7 +58,20 @@ func TestBwrapHidesACredentialCreatedDuringTheCommand(t *testing.T) {
 
 // writeWhileRunning waits for the command to open fifo, renames a new file
 // onto each of rels under home, then lets the command go on.
-func writeWhileRunning(home, fifo string, rels []string) (err error) {
+func writeWhileRunning(home, fifo string, rels []string) error {
+	return whileRunning(fifo, func() error {
+		for _, rel := range rels {
+			if err := renameOnto(filepath.Join(home, rel)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// whileRunning waits for the command to open fifo, runs act, then lets the
+// command go on.
+func whileRunning(fifo string, act func() error) (err error) {
 	gate, err := os.OpenFile(fifo, os.O_WRONLY, 0)
 	if err != nil {
 		return err
@@ -68,12 +81,132 @@ func writeWhileRunning(home, fifo string, rels []string) (err error) {
 			err = cerr
 		}
 	}()
-	for _, rel := range rels {
-		if err := renameOnto(filepath.Join(home, rel)); err != nil {
-			return err
-		}
+	return act()
+}
+
+// swapSandbox is a prepared sandbox over home, whose launch a test changes the
+// host under, between the plan and the run.
+type swapSandbox struct {
+	sb         *sandbox
+	root, home string
+	env        []string
+}
+
+func prepareSwapSandbox(t *testing.T, home string, env ...string) swapSandbox {
+	t.Helper()
+	root := t.TempDir()
+	writeSandboxFile(t, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
+	env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}, env...)
+	ctx, cancel := probeContext()
+	defer cancel()
+	sb, ref := prepareSandbox(ctx, coreexec.Watchdog{}, root, root,
+		sandboxInputs{childEnv: env, accountHome: home}, false)
+	if ref != nil {
+		t.Fatalf("prepareSandbox: %v", ref)
 	}
-	return nil
+	t.Cleanup(func() { closeSandbox(t, sb) })
+	return swapSandbox{sb: sb, root: root, home: home, env: env}
+}
+
+// requireNothingRan runs vcmd as verify does and proves the launch was refused
+// for what changed, the command never started.
+func (s swapSandbox) requireNothingRan(t *testing.T, vcmd, changed string) {
+	t.Helper()
+	ran := filepath.Join(s.root, "ran")
+	ctx, cancel := probeContext()
+	defer cancel()
+	res, ref := runCommand(ctx, coreexec.Watchdog{}, "touch ran; "+vcmd, 60, s.root, s.env, s.sb)
+	if ref == nil || ref.Code != codeSandboxUnavailable || !strings.Contains(ref.Message, changed) {
+		t.Errorf("run = %q (exit %d), ref = %v; want a refusal naming %s", res.Stdout, res.ExitCode, ref, changed)
+	}
+	if _, err := os.Lstat(ran); err == nil {
+		t.Error("the command ran")
+	}
+}
+
+// relink moves path aside and puts a link to target in its place.
+func relink(t *testing.T, path, target string) {
+	t.Helper()
+	if err := os.Rename(path, path+".was"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestBwrapRefusesAnEntrySwappedForALink proves an entry listed for a rebuilt
+// directory and made a link to a credential before bwrap bound it starts
+// nothing.
+func TestBwrapRefusesAnEntrySwappedForALink(t *testing.T) {
+	requireBwrap(t)
+	home := homeOutsideTmp(t)
+	writeSandboxFile(t, filepath.Join(home, ".ssh", "id"), "KEY")
+	writeSandboxFile(t, filepath.Join(home, "notes"), "notes")
+	s := prepareSwapSandbox(t, home)
+	relink(t, filepath.Join(home, "notes"), filepath.Join(".ssh", "id"))
+	s.requireNothingRan(t, `cat "$HOME/notes"`, filepath.Join(home, "notes"))
+}
+
+// TestBwrapRefusesAnAncestorSwappedForALink proves a directory above a
+// credential path made a link before bwrap mounted over it starts nothing.
+func TestBwrapRefusesAnAncestorSwappedForALink(t *testing.T) {
+	requireBwrap(t)
+	home, base := homeOutsideTmp(t), homeOutsideTmp(t)
+	writeSandboxFile(t, filepath.Join(base, "state", "gh", "hosts.yml"), "old")
+	writeSandboxFile(t, filepath.Join(base, "elsewhere", "gh", "hosts.yml"), "KEY")
+	s := prepareSwapSandbox(t, home, "GH_CONFIG_DIR="+filepath.Join(base, "state", "gh"))
+	relink(t, filepath.Join(base, "state"), "elsewhere")
+	s.requireNothingRan(t, `cat "$GH_CONFIG_DIR/hosts.yml"`, filepath.Join(base, "state"))
+}
+
+// TestBwrapHidesACredentialWhenItsAncestorIsReplaced proves a credential path
+// outside every home stays hidden when a directory above it is renamed away
+// and made anew while the command runs.
+func TestBwrapHidesACredentialWhenItsAncestorIsReplaced(t *testing.T) {
+	requireBwrap(t)
+	home, base := homeOutsideTmp(t), homeOutsideTmp(t)
+	store := filepath.Join(base, "work", "state", "gh")
+	writeSandboxFile(t, filepath.Join(store, "hosts.yml"), "old")
+	s := prepareSwapSandbox(t, home, "GH_CONFIG_DIR="+store)
+	fifo := filepath.Join(s.root, "go.fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	replaced := make(chan error, 1)
+	go func() { replaced <- whileRunning(fifo, func() error { return replaceAncestor(base, store) }) }()
+	ctx, cancel := probeContext()
+	defer cancel()
+	res, ref := runCommand(ctx, coreexec.Watchdog{},
+		`cat go.fifo >/dev/null; cat "$GH_CONFIG_DIR/hosts.yml" 2>/dev/null; echo done`, 60, s.root, s.env, s.sb)
+	if ref != nil {
+		t.Fatalf("run: %v", ref)
+	}
+	releaseWriter(t, fifo)
+	if err := <-replaced; err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 0 || res.Stdout != "done\n" {
+		t.Errorf("command = %d, stderr %q, stdout %q; want only done", res.ExitCode, res.Stderr, res.Stdout)
+	}
+}
+
+// replaceAncestor renames the directory above store away and writes a new
+// credential where the old one was.
+func replaceAncestor(base, store string) error {
+	if err := os.Rename(filepath.Join(base, "work"), filepath.Join(base, "work.was")); err != nil {
+		return err
+	}
+	return renameOnto(filepath.Join(store, "hosts.yml"))
+}
+
+// releaseWriter opens the fifo's other end until the test ends, freeing a
+// writer still waiting because the command ended before it opened the fifo.
+func releaseWriter(t *testing.T, fifo string) {
+	t.Helper()
+	if reader, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
+		t.Cleanup(func() { _ = reader.Close() })
+	}
 }
 
 // renameOnto writes a new file beside path and renames it over it.
