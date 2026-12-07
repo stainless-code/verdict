@@ -1167,6 +1167,8 @@ export interface ServeCostBucket {
   /** Null when either token measurement is unknown. */
   total_tokens: number | null;
   est_usd: number | null;
+  measured_usd?: number | null;
+  measured_receipts?: number;
   [key: string]: unknown;
 }
 
@@ -1181,6 +1183,8 @@ export interface ServeCostTotals {
   /** Null when any contributing bucket has an unknown token measurement. */
   total_tokens: number | null;
   est_usd: number | null;
+  measured_usd?: number | null;
+  measured_receipts?: number;
   [key: string]: unknown;
 }
 

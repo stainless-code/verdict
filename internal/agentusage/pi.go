@@ -251,17 +251,22 @@ func (t *Tap) judgeRecord(line []byte) {
 }
 
 // piTerminalHead reports whether a record that cannot be read whole could have
-// stated the verdict: a settle, or a finished message not shown to be some
-// other role's.
+// stated the verdict: an object not shown to be some other kind of record, or
+// a finished message not shown to be some other role's. Pi's records are
+// objects, so a long plain-text line is none of them.
 func piTerminalHead(head []byte) bool {
-	switch kind, _ := headString(head, piFieldType); kind {
-	case piAgentSettled:
-		return true
-	case piMessageEnd:
-		role, ok := headString(head, piFieldRole)
-		return !ok || role == piRoleAssistant
+	if !bytes.HasPrefix(bytes.TrimSpace(head), []byte("{")) {
+		return false
 	}
-	return false
+	kind, named := headString(head, piFieldType)
+	if !named || kind == piAgentSettled {
+		return true
+	}
+	if kind != piMessageEnd {
+		return false
+	}
+	role, ok := headString(head, piFieldRole)
+	return !ok || role == piRoleAssistant
 }
 
 // headString reads the string value at key's first occurrence in the leading

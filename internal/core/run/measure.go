@@ -218,10 +218,12 @@ func (st *state) spawnLaunch(ctx context.Context, args *launchArgs, argv []strin
 }
 
 // untapped fills the tap from a commander that cannot tap: its whole stdout,
-// or nothing when the capture was cut — a partial stream is never measured.
+// or the loss when the capture was cut — a partial stream is never measured,
+// and the dropped bytes may have held the stream's failure.
 func untapped(tap *agentusage.Tap, res *core.Result) *agentusage.Tap {
 	if res.StdoutTruncated {
-		return nil
+		tap.Lose()
+		return tap
 	}
 	tap.Feed([]byte(res.Stdout))
 	return tap
@@ -299,8 +301,8 @@ func (st *state) warnUnpriced(def *agentcatalog.Launch, model string) {
 				fmt.Sprintf(priceFixTemplate, "<model>"))
 			return
 		}
-		st.warn(def.Name + " on " + model + " reported token usage, so its spend is unpriced — price " +
-			model + " in your settings: " + fmt.Sprintf(priceFixTemplate, model))
+		st.warn(core.Msgf("%s on %s reported token usage, so its spend is unpriced — price %s in your settings: %s",
+			def.Name, model, model, fmt.Sprintf(priceFixTemplate, model)))
 	case agentcatalog.UsagePiJSON:
 		st.warn(def.Name + " reported no usable cost for its run (a call at zero cost is an unknown price, " +
 			"not a free one), so its spend is unpriced")

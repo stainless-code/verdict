@@ -148,3 +148,23 @@ func TestPiZeroCostIsNotAFreeRun(t *testing.T) {
 	}
 	assertArtifact(t, bundleDir(root), salvagedFinding)
 }
+
+// TestPiTruncatedCaptureIsNotClean proves a pi run whose stdout verdict never
+// saw whole — a commander that cannot tap, and a capped capture — is a failed
+// agent: the dropped bytes may have held the failure.
+func TestPiTruncatedCaptureIsNotClean(t *testing.T) {
+	t.Parallel()
+	root := fixtureRoot(t)
+	res := core.Result{Stdout: piStream("stop", ""), StdoutTruncated: true}
+	req := request(root, &scripted{res: res})
+	req.Agent, req.MeasureSpend = "pi", true
+	spends := &spent{}
+	req.OnSpend = spends.on
+	_, ref := Run(t.Context(), req)
+	if ref == nil || ref.Code != codeAgentFailed || !strings.Contains(ref.Message, "could not be read") {
+		t.Fatalf("refusal = %v, want agent-failed naming the unread verdict", ref)
+	}
+	if len(spends.rows) != 0 {
+		t.Errorf("spend = %q, want nothing measured from a truncated capture", spends.rows)
+	}
+}

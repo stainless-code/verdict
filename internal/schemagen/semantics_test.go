@@ -407,7 +407,9 @@ var publishedSemantics = map[string]string{
 	// An optional quote translation note travels with the resolved evidence.
 	// Coverage range type refusals share the cap, and execution-incomplete
 	// joins the evidence problem codes.
-	"envelope.schema.json": "58ab7753e3f3e6133fd57705207bca083f157e8cc65fa740195dc31486a8b03c",
+	// Serve cost rows and totals: additive optional measured_usd and
+	// measured_receipts. Nothing existing changed.
+	"envelope.schema.json": "97b7e697bb8d7d3dc467dfdb9523a4c51406e10a4d735f7fd17ea7acee9e8abd",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).

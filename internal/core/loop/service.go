@@ -486,7 +486,7 @@ func (lp *loop) refuseUnpriceable() *core.RefusalError {
 	}
 	return &core.RefusalError{Code: codeBudgetUnpriceable, Message: core.Msgf("%s — --max-cost-usd %s cannot be "+
 		"enforced, so the loop refuses before any spawn: %s", why, lp.req.MaxCostUSD,
-		core.Trusted(runcore.UnpriceableFix(req, lp.req.Flow.Agents, "bound the loop with --max-rounds and --timeout")))}
+		runcore.UnpriceableFix(req, lp.req.Flow.Agents, "bound the loop with --max-rounds and --timeout"))}
 }
 
 // unmeasured is the refusal a cost-ceilinged loop stops with when a round's

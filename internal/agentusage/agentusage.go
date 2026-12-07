@@ -88,6 +88,17 @@ func (t *Tap) Feed(p []byte) {
 	t.feed(p)
 }
 
+// Lose records that the stream never reached the tap whole: nothing is
+// measured from it, and a pi run's verdict reads unknown rather than clean.
+func (t *Tap) Lose() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.overflow = true
+	if t.format == agentcatalog.UsagePiJSON {
+		t.failure, t.detail = piUnreadable, ""
+	}
+}
+
 // Wrote reports whether the process wrote any stdout at all.
 func (t *Tap) Wrote() bool {
 	t.mu.Lock()

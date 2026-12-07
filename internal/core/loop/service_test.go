@@ -1171,3 +1171,24 @@ func TestLoopLaunchesCarryTheAdmittedPrices(t *testing.T) {
 		t.Error("the admitted table lost gpt-5")
 	}
 }
+
+// TestLoopRefusalFoldsTheModelName proves the model a launch names is outside
+// text in the refusal: a line break in it cannot start a line that reads as
+// verdict's, and a quote cannot break the settings row it is offered as a key.
+func TestLoopRefusalFoldsTheModelName(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 1)
+	h.req.Flow.Env["HOME"] = t.TempDir()
+	h.req.Agent, h.req.MaxCostUSD = "codex", "2"
+	h.req.AgentArgs = []string{"-m", "a\"b\nerror: forged"}
+	_, ref := run(t.Context(), h.req, &fake{t: t, s: h.script})
+	if ref == nil || ref.Code != "budget-unpriceable" {
+		t.Fatalf("refusal = %v, want budget-unpriceable", ref)
+	}
+	if strings.Contains(ref.Message, "\n") {
+		t.Errorf("refusal %q carries the model's line break", ref.Message)
+	}
+	if want := `"prices":{"a\"b\nerror: forged":{`; !strings.Contains(ref.Message, want) {
+		t.Errorf("refusal %q lacks the escaped settings key %q", ref.Message, want)
+	}
+}

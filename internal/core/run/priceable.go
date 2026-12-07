@@ -17,8 +17,9 @@ import (
 const codeBudgetUnpriceable = "budget-unpriceable"
 
 // priceFixTemplate is the settings snippet a token-only agent's spend is
-// priced with: the exact shape, keyed by the model the launch runs.
-const priceFixTemplate = `"spend":{"prices":{"%s":{"input":1.25,"cached_input":0.125,"output":10}}}`
+// priced with: the exact shape, keyed by the model the launch runs, quoted so
+// no model name can break out of the key.
+const priceFixTemplate = `"spend":{"prices":{%q:{"input":1.25,"cached_input":0.125,"output":10}}}`
 
 // Prices is the operator's price table from the settings file. Verdict ships
 // no prices: a CLI that reports its own cost needs none, and one that reports
@@ -68,6 +69,14 @@ func unpriceable(env map[string]string, def *agentcatalog.Launch, passthrough []
 	case def.Usage.Format != agentcatalog.UsageCodexJSONL:
 		return ""
 	}
+	return unpricedModel(env, def, passthrough, prices)
+}
+
+// unpricedModel says why a token-only launch's model has no price, "" when it
+// has one.
+func unpricedModel(env map[string]string, def *agentcatalog.Launch, passthrough []string,
+	prices agentcatalog.Prices,
+) string {
 	model, why := agentusage.CodexModelWhy(mcpconfig.CodexHome(env), slices.Concat(def.Args, passthrough))
 	switch {
 	case why != "":
@@ -103,14 +112,36 @@ func spellsUsageFlag(usage, passthrough []string) bool {
 }
 
 // UnpriceableFix is the refusal's remedy for an agent it cannot price under
-// a cap: the settings snippet that prices the model it runs, an agent that
-// reports its own cost, or bound how the run stays bounded without the cap.
+// a cap: removing an output-format override when that is the cause; else the
+// settings snippet that prices the model it runs, or an agent that reports its
+// own cost; and bound, how the run stays bounded without the cap.
 func UnpriceableFix(req *core.RunRequest, agents []config.PersonalAgent, bound string) string {
 	fix := "review with an agent whose CLI reports its cost (claude, opencode, pi)"
 	if req.Agent == nameCodex {
 		fix = codexPriceFix(req, agents) + "; or " + fix
 	}
+	if override := overrideFix(req, agents); override != "" {
+		fix = override
+	}
 	return fix + "; or drop the cap and " + bound
+}
+
+// overrideFix is the remedy for a `--` tail that chose the output format, ""
+// when none did. A token-only agent whose model also has no price is asked for
+// both, so removing the flag is not followed by a second refusal.
+func overrideFix(req *core.RunRequest, agents []config.PersonalAgent) string {
+	st := &state{req: req, defs: agents}
+	def, ok := st.lookupAgent(req.Agent)
+	if !ok || def.Usage == nil || !spellsUsageFlag(def.Usage.Args, req.PassThrough) {
+		return ""
+	}
+	fix := "remove " + usageFlag(def.Usage.Args) + " from your `--` arguments, so verdict can request " +
+		"the output it measures"
+	if def.Usage.Format == agentcatalog.UsageCodexJSONL &&
+		unpricedModel(req.Env, &def, req.PassThrough, admittedPrices(req)) != "" {
+		fix += ", and " + codexPriceFix(req, agents)
+	}
+	return fix
 }
 
 // codexPriceFix names the exact settings snippet that prices the model codex

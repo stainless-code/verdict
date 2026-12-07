@@ -9,6 +9,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/spend"
+	"github.com/stainless-code/verdict/internal/testkit"
 )
 
 // pricedHome is a HOME whose operator settings price two models: the table
@@ -175,5 +176,57 @@ func TestAdmittedPriceStillMeasuresTheSpawn(t *testing.T) {
 	_, ref := Run(t.Context(), req)
 	if got := strings.Join(spends.rows, ";"); got != "1 1.25 "+spend.PricedTokens {
 		t.Fatalf("spend = %q (refusal %v), want 1.25 priced from the admitted table", got, ref)
+	}
+}
+
+// TestUnpriceableFixRemovesTheOutputOverride proves a launch refused for
+// choosing its own output format is told to stop choosing it, and is asked for
+// a price only when its model still has none.
+func TestUnpriceableFixRemovesTheOutputOverride(t *testing.T) {
+	t.Parallel()
+	const drop = "; or drop the cap and bound it"
+	for _, tc := range []struct {
+		agent, want string
+		pass        []string
+	}{
+		{
+			agent: "claude", pass: []string{"--output-format", "text"},
+			want: "remove --output-format from your `--` arguments, so verdict can request the output it measures" + drop,
+		},
+		{
+			agent: "codex", pass: []string{"--json", "-m", "gpt-5"},
+			want: "remove --json from your `--` arguments, so verdict can request the output it measures" + drop,
+		},
+		{
+			agent: "codex", pass: []string{"--json", "-m", "unpriced"},
+			want: "remove --json from your `--` arguments, so verdict can request the output it measures, and " +
+				"price unpriced under spend.prices in your settings: " +
+				`"spend":{"prices":{"unpriced":{"input":1.25,"cached_input":0.125,"output":10}}}` + drop,
+		},
+	} {
+		req := &core.RunRequest{Agent: tc.agent, PassThrough: tc.pass}
+		req.Runtime = &core.Runtime{Env: map[string]string{"HOME": pricedHome(t)}}
+		if got := UnpriceableFix(req, nil, "bound it"); got != tc.want {
+			t.Errorf("%s %q: fix = %q, want %q", tc.agent, tc.pass, got, tc.want)
+		}
+	}
+}
+
+// TestUnpricedWarningFoldsTheModelName proves the uncapped warning treats the
+// launch's model name as outside text, as the refusal does.
+func TestUnpricedWarningFoldsTheModelName(t *testing.T) {
+	t.Parallel()
+	req := request(fixtureRoot(t), &scripted{res: core.Result{Stdout: `{"type":"turn.completed","usage":` +
+		`{"input_tokens":10,"cached_input_tokens":0,"output_tokens":1}}` + "\n"}})
+	req.Agent, req.MeasureSpend = "codex", true
+	req.PassThrough = []string{"-m", "a\nerror: forged"}
+	seen := &testkit.Collector{}
+	req.Progress = seen
+	if _, ref := Dispatch(t.Context(), req, nil, "fix"); ref != nil {
+		t.Fatal(ref)
+	}
+	warning := strings.Join(seen.Warnings, "|")
+	if !strings.Contains(warning, "codex on a error: forged reported token usage") || strings.Contains(warning, "\n") {
+		t.Errorf("warnings = %q, want the model folded onto one line", seen.Warnings)
 	}
 }

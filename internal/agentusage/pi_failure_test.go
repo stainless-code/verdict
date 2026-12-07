@@ -69,6 +69,13 @@ func TestPiFailureSurvivesAnOversizeRecord(t *testing.T) {
 		},
 		{name: "unterminated failed response", stream: clean + `{"type":"message_end","message":{"role":"assistant",` +
 			`"content":[],"stopReason":"error"}}`, want: `stop reason "error"`},
+		{name: "cut inside the type", stream: clean + `{"type":"message_`, want: "could not be read"},
+		{name: "cut before the type", stream: clean + `{"ty` + "\n", want: "could not be read"},
+		{
+			name: "cut record spelled with spaces", stream: clean + `{"type": "agent_settled", "abor`,
+			want: "could not be read",
+		},
+		{name: "oversize plain text line", stream: clean + huge + "x\n"},
 		{name: "oversize tool result", stream: clean + message("toolResult", "") + "\n"},
 		{name: "oversize response then a clean one", stream: message("assistant", "stop") + "\n" +
 			`{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":"stop"}}` + "\n"},

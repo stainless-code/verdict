@@ -1525,6 +1525,9 @@ type ServeCostBucket struct { //nolint:govet // field order is the published pro
 	OutputTokens *float64 `json:"output_tokens" min:"0"`
 	TotalTokens  *float64 `json:"total_tokens"  min:"0"`
 	EstUSD       *float64 `json:"est_usd"`
+	// Present only where a settled spend receipt priced the bundles.
+	MeasuredUSD      *float64 `json:"measured_usd,omitempty"`
+	MeasuredReceipts int      `json:"measured_receipts,omitempty" min:"0"`
 }
 
 // ServeCostTotals is the all-bucket cost rollup.
@@ -1535,6 +1538,9 @@ type ServeCostTotals struct { //nolint:govet // field order is the published pro
 	OutputTokens *float64 `json:"output_tokens" min:"0"`
 	TotalTokens  *float64 `json:"total_tokens"  min:"0"`
 	EstUSD       *float64 `json:"est_usd"`
+	// Present only where a settled spend receipt priced the bundles.
+	MeasuredUSD      *float64 `json:"measured_usd,omitempty"`
+	MeasuredReceipts int      `json:"measured_receipts,omitempty" min:"0"`
 }
 
 // ServePrecisionData is a stored-join precision view.
