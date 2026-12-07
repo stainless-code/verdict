@@ -1,6 +1,7 @@
 package agentusage
 
 import (
+	"bytes"
 	"encoding/json"
 	"math/big"
 	"slices"
@@ -32,22 +33,28 @@ const (
 // nonzero exit status.
 var piFailedStops = []string{"error", "aborted", "length"}
 
+// piUnreadable is the verdict for a terminal record that could not be read:
+// unknown is never taken for a clean stop.
+const piUnreadable = "its terminal record could not be read (too large, or cut short)"
+
+// recordHeadBytes is how much of an unreadable record is searched for its type
+// and role; pi writes both before any content.
+const recordHeadBytes = 128
+
 // piCost sums the cost pi reports for every finished message. Pi bills one
 // model call per message and reports that call's own cost, so the sum is the
 // run's spend — never a running total to dedupe.
 func piCost(kept [][]byte) (Measurement, bool) {
 	total, billed, ok := piBilledTotal(kept)
-	// A provider that bills without publishing rates reports a zero total,
-	// so a zero is an unknown price, never a measured free run.
-	if !ok || !billed || total.Sign() == 0 {
+	if !ok || !billed {
 		return Measurement{}, false
 	}
 	return Measurement{USD: spend.FormatRat(total), PricedBy: spend.PricedMeasured}, true
 }
 
-// piBilledTotal sums every billed message's reported cost. Any message whose
-// usage does not read leaves the stream unmeasurable rather than partly
-// summed.
+// piBilledTotal sums every billed message's reported cost. Any call whose
+// usage does not read, or reads zero, leaves the stream unmeasurable rather
+// than partly summed.
 func piBilledTotal(kept [][]byte) (total *big.Rat, billed, ok bool) {
 	total = new(big.Rat)
 	for _, obj := range objects(kept) {
@@ -57,6 +64,12 @@ func piBilledTotal(kept [][]byte) (total *big.Rat, billed, ok bool) {
 		}
 		if !isBilled {
 			continue
+		}
+		// A provider that bills without publishing rates reports zero. One run
+		// can route calls to models with rates and without, so a single zero
+		// leaves the total unknown rather than short.
+		if usd.Sign() == 0 {
+			return nil, false, false
 		}
 		billed = true
 		total.Add(total, usd)
@@ -187,36 +200,79 @@ func piTextContent(raw json.RawMessage) (string, bool) {
 }
 
 // Failure reports a pi stream whose own run failed or was cut short: the
-// terminal stop reason of its last assistant message, or a settled run pi
-// marked aborted. Pi's JSON mode prints these instead of setting a failure
-// exit status, so a caller that only reads the wait code would treat the run
-// as clean. Other formats read false: their wait code already says it.
-func Failure(t *Tap) (reason string, failed bool) {
-	kept, _, _, ok := t.settled()
-	if !ok || t.format != agentcatalog.UsagePiJSON {
+// reason to print, pi's own error text behind it, and whether it failed. Pi's
+// JSON mode prints these instead of setting a failure exit status, so a caller
+// that only reads the wait code would treat the run as clean. Other formats,
+// and a nil tap, read false: their wait code already says it.
+func Failure(t *Tap) (reason, detail string, failed bool) {
+	if t == nil {
+		return "", "", false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.flush()
+	return t.failure, t.detail, t.failure != ""
+}
+
+// judge updates a pi stream's verdict from one line, the last record to state
+// one winning: a retried response that completes clears the failure before it.
+// whole is false for a line cut short or dropped for its size, of which only
+// the head is given.
+func (t *Tap) judge(line []byte, whole bool) {
+	if t.format != agentcatalog.UsagePiJSON {
+		return
+	}
+	if whole {
+		t.judgeRecord(line)
+		return
+	}
+	if piTerminalHead(line) {
+		t.failure, t.detail = piUnreadable, ""
+	}
+}
+
+// judgeRecord is judge for a record that decodes.
+func (t *Tap) judgeRecord(line []byte) {
+	// Most lines are streaming deltas; do not decode them.
+	if !bytes.Contains(line, []byte(piMessageEnd)) && !bytes.Contains(line, []byte(piAgentSettled)) {
+		return
+	}
+	obj, ok := object(line)
+	if !ok {
+		return
+	}
+	if aborted, ok := piSettledAborted(obj); ok && aborted {
+		t.failure, t.detail = "pi settled the run aborted", ""
+		return
+	}
+	if stop, ok := piAssistantStop(obj); ok {
+		t.failure, t.detail = piStopReason(obj, stop)
+	}
+}
+
+// piTerminalHead reports whether a record that cannot be read whole could have
+// stated the verdict: a settle, or a finished message not shown to be some
+// other role's.
+func piTerminalHead(head []byte) bool {
+	switch kind, _ := headString(head, piFieldType); kind {
+	case piAgentSettled:
+		return true
+	case piMessageEnd:
+		role, ok := headString(head, piFieldRole)
+		return !ok || role == piRoleAssistant
+	}
+	return false
+}
+
+// headString reads the string value at key's first occurrence in the leading
+// bytes of a record too broken or too long to decode.
+func headString(head []byte, key string) (string, bool) {
+	_, rest, ok := bytes.Cut(head[:min(len(head), recordHeadBytes)], []byte(`"`+key+`":"`))
+	if !ok {
 		return "", false
 	}
-	return piFailure(objects(kept))
-}
-
-// piFailure reads the stream's verdict over its own run: an aborted settle
-// first, then the last assistant message's stop reason.
-func piFailure(objs []map[string]json.RawMessage) (string, bool) {
-	if slices.ContainsFunc(objs, piSettledAbortedFlag) {
-		return "pi settled the run aborted", true
-	}
-	for _, obj := range slices.Backward(objs) {
-		if stop, ok := piAssistantStop(obj); ok {
-			return piStopReason(obj, stop)
-		}
-	}
-	return "", false
-}
-
-// piSettledAbortedFlag reports one record that is an aborted agent_settled.
-func piSettledAbortedFlag(obj map[string]json.RawMessage) bool {
-	aborted, ok := piSettledAborted(obj)
-	return ok && aborted
+	value, _, ok := bytes.Cut(rest, []byte(`"`))
+	return string(value), ok
 }
 
 // piSettledAborted reads one agent_settled record's aborted flag.
@@ -250,19 +306,18 @@ func piAssistantStop(obj map[string]json.RawMessage) (string, bool) {
 	return str(message, piFieldStop)
 }
 
-// piStopReason judges one terminal stop reason: a failed one reads true, with
-// the error pi attached to it, and a completed response reads false.
-func piStopReason(obj map[string]json.RawMessage, stop string) (string, bool) {
+// piStopReason judges one terminal stop reason: the reason to print for a
+// failed one, with the error pi attached to it, and "" for a completed
+// response.
+func piStopReason(obj map[string]json.RawMessage, stop string) (reason, detail string) {
 	if !slices.Contains(piFailedStops, stop) {
-		return "", false
+		return "", ""
 	}
-	reason := `stop reason "` + stop + `"`
-	message, ok := child(obj, piFieldMessage)
-	if !ok {
-		return reason, true
+	reason = `stop reason "` + stop + `"`
+	if message, ok := child(obj, piFieldMessage); ok {
+		if text, ok := str(message, piFieldError); ok && text != "" {
+			return reason + ": " + text, text
+		}
 	}
-	if detail, ok := str(message, piFieldError); ok && detail != "" {
-		reason += ": " + detail
-	}
-	return reason, true
+	return reason, ""
 }

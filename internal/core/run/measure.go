@@ -178,13 +178,12 @@ func (st *state) spawnTapped(ctx context.Context, args *launchArgs, prompt strin
 		tap = agentusage.NewTap(args.def.Usage.Format)
 		// The operator's prices are the only table a token-only CLI is priced
 		// from; a launch without one reports its usage as unpriced.
-		tap.Prices(Prices(st.req.Env))
+		tap.Prices(st.prices)
 	}
 	res, err := st.spawnLaunch(ctx, args, argv, tap)
 	if res != nil && tap != nil && !res.StdoutTapped {
 		tap = untapped(tap, res)
 	}
-	recordStreamFailure(res, tap)
 	if err != nil {
 		// The verdict reads a failed spawn by its error alone; its capture
 		// served the measurement above.
@@ -193,18 +192,18 @@ func (st *state) spawnTapped(ctx context.Context, args *launchArgs, prompt strin
 	return spawned{res: res, tap: tap}, err
 }
 
-// recordStreamFailure marks a launch whose agent reported its own failure
-// inside a structured stream that exits 0: pi's JSON mode does, where print
-// mode exits nonzero. The rest of the run reads the signal as the agent
-// failure it is — no salvage, no clean round — so a failed response cannot be
-// replaced by a block an earlier message printed.
-func recordStreamFailure(res *core.Result, tap *agentusage.Tap) {
-	if res == nil || tap == nil || res.TimedOut || res.ExitCode != 0 {
-		return
+// streamFailure reports an agent whose own structured stream says its run
+// failed while the process still exited 0: pi's JSON mode does, where print
+// mode exits nonzero. The run reads it as the agent failure it is — no
+// salvage, no clean round — so a failed response cannot be replaced by a block
+// an earlier message printed. It is read off the tap rather than carried on
+// the process result, which every host call passes by value. detail is the
+// agent's own error text, for classifying a usage limit.
+func (s spawned) streamFailure() (reason, detail string, failed bool) {
+	if s.res == nil || s.res.TimedOut || s.res.ExitCode != 0 {
+		return "", "", false
 	}
-	if reason, failed := agentusage.Failure(tap); failed {
-		res.StreamFailure = reason
-	}
+	return agentusage.Failure(s.tap)
 }
 
 // spawnLaunch runs one launch: a review launch in its own view of the
@@ -285,10 +284,9 @@ func (st *state) recordSpend(args *launchArgs, attempt int, out spawned, err err
 	return measured, true
 }
 
-// warnUnpriced reports a spawn whose token usage no price covers: without a
-// cap the launch still runs, its tokens are reported, and its cost says
-// unpriced rather than inventing an amount. Only a token-only agent has this
-// much to say — one that reports its cost has simply reported nothing usable.
+// warnUnpriced reports a spawn whose spend has no price: without a cap the
+// launch still runs and its cost says unpriced rather than inventing an
+// amount. Only codex and pi have something actionable to say.
 func (st *state) warnUnpriced(def *agentcatalog.Launch, model string) {
 	if def.Usage == nil || !st.meter.firstUnpriced(def.Name+"\x00"+model) {
 		return
@@ -304,8 +302,8 @@ func (st *state) warnUnpriced(def *agentcatalog.Launch, model string) {
 		st.warn(def.Name + " on " + model + " reported token usage, so its spend is unpriced — price " +
 			model + " in your settings: " + fmt.Sprintf(priceFixTemplate, model))
 	case agentcatalog.UsagePiJSON:
-		st.warn(def.Name + " reported no cost for its run (a zero total is an unknown price, not a free run), " +
-			"so its spend is unpriced")
+		st.warn(def.Name + " reported no usable cost for its run (a call at zero cost is an unknown price, " +
+			"not a free one), so its spend is unpriced")
 	}
 }
 

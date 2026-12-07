@@ -201,7 +201,12 @@ func TestCodexModelFollowsTheLaunchAndConfig(t *testing.T) {
 		{name: "profile override", args: []string{"exec", "-c", "profile=local"}, model: "llama", ok: true},
 		{name: "flag and override disagree on the profile", args: []string{"exec", "-p", "fast", "-c", "profile=local"}},
 		{name: "dotted model override", args: []string{"exec", "-c", "profiles.fast.model=gpt-6.2-astra"}},
-		{name: "open-source run", args: []string{"exec", "--oss"}, model: "gpt-6-luna", ok: true},
+		{name: "open-source run", args: []string{"exec", "--oss"}},
+		{name: "open-source run naming its model", args: []string{"exec", "--oss", "-m", "llama3"}, model: "llama3", ok: true},
+		{
+			name: "local provider naming its model", args: []string{"exec", "--local-provider", "ollama", "--model", "llama3"},
+			model: "llama3", ok: true,
+		},
 	}
 	for _, tc := range cases {
 		if model, ok := CodexModel(home, tc.args); model != tc.model || ok != tc.ok {

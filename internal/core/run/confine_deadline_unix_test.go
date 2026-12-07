@@ -61,7 +61,7 @@ func startSnapshotChild(t *testing.T) *snapshotChild {
 	return child
 }
 
-type hungSnapshotGit struct { //nolint:govet // the embedded view agent reads first, then what the child returned
+type hungSnapshotGit struct {
 	viewAgent
 	child      *snapshotChild
 	result     childResult

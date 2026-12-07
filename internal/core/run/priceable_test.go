@@ -1,6 +1,8 @@
 package run
 
 import (
+	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,6 +50,10 @@ func TestUnpriceableNamesWhatNoMeasurementCanPrice(t *testing.T) {
 		{agent: "codex", home: priced, pass: []string{"--model=gpt-5-mini"}},
 		{agent: "codex", home: configured},
 		{agent: "codex", home: pricedLocal, pass: []string{"--oss", "-m", "llama"}},
+		{
+			agent: "codex", home: configured, pass: []string{"--oss"},
+			want: "codex reports only token usage and verdict cannot price it: an --oss or --local-provider run",
+		},
 		{
 			agent: "codex", home: home, pass: []string{"-m", "gpt-5"},
 			want: "codex reports only token usage and verdict ships no prices",
@@ -139,5 +145,35 @@ func TestRunRefusesAnUnpriceableLaunchUnderAStrictCeiling(t *testing.T) {
 		case !tc.refuse && ref != nil && ref.Code == codeBudgetUnpriceable:
 			t.Errorf("%+v: refused budget-unpriceable: %v", tc, ref)
 		}
+	}
+}
+
+// TestAdmittedPriceStillMeasuresTheSpawn proves the price a launch was
+// admitted under prices its spawn: settings edited between the preflight and
+// the measurement must not leave an admitted launch's spend unknown.
+func TestAdmittedPriceStillMeasuresTheSpawn(t *testing.T) {
+	t.Parallel()
+	home := pricedHome(t)
+	root := fixtureRoot(t)
+	cmdr := &scripted{res: core.Result{Stdout: `{"type":"turn.completed","usage":` +
+		`{"input_tokens":1000000,"cached_input_tokens":0,"output_tokens":0}}` + "\n"}}
+	req := request(root, cmdr)
+	req.Env["HOME"] = home
+	req.Agent, req.MeasureSpend = "codex", true
+	req.PassThrough = []string{"-m", "gpt-5"}
+	// Admission runs after the preflight and before the spawn is tapped.
+	req.Admit = func(context.Context, int) *core.RefusalError {
+		if err := os.Remove(filepath.Join(home, ".config", "verdict", "settings.json")); err != nil {
+			t.Error(err)
+		}
+		return nil
+	}
+	spends := &spent{}
+	req.OnSpend = spends.on
+	// The scripted codex writes no review, so the run itself refuses; the
+	// spawn's spend is what is under test.
+	_, ref := Run(t.Context(), req)
+	if got := strings.Join(spends.rows, ";"); got != "1 1.25 "+spend.PricedTokens {
+		t.Fatalf("spend = %q (refusal %v), want 1.25 priced from the admitted table", got, ref)
 	}
 }

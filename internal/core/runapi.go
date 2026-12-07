@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/spend"
 )
@@ -95,6 +96,11 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	// and a refusal stops the launch before that spawn. The self-review loop
 	// admits each spawn under its spend ceiling and receipts it there.
 	Admit func(ctx context.Context, attempt int) *RefusalError `json:"-"`
+	// Prices, when set, is the price table the caller accepted a cost cap
+	// under: every spawn is measured with it, so a later settings edit cannot
+	// leave an admitted launch unpriceable. Nil reads the settings file once
+	// per invocation.
+	Prices *agentcatalog.Prices `json:"-"`
 	// MeasureSpend asks every launch to request the agent CLI's structured
 	// cost output (the catalog row's usage mode) and measure each spawn's
 	// spend from it. A two-finder execution measures without it; a plain
@@ -102,7 +108,7 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	MeasureSpend bool `json:"-"`
 	// OnSpend, when set, receives each spawn's measured spend — the attempt
 	// counting from 1 as for Admit, the exact USD literal, and how it was
-	// priced (measured from the CLI's own cost, or tokens from the catalog's
+	// priced (measured from the CLI's own cost, or tokens at the operator's
 	// settings prices). A spawn the CLI reported nothing usable for is not
 	// reported.
 	OnSpend func(attempt int, usd, pricedBy string) `json:"-"`

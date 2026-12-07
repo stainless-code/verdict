@@ -30,22 +30,20 @@ func TestPersonalPrices(t *testing.T) { //nolint:revive // the refusal matrix re
 		}
 	}
 
+	// Each case states its own spend section, so the table-shaped ones fail
+	// where they say and not at a row beneath them.
 	for _, tc := range []struct{ name, doc, want string }{
-		{"negative rate", `{"input":-1,"cached_input":0,"output":2}`, "$.spend.prices.m.input"},
-		{"no input", `{"cached_input":0,"output":2}`, "$.spend.prices.m: input is required"},
-		{"string rate", `{"input":"1","cached_input":0,"output":2}`, "$.spend.prices.m.input"},
-		{"unknown key", `{"input":1,"cached_input":0,"output":2,"outpt":9}`, "$.spend.prices.m.outpt"},
-		{"zero input", `{"input":0,"cached_input":0,"output":2}`, "$.spend.prices.m.input"},
-		{"zero output", `{"input":1,"cached_input":0,"output":0}`, "$.spend.prices.m.output"},
-		{"cached over input", `{"input":1,"cached_input":2,"output":3}`, "$.spend.prices.m.cached_input"},
-		{"row not an object", `1`, "$.spend.prices.m"},
-		{"table not an object", `[]`, "$.spend.prices"},
+		{"negative rate", `{"prices":{"m":{"input":-1,"cached_input":0,"output":2}}}`, "$.spend.prices.m.input"},
+		{"no input", `{"prices":{"m":{"cached_input":0,"output":2}}}`, "$.spend.prices.m: input is required"},
+		{"string rate", `{"prices":{"m":{"input":"1","cached_input":0,"output":2}}}`, "$.spend.prices.m.input"},
+		{"unknown key", `{"prices":{"m":{"input":1,"cached_input":0,"output":2,"outpt":9}}}`, "$.spend.prices.m.outpt"},
+		{"zero input", `{"prices":{"m":{"input":0,"cached_input":0,"output":2}}}`, "$.spend.prices.m.input"},
+		{"zero output", `{"prices":{"m":{"input":1,"cached_input":0,"output":0}}}`, "$.spend.prices.m.output"},
+		{"cached over input", `{"prices":{"m":{"input":1,"cached_input":2,"output":3}}}`, "$.spend.prices.m.cached_input"},
+		{"row not an object", `{"prices":{"m":1}}`, "$.spend.prices.m: want an object"},
+		{"table not an object", `{"prices":[]}`, "$.spend.prices: want an object"},
 	} {
-		doc := `{"spend":{"prices":{"m":` + tc.doc + `}}}`
-		if strings.HasPrefix(tc.want, "$.spend.prices:") {
-			doc = `{"spend":{"prices":[` + tc.doc + `]}}`
-		}
-		_, ref := ParsePersonal([]byte(doc))
+		_, ref := ParsePersonal([]byte(`{"spend":` + tc.doc + `}`))
 		if ref == nil || !strings.Contains(ref.Message, tc.want) {
 			t.Errorf("%s: refusal = %v, want one naming %q", tc.name, ref, tc.want)
 		}

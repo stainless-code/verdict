@@ -46,7 +46,12 @@ type Tap struct { //nolint:govet // the stream fields read in lifecycle order, n
 	pending []byte
 	// prices is the operator's price table a token-only format is priced
 	// from; the zero table prices nothing.
-	prices   agentcatalog.Prices
+	prices agentcatalog.Prices
+	// failure and detail are the stream's verdict over its own run, from the
+	// last record that stated one; "" while that was a clean stop. They are
+	// set as each line arrives, so a stream too large to price keeps them.
+	failure  string
+	detail   string
 	mu       sync.Mutex
 	kept     int
 	format   string
@@ -119,6 +124,9 @@ func (t *Tap) buffer(p []byte) {
 		return
 	}
 	if len(t.pending)+len(p) > maxLineBytes {
+		head := make([]byte, recordHeadBytes)
+		n := copy(head, t.pending)
+		t.judge(head[:n+copy(head[n:], p)], false)
 		t.overflow, t.skipping, t.pending = true, true, nil
 		return
 	}
@@ -136,7 +144,9 @@ func (t *Tap) endLine() {
 	t.last = append(t.last[:0], line...)
 	// A half-written object anywhere — not only at the end — means the
 	// stream lost bytes, so nothing read from it can be trusted.
-	if line[0] == '{' && !json.Valid(line) {
+	cut := line[0] == '{' && !json.Valid(line)
+	t.judge(line, !cut)
+	if cut {
 		t.overflow = true
 		return
 	}
@@ -159,10 +169,15 @@ func (t *Tap) endLine() {
 func (t *Tap) settled() (kept [][]byte, last []byte, prices agentcatalog.Prices, ok bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.flush()
+	return t.lines, t.last, t.prices, !t.overflow
+}
+
+// flush settles a final line the stream never terminated.
+func (t *Tap) flush() {
 	if len(bytes.TrimSpace(t.pending)) > 0 || t.skipping {
 		t.endLine()
 	}
-	return t.lines, t.last, t.prices, !t.overflow
 }
 
 // keeps reports whether one line is one the format reads. The check is a

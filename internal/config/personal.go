@@ -47,13 +47,6 @@ type PersonalSpend struct {
 	EnforceCap           bool
 }
 
-// IsZero reports a spend section that states nothing: no ceiling, no consent
-// rule, and no price.
-func (s PersonalSpend) IsZero() bool {
-	return s.BudgetUSD == nil && s.MonthlyBudgetUSD == nil && !s.RequireKnownEstimate &&
-		!s.EnforceCap && len(s.Prices) == 0
-}
-
 // PersonalPrivacy holds the exclusion globs fetch enforces before any
 // model-facing export is produced. Repository scopes and flags can never
 // narrow, remove, or except these exclusions.

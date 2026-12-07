@@ -30,7 +30,7 @@ func Dispatch(
 	}
 	st := &state{
 		req: req, warnings: append([]string{}, req.Warnings...), defs: agents,
-		meter: &meter{}, usage: &usageGate{},
+		meter: &meter{}, usage: &usageGate{}, prices: admittedPrices(req),
 	}
 	args, ref := st.dispatchArgs(ctx, directive)
 	if ref != nil {
@@ -90,7 +90,7 @@ func (st *state) dispatchSpawn(ctx context.Context, args *launchArgs, directive 
 	if measured, ok := st.recordSpend(args, 1, spawn, err); ok {
 		out.USD, out.PricedBy = measured.USD, measured.PricedBy
 	}
-	return out, st.verdict(ctx, args, spawn.res, err, artifactState{exists: true, regular: true, fresh: true})
+	return out, st.verdict(ctx, args, spawn, err, artifactState{exists: true, regular: true, fresh: true})
 }
 
 // admit runs the request's admission hook before one spawn.
@@ -228,8 +228,13 @@ func Personal(env map[string]string) ([]config.PersonalAgent, *spend.Policy, *co
 	return prefs.Agents, personalPolicy(prefs.Spend), nil
 }
 
+// personalPolicy is the policy the settings file states, nil when it states
+// none. A price is not a policy: a non-nil one replaces the guards a resumed
+// execution captured, so a prices-only file would drop its personal limit and
+// known-estimate rule.
 func personalPolicy(settings config.PersonalSpend) *spend.Policy {
-	if settings.IsZero() {
+	if settings.BudgetUSD == nil && settings.MonthlyBudgetUSD == nil &&
+		!settings.RequireKnownEstimate && !settings.EnforceCap {
 		return nil
 	}
 	policy := &spend.Policy{RequireKnown: settings.RequireKnownEstimate, EnforceCap: settings.EnforceCap}

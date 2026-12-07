@@ -578,6 +578,9 @@ func attachReceipts(dir string, res *CostResult) {
 	}
 	raw, err := jq.CappedFile(path, jq.MaxCostBytes)
 	if err != nil {
+		// The ledger exists, so reading it as no receipts would report a
+		// smaller total as if it were complete.
+		res.Warns = append(res.Warns, warnBudgetUnreadable)
 		return
 	}
 	doc, err := jq.DecodeOrdered(raw)

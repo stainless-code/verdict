@@ -200,6 +200,10 @@ func run(ctx context.Context, req *Request, ph phases) (*Response, *core.Refusal
 	if ref != nil {
 		return nil, ref
 	}
+	// Read once: every round is measured with the rows the cap was accepted
+	// under, whatever the settings file says by then.
+	prices := runcore.Prices(req.Flow.Env)
+	req.Flow.Prices = &prices
 	if ref := lp.refuseUnpriceable(); ref != nil {
 		return nil, ref
 	}

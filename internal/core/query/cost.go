@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/spend"
 )
 
 const (
@@ -20,12 +22,14 @@ const (
 )
 
 type costBucket struct {
+	// measured is the rollup's settled spend, exact: the rollup carries the
+	// receipts' own decimal, and a float would round or drift it.
+	measured      *big.Rat
 	runs          int
 	modelRuns     int
 	input         float64
 	output        float64
 	est           float64
-	measured      float64
 	measuredRows  int
 	inputUnknown  bool
 	outputUnknown bool
@@ -52,7 +56,7 @@ type costAggregate struct { //nolint:govet // the dimension and its measured sum
 	by      string
 	// measured is the spend these bundles' receipts settled, summed the way
 	// report --cost sums it, and the receipts that priced it.
-	measured     float64
+	measured     *big.Rat
 	measuredRows int
 	aggregateState
 }
@@ -83,7 +87,7 @@ func (a *costAggregate) addBundle(layer *Layer, root Root, bundle string, known 
 		a.fail(root, bundle, "missing-cost", "cost record is absent")
 		return
 	}
-	a.measured += measured
+	a.addMeasuredTotal(measured)
 	a.measuredRows += measuredRows
 	if a.by == keyModel {
 		addModelRecords(a.buckets, records)
@@ -112,21 +116,39 @@ func (a *costAggregate) observeBundle(layer *Layer, root Root, bundle string, kn
 
 // rollupMeasured reads the measured spend one bundle's rollup joined from its
 // receipts, and how many receipts contributed.
-func rollupMeasured(cost *jq.Obj) (float64, int) {
-	usd, ok := readcommon.NumVal(field(cost, readcommon.KeyMeasuredUSD))
+func rollupMeasured(cost *jq.Obj) (*big.Rat, int) {
+	lit, ok := field(cost, readcommon.KeyMeasuredUSD).(jq.Number)
 	if !ok {
-		return 0, 0
+		return nil, 0
+	}
+	usd, ok := spend.ParseAmount(string(lit))
+	if !ok {
+		return nil, 0
 	}
 	rows, _ := jq.IntOf(field(cost, readcommon.KeyMeasuredReceipts))
 	return usd, rows
 }
 
-// addMeasured folds one bundle's measured spend into its bucket.
-func addMeasured(bucket *costBucket, usd float64, rows int) {
-	if rows == 0 {
+// addMeasuredTotal folds one bundle's measured spend into the run's own sum.
+func (a *costAggregate) addMeasuredTotal(usd *big.Rat) {
+	if usd == nil {
 		return
 	}
-	bucket.measured += usd
+	if a.measured == nil {
+		a.measured = new(big.Rat)
+	}
+	a.measured.Add(a.measured, usd)
+}
+
+// addMeasured folds one bundle's measured spend into its bucket.
+func addMeasured(bucket *costBucket, usd *big.Rat, rows int) {
+	if rows == 0 || usd == nil {
+		return
+	}
+	if bucket.measured == nil {
+		bucket.measured = new(big.Rat)
+	}
+	bucket.measured.Add(bucket.measured, usd)
 	bucket.measuredRows += rows
 }
 
@@ -288,11 +310,13 @@ func costRows(buckets map[string]*costBucket, by string) []any {
 
 // addMeasuredKeys carries a settled spend amount on one wire object: absent
 // when no receipt priced it, so a bundle without receipts reads unchanged.
-func addMeasuredKeys(obj *jq.Obj, usd float64, rows int) {
-	if rows == 0 {
+// The amount is the rollup's own, unrounded: report --cost reports it at the
+// receipts' precision, and display rounding belongs to the human renderer.
+func addMeasuredKeys(obj *jq.Obj, usd *big.Rat, rows int) {
+	if rows == 0 || usd == nil {
 		return
 	}
-	obj.Set(readcommon.KeyMeasuredUSD, roundCost(usd))
+	obj.Set(readcommon.KeyMeasuredUSD, jq.Number(spend.FormatRat(usd)))
 	obj.Set(readcommon.KeyMeasuredReceipts, rows)
 }
 
@@ -310,7 +334,7 @@ func measuredCost(value float64, unknown bool) any {
 	return roundCost(value)
 }
 
-func costTotals(buckets map[string]*costBucket, by string, measured float64, measuredRows int) *jq.Obj {
+func costTotals(buckets map[string]*costBucket, by string, measured *big.Rat, measuredRows int) *jq.Obj {
 	total := sumCostBuckets(buckets)
 	totals := jq.NewObj(
 		"runs", total.runs,

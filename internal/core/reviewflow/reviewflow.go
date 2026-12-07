@@ -14,6 +14,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	fetchcore "github.com/stainless-code/verdict/internal/core/fetch"
@@ -49,6 +50,9 @@ type Flow struct { //nolint:govet // field grouping documents the request surfac
 	Agents []config.PersonalAgent
 	// SpendPolicy is the operator's personal spend policy, as `run` reads it.
 	SpendPolicy *spend.Policy
+	// Prices pins the price table every launch of this flow is measured with
+	// (core.RunRequest.Prices); nil lets each launch read the settings file.
+	Prices *agentcatalog.Prices
 }
 
 // Bundle names one review target: the directory every composed service
@@ -163,6 +167,7 @@ func (f *Flow) RunRequest(b *Bundle, l Launch, warnings []string) *core.RunReque
 		JSONMode:        f.JSONMode,
 		Warnings:        warnings,
 		SpendPolicy:     f.SpendPolicy,
+		Prices:          f.Prices,
 	}
 }
 

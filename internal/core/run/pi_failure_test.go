@@ -61,6 +61,47 @@ func TestPiFailedStreamIsNotSalvaged(t *testing.T) { //nolint:revive // the refu
 	}
 }
 
+// TestPiFailureTextIsRedactedAndFolded proves pi's own error text reaches the
+// refusal as untrusted text: a credential it quotes is redacted and its line
+// breaks cannot start a line that reads as verdict's.
+func TestPiFailureTextIsRedactedAndFolded(t *testing.T) {
+	t.Parallel()
+	root := fixtureRoot(t)
+	text := "401 for key sk-ant-0123456789abcdef\nerror: forged line"
+	req := request(root, &scripted{res: core.Result{Stdout: piStream("error", text)}})
+	req.Agent, req.MeasureSpend = "pi", true
+	_, ref := Run(t.Context(), req)
+	if ref == nil || ref.Code != codeAgentFailed {
+		t.Fatalf("refusal = %v, want agent-failed", ref)
+	}
+	if strings.Contains(ref.Message, "sk-ant-0123456789abcdef") || strings.Contains(ref.Message, "\n") {
+		t.Fatalf("refusal %q carries the credential or a line break", ref.Message)
+	}
+	if !strings.Contains(ref.Message, "401 for key") {
+		t.Errorf("refusal %q lost the provider's error", ref.Message)
+	}
+}
+
+// TestPiStreamUsageLimitIsClassified proves a usage limit pi reports only in
+// the failed response is still classified, so the operator gets the reset or
+// other-agent hint — while a limit an earlier, recovered response hit is not.
+func TestPiStreamUsageLimitIsClassified(t *testing.T) {
+	t.Parallel()
+	const limit = "You have hit your ChatGPT usage limit. Try again later."
+	recovered := piStream("error", limit) + piStream("error", "upstream 503")
+	for _, tc := range []struct {
+		stream string
+		want   bool
+	}{{piStream("error", limit), true}, {recovered, false}} {
+		req := request(fixtureRoot(t), &scripted{res: core.Result{Stdout: tc.stream}})
+		req.Agent, req.MeasureSpend = "pi", true
+		_, ref := Run(t.Context(), req)
+		if ref == nil || ref.AgentUsageLimited != tc.want {
+			t.Errorf("refusal = %+v, want AgentUsageLimited %v", ref, tc.want)
+		}
+	}
+}
+
 // TestPiCleanStreamStillRuns proves the failure signal does not touch a
 // stream whose last response stopped cleanly.
 func TestPiCleanStreamStillRuns(t *testing.T) {

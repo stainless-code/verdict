@@ -135,6 +135,7 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 	defer func() { st.carry(resp, ref) }()
 	st.meter = &meter{}
 	st.usage = &usageGate{}
+	st.prices = admittedPrices(st.req)
 	if err := ctx.Err(); err != nil {
 		return nil, st.refuse(codeCanceled, msgCanceled)
 	}
@@ -567,7 +568,7 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 	if len(out) > probeOutputCap {
 		out = out[:probeOutputCap]
 	}
-	if result := probeFailure(pctx, out, &res, err, args.def.ProbeMatch); result != "" {
+	if result := probeFailure(pctx, out, res, err, args.def.ProbeMatch); result != "" {
 		return st.refuse(codeAgentMismatch, fmt.Sprintf(
 			"agent '%s' at %s failed its identity probe: %s", args.def.Name, args.bin, result))
 	}
@@ -586,7 +587,7 @@ func (st *state) probeBudget() time.Duration {
 
 // probeFailure names why an identity probe cannot vouch for the binary, and
 // stays empty when the match is present in the captured window.
-func probeFailure(pctx context.Context, out string, res *core.Result, err error, match string) string {
+func probeFailure(pctx context.Context, out string, res core.Result, err error, match string) string {
 	switch {
 	case pctx.Err() != nil || res.TimedOut:
 		return "timed out"
@@ -611,6 +612,9 @@ type state struct { //nolint:govet // request first: the service reads one invoc
 	meter       *meter
 	usage       *usageGate
 	receiptID   string
+	// prices is the table this invocation was admitted under, read once so
+	// the preflight and every spawn's measurement agree.
+	prices agentcatalog.Prices
 	// ws is the execution's reviewed tree every review launch copies its
 	// view from; nil for a render and for a dispatch, which run no review.
 	ws *workspace
@@ -981,15 +985,14 @@ func (st *state) launch(ctx context.Context, args *launchArgs) (*core.RunRespons
 		return nil, ref
 	}
 	spawn, err := st.spawnAgent(ctx, args, args.prompt)
-	res := spawn.res
 	st.recordSpend(args, 1, spawn, err)
 	if ref := args.checkpoint(); ref != nil {
 		return nil, ref
 	}
-	if salvageAllowed(ctx, res, err) && st.salvageReview(args, st.agentText(spawn)) {
+	if salvageAllowed(ctx, spawn, err) && st.salvageReview(args, st.agentText(spawn)) {
 		rec.Salvaged = true
 	}
-	return st.finish(ctx, args, rec, launched, started, res, err, nil, argSecrets)
+	return st.finish(ctx, args, rec, launched, started, spawn, err, nil, argSecrets)
 }
 
 // resolve finds the agent binary on PATH. "Not installed" is the launcher's
@@ -1105,13 +1108,14 @@ func (st *state) childEnv() []string {
 
 // finish writes the outcome record and turns the observations into the run's
 // answer: the cancel, the agent's failure, the watchdog, then the artifact
-// assertion. res is nil when no process ever started. rep carries the
+// assertion. spawn.res is nil when no process ever started. rep carries the
 // repair-loop attempts, nil on a one-shot run.
 func (st *state) finish(ctx context.Context, args *launchArgs, rec *launcher, launched, started time.Time,
-	res *core.Result, spawnErr error, rep *core.RunRepair, argSecrets []string,
+	spawn spawned, spawnErr error, rep *core.RunRepair, argSecrets []string,
 ) (*core.RunResponse, *core.RefusalError) {
 	art := inspectArtifact(args.abs, launched)
-	ref := st.verdict(ctx, args, res, spawnErr, art)
+	res := spawn.res
+	ref := st.verdict(ctx, args, spawn, spawnErr, art)
 	ended := st.now()
 	if writeRef := st.recordOutcome(rec, args.dir, ended, started, res, art, rep, argSecrets); writeRef != nil {
 		if ref == nil {
@@ -1184,9 +1188,11 @@ func (st *state) refused(ref *core.RefusalError, res *core.Result, ended time.Ti
 // on: a cancel outranks everything (the command never finished), then an unsafe
 // seed path (its own path and remedy), a spawn failure, the watchdog, the
 // non-zero exit, and finally the artifact assertion.
-func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result, spawnErr error,
+func (st *state) verdict(ctx context.Context, args *launchArgs, spawn spawned, spawnErr error,
 	art artifactState,
 ) *core.RefusalError {
+	res := spawn.res
+	reason, detail, streamFailed := spawn.streamFailure()
 	policy, policyFailed := errors.AsType[*policyError](spawnErr)
 	seed, unsafeSeed := errors.AsType[*seedPathError](spawnErr)
 	switch {
@@ -1212,8 +1218,8 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 			args.def.Name, args.timeout))
 	case res.ExitCode != 0:
 		return st.agentFailed(args, res)
-	case res.StreamFailure != "":
-		return st.streamFailed(args, res)
+	case streamFailed:
+		return st.streamFailed(args, res, reason, detail)
 	}
 	return st.artifactRefusal(args, art, res)
 }
@@ -1222,11 +1228,7 @@ func (st *state) verdict(ctx context.Context, args *launchArgs, res *core.Result
 // tail, and — for a launch verdict's sandbox wrapped whose row has no
 // live-verified sandboxed sign-in — why the sandbox may be the cause.
 func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalError {
-	binary := strings.ToLower(filepath.Base(args.def.Binary))
-	switch ext := filepath.Ext(binary); ext {
-	case ".exe", ".cmd", ".bat", ".ps1":
-		binary = strings.TrimSuffix(binary, ext)
-	}
+	binary := limitName(args)
 	limited := agentUsageLimited(binary, len(args.usage) != 0 || (binary == nameCodex && codexJSON(args.argv)), res)
 	var hint core.Trusted
 	if !limited {
@@ -1239,16 +1241,43 @@ func (st *state) agentFailed(args *launchArgs, res *core.Result) *core.RefusalEr
 		args.def.Name, res.ExitCode, core.Trusted(st.agentOutput(args, res)), hint)}
 }
 
+// limitName is the launch binary as the usage-limit rules know it: Windows
+// installs the same CLI behind an extension.
+func limitName(args *launchArgs) string {
+	binary := strings.ToLower(filepath.Base(args.def.Binary))
+	switch ext := filepath.Ext(binary); ext {
+	case ".exe", ".cmd", ".bat", ".ps1":
+		return strings.TrimSuffix(binary, ext)
+	}
+	return binary
+}
+
 // streamFailed is the refusal for an agent whose own structured stream
 // reported a failed or cut-short run while its process exited 0: pi's JSON
 // mode names the failure in the stream, so the wait code alone would read as
-// a clean round.
-func (st *state) streamFailed(args *launchArgs, res *core.Result) *core.RefusalError {
-	binary := strings.ToLower(filepath.Base(args.def.Binary))
-	limited := agentUsageLimited(binary, len(args.usage) != 0, res)
+// a clean round. reason and detail are the agent's text, so reason is redacted
+// as its output tail is, bounded, and left untrusted for Msgf to fold. A usage
+// limit pi reports only in the failed response reaches no stderr line, so
+// detail takes the same rule.
+func (st *state) streamFailed(args *launchArgs, res *core.Result, reason, detail string) *core.RefusalError {
+	binary := limitName(args)
+	limited := agentUsageLimited(binary, len(args.usage) != 0, res) || limitDiagnostic(binary, detail)
+	shown := st.redact(args, reason)
+	if len(shown) > messageTailCap {
+		shown = strings.ToValidUTF8(shown[:messageTailCap], "") + "…"
+	}
 	return &core.RefusalError{Code: codeAgentFailed, AgentUsageLimited: limited, Message: core.Msgf(
 		"%s reported a failed run in its output — %s — its structured mode exits 0 on a failed response, "+
-			"so the round is a failed agent, not a review", args.def.Name, core.Trusted(res.StreamFailure))}
+			"so the round is a failed agent, not a review", args.def.Name, shown)}
+}
+
+// redact is agent text bound for a refusal, run through verify's sanitizer
+// (escapes stripped first, then environment values, token shapes, bearer and
+// authorization headers, userinfo URLs) and then the argv secrets.
+func (st *state) redact(args *launchArgs, text string) string {
+	_, argSecrets := st.displayArgv(args)
+	return scrubSecrets(verifycore.SanitizeTail(text, st.req.Environ), st.req.Environ,
+		verifycore.StripControlledSecrets(argSecrets))
 }
 
 // signInHint names a sandboxed launch's unverified sign-in as a possible cause
@@ -1283,17 +1312,13 @@ const agentOutputTag = "  agent: "
 // agent's own error — a provider's out-of-credit reply, a
 // refused write — is printed there, and without it every failure reads as the
 // same bare exit code. It is empty when the agent printed nothing. The whole
-// capture (the watchdog caps it at 1 MiB) runs through verify's sanitizer
-// (escapes stripped first, then environment values, token shapes, bearer and
-// authorization headers, userinfo URLs), the argv secrets are scrubbed from
-// the escape-free text, and only then is it cut. Cutting first would let a
-// credential split by the cut keep a recognizable half, and a bounded window
+// capture (the watchdog caps it at 1 MiB) is redacted and only then cut.
+// Cutting first would let a credential split by the cut keep a recognizable
+// half, and a bounded window
 // is no safer: sanitizing the rest of it can shrink the text until a token at
 // the window's left edge lands in the tail.
 func (st *state) agentOutput(args *launchArgs, res *core.Result) string {
-	_, argSecrets := st.displayArgv(args)
-	clean := scrubSecrets(verifycore.SanitizeTail(res.Stdout+res.Stderr, st.req.Environ),
-		st.req.Environ, verifycore.StripControlledSecrets(argSecrets))
+	clean := st.redact(args, res.Stdout+res.Stderr)
 	tail := strings.TrimSpace(strings.ToValidUTF8(tailOf(clean, messageTailCap), ""))
 	if tail == "" {
 		return ""

@@ -33,6 +33,14 @@ func Prices(env map[string]string) agentcatalog.Prices {
 	return agentcatalog.PricesOf(prefs.Spend.Prices)
 }
 
+// admittedPrices is the table req was admitted under, else the settings file's.
+func admittedPrices(req *core.RunRequest) agentcatalog.Prices {
+	if req.Prices != nil {
+		return *req.Prices
+	}
+	return Prices(req.Env)
+}
+
 // Unpriceable says why a launch of req's agent cannot be priced, "" when it
 // can: its CLI reports its own cost (claude, opencode, pi), or it reports
 // token usage and runs a model the operator priced in settings (codex with
@@ -45,7 +53,7 @@ func Unpriceable(req *core.RunRequest, agents []config.PersonalAgent) string {
 	if !ok {
 		return ""
 	}
-	return unpriceable(req.Env, &def, req.PassThrough, Prices(req.Env))
+	return unpriceable(req.Env, &def, req.PassThrough, admittedPrices(req))
 }
 
 // unpriceable is Unpriceable for one resolved row and its `--` tail.
@@ -115,7 +123,8 @@ func codexPriceFix(req *core.RunRequest, agents []config.PersonalAgent) string {
 		model, _ = spawnModel(req.Env, &def, "", req.PassThrough)
 	}
 	if model == "" {
-		return "name codex's model (`-- -m <model>`, or `model` in its config.toml) and price it under " +
+		return "name codex's model (`-- -m <model>`, or `model` in its config.toml unless the run is " +
+			"--oss) and price it under " +
 			"spend.prices in your settings: " + fmt.Sprintf(priceFixTemplate, "<model>")
 	}
 	return "price " + model + " under spend.prices in your settings: " + fmt.Sprintf(priceFixTemplate, model)
@@ -129,7 +138,11 @@ func (st *state) refuseUnpriceable(monthlyCap string, requireKnown bool) *core.R
 	if monthlyCap == "" || !requireKnown || st.req.ConsentOverBudget {
 		return nil
 	}
-	why := Unpriceable(st.req, st.defs)
+	def, ok := st.lookupAgent(st.req.Agent)
+	if !ok {
+		return nil
+	}
+	why := unpriceable(st.req.Env, &def, st.req.PassThrough, st.prices)
 	if why == "" {
 		return nil
 	}

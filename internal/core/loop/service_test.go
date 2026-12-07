@@ -1139,3 +1139,35 @@ func assertRemedy(t *testing.T, agent, msg string) {
 		}
 	}
 }
+
+// TestLoopLaunchesCarryTheAdmittedPrices proves a capped loop hands every
+// launch the price table its cap was accepted under, so a settings edit
+// between rounds cannot leave a spawn's spend unknown after it was paid for.
+func TestLoopLaunchesCarryTheAdmittedPrices(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 1)
+	home := t.TempDir()
+	settings := filepath.Join(home, ".config", "verdict", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"spend":{"prices":{"gpt-5":`+
+		`{"input":1.25,"cached_input":0.125,"output":10}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.req.Flow.Env["HOME"] = home
+	h.req.Agent, h.req.MaxCostUSD, h.req.AgentArgs = "codex", "2", []string{"-m", "gpt-5"}
+	if _, ref := run(t.Context(), h.req, &fake{t: t, s: h.script}); ref != nil {
+		t.Fatalf("a priced capped loop refused: %v", ref)
+	}
+	if err := os.Remove(settings); err != nil {
+		t.Fatal(err)
+	}
+	launch := h.req.Flow.RunRequest(&reviewflow.Bundle{}, reviewflow.Launch{Agent: "codex"}, nil)
+	if launch.Prices == nil {
+		t.Fatal("the launch carries no admitted price table")
+	}
+	if _, ok := launch.Prices.For("gpt-5"); !ok {
+		t.Error("the admitted table lost gpt-5")
+	}
+}

@@ -389,7 +389,7 @@ func TestSnapshotRefusalPrefersParentDeadline(t *testing.T) {
 
 	st := state{}
 	args := launchArgs{}
-	ref := st.verdict(ctx, &args, nil, &core.StartError{Err: errSnapshotTimeout}, artifactState{})
+	ref := st.verdict(ctx, &args, spawned{}, &core.StartError{Err: errSnapshotTimeout}, artifactState{})
 	if ref == nil || ref.Code != "canceled" || ref.SnapshotTimedOut {
 		t.Fatalf("refusal = %+v, want canceled without a snapshot timeout", ref)
 	}

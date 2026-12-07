@@ -14,8 +14,10 @@ Fix: address the error named above and re-run `verdict adopt`.
 
 ## `agent-failed`
 
-Cause: the launched agent exited non-zero. If the hint identifies a provider
-usage limit, wait for the reset or re-run with another agent (`--agent <name>`).
+Cause: the launched agent exited non-zero, or `pi`'s JSON output reports a
+failed run while exiting 0. The refusal then names the stop reason; one it could
+not read counts as failed too. If the hint identifies a provider usage limit,
+wait for the reset or re-run with another agent (`--agent <name>`).
 
 Fix: read the recorded tail in `launcher.json`. If the agent declined the content, re-run with another agent (`--agent <name>`). Otherwise the fix follows the verb that launched it:
 
@@ -523,9 +525,9 @@ Fix: re-run with `--consent-over-budget` to consent to the blind run (or relax `
 
 ## `budget-unpriceable`
 
-Cause: a cost cap is set — `loop --max-cost-usd`, or a monthly ceiling with `require_known_estimate` on `run` — and verdict cannot price the agent's launch: it reports only token usage (codex) and its model is unnamed, or the operator has not priced the model it names. Its spend would be unknown, so the cap could not be enforced; verdict refuses before the first spawn instead of paying for one blind — except a `run` whose invocation passes `--consent-over-budget`, which accepts the unknown spend. An agent CLI that reports its own cost (`claude`, `opencode`, `pi`) is priced and never refused.
+Cause: a cost cap is set — `loop --max-cost-usd`, or a monthly ceiling with `require_known_estimate` on `run` — and verdict cannot price the agent's launch: it reports only token usage (codex) and its model is unnamed (an `--oss` or `--local-provider` run needs `-m`), the operator has not priced the model it names, or your `--` arguments choose the agent's output format (`--output-format text` for `claude`), which stops verdict requesting the output it measures. Its spend would be unknown, so the cap could not be enforced; verdict refuses before the first spawn instead of paying for one blind — except a `run` whose invocation passes `--consent-over-budget`, which accepts the unknown spend. An agent CLI that reports its own cost (`claude`, `opencode`, `pi`) needs no price, and is refused only for that output-format override.
 
-Fix: price the model the launch runs, under `spend.prices` in the operator settings, e.g. `{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}}`; for codex also name the model — `-- -m <model>`, or `model` in its `config.toml`. The refusal prints the exact row for the model it resolved. Alternatively review with an agent whose CLI reports its cost, or drop the cap and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation).
+Fix: price the model the launch runs, under `spend.prices` in the operator settings, e.g. `{"spend":{"prices":{"gpt-5.2":{"input":1.25,"cached_input":0.125,"output":10}}}}`; for codex also name the model — `-- -m <model>`, or `model` in its `config.toml`. Remove an output-format override from your `--` arguments. The refusal prints the exact row for the model it resolved. Alternatively review with an agent whose CLI reports its cost, or drop the cap and bound the loop with `--max-rounds` and `--timeout` (on `run`, pass `--consent-over-budget` for the invocation).
 
 ## `bundle-ambiguous`
 

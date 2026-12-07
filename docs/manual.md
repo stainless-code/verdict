@@ -5293,11 +5293,14 @@ price nothing; a name with interior spaces is stored as written. The
 settings file is read under the same parser as every other personal section, so
 a bad row refuses `bad-config` with the path to fix.
 
-Without a price a capped launch refuses typed `budget-unpriceable` before it
-spends anything, and the refusal names the exact row to add. Without a cap the
-launch still runs, and its spend reads unpriced — a warning line naming the
-settings row — instead of a number nothing could justify; nothing books it as
-$0.
+Without a price, `loop --max-cost-usd` refuses typed `budget-unpriceable`
+before it spends anything. A `run` refuses the same way when it has a monthly
+ceiling and `require_known_estimate`, unless the invocation passes
+`--consent-over-budget`; a monthly ceiling alone refuses nothing here. The
+refusal names the exact row to add. Otherwise the launch still runs, and its
+spend reads unpriced — a warning line naming the settings row — instead of a
+number nothing could justify; nothing books it as $0. One invocation, and every
+round of a `loop`, is measured with the prices read when it was admitted.
 
 The monthly ceiling (`monthly_budget_usd`) is month-to-date spend — exact
 decimal sum of cost receipts in `.verdict/state/*/budget.json` and `cost.json`
@@ -5425,6 +5428,12 @@ stops asking for it rather than failing.
 | `opencode` | `--format json`        | the sum of every `step_finish` event's `part.cost`                                                                                                         | `measured`  |
 | `pi`       | `--mode json`          | the sum of every `message_end` event's `message.usage.cost.total` plus a `compaction_end`'s summarization cost (the final text still feeds review salvage) | `measured`  |
 
+A `pi` call that reports a cost of zero leaves the whole spawn unpriced, because
+a provider with no published rates reports zero. Pi's JSON mode also exits 0 on
+a failed response, so verdict reads the stream: a last response that stopped on
+`error`, `aborted`, or `length`, a run pi settled as aborted, or a terminal
+record too large or cut short to read is `agent-failed`, with nothing salvaged.
+
 Codex's stream names no model, so verdict resolves the model the launch runs
 with Codex's own precedence: `-m`/`--model` first; otherwise a `-c model=…`
 override or the selected profile's `model` — which must agree when both are set
@@ -5437,8 +5446,10 @@ non-string value, a dotted path, an inline table), or two sources that
 disagree, leave the spawn unpriced rather than priced as the cheaper guess. A
 Codex spawn is token-priced only for a model the operator priced under
 `spend.prices`; the provider is not a reason to refuse one, so a priced local or
-non-OpenAI model (`--oss`, `--local-provider`, another `model_provider`) prices
-the same way. Usage with prompt-cache writes (priced per retention tier) and an
+non-OpenAI model (another `model_provider`) prices the same way. An `--oss` or
+`--local-provider` run takes its provider's own default model rather than the
+configured one, so it is priced only when `-m`/`--model` names the model. Usage
+with prompt-cache writes (priced per retention tier) and an
 all-zero usage report are never priced. The same resolved model is recorded on
 the spawn's receipt and keys its projection.
 
@@ -8590,7 +8601,9 @@ round whose spend could not be measured stops the loop before its next spawn
 it, the loop warns and continues. A launch nothing could price never starts
 under the ceiling: when the agent's CLI reports only token usage (`codex`) and
 the model it runs is unnamed — no `-m`/`--model` and no `model` in its
-`config.toml` — or the model it names has no price, `--max-cost-usd` refuses
+`config.toml` (which an `--oss` or `--local-provider` run does not use) — or the
+model it names has no price, or your `--` arguments choose any agent's output
+format, `--max-cost-usd` refuses
 typed `budget-unpriceable` before the first spawn and before any receipt is
 written, the plan (`--print`) included. The refusal names the exact settings
 row that would price it:
@@ -8608,8 +8621,8 @@ row that would price it:
 Name the model (`-- -m <model>`), review with an agent that reports its own cost
 (`claude`, `opencode`, `pi`), or drop the ceiling and bound the loop with
 `--max-rounds` and `--timeout`. Without `--max-cost-usd` nothing changes: an
-unpriced launch still runs, reports the token usage it saw, and its cost reads
-unpriced rather than inventing an amount.
+unpriced launch still runs, and its cost reads unpriced rather than inventing an
+amount.
 
 Receipts go to `--output <dir>`, a new directory (an existing one refuses
 `bad-flags`; default `.verdict/loop/<stamp>` in the checkout): `round-N.json`
