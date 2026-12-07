@@ -4465,13 +4465,12 @@ your user account can write, your checkout included. There, review an
 untrusted pull request with `claude` or `codex`, or inside an OS-isolated
 environment — a VM or container with no access to your other files and
 credentials. A disposable checkout alone is not that: it protects neither
-your other files nor a sibling launch's artifacts. Even inside the sandbox,
-the residuals it names remain: on Linux, loopback services and
-abstract-namespace unix sockets (STA-539). A review agent can always read the
-reviewed tree and the bundle, and use the network: every remote address on
-macOS, and (but for `opencode` and `codex`, see the
-[review sandbox](#review-sandbox) below) no loopback service; on Linux loopback
-included. A review of a directory
+your other files nor a sibling launch's artifacts. A review agent can always read the
+reviewed tree and the bundle. On macOS it also has the network: every remote
+address, and (but for `opencode` and `codex`, see the
+[review sandbox](#review-sandbox) below) no loopback service. On Linux it has
+a network of its own and reaches only what verdict's proxy lists (`codex`,
+which keeps its own sandbox, is outside that). A review of a directory
 outside any git checkout — the temp directory `demo` reviews a pull request
 URL in, or a plain directory — copies none of it: its copy holds the bundle
 alone, from which a remote review reads its diff. A snapshot that cannot be
@@ -4492,18 +4491,19 @@ review text verdict may post. On macOS the launch runs under
 `/usr/bin/sandbox-exec` with a generated profile; on Linux under `bwrap`
 (bubblewrap, run by the path verdict resolved) with a read-only `/`, a fresh
 `/dev`, and a private PID namespace whose `/proc` hides other processes'
-environments. Remote egress stays open — the agent has to reach its model
-API — but on macOS a review launch connects to neither `127.0.0.1` nor `::1`,
+environments. On macOS remote egress stays open — the agent has to reach its model
+API — but a review launch connects to neither `127.0.0.1` nor `::1`,
 so a service listening on your own machine (a dev server, a database console,
 Docker's API) answers nothing to it. A model server bound to loopback is out
 of reach too unless you list its port in settings (below): point the agent at
 a remote endpoint, list the port, or review with
-`--allow-unsandboxed-review`. On Linux the launch shares the host's network
-namespace, loopback included (see Sockets below). Two rows are outside the
-bound as stated: `codex` runs its own sandbox instead of verdict's, so the
-rule is not part of its profile, and `opencode` drives a private server over
-loopback on a kernel-assigned port, so its launches carry no loopback rule at
-all (see "Sockets and services").
+`--allow-unsandboxed-review`. On Linux the launch gets a network namespace
+of its own, whose one way out is a proxy verdict runs for it (see "Network
+(Linux)" below). Two rows are outside the bound as stated: `codex` runs its
+own sandbox instead of verdict's, so neither the macOS rule nor the Linux
+namespace is applied to it, and on macOS `opencode` drives a private server
+over loopback on a kernel-assigned port, so its launches carry no loopback
+rule at all (see "Sockets and services").
 
 - **Writes** reach only the launch's snapshot directory — its working copy
   and the private `TMPDIR` beside it, both removed after the launch — the
@@ -4581,17 +4581,89 @@ all (see "Sockets and services").
   socket directories in the credential table. The launch inherits none of
   `SSH_AUTH_SOCK`, `DBUS_SESSION_BUS_ADDRESS`, `GPG_AGENT_INFO`, `TMUX`,
   `NVIM`, `XDG_RUNTIME_DIR`, `DISPLAY`, `WAYLAND_DISPLAY`, or `XAUTHORITY`.
-  **What stays open on Linux:** the launch shares the host's network
-  namespace, so a loopback service answers — a Docker TCP API, a dev
-  server, a debugger port — and so does an abstract-namespace unix socket —
-  a session bus started by `dbus-launch` (non-systemd desktops), an X11
-  display's abstract socket (which refuses without the hidden cookie) — as
-  does a filesystem socket under `HOME` outside the credential table.
-  Closing those takes a private network namespace with an egress proxy,
-  which verdict does not do yet (STA-539).
-- **Local services (macOS).** A local server — a model server, a dev proxy —
-  is out of reach unless you list its port under `sandbox.loopback_ports` in
-  your settings file:
+  Abstract-namespace unix sockets (a session bus started by `dbus-launch`,
+  an X11 display) belong to the host's network namespace, which the launch is
+  not in. **What stays open on Linux:** a filesystem socket outside those
+  directories and the credential table, one under `HOME` for example, which
+  belongs to no network namespace.
+- **Network (Linux).** A launch in verdict's sandbox runs under
+  `bwrap --unshare-net` (`codex` keeps its own sandbox by default, so nothing here
+  applies to it unless your `--` arguments decide its permissions): a network
+  namespace with its own loopback and no route anywhere, so it reaches no
+  service on your machine's loopback and no remote host by itself, whether or
+  not its client reads proxy variables. The way out is a proxy verdict runs
+  for that launch on a unix socket mounted into the sandbox; inside, verdict's
+  own binary serves it on `127.0.0.1:18080` (the next port when you list that
+  one). The launch gets `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` (and
+  their lower-case spellings) pointing there with a token of its own,
+  `NO_PROXY` naming loopback alone, whatever yours said, and
+  `NODE_USE_ENV_PROXY=1`. The proxy tunnels HTTPS (`CONNECT`) to a listed
+  host and port and nothing else: an unlisted destination answers 403, a
+  plain-HTTP request 405, and a missing or wrong token 407. After the launch a
+  warning names each destination turned away. Nothing beyond bubblewrap is
+  needed. Your own `HTTPS_PROXY` or `ALL_PROXY` (an `http` or `https` proxy;
+  any other refuses `review-sandbox-unavailable`) is chained on the host side,
+  with your `NO_PROXY` deciding what goes direct. A `pi` review chains the
+  `httpProxy` of its `settings.json` the same way when you set no
+  `HTTPS_PROXY`, as `pi` itself would.
+
+  Listing a name does not list where it points. As it connects, the proxy
+  checks the address the name resolved to, and answers 403 for loopback
+  (`127.0.0.0/8`, `::1`), unspecified (`0.0.0.0/8`, `::`), link-local
+  (`169.254.0.0/16` and `fe80::/10`, where most clouds serve metadata),
+  multicast, the metadata addresses outside link-local (`100.100.100.200`,
+  `fd00:ec2::254`, `fd20:ce::254`), and the IPv4-mapped and NAT64 spellings of
+  all of those (`64:ff9b::/96`, and all of `64:ff9b:1::/48`).
+  `loopback_ports` is the one way to your own loopback. By default a listed
+  name is also refused when it resolves into the shared address space
+  `100.64.0.0/10` (carrier-grade NAT, which some VPNs number from) or to any
+  address of your machine's own; an entry that spells such an address is your
+  choice and is reached. Other private and LAN addresses stay reachable, for a
+  gateway inside your network. Your own proxy may be on loopback, but not on
+  an unspecified, link-local, or metadata address. A tunnel it
+  carries, it resolves itself: verdict refuses a name that resolves to one of
+  the addresses above on your machine, and a name only your proxy resolves is
+  your proxy's to police. One launch holds at most 128 connections at once
+  (the next one answers 503, and a warning counts them), and a tunnel that
+  carries nothing either way for 15 minutes is closed.
+
+  Four shipped rows have been run against their provider through this proxy,
+  and each may reach these hosts on port 443:
+
+  | Agent      | Hosts                                                                                                                               |
+  | ---------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+  | `claude`   | `api.anthropic.com`, `platform.claude.com`                                                                                          |
+  | `codex`    | `api.openai.com`, `chatgpt.com`, `auth.openai.com`                                                                                  |
+  | `opencode` | `opencode.ai`, `models.opencode.ai`, `api.anthropic.com`, `platform.claude.com`, `api.openai.com`, `chatgpt.com`, `auth.openai.com` |
+  | `pi`       | `api.anthropic.com`, `platform.claude.com`, `api.openai.com`, `chatgpt.com`, `auth.openai.com`                                      |
+
+  The runs used placeholder keys, so subscription sign-in and token-refresh
+  hosts are taken from each CLI and are not yet proven. `claude` also gets
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`. **Every other shipped row is
+  unverified and refuses `review-sandbox-unavailable` on Linux**; so does an
+  agent you define without `egress_hosts`. A model behind another host — a
+  gateway or custom base URL, Bedrock, Vertex, another `opencode` or `pi`
+  provider — needs that host listed:
+
+  ```json
+  {
+    "sandbox": { "egress_hosts": ["llm.corp.example", "gateway.example:8443"] }
+  }
+  ```
+
+  An entry is a host or `host:port` (443 by default), with brackets around an
+  IPv6 address alone: no wildcard, scheme, or path, no loopback name or
+  address, which `loopback_ports` covers, and no link-local, multicast, or
+  metadata address. At most 64; anything else refuses `bad-settings` naming
+  the key. A remote endpoint that
+  speaks only plain HTTP cannot be reached. The list is trust, not
+  inspection: verdict never reads the tunnel, so an allowed provider takes
+  data under any account, and a prompt-injected review could send what it read
+  there under someone else's key.
+
+- **Local services.** A local server — a model server, a dev proxy — is out
+  of reach unless you list its port under `sandbox.loopback_ports` in your
+  settings file:
 
   ```json
   { "sandbox": { "loopback_ports": [11434] } }
@@ -4599,15 +4671,18 @@ all (see "Sockets and services").
 
   Each listed port is re-opened for review launches (`11434` is Ollama's
   default, LM Studio listens on `1234`); every other connection to
-  `127.0.0.1` or `::1` stays closed (a loopback alias, `127.0.0.2` and the
-  rest of 127.0.0.0/8, is outside what the profile can name — see above). A
+  `127.0.0.1` or `::1` stays closed (on macOS a loopback alias, `127.0.0.2`
+  and the rest of 127.0.0.0/8, is outside what the profile can name — see
+  above). On Linux the sandbox serves each listed port on its own loopback and
+  carries it to yours, so the agent's endpoint needs no change; a port below
+  1024 cannot be served and refuses `review-sandbox-unavailable`. A
   port is an address, not a program: **anything listening on a listed port is
   reachable by a review agent**, so list a port only when you trust what
   serves it. Only a JSON integer from 1 to 65535 is accepted, at most 64 of
   them — a string, a fraction, a value out of range, or a longer list refuses
   `bad-settings` before any review starts, naming the key, so a typo can only
-  narrow the allowance. Nothing on the command line sets it, and a row whose
-  own transport is loopback ignores it (see above).
+  narrow the allowance. Nothing on the command line sets it, and on macOS a row
+  whose own transport is loopback ignores it (see above).
 
 - **Mach services (macOS).** Every Mach service lookup is denied but a short
   allowlist: user and group lookups (`opendirectoryd.libinfo`), certificate
@@ -4812,6 +4887,12 @@ through, count as your `--` deciding its permissions.
 `claude`'s review launches pin `--permission-mode default`, so no
 `defaultMode` in your settings widens what its tools may write.
 
+On Linux three more things refuse `review-sandbox-unavailable` before an agent
+starts: a row not verified to reach its model through the proxy, a
+`sandbox.loopback_ports` entry below 1024, and a `bwrap` that can sandbox files
+but cannot make a network namespace, for every agent
+verdict sandboxes.
+
 A sandbox policy that cannot be built refuses the launch
 (`review-sandbox-unavailable`), whatever the agent: a state path or root that
 fails the checks above, an unset or relative `HOME`, a credential location
@@ -4819,12 +4900,18 @@ that holds the reviewed tree, a path the profile cannot spell, or a
 credential layout the sandbox cannot hide safely (a location that is or
 resolves to a home, a link chain it cannot pin down, a credential directory
 it cannot make). These refusals apply to every agent, `claude` and `codex`
-included: none falls back to an unsandboxed run. With no
-sandbox at all — Windows, Linux without `bwrap`, a probe that fails (Ubuntu
-24.04 restricts the unprivileged user namespaces `bwrap` needs unless
-`kernel.apparmor_restrict_unprivileged_userns=0`) — `claude` (shell denied,
+included: none falls back to an unsandboxed run. With no sandbox to be had —
+Windows, Linux without `bwrap`, macOS where
+`sandbox-exec` is missing or fails its probe — `claude` (shell denied,
 write grant scoped to the bundle) and `codex` (its own sandbox) still run, warned
-that their reads are not confined; every other agent refuses
+that their reads are not confined, and on Linux that they share your network.
+A `bwrap` that is installed but does not pass its probe is not that case: it
+refuses every agent verdict sandboxes, `claude` included, whether the probe
+fails, cannot start, or does not finish in time (Ubuntu 24.04 restricts the
+unprivileged user namespaces `bwrap` needs unless
+`kernel.apparmor_restrict_unprivileged_userns=0`).
+
+With no sandbox, every other agent refuses
 `review-sandbox-unavailable` before it starts, as does `claude` with
 `--allow-shell`, your own permission flags, or any allow rule for a write
 tool (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`, whatever path it names)
@@ -4991,7 +5078,8 @@ The file accepts eleven top-level keys in total (including `$schema`):
       "install": "brew install local-agent",
       "probe_args": ["ask", "--help"],
       "probe_match": "ask",
-      "state_locations": [".local-agent", ".local-agent.json*"]
+      "state_locations": [".local-agent", ".local-agent.json*"],
+      "egress_hosts": ["api.provider.example"]
     }
   }
 }
@@ -5009,6 +5097,11 @@ List data only: a config file or plugin directory listed here is one a
 prompt-injected review could change for the agent's next run. Each must be a clean path below
 `HOME` (an absolute path, `..`, or `HOME` itself refuses `bad-settings`), and
 one that overlaps the credential table makes the sandbox unavailable at launch.
+`egress_hosts` lists the agent's provider hosts, in the shape
+`sandbox.egress_hosts` takes. A Linux review needs it: naming the hosts states
+that the agent's client honors `HTTPS_PROXY`, the only way out of the
+[review sandbox](#review-sandbox) there, and without it the launch refuses
+`review-sandbox-unavailable`. macOS ignores it.
 A name matches `[a-z0-9][a-z0-9-]*` and must not collide with a shipped row.
 Unknown keys at any level, a blank binary, a relative binary containing a path
 separator, a bad name, and a collision all refuse `bad-settings` naming the
@@ -5267,11 +5360,12 @@ the receipt withholds approval), and each round's bytes land in
 
 ### Network
 
-Verdict itself makes no network calls in `run` — spawning is local. Your agent
-is a program with your credentials: it may call whatever provider you
-configured, and the diff goes wherever your agent sends it. That is your
-agent's contract, not verdict's; run in CI with a key scoped the way you scope
-any other model call.
+Verdict itself makes no network calls of its own in `run` — spawning is local.
+Your agent is a program with your credentials: it may call whatever provider you
+configured, and the diff goes wherever your agent sends it. That is your agent's
+contract, not verdict's; run in CI with a key scoped the way you scope any other
+model call. In the Linux [review sandbox](#review-sandbox), verdict's proxy
+carries those calls and limits which hosts they reach.
 
 ## Model wiring
 

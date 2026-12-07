@@ -45,7 +45,8 @@ const (
 	// personal agents and offer no sandbox opt-out.
 	shippedAgentHint = "try: put the real agent CLI first on PATH (this verb launches only the " +
 		"built-in agent table), or pass --agent for the one you meant"
-	noOptOutSandboxHint = "try: on Linux install bubblewrap and allow unprivileged user namespaces, then re-run"
+	noOptOutSandboxHint = "try: on Linux install bubblewrap and allow unprivileged user namespaces, " +
+		"or pass --agent for one verified there"
 )
 
 // hintRules is the ordered refusal-hint table (specific codes before the
@@ -403,7 +404,8 @@ var hintRules = []HintRule{
 		"$VAR, then re-run"},
 	{
 		codes: []string{"review-sandbox-unavailable"}, hint: "try: on Linux install bubblewrap and allow " +
-			"unprivileged user namespaces, or re-run with --allow-unsandboxed-review for a PR you trust",
+			"unprivileged user namespaces, or pass --agent for one verified there; " +
+			"--allow-unsandboxed-review runs a PR you trust without the sandbox",
 		verbs: &verbLines{
 			demo:  noOptOutSandboxHint,
 			drain: noOptOutSandboxHint,

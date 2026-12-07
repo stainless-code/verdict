@@ -1378,10 +1378,12 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 	if err != nil {
 		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
 	}
-	wrapped, err := launch.box.wrap(v.wrapper, args.bin, resolvedArgv(args, argv))
+	wrapped, env, closeNetwork, err := st.wrapLaunch(ctx, launch.box, env,
+		func(box *reviewBox) ([]string, error) { return box.wrap(v.wrapper, args.bin, resolvedArgv(args, argv)) })
 	if err != nil {
 		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
 	}
+	defer closeNetwork(args.def.Name)
 	// A session of its own: the sandboxed agent has no controlling terminal
 	// to push input into (bwrap's --new-session does the same on Linux).
 	return st.spawnAt(ctx, "", wrapped, args.timeout, tap, v.cwd, env, true)

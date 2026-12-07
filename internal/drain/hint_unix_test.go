@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -47,6 +48,12 @@ func TestDrainUsageLimitHintNamesOnlyAgent(t *testing.T) {
 // agent can put drain in through the shipped services, so each line is held
 // against a code drain really emits.
 func TestDrainLaunchRefusalsNameOnlyDrainsFlags(t *testing.T) {
+	// No agent with an identity probe is verified for the Linux review
+	// sandbox's network, so there bob stops before its probe.
+	unprobed := "agent-mismatch"
+	if runtime.GOOS == "linux" {
+		unprobed = "review-sandbox-unavailable"
+	}
 	for _, tc := range []struct {
 		code   string
 		agent  string
@@ -54,7 +61,7 @@ func TestDrainLaunchRefusalsNameOnlyDrainsFlags(t *testing.T) {
 		args   []string
 		names  []string
 	}{
-		{code: "agent-mismatch", agent: "bob", script: "echo another tool", names: []string{"--agent"}},
+		{code: unprobed, agent: "bob", script: "echo another tool", names: []string{"--agent"}},
 		{
 			code:   "stale-review-artifact",
 			script: draftsScript("Answer one.") + `touch -t 202001010000 "$target"`,

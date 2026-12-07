@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 )
 
@@ -66,10 +67,18 @@ func TestDispatchKeepsSignInHintQuiet(t *testing.T) {
 func failedLaunch(t *testing.T, agent string, optOut, verbOpt bool) *core.RefusalError {
 	t.Helper()
 	req, cmdr := sandboxRequest(t, agent, lookEverything)
+	// Every shipped row without a verified sign-in refuses a Linux review
+	// sandbox's own network; an operator's row that names its hosts is the
+	// unverified sign-in that still launches there.
+	var rows []config.PersonalAgent
+	if runtime.GOOS == "linux" && agent == "adal" && !optOut {
+		req.Agent = "mine"
+		rows = []config.PersonalAgent{{Name: "mine", Binary: "mine", EgressHosts: []string{"api.example.com"}}}
+	}
 	req.AllowUnsandboxedReview = optOut
 	req.UnsandboxedOptOut = verbOpt
 	cmdr.res = core.Result{ExitCode: 1, Stderr: "not signed in"}
-	_, ref := Run(t.Context(), req)
+	_, ref := WithAgents(t.Context(), req, rows)
 	if ref == nil || ref.Code != codeAgentFailed {
 		t.Fatalf("refusal = %v, want %s", ref, codeAgentFailed)
 	}

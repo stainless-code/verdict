@@ -30,7 +30,7 @@ func TestDemoRendersEveryHintInItsOwnFlags(t *testing.T) {
 		"panel-stale":                rerun,
 		"repair-exhausted":           rerun,
 		"review-insufficient":        rerun,
-		"review-sandbox-unavailable": nil,
+		"review-sandbox-unavailable": {"--agent"},
 		"stale-review-artifact":      rerun,
 		"upstream-diff-too-large":    nil,
 		"validation-stale":           rerun,

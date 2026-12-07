@@ -86,8 +86,11 @@ split instead of weakening either side.
 `bad-config`. Personal settings (`settings.json` `review`/`spend`/`privacy`/
 `sandbox` sections) parse under the same order via `config.ParsePersonal`; a
 `budget_usd` inside personal `review` refuses as misplaced, and a
-`sandbox.loopback_ports` value that is not an integer from 1 to 65535 (or a
-list over 64 entries) refuses `bad-settings` naming the key.
+`sandbox.loopback_ports` value that is not an integer from 1 to 65535, a
+`sandbox.egress_hosts` or `agents.<name>.egress_hosts` value that is not a
+host or `host:port` the review proxy would connect to (loopback, link-local,
+multicast, and cloud metadata addresses are not), or either list over 64
+entries refuses `bad-settings` naming the key.
 
 ## Resolver
 

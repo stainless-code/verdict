@@ -31,12 +31,14 @@ var macOSTwin = map[string]string{
 // sysctl, and namespace probe stay on the Linux eval lane; the same case
 // grades the macOS sandbox-exec network legs, and both lanes re-read its
 // summary. The Go lane installs it, and requires it to run, for the run
-// review sandbox tests, which take sandbox-exec on macOS.
+// review sandbox tests, which take sandbox-exec on macOS. Only Linux gives a
+// review a network of its own, so the proof that its test ran stays there.
 var macOSStepOmissions = map[string][]string{
 	"go": {
 		"Install bubblewrap (the review sandbox tests)",
 		"Allow unprivileged user namespaces (bubblewrap)",
 		"Require a working bubblewrap (the real review-sandbox tests)",
+		"Prove the review sandbox's network test ran (no silent skip)",
 	},
 	"evals": {
 		"Install bubblewrap",

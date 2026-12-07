@@ -34,7 +34,7 @@ write_settings() {
   printf '%s\n' "$1" >"$SETTINGS"
 }
 
-write_settings '{"agents":{"local":{"binary":"custom-agent","args":["exec"],"prompt_flag":"-p","model_flag":"--model","install":"install custom-agent","state_locations":[".custom-agent"]}}}'
+write_settings '{"agents":{"local":{"binary":"custom-agent","args":["exec"],"prompt_flag":"-p","model_flag":"--model","install":"install custom-agent","state_locations":[".custom-agent"],"egress_hosts":["api.example.test"]}}}'
 
 # The stub is a cooperating agent, not a recording of one expected argv: it
 # refuses a wrong subcommand or a prompt flag that is not immediately before

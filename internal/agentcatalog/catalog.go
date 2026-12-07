@@ -32,7 +32,10 @@ type MCP struct {
 
 // Launch describes one non-interactive invocation.
 type Launch struct {
-	Usage          *Usage
+	Usage *Usage
+	// ProxySetting names the key of a file in the ephemeral home that the CLI
+	// takes as its HTTPS proxy when the environment sets none.
+	ProxySetting   *SeedKey
 	KeyEnvCitation string
 	Citation       string
 	Name           string
@@ -82,6 +85,17 @@ type Launch struct {
 	// names what that leaves reachable. The value is the reviewed reason a
 	// reader can check against the row's Citation.
 	LoopbackTransport string
+	// EgressHosts are the provider hosts, as `host:port`, a Linux review
+	// launch may reach through verdict's proxy, the only way out of its
+	// network namespace. A non-empty list also states that the CLI was run
+	// there and reached its API through the proxy variables: a row with none
+	// refuses on Linux. Never add one to a row nobody ran.
+	EgressHosts []string
+	// EgressEnv are set on those launches, to stop traffic the review does
+	// not need from being refused and warned about.
+	EgressEnv []string
+	// EgressCitation says how those hosts and that run were established.
+	EgressCitation string
 	// ReviewArgsCitation is the doc that states ReviewArgs and
 	// ReviewOwnedFlags.
 	ReviewArgsCitation string
@@ -241,6 +255,9 @@ type EphemeralVar struct {
 	Seed     []string
 }
 
+// SeedKey names one top-level key of a JSON file.
+type SeedKey struct{ File, Key string }
+
 // LoginDB is a login the CLI keeps in its SQLite database rather than a
 // file, as opencode's credential table: a review launch reads the table's
 // provider logins read-only from the real database — Path below the real
@@ -298,9 +315,23 @@ const (
 	UsagePiJSON = "pi-json"
 )
 
+// The provider hosts a Linux review launch may reach.
+const (
+	hostAnthropic    = "api.anthropic.com:443"
+	hostClaudeSignIn = "platform.claude.com:443"
+	hostOpenAI       = "api.openai.com:443"
+	hostChatGPT      = "chatgpt.com:443"
+	hostOpenAISignIn = "auth.openai.com:443"
+	// The API hosts were dialed through verdict's proxy; the sign-in hosts
+	// are the token endpoints the CLI's own code names.
+	egressVerifiedLive = "verified empirically against the agent's CLI"
+)
+
 // modelFlag is the argument every shipped row takes a model name on; a row
 // whose binary spells it differently carries its own value.
 const modelFlag = "--model"
+
+const filePiSettings = "settings.json"
 
 // The docs each row cites for its CLI facts, shared by the launch citation and
 // the permission or continuation claim beside it.
@@ -504,6 +535,12 @@ var catalog = []Agent{
 			KeyEnv:              "ANTHROPIC_API_KEY",
 			KeyEnvCitation:      docClaudeCLI,
 			Binary:              nameClaude, ModelFlag: modelFlag,
+			// The API, and the token endpoint its saved sign-in refreshes at.
+			// Its update and telemetry hosts are not provider hosts, and its
+			// own switch keeps it from dialing them on every review.
+			EgressHosts:    []string{hostAnthropic, hostClaudeSignIn},
+			EgressEnv:      []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"},
+			EgressCitation: egressVerifiedLive,
 			Args:           []string{"-p"},
 			ResumeArgs:     []string{"-c"},
 			ResumeCitation: docClaudeCLI,
@@ -684,6 +721,10 @@ var catalog = []Agent{
 			KeyEnv:           "OPENAI_API_KEY",
 			KeyEnvCitation:   docCodexReadme,
 			Binary:           nameCodex, ModelFlag: modelFlag,
+			// The API-key endpoint, and the ChatGPT sign-in's API and token
+			// endpoints.
+			EgressHosts:    []string{hostOpenAI, hostChatGPT, hostOpenAISignIn},
+			EgressCitation: egressVerifiedLive,
 			Args:           []string{argsExec},
 			ResumeArgs:     []string{"resume"},
 			ResumeCitation: docCodexReadme,
@@ -1067,8 +1108,16 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Citation: docOpenCodeCLI,
 			Binary:   nameOpenCode, ModelFlag: modelFlag,
-			Args:       []string{argsRun},
-			ResumeArgs: []string{"-c", "-s", "--fork"},
+			// Any of many providers: its own gateway and model catalog, and
+			// Anthropic and OpenAI. Another provider is the operator's
+			// sandbox.egress_hosts to name.
+			EgressHosts: []string{
+				"opencode.ai:443", "models.opencode.ai:443",
+				hostAnthropic, hostClaudeSignIn, hostOpenAI, hostChatGPT, hostOpenAISignIn,
+			},
+			EgressCitation: egressVerifiedLive,
+			Args:           []string{argsRun},
+			ResumeArgs:     []string{"-c", "-s", "--fork"},
 			// `run` resolves a server before it sends the prompt: the shared
 			// background service, or with --standalone a private child started
 			// as `serve --stdio --port 0`, whose URL it learns from the child's
@@ -1153,6 +1202,10 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Citation: docPiQuickstart,
 			Binary:   "pi", ModelFlag: modelFlag,
+			// Any of many providers: Anthropic and OpenAI. Another provider is
+			// the operator's sandbox.egress_hosts to name.
+			EgressHosts:    []string{hostAnthropic, hostClaudeSignIn, hostOpenAI, hostChatGPT, hostOpenAISignIn},
+			EgressCitation: egressVerifiedLive,
 			Args:           []string{"-p"},
 			ResumeArgs:     []string{"-c", "--fork"},
 			ResumeCitation: docPiQuickstart,
@@ -1189,13 +1242,16 @@ var catalog = []Agent{
 			// third-party code a review does not need.
 			StateReadOnly: []string{".pi"},
 			StateEphemeral: []EphemeralVar{{
-				Name: "PI_CODING_AGENT_DIR", Root: ".pi/agent", Seed: []string{"auth.json", "models.json", "settings.json"},
-				SeedKeys: map[string][]string{"settings.json": {
+				Name: "PI_CODING_AGENT_DIR", Root: ".pi/agent", Seed: []string{"auth.json", "models.json", filePiSettings},
+				SeedKeys: map[string][]string{filePiSettings: {
 					"defaultProvider", "defaultModel", "defaultThinkingLevel", "modelThinkingLevels", "enabledModels",
 					"thinkingBudgets", "transport", "retry", "httpProxy", "httpIdleTimeoutMs",
 					"websocketConnectTimeoutMs", "websockets", "cacheWarming", "compaction",
 				}},
 			}},
+			// Applied only where HTTPS_PROXY is unset, per its docs and its
+			// CLI's source; Linux reviews set it to verdict's relay.
+			ProxySetting:  &SeedKey{File: filePiSettings, Key: "httpProxy"},
 			StateEnv:      []StateVar{{Name: "PI_CODING_AGENT_DIR", Root: ".pi/agent"}},
 			StateCitation: docPiConfig,
 			SandboxSignIn: SignInVerified,
@@ -1379,6 +1435,8 @@ func All() []Agent {
 			v.Name = a.Name
 			v.Args = slices.Clone(v.Args)
 			v.ProbeArgs = slices.Clone(v.ProbeArgs)
+			v.EgressHosts = slices.Clone(v.EgressHosts)
+			v.EgressEnv = slices.Clone(v.EgressEnv)
 			v.DiscoveryArgs = slices.Clone(v.DiscoveryArgs)
 			v.DiscoveryOverrideFlags = slices.Clone(v.DiscoveryOverrideFlags)
 			v.DiscoveryOwnedFlags = slices.Clone(v.DiscoveryOwnedFlags)

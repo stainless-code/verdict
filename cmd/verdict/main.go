@@ -31,6 +31,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core/upgrade"
 	"github.com/stainless-code/verdict/internal/dashboard"
 	drainverb "github.com/stainless-code/verdict/internal/drain"
+	"github.com/stainless-code/verdict/internal/egress"
 	"github.com/stainless-code/verdict/internal/fetch"
 	"github.com/stainless-code/verdict/internal/provenance"
 	"github.com/stainless-code/verdict/internal/prwait"
@@ -237,6 +238,8 @@ func dispatchHidden(args []string, stderr *os.File) (code int, ok bool) {
 		return upgrade.RunHelper(context.Background(), args[1:], stderr), true
 	case schemacheck.Command:
 		return schemacheck.Run(args[1:], stderr), true
+	case egress.RelayFlag:
+		return egress.Relay(args[1:], stderr), true
 	default:
 		return 0, false
 	}

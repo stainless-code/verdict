@@ -89,6 +89,8 @@ assert_file_grep "the probe ran first" "$STUB_LOG" '^argc=2 argv=ask --help$'
 assert_file_grep "the launch followed it" "$STUB_LOG" '^argc=4 argv=ask --model M Review acme/app'
 
 # --- a different fx refuses before starting any agent -----------------------
+# fx is not verified for the Linux review sandbox's network, which refuses
+# ahead of the probe, so this leg opts out like the one above.
 cat >"$AGENTBIN/fx" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -103,7 +105,7 @@ STUB
 chmod +x "$AGENTBIN/fx"
 rm -f "$DIR/review.json" "$DIR/launcher.json"
 : >"$STUB_LOG"
-run_review run acme/app "$LOCAL" --finders 1 --agent fx --json -- --model M
+run_review run acme/app "$LOCAL" --finders 1 --agent fx --allow-unsandboxed-review --json -- --model M
 assert_exit "a clashing binary refuses" 1
 assert_refusal "clash" "agent-mismatch"
 assert_json_field "the refusal names the documented flag" "true" \

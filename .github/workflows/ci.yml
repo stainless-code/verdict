@@ -249,7 +249,7 @@ jobs:
           # The real-mechanism tests skip where bwrap cannot run, so prove it
           # runs here with the namespace options they use: a lane that
           # silently skipped them would pass without testing the sandbox.
-          if ! bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid true; then
+          if ! bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net true; then
             echo "::error::bubblewrap cannot create the review sandbox on this runner"
             exit 1
           fi
@@ -284,6 +284,15 @@ jobs:
           # before running) fails the build instead of looking green.
           go test -count=1 -v -run '^TestGateGolden$' ./internal/core/verify/ > "$RUNNER_TEMP/golden-guard.log" 2>&1
           grep -q '^--- PASS: TestGateGolden' "$RUNNER_TEMP/golden-guard.log"
+
+      - name: Prove the review sandbox's network test ran (no silent skip)
+        shell: bash
+        run: |
+          # The Linux review sandbox's network boundary has one test against
+          # the real mechanism, and only this lane can run it.
+          go test -count=1 -v -run '^TestLinuxReviewHasItsOwnNetwork$' ./internal/core/run/ > "$RUNNER_TEMP/netns-guard.log" 2>&1 \
+            || { cat "$RUNNER_TEMP/netns-guard.log"; exit 1; }
+          grep -q '^--- PASS: TestLinuxReviewHasItsOwnNetwork' "$RUNNER_TEMP/netns-guard.log"
 
   go-macos:
     name: 🐹 Go (macos-latest)
