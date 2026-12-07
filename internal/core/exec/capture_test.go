@@ -80,6 +80,31 @@ func TestBoundedBufferHugeStreamStaysBounded(t *testing.T) {
 	}
 }
 
+// TestTrimTailNoticeRemovesOnlyTheTailNotice proves the trim the usage
+// limit classifier relies on: only the tail capture's own notice, only as a
+// suffix, comes off, so the kept bytes end where the stream did.
+func TestTrimTailNoticeRemovesOnlyTheTailNotice(t *testing.T) {
+	const tailNotice = "\n[verdict: output truncated at 4 bytes; kept the last 4 bytes]\n"
+	for _, tc := range []struct {
+		name, in, want string
+	}{
+		{name: "notice suffix", in: "efghi" + tailNotice, want: "efghi"},
+		{name: "no notice", in: "efghi", want: "efghi"},
+		{name: "notice not a suffix", in: "ef" + tailNotice + "ghi", want: "ef" + tailNotice + "ghi"},
+		{
+			name: "head notice stays",
+			in:   "efghi\n[verdict: output truncated at 4 bytes; kept the first 4 bytes]\n",
+			want: "efghi\n[verdict: output truncated at 4 bytes; kept the first 4 bytes]\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := TrimTailNotice(tc.in, 4); got != tc.want {
+				t.Errorf("TrimTailNotice = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestOutputCapFallback proves a zero command cap resolves to the
 // commander's documented default.
 func TestOutputCapFallback(t *testing.T) {
