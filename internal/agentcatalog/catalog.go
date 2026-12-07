@@ -72,6 +72,15 @@ type Launch struct {
 	ReviewWriteCitation string
 	// SnapshotWriteCitation is the doc that states SnapshotWriteArgs.
 	SnapshotWriteCitation string
+	// LoopbackTransport, when non-empty, is why this row's own
+	// non-interactive run needs a loopback connection no listed port can
+	// name: its client drives a server it starts on a kernel-assigned port
+	// (opencode's `run --standalone` spawns `serve --port 0`). A macOS review
+	// launch of such a row carries no loopback denial — the rule would break
+	// the agent's own transport rather than bound anything — and SECURITY.md
+	// names what that leaves reachable. The value is the reviewed reason a
+	// reader can check against the row's Citation.
+	LoopbackTransport string
 	// ReviewArgsCitation is the doc that states ReviewArgs and
 	// ReviewOwnedFlags.
 	ReviewArgsCitation string
@@ -1050,8 +1059,18 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Citation: docOpenCodeCLI,
 			Binary:   nameOpenCode, ModelFlag: modelFlag,
-			Args:           []string{argsRun},
-			ResumeArgs:     []string{"-c", "-s", "--fork"},
+			Args:       []string{argsRun},
+			ResumeArgs: []string{"-c", "-s", "--fork"},
+			// `run` resolves a server before it sends the prompt: the shared
+			// background service, or with --standalone a private child started
+			// as `serve --stdio --port 0`, whose URL it learns from the child's
+			// readiness line. The port is kernel-assigned per launch, so no
+			// settings port can name it, and the client's first request is a
+			// loopback connection. Measured on 2.4.5: `run --standalone` under
+			// the deny fails `Transport: EPERM`, and lsof shows the client's
+			// connections to 127.0.0.1:<server port>.
+			LoopbackTransport: "run dials a private server over 127.0.0.1 " +
+				"(serve --stdio --port 0) on a kernel-assigned port no listed port can name",
 			ResumeCitation: docOpenCodeCLI,
 			Usage: &Usage{
 				Format: UsageOpenCodeJSONL, Citation: docOpenCodeRun,

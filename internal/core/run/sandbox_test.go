@@ -234,6 +234,7 @@ var printedWrapper = map[string]struct {
 }{
 	"darwin": {mechanism: "sandbox-exec", parts: []string{
 		"/usr/bin/sandbox-exec -p (version 1)(allow default)",
+		`(deny network-outbound (remote ip "localhost:*"))`,
 		`(allow file-read* file-write* (subpath "{snapshot}"))`,
 		`/.ssh"))`,
 	}},
@@ -454,6 +455,121 @@ func TestSeatbeltReviewProfileShape(t *testing.T) {
 	if strings.Count(profile, "(allow mach-lookup") != 1 || strings.Contains(profile, `"com.apple.SecurityServer"`) {
 		t.Errorf("a launch that does not own the keychain reaches more than the Mach allowlist:\n%s", profile)
 	}
+}
+
+// TestSeatbeltReviewProfileDeniesLoopback pins the rule that keeps a review
+// launch off the operator's local services — a dev server, an admin panel, a
+// Docker API, none of which needs a credential file to be worth reaching.
+// Seatbelt applies the last matching rule, so the denial must come after
+// every allow the profile carries, and only the ports settings lists may be
+// re-opened after it.
+func TestSeatbeltReviewProfileDeniesLoopback(t *testing.T) {
+	t.Parallel()
+	posixOnly(t)
+	box := &reviewBox{home: t.TempDir()}
+	profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, "", box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const deny = `(deny network-outbound (remote ip "localhost:*"))`
+	if got := strings.Count(profile, deny); got != 1 {
+		t.Fatalf("the profile carries the loopback denial %d times, want once:\n%s", got, profile)
+	}
+	for _, allow := range []string{
+		`(allow default)`,
+		`(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))`,
+		`(allow network-outbound (remote unix-socket (path-literal "/private/var/run/syslog")))`,
+	} {
+		assertInOrder(t, profile, []string{allow, deny})
+	}
+	if _, tail, _ := strings.Cut(profile, deny); strings.Contains(tail, "network") {
+		t.Errorf("a network rule follows the loopback denial, and the last matching rule wins:\n%s", profile)
+	}
+}
+
+// TestSeatbeltReviewProfileAllowsListedLoopbackPorts pins the operator
+// allowance: the ports settings lists are re-opened after the denial, in the
+// order the file names them, and the profile allows no other address.
+func TestSeatbeltReviewProfileAllowsListedLoopbackPorts(t *testing.T) {
+	t.Parallel()
+	posixOnly(t)
+	box := &reviewBox{home: t.TempDir(), loopbackPorts: []int{11434, 1234}}
+	profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, "", box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const deny = `(deny network-outbound (remote ip "localhost:*"))`
+	_, tail, _ := strings.Cut(profile, deny)
+	want := `(allow network-outbound (remote ip "localhost:11434"))` +
+		`(allow network-outbound (remote ip "localhost:1234"))`
+	if !strings.HasPrefix(tail, want) {
+		t.Errorf("the rules after the loopback denial are %q, want %q first:\n%s", tail, want, profile)
+	}
+	if rest := strings.TrimPrefix(tail, want); strings.Contains(rest, "network") {
+		t.Errorf("a network rule follows the listed ports, and the last matching rule wins:\n%s", profile)
+	}
+	for _, unlisted := range []string{"127.0.0.1", "::1", "localhost:80", "localhost:8080"} {
+		if strings.Contains(profile, unlisted+`"`) {
+			t.Errorf("the profile names %s, which settings did not list:\n%s", unlisted, profile)
+		}
+	}
+}
+
+// TestSeatbeltProfileExemptsSelfLoopbackRows proves the exemption is per row
+// and data-driven: every catalog row whose own transport is loopback renders a
+// profile with no loopback rule at all (the denial would break its client, and
+// no listed port can name a kernel-assigned port), and every other row keeps
+// the denial. The exempt set is pinned by name, so adding a row to it is a
+// reviewed decision rather than a silent widening.
+func TestSeatbeltProfileExemptsSelfLoopbackRows(t *testing.T) {
+	t.Parallel()
+	posixOnly(t)
+	exempt := []string{"opencode"}
+	seen := make(map[string]bool, len(exempt))
+	for _, row := range agentcatalog.All() {
+		if row.Launch != nil {
+			assertRowLoopback(t, row.Name, row.Launch, exempt, seen)
+		}
+	}
+	for _, name := range exempt {
+		if !seen[name] {
+			t.Errorf("%s was expected to be exempt, but no shipped row by that name rendered a profile", name)
+		}
+	}
+}
+
+// assertRowLoopback checks one shipped row's loopback rule: an exempt row
+// renders no network rule at all, and every other row keeps the denial.
+func assertRowLoopback(t *testing.T, name string, def *agentcatalog.Launch, exempt []string, seen map[string]bool) {
+	t.Helper()
+	profile := shippedRowProfile(t, def)
+	if !slices.Contains(exempt, name) {
+		if !strings.Contains(profile, seatbeltLoopbackDenial) {
+			t.Errorf("%s carries no loopback denial and declares no loopback transport:\n%s", name, profile)
+		}
+		return
+	}
+	seen[name] = true
+	if strings.Contains(profile, "(remote ip") {
+		t.Errorf("%s declares a loopback transport but its profile carries a network rule:\n%s", name, profile)
+	}
+}
+
+// shippedRowProfile renders the macOS profile one shipped row's launch gets,
+// through the same decision path a review takes.
+func shippedRowProfile(t *testing.T, def *agentcatalog.Launch) string {
+	t.Helper()
+	st := &state{req: &core.RunRequest{}}
+	box, err := st.decidedBox(def, []string{"HOME=" + t.TempDir()}, nil,
+		hostsandbox.Inputs{}, hostsandbox.SandboxExecTool, "sandbox-exec")
+	if err != nil {
+		t.Fatalf("%s: %v", def.Name, err)
+	}
+	profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, "", box)
+	if err != nil {
+		t.Fatalf("%s: %v", def.Name, err)
+	}
+	return profile
 }
 
 // TestSeatbeltMachAllowlistIsMinimal pins the services every macOS review

@@ -70,7 +70,7 @@ bad-rule	try: re-run with one of the valid values named above
 bad-sarif	try: pass a valid UTF-8 SARIF 2.1.0 JSON file with repository-relative URIs
 bad-scan	try: pass --scan <path> for a file or directory inside the repository (no symlink, and .git/.verdict are never scanned), or narrow --scan so the tree fits the cap
 bad-scope	try: re-run with one of the valid values named above
-bad-settings	try: keep only $schema/output/layout/color/publish/review/spend/privacy/packs/agents keys (see docs/manual.md), then re-run
+bad-settings	try: keep only $schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox keys (see docs/manual.md), then re-run
 bad-settings-credentials	try: remove the credential key from the settings file (credentials never live there), then re-run
 bad-sig	try: list open inline sigs with report --status open --kind inline, then re-run with the full prefix
 bad-since	try: pass --since <90d|12w|18mo|2y|ref> (a bare m is not a unit, and the ref must precede --until)
