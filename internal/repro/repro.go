@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/envsecret"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -159,15 +161,27 @@ func read(root *os.Root, name string) ([]byte, error) {
 	if err := noLinks(root, name, false); err != nil {
 		return nil, err
 	}
-	before, err := root.Lstat(name)
+	held, err := hostsandbox.HoldIn(root, name)
+	if errors.Is(err, hostsandbox.ErrNotItself) {
+		return nil, invalid(notRegular)
+	}
 	if err != nil {
 		return nil, jq.Sealed("inspect reproduction", err)
 	}
-	if !before.Mode().IsRegular() {
-		return nil, invalid("reproduction must be a regular file")
+	defer held.Close()
+	if !held.Info.Mode().IsRegular() {
+		return nil, invalid(notRegular)
 	}
-	return openRead(root, name, before)
+	identityTaken(filepath.Join(root.Name(), name))
+	return openRead(root, name, held.Info)
 }
+
+const notRegular = "reproduction must be a regular file"
+
+// identityTaken runs once a file's identity is taken and before it is matched
+// again, where a swap lands. It is a seam only because a test cannot otherwise
+// stage one there; nothing else may replace it.
+var identityTaken = func(string) {}
 
 func openRead(root *os.Root, name string, before os.FileInfo) ([]byte, error) {
 	file, err := root.OpenFile(name, os.O_RDONLY|nonblockRead, 0)
@@ -183,7 +197,8 @@ func readFile(file *os.File, before os.FileInfo) ([]byte, error) {
 	if err != nil {
 		return nil, jq.Sealed("stat reproduction", err)
 	}
-	if !os.SameFile(before, info) || !info.Mode().IsRegular() || info.Size() > MaxBytes {
+	// before is of a file [read] holds, so one made since cannot have its number.
+	if !hostsandbox.SameFile(info, before) || !info.Mode().IsRegular() || info.Size() > MaxBytes {
 		return nil, invalid("reproduction must be a regular file of at most 64 KiB")
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, MaxBytes+1))

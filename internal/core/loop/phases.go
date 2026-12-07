@@ -151,7 +151,9 @@ func snapshotCost(dir string) *costSnapshot {
 }
 
 // same reports whether two snapshots are one unchanged record: the same file,
-// stamp, size and bytes.
+// stamp, size and bytes. The earlier file is not held, so a new one may have
+// its number: the stamp, size and bytes must match as well, and a match only
+// leaves an attempt unpriced.
 func (s *costSnapshot) same(o *costSnapshot) bool {
 	return s != nil && o != nil && os.SameFile(s.info, o.info) && s.info.ModTime().Equal(o.info.ModTime()) &&
 		s.info.Size() == o.info.Size() && bytes.Equal(s.body, o.body)

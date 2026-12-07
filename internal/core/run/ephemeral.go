@@ -350,7 +350,7 @@ var sameAsSeen = os.SameFile
 // what has its number now is it.
 func stillNames(lstat func() (fs.FileInfo, error), seen, opened fs.FileInfo) bool {
 	now, err := lstat()
-	return err == nil && now.Mode()&fs.ModeSymlink == 0 && sameAsSeen(seen, opened) && os.SameFile(now, opened)
+	return err == nil && sameAsSeen(seen, opened) && hostsandbox.SameFile(now, opened)
 }
 
 // openSeedLeaf lstat's the seed, opens it without following a link, and proves
@@ -394,18 +394,19 @@ func openSeedLeaf(root *os.Root, rel string) (*os.File, error) {
 }
 
 // swappedSeed reports what a leaf that is not the file its lstat named is now:
-// a link earns the seed's own refusal, a different regular file is the rewrite
-// [openSeed] retries — the non-unix open reports its own identity mismatch the
-// same way, so a rewrite there is retried too — and any other failure keeps its
-// error.
+// a link earns the seed's own refusal; a different regular file, or an open
+// that found the name changing under it, is the rewrite [openSeed] retries;
+// and any other failure keeps its error.
 func swappedSeed(root *os.Root, rel string, before fs.FileInfo, err error) error {
 	info, lerr := root.Lstat(rel)
 	switch {
-	case lerr != nil:
-		return err
-	case info.Mode()&fs.ModeSymlink != 0:
+	case lerr == nil && info.Mode()&fs.ModeSymlink != 0:
 		return errSeedLinked //nolint:wrapcheck // the caller names the seed
-	case info.Mode().IsRegular() && !os.SameFile(before, info):
+	case errors.Is(err, readcommon.ErrSymlinkPath):
+		return errSeedChanged //nolint:wrapcheck // as above
+	// Nothing holds before. A new file with its number is only not retried:
+	// err still refuses the seed.
+	case lerr == nil && info.Mode().IsRegular() && !os.SameFile(before, info):
 		return errSeedChanged //nolint:wrapcheck // as above
 	}
 	return err

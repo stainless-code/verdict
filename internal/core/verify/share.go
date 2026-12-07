@@ -15,6 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -61,14 +62,16 @@ func (st *state) resolveShares(ctx context.Context, g contenttree.Git) ([]shared
 	if ref != nil {
 		return nil, ref
 	}
-	rootID, err := os.Stat(root)
+	// Held for every share's checks, which compare directories with it.
+	checkout, err := hostsandbox.Hold(root)
 	if err != nil {
 		return nil, failed(err)
 	}
+	defer checkout.Close()
 	g.Root = root
 	var shared []sharedDir
 	for _, rel := range st.share {
-		dir, skip, ref := resolveShare(ctx, g, rootID, rel)
+		dir, skip, ref := resolveShare(ctx, g, checkout.Info, rel)
 		switch {
 		case ref != nil:
 			closeShares(shared)
@@ -144,7 +147,7 @@ func pinShare(root string, rootID os.FileInfo, rel string) (*os.File, error) {
 		return nil, jq.Sealed("open the checkout", err)
 	}
 	defer func() { _ = cur.Close() }()
-	if info, err := cur.Stat("."); err != nil || !os.SameFile(info, rootID) {
+	if info, err := cur.Stat("."); err != nil || !hostsandbox.SameFile(info, rootID) {
 		return nil, jq.NewErr("the checkout moved")
 	}
 	segs := strings.Split(rel, "/")
@@ -165,11 +168,12 @@ func pinStep(parent *os.Root, seg string) (*os.Root, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer want.Close()
 	next, err := parent.OpenRoot(seg)
 	if err != nil {
 		return nil, jq.Sealed("open "+seg, err)
 	}
-	if got, err := next.Stat("."); err != nil || !os.SameFile(got, want) {
+	if got, err := next.Stat("."); err != nil || !hostsandbox.SameFile(got, want.Info) {
 		_ = next.Close()
 		return nil, jq.NewErrf("%s was replaced while it was opened", seg)
 	}
@@ -182,28 +186,37 @@ func pinLast(parent *os.Root, seg string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer want.Close()
 	dir, err := parent.Open(seg)
 	if err != nil {
 		return nil, jq.Sealed("open "+seg, err)
 	}
-	if got, err := dir.Stat(); err != nil || !os.SameFile(got, want) {
+	if got, err := dir.Stat(); err != nil || !hostsandbox.SameFile(got, want.Info) {
 		_ = dir.Close()
 		return nil, jq.NewErrf("%s was replaced while it was opened", seg)
 	}
 	return dir, nil
 }
 
-// realDirEntry is the entry seg names under parent, refused unless it is a
-// directory itself rather than a link to one.
-func realDirEntry(parent *os.Root, seg string) (os.FileInfo, error) {
-	info, err := parent.Lstat(seg)
+// shareStepOpening runs between a component's stat and its open, where a swap
+// lands. It is a seam only because a test cannot otherwise stage one there;
+// nothing else may replace it.
+var shareStepOpening = func(string) {}
+
+// realDirEntry holds the entry seg names under parent, refused unless it is a
+// directory itself rather than a link to one. The caller closes it once what
+// it opens is matched with it.
+func realDirEntry(parent *os.Root, seg string) (*hostsandbox.Held, error) {
+	held, err := hostsandbox.HoldIn(parent, seg)
 	if err != nil {
 		return nil, jq.Sealed("inspect "+seg, err)
 	}
-	if !info.IsDir() {
+	if !held.Info.IsDir() {
+		held.Close()
 		return nil, jq.NewErrf("%s is not a directory", seg)
 	}
-	return info, nil
+	shareStepOpening(filepath.Join(parent.Name(), seg))
+	return held, nil
 }
 
 // closeShares releases every held directory.

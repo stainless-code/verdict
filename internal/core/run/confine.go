@@ -99,8 +99,12 @@ const (
 	viewFileMode = 0o600
 )
 
-// opCreate leads the reason a view path could not be made.
-const opCreate = "create "
+// opCreate leads the reason a view path could not be made, opOpen one that
+// could not be opened.
+const (
+	opCreate = "create "
+	opOpen   = "open "
+)
 
 // shownStrays caps the paths one confinement warning names.
 const shownStrays = 10
@@ -567,14 +571,15 @@ type view struct {
 	// root is the bundle copy, opened before the agent starts: settlement
 	// reads only through it, so a directory the agent swaps for a link
 	// cannot redirect the copy-back. pins are the bundle copy and its
-	// ancestors (.verdict, .verdict/state) as they were then.
+	// ancestors (.verdict, .verdict/state) as they were then, held open so a
+	// directory made since cannot pass for one of them.
 	root *os.Root
 	pins []pin
 }
 
 // pin is one directory of the view as it was before the agent started.
 type pin struct {
-	info fs.FileInfo
+	held *hostsandbox.Held
 	path string
 }
 
@@ -617,24 +622,27 @@ func (w *workspace) open(ctx context.Context, bundle, own string, expect expecta
 		return nil, jq.Sealed("fill the view", errors.Join(err, contenttree.RemoveTree(wrapper)))
 	}
 	if err := v.pinBundle(); err != nil {
-		return nil, jq.Sealed("pin the view", errors.Join(err, contenttree.RemoveTree(wrapper)))
+		return nil, jq.Sealed("pin the view", errors.Join(err, v.discard()))
 	}
 	return v, nil
 }
 
 var errSnapshotTimeout = errors.New("review snapshot exceeded its deadline")
 
-// pinBundle records the bundle copy and its ancestors below the view's root
-// and opens the bundle copy as a root, all before the agent starts.
+// pinBundle holds the bundle copy and its ancestors below the view's root and
+// opens the bundle copy as a root, all before the agent starts.
 func (v *view) pinBundle() error {
 	dir := v.cwd
 	for part := range strings.SplitSeq(v.rel, slash) {
 		dir = filepath.Join(dir, part)
-		info, err := os.Lstat(dir)
-		if err != nil || !info.IsDir() {
+		held, err := hostsandbox.Hold(dir)
+		if err != nil {
+			return jq.Sealed(opOpen+dir, err)
+		}
+		v.pins = append(v.pins, pin{path: dir, held: held})
+		if !held.Info.IsDir() {
 			return jq.NewErrf("%s is not a directory in the review snapshot", dir)
 		}
-		v.pins = append(v.pins, pin{path: dir, info: info})
 	}
 	root, err := pinnedDir(v.bundle)
 	if err != nil {
@@ -650,7 +658,7 @@ func (v *view) pinBundle() error {
 func (v *view) replaced() string {
 	for _, p := range v.pins {
 		now, err := os.Lstat(p.path)
-		if err != nil || !now.IsDir() || !os.SameFile(p.info, now) {
+		if err != nil || !hostsandbox.SameFile(now, p.held.Info) {
 			rel, _ := filepath.Rel(v.cwd, p.path) //nolint:errcheck // p.path lies below v.cwd
 			return filepath.ToSlash(rel)
 		}
@@ -658,15 +666,19 @@ func (v *view) replaced() string {
 	return ""
 }
 
-// closeRoot releases the pinned bundle copy.
+// closeRoot releases the pinned bundle copy and its ancestors.
 func (v *view) closeRoot() {
+	for _, p := range v.pins {
+		p.held.Close()
+	}
+	v.pins = nil
 	if v.root != nil {
 		_ = v.root.Close()
 		v.root = nil
 	}
 }
 
-// discard removes the view, its pinned bundle copy closed first: Windows
+// discard removes the view, its pinned directories closed first: Windows
 // refuses to delete a directory a process holds open.
 func (v *view) discard() error {
 	v.closeRoot()
@@ -877,7 +889,13 @@ func copyEntry(src, dst, rel string, d fs.DirEntry, stamps map[string]stamp, sum
 			return jq.Sealed(opCreate+dst, err)
 		}
 	case d.Type().IsRegular():
-		return copyStampedFile(src, dst, info, summed(rel, info.Size()), rel, stamps)
+		held, err := hostsandbox.Hold(src)
+		if err != nil {
+			return jq.Sealed(opOpen+src, err)
+		}
+		defer held.Close()
+		identityTaken(src)
+		return copyStampedFile(src, dst, held.Info, summed(rel, held.Info.Size()), rel, stamps)
 	}
 	return nil
 }
@@ -929,14 +947,19 @@ func copyFile(src, dst string, info fs.FileInfo, summed bool) (sum [sha256.Size]
 	return sum, nil
 }
 
+// identityTaken runs once a file's identity is taken and before it is matched
+// again, where a swap lands. It is a seam only because a test cannot otherwise
+// stage one there; nothing else may replace it.
+var identityTaken = func(string) {}
+
 // openWalked opens the regular file at src without blocking, refusing it
-// unless it is still the file the walk saw (info).
+// unless it is still the file the walk saw (info), which the caller holds.
 func openWalked(src string, info fs.FileInfo) (*os.File, error) {
 	in, err := readcommon.OpenNoBlock(src)
 	if err != nil {
-		return nil, jq.Sealed("open "+src, err)
+		return nil, jq.Sealed(opOpen+src, err)
 	}
-	if opened, err := in.Stat(); err != nil || !opened.Mode().IsRegular() || !os.SameFile(opened, info) {
+	if opened, err := in.Stat(); err != nil || !opened.Mode().IsRegular() || !hostsandbox.SameFile(opened, info) {
 		_ = in.Close()
 		return nil, jq.NewErrf("%s changed while it was copied", src)
 	}
@@ -1024,15 +1047,21 @@ func (v *view) settle(bundle string, expect expectation) settled {
 // that the root opened is that directory, so a directory swapped for a link
 // between the check and the open is refused, never written or read through.
 func pinnedDir(dir string) (*os.Root, error) {
-	before, err := os.Lstat(dir)
-	if err != nil || !before.IsDir() {
+	before, err := hostsandbox.Hold(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist) || err == nil && !before.Info.IsDir():
+		before.Close()
 		return nil, jq.NewErrf("%s is not a directory", dir)
+	case err != nil:
+		return nil, jq.Sealed(opOpen+dir, err)
 	}
+	defer before.Close()
+	identityTaken(dir)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, jq.Sealed("open "+dir, err)
+		return nil, jq.Sealed(opOpen+dir, err)
 	}
-	if after, err := root.Stat(here); err != nil || !os.SameFile(before, after) {
+	if after, err := root.Stat(here); err != nil || !hostsandbox.SameFile(after, before.Info) {
 		_ = root.Close()
 		return nil, jq.NewErrf("%s changed while it was opened", dir)
 	}
@@ -1092,7 +1121,8 @@ func (v *view) deletedSeeds(seen map[string]bool, out *settled) {
 // alone, an unexpected change named, an expected one copied back.
 func (v *view) settleOne(from, to *os.Root, rel string, d fs.DirEntry, limit int64, out *settled) {
 	shown := v.rel + slash + rel
-	info, err := d.Info()
+	info, held, err := walkedEntry(from, rel, d)
+	defer held.Close()
 	switch {
 	case err != nil:
 		out.refused = append(out.refused, shown+" ("+whyUnreadable+")")
@@ -1104,6 +1134,22 @@ func (v *view) settleOne(from, to *os.Root, rel string, d fs.DirEntry, limit int
 			out.refused = append(out.refused, shown+" ("+why+")")
 		}
 	}
+}
+
+// walkedEntry stats one walked entry below root. A regular file's stat comes
+// from the file held open until the caller closes it, so one made since cannot
+// pass for it when it is read.
+func walkedEntry(root *os.Root, rel string, d fs.DirEntry) (fs.FileInfo, *hostsandbox.Held, error) {
+	if root == nil || !d.Type().IsRegular() {
+		info, err := d.Info()
+		return info, nil, err //nolint:wrapcheck // never shown
+	}
+	held, err := hostsandbox.HoldIn(root, filepath.FromSlash(rel))
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // never shown
+	}
+	identityTaken(filepath.Join(root.Name(), filepath.FromSlash(rel)))
+	return held.Info, held, nil
 }
 
 // changed reports whether the bundle copy's file at rel, as the walk saw it
@@ -1128,11 +1174,12 @@ func (v *view) changed(from *os.Root, rel string, info fs.FileInfo, limit int64)
 	return why != "" || sha256.Sum256(raw) != seed.sum
 }
 
-// readPinned reads one file below root as the walk saw it (walked): opened
-// without following a link and without blocking (a FIFO cannot hold the
-// read), and only when the opened file is a regular file with one name, the
-// very file the walk saw, within limit — read through a cap of limit+1, so a
-// file that grew is refused, never loaded whole. why is "" on success.
+// readPinned reads one file below root as the walk saw it (walked, from a file
+// [walkedEntry] still holds): opened without following a link and without
+// blocking (a FIFO cannot hold the read), and only when the opened file is a
+// regular file with one name, the very file the walk saw, within limit — read
+// through a cap of limit+1, so a file that grew is refused, never loaded whole.
+// why is "" on success.
 func readPinned(root *os.Root, rel string, walked fs.FileInfo, limit int64) (raw []byte, opened fs.FileInfo, why string) {
 	f, err := readcommon.OpenNoFollowIn(root, filepath.FromSlash(rel))
 	if err != nil {
@@ -1147,7 +1194,7 @@ func readPinned(root *os.Root, rel string, walked fs.FileInfo, limit int64) (raw
 		return nil, nil, whyNotRegular
 	case readcommon.OpenedHasHardLinks(f, opened):
 		return nil, nil, "a hard link"
-	case !os.SameFile(opened, walked):
+	case !hostsandbox.SameFile(opened, walked):
 		return nil, nil, "replaced while it was read"
 	case opened.Size() > limit:
 		return nil, nil, oversized(limit)
@@ -1224,7 +1271,8 @@ func (v *view) treeStrays(root *os.Root, out *settled) {
 // stamp.
 func (v *view) treeChanged(root *os.Root, rel string, d fs.DirEntry) bool {
 	want, ok := v.tree[rel]
-	info, err := d.Info()
+	info, held, err := walkedEntry(root, rel, d)
+	defer held.Close()
 	if !ok || err != nil || !info.Mode().IsRegular() || info.Mode() != want.mode ||
 		info.Size() != want.size || !info.ModTime().Equal(want.mtime) {
 		return true

@@ -390,6 +390,8 @@ func scanRootPrefixRefusal(operand string, prefix, rootParts []string, root stri
 	}
 	volume := filepath.VolumeName(operand)
 	spelled := volume + string(filepath.Separator) + strings.Join(prefix, string(filepath.Separator))
+	// Nothing holds either directory: a match only settles the spelling, and
+	// the operand is then walked below the root, never below spelled.
 	spelledInfo, spelledErr := os.Stat(spelled)
 	rootInfo, rootErr := os.Stat(root)
 	if spelledErr != nil || rootErr != nil || !os.SameFile(spelledInfo, rootInfo) {
@@ -541,6 +543,8 @@ func scanFoldedName(parent *os.Root, names []string, info fs.FileInfo, name stri
 		if !strings.EqualFold(candidate, name) {
 			continue
 		}
+		// Nothing holds info: a false match only picks another case of name in
+		// this directory, which is then opened and checked as any entry is.
 		aliasInfo, err := parent.Lstat(candidate)
 		if err == nil && os.SameFile(aliasInfo, info) {
 			return candidate
@@ -660,7 +664,7 @@ func scanManagedNameOf(dir *os.Root, name string) (string, bool) {
 }
 
 // scanAliasesEntry reports whether two names in one directory resolve to the
-// same entry.
+// same entry. Neither is held: a match only refuses.
 func scanAliasesEntry(dir *os.Root, first, second string) bool {
 	firstInfo, err := dir.Lstat(first)
 	if err != nil {

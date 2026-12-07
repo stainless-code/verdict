@@ -724,7 +724,7 @@ func sealedFileDigest(dir, name string) (string, error) {
 		return "", bad("execution bundle unreadable")
 	}
 	defer func() { _ = root.Close() }()
-	if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+	if _, err := root.Lstat(name); errors.Is(readcommon.Missing(root, name, err), fs.ErrNotExist) {
 		return absentInput, nil
 	}
 	file, err := readcommon.OpenRegularNoSymlinkIn(root, name)
