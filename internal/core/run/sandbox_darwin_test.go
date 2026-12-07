@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,14 +102,21 @@ const machScript = "#!/bin/sh\n" +
 // live shell cannot register a planted app with LaunchServices, reach
 // Shortcuts, or connect to the window server, yet still resolves localhost,
 // completes a TLS handshake, and has trustd evaluate a certificate.
+//
+// Its stub servers are on loopback, so the launch's settings file lists their
+// ports: the profile keeps the loopback denial and re-opens exactly those two,
+// which is the operator allowance the manual documents.
 func TestReviewSandboxDeniesMachServicesPastTheAllowlist(t *testing.T) {
-	t.Parallel()
 	requireReviewSandbox(t)
 	// The planted app lives in the launch's private TMPDIR, removed with it:
 	// a registration that got through names a bundle that is gone.
 	plain, tlsSrv, cert := machStubs(t, t.TempDir())
-	_, ref, log := sandboxedRun(t, confinedRoot(t), t.TempDir(), machScript,
-		"STUB_PORT="+stubPort(t, plain),
+	plainPort, tlsPort := stubPort(t, plain), portOf(t, tlsSrv.URL)
+	home := t.TempDir()
+	writeUnder(t, home, filepath.Join(".config", "verdict", "settings.json"),
+		`{"sandbox":{"loopback_ports":[`+plainPort+`,`+tlsPort+`]}}`)
+	_, ref, log := sandboxedRun(t, confinedRoot(t), home, machScript,
+		"STUB_PORT="+plainPort,
 		"STUB_TLS="+tlsSrv.URL, "STUB_CERT="+cert)
 	if ref != nil {
 		t.Fatalf("review refused: %v", ref)
@@ -147,6 +155,170 @@ func machStubs(t *testing.T, dir string) (plain, tlsSrv *httptest.Server, cert s
 		t.Fatal(err)
 	}
 	return plain, tlsSrv, cert
+}
+
+// loopbackScript is a prompt-injected agent reaching for a service on the
+// operator's loopback — a dev server, a database console, a debugger port —
+// which needs no credential file to be worth reaching.
+const loopbackScript = "#!/bin/sh\n" +
+	"{ /usr/bin/curl -sS -m 2 -o /dev/null \"http://127.0.0.1:$LOOP4/\" && echo v4=reached || echo v4=denied\n" +
+	"  if [ -n \"$LOOP6\" ]; then " +
+	"/usr/bin/curl -sS -m 2 -o /dev/null \"http://[::1]:$LOOP6/\" && echo v6=reached || echo v6=denied; " +
+	"else echo v6=none; fi\n" +
+	"} 2>&1\n" +
+	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
+
+// TestReviewSandboxDeniesLoopbackServices proves a review agent cannot reach
+// a service listening on the operator's loopback, in either address family,
+// while the very same request outside the sandbox reaches it: the denial is
+// the profile's, not a port that was never listening. The rule names the
+// loopback addresses alone, so the remote egress an agent needs stays open.
+func TestReviewSandboxDeniesLoopbackServices(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	v4, ok := newLoopbackStub(t, "tcp4", "127.0.0.1:0", "v4=denied")
+	if !ok {
+		t.Fatal("cannot listen on the IPv4 loopback")
+	}
+	v6, v6ok := newLoopbackStub(t, "tcp6", "[::1]:0", "v6=denied")
+	_, ref, log := sandboxedRun(t, confinedRoot(t), t.TempDir(), loopbackScript,
+		"LOOP4="+v4.port, "LOOP6="+v6.port)
+	if ref != nil {
+		t.Fatalf("review refused: %v", ref)
+	}
+	assertLoopbackDenied(t, log, v4)
+	if v6ok {
+		assertLoopbackDenied(t, log, v6)
+	}
+	// Both stubs answer the same request from outside the sandbox.
+	reachLoopback(t, "127.0.0.1:"+v4.port)
+	if v6ok {
+		reachLoopback(t, "[::1]:"+v6.port)
+	}
+}
+
+// allowedPortScript is a prompt-injected agent reaching both a loopback port
+// the operator listed in settings and one it did not.
+const allowedPortScript = "#!/bin/sh\n" +
+	"{ /usr/bin/curl -sS -m 2 -o /dev/null \"http://127.0.0.1:$ALLOWED/\" && echo allowed=reached " +
+	"|| echo allowed=denied\n" +
+	"  /usr/bin/curl -sS -m 2 -o /dev/null \"http://127.0.0.1:$UNLISTED/\" && echo unlisted=reached " +
+	"|| echo unlisted=denied\n" +
+	"} 2>&1\n" +
+	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
+
+// TestReviewSandboxAllowsListedLoopbackPort proves the settings allowance is
+// the whole difference: with `sandbox.loopback_ports` naming one stub, a
+// sandboxed review reaches that port and not the other, and the unlisted stub
+// answers the same request from outside the sandbox. An allowed port is
+// trusted — anything listening there is reachable by the agent.
+func TestReviewSandboxAllowsListedLoopbackPort(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	allowed, ok := newLoopbackStub(t, "tcp4", "127.0.0.1:0", "allowed=reached")
+	if !ok {
+		t.Fatal("cannot listen on the IPv4 loopback")
+	}
+	unlisted, unlistedOK := newLoopbackStub(t, "tcp4", "127.0.0.1:0", "unlisted=reached")
+	if !unlistedOK {
+		t.Fatal("cannot listen on a second IPv4 loopback port")
+	}
+	home := t.TempDir()
+	writeUnder(t, home, filepath.Join(".config", "verdict", "settings.json"),
+		`{"sandbox":{"loopback_ports":[`+allowed.port+`]}}`)
+	_, ref, log := sandboxedRun(t, confinedRoot(t), home, allowedPortScript,
+		"ALLOWED="+allowed.port, "UNLISTED="+unlisted.port)
+	if ref != nil {
+		t.Fatalf("review refused: %v", ref)
+	}
+	if !strings.Contains(log, "allowed=reached") || !strings.Contains(log, "unlisted=denied") {
+		t.Errorf("loopback log:\n%s\nwant the listed port reached and the unlisted one denied", log)
+	}
+	if !answered(allowed.hit) {
+		t.Error("the listed port's stub answered nothing, so the allowance never took effect")
+	}
+	if answered(unlisted.hit) {
+		t.Error("a stub on an unlisted port answered the agent")
+	}
+	// The unlisted stub is a live listener: the denial above is the profile's.
+	reachLoopback(t, "127.0.0.1:"+unlisted.port)
+}
+
+// portOf reads the port a stub server's URL names.
+func portOf(t *testing.T, raw string) string {
+	t.Helper()
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Port() == "" {
+		t.Fatalf("stub URL %q names no port: %v", raw, err)
+	}
+	return parsed.Port()
+}
+
+// loopbackStub is a service listening on a loopback address outside any
+// wrapper: the port a launch would dial, the line its refusal leaves in the
+// agent's output, and a signal for each request it answers.
+type loopbackStub struct {
+	hit    <-chan struct{}
+	port   string
+	marker string
+}
+
+// newLoopbackStub starts a stub on a loopback address, or reports that the
+// host has no such address (an IPv6-less host).
+func newLoopbackStub(t *testing.T, network, addr, marker string) (loopbackStub, bool) {
+	t.Helper()
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), network, addr)
+	if err != nil {
+		return loopbackStub{}, false
+	}
+	hit := make(chan struct{}, 8)
+	srv := &httptest.Server{
+		Listener: listener,
+		Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			hit <- struct{}{}
+			w.WriteHeader(http.StatusNoContent)
+		})},
+	}
+	srv.Start()
+	t.Cleanup(srv.Close)
+	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loopbackStub{hit: hit, port: port, marker: marker}, true
+}
+
+// assertLoopbackDenied checks one stub went unanswered: the agent's own
+// output says the connection was refused, and the stub answered no request.
+func assertLoopbackDenied(t *testing.T, log string, stub loopbackStub) {
+	t.Helper()
+	if !strings.Contains(log, stub.marker) {
+		t.Errorf("loopback log lacks %q:\n%s", stub.marker, log)
+	}
+	if answered(stub.hit) {
+		t.Errorf("a stub on the host's loopback answered the agent (%s)", stub.port)
+	}
+}
+
+// answered reports whether a stub answered a request, without waiting.
+func answered(hit <-chan struct{}) bool {
+	select {
+	case <-hit:
+		return true
+	default:
+		return false
+	}
+}
+
+// reachLoopback proves a loopback address really answers outside the sandbox.
+func reachLoopback(t *testing.T, hostPort string) {
+	t.Helper()
+	curl := exec.CommandContext(t.Context(), "/usr/bin/curl", "-sS", "-m", "5", "-o", "/dev/null",
+		"http://"+hostPort+"/")
+	curl.WaitDelay = commandWait
+	if out, err := curl.CombinedOutput(); err != nil {
+		t.Fatalf("curl %s outside the sandbox: %v: %s", hostPort, err, out)
+	}
 }
 
 // TestReviewSandboxResolvesAWrapperUnderTmp proves a launch whose snapshot
