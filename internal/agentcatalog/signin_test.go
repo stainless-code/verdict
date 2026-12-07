@@ -28,8 +28,8 @@ func TestSandboxSignInVerifiedRows(t *testing.T) {
 }
 
 // TestManualSignInStatusCoversTheCatalog keeps the manual's sandboxed sign-in
-// status honest: it names every launchable row once, and marks "Verified live"
-// exactly the rows the catalog does.
+// status honest: it names every launchable row once, and marks "Verified live
+// on macOS on <date>" exactly the rows the catalog does.
 func TestManualSignInStatusCoversTheCatalog(t *testing.T) {
 	t.Parallel()
 	rows, want := catalogSignIns()
@@ -72,9 +72,10 @@ func manualSignInStatus(t *testing.T) (named, verified []string) {
 	if !found || !listed {
 		t.Fatal("the manual lacks the Sandboxed sign-in status section or its unprobed list")
 	}
+	live := regexp.MustCompile(`^Verified live on macOS on \d{4}-\d{2}-\d{2} *$`)
 	for _, m := range regexp.MustCompile("(?m)^\\| `([a-z]+)` +\\| ([^|]+)").FindAllStringSubmatch(table, -1) {
 		named = append(named, m[1])
-		if strings.HasPrefix(m[2], "Verified live") {
+		if live.MatchString(m[2]) {
 			verified = append(verified, m[1])
 		}
 	}

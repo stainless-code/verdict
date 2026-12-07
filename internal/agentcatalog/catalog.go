@@ -8,11 +8,27 @@ import (
 	"unicode"
 )
 
+// Home-relative roots, and the names below them, that rows share.
+const (
+	rootLocalShare  = ".local/share"
+	rootClaude      = ".claude"
+	rootConfig      = ".config"
+	rootPiAgent     = ".pi/agent"
+	fileKode        = ".kode.json"
+	nameConfig      = "config"
+	envXDGData      = "XDG_DATA_HOME"
+	envXDGConfig    = "XDG_CONFIG_HOME"
+	envClaudeConfig = "CLAUDE_CONFIG_DIR"
+	envPiAgentDir   = "PI_CODING_AGENT_DIR"
+)
+
 // Agent has optional capabilities; absence keeps it out of that verb.
 type Agent struct {
-	Launch  *Launch
-	Skills  *Skills
-	MCP     *MCP
+	Launch *Launch
+	Skills *Skills
+	MCP    *MCP
+	// Logins is where the row keeps credentials in files.
+	Logins  *Logins
 	Name    string
 	Aliases []string
 }
@@ -437,6 +453,10 @@ var catalog = []Agent{
 	// https://docs.sylph.ai/integration/headless.md — read 2026-11-17
 	{
 		Name: "adal",
+		Logins: &Logins{
+			Citation: "https://adal.sylph.ai/install.sh",
+			Files:    []string{".adal/adal_oauth_creds.json", ".adal/mcp_oauth"},
+		},
 		Launch: &Launch{
 			Citation: "https://docs.sylph.ai/integration/headless.md",
 			Binary:   "adal", ModelFlag: modelFlag, PromptFlag: "-q",
@@ -446,6 +466,10 @@ var catalog = []Agent{
 	// https://github.com/google-antigravity/antigravity-cli — read 2026-11-17
 	{
 		Name: "agy",
+		Logins: &Logins{
+			Citation: docAgy,
+			Files:    []string{".gemini/antigravity-cli", ".gemini/antigravity"},
+		},
 		Launch: &Launch{
 			Citation:           docAgy,
 			PermissionHint:     "--dangerously-skip-permissions",
@@ -469,6 +493,11 @@ var catalog = []Agent{
 	// https://ampcode.com/docs/markdown/cli/execute-mode — read 2026-11-17
 	{
 		Name: "amp",
+		Logins: &Logins{
+			Citation: "https://www.npmjs.com/package/@ampcode/cli",
+			Files:    []string{".local/share/amp/secrets.json"},
+			Moved:    []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
+		},
 		Launch: &Launch{
 			Citation: "https://ampcode.com/docs/markdown/cli/execute-mode",
 			Binary:   "amp", ModelFlag: modelFlag, PromptFlag: "-x",
@@ -479,6 +508,11 @@ var catalog = []Agent{
 	// https://docs.augmentcode.com/cli/reference.md — read 2026-11-17
 	{
 		Name: "auggie",
+		Logins: &Logins{
+			Citation: "https://www.npmjs.com/package/@augmentcode/auggie",
+			Files:    []string{".augment/session.json"},
+			Moved:    []LoginVar{{Name: "AUGMENT_CACHE_DIR", Root: ".augment"}},
+		},
 		Launch: &Launch{
 			Citation: "https://docs.augmentcode.com/cli/reference.md",
 			Binary:   "auggie", ModelFlag: modelFlag,
@@ -490,6 +524,16 @@ var catalog = []Agent{
 	// https://github.com/autohandai/code-cli/blob/main/src/index.ts — read 2026-11-17
 	{
 		Name: "autohand",
+		Logins: &Logins{
+			Citation: "https://github.com/autohandai/code-cli/blob/main/src/constants.ts",
+			Files: []string{
+				".autohand/config.json", ".autohand/config.toml", ".autohand/config.yaml", ".autohand/config.yml",
+			},
+			Moved: []LoginVar{
+				{Name: "AUTOHAND_HOME", Root: ".autohand"},
+				{Name: "AUTOHAND_CONFIG", Root: ".autohand/config.json"},
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/autohandai/code-cli/blob/main/src/index.ts",
 			Binary:   "autohand", ModelFlag: modelFlag,
@@ -501,6 +545,10 @@ var catalog = []Agent{
 	// https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive — read 2026-11-17
 	{
 		Name: "bob",
+		Logins: &Logins{
+			Citation: "https://bob.ibm.com/docs/shell/configuration/configuring",
+			Files:    []string{".bob/settings/auth-secrets.json"},
+		},
 		Launch: &Launch{
 			Citation:  docBobShell,
 			Binary:    "bob",
@@ -516,6 +564,11 @@ var catalog = []Agent{
 	// https://code.claude.com/docs/en/cli-reference.md — read 2026-11-17
 	{
 		Name: "claude",
+		Logins: &Logins{
+			Citation: docClaudeIAM,
+			Files:    []string{".claude/.credentials.json", ".claude.json"},
+			Moved:    []LoginVar{{Name: envClaudeConfig, Root: rootClaude}, {Name: envClaudeConfig}},
+		},
 		Launch: &Launch{
 			Citation:           docClaudeCLI,
 			PermissionHint:     "--permission-mode acceptEdits",
@@ -605,7 +658,7 @@ var catalog = []Agent{
 			// memory there holds instructions every later session there
 			// loads — verified empirically against the agent's CLI.
 			ProjectState: &ProjectState{Root: ".claude/projects", ReadOnly: []string{"memory"}, MaxSlug: 200},
-			StateEnv:     []StateVar{{Name: "CLAUDE_CONFIG_DIR", Root: ".claude"}},
+			StateEnv:     []StateVar{{Name: envClaudeConfig, Root: rootClaude}},
 			// claude makes /tmp/claude-<uid> whatever TMPDIR says;
 			// CLAUDE_CODE_TMPDIR moves it (named in its own disk-quota
 			// message) — verified empirically against the agent's CLI.
@@ -623,8 +676,8 @@ var catalog = []Agent{
 		},
 		Skills: &Skills{
 			Base:     valueHome,
-			Env:      "CLAUDE_CONFIG_DIR",
-			Parts:    []string{".claude", valueSkills},
+			Env:      envClaudeConfig,
+			Parts:    []string{rootClaude, valueSkills},
 			Order:    1,
 			Citation: "https://code.claude.com/docs/en/skills",
 		},
@@ -640,6 +693,19 @@ var catalog = []Agent{
 	// https://github.com/cline/cline/blob/main/apps/cli/README.md — read 2026-11-17
 	{
 		Name: "cline",
+		Logins: &Logins{
+			Citation: "https://github.com/cline/cline/blob/main/sdk/packages/shared/src/storage/paths.ts",
+			Files: []string{
+				".cline/data/secrets.json", ".cline/data/settings/providers.json",
+				".cline/data/settings/cline_mcp_settings.json",
+			},
+			Moved: []LoginVar{
+				{Name: "CLINE_DIR", Root: ".cline"},
+				{Name: "CLINE_DATA_DIR", Root: ".cline/data"},
+				{Name: "CLINE_PROVIDER_SETTINGS_PATH", Root: ".cline/data/settings/providers.json"},
+				{Name: "CLINE_MCP_SETTINGS_PATH", Root: ".cline/data/settings/cline_mcp_settings.json"},
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/cline/cline/blob/main/apps/cli/README.md",
 			Binary:   "cline", ModelFlag: modelFlag,
@@ -650,6 +716,10 @@ var catalog = []Agent{
 	// https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html — read 2026-11-17
 	{
 		Name: "codearts",
+		Logins: &Logins{
+			Citation: "https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html",
+			Files:    []string{".codeartsdoer/cli-data"},
+		},
 		Launch: &Launch{
 			Citation: "https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html",
 			Binary:   "codearts", ModelFlag: modelFlag,
@@ -661,6 +731,14 @@ var catalog = []Agent{
 	// https://www.codebuddy.ai/docs/cli/headless — read 2026-11-17
 	{
 		Name: "codebuddy",
+		Logins: &Logins{
+			Citation: "https://www.npmjs.com/package/@tencent-ai/codebuddy-code",
+			Files: []string{
+				".codebuddy/.credentials.json", ".local/share/CodeBuddyExtension/Data/Public/auth",
+				"Library/Application Support/CodeBuddyExtension/Data/Public/auth",
+			},
+			Moved: []LoginVar{{Name: "CODEBUDDY_CONFIG_DIR", Root: ".codebuddy"}},
+		},
 		Launch: &Launch{
 			Citation: "https://www.codebuddy.ai/docs/cli/headless",
 			Binary:   "codebuddy", ModelFlag: modelFlag,
@@ -671,6 +749,11 @@ var catalog = []Agent{
 	// https://github.com/openai/codex/blob/main/README.md — read 2026-11-17
 	{
 		Name: "codex",
+		Logins: &Logins{
+			Citation: "https://github.com/openai/codex/blob/main/codex-rs/secrets/src/local.rs",
+			Files:    []string{".codex/auth.json", ".codex/.credentials.json", ".codex/secrets", ".codex/.env"},
+			Moved:    []LoginVar{{Name: envCodexHome, Root: dirCodex}},
+		},
 		Launch: &Launch{
 			Citation:           docCodexReadme,
 			PermissionHint:     "--sandbox workspace-write",
@@ -774,6 +857,10 @@ var catalog = []Agent{
 	// https://commandcode.ai/docs/headless — read 2026-11-17
 	{
 		Name: "commandcode",
+		Logins: &Logins{
+			Citation: "https://www.npmjs.com/package/command-code",
+			Files:    []string{".commandcode/auth.json", ".commandcode/credentials.json"},
+		},
 		Launch: &Launch{
 			Citation: "https://commandcode.ai/docs/headless",
 			Binary:   "commandcode", ModelFlag: modelFlag, PromptFlag: "-p",
@@ -784,6 +871,11 @@ var catalog = []Agent{
 	// https://github.com/continuedev/continue/blob/main/docs/cli/quickstart.mdx — read 2026-11-17
 	{
 		Name: "continue",
+		Logins: &Logins{
+			Citation: "https://github.com/continuedev/continue/blob/main/extensions/cli/src/auth/authEnv.ts",
+			Files:    []string{".continue/auth.json", ".continue/.env", ".continue/config.yaml"},
+			Moved:    []LoginVar{{Name: "CONTINUE_GLOBAL_DIR", Root: ".continue"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/continuedev/continue/blob/main/docs/cli/quickstart.mdx",
 			Binary:   "cn", ModelFlag: modelFlag,
@@ -794,6 +886,14 @@ var catalog = []Agent{
 	// https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically — read 2026-11-17
 	{
 		Name: "copilot",
+		Logins: &Logins{
+			Citation: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference",
+			Files: []string{
+				".config/github-copilot", ".copilot/config.json", ".copilot/providers.json",
+				".copilot/mcp-oauth-config", ".copilot/mcp-secrets",
+			},
+			Moved: []LoginVar{{Name: envXDGConfig, Root: rootConfig}, {Name: "COPILOT_HOME", Root: ".copilot"}},
+		},
 		Launch: &Launch{
 			Citation: "https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically",
 			Binary:   "copilot", ModelFlag: modelFlag, PromptFlag: "-p",
@@ -819,6 +919,11 @@ var catalog = []Agent{
 	// https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference — read 2026-11-17
 	{
 		Name: "cortex",
+		Logins: &Logins{
+			Citation: "https://docs.snowflake.com/en/user-guide/cortex-code/settings",
+			Files:    []string{".snowflake/connections.toml", ".snowflake/config.toml"},
+			Moved:    []LoginVar{{Name: "SNOWFLAKE_HOME", Root: ".snowflake"}},
+		},
 		Launch: &Launch{
 			Citation: "https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference",
 			Binary:   "cortex", ModelFlag: modelFlag, PromptFlag: "-p",
@@ -829,6 +934,14 @@ var catalog = []Agent{
 	// https://github.com/charmbracelet/crush/blob/main/internal/cmd/run.go — read 2026-11-17
 	{
 		Name: "crush",
+		Logins: &Logins{
+			Citation: "https://github.com/charmbracelet/crush/blob/main/internal/config/load.go",
+			Files:    []string{".local/share/crush/crush.json"},
+			Moved: []LoginVar{
+				{Name: envXDGData, Root: rootLocalShare},
+				{Name: "CRUSH_GLOBAL_DATA", Root: ".local/share/crush"},
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/charmbracelet/crush/blob/main/internal/cmd/run.go",
 			Binary:   "crush", ModelFlag: modelFlag,
@@ -839,6 +952,11 @@ var catalog = []Agent{
 	// https://cursor.com/docs/cli/headless — read 2026-11-17
 	{
 		Name: "cursor",
+		Logins: &Logins{
+			Citation: "https://cursor.com/install",
+			Files:    []string{".cursor/auth.json", ".cursor/projects", ".config/cursor/auth.json"},
+			Moved:    []LoginVar{{Name: envXDGConfig, Root: rootConfig}, {Name: "CURSOR_DATA_DIR", Root: ".cursor"}},
+		},
 		Launch: &Launch{
 			Citation: "https://cursor.com/docs/cli/headless",
 			Binary:   "cursor-agent", ModelFlag: modelFlag,
@@ -864,6 +982,11 @@ var catalog = []Agent{
 	// https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/main.py — read 2026-11-17
 	{
 		Name: "dcode",
+		Logins: &Logins{
+			Citation: "https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/_paths.py",
+			Files:    []string{".deepagents/.env", ".deepagents/.state/auth.json", ".deepagents/.state/mcp-tokens"},
+			Moved:    []LoginVar{{Name: "DEEPAGENTS_HOME", Root: ".deepagents"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/main.py",
 			Binary:   "dcode", ModelFlag: modelFlag, PromptFlag: "-n",
@@ -874,6 +997,11 @@ var catalog = []Agent{
 	// https://docs.devin.ai/cli/reference/commands.md — read 2026-11-17
 	{
 		Name: "devin",
+		Logins: &Logins{
+			Citation: "https://docs.devin.ai/cli/enterprise/devin-auth.md",
+			Files:    []string{".local/share/devin/credentials.toml"},
+			Moved:    []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
+		},
 		Launch: &Launch{
 			Citation: "https://docs.devin.ai/cli/reference/commands.md",
 			Binary:   "devin", ModelFlag: modelFlag, PromptFlag: "-p",
@@ -883,6 +1011,10 @@ var catalog = []Agent{
 	// https://github.com/truffle-ai/dexto/blob/main/packages/cli/src/cli/commands/run/register.ts — read 2026-11-17
 	{
 		Name: "dexto",
+		Logins: &Logins{
+			Citation: "https://github.com/truffle-ai/dexto/blob/main/packages/agent-management/src/utils/path.ts",
+			Files:    []string{".dexto/auth.json", ".dexto/.env"},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/truffle-ai/dexto/blob/main/packages/cli/src/cli/commands/run/register.ts",
 			Binary:   "dexto", ModelFlag: modelFlag,
@@ -893,6 +1025,16 @@ var catalog = []Agent{
 	// https://docs.factory.com/droid-cli/cli-reference.md — read 2026-11-17
 	{
 		Name: "droid",
+		Logins: &Logins{
+			Citation: "https://docs.factory.com/droid-cli/cli-reference.md",
+			Files: []string{
+				".factory/auth.v2.file", ".factory/auth.v2.key", ".factory/auth.v2.keyring",
+				".factory/auth.v2.loginkeychain", ".factory/auth.encrypted", ".factory/auth.json",
+				".factory/config.json", ".factory/computer-identity", ".factory/prem-auth",
+				".factory/mcp-oauth.v2.file", ".factory/mcp-oauth.v2.key",
+			},
+			Moved: []LoginVar{{Name: "FACTORY_HOME_OVERRIDE"}},
+		},
 		Launch: &Launch{
 			Citation: "https://docs.factory.com/droid-cli/cli-reference.md",
 			Binary:   "droid", ModelFlag: modelFlag,
@@ -905,6 +1047,14 @@ var catalog = []Agent{
 	// https://github.com/tailcallhq/forgecode/blob/main/crates/forge_main/src/cli.rs — read 2026-11-17
 	{
 		Name: "forge",
+		Logins: &Logins{
+			Citation: "https://github.com/tailcallhq/forgecode/blob/main/crates/forge_config/src/reader.rs",
+			Files: []string{
+				".forge/.credentials.json", ".forge/.mcp-credentials.json", "forge/.credentials.json",
+				"forge/.mcp-credentials.json",
+			},
+			Moved: []LoginVar{{Name: "FORGE_CONFIG", Root: ".forge"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/tailcallhq/forgecode/blob/main/crates/forge_main/src/cli.rs",
 			Binary:   "forge", PromptFlag: "-p",
@@ -917,6 +1067,13 @@ var catalog = []Agent{
 	// https://fx.sh/docs/using-fx/fx-ask — read 2026-11-17
 	{
 		Name: "fx",
+		Logins: &Logins{
+			Citation: "https://fx.sh/docs/getting-started/authentication",
+			Files: []string{
+				".fx/auth.json", ".fx/chatgpt-auth.json", ".fx/google-auth.json", ".fx/grok-auth.json",
+				".fx/api-key", ".fx/gemini-api-key", ".fx/mcp-credentials", ".fx/slack/installation.json",
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://fx.sh/docs/using-fx/fx-ask",
 			Binary:   "fx", ModelFlag: modelFlag,
@@ -928,6 +1085,14 @@ var catalog = []Agent{
 	// https://github.com/google-gemini/gemini-cli/blob/main/README.md — read 2026-11-17
 	{
 		Name: "gemini",
+		Logins: &Logins{
+			Citation: "https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/storage.ts",
+			Files: []string{
+				".gemini/oauth_creds.json", ".gemini/gemini-credentials.json", ".gemini/mcp-oauth-tokens.json",
+				".gemini/a2a-oauth-tokens.json", ".gemini/.env", ".env",
+			},
+			Moved: []LoginVar{{Name: "GEMINI_CLI_HOME"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/google-gemini/gemini-cli/blob/main/README.md",
 			Binary:   "gemini", ModelFlag: modelFlag, PromptFlag: "-p",
@@ -951,6 +1116,19 @@ var catalog = []Agent{
 	// https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/running-tasks.md — read 2026-11-17
 	{
 		Name: valueGoose,
+		Logins: &Logins{
+			Citation: "https://github.com/aaif-goose/goose/blob/main/crates/goose/src/config/base.rs",
+			Files: []string{
+				".config/goose/secrets.yaml", ".config/goose/chatgpt_codex/tokens.json",
+				".config/goose/gemini_oauth/tokens.json", ".config/goose/githubcopilot/info.json",
+				".config/goose/kimicode/token.json", ".config/goose/muse_code/token.json",
+				".config/goose/xai_oauth/tokens.json", ".config/goose/databricks/oauth", ".config/goose/tls",
+			},
+			Moved: []LoginVar{
+				{Name: envXDGConfig, Root: rootConfig},
+				{Name: "GOOSE_PATH_ROOT", Root: ".config/goose", To: nameConfig},
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/running-tasks.md",
 			Binary:   valueGoose, ModelFlag: modelFlag, PromptFlag: "-t",
@@ -958,7 +1136,7 @@ var catalog = []Agent{
 			Install: "brew install block-goose-cli",
 		},
 		Skills: &Skills{
-			Base:     "config",
+			Base:     nameConfig,
 			Env:      "",
 			Parts:    []string{valueGoose, valueSkills},
 			Order:    7,
@@ -977,6 +1155,11 @@ var catalog = []Agent{
 	// https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md — read 2026-11-17
 	{
 		Name: "grok",
+		Logins: &Logins{
+			Citation: "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-mcp/src/credentials.rs",
+			Files:    []string{".grok/auth.json", ".grok/mcp_credentials.json"},
+			Moved:    []LoginVar{{Name: "GROK_HOME", Root: ".grok"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md",
 			Binary:   "grok", ModelFlag: modelFlag, PromptFlag: "-p",
@@ -988,6 +1171,20 @@ var catalog = []Agent{
 	// https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/_parser.py — read 2026-11-17
 	{
 		Name: "hermes",
+		Logins: &Logins{
+			Citation: "https://github.com/NousResearch/hermes-agent/blob/main/agent/file_safety.py",
+			Files: []string{
+				".hermes/auth.json", ".hermes/auth.json.corrupt", ".hermes/.env", ".hermes/.op.env",
+				".hermes/.anthropic_oauth.json", ".hermes/auth/google_oauth.json", ".hermes/google_token.json",
+				".hermes/google_client_secret.json", ".hermes/google_oauth_pending.json",
+				".hermes/webhook_subscriptions.json", ".hermes/bws_cache.json", ".hermes/bws_cache.enc.json",
+				".hermes/op_cache.json", ".hermes/photon-sidecar.json", ".hermes/mcp-tokens", ".hermes/vault",
+				".hermes/pairing", ".hermes/platforms/pairing", ".hermes/whatsapp/session",
+				".hermes/platforms/whatsapp/session", ".hermes/matrix/store", ".hermes/platforms/matrix/store",
+				".hermes/backend_migration", ".hermes/browser-profile", ".hermes/webapp", ".hermes/profiles",
+			},
+			Moved: []LoginVar{{Name: "HERMES_HOME", Root: ".hermes"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/_parser.py",
 			Binary:   "hermes", ModelFlag: modelFlag, PromptFlag: "-z",
@@ -999,6 +1196,11 @@ var catalog = []Agent{
 	// https://github.com/lvndry/jazz/blob/main/docs/commands.md — read 2026-11-17
 	{
 		Name: "jazz",
+		Logins: &Logins{
+			Citation: "https://github.com/lvndry/jazz/blob/main/packages/adapters/src/secrets/keyring.ts",
+			Files:    []string{".jazz/secrets.json"},
+			Moved:    []LoginVar{{Name: "JAZZ_HOME", Root: ".jazz"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/lvndry/jazz/blob/main/docs/commands.md",
 			Binary:   "jazz",
@@ -1010,6 +1212,11 @@ var catalog = []Agent{
 	// https://junie.jetbrains.com/docs/junie-headless.html — read 2026-11-17
 	{
 		Name: "junie",
+		Logins: &Logins{
+			Citation: "https://github.com/JetBrains/junie/releases",
+			Files:    []string{".junie/secure_credentials.json"},
+			Moved:    []LoginVar{{Name: "JUNIE_HOME", Root: ".junie"}},
+		},
 		Launch: &Launch{
 			Citation: "https://junie.jetbrains.com/docs/junie-headless.html",
 			Binary:   "junie", ModelFlag: modelFlag,
@@ -1021,6 +1228,14 @@ var catalog = []Agent{
 	// https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/cli/cmd/run.ts — read 2026-11-17
 	{
 		Name: "kilo",
+		Logins: &Logins{
+			Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/credential.ts",
+			Files:    []string{".local/share/kilo"},
+			Moved: []LoginVar{
+				{Name: envXDGData, Root: rootLocalShare},
+				{Name: "KILO_DB", Root: ".local/share/kilo/kilo.db", Database: true},
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/cli/cmd/run.ts",
 			Binary:   "kilo", ModelFlag: modelFlag,
@@ -1033,6 +1248,11 @@ var catalog = []Agent{
 	// https://docs.kimchi.dev/docs/coding-headless.md — read 2026-11-17
 	{
 		Name: "kimchi",
+		Logins: &Logins{
+			Citation: "https://github.com/getkimchi/kimchi/releases",
+			Files:    []string{".config/kimchi/config.json", ".config/kimchi/harness/auth.json"},
+			Moved:    []LoginVar{{Name: "KIMCHI_CODING_AGENT_DIR", Root: ".config/kimchi/harness"}},
+		},
 		Launch: &Launch{
 			Citation: "https://docs.kimchi.dev/docs/coding-headless.md",
 			Binary:   "kimchi", ModelFlag: modelFlag, PromptFlag: "-p",
@@ -1043,6 +1263,13 @@ var catalog = []Agent{
 	// https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/reference/kimi-command.md — read 2026-11-17
 	{
 		Name: "kimi",
+		Logins: &Logins{
+			Citation: "https://github.com/MoonshotAI/kimi-code/blob/main/packages/oauth/src/toolkit.ts",
+			Files: []string{
+				".kimi-code/credentials", ".kimi-code/config.toml", ".kimi/credentials", ".kimi/config.toml",
+			},
+			Moved: []LoginVar{{Name: "KIMI_CODE_HOME", Root: ".kimi-code"}, {Name: "KIMI_SHARE_DIR", Root: ".kimi"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/reference/kimi-command.md",
 			Binary:   "kimi", ModelFlag: modelFlag, PromptFlag: "-p",
@@ -1052,6 +1279,11 @@ var catalog = []Agent{
 	// https://kiro.dev/docs/cli/headless.md — read 2026-11-17
 	{
 		Name: "kiro",
+		Logins: &Logins{
+			Citation: "https://cli.kiro.dev/install",
+			Files:    []string{".local/share/kiro-cli", "Library/Application Support/kiro-cli"},
+			Moved:    []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
+		},
 		Launch: &Launch{
 			Citation: "https://kiro.dev/docs/cli/headless.md",
 			Binary:   "kiro-cli", ModelFlag: modelFlag,
@@ -1063,6 +1295,14 @@ var catalog = []Agent{
 	// https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/cliParser/program.tsx — read 2026-11-17
 	{
 		Name: "kode",
+		Logins: &Logins{
+			Citation: "https://github.com/shareAI-lab/Kode-CLI/blob/main/packages/config/src/paths.ts",
+			Files:    []string{fileKode},
+			Moved: []LoginVar{
+				{Name: "KODE_CONFIG_DIR", Root: fileKode, To: "config.json"},
+				{Name: "ANYKODE_CONFIG_DIR", Root: fileKode, To: "config.json"},
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/cliParser/program.tsx",
 			Binary:   "kode", ModelFlag: modelFlag,
@@ -1074,6 +1314,14 @@ var catalog = []Agent{
 	// https://github.com/MiniMax-AI/minimax-code/blob/main/packages/tui/src/cli/contract.ts — read 2026-11-17
 	{
 		Name: "mcode",
+		Logins: &Logins{
+			Citation: "https://github.com/MiniMax-AI/minimax-code/blob/main/packages/oauth-core/src/namespace.ts",
+			Files:    []string{".minimax/auth", ".minimax/credentials", ".mavis/auth", ".mavis/credentials"},
+			Moved: []LoginVar{
+				{Name: "MINIMAX_DATA_DIR", Root: ".minimax"},
+				{Name: "MAVIS_DATA_DIR", Root: ".minimax"},
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/MiniMax-AI/minimax-code/blob/main/packages/tui/src/cli/contract.ts",
 			Binary:   "mcode", ModelFlag: modelFlag,
@@ -1084,6 +1332,10 @@ var catalog = []Agent{
 	// https://github.com/neovateai/neovate-code/blob/master/src/index.ts — read 2026-11-17
 	{
 		Name: "neovate",
+		Logins: &Logins{
+			Citation: "https://github.com/neovateai/neovate-code/blob/master/src/config.ts",
+			Files:    []string{".neovate/config.json"},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/neovateai/neovate-code/blob/master/src/index.ts",
 			Binary:   "neovate", ModelFlag: modelFlag,
@@ -1095,6 +1347,20 @@ var catalog = []Agent{
 	// https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md — read 2026-11-17
 	{
 		Name: "openclaw",
+		Logins: &Logins{
+			Citation: "https://github.com/openclaw/openclaw/blob/main/src/config/paths.ts",
+			Files: []string{
+				".openclaw/openclaw.json", ".openclaw/.env", ".openclaw/credentials", ".openclaw/agents",
+				".openclaw/state",
+			},
+			Moved: []LoginVar{
+				{Name: "OPENCLAW_HOME"},
+				{Name: "OPENCLAW_STATE_DIR", Root: ".openclaw"},
+				{Name: "OPENCLAW_OAUTH_DIR", Root: ".openclaw/credentials"},
+				{Name: "OPENCLAW_CONFIG_PATH", Root: ".openclaw/openclaw.json"},
+				{Name: "OPENCLAW_AGENT_DIR", Root: ".openclaw/agents"},
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md",
 			Binary:   "openclaw", ModelFlag: modelFlag,
@@ -1105,6 +1371,13 @@ var catalog = []Agent{
 	// https://opencode.ai/docs/cli/ — read 2026-11-17
 	{
 		Name: "opencode",
+		Logins: &Logins{
+			Citation: docOpenCodeStorage,
+			Files: []string{
+				".local/share/opencode/auth.json", ".local/share/opencode/mcp-auth.json", ".local/share/opencode",
+			},
+			Moved: []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
+		},
 		Launch: &Launch{
 			Citation: docOpenCodeCLI,
 			Binary:   nameOpenCode, ModelFlag: modelFlag,
@@ -1157,22 +1430,22 @@ var catalog = []Agent{
 			StateDirs: []string{".cache/opencode/bin"},
 			StateEphemeral: []EphemeralVar{
 				{
-					Name: "XDG_DATA_HOME", Root: ".local/share", Seed: []string{"opencode/auth.json", "opencode/mcp-auth.json"},
+					Name: envXDGData, Root: rootLocalShare, Seed: []string{"opencode/auth.json", "opencode/mcp-auth.json"},
 					LoginDB: &LoginDB{Path: "opencode/opencode.db", Env: "OPENCODE_DB", Into: "opencode/auth.json"},
 				},
 				{Name: "XDG_STATE_HOME", Root: ".local/state"},
 			},
 			StateEnv: []StateVar{
-				{Name: "XDG_DATA_HOME", Root: ".local/share"},
+				{Name: envXDGData, Root: rootLocalShare},
 				{Name: "XDG_STATE_HOME", Root: ".local/state"},
 				{Name: "XDG_CACHE_HOME", Root: ".cache"},
-				{Name: "XDG_CONFIG_HOME", Root: ".config"},
+				{Name: envXDGConfig, Root: rootConfig},
 			},
 			StateCitation: docOpenCodeStorage,
 			SandboxSignIn: SignInVerified,
 		},
 		Skills: &Skills{
-			Base:     "config",
+			Base:     nameConfig,
 			Env:      "",
 			Parts:    []string{"opencode", valueSkills},
 			Order:    4,
@@ -1190,6 +1463,10 @@ var catalog = []Agent{
 	// https://assistant.posit.co/docs/reference/tui/ — read 2026-11-17
 	{
 		Name: "pa",
+		Logins: &Logins{
+			Citation: "https://assistant.posit.co/builds/install-tui.sh",
+			Files:    []string{".posit/assistant", ".posit/ai", ".positai"},
+		},
 		Launch: &Launch{
 			Citation: "https://assistant.posit.co/docs/reference/tui/",
 			Binary:   "pa", ModelFlag: modelFlag,
@@ -1199,6 +1476,11 @@ var catalog = []Agent{
 	// https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/quickstart.md — read 2026-11-17
 	{
 		Name: "pi",
+		Logins: &Logins{
+			Citation: docPiConfig,
+			Files:    []string{".pi/agent/auth.json"},
+			Moved:    []LoginVar{{Name: envPiAgentDir, Root: rootPiAgent}},
+		},
 		Launch: &Launch{
 			Citation: docPiQuickstart,
 			Binary:   "pi", ModelFlag: modelFlag,
@@ -1242,7 +1524,7 @@ var catalog = []Agent{
 			// third-party code a review does not need.
 			StateReadOnly: []string{".pi"},
 			StateEphemeral: []EphemeralVar{{
-				Name: "PI_CODING_AGENT_DIR", Root: ".pi/agent", Seed: []string{"auth.json", "models.json", filePiSettings},
+				Name: envPiAgentDir, Root: rootPiAgent, Seed: []string{"auth.json", "models.json", filePiSettings},
 				SeedKeys: map[string][]string{filePiSettings: {
 					"defaultProvider", "defaultModel", "defaultThinkingLevel", "modelThinkingLevels", "enabledModels",
 					"thinkingBudgets", "transport", "retry", "httpProxy", "httpIdleTimeoutMs",
@@ -1252,7 +1534,7 @@ var catalog = []Agent{
 			// Applied only where HTTPS_PROXY is unset, per its docs and its
 			// CLI's source; Linux reviews set it to verdict's relay.
 			ProxySetting:  &SeedKey{File: filePiSettings, Key: "httpProxy"},
-			StateEnv:      []StateVar{{Name: "PI_CODING_AGENT_DIR", Root: ".pi/agent"}},
+			StateEnv:      []StateVar{{Name: envPiAgentDir, Root: rootPiAgent}},
 			StateCitation: docPiConfig,
 			SandboxSignIn: SignInVerified,
 		},
@@ -1261,6 +1543,14 @@ var catalog = []Agent{
 	// https://docs.qoder.com/cli/run-in-scripts.md — read 2026-11-17
 	{
 		Name: "qoder",
+		Logins: &Logins{
+			Citation: "https://www.npmjs.com/package/@qoder-ai/qodercli",
+			Files: []string{
+				".qoder/.auth", ".qoder/oauth_creds.json", ".qoder/mcp-oauth-tokens.json",
+				".qoder/subscription_credentials.json",
+			},
+			Moved: []LoginVar{{Name: "QODER_CONFIG_DIR", Root: ".qoder"}, {Name: "QODER_CLI_HOME"}},
+		},
 		Launch: &Launch{
 			Citation: "https://docs.qoder.com/cli/run-in-scripts.md",
 			Binary:   "qoder", ModelFlag: modelFlag,
@@ -1272,6 +1562,14 @@ var catalog = []Agent{
 	// https://docs.qoder.cn/cli/run-in-scripts.md — read 2026-11-17
 	{
 		Name: "qodercn",
+		Logins: &Logins{
+			Citation: "https://www.npmjs.com/package/@qodercn-ai/qoderclicn",
+			Files: []string{
+				".qoder-cn/.auth", ".qoder-cn/oauth_creds.json", ".qoder-cn/mcp-oauth-tokens.json",
+				".qoder-cn/subscription_credentials.json",
+			},
+			Moved: []LoginVar{{Name: "QODERCN_CONFIG_DIR", Root: ".qoder-cn"}, {Name: "QODERCN_CLI_HOME"}},
+		},
 		Launch: &Launch{
 			Citation: "https://docs.qoder.cn/cli/run-in-scripts.md",
 			Binary:   "qodercn", ModelFlag: modelFlag,
@@ -1282,6 +1580,14 @@ var catalog = []Agent{
 	// https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/top-level-options.ts — read 2026-11-17
 	{
 		Name: "qwen",
+		Logins: &Logins{
+			Citation: "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/config/storage.ts",
+			Files: []string{
+				".qwen/oauth_creds.json", ".qwen/mcp-oauth-tokens.json", ".qwen/mcp-oauth-tokens-v2.json",
+				".qwen/subscription_credentials.json", ".qwen/.env", ".env",
+			},
+			Moved: []LoginVar{{Name: "QWEN_HOME", Root: ".qwen"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/top-level-options.ts",
 			Binary:   "qwen", ModelFlag: modelFlag,
@@ -1305,7 +1611,8 @@ var catalog = []Agent{
 	// --agent 'rovodev' is the product slug; the binary is acli.
 	// https://support.atlassian.com/rovo/docs/rovo-dev-cli-commands/ — read 2026-11-17
 	{
-		Name: "rovodev",
+		Name:   "rovodev",
+		Logins: &Logins{Unverified: "Atlassian publishes no source for it, and its docs name no credential file"},
 		Launch: &Launch{
 			Citation: "https://support.atlassian.com/rovo/docs/rovo-dev-cli-commands/",
 			Binary:   "acli",
@@ -1317,6 +1624,11 @@ var catalog = []Agent{
 	// https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md — read 2026-11-17
 	{
 		Name: "vibe",
+		Logins: &Logins{
+			Citation: "https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/paths/_vibe_home.py",
+			Files:    []string{".vibe/.env", ".vibe/oidc_tokens.json", ".vibe/mcp_oauth_tokens.json"},
+			Moved:    []LoginVar{{Name: "VIBE_HOME", Root: ".vibe"}},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md",
 			Binary:   "vibe", ModelFlag: modelFlag, PromptFlag: "--prompt",
@@ -1327,6 +1639,14 @@ var catalog = []Agent{
 	// https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md — read 2026-11-17
 	{
 		Name: "zcode",
+		Logins: &Logins{
+			Citation: "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/packages/adapters/src/auth/shared-credentials.ts",
+			Files:    []string{".zcode/v2/credentials.json"},
+			Moved: []LoginVar{
+				{Name: "ZCODE_DATA_BASE_DIR"},
+				{Name: "ZCODE_CREDENTIALS_FILE", Root: ".zcode/v2/credentials.json"},
+			},
+		},
 		Launch: &Launch{
 			Citation: "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md",
 			Binary:   "zcode", PromptFlag: "-p",
@@ -1334,7 +1654,8 @@ var catalog = []Agent{
 		},
 	},
 	{
-		Name: "agents",
+		Name:   "agents",
+		Logins: &Logins{None: "a shared skills directory, not an agent that signs in"},
 		Skills: &Skills{
 			Base:     valueHome,
 			Env:      "",
@@ -1344,7 +1665,8 @@ var catalog = []Agent{
 		},
 	},
 	{
-		Name: "windsurf",
+		Name:   "windsurf",
+		Logins: &Logins{Unverified: "an editor verdict never launches; its docs name no credential file"},
 		Skills: &Skills{
 			Base:     valueHome,
 			Env:      "",
@@ -1430,6 +1752,7 @@ func All() []Agent {
 	for i := range out {
 		a := &out[i]
 		a.Aliases = slices.Clone(a.Aliases)
+		a.Logins = cloneLogins(a.Logins)
 		if a.Launch != nil {
 			v := *a.Launch
 			v.Name = a.Name
