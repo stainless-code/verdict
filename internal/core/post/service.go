@@ -54,6 +54,14 @@ const msgCanceledPost = "canceled before post completed"
 func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	st := &state{req: req, warnings: append([]string{}, req.Warnings...)}
 	st.flags = req.Flags
+	resp, ref := st.run(ctx)
+	if ref != nil && st.calls.stopped {
+		ref.HostCallStopped = true
+	}
+	return resp, ref
+}
+
+func (st *state) run(ctx context.Context) (*Response, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return nil, st.withWarnings(&core.RefusalError{Code: codeCanceled, Message: msgCanceledPost})
 	}
@@ -129,6 +137,7 @@ func (st *state) summaryMode() string {
 
 type state struct { //nolint:govet // field grouping documents the post run state
 	req               *Request
+	calls             stopWatch
 	warnings          []string
 	flags             Flags
 	provenanceReceipt *core.ProvenanceReceipt
@@ -227,7 +236,31 @@ func (st *state) commander() (Commander, *core.RefusalError) {
 			Code: CodePostFailed, Message: "post failed: no commander in runtime",
 		})
 	}
-	return cmdr, nil
+	return st.watched(cmdr), nil
+}
+
+// watched runs cmdr's commands through the state's [stopWatch].
+func (st *state) watched(cmdr Commander) Commander {
+	st.calls.inner = cmdr
+	return &st.calls
+}
+
+// stopWatch records whether the context ended any host command, so a failure
+// it caused can be told from one of the host's own. It stays set: once the
+// context has ended, no later call can run.
+type stopWatch struct {
+	inner   Commander
+	stopped bool
+}
+
+// Run implements [Commander].
+func (w *stopWatch) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	res, err := w.inner.Run(ctx, cmd)
+	// A call made after the context ended never starts and returns its error.
+	if res.Stopped || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		w.stopped = true
+	}
+	return res, err //nolint:wrapcheck // a pass-through of the injected commander
 }
 
 func (st *state) mergeRuntime() core.Runtime {
@@ -490,7 +523,7 @@ func (st *state) commanderOrNil() Commander {
 	if !ok {
 		return nil
 	}
-	return cmdr
+	return st.watched(cmdr)
 }
 
 // readLiveSHA reads the host's live head for the bundle's PR, so the drift

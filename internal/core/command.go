@@ -65,6 +65,10 @@ type Result struct {
 	StdoutTapped bool
 	// StdoutStreamed reports that the commander fed Command.StdoutSink.
 	StdoutStreamed bool
+	// Stopped reports that the context ended while the command was still
+	// running and the commander stopped it, on a deadline or a cancel alike. A
+	// command that exited on its own reads false, however late.
+	Stopped bool
 }
 
 // Commander runs one process to completion. The production implementation

@@ -89,7 +89,9 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	runErr := proc.Wait()
 	stop()
 	endLeftBehind(ctx, proc, cmd.GracePeriod)
-	return waitResult(cmd, proc, runErr, stdout, stderr, limit, owner.expired.Load())
+	res, err := waitResult(cmd, proc, runErr, stdout, stderr, limit, owner.expired.Load())
+	res.Stopped = owner.stopped.Load()
+	return res, err
 }
 
 // waitResult renders one collected process: its streams, its wait code, and

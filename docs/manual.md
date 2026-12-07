@@ -3641,11 +3641,10 @@ the posted review; one that does not (the duplicate-post receipt, say) is
 narrowed by the fingerprint but not excluded. The submit keeps running if the tab closes, but is bounded to five
 minutes (lock wait included): a host call that outlives it is stopped and
 refuses `post-timeout` at `200`, releasing the lock. Shutting the server down
-(Ctrl-C) also stops an in-flight host call, which refuses `canceled`. A
-`post-failed` that lands once that bound or shutdown has ended the call reads as
-`post-timeout` or `canceled`, because `core/post` types no cause for it: a
-genuine host failure in that window is indistinguishable and reads the same,
-which is why the message keeps what `post` reported. The
+(Ctrl-C) also stops an in-flight host call, which refuses `canceled`. A host
+failure of its own that lands at the same moment stays `post-failed`; when the
+bound or the shutdown did stop the call, the refusal also keeps what `post`
+reported. The
 host may or may not have recorded the review in any of these cases, so check
 the pull request before previewing again. The
 tool version in the footer and payload resolves from the install root, as in
