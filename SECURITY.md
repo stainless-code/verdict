@@ -81,7 +81,8 @@ In scope (highest priority first):
   so does a root whose repository cannot be pinned read-only (no `.git`, a
   git pointer that does not resolve, or a git location whose walk passes
   through a symlink or a missing component inside the root, a link reached
-  through an outside-root link included). A sandboxed command that plants a hook or a
+  through an outside-root link included), and a root or `verify.share`
+  directory that would show a credential path. A sandboxed command that plants a hook or a
   `.git/config` key for the root's repository, for a nested repository or
   submodule whose `.git` existed when the sandbox started, through any
   submodule path in the root's index, or (on macOS) through any new nested
@@ -218,7 +219,10 @@ In scope (highest priority first):
   connects, or reaches a service past that policy is a vulnerability. Not
   boundaries, and so not findings: everything else stays readable (the agent
   reads the tree and its own config; on Linux a sibling launch's snapshot
-  outside a hidden temp root too); on Linux a filesystem socket outside the
+  outside a hidden temp root too); on Linux a credential path replaced by
+  renaming a directory above it that is outside your homes and that you could
+  not write at launch, and on both platforms a second hard link to a
+  credential file deeper in a readable directory (path rules cannot see it); on Linux a filesystem socket outside the
   hidden roots and the table, one under `HOME` for example, stays reachable (a
   socket with a path belongs to no network namespace); the proxy's list is a matter of trust, not inspection —
   verdict never reads the tunnel, so an allowed provider host takes data under
