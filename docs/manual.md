@@ -4460,8 +4460,9 @@ your other files nor a sibling launch's artifacts. Even inside the sandbox,
 the residuals it names remain: on Linux, loopback services and
 abstract-namespace unix sockets (STA-539). A review agent can always read the
 reviewed tree and the bundle, and use the network: every remote address on
-macOS, and (but for `opencode` and `codex`, above) no loopback service; on
-Linux loopback included. A review of a directory
+macOS, and (but for `opencode` and `codex`, see the
+[review sandbox](#review-sandbox) below) no loopback service; on Linux loopback
+included. A review of a directory
 outside any git checkout — the temp directory `demo` reviews a pull request
 URL in, or a plain directory — copies none of it: its copy holds the bundle
 alone, from which a remote review reads its diff. A snapshot that cannot be
