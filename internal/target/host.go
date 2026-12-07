@@ -38,16 +38,16 @@ const (
 //   - a Forgejo target on another host than FORGEJO_HOST: Forgejo has no CLI,
 //     so every call goes to FORGEJO_HOST with FORGEJO_TOKEN, and the target
 //     would be read from, or written to, the wrong server with its token.
-func hostConflict(provider, host string, env map[string]string) *core.RefusalError {
+func hostConflict(provider, host string, env map[string]string, q *Request) *core.RefusalError {
 	switch {
 	case host == "":
 		return nil
 	case provider == providerGitLab && strings.Contains(host, ":"):
-		return glabPortConflict(host, env)
+		return glabPortConflict(host, env, q)
 	case provider == providerGitHub && strings.Contains(host, ":"):
-		return ghPortConflict(host)
+		return ghPortConflict(host, q)
 	case provider == providerGitLab:
-		return cmp.Or(gitlabPortConflict(host, core.EnvHostAuthority(env[envGitLabHost])),
+		return cmp.Or(gitlabPortConflict(host, core.EnvHostAuthority(env[envGitLabHost]), q),
 			core.GlabEndpointConflict(host, func(name string) string { return env[name] }))
 	case provider == providerForgejo:
 		return forgejoConflict(host, core.EnvHostAuthority(env[envForgejoHost]))
@@ -55,22 +55,36 @@ func hostConflict(provider, host string, env map[string]string) *core.RefusalErr
 	return nil
 }
 
+// typedTarget spells the target that lets the host CLI decide, in only the
+// arguments the running verb accepts.
+func typedTarget(repo, number, provider string, q *Request) string {
+	args := repo
+	if !q.RepoOnly {
+		args += " " + number
+	}
+	if providerFlagVerbs[q.Verb] {
+		args += " --provider " + provider
+	}
+	return "pass " + args
+}
+
 // glabPortConflict is core.GlabDefaultConflict with the way out a target-less
 // read has: a typed pair lets glab pick its own host.
-func glabPortConflict(host string, env map[string]string) *core.RefusalError {
+func glabPortConflict(host string, env map[string]string, q *Request) *core.RefusalError {
 	ref := core.GlabDefaultConflict(host, func(name string) string { return env[name] })
 	if ref != nil {
-		ref.Message += "; or, to let glab decide, pass <group/project> <mr> --provider gitlab"
+		ref.Message = core.Msgf("%s; or, to let glab decide, %s",
+			core.Trusted(ref.Message), core.Trusted(typedTarget("<group/project>", "<mr>", providerGitLab, q)))
 	}
 	return ref
 }
 
 // ghPortConflict refuses a gh host with a port, naming the host gh would fall
 // back to. A glab host with a port goes to core.GlabDefaultConflict instead.
-func ghPortConflict(host string) *core.RefusalError {
+func ghPortConflict(host string, q *Request) *core.RefusalError {
 	return mismatch("the target is on %s, but gh's --hostname takes no port, so verdict cannot name that host "+
 		"on a gh call and gh would pick its own (the working directory's remote, else GH_HOST, else github.com); "+
-		"to let gh decide, pass <owner/repo> <pr> --provider github", host)
+		"to let gh decide, %s", host, typedTarget("<owner/repo>", "<pr>", providerGitHub, q))
 }
 
 // forgejoConflict refuses a Forgejo target off FORGEJO_HOST.
@@ -86,14 +100,14 @@ func forgejoConflict(host, configured string) *core.RefusalError {
 // gitlabPortConflict refuses a portless target whose hostname GITLAB_HOST
 // serves on another port: the two are different hosts, and glab cannot be
 // pinned to the configured one.
-func gitlabPortConflict(host, configured string) *core.RefusalError {
+func gitlabPortConflict(host, configured string, q *Request) *core.RefusalError {
 	name, _, _ := strings.Cut(configured, ":")
 	if configured == "" || configured == host || !strings.EqualFold(name, host) {
 		return nil
 	}
 	return mismatch("the target is on %s (an ssh origin names no web port), but GITLAB_HOST names %s, the same "+
-		"server on another port, and glab's --hostname cannot carry a port; to let glab decide, "+
-		"pass <group/project> <mr> --provider gitlab", host, configured)
+		"server on another port, and glab's --hostname cannot carry a port; to let glab decide, %s",
+		host, configured, typedTarget("<group/project>", "<mr>", providerGitLab, q))
 }
 
 func mismatch(format string, a ...any) *core.RefusalError {

@@ -596,7 +596,47 @@ func VerbRefusalHint(verb string, ref *RefusalError) string {
 	if own := ruleFor(ref.Code).own(verb); own != "" && hint != hintGapUnlisted {
 		return own
 	}
+	if line, ok := verbRemedyHint(verb, ref.Code); ok {
+		return line
+	}
 	return hint
+}
+
+// providerHintVerbs are the verbs whose own flag parser takes --provider, so
+// only they may be offered it.
+var providerHintVerbs = map[string]bool{"fetch": true, "threads": true, "drain": true, "pr-wait": true, "doctor": true}
+
+// repoOnlyHintVerbs are the verbs that take a repository and no number, so
+// no remedy may offer them one.
+var repoOnlyHintVerbs = map[string]bool{"loop": true, "trend": true, "risk": true}
+
+// verbRemedyHint rewrites a target remedy for a verb that takes no
+// --provider, because the shared line spells that flag for the verbs that
+// can follow it.
+func verbRemedyHint(verb, code string) (string, bool) {
+	if providerHintVerbs[verb] {
+		return "", false
+	}
+	switch code {
+	case CodeBadTargetURL:
+		if repoOnlyHintVerbs[verb] {
+			return "try: pass <owner/repo>, or paste a plain pull request URL to name the repository", true
+		}
+		return "try: paste the plain pull request URL " +
+			"(https://github.com/<owner>/<repo>/pull/<number>), or pass <owner/repo> <pr>", true
+	case CodeTargetUnresolved:
+		if repoOnlyHintVerbs[verb] {
+			return "try: pass the target explicitly as <owner/repo>, or a pull request URL", true
+		}
+	case codeProviderUnknown:
+		if repoOnlyHintVerbs[verb] {
+			return "try: pass <owner/repo> on a supported host, " +
+				"or set GITLAB_HOST or FORGEJO_HOST for a self-hosted one", true
+		}
+		return "try: pass <owner/repo> <pr> on a supported host, " +
+			"or set GITLAB_HOST or FORGEJO_HOST for a self-hosted one", true
+	}
+	return "", false
 }
 
 // HintFor returns the remediation hint for a refusal code.
