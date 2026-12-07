@@ -381,19 +381,17 @@ func tomlValue(line string) (string, bool) {
 // configuration.
 type tomlScan struct {
 	quote string // delimiter of the open string, "" outside one
-	depth int    // open arrays and inline tables
-	// broken records a one-line string that ran off its line. The file is not
-	// TOML from there on, so nothing after it is trusted.
+	nest  string // openers of the open arrays and inline tables
+	// broken records a one-line string that ran off its line, or a closer with
+	// no opener of its own. The file is not TOML from there on, so nothing
+	// after it is trusted.
 	broken bool
 }
 
-func (s *tomlScan) open() bool { return s.broken || s.quote != "" || s.depth != 0 }
+func (s *tomlScan) open() bool { return s.broken || s.quote != "" || s.nest != "" }
 
 func (s *tomlScan) read(text string) {
-	if s.broken {
-		return
-	}
-	for i := 0; i < len(text); {
+	for i := 0; i < len(text) && !s.broken; {
 		switch {
 		case s.quote != "":
 			i += s.inString(text[i:])
@@ -403,7 +401,7 @@ func (s *tomlScan) read(text string) {
 			i += s.outside(text[i:])
 		}
 	}
-	s.broken = len(s.quote) == 1
+	s.broken = s.broken || len(s.quote) == 1
 }
 
 // outside consumes one token that is not in a string, returning its length.
@@ -416,11 +414,19 @@ func (s *tomlScan) outside(rest string) int {
 		}
 		return len(s.quote)
 	case '[', '{':
-		s.depth++
-	case ']', '}':
-		s.depth--
+		s.nest += rest[:1]
+	case ']':
+		s.close("[")
+	case '}':
+		s.close("{")
 	}
 	return 1
+}
+
+// close ends the innermost array or inline table, which opener must have begun.
+func (s *tomlScan) close(opener string) {
+	nest, ok := strings.CutSuffix(s.nest, opener)
+	s.nest, s.broken = nest, s.broken || !ok
 }
 
 // inString consumes one step of the open string, returning its length: an
