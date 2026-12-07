@@ -717,8 +717,9 @@ var catalog = []Agent{
 	{
 		Name: "codearts",
 		Logins: &Logins{
-			Citation: "https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html",
-			Files:    []string{".codeartsdoer/cli-data"},
+			Citation: "https://cnnorth4-cloudide-marketplace.obs.cn-north-4.myhuaweicloud.com/" +
+				"codearts/cli_tui/install_script/install.sh",
+			Files: []string{".codeartsdoer/cli-data"},
 		},
 		Launch: &Launch{
 			Citation: "https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html",
@@ -1026,7 +1027,7 @@ var catalog = []Agent{
 	{
 		Name: "droid",
 		Logins: &Logins{
-			Citation: "https://docs.factory.com/droid-cli/cli-reference.md",
+			Citation: "https://app.factory.ai/cli",
 			Files: []string{
 				".factory/auth.v2.file", ".factory/auth.v2.key", ".factory/auth.v2.keyring",
 				".factory/auth.v2.loginkeychain", ".factory/auth.encrypted", ".factory/auth.json",
