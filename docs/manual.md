@@ -3642,9 +3642,9 @@ narrowed by the fingerprint but not excluded. The submit keeps running if the ta
 minutes (lock wait included): a host call that outlives it is stopped and
 refuses `post-timeout` at `200`, releasing the lock. Shutting the server down
 (Ctrl-C) also stops an in-flight host call, which refuses `canceled`. A host
-failure of its own that lands at the same moment stays `post-failed`; when the
-bound or the shutdown did stop the call, the refusal also keeps what `post`
-reported. The
+failure of its own that lands at the same moment stays `post-failed`. When the
+bound or the shutdown is what stopped the post, in a command or in a wait before
+a retry, the refusal also keeps what `post` reported. The
 host may or may not have recorded the review in any of these cases, so check
 the pull request before previewing again. The
 tool version in the footer and payload resolves from the install root, as in

@@ -52,11 +52,12 @@ const msgCanceledPost = "canceled before post completed"
 // observer, stores go through the shared atomic path, and the envelope
 // inputs come back in the response for the adapter to render.
 func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
-	st := &state{req: req, warnings: append([]string{}, req.Warnings...)}
+	st := &state{warnings: append([]string{}, req.Warnings...)}
+	st.req = st.calls.around(req)
 	st.flags = req.Flags
 	resp, ref := st.run(ctx)
 	if ref != nil && st.calls.stopped {
-		ref.HostCallStopped = true
+		ref.ContextStopped = true
 	}
 	return resp, ref
 }
@@ -236,24 +237,31 @@ func (st *state) commander() (Commander, *core.RefusalError) {
 			Code: CodePostFailed, Message: "post failed: no commander in runtime",
 		})
 	}
-	return st.watched(cmdr), nil
+	return cmdr, nil
 }
 
-// watched runs cmdr's commands through the state's [stopWatch].
-func (st *state) watched(cmdr Commander) Commander {
-	st.calls.inner = cmdr
-	return &st.calls
-}
-
-// stopWatch records whether the context ended any host command, so a failure
-// it caused can be told from one of the host's own. It stays set: once the
-// context has ended, no later call can run.
+// stopWatch records whether the context ending is what stopped the run: it
+// ended a command, or cut a retry's backoff short ([pause]). A failure the run
+// reaches without either is its own, however late it lands. It stays set: once
+// the context has ended, nothing later can run.
 type stopWatch struct {
-	inner   Commander
+	inner   core.Commander
 	stopped bool
 }
 
-// Run implements [Commander].
+// around is req with every command it runs, host calls and local git alike,
+// going through w.
+func (w *stopWatch) around(req *Request) *Request {
+	if req.Runtime == nil || req.Commander == nil {
+		return req
+	}
+	watched, rt := *req, *req.Runtime
+	w.inner, rt.Commander = rt.Commander, w
+	watched.Runtime = &rt
+	return &watched
+}
+
+// Run implements [core.Commander].
 func (w *stopWatch) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	res, err := w.inner.Run(ctx, cmd)
 	// A call made after the context ended never starts and returns its error.
@@ -262,6 +270,9 @@ func (w *stopWatch) Run(ctx context.Context, cmd *core.Command) (core.Result, er
 	}
 	return res, err //nolint:wrapcheck // a pass-through of the injected commander
 }
+
+// SimulatesProcesses forwards the inner commander's answer ([core.Simulation]).
+func (w *stopWatch) SimulatesProcesses() bool { return !core.StartsHostProcesses(w.inner) }
 
 func (st *state) mergeRuntime() core.Runtime {
 	var rt core.Runtime
@@ -523,7 +534,7 @@ func (st *state) commanderOrNil() Commander {
 	if !ok {
 		return nil
 	}
-	return st.watched(cmdr)
+	return cmdr
 }
 
 // readLiveSHA reads the host's live head for the bundle's PR, so the drift

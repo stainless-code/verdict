@@ -83,7 +83,7 @@ func runReadRetry(ctx context.Context, cmdr Commander, cmd *core.Command) (core.
 		if !ok || attempt >= retry.MaxAttempts-1 {
 			break
 		}
-		if waitErr := awaitRead(ctx, wait); waitErr != nil {
+		if waitErr := awaitRead(ctx, cmdr, wait); waitErr != nil {
 			return res, waitErr
 		}
 	}
@@ -101,11 +101,24 @@ func rewindStdin(cmd *core.Command) error {
 	return nil
 }
 
-func awaitRead(ctx context.Context, wait time.Duration) error {
-	if retry.Sleep(ctx, wait) {
+func awaitRead(ctx context.Context, cmdr Commander, wait time.Duration) error {
+	if pause(ctx, cmdr, wait) {
 		return nil
 	}
 	return ctx.Err()
+}
+
+// pause is a retry's backoff, and the only way post waits. A wait the context
+// cuts short stops the run as a stopped command does, so cmdr's [stopWatch]
+// records it the same way.
+func pause(ctx context.Context, cmdr Commander, wait time.Duration) bool {
+	if retry.Sleep(ctx, wait) {
+		return true
+	}
+	if w, ok := cmdr.(*stopWatch); ok {
+		w.stopped = true
+	}
+	return false
 }
 
 func ghLiveSHA(ctx context.Context, cmdr Commander, repo, pr string) (string, error) {
@@ -454,7 +467,7 @@ func (st *state) awaitPostRetry(ctx context.Context, wait time.Duration, attempt
 		return true, nil
 	}
 	st.warn(fmt.Sprintf("transient %s error — retry %d/2, comments untouched", hostLabel(st.provider()), attempt+1))
-	if !retry.Sleep(ctx, wait) {
+	if !pause(ctx, &st.calls, wait) {
 		return true, &core.RefusalError{Code: codeCanceled, Message: msgCanceledPost}
 	}
 	return false, nil

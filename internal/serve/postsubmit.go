@@ -708,13 +708,13 @@ func reportedByPost(ref *core.RefusalError) string {
 }
 
 // contextOwned reports whether a refusal came from the call's own deadline or
-// a shutdown: the cancellation code, or a transport failure after the context
-// stopped a host command ([core.RefusalError.HostCallStopped]). A host failure
+// a shutdown: the cancellation code, or a transport failure the context ending
+// brought on ([core.RefusalError.ContextStopped]). A host failure
 // of its own that lands at the boundary keeps post-failed, and a definitive
 // host or gate refusal (already-posted, a stale record, an auth refusal) keeps
 // its code.
 func contextOwned(ref *core.RefusalError) bool {
-	return ref.Code == codeCanceled || (ref.Code == postcore.CodePostFailed && ref.HostCallStopped)
+	return ref.Code == codeCanceled || (ref.Code == postcore.CodePostFailed && ref.ContextStopped)
 }
 
 // runnerPostSubmit returns the injected submit runner.

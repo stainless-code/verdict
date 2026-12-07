@@ -524,7 +524,7 @@ func TestPostSubmitDefinitiveRefusalSurvivesTheDeadline(t *testing.T) { //nolint
 			submit := PostSubmitRunner(func(ctx context.Context, _ *postcore.Request) (*postcore.Response, *core.RefusalError) {
 				close(entered)
 				<-ctx.Done()
-				return nil, &core.RefusalError{Code: tc.code, Message: "refused at the boundary", HostCallStopped: tc.stopped}
+				return nil, &core.RefusalError{Code: tc.code, Message: "refused at the boundary", ContextStopped: tc.stopped}
 			})
 			_, server := postServer(t, &Config{Layer: testLayer(root, nil)}, preview, submit)
 			bundleDir := filepath.Join(mustAbs(t, root), ".verdict", "state", "1234")
@@ -576,7 +576,7 @@ func TestPostSubmitStoppedCallKeepsPostsReason(t *testing.T) { //nolint:revive /
 			preview, _ := okPostRunners()
 			submit := PostSubmitRunner(func(context.Context, *postcore.Request) (*postcore.Response, *core.RefusalError) {
 				return nil, &core.RefusalError{
-					Code: postcore.CodePostFailed, Message: reported, RetryAt: "2026-11-02T12:05:00Z", HostCallStopped: true,
+					Code: postcore.CodePostFailed, Message: reported, RetryAt: "2026-11-02T12:05:00Z", ContextStopped: true,
 				}
 			})
 			_, server := postServer(t, &Config{Layer: testLayer(root, nil)}, preview, submit)
