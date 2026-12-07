@@ -120,6 +120,19 @@ func writeFIFO(fifo, body string) <-chan error {
 	return written
 }
 
+// requireWritten waits, bounded, for a writer whose bytes were read.
+func requireWritten(t *testing.T, written <-chan error) {
+	t.Helper()
+	select {
+	case err := <-written:
+		if err != nil {
+			t.Errorf("FIFO writer: %v", err)
+		}
+	case <-time.After(fifoDeadline):
+		t.Error("the FIFO writer never finished")
+	}
+}
+
 // readFIFO is what [jq.CappedOperatorFile] makes of a named pipe whose writer
 // sends body and closes.
 func readFIFO(t *testing.T, body string, limit int64) ([]byte, error) {
@@ -129,8 +142,8 @@ func readFIFO(t *testing.T, body string, limit int64) ([]byte, error) {
 		t.Fatalf("mkfifo: %v", err)
 	}
 	written := writeFIFO(fifo, body)
-	// A reader that never opens the FIFO would leave the writer parked in
-	// open(2): open the read end once so it can finish.
+	// A reader that never opens the FIFO leaves the writer parked in open(2):
+	// open the read end once so it can finish.
 	t.Cleanup(func() {
 		if r, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
 			_ = r.Close()
@@ -147,8 +160,10 @@ func readFIFO(t *testing.T, body string, limit int64) ([]byte, error) {
 	}()
 	select {
 	case got := <-done:
-		if err := <-written; err != nil {
-			t.Errorf("FIFO writer: %v", err)
+		// After a failed read the writer may never have met a reader; the
+		// cleanup releases it.
+		if got.err == nil {
+			requireWritten(t, written)
 		}
 		return got.raw, got.err
 	case <-time.After(fifoDeadline):
