@@ -1,9 +1,10 @@
 ---
-"@stainless-code/verdict": patch
+"@stainless-code/verdict": minor
 ---
 
-Verdict no longer ships a built-in price table, and every cost surface reads one
-rollup. A price now comes from what an agent CLI reports for itself — `claude`,
+Breaking: verdict no longer ships a built-in price table, so a codex
+`--max-cost-usd` run now needs `spend.prices` in settings for the model it
+runs, and every cost surface reads one rollup. A price now comes from what an agent CLI reports for itself — `claude`,
 `opencode`, and `pi`, which reports one because a measuring launch asks it for its
 JSON event stream — or from prices you set yourself:
 
