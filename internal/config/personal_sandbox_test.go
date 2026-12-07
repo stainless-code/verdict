@@ -35,6 +35,18 @@ func cappedPorts(n int) string {
 	return `{"sandbox":{"loopback_ports":[` + strings.Join(ports, ",") + `]}}`
 }
 
+// TestPersonalSandboxAcceptsAListAtTheCap pins the cap as inclusive: the
+// refusal table only proves one entry past it.
+func TestPersonalSandboxAcceptsAListAtTheCap(t *testing.T) {
+	got, ref := ParsePersonal([]byte(cappedPorts(64)))
+	if ref != nil {
+		t.Fatalf("ParsePersonal: %v", ref)
+	}
+	if len(got.Sandbox.LoopbackPorts) != 64 {
+		t.Errorf("loopback ports = %d entries, want 64", len(got.Sandbox.LoopbackPorts))
+	}
+}
+
 // TestPersonalSandboxRefusals proves the allowance fails closed: a value that
 // is not a port refuses bad-settings naming the key, so a typo narrows the
 // allowance instead of widening it.
