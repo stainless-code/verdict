@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/sqliteread"
 )
 
@@ -53,58 +52,61 @@ const loginDBAttempts = 3
 // environment entry that points c.Env at the copy's database. The real
 // database is the one the CLI opens: c.Env's value — absolute, or relative to
 // c.Path's directory below source, as opencode resolves it — else c.Path.
-// The file and its log are opened without following a link (the directories
-// above them are resolved, links included); one that is a link or not a
-// regular file refuses the launch, while one that is missing is left out and
+// The file and its log are opened as a seed is (openSeed), the directories a
+// c.Env value names above them resolved first, links included; one that is a
+// link, hard linked, or not a regular file refuses the launch, while one that
+// is missing is left out and
 // one that cannot be read as a credential table is left out with a warning,
 // so the copied login file is all the launch gets. A database beside it the
 // CLI names by its release channel is one the seeder cannot predict: it
 // warns rather than seed from a stale file silently.
-func seedLoginDB(name string, c *agentcatalog.LoginDB, source, dir string, env []string,
+func seedLoginDB(name string, c *agentcatalog.LoginDB, source statePath, dir string, env []string,
 ) (entry, warning string, err error) {
 	entry = c.Env + inlineValue + filepath.Join(dir, filepath.FromSlash(c.Path))
-	dbDir, rel, err := loginDBPath(c, source, hostsandbox.EnvLookup(env, c.Env))
+	from, rel, err := loginDBPath(c, source, hostsandbox.EnvLookup(env, c.Env))
 	if err != nil {
 		return "", "", err
 	}
-	if dbDir == "" {
+	if rel == "" {
 		return entry, "", nil
 	}
-	logins, why, err := readLogins(dbDir, rel)
+	db := filepath.Join(from.path, rel)
+	logins, why, err := readLogins(from, rel)
 	switch {
 	case err != nil:
-		return "", "", nameDatabase(c.Env, filepath.Join(dbDir, rel), err)
+		return "", "", nameDatabase(c.Env, db, err)
 	case why != "":
-		return entry, name + "'s logins in " + filepath.Join(dbDir, rel) + " could not be read (" + why +
+		return entry, name + "'s logins in " + db + " could not be read (" + why +
 			"), so its review launch has only the copy of " + filepath.Base(c.Into), nil
 	}
-	warning = channelWarning(name, dbDir, rel)
+	warning = channelWarning(name, filepath.Dir(db), filepath.Base(db))
 	if len(logins) == 0 {
 		return entry, warning, nil
 	}
 	return entry, warning, writeLogins(filepath.Join(dir, filepath.FromSlash(c.Into)), logins)
 }
 
-// loginDBPath is the directory the real database sits in and its name
-// there; empty when value keeps it in memory.
-func loginDBPath(c *agentcatalog.LoginDB, source, value string) (dir, name string, err error) {
-	def := source + string(filepath.Separator) + filepath.FromSlash(c.Path)
+// loginDBPath is the directory the real database is opened from and its path
+// below it: the state directory for the default, else the directory c.Env's
+// value resolves to; no path when value keeps it in memory.
+func loginDBPath(c *agentcatalog.LoginDB, source statePath, value string) (from statePath, rel string, err error) {
+	def := source.path + string(filepath.Separator) + filepath.Dir(filepath.FromSlash(c.Path)) +
+		string(filepath.Separator) + value
 	switch {
 	case value == memoryDB:
-		return "", "", nil
+		return statePath{}, "", nil
+	case value == "":
+		return source, filepath.FromSlash(c.Path), nil
 	case filepath.IsAbs(value):
 		def = value
-	case value != "":
-		def = source + string(filepath.Separator) + filepath.Dir(filepath.FromSlash(c.Path)) +
-			string(filepath.Separator) + value
 	}
 	// The leaf must retain the seeder's no-follow check; only its parent is resolved here.
-	dir, name = filepath.Split(def)
+	dir, name := filepath.Split(def)
 	dir, err = hostsandbox.ResolvePath(dir)
 	if err != nil {
-		return "", "", jq.NewErrf("%s cannot be resolved: %v", c.Env, err)
+		return statePath{}, "", seedPathErrorf("%s cannot be resolved: %v", c.Env, err)
 	}
-	return dir, name, nil
+	return statePath{path: dir, base: dir}, name, nil
 }
 
 // memoryDB is the database name that keeps it in memory, no file.
@@ -150,11 +152,11 @@ func (l *loginFiles) Close() {
 	_ = l.root.Close()
 }
 
-// readLogins reads the provider logins of the database rel below dir: an
-// error for a link or a file that is not regular, why for one that is not a
-// readable credential table, and nothing for a missing one.
-func readLogins(dir, rel string) (map[string]json.RawMessage, string, error) {
-	files, err := openLoginDB(dir, rel)
+// readLogins reads the provider logins of the database rel below from: an
+// error for a link, a hard link, or a file that is not regular, why for one
+// that is not a readable credential table, and nothing for a missing one.
+func readLogins(from statePath, rel string) (map[string]json.RawMessage, string, error) {
+	files, err := openLoginDB(from, rel)
 	var cannot *unreadableError
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -175,16 +177,16 @@ func readLogins(dir, rel string) (map[string]json.RawMessage, string, error) {
 	return nil, why.Error(), nil
 }
 
-// openLoginDB opens the database rel below dir and its log without
+// openLoginDB opens the database rel below from and its log without
 // following a link; [fs.ErrNotExist] when the database or a directory on
 // its way is missing.
-func openLoginDB(dir, rel string) (*loginFiles, error) {
-	root, err := os.OpenRoot(dir)
+func openLoginDB(from statePath, rel string) (*loginFiles, error) {
+	root, err := openSource(from)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fs.ErrNotExist
 	}
 	if err != nil {
-		return nil, &unreadableError{err: err}
+		return nil, unreadable(err)
 	}
 	files := &loginFiles{root: root}
 	if err := files.open(rel); err != nil {
@@ -196,13 +198,7 @@ func openLoginDB(dir, rel string) (*loginFiles, error) {
 
 // open opens the database rel and its log below the root handle.
 func (l *loginFiles) open(rel string) error {
-	present, err := dirsOnTheWay(l.root, filepath.Dir(rel))
-	switch {
-	case err != nil:
-		return err
-	case !present:
-		return fs.ErrNotExist
-	}
+	var err error
 	if l.db, err = openRegular(l.root, rel); err != nil {
 		return err
 	}
@@ -220,36 +216,32 @@ type unreadableError struct{ err error }
 
 func (e *unreadableError) Error() string { return e.err.Error() }
 
-// openRegular opens one file below root without following a link: an error
-// wrapping [fs.ErrNotExist] for a missing one, an [unreadableError] for a
-// regular one it cannot open, and an [fs.PathError] naming a link
-// (errSeedLinked) or a file that is not regular (errSeedIrregular).
-func openRegular(root *os.Root, rel string) (*os.File, error) {
-	info, err := root.Lstat(rel)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil, fs.ErrNotExist
-	case err != nil:
-		return nil, &unreadableError{err: err}
-	case info.Mode()&fs.ModeSymlink != 0:
-		return nil, oddFile(root, rel, errSeedLinked)
-	case !info.Mode().IsRegular():
-		return nil, oddFile(root, rel, errSeedIrregular)
+// unreadable keeps a refusal as it is and marks every other failure to open as
+// one the launch warns about.
+func unreadable(err error) error {
+	if _, refused := errors.AsType[*seedPathError](err); refused || errors.Is(err, errSeedChanged) {
+		return err
 	}
-	f, err := readcommon.OpenNoFollowIn(root, rel)
-	if err != nil {
-		return nil, &unreadableError{err: err}
-	}
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		_ = f.Close()
-		return nil, oddFile(root, rel, errSeedIrregular)
-	}
-	return f, nil
+	return &unreadableError{err: err}
 }
 
-// oddFile names the file rel below root that is not one openRegular reads.
-func oddFile(root *os.Root, rel string, why error) error {
-	return &fs.PathError{Op: "open", Path: filepath.Join(root.Name(), rel), Err: why}
+// openRegular opens one file below root as [openSeed] does: an error
+// wrapping [fs.ErrNotExist] for a missing one, an [unreadableError] for a
+// regular one it cannot open, and an [fs.PathError] naming a file that is a
+// link (errSeedLinked), hard linked (errSeedHardLinked), not regular
+// (errSeedIrregular), or rewritten at every attempt (errSeedChanged).
+func openRegular(root *os.Root, rel string) (*os.File, error) {
+	f, err := openSeed(root, rel)
+	switch {
+	case err == nil:
+		return f, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, fs.ErrNotExist
+	case errors.Is(err, errSeedLinked), errors.Is(err, errSeedIrregular), errors.Is(err, errSeedHardLinked),
+		errors.Is(err, errSeedChanged):
+		return nil, &fs.PathError{Op: "open", Path: filepath.Join(root.Name(), rel), Err: err}
+	}
+	return nil, unreadable(err)
 }
 
 // readTable reads the credential table through the database and its log as

@@ -101,7 +101,7 @@ func seededSetting(v agentcatalog.EphemeralVar, at agentcatalog.SeedKey, env []s
 	if err != nil {
 		return nil
 	}
-	root, err := os.OpenRoot(source.path)
+	root, err := openSource(source)
 	if err != nil {
 		return nil
 	}

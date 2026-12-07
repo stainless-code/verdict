@@ -72,3 +72,32 @@ func plantSocket(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 }
+
+// TestSeedPathRefusesAStateDirectoryThatIsAFIFO proves a FIFO where the state
+// directory should be refuses without waiting for a writer.
+func TestSeedPathRefusesAStateDirectoryThatIsAFIFO(t *testing.T) {
+	t.Parallel()
+	home := mustResolve(t, t.TempDir())
+	path := filepath.Join(home, ".codex")
+	plantFIFO(t, path)
+	assertSeedPathCase(t, "codex", path+" is not a directory: replace it with a directory, "+
+		"or move it aside and sign in again", "HOME="+home)
+}
+
+// TestSeedPathRefusesAnUnreadableSeed proves a login the launch may not read
+// refuses naming it, never the agent binary.
+func TestSeedPathRefusesAnUnreadableSeed(t *testing.T) {
+	t.Parallel()
+	home := mustResolve(t, t.TempDir())
+	writeUnder(t, home, ".codex/auth.json", "{}")
+	path := filepath.Join(home, ".codex", "auth.json")
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := os.Open(path); err == nil {
+		_ = f.Close()
+		t.Skip("this user reads a mode-0 file (root); the refusal cannot be staged")
+	}
+	assertSeedPathCase(t, "codex", "the seed "+path+" cannot be read (open without following symlinks: "+
+		"openat auth.json: permission denied): make it readable, or move it aside and sign in again", "HOME="+home)
+}
