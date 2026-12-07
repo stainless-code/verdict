@@ -1,47 +1,67 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The manual states the pre-1.0 stability rule once, for every surface, so none
-// carries a tag of its own. This runs in the docs build because that job runs on
-// every pull request, a docs-only one included.
+// The manual states one pre-1.0 stability rule for every surface, so none is
+// tagged experimental and none is called stable or frozen. This runs in the docs
+// build because that job runs on every pull request, a docs-only one included.
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
-const roots = ["pkg", "clients", "apps/docs/content", "apps/docs/pages"];
+const surfaces = ["pkg", "clients", "apps/docs/content", "apps/docs/pages"];
 const installed = new Set(["node_modules", "dist"]);
 
-const files = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      return installed.has(entry.name) ? [] : files(path);
-    }
+// A phrase may wrap, in prose or in a comment.
+const gap = String.raw`[\s/*]+`;
+const promise = "(?:stable|frozen|fixed)";
+const subject =
+  "(?:contract|API|envelope|schemas?|surface|interface|exit codes?)";
+const claim = new RegExp(
+  [
+    String.raw`\b${promise}${gap}${subject}\b`,
+    String.raw`\b${subject}${gap}(?:is|are|stays?|remains?)${gap}${promise}\b`,
+  ].join("|"),
+  "giu",
+);
+
+// The manual is read for claims only: it calls another tool's commands
+// experimental.
+const checks = [
+  { pattern: /experimental/giu, roots: surfaces },
+  { pattern: claim, roots: [...surfaces, "README.md", "docs/manual.md"] },
+];
+
+const files = (path: string): string[] => {
+  if (!statSync(path).isDirectory()) {
     return [path];
+  }
+  return readdirSync(path)
+    .filter((name) => !installed.has(name))
+    .flatMap((name) => files(join(path, name)));
+};
+
+const matches = (file: string, pattern: RegExp): string[] => {
+  const text = readFileSync(file, "utf8");
+  return [...text.matchAll(pattern)].map((match) => {
+    const line = text.slice(0, match.index).split("\n").length;
+    const where = relative(repoRoot, file).split(sep).join("/");
+    return `  ${where}:${line}: ${match[0].replace(/\s+/gu, " ")}`;
   });
+};
 
-const tagged = (file: string): string[] =>
-  readFileSync(file, "utf8")
-    .split("\n")
-    .flatMap((line, index) =>
-      /experimental/iu.test(line)
-        ? [
-            `  ${relative(repoRoot, file).split(sep).join("/")}:${index + 1}: ${line.trim()}`,
-          ]
-        : [],
-    );
-
-const found = roots
-  .flatMap((root) => files(join(repoRoot, root)))
-  .flatMap(tagged);
+const found = checks.flatMap(({ pattern, roots }) =>
+  roots
+    .flatMap((root) => files(join(repoRoot, root)))
+    .flatMap((file) => matches(file, pattern)),
+);
 if (found.length > 0) {
   console.error(
     [
-      "surface labels: a surface is tagged experimental.",
+      "surface labels: a surface is tagged experimental, or called stable or frozen.",
       ...found,
       "",
-      'Drop the tag. Where a reader needs the rule, link to "Stability before 1.0"',
-      "in docs/manual.md.",
+      "Say it is documented or versioned. Where a reader needs the rule, link to",
+      '"Stability before 1.0" in docs/manual.md.',
     ].join("\n"),
   );
   process.exit(1);
 }
-console.log(`surface labels: none in ${roots.join(", ")}.`);
+console.log("surface labels: no surface is tagged or promised.");

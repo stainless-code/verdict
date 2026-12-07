@@ -54,7 +54,8 @@ is generated from the Go shape and is the machine-readable source of truth.
 | `data`           | object or null            | The verb's payload on success; null on a typed refusal.                 |
 | `error`          | null or `{code, message}` | null on success; the typed refusal otherwise.                           |
 
-The nine top-level keys are fixed (`additionalProperties: false`). New
+The schema allows these nine top-level keys and no other
+(`additionalProperties: false`). New
 information goes **inside `data`**, never in a new top-level key; `data` allows
 additional properties, so a client must ignore keys it does not know. `error`
 also allows additive keys: `candidates` on the oversize-fetch
@@ -64,7 +65,7 @@ author must parse `problems[]` — it is the machine-readable fix list.
 
 ### Exit codes
 
-Exit codes are frozen in
+Exit codes are defined in
 [`internal/cli/cli.go`](https://github.com/stainless-code/verdict/blob/main/internal/cli/cli.go).
 
 | Code | Name    | What the client sees                                                                                                            |
@@ -107,7 +108,7 @@ A refusal is one envelope:
 }
 ```
 
-`error.code` is stable and machine-readable. `error.message` is human text
+`error.code` is documented and machine-readable. `error.message` is human text
 ending in a `try:` line, not a separate key: split the trailing `\ntry: ` line
 to show it, as the TS client does. Codes are open-ended; treat unknown codes as
 refusals with a generic hint, not crashes.
@@ -140,21 +141,19 @@ losing the machine copy. A warning never changes the exit code by itself.
 
 ## Versioning
 
-`schema_version: "1"` is the compatibility contract, separate from the binary
-release version.
+`schema_version: "1"` versions the contract, separately from the binary release
+version.
 
 - **Additive is allowed inside `data`.** New per-verb fields, chunk summaries,
   cost, completeness, and similar ride inside `data`. A client ignores unknown
   keys there.
-- **The top-level key set is fixed.** It is not the place to add fields.
-- **A major change needs a new `schema_version`.** A client must reject an
-  unknown major instead of guessing. The schemas README
-  (`make schemas`) remains the source of truth:
+- **No new top-level keys.** The schema closes that set.
+- **A client must reject an unknown `schema_version`** instead of guessing. The
+  schemas README (`make schemas`) remains the source of truth:
   [schemas/README.md](https://github.com/stainless-code/verdict/blob/main/schemas/README.md).
-- **Client ergonomics and MCP tool shapes are not part of `schema_version`.**
-  The manual's
-  [pre-1.0 stability rule](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#stability-before-10)
-  covers them.
+- **A breaking change can still ship within `"1"`** under the
+  [pre-1.0 stability rule](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#stability-before-10).
+  The changeset names the fields.
 
 Pin the binary, not just the client:
 
@@ -323,7 +322,7 @@ is deliberately not a Go/CI gate: tests never pip install.
 
 This is
 [`verdict_client.py`](https://github.com/stainless-code/verdict/blob/main/examples/python-client/verdict_client.py).
-It spawns the binary, validates the envelope, and maps the frozen exit codes:
+It spawns the binary, validates the envelope, and maps the documented exit codes:
 
 ```python
 """Minimal Python client for the verdict `--json` protocol.

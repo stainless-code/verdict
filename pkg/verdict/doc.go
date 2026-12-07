@@ -1,7 +1,7 @@
 // Package verdict is the public Go facade over the review core services.
 //
-// Pin a version if you embed: see [Stability before 1.0]. The stable contract
-// is the binary's --json envelope plus the published JSON Schemas
+// Pin a version if you embed: see [Stability before 1.0]. The versioned
+// contract is the binary's --json envelope plus the published JSON Schemas
 // (schema_version "1"): the core owns every behavior, this package only
 // converts typed requests and responses.
 //

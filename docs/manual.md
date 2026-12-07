@@ -244,7 +244,7 @@ failure warns — on a refusal too, where no response is returned — and never
 changes the exit code.
 
 `curl` is the anonymous transport and ships on macOS, Linux, and Windows 10
-1803+. A missing `curl` (or `git` for the local form) prints the frozen
+1803+. A missing `curl` (or `git` for the local form) prints the documented
 `missing: <tool>` line in human mode; `--json` renders the same failure through
 the envelope, so a script never loses it.
 
@@ -5716,7 +5716,7 @@ files are byte-identical to the explicit invocation that spells the same answers
 Any selection flag (`--preset`, `--ci`, `--agent`, `--key-secret`,
 `--comment-trigger`, `--print`, `--yes`), `--json`, or a redirected stdin or
 stdout keeps the run non-interactive: nothing asks a question when nothing can
-answer it, which is what keeps CI, evals, and scripts on the frozen contract.
+answer it, which is what keeps CI, evals, and scripts on the documented contract.
 Ctrl-D aborts before anything is written.
 
 `init` writes the standard local control files, then runs check-tree
@@ -6310,7 +6310,7 @@ Open rules (`footer-order-subset`): receipt order lists a non-empty unique subse
 (`attribution-single-line`);
 threshold values stay non-negative integers; `#` comments and blanks are
 skipped in the two structured files. The sentence and copyright lines stay
-pinned around the receipt so the machine block keeps a stable shape.
+pinned around the receipt so the machine block keeps its shape.
 
 Locked invariants (refuse typed `bad-override` naming the invariant): the
 verdict marker stays the body first line (`marker-first-line`); body `###`
@@ -8612,7 +8612,7 @@ published shapes. The changeset and release notes name what changed.
 
 ## Published schemas + drift rule
 
-The shapes agents write and operators parse are pinned in `schemas/`
+The shapes agents write and operators parse are published in `schemas/`
 (draft 2020-12, shipped in the npm tarball): `review.schema.json`
 (agent-written input), `findings.schema.json` (the merged findings store),
 `cost.schema.json` (the self-reported spend record), `controls.schema.json`
@@ -8628,7 +8628,7 @@ explicit usage handoff), `corpus.schema.json` (benchmark case manifests),
 records and `fix --selected` reads),
 `threads.schema.json` (the normalized PR conversation),
 `pack.schema.json` (the lens pack manifest),
-and `envelope.schema.json` (the `--json` envelope plus the stable per-verb
+and `envelope.schema.json` (the `--json` envelope plus the per-verb
 `data` for `report`, `post`, `record`, and `show`, plus fetch's additive
 estimate). `schemas/validate.sh` is the
 offline checker: a shim over `verdict __validate-schema`, whose implementation

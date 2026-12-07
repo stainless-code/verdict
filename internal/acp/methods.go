@@ -189,8 +189,8 @@ func viewResult(view *query.View) json.RawMessage {
 
 // writeLayerError maps one layer failure onto a JSON-RPC error: a typed
 // refusal and a missing root or bundle are invalid params (the client named
-// something outside the served root), anything else is internal. The refusal
-// code in data is the stable contract.
+// something outside the served root), anything else is internal. A client
+// matches on the refusal code in data.
 func (s *Server) writeLayerError(id json.RawMessage, err error) {
 	if ref, ok := errors.AsType[*core.RefusalError](err); ok {
 		s.writeErrorData(id, codeBadParams, ref.Code+": "+ref.Message, refusalData(ref))
