@@ -1387,13 +1387,24 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 	if err != nil {
 		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
 	}
-	wrapped, env, closeNetwork, err := st.wrapLaunch(ctx, launch.box, env,
+	return st.spawnHeld(ctx, args, argv, tap, v, launch.box, env)
+}
+
+// spawnHeld wraps the launch in box and runs it through the box's gate.
+func (st *state) spawnHeld(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, v *view,
+	box *reviewBox, env []string,
+) (*core.Result, error) {
+	hidden, err := box.hiddenFiles()
+	if err != nil {
+		return nil, unbuiltSandbox(err)
+	}
+	wrapped, env, closeNetwork, err := st.wrapLaunch(ctx, box, env,
 		func(box *reviewBox) ([]string, error) { return box.wrap(v.wrapper, args.bin, resolvedArgv(args, argv)) })
 	if err != nil {
 		return nil, unbuiltSandbox(err)
 	}
 	defer closeNetwork(args.def.Name)
-	return gatedStart(launch.box, wrapped, func(held []string, files []*os.File) (*core.Result, error) {
+	return gatedStart(box, hidden, wrapped, func(held []string, files []*os.File) (*core.Result, error) {
 		// A session of its own: the sandboxed agent has no controlling terminal
 		// to push input into (bwrap's --new-session does the same on Linux).
 		return st.spawnAt(ctx, "", held, args.timeout, tap, v.cwd, env, true, files...)
@@ -1402,11 +1413,16 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 
 // gatedStart runs spawn through box's gate; a refusal there is a launch that
 // never started.
-func gatedStart(box *reviewBox, argv []string, spawn func(held []string, files []*os.File) (*core.Result, error),
+func gatedStart(box *reviewBox, hidden *hostsandbox.Hidden, argv []string,
+	spawn func(held []string, files []*os.File) (*core.Result, error),
 ) (*core.Result, error) {
 	var res *core.Result
 	var runErr error
-	if err := box.gated(argv, func(held []string, files []*os.File) { res, runErr = spawn(held, files) }); err != nil {
+	err := box.gated(hidden, argv, func(held []string, files []*os.File) error {
+		res, runErr = spawn(held, files)
+		return runErr
+	})
+	if err != nil {
 		return nil, &core.StartError{Err: err}
 	}
 	return res, runErr

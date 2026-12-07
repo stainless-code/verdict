@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
@@ -146,6 +147,147 @@ func TestBwrapRefusesAnEntrySwappedForALink(t *testing.T) {
 	s := prepareSwapSandbox(t, home)
 	relink(t, filepath.Join(home, "notes"), filepath.Join(".ssh", "id"))
 	s.requireNothingRan(t, `cat "$HOME/notes"`, filepath.Join(home, "notes"))
+}
+
+// TestBwrapRefusesAKeyPutAtAnEntrysName proves a hidden file never shows under
+// the name of an entry the view bound back: linked or moved there after the
+// sandbox was planned, and one written since as well as one it found.
+func TestBwrapRefusesAKeyPutAtAnEntrysName(t *testing.T) {
+	requireBwrap(t)
+	for name, put := range map[string]func(t *testing.T, home string){
+		"linked": func(t *testing.T, home string) {
+			t.Helper()
+			linkOver(t, home, "id")
+		},
+		"moved": func(t *testing.T, home string) {
+			t.Helper()
+			mustSandboxFS(t, os.Rename(filepath.Join(home, ".ssh", "id"), filepath.Join(home, "notes")))
+		},
+		"written since, then linked": func(t *testing.T, home string) {
+			t.Helper()
+			writeSandboxFile(t, filepath.Join(home, ".ssh", "later"), "KEY")
+			linkOver(t, home, "later")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := homeOutsideTmp(t)
+			writeSandboxFile(t, filepath.Join(home, ".ssh", "id"), "KEY")
+			writeSandboxFile(t, filepath.Join(home, "notes"), "notes")
+			s := prepareSwapSandbox(t, home)
+			put(t, home)
+			s.requireNothingRan(t, `cat "$HOME/notes"`, filepath.Join(home, "notes"))
+		})
+	}
+}
+
+// TestBwrapRefusesACredentialsParentPutAtAnEntrysName proves the same of a
+// directory on the way to a credential path: moved over a directory the view
+// bound back, it would show the credential below that name.
+func TestBwrapRefusesACredentialsParentPutAtAnEntrysName(t *testing.T) {
+	requireBwrap(t)
+	home := homeOutsideTmp(t)
+	writeSandboxFile(t, filepath.Join(home, ".config", "gh", "hosts.yml"), "KEY")
+	entry := filepath.Join(home, "projects")
+	mustSandboxFS(t, os.Mkdir(entry, 0o700))
+	s := prepareSwapSandbox(t, home)
+	mustSandboxFS(t, os.Remove(entry))
+	mustSandboxFS(t, os.Rename(filepath.Join(home, ".config"), entry))
+	s.requireNothingRan(t, `cat "$HOME/projects/gh/hosts.yml"`, entry)
+}
+
+// TestBwrapRefusesAnEnvironmentTooLongToStart proves a launch the kernel will
+// not start is a refusal naming why, whichever runner spawns it.
+func TestBwrapRefusesAnEnvironmentTooLongToStart(t *testing.T) {
+	requireBwrap(t)
+	home := homeOutsideTmp(t)
+	root := gitRoot(t)
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "BIG=" + strings.Repeat("x", 1<<18)}
+	for name, commander := range map[string]core.Commander{"watchdog": coreexec.Watchdog{}, "runner": coreexec.Runner{}} {
+		sb, ref := prepareSandbox(t.Context(), commander, root, root,
+			sandboxInputs{childEnv: env, accountHome: home}, false)
+		if sb != nil {
+			mustSandboxFS(t, sb.close())
+		}
+		if ref == nil || ref.Code != codeSandboxUnavailable || !strings.Contains(ref.Message, "shrink the environment") {
+			t.Errorf("%s: ref = %v, want sandbox-unavailable naming the length", name, ref)
+		}
+	}
+}
+
+// linkOver renames a second name of the ssh file key over the notes entry.
+func linkOver(t *testing.T, home, key string) {
+	t.Helper()
+	link := filepath.Join(home, "notes.link")
+	mustSandboxFS(t, os.Link(filepath.Join(home, ".ssh", key), link))
+	mustSandboxFS(t, os.Rename(link, filepath.Join(home, "notes")))
+}
+
+// TestBwrapShowsAFileSavedOverAnEntry proves an ordinary save, a new file
+// renamed over an entry while the sandbox is planned, refuses nothing.
+func TestBwrapShowsAFileSavedOverAnEntry(t *testing.T) {
+	requireBwrap(t)
+	home := homeOutsideTmp(t)
+	notes := filepath.Join(home, "notes")
+	writeSandboxFile(t, notes, "notes")
+	s := prepareSwapSandbox(t, home)
+	mustSandboxFS(t, renameOnto(notes))
+	ctx, cancel := probeContext()
+	defer cancel()
+	res, ref := runCommand(ctx, coreexec.Watchdog{}, `cat "$HOME/notes"`, 60, s.root, s.env, s.sb)
+	if ref != nil || res.Stdout != "late" {
+		t.Errorf("run = %q (exit %d), ref = %v; want the saved file", res.Stdout, res.ExitCode, ref)
+	}
+}
+
+// TestBwrapShowsAFileSavedOverAHeldEntry proves the same of a save after the
+// gate took hold of the entry: the mount shows a file the gate never held,
+// which the path names.
+func TestBwrapShowsAFileSavedOverAHeldEntry(t *testing.T) {
+	requireBwrap(t)
+	home := homeOutsideTmp(t)
+	notes := filepath.Join(home, "notes")
+	writeSandboxFile(t, notes, "notes")
+	res, refused := runHeldCat(t, home, notes, func() { mustSandboxFS(t, renameOnto(notes)) })
+	if refused != nil || res.Stdout != "late" {
+		t.Errorf("command printed %q, gate = %v; want the saved file", res.Stdout, refused)
+	}
+}
+
+// runHeldCat prints path, bound back into home, through a gate armed before
+// change runs.
+func runHeldCat(t *testing.T, home, path string, change func()) (core.Result, error) {
+	t.Helper()
+	gate, err := hostsandbox.NewGate([]string{
+		"bwrap", "--ro-bind", "/", "/", "--tmpfs", home, "--ro-bind-try", path, path,
+		"--dev", "/dev", "--die-with-parent", "--", "cat", path,
+	}, nil, nil, nil)
+	mustSandboxFS(t, err)
+	change()
+	ctx, cancel := probeContext()
+	defer cancel()
+	res, err := coreexec.Watchdog{}.Run(ctx, &core.Command{Argv: gate.Argv, ExtraFiles: gate.Files, OutputCap: 1024})
+	refused := gate.Finish()
+	mustSandboxFS(t, err)
+	return res, refused
+}
+
+// TestBwrapRefusesALinkToAFileMadeAfterTheListing proves the gate tells the
+// file it listed from one made since. ext4 gives a new file the inode number a
+// removed one had, so a credential written after the listing could pass for the
+// entry it was then linked in place of.
+func TestBwrapRefusesALinkToAFileMadeAfterTheListing(t *testing.T) {
+	requireBwrap(t)
+	home := homeOutsideTmp(t)
+	notes := filepath.Join(home, "notes")
+	writeSandboxFile(t, notes, "notes")
+	res, refused := runHeldCat(t, home, notes, func() {
+		mustSandboxFS(t, os.Remove(notes))
+		writeSandboxFile(t, filepath.Join(home, "key"), "KEY")
+		mustSandboxFS(t, os.Symlink("key", notes))
+	})
+	if refused == nil || !strings.Contains(refused.Error(), notes) || res.Stdout != "" {
+		t.Errorf("command printed %q, gate = %v; want a refusal naming %s and nothing run", res.Stdout, refused, notes)
+	}
 }
 
 // TestBwrapRefusesAnAncestorSwappedForALink proves a directory above a

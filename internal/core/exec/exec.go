@@ -9,6 +9,7 @@ package exec
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	osexec "os/exec"
@@ -116,7 +117,8 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 	proc.ExtraFiles = cmd.ExtraFiles
 	if err := proc.Start(); err != nil {
 		releaseTree(proc)
-		return nil, nil, nil, watchdogError("start command: " + err.Error())
+		// Wrapped: a caller tells a command line too long by its errno.
+		return nil, nil, nil, fmt.Errorf("start command: %w", err) //nolint:wrapcheck // spawn message assembled here
 	}
 	if err := armStarted(proc); err != nil {
 		releaseTree(proc)

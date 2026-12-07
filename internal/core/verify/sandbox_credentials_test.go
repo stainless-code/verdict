@@ -64,7 +64,7 @@ func TestSandboxArgvMasksAccountHomeAndRelocations(t *testing.T) {
 	// moved directory left out.
 	want := slices.Concat(
 		[]string{"bwrap", "--ro-bind", "/", "/"},
-		besideTmp(base, "--tmpfs", base, "--dir", account, "--dir", child),
+		besideReplaced(base, "--tmpfs", base, "--dir", account, "--dir", child),
 		[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--tmpfs", "/tmp", "--tmpfs", "/run"},
 		wantVarRunMount(),
 		[]string{
@@ -74,7 +74,7 @@ func TestSandboxArgvMasksAccountHomeAndRelocations(t *testing.T) {
 			"--ro-bind", "/dev/null", filepath.Join(account, ".vault-token"),
 			"--tmpfs", moved,
 		},
-		besideTmp(base, "--remount-ro", base),
+		besideReplaced(base, "--remount-ro", base),
 		[]string{"--unshare-net", "--new-session", "--die-with-parent", "--"},
 	)
 	if !slices.Equal(argv, want) {

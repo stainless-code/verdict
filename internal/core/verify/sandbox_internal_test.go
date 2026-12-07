@@ -21,11 +21,12 @@ func wantVarRunMount() []string {
 	return nil
 }
 
-// besideTmp is args where a test's temp directory dir is outside the private
-// /tmp, and nothing under it: the tmpfs there already hides the host's, so no
-// view of it is mounted.
-func besideTmp(dir string, args ...string) []string {
-	if hostsandbox.Within(dir, sandboxHostTmpDir) {
+// besideReplaced is args where a test's temp directory dir is outside the roots
+// the wrapper mounts over, and nothing under one: the tmpfs there already hides
+// the host's, so no view of it is mounted.
+func besideReplaced(dir string, args ...string) []string {
+	under := func(root string) bool { return hostsandbox.Within(dir, root) }
+	if slices.ContainsFunc(replacedRoots(wantVarRunMount()), under) {
 		return nil
 	}
 	return args
@@ -35,17 +36,18 @@ func besideTmp(dir string, args ...string) []string {
 // credential, its view included.
 func wantBwrapArgv(t *testing.T, home string, binds ...string) []string {
 	t.Helper()
-	home, err := filepath.EvalSymlinks(home)
+	// The wrapper's own spelling: links resolved, a Windows 8.3 name as written.
+	home, err := hostsandbox.ResolvePath(home)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return slices.Concat(
 		[]string{"bwrap", "--ro-bind", "/", "/"},
-		besideTmp(home, "--tmpfs", home),
+		besideReplaced(home, "--tmpfs", home),
 		[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--tmpfs", "/tmp", "--tmpfs", "/run"},
 		wantVarRunMount(),
 		binds,
-		besideTmp(home, "--remount-ro", home),
+		besideReplaced(home, "--remount-ro", home),
 		[]string{"--unshare-net", "--new-session", "--die-with-parent", "--"},
 	)
 }

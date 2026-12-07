@@ -287,7 +287,7 @@ func pinDir(path string, lstat func() (fs.FileInfo, error), open func() (*os.Roo
 	dir, openErr := open()
 	if openErr == nil {
 		var opened fs.FileInfo
-		if opened, openErr = dir.Stat(here); openErr == nil && os.SameFile(before, opened) {
+		if opened, openErr = dir.Stat(here); openErr == nil && stillNames(lstat, before, opened) {
 			return dir, nil
 		}
 		_ = dir.Close()
@@ -338,11 +338,20 @@ func retrying[T any](open func() (T, error)) (T, error) {
 	return none, errSeedChanged //nolint:wrapcheck // names the seed, which the caller prefixes
 }
 
-// seedLeafOpened is the identity check one opened seed must pass: the file it
-// lstat'd, not another the agent CLI renamed over it. It is a seam only because
-// a test cannot stage that rename inside the open window; nothing else may
-// replace it.
-var seedLeafOpened = os.SameFile
+// sameAsSeen matches an opened seed or directory to the lstat before its open:
+// the one seen, not another the agent CLI renamed over it. It is a seam only
+// because a test cannot stage that rename inside the open window, nor make a
+// filesystem reuse an inode number; nothing else may replace it.
+var sameAsSeen = os.SameFile
+
+// stillNames reports whether opened is the one first seen and still what lstat
+// names, not a link. The first match alone proves little, as nothing held what
+// was seen: a file made since may have its inode number. opened is held, so
+// what has its number now is it.
+func stillNames(lstat func() (fs.FileInfo, error), seen, opened fs.FileInfo) bool {
+	now, err := lstat()
+	return err == nil && now.Mode()&fs.ModeSymlink == 0 && sameAsSeen(seen, opened) && os.SameFile(now, opened)
+}
 
 // openSeedLeaf lstat's the seed, opens it without following a link, and proves
 // the descriptor is the file that was lstat'd and has no other name: a hard
@@ -373,7 +382,7 @@ func openSeedLeaf(root *os.Root, rel string) (*os.File, error) {
 	switch {
 	case err != nil || !info.Mode().IsRegular():
 		err = errSeedIrregular
-	case !seedLeafOpened(before, info):
+	case !stillNames(func() (fs.FileInfo, error) { return root.Lstat(rel) }, before, info):
 		err = swappedSeed(root, rel, before, errSeedChanged)
 	case readcommon.OpenedHasHardLinks(f, info):
 		err = errSeedHardLinked

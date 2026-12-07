@@ -164,6 +164,49 @@ func assertSwapRefused(t *testing.T, tc seedSwap) {
 	assertNothingSeededFrom(t, tmp, otherSecret)
 }
 
+// TestSeedingRefusesALinkThatPassesForWhatWasSeen proves the match with what
+// was seen before an open is not enough: a filesystem can give a later file the
+// same inode number. With that match granted, a link put in the seed's place,
+// or its directory's, to a sibling is still refused. It is not parallel: it
+// replaces seams every seeding passes through.
+func TestSeedingRefusesALinkThatPassesForWhatWasSeen(t *testing.T) {
+	same, step := sameAsSeen, seedStepOpening
+	t.Cleanup(func() { sameAsSeen, seedStepOpening = same, step })
+	sameAsSeen = func(fs.FileInfo, fs.FileInfo) bool { return true }
+	for _, tc := range []struct{ swap, target string }{
+		// Inside the directory the open is confined to, where a link is followed.
+		{swap: "state/auth.json", target: "other.json"},
+		{swap: "state", target: "other"},
+	} {
+		t.Run(tc.swap, func(t *testing.T) { assertPassedOffLinkRefused(t, tc.swap, tc.target) })
+	}
+}
+
+// assertPassedOffLinkRefused seeds from state/auth.json while swap becomes a
+// link to target, and proves nothing was opened through it.
+func assertPassedOffLinkRefused(t *testing.T, swap, target string) {
+	t.Helper()
+	home := mustResolve(t, t.TempDir())
+	writeUnder(t, home, "state/auth.json", "mine")
+	writeUnder(t, home, "state/other.json", otherSecret)
+	writeUnder(t, home, "other/auth.json", otherSecret)
+	swapped := filepath.Join(home, filepath.FromSlash(swap))
+	seedStepOpening = relinkWhenOpening(t, swapped, filepath.FromSlash(target))
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	f, err := openSeed(root, filepath.Join("state", "auth.json"))
+	if err == nil {
+		_ = f.Close()
+		t.Fatalf("%s became a link, and the seed was opened through it", swap)
+	}
+	if _, ok := errors.AsType[*seedPathError](err); !ok && !errors.Is(err, errSeedLinked) {
+		t.Errorf("openSeed = %v, want the link refusal", err)
+	}
+}
+
 // plantOtherSide fills other with a login database and the files a followed
 // link would reach.
 func plantOtherSide(t *testing.T, other string) {
@@ -266,5 +309,20 @@ func TestLoginDatabaseAndLogComeFromOneDirectory(t *testing.T) {
 	defer files.Close()
 	if files.wal == nil {
 		t.Fatal("the log was lost with the renamed directory")
+	}
+}
+
+// relinkWhenOpening moves swapped aside and links it to target just before it
+// is opened.
+func relinkWhenOpening(t *testing.T, swapped, target string) func(string) {
+	t.Helper()
+	return func(at string) {
+		if at != swapped {
+			return
+		}
+		if err := os.Rename(swapped, swapped+".was"); err != nil {
+			t.Fatal(err)
+		}
+		symlinkOrSkip(t, target, swapped)
 	}
 }

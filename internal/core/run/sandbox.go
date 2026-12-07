@@ -1,6 +1,7 @@
 package run
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -760,6 +761,10 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 		return err.Error(), nil
 	}
 	defer st.removePrivate(private)
+	hidden, err := box.hiddenFiles()
+	if err != nil {
+		return "", err
+	}
 	box, env, closeNetwork, err := st.network(ctx, box, hostsandbox.OverrideEnv(st.childEnv(), tmpEnv(private)))
 	if err != nil {
 		return "", &policyError{err: err}
@@ -777,45 +782,75 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 	pctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
 	defer cancel()
 	var res core.Result
-	if gerr := box.gated(argv, func(held []string, files []*os.File) {
+	if gerr := box.gated(hidden, argv, func(held []string, files []*os.File) error {
 		res, err = st.commander().Run(pctx, &core.Command{
 			Argv: held, Env: env, Dir: private, ExtraFiles: files,
 			OutputCap: reviewProbeCap,
 		})
+		return err //nolint:wrapcheck // worded by probeAnswer, classified by gated
 	}); gerr != nil {
 		return "", gerr
 	}
+	return st.probeAnswer(ctx, box, &core.Command{Env: env, Dir: private}, &res, err, pctx.Err())
+}
+
+// probeAnswer reads one probe: ran is why it could not start, late the state of
+// its deadline.
+func (st *state) probeAnswer(ctx context.Context, box *reviewBox, probe *core.Command, res *core.Result,
+	ran, late error,
+) (string, error) {
 	switch {
 	case ctx.Err() != nil:
-		return ctx.Err().Error(), nil
-	case err != nil:
-		return fmt.Sprintf("%s could not start (%v)", box.mechanism, err), nil
+		return ctx.Err().Error(), nil //nolint:nilerr // the reason is the answer
+	case ran != nil:
+		return fmt.Sprintf("%s could not start (%v)", box.mechanism, ran), nil
 	// A success past the deadline is no proof where only proof lets a launch
 	// start; Seatbelt keeps the answer, since failing it runs claude bare.
-	case res.TimedOut || box.mechanism == hostsandbox.BwrapTool && pctx.Err() != nil:
-		return fmt.Sprintf("%s did not finish its probe within %s", box.mechanism, reviewProbeTimeout), nil
+	case res.TimedOut || box.mechanism == hostsandbox.BwrapTool && late != nil:
+		return fmt.Sprintf("%s did not finish its probe within %s", box.mechanism, reviewProbeTimeout), nil //nolint:nilerr // likewise
 	case res.ExitCode != 0:
-		return st.probeExit(ctx, box, &core.Command{Env: env, Dir: private}, &res)
+		return st.probeExit(ctx, box, probe, res)
 	}
 	return "", nil
 }
 
-// gated hands spawn the launch for argv. A bwrap one is held until its mounts
-// are checked ([hostsandbox.Gate]); one that fails the check ran nothing and
-// is the policy's refusal.
-func (b *reviewBox) gated(argv []string, spawn func(held []string, files []*os.File)) error {
+// hiddenFiles records what a launch must not show under any name, before its
+// view lists anything; nothing where no gate checks.
+func (b *reviewBox) hiddenFiles() (*hostsandbox.Hidden, error) {
 	if b.mechanism != hostsandbox.BwrapTool {
-		spawn(argv, nil)
+		return new(hostsandbox.Hidden), nil
+	}
+	hidden, err := hostsandbox.NewHidden(
+		slices.Concat(b.credentials, existingState(b.shellFileLogins)), b.ownLogin())
+	if err != nil {
+		return nil, &policyError{err: err}
+	}
+	return hidden, nil
+}
+
+// gated hands spawn the launch for argv. A bwrap one is held until its mounts
+// are checked ([hostsandbox.Gate]); one that fails the check, or is too long to
+// start, ran nothing and is the policy's refusal. spawn keeps its own failure.
+func (b *reviewBox) gated(hidden *hostsandbox.Hidden, argv []string,
+	spawn func(held []string, files []*os.File) error,
+) error {
+	var gate *hostsandbox.Gate
+	var files []*os.File
+	if b.mechanism == hostsandbox.BwrapTool {
+		held, err := hostsandbox.NewGate(argv, nil, hidden, func() error {
+			return hostsandbox.Unmoved(b.written, b.credentials)
+		})
+		if err != nil {
+			return &policyError{err: err}
+		}
+		gate, argv, files = held, held.Argv, held.Files
+	}
+	ran := spawn(argv, files)
+	if gate == nil {
 		return nil
 	}
-	gate, err := hostsandbox.NewGate(argv, nil, func() error {
-		return hostsandbox.Unmoved(b.written, b.credentials)
-	})
-	if err != nil {
-		return &policyError{err: err}
-	}
-	spawn(gate.Argv, gate.Files)
-	if err := gate.Finish(); err != nil {
+	long := hostsandbox.TooLong(ran, "shrink the environment, or move files out of the directories the sandbox rebuilds")
+	if err := cmp.Or(gate.Finish(), long); err != nil {
 		return &policyError{err: err}
 	}
 	return nil

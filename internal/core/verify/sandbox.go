@@ -193,6 +193,8 @@ type sandbox struct {
 	// unmoved asks, before a held launch starts, whether the credential paths
 	// still lead where the wrapper hides them.
 	unmoved func() error
+	// hidden is what no mount of a held launch may show.
+	hidden *hostsandbox.Hidden
 	// files are the descriptors the wrapper inherits: the held verify.share
 	// directories bwrap binds by descriptor.
 	files       []*os.File
@@ -223,20 +225,22 @@ func (sb *sandbox) probeArgv() []string {
 
 // spawn runs cmd in the mechanism, unsandboxed on nil. A bwrap launch is held
 // until its mounts are checked ([hostsandbox.Gate]); the refusal is of one
-// that failed the check and ran nothing.
+// that ran nothing: it failed the check, or was too long to start.
 func (sb *sandbox) spawn(ctx context.Context, commander core.Commander, cmd *core.Command,
 ) (core.Result, *core.RefusalError, error) {
 	if sb == nil || sb.tool != bwrapTool {
 		res, err := commander.Run(ctx, cmd)
 		return res, nil, err //nolint:wrapcheck // the caller words the failure
 	}
-	gate, err := hostsandbox.NewGate(cmd.Argv, cmd.ExtraFiles, sb.unmoved)
+	gate, err := hostsandbox.NewGate(cmd.Argv, cmd.ExtraFiles, sb.hidden, sb.unmoved)
 	if err != nil {
 		return core.Result{}, unavailable(err), nil
 	}
 	cmd.Argv, cmd.ExtraFiles = gate.Argv, gate.Files
 	res, err := commander.Run(ctx, cmd)
-	if refused := gate.Finish(); refused != nil {
+	long := hostsandbox.TooLong(err, "shrink the environment or verify.share, or move files out of the "+
+		"directories the sandbox rebuilds")
+	if refused := cmp.Or(gate.Finish(), long); refused != nil {
 		return res, unavailable(refused), nil
 	}
 	return res, nil, err //nolint:wrapcheck // as above
@@ -319,16 +323,17 @@ func linuxSandboxMechanism(root string, in sandboxInputs, networkOnly bool) (*sa
 	if networkOnly {
 		return unshareNetMechanism(), nil
 	}
-	// Resolved before the wrapper is planned, so a link moved during the plan
-	// is seen too.
+	// Resolved and read before the wrapper is planned, so a link or a file
+	// moved during the plan is seen too.
 	planned, unresolved := in.credentialLocations(root, true)
+	hidden, err := hostsandbox.NewHidden(planned, nil)
 	prefix, ref := bwrapArgv(root, in)
-	if ref = cmp.Or(ref, unresolved); ref != nil {
+	if ref = cmp.Or(ref, unresolved, unavailable(err)); ref != nil {
 		return nil, ref
 	}
 	return &sandbox{
 		tool: bwrapTool, mechanism: sandboxMechanismBwrap, prefix: prefix, files: shareFiles(in.sharedDirs()),
-		unmoved: func() error { return hostsandbox.Unmoved(planned, planned) },
+		hidden: hidden, unmoved: func() error { return hostsandbox.Unmoved(planned, planned) },
 	}, nil
 }
 
@@ -415,6 +420,15 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	return append(argv, "--unshare-net", "--new-session", "--die-with-parent", "--"), nil
 }
 
+// replacedRoots are the roots the wrapper mounts over itself.
+func replacedRoots(varRun []string) []string {
+	replaced := []string{sandboxHostTmpDir, sandboxRuntimeDir, "/dev", "/proc"}
+	if len(varRun) > 0 {
+		replaced = append(replaced, varRun[len(varRun)-1])
+	}
+	return replaced
+}
+
 // bwrapView plans and mounts the rebuilt directories that keep a credential
 // created during the command out of it, refusing a root or a share the view
 // cannot cover; varRun is the /var/run mount, if any.
@@ -424,11 +438,7 @@ func bwrapView(in sandboxInputs, repo string, locations, varRun []string,
 	if ref != nil {
 		return nil, nil, ref
 	}
-	replaced := []string{sandboxHostTmpDir, sandboxRuntimeDir, "/dev", "/proc"}
-	if len(varRun) > 0 {
-		replaced = append(replaced, varRun[len(varRun)-1])
-	}
-	view, err := hostsandbox.NewView(locations, homes, replaced, nil)
+	view, err := hostsandbox.NewView(locations, homes, replacedRoots(varRun), nil)
 	if err != nil {
 		return nil, nil, unavailable(err)
 	}

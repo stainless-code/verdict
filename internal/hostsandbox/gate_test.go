@@ -10,11 +10,14 @@ import (
 	"testing"
 )
 
-// planned is the mounts a gate would check for args.
+// planned is the mounts a gate would check for args, their sources held as an
+// armed one holds them.
 func planned(t *testing.T, args ...string) []mount {
 	t.Helper()
 	mounts, _, err := mountsOfArgv(append([]string{"bwrap"}, args...))
 	must(t, err)
+	holdSources(mounts)
+	t.Cleanup(func() { releaseSources(mounts) })
 	return mounts
 }
 

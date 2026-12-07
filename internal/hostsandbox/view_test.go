@@ -225,6 +225,30 @@ func TestViewRefusesAnotherNameOfAHiddenFile(t *testing.T) {
 	}
 }
 
+// TestViewMatchesALocationSpelledAnotherWay proves a location written in
+// another letter case than the disk's is still left out, held, and covering,
+// where the filesystem takes both for one.
+func TestViewMatchesALocationSpelledAnotherWay(t *testing.T) {
+	t.Parallel()
+	home := viewHome(t, ".ssh/id", ".netrc", "notes")
+	if _, err := os.Lstat(filepath.Join(home, ".SSH")); err != nil {
+		t.Skip("this filesystem tells letter cases apart")
+	}
+	view, mounts := mountsOf(t, home, nil, ".SSH", ".NETRC")
+	if strings.Contains(mounts, ".ssh") || strings.Contains(mounts, ".netrc") {
+		t.Errorf("mounts show a hidden location under the disk's spelling:\n%s", mounts)
+	}
+	if !strings.Contains(mounts, "notes") {
+		t.Errorf("mounts lost an ordinary entry:\n%s", mounts)
+	}
+	if got, ok := view.Holds(filepath.Join(home, ".ssh")); !ok {
+		t.Errorf("Holds of the disk's spelling = %q, %v", got, ok)
+	}
+	if got, ok := view.Covering(filepath.Join(home, ".ssh", "id")); !ok {
+		t.Errorf("Covering below the disk's spelling = %q, %v", got, ok)
+	}
+}
+
 // TestViewReadOnlyNeverBindsALinkIntoARebuiltDirectory proves a read-only path
 // that is a link is judged by where it leads: a bind of it would show the live
 // directory the view rebuilt, or a hidden file under the link's name.

@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
@@ -668,7 +670,7 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	if strings.Contains(joined, "/dev/null "+own) {
 		t.Errorf("the agent's own login was hidden from it: %s", joined)
 	}
-	assertRebuilt(t, joined, plugins)
+	assertRebuilt(t, argv, plugins)
 	hidden := hiddenRoots(lstatMode)
 	for _, dir := range hidden {
 		assertInOrder(t, joined, []string{"--tmpfs " + dir + " ", "--bind /w /w", "--remount-ro " + dir})
@@ -706,18 +708,26 @@ func TestReviewEnvDropsSocketVariables(t *testing.T) {
 // assertRebuilt fails unless the argv rebuilds dir, which holds a login, and
 // never binds it from the host, where the login could be replaced under the
 // mount over it.
-func assertRebuilt(t *testing.T, argv, dir string) {
+func assertRebuilt(t *testing.T, argv []string, dir string) {
 	t.Helper()
-	// bubblewrap never runs on Windows, whose paths sit under no "/" root.
-	rebuilt := strings.Contains(argv, "--tmpfs "+dir+" ") || strings.Contains(argv, "--dir "+dir+" ")
-	if !rebuilt && runtime.GOOS != "windows" {
-		t.Errorf("the directory holding a login was not rebuilt: %s", argv)
+	if !hasArgs(argv, "--tmpfs", dir) && !hasArgs(argv, "--dir", dir) {
+		t.Errorf("the directory holding a login was not rebuilt: %q", argv)
 	}
 	for _, option := range []string{"--bind", "--ro-bind", "--bind-try", "--ro-bind-try"} {
-		if strings.Contains(argv+" ", option+" "+dir+" "+dir+" ") {
-			t.Errorf("the directory holding a login was bound from the host: %s", argv)
+		if hasArgs(argv, option, dir, dir) {
+			t.Errorf("the directory holding a login was bound from the host: %q", argv)
 		}
 	}
+}
+
+// hasArgs reports whether argv holds args one after another.
+func hasArgs(argv []string, args ...string) bool {
+	for i := range max(0, len(argv)-len(args)+1) {
+		if slices.Equal(argv[i:i+len(args)], args) {
+			return true
+		}
+	}
+	return false
 }
 
 // assertInOrder fails unless every part appears in s, each after the one
@@ -1343,8 +1353,8 @@ func TestOpenSeedRetriesARewriteProvenByItsOwnPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = root.Close() }()
-	restore := seedLeafOpened
-	defer func() { seedLeafOpened = restore }()
+	restore := sameAsSeen
+	defer func() { sameAsSeen = restore }()
 	t.Run("a reported rewrite is retried", func(t *testing.T) { checkSeedRetried(t, root) })
 	t.Run("a link mid-open refuses as a link", func(t *testing.T) { checkSeedLinkMidOpen(t, root, dir) })
 }
@@ -1354,7 +1364,7 @@ func TestOpenSeedRetriesARewriteProvenByItsOwnPath(t *testing.T) {
 func checkSeedRetried(t *testing.T, root *os.Root) {
 	t.Helper()
 	attempts := 0
-	seedLeafOpened = func(fs.FileInfo, fs.FileInfo) bool {
+	sameAsSeen = func(fs.FileInfo, fs.FileInfo) bool {
 		attempts++
 		return attempts == seedOpenAttempts
 	}
@@ -1369,7 +1379,7 @@ func checkSeedRetried(t *testing.T, root *os.Root) {
 // and proves openSeed refuses it as a link.
 func checkSeedLinkMidOpen(t *testing.T, root *os.Root, dir string) {
 	t.Helper()
-	seedLeafOpened = func(fs.FileInfo, fs.FileInfo) bool {
+	sameAsSeen = func(fs.FileInfo, fs.FileInfo) bool {
 		stageSeedLink(t, filepath.Join(dir, "auth.json"))
 		return false
 	}
@@ -1608,5 +1618,18 @@ func TestBwrapRefusesAWritablePathACredentialCanAppearIn(t *testing.T) {
 	want := "the writable path " + state + " holds the credential path " + written
 	if _, refused := errors.AsType[*policyError](err); !refused || !strings.Contains(err.Error(), want) {
 		t.Errorf("argv = %v, err = %v; want a policy error with %q", argv, err, want)
+	}
+}
+
+// TestATooLongSandboxLaunchIsThePolicysRefusal proves a bwrap launch the kernel
+// will not start never reads as a host without a sandbox, which a
+// self-confining row would answer by running bare.
+func TestATooLongSandboxLaunchIsThePolicysRefusal(t *testing.T) {
+	t.Parallel()
+	box := &reviewBox{mechanism: hostsandbox.BwrapTool}
+	err := box.gated(new(hostsandbox.Hidden), []string{"bwrap", "--", "true"},
+		func([]string, []*os.File) error { return &core.StartError{Err: fmt.Errorf("start: %w", syscall.E2BIG)} })
+	if _, refused := errors.AsType[*policyError](err); !refused || !strings.Contains(err.Error(), "shrink the environment") {
+		t.Errorf("gated = %v, want the policy's refusal naming the length", err)
 	}
 }
