@@ -509,10 +509,26 @@ func TestReentryDropsAResumeTheRefusalRejects(t *testing.T) {
 func TestReentryDropsBlockedResumeAfterCancellation(t *testing.T) {
 	t.Parallel()
 	f := &flags{agent: "claude", resume: true, timeout: DefaultTimeoutS, rounds: DefaultRounds}
-	ref := &core.RefusalError{Code: "canceled", ResumeBlocked: true}
 	const want = "verdict run acme/app 42 --agent claude"
-	if got := refusalReentry(testReq(), f, false, nil, nil, ref); got != want {
-		t.Errorf("re-entry = %s, want %s", got, want)
+	for _, code := range []string{"canceled", "review-insufficient"} {
+		ref := &core.RefusalError{Code: code, ResumeBlocked: true}
+		if got := refusalReentry(testReq(), f, false, nil, nil, ref); got != want {
+			t.Errorf("%s: re-entry = %s, want %s", code, got, want)
+		}
+	}
+}
+
+// TestReentryKeepsResumeForAnInputToRestore proves a refusal that waits on an
+// input re-enters with --resume, whether or not the refused attempt carried it.
+func TestReentryKeepsResumeForAnInputToRestore(t *testing.T) {
+	t.Parallel()
+	const want = "verdict run acme/app 42 --resume --agent claude"
+	for _, resumed := range []bool{true, false} {
+		f := &flags{agent: "claude", resume: resumed, timeout: DefaultTimeoutS, rounds: DefaultRounds}
+		ref := &core.RefusalError{Code: "missing-bundle", RestoreInput: "provenance.json cannot be read"}
+		if got := refusalReentry(testReq(), f, false, nil, nil, ref); got != want {
+			t.Errorf("resumed %v: re-entry = %s, want %s", resumed, got, want)
+		}
 	}
 }
 

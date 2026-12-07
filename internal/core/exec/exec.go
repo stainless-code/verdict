@@ -13,6 +13,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -29,33 +30,28 @@ type Watchdog struct{}
 // capture, returning the wait status. The context deadline is the watchdog
 // budget: expiry SIGKILLs the group and records itself, so TimedOut reports
 // the kill this watchdog made rather than a deadline read after the exit. A
-// budget adds no latency: Run waits on the exit itself. A nil Stdin or Env
-// inherits the caller's. Infra failures (spawn) come back as errors; completed
-// processes — any exit code — come back as results.
+// budget adds no latency: Run waits on the exit itself. A tree the leader left
+// behind reads as TimedOut and Decoy whether a deadline, a cancel, or the
+// orphan sweep ended it. A nil Stdin or Env inherits the caller's. Infra
+// failures (spawn) come back as errors; completed processes — any exit code —
+// come back as results.
 func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) == 0 {
 		return core.Result{}, &core.StartError{Err: errEmptyArgv}
 	}
-	var expired atomic.Bool
-	proc, out, stderr, err := spawnWatched(ctx, cmd, &expired)
+	var owner canceller
+	proc, out, stderr, err := spawnWatched(ctx, cmd, &owner)
 	if err != nil {
 		return core.Result{}, &core.StartError{Err: err}
 	}
 	defer releaseTree(proc)
 	// Wait returns once the child has exited and its output is drained, with
-	// waitDelay bounding a descendant that holds the pipe. Nothing polls beside
-	// it: os/exec calls the Cancel hook when the context ends while Wait is
-	// still collecting the child, and the hook claims only a leader that is
-	// running, so one that already exited is not read as killed while its tree
-	// lives on; the sweep below rules on that tree.
+	// waitDelay bounding a descendant that holds the pipe.
+	stop := owner.watch(ctx)
 	waitErr := proc.Wait()
-	timedOut := expired.Load()
-	exit := waitExit(proc, waitErr, timedOut)
-	decoy := false
-	if !timedOut && sweepOrphans(proc) {
-		timedOut = true
-		decoy = true
-	}
+	stop()
+	timedOut, decoy := sweepVerdict(proc, owner.expired.Load(), owner.leftKilled.Load())
+	exit := waitExit(proc, waitErr, owner.expired.Load())
 	res := core.Result{
 		Stdout:          out.String(),
 		ExitCode:        exit,
@@ -75,16 +71,31 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	return res, nil
 }
 
+// sweepVerdict settles the timeout flags after Wait. The budget's kill of a
+// running leader comes first; otherwise a tree the leader left behind, ended
+// at the cancel or found by the sweep, is a decoy timeout.
+func sweepVerdict(proc *osexec.Cmd, timedOut, leftKilled bool) (bool, bool) {
+	switch {
+	case timedOut:
+		return true, false
+	case leftKilled || sweepOrphans(proc):
+		return true, true
+	}
+	return false, false
+}
+
 var errEmptyArgv = watchdogError("empty argv")
 
 func spawnWatched(ctx context.Context, cmd *core.Command,
-	expired *atomic.Bool,
+	owner *canceller,
 ) (*osexec.Cmd, *boundedBuffer, *boundedBuffer, error) {
 	//nolint:gosec // G204: argv is the operator's own verify command (the documented bash -c model), not external input.
 	proc := osexec.CommandContext(ctx, executable(cmd), cmd.Argv[1:]...)
 	proc.Args[0] = cmd.Argv[0]
-	setGroup(proc, cmd.NewSession)
-	proc.Cancel = cancelHook(ctx, proc, cmd.GracePeriod, expired)
+	if err := setGroup(proc, cmd.NewSession); err != nil {
+		return nil, nil, nil, err
+	}
+	proc.Cancel = owner.own(proc, cmd.GracePeriod, cancelHook(ctx, proc, cmd.GracePeriod, &owner.expired))
 	proc.WaitDelay = waitDelay
 	out := newBoundedBuffer(outputCap(cmd.OutputCap, VerifyOutputCap), captureTail)
 	proc.Stdout = out
@@ -119,9 +130,9 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 // also call it for a leader that has exited, reaped or not, because Wait
 // collects the child before it retires the context watcher. This budget did not
 // stop that leader, so the hook records nothing, signals nothing and returns
-// [os.ErrProcessDone]. What the leader left behind is the caller's: the
-// [Watchdog]'s orphan sweep ends and reports it, which a signal from here would
-// hide, and [runnerCancel] ends it for the [Runner].
+// [os.ErrProcessDone]. What the leader left behind is the caller's, because a
+// signal from here would go unrecorded: the [canceller] ends and records it,
+// and [runnerCancel] ends it for the [Runner].
 //
 // For a running leader a deadline is the budget kill and records itself before
 // the stop signal, so a child that catches SIGTERM and exits 0 still reads as
@@ -140,6 +151,76 @@ func cancelHook(ctx context.Context, proc *osexec.Cmd, grace time.Duration, expi
 		terminateGroup(proc, grace)
 		return nil
 	}
+}
+
+// canceller is the one owner of what an ended context does to a command's
+// tree. os/exec's Cancel hook and the watcher act through it one at a time,
+// and only the first to signal claims the tree, so neither reads the other's
+// kill as the leader's own exit.
+type canceller struct {
+	proc  *osexec.Cmd
+	grace time.Duration
+	mu    sync.Mutex
+	// expired records the budget's kill of a running leader, and leftKilled a
+	// tree an exited leader left behind that had to be ended.
+	expired, leftKilled atomic.Bool
+	claimed             bool
+}
+
+// own binds proc to c and returns the Cancel hook to install: hook, then the
+// end of the tree when hook finds the leader exited, because the watcher may
+// have looked while that leader was still running.
+func (c *canceller) own(proc *osexec.Cmd, grace time.Duration, hook func() error) func() error {
+	c.proc, c.grace = proc, grace
+	return func() error {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		err := hook()
+		switch {
+		case err == nil:
+			c.claimed = true
+		case errors.Is(err, os.ErrProcessDone):
+			c.killLeftBehind()
+		}
+		return err
+	}
+}
+
+// watch ends what an exited leader left in its tree as soon as ctx ends,
+// because os/exec retires its Cancel hook once it collects the leader. A leader
+// still running is the hook's to end. stop waits for the watcher, so leftKilled
+// is settled and the tree handle is free to release once it returns.
+func (c *canceller) watch(ctx context.Context) (stop func()) {
+	waitDone := make(chan struct{})
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		select {
+		case <-ctx.Done():
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if leaderExited(c.proc.Process) {
+				c.killLeftBehind()
+			}
+		case <-waitDone:
+		}
+	}()
+	return func() {
+		close(waitDone)
+		<-watched
+	}
+}
+
+// killLeftBehind ends the survivors of an exited leader, unless the tree is
+// already claimed, and records that there were any before the signal that can
+// release Wait. An empty tree was the leader's own exit. The caller holds mu.
+func (c *canceller) killLeftBehind() {
+	if c.claimed || !treeSignalable(c.proc) {
+		return
+	}
+	c.claimed = true
+	c.leftKilled.Store(true)
+	terminateGroup(c.proc, c.grace)
 }
 
 // waitExit translates one Wait result into the wait status callers record. A

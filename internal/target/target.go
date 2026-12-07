@@ -66,6 +66,40 @@ func (q *Request) prArg() string {
 	return q.PrArg
 }
 
+// targetArgs is the typed target this verb accepts for repo, because a
+// remedy offering an argument the verb refuses trades one refusal for
+// another.
+func (q *Request) targetArgs(repo string) string {
+	if q.RepoOnly {
+		return repo
+	}
+	return repo + " " + q.prArg()
+}
+
+// remedyMessage drops a provider remedy a verb that takes no --provider
+// could not follow, because the shared provider text spells it for the
+// verbs that can.
+func (q *Request) remedyMessage(msg string) string {
+	if providerFlagVerbs[q.Verb] {
+		return msg
+	}
+	head, _, ok := strings.Cut(msg, " — pass --provider")
+	if ok {
+		return head
+	}
+	return msg
+}
+
+// remedyArgs is [Request.targetArgs] with the provider flag only a verb
+// that takes it may be offered.
+func (q *Request) remedyArgs(repo string) string {
+	args := q.targetArgs(repo)
+	if providerFlagVerbs[q.Verb] {
+		args += " --provider <name>"
+	}
+	return args
+}
+
 // Deps carries the two seams inference reads through, so tests script git and
 // the checkout root.
 type Deps struct {
@@ -100,7 +134,7 @@ func Resolve(ctx context.Context, d Deps, q *Request) Resolved {
 	case out.Refusal == nil && incomplete(q, out):
 		out.Refusal = missingTarget(q, out)
 	case out.Refusal == nil:
-		out.Refusal = hostConflict(out.provider, out.Host, q.Env)
+		out.Refusal = hostConflict(out.provider, out.Host, q.Env, q)
 	}
 	return *out
 }
@@ -156,7 +190,7 @@ func fromURL(q *Request, out *Resolved) {
 			"the pull request URL already names its number; drop %q and pass the URL alone", q.Pr)}
 		return
 	}
-	t, ref := core.ParseTargetURL(q.Repo, q.Env)
+	t, ref := core.ParseTargetURLForVerb(q.Repo, q.Env, providerFlagVerbs[q.Verb], q.RepoOnly)
 	if ref != nil {
 		out.Refusal = ref
 		return
@@ -261,7 +295,7 @@ func inferPr(ctx context.Context, d Deps, q *Request, out *Resolved, f *found) {
 	if !ok {
 		return
 	}
-	hint := fmt.Sprintf("verdict %s %s %s", q.Verb, f.repo, q.prArg())
+	hint := fmt.Sprintf("verdict %s %s", q.Verb, q.targetArgs(f.repo))
 	if branch == "" {
 		out.Refusal = core.TargetUnresolved("HEAD is detached, so no branch names a pull request; pass the target: %s", hint)
 		return
@@ -295,7 +329,7 @@ func inferPr(ctx context.Context, d Deps, q *Request, out *Resolved, f *found) {
 // came from.
 func inferFromHost(ctx context.Context, d Deps, q *Request, out *Resolved, f *found, branch, hint string) {
 	// A host no call can be pinned to refuses before the lookup asks it.
-	if ref := hostConflict(f.provider, f.host, q.Env); ref != nil {
+	if ref := hostConflict(f.provider, f.host, q.Env, q); ref != nil {
 		out.Refusal = ref
 		return
 	}
@@ -418,7 +452,7 @@ func originRepo(ctx context.Context, d Deps, q *Request, out *Resolved) (f *foun
 	provider, repo, rerr := core.RemoteTarget(raw, q.Env)
 	if rerr != nil {
 		out.Refusal = core.TargetUnresolved(
-			"%s; or pass the target: verdict %s <owner/repo> %s [--provider <name>]", rerr.Message, q.Verb, q.prArg())
+			"%s; or pass the target: verdict %s %s", q.remedyMessage(rerr.Message), q.Verb, q.remedyArgs("<owner/repo>"))
 		return nil, false
 	}
 	return &found{repo: repo, provider: provider, host: core.RemoteHost(raw)}, true

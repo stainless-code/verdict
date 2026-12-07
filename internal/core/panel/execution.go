@@ -2,10 +2,13 @@ package panelcore
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -16,6 +19,7 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/evidence"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/provenance"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
@@ -64,10 +68,12 @@ func parseQuote(raw any) (CodeQuote, error) {
 
 // Execution keeps eligibility derived from bound files out of agent input.
 type Execution struct {
-	Origins        map[string][]string
-	Expected       map[string][]string
-	Checked        map[string][]any
-	Eligible       map[string]bool
+	Origins  map[string][]string
+	Expected map[string][]string
+	Checked  map[string][]any
+	Eligible map[string]bool
+	// resume is [Execution.ResumeBlock]'s answer once asked.
+	resume         *resumeCheck
 	BlockingGap    string
 	ID             string
 	dir, head      string
@@ -547,7 +553,7 @@ func (s *Execution) EvidenceProblem() *core.Problem {
 	}
 	fix := "re-run the review to obtain complete cross checks"
 	if s.Incomplete() {
-		fix = "continue the execution with run --resume"
+		fix = s.resumeFix()
 	}
 	return &core.Problem{
 		Path:    "$.execution",
@@ -588,6 +594,150 @@ const (
 func (s *Execution) Incomplete() bool {
 	return s != nil && s.CrossRequired && s.partial &&
 		(s.Gap == gapIncomplete || s.Gap == gapPlanMissing || s.Gap == gapReceiptMissing)
+}
+
+// ResumeSchema is the version of the launcher record's resume block that this
+// build writes and can continue.
+const ResumeSchema = "3"
+
+// resumeCheck is what stands between an interrupted execution and `run
+// --resume`: a sealed input that moved, which only a fresh run answers, or one
+// that could not be read, which says nothing about whether it moved.
+type resumeCheck struct{ drift, unreadable string }
+
+// ResumeBlock reports what the bundle alone proves would stop `run --resume`;
+// both are empty when nothing here does. The agent, its launch definition, and
+// the pass-through arguments need the invocation, so `run --resume` alone
+// checks those. The first answer stands for the Execution's life, so every
+// line rendered from it agrees.
+func (s *Execution) ResumeBlock() (drift, unreadable string) {
+	if s == nil || s.dir == "" {
+		return "", ""
+	}
+	if s.resume == nil {
+		check := checkResume(s.dir)
+		s.resume = &check
+	}
+	return s.resume.drift, s.resume.unreadable
+}
+
+// resumeFix is the repair an incomplete execution's evidence problem names.
+func (s *Execution) resumeFix() string {
+	drift, unreadable := s.ResumeBlock()
+	switch {
+	case unreadable != "":
+		return "restore the input a resume reads (" + unreadable + "), then check the execution again"
+	case drift != "":
+		return "start a fresh execution without --resume (" + drift + ")"
+	}
+	return "continue the execution with run --resume"
+}
+
+// absentInput is how a resume record spells a file that is not there.
+const absentInput = "absent"
+
+// sealedInputs are the bundle files a resume record seals, by record key.
+var sealedInputs = []struct{ file, key string }{
+	{"full.diff", "full_diff_sha256"},
+	{"run.json", "run_json_sha256"},
+	{"context.txt", "context_txt_sha256"},
+	{"threads.json", "threads_json_sha256"},
+}
+
+func checkResume(dir string) resumeCheck {
+	manifest, _ := readObject(dir, "launcher.json")
+	if manifest == nil {
+		return resumeCheck{unreadable: "launcher.json cannot be read"}
+	}
+	block, ok := readcommon.FieldOf(manifest, "resume").(*jq.Obj)
+	if !ok || jq.StrOf(readcommon.FieldOf(block, "schema_version")) != ResumeSchema {
+		return resumeCheck{drift: "the launcher record carries no resume fingerprint this build can verify"}
+	}
+	recorded := func(key string) string { return jq.StrOf(readcommon.FieldOf(block, key)) }
+	// The receipt is read first, so no drift hides one that yields no hash.
+	bundled, problem := BundlePrompts(dir)
+	if problem != "" {
+		return resumeCheck{unreadable: problem}
+	}
+	if check := inputCheck(dir, recorded); check != (resumeCheck{}) {
+		return check
+	}
+	return resumeCheck{drift: identityDrift(dir, bundled, recorded)}
+}
+
+// inputCheck compares each sealed file with the digest the record carries.
+func inputCheck(dir string, recorded func(string) string) resumeCheck {
+	for _, input := range sealedInputs {
+		now, err := sealedFileDigest(dir, input.file)
+		if err != nil {
+			return resumeCheck{unreadable: input.file + " cannot be read as a regular file"}
+		}
+		if now != recorded(input.key) {
+			return resumeCheck{drift: input.file + " changed since the interrupted run"}
+		}
+	}
+	return resumeCheck{}
+}
+
+// BundlePrompts is the prompts hash the bundle's receipt records, with both
+// results empty when there is no receipt. problem names a receipt that is there
+// and yields no hash, which a resume never replaces with this binary's own.
+func BundlePrompts(dir string) (hash, problem string) {
+	digest, err := sealedFileDigest(dir, provenance.ReceiptFile)
+	if err == nil && digest == absentInput {
+		return "", ""
+	}
+	receipt, _ := readObject(dir, provenance.ReceiptFile)
+	if err != nil || receipt == nil {
+		return "", provenance.ReceiptFile + " cannot be read"
+	}
+	hash = jq.StrOf(readcommon.FieldOf(receipt, "prompts_hash"))
+	if hash == "" {
+		return "", provenance.ReceiptFile + " records no prompts_hash"
+	}
+	return hash, ""
+}
+
+// identityDrift compares the prompts and head the record sealed with what this
+// binary and bundle would seal now; bundled is empty with no receipt.
+func identityDrift(dir, bundled string, recorded func(string) string) string {
+	binary := provenance.PromptsHash()
+	switch {
+	case cmp.Or(bundled, binary) != recorded("prompts_hash"):
+		return "the bundle's prompts_hash changed since the interrupted run"
+	case binary != recorded("binary_prompts_hash"):
+		return "this binary's Procedure prompts differ from the interrupted run's"
+	case readcommon.OpenBundle(dir).Head() != recorded(executionHead):
+		return "the reviewed head changed since the interrupted run"
+	}
+	return ""
+}
+
+// sealedFileDigest is one bundle file's digest as a resume record spells it:
+// the hex hash of its bytes, or the absent marker for a missing file. Anything
+// else that stops the read is an error, never absence. The open follows no link
+// and waits for no FIFO writer, and the hash streams no further than the cap a
+// fetched diff is held to.
+func sealedFileDigest(dir, name string) (string, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", bad("execution bundle unreadable")
+	}
+	defer func() { _ = root.Close() }()
+	if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+		return absentInput, nil
+	}
+	file, err := readcommon.OpenRegularNoSymlinkIn(root, name)
+	if err != nil {
+		return "", bad("execution artifact unreadable")
+	}
+	defer func() { _ = file.Close() }()
+	hash := sha256.New()
+	read, err := io.Copy(hash, io.LimitReader(file, coreexec.FetchOutputCap+1))
+	if err != nil || read > coreexec.FetchOutputCap {
+		return "", bad("execution artifact unreadable")
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 // Partial reports whether a two-finder execution's manifest stopped short of

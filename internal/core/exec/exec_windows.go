@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"github.com/stainless-code/verdict/internal/core"
 )
 
 const (
@@ -159,28 +161,48 @@ type tree struct {
 
 var trees sync.Map
 
-func setGroup(cmd *osexec.Cmd, _ bool) {
-	tr := &tree{}
-	handle := win32Call(procCreateJobObject, 0, 0)
-	if handle != 0 {
-		info := jobExtendedLimit{}
-		info.BasicLimit.LimitFlags = jobLimitKillOnJobClose
-		ok, _, _ := procSetInformationJobObject.Call( //nolint:errcheck // GetLastError, ruled by the result word
-			handle, jobObjectExtendedLimitInformation,
-			uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info),
-		)
-		if win32OK(ok) {
-			tr.handle = syscall.Handle(handle)
-			tr.suspended = true
-			if cmd.SysProcAttr == nil {
-				cmd.SysProcAttr = &syscall.SysProcAttr{}
-			}
-			cmd.SysProcAttr.CreationFlags |= createSuspended
-		} else {
-			closeHandle(syscall.Handle(handle)) // creation failed; no tree to kill
-		}
+// createJobObject makes the job a launch's whole tree dies with. It is a
+// seam only because a test cannot make the kernel refuse one on demand;
+// nothing else may replace it.
+var createJobObject = func() (syscall.Handle, error) {
+	handle, _, callErr := procCreateJobObject.Call(0, 0)
+	if handle == 0 {
+		return 0, jobError("create a job object for the command tree", callErr)
 	}
+	info := jobExtendedLimit{}
+	info.BasicLimit.LimitFlags = jobLimitKillOnJobClose
+	ok, _, callErr := procSetInformationJobObject.Call(
+		handle, jobObjectExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info),
+	)
+	if !win32OK(ok) {
+		closeHandle(syscall.Handle(handle))
+		return 0, jobError("set the job object's kill-on-close limit", callErr)
+	}
+	return syscall.Handle(handle), nil
+}
+
+// jobError carries GetLastError, meaningful because the call failed.
+func jobError(step string, callErr error) error {
+	errno, _ := errors.AsType[syscall.Errno](callErr)
+	return &core.JobObjectError{Step: step, Errno: errno}
+}
+
+// setGroup refuses a launch whose job object could not be created, because
+// without it a cancel has no tree to end: the taskkill fallback names the
+// leader's pid, which a descendant that outlives it escapes.
+func setGroup(cmd *osexec.Cmd, _ bool) error {
+	handle, err := createJobObject()
+	if err != nil {
+		return err
+	}
+	tr := &tree{handle: handle, suspended: true}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= createSuspended
 	trees.Store(cmd, tr)
+	return nil
 }
 
 func treeFor(cmd *osexec.Cmd) *tree {
@@ -209,12 +231,12 @@ func (tr *tree) attach(cmd *osexec.Cmd) error {
 	}
 	handle, err := syscall.OpenProcess(processSetQuota|syscall.PROCESS_TERMINATE, false, pid32(cmd.Process.Pid))
 	if err != nil {
-		return watchdogError("open verify process for job assignment: " + err.Error())
+		return jobError("open the process for job assignment", err)
 	}
 	defer closeHandle(handle) // the assignment error already rules
 	r, _, callErr := procAssignProcessToJob.Call(uintptr(tr.handle), uintptr(handle))
 	if !win32OK(r) {
-		return watchdogError("assign verify process to job object: " + callErr.Error())
+		return jobError("assign the process to the job object", callErr)
 	}
 	tr.attached = true
 	return nil
@@ -233,7 +255,8 @@ func armStarted(cmd *osexec.Cmd) error {
 		if killErr := cmd.Process.Kill(); killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
 			// A failed kill leaves the suspended child alive; Wait would block
 			// forever on a process that can never run.
-			return watchdogError(err.Error() + "; kill child process: " + killErr.Error())
+			//nolint:wrapcheck,errorlint // the job error stays on the chain; %v seals the kill error (GO-ERRORS-03)
+			return fmt.Errorf("%w; kill child process: %v", err, killErr)
 		}
 		_ = cmd.Wait() //nolint:errcheck // release the process handle and output copiers; the spawn error already rules
 		return err
@@ -345,19 +368,37 @@ func terminateGroup(cmd *osexec.Cmd, _ time.Duration) {
 // leaderExited reports whether the command's leader has exited, asked through
 // the handle os holds for it, which no reused pid can answer. Wait releases
 // that handle only after the exit, so a released one reads as exited.
+//
+// An exiting process publishes its exit code before its object signals, and
+// from then on no kill changes what it exited with. Such a leader counts as
+// exited, after a wait for the signal so the job has stopped counting it.
 func leaderExited(p *os.Process) bool {
 	exited := false
 	err := p.WithHandle(func(handle uintptr) {
-		event, waitErr := syscall.WaitForSingleObject(syscall.Handle(handle), 0)
-		exited = waitErr == nil && event == syscall.WAIT_OBJECT_0
+		var code, patience uint32
+		if syscall.GetExitCodeProcess(syscall.Handle(handle), &code) == nil && code != exitCodeUnset {
+			exited, patience = true, teardownPatience
+		}
+		event, waitErr := syscall.WaitForSingleObject(syscall.Handle(handle), patience)
+		exited = exited || waitErr == nil && event == syscall.WAIT_OBJECT_0
 	})
 	return exited || err != nil
 }
 
-// treeSignalable is always true: once the leader is collected a tree is ended
-// through its job, which names no pid, so ending an empty one reaches nobody.
-func treeSignalable(_ *osexec.Cmd) bool {
-	return true
+const (
+	// exitCodeUnset is STILL_ACTIVE. A process that exits with that very value
+	// is still seen once its object signals.
+	exitCodeUnset = 259
+	// teardownPatience bounds, in milliseconds, the wait for an exiting
+	// leader's object.
+	teardownPatience = 1000
+)
+
+// treeSignalable reports whether the job still holds a process. An empty job
+// has no survivor to end, or to report as one.
+func treeSignalable(cmd *osexec.Cmd) bool {
+	tr := treeFor(cmd)
+	return tr != nil && tr.active()
 }
 
 func taskkillTree(pid int) error {

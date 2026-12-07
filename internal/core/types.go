@@ -290,6 +290,10 @@ type ReportGate struct { //nolint:govet // published wire order: passed before d
 	// way `run --resume` refuses: the recovery is a fresh run. It is not
 	// published.
 	Restart string `json:"-"`
+	// Blocked names an input of a stopped execution that could not be read, so
+	// neither a resume nor a fresh run is offered until it reads. It is not
+	// published.
+	Blocked string `json:"-"`
 }
 
 // GateDimension is one gate dimension's verdict. Detail is human text no

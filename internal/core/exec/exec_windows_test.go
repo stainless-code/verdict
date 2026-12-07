@@ -4,16 +4,17 @@ package exec
 
 import (
 	"context"
+	"errors"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 	"unsafe"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // processQueryLimitedInformation is the least access that answers questions
@@ -42,10 +43,9 @@ func TestExecuteTimeoutKillsTree(t *testing.T) {
 // the suspended primary thread is resumed: a grandchild spawned at start is
 // already inside the job, and the child is running afterwards.
 func TestSpawnedChildIsInJobBeforeItRuns(t *testing.T) {
-	var expired atomic.Bool
 	proc, _, _, err := spawnWatched(t.Context(), &core.Command{
 		Argv: []string{"bash", "-c", "exec sleep 30"}, Env: os.Environ(),
-	}, &expired)
+	}, &canceller{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +105,96 @@ func TestCancelKillsGrandchildSpawnedAtStart(t *testing.T) {
 	assertPidDead(t, pidFile)
 }
 
+// TestLaunchRefusesWhenTheJobObjectCannotBeCreated proves a launch with no
+// job object refuses for both commanders instead of running a tree a cancel
+// could not end: the child never runs.
+func TestLaunchRefusesWhenTheJobObjectCannotBeCreated(t *testing.T) {
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	orig := createJobObject
+	createJobObject = func() (syscall.Handle, error) { return 0, watchdogError("job object refused by the test") }
+	t.Cleanup(func() { createJobObject = orig })
+	for _, tc := range []struct {
+		commander core.Commander
+		name      string
+	}{
+		{name: "watchdog", commander: Watchdog{}},
+		{name: "runner", commander: Runner{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { assertJoblessRefusal(t, tc.commander, marker) })
+	}
+}
+
+func assertJoblessRefusal(t *testing.T, commander core.Commander, marker string) {
+	t.Helper()
+	vcmd := `: > '` + marker + `'`
+	if _, err := commander.Run(t.Context(), &core.Command{
+		Argv: []string{"bash", "-c", vcmd}, Env: os.Environ(),
+	}); err == nil {
+		t.Error("Run = nil error, want a refusal when the job object cannot be created")
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Errorf("child ran without a job object: marker stat = %v", err)
+	}
+}
+
+// TestEmptyJobHasNoSurvivor proves a job whose processes have all exited is not
+// signalable, so a deadline that lands while Wait still drains is not recorded
+// as an orphan kill.
+func TestEmptyJobHasNoSurvivor(t *testing.T) {
+	proc, _, _, err := spawnWatched(t.Context(), &core.Command{
+		Argv: []string{"bash", "-c", "exit 0"}, Env: os.Environ(),
+	}, &canceller{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseTree(proc)
+	if err := proc.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	testenv.Until(t, func() bool { return !treeSignalable(proc) })
+}
+
+// TestLeaderWithAnExitCodeReadsAsExited proves a leader that has published its
+// exit code counts as exited at once, although its object signals later: a
+// cancel in between would otherwise claim a tree whose leader no kill changes.
+func TestLeaderWithAnExitCodeReadsAsExited(t *testing.T) {
+	for range 20 {
+		proc := startLeader(t, "exit 0")
+		spinWhileAlive(t, proc.Process.Pid)
+		if !leaderExited(proc.Process) {
+			t.Fatal("a leader with an exit code reads as running")
+		}
+		if err := collect(t, proc); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// spinWhileAlive returns as close behind pid's exit code as a caller can look,
+// which a polling interval would miss.
+func spinWhileAlive(t *testing.T, pid int) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); pidAlive(pid); {
+		if time.Now().After(deadline) {
+			t.Fatal("the process never exited")
+		}
+	}
+}
+
+// TestJobAssignmentFailureNamesTheWin32Code proves a refused assignment is the
+// typed job error a refused creation is, so its hint names the cause.
+func TestJobAssignmentFailureNamesTheWin32Code(t *testing.T) {
+	proc := startLeader(t, "exit 0")
+	err := (&tree{handle: syscall.InvalidHandle}).attach(proc)
+	jobErr, ok := errors.AsType[*core.JobObjectError](err)
+	if !ok || jobErr.Errno == 0 {
+		t.Errorf("attach = %#v, want a *core.JobObjectError with a Win32 code", err)
+	}
+	if err := collect(t, proc); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestResumeOKReadsTheDWORD proves ResumeThread's verdict comes from the low
 // 32 bits: a failure whose upper half carries junk still reads as a failure,
 // not as a resumed thread that lets armStarted return success.
@@ -150,6 +240,11 @@ func TestWin32OKReadsTheBOOL(t *testing.T) {
 
 func pidReport(file string) string {
 	return `cat /proc/$!/winpid > '` + file + `'`
+}
+
+// leaderReport writes the shell's own process id.
+func leaderReport(file string) string {
+	return `cat /proc/$$/winpid > '` + file + `'`
 }
 
 // reapWatched kills the spawned tree, reaps the child, and releases the job

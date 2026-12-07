@@ -212,6 +212,8 @@ func stoppedAction(gate *core.ReportGate) string {
 	switch {
 	case gate.Resume:
 		return actionResume
+	case gate.Blocked != "":
+		return "restore the input a resume reads (" + gate.Blocked + ")"
 	case gate.Restart != "":
 		return "re-run the same verdict run command without --resume (the execution cannot be resumed: " +
 			gate.Restart + "), then re-run record"
@@ -222,7 +224,7 @@ func stoppedAction(gate *core.ReportGate) string {
 // resumeCovers reports a dimension whose failure the stopped execution's
 // recovery already answers: findings and evidence wait on the same execution.
 func resumeCovers(gate *core.ReportGate, dim core.GateDimension) bool {
-	return (gate.Resume || gate.Restart != "") && (dim.ID == idFindings || dim.ID == idEvidence)
+	return stoppedAction(gate) != "" && (dim.ID == idFindings || dim.ID == idEvidence)
 }
 
 func gateAction(dim core.GateDimension) string {

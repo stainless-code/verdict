@@ -333,13 +333,126 @@ const tomlOther = "-"
 func keepTOMLKeys(raw []byte, keys []string) []byte {
 	var out strings.Builder
 	table := ""
+	var scan tomlScan
 	for line := range strings.Lines(string(raw)) {
+		trimmed := strings.TrimSpace(line)
+		if scan.open() {
+			scan.read(trimmed)
+			continue
+		}
+		if value, ok := tomlValue(trimmed); ok {
+			scan.read(value)
+		}
+		// The line that opens a running value goes with it, key and all.
+		if scan.open() {
+			continue
+		}
 		var kept string
-		kept, table = tomlLine(strings.TrimSpace(line), table, keys)
+		kept, table = tomlLine(trimmed, table, keys)
 		out.WriteString(kept)
 	}
 	return []byte(strings.TrimPrefix(out.String(), newline))
 }
+
+// tomlValue is what follows the `=` of a key line: the first one outside a
+// quoted key. A table header and a comment hold none.
+func tomlValue(line string) (string, bool) {
+	if strings.HasPrefix(line, tomlArrayOpen) {
+		return "", false
+	}
+	var key tomlScan
+	for i := 0; i < len(line); {
+		switch {
+		case key.quote != "":
+			i += key.inString(line[i:])
+		case line[i] == '#':
+			return "", false
+		case line[i] == '=':
+			return line[i+1:], true
+		default:
+			i += key.outside(line[i:])
+		}
+	}
+	return "", false
+}
+
+// tomlScan follows one value to its end, because every line before that end
+// is content: a header or allowed key spelled there must never be read as
+// configuration.
+type tomlScan struct {
+	quote string // delimiter of the open string, "" outside one
+	nest  string // openers of the open arrays and inline tables
+	// broken records a one-line string that ran off its line, or a closer with
+	// no opener of its own. The file is not TOML from there on, so nothing
+	// after it is trusted.
+	broken bool
+}
+
+func (s *tomlScan) open() bool { return s.broken || s.quote != "" || s.nest != "" }
+
+func (s *tomlScan) read(text string) {
+	for i := 0; i < len(text) && !s.broken; {
+		switch {
+		case s.quote != "":
+			i += s.inString(text[i:])
+		case text[i] == '#':
+			i = len(text)
+		default:
+			i += s.outside(text[i:])
+		}
+	}
+	s.broken = s.broken || len(s.quote) == 1
+}
+
+// outside consumes one token that is not in a string, returning its length.
+func (s *tomlScan) outside(rest string) int {
+	switch rest[0] {
+	case '"', '\'':
+		s.quote = rest[:1]
+		if multi := strings.Repeat(s.quote, len(tomlBasicML)); strings.HasPrefix(rest, multi) {
+			s.quote = multi
+		}
+		return len(s.quote)
+	case '[', '{':
+		s.nest += rest[:1]
+	case ']':
+		s.close("[")
+	case '}':
+		s.close("{")
+	}
+	return 1
+}
+
+// close ends the innermost array or inline table, which opener must have begun.
+func (s *tomlScan) close(opener string) {
+	nest, ok := strings.CutSuffix(s.nest, opener)
+	s.nest, s.broken = nest, s.broken || !ok
+}
+
+// inString consumes one step of the open string, returning its length: an
+// escape and the byte it escapes, the closing delimiter, or one byte of
+// content.
+func (s *tomlScan) inString(rest string) int {
+	if rest[0] == '\\' && s.quote[0] == '"' {
+		return len(`\"`)
+	}
+	if !strings.HasPrefix(rest, s.quote) {
+		return 1
+	}
+	n := len(s.quote)
+	// A multi-line string may end in up to two quotes of its own.
+	for n > 1 && n < len(tomlBasicML)+2 && n < len(rest) && rest[n] == rest[0] {
+		n++
+	}
+	s.quote = ""
+	return n
+}
+
+const (
+	tomlBasicML   = `"""`
+	tomlLiteralML = `'''`
+	tomlArrayOpen = "["
+)
 
 // newline ends each kept TOML line.
 const newline = "\n"
@@ -351,7 +464,7 @@ func tomlLine(t, table string, keys []string) (kept, next string) {
 	switch {
 	case t == "" || strings.HasPrefix(t, "#"):
 		return "", table
-	case strings.HasPrefix(t, "["):
+	case strings.HasPrefix(t, tomlArrayOpen):
 		if next = tomlTable(t, keys); next != tomlOther {
 			return newline + t + newline, next
 		}
@@ -406,9 +519,9 @@ func bareTOMLKey(key string) bool {
 // multi-line string, and an array or inline table that closes there.
 func oneLineTOMLValue(value string) bool {
 	switch {
-	case value == "", strings.HasPrefix(value, `"""`), strings.HasPrefix(value, "'''"):
+	case value == "", strings.HasPrefix(value, tomlBasicML), strings.HasPrefix(value, tomlLiteralML):
 		return false
-	case strings.HasPrefix(value, "["):
+	case strings.HasPrefix(value, tomlArrayOpen):
 		return strings.HasSuffix(value, "]")
 	case strings.HasPrefix(value, "{"):
 		return strings.HasSuffix(value, "}")

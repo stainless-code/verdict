@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -205,7 +206,7 @@ var hintRules = []HintRule{
 		hint:  "try: run verdict dashboard in Windows Terminal or Windows 10+ conhost, or pass --once for a single plain-text frame",
 	},
 	{
-		codes: []string{"bad-root"},
+		codes: []string{codeBadRoot},
 		hint:  "try: pass --root <existing-directory>, or run serve inside a checkout",
 		verbs: &verbLines{
 			report: "try: pass --root <existing-directory>, or run report inside a checkout",
@@ -554,7 +555,12 @@ const hintGapUnlisted = "try: address the gap the message above names, then re-r
 // second refusal (`resume-drift`) instead of the fresh run it promises.
 const hintResumeBlocked = "try: address the cause above, then re-run without --resume to start a fresh execution"
 
+const hintRestoreInput = "try: restore the input a resume reads (%s), then re-run with --resume"
+
 const hintAgentUsageLimit = "try: the agent hit its usage limit — wait for the reset or re-run with another agent"
+
+const hintJobObject = "try: Windows would not set up the job object that ends the agent's process tree " +
+	"(Win32 error %d) — run verdict where job objects are allowed (outside a restrictive sandbox or security policy), then re-run"
 
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
 
@@ -562,6 +568,9 @@ const hintSnapshotTimeout = "try: check the repository and worktree for a stuck 
 // code, refined for a snapshot timeout, an agent usage limit, or a review
 // that lists no evidence problems.
 func RefusalHint(ref *RefusalError) string {
+	if ref.RestoreInput != "" {
+		return fmt.Sprintf(hintRestoreInput, ref.RestoreInput)
+	}
 	if ref.ResumeBlocked {
 		return hintResumeBlocked
 	}
@@ -570,6 +579,9 @@ func RefusalHint(ref *RefusalError) string {
 	}
 	if ref.SnapshotTimedOut {
 		return hintSnapshotTimeout
+	}
+	if ref.JobObjectCode != 0 {
+		return fmt.Sprintf(hintJobObject, ref.JobObjectCode)
 	}
 	if ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0 {
 		return hintGapUnlisted
@@ -581,22 +593,88 @@ func RefusalHint(ref *RefusalError) string {
 // unlisted-gap line stands for every verb: it names no flag and no file.
 func VerbRefusalHint(verb string, ref *RefusalError) string {
 	hint := RefusalHint(ref)
-	switch verb {
-	case "run", "demo", "drain", "loop":
-		switch {
-		case ref.AgentUsageLimited:
-			return hint + " (--agent <name>)"
-		case ref.SnapshotTimedOut:
-			return hint + ". Raise --timeout if the repository legitimately takes longer to snapshot"
-		}
+	if line, ok := verbSpecialHint(verb, ref, hint); ok {
+		return line
 	}
-	if ref.AgentUsageLimited || ref.SnapshotTimedOut {
+	if ref.AgentUsageLimited || ref.SnapshotTimedOut || ref.RestoreInput != "" {
 		return hint
 	}
 	if own := ruleFor(ref.Code).own(verb); own != "" && hint != hintGapUnlisted {
 		return own
 	}
+	if line, ok := verbRemedyHint(verb, ref.Code); ok {
+		return line
+	}
 	return hint
+}
+
+const (
+	codeBadRoot = "bad-root"
+	verbDrain   = "drain"
+	verbLoop    = "loop"
+)
+
+// verbSpecialHint extends a usage-limit or snapshot hint for the verbs
+// whose launches carry the agent and timeout it names.
+func verbSpecialHint(verb string, ref *RefusalError, hint string) (string, bool) {
+	switch verb {
+	case "run", "demo", verbDrain, verbLoop:
+	default:
+		return "", false
+	}
+	switch {
+	case ref.AgentUsageLimited:
+		return hint + " (--agent <name>)", true
+	case ref.SnapshotTimedOut:
+		return hint + ". Raise --timeout if the repository legitimately takes longer to snapshot", true
+	}
+	return "", false
+}
+
+// providerHintVerbs are the verbs whose own flag parser takes --provider, so
+// only they may be offered it.
+var providerHintVerbs = map[string]bool{"fetch": true, "threads": true, verbDrain: true, "pr-wait": true, "doctor": true}
+
+// repoOnlyHintVerbs are the verbs that take a repository and no number, so
+// no remedy may offer them one.
+var repoOnlyHintVerbs = map[string]bool{verbLoop: true, "trend": true, "risk": true}
+
+// verbRemedyHint rewrites a target remedy for a verb that takes no
+// --provider, because the shared line spells that flag for the verbs that
+// can follow it.
+func verbRemedyHint(verb, code string) (string, bool) {
+	if providerHintVerbs[verb] {
+		return "", false
+	}
+	switch code {
+	case codeBadRoot:
+		return badRootHint(verb)
+	case CodeBadTargetURL:
+		return badTargetHint(verb), true
+	case CodeTargetUnresolved:
+		if repoOnlyHintVerbs[verb] {
+			return "try: pass the target explicitly as <owner/repo>, or a pull request URL", true
+		}
+	}
+	return "", false
+}
+
+// badRootHint names the running verb, because dashboard, acp, and lsp share
+// serve's root refusal but not its name.
+func badRootHint(verb string) (string, bool) {
+	switch verb {
+	case "dashboard", "acp", "lsp":
+		return "try: pass --root <existing-directory>, or run " + verb + " inside a checkout", true
+	}
+	return "", false
+}
+
+func badTargetHint(verb string) string {
+	if repoOnlyHintVerbs[verb] {
+		return "try: pass <owner/repo>, or paste a plain pull request URL to name the repository"
+	}
+	return "try: paste the plain pull request URL " +
+		"(https://github.com/<owner>/<repo>/pull/<number>), or pass <owner/repo> <pr>"
 }
 
 // HintFor returns the remediation hint for a refusal code.
@@ -624,9 +702,9 @@ func (r HintRule) own(verb string) string {
 		return ""
 	case verb == "demo":
 		return r.verbs.demo
-	case verb == "drain":
+	case verb == verbDrain:
 		return r.verbs.drain
-	case verb == "loop":
+	case verb == verbLoop:
 		return r.verbs.loop
 	case verb == "report":
 		return r.verbs.report

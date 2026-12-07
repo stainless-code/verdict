@@ -395,6 +395,27 @@ func TestSnapshotRefusalPrefersParentDeadline(t *testing.T) {
 	}
 }
 
+// TestJoblessLaunchHintNamesTheWin32Code proves a launch Windows refused for
+// want of a job object names that cause and its code, not the binary's
+// permissions or shebang.
+func TestJoblessLaunchHintNamesTheWin32Code(t *testing.T) {
+	t.Parallel()
+	st := state{}
+	args := launchArgs{}
+	jobless := &core.JobObjectError{Step: "create a job object for the command tree", Errno: 5}
+	ref := st.verdict(t.Context(), &args, spawned{}, &core.StartError{Err: jobless}, artifactState{})
+	if ref == nil || ref.Code != codeAgentSpawnFailed || !strings.Contains(ref.Message, "Win32 error 5") {
+		t.Fatalf("refusal = %+v, want %s naming Win32 error 5", ref, codeAgentSpawnFailed)
+	}
+	for _, verb := range []string{"run", "loop", "drain", "demo"} {
+		hint := core.VerbRefusalHint(verb, ref)
+		if !strings.Contains(hint, "job object") || !strings.Contains(hint, "Win32 error 5") ||
+			strings.Contains(hint, "shebang") {
+			t.Errorf("%s hint = %q, want the job object and its code", verb, hint)
+		}
+	}
+}
+
 // TestRunRefusals pins the six failure modes plus the two pre-flight refusals:
 // code, message fragment, and a non-empty hint for every one.
 func TestRunRefusals(t *testing.T) {

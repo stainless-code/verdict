@@ -35,13 +35,16 @@ type coordinator struct {
 	binding     *jq.Obj
 	response    *core.RunResponse
 	causes      map[string]*core.RefusalError
-	dir         string
-	source      string
-	id          string
-	reviews     []*jq.Obj
-	failures    []any
-	snapMu      sync.RWMutex
-	rounds      int
+	// resumeBlocked is the re-plan refusal that took the resume away, kept
+	// so the refusal can name the input that moved.
+	resumeBlocked *core.RefusalError
+	dir           string
+	source        string
+	id            string
+	reviews       []*jq.Obj
+	failures      []any
+	snapMu        sync.RWMutex
+	rounds        int
 	// resumable records that the aggregate refused an execution `run
 	// --resume` continues, so the response can say so.
 	resumable bool
@@ -114,8 +117,19 @@ func (c *coordinator) resumableCancel(ref *core.RefusalError) {
 	}
 	// Trusted, not folded: the probe's refusal is verdict's own text, folded
 	// where it was built, and its lines are what lays out the cause.
-	ref.ResumeBlocked = true
+	carryBlocked(ref, blocked)
 	ref.Message = core.Msgf("%s\n%s", core.Trusted(ref.Message), core.Trusted(blocked.Message))
+}
+
+// carryBlocked hands a refusal what took its resume away: an input to restore,
+// after which --resume continues, or else a fresh execution. A nil blocked
+// took nothing away.
+func carryBlocked(ref, blocked *core.RefusalError) {
+	if blocked == nil {
+		return
+	}
+	ref.RestoreInput = blocked.RestoreInput
+	ref.ResumeBlocked = blocked.RestoreInput == ""
 }
 
 // checkCanceledResume re-plans the interrupted execution on a copy of the
@@ -516,17 +530,40 @@ func (c *coordinator) causeLines() string {
 		}
 	}
 	recovery := "; continue it with --resume: the phases that passed are reused and only the failed ones launch again"
-	if !c.resumable {
+	if !c.resumable && c.resumeBlocked != nil {
+		recovery = "; " + c.resumeBlocked.Message
+	} else if !c.resumable {
 		recovery = "; it cannot be resumed, so re-run without --resume to start a fresh execution"
 	}
 	return "; failed: " + strings.Join(phases, "; ") + recovery
 }
 
+// settleResumable offers a resume only to an incomplete execution, and only
+// after its re-plan passes.
+func (c *coordinator) settleResumable(execution *panelcore.Execution) {
+	if execution.Incomplete() {
+		c.resumeOffer()
+		return
+	}
+	c.resumable = false
+}
+
+// resumeOffer re-plans the execution before the aggregate offers a resume,
+// because an offer made from the manifest alone promises a continuation a
+// drifted bundle would refuse.
+func (c *coordinator) resumeOffer() {
+	blocked := c.checkCanceledResume()
+	c.resumable = blocked == nil
+	c.resumeBlocked = blocked
+}
+
 func (c *coordinator) validateAggregate() *core.RefusalError {
 	execution := panelcore.CheckExecution(c.dir, nil)
 	if execution.Problem() != "" {
-		c.resumable = execution.Incomplete()
-		return c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
+		c.settleResumable(execution)
+		ref := c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
+		carryBlocked(ref, c.resumeBlocked)
+		return ref
 	}
 	raw := coordinatorBytes(c.review)
 	check, ref := repair.Check(c.dir, raw)

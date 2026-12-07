@@ -4029,6 +4029,12 @@ its artifacts are gone, not only while it is live. While the execution is
 stopped short — its manifest is not complete and its gap is a failed phase or
 an aggregate plan or panel receipt the run never wrote — `gate` fails in every
 mode and names one recovery: the same `run` with `--resume`, then `record`.
+It offers that only when what the bundle alone can prove still matches the
+resume record: `full.diff`, `run.json`, `context.txt`, `threads.json`, the
+prompts, and the head. A moved one is a fresh run naming it; one that cannot be
+read as a regular file is named for you to restore, with neither run offered.
+The agent, its launch definition, and the pass-through arguments are checked by
+`--resume` itself.
 An execution that stopped short in a way `--resume` refuses (a binding
 mismatch, an invalid panel receipt) fails the same way and reads its findings
 `unknown` too, but its recovery is the same `run` without `--resume`, naming
@@ -4189,9 +4195,12 @@ re-resolves the same `--finders`/`--budget` layers the interrupted run recorded
 rather than inheriting whatever this shell would default to. The same code also
 covers a bound finder or cross artifact that disappeared, changed, or stopped
 passing the check a fresh launch gets, and a phase path that is no longer a
-plain directory. A changed control file is caught one step earlier by the
-captured-state gate (`controls-stale`). `--resume` also refuses `cannot-resume`
-when there is no recorded execution (no `launcher.json`, a record predating the
+plain directory. A `provenance.json` that is there but cannot be read, or records
+no `prompts_hash`, refuses `missing-bundle` naming it instead: restore it and
+resume, as `gate` says, because the running binary's own hash proves nothing
+about the prompts that execution read. A changed control file is caught one step
+earlier by the captured-state gate (`controls-stale`). `--resume` also refuses
+`cannot-resume` when there is no recorded execution (no `launcher.json`, a record predating the
 fingerprint, a `run.json` that lost its execution reference) or the resolved
 shape is one finder. Neither refusal starts an agent, and neither rewrites
 `launcher.json`: the interrupted execution, its bound artifacts, and its
