@@ -350,7 +350,7 @@ var sameAsSeen = os.SameFile
 // what has its number now is it.
 func stillNames(lstat func() (fs.FileInfo, error), seen, opened fs.FileInfo) bool {
 	now, err := lstat()
-	return err == nil && now.Mode()&fs.ModeSymlink == 0 && sameAsSeen(seen, opened) && os.SameFile(now, opened)
+	return err == nil && sameAsSeen(seen, opened) && hostsandbox.SameFile(now, opened)
 }
 
 // openSeedLeaf lstat's the seed, opens it without following a link, and proves

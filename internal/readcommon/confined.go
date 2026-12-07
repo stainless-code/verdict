@@ -1,12 +1,14 @@
 package readcommon
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -29,10 +31,12 @@ func OpenParentWith(name string, open func(string) (*os.Root, error)) (*os.Root,
 		return nil, "", err
 	}
 	dir := filepath.Dir(absolute)
-	identity, err := pinnedParentIdentity(dir)
+	// Held until the opened root is matched with it.
+	pinned, identity, err := pinnedParent(dir)
 	if err != nil {
 		return nil, "", err
 	}
+	defer pinned.Close()
 	root, err := open(dir)
 	if err != nil {
 		return nil, "", jq.Sealed("open parent", err)
@@ -44,11 +48,13 @@ func OpenParentWith(name string, open func(string) (*os.Root, error)) (*os.Root,
 	return root, filepath.Base(absolute), nil
 }
 
-func pinnedParentIdentity(dir string) (os.FileInfo, error) {
+// pinnedParent opens dir one component at a time and returns it, held, with its
+// identity.
+func pinnedParent(dir string) (*os.Root, os.FileInfo, error) {
 	volume := filepath.VolumeName(dir)
 	anchor, err := os.OpenRoot(volume + string(filepath.Separator))
 	if err != nil {
-		return nil, jq.Sealed("open path anchor", err)
+		return nil, nil, jq.Sealed("open path anchor", err)
 	}
 	defer anchor.Close()
 	relative := strings.TrimLeft(filepath.ToSlash(dir[len(volume):]), slash)
@@ -57,15 +63,15 @@ func pinnedParentIdentity(dir string) (os.FileInfo, error) {
 	}
 	parent, err := OpenDirectoryIn(anchor, relative)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer parent.Close()
 	info, err := parent.Stat(rootSelf)
 	if err != nil {
-		return nil, jq.Sealed("stat pinned parent", err)
+		_ = parent.Close()
+		return nil, nil, jq.Sealed("stat pinned parent", err)
 	}
 	freezeFileID(info)
-	return info, nil
+	return parent, info, nil
 }
 
 func verifyRoot(root *os.Root, identity os.FileInfo) error {
@@ -135,20 +141,29 @@ func OpenDirectoryIn(root *os.Root, name string) (*os.Root, error) {
 	return current, nil
 }
 
+// directoryOpening runs between a component's stat and its open, where a swap
+// lands. It is a seam only because a test cannot otherwise stage one there;
+// nothing else may replace it.
+var directoryOpening = func(string) {}
+
 func openDirectoryPart(root *os.Root, name string) (*os.Root, error) {
-	before, err := root.Lstat(name)
-	if err != nil {
+	before, err := hostsandbox.HoldIn(root, name)
+	switch {
+	case errors.Is(err, hostsandbox.ErrNotItself):
+		return nil, ErrSymlinkPath
+	case err != nil:
 		return nil, jq.Sealed("inspect directory", err)
 	}
-	if !before.IsDir() || before.Mode()&os.ModeSymlink != 0 {
+	defer before.Close()
+	if !before.Info.IsDir() {
 		return nil, ErrSymlinkPath
 	}
-	freezeFileID(before)
+	directoryOpening(name)
 	child, err := root.OpenRoot(name)
 	if err != nil {
 		return nil, jq.Sealed("open directory", err)
 	}
-	if err := verifyRoot(child, before); err != nil {
+	if err := verifyRoot(child, before.Info); err != nil {
 		_ = child.Close()
 		return nil, err
 	}
@@ -187,6 +202,8 @@ func openRegularLeaf(root *os.Root, name string) (*os.File, error) {
 	return f, nil
 }
 
+// verifyRegularFile matches the open f with before, which proves little as
+// nothing held it, and with what name names now, which decides: f is held.
 func verifyRegularFile(root *os.Root, name string, f *os.File, before os.FileInfo) error {
 	opened, err := f.Stat()
 	if err != nil {

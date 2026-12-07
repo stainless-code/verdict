@@ -72,8 +72,7 @@ type Gate struct {
 
 // mount is one mount nothing mounts over later.
 type mount struct {
-	listed  fs.FileInfo // what held is, nil when nothing is
-	held    *os.File    // the source as it was before bwrap ran
+	held    *Held // the source as it was before bwrap ran, nil for none
 	option  string
 	source  string // the host path bound, "" for none
 	led     string // where the source led before bwrap ran
@@ -91,10 +90,13 @@ func NewGate(argv []string, extra []*os.File, hidden *Hidden, unmoved func() err
 		return nil, err
 	}
 	g := &Gate{mounts: mounts, hidden: hidden, unmoved: unmoved, done: make(chan struct{}), stopped: make(chan struct{})}
+	if err := holdSources(g.mounts); err != nil {
+		return nil, err
+	}
 	if err := g.open(); err != nil {
+		releaseSources(g.mounts)
 		return nil, jq.Sealed("open the sandbox's gate", err)
 	}
-	holdSources(g.mounts)
 	fd := firstExtraFD + len(extra)
 	g.Files = append(slices.Clone(extra), g.report, g.wait)
 	g.Argv = slices.Concat(argv[:1], []string{"--info-fd", strconv.Itoa(fd), "--block-fd", strconv.Itoa(fd + 1)},
@@ -132,34 +134,34 @@ func (g *Gate) Finish() error {
 	return g.refused
 }
 
-// holdSources opens every bound source until [releaseSources]. A remembered
-// device and inode number prove nothing about a file nobody holds: ext4 gives
-// the number of a removed one to the next made, a credential included. While it
-// is held the number is its own, so a match is that very file. One that cannot
-// be held is not remembered.
-func holdSources(mounts []mount) {
+// holdSources holds every bound source until [releaseSources], refusing the
+// launch when one cannot be: without it, a file swapped in there could not be
+// told from it. A -try source that is already gone has nothing to hold, and
+// only what its path names when the gate checks can match.
+func holdSources(mounts []mount) error {
 	for i := range mounts {
 		m := &mounts[i]
 		if m.source == "" {
 			continue
 		}
-		f, err := openHeld(m.led)
-		if err != nil {
-			continue
+		h, err := Hold(m.led)
+		switch {
+		case m.option == roBindTryOption && errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			releaseSources(mounts)
+			return jq.NewErrf("%s cannot be held open while bubblewrap mounts it (%v), so a file swapped in there "+
+				"could not be told from it; nothing ran: make that path readable, or raise the open-file limit, and "+
+				"run it again", m.led, err)
 		}
-		m.held = f
-		if info, err := f.Stat(); err == nil {
-			m.listed = info
-		}
+		m.held = h
 	}
+	return nil
 }
 
 // releaseSources closes what [holdSources] opened.
 func releaseSources(mounts []mount) {
 	for _, m := range mounts {
-		if m.held != nil {
-			_ = m.held.Close()
-		}
+		m.held.Close()
 	}
 }
 
@@ -348,14 +350,11 @@ func (m *mount) bound(got fs.FileInfo) bool {
 	if leads(m.option, m.source) != m.led {
 		return false
 	}
+	if m.held != nil && SameFile(got, m.held.Info) {
+		return true
+	}
 	now, err := os.Lstat(m.led)
-	return same(got, m.listed) || err == nil && same(got, now)
-}
-
-// same reports whether got is the file want, neither being a link: one made
-// since may have the inode number of what it replaced.
-func same(got, want fs.FileInfo) bool {
-	return want != nil && (got.Mode()|want.Mode())&fs.ModeSymlink == 0 && os.SameFile(got, want)
+	return err == nil && SameFile(got, now)
 }
 
 // leads is where bwrap's bind of source reads from. An entry listed for a

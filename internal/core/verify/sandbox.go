@@ -1142,18 +1142,31 @@ func sandboxGitInRoot(pointer string, steps []sandboxGitStep, final string, root
 // nothing left to alias; every other walk error refuses.
 func sandboxGitLocationsRefusal(root sandboxGitRoot, locations ...string) *core.RefusalError {
 	locations = hostsandbox.CleanUnique(locations)
-	var protected []os.FileInfo
-	for _, location := range locations {
-		if info, err := os.Lstat(location); err == nil {
-			protected = append(protected, info)
-		}
-	}
+	protected, release := sandboxHoldProtected(locations)
+	defer release()
 	for _, location := range locations {
 		if ref := newSandboxGitScanner(root, location, protected).run(); ref != nil {
 			return ref
 		}
 	}
 	return nil
+}
+
+// sandboxHoldProtected is what each of locations names, a missing one left
+// out, held until release: the scan allows a link into one of these, so a file
+// made since must not pass for it.
+func sandboxHoldProtected(locations []string) (protected []os.FileInfo, release func()) {
+	var all []*hostsandbox.Held
+	for _, location := range locations {
+		if held, err := hostsandbox.Hold(location); err == nil {
+			all, protected = append(all, held), append(protected, held.Info)
+		}
+	}
+	return protected, func() {
+		for _, held := range all {
+			held.Close()
+		}
+	}
 }
 
 // sandboxGitScanner walks one git location. info reads an entry's

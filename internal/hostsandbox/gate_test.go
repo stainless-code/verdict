@@ -16,7 +16,7 @@ func planned(t *testing.T, args ...string) []mount {
 	t.Helper()
 	mounts, _, err := mountsOfArgv(append([]string{"bwrap"}, args...))
 	must(t, err)
-	holdSources(mounts)
+	must(t, holdSources(mounts))
 	t.Cleanup(func() { releaseSources(mounts) })
 	return mounts
 }
