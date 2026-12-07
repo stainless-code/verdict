@@ -3,6 +3,8 @@
 package hostsandbox
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,5 +96,21 @@ func TestHiddenAndViewRefuseAStoreTheyCannotInspect(t *testing.T) {
 	must(t, err)
 	if _, err := view.Mounts(); err == nil || !strings.Contains(err.Error(), "cannot check") {
 		t.Errorf("Mounts = %v, want a refusal", err)
+	}
+}
+
+// TestOnlyADirectoryThisUserCannotWriteIsPassedOver proves a closed directory
+// is skipped by whether this user can write it, not by who owns it: /var/tmp is
+// root's, and everyone's to write.
+func TestOnlyADirectoryThisUserCannotWriteIsPassedOver(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root writes any directory")
+	}
+	if err := unseen("/var/tmp", fs.ErrPermission); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("another user's directory this one can write: err = %v, want it kept", err)
+	}
+	if err := unseen("/usr", fs.ErrPermission); err != nil {
+		t.Errorf("a directory this user cannot write: err = %v, want it passed over", err)
 	}
 }

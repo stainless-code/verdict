@@ -145,21 +145,23 @@ func (h *Hidden) add(found map[uint64][]hiddenFile, path string, d fs.DirEntry, 
 }
 
 // unseen is err for a path the walk could not learn about, nil when it is gone,
-// or is closed by another user's directory, which this one can neither link nor
-// move a file out of.
+// or is closed by a directory this user cannot write, so can move no file out
+// of.
 func unseen(path string, err error) error {
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) && anothers(path) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) && closed(path) {
 		return nil
 	}
 	return err
 }
 
-// anothers reports whether path, or the directory holding it when it cannot be
-// inspected, belongs to another user.
-func anothers(path string) bool {
+// closed reports whether this user cannot change what path holds, or, when
+// path cannot be inspected, what its directory does. Group and ACL write
+// access count, and an owner can grant itself write.
+func closed(path string) bool {
 	info, err := os.Lstat(path)
 	if err != nil {
-		info, err = os.Lstat(filepath.Dir(path))
+		path = filepath.Dir(path)
+		info, err = os.Lstat(path)
 	}
-	return err == nil && !owned(info)
+	return err == nil && !writable(path, info)
 }

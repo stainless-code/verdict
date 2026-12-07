@@ -22,6 +22,13 @@ func owned(info fs.FileInfo) bool {
 	return ok && int(st.Uid) == os.Geteuid()
 }
 
+// writable reports whether this user can write dir, which info describes, or
+// owns it and so can make it writable.
+func writable(dir string, info fs.FileInfo) bool {
+	const writeOK = 2
+	return syscall.Access(dir, writeOK) == nil || owned(info)
+}
+
 // hardLinked reports whether the file info describes has more than one name.
 func hardLinked(info fs.FileInfo) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)
