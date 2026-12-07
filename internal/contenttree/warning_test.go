@@ -57,14 +57,20 @@ func TestAGitWarningNeverReachesParsedOutput(t *testing.T) { //nolint:revive // 
 }
 
 // TestAFailedGitCallNamesTheFatalLine pins the reason an error carries when
-// git printed other lines on stderr first.
+// git printed other lines on stderr first: over a corrupt index, GIT_TRACE's
+// line and git's own `error:` line both come ahead of the fatal one.
+//
+// Break killed: taking stderr's first line names the trace line instead.
 func TestAFailedGitCallNamesTheFatalLine(t *testing.T) {
+	root := t.TempDir()
+	git(t, root, "init", "-q")
+	write(t, root, ".git/index", "not an index, and long enough for git to read its header\n")
 	g := contenttree.Git{
-		Cmdr: coreexec.Watchdog{}, Root: t.TempDir(),
+		Cmdr: coreexec.Watchdog{}, Root: root,
 		Env: append(testenv.Base(nil), "GIT_TRACE=1"),
 	}
 	_, err := g.Worktree(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "fatal: not a git repository") {
-		t.Errorf("Worktree outside a repository = %v, want git's fatal line", err)
+	if err == nil || !strings.Contains(err.Error(), "fatal: index file corrupt") || strings.Contains(err.Error(), "trace:") {
+		t.Errorf("Worktree over a corrupt index = %v, want git's fatal line alone", err)
 	}
 }
