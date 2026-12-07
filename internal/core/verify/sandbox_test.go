@@ -13,6 +13,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
+	"github.com/stainless-code/verdict/internal/testenv"
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
@@ -367,12 +368,21 @@ func checkSandboxSpawn(t *testing.T, cmdr *sandboxCommander, root, home, vcmd st
 // checkBwrapSpawn pins the exact Linux bwrap probe and command argv.
 func checkBwrapSpawn(t *testing.T, cmdr *sandboxCommander, root, home, vcmd string) {
 	t.Helper()
-	if got := cmdr.calls[0].Argv; !slices.Equal(got, wantProbeArgv(root, home)) {
+	if got := comparableArgv(cmdr.calls[0].Argv); !slices.Equal(got, wantProbeArgv(root, home)) {
 		t.Errorf("probe argv = %v, want %v", got, wantProbeArgv(root, home))
 	}
-	if got := cmdr.calls[1].Argv; !slices.Equal(got, wantRunArgv(root, home, vcmd)) {
+	if got := comparableArgv(cmdr.calls[1].Argv); !slices.Equal(got, wantRunArgv(root, home, vcmd)) {
 		t.Errorf("run argv = %v, want %v", got, wantRunArgv(root, home, vcmd))
 	}
+}
+
+// comparableArgv is a spawned argv less the view of a temp directory outside
+// the replaced roots, which [testenv.OwnView] explains.
+func comparableArgv(argv []string) []string {
+	if testenv.InReplacedRoot(os.TempDir()) {
+		return argv
+	}
+	return testenv.OwnView(argv, "")
 }
 
 // checkSandboxRecord asserts the outcome names the sandbox and its mechanism
@@ -689,7 +699,7 @@ func checkGroupCommandArgv(t *testing.T, root, home string, cmdr *groupSandboxCo
 		checkSeatbeltPair(t, cmdr.runs[0], cmdr.runs[1], snapshot, home, "go test ./...")
 		return
 	}
-	if got := cmdr.runs[1].Argv; !slices.Equal(got, wantRunArgv(snapshot, home, "go test ./...")) {
+	if got := comparableArgv(cmdr.runs[1].Argv); !slices.Equal(got, wantRunArgv(snapshot, home, "go test ./...")) {
 		t.Errorf("command argv = %v, want %v", got, wantRunArgv(snapshot, home, "go test ./..."))
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // wantVarRunMount mirrors the host fact the wrapper reads, so a supported
@@ -25,8 +26,7 @@ func wantVarRunMount() []string {
 // the wrapper mounts over, and nothing under one: the tmpfs there already hides
 // the host's, so no view of it is mounted.
 func besideReplaced(dir string, args ...string) []string {
-	under := func(root string) bool { return hostsandbox.Within(dir, root) }
-	if slices.ContainsFunc(replacedRoots(wantVarRunMount()), under) {
+	if testenv.InReplacedRoot(dir) {
 		return nil
 	}
 	return args
@@ -85,8 +85,8 @@ func TestSandboxArgvMasksCredentialFiles(t *testing.T) {
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
 		"--ro-bind", "/dev/null", filepath.Join(home, ".netrc"),
 	)
-	if !slices.Equal(argv, want) {
-		t.Errorf("argv = %v, want %v", argv, want)
+	if got := testenv.OwnView(argv, home); !slices.Equal(got, want) {
+		t.Errorf("argv = %v, want %v", got, want)
 	}
 }
 
