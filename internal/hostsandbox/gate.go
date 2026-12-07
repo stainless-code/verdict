@@ -354,6 +354,8 @@ func (m *mount) bound(got fs.FileInfo) bool {
 		return true
 	}
 	now, err := os.Lstat(m.led)
+	// got is what is mounted, which the mount keeps in use, so a file now has
+	// its number only by being it.
 	return err == nil && SameFile(got, now)
 }
 

@@ -97,6 +97,7 @@ func identities[V any](paths map[string]V) []fs.FileInfo {
 // case-insensitive filesystem), so a view matches by name and by identity.
 
 // atOrBelow reports whether path is dir or below it, however either is spelled.
+// Nothing is held here: a match only hides or rebuilds more.
 func atOrBelow(path, dir string) bool {
 	if Within(path, dir) {
 		return true
@@ -117,7 +118,8 @@ func ancestry(path string) []string {
 	return all
 }
 
-// among reports whether info is one of infos.
+// among reports whether info is one of infos, which are not held: a match only
+// hides an entry or rebuilds it.
 func among(info fs.FileInfo, infos []fs.FileInfo) bool {
 	return slices.ContainsFunc(infos, func(other fs.FileInfo) bool { return os.SameFile(info, other) })
 }
@@ -346,7 +348,8 @@ func (v *View) boundBack(path string, info fs.FileInfo) ([]string, error) {
 }
 
 // otherName refuses path when it is a second name of a hidden file: binding it
-// would show the credential under a name nothing hides.
+// would show the credential under a name nothing hides. The hidden files are
+// not held: a match only refuses.
 func (v *View) otherName(path string, info fs.FileInfo) error {
 	if err := v.findLinked(); err != nil {
 		return jq.NewErrf("%s has more than one name, and the sandbox cannot check that none of them is a "+

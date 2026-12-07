@@ -649,7 +649,9 @@ func (r sandboxGitRoot) heldRefusal(final string) *core.RefusalError {
 }
 
 // sandboxAncestorIs reports whether path, or one of its ancestors, is the
-// file want.
+// file want. Where a match allows something (a share inside the checkout), the
+// caller holds want; the reviewed root's own identity and a target just
+// looked up are not held, and a match with them only refuses.
 func sandboxAncestorIs(path string, want os.FileInfo) bool {
 	for dir := path; ; dir = filepath.Dir(dir) {
 		if sandboxSameFile(dir, want) {
@@ -661,7 +663,8 @@ func sandboxAncestorIs(path string, want os.FileInfo) bool {
 	}
 }
 
-// sandboxSameFile reports whether path exists and is the file want.
+// sandboxSameFile reports whether path exists and is the file want, which is
+// held or only refuses on a match, as for [sandboxAncestorIs].
 func sandboxSameFile(path string, want os.FileInfo) bool {
 	info, err := os.Stat(path)
 	return err == nil && os.SameFile(info, want)
@@ -1341,7 +1344,8 @@ func (s *sandboxGitScanner) writable(path string) bool {
 
 // sandboxAncestorIsNode reports whether path, or one of its ancestors, is
 // the file want, comparing each node itself (Lstat): a symlink is its own
-// file, never its target.
+// file, never its target. A match allows the path, so the caller holds want
+// ([sandboxHoldProtected]).
 func sandboxAncestorIsNode(path string, want os.FileInfo) bool {
 	for dir := path; ; dir = filepath.Dir(dir) {
 		if info, err := os.Lstat(dir); err == nil && os.SameFile(info, want) {

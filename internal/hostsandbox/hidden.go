@@ -76,7 +76,8 @@ func (h *Hidden) shows(got fs.FileInfo, at ...string) (string, error) {
 }
 
 // elsewhere is the directory of dirs that got is, "" when it is none or is at
-// its own path.
+// its own path. dirs are not held: a new directory with an old number is only
+// refused, or, at that very path, passed as no match would be.
 func elsewhere(dirs map[uint64][]hiddenFile, got fs.FileInfo, at []string) string {
 	name := ""
 	for _, d := range dirs[inode(got)] {
@@ -102,7 +103,8 @@ func (h *Hidden) named(got fs.FileInfo) (string, error) {
 	return find(now, got), err
 }
 
-// find is the path of got among files, "" when it is not one.
+// find is the path of got among files, "" when it is not one. files are not
+// held: a match only refuses.
 func find(files map[uint64][]hiddenFile, got fs.FileInfo) string {
 	for _, f := range files[inode(got)] {
 		if os.SameFile(f.info, got) {

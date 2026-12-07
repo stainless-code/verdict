@@ -74,6 +74,8 @@ func pinnedParent(dir string) (*os.Root, os.FileInfo, error) {
 	return parent, info, nil
 }
 
+// verifyRoot refuses root unless it is the directory identity is of, which the
+// caller holds open: no directory made since has its number.
 func verifyRoot(root *os.Root, identity os.FileInfo) error {
 	opened, err := root.Stat(rootSelf)
 	if err != nil {

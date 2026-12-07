@@ -81,7 +81,7 @@ func move(t *testing.T, from, to string) {
 }
 
 // holds reports whether one of this process's descriptors is the file info
-// describes.
+// describes. That file is still at its path, so its number is its own.
 func holds(t *testing.T, info fs.FileInfo) bool {
 	t.Helper()
 	const fds = "/proc/self/fd"
