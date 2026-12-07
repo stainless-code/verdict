@@ -1266,6 +1266,14 @@ file itself persists — it carries nothing, and an attach brings
 `.verdict/.gitignore` to the tracked contract (the `incidents.jsonl.lock` line,
 written with `kb.jsonl.lock`) so the lock file is never worktree dirt.
 
+Every `.lock` file verdict takes, here and elsewhere, must be a plain file with
+one name. A symlink (dangling or not), a hard-linked file, or anything that is
+not a regular file is refused, and nothing is created or written through it. The
+refusal comes under the code of whatever wanted the lock, such as
+`learn-failed`, `record-failed`, or `triage-failed`; the journal and a rule's
+credit warn and skip their write instead. Remove the file while no other run is
+writing, then re-run.
+
 Exposure and acceptance: `learn --status` (text and `--json`) joins
 `kb-recall.json` manifests, finding `kb` cites, and `kb-joins.jsonl` across
 reviewed bundles to report per rule: `recalled_in` (measured bundles whose
@@ -5539,7 +5547,8 @@ bundle directories and `.verdict/state` that hold them.
 
 - `fetch` and `fetch-local`, when a consented run has a receipt to record, check
   the bundle's `budget.json` before building the bundle. A receipt that cannot
-  be written refuses `record-failed`.
+  be written refuses `record-failed`, as does a `budget.json.lock` that is not a
+  plain file.
 - `run` and `loop` check the bundle's `budget.json` before appending to it.
 - Under a monthly ceiling, `run` and `loop` also check every receipt under
   `.verdict/state/` before a launch, older months included: a file's month is

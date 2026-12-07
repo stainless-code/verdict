@@ -29,6 +29,28 @@ var (
 	lockFileEx = kernel32.NewProc("LockFileEx")
 )
 
+// openFlags open a reparse point (symlink, junction) as itself, so the open
+// neither follows it nor creates its target; [unsafeFile] then refuses it.
+const openFlags = syscall.FILE_FLAG_OPEN_REPARSE_POINT
+
+// unsafeFile says why the opened lock is no plain file of its own, "" when it
+// is one. A handle that cannot be inspected is refused.
+func unsafeFile(f *os.File) string {
+	var data syscall.ByHandleFileInformation
+	if err := syscall.GetFileInformationByHandle(syscall.Handle(f.Fd()), &data); err != nil {
+		return whyNotRegular
+	}
+	switch {
+	case data.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0:
+		return whySymlink
+	case data.FileAttributes&syscall.FILE_ATTRIBUTE_DIRECTORY != 0:
+		return whyNotRegular
+	case data.NumberOfLinks > 1:
+		return "hard-linked"
+	}
+	return ""
+}
+
 // tryLock claims the exclusive lock on f without waiting, reporting false while
 // another process holds it.
 func tryLock(f *os.File) (bool, error) {

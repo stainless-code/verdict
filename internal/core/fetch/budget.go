@@ -760,12 +760,15 @@ func writeBudgetReceipt(r *session, st *budgetState, dir, now string) *core.Refu
 }
 
 func receiptFailed(path string, err error) *core.RefusalError {
-	fix := "make the bundle directory writable, then re-run"
-	if errors.Is(err, storelock.ErrBusy) {
-		fix = "another run is writing it; re-run once that run finishes"
+	fix := " — make the bundle directory writable, then re-run"
+	switch {
+	case errors.Is(err, storelock.ErrBusy):
+		fix = " — another run is writing it; re-run once that run finishes"
+	case errors.Is(err, storelock.ErrUnsafe):
+		fix = "" // the lock error names its own remedy
 	}
 	return &core.RefusalError{Code: "record-failed", Message: core.Msgf(
-		"could not record the consented run in %s: %v — %s", path, err, fix)}
+		"could not record the consented run in %s: %v%s", path, err, fix)}
 }
 
 // checkReceiptLedger refuses, before the bundle is rewritten, a ledger the

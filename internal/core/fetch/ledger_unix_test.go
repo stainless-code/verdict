@@ -3,8 +3,11 @@
 package fetchcore
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -55,6 +58,27 @@ func TestReceiptRefusesAnUnreadableLedger(t *testing.T) {
 	}
 	if got := ledgerBytes(t, dir); got != spentLedger {
 		t.Fatalf("a refused receipt rewrote the ledger: %q", got)
+	}
+}
+
+// TestAReceiptLockLinkedAwayRefusesAndCreatesNothing proves the receipt never
+// creates a file through a planted lock, and gives the lock's remedy only.
+func TestAReceiptLockLinkedAwayRefusesAndCreatesNothing(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	target := filepath.Join(dir, "never")
+	if err := os.Symlink(target, filepath.Join(dir, "budget.json.lock")); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := consentReceipt(dir)
+	if ref == nil || ref.Code != "record-failed" {
+		t.Fatalf("receipt = %v, want record-failed", ref)
+	}
+	if !strings.Contains(ref.Message, "remove it") || strings.Contains(ref.Message, "writable") {
+		t.Fatalf("remedy = %q", ref.Message)
+	}
+	if _, err := os.Lstat(target); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the link's target was created: %v", err)
 	}
 }
 

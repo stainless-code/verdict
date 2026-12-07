@@ -1,7 +1,7 @@
 deps 0
 darwin/amd64 23160000
 darwin/arm64 21010000
-linux/amd64 22770000
+linux/amd64 22780000
 linux/arm64 20530000
 windows/amd64 23240000
-windows/arm64 20680000
+windows/arm64 20690000

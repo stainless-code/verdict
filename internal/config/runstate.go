@@ -193,7 +193,7 @@ func lockRunState(dir string) (func(), error) {
 	path := filepath.Join(dir, runStateFileName)
 	unlock, err := storelock.Acquire(path, storelock.DefaultWait)
 	if err != nil {
-		return nil, &stateError{msg: "could not lock " + path, cause: err}
+		return nil, &stateError{msg: "could not lock " + path + ": " + err.Error(), cause: err}
 	}
 	return unlock, nil
 }
