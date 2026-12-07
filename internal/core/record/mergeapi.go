@@ -39,15 +39,18 @@ const recordCommand = "record"
 // hook), persisting to different findings files (dry runs stage to
 // findings.dryrun.json).
 type MergeParams struct { //nolint:govet // field grouping documents the merge contract
-	Dir        string
-	Prov       string
-	HeadFull   string
-	Review     *jq.Obj
-	ReviewFile string
-	Root       string
-	RepoRoot   string
-	Banners    []string
-	DryRun     bool
+	Dir      string
+	Prov     string
+	HeadFull string
+	Review   *jq.Obj
+	// ReviewRaw is the review file's bytes as the caller read them. The merge
+	// reads the chunk attestation from them and never opens the file itself.
+	// A caller that sets InputChecked may leave it nil.
+	ReviewRaw []byte
+	Root      string
+	RepoRoot  string
+	Banners   []string
+	DryRun    bool
 	// NoPersist writes nothing: no findings file, no knowledge-base stage.
 	NoPersist    bool
 	MinSeverity  string
@@ -129,7 +132,7 @@ func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult,
 		now:             rt.TimeUTC(),
 		findingsFile:    in.FindingsFile,
 		dir:             in.Dir,
-		reviewFile:      in.ReviewFile,
+		reviewRaw:       in.ReviewRaw,
 		root:            in.Root,
 		repoRoot:        in.repoRootPath(),
 		headFull:        in.HeadFull,
@@ -354,46 +357,58 @@ func reportFindings(st *state) {
 // verdict derives inside dir, as opposed to a path the operator named with
 // --review-file. A bundle file is opened without waiting for a writer; an
 // operator path keeps normal read semantics, so a pipe or /dev/stdin works.
+//
+// Either spelling of the same path counts: the two sides compare as cleaned
+// absolute paths, and then by file identity, so a symlinked parent directory
+// cannot turn the bundle's own file into an operator path. A match only makes
+// the open stricter.
 func IsBundleReview(dir, path string) bool {
-	return filepath.Clean(path) == filepath.Clean(dir+reviewSuffix)
-}
-
-// ReadReview reads one review file under the agent-input cap, picking the open
-// by who named the path: [IsBundleReview] paths never wait for a writer, an
-// operator path reads like any file (pipes and /dev/stdin included).
-func ReadReview(dir, path string) ([]byte, error) {
-	if IsBundleReview(dir, path) {
-		return readAgentFile(path)
+	own := dir + reviewSuffix
+	if absPath(path) == absPath(own) {
+		return true
 	}
-	return readOperatorAgentFile(path)
+	ownInfo, ownErr := os.Stat(own)
+	info, err := os.Stat(path)
+	return ownErr == nil && err == nil && os.SameFile(ownInfo, info)
 }
 
-// LoadReview reads and gates a review.json file the operator named (post
-// --review-file): the size cap and the JSON object shape, through a plain open
-// so a pipe or /dev/stdin works. A review verdict derives inside a bundle goes
-// through [LoadBundleReview]. It normalizes first, so post reads the same
-// repaired object record checks and stores; record's dry-run data.normalized
-// is exactly what post merges. record's checker owns content validity.
-func LoadReview(path string) (*jq.Obj, error) {
-	return loadReview(path, readOperatorAgentFile)
+// absPath is [filepath.Abs], keeping the cleaned path when the working
+// directory cannot be read.
+func absPath(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return filepath.Clean(path)
+	}
+	return abs
 }
 
-// LoadBundleReview is [LoadReview] for the bundle's own review.json: the open
-// never waits for a writer and refuses a non-regular file, so a swapped-in
-// FIFO cannot block the verb or the store lock it holds.
-func LoadBundleReview(path string) (*jq.Obj, error) {
-	return loadReview(path, readAgentFile)
-}
-
-func loadReview(path string, read func(string) ([]byte, error)) (*jq.Obj, error) {
-	reviewRaw, err := read(path)
+// LoadReview reads and gates the review.json at path under the agent-input cap:
+// the size cap and the JSON object shape. The open follows who named the path:
+// the bundle's own file ([IsBundleReview]) never waits for a writer and refuses
+// a non-regular file, so a swapped-in FIFO cannot block the verb or the store
+// lock it holds; an operator path reads like any file, a pipe or /dev/stdin
+// included. It also returns the bytes it read, so a caller that hashes or
+// re-inspects the review never opens the path a second time: a pipe answers
+// once. It normalizes first, so post reads the same repaired object record
+// checks and stores; record's dry-run data.normalized is exactly what post
+// merges. record's checker owns content validity.
+func LoadReview(dir, path string) (review *jq.Obj, raw []byte, err error) {
+	read := readOperatorAgentFile
+	if IsBundleReview(dir, path) {
+		read = readAgentFile
+	}
+	raw, err = read(path)
 	if err != nil {
 		if ref := agentRefusal(err); ref != nil {
-			return nil, ref
+			return nil, nil, ref
 		}
-		return nil, &core.RefusalError{Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, path)}
+		return nil, nil, &core.RefusalError{Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, path)}
 	}
-	return LoadReviewBytes(reviewRaw)
+	review, err = LoadReviewBytes(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	return review, raw, nil
 }
 
 // LoadReviewBytes decodes one already-read review.json document and keeps the

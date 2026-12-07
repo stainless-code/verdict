@@ -28,7 +28,8 @@ import (
 type Watchdog struct{}
 
 // Run starts cmd.Argv in its own process group with combined output
-// capture, returning the wait status. The context deadline is the watchdog
+// capture — unless [core.Command.StdoutSink] asks for the streams apart —
+// returning the wait status. The context deadline is the watchdog
 // budget: expiry SIGKILLs the group and records itself, so TimedOut reports
 // the kill this watchdog made rather than a deadline read after the exit. A
 // budget adds no latency: Run waits on the exit itself. A tree the leader left
@@ -60,6 +61,12 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		Decoy:           decoy,
 		StdoutTruncated: out.Truncated(),
 		StdoutTapped:    cmd.StdoutTap != nil,
+		Stopped:         owner.stopped.Load(),
+	}
+	if cmd.StdoutSink != nil {
+		// The combined capture received stderr alone.
+		res.Stdout, res.Stderr, res.StdoutStreamed = "", res.Stdout, true
+		res.StderrTruncated, res.StdoutTruncated = res.StdoutTruncated, false
 	}
 	if stderr != nil {
 		res.StderrTail = stderr.String()
@@ -106,6 +113,9 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 		proc.Stdout = io.MultiWriter(out, cmd.StdoutTap)
 	}
 	proc.Stderr = out
+	if cmd.StdoutSink != nil {
+		proc.Stdout = cmd.StdoutSink
+	}
 	var stderr *boundedBuffer
 	if cmd.StderrTailCap > 0 {
 		stderr = newBoundedBuffer(cmd.StderrTailCap, captureTail)
@@ -166,7 +176,9 @@ type canceller struct {
 	// expired records the budget's kill of a running leader, and leftKilled a
 	// tree an exited leader left behind that had to be ended.
 	expired, leftKilled atomic.Bool
-	claimed             bool
+	// stopped records that a running leader was ended, for any reason.
+	stopped atomic.Bool
+	claimed bool
 }
 
 // own binds proc to c and returns the Cancel hook to install: hook, then the
@@ -181,6 +193,7 @@ func (c *canceller) own(proc *osexec.Cmd, grace time.Duration, hook func() error
 		switch {
 		case err == nil:
 			c.claimed = true
+			c.stopped.Store(true)
 		case errors.Is(err, os.ErrProcessDone):
 			c.killLeftBehind()
 		}

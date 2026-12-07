@@ -758,11 +758,11 @@ func usageText() string {
 		"    Ctrl-C exits 3. <owner/repo> narrows the portfolio to one repository; --root reads every\n" +
 		"    repository below <dir> through serve's discovery and its 24-hour registry cache.\n" +
 		"    Watch defaults: --interval 2s, --sweep 60s; y copies through OSC 52, never a subprocess.\n" +
-		"  mcp [--read-only] (experimental)\n" +
+		"  mcp [--read-only]\n" +
 		"    serve the review verbs as MCP tools over stdio (JSON-RPC 2.0, one frame per line).\n" +
 		"    stdout is the protocol channel; progress and warnings go to stderr.\n" +
 		"  mcp config --agent <claude|cursor|codex|gemini|qwen|windsurf|opencode|goose|copilot>\n" +
-		"       [--write] [--dry-run] [--json] [--read-only] (experimental)\n" +
+		"       [--write] [--dry-run] [--json] [--read-only]\n" +
 		"    print or idempotently merge the exact host config snippet; never prompts.\n" +
 		"  acp [--root <dir>] [--check <tier>] [--max-bundles <n>] [--json]\n" +
 		"    serve read-only queries as ACP v1 over stdio (JSON-RPC 2.0, one frame per line).\n" +
@@ -771,7 +771,7 @@ func usageText() string {
 		"    verdict/findings/get, verdict/findings/copy, $/cancel_request.\n" +
 		"    No daemon, no HTTP, no model calls, no writes; exits when stdin closes.\n" +
 		"  lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles <n>] [--max-roots <n>]\n" +
-		"      [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--json] (experimental)\n" +
+		"      [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--json]\n" +
 		"    publish a review bundle's findings as LSP 3.17 diagnostics over stdio (Content-Length\n" +
 		"    framed JSON-RPC 2.0). Diagnostics move on didOpen, didSave, a bundle watch change, and\n" +
 		"    the verdict.refresh command, never on didChange. No model calls, no writes.\n" +

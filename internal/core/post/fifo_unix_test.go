@@ -4,8 +4,11 @@ package postcore
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -144,5 +147,110 @@ func TestRunReadsAnOperatorReviewFileFromAFIFO(t *testing.T) {
 	}
 	if err := <-writeErr; err != nil {
 		t.Fatalf("FIFO writer: %v", err)
+	}
+}
+
+// TestRunReadsAPipedReviewFileOnce pins the single read: a pipe answers once,
+// so every later use of the review (the chunk attestation, record's staleness
+// hash) has to come from the bytes the first read returned. The bundle carries
+// a chunk manifest and a record of the piped review, which are the two paths
+// that used to open the file again.
+//
+// Break killed: reopening --review-file in either path waits for a second
+// writer that never comes, and the deadline fires.
+func TestRunReadsAPipedReviewFileOnce(t *testing.T) { //nolint:revive // fixture, writer and deadline read as one flow
+	t.Chdir(t.TempDir())
+	postBundle(t, postReview)
+	dir := ".verdict/state/7"
+	diff, err := os.ReadFile(dir + "/full.diff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	piped := testenv.MaybeFindingsReview("review.json", postReview)
+	sum := sha256.Sum256([]byte(piped))
+	for path, body := range map[string]string{
+		dir + "/chunks/manifest.json": `{"schema_version":"1","chunks":[{"name":"chunk-01"}]}`,
+		dir + "/chunks/chunk-01.diff": string(diff),
+		dir + "/record.json": `{"schema_version":"1","head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",` +
+			`"diff_sha256":"` + fileSHA256(dir+"/full.diff") + `","review_sha256":"` + hex.EncodeToString(sum[:]) + `",` +
+			`"approval":{"approved":false,"reason":"recorded decision","tier":"important"}}`,
+	} {
+		if err := writeTestFile(path, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fifo := "operator-review.fifo"
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+	writeErr := make(chan error, 1)
+	go func() {
+		w, err := os.OpenFile(fifo, os.O_WRONLY, 0)
+		if err != nil {
+			writeErr <- err
+			return
+		}
+		_, err = w.WriteString(piped)
+		writeErr <- errors.Join(err, w.Close())
+	}()
+	type outcome struct {
+		resp *Response
+		ref  *core.RefusalError
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		var warnings, human []string
+		req := postTestReq(postCommander(t), Flags{Approve: "false", ReviewFile: fifo, DryRun: true}, &warnings, &human)
+		resp, ref := Run(context.Background(), req)
+		done <- outcome{resp, ref}
+	}()
+	select {
+	case got := <-done:
+		if got.ref != nil {
+			t.Fatalf("Run with a piped --review-file = %v; want a clean dry run", got.ref)
+		}
+	case <-time.After(fifoDeadline):
+		releaseFIFO(t, fifo, done)
+		t.Fatal("Run opened the piped --review-file a second time")
+	}
+	if err := <-writeErr; err != nil {
+		t.Fatalf("FIFO writer: %v", err)
+	}
+}
+
+// TestRunTreatsAnAbsoluteSpellingOfTheBundleReviewAsTheBundles pins the path
+// rule end to end: naming the bundle's own review.json by its absolute path
+// still opens it without waiting for a writer.
+//
+// Break killed: comparing the two paths as text makes the absolute spelling an
+// operator path, and the plain open waits on the FIFO.
+func TestRunTreatsAnAbsoluteSpellingOfTheBundleReviewAsTheBundles(t *testing.T) {
+	t.Chdir(t.TempDir())
+	postBundle(t, postReview)
+	abs, err := filepath.Abs(".verdict/state/7/review.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(abs); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(abs, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+	done := make(chan *core.RefusalError, 1)
+	go func() {
+		var warnings, human []string
+		req := postTestReq(postCommander(t), Flags{Approve: "false", ReviewFile: abs, DryRun: true}, &warnings, &human)
+		_, ref := Run(context.Background(), req)
+		done <- ref
+	}()
+	select {
+	case ref := <-done:
+		if got := fifoRefusalCode(ref); got != "missing-review-file" {
+			t.Fatalf("Run = %v; want missing-review-file", ref)
+		}
+	case <-time.After(fifoDeadline):
+		releaseFIFO(t, abs, done)
+		t.Fatal("Run blocked on the bundle's review.json named by its absolute path")
 	}
 }

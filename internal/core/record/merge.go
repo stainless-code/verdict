@@ -49,7 +49,7 @@ type state struct { //nolint:govet // field grouping documents the merge dimensi
 	marker       string
 	dir          string
 	receipt      *core.ExcludedFile
-	reviewFile   string
+	reviewRaw    []byte
 	root         string
 	repoRoot     string
 	anchorHunks  string

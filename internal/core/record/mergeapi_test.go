@@ -120,9 +120,10 @@ func TestReadAgentFileOverCapDoesNotAllocateTheFile(t *testing.T) {
 // TestLoadReviewRefusesOverCap proves the caller keeps the typed refusal and
 // never reaches the decoder.
 func TestLoadReviewRefusesOverCap(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "review.json")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "review.json")
 	sparseFile(t, path, maxAgentBytes+1)
-	_, err := LoadReview(path)
+	_, _, err := LoadReview(dir, path)
 	var ref *core.RefusalError
 	if !errors.As(err, &ref) || ref.Code != codeBadReviewInput {
 		t.Fatalf("err = %v, want bad-review-input", err)

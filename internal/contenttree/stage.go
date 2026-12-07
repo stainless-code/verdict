@@ -324,14 +324,27 @@ func (g Git) restore(ctx context.Context, kept []entry, copyTo string) error {
 	return nil
 }
 
+// restoreEntry streams one entry's blob into its file.
 func (g Git) restoreEntry(ctx context.Context, e entry, copyTo string) error {
-	cmd := g.command("", "cat-file", "blob", e.id)
-	cmd.OutputCap = listCap
-	res, err := g.check(ctx, cmd)
-	if err != nil {
-		return err
+	to := filepath.Join(copyTo, filepath.FromSlash(e.path))
+	if err := os.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
+		return jq.Sealed(opCreate+filepath.Dir(to), err)
 	}
-	return writeFile(filepath.Join(copyTo, filepath.FromSlash(e.path)), []byte(res.Stdout), e.mode == execMode)
+	file, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm(e.mode == execMode))
+	if err != nil {
+		return jq.Sealed(opCreate+to, err)
+	}
+	res, err := g.stream(ctx, g.command("", "cat-file", "blob", e.id), file)
+	closed := file.Close()
+	switch {
+	case err != nil:
+		return jq.Sealed("git cat-file", err)
+	case res.ExitCode != 0:
+		return jq.NewErrf("git cat-file exited %d: %s", res.ExitCode, reason(res))
+	case closed != nil:
+		return jq.Sealed("write "+to, closed)
+	}
+	return nil
 }
 
 // hashFiles names each batched file ([Git.batchIDs]) and appends its index

@@ -41,7 +41,7 @@ func lspUsageText() string {
 		"                   [--max-roots <n>] [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--json]\n" +
 		"  Serve a review bundle's findings as LSP 3.17 diagnostics over stdio\n" +
 		"  (JSON-RPC 2.0, Content-Length framed). stdout is the protocol channel;\n" +
-		"  warnings go to stderr. Experimental until 1.0.\n" +
+		"  warnings go to stderr.\n" +
 		"  Capabilities: textDocumentSync (open/close, full change, save with text),\n" +
 		"  push textDocument/publishDiagnostics, workspace/executeCommand verdict.refresh.\n" +
 		"  Diagnostics move on didOpen, didSave, a bundle watch change, and verdict.refresh;\n" +

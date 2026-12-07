@@ -38,8 +38,9 @@ func readOutput(t *testing.T, f *os.File) string {
 }
 
 // TestMCPHelp proves `verdict mcp --help` documents the transport and the
-// top-level review usage block lists the experimental entry points.
-func TestMCPHelp(t *testing.T) {
+// top-level review usage block lists the protocol surfaces under no label of
+// their own: the pre-1.0 rule covers every verb alike.
+func TestMCPHelp(t *testing.T) { //nolint:revive // one help text, asserted line by line
 	out, errOut := mcpTempFiles(t)
 	code := run([]string{"mcp", "--help"}, out, errOut, os.Getenv, os.ReadFile)
 	if code != 0 {
@@ -51,12 +52,19 @@ func TestMCPHelp(t *testing.T) {
 			t.Errorf("help misses %q:\n%s", want, help)
 		}
 	}
-	if !strings.Contains(usageText(), "mcp [--read-only] (experimental)") {
-		t.Error("review usage block misses the experimental mcp line")
+	for _, line := range []string{
+		"\n  mcp [--read-only]\n",
+		"\n       [--write] [--dry-run] [--json] [--read-only]\n",
+		"\n      [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--json]\n",
+	} {
+		if !strings.Contains(usageText(), line) {
+			t.Errorf("review usage block misses the line %q", line)
+		}
 	}
-	if !strings.Contains(usageText(), "mcp config --agent") ||
-		!strings.Contains(usageText(), "(experimental)") {
-		t.Error("review usage block misses mcp config tagged experimental")
+	for name, text := range map[string]string{"usage": usageText(), "mcp --help": help, "lsp --help": lspUsageText()} {
+		if strings.Contains(strings.ToLower(text), "experimental") {
+			t.Errorf("%s labels a surface experimental:\n%s", name, text)
+		}
 	}
 }
 

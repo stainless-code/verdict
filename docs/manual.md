@@ -244,7 +244,7 @@ failure warns — on a refusal too, where no response is returned — and never
 changes the exit code.
 
 `curl` is the anonymous transport and ships on macOS, Linux, and Windows 10
-1803+. A missing `curl` (or `git` for the local form) prints the frozen
+1803+. A missing `curl` (or `git` for the local form) prints the documented
 `missing: <tool>` line in human mode; `--json` renders the same failure through
 the envelope, so a script never loses it.
 
@@ -2556,13 +2556,12 @@ access gate: the shipped instructions still tell an agent to propose status
 changes through `triage[]` in `review.json` instead of calling it. Start an
 agent's server with `--read-only` when it must not be able to.
 
-### MCP server (stdio, experimental until 1.0)
+### MCP server (stdio)
 
 `verdict mcp` serves the review verbs as MCP tools over stdio: newline-delimited
 JSON-RPC 2.0 on stdin/stdout, one frame per line. There is no daemon, listener,
 HTTP/SSE mode, or remote auth: the process shares the host's credentials and
-exits when stdin closes. It is listed as experimental in the usage block, and
-`verdict mcp --help` documents it.
+exits when stdin closes. `verdict mcp --help` documents it.
 
 Tools are named after the verbs and take the core request shape: `adopt`,
 `calibrate`, `check-tree`, `config`, `doctor`, `fetch`, `fetch-local`, `fix`, `index`, `ingest`, `init`,
@@ -2748,10 +2747,7 @@ from the host's docs; the `opencode`, `copilot`, and `goose` shapes are
 unverified live (offline), so check the printed snippet against the host's
 docs before trusting it.
 
-The server is experimental until 1.0: tool shapes may still move, while the
-envelope keeps its `schema_version` contract.
-
-### ACP server (stdio, experimental until 1.0)
+### ACP server (stdio)
 
 `verdict acp` serves read-only verdict queries as ACP v1 over stdio:
 newline-delimited JSON-RPC 2.0 on stdin/stdout, one frame per line, mirroring
@@ -2831,10 +2827,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
   verdict acp --root /path/to/checkout
 ```
 
-The server is experimental until 1.0: method names may still move, while the
-envelope keeps answering only the reads the query layer composes.
-
-### LSP server (stdio, experimental until 1.0)
+### LSP server (stdio)
 
 `verdict lsp` publishes a review bundle's findings as editor diagnostics: a
 Language Server Protocol 3.17 server over stdio (JSON-RPC 2.0 with
@@ -3074,9 +3067,7 @@ frame() { printf 'Content-Length: %d\r\n\r\n%s' "${#1}" "$1"; }
 } | verdict lsp --root /path/to/checkout --no-watch
 ```
 
-The server is experimental until 1.0: the `data` payload and the command set
-may still grow, while a diagnostic keeps saying only what the query layer
-composes.
+A diagnostic says only what the query layer composes.
 
 ### Pre-push probe (local gate before CI burns)
 
@@ -3150,8 +3141,9 @@ policy gates, and the severity floors. A missing path refuses
 `missing-review-file`; `--dry-run` prints the validation and payload summary,
 writes `findings.dryrun.json`, and posts nothing. The bundle's own files open
 without waiting for a writer, so a FIFO swapped in for `<bundle>/review.json`
-refuses instead of hanging; a path named with `--review-file` reads like any
-file, a pipe or `/dev/stdin` included.
+refuses instead of hanging, however the path to it is spelled; any other path
+named with `--review-file` reads like any file, a pipe or `/dev/stdin`
+included, and is read once.
 
 Approval is derived by verdict, not asked for by the agent. With no
 repository policy, `important_default` is the named threshold: any open,
@@ -3649,10 +3641,10 @@ the posted review; one that does not (the duplicate-post receipt, say) is
 narrowed by the fingerprint but not excluded. The submit keeps running if the tab closes, but is bounded to five
 minutes (lock wait included): a host call that outlives it is stopped and
 refuses `post-timeout` at `200`, releasing the lock. Shutting the server down
-(Ctrl-C) also stops an in-flight host call, which refuses `canceled`. A
-`post-failed` that lands once that bound or shutdown has ended the call reads as
-`post-timeout` or `canceled`, because `core/post` types no cause for it: a
-genuine host failure in that window is indistinguishable and reads the same. The
+(Ctrl-C) also stops an in-flight host call, which refuses `canceled`. A host
+failure of its own that lands at the same moment stays `post-failed`. When the
+bound or the shutdown is what stopped the post, in a command or in a wait before
+a retry, the refusal also keeps what `post` reported. The
 host may or may not have recorded the review in any of these cases, so check
 the pull request before previewing again. The
 tool version in the footer and payload resolves from the install root, as in
@@ -5729,7 +5721,7 @@ files are byte-identical to the explicit invocation that spells the same answers
 Any selection flag (`--preset`, `--ci`, `--agent`, `--key-secret`,
 `--comment-trigger`, `--print`, `--yes`), `--json`, or a redirected stdin or
 stdout keeps the run non-interactive: nothing asks a question when nothing can
-answer it, which is what keeps CI, evals, and scripts on the frozen contract.
+answer it, which is what keeps CI, evals, and scripts on the documented contract.
 Ctrl-D aborts before anything is written.
 
 `init` writes the standard local control files, then runs check-tree
@@ -6323,7 +6315,7 @@ Open rules (`footer-order-subset`): receipt order lists a non-empty unique subse
 (`attribution-single-line`);
 threshold values stay non-negative integers; `#` comments and blanks are
 skipped in the two structured files. The sentence and copyright lines stay
-pinned around the receipt so the machine block keeps a stable shape.
+pinned around the receipt so the machine block keeps its shape.
 
 Locked invariants (refuse typed `bad-override` naming the invariant): the
 verdict marker stays the body first line (`marker-first-line`); body `###`
@@ -8617,9 +8609,15 @@ approval gating, auto-merge, cross-run persistence, upload signing, credential p
 watch feeds, signed-commit flows. For on-demand local review none of these move
 quality — the prompts do.
 
+## Stability before 1.0
+
+verdict is pre-1.0, so any surface may change in a release: verbs and flags,
+the MCP, ACP, LSP, and `serve` protocols, the client libraries, and the
+published shapes. The changeset and release notes name what changed.
+
 ## Published schemas + drift rule
 
-The shapes agents write and operators parse are pinned in `schemas/`
+The shapes agents write and operators parse are published in `schemas/`
 (draft 2020-12, shipped in the npm tarball): `review.schema.json`
 (agent-written input), `findings.schema.json` (the merged findings store),
 `cost.schema.json` (the self-reported spend record), `controls.schema.json`
@@ -8635,7 +8633,7 @@ explicit usage handoff), `corpus.schema.json` (benchmark case manifests),
 records and `fix --selected` reads),
 `threads.schema.json` (the normalized PR conversation),
 `pack.schema.json` (the lens pack manifest),
-and `envelope.schema.json` (the `--json` envelope plus the stable per-verb
+and `envelope.schema.json` (the `--json` envelope plus the per-verb
 `data` for `report`, `post`, `record`, and `show`, plus fetch's additive
 estimate). `schemas/validate.sh` is the
 offline checker: a shim over `verdict __validate-schema`, whose implementation
@@ -8654,9 +8652,9 @@ instead of a review.
 Drift rule: additive within `schema_version`/`sig_version` `"1"` — new
 optional keys pass through the stores and the schemas alike; renames,
 tighter types, and newly required keys never happen without a version bump,
-and a bump ships only by operator decision. Before 1.0 the operator may instead ship a
-breaking shape change within `"1"`; the changeset and release notes then name
-the changed fields.
+and a bump ships only by operator decision. Under [Stability before
+1.0](#stability-before-10) the operator may instead ship a breaking shape change
+within `"1"`, naming the changed fields.
 
 ### Resolution and clean reviews
 

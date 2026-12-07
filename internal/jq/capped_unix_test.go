@@ -103,3 +103,101 @@ func releaseFIFO[T any](t *testing.T, fifo string, done <-chan T) {
 		}
 	}
 }
+
+// writeFIFO writes body to fifo once a reader opens it, and reports how that
+// went.
+func writeFIFO(fifo, body string) <-chan error {
+	written := make(chan error, 1)
+	go func() {
+		w, err := os.OpenFile(fifo, os.O_WRONLY, 0) // waits for the reader
+		if err != nil {
+			written <- err
+			return
+		}
+		_, err = w.WriteString(body)
+		written <- errors.Join(err, w.Close())
+	}()
+	return written
+}
+
+// requireWritten waits, bounded, for a writer whose bytes were read.
+func requireWritten(t *testing.T, written <-chan error) {
+	t.Helper()
+	select {
+	case err := <-written:
+		if err != nil {
+			t.Errorf("FIFO writer: %v", err)
+		}
+	case <-time.After(fifoDeadline):
+		t.Error("the FIFO writer never finished")
+	}
+}
+
+// readFIFO is what [jq.CappedOperatorFile] makes of a named pipe whose writer
+// sends body and closes.
+func readFIFO(t *testing.T, body string, limit int64) ([]byte, error) {
+	t.Helper()
+	fifo := filepath.Join(t.TempDir(), "review.fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+	written := writeFIFO(fifo, body)
+	// A reader that never opens the FIFO leaves the writer parked in open(2):
+	// open the read end once so it can finish.
+	t.Cleanup(func() {
+		if r, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
+			_ = r.Close()
+		}
+	})
+	type read struct {
+		err error
+		raw []byte
+	}
+	done := make(chan read, 1)
+	go func() {
+		raw, err := jq.CappedOperatorFile(fifo, limit)
+		done <- read{raw: raw, err: err}
+	}()
+	select {
+	case got := <-done:
+		// After a failed read the writer may never have met a reader; the
+		// cleanup releases it.
+		if got.err == nil {
+			requireWritten(t, written)
+		}
+		return got.raw, got.err
+	case <-time.After(fifoDeadline):
+		t.Fatal("CappedOperatorFile did not finish reading a FIFO whose writer closed")
+		return nil, nil
+	}
+}
+
+// TestCappedOperatorFileReadsAFIFOWithAWriter pins the operator half of the
+// rule: a named pipe with a writer on the other end (the shape of <(cmd) and
+// /dev/stdin) is read to its end, still under the cap.
+//
+// Break killed: opening through [jq.CappedFile] refuses the FIFO as not
+// regular, and reading without the cap accepts the oversized leg.
+func TestCappedOperatorFileReadsAFIFOWithAWriter(t *testing.T) { //nolint:revive // one table, read and compared
+	t.Parallel()
+	const body = `{"n":1}`
+	for name, tc := range map[string]struct {
+		wantErr error
+		want    string
+		limit   int64
+	}{
+		"within the cap": {limit: int64(len(body)), want: body},
+		"over the cap":   {limit: int64(len(body)) - 1, wantErr: jq.ErrTooLarge},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			raw, err := readFIFO(t, body, tc.limit)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("CappedOperatorFile error = %v, want %v", err, tc.wantErr)
+			}
+			if string(raw) != tc.want {
+				t.Errorf("CappedOperatorFile = %q, want %q", raw, tc.want)
+			}
+		})
+	}
+}

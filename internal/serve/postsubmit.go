@@ -683,32 +683,38 @@ func (s *Server) invokePostSubmit(
 	if ref != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) && contextOwned(ref) {
 		// The bound, not the host's own failure, ended the call.
 		ref = &core.RefusalError{Code: codePostTimeout, Message: core.Msgf(
-			"the host post did not finish within %s and was stopped; the host may or may not have recorded the review",
-			s.postTimeout()), Warnings: ref.Warnings}
+			"the host post did not finish within %s and was stopped; the host may or may not have recorded the review%s",
+			s.postTimeout(), reportedByPost(ref)), RetryAt: ref.RetryAt, Warnings: ref.Warnings}
 	}
 	if ref != nil && errors.Is(ctx.Err(), context.Canceled) && contextOwned(ref) {
 		// Shutdown, not the host, ended the call.
-		ref = &core.RefusalError{Code: codeCanceled, Message: "the server shut down while the host post was in flight " +
-			"and the host call was stopped; the host may or may not have recorded the review", Warnings: ref.Warnings}
+		ref = &core.RefusalError{
+			Code: codeCanceled, Message: core.Msgf(
+				"the server shut down while the host post was in flight and the host call was stopped; "+
+					"the host may or may not have recorded the review%s", reportedByPost(ref)),
+			RetryAt: ref.RetryAt, Warnings: ref.Warnings,
+		}
 	}
 	return resp, ref
 }
 
-// contextOwned reports whether a refusal is the shape a call killed by its own
-// deadline takes: the cancellation code, or the transport failure a stopped
-// host command surfaces. A definitive host or gate refusal (already-posted,
-// a stale record, an auth refusal) that lands at the boundary keeps its code.
-//
-// Known limit: core/post gives a post-failed refusal no typed cause. Its
-// message is the head of the host's stderr, or the exit text, so a command
-// the context killed cannot be told from a genuine host failure that
-// happened to land after the context ended. Matching message text would
-// guess, so the code only treats post-failed as context-caused once the
-// context is already done; a genuine failure in that window reads as
-// post-timeout or canceled, whose text already says the host may or may not
-// have recorded the review.
+// reportedByPost is the tail a rewritten post-failed keeps: post's own words,
+// which may be the host's real failure or name a part that already landed.
+func reportedByPost(ref *core.RefusalError) string {
+	if ref.Code != postcore.CodePostFailed {
+		return ""
+	}
+	return " (post reported: " + ref.Message + ")"
+}
+
+// contextOwned reports whether a refusal came from the call's own deadline or
+// a shutdown: the cancellation code, or a transport failure the context ending
+// brought on ([core.RefusalError.ContextStopped]). A host failure
+// of its own that lands at the boundary keeps post-failed, and a definitive
+// host or gate refusal (already-posted, a stale record, an auth refusal) keeps
+// its code.
 func contextOwned(ref *core.RefusalError) bool {
-	return ref.Code == codeCanceled || ref.Code == postcore.CodePostFailed
+	return ref.Code == codeCanceled || (ref.Code == postcore.CodePostFailed && ref.ContextStopped)
 }
 
 // runnerPostSubmit returns the injected submit runner.

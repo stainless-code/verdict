@@ -505,10 +505,14 @@ func mintPreviewSnapshotPair(t *testing.T, ts *httptest.Server, server *Server, 
 // test.
 func TestPostSubmitDefinitiveRefusalSurvivesTheDeadline(t *testing.T) { //nolint:revive // one matrix of boundary refusals
 	t.Parallel()
-	cases := []struct{ name, code, want string }{
-		{"already-posted keeps its code", "already-posted", "already-posted"},
-		{"post-failed at the deadline is the timeout", postcore.CodePostFailed, codePostTimeout},
-		{"canceled at the deadline is the timeout", "canceled", codePostTimeout},
+	cases := []struct {
+		name, code, want string
+		stopped          bool
+	}{
+		{name: "already-posted keeps its code", code: "already-posted", want: "already-posted"},
+		{name: "post-failed from a stopped call is the timeout", code: postcore.CodePostFailed, want: codePostTimeout, stopped: true},
+		{name: "the host's own post-failed keeps its code", code: postcore.CodePostFailed, want: postcore.CodePostFailed},
+		{name: "canceled at the deadline is the timeout", code: "canceled", want: codePostTimeout},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -520,7 +524,7 @@ func TestPostSubmitDefinitiveRefusalSurvivesTheDeadline(t *testing.T) { //nolint
 			submit := PostSubmitRunner(func(ctx context.Context, _ *postcore.Request) (*postcore.Response, *core.RefusalError) {
 				close(entered)
 				<-ctx.Done()
-				return nil, &core.RefusalError{Code: tc.code, Message: "refused at the boundary"}
+				return nil, &core.RefusalError{Code: tc.code, Message: "refused at the boundary", ContextStopped: tc.stopped}
 			})
 			_, server := postServer(t, &Config{Layer: testLayer(root, nil)}, preview, submit)
 			bundleDir := filepath.Join(mustAbs(t, root), ".verdict", "state", "1234")
@@ -543,6 +547,52 @@ func TestPostSubmitDefinitiveRefusalSurvivesTheDeadline(t *testing.T) { //nolint
 			})
 			if ref == nil || ref.Code != tc.want {
 				t.Errorf("refusal = %+v, want code %q", ref, tc.want)
+			}
+		})
+	}
+}
+
+// TestPostSubmitStoppedCallKeepsPostsReason pins what the rewrite of a stopped
+// call's post-failed carries: it does not claim the review did not land, and it
+// keeps what post reported, including the time to retry.
+//
+// Break killed: building the rewritten refusal without post's message drops
+// the host's own reason.
+func TestPostSubmitStoppedCallKeepsPostsReason(t *testing.T) { //nolint:revive // both ends of the context share the assertions
+	t.Parallel()
+	const reported = "post failed: HTTP 422: Validation Failed"
+	ended := func(t *testing.T) map[string]context.Context {
+		t.Helper()
+		expired := newManualDeadline(t.Context())
+		expired.fire()
+		shutdown, cancel := context.WithCancel(t.Context())
+		cancel()
+		return map[string]context.Context{codePostTimeout: expired, codeCanceled: shutdown}
+	}
+	for want, ctx := range ended(t) {
+		t.Run(want, func(t *testing.T) {
+			t.Parallel()
+			root := writeFixture(t, fixtureFiles())
+			preview, _ := okPostRunners()
+			submit := PostSubmitRunner(func(context.Context, *postcore.Request) (*postcore.Response, *core.RefusalError) {
+				return nil, &core.RefusalError{
+					Code: postcore.CodePostFailed, Message: reported, RetryAt: "2026-11-02T12:05:00Z", ContextStopped: true,
+				}
+			})
+			_, server := postServer(t, &Config{Layer: testLayer(root, nil)}, preview, submit)
+			bundleDir := filepath.Join(mustAbs(t, root), ".verdict", "state", "1234")
+			_, ref := server.invokePostSubmit(ctx, &postSubmitBody{Bundle: "1234"}, mustAbs(t, root), bundleDir,
+				&previewEntry{repo: "acme/app", rendered: "digest"})
+			if ref == nil || ref.Code != want {
+				t.Fatalf("refusal = %+v, want code %q", ref, want)
+			}
+			for _, part := range []string{"may or may not have recorded the review", "(post reported: " + reported + ")"} {
+				if !strings.Contains(ref.Message, part) {
+					t.Errorf("message = %q, want %q", ref.Message, part)
+				}
+			}
+			if ref.RetryAt != "2026-11-02T12:05:00Z" {
+				t.Errorf("retry_at = %q, want post's own", ref.RetryAt)
 			}
 		})
 	}

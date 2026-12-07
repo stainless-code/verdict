@@ -81,7 +81,7 @@ call and never proxies the key.
 - Exit `3` with [`missing-findings`](/docs/troubleshooting#missing-findings): findings were never recorded — check `fetch`, the agent review, and `post` all ran, then re-run.
 - Exit `1` on the head dimension (`no completed post record for HEAD`): re-fetch, re-review, `post`, then re-check.
 
-Machine readers parse the same verdict from `--json` (`data.passed` plus `data.dimensions[]`); the envelope is pinned in [JSON envelope and exit codes](/docs/json-envelope).
+Machine readers parse the same verdict from `--json` (`data.passed` plus `data.dimensions[]`); the envelope is documented in [JSON envelope and exit codes](/docs/json-envelope).
 
 ## Full detail
 

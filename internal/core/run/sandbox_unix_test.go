@@ -23,6 +23,7 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // hostLook resolves the agent to bin and the sandbox runner on the real
@@ -75,9 +76,7 @@ func requireReviewSandbox(t *testing.T) {
 			t.Skipf("sandbox-exec is not present: %v", err)
 		}
 	case "linux":
-		probe := exec.CommandContext(t.Context(), "bwrap", "--ro-bind", "/", "/", "--dev", "/dev",
-			"--proc", "/proc", "--unshare-pid", "--unshare-net", "true")
-		if err := probe.Run(); err != nil {
+		if err := testenv.BwrapProbe(t.Context()); err != nil {
 			t.Skipf("bubblewrap cannot run here: %v", err)
 		}
 	}

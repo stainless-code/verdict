@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
@@ -307,6 +308,12 @@ func TestStaleArtifactIsNotSalvaged(t *testing.T) {
 	dir := bundleDir(root)
 	stale := filepath.Join(dir, reviewFile)
 	if err := os.WriteFile(stale, []byte(reviewDoc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Dated back: Linux stamps files from a coarse clock, so one written just
+	// before the launch can share its timestamp and read as fresh.
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(stale, old, old); err != nil {
 		t.Fatal(err)
 	}
 	cmdr := &scripted{res: core.Result{ExitCode: 0, Stdout: fenced(salvagedFinding)}}

@@ -50,10 +50,10 @@ EOF
 run_mcp_input "$FRAMES"
 if [ "$EVAL_STATUS" -eq 0 ]; then good "stdin close exits 0"; else bad "exit $EVAL_STATUS (want 0)"; fi
 check_stdout_frames
-if jq -e 'select(.id == 1).result | (.protocolVersion == "2025-06-18") and (.serverInfo.experimental == true) and (.serverInfo.name == "verdict") and (.capabilities | has("tools"))' <"$MCP_OUT" >/dev/null; then
-  good "initialize negotiates and marks experimental"
+if jq -e 'select(.id == 1).result | (.protocolVersion == "2025-06-18") and (.serverInfo | has("experimental") | not) and (.serverInfo.name == "verdict") and (.capabilities | has("tools"))' <"$MCP_OUT" >/dev/null; then
+  good "initialize negotiates and names the server"
 else
-  bad "initialize result is missing the revision/experimental marker"
+  bad "initialize result has the wrong revision, name, or capabilities"
 fi
 if jq -e 'select(.id == 1).result.instructions | (type == "string") and (contains("fetch")) and (contains("review.json")) and (contains("post")) and (contains("triage")) and (contains("hint"))' <"$MCP_OUT" >/dev/null; then
   good "initialize carries the fetch/review/post doctrine"

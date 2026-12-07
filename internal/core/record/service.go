@@ -332,7 +332,6 @@ func (st *svc) merge(ctx context.Context, dir, prov, headFull string, review *jq
 		Prov:            prov,
 		HeadFull:        headFull,
 		Review:          review,
-		ReviewFile:      dir + reviewSuffix,
 		Root:            req.RootPath(),
 		RepoRoot:        req.RepoRootPath(),
 		FindingsFile:    dir + "/findings.json",

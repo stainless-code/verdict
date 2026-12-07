@@ -22,7 +22,7 @@ func mergeDefectBundle(t *testing.T, reviewJSON string) recordcore.MergeResult {
 	testkit.WriteFile(t, dir+"/hunks.tsv", hunks.Format(hunks.Parse(mentionDiff)))
 	testkit.WriteFile(t, dir+"/review.json", reviewJSON)
 	seedControls(t, dir)
-	review, err := recordcore.LoadReview(dir + "/review.json")
+	review, raw, err := recordcore.LoadReview(dir, dir+"/review.json")
 	if err != nil {
 		t.Fatalf("load review: %v", err)
 	}
@@ -35,7 +35,7 @@ func mergeDefectBundle(t *testing.T, reviewJSON string) recordcore.MergeResult {
 		Prov:         "local",
 		HeadFull:     mentionHead,
 		Review:       review,
-		ReviewFile:   dir + "/review.json",
+		ReviewRaw:    raw,
 		Root:         ".",
 		RepoRoot:     ".",
 		FindingsFile: dir + "/findings.json",

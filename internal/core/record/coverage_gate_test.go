@@ -85,7 +85,7 @@ func coverageBundle(t *testing.T, diff, review string) {
 func mergeCoverage(t *testing.T, require bool) (string, []string, error) {
 	t.Helper()
 	dir := ".verdict/state/" + coverageSlug
-	review, err := recordcore.LoadReview(dir + "/review.json")
+	review, raw, err := recordcore.LoadReview(dir, dir+"/review.json")
 	if err != nil {
 		t.Fatalf("load review: %v", err)
 	}
@@ -99,7 +99,7 @@ func mergeCoverage(t *testing.T, require bool) (string, []string, error) {
 		Prov:            "local",
 		HeadFull:        coverageHead,
 		Review:          review,
-		ReviewFile:      dir + "/review.json",
+		ReviewRaw:       raw,
 		Root:            ".",
 		RepoRoot:        ".",
 		FindingsFile:    dir + "/findings.json",

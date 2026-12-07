@@ -52,8 +52,17 @@ const msgCanceledPost = "canceled before post completed"
 // observer, stores go through the shared atomic path, and the envelope
 // inputs come back in the response for the adapter to render.
 func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
-	st := &state{req: req, warnings: append([]string{}, req.Warnings...)}
+	st := &state{warnings: append([]string{}, req.Warnings...)}
+	st.req = st.calls.around(req)
 	st.flags = req.Flags
+	resp, ref := st.run(ctx)
+	if ref != nil && st.calls.stopped {
+		ref.ContextStopped = true
+	}
+	return resp, ref
+}
+
+func (st *state) run(ctx context.Context) (*Response, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return nil, st.withWarnings(&core.RefusalError{Code: codeCanceled, Message: msgCanceledPost})
 	}
@@ -129,10 +138,12 @@ func (st *state) summaryMode() string {
 
 type state struct { //nolint:govet // field grouping documents the post run state
 	req               *Request
+	calls             stopWatch
 	warnings          []string
 	flags             Flags
 	provenanceReceipt *core.ProvenanceReceipt
 	review            *jq.Obj
+	reviewRaw         []byte
 	merged            recordcore.MergeResult
 	event             string
 	liveSHA           string
@@ -228,6 +239,40 @@ func (st *state) commander() (Commander, *core.RefusalError) {
 	}
 	return cmdr, nil
 }
+
+// stopWatch records whether the context ending is what stopped the run: it
+// ended a command, or cut a retry's backoff short ([pause]). A failure the run
+// reaches without either is its own, however late it lands. It stays set: once
+// the context has ended, nothing later can run.
+type stopWatch struct {
+	inner   core.Commander
+	stopped bool
+}
+
+// around is req with every command it runs, host calls and local git alike,
+// going through w.
+func (w *stopWatch) around(req *Request) *Request {
+	if req.Runtime == nil || req.Commander == nil {
+		return req
+	}
+	watched, rt := *req, *req.Runtime
+	w.inner, rt.Commander = rt.Commander, w
+	watched.Runtime = &rt
+	return &watched
+}
+
+// Run implements [core.Commander].
+func (w *stopWatch) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	res, err := w.inner.Run(ctx, cmd)
+	// A call made after the context ended never starts and returns its error.
+	if res.Stopped || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		w.stopped = true
+	}
+	return res, err //nolint:wrapcheck // a pass-through of the injected commander
+}
+
+// SimulatesProcesses forwards the inner commander's answer ([core.Simulation]).
+func (w *stopWatch) SimulatesProcesses() bool { return !core.StartsHostProcesses(w.inner) }
 
 func (st *state) mergeRuntime() core.Runtime {
 	var rt core.Runtime
@@ -448,15 +493,11 @@ func (st *state) gateControls() *core.RefusalError {
 }
 
 func (st *state) loadReview() *core.RefusalError {
-	load := recordcore.LoadReview // an operator --review-file keeps normal read semantics
-	if recordcore.IsBundleReview(st.dir, st.flags.ReviewFile) {
-		load = recordcore.LoadBundleReview
-	}
-	review, err := load(st.flags.ReviewFile)
+	review, raw, err := recordcore.LoadReview(st.dir, st.flags.ReviewFile)
 	if err != nil {
 		return refusalOrFailed(err)
 	}
-	st.review = review
+	st.review, st.reviewRaw = review, raw
 	readcommon.WarnContextSources(st.dir, review, st.warn)
 	return nil
 }
@@ -548,7 +589,7 @@ func (st *state) merge(ctx context.Context) *core.RefusalError {
 	res, err := recordcore.Merge(ctx, &rt, &recordcore.MergeParams{
 		Dir: st.dir, Prov: st.provider(),
 		HeadFull: st.commitID,
-		Review:   st.review, ReviewFile: st.flags.ReviewFile,
+		Review:   st.review, ReviewRaw: st.reviewRaw,
 		Root: st.req.RootPath(), RepoRoot: st.req.RepoRootPath(),
 		Banners: st.banners,
 		DryRun:  st.flags.DryRun, FindingsFile: st.findingsFile, NoPersist: st.req.NoPersist,

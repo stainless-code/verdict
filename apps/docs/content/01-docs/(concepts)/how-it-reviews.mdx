@@ -32,8 +32,8 @@ action, and machine rules gate the strong moves:
 ## Stated confidence
 
 Confidence runs from 1 to 5. It is the agent's answer to "would I merge on this
-review", informed by evidence depth, coverage, and rule support. The scale
-never changes, so past verdicts stay comparable. `report --output` computes its
+review", informed by evidence depth, coverage, and rule support. Every review
+uses the same scale, so verdicts compare. `report --output` computes its
 `Basis` line from the store: rigor rung counts, distinct cited rules, and
 addressed findings counted as verified fixes. A posted body's `Basis` is written
 by the agent and checked against the review's own comments.

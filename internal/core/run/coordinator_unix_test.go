@@ -11,6 +11,7 @@ import (
 
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 func TestCoordinatorOfflineLauncherSkipsEmptyCrossBatches(t *testing.T) {
@@ -37,6 +38,7 @@ func TestCoordinatorOfflineLauncherSkipsEmptyCrossBatches(t *testing.T) {
 	req.LookPath = hostLook(bin)
 	req.Environ = append(req.Environ, "HOME="+home, "PATH="+os.Getenv("PATH"))
 	if _, ref := TwoFinders(t.Context(), req); ref != nil {
+		testenv.SkipRefusedSandbox(t, ref.Error())
 		t.Fatal(ref)
 	}
 	raw, err := os.ReadFile(count)

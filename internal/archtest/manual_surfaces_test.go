@@ -114,7 +114,7 @@ var manualSurfaces = []manualSurface{
 	},
 	{
 		section: "MCP prompts and resources",
-		heading: "### MCP server (stdio, experimental until 1.0)",
+		heading: "### MCP server (stdio)",
 		terms: []string{
 			"prompts/list", "prompts/get", "resources/list", "resources/read",
 			"verdict://skill/<path>", "byte-identical to `verdict skill show`",

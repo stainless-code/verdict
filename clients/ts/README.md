@@ -1,13 +1,12 @@
 # @stainless-code/verdict client (TypeScript)
 
-> **EXPERIMENTAL until 1.0.** The API may change without a major bump. The
-> wire contract it wraps — the binary's `--json` envelope plus the published
-> JSON Schemas — is versioned separately (`schema_version: "1"`).
-
 A thin, dependency-free wrapper over the `verdict` binary you already
 installed. It spawns `verdict <verb> … --json`, reads exactly one envelope
-from stdout, and maps the frozen exit codes (0/1/2/3) to typed errors. It
-reimplements no verb, starts no server, and downloads nothing.
+from stdout, and maps the documented exit codes (0/1/2/3) to typed errors. It
+reimplements no verb, starts no server, and downloads nothing. The wire
+contract it wraps, the binary's `--json` envelope plus the published JSON
+Schemas, is versioned separately (`schema_version: "1"`); both follow the
+manual's [pre-1.0 stability rule](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#stability-before-10).
 
 ## Install
 
