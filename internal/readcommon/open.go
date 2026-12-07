@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -40,4 +42,24 @@ func openError(label string, err error) error {
 		return fmt.Errorf("%s: %w", label, err) //nolint:wrapcheck // preserves the documented missing-file inspection contract
 	}
 	return jq.Sealed(label, err)
+}
+
+// openedLeaf is f when it is what name names, and no link. [os.Root] follows a
+// final link that stays inside it whatever the open flags say, so only a look
+// after the open can tell. f is open, so no file made since has its number.
+func openedLeaf(root *os.Root, name string, f *os.File) (*os.File, error) {
+	const label = "open without following symlinks"
+	opened, err := f.Stat()
+	if err == nil {
+		var now fs.FileInfo
+		now, err = root.Lstat(name)
+		if err == nil && hostsandbox.SameFile(now, opened) {
+			return f, nil
+		}
+	}
+	_ = f.Close()
+	if err != nil {
+		return nil, openError(label, err)
+	}
+	return nil, ErrSymlinkPath
 }
