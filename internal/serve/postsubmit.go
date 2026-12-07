@@ -683,15 +683,28 @@ func (s *Server) invokePostSubmit(
 	if ref != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) && contextOwned(ref) {
 		// The bound, not the host's own failure, ended the call.
 		ref = &core.RefusalError{Code: codePostTimeout, Message: core.Msgf(
-			"the host post did not finish within %s and was stopped; the host may or may not have recorded the review",
-			s.postTimeout()), Warnings: ref.Warnings}
+			"the host post did not finish within %s and was stopped; the host may or may not have recorded the review%s",
+			s.postTimeout(), reportedByPost(ref)), RetryAt: ref.RetryAt, Warnings: ref.Warnings}
 	}
 	if ref != nil && errors.Is(ctx.Err(), context.Canceled) && contextOwned(ref) {
 		// Shutdown, not the host, ended the call.
-		ref = &core.RefusalError{Code: codeCanceled, Message: "the server shut down while the host post was in flight " +
-			"and the host call was stopped; the host may or may not have recorded the review", Warnings: ref.Warnings}
+		ref = &core.RefusalError{
+			Code: codeCanceled, Message: core.Msgf(
+				"the server shut down while the host post was in flight and the host call was stopped; "+
+					"the host may or may not have recorded the review%s", reportedByPost(ref)),
+			RetryAt: ref.RetryAt, Warnings: ref.Warnings,
+		}
 	}
 	return resp, ref
+}
+
+// reportedByPost is the tail a rewritten post-failed keeps: post's own words,
+// which may be the host's real failure or name a part that already landed.
+func reportedByPost(ref *core.RefusalError) string {
+	if ref.Code != postcore.CodePostFailed {
+		return ""
+	}
+	return " (post reported: " + ref.Message + ")"
 }
 
 // contextOwned reports whether a refusal is the shape a call killed by its own
@@ -705,8 +718,9 @@ func (s *Server) invokePostSubmit(
 // happened to land after the context ended. Matching message text would
 // guess, so the code only treats post-failed as context-caused once the
 // context is already done; a genuine failure in that window reads as
-// post-timeout or canceled, whose text already says the host may or may not
-// have recorded the review.
+// post-timeout or canceled. Both say the host may or may not have recorded
+// the review, which sends the operator to check, and both keep post's message
+// ([reportedByPost]) so the real reason is not lost.
 func contextOwned(ref *core.RefusalError) bool {
 	return ref.Code == codeCanceled || ref.Code == postcore.CodePostFailed
 }

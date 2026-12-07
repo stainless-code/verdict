@@ -82,7 +82,7 @@ func recordReproductionPhase(t *testing.T, req *Request, bundle string) {
 	if err := recordcore.EnsureHunksSnapshot(*req.Runtime, bundle); err != nil {
 		t.Fatal(err)
 	}
-	review, err := recordcore.LoadReview(filepath.Join(bundle, "review.json"))
+	review, raw, err := recordcore.LoadReview(bundle, filepath.Join(bundle, "review.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func recordReproductionPhase(t *testing.T, req *Request, bundle string) {
 	}
 	_, err = recordcore.Merge(t.Context(), req.Runtime, &recordcore.MergeParams{
 		Dir: bundle, Prov: "github", HeadFull: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Review: review,
-		ReviewFile: filepath.Join(bundle, "review.json"), FindingsFile: filepath.Join(bundle, "findings.json"), Root: ".", RepoRoot: ".", Repo: "acme/app", Pr: "7", Cmd: "record", Effective: core.Defaults(), Controls: snap,
+		ReviewRaw: raw, FindingsFile: filepath.Join(bundle, "findings.json"), Root: ".", RepoRoot: ".", Repo: "acme/app", Pr: "7", Cmd: "record", Effective: core.Defaults(), Controls: snap,
 	})
 	if err != nil {
 		t.Fatal(err)

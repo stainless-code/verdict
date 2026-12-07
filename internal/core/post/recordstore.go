@@ -4,10 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"os"
 
 	"github.com/stainless-code/verdict/internal/core"
-	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/noblock"
 )
 
@@ -64,7 +62,7 @@ func (st *state) adoptStoredApproval() *core.RefusalError {
 		return nil
 	}
 	if record.Head != st.commitID || record.DiffSHA256 != fileSHA256(st.dir+"/full.diff") ||
-		record.ReviewSHA256 != reviewSHA256(st.dir, st.flags.ReviewFile) {
+		record.ReviewSHA256 != bytesSHA256(st.reviewRaw) {
 		return &core.RefusalError{Code: "record-stale", Message: msgRecordStale}
 	}
 	st.merged.Approval = record.Approval
@@ -78,21 +76,11 @@ func fileSHA256(path string) string {
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+	return bytesSHA256(raw)
 }
 
-// reviewSHA256 hashes the review the post reads, the same way record stamps it.
-// The bundle's own review.json opens without waiting for a writer; a path the
-// operator named with --review-file reads like any file.
-func reviewSHA256(dir, path string) string {
-	if recordcore.IsBundleReview(dir, path) {
-		return fileSHA256(path)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
+// bytesSHA256 hashes bytes already read, the same way record stamps a file.
+func bytesSHA256(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

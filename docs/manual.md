@@ -3150,8 +3150,9 @@ policy gates, and the severity floors. A missing path refuses
 `missing-review-file`; `--dry-run` prints the validation and payload summary,
 writes `findings.dryrun.json`, and posts nothing. The bundle's own files open
 without waiting for a writer, so a FIFO swapped in for `<bundle>/review.json`
-refuses instead of hanging; a path named with `--review-file` reads like any
-file, a pipe or `/dev/stdin` included.
+refuses instead of hanging, however the path to it is spelled; any other path
+named with `--review-file` reads like any file, a pipe or `/dev/stdin`
+included, and is read once.
 
 Approval is derived by verdict, not asked for by the agent. With no
 repository policy, `important_default` is the named threshold: any open,
@@ -3652,7 +3653,8 @@ refuses `post-timeout` at `200`, releasing the lock. Shutting the server down
 (Ctrl-C) also stops an in-flight host call, which refuses `canceled`. A
 `post-failed` that lands once that bound or shutdown has ended the call reads as
 `post-timeout` or `canceled`, because `core/post` types no cause for it: a
-genuine host failure in that window is indistinguishable and reads the same. The
+genuine host failure in that window is indistinguishable and reads the same,
+which is why the message keeps what `post` reported. The
 host may or may not have recorded the review in any of these cases, so check
 the pull request before previewing again. The
 tool version in the footer and payload resolves from the install root, as in

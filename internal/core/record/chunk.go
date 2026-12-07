@@ -208,11 +208,7 @@ func readChunkDiff(dir string, c chunk) ([]byte, bool) {
 
 func checkChunkCoverage(st *state, manifest string, chunks []chunk, names []string, refetch string) (string, error) {
 	chunkHunks := st.dir + chunkHunksSuffix
-	reviewRaw, err := ReadReview(st.dir, st.reviewFile)
-	if err != nil {
-		return "", &core.RefusalError{Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, st.reviewFile)}
-	}
-	claimed, kind := chunkAttestation(reviewRaw)
+	claimed, kind := chunkAttestation(st.reviewRaw)
 	switch kind {
 	case attestationPresent:
 	case attestationAbsent:

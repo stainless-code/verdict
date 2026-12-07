@@ -548,6 +548,52 @@ func TestPostSubmitDefinitiveRefusalSurvivesTheDeadline(t *testing.T) { //nolint
 	}
 }
 
+// TestPostSubmitFailureAtTheEndOfTheContextKeepsPostsReason pins the known
+// limit of the rewrite (see [contextOwned]): a host failure that has nothing to
+// do with the bound, returned once the context is over, reads as post-timeout
+// or canceled. The rewrite must still not claim the review did not land, and
+// must keep what post reported, including the time to retry.
+//
+// Break killed: building the rewritten refusal without post's message drops
+// the host's own reason.
+func TestPostSubmitFailureAtTheEndOfTheContextKeepsPostsReason(t *testing.T) { //nolint:revive // both ends of the context share the assertions
+	t.Parallel()
+	const reported = "post failed: HTTP 422: Validation Failed"
+	ended := func(t *testing.T) map[string]context.Context {
+		t.Helper()
+		expired := newManualDeadline(t.Context())
+		expired.fire()
+		shutdown, cancel := context.WithCancel(t.Context())
+		cancel()
+		return map[string]context.Context{codePostTimeout: expired, codeCanceled: shutdown}
+	}
+	for want, ctx := range ended(t) {
+		t.Run(want, func(t *testing.T) {
+			t.Parallel()
+			root := writeFixture(t, fixtureFiles())
+			preview, _ := okPostRunners()
+			submit := PostSubmitRunner(func(context.Context, *postcore.Request) (*postcore.Response, *core.RefusalError) {
+				return nil, &core.RefusalError{Code: postcore.CodePostFailed, Message: reported, RetryAt: "2026-11-02T12:05:00Z"}
+			})
+			_, server := postServer(t, &Config{Layer: testLayer(root, nil)}, preview, submit)
+			bundleDir := filepath.Join(mustAbs(t, root), ".verdict", "state", "1234")
+			_, ref := server.invokePostSubmit(ctx, &postSubmitBody{Bundle: "1234"}, mustAbs(t, root), bundleDir,
+				&previewEntry{repo: "acme/app", rendered: "digest"})
+			if ref == nil || ref.Code != want {
+				t.Fatalf("refusal = %+v, want code %q", ref, want)
+			}
+			for _, part := range []string{"may or may not have recorded the review", "(post reported: " + reported + ")"} {
+				if !strings.Contains(ref.Message, part) {
+					t.Errorf("message = %q, want %q", ref.Message, part)
+				}
+			}
+			if ref.RetryAt != "2026-11-02T12:05:00Z" {
+				t.Errorf("retry_at = %q, want post's own", ref.RetryAt)
+			}
+		})
+	}
+}
+
 // TestBundleFingerprintCoversEveryPostInput pins the fingerprint to each bundle
 // file core/post decides from: changing any one after the preview must move it.
 func TestBundleFingerprintCoversEveryPostInput(t *testing.T) { //nolint:revive // one loop asserts each input moves the fingerprint

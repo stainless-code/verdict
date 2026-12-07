@@ -57,7 +57,7 @@ func mentionBundle(t *testing.T, slug, body string) string {
 func mergeMentionBody(t *testing.T, slug, body string) string {
 	t.Helper()
 	dir := mentionBundle(t, slug, body)
-	review, err := recordcore.LoadReview(dir + "/review.json")
+	review, raw, err := recordcore.LoadReview(dir, dir+"/review.json")
 	if err != nil {
 		t.Fatalf("load review: %v", err)
 	}
@@ -71,7 +71,7 @@ func mergeMentionBody(t *testing.T, slug, body string) string {
 		Prov:         "local",
 		HeadFull:     mentionHead,
 		Review:       review,
-		ReviewFile:   dir + "/review.json",
+		ReviewRaw:    raw,
 		Root:         ".",
 		RepoRoot:     ".",
 		FindingsFile: dir + "/findings.json",
@@ -168,7 +168,7 @@ func mergeMentionEntry(t *testing.T, slug, commentBody string) string {
 			"suggestion", mentionSuggestion,
 		)},
 	).MarshalPretty())
-	review, err := recordcore.LoadReview(dir + "/review.json")
+	review, raw, err := recordcore.LoadReview(dir, dir+"/review.json")
 	if err != nil {
 		t.Fatalf("load review: %v", err)
 	}
@@ -178,7 +178,7 @@ func mergeMentionEntry(t *testing.T, slug, commentBody string) string {
 	}
 	res, merr := recordcore.Merge(t.Context(), testRuntime(&testkit.Collector{}), &recordcore.MergeParams{
 		Dir: dir, Prov: "local", HeadFull: mentionHead, Review: review,
-		ReviewFile: dir + "/review.json", Root: ".", RepoRoot: ".",
+		ReviewRaw: raw, Root: ".", RepoRoot: ".",
 		FindingsFile: dir + "/findings.json", DryRun: true,
 		Effective: core.Defaults(), Repo: "acme/app", Pr: slug,
 		Cmd: "record", Controls: snap, InputChecked: true,

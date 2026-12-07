@@ -133,6 +133,7 @@ type state struct { //nolint:govet // field grouping documents the post run stat
 	flags             Flags
 	provenanceReceipt *core.ProvenanceReceipt
 	review            *jq.Obj
+	reviewRaw         []byte
 	merged            recordcore.MergeResult
 	event             string
 	liveSHA           string
@@ -448,15 +449,11 @@ func (st *state) gateControls() *core.RefusalError {
 }
 
 func (st *state) loadReview() *core.RefusalError {
-	load := recordcore.LoadReview // an operator --review-file keeps normal read semantics
-	if recordcore.IsBundleReview(st.dir, st.flags.ReviewFile) {
-		load = recordcore.LoadBundleReview
-	}
-	review, err := load(st.flags.ReviewFile)
+	review, raw, err := recordcore.LoadReview(st.dir, st.flags.ReviewFile)
 	if err != nil {
 		return refusalOrFailed(err)
 	}
-	st.review = review
+	st.review, st.reviewRaw = review, raw
 	readcommon.WarnContextSources(st.dir, review, st.warn)
 	return nil
 }
@@ -548,7 +545,7 @@ func (st *state) merge(ctx context.Context) *core.RefusalError {
 	res, err := recordcore.Merge(ctx, &rt, &recordcore.MergeParams{
 		Dir: st.dir, Prov: st.provider(),
 		HeadFull: st.commitID,
-		Review:   st.review, ReviewFile: st.flags.ReviewFile,
+		Review:   st.review, ReviewRaw: st.reviewRaw,
 		Root: st.req.RootPath(), RepoRoot: st.req.RepoRootPath(),
 		Banners: st.banners,
 		DryRun:  st.flags.DryRun, FindingsFile: st.findingsFile, NoPersist: st.req.NoPersist,

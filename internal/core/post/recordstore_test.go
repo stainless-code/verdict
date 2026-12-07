@@ -51,14 +51,24 @@ func writeRecordedBundle(t *testing.T, dir, decision string) {
 	}
 }
 
+// loadReviewFor reads the review the way post does before it adopts a record:
+// the staleness check hashes the bytes that one read returned.
+func loadReviewFor(t *testing.T, p *state) {
+	t.Helper()
+	if ref := p.loadReview(); ref != nil {
+		t.Fatalf("load review: %v", ref)
+	}
+}
+
 // TestAdoptStoredApprovalPublishesTheRecordedDecision proves post publishes
 // record's decision instead of the second opinion its own merge computed.
 func TestAdoptStoredApprovalPublishesTheRecordedDecision(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
+	t.Chdir(t.TempDir())
+	const dir = ".verdict/state/7"
 	writeRecordedBundle(t, dir, recordedDecision)
 	var warnings []string
 	p := postTestState(dir, storedHead, Flags{ReviewFile: dir + "/review.json"}, &warnings)
+	loadReviewFor(t, p)
 	p.merged = recordcore.MergeResult{Approval: &core.ApprovalReceipt{Approved: true, Reason: "no gating findings", Tier: "important"}}
 
 	if ref := p.adoptStoredApproval(); ref != nil {
@@ -73,8 +83,8 @@ func TestAdoptStoredApprovalPublishesTheRecordedDecision(t *testing.T) {
 // TestAdoptStoredApprovalRefusesAMovedReview proves an edit to review.json
 // after record refuses instead of silently recomputing over it.
 func TestAdoptStoredApprovalRefusesAMovedReview(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
+	t.Chdir(t.TempDir())
+	const dir = ".verdict/state/7"
 	writeRecordedBundle(t, dir, recordedDecision)
 	if err := writeTestFile(dir+"/review.json",
 		`{"schema_version":"1","summary":"edited after record","findings":[]}`); err != nil {
@@ -82,6 +92,7 @@ func TestAdoptStoredApprovalRefusesAMovedReview(t *testing.T) {
 	}
 	var warnings []string
 	p := postTestState(dir, storedHead, Flags{ReviewFile: dir + "/review.json"}, &warnings)
+	loadReviewFor(t, p)
 	computed := &core.ApprovalReceipt{Approved: true, Reason: "no gating findings", Tier: "important"}
 	p.merged = recordcore.MergeResult{Approval: computed}
 
