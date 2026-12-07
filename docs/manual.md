@@ -4735,7 +4735,10 @@ A launch refuses (`review-sandbox-unavailable`, or `sandbox-unavailable` from
 - one of those directories cannot be listed, or together they hold more than
   1500 entries, or naming the entries takes more than 1 MiB of arguments;
 - a file in one of them is a hard link to a credential file;
-- a directory of yours inside a credential store cannot be read;
+- a directory inside a credential store that you own or can write, through
+  your own permissions, a group, or an ACL, cannot be read;
+- a bound path cannot be held open while `bwrap` mounts it, so a file swapped
+  in there could not be told from it;
 - the mounts and the environment together are more than the kernel starts a
   command with;
 - a bind that cannot be rebuilt would show a credential path, now or once it
