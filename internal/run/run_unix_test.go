@@ -257,6 +257,7 @@ func runVerb(t *testing.T, f *fixture, args ...string) (int, string, string) {
 		Runtime: &core.Runtime{Env: map[string]string{"HOME": os.Getenv("HOME"), "XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME")}},
 		Repo:    "acme/app", Pr: f.slug, Root: &f.root, RepoRoot: f.root,
 	})
+	testenv.SkipRefusedSandbox(t, out.String()+diag.String())
 	return code, out.String(), diag.String()
 }
 
