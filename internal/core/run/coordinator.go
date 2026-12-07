@@ -35,13 +35,16 @@ type coordinator struct {
 	binding     *jq.Obj
 	response    *core.RunResponse
 	causes      map[string]*core.RefusalError
-	dir         string
-	source      string
-	id          string
-	reviews     []*jq.Obj
-	failures    []any
-	snapMu      sync.RWMutex
-	rounds      int
+	// resumeBlocked is the re-plan refusal that took the resume away, kept
+	// so the refusal can name the input that moved.
+	resumeBlocked *core.RefusalError
+	dir           string
+	source        string
+	id            string
+	reviews       []*jq.Obj
+	failures      []any
+	snapMu        sync.RWMutex
+	rounds        int
 	// resumable records that the aggregate refused an execution `run
 	// --resume` continues, so the response can say so.
 	resumable bool
@@ -516,16 +519,37 @@ func (c *coordinator) causeLines() string {
 		}
 	}
 	recovery := "; continue it with --resume: the phases that passed are reused and only the failed ones launch again"
-	if !c.resumable {
+	if !c.resumable && c.resumeBlocked != nil {
+		recovery = "; " + c.resumeBlocked.Message
+	} else if !c.resumable {
 		recovery = "; it cannot be resumed, so re-run without --resume to start a fresh execution"
 	}
 	return "; failed: " + strings.Join(phases, "; ") + recovery
 }
 
+// settleResumable offers a resume only to an incomplete execution, and only
+// after its re-plan passes.
+func (c *coordinator) settleResumable(execution *panelcore.Execution) {
+	if execution.Incomplete() {
+		c.resumeOffer()
+		return
+	}
+	c.resumable = false
+}
+
+// resumeOffer re-plans the execution before the aggregate offers a resume,
+// because an offer made from the manifest alone promises a continuation a
+// drifted bundle would refuse.
+func (c *coordinator) resumeOffer() {
+	blocked := c.checkCanceledResume()
+	c.resumable = blocked == nil
+	c.resumeBlocked = blocked
+}
+
 func (c *coordinator) validateAggregate() *core.RefusalError {
 	execution := panelcore.CheckExecution(c.dir, nil)
 	if execution.Problem() != "" {
-		c.resumable = execution.Incomplete()
+		c.settleResumable(execution)
 		return c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
 	}
 	raw := coordinatorBytes(c.review)

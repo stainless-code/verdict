@@ -798,6 +798,44 @@ func TestCanceledExecutionIsResumable(t *testing.T) {
 	}
 }
 
+// TestIncompleteOfferNamesDriftedDiff proves the resume an incomplete
+// execution offers is re-planned first: a bundle re-fetched under the
+// interrupted run (its full.diff moved) earns a fresh-run line naming the
+// moved input, not a --resume that would refuse on it.
+func TestIncompleteOfferNamesDriftedDiff(t *testing.T) {
+	t.Parallel()
+	req, commander := resumeFixture(t, "local-resume-offer-drift")
+	interruptRun(t, req, commander, "x-cross-1")
+	writeUnder(t, commander.dir, "full.diff", fixtureDiff+"\n")
+	st := &state{req: req, twoFinders: true}
+	def, ref := st.agent()
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	timeout, ref := st.timeout()
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	args, ref := st.argsFor(&def, commander.dir, timeout)
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	c := &coordinator{
+		st: st, base: args, dir: commander.dir,
+		failures: []any{jq.NewObj(keyPhase, "x-cross-1", "code", "cross-incomplete")},
+		reviews:  make([]*jq.Obj, finderCount),
+	}
+	c.resumeOffer()
+	if c.resumable {
+		t.Fatal("a drifted bundle was offered a resume")
+	}
+	got := c.causeLines()
+	if !strings.Contains(got, "full.diff changed") || !strings.Contains(got, "re-run without --resume") ||
+		strings.Contains(got, "continue it with --resume") {
+		t.Errorf("causeLines = %q, want the drifted diff named with a fresh run", got)
+	}
+}
+
 func TestCanceledExecutionWithDriftCannotResume(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-canceled-drift")

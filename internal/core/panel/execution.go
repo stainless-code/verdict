@@ -590,6 +590,66 @@ func (s *Execution) Incomplete() bool {
 		(s.Gap == gapIncomplete || s.Gap == gapPlanMissing || s.Gap == gapReceiptMissing)
 }
 
+// ResumeDrift names the first input the interrupted run sealed whose bytes
+// no longer match, or "" when none the bundle alone can prove has moved.
+// Only the file-sealed inputs are read here, because a gate has no launch
+// invocation to re-derive the rest from; a moved one is enough to know a
+// resume would refuse.
+func (s *Execution) ResumeDrift() string {
+	if s == nil || s.dir == "" {
+		return ""
+	}
+	manifest, _ := readObject(s.dir, "launcher.json")
+	block, ok := readcommon.FieldOf(manifest, "resume").(*jq.Obj)
+	if !ok {
+		return ""
+	}
+	for _, row := range sealedRows {
+		if note := sealedDrift(s.dir, block, row); note != "" {
+			return note
+		}
+	}
+	return headDrift(s.dir, block)
+}
+
+func headDrift(dir string, block *jq.Obj) string {
+	recorded := jq.StrOf(readcommon.FieldOf(block, "head_sha"))
+	if head := readcommon.OpenBundle(dir).Head(); recorded != "" && head != "" && head != recorded {
+		return "the reviewed head changed since the interrupted run"
+	}
+	return ""
+}
+
+// sealedRow is one file a resume record seals, with the note its drift earns.
+type sealedRow struct{ file, key, note string }
+
+var sealedRows = []sealedRow{
+	{"full.diff", "full_diff_sha256", "full.diff changed since the interrupted run"},
+	{"run.json", "run_json_sha256", "run.json changed since the interrupted run"},
+	{"context.txt", "context_txt_sha256", "context.txt changed since the interrupted run"},
+	{"threads.json", "threads_json_sha256", "threads.json changed since the interrupted run"},
+}
+
+func sealedDrift(dir string, block *jq.Obj, row sealedRow) string {
+	recorded := jq.StrOf(readcommon.FieldOf(block, row.key))
+	if recorded != "" && sealedFileDigest(dir, row.file) != recorded {
+		return row.note
+	}
+	return ""
+}
+
+// sealedFileDigest is one bundle file's digest in the spelling a resume
+// record seals: the hex hash of its bytes, or the absent marker a missing
+// file was recorded as.
+func sealedFileDigest(dir, name string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		return "absent"
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
 // Partial reports whether a two-finder execution's manifest stopped short of
 // complete with a gap, resumable or not: its findings are unsettled either way.
 func (s *Execution) Partial() bool {

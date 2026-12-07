@@ -235,6 +235,39 @@ func assertResumeGate(t *testing.T, flags *reportcore.Flags, findings bool) {
 	}
 }
 
+// TestCrossGateDriftedDiffRestartsNamingTheDrift proves a stopped execution
+// whose bundle was re-fetched under it — the diff no longer matches the one
+// the interrupted run sealed — is marked for a fresh run naming the moved
+// input, never for a resume that would refuse on it.
+func TestCrossGateDriftedDiffRestartsNamingTheDrift(t *testing.T) {
+	incompleteBundle(t, crossEntryJSON("important", ""))
+	launcher := crossStore + "/launcher.json"
+	raw, err := os.ReadFile(launcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newDiff := crossDiff + "\n"
+	moved := strings.Replace(string(raw), `"diff_sha256":"`+digestOf(crossDiff)+`"`,
+		`"diff_sha256":"`+digestOf(newDiff)+`"`, 1)
+	moved = strings.Replace(moved, `"failures":`,
+		`"resume":{"full_diff_sha256":"`+digestOf(crossDiff)+`"},"failures":`, 1)
+	writeFile(t, launcher, moved)
+	verdicts := crossStore + "/verification/verdicts.json"
+	vraw, err := os.ReadFile(verdicts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, verdicts, strings.Replace(string(vraw),
+		`"diff_sha256":"`+digestOf(crossDiff)+`"`, `"diff_sha256":"`+digestOf(newDiff)+`"`, 1))
+	writeFile(t, crossStore+"/full.diff", newDiff)
+	resp := runCross(t)
+	if !resp.GateFailed || resp.Gate == nil || resp.Gate.Resume ||
+		!strings.Contains(resp.Gate.Restart, "full.diff changed") {
+		t.Fatalf("gate = %+v, want failed, marked for a fresh run naming the drifted diff\n%s",
+			resp.Gate, dimSummary(resp))
+	}
+}
+
 // TestCrossGatePartialExecutionResumeRefusesNeverPasses proves a stopped
 // execution whose gap --resume refuses — here a manifest whose plan binding no
 // longer matches — still reads its findings unknown, never "no open findings",
