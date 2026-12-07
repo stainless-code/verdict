@@ -3,5 +3,5 @@ darwin/amd64 23130000
 darwin/arm64 20970000
 linux/amd64 22750000
 linux/arm64 20530000
-windows/amd64 23200000
-windows/arm64 20650000
+windows/amd64 23210000
+windows/arm64 20660000
