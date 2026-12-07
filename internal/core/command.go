@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"syscall"
 	"time"
 )
 
@@ -123,6 +124,18 @@ func (e *StartError) Error() string { return e.Err.Error() }
 
 // Unwrap exposes the start failure.
 func (e *StartError) Unwrap() error { return e.Err }
+
+// JobObjectError is a launch refused on Windows because the job object its
+// process tree is ended through could not be set up. Errno is the Win32 error.
+type JobObjectError struct {
+	Step  string
+	Errno syscall.Errno
+}
+
+// Error implements error.
+func (e *JobObjectError) Error() string {
+	return fmt.Sprintf("%s: Win32 error %d (%v)", e.Step, uint32(e.Errno), e.Errno) //nolint:gosec // G115: Win32 error codes are DWORDs
+}
 
 // OutputCappedError reports a stream that hit its capture cap before the
 // child finished. A commander returns it when the capped stream is still

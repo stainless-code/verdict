@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"github.com/stainless-code/verdict/internal/core"
 )
 
 const (
@@ -163,21 +165,27 @@ var trees sync.Map
 // seam only because a test cannot make the kernel refuse one on demand;
 // nothing else may replace it.
 var createJobObject = func() (syscall.Handle, error) {
-	handle := win32Call(procCreateJobObject, 0, 0)
+	handle, _, callErr := procCreateJobObject.Call(0, 0)
 	if handle == 0 {
-		return 0, watchdogError("create a job object for the command tree")
+		return 0, jobError("create a job object for the command tree", callErr)
 	}
 	info := jobExtendedLimit{}
 	info.BasicLimit.LimitFlags = jobLimitKillOnJobClose
-	ok, _, _ := procSetInformationJobObject.Call( //nolint:errcheck // GetLastError, ruled by the result word
+	ok, _, callErr := procSetInformationJobObject.Call(
 		handle, jobObjectExtendedLimitInformation,
 		uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info),
 	)
 	if !win32OK(ok) {
 		closeHandle(syscall.Handle(handle))
-		return 0, watchdogError("set the job object's kill-on-close limit")
+		return 0, jobError("set the job object's kill-on-close limit", callErr)
 	}
 	return syscall.Handle(handle), nil
+}
+
+// jobError carries GetLastError, meaningful because the call failed.
+func jobError(step string, callErr error) error {
+	errno, _ := errors.AsType[syscall.Errno](callErr)
+	return &core.JobObjectError{Step: step, Errno: errno}
 }
 
 // setGroup refuses a launch whose job object could not be created, because

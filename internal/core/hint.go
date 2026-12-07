@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -556,6 +557,9 @@ const hintResumeBlocked = "try: address the cause above, then re-run without --r
 
 const hintAgentUsageLimit = "try: the agent hit its usage limit — wait for the reset or re-run with another agent"
 
+const hintJobObject = "try: Windows would not set up the job object that ends the agent's process tree " +
+	"(Win32 error %d) — run verdict where job objects are allowed (outside a restrictive sandbox or security policy), then re-run"
+
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
 
 // RefusalHint returns the remediation hint for one refusal: [HintFor] its
@@ -570,6 +574,9 @@ func RefusalHint(ref *RefusalError) string {
 	}
 	if ref.SnapshotTimedOut {
 		return hintSnapshotTimeout
+	}
+	if ref.JobObjectCode != 0 {
+		return fmt.Sprintf(hintJobObject, ref.JobObjectCode)
 	}
 	if ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0 {
 		return hintGapUnlisted
