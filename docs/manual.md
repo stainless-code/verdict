@@ -4594,6 +4594,24 @@ rule at all (see "Sockets and services").
   any other refuses `review-sandbox-unavailable`) is chained on the host side,
   with your `NO_PROXY` deciding what goes direct.
 
+  Listing a name does not list where it points. As it connects, the proxy
+  checks the address the name resolved to, and answers 403 for loopback
+  (`127.0.0.0/8`, `::1`), unspecified (`0.0.0.0/8`, `::`), link-local (the
+  `169.254.169.254` metadata address among them), multicast, the IPv6 metadata
+  addresses `fd00:ec2::254` and `fd20:ce::254`, and the IPv4-mapped and NAT64
+  spellings of those (`64:ff9b::/96`, and all of `64:ff9b:1::/48`).
+  `loopback_ports` is the one way to your own loopback. A listed name that
+  resolves to any address of your machine's own is refused too; an entry that
+  spells that address is your choice and is reached. Other private and LAN
+  addresses stay reachable, for a gateway inside your network. Your own proxy
+  may be on loopback,
+  but not on an unspecified, link-local, or metadata address. A tunnel it
+  carries, it resolves itself: verdict refuses a name that resolves to one of
+  the addresses above on your machine, and a name only your proxy resolves is
+  your proxy's to police. One launch holds at most 128 connections at once
+  (the next one answers 503, and a warning counts them), and a tunnel that
+  carries nothing either way for 15 minutes is closed.
+
   Four shipped rows have been run against their provider through this proxy,
   and each may reach these hosts on port 443:
 
@@ -4618,9 +4636,11 @@ rule at all (see "Sockets and services").
   }
   ```
 
-  An entry is a host or `host:port` (443 by default): no wildcard, scheme, or
-  path, and no loopback address, which `loopback_ports` covers. At most 64;
-  anything else refuses `bad-settings` naming the key. A remote endpoint that
+  An entry is a host or `host:port` (443 by default), with brackets around an
+  IPv6 address alone: no wildcard, scheme, or path, no loopback name or
+  address, which `loopback_ports` covers, and no link-local, multicast, or
+  metadata address. At most 64; anything else refuses `bad-settings` naming
+  the key. A remote endpoint that
   speaks only plain HTTP cannot be reached. The list is trust, not
   inspection: verdict never reads the tunnel, so an allowed provider takes
   data under any account, and a prompt-injected review could send what it read

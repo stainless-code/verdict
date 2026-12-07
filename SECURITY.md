@@ -144,7 +144,13 @@ In scope (highest priority first):
   one way out is a CONNECT proxy verdict runs for that launch, behind a token
   of its own, which tunnels only to the agent's provider hosts, the hosts the
   operator lists under `sandbox.egress_hosts`, and the host loopback ports
-  listed under `sandbox.loopback_ports`. A row that has not been seen reaching
+  listed under `sandbox.loopback_ports`. A listed host is checked at the
+  address it resolves to as the proxy connects: loopback, unspecified,
+  link-local, multicast, cloud metadata addresses, and their IPv4-mapped and
+  NAT64 spellings are refused, and so is a name that resolves to any other
+  address of the machine's own, so a name that rebinds opens nothing on the
+  machine. One launch holds at most 128 connections, and a tunnel silent for
+  15 minutes is closed. A row that has not been seen reaching
   its model through that proxy refuses `review-sandbox-unavailable`, as does a
   host whose `bwrap` cannot make the namespace. The bound is verdict's sandbox,
   so a row that runs its own sandbox instead — codex, whose
@@ -215,7 +221,11 @@ In scope (highest priority first):
   verdict never reads the tunnel, so an allowed provider host takes data under
   any account, a diff that talks an agent into it can send what the agent read
   to that provider under someone else's key, and whatever answers on a listed
-  host or loopback port is the agent's to talk to; on macOS a service bound to the
+  host or loopback port is the agent's to talk to, at a private or LAN address
+  too, and at the machine's own address when the operator's entry spells it;
+  behind the operator's own proxy, a name
+  only that proxy resolves goes where the proxy sends it, since verdict can
+  check only what the name resolves to on the machine; on macOS a service bound to the
   machine's own non-loopback address stays reachable, and so does one bound to
   a loopback alias — the profile's `remote ip` host can only be `*` or
   `localhost`, and `localhost` is the name resolution of `127.0.0.1` and

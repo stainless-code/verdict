@@ -208,5 +208,5 @@ func carry(client net.Conn, open opener) {
 		return
 	}
 	defer func() { _ = remote.Close() }()
-	splice(client, client, remote)
+	splice(client, client, remote, remote)
 }

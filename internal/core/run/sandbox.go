@@ -618,7 +618,7 @@ func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string,
 	if mechanism != hostsandbox.BwrapTool {
 		return box, nil
 	}
-	return box, box.ownNetwork(def, allowance.EgressHosts)
+	return box, box.ownNetwork(def, allowance.EgressHosts, st.req.Environ)
 }
 
 // sandboxAllowance reads the review sandbox allowance from the operator's

@@ -1,6 +1,7 @@
 package run
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"slices"
@@ -20,13 +21,11 @@ const relaySocketPlaceholder = "{egress-socket}"
 const minUnprivilegedPort = 1024
 
 // ownNetwork resolves what a Linux launch's proxy allows and the binary the
-// sandbox runs as its relay.
-func (b *reviewBox) ownNetwork(def *agentcatalog.Launch, extra []string) error {
-	for _, port := range b.loopbackPorts {
-		if port < minUnprivilegedPort {
-			return &policyError{err: jq.NewErrf("sandbox.loopback_ports lists %d, and on Linux the review sandbox "+
-				"can only forward ports from %d up; move the service to a higher port", port, minUnprivilegedPort)}
-		}
+// sandbox runs as its relay. env is the operator's: a proxy there that cannot
+// be chained refuses here, so --print says what a launch would do.
+func (b *reviewBox) ownNetwork(def *agentcatalog.Launch, extra, env []string) error {
+	if err := cmp.Or(egress.CheckEnv(env), relayable(b.loopbackPorts)); err != nil {
+		return &policyError{err: err}
 	}
 	for _, entry := range slices.Concat(def.EgressHosts, extra) {
 		address, why := agentcatalog.EgressHost(entry)
@@ -40,6 +39,17 @@ func (b *reviewBox) ownNetwork(def *agentcatalog.Launch, extra []string) error {
 		return &policyError{err: jq.Sealed("name verdict's own binary for the sandbox's relay", err)}
 	}
 	b.relayBinary, b.relaySocket, b.egressEnv = self, relaySocketPlaceholder, def.EgressEnv
+	return nil
+}
+
+// relayable reports a listed port the relay could not listen on.
+func relayable(ports []int) error {
+	for _, port := range ports {
+		if port < minUnprivilegedPort {
+			return jq.NewErrf("sandbox.loopback_ports lists %d, and on Linux the review sandbox "+
+				"can only forward ports from %d up; move the service to a higher port", port, minUnprivilegedPort)
+		}
+	}
 	return nil
 }
 
@@ -67,14 +77,24 @@ func (st *state) network(ctx context.Context, box *reviewBox, env []string,
 
 func (st *state) closeProxy(proxy *egress.Proxy) func(agent string) {
 	return func(agent string) {
-		refused := proxy.Refused()
+		refused, overflowed := proxy.Refused(), proxy.Overflowed()
 		if err := proxy.Close(); err != nil {
 			st.warn(core.Msgf("review sandbox cleanup: the egress proxy was not fully closed (%v)", err))
 		}
-		if agent != "" && len(refused) > 0 {
-			st.warn(core.Msgf("the review sandbox refused %s a connection to %s; add a host under "+
-				"sandbox.egress_hosts in your settings only if your model setup needs it", agent, capList(refused)))
+		if agent != "" {
+			st.warnTurnedAway(agent, refused, overflowed)
 		}
+	}
+}
+
+func (st *state) warnTurnedAway(agent string, refused []string, overflowed int) {
+	if len(refused) > 0 {
+		st.warn(core.Msgf("the review sandbox refused %s a connection to %s; add a host under "+
+			"sandbox.egress_hosts in your settings only if your model setup needs it", agent, capList(refused)))
+	}
+	if overflowed > 0 {
+		st.warn(core.Msgf("the review sandbox turned away %d connection(s) from %s: it held as many at once "+
+			"as one launch may", overflowed, agent))
 	}
 }
 

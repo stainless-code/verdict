@@ -88,8 +88,9 @@ split instead of weakening either side.
 `budget_usd` inside personal `review` refuses as misplaced, and a
 `sandbox.loopback_ports` value that is not an integer from 1 to 65535, a
 `sandbox.egress_hosts` or `agents.<name>.egress_hosts` value that is not a
-host or `host:port` outside loopback, or either list over 64 entries refuses
-`bad-settings` naming the key.
+host or `host:port` the review proxy would connect to (loopback, link-local,
+multicast, and cloud metadata addresses are not), or either list over 64
+entries refuses `bad-settings` naming the key.
 
 ## Resolver
 

@@ -100,6 +100,18 @@ func TestLinuxReviewRefusesAPrivilegedLoopbackPort(t *testing.T) {
 	}
 }
 
+// TestLinuxRenderRefusesAProxyItCannotChain: a render that says sandboxed
+// would promise a launch that refuses.
+func TestLinuxRenderRefusesAProxyItCannotChain(t *testing.T) {
+	t.Parallel()
+	linuxOnly(t)
+	req, _ := sandboxRequest(t, "pi", lookEverything)
+	req.Environ = append(req.Environ, "ALL_PROXY=socks5://proxy.test:1080")
+	req.Print = true
+	_, ref := Run(t.Context(), req)
+	assertUnavailable(t, ref, "ALL_PROXY must name an http or https proxy")
+}
+
 // noNetworkNamespace is a host whose bubblewrap sandboxes files but cannot
 // make a network namespace.
 type noNetworkNamespace struct{ *hostScripted }
@@ -131,7 +143,7 @@ func TestOwnNetworkJoinsTheRowsHostsAndTheOperators(t *testing.T) {
 	t.Parallel()
 	row := &agentcatalog.Launch{EgressHosts: []string{"api.provider.test"}}
 	box := &reviewBox{loopbackPorts: []int{1024}}
-	if err := box.ownNetwork(row, []string{"gateway.corp.test:8443"}); err != nil {
+	if err := box.ownNetwork(row, []string{"gateway.corp.test:8443"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"api.provider.test:443", "gateway.corp.test:8443"}; !slices.Equal(box.egressHosts, want) {
@@ -150,13 +162,33 @@ func TestOwnNetworkRefusesWhatItCannotServe(t *testing.T) {
 		want  string
 		ports []int
 		hosts []string
+		env   []string
 	}{
 		{want: "can only forward ports from 1024 up", ports: []int{1023}},
 		{want: `the egress host "*" is not a host`, hosts: []string{"*"}},
+		{want: "ALL_PROXY must name an http or https proxy", env: []string{"ALL_PROXY=socks5://proxy.test:1080"}},
 	} {
 		box := &reviewBox{loopbackPorts: tc.ports}
-		if err := box.ownNetwork(&agentcatalog.Launch{}, tc.hosts); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if err := box.ownNetwork(&agentcatalog.Launch{}, tc.hosts, tc.env); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("ownNetwork = %v, want %q", err, tc.want)
+		}
+	}
+}
+
+// TestTurnedAwayConnectionsAreWarned: a review that lost its model to the
+// proxy must say which way it lost it.
+func TestTurnedAwayConnectionsAreWarned(t *testing.T) {
+	t.Parallel()
+	st := &state{req: &core.RunRequest{}}
+	st.warnTurnedAway("pi", nil, 0)
+	if len(st.warnings) != 0 {
+		t.Fatalf("warnings = %q, want none for a launch nothing was kept from", st.warnings)
+	}
+	st.warnTurnedAway("pi", []string{"a.test:443"}, 2)
+	got := strings.Join(st.warnings, "\n")
+	for _, want := range []string{"refused pi a connection to a.test:443", "turned away 2 connection(s) from pi"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("warnings = %q, want %q", got, want)
 		}
 	}
 }

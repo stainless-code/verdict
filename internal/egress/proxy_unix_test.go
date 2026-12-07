@@ -92,7 +92,14 @@ func (o *operator) requests() []string {
 
 func start(t *testing.T, cfg egress.Config) *egress.Proxy {
 	t.Helper()
-	proxy, err := egress.Start(t.Context(), cfg)
+	tune := egress.Defaults()
+	tune.Resolver = resolving(nil)
+	return startTuned(t, cfg, tune)
+}
+
+func startTuned(t *testing.T, cfg egress.Config, tune egress.Tuning) *egress.Proxy {
+	t.Helper()
+	proxy, err := egress.StartTuned(t.Context(), cfg, tune)
 	if err != nil {
 		t.Fatal(err)
 	}

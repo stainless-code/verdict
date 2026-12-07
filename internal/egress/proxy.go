@@ -11,17 +11,14 @@
 package egress
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
-	"crypto/tls"
-	"encoding/base64"
 	"errors"
 	"io"
 	"net"
 	"net/http"
-	"net/url"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,7 +27,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -40,7 +37,16 @@ const proxyUser = "verdict"
 const (
 	dialTimeout   = 30 * time.Second
 	headerTimeout = 30 * time.Second
-	maxHeader     = 16 << 10
+	// readTimeout bounds one whole request, and idleTimeout the wait for
+	// another; a tunnel outlives both.
+	readTimeout = time.Minute
+	idleTimeout = time.Minute
+	// tunnelIdle ends a tunnel that carried nothing either way. It is longer
+	// than a model thinks before it answers.
+	tunnelIdle = 15 * time.Minute
+	// maxConns is far above what one agent opens at once.
+	maxConns  = 128
+	maxHeader = 16 << 10
 	// maxRefused bounds what a hostile agent can make the warning remember.
 	maxRefused = 32
 	// maxHost is the longest DNS name with a port.
@@ -76,38 +82,52 @@ type Config struct {
 // opener makes one connection.
 type opener func(context.Context) (net.Conn, error)
 
+// tuning is what a test shortens or stands in for.
+type tuning struct {
+	Resolver *net.Resolver
+	Idle     time.Duration
+	MaxConns int
+}
+
 // Proxy serves one launch. Only its token opens it: sibling launches can see
 // the same filesystem, where a unix socket is reachable whatever the network.
 type Proxy struct {
-	server   *http.Server
-	upstream *upstream
-	conns    map[net.Conn]struct{}
-	dir      string
-	socket   string
-	token    string
-	auth     []byte
-	allow    []string
-	ports    []int
-	refused  []string
-	handlers sync.WaitGroup
-	mu       sync.Mutex
-	closed   bool
+	server     *http.Server
+	upstream   *upstream
+	cancel     context.CancelFunc
+	dir        string
+	socket     string
+	token      string
+	auth       []byte
+	allow      []string
+	ports      []int
+	refused    []string
+	handlers   sync.WaitGroup
+	idle       time.Duration
+	overflowed int
+	mu         sync.Mutex
+	closed     bool
 }
 
 // Start listens on a socket in a private directory of its own. The context
-// bounds every connection the proxy makes.
+// bounds every connection the proxy makes, and so does Close.
 func Start(ctx context.Context, cfg Config) (*Proxy, error) {
+	return start(ctx, cfg, tuning{Idle: tunnelIdle, MaxConns: maxConns})
+}
+
+func start(ctx context.Context, cfg Config, tune tuning) (*Proxy, error) {
 	up, err := operatorProxy(cfg.Env)
 	if err != nil {
 		return nil, err
 	}
+	up.resolver = tune.Resolver
 	token := rand.Text()
 	dir, err := socketDir()
 	if err != nil {
 		return nil, err
 	}
 	p := &Proxy{
-		upstream: up, conns: map[net.Conn]struct{}{}, dir: dir, socket: filepath.Join(dir, "s"),
+		upstream: up, dir: dir, socket: filepath.Join(dir, "s"), idle: tune.Idle,
 		token: token, auth: []byte(basicAuth(proxyUser, token)),
 		allow: slices.Clone(cfg.Allow), ports: slices.Clone(cfg.LoopbackPorts),
 	}
@@ -116,11 +136,16 @@ func Start(ctx context.Context, cfg Config) (*Proxy, error) {
 		_ = os.RemoveAll(dir)
 		return nil, jq.Sealed("listen for the review's egress proxy", err)
 	}
+	ctx, p.cancel = context.WithCancel(ctx)
 	p.server = &http.Server{
-		Handler: p, ReadHeaderTimeout: headerTimeout, MaxHeaderBytes: maxHeader,
-		BaseContext: func(net.Listener) context.Context { return ctx },
+		Handler: p, ReadHeaderTimeout: headerTimeout, ReadTimeout: readTimeout, IdleTimeout: idleTimeout,
+		MaxHeaderBytes: maxHeader,
+		// net/http would answer OPTIONS * itself, before the token is read.
+		DisableGeneralOptionsHandler: true,
+		BaseContext:                  func(net.Listener) context.Context { return ctx },
 	}
-	go func() { _ = p.server.Serve(ln) }() //nolint:errcheck // ends when Close closes the server
+	listener := &capped{Listener: ln, slots: make(chan struct{}, tune.MaxConns), over: p.overflow}
+	go func() { _ = p.server.Serve(listener) }() //nolint:errcheck // ends when Close closes the server
 	return p, nil
 }
 
@@ -153,14 +178,27 @@ func (p *Proxy) Refused() []string {
 	return slices.Clone(p.refused)
 }
 
-// Close ends every connection and removes the socket.
+// Overflowed counts the connections turned away because the launch already
+// held as many as it may.
+func (p *Proxy) Overflowed() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.overflowed
+}
+
+func (p *Proxy) overflow() {
+	p.mu.Lock()
+	p.overflowed++
+	p.mu.Unlock()
+}
+
+// Close ends every connection and whatever is being waited on for one, and
+// removes the socket.
 func (p *Proxy) Close() error {
 	p.mu.Lock()
 	p.closed = true
-	for conn := range p.conns {
-		_ = conn.Close()
-	}
 	p.mu.Unlock()
+	p.cancel()
 	err := p.server.Close()
 	p.handlers.Wait()
 	return errors.Join(err, os.RemoveAll(p.dir)) //nolint:wrapcheck // the caller only reports it
@@ -174,7 +212,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer p.handlers.Done()
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get(headerAuth)), p.auth) != 1 {
 		w.Header().Set("Proxy-Authenticate", `Basic realm="verdict"`)
-		http.Error(w, "verdict: this review's proxy needs its token", http.StatusProxyAuthRequired)
+		deny(w, http.StatusProxyAuthRequired, "verdict: this review's proxy needs its token")
 		return
 	}
 	if r.Method != http.MethodConnect {
@@ -187,11 +225,14 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	remote, err := dial(r.Context())
-	if err != nil {
-		http.Error(w, "verdict: could not connect to the destination", http.StatusBadGateway)
-		return
+	switch {
+	case errors.Is(err, errHostLocal):
+		p.refuse(w, r.Host, http.StatusForbidden, "verdict: this host resolves to an address on this machine or its link")
+	case err != nil:
+		deny(w, http.StatusBadGateway, "verdict: could not connect to the destination")
+	default:
+		p.tunnel(r.Context(), w, remote)
 	}
-	p.tunnel(w, remote)
 }
 
 func (p *Proxy) enter() bool {
@@ -212,6 +253,14 @@ func (p *Proxy) refuse(w http.ResponseWriter, target string, status int, why str
 		p.refused = append(p.refused, shown)
 	}
 	p.mu.Unlock()
+	deny(w, status, why)
+}
+
+// deny answers and ends the connection. net/http would first read what is left
+// of the request, however slowly it came, so no more of it is accepted.
+func deny(w http.ResponseWriter, status int, why string) {
+	w.Header().Set("Connection", "close")
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now()) //nolint:errcheck // readTimeout still bounds it
 	http.Error(w, why, status)
 }
 
@@ -234,15 +283,27 @@ func (p *Proxy) route(target string) (opener, bool) {
 	if err != nil {
 		return nil, false
 	}
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if ip := net.ParseIP(host); host == localhost || ip != nil && ip.IsLoopback() {
+	host = agentcatalog.CanonicalHost(host)
+	if namesLoopback(host) {
 		return p.loopbackRoute(port)
 	}
 	address := net.JoinHostPort(host, port)
-	if !slices.Contains(p.allow, address) {
+	if neverReached(host) || !slices.Contains(p.allow, address) {
 		return nil, false
 	}
 	return func(ctx context.Context) (net.Conn, error) { return p.upstream.dial(ctx, address) }, true
+}
+
+// namesLoopback is the one way a client asks for the host's own service.
+func namesLoopback(host string) bool {
+	addr, err := netip.ParseAddr(host)
+	return host == localhost || err == nil && addr.IsLoopback()
+}
+
+// neverReached refuses what the list may not hold, whatever it holds.
+func neverReached(host string) bool {
+	addr, err := netip.ParseAddr(host)
+	return agentcatalog.LoopbackName(host) || err == nil && agentcatalog.HostLocal(addr)
 }
 
 // loopbackRoute opens the host's own loopback for a listed port alone.
@@ -268,55 +329,57 @@ func dialLoopback(ctx context.Context, port string) (net.Conn, error) {
 	return nil, errors.Join(failures...) //nolint:wrapcheck // only the failure itself is read
 }
 
-func (p *Proxy) tunnel(w http.ResponseWriter, remote net.Conn) {
-	defer p.forget(remote)
-	if !p.track(remote) {
-		return
-	}
+// tunnel carries the two connections until both sides finish, the proxy
+// closes, or neither says anything for p.idle.
+func (p *Proxy) tunnel(ctx context.Context, w http.ResponseWriter, remote net.Conn) {
+	defer func() { _ = remote.Close() }()
 	client, buffered, err := http.NewResponseController(w).Hijack()
 	if err != nil {
 		return
 	}
-	defer p.forget(client)
-	if !p.track(client) {
-		return
+	defer func() { _ = client.Close() }()
+	shut := func() {
+		_ = client.Close()
+		_ = remote.Close()
 	}
-	// The server's read deadline for the header is still armed.
+	defer context.AfterFunc(ctx, shut)()
+	// The server's read deadline for the request is still armed.
 	if err := client.SetDeadline(time.Time{}); err != nil {
 		return
 	}
 	if _, err := io.WriteString(client, established); err != nil {
 		return
 	}
-	splice(client, buffered, remote)
+	idle := time.AfterFunc(p.idle, shut)
+	defer idle.Stop()
+	touch := func() { idle.Reset(p.idle) }
+	splice(client, touching{from: buffered, touch: touch}, remote, touching{from: remote, touch: touch})
 }
 
-func (p *Proxy) track(conn net.Conn) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.closed {
-		return false
+// touching reports every read that carried something.
+type touching struct {
+	from  io.Reader
+	touch func()
+}
+
+// Read implements [io.Reader].
+func (t touching) Read(b []byte) (int, error) {
+	n, err := t.from.Read(b)
+	if n > 0 {
+		t.touch()
 	}
-	p.conns[conn] = struct{}{}
-	return true
+	return n, err //nolint:wrapcheck // io.Copy reads io.EOF itself
 }
 
-func (p *Proxy) forget(conn net.Conn) {
-	p.mu.Lock()
-	delete(p.conns, conn)
-	p.mu.Unlock()
-	_ = conn.Close()
-}
-
-// splice copies both ways until each side has finished sending. fromClient
-// reads the client past whatever was already buffered.
-func splice(client net.Conn, fromClient io.Reader, remote net.Conn) {
+// splice copies both ways until each side has finished sending. The readers
+// are the connections' own, or what is already buffered ahead of them.
+func splice(client net.Conn, fromClient io.Reader, remote net.Conn, fromRemote io.Reader) {
 	var up sync.WaitGroup
 	up.Go(func() {
 		_, _ = io.Copy(remote, fromClient) //nolint:errcheck // either side may end a tunnel any way it likes
 		closeWrite(remote)
 	})
-	_, _ = io.Copy(client, remote) //nolint:errcheck // as above
+	_, _ = io.Copy(client, fromRemote) //nolint:errcheck // as above
 	closeWrite(client)
 	up.Wait()
 }
@@ -329,169 +392,4 @@ func closeWrite(conn net.Conn) {
 		return
 	}
 	_ = conn.Close()
-}
-
-// upstream is the operator's own egress proxy and the hosts they reach
-// without it.
-type upstream struct {
-	proxy  *url.URL
-	direct []string
-}
-
-// operatorProxy reads the operator's proxy variables the way their agent did
-// while it shared the host's network.
-func operatorProxy(env []string) (*upstream, error) {
-	name, value := firstSet(env, "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY")
-	if value == "" {
-		return &upstream{}, nil
-	}
-	if !strings.Contains(value, "://") {
-		value = schemeHTTP + "://" + value
-	}
-	parsed, err := url.Parse(value)
-	// The value may carry credentials, so no refusal quotes it.
-	if err != nil || parsed.Hostname() == "" || parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS {
-		return nil, jq.NewErrf("%s must name an http or https proxy, which verdict's review proxy chains through", name)
-	}
-	_, direct := firstSet(env, "no_proxy", "NO_PROXY")
-	return &upstream{proxy: parsed, direct: strings.Split(direct, ",")}, nil
-}
-
-// firstSet is the first of names env gives a value.
-func firstSet(env []string, names ...string) (name, value string) {
-	for _, name := range names {
-		if value := hostsandbox.EnvLookup(env, name); value != "" {
-			return name, value
-		}
-	}
-	return "", ""
-}
-
-// bypasses reports a NO_PROXY match: a host, a domain above it, an address
-// range, or `*`, each with an optional port.
-func (u *upstream) bypasses(host, port string) bool {
-	return slices.ContainsFunc(u.direct, func(entry string) bool {
-		return noProxyEntry(strings.ToLower(strings.TrimSpace(entry)), host, port)
-	})
-}
-
-func noProxyEntry(entry, host, port string) bool {
-	if entry == "*" {
-		return true
-	}
-	if _, block, err := net.ParseCIDR(entry); err == nil {
-		ip := net.ParseIP(host)
-		return ip != nil && block.Contains(ip)
-	}
-	if only, p, err := net.SplitHostPort(entry); err == nil {
-		return p == port && underDomain(host, only)
-	}
-	return underDomain(host, entry)
-}
-
-func underDomain(host, domain string) bool {
-	domain = strings.TrimPrefix(strings.TrimPrefix(domain, "*"), ".")
-	return domain != "" && (host == domain || strings.HasSuffix(host, "."+domain))
-}
-
-// dial connects to address directly or through the operator's proxy.
-func (u *upstream) dial(ctx context.Context, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return nil, jq.Sealed("read the destination", err)
-	}
-	if u.proxy == nil || u.bypasses(host, port) {
-		return dialTCP(ctx, address, "connect to the destination")
-	}
-	return u.through(ctx, address)
-}
-
-func dialTCP(ctx context.Context, address, doing string) (net.Conn, error) {
-	conn, err := (&net.Dialer{Timeout: dialTimeout}).DialContext(ctx, "tcp", address)
-	if err != nil {
-		return nil, jq.Sealed(doing, err)
-	}
-	return conn, nil
-}
-
-// through opens a tunnel to address on the operator's proxy.
-func (u *upstream) through(ctx context.Context, address string) (net.Conn, error) {
-	via := u.proxy.Host
-	if u.proxy.Port() == "" {
-		via = net.JoinHostPort(u.proxy.Hostname(), map[string]string{schemeHTTP: "80", schemeHTTPS: tlsPort}[u.proxy.Scheme])
-	}
-	conn, err := dialTCP(ctx, via, "connect to your proxy")
-	if err != nil {
-		return nil, err
-	}
-	// A proxy that never answers must not outlive the launch it serves.
-	raw := conn
-	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
-	defer stop()
-	if u.proxy.Scheme == schemeHTTPS {
-		conn = tls.Client(conn, &tls.Config{ServerName: u.proxy.Hostname(), MinVersion: tls.VersionTLS12})
-	}
-	tunneled, err := connect(conn, address, userAuth(u.proxy.User))
-	if err != nil {
-		_ = conn.Close()
-		return nil, err
-	}
-	return tunneled, nil
-}
-
-// userAuth is the Proxy-Authorization value for a proxy URL's credentials.
-func userAuth(user *url.Userinfo) string {
-	if user == nil {
-		return ""
-	}
-	password, _ := user.Password()
-	return basicAuth(user.Username(), password)
-}
-
-func basicAuth(user, password string) string {
-	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
-}
-
-// connect asks the proxy on conn for a tunnel to address.
-func connect(conn net.Conn, address, auth string) (net.Conn, error) {
-	if err := conn.SetDeadline(time.Now().Add(dialTimeout)); err != nil {
-		return nil, jq.Sealed(opening, err)
-	}
-	request := "CONNECT " + address + " HTTP/1.1\r\nHost: " + address + "\r\n"
-	if auth != "" {
-		request += headerAuth + ": " + auth + "\r\n"
-	}
-	if _, err := io.WriteString(conn, request+"\r\n"); err != nil {
-		return nil, jq.Sealed(opening, err)
-	}
-	reader := bufio.NewReader(conn)
-	resp, err := http.ReadResponse(reader, &http.Request{Method: http.MethodConnect})
-	if err != nil {
-		return nil, jq.Sealed(opening, err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, jq.NewErrf("the proxy answered %d to CONNECT", resp.StatusCode)
-	}
-	if err := conn.SetDeadline(time.Time{}); err != nil {
-		return nil, jq.Sealed(opening, err)
-	}
-	return &bufferedConn{Conn: conn, reader: reader}, nil
-}
-
-// bufferedConn keeps the bytes that arrived behind the proxy's answer.
-type bufferedConn struct {
-	net.Conn
-	reader *bufio.Reader
-}
-
-// Read implements [net.Conn].
-func (c *bufferedConn) Read(b []byte) (int, error) {
-	return c.reader.Read(b) //nolint:wrapcheck // a net.Conn passes io.EOF through
-}
-
-// CloseWrite forwards the half close the embedded interface hides.
-func (c *bufferedConn) CloseWrite() error {
-	closeWrite(c.Conn)
-	return nil
 }
