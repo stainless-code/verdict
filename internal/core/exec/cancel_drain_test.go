@@ -153,12 +153,9 @@ func TestWatcherLeavesARunningLeaderToTheCancelHook(t *testing.T) {
 	}
 	defer releaseTree(proc)
 	ctx := newFiredContext(context.DeadlineExceeded)
-	ctx.fire()
 	owner := &canceller{proc: proc}
 	stop := owner.watch(ctx)
-	// stop alone could win the race with the ended context, so the watcher is
-	// given the time a kill takes before it is stopped.
-	time.Sleep(100 * time.Millisecond)
+	endForWatcher(t, ctx)
 	stop()
 	if owner.leftKilled.Load() {
 		t.Error("a running leader was recorded as a left-behind tree")
@@ -193,7 +190,7 @@ func TestHookEndsTheTreeOfALeaderTheWatcherSawRunning(t *testing.T) {
 			owner.leftKilled.Load(), owner.expired.Load())
 	}
 	assertPidDead(t, left.pidFile)
-	wantExit(t, proc, 3)
+	wantSurvivorLeaderExit(t, proc)
 }
 
 // TestWatcherLeavesATreeTheHookClaimed proves a watcher that wakes after the
@@ -201,17 +198,15 @@ func TestHookEndsTheTreeOfALeaderTheWatcherSawRunning(t *testing.T) {
 // winding down, so an operator cancel never reads as an orphan kill.
 func TestWatcherLeavesATreeTheHookClaimed(t *testing.T) {
 	proc, left := startWithSurvivor(t)
-	wantExit(t, proc, 3)
+	wantSurvivorLeaderExit(t, proc)
 	var owner canceller
 	// A hook that reports success stands for one that signaled a running leader.
 	if err := owner.own(proc, 0, func() error { return nil })(); err != nil {
 		t.Fatal(err)
 	}
 	ctx := newFiredContext(context.Canceled)
-	ctx.fire()
 	stop := owner.watch(ctx)
-	// stop alone could win the race with the ended context.
-	time.Sleep(100 * time.Millisecond)
+	endForWatcher(t, ctx)
 	stop()
 	if owner.leftKilled.Load() {
 		t.Error("a claimed tree was recorded as left behind")
@@ -220,6 +215,21 @@ func TestWatcherLeavesATreeTheHookClaimed(t *testing.T) {
 	testenv.Until(t, func() bool {
 		_, err := os.Stat(left.answer)
 		return err == nil
+	})
+}
+
+// endForWatcher ends ctx by handing the watcher its signal: the send lands only
+// once the watcher has taken it, so a stop that follows cannot get ahead of it
+// and returns after everything the watcher did with it.
+func endForWatcher(t *testing.T, ctx *firedContext) {
+	t.Helper()
+	testenv.Until(t, func() bool {
+		select {
+		case ctx.done <- struct{}{}:
+			return true
+		default:
+			return false
+		}
 	})
 }
 

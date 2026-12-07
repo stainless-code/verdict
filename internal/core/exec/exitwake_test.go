@@ -88,14 +88,14 @@ func TestCancelHooksOnAnUnreapedLeader(t *testing.T) {
 	testenv.Until(t, func() bool { return unreaped(t, proc.Process.Pid) })
 	assertWatchdogHookLeaves(t, proc, left)
 	assertRunnerHookEnds(t, proc, left)
-	wantExit(t, proc, 3)
+	wantSurvivorLeaderExit(t, proc)
 }
 
 // TestCancelHooksOnAReapedLeader proves the same for a leader Wait has already
 // collected.
 func TestCancelHooksOnAReapedLeader(t *testing.T) {
 	proc, left := startWithSurvivor(t)
-	wantExit(t, proc, 3)
+	wantSurvivorLeaderExit(t, proc)
 	assertWatchdogHookLeaves(t, proc, left)
 	assertRunnerHookEnds(t, proc, left)
 }
@@ -103,6 +103,9 @@ func TestCancelHooksOnAReapedLeader(t *testing.T) {
 // survivor is the descendant a leader left running: it writes answer once ask
 // exists, which only a process nothing has signaled can do.
 type survivor struct{ pidFile, ask, answer string }
+
+// survivorLeaderExit is the status a [startWithSurvivor] leader chooses.
+const survivorLeaderExit = 3
 
 // startWithSurvivor starts a leader that exits 3 and leaves a [survivor] in its
 // group.
@@ -208,12 +211,14 @@ func closed(done <-chan struct{}) bool {
 	}
 }
 
-func wantExit(t *testing.T, proc *osexec.Cmd, code int) {
+// wantSurvivorLeaderExit collects a [startWithSurvivor] leader and wants the
+// status it chose.
+func wantSurvivorLeaderExit(t *testing.T, proc *osexec.Cmd) {
 	t.Helper()
 	err := collect(t, proc)
 	exitErr, ok := errors.AsType[*osexec.ExitError](err)
-	if !ok || exitErr.ExitCode() != code {
-		t.Fatalf("Wait = %v, want exit %d", err, code)
+	if !ok || exitErr.ExitCode() != survivorLeaderExit {
+		t.Fatalf("Wait = %v, want exit %d", err, survivorLeaderExit)
 	}
 }
 
