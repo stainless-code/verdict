@@ -76,7 +76,7 @@ func AggregateMTD(stateDir string, now time.Time) MTD {
 	for _, e := range entries {
 		dir := filepath.Join(stateDir, e.Name())
 		switch {
-		case strings.HasPrefix(e.Name(), CheckoutPrefix):
+		case e.IsDir() && IsCheckout(dir):
 		case e.IsDir():
 			m.Unreadable = append(m.Unreadable, aggregateBundle(dir, month, sum, &known, &unknown)...)
 		case e.Type() != 0:
@@ -130,9 +130,6 @@ func (m *MTD) settle(sum *big.Rat, known, unknown int) {
 // suppresses the requested month's ledger rows. It returns what it could not
 // read.
 func aggregateBundle(bundleDir, month string, sum *big.Rat, known, unknown *int) []error {
-	// A bundle whose spawns are receipted one by one (the self-review loop's)
-	// is counted from those receipts alone: each carries its own source, and
-	// the agent's bundle-level cost record would count the same spend again.
 	var bad []error
 	ledger, err := ReadLedger(bundleDir)
 	if err != nil {
@@ -140,8 +137,14 @@ func aggregateBundle(bundleDir, month string, sum *big.Rat, known, unknown *int)
 	}
 	owners, perSpawn := ledgerOwners(ledger)
 	meta := &recordedMeta{maxAt: map[string]time.Time{}, owners: owners}
+	// Every cost record is read whatever the bundle's shape, so a broken one is
+	// always reported. A bundle whose spawns are receipted one by one (the
+	// self-review loop's) is counted from those receipts alone: each carries its
+	// own source, and the agent's record would count the same spend again.
+	records, unread := readRecorded(bundleDir)
+	bad = append(bad, unread...)
 	if !perSpawn {
-		bad = append(bad, aggregateRecorded(bundleDir, month, sum, known, unknown, meta)...)
+		countRecorded(records, month, sum, known, unknown, meta)
 	}
 	aggregateLedger(ledger, month, sum, known, unknown, meta)
 	return bad
@@ -248,29 +251,32 @@ func (m *recordedMeta) note(exec string, at time.Time) {
 	m.maxAt[exec] = at
 }
 
-// aggregateRecorded counts the bundle's recorded cost files — cost.json
-// plus the chunk cost files — mirroring the report rollup's selection:
-// manifest chunk names plus the chunk-*.cost.json glob, deduplicated so
-// a chunk named by both is counted once. It counts only receipts whose
-// timestamp falls in month and returns the meta describing those in-month
-// recorded receipts; records outside month, and records without a parseable
-// timestamp, name no month's spend and never suppress the ledger.
-func aggregateRecorded(bundleDir, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) []error {
-	var bad []error
+// readRecorded reads the bundle's recorded cost files — cost.json plus the
+// chunk cost files — mirroring the report rollup's selection: manifest chunk
+// names plus the chunk-*.cost.json glob, deduplicated so a chunk named by both
+// is read once. bad names what could not be read.
+func readRecorded(bundleDir string) (records []any, bad []error) {
 	names, err := recordedCostNames(bundleDir)
 	if err != nil {
 		bad = []error{err}
 	}
 	for _, name := range names {
-		records, err := readRows(bundleDir, name, true)
+		rows, err := readRows(bundleDir, name, true)
 		if err != nil {
 			bad = append(bad, err)
 		}
-		for _, rec := range records {
-			processCostRecord(rec, month, sum, known, unknown, meta)
-		}
+		records = append(records, rows...)
 	}
-	return bad
+	return records, bad
+}
+
+// countRecorded counts the recorded receipts whose timestamp falls in month and
+// notes them in meta. Records outside month, and records without a parseable
+// timestamp, name no month's spend and never suppress the ledger.
+func countRecorded(records []any, month string, sum *big.Rat, known, unknown *int, meta *recordedMeta) {
+	for _, rec := range records {
+		processCostRecord(rec, month, sum, known, unknown, meta)
+	}
 }
 
 // recordedCostNames lists the bundle record and every chunk record. The error

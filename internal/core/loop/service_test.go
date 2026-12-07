@@ -1218,6 +1218,43 @@ func TestLoopStopsOnAnUnreadableReceiptUnderACeiling(t *testing.T) {
 	}
 }
 
+// TestLoopWithholdsAPassOverAnUnreadableReceipt proves a passing round is
+// stopped on too: no later round would be there to do it.
+func TestLoopWithholdsAPassOverAnUnreadableReceipt(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 3)
+	h.script.gate[1] = true
+	h.req.MaxCostUSD = "100"
+	resp, ref := run(t.Context(), h.req, unreadableSpend{&fake{t: t, s: h.script}})
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	requireWithheldPass(t, resp.Data)
+}
+
+func requireWithheldPass(t *testing.T, d *Data) {
+	t.Helper()
+	if d.Stop != StopCostBudget || d.Passed {
+		t.Fatalf("stop = %q, passed = %v, want an unpassed cost-budget", d.Stop, d.Passed)
+	}
+	if d.Refusal == nil || d.Refusal.Code != "spend-unreadable" || d.Rounds[0].Refusal != d.Refusal {
+		t.Fatalf("refusal = %+v, want spend-unreadable on the run and its round", d.Refusal)
+	}
+}
+
+func TestLoopPassesOverAnUnreadableReceiptWithoutACeiling(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 1)
+	h.script.gate[1] = true
+	resp, ref := run(t.Context(), h.req, unreadableSpend{&fake{t: t, s: h.script}})
+	if ref != nil {
+		t.Fatal(ref)
+	}
+	if resp.Data.Stop != StopPass || !resp.Data.Passed {
+		t.Fatalf("stop = %q, want pass: no ceiling is set", resp.Data.Stop)
+	}
+}
+
 func TestLoopWarnsOnAnUnreadableReceiptWithoutACeiling(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 1)

@@ -46,7 +46,7 @@ func writeTail(ctx context.Context, ctx2 *fetchRunCtx, in impactInput, req *Requ
 	if err := writeEvidenceAndProcedure(ctx, ctx2, in, f.Context, f.Spec, req.TimeUTC()); err != nil {
 		return err
 	}
-	if ref := writeTailReceipt(ctx2, budget); ref != nil {
+	if ref := writeTailReceipt(ctx, ctx2, budget); ref != nil {
 		return ref
 	}
 	return nil
@@ -488,7 +488,7 @@ func fetchTailLocal(
 	if err := writeBundleProcedure(ctx2.dir); err != nil {
 		return nil, "", err
 	}
-	if ref := writeTailReceipt(ctx2, budget); ref != nil {
+	if ref := writeTailReceipt(ctx, ctx2, budget); ref != nil {
 		return nil, "", ref
 	}
 	next := "feed " + ctx2.dir + "/procedure.md + " +

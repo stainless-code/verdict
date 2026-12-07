@@ -389,6 +389,9 @@ func fetchPrepare(ctx2 *fetchRunCtx, req *Request, f *Flags) (*budgetState, stri
 		return nil, "", ref
 	}
 	ctx2.dir = dir
+	if ref := checkConsentedLedger(f.BudgetConsent, dir); ref != nil {
+		return nil, "", ref
+	}
 	if ref := clearNonDeltaDelta(dir, f); ref != nil {
 		return nil, "", ref
 	}
@@ -456,7 +459,7 @@ func phaseTwo(
 	if gateErr := budgetGate(ctx2.runner, budget, resolved, f.BudgetConsent); gateErr != nil {
 		return budgetRefusal(gateErr)
 	}
-	return checkReceiptLedger(budget, dir)
+	return nil
 }
 
 func prExtraPaths(prJSON string) string {

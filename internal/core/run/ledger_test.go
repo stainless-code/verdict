@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
@@ -44,5 +45,21 @@ func TestSpendRefusesToAppendToABrokenLedger(t *testing.T) {
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != `{"projected_usd":9}` {
 		t.Fatalf("ledger = %q, %v, want it untouched", got, err)
+	}
+}
+
+// TestSpendNeverWritesALedgerItCouldNotReadBack proves run's writer holds the
+// rendered ledger to the reader's rules too.
+func TestSpendNeverWritesALedgerItCouldNotReadBack(t *testing.T) {
+	t.Parallel()
+	state, dir := spendState(t)
+	ref := state.updateLedger(t.Context(), dir, func(rows []any) []any {
+		return append(rows, jq.NewObj("projected_usd", jq.Number("NaN")))
+	})
+	if ref == nil || ref.Code != codeRecordFailed || !strings.Contains(ref.Message, "would not read back") {
+		t.Fatalf("append = %v, want record-failed", ref)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "budget.json")); !os.IsNotExist(err) {
+		t.Fatalf("budget.json stat = %v, want nothing written", err)
 	}
 }

@@ -479,7 +479,7 @@ func writeMeasuredUsage(t *testing.T, root, usd string) string {
 // recordConsent writes the armed receipt.
 func recordConsent(t *testing.T, r *session, st *budgetState, dir string) {
 	t.Helper()
-	if ref := writeBudgetReceipt(r, st, dir, "2026-11-02T12:00:00Z"); ref != nil {
+	if ref := writeBudgetReceipt(t.Context(), r, st, dir, "2026-11-02T12:00:00Z"); ref != nil {
 		t.Fatal(ref)
 	}
 }

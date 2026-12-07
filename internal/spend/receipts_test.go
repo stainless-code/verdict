@@ -140,15 +140,59 @@ func TestAFileWhereTheChunksBelongIsNeverNoSpend(t *testing.T) {
 func TestAnIsolatedCheckoutHoldsNoReceipts(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	checkout := filepath.Join(stateDirOf(root), ".worktree-mine")
-	if err := os.MkdirAll(checkout, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	// The reviewed project's own file, not a verdict ledger.
-	if err := os.WriteFile(filepath.Join(checkout, "budget.json"), []byte(`{"limit":1}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	checkoutNamed(t, root, map[string]string{".git": "gitdir: elsewhere\n", "budget.json": `{"limit":1}`})
 	if got := spend.AggregateMTD(stateDirOf(root), receiptNow); len(got.Unreadable) != 0 {
 		t.Fatalf("MTD = %+v, want the checkout skipped", got)
+	}
+}
+
+// TestABundleNamedLikeACheckoutIsStillCounted proves a name alone hides no
+// receipt: only a linked worktree is skipped.
+func TestABundleNamedLikeACheckoutIsStillCounted(t *testing.T) {
+	t.Parallel()
+	for name, files := range map[string]map[string]string{
+		"no git entry":     {},
+		"a git directory":  {".git/HEAD": "ref: refs/heads/main\n"},
+		"another git file": {".git": "not a pointer\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			files["budget.json"] = `[{"at":"2026-05-02T12:00:00Z","projected_usd":3}]`
+			checkoutNamed(t, root, files)
+			if got := spend.AggregateMTD(stateDirOf(root), receiptNow); got.KnownUSD != "3" {
+				t.Fatalf("MTD = %+v, want the receipt counted", got)
+			}
+		})
+	}
+}
+
+// checkoutNamed writes files into a state entry named like a checkout.
+func checkoutNamed(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, body := range files {
+		path := filepath.Join(stateDirOf(root), ".worktree-mine", filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestASpawnReceiptedBundleStillReportsABrokenCostRecord proves a bundle
+// counted from its spawn receipts is still held to every file it carries.
+func TestASpawnReceiptedBundleStillReportsABrokenCostRecord(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"cost.json", "chunks/chunk-01.cost.json"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			bundleWith(t, root, "budget.json", `[{"at":"2026-05-15T12:00:00Z","scope":"spawn","projected_usd":0.2}]`)
+			bundleWith(t, root, name, "{not json")
+			wantUncounted(t, root, "42/"+name+" is not a JSON spend record")
+		})
 	}
 }

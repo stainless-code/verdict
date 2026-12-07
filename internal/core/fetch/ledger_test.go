@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storelock"
 )
 
@@ -17,11 +20,170 @@ const spentLedger = "[\n  {\n    \"at\": \"2026-01-01T00:00:00Z\",\n    \"projec
 
 // consentReceipt writes one armed receipt into dir.
 func consentReceipt(dir string) (*core.RefusalError, string) {
+	return writeArmed(context.Background(), dir, &budgetState{receiptNeeded: true, estTier: "standard"})
+}
+
+func writeArmed(ctx context.Context, dir string, st *budgetState) (*core.RefusalError, string) {
 	var human strings.Builder
 	r := &session{Human: &human, Diag: io.Discard, warnings: new([]string)}
-	st := budgetState{receiptNeeded: true, estTier: "standard"}
-	ref := writeBudgetReceipt(r, &st, filepath.ToSlash(dir), "2026-01-02T03:04:05Z")
+	ref := writeBudgetReceipt(ctx, r, st, filepath.ToSlash(dir), "2026-01-02T03:04:05Z")
 	return ref, human.String()
+}
+
+// paddedLedger is a readable one-row ledger short bytes under the read limit.
+func paddedLedger(short int) string {
+	const open, closing = `[{"a":"`, `"}]`
+	return open + strings.Repeat("x", int(jq.MaxCostBytes)-len(open)-len(closing)-short) + closing
+}
+
+// requireUnrecorded pins record-failed naming why, with the ledger left as it
+// was.
+func requireUnrecorded(t *testing.T, ref *core.RefusalError, dir, why, before string) {
+	t.Helper()
+	if ref == nil || ref.Code != "record-failed" || !strings.Contains(ref.Message, why) {
+		t.Fatalf("receipt = %.300v, want record-failed saying %q", ref, why)
+	}
+	if got := ledgerBytes(t, dir); got != before {
+		t.Fatalf("a refused receipt rewrote the ledger (%d bytes, was %d)", len(got), len(before))
+	}
+}
+
+// TestReceiptNeverWritesALedgerTheNextReadRefuses proves the rendered ledger is
+// held to the reader's rules before it replaces the file.
+func TestReceiptNeverWritesALedgerTheNextReadRefuses(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		body, estimate, why string
+	}{
+		"oversize":    {paddedLedger(40), "", "larger than any spend record"},
+		"invalid row": {spentLedger, "NaN", "would not read back"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeLedgerFile(t, dir, tc.body)
+			ref, _ := writeArmed(t.Context(), dir,
+				&budgetState{receiptNeeded: true, estTier: "standard", estUSD: tc.estimate})
+			requireUnrecorded(t, ref, dir, tc.why, tc.body)
+		})
+	}
+}
+
+// TestACanceledFetchRecordsNoReceipt proves the wait for the ledger's lock
+// ends with the run.
+func TestACanceledFetchRecordsNoReceipt(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeLedgerFile(t, dir, spentLedger)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	ref, human := writeArmed(ctx, dir, &budgetState{receiptNeeded: true, estTier: "standard"})
+	if ref == nil || ref.Code != codeCanceled || human != "" {
+		t.Fatalf("receipt = %v (said %q), want canceled", ref, human)
+	}
+	if got := ledgerBytes(t, dir); got != spentLedger {
+		t.Fatalf("a canceled run rewrote the ledger: %q", got)
+	}
+}
+
+// staleBundle seeds the files an earlier fetch left beside the ledger.
+func staleBundle(t *testing.T, dir string) {
+	t.Helper()
+	for _, name := range []string{"PR.json", "full.diff", "controls.json", "incremental.diff", "incremental.diff.note"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("old "+name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// bundleFiles reads every file in dir by name.
+func bundleFiles(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, e := range entries {
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[e.Name()] = string(raw)
+	}
+	return files
+}
+
+func requireSameBundle(t *testing.T, dir string, before map[string]string) {
+	t.Helper()
+	after := bundleFiles(t, dir)
+	names := func(m map[string]string) []string { return slices.Sorted(maps.Keys(m)) }
+	if !maps.Equal(before, after) {
+		t.Fatalf("a refused fetch changed the bundle: had %q, has %q", names(before), names(after))
+	}
+}
+
+// requireRefusedUntouched pins a refusal that names the ledger and changes no
+// file in the bundle.
+func requireRefusedUntouched(t *testing.T, err error, code, dir string, before map[string]string) {
+	t.Helper()
+	if ref := requireRefusal(t, err, code); !strings.Contains(ref.Message, "budget.json") {
+		t.Fatalf("refusal %.300q does not name the ledger", ref.Message)
+	}
+	requireSameBundle(t, dir, before)
+}
+
+// refusedLedgers are the ledgers a consented fetch cannot append to.
+func refusedLedgers() map[string]struct{ body, code string } {
+	return map[string]struct{ body, code string }{
+		"unreadable": {"{not json", "spend-unreadable"},
+		"full":       {paddedLedger(1024), "record-failed"},
+	}
+}
+
+// TestARefusedConsentedFetchLeavesTheBundleUntouched proves the ledger is
+// checked before the fetch writes or removes anything in an existing bundle.
+func TestARefusedConsentedFetchLeavesTheBundleUntouched(t *testing.T) {
+	for name, tc := range refusedLedgers() {
+		t.Run(name, func(t *testing.T) {
+			req, dir := seededPRBundle(t, tc.body)
+			staleBundle(t, dir)
+			before := bundleFiles(t, dir)
+			_, err := Run(context.Background(), req)
+			requireRefusedUntouched(t, err, tc.code, dir, before)
+		})
+	}
+}
+
+// TestARefusedConsentedLocalFetchLeavesTheBundleUntouched is the fetch-local
+// order.
+func TestARefusedConsentedLocalFetchLeavesTheBundleUntouched(t *testing.T) {
+	for name, tc := range refusedLedgers() {
+		t.Run(name, func(t *testing.T) {
+			req, dir := seededLocalBundle(t, tc.body)
+			staleBundle(t, dir)
+			before := bundleFiles(t, dir)
+			_, err := RunLocal(context.Background(), req)
+			requireRefusedUntouched(t, err, tc.code, dir, before)
+		})
+	}
+}
+
+// TestCostEstimateReadsABundleNamedLikeACheckout proves history is skipped only
+// for what is a checkout, not for a name.
+func TestCostEstimateReadsABundleNamedLikeACheckout(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeLedger(t, root, ".worktree-mine", "{not json")
+	writeLedger(t, root, ".worktree-real", `{"limit":1}`)
+	gitFile := filepath.Join(root, ".verdict", "state", ".worktree-real", ".git")
+	if err := os.WriteFile(gitFile, []byte("gitdir: elsewhere\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, bad := measuredRunRecs(root)
+	if len(bad) != 1 || !strings.HasSuffix(bad[0], "state/.worktree-mine/budget.json") {
+		t.Fatalf("unreadable = %q, want only the bundle that is no checkout", bad)
+	}
 }
 
 func ledgerBytes(t *testing.T, dir string) string {
@@ -140,8 +302,8 @@ func seededPRBundle(t *testing.T, body string) (*Request, string) {
 	return req, dir
 }
 
-// TestConsentedFetchRefusesABrokenLedgerBeforeTheBundle proves the refusal
-// comes at the spend gate: the run records nothing and builds no bundle.
+// TestConsentedFetchRefusesABrokenLedgerBeforeTheBundle proves a consented run
+// records nothing and builds no bundle over a ledger it cannot read.
 func TestConsentedFetchRefusesABrokenLedgerBeforeTheBundle(t *testing.T) {
 	req, dir := seededPRBundle(t, "{not json")
 	_, err := Run(context.Background(), req)
@@ -177,14 +339,21 @@ func TestConsentedFetchAppendsToAReadableLedger(t *testing.T) {
 	}
 }
 
-// TestConsentedLocalFetchRefusesABrokenLedger is the fetch-local gate.
-func TestConsentedLocalFetchRefusesABrokenLedger(t *testing.T) {
-	settings, dir := strictSettings(t, "local-mine", "{not json")
+// seededLocalBundle is [seededPRBundle] for fetch-local.
+func seededLocalBundle(t *testing.T, body string) (*LocalRequest, string) {
+	t.Helper()
+	settings, dir := strictSettings(t, "local-mine", body)
 	var human, diag bytes.Buffer
 	var streamed []string
 	req := localScriptReq(stagedLocalCommander(t, cleanStagedDiff), &human, &diag, &streamed, nil,
 		LocalFlags{Staged: true, BudgetConsent: true})
 	req.SettingsPath = settings
+	return req, dir
+}
+
+// TestConsentedLocalFetchRefusesABrokenLedger is the fetch-local gate.
+func TestConsentedLocalFetchRefusesABrokenLedger(t *testing.T) {
+	req, dir := seededLocalBundle(t, "{not json")
 	_, err := RunLocal(context.Background(), req)
 	requireNamedLedger(t, requireRefusal(t, err, "spend-unreadable"))
 	requireNoBundle(t, dir)

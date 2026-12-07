@@ -1348,9 +1348,9 @@ Fix: restart the server without `--read-only`.
 
 ## `record-failed`
 
-Cause: `record` could not write its capture, or `fetch`/`fetch-local` could not record a consented run's receipt in the bundle's `budget.json` (the message names the file and the error). The ledger is left as it was.
+Cause: `record` could not write its capture, or `fetch`/`fetch-local` could not record a consented run's receipt in the bundle's `budget.json` (the message names the file and the error). `run` and `loop` refuse the same way. A ledger too large to read back with another receipt in it refuses too. The ledger is left as it was.
 
-Fix: make the bundle directory writable (or re-fetch the bundle), then re-run. If the message says the lock is busy, another run is writing the ledger: re-run once it finishes. If it says a `.lock` file `is not a plain lock file` (a symlink, a hard-linked file, or not a regular file), remove that file while no other run is writing. Every verdict lock follows this rule, so `learn-failed`, `triage-failed`, and `drain-failed` can carry the same message.
+Fix: make the bundle directory writable (or re-fetch the bundle), then re-run. If the message says the ledger would be larger than any spend record, move `budget.json` aside after noting the spend it records, which verdict then stops counting. If the message says the lock is busy, another run is writing the ledger: re-run once it finishes. If it says a `.lock` file `is not a plain lock file` (a symlink, a hard-linked file, or not a regular file), remove that file while no other run is writing. Every verdict lock follows this rule, so `learn-failed`, `triage-failed`, and `drain-failed` can carry the same message.
 
 ## `record-stale`
 

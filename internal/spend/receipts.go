@@ -1,11 +1,13 @@
 package spend
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/atomic"
@@ -16,9 +18,12 @@ import (
 // LedgerFile is the bundle's spend receipt ledger.
 const LedgerFile = "budget.json"
 
-// CheckoutPrefix names verdict's isolated checkouts in the state directory.
-// They hold a project's own files, never spend receipts.
-const CheckoutPrefix = ".worktree-"
+// checkoutPrefix starts the name of every isolated checkout verdict puts in
+// the state directory.
+const checkoutPrefix = ".worktree-"
+
+// gitFileLimit bounds a linked worktree's `.git` file: one path.
+const gitFileLimit = 64 << 10
 
 // The remedies an unreadable receipt names, by what is wrong with it.
 const (
@@ -49,6 +54,38 @@ func (e *unreadableError) Error() string {
 
 func unreadable(path, why, fix string) error {
 	return &unreadableError{path: filepath.ToSlash(path), why: why, fix: fix}
+}
+
+// IsCheckout reports whether dir is one of verdict's isolated checkouts, which
+// hold a project's own files and never spend receipts: a linked git worktree
+// (its .git is a `gitdir:` file) under the checkout prefix. A bundle that only
+// carries the prefix is a bundle, and its receipts count.
+func IsCheckout(dir string) bool {
+	if !strings.HasPrefix(filepath.Base(dir), checkoutPrefix) {
+		return false
+	}
+	dotgit := filepath.Join(dir, ".git")
+	if info, err := os.Lstat(dotgit); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	raw, err := jq.CappedFile(dotgit, gitFileLimit)
+	return err == nil && bytes.HasPrefix(raw, []byte("gitdir: "))
+}
+
+// CheckLedger reports why [ReadLedger] could not read raw back as a ledger, or
+// would not with room more bytes appended; nil when it could. A writer asks
+// before it replaces the file, so it never writes one the next read refuses.
+func CheckLedger(raw []byte, room int64) error {
+	if int64(len(raw))+room > jq.MaxCostBytes {
+		//nolint:wrapcheck // the writer's own sentence, wrapped by its refusal
+		return errors.New("the ledger would be larger than any spend record: move it aside after noting " +
+			"the spend it records, which verdict then stops counting, then re-run")
+	}
+	if _, ok := parseRows(raw, false); !ok {
+		//nolint:wrapcheck // the writer's own sentence, wrapped by its refusal
+		return errors.New("the new receipt would not read back as a JSON spend record, so nothing was written")
+	}
+	return nil
 }
 
 // accessError names a failed file call by its cause alone: the path is

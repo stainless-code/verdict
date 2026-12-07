@@ -398,6 +398,9 @@ func (st *state) updateLedger(ctx context.Context, dir string, change func([]any
 	if len(raw) > maxSpendReceiptBytes {
 		return st.refuse(codeRecordFailed, "budget.json receipt ledger is full; re-fetch into a fresh bundle")
 	}
+	if err := spend.CheckLedger(raw, 0); err != nil {
+		return st.refuse(codeRecordFailed, err.Error())
+	}
 	if err := atomic.WriteFileMode(path, raw, spendReceiptMode); err != nil {
 		return st.refuse(codeRecordFailed, fmt.Sprintf("cannot record spend authorization: %v", err))
 	}

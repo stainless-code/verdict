@@ -1,6 +1,7 @@
 package fetchcore
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -612,7 +613,7 @@ func historyBundles(repoRoot string) []string {
 	}
 	slices.Sort(dirs)
 	return slices.DeleteFunc(dirs, func(dir string) bool {
-		return !readcommon.IsDir(dir) || strings.HasPrefix(filepath.Base(dir), spend.CheckoutPrefix)
+		return !readcommon.IsDir(dir) || spend.IsCheckout(dir)
 	})
 }
 
@@ -733,8 +734,8 @@ func jsonFloat(lit string) any {
 // budget.json ledger, under the lock `run` writes it with. The receipt is what
 // the monthly ceiling counts, so a ledger it cannot read, or a receipt it
 // cannot record, refuses the run. The write is atomic: a failed one leaves the
-// ledger as it was.
-func writeBudgetReceipt(r *session, st *budgetState, dir, now string) *core.RefusalError {
+// ledger as it was. A cancel ends the wait for the lock.
+func writeBudgetReceipt(ctx context.Context, r *session, st *budgetState, dir, now string) *core.RefusalError {
 	if !st.receiptNeeded {
 		return nil
 	}
@@ -742,8 +743,11 @@ func writeBudgetReceipt(r *session, st *budgetState, dir, now string) *core.Refu
 	receiptProjectionBody(st, rc)
 	rc.Set("consent", "--consent-over-budget")
 	path := dir + "/" + spend.LedgerFile
-	unlock, err := storelock.Acquire(path, storelock.DefaultWait)
+	unlock, err := storelock.AcquireContext(ctx, path, storelock.DefaultWait)
 	if err != nil {
+		if ref := canceledRead(ctx); ref != nil {
+			return ref
+		}
 		return receiptFailed(path, err)
 	}
 	defer unlock()
@@ -751,7 +755,11 @@ func writeBudgetReceipt(r *session, st *budgetState, dir, now string) *core.Refu
 	if err != nil {
 		return readcommon.SpendUnreadable(err)
 	}
-	if err := atomic.WriteFile(path, []byte(budgetLedger(rows, rc)+newline)); err != nil {
+	raw := []byte(budgetLedger(rows, rc) + newline)
+	if err := spend.CheckLedger(raw, 0); err != nil {
+		return receiptRejected(path, err)
+	}
+	if err := atomic.WriteFile(path, raw); err != nil {
 		return receiptFailed(path, err)
 	}
 	fmt.Fprint(r.Human, core.Msgf("» receipt: %s recorded in %s (%s)\n",
@@ -771,14 +779,30 @@ func receiptFailed(path string, err error) *core.RefusalError {
 		"could not record the consented run in %s: %v%s", path, err, fix)}
 }
 
-// checkReceiptLedger refuses, before the bundle is rewritten, a ledger the
-// tail receipt could not be appended to.
-func checkReceiptLedger(st *budgetState, dir string) *core.RefusalError {
-	if !st.receiptNeeded {
+// receiptRejected refuses a ledger [spend.CheckLedger] would not write.
+func receiptRejected(path string, err error) *core.RefusalError {
+	return &core.RefusalError{Code: "record-failed", Message: core.Msgf(
+		"could not record the consented run in %s: %v", path, err)}
+}
+
+// receiptRoom is the space a consented fetch needs left in the ledger before it
+// writes anything: far more than one receipt.
+const receiptRoom = 64 << 10
+
+// checkConsentedLedger refuses, before a consented fetch writes into the
+// bundle, a ledger its receipt could not be appended to. Only a run given
+// --consent-over-budget records a receipt, and it learns whether it needs one
+// after it has rewritten the bundle, too late to leave the bundle as it was.
+func checkConsentedLedger(consent bool, dir string) *core.RefusalError {
+	if !consent {
 		return nil
 	}
-	if _, err := spend.ReadLedger(dir); err != nil {
+	rows, err := spend.ReadLedger(dir)
+	if err != nil {
 		return readcommon.SpendUnreadable(err)
+	}
+	if err := spend.CheckLedger([]byte(budgetLedger(rows, jq.NewObj())), receiptRoom); err != nil {
+		return receiptRejected(dir+"/"+spend.LedgerFile, err)
 	}
 	return nil
 }

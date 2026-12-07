@@ -351,6 +351,7 @@ func (lp *loop) rounds(ctx context.Context) {
 		stop, ref := lp.round(ctx, rd)
 		rd.EndedAt = core.NowUTC(lp.now())
 		rd.CostUSD = lp.roundCost(rd)
+		stop, ref = lp.unreadPass(stop, ref)
 		rd.Refusal = ref
 		lp.data.Rounds = append(lp.data.Rounds, *rd)
 		if wref := lp.writeReceipt(fmt.Sprintf("round-%d.json", n), rd); wref != nil {
@@ -377,6 +378,15 @@ func (lp *loop) budgetStop(ctx context.Context) (string, *Refusal) {
 		return StopCostBudget, lp.blind
 	}
 	return "", nil
+}
+
+// unreadPass withholds a pass whose round left a receipt the cost ceiling
+// cannot read: no later round would be there to stop on it.
+func (lp *loop) unreadPass(stop string, ref *Refusal) (string, *Refusal) {
+	if stop == StopPass && lp.blind != nil && lp.blind.Code == readcommon.CodeSpendUnreadable {
+		return StopCostBudget, lp.blind
+	}
+	return stop, ref
 }
 
 func (lp *loop) stop(reason string, ref *Refusal) {
