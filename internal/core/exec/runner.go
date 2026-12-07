@@ -67,6 +67,9 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	stdout := newBoundedBuffer(limit, captureHead)
 	stderr := newBoundedBuffer(limit, captureTail)
 	proc.Stdout = stdout
+	if cmd.StdoutSink != nil {
+		proc.Stdout = cmd.StdoutSink
+	}
 	proc.Stderr = stderr
 	proc.Stdin = commandStdin(cmd, r.Stdin)
 	proc.Env = cmd.Env
@@ -100,6 +103,7 @@ func waitResult(cmd *core.Command, proc *osexec.Cmd, runErr error,
 		TimedOut:        timedOut,
 		StdoutTruncated: stdout.Truncated(),
 		StderrTruncated: stderr.Truncated(),
+		StdoutStreamed:  cmd.StdoutSink != nil,
 	}
 	if exitErr, ok := errors.AsType[*osexec.ExitError](runErr); ok {
 		res.ExitCode = waitStatusCode(exitErr, false)

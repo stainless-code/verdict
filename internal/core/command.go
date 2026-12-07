@@ -18,8 +18,14 @@ type Command struct {
 	Stdin io.Reader
 	// Path, when set, is the executable to run in place of resolving
 	// Argv[0] against PATH again; Argv[0] stays the name the child sees.
-	Path       string
-	StdoutTap  io.Writer
+	Path      string
+	StdoutTap io.Writer
+	// StdoutSink, when set, asks for the streams apart: the child's stdout
+	// streams to the sink and nowhere else, so [Result.Stdout] stays empty
+	// whatever its size, and [Result.Stderr] holds stderr alone. A commander
+	// that honors it sets [Result.StdoutStreamed]; a caller handed a Result
+	// without it reads Stdout as usual.
+	StdoutSink io.Writer
 	Dir        string
 	Argv       []string
 	Env        []string
@@ -57,6 +63,8 @@ type Result struct {
 	StderrTruncated bool
 	// StdoutTapped reports that the commander fed Command.StdoutTap.
 	StdoutTapped bool
+	// StdoutStreamed reports that the commander fed Command.StdoutSink.
+	StdoutStreamed bool
 }
 
 // Commander runs one process to completion. The production implementation

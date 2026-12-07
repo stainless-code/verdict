@@ -28,7 +28,8 @@ import (
 type Watchdog struct{}
 
 // Run starts cmd.Argv in its own process group with combined output
-// capture, returning the wait status. The context deadline is the watchdog
+// capture — unless [core.Command.StdoutSink] asks for the streams apart —
+// returning the wait status. The context deadline is the watchdog
 // budget: expiry SIGKILLs the group and records itself, so TimedOut reports
 // the kill this watchdog made rather than a deadline read after the exit. A
 // budget adds no latency: Run waits on the exit itself. A tree the leader left
@@ -60,6 +61,11 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		Decoy:           decoy,
 		StdoutTruncated: out.Truncated(),
 		StdoutTapped:    cmd.StdoutTap != nil,
+	}
+	if cmd.StdoutSink != nil {
+		// The combined capture received stderr alone.
+		res.Stdout, res.Stderr, res.StdoutStreamed = "", res.Stdout, true
+		res.StderrTruncated, res.StdoutTruncated = res.StdoutTruncated, false
 	}
 	if stderr != nil {
 		res.StderrTail = stderr.String()
@@ -106,6 +112,9 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 		proc.Stdout = io.MultiWriter(out, cmd.StdoutTap)
 	}
 	proc.Stderr = out
+	if cmd.StdoutSink != nil {
+		proc.Stdout = cmd.StdoutSink
+	}
 	var stderr *boundedBuffer
 	if cmd.StderrTailCap > 0 {
 		stderr = newBoundedBuffer(cmd.StderrTailCap, captureTail)

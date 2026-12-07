@@ -1,9 +1,12 @@
 package contenttree
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"slices"
@@ -37,8 +40,6 @@ func (g Git) filterListing(ctx context.Context) (string, error) {
 		return "", nil // no filter.* key at all
 	case res.ExitCode != 0:
 		return "", jq.NewErrf("git config exited %d: %s", res.ExitCode, reason(res))
-	case res.StdoutTruncated:
-		return "", jq.NewErrf("git config printed more than %d bytes", outputCap)
 	}
 	return res.Stdout, nil
 }
@@ -244,92 +245,93 @@ func unlikeHead(byDriver map[string][]string, changed, head map[string]string) [
 	return out
 }
 
-// batchHeaderMax bounds one `cat-file --batch` header line: id, type, size.
-const batchHeaderMax = sha256Hex + 32
-
-// cleanedChunk bounds the on-disk bytes one `cat-file --batch` run reads
-// back, so its capture stays bounded however large the checkout.
-const cleanedChunk = 64 << 20
-
-// writeCleaned overwrites each staged copy whose cleaned blob differs from
-// its bytes with that blob, so the snapshot holds exactly what the tree
-// names. want maps a copy's path to the blob it must hold.
-func (g Git) writeCleaned(ctx context.Context, want map[string]string) error {
-	files := slices.Sorted(maps.Keys(want))
-	for start := 0; start < len(files); {
-		end, size, err := nextChunk(files, start)
-		if err != nil {
-			return err
-		}
-		if err := g.writeBlobs(ctx, files[start:end], want, size); err != nil {
-			return err
-		}
-		start = end
-	}
-	return nil
-}
-
-// nextChunk is where the chunk of files starting at start ends, and its
-// bytes on disk: at least one file, and no more once cleanedChunk is
-// reached.
-func nextChunk(files []string, start int) (end int, size int64, err error) {
-	for end = start; end < len(files) && (end == start || size < cleanedChunk); end++ {
-		info, err := os.Stat(files[end])
-		if err != nil {
-			return 0, 0, jq.Sealed("inspect "+files[end], err)
-		}
-		size += info.Size()
-	}
-	return end, size, nil
-}
-
-// reencodeGrowth bounds how much cleaning can grow a file: it only drops
-// bytes, except working-tree-encoding, whose re-encoding to UTF-8 at most
-// triples one (a one-byte charset's character becomes up to three).
-const reencodeGrowth = 3
-
 // batchFields is the field count of a `cat-file --batch` header.
 const batchFields = 3
 
-// writeBlobs reads the wanted blobs of files in one `cat-file --batch` run
-// and writes each over its file. size is the files' bytes on disk, which
-// bounds the capture ([reencodeGrowth]).
-func (g Git) writeBlobs(ctx context.Context, files []string, want map[string]string, size int64) error {
+// writeCleaned overwrites each staged copy whose cleaned blob differs from
+// its bytes with that blob, so the snapshot holds exactly what the tree
+// names. want maps a copy's path to the blob it must hold. One `cat-file
+// --batch` run streams every blob to its file, so none is held in memory.
+func (g Git) writeCleaned(ctx context.Context, want map[string]string) error {
+	if len(want) == 0 {
+		return nil
+	}
+	files := slices.Sorted(maps.Keys(want))
 	var ids strings.Builder
 	for _, f := range files {
 		ids.WriteString(want[f] + "\n")
 	}
 	cmd := g.command("", "cat-file", "--batch")
 	cmd.Stdin = strings.NewReader(ids.String())
-	cmd.OutputCap = int(reencodeGrowth*size) + len(files)*(batchHeaderMax+1) + outputCap
-	res, err := g.check(ctx, cmd)
-	if err != nil {
+
+	r, w := io.Pipe()
+	ran := make(chan error, 1)
+	go func() {
+		res, err := g.stream(ctx, cmd, w)
+		switch {
+		case err != nil:
+			err = jq.Sealed("git cat-file", err)
+		case res.ExitCode != 0:
+			err = jq.NewErrf("git cat-file exited %d: %s", res.ExitCode, reason(res))
+		}
+		_ = w.Close() // a pipe close never fails; the reader sees EOF
+		ran <- err
+	}()
+	written := writeBatch(bufio.NewReader(r), files, want)
+	_, _ = io.Copy(io.Discard, r) //nolint:errcheck // let git finish; its exit is read below
+	if err := <-ran; err != nil {
 		return err
 	}
-	out := res.Stdout
+	return written
+}
+
+// writeBatch writes each of files from the next `<id> blob <size>\n<bytes>\n`
+// record of out.
+func writeBatch(out *bufio.Reader, files []string, want map[string]string) error {
 	for _, f := range files {
-		body, rest, err := batchObject(out, want[f])
-		if err != nil {
+		if err := writeRecord(out, f, want[f]); err != nil {
 			return err
 		}
-		if err := os.WriteFile(f, []byte(body), filePerm); err != nil {
-			return jq.Sealed("write "+f, err)
-		}
-		out = rest
 	}
 	return nil
 }
 
-// batchObject splits one `<id> blob <size>\n<bytes>\n` record off out.
-func batchObject(out, id string) (body, rest string, err error) {
-	header, after, ok := strings.Cut(out, "\n")
-	fields := strings.Fields(header)
-	if !ok || len(fields) != batchFields || fields[0] != id || fields[1] != "blob" {
-		return "", "", jq.NewErrf("git cat-file printed %q for blob %s", truncate(header), id)
+// recordSize reads one record's header, which must be the blob id asked for.
+func recordSize(out *bufio.Reader, id string) (int64, error) {
+	header, err := out.ReadSlice('\n') // a header longer than the buffer is no header
+	fields := strings.Fields(string(header))
+	if err != nil || len(fields) != batchFields || fields[0] != id || fields[1] != "blob" {
+		return 0, jq.NewErrf("git cat-file printed %q for blob %s", truncate(strings.TrimSpace(string(header))), id)
 	}
-	n, err := strconv.Atoi(fields[2])
-	if err != nil || n < 0 || n >= len(after) || after[n] != '\n' {
-		return "", "", jq.NewErrf("git cat-file printed a malformed record for blob %s", id)
+	size, err := strconv.ParseInt(fields[2], sizeBase, sizeBits)
+	if err != nil || size < 0 {
+		return 0, jq.NewErrf("git cat-file printed a malformed record for blob %s", id)
 	}
-	return after[:n], after[n+1:], nil
+	return size, nil
+}
+
+// cat-file prints a size in decimal, and a file can be larger than 2 GiB.
+const (
+	sizeBase = 10
+	sizeBits = 64
+)
+
+// writeRecord streams one record's bytes over file.
+func writeRecord(out *bufio.Reader, file, id string) error {
+	size, err := recordSize(out, id)
+	if err != nil {
+		return err
+	}
+	to, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, filePerm)
+	if err != nil {
+		return jq.Sealed("write "+file, err)
+	}
+	_, copied := io.CopyN(to, out, size)
+	if err := errors.Join(copied, to.Close()); err != nil {
+		return jq.Sealed("write "+file, err)
+	}
+	if end, err := out.ReadByte(); err != nil || end != '\n' {
+		return jq.NewErrf("git cat-file printed a malformed record for blob %s", id)
+	}
+	return nil
 }
