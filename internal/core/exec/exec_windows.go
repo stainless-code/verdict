@@ -367,14 +367,31 @@ func terminateGroup(cmd *osexec.Cmd, _ time.Duration) {
 // leaderExited reports whether the command's leader has exited, asked through
 // the handle os holds for it, which no reused pid can answer. Wait releases
 // that handle only after the exit, so a released one reads as exited.
+//
+// An exiting process publishes its exit code before its object signals, and
+// from then on no kill changes what it exited with. Such a leader counts as
+// exited, after a wait for the signal so the job has stopped counting it.
 func leaderExited(p *os.Process) bool {
 	exited := false
 	err := p.WithHandle(func(handle uintptr) {
-		event, waitErr := syscall.WaitForSingleObject(syscall.Handle(handle), 0)
-		exited = waitErr == nil && event == syscall.WAIT_OBJECT_0
+		var code, patience uint32
+		if syscall.GetExitCodeProcess(syscall.Handle(handle), &code) == nil && code != exitCodeUnset {
+			exited, patience = true, teardownPatience
+		}
+		event, waitErr := syscall.WaitForSingleObject(syscall.Handle(handle), patience)
+		exited = exited || waitErr == nil && event == syscall.WAIT_OBJECT_0
 	})
 	return exited || err != nil
 }
+
+const (
+	// exitCodeUnset is STILL_ACTIVE. A process that exits with that very value
+	// is still seen once its object signals.
+	exitCodeUnset = 259
+	// teardownPatience bounds, in milliseconds, the wait for an exiting
+	// leader's object.
+	teardownPatience = 1000
+)
 
 // treeSignalable reports whether the job still holds a process. An empty job
 // has no survivor to end, or to report as one.

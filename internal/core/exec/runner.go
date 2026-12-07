@@ -75,17 +75,17 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	if err := setGroup(proc, cmd.NewSession); err != nil {
 		return core.Result{}, err
 	}
-	var expired atomic.Bool
-	proc.Cancel = runnerCancel(ctx, proc, cmd.GracePeriod, &expired)
+	var owner canceller
+	proc.Cancel = owner.own(proc, cmd.GracePeriod, runnerCancel(ctx, proc, cmd.GracePeriod, &owner.expired))
 	if err := startTree(proc); err != nil {
 		return core.Result{}, err
 	}
 	defer releaseTree(proc)
-	stop := watchCancel(ctx, proc, cmd.GracePeriod, nil)
+	stop := owner.watch(ctx)
 	runErr := proc.Wait()
 	stop()
 	endLeftBehind(ctx, proc, cmd.GracePeriod)
-	return waitResult(cmd, proc, runErr, stdout, stderr, limit, expired.Load())
+	return waitResult(cmd, proc, runErr, stdout, stderr, limit, owner.expired.Load())
 }
 
 // waitResult renders one collected process: its streams, its wait code, and

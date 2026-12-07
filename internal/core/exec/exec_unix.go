@@ -5,6 +5,7 @@ package exec
 import (
 	"errors"
 	"fmt"
+	"os"
 	osexec "os/exec"
 	"strings"
 	"syscall"
@@ -59,11 +60,28 @@ func terminateGroup(cmd *osexec.Cmd, grace time.Duration) {
 	_ = killGroup(cmd) //nolint:errcheck // no process left to report a kill failure to
 }
 
-// treeSignalable reports whether the process group still has a member a signal
-// would reach.
+// treeSignalable reports whether the process group of an exited leader still
+// has a member a signal would reach.
 func treeSignalable(cmd *osexec.Cmd) bool {
-	return cmd.Process != nil && syscall.Kill(-cmd.Process.Pid, 0) == nil
+	if cmd.Process == nil {
+		return false
+	}
+	awaitReap(cmd.Process)
+	return syscall.Kill(-cmd.Process.Pid, 0) == nil
 }
+
+// awaitReap waits for Wait to collect an exited leader, which until then
+// answers for its group and would read as its own survivor.
+func awaitReap(p *os.Process) {
+	for deadline := time.Now().Add(reapPatience); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if errors.Is(p.Signal(syscall.Signal(0)), os.ErrProcessDone) {
+			return
+		}
+	}
+}
+
+// reapPatience bounds [awaitReap] when nothing is waiting on the leader.
+const reapPatience = 500 * time.Millisecond
 
 // signalStop asks the whole group to stop, reporting whether the signal was
 // delivered: a group that is already gone needs no escalation either.

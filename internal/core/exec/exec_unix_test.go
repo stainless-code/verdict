@@ -766,3 +766,27 @@ func TestNewSessionHasNoTerminalAndDiesWithItsTree(t *testing.T) {
 	}
 	assertPidDead(t, pidFile)
 }
+
+// TestUncollectedLeaderIsNotItsOwnSurvivor proves a cancel that finds a leader
+// exited and not yet collected, with nothing left behind, records no orphan:
+// the leader alone still answers for its group until Wait takes it.
+func TestUncollectedLeaderIsNotItsOwnSurvivor(t *testing.T) {
+	skipUnlessUnreapedReads(t)
+	proc := startLeader(t, "exit 0")
+	testenv.Until(t, func() bool { return unreaped(t, proc.Process.Pid) })
+	ctx := newFiredContext(context.DeadlineExceeded)
+	ctx.fire()
+	var owner canceller
+	hook := owner.own(proc, 0, cancelHook(ctx, proc, 0, &owner.expired))
+	done := make(chan error, 1)
+	go func() { done <- proc.Wait() }()
+	if err := hook(); !errors.Is(err, os.ErrProcessDone) {
+		t.Errorf("hook = %v, want os.ErrProcessDone", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if owner.leftKilled.Load() {
+		t.Error("an uncollected leader was recorded as a left-behind tree")
+	}
+}

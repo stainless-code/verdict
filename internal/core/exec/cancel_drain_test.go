@@ -2,11 +2,12 @@ package exec
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
-	"sync/atomic"
+	"runtime"
 	"testing"
 	"time"
 
@@ -153,13 +154,13 @@ func TestWatcherLeavesARunningLeaderToTheCancelHook(t *testing.T) {
 	defer releaseTree(proc)
 	ctx := newFiredContext(context.DeadlineExceeded)
 	ctx.fire()
-	var leftKilled atomic.Bool
-	stop := watchCancel(ctx, proc, 0, &leftKilled)
+	owner := &canceller{proc: proc}
+	stop := owner.watch(ctx)
 	// stop alone could win the race with the ended context, so the watcher is
 	// given the time a kill takes before it is stopped.
 	time.Sleep(100 * time.Millisecond)
 	stop()
-	if leftKilled.Load() {
+	if owner.leftKilled.Load() {
 		t.Error("a running leader was recorded as a left-behind tree")
 	}
 	if _, err := io.WriteString(stdin, "go\n"); err != nil {
@@ -170,5 +171,64 @@ func TestWatcherLeavesARunningLeaderToTheCancelHook(t *testing.T) {
 	}
 	if err := proc.Wait(); err != nil {
 		t.Errorf("Wait = %v, want the leader's own clean exit", err)
+	}
+}
+
+// TestHookEndsTheTreeOfALeaderTheWatcherSawRunning proves a leader that exits
+// between the watcher's look and the hook's still has its tree ended at the
+// cancel: the hook that finds it exited ends and records it.
+func TestHookEndsTheTreeOfALeaderTheWatcherSawRunning(t *testing.T) {
+	skipUnlessUnreapedReads(t)
+	proc, left := startWithSurvivor(t)
+	testenv.Until(t, func() bool { return unreaped(t, proc.Process.Pid) })
+	ctx := newFiredContext(context.Canceled)
+	ctx.fire()
+	var owner canceller
+	hook := owner.own(proc, 0, cancelHook(ctx, proc, 0, &owner.expired))
+	if err := hook(); !errors.Is(err, os.ErrProcessDone) {
+		t.Errorf("hook = %v, want os.ErrProcessDone", err)
+	}
+	if !owner.leftKilled.Load() || owner.expired.Load() {
+		t.Errorf("leftKilled %v expired %v, want only the left-behind record",
+			owner.leftKilled.Load(), owner.expired.Load())
+	}
+	assertPidDead(t, left.pidFile)
+	wantExit(t, proc, 3)
+}
+
+// TestWatcherLeavesATreeTheHookClaimed proves a watcher that wakes after the
+// hook stopped a running leader neither records nor signals what is still
+// winding down, so an operator cancel never reads as an orphan kill.
+func TestWatcherLeavesATreeTheHookClaimed(t *testing.T) {
+	proc, left := startWithSurvivor(t)
+	wantExit(t, proc, 3)
+	var owner canceller
+	// A hook that reports success stands for one that signaled a running leader.
+	if err := owner.own(proc, 0, func() error { return nil })(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := newFiredContext(context.Canceled)
+	ctx.fire()
+	stop := owner.watch(ctx)
+	// stop alone could win the race with the ended context.
+	time.Sleep(100 * time.Millisecond)
+	stop()
+	if owner.leftKilled.Load() {
+		t.Error("a claimed tree was recorded as left behind")
+	}
+	touch(t, left.ask)
+	testenv.Until(t, func() bool {
+		_, err := os.Stat(left.answer)
+		return err == nil
+	})
+}
+
+// skipUnlessUnreapedReads skips where [leaderExited] reads no uncollected exit.
+func skipUnlessUnreapedReads(t *testing.T) {
+	t.Helper()
+	switch runtime.GOOS {
+	case "linux", "darwin", "windows":
+	default:
+		t.Skipf("leaderExited reads only a collected exit on %s", runtime.GOOS)
 	}
 }
