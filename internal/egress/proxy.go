@@ -94,6 +94,7 @@ type tuning struct {
 type Proxy struct {
 	server     *http.Server
 	upstream   *upstream
+	ctx        context.Context //nolint:containedctx // the proxy's own lifetime, which its tunnels follow
 	cancel     context.CancelFunc
 	dir        string
 	socket     string
@@ -136,13 +137,13 @@ func start(ctx context.Context, cfg Config, tune tuning) (*Proxy, error) {
 		_ = os.RemoveAll(dir)
 		return nil, jq.Sealed("listen for the review's egress proxy", err)
 	}
-	ctx, p.cancel = context.WithCancel(ctx)
+	p.ctx, p.cancel = context.WithCancel(ctx)
 	p.server = &http.Server{
 		Handler: p, ReadHeaderTimeout: headerTimeout, ReadTimeout: readTimeout, IdleTimeout: idleTimeout,
 		MaxHeaderBytes: maxHeader,
 		// net/http would answer OPTIONS * itself, before the token is read.
 		DisableGeneralOptionsHandler: true,
-		BaseContext:                  func(net.Listener) context.Context { return ctx },
+		BaseContext:                  func(net.Listener) context.Context { return p.ctx },
 	}
 	listener := &capped{Listener: ln, slots: make(chan struct{}, tune.MaxConns), over: p.overflow}
 	go func() { _ = p.server.Serve(listener) }() //nolint:errcheck // ends when Close closes the server
@@ -231,7 +232,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		deny(w, http.StatusBadGateway, "verdict: could not connect to the destination")
 	default:
-		p.tunnel(r.Context(), w, remote)
+		p.tunnel(w, remote)
 	}
 }
 
@@ -330,8 +331,10 @@ func dialLoopback(ctx context.Context, port string) (net.Conn, error) {
 }
 
 // tunnel carries the two connections until both sides finish, the proxy
-// closes, or neither says anything for p.idle.
-func (p *Proxy) tunnel(ctx context.Context, w http.ResponseWriter, remote net.Conn) {
+// closes, or neither says anything for p.idle. The request's context may not
+// end it: net/http cancels that once a read of the hijacked connection reaches
+// the end, which is a client that has finished sending and awaits its answer.
+func (p *Proxy) tunnel(w http.ResponseWriter, remote net.Conn) {
 	defer func() { _ = remote.Close() }()
 	client, buffered, err := http.NewResponseController(w).Hijack()
 	if err != nil {
@@ -342,7 +345,7 @@ func (p *Proxy) tunnel(ctx context.Context, w http.ResponseWriter, remote net.Co
 		_ = client.Close()
 		_ = remote.Close()
 	}
-	defer context.AfterFunc(ctx, shut)()
+	defer context.AfterFunc(p.ctx, shut)()
 	// The server's read deadline for the request is still armed.
 	if err := client.SetDeadline(time.Time{}); err != nil {
 		return

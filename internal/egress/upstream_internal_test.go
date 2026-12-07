@@ -97,3 +97,18 @@ func TestOffLimits(t *testing.T) {
 		}
 	}
 }
+
+// TestOwnAddressReadsThroughNAT64: a translator hands the wrapped address back
+// to the interface that holds it.
+func TestOwnAddressReadsThroughNAT64(t *testing.T) {
+	t.Parallel()
+	own := []net.Addr{&net.IPNet{IP: net.ParseIP("203.0.113.7")}}
+	for address, held := range map[string]bool{
+		"203.0.113.7": true, "::ffff:203.0.113.7": true, "64:ff9b::cb00:7107": true,
+		"64:ff9b::cb00:7108": false, "2001:db8::cb00:7107": false,
+	} {
+		if got := isOneOf(own, netip.MustParseAddr(address)); got != held {
+			t.Errorf("isOneOf(%s) = %v, want %v", address, got, held)
+		}
+	}
+}

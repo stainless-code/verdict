@@ -30,15 +30,22 @@ var (
 	metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("fd20:ce::254")}
 )
 
+// Unwrapped is the address a connection to addr arrives at: an IPv4 address
+// carried inside IPv6, mapped or translated, is that address.
+func Unwrapped(addr netip.Addr) netip.Addr {
+	addr = addr.WithZone("").Unmap()
+	if !nat64.Contains(addr) {
+		return addr
+	}
+	wrapped := addr.As16()
+	return netip.AddrFrom4([net.IPv4len]byte(wrapped[net.IPv6len-net.IPv4len:]))
+}
+
 // HostLocal reports an address that is this machine, its link, or its cloud's
 // metadata service: nowhere an egress host may lead, whatever name or IPv6
 // wrapping led there.
 func HostLocal(addr netip.Addr) bool {
-	addr = addr.WithZone("").Unmap()
-	if nat64.Contains(addr) {
-		wrapped := addr.As16()
-		addr = netip.AddrFrom4([net.IPv4len]byte(wrapped[net.IPv6len-net.IPv4len:]))
-	}
+	addr = Unwrapped(addr)
 	return addr.IsLoopback() || addr.IsUnspecified() || addr.IsLinkLocalUnicast() || addr.IsMulticast() ||
 		thisNetwork.Contains(addr) || nat64Local.Contains(addr) || slices.Contains(metadata, addr)
 }

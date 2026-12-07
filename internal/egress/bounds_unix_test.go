@@ -246,11 +246,30 @@ func dialSocket(t *testing.T, proxy *egress.Proxy) net.Conn {
 	return conn
 }
 
+// served reports whether the proxy answered a request itself. One turned away
+// may be hung up on before it has finished writing, which is not an answer.
+func served(t *testing.T, proxy *egress.Proxy) bool {
+	t.Helper()
+	conn := dialSocket(t, proxy)
+	defer func() { _ = conn.Close() }()
+	const target = "provider.test:443"
+	if _, err := io.WriteString(conn, "CONNECT "+target+" HTTP/1.1\r\nHost: "+target+"\r\n"+
+		"Proxy-Authorization: "+basic(proxy.Token())+"\r\n\r\n"); err != nil {
+		return false
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: http.MethodConnect})
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusForbidden
+}
+
 // waitForASlot asks until a connection is served again.
 func waitForASlot(t *testing.T, proxy *egress.Proxy) {
 	t.Helper()
 	for deadline := time.Now().Add(prompt); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		if status, _ := connect(t, proxy, "provider.test:443"); status == http.StatusForbidden {
+		if served(t, proxy) {
 			return
 		}
 	}

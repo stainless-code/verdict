@@ -138,10 +138,14 @@ func offLimits(host string) func(netip.Addr) bool {
 }
 
 func isOneOf(own []net.Addr, addr netip.Addr) bool {
-	ip := net.IP(addr.Unmap().AsSlice())
+	want := agentcatalog.Unwrapped(addr)
 	return slices.ContainsFunc(own, func(a net.Addr) bool {
 		network, ok := a.(*net.IPNet)
-		return ok && network.IP.Equal(ip)
+		if !ok {
+			return false
+		}
+		held, ok := netip.AddrFromSlice(network.IP)
+		return ok && agentcatalog.Unwrapped(held) == want
 	})
 }
 
