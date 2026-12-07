@@ -4707,7 +4707,7 @@ a new file is renamed onto it. So both Linux sandboxes, a review's and
 `verify --sandbox`'s, do not bind from the host any directory where a hidden
 location, or a directory above it, can appear or be replaced: the one that
 holds it, or holds the first missing part of its path, and every directory on
-the way to it that is inside a home or that you can write (`/` itself
+the way to it that is inside a home, or that you own or can write (`/` itself
 excepted). Your home is one of them. The sandbox gets an empty read-only directory
 in its place, holding what the real one held at launch less the hidden
 entries, so a login, key, or token written during the launch is not there.
@@ -4719,10 +4719,14 @@ Nothing is created on your machine. Inside the launch:
 - those directories report mode `0755`.
 
 `bwrap` opens each path only when it reaches that mount, so verdict holds the
-command back until the sandbox is finished and checks it: every mount is at
-the path it was planned for, every bound host path is still the one that path
-names, and every credential path still leads where it did. Anything renamed or
-relinked in between refuses the launch with nothing run. The check reads the
+command back until the sandbox is finished and checks it. The launch is
+refused, with nothing run, when a mount is not at the path it was planned for,
+shows neither what that path named when verdict looked nor what it names now,
+or a credential path no longer leads where it did. It is refused too when a
+mount shows a credential under another name: a credential file or directory,
+or a directory above one, linked or moved onto a shown path, or a shown state
+file that is already a second name of one. A file saved by renaming a new one
+over it is an ordinary save, and the new one is shown. The check reads the
 sandbox's process under `/proc`.
 
 A launch refuses (`review-sandbox-unavailable`, or `sandbox-unavailable` from
@@ -4731,14 +4735,24 @@ A launch refuses (`review-sandbox-unavailable`, or `sandbox-unavailable` from
 - one of those directories cannot be listed, or together they hold more than
   1500 entries, or naming the entries takes more than 1 MiB of arguments;
 - a file in one of them is a hard link to a credential file;
+- a directory of yours inside a credential store cannot be read;
+- the mounts and the environment together are more than the kernel starts a
+  command with;
 - a bind that cannot be rebuilt would show a credential path, now or once it
   is created: the reviewed root of `verify --sandbox` or a writable state path
   holds one, or a `verify.share` entry is one, holds one, or sits in one.
 
-Two cases stay open: a directory above a credential path that is outside your
-homes and that you cannot write at launch, and a hard link to a credential
-file deeper inside a subdirectory that is bound whole (macOS rules name paths,
-so a second name passes them too).
+Three cases stay open:
+
+- a directory above a credential path that is outside your homes and that you
+  neither own nor can write is bound from the host, and only another user can
+  replace it;
+- a credential linked or moved, alone or with a directory above it, deeper
+  inside a directory that is bound whole is seen (macOS rules name paths, so a
+  new name passes them too);
+- a credential first written after the launch was planned and moved, not
+  linked, onto a shown path before `bwrap` mounts it is shown, as nothing tells
+  it from a save.
 
 A row's state paths come in two cited lists, each read from the CLI's docs or
 observed from the real CLI. **Writable** paths are data nothing trusts later —

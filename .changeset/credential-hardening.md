@@ -11,5 +11,5 @@ A review launch no longer copies a login or configuration file that has a second
 - A hard-linked login, configuration file, or `opencode` database refuses `seed-path-unsafe`. Replace it with a copy of its own.
 - On Linux, a home or credential directory you can enter but not list, or credential-holding directories with more than 1500 entries between them (or entry paths too long to pass on), refuses the launch and names what to fix.
 - On Linux, a sandboxed launch refuses when the checkout, a `verify.share` directory, or an agent state path that must be writable or shared would show a credential store, and when a hard link to a credential file sits beside it.
-- On Linux, a launch refuses, with nothing run, when a path is renamed or relinked while its sandbox is being built, or when your user cannot read its own processes under `/proc`.
+- On Linux, a launch refuses, with nothing run, when something moves or relinks one of its paths while the sandbox is being built, when a credential would show inside it under another name, when a directory of yours inside a credential store cannot be read, or when your user cannot read its own processes under `/proc`.
 - On Linux, a file you add to your home, or save by renaming over, while a sandboxed launch runs is not seen inside it.

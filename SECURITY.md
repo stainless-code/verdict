@@ -220,9 +220,12 @@ In scope (highest priority first):
   boundaries, and so not findings: everything else stays readable (the agent
   reads the tree and its own config; on Linux a sibling launch's snapshot
   outside a hidden temp root too); on Linux a credential path replaced by
-  renaming a directory above it that is outside your homes and that you could
-  not write at launch, and on both platforms a second hard link to a
-  credential file deeper in a readable directory (path rules cannot see it); on Linux a filesystem socket outside the
+  renaming a directory above it that is outside your homes and that you
+  neither own nor can write, which takes another user; on both platforms a
+  credential linked or moved, alone or with a directory above it, deeper into a
+  readable directory (path rules cannot see it); on Linux a credential first
+  written after the launch was planned and moved onto a shown path before it
+  is mounted; on Linux a filesystem socket outside the
   hidden roots and the table, one under `HOME` for example, stays reachable (a
   socket with a path belongs to no network namespace); the proxy's list is a matter of trust, not inspection —
   verdict never reads the tunnel, so an allowed provider host takes data under
