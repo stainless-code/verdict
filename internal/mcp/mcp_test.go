@@ -539,7 +539,7 @@ func TestServeLifecycle(t *testing.T) {
 	if init.ProtocolVersion != latestProtocol {
 		t.Errorf("protocol = %q", init.ProtocolVersion)
 	}
-	if !init.ServerInfo.Experimental || init.ServerInfo.Name != serverName {
+	if init.ServerInfo.Name != serverName {
 		t.Errorf("serverInfo = %+v", init.ServerInfo)
 	}
 	var list toolsListResult

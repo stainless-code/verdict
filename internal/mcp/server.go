@@ -320,9 +320,8 @@ func (s *Server) handleInitialize(req *rpcRequest) {
 			"tools":     map[string]any{capabilityListChanged: false},
 		},
 		ServerInfo: serverInfo{
-			Name:         serverName,
-			Version:      s.cfg.Version,
-			Experimental: true,
+			Name:    serverName,
+			Version: s.cfg.Version,
 		},
 		Instructions: s.instructions(),
 	})
@@ -754,18 +753,17 @@ type refusalContent struct {
 	ProblemsTruncated int            `json:"problems_truncated,omitempty"`
 }
 
-type initializeResult struct { //nolint:govet // field order mirrors the wire frame
+type initializeResult struct {
 	ProtocolVersion string         `json:"protocolVersion"`
 	Capabilities    map[string]any `json:"capabilities"`
 	ServerInfo      serverInfo     `json:"serverInfo"`
 	Instructions    string         `json:"instructions"`
 }
 
-// serverInfo carries the experimental marker required until 1.0.
+// serverInfo names the server in the initialize result.
 type serverInfo struct {
-	Name         string `json:"name"`
-	Version      string `json:"version"`
-	Experimental bool   `json:"experimental"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
 }
 
 func (s *Server) writeResult(id json.RawMessage, result any) {

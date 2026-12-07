@@ -131,13 +131,13 @@ for anchor in --json verify-destructive verify-networked verify-credential-read 
   grep -q -F -- "$anchor" "$USAGE" || { anchors_ok="false"; bad "U5 block misses $anchor"; }
 done
 [ "$anchors_ok" = "true" ] && good "U5 block keeps --json, the verify codes, and token-scopes-excess"
-if grep -q -F -- "mcp [--read-only] (experimental)" "$USAGE" \
-  && grep -q -F -- "mcp config --agent <claude|cursor|codex|gemini|qwen|windsurf|opencode|goose|copilot>" "$USAGE" \
-  && grep -q -F -- "(experimental)" "$USAGE"; then
-  good "U5 block lists mcp and mcp config tagged experimental"
+if grep -q -x -F -- "  mcp [--read-only]" "$USAGE" \
+  && grep -q -F -- "mcp config --agent <claude|cursor|codex|gemini|qwen|windsurf|opencode|goose|copilot>" "$USAGE"; then
+  good "U5 block lists mcp and mcp config"
 else
-  bad "U5 block misses the experimental mcp entry points"
+  bad "U5 block misses the mcp entry points"
 fi
+assert_file_nogrep "U5 block labels no surface experimental" "$USAGE" "experimental" "-i -F"
 
 unset XDG_CONFIG_HOME || true
 rm -rf "$EVAL_SANDBOX/xdg-empty" "$EVAL_SANDBOX/xdg-bad"

@@ -2556,13 +2556,12 @@ access gate: the shipped instructions still tell an agent to propose status
 changes through `triage[]` in `review.json` instead of calling it. Start an
 agent's server with `--read-only` when it must not be able to.
 
-### MCP server (stdio, experimental until 1.0)
+### MCP server (stdio)
 
 `verdict mcp` serves the review verbs as MCP tools over stdio: newline-delimited
 JSON-RPC 2.0 on stdin/stdout, one frame per line. There is no daemon, listener,
 HTTP/SSE mode, or remote auth: the process shares the host's credentials and
-exits when stdin closes. It is listed as experimental in the usage block, and
-`verdict mcp --help` documents it.
+exits when stdin closes. `verdict mcp --help` documents it.
 
 Tools are named after the verbs and take the core request shape: `adopt`,
 `calibrate`, `check-tree`, `config`, `doctor`, `fetch`, `fetch-local`, `fix`, `index`, `ingest`, `init`,
@@ -2748,10 +2747,7 @@ from the host's docs; the `opencode`, `copilot`, and `goose` shapes are
 unverified live (offline), so check the printed snippet against the host's
 docs before trusting it.
 
-The server is experimental until 1.0: tool shapes may still move, while the
-envelope keeps its `schema_version` contract.
-
-### ACP server (stdio, experimental until 1.0)
+### ACP server (stdio)
 
 `verdict acp` serves read-only verdict queries as ACP v1 over stdio:
 newline-delimited JSON-RPC 2.0 on stdin/stdout, one frame per line, mirroring
@@ -2831,10 +2827,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
   verdict acp --root /path/to/checkout
 ```
 
-The server is experimental until 1.0: method names may still move, while the
-envelope keeps answering only the reads the query layer composes.
-
-### LSP server (stdio, experimental until 1.0)
+### LSP server (stdio)
 
 `verdict lsp` publishes a review bundle's findings as editor diagnostics: a
 Language Server Protocol 3.17 server over stdio (JSON-RPC 2.0 with
@@ -3074,9 +3067,7 @@ frame() { printf 'Content-Length: %d\r\n\r\n%s' "${#1}" "$1"; }
 } | verdict lsp --root /path/to/checkout --no-watch
 ```
 
-The server is experimental until 1.0: the `data` payload and the command set
-may still grow, while a diagnostic keeps saying only what the query layer
-composes.
+A diagnostic says only what the query layer composes.
 
 ### Pre-push probe (local gate before CI burns)
 
@@ -8613,6 +8604,12 @@ approval gating, auto-merge, cross-run persistence, upload signing, credential p
 watch feeds, signed-commit flows. For on-demand local review none of these move
 quality — the prompts do.
 
+## Stability before 1.0
+
+verdict is pre-1.0, so any surface may change in a release: verbs and flags,
+the MCP, ACP, LSP, and `serve` protocols, the client libraries, and the
+published shapes. The changeset and release notes name what changed.
+
 ## Published schemas + drift rule
 
 The shapes agents write and operators parse are pinned in `schemas/`
@@ -8650,9 +8647,9 @@ instead of a review.
 Drift rule: additive within `schema_version`/`sig_version` `"1"` — new
 optional keys pass through the stores and the schemas alike; renames,
 tighter types, and newly required keys never happen without a version bump,
-and a bump ships only by operator decision. Before 1.0 the operator may instead ship a
-breaking shape change within `"1"`; the changeset and release notes then name
-the changed fields.
+and a bump ships only by operator decision. Under [Stability before
+1.0](#stability-before-10) the operator may instead ship a breaking shape change
+within `"1"`, naming the changed fields.
 
 ### Resolution and clean reviews
 
