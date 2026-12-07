@@ -1349,6 +1349,15 @@ func (st *state) spawnReview(ctx context.Context, args *launchArgs, argv []strin
 	return res, err
 }
 
+// unbuiltSandbox is a launch whose sandbox could not be built; a policy
+// refusal keeps its own type.
+func unbuiltSandbox(err error) error {
+	if policy, refused := errors.AsType[*policyError](err); refused {
+		return &core.StartError{Err: policy}
+	}
+	return &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
+}
+
 // spawnBoxed runs one review launch in its view, wrapped in the execution's
 // OS sandbox when it has one. A sandbox that cannot be built for the launch
 // refuses it as never started: a sandboxed execution never falls back to a
@@ -1380,11 +1389,8 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 	}
 	wrapped, env, closeNetwork, err := st.wrapLaunch(ctx, launch.box, env,
 		func(box *reviewBox) ([]string, error) { return box.wrap(v.wrapper, args.bin, resolvedArgv(args, argv)) })
-	if policy, refused := errors.AsType[*policyError](err); refused {
-		return nil, &core.StartError{Err: policy}
-	}
 	if err != nil {
-		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
+		return nil, unbuiltSandbox(err)
 	}
 	defer closeNetwork(args.def.Name)
 	// A session of its own: the sandboxed agent has no controlling terminal

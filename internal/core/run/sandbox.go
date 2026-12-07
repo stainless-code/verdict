@@ -189,14 +189,17 @@ var bwrapHiddenRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 
 // bwrapReviewHead and bwrapReviewSpaces are the Linux shape's fixed parts
 // after the runner: a read-only host, then, past the directories the view
-// rebuilds, a fresh /dev, a /proc under a private PID namespace, so other
-// processes' environments stay hidden, and a network namespace holding nothing
-// but its own loopback, so neither the host's loopback services nor its
-// abstract-namespace sockets exist there.
+// rebuilds, a fresh /dev and a /proc under a private PID namespace, so other
+// processes' environments stay hidden.
 var (
 	bwrapReviewHead   = []string{hostsandbox.ROBind, "/", "/"}
-	bwrapReviewSpaces = []string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--unshare-net"}
+	bwrapReviewSpaces = []string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid"}
 )
+
+// bwrapOwnNetwork is a network namespace holding nothing but its own loopback,
+// so neither the host's loopback services nor its abstract-namespace sockets
+// exist there.
+const bwrapOwnNetwork = "--unshare-net"
 
 // bwrapOwnSpaces are the directories the sandbox always mounts of its own.
 var bwrapOwnSpaces = []string{"/dev", "/proc"}
@@ -812,9 +815,8 @@ func (st *state) sandboxesWithoutNetwork(ctx context.Context, box *reviewBox, di
 	ctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
 	defer cancel()
 	res, err := st.commander().Run(ctx, &core.Command{
-		Argv: slices.Concat([]string{box.runner}, bwrapReviewHead, mounts,
-			[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true"}),
-		Env: env, Dir: dir, OutputCap: reviewProbeCap,
+		Argv: slices.Concat([]string{box.runner}, bwrapReviewHead, mounts, bwrapReviewSpaces, []string{"true"}),
+		Env:  env, Dir: dir, OutputCap: reviewProbeCap,
 	})
 	return err == nil && !res.TimedOut && res.ExitCode == 0
 }
@@ -1035,11 +1037,7 @@ func (b *reviewBox) prefix(writable []string, bin string, resolve bool) ([]strin
 		}
 	}
 	if b.mechanism == hostsandbox.BwrapTool {
-		argv, err := bwrapReviewArgv(writable, bin, b)
-		if err != nil {
-			return nil, &policyError{err: err}
-		}
-		return slices.Concat([]string{b.runner}, argv), nil
+		return b.bwrapPrefix(writable, bin)
 	}
 	if resolve {
 		writable = hostsandbox.ExpandRealpaths(writable)
@@ -1049,6 +1047,16 @@ func (b *reviewBox) prefix(writable []string, bin string, resolve bool) ([]strin
 		return nil, err
 	}
 	return []string{hostsandbox.SandboxExecPath, "-p", profile}, nil
+}
+
+// bwrapPrefix is the Linux wrapper; a view it cannot plan is the policy's
+// refusal, never a host without a sandbox.
+func (b *reviewBox) bwrapPrefix(writable []string, bin string) ([]string, error) {
+	argv, err := bwrapReviewArgv(writable, bin, b)
+	if err != nil {
+		return nil, &policyError{err: err}
+	}
+	return slices.Concat([]string{b.runner}, argv), nil
 }
 
 // seatbeltReviewProfile builds the macOS profile in precedence order —
@@ -1296,45 +1304,27 @@ func seatbeltRegex(b *strings.Builder, rule, path, tail string) error {
 // created first, and a missing file stays read-only.
 func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, error) {
 	hidden := hiddenRoots(lstatMode)
-	view, err := box.hostView(hidden)
+	view, mounts, err := box.viewMounts(hidden)
 	if err != nil {
 		return nil, err
 	}
-	mounts, err := view.Mounts()
-	if err != nil {
-		return nil, err
-	}
-	if box.abridged && len(mounts) > 0 {
-		mounts = []string{placeholderView}
-	}
-	argv := slices.Concat(bwrapReviewHead, mounts, bwrapReviewSpaces, pairs(hostsandbox.Tmpfs, hidden))
+	argv := slices.Concat(bwrapReviewHead, mounts, bwrapReviewSpaces, []string{bwrapOwnNetwork},
+		pairs(hostsandbox.Tmpfs, hidden))
 	if resolver, ok := hiddenResolver(hidden); ok {
 		argv = append(argv, hostsandbox.ROBind, resolver, resolver)
 	}
 	argv = append(argv, binds(hostsandbox.Bind, writable)...)
-	shown := func(paths []string) error {
-		for _, path := range paths {
-			if box.abridged {
-				argv = append(argv, hostsandbox.ROBind, path, path)
-				continue
-			}
-			args, err := view.ReadOnly(path)
-			if err != nil {
-				return err
-			}
-			argv = append(argv, args...)
-		}
-		return nil
-	}
-	if err := shown(hiddenBinary(bin, hidden, writable)); err != nil {
+	binary, err := box.readOnlyBinds(view, hiddenBinary(bin, hidden, writable))
+	if err != nil {
 		return nil, err
 	}
 	state := existingState(box.state)
-	argv = append(argv, binds(hostsandbox.Bind, state)...)
-	if err := shown(existingState(box.readOnly)); err != nil {
+	argv = append(append(argv, binary...), binds(hostsandbox.Bind, state)...)
+	settings, err := box.readOnlyBinds(view, existingState(box.readOnly))
+	if err != nil {
 		return nil, err
 	}
-	argv = append(argv, box.credentialMounts()...)
+	argv = append(append(argv, settings...), box.credentialMounts()...)
 	// A box with no relay keeps its empty network: nothing leaves it.
 	var relay []string
 	if box.relayBinary != "" {
@@ -1349,6 +1339,37 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	}
 	argv = append(argv, pairs("--remount-ro", hidden)...)
 	return slices.Concat(argv, bwrapReviewTail, relay), nil
+}
+
+// viewMounts is the launch's view and the mounts that rebuild its directories,
+// which a render names by one placeholder.
+func (b *reviewBox) viewMounts(hidden []string) (*hostsandbox.View, []string, error) {
+	view, err := b.hostView(hidden)
+	if err != nil {
+		return nil, nil, err
+	}
+	mounts, err := view.Mounts()
+	if b.abridged && len(mounts) > 0 {
+		mounts = []string{placeholderView}
+	}
+	return view, mounts, err //nolint:wrapcheck // the view's message is the refusal's reason
+}
+
+// readOnlyBinds shows each path read-only without binding a rebuilt directory
+// from the host ([hostsandbox.View.ReadOnly]); a render shows the paths.
+func (b *reviewBox) readOnlyBinds(view *hostsandbox.View, paths []string) ([]string, error) {
+	if b.abridged {
+		return binds(hostsandbox.ROBind, paths), nil
+	}
+	var argv []string
+	for _, path := range paths {
+		args, err := view.ReadOnly(path)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // as in viewMounts
+		}
+		argv = append(argv, args...)
+	}
+	return argv, nil
 }
 
 // hostView plans the directories a Linux launch rebuilds so a credential

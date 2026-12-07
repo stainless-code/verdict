@@ -373,13 +373,11 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	}, varRun)
 	argv = append(argv, bwrapBind, repo, repo)
 	argv = append(argv, gitBinds.argv()...)
-	for _, dir := range sandboxGitOutsideDirs(repo) {
-		shown, err := view.ReadOnly(dir)
-		if err != nil {
-			return nil, unavailable(err)
-		}
-		argv = append(argv, shown...)
+	gitReads, ref := bwrapGitReads(view, repo)
+	if ref != nil {
+		return nil, ref
 	}
+	argv = append(argv, gitReads...)
 	argv = append(argv, bwrapShareBinds(repo, in.sharedDirs())...)
 	for _, mount := range hostsandbox.CredentialMounts(locations) {
 		argv = append(argv, mount.Argv()...)
@@ -405,6 +403,19 @@ func bwrapView(in sandboxInputs, locations, varRun []string) (*hostsandbox.View,
 	}
 	mounts, err := view.Mounts()
 	return view, mounts, unavailable(err)
+}
+
+// bwrapGitReads shows the git directories outside the reviewed root read-only.
+func bwrapGitReads(view *hostsandbox.View, repo string) ([]string, *core.RefusalError) {
+	var argv []string
+	for _, dir := range sandboxGitOutsideDirs(repo) {
+		shown, err := view.ReadOnly(dir)
+		if err != nil {
+			return nil, unavailable(err)
+		}
+		argv = append(argv, shown...)
+	}
+	return argv, nil
 }
 
 // sandboxGitBindTargets validates the reviewed root's git control locations

@@ -668,16 +668,7 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	if strings.Contains(joined, "/dev/null "+own) {
 		t.Errorf("the agent's own login was hidden from it: %s", joined)
 	}
-	// A directory holding a login is rebuilt, never bound from the host,
-	// where the login could be replaced under the mount over it.
-	// bubblewrap never runs on Windows, whose paths sit under no "/" root.
-	rebuilt := strings.Contains(joined, "--tmpfs "+plugins+" ") || strings.Contains(joined, "--dir "+plugins+" ")
-	if !rebuilt && runtime.GOOS != "windows" {
-		t.Errorf("the directory holding a login was not rebuilt: %s", joined)
-	}
-	if strings.Contains(joined, "bind "+plugins+" "+plugins) {
-		t.Errorf("the directory holding a login was bound from the host: %s", joined)
-	}
+	assertRebuilt(t, joined, plugins)
 	hidden := hiddenRoots(lstatMode)
 	for _, dir := range hidden {
 		assertInOrder(t, joined, []string{"--tmpfs " + dir + " ", "--bind /w /w", "--remount-ro " + dir})
@@ -709,6 +700,21 @@ func TestReviewEnvDropsSocketVariables(t *testing.T) {
 	})
 	if !slices.Equal(got, []string{"HOME=/h"}) {
 		t.Errorf("env = %v, want HOME alone", got)
+	}
+}
+
+// assertRebuilt fails unless the argv rebuilds dir, which holds a login, and
+// never binds it from the host, where the login could be replaced under the
+// mount over it.
+func assertRebuilt(t *testing.T, argv, dir string) {
+	t.Helper()
+	// bubblewrap never runs on Windows, whose paths sit under no "/" root.
+	rebuilt := strings.Contains(argv, "--tmpfs "+dir+" ") || strings.Contains(argv, "--dir "+dir+" ")
+	if !rebuilt && runtime.GOOS != "windows" {
+		t.Errorf("the directory holding a login was not rebuilt: %s", argv)
+	}
+	if strings.Contains(argv, "bind "+dir+" "+dir) {
+		t.Errorf("the directory holding a login was bound from the host: %s", argv)
 	}
 }
 

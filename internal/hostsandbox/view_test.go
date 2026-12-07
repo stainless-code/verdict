@@ -10,6 +10,14 @@ import (
 	"testing"
 )
 
+// must fails the test on a setup error.
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // viewHome is a resolved home holding files, each named relative to it; a name
 // ending in a slash is a directory.
 func viewHome(t *testing.T, files ...string) string {
@@ -20,18 +28,12 @@ func viewHome(t *testing.T, files ...string) string {
 	}
 	for _, name := range files {
 		path := filepath.Join(home, name)
-		dir := path
-		if !strings.HasSuffix(name, "/") {
-			dir = filepath.Dir(path)
+		if strings.HasSuffix(name, "/") {
+			must(t, os.MkdirAll(path, 0o700))
+			continue
 		}
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if dir != path {
-			if err := os.WriteFile(path, nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
+		must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		must(t, os.WriteFile(path, nil, 0o600))
 	}
 	return home
 }
@@ -148,47 +150,47 @@ func TestViewNeverBindsAPlannedDirectoryInAReplacedRoot(t *testing.T) {
 	}
 }
 
-// TestViewRefusesWhatItCannotRebuild proves a directory too full for
-// bubblewrap, and one that cannot be listed, refuse with what to move or fix.
-func TestViewRefusesWhatItCannotRebuild(t *testing.T) {
-	t.Parallel()
-	refusal := func(home string) string {
-		t.Helper()
-		view, err := NewView([]string{filepath.Join(home, ".netrc")}, []string{home}, nil, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = view.Mounts()
-		if err == nil {
-			return ""
-		}
+// refusal is why home's view cannot be mounted, "" when it can.
+func refusal(t *testing.T, home string) string {
+	t.Helper()
+	view, err := NewView([]string{filepath.Join(home, ".netrc")}, []string{home}, nil, nil)
+	must(t, err)
+	if _, err := view.Mounts(); err != nil {
 		return err.Error()
 	}
+	return ""
+}
+
+// TestViewRefusesTooManyEntries proves a directory too full for bubblewrap
+// refuses, naming it.
+func TestViewRefusesTooManyEntries(t *testing.T) {
+	t.Parallel()
 	full := viewHome(t)
 	for i := range maxViewEntries {
-		if err := os.WriteFile(filepath.Join(full, strconv.Itoa(i)), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		must(t, os.WriteFile(filepath.Join(full, strconv.Itoa(i)), nil, 0o600))
 	}
-	if got := refusal(full); got != "" {
+	if got := refusal(t, full); got != "" {
 		t.Errorf("at the limit: %s", got)
 	}
-	if err := os.WriteFile(filepath.Join(full, "one-more"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	must(t, os.WriteFile(filepath.Join(full, "one-more"), nil, 0o600))
 	want := "move files out of " + full + " (" + strconv.Itoa(maxViewEntries+1) + " entries)"
-	if got := refusal(full); !strings.Contains(got, want) {
+	if got := refusal(t, full); !strings.Contains(got, want) {
 		t.Errorf("over the limit = %q, want %q", got, want)
 	}
+}
+
+// TestViewRefusesAnUnlistableDirectory proves a directory that cannot be listed
+// refuses rather than being bound from the host.
+func TestViewRefusesAnUnlistableDirectory(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root lists any directory")
 	}
 	closed := viewHome(t, "file")
-	if err := os.Chmod(closed, 0o300); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
-	if got := refusal(closed); !strings.Contains(got, "cannot list it") || !strings.Contains(got, "make it readable") {
+	must(t, os.Chmod(closed, 0o300))
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) }) //nolint:errcheck // best effort: the temp directory's removal
+	got := refusal(t, closed)
+	if !strings.Contains(got, "cannot list it") || !strings.Contains(got, "make it readable") {
 		t.Errorf("unlistable = %q", got)
 	}
 }

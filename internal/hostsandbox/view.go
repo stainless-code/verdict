@@ -34,9 +34,9 @@ const maxViewEntries = 1500
 type View struct {
 	planned  map[string]bool // real directories to rebuild
 	hidden   map[string]bool // resolved locations a rebuilt directory leaves out
+	counts   map[string]int  // entries bound back, per directory
 	replaced []string        // roots the sandbox mounts over itself
 	mounted  []string        // tmpfs mounts made, to turn read-only
-	counts   map[string]int  // entries bound back, per directory
 }
 
 // NewView plans the view that keeps locations, as written and as resolved,
@@ -52,21 +52,8 @@ func NewView(locations, homes, replaced []string, own func(string) bool) (*View,
 	}
 	v := &View{planned: map[string]bool{}, hidden: map[string]bool{}, replaced: replaced, counts: map[string]int{}}
 	for _, location := range locations {
-		resolved, walked, err := walk(location)
-		if err != nil {
+		if err := v.plan(location, homes, own); err != nil {
 			return nil, err
-		}
-		if own != nil && own(resolved) {
-			continue
-		}
-		v.hidden[resolved] = true
-		for _, dir := range walked.holding {
-			v.planned[dir] = true
-		}
-		for _, dir := range walked.looked {
-			if within(dir, homes) {
-				v.planned[dir] = true
-			}
 		}
 	}
 	// A hidden directory is covered whole: rebuilding it would show the rest.
@@ -74,6 +61,20 @@ func NewView(locations, homes, replaced []string, own func(string) bool) (*View,
 		return within(dir, slices.Collect(maps.Keys(v.hidden)))
 	})
 	return v, nil
+}
+
+// plan hides one location and marks the directories to rebuild for it.
+func (v *View) plan(location string, homes []string, own func(string) bool) error {
+	resolved, walked, err := walk(location)
+	if err != nil || own != nil && own(resolved) {
+		return err
+	}
+	v.hidden[resolved] = true
+	inHome := slices.DeleteFunc(walked.looked, func(dir string) bool { return !within(dir, homes) })
+	for _, dir := range slices.Concat(walked.holding, inHome) {
+		v.planned[dir] = true
+	}
+	return nil
 }
 
 // within reports whether path is one of dirs or below one.
@@ -135,10 +136,7 @@ func (v *View) rebuild(under string, skip func(string) bool) ([]string, error) {
 	return argv, v.bounded()
 }
 
-// entries binds back what dir holds now: a planned directory rebuilt in turn,
-// a link recreated, anything else bound read-only. A hidden location and a
-// replaced root are left out, as is an entry that cannot be inspected (a
-// broken mount).
+// entries binds back what dir holds now.
 func (v *View) entries(dir string) ([]string, error) {
 	listed, err := os.ReadDir(dir)
 	if err != nil {
@@ -147,25 +145,24 @@ func (v *View) entries(dir string) ([]string, error) {
 	}
 	var argv []string
 	for _, e := range listed {
-		path := filepath.Join(dir, e.Name())
-		if v.hidden[path] || slices.Contains(v.replaced, path) {
-			continue
-		}
-		args, err := v.entry(path)
+		args, err := v.entry(filepath.Join(dir, e.Name()))
 		if err != nil {
 			return nil, err
 		}
-		if args != nil {
-			v.counts[dir]++
-			argv = append(argv, args...)
-		}
+		v.counts[dir] += min(len(args), 1)
+		argv = append(argv, args...)
 	}
 	return argv, nil
 }
 
-// entry is one entry's arguments, none for one that is gone or cannot be
-// inspected.
+// entry is one entry's arguments: a planned directory rebuilt in turn, a link
+// recreated, anything else bound read-only. A hidden location and a replaced
+// root get none, nor does one that is gone or cannot be inspected (a broken
+// mount).
 func (v *View) entry(path string) ([]string, error) {
+	if v.hidden[path] || slices.Contains(v.replaced, path) {
+		return nil, nil
+	}
 	info, err := os.Lstat(path)
 	switch {
 	case err != nil:

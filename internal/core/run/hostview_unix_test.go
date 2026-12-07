@@ -45,24 +45,36 @@ func TestReviewSandboxHidesACredentialCreatedDuringTheReview(t *testing.T) {
 	writeUnder(t, home, ".cargo/config.toml", "kept")
 	writeUnder(t, home, ".git-credentials", "at-launch")
 	writeUnder(t, home, ".gnupg/old-key", "at-launch")
-	log := duringReview(t, home, lateScript, func() {
-		// Written as a credential helper writes: a new file renamed over.
-		writeUnder(t, home, ".git-credentials.lock", "LEAKED")
-		rename(t, filepath.Join(home, ".git-credentials.lock"), filepath.Join(home, ".git-credentials"))
-		rename(t, filepath.Join(home, ".gnupg"), filepath.Join(home, ".gnupg.old"))
-		for _, rel := range lateCredentials {
-			if rel != ".git-credentials" {
-				writeUnder(t, home, rel, "LEAKED")
-			}
+	log := duringReview(t, home, lateScript, func() { writeLate(t, home) },
+		"CREDENTIALS="+strings.Join(lateCredentials, " "))
+	assertAllHidden(t, log)
+	if !strings.Contains(log, "ordinary=readable\n") {
+		t.Errorf("an ordinary file of HOME stopped reading:\n%s", log)
+	}
+}
+
+// writeLate writes every late credential into home, as a host tool would while
+// a review runs.
+func writeLate(t *testing.T, home string) {
+	t.Helper()
+	// Written as a credential helper writes: a new file renamed over.
+	writeUnder(t, home, ".git-credentials.lock", "LEAKED")
+	rename(t, filepath.Join(home, ".git-credentials.lock"), filepath.Join(home, ".git-credentials"))
+	rename(t, filepath.Join(home, ".gnupg"), filepath.Join(home, ".gnupg.old"))
+	for _, rel := range lateCredentials {
+		if rel != ".git-credentials" {
+			writeUnder(t, home, rel, "LEAKED")
 		}
-	}, "CREDENTIALS="+strings.Join(lateCredentials, " "))
+	}
+}
+
+// assertAllHidden fails unless the log reports every late credential hidden.
+func assertAllHidden(t *testing.T, log string) {
+	t.Helper()
 	for _, rel := range lateCredentials {
 		if !strings.Contains(log, rel+"=hidden\n") {
 			t.Errorf("%s, written during the review, was readable or never tried:\n%s", rel, log)
 		}
-	}
-	if !strings.Contains(log, "ordinary=readable\n") {
-		t.Errorf("an ordinary file of HOME stopped reading:\n%s", log)
 	}
 }
 

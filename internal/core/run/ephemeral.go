@@ -291,7 +291,7 @@ func pinDir(path string, lstat func() (fs.FileInfo, error), open func() (*os.Roo
 	case err == nil && !now.IsDir():
 		return nil, unsafeDirectory(path, now.Mode())
 	case openErr != nil:
-		return nil, openErr
+		return nil, openErr //nolint:wrapcheck // the caller names the path
 	}
 	return nil, errSeedChanged //nolint:wrapcheck // the caller names the path
 }
@@ -369,7 +369,7 @@ func openSeedLeaf(root *os.Root, rel string) (*os.File, error) {
 		return f, nil
 	}
 	_ = f.Close()
-	return nil, err //nolint:wrapcheck // the caller names the seed
+	return nil, err
 }
 
 // swappedSeed reports what a leaf that is not the file its lstat named is now:

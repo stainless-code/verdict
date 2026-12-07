@@ -69,18 +69,22 @@ func writeWhileRunning(home, fifo string, rels []string) (err error) {
 		}
 	}()
 	for _, rel := range rels {
-		path := filepath.Join(home, rel)
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return err
-		}
-		if err := os.WriteFile(path+".new", []byte("late"), 0o600); err != nil {
-			return err
-		}
-		if err := os.Rename(path+".new", path); err != nil {
+		if err := renameOnto(filepath.Join(home, rel)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// renameOnto writes a new file beside path and renames it over it.
+func renameOnto(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".new", []byte("late"), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".new", path)
 }
 
 // requireBwrap skips a host whose bubblewrap cannot make the sandbox.

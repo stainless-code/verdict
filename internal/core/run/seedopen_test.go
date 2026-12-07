@@ -138,11 +138,7 @@ func assertSwapRefused(t *testing.T, tc seedSwap) {
 	writeUnder(t, home, ".local/share/opencode/opencode.db-wal", "")
 	swapped := filepath.Join(home, filepath.FromSlash(tc.swap))
 	// The other side mirrors the layout, so a followed link would find files.
-	plantOpencodeDB(t, other)
-	writeUnder(t, other, "opencode.db", string(readSeeded(t, filepath.Join(other, "opencode", "opencode.db"))))
-	for _, rel := range []string{".codex/auth.json", "auth.json", "opencode/auth.json", "opencode.db-wal"} {
-		writeUnder(t, other, rel, otherSecret)
-	}
+	plantOtherSide(t, other)
 
 	target := filepath.Join(other, filepath.Base(swapped))
 	staged := false
@@ -165,6 +161,17 @@ func assertSwapRefused(t *testing.T, tc seedSwap) {
 		t.Errorf("a swapped %s = %v, want the seed refusal", tc.name, err)
 	}
 	assertNothingSeededFrom(t, tmp, otherSecret)
+}
+
+// plantOtherSide fills other with a login database and the files a followed
+// link would reach.
+func plantOtherSide(t *testing.T, other string) {
+	t.Helper()
+	plantOpencodeDB(t, other)
+	writeUnder(t, other, "opencode.db", string(readSeeded(t, filepath.Join(other, "opencode", "opencode.db"))))
+	for _, rel := range []string{".codex/auth.json", "auth.json", "opencode/auth.json", "opencode.db-wal"} {
+		writeUnder(t, other, rel, otherSecret)
+	}
 }
 
 // assertNothingSeededFrom fails when any file below tmp holds canary.

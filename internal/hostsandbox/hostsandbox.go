@@ -394,10 +394,10 @@ func walk(path string) (string, *realWalk, error) {
 type realWalk struct {
 	path, prefix, result string
 	queue                []string
-	hops                 int
 	// looked is every directory a name was looked up in; holding the ones
 	// where the path's own last name, or its first missing one, was.
 	looked, holding []string
+	hops            int
 }
 
 // step takes the queue's first component; true once the walk ends early
