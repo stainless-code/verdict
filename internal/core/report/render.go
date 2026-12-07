@@ -668,15 +668,16 @@ func gateTail(st *state) (bool, *core.ReportGate) {
 }
 
 // stoppedGate marks a gate over a two-finder execution that stopped short:
-// resumable, or not, with the gap a fresh run has to replace. An incomplete
-// execution earns the resume only when no sealed input has moved, because
-// a resume over a drifted bundle refuses instead of continuing it.
+// resumable; blocked on an input that could not be read; or not resumable, with
+// what a fresh run has to replace. An incomplete execution earns the resume
+// only when no sealed input has moved, because a resume over a drifted bundle
+// refuses instead of continuing it.
 func stoppedGate(st *state, gate *core.ReportGate) *core.ReportGate {
 	switch {
-	case st.execution.Incomplete() && st.execution.ResumeDrift() != "":
-		gate.Restart = st.execution.ResumeDrift()
 	case st.execution.Incomplete():
-		gate.Resume = true
+		drift, unreadable := st.execution.ResumeBlock()
+		gate.Restart, gate.Blocked = drift, unreadable
+		gate.Resume = drift == "" && unreadable == ""
 	case st.execution.Partial():
 		gate.Restart = st.execution.Gap
 	}

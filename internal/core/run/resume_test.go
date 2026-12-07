@@ -798,15 +798,15 @@ func TestCanceledExecutionIsResumable(t *testing.T) {
 	}
 }
 
-// TestIncompleteOfferNamesDriftedDiff proves the resume an incomplete
-// execution offers is re-planned first: a bundle re-fetched under the
-// interrupted run (its full.diff moved) earns a fresh-run line naming the
-// moved input, not a --resume that would refuse on it.
-func TestIncompleteOfferNamesDriftedDiff(t *testing.T) {
+// TestAggregateReplansBeforeOfferingResume proves the aggregate re-plans an
+// incomplete execution before it offers a resume: an input that moved under it,
+// one the execution's own bindings do not cover, earns a fresh-run line naming
+// it and takes --resume off the re-entry line.
+func TestAggregateReplansBeforeOfferingResume(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-offer-drift")
 	interruptRun(t, req, commander, "x-cross-1")
-	writeUnder(t, commander.dir, "full.diff", fixtureDiff+"\n")
+	writeUnder(t, commander.dir, "context.txt", "moved\n")
 	st := &state{req: req, twoFinders: true}
 	def, ref := st.agent()
 	if ref != nil {
@@ -825,14 +825,14 @@ func TestIncompleteOfferNamesDriftedDiff(t *testing.T) {
 		failures: []any{jq.NewObj(keyPhase, "x-cross-1", "code", "cross-incomplete")},
 		reviews:  make([]*jq.Obj, finderCount),
 	}
-	c.resumeOffer()
-	if c.resumable {
-		t.Fatal("a drifted bundle was offered a resume")
+	ref = c.validateAggregate()
+	if ref == nil || ref.Code != "review-insufficient" || c.resumable || !ref.ResumeBlocked {
+		t.Fatalf("aggregate = %+v resumable %v, want a blocked resume", ref, c.resumable)
 	}
-	got := c.causeLines()
-	if !strings.Contains(got, "full.diff changed") || !strings.Contains(got, "re-run without --resume") ||
-		strings.Contains(got, "continue it with --resume") {
-		t.Errorf("causeLines = %q, want the drifted diff named with a fresh run", got)
+	if !strings.Contains(ref.Message, "context.txt changed") ||
+		!strings.Contains(ref.Message, "re-run without --resume") ||
+		strings.Contains(ref.Message, "continue it with --resume") {
+		t.Errorf("message = %q, want the moved input named with a fresh run", ref.Message)
 	}
 }
 

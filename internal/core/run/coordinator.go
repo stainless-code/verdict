@@ -550,7 +550,9 @@ func (c *coordinator) validateAggregate() *core.RefusalError {
 	execution := panelcore.CheckExecution(c.dir, nil)
 	if execution.Problem() != "" {
 		c.settleResumable(execution)
-		return c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
+		ref := c.st.refuse("review-insufficient", execution.Problem()+c.causeLines())
+		ref.ResumeBlocked = c.resumeBlocked != nil
+		return ref
 	}
 	raw := coordinatorBytes(c.review)
 	check, ref := repair.Check(c.dir, raw)

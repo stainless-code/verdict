@@ -18,6 +18,7 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
+	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
@@ -42,7 +43,7 @@ const (
 	// resumeSchema versions the launcher record's resume block. A record written
 	// under another version is a clean "nothing to resume": the fields a build
 	// verifies are the fields it wrote.
-	resumeSchema      = "3"
+	resumeSchema      = panelcore.ResumeSchema
 	resumeRecordKey   = "resume"
 	unionPhase        = "union"
 	statusInProgress  = "in-progress"

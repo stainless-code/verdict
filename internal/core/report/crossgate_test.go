@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -11,8 +13,10 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
+	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	"github.com/stainless-code/verdict/internal/core/repair"
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
+	"github.com/stainless-code/verdict/internal/provenance"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
@@ -125,6 +129,42 @@ func incompleteBundle(t *testing.T, entry string) {
 		Execution: &core.ExecutionReference{ID: "execution-A", Finders: 2},
 		Finders:   2,
 	})
+	sealResume(t)
+}
+
+// sealResume adds the resume block an interrupted run records: the digest of
+// every input it sealed, as the bundle stands now.
+func sealResume(t *testing.T) {
+	t.Helper()
+	sealed := func(name string) string {
+		raw, err := os.ReadFile(crossStore + "/" + name)
+		if errors.Is(err, fs.ErrNotExist) {
+			return "absent"
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return digestOf(string(raw))
+	}
+	prompts := provenance.PromptsHash()
+	editLauncher(t, `"failures":`, `"resume":{"schema_version":"3",`+
+		`"full_diff_sha256":"`+sealed("full.diff")+`","run_json_sha256":"`+sealed("run.json")+`",`+
+		`"context_txt_sha256":"`+sealed("context.txt")+`","threads_json_sha256":"`+sealed("threads.json")+`",`+
+		`"prompts_hash":"`+prompts+`","binary_prompts_hash":"`+prompts+`",`+
+		`"head_sha":"`+storeHeadSHA+`"},"failures":`)
+}
+
+func editLauncher(t *testing.T, old, replacement string) {
+	t.Helper()
+	launcher := crossStore + "/launcher.json"
+	raw, err := os.ReadFile(launcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), old) {
+		t.Fatalf("launcher.json carries no %q: %s", old, raw)
+	}
+	writeFile(t, launcher, strings.Replace(string(raw), old, replacement, 1))
 }
 
 // TestCrossGateIncompleteExecutionNeverReadsAsNoFindings proves an open
@@ -235,36 +275,119 @@ func assertResumeGate(t *testing.T, flags *reportcore.Flags, findings bool) {
 	}
 }
 
-// TestCrossGateDriftedDiffRestartsNamingTheDrift proves a stopped execution
-// whose bundle was re-fetched under it — the diff no longer matches the one
-// the interrupted run sealed — is marked for a fresh run naming the moved
-// input, never for a resume that would refuse on it.
-func TestCrossGateDriftedDiffRestartsNamingTheDrift(t *testing.T) {
-	incompleteBundle(t, crossEntryJSON("important", ""))
-	launcher := crossStore + "/launcher.json"
-	raw, err := os.ReadFile(launcher)
-	if err != nil {
-		t.Fatal(err)
+// TestCrossGateDriftRestartsNamingTheInput proves a stopped execution whose
+// sealed inputs moved — which leaves its own artifact bindings intact — is
+// marked for a fresh run naming what moved, never for a resume that would
+// refuse on it, and the evidence problem offers no resume either.
+func TestCrossGateDriftRestartsNamingTheInput(t *testing.T) {
+	prompts := provenance.PromptsHash()
+	for _, tc := range []struct {
+		move func(t *testing.T)
+		name string
+		want string
+	}{
+		{
+			name: "context.txt appeared", want: "context.txt changed",
+			move: func(t *testing.T) { t.Helper(); writeFile(t, crossStore+"/context.txt", "moved\n") },
+		},
+		{
+			name: "threads.json appeared", want: "threads.json changed",
+			move: func(t *testing.T) { t.Helper(); writeFile(t, crossStore+"/threads.json", "[]\n") },
+		},
+		{
+			name: "run.json edited", want: "run.json changed",
+			move: func(t *testing.T) {
+				t.Helper()
+				raw, err := os.ReadFile(crossStore + "/run.json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, crossStore+"/run.json", string(raw)+"\n")
+			},
+		},
+		{
+			name: "verdict upgraded", want: "this binary's Procedure prompts differ",
+			move: func(t *testing.T) {
+				t.Helper()
+				editLauncher(t, `"binary_prompts_hash":"`+prompts+`"`, `"binary_prompts_hash":"older"`)
+			},
+		},
+		{
+			name: "bundle prompts moved", want: "the bundle's prompts_hash changed",
+			move: func(t *testing.T) {
+				t.Helper()
+				writeFile(t, crossStore+"/provenance.json", `{"prompts_hash":"other"}`)
+			},
+		},
+		{
+			name: "head moved", want: "the reviewed head changed",
+			move: func(t *testing.T) {
+				t.Helper()
+				editLauncher(t, `"head_sha":"`+storeHeadSHA+`"},"failures"`, `"head_sha":"older"},"failures"`)
+			},
+		},
+		{
+			name: "no resume block", want: "no resume fingerprint",
+			move: func(t *testing.T) { t.Helper(); editLauncher(t, `"resume":`, `"retired":`) },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			incompleteBundle(t, crossEntryJSON("important", ""))
+			tc.move(t)
+			resp := runCross(t)
+			if !resp.GateFailed || resp.Gate == nil || resp.Gate.Resume || resp.Gate.Blocked != "" ||
+				!strings.Contains(resp.Gate.Restart, tc.want) {
+				t.Fatalf("gate = %+v, want a fresh run naming %q\n%s", resp.Gate, tc.want, dimSummary(resp))
+			}
+			fix := panelcore.CheckExecution(crossStore, nil).EvidenceProblem().Fix
+			if strings.Contains(fix, "run --resume") || !strings.Contains(fix, tc.want) {
+				t.Errorf("evidence fix = %q, want a fresh run naming %q", fix, tc.want)
+			}
+		})
 	}
-	newDiff := crossDiff + "\n"
-	moved := strings.Replace(string(raw), `"diff_sha256":"`+digestOf(crossDiff)+`"`,
-		`"diff_sha256":"`+digestOf(newDiff)+`"`, 1)
-	moved = strings.Replace(moved, `"failures":`,
-		`"resume":{"full_diff_sha256":"`+digestOf(crossDiff)+`"},"failures":`, 1)
-	writeFile(t, launcher, moved)
-	verdicts := crossStore + "/verification/verdicts.json"
-	vraw, err := os.ReadFile(verdicts)
-	if err != nil {
-		t.Fatal(err)
+}
+
+// TestCrossGateUnreadableInputIsNamedNotDrift proves a sealed input that is not
+// a readable regular file blocks the resume by name: it is never read as
+// absent, which would send the operator to a fresh run that throws away the
+// finished phases.
+func TestCrossGateUnreadableInputIsNamedNotDrift(t *testing.T) {
+	for _, tc := range []struct {
+		make func(t *testing.T, path string)
+		name string
+	}{
+		{name: "directory", make: func(t *testing.T, path string) {
+			t.Helper()
+			if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "link to a file", make: func(t *testing.T, path string) {
+			t.Helper()
+			writeFile(t, crossStore+"/elsewhere", "text\n")
+			if err := os.Symlink("elsewhere", path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			incompleteBundle(t, crossEntryJSON("important", ""))
+			tc.make(t, crossStore+"/context.txt")
+			assertBlockedGate(t, runCross(t))
+		})
 	}
-	writeFile(t, verdicts, strings.Replace(string(vraw),
-		`"diff_sha256":"`+digestOf(crossDiff)+`"`, `"diff_sha256":"`+digestOf(newDiff)+`"`, 1))
-	writeFile(t, crossStore+"/full.diff", newDiff)
-	resp := runCross(t)
-	if !resp.GateFailed || resp.Gate == nil || resp.Gate.Resume ||
-		!strings.Contains(resp.Gate.Restart, "full.diff changed") {
-		t.Fatalf("gate = %+v, want failed, marked for a fresh run naming the drifted diff\n%s",
-			resp.Gate, dimSummary(resp))
+}
+
+func assertBlockedGate(t *testing.T, resp *reportcore.Response) {
+	t.Helper()
+	const want = "context.txt cannot be read"
+	if !resp.GateFailed || resp.Gate == nil || resp.Gate.Resume || resp.Gate.Restart != "" ||
+		!strings.Contains(resp.Gate.Blocked, want) {
+		t.Fatalf("gate = %+v, want blocked naming %q\n%s", resp.Gate, want, dimSummary(resp))
+	}
+	fix := panelcore.CheckExecution(crossStore, nil).EvidenceProblem().Fix
+	if !strings.Contains(fix, want) || strings.Contains(fix, "without --resume") {
+		t.Errorf("evidence fix = %q, want the unreadable input named and no fresh run", fix)
 	}
 }
 
