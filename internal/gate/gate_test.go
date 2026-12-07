@@ -574,9 +574,9 @@ func TestGateHintRestartsAnExecutionResumeRefuses(t *testing.T) {
 	}
 }
 
-// TestGateHintNamesAnUnreadableResumeInput pins the recovery for a gate over an
-// execution whose sealed input cannot be read: restore it, with neither a resume
-// nor a fresh run offered.
+// TestGateHintNamesAnUnreadableResumeInput pins the recovery for a gate over
+// an execution whose sealed input cannot be read: restore it, with neither a
+// resume nor a fresh run offered.
 func TestGateHintNamesAnUnreadableResumeInput(t *testing.T) {
 	gate := &core.ReportGate{Blocked: "context.txt cannot be read as a regular file", Dimensions: []core.GateDimension{
 		{ID: "findings", Status: statusUnknown}, {ID: "evidence", Status: statusFail},

@@ -31,8 +31,9 @@ type Watchdog struct{}
 // the kill this watchdog made rather than a deadline read after the exit. A
 // budget adds no latency: Run waits on the exit itself. A tree the leader left
 // behind reads as TimedOut and Decoy whether a deadline, a cancel, or the
-// orphan sweep ended it. A nil Stdin or Env inherits the caller's. Infra failures (spawn) come back as errors; completed
-// processes — any exit code — come back as results.
+// orphan sweep ended it. A nil Stdin or Env inherits the caller's. Infra
+// failures (spawn) come back as errors; completed processes — any exit code —
+// come back as results.
 func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) == 0 {
 		return core.Result{}, &core.StartError{Err: errEmptyArgv}

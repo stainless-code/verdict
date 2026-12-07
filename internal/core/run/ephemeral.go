@@ -360,21 +360,17 @@ func tomlValue(line string) (string, bool) {
 	if strings.HasPrefix(line, tomlArrayOpen) {
 		return "", false
 	}
-	var quote byte
-	for i := 0; i < len(line); i++ {
-		switch c := line[i]; {
-		case c == '\\' && quote == '"':
-			i++
-		case quote != 0:
-			if c == quote {
-				quote = 0
-			}
-		case c == '"' || c == '\'':
-			quote = c
-		case c == '#':
+	var key tomlScan
+	for i := 0; i < len(line); {
+		switch {
+		case key.quote != "":
+			i += key.inString(line[i:])
+		case line[i] == '#':
 			return "", false
-		case c == '=':
+		case line[i] == '=':
 			return line[i+1:], true
+		default:
+			i += key.outside(line[i:])
 		}
 	}
 	return "", false

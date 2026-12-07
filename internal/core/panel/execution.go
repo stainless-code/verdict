@@ -68,10 +68,12 @@ func parseQuote(raw any) (CodeQuote, error) {
 
 // Execution keeps eligibility derived from bound files out of agent input.
 type Execution struct {
-	Origins        map[string][]string
-	Expected       map[string][]string
-	Checked        map[string][]any
-	Eligible       map[string]bool
+	Origins  map[string][]string
+	Expected map[string][]string
+	Checked  map[string][]any
+	Eligible map[string]bool
+	// resume is [Execution.ResumeBlock]'s answer once asked.
+	resume         *resumeCheck
 	BlockingGap    string
 	ID             string
 	dir, head      string
@@ -84,8 +86,6 @@ type Execution struct {
 	// outlives the artifacts the capture bound: a receipt that still states
 	// the execution forbids reading its findings as a manual review.
 	CrossRequired bool
-	// resume is [Execution.ResumeBlock]'s answer once asked.
-	resume *resumeCheck
 	// partial records that the bound manifest never reached complete: a run
 	// stopped before its last barrier, which `run --resume` continues.
 	partial bool
@@ -651,6 +651,14 @@ func checkResume(dir string) resumeCheck {
 		return resumeCheck{drift: "the launcher record carries no resume fingerprint this build can verify"}
 	}
 	recorded := func(key string) string { return jq.StrOf(readcommon.FieldOf(block, key)) }
+	if check := inputCheck(dir, recorded); check != (resumeCheck{}) {
+		return check
+	}
+	return resumeCheck{drift: identityDrift(dir, recorded)}
+}
+
+// inputCheck compares each sealed file with the digest the record carries.
+func inputCheck(dir string, recorded func(string) string) resumeCheck {
 	for _, input := range sealedInputs {
 		now, err := sealedFileDigest(dir, input.file)
 		if err != nil {
@@ -660,7 +668,7 @@ func checkResume(dir string) resumeCheck {
 			return resumeCheck{drift: input.file + " changed since the interrupted run"}
 		}
 	}
-	return resumeCheck{drift: identityDrift(dir, recorded)}
+	return resumeCheck{}
 }
 
 // identityDrift compares the prompts and head the record sealed with what this

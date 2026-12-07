@@ -334,16 +334,22 @@ func TestCrossGateDriftRestartsNamingTheInput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			incompleteBundle(t, crossEntryJSON("important", ""))
 			tc.move(t)
-			resp := runCross(t)
-			if !resp.GateFailed || resp.Gate == nil || resp.Gate.Resume || resp.Gate.Blocked != "" ||
-				!strings.Contains(resp.Gate.Restart, tc.want) {
-				t.Fatalf("gate = %+v, want a fresh run naming %q\n%s", resp.Gate, tc.want, dimSummary(resp))
-			}
-			fix := panelcore.CheckExecution(crossStore, nil).EvidenceProblem().Fix
-			if strings.Contains(fix, "run --resume") || !strings.Contains(fix, tc.want) {
-				t.Errorf("evidence fix = %q, want a fresh run naming %q", fix, tc.want)
-			}
+			assertDriftGate(t, runCross(t), tc.want)
 		})
+	}
+}
+
+// assertDriftGate pins a gate and an evidence problem that both name the
+// moved input and send the operator to a fresh run.
+func assertDriftGate(t *testing.T, resp *reportcore.Response, want string) {
+	t.Helper()
+	if !resp.GateFailed || resp.Gate == nil || resp.Gate.Resume || resp.Gate.Blocked != "" ||
+		!strings.Contains(resp.Gate.Restart, want) {
+		t.Fatalf("gate = %+v, want a fresh run naming %q\n%s", resp.Gate, want, dimSummary(resp))
+	}
+	fix := panelcore.CheckExecution(crossStore, nil).EvidenceProblem().Fix
+	if strings.Contains(fix, "run --resume") || !strings.Contains(fix, want) {
+		t.Errorf("evidence fix = %q, want a fresh run naming %q", fix, want)
 	}
 }
 

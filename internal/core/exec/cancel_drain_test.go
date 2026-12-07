@@ -21,35 +21,39 @@ import (
 // the tree it had to end as a decoy timeout, for a deadline and a cancel
 // alike; the runner reports no timeout.
 func TestCancelEndsDescendantHoldingThePipe(t *testing.T) {
-	for _, commander := range []struct {
+	deadline, cancel := context.DeadlineExceeded, context.Canceled
+	for _, tc := range []struct {
 		commander core.Commander
+		cause     error
 		name      string
+		grace     time.Duration
 		decoy     bool
 	}{
-		{name: "watchdog", commander: Watchdog{}, decoy: true},
-		{name: "runner", commander: Runner{}},
+		{name: "watchdog deadline", commander: Watchdog{}, cause: deadline, decoy: true},
+		{name: "watchdog deadline with grace", commander: Watchdog{}, cause: deadline, grace: time.Second, decoy: true},
+		{name: "watchdog cancel", commander: Watchdog{}, cause: cancel, decoy: true},
+		{name: "watchdog cancel with grace", commander: Watchdog{}, cause: cancel, grace: time.Second, decoy: true},
+		{name: "runner deadline", commander: Runner{}, cause: deadline},
+		{name: "runner deadline with grace", commander: Runner{}, cause: deadline, grace: time.Second},
+		{name: "runner cancel", commander: Runner{}, cause: cancel},
+		{name: "runner cancel with grace", commander: Runner{}, cause: cancel, grace: time.Second},
 	} {
-		for _, end := range []struct {
-			cause error
-			name  string
-		}{
-			{name: "deadline", cause: context.DeadlineExceeded},
-			{name: "cancel", cause: context.Canceled},
-		} {
-			for _, grace := range []time.Duration{0, time.Second} {
-				t.Run(commander.name+"/"+end.name+"/grace "+grace.String(), func(t *testing.T) {
-					drain := cancelDrain(t, commander.commander, end.cause, grace)
-					if drain.elapsed > waitDelay/2 {
-						t.Errorf("Run returned %v after the context ended, want under %v", drain.elapsed, waitDelay/2)
-					}
-					if drain.res.TimedOut != commander.decoy || drain.res.Decoy != commander.decoy {
-						t.Errorf("timedOut %v decoy %v, want both %v", drain.res.TimedOut, drain.res.Decoy, commander.decoy)
-					}
-					assertPidDead(t, drain.holder)
-				})
-			}
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			drain := cancelDrain(t, tc.commander, tc.cause, tc.grace)
+			assertDrain(t, &drain, tc.decoy)
+		})
 	}
+}
+
+func assertDrain(t *testing.T, drain *drained, decoy bool) {
+	t.Helper()
+	if drain.elapsed > waitDelay/2 {
+		t.Errorf("Run returned %v after the context ended, want under %v", drain.elapsed, waitDelay/2)
+	}
+	if drain.res.TimedOut != decoy || drain.res.Decoy != decoy {
+		t.Errorf("timedOut %v decoy %v, want both %v", drain.res.TimedOut, drain.res.Decoy, decoy)
+	}
+	assertPidDead(t, drain.holder)
 }
 
 // firedContext ends when the test says, with the cause the test picks, so a
@@ -132,7 +136,7 @@ func TestBudgetKillOutranksTheLeftBehindRecord(t *testing.T) {
 
 // TestWatcherLeavesARunningLeaderToTheCancelHook proves the watcher neither
 // ends nor records a leader that is still running when the context ends: the
-// leader is alive to answer afterwards, so a plain timeout is never labelled an
+// leader is alive to answer afterwards, so a plain timeout is never labeled an
 // orphan kill.
 func TestWatcherLeavesARunningLeaderToTheCancelHook(t *testing.T) {
 	proc := osexec.CommandContext(t.Context(), "bash", "-c", "read -r go")

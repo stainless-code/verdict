@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/core"
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
@@ -19,10 +20,11 @@ func TestCrossGateFIFOInputNeverBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var resp *reportcore.Response
+	var ref *core.RefusalError
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		resp, _ = reportcore.Run(context.Background(), crossRequest())
+		resp, ref = reportcore.Run(context.Background(), crossRequest())
 	}()
 	testenv.Until(t, func() bool {
 		select {
@@ -32,5 +34,8 @@ func TestCrossGateFIFOInputNeverBlocks(t *testing.T) {
 			return false
 		}
 	})
+	if ref != nil {
+		t.Fatalf("Run refusal: %v", ref)
+	}
 	assertBlockedGate(t, resp)
 }

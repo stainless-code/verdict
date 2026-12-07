@@ -403,17 +403,17 @@ func assertProviderMismatchRef(t *testing.T, ref *core.RefusalError, resolve boo
 	if ref == nil || ref.Code != "bad-provider" {
 		t.Fatalf("mismatch refusal = %+v", ref)
 	}
-	remedy := "pass --provider github"
+	remedy, flag := "pass --provider github", true
 	if resolve {
-		remedy = "run threads resolve in a checkout whose origin is on github"
+		remedy, flag = "run threads resolve in a checkout whose origin is on github", false
 	}
 	for _, text := range []string{`origin provider "gitlab"`, `bundle provider "github"`, remedy} {
 		if !strings.Contains(ref.Message, text) {
 			t.Errorf("refusal %q misses %q", ref.Message, text)
 		}
 	}
-	if resolve && strings.Contains(ref.Message, "--provider") {
-		t.Errorf("refusal %q offers a flag threads resolve refuses", ref.Message)
+	if strings.Contains(ref.Message, "--provider") != flag {
+		t.Errorf("refusal %q names --provider: want %t", ref.Message, flag)
 	}
 }
 
