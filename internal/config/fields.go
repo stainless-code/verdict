@@ -49,10 +49,10 @@ var (
 	personalSpendFields   = []string{"budget_usd", "monthly_budget_usd", "require_known_estimate", "enforce_cap", "prices"}
 	personalPriceFields   = []string{"input", "cached_input", "output"}
 	personalPrivacyFields = []string{"exclusions"}
-	personalSandboxFields = []string{"loopback_ports"}
+	personalSandboxFields = []string{"loopback_ports", "egress_hosts"}
 	personalAgentFields   = []string{
 		"binary", "args", "prompt_flag", "model_flag", "install", "probe_args", "probe_match",
-		"state_locations",
+		"state_locations", "egress_hosts",
 	}
 )
 

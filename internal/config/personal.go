@@ -54,13 +54,18 @@ type PersonalPrivacy struct {
 	Exclusions []string
 }
 
-// PersonalSandbox is the review sandbox's one operator allowance: the loopback
-// ports a review launch may reach. A launch may always reach the network, and
-// on macOS never a loopback address, except the ports listed here — a local
-// model server, typically. Anything listening on a listed port is reachable
-// by the agent, so the list is a trust decision, not a preference.
+// PersonalSandbox is the review sandbox's operator allowance, and each entry
+// is a trust decision, not a preference: anything listening on a listed
+// loopback port, and any account behind a listed host, is reachable by the
+// agent.
 type PersonalSandbox struct {
+	// LoopbackPorts are the local services a launch may reach — a local model
+	// server, typically.
 	LoopbackPorts []int
+	// EgressHosts are the extra `host:port` destinations a Linux launch may
+	// reach beyond its agent's own provider hosts. A macOS launch's network is
+	// open, so they change nothing there.
+	EgressHosts []string
 }
 
 // PersonalAgent is one operator-defined run agent from the prefs file. It has
@@ -79,6 +84,10 @@ type PersonalAgent struct {
 	// review launch in verdict's OS sandbox may write: the same shape as a
 	// shipped row's (a trailing `*` names a prefix).
 	StatePaths []string
+	// EgressHosts are the agent's provider hosts as `host:port`. Declaring
+	// them states that its client honors the proxy variables, without which
+	// a Linux review launch of it refuses.
+	EgressHosts []string
 }
 
 // PersonalSettings is the parsed personal layer: review defaults (every
@@ -111,8 +120,11 @@ const (
 // sandboxPath addresses the review sandbox allowance section.
 const sandboxPath = "$.sandbox"
 
-// loopbackPortsPath addresses the allowance list itself.
-const loopbackPortsPath = sandboxPath + pathDot + "loopback_ports"
+// loopbackPortsPath and egressHostsPath address the allowance lists.
+const (
+	loopbackPortsPath = sandboxPath + pathDot + "loopback_ports"
+	egressHostsPath   = sandboxPath + pathDot + "egress_hosts"
+)
 
 // Loopback port bounds: a JSON integer inside the TCP port range, and a cap on
 // how many the allowance may list. Each port renders about 60 bytes into the
@@ -544,15 +556,38 @@ func buildAgentRow(name string, raw any, builtins []string) (PersonalAgent, *cor
 	return row, ref
 }
 
-// agentLaunchFields reads the optional identity probe and state paths into
-// row.
+// agentLaunchFields reads the optional identity probe, state paths, and
+// egress hosts into row.
 func agentLaunchFields(entry map[string]any, path string, row *PersonalAgent) *core.RefusalError {
 	var ref *core.RefusalError
 	if row.ProbeArgs, row.ProbeMatch, ref = agentProbeFields(entry, path); ref != nil {
 		return ref
 	}
-	row.StatePaths, ref = agentStatePaths(entry, path)
+	if row.StatePaths, ref = agentStatePaths(entry, path); ref != nil {
+		return ref
+	}
+	row.EgressHosts, ref = agentEgressHosts(entry, path)
 	return ref
+}
+
+// agentEgressHosts reads the optional provider host list.
+func agentEgressHosts(entry map[string]any, path string) ([]string, *core.RefusalError) {
+	hosts, ref := agentStringArray(entry, "egress_hosts", path)
+	if ref != nil {
+		return nil, ref
+	}
+	if len(hosts) > agentcatalog.MaxEgressHosts {
+		return nil, agentRefuse(path+".egress_hosts", "%d entries, over the cap of %d", len(hosts),
+			agentcatalog.MaxEgressHosts)
+	}
+	for i, entry := range hosts {
+		address, why := agentcatalog.EgressHost(entry)
+		if why != "" {
+			return nil, agentRefuse(arrayPath(path+".egress_hosts", i), "%q %s", entry, why)
+		}
+		hosts[i] = address
+	}
+	return hosts, nil
 }
 
 func agentOptionalFields(entry map[string]any, path string) (prompt, model, install string, ref *core.RefusalError) {
@@ -718,32 +753,70 @@ func buildPersonalPrivacy(raw any) (PersonalPrivacy, *core.RefusalError) {
 // widens it. A repeated port renders one more allow for the same port, which
 // adds nothing.
 func buildPersonalSandbox(raw any) (PersonalSandbox, *core.RefusalError) {
-	var zero PersonalSandbox
+	var zero, out PersonalSandbox
 	obj, ref := asObject(raw, sandboxPath)
 	if ref != nil {
 		return zero, settingsRefusal(ref)
 	}
-	rawPorts, ok := obj["loopback_ports"]
-	if !ok {
-		return PersonalSandbox{}, nil
+	if rawHosts, ok := obj["egress_hosts"]; ok {
+		if out.EgressHosts, ref = buildEgressHosts(rawHosts); ref != nil {
+			return zero, ref
+		}
 	}
-	items, ref := asArray(rawPorts, loopbackPortsPath)
+	if rawPorts, ok := obj["loopback_ports"]; ok {
+		if out.LoopbackPorts, ref = buildLoopbackPorts(rawPorts); ref != nil {
+			return zero, ref
+		}
+	}
+	return out, nil
+}
+
+// buildLoopbackPorts validates the port list.
+func buildLoopbackPorts(raw any) ([]int, *core.RefusalError) {
+	items, ref := asArray(raw, loopbackPortsPath)
 	if ref != nil {
-		return zero, settingsRefusal(ref)
+		return nil, settingsRefusal(ref)
 	}
 	if len(items) > maxLoopbackPorts {
-		return zero, refuse(CodeBadSettings, "%s: %d entries, over the cap of %d",
+		return nil, refuse(CodeBadSettings, "%s: %d entries, over the cap of %d",
 			loopbackPortsPath, len(items), maxLoopbackPorts)
 	}
 	ports := make([]int, 0, len(items))
 	for i, item := range items {
 		port, ref := boundedIntRange(item, arrayPath(loopbackPortsPath, i), minLoopbackPort, maxLoopbackPort)
 		if ref != nil {
-			return zero, settingsRefusal(ref)
+			return nil, settingsRefusal(ref)
 		}
 		ports = append(ports, port)
 	}
-	return PersonalSandbox{LoopbackPorts: ports}, nil
+	return ports, nil
+}
+
+// buildEgressHosts validates the extra destinations, failing closed as the
+// port list does.
+func buildEgressHosts(raw any) ([]string, *core.RefusalError) {
+	items, ref := asArray(raw, egressHostsPath)
+	if ref != nil {
+		return nil, settingsRefusal(ref)
+	}
+	if len(items) > agentcatalog.MaxEgressHosts {
+		return nil, refuse(CodeBadSettings, "%s: %d entries, over the cap of %d",
+			egressHostsPath, len(items), agentcatalog.MaxEgressHosts)
+	}
+	out := make([]string, 0, len(items))
+	for i, item := range items {
+		path := arrayPath(egressHostsPath, i)
+		entry, ok := item.(string)
+		if !ok {
+			return nil, refuse(CodeBadSettings, "%s: want a string, got %s", path, jsonKind(item))
+		}
+		address, why := agentcatalog.EgressHost(entry)
+		if why != "" {
+			return nil, refuse(CodeBadSettings, "%s: %q %s", path, entry, why)
+		}
+		out = append(out, address)
+	}
+	return out, nil
 }
 
 // settingsRefusal keeps one diagnostic in the settings refusal family with the

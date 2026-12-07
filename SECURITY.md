@@ -109,7 +109,7 @@ In scope (highest priority first):
   `codex`'s own tools keep them in their copy; on Windows, which has no OS
   sandbox verdict can apply, and under `--allow-unsandboxed-review`, nothing
   blocks it for another agent, and the sandbox's own residuals are tracked
-  in STA-539 and STA-540. A copy holds no symlink,
+  in STA-540. A copy holds no symlink,
   no `.git` or `.verdict/state` of the tree's in any case, and no pointer into
   the operator's repository, and neither does the shared snapshot it is made
   from; outside a git checkout it holds the bundle alone.
@@ -138,11 +138,18 @@ In scope (highest priority first):
   design), applied to every launch through verdict's own process runners and
   any wrapper around them — only a test double that declares it simulates
   its processes skips it. On macOS the launch runs under `sandbox-exec` with
-  a generated profile, on Linux under `bwrap`; the network stays open so the
-  agent reaches its model API, but a macOS launch reaches no loopback service
-  by default (below). The bound is verdict's profile, so a row that runs its
-  own sandbox instead — codex, whose `--sandbox workspace-write` the launch
-  hands it — gets no loopback rule from verdict at all. A review agent can write only its launch's
+  a generated profile; the network stays open so the agent reaches its model
+  API, but it reaches no loopback service by default (below). On Linux it runs
+  under `bwrap` in a network namespace of its own with no route anywhere. The
+  one way out is a CONNECT proxy verdict runs for that launch, behind a token
+  of its own, which tunnels only to the agent's provider hosts, the hosts the
+  operator lists under `sandbox.egress_hosts`, and the host loopback ports
+  listed under `sandbox.loopback_ports`. A row that has not been seen reaching
+  its model through that proxy refuses `review-sandbox-unavailable`, as does a
+  host whose `bwrap` cannot make the namespace. The bound is verdict's sandbox,
+  so a row that runs its own sandbox instead — codex, whose
+  `--sandbox workspace-write` the launch hands it — gets no loopback rule or
+  network namespace from verdict at all. A review agent can write only its launch's
   snapshot directory (its working copy, private `TMPDIR`, and the throwaway
   homes opencode, codex and pi get there — `XDG_DATA_HOME`/`XDG_STATE_HOME`,
   `CODEX_HOME`, `PI_CODING_AGENT_DIR` — seeded with no-follow copies of
@@ -185,8 +192,12 @@ In scope (highest priority first):
   `--allow-shell` the keychain brokers) — so no preference write,
   pasteboard, keychain (but claude's own while its shell is denied), LaunchServices registration, login item, window server, or
   Shortcuts. On Linux it cannot reach a filesystem socket in `/tmp`,
-  `/var/tmp`, `/run`, `/var/run`, or the table, and other processes'
-  environments are hidden (a private PID namespace). It inherits no socket
+  `/var/tmp`, `/run`, `/var/run`, or the table; it cannot reach an
+  abstract-namespace unix socket or an unlisted service on the host's
+  loopback, which both belong to the host's network namespace; it cannot reach
+  a host the proxy does not list, whether or not its client reads the proxy
+  variables; and other processes' environments are hidden (a private PID
+  namespace). It inherits no socket
   or display variable, and it cannot push input into the operator's
   terminal: it starts in a session of its own with no controlling terminal,
   and on macOS every read, write, and ioctl on `/dev/tty` and `/dev/ttys*` is
@@ -198,11 +209,13 @@ In scope (highest priority first):
   connects, or reaches a service past that policy is a vulnerability. Not
   boundaries, and so not findings: everything else stays readable (the agent
   reads the tree and its own config; on Linux a sibling launch's snapshot
-  outside a hidden temp root too); on Linux the network namespace is the
-  host's, so a loopback service (a Docker TCP API, a dev server, a debugger
-  port), an abstract-namespace unix socket (a `dbus-launch` session bus, an
-  X11 display without its cookie), and a filesystem socket under `HOME`
-  outside the table stay reachable (STA-539); on macOS a service bound to the
+  outside a hidden temp root too); on Linux a filesystem socket outside the
+  hidden roots and the table, one under `HOME` for example, stays reachable (a
+  socket with a path belongs to no network namespace); the proxy's list is a matter of trust, not inspection —
+  verdict never reads the tunnel, so an allowed provider host takes data under
+  any account, a diff that talks an agent into it can send what the agent read
+  to that provider under someone else's key, and whatever answers on a listed
+  host or loopback port is the agent's to talk to; on macOS a service bound to the
   machine's own non-loopback address stays reachable, and so does one bound to
   a loopback alias — the profile's `remote ip` host can only be `*` or
   `localhost`, and `localhost` is the name resolution of `127.0.0.1` and
@@ -229,7 +242,7 @@ In scope (highest priority first):
   sandbox instead of verdict's — a nested Seatbelt profile fails on macOS —
   so codex confines its writes to the snapshot but nothing hides the
   credential table from its reads. With no sandbox (Windows, Linux without
-  `bwrap`, a failed probe), `claude` (shell denied, write grant scoped to the
+  `bwrap`, a failed probe), and so in the host's network, `claude` (shell denied, write grant scoped to the
   bundle, `--permission-mode default` pinned, and no write-tool allow rule
   at all in the operator's own settings) and `codex` (its own
   sandbox, no operator flag deciding it) run with a warning that their reads

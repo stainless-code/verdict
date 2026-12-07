@@ -110,8 +110,9 @@ under `agents` in `settings.json`. `--budget auto` classifies the diff first and
 launches one finder on a `light` tier, two with cross-checks on `standard` or `deep`.
 `--print` renders the exact command to run yourself, and everything after `--` is
 passed to the agent unchanged (`verdict run owner/repo 123 --agent claude -- --model opus`).
-The agent authenticates with your key on your machine; verdict makes no network
-calls itself and posts nothing.
+The agent authenticates with your key on your machine; verdict makes no calls of
+its own and posts nothing. On Linux it carries the agent's connections out of the
+[review sandbox](docs/manual.md#review-sandbox).
 
 No PR yet? Review your working tree instead. This never posts.
 

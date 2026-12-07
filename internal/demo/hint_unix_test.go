@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -85,12 +86,18 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 		return "printf '%s' '" + body + "' >.verdict/state/local-demo/review.json"
 	}
 	rerun := []string{"--agent", "--keep"}
+	// No agent with an identity probe is verified for the Linux review
+	// sandbox's network, so there bob stops before its probe.
+	unprobed := "agent-mismatch"
+	if runtime.GOOS == "linux" {
+		unprobed = "review-sandbox-unavailable"
+	}
 	for _, tc := range []demoLaunch{
 		{
 			code: "agent-failed", script: "echo \"You've hit your limit · resets 4pm (UTC)\" >&2\nexit 1",
 			cause: "the agent hit its usage limit", names: []string{"--agent"},
 		},
-		{code: "agent-mismatch", agent: "bob", script: "echo another tool", names: []string{"--agent"}},
+		{code: unprobed, agent: "bob", script: "echo another tool", names: []string{"--agent"}},
 		// The two ways the repair rounds end on a malformed review: a round
 		// that repeats the last one's bytes, and a spent round cap.
 		{
@@ -129,6 +136,10 @@ printf '{"schema_version":"1","round":%s}' "${#prompt}" >.verdict/state/local-de
 // hungDemoAgent lets Git prepare the real snapshot and waits for the agent
 // deadline on the fake clock. Watchdog process kills are tested in core/exec.
 type hungDemoAgent struct{}
+
+// SimulatesProcesses: no agent process exists to box, and a box's proxy would
+// open a real listener inside the synctest bubble.
+func (hungDemoAgent) SimulatesProcesses() bool { return true }
 
 func (hungDemoAgent) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if cmd.GracePeriod == 0 {

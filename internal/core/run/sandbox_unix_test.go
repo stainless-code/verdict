@@ -76,7 +76,7 @@ func requireReviewSandbox(t *testing.T) {
 		}
 	case "linux":
 		probe := exec.CommandContext(t.Context(), "bwrap", "--ro-bind", "/", "/", "--dev", "/dev",
-			"--proc", "/proc", "--unshare-pid", "true")
+			"--proc", "/proc", "--unshare-pid", "--unshare-net", "true")
 		if err := probe.Run(); err != nil {
 			t.Skipf("bubblewrap cannot run here: %v", err)
 		}

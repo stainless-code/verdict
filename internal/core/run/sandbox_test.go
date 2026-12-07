@@ -196,8 +196,14 @@ func TestReviewSandboxProbeFailureRefuses(t *testing.T) {
 	cmdr.probeExit = 1
 	_, ref := Run(t.Context(), req)
 	assertUnavailable(t, ref, "could not create the sandbox (exit 1: bwrap: setting up uid map")
-	if cmdr.probes != 1 || cmdr.calls != 0 {
-		t.Errorf("probes = %d, agent runs = %d; want one probe and no agent", cmdr.probes, cmdr.calls)
+	// Linux probes once more without the network, to tell a host with no
+	// sandbox from one that only cannot make a network.
+	probes := 1
+	if runtime.GOOS == "linux" {
+		probes = 2
+	}
+	if cmdr.probes != probes || cmdr.calls != 0 {
+		t.Errorf("probes = %d, agent runs = %d; want %d and no agent", cmdr.probes, cmdr.calls, probes)
 	}
 }
 
@@ -239,9 +245,11 @@ var printedWrapper = map[string]struct {
 		`/.ssh"))`,
 	}},
 	"linux": {mechanism: "bwrap", parts: []string{
-		"bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid ",
+		"bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net ",
 		"--bind {snapshot} {snapshot} ",
-		"--new-session --die-with-parent --",
+		" {egress-socket} /run/verdict-egress/proxy.sock ",
+		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay " +
+			"/run/verdict-egress/proxy.sock 18080 - --",
 	}},
 }
 
@@ -635,6 +643,7 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 		credentials: []string{filepath.Join(home, ".ssh"), inside, own},
 		state:       []statePath{{path: sessions, base: home}, {path: own, base: home, prefix: true}},
 		readOnly:    []statePath{{path: extensions, base: home}},
+		relayBinary: "/opt/verdict", relaySocket: "/host/egress.sock", loopbackPorts: []int{11434},
 	}
 	argv, err := box.prefix([]string{"/w"}, "", false)
 	if err != nil {
@@ -642,13 +651,15 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	}
 	joined := strings.Join(argv, " ")
 	ordered := []string{
-		"/usr/bin/bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid",
+		"/usr/bin/bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net",
 		"--bind /w /w",
 		"--bind " + sessions + " " + sessions,
 		"--ro-bind " + extensions + " " + extensions,
 		"--tmpfs " + filepath.Join(home, ".ssh"),
 		"--ro-bind /dev/null " + inside,
-		"--new-session --die-with-parent --",
+		"--ro-bind /opt/verdict /run/verdict-egress/verdict --ro-bind /host/egress.sock /run/verdict-egress/proxy.sock",
+		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay " +
+			"/run/verdict-egress/proxy.sock 18080 11434 --",
 	}
 	assertInOrder(t, joined, ordered)
 	if strings.Contains(joined, "/dev/null "+own) {

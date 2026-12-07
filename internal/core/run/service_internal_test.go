@@ -24,7 +24,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/recipe"
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // scripted is a canned commander: it records the argv it was handed, optionally
@@ -626,7 +625,6 @@ func TestLauncherRecordsZeroDuration(t *testing.T) {
 
 // TestMain isolates the package's git fixtures: the pinned configuration and
 // identity keep a fixture commit from inheriting the host's.
-func TestMain(m *testing.M) { os.Exit(testenv.Main(m)) }
 
 // controlCommander runs the git probes the control snapshot makes, refusing a
 // missing git instead of falling back to the head.

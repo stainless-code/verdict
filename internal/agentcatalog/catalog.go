@@ -82,6 +82,17 @@ type Launch struct {
 	// names what that leaves reachable. The value is the reviewed reason a
 	// reader can check against the row's Citation.
 	LoopbackTransport string
+	// EgressHosts are the provider hosts, as `host:port`, a Linux review
+	// launch may reach through verdict's proxy, the only way out of its
+	// network namespace. A non-empty list also states that the CLI was run
+	// there and reached its API through the proxy variables: a row with none
+	// refuses on Linux. Never add one to a row nobody ran.
+	EgressHosts []string
+	// EgressEnv are set on those launches, to stop traffic the review does
+	// not need from being refused and warned about.
+	EgressEnv []string
+	// EgressCitation says how those hosts and that run were established.
+	EgressCitation string
 	// ReviewArgsCitation is the doc that states ReviewArgs and
 	// ReviewOwnedFlags.
 	ReviewArgsCitation string
@@ -298,6 +309,18 @@ const (
 	UsagePiJSON = "pi-json"
 )
 
+// The provider hosts a Linux review launch may reach.
+const (
+	hostAnthropic    = "api.anthropic.com:443"
+	hostClaudeSignIn = "platform.claude.com:443"
+	hostOpenAI       = "api.openai.com:443"
+	hostChatGPT      = "chatgpt.com:443"
+	hostOpenAISignIn = "auth.openai.com:443"
+	// The API hosts were dialed through verdict's proxy; the sign-in hosts
+	// are the token endpoints the CLI's own code names.
+	egressVerifiedLive = "verified empirically against the agent's CLI"
+)
+
 // modelFlag is the argument every shipped row takes a model name on; a row
 // whose binary spells it differently carries its own value.
 const modelFlag = "--model"
@@ -504,6 +527,12 @@ var catalog = []Agent{
 			KeyEnv:              "ANTHROPIC_API_KEY",
 			KeyEnvCitation:      docClaudeCLI,
 			Binary:              nameClaude, ModelFlag: modelFlag,
+			// The API, and the token endpoint its saved sign-in refreshes at.
+			// Its update and telemetry hosts are not provider hosts, and its
+			// own switch keeps it from dialing them on every review.
+			EgressHosts:    []string{hostAnthropic, hostClaudeSignIn},
+			EgressEnv:      []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"},
+			EgressCitation: egressVerifiedLive,
 			Args:           []string{"-p"},
 			ResumeArgs:     []string{"-c"},
 			ResumeCitation: docClaudeCLI,
@@ -684,6 +713,10 @@ var catalog = []Agent{
 			KeyEnv:           "OPENAI_API_KEY",
 			KeyEnvCitation:   docCodexReadme,
 			Binary:           nameCodex, ModelFlag: modelFlag,
+			// The API-key endpoint, and the ChatGPT sign-in's API and token
+			// endpoints.
+			EgressHosts:    []string{hostOpenAI, hostChatGPT, hostOpenAISignIn},
+			EgressCitation: egressVerifiedLive,
 			Args:           []string{argsExec},
 			ResumeArgs:     []string{"resume"},
 			ResumeCitation: docCodexReadme,
@@ -1067,8 +1100,16 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Citation: docOpenCodeCLI,
 			Binary:   nameOpenCode, ModelFlag: modelFlag,
-			Args:       []string{argsRun},
-			ResumeArgs: []string{"-c", "-s", "--fork"},
+			// Any of many providers: its own gateway and model catalog, and
+			// Anthropic and OpenAI. Another provider is the operator's
+			// sandbox.egress_hosts to name.
+			EgressHosts: []string{
+				"opencode.ai:443", "models.opencode.ai:443",
+				hostAnthropic, hostClaudeSignIn, hostOpenAI, hostChatGPT, hostOpenAISignIn,
+			},
+			EgressCitation: egressVerifiedLive,
+			Args:           []string{argsRun},
+			ResumeArgs:     []string{"-c", "-s", "--fork"},
 			// `run` resolves a server before it sends the prompt: the shared
 			// background service, or with --standalone a private child started
 			// as `serve --stdio --port 0`, whose URL it learns from the child's
@@ -1153,6 +1194,10 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Citation: docPiQuickstart,
 			Binary:   "pi", ModelFlag: modelFlag,
+			// Any of many providers: Anthropic and OpenAI. Another provider is
+			// the operator's sandbox.egress_hosts to name.
+			EgressHosts:    []string{hostAnthropic, hostClaudeSignIn, hostOpenAI, hostChatGPT, hostOpenAISignIn},
+			EgressCitation: egressVerifiedLive,
 			Args:           []string{"-p"},
 			ResumeArgs:     []string{"-c", "--fork"},
 			ResumeCitation: docPiQuickstart,
@@ -1379,6 +1424,8 @@ func All() []Agent {
 			v.Name = a.Name
 			v.Args = slices.Clone(v.Args)
 			v.ProbeArgs = slices.Clone(v.ProbeArgs)
+			v.EgressHosts = slices.Clone(v.EgressHosts)
+			v.EgressEnv = slices.Clone(v.EgressEnv)
 			v.DiscoveryArgs = slices.Clone(v.DiscoveryArgs)
 			v.DiscoveryOverrideFlags = slices.Clone(v.DiscoveryOverrideFlags)
 			v.DiscoveryOwnedFlags = slices.Clone(v.DiscoveryOwnedFlags)

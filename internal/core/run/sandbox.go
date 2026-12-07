@@ -21,6 +21,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/egress"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 )
@@ -34,13 +35,12 @@ import (
 // TMPDIR), the agent's own data paths, and the devices a process needs; it
 // denies reads of verify's credential table except a path that is the
 // agent's own login, the unix sockets a process could reach past the
-// filesystem rules (an ssh agent, docker, systemd, tmux) — on Linux an
-// abstract-namespace socket in the shared network namespace stays reachable
-// — and on macOS every Mach service but a short allowlist (the keychain's
-// only for an agent whose login it is). The network stays open for the model
-// API the agent has to reach, but on macOS the loopback addresses are
-// denied, so a local service answers nothing; Linux shares the host's
-// network namespace and keeps its loopback (STA-539).
+// filesystem rules (an ssh agent, docker, systemd, tmux), and on macOS every
+// Mach service but a short allowlist (the keychain's only for an agent whose
+// login it is). The model API the agent has to reach stays reachable: on
+// macOS the network is open but for the loopback addresses, so a local
+// service answers nothing; on Linux the launch has a network namespace of its
+// own, whose only way out is verdict's proxy (package egress).
 // macOS wraps the launch in sandbox-exec with a generated profile, Linux in
 // bwrap; any other host has none.
 
@@ -138,7 +138,7 @@ const seatbeltKeychainAllow = `(allow mach-lookup (global-name "com.apple.Securi
 // `ifconfig lo0 alias`) stays reachable, because the profile cannot spell that
 // address. The rule also sits after the header's allows, since Seatbelt applies
 // the last matching rule. A service bound to the machine's own non-loopback
-// address stays reachable, and on Linux every loopback service does (STA-539).
+// address stays reachable.
 //
 // A row whose own transport is loopback (opencode's private server) omits the
 // rule for its own launches: see Launch.LoopbackTransport, and SECURITY.md for
@@ -188,10 +188,12 @@ var seatbeltTempRoots = []string{"/tmp", "/private/tmp", "/var/tmp", "/private/v
 var bwrapHiddenRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 
 // bwrapReviewHead is the Linux shape's fixed part after the runner: a
-// read-only host, a fresh /dev, and a /proc under a private PID namespace,
-// so other processes' environments stay hidden. The network is shared.
+// read-only host, a fresh /dev, a /proc under a private PID namespace, so
+// other processes' environments stay hidden, and a network namespace holding
+// nothing but its own loopback, so neither the host's loopback services nor
+// its abstract-namespace sockets exist there.
 var bwrapReviewHead = []string{
-	hostsandbox.ROBind, "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid",
+	hostsandbox.ROBind, "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--unshare-net",
 }
 
 // bwrapReviewTail starts the agent in its own session, so it cannot push
@@ -226,8 +228,15 @@ type reviewBox struct {
 	readOnly    []statePath
 	dirs        []statePath
 	// loopbackPorts are the local services the operator listed in settings: the
-	// only loopback addresses a macOS launch may reach.
+	// only loopback addresses of the host a launch may reach.
 	loopbackPorts []int
+	// The Linux launch's way out of its network namespace: what the proxy
+	// allows, what the row needs set beside the proxy variables, the verdict
+	// binary the sandbox runs as the relay, and the launch's proxy socket.
+	egressHosts []string
+	egressEnv   []string
+	relayBinary string
+	relaySocket string
 	// Login prefixes can include copies left by a token refresh.
 	shellFileLogins []statePath
 	// hiddenDataDirs are the credential directories a Linux launch makes
@@ -308,6 +317,9 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	if st.bareBox(def, owned) {
 		return nil
 	}
+	if mechanism, _, _ := st.reviewMechanism(); mechanism == hostsandbox.BwrapTool && len(def.EgressHosts) == 0 {
+		return st.noEgress(def)
+	}
 	box, why, err := st.buildBox(ctx, def)
 	switch {
 	case ctx.Err() != nil:
@@ -323,6 +335,35 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	st.warnSandboxLogin(def)
 	st.warnNested(def)
 	return nil
+}
+
+// noEgress settles a row nobody has seen reach its API through the proxy,
+// where the sandbox has a network of its own: it would lose its model there,
+// and running it in the host's network would reopen what the namespace closes.
+func (st *state) noEgress(def *agentcatalog.Launch) *core.RefusalError {
+	if st.req.Print {
+		st.box = &reviewBox{posture: postureUnavailable}
+		return nil
+	}
+	remedy := "review with " + egressVerified()
+	if def.Source == agentSourcePrefs {
+		remedy = "once its client honors HTTPS_PROXY, name its provider hosts under agents." + def.Name +
+			".egress_hosts in your prefs"
+	}
+	return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: on Linux a review runs "+
+		"in its own network, and %s is not verified to reach its model through verdict's proxy there; %s%s",
+		def.Name, remedy, st.optOutRemedy()))
+}
+
+// egressVerified names the shipped rows a Linux review can run.
+func egressVerified() string {
+	var names []string
+	for _, agent := range agentcatalog.All() {
+		if agent.Launch != nil && len(agent.Launch.EgressHosts) > 0 {
+			names = append(names, agent.Name)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 func (st *state) warnSandboxLogin(def *agentcatalog.Launch) {
@@ -468,15 +509,20 @@ func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.R
 	not := st.confinesOwnWrites(def, owned)
 	if not == "" {
 		st.box = &reviewBox{posture: postureUnsandboxed}
+		network := ""
+		if runtime.GOOS == "linux" {
+			network = "; it also shares your network, local services included"
+		}
 		st.boxWarn(core.Msgf("review sandbox unavailable (%s): %s runs unsandboxed — it confines its own writes, "+
-			"but its reads are not confined, so a prompt-injected diff could read your credentials", why, def.Name))
+			"but its reads are not confined, so a prompt-injected diff could read your credentials%s",
+			why, def.Name, network))
 		return nil
 	}
 	if st.req.Print {
 		st.box = &reviewBox{posture: postureUnavailable}
 		return nil
 	}
-	remedy := "install bubblewrap on Linux"
+	remedy := "install bubblewrap on Linux and let it create user and network namespaces"
 	if st.req.UnsandboxedOptOut {
 		remedy += ", or pass " + flagAllowUnsandboxed + " to review without the sandbox (a prompt-injected " +
 			"diff could then write anywhere you can and read your credentials)"
@@ -564,27 +610,31 @@ func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string,
 	}
 	box.mechanism, box.runner, box.posture = mechanism, runner, postureSandboxed
 	box.loopbackTransport = def.LoopbackTransport != ""
-	if box.loopbackPorts, err = st.loopbackPorts(env); err != nil {
+	allowance, err := sandboxAllowance(env)
+	if err != nil {
 		return nil, err
 	}
-	return box, nil
+	box.loopbackPorts = allowance.LoopbackPorts
+	if mechanism != hostsandbox.BwrapTool {
+		return box, nil
+	}
+	return box, box.ownNetwork(def, allowance.EgressHosts)
 }
 
-// loopbackPorts reads the review sandbox allowance from the operator's settings
-// file: the loopback ports a launch may reach. A document that cannot be parsed
-// is the policy's refusal, never a launch with a wider allowance, and a HOME
-// that cannot name the file lists nothing — the launch keeps every loopback
-// address closed.
-func (st *state) loopbackPorts(env []string) ([]int, error) {
+// sandboxAllowance reads the review sandbox allowance from the operator's
+// settings file. A document that cannot be parsed is the policy's refusal,
+// never a launch with a wider allowance, and a HOME that cannot name the file
+// lists nothing.
+func sandboxAllowance(env []string) (config.PersonalSandbox, error) {
 	home, ok := hostsandbox.Home(env)
 	if !ok || !filepath.IsAbs(home) {
-		return nil, nil
+		return config.PersonalSandbox{}, nil
 	}
 	settings, ref := config.LoadPersonal(config.SettingsPath(home, hostsandbox.EnvLookup(env, "XDG_CONFIG_HOME")))
 	if ref != nil {
-		return nil, &policyError{err: errors.New(ref.Message)}
+		return config.PersonalSandbox{}, &policyError{err: errors.New(ref.Message)}
 	}
-	return settings.Sandbox.LoopbackPorts, nil
+	return settings.Sandbox, nil
 }
 
 // policyBox resolves the launch's state and credential masks for the host.
@@ -670,6 +720,11 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 		return err.Error(), nil
 	}
 	defer st.removePrivate(private)
+	box, env, closeNetwork, err := st.network(ctx, box, hostsandbox.OverrideEnv(st.childEnv(), tmpEnv(private)))
+	if err != nil {
+		return "", &policyError{err: err}
+	}
+	defer closeNetwork("")
 	argv, err := box.prefix([]string{private}, "", true)
 	if err != nil {
 		// Building the wrapper runs no mechanism: its failure is the
@@ -686,7 +741,7 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 	pctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
 	defer cancel()
 	res, err := st.commander().Run(pctx, &core.Command{
-		Argv: argv, Env: hostsandbox.OverrideEnv(st.childEnv(), tmpEnv(private)), Dir: private,
+		Argv: argv, Env: env, Dir: private,
 		OutputCap: reviewProbeCap,
 	})
 	switch {
@@ -697,10 +752,33 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 	case res.TimedOut:
 		return fmt.Sprintf("%s did not finish its probe within %s", box.mechanism, reviewProbeTimeout), nil
 	case res.ExitCode != 0:
-		detail, _, _ := strings.Cut(strings.TrimSpace(res.Stdout+res.Stderr), "\n")
-		return fmt.Sprintf("%s could not create the sandbox (exit %d: %s)", box.mechanism, res.ExitCode, detail), nil
+		return st.probeExit(pctx, box, &core.Command{Env: env, Dir: private}, &res)
 	}
 	return "", nil
+}
+
+// probeExit reads a probe that ran and failed.
+func (st *state) probeExit(ctx context.Context, box *reviewBox, probe *core.Command, res *core.Result,
+) (string, error) {
+	detail, _, _ := strings.Cut(strings.TrimSpace(res.Stdout+res.Stderr), "\n")
+	if box.mechanism == hostsandbox.BwrapTool && st.sandboxesWithoutNetwork(ctx, box.runner, probe.Dir, probe.Env) {
+		return "", &policyError{err: jq.NewErrf("%s cannot give the review a network of its own (exit %d: %s); "+
+			"let it create network namespaces", box.mechanism, res.ExitCode, detail)}
+	}
+	return fmt.Sprintf("%s could not create the sandbox (exit %d: %s)", box.mechanism, res.ExitCode, detail), nil
+}
+
+// sandboxesWithoutNetwork tells a host with no sandbox from one that only
+// cannot make a network: on the second, running a self-confining row bare
+// would give up the file sandbox it had, so every row refuses there.
+func (st *state) sandboxesWithoutNetwork(ctx context.Context, runner, dir string, env []string) bool {
+	res, err := st.commander().Run(ctx, &core.Command{
+		Argv: []string{
+			runner, hostsandbox.ROBind, "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true",
+		},
+		Env: env, Dir: dir, OutputCap: reviewProbeCap,
+	})
+	return err == nil && !res.TimedOut && res.ExitCode == 0
 }
 
 // policyError is a review-sandbox policy that cannot be built — a credential
@@ -1196,8 +1274,17 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) []string {
 	// A hidden directory stays empty and read-only: a directory an agent's
 	// own data binds read-only (opencode's) must not turn writable under it.
 	argv = append(argv, pairs("--remount-ro", hiddenDirs)...)
+	// A box with no relay keeps its empty network: nothing leaves it.
+	var relay []string
+	if box.relayBinary != "" {
+		// Before their hidden root turns read-only, which bwrap needs to make
+		// the mount points.
+		argv = append(argv, hostsandbox.ROBind, box.relayBinary, egress.RelayBinary,
+			hostsandbox.ROBind, box.relaySocket, egress.RelaySocket)
+		relay = egress.RelayArgv(box.loopbackPorts)
+	}
 	argv = append(argv, pairs("--remount-ro", hidden)...)
-	return append(argv, bwrapReviewTail...)
+	return slices.Concat(argv, bwrapReviewTail, relay)
 }
 
 // hiddenBinary is what of the agent binary a hidden root covers, to bind

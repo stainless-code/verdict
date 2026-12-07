@@ -847,6 +847,7 @@ func operatorAgent(def *config.PersonalAgent) agentcatalog.Launch {
 		ProbeMatch: def.ProbeMatch, Args: slices.Clone(def.Args),
 		ProbeArgs: slices.Clone(def.ProbeArgs), Source: agentSourcePrefs,
 		StateWritable: slices.Clone(def.StatePaths), StateCitation: "prefs",
+		EgressHosts: slices.Clone(def.EgressHosts), EgressCitation: "prefs",
 	}
 }
 

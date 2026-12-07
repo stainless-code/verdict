@@ -120,6 +120,9 @@ func usageText() string {
 		"    no permission flags, no write allow rule in your Claude settings; codex: its own sandbox) and\n" +
 		"    every other agent refuses review-sandbox-unavailable; a policy that cannot be built refuses all;\n" +
 		"    --allow-unsandboxed-review runs every launch without it. verify --sandbox is untouched.\n" +
+		"    On Linux the sandbox also has a network of its own, left through verdict's HTTPS proxy\n" +
+		"    to the agent's provider hosts, your sandbox.egress_hosts, and your sandbox.loopback_ports;\n" +
+		"    claude, codex, opencode, pi and your agents with egress_hosts review there, others refuse.\n" +
 		"    claude launches also carry a write grant to the launch's own bundle directory\n" +
 		"    (--allowedTools=Edit(./.verdict/state/<pr>/**)) so the review.json write needs no permission\n" +
 		"    flag; it adds an allow rule and removes none from your Claude settings. Your own permission\n" +
@@ -137,7 +140,7 @@ func usageText() string {
 		"    wrong quote gets one repair round, and a review whose evidence stays insufficient after\n" +
 		"    the rounds refuses review-insufficient instead of publishing an unbacked approval.\n" +
 		"    The agent inherits your environment (your key) and may use the network; verdict\n" +
-		"    itself makes no calls.\n" +
+		"    itself makes no calls of its own.\n" +
 		"    Operators can define more names under the 'agents' key of their own settings\n" +
 		"    file (XDG_CONFIG_HOME/verdict/settings.json); a repository config cannot.\n" +
 		"    A flag that takes the prompt places it immediately before the directive.\n" +

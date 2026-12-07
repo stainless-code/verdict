@@ -17,7 +17,7 @@ for agent in claude codex opencode my-agent; do
 done
 # An operator-defined agent: the loop takes any settings.json row, not a
 # hardcoded list.
-printf '{"agents":{"mine":{"binary":"my-agent","args":["exec"],"state_locations":[".mine"]}}}\n' \
+printf '{"agents":{"mine":{"binary":"my-agent","args":["exec"],"state_locations":[".mine"],"egress_hosts":["api.example.test"]}}}\n' \
   >"$EVAL_SANDBOX/home/.config/verdict/settings.json"
 PATH="$EVAL_SANDBOX/agentbin:$(dirname "$EVAL_CLI"):$PATH"
 HOME="$EVAL_SANDBOX/home"

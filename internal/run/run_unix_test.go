@@ -16,6 +16,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/egress"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/record"
@@ -33,8 +34,12 @@ import (
 const fakeModeEnv = "VERDICT_TEST_FAKE_AGENT"
 
 // TestMain runs the fake agent instead of the suite when the launcher
-// spawned this binary in fake mode.
+// spawned this binary in fake mode, and answers first as the Linux review
+// sandbox's relay, which inherits that mode.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == egress.RelayFlag {
+		os.Exit(egress.Relay(os.Args[2:], os.Stderr))
+	}
 	if mode := os.Getenv(fakeModeEnv); mode != "" {
 		os.Exit(fakeAgent(mode))
 	}

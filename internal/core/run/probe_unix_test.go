@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -183,6 +184,9 @@ func runWithProbeBudget(t *testing.T, root, name, bin string, budget time.Durati
 	req := request(root, stubCommander{inner: coreexec.Watchdog{}, name: name, bin: bin})
 	req.Agent = name
 	req.LookPath = hostLook(bin)
+	// These rows are not verified to leave a Linux review sandbox's own
+	// network, so they refuse there before the identity probe under test.
+	req.AllowUnsandboxedReview = runtime.GOOS == "linux"
 	req.Environ = append(req.Environ, "HOME="+t.TempDir(), "PATH="+os.Getenv("PATH"))
 	req.ProbeTimeout = budget
 	return Run(t.Context(), req)

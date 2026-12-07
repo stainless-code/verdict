@@ -11,6 +11,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	"github.com/stainless-code/verdict/internal/egress"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
@@ -19,6 +20,11 @@ import (
 // under an agent's name, and [fakeAgentMain] writes the review instead of
 // running the suite.
 func TestMain(m *testing.M) {
+	// A real Linux launch runs this binary as the sandbox's relay; without
+	// the answer its probe fails and claude's cases run unsandboxed.
+	if len(os.Args) > 1 && os.Args[1] == egress.RelayFlag {
+		os.Exit(egress.Relay(os.Args[2:], os.Stderr))
+	}
 	if mode := os.Getenv(fakeAgentEnv); mode != "" {
 		os.Exit(fakeAgentMain(mode))
 	}
