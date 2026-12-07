@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
 // wantVarRunMount mirrors the host fact the wrapper reads, so a supported
@@ -18,6 +19,37 @@ func wantVarRunMount() []string {
 		return []string{"--tmpfs", "/var/run"}
 	}
 	return nil
+}
+
+// besideReplaced is args where a test's temp directory dir is outside the roots
+// the wrapper mounts over, and nothing under one: the tmpfs there already hides
+// the host's, so no view of it is mounted.
+func besideReplaced(dir string, args ...string) []string {
+	under := func(root string) bool { return hostsandbox.Within(dir, root) }
+	if slices.ContainsFunc(replacedRoots(wantVarRunMount()), under) {
+		return nil
+	}
+	return args
+}
+
+// wantBwrapArgv is the whole wrapper around binds for a home holding no
+// credential, its view included.
+func wantBwrapArgv(t *testing.T, home string, binds ...string) []string {
+	t.Helper()
+	// The wrapper's own spelling: links resolved, a Windows 8.3 name as written.
+	home, err := hostsandbox.ResolvePath(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.Concat(
+		[]string{"bwrap", "--ro-bind", "/", "/"},
+		besideReplaced(home, "--tmpfs", home),
+		[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--tmpfs", "/tmp", "--tmpfs", "/run"},
+		wantVarRunMount(),
+		binds,
+		besideReplaced(home, "--remount-ro", home),
+		[]string{"--unshare-net", "--new-session", "--die-with-parent", "--"},
+	)
 }
 
 // TestSandboxArgvRefusesTheFilesystemRoot keeps the writable bind from ever
@@ -48,24 +80,10 @@ func TestSandboxArgvMasksCredentialFiles(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("bwrapArgv: %v", ref)
 	}
-	want := []string{
-		"bwrap",
-		"--ro-bind", "/", "/",
-		"--dev", "/dev",
-		"--proc", "/proc",
-		"--unshare-pid",
-		"--tmpfs", "/tmp",
-		"--tmpfs", "/run",
-	}
-	want = append(want, wantVarRunMount()...)
-	want = append(want,
+	want := wantBwrapArgv(t, home,
 		"--bind", root, root,
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
 		"--ro-bind", "/dev/null", filepath.Join(home, ".netrc"),
-		"--unshare-net",
-		"--new-session",
-		"--die-with-parent",
-		"--",
 	)
 	if !slices.Equal(argv, want) {
 		t.Errorf("argv = %v, want %v", argv, want)

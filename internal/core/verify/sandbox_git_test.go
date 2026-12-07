@@ -54,24 +54,15 @@ func TestSandboxArgvMakesGitControlReadOnly(t *testing.T) {
 	mustSandboxFS(t, os.MkdirAll(gitdir, 0o755))
 	mustSandboxFS(t, os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: meta/worktrees/wt\n"), 0o600))
 	mustSandboxFS(t, os.WriteFile(filepath.Join(gitdir, "commondir"), []byte(physical+"\n"), 0o600))
-	argv, ref := bwrapArgv(root, homeInputs(t.TempDir()))
-	if ref != nil {
-		t.Fatalf("bwrapArgv: %v", ref)
-	}
 	// The git directory sits under the top-level `meta`, so `meta` is what
 	// gets pinned: a bind of the deep directory alone would leave `meta`
 	// renamable and replaceable by a link.
-	want := []string{
+	requireWholeArgv(t, root, []string{
 		"--bind", root, root,
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
 		"--ro-bind", filepath.Join(root, "meta"), filepath.Join(root, "meta"),
 		"--ro-bind", physical, physical,
-		"--unshare-net",
-	}
-	start := slices.Index(argv, "--bind")
-	if start < 0 || len(argv) < start+len(want) || !slices.Equal(argv[start:start+len(want)], want) {
-		t.Errorf("argv = %v, want %v after the repo bind", argv, want)
-	}
+	})
 }
 
 // TestSandboxArgvRefusesARootWithoutGitDir pins the Linux refusal for a root
@@ -181,20 +172,25 @@ func TestSandboxArgvPinsEveryDirectoryAPointerWalks(t *testing.T) {
 	mustSandboxFS(t, os.Mkdir(filepath.Join(root, "a"), 0o755))
 	mustSandboxFS(t, os.Mkdir(filepath.Join(root, "g"), 0o755))
 	writeGitPointer(t, filepath.Join(root, ".git"), "gitdir: a/../g\n")
-	argv, ref := bwrapArgv(root, homeInputs(t.TempDir()))
-	if ref != nil {
-		t.Fatalf("bwrapArgv: %v", ref)
-	}
-	want := []string{
+	requireWholeArgv(t, root, []string{
 		"--bind", root, root,
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
 		"--ro-bind", filepath.Join(root, "a"), filepath.Join(root, "a"),
 		"--ro-bind", filepath.Join(root, "g"), filepath.Join(root, "g"),
-		"--unshare-net",
+	})
+}
+
+// requireWholeArgv checks the whole bwrap argv for root: the fixed shape, the
+// view of an empty home, and binds between them.
+func requireWholeArgv(t *testing.T, root string, binds []string) {
+	t.Helper()
+	home := t.TempDir()
+	argv, ref := bwrapArgv(root, homeInputs(home))
+	if ref != nil {
+		t.Fatalf("bwrapArgv: %v", ref)
 	}
-	start := slices.Index(argv, "--bind")
-	if start < 0 || len(argv) < start+len(want) || !slices.Equal(argv[start:start+len(want)], want) {
-		t.Errorf("argv = %v, want %v after the repo bind", argv, want)
+	if want := wantBwrapArgv(t, home, binds...); !slices.Equal(argv, want) {
+		t.Errorf("argv = %q\nwant %q", argv, want)
 	}
 }
 

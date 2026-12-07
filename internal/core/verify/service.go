@@ -313,13 +313,16 @@ func runCommand(ctx context.Context, commander core.Commander, vcmd string, time
 	}
 	tctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
 	defer cancel()
-	res, err := commander.Run(tctx, &core.Command{
+	res, ref, err := sb.spawn(tctx, commander, &core.Command{
 		Argv:       argv,
 		Env:        env,
 		Dir:        dir,
 		ExtraFiles: files,
 		OutputCap:  coreexec.VerifyOutputCap,
 	})
+	if ref != nil {
+		return core.Result{}, ref
+	}
 	if err != nil {
 		return core.Result{}, failed(err)
 	}

@@ -1036,7 +1036,7 @@ func (st *state) spawn(ctx context.Context, argv []string, timeout int, tap *age
 // resolved against PATH), so a review launch runs exactly the binary its
 // resolution found.
 func (st *state) spawnAt(ctx context.Context, path string, argv []string, timeout int, tap *agentusage.Tap,
-	dir string, env []string, session bool,
+	dir string, env []string, session bool, extra ...*os.File,
 ) (*core.Result, error) {
 	commander := st.commander()
 	if commander == nil {
@@ -1053,6 +1053,7 @@ func (st *state) spawnAt(ctx context.Context, path string, argv []string, timeou
 		StderrTailCap: tailCap,
 		GracePeriod:   agentGracePeriod,
 		NewSession:    session,
+		ExtraFiles:    extra,
 	}
 	if tap != nil {
 		cmd.StdoutTap = tap

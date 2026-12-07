@@ -118,6 +118,7 @@ func requireSandboxHost(t *testing.T) {
 func wantProbeArgv(root, home string) []string {
 	argv := []string{
 		"bwrap",
+		"--info-fd", "3", "--block-fd", "4",
 		"--ro-bind", "/", "/",
 		"--dev", "/dev",
 		"--proc", "/proc",
@@ -148,6 +149,7 @@ func wantProbeArgv(root, home string) []string {
 		"--unshare-net",
 		"--new-session",
 		"--die-with-parent",
+		"--dir", "/dev/.verdict-gate",
 		"--", "true",
 	)
 }

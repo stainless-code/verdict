@@ -1349,6 +1349,15 @@ func (st *state) spawnReview(ctx context.Context, args *launchArgs, argv []strin
 	return res, err
 }
 
+// unbuiltSandbox is a launch whose sandbox could not be built; a policy
+// refusal keeps its own type.
+func unbuiltSandbox(err error) error {
+	if policy, refused := errors.AsType[*policyError](err); refused {
+		return &core.StartError{Err: policy}
+	}
+	return &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
+}
+
 // spawnBoxed runs one review launch in its view, wrapped in the execution's
 // OS sandbox when it has one. A sandbox that cannot be built for the launch
 // refuses it as never started: a sandboxed execution never falls back to a
@@ -1378,15 +1387,45 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 	if err != nil {
 		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
 	}
-	wrapped, env, closeNetwork, err := st.wrapLaunch(ctx, launch.box, env,
+	return st.spawnHeld(ctx, args, argv, tap, v, launch.box, env)
+}
+
+// spawnHeld wraps the launch in box and runs it through the box's gate.
+func (st *state) spawnHeld(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, v *view,
+	box *reviewBox, env []string,
+) (*core.Result, error) {
+	hidden, err := box.hiddenFiles()
+	if err != nil {
+		return nil, unbuiltSandbox(err)
+	}
+	wrapped, env, closeNetwork, err := st.wrapLaunch(ctx, box, env,
 		func(box *reviewBox) ([]string, error) { return box.wrap(v.wrapper, args.bin, resolvedArgv(args, argv)) })
 	if err != nil {
-		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
+		return nil, unbuiltSandbox(err)
 	}
 	defer closeNetwork(args.def.Name)
-	// A session of its own: the sandboxed agent has no controlling terminal
-	// to push input into (bwrap's --new-session does the same on Linux).
-	return st.spawnAt(ctx, "", wrapped, args.timeout, tap, v.cwd, env, true)
+	return gatedStart(box, hidden, wrapped, func(held []string, files []*os.File) (*core.Result, error) {
+		// A session of its own: the sandboxed agent has no controlling terminal
+		// to push input into (bwrap's --new-session does the same on Linux).
+		return st.spawnAt(ctx, "", held, args.timeout, tap, v.cwd, env, true, files...)
+	})
+}
+
+// gatedStart runs spawn through box's gate; a refusal there is a launch that
+// never started.
+func gatedStart(box *reviewBox, hidden *hostsandbox.Hidden, argv []string,
+	spawn func(held []string, files []*os.File) (*core.Result, error),
+) (*core.Result, error) {
+	var res *core.Result
+	var runErr error
+	err := box.gated(hidden, argv, func(held []string, files []*os.File) error {
+		res, runErr = spawn(held, files)
+		return runErr
+	})
+	if err != nil {
+		return nil, &core.StartError{Err: err}
+	}
+	return res, runErr
 }
 
 // resolvedArgv names the binary the resolution found in place of the bare

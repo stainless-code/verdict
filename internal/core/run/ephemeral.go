@@ -37,16 +37,17 @@ const (
 // a warning for each login database it could not read. A real directory
 // reached through a symlink, a relocation that is unsafe as a state root, a
 // directory on the way to a seed that is a link or not a directory, a seed,
-// login database, or database log that is a link or not a regular file, or
-// an oversized seed refuses the launch; a missing directory, seed, or
-// database is left out.
+// login database, or database log that is a link, not a regular file, or hard
+// linked, or an oversized seed refuses the launch with a [seedPathError]; a
+// missing directory, seed, or database is left out.
 func ephemeralEnv(def *agentcatalog.Launch, env []string, tmp string) (homes, warnings []string, err error) {
 	if len(def.StateEphemeral) == 0 {
 		return nil, nil, nil
 	}
 	home, ok := hostsandbox.Home(env)
 	if !ok || !filepath.IsAbs(home) {
-		return nil, nil, jq.NewErrf("HOME is unset or relative, so %s's real home cannot be named", def.Name)
+		return nil, nil, seedPathErrorf("HOME is unset or relative, so %s's real home cannot be named: "+
+			"set HOME to your home directory", def.Name)
 	}
 	homes = make([]string, 0, len(def.StateEphemeral))
 	for _, v := range def.StateEphemeral {
@@ -80,14 +81,14 @@ func makeHome(name string, v agentcatalog.EphemeralVar, home string, env []strin
 	if err := os.MkdirAll(dir, viewDirMode); err != nil {
 		return nil, "", jq.Sealed("make a throwaway home", err)
 	}
-	if err := seedHome(source.path, dir, v); err != nil {
+	if err := seedHome(source, dir, v); err != nil {
 		return nil, "", err
 	}
 	entries = []string{v.Name + inlineValue + dir}
 	if v.LoginDB == nil {
 		return entries, "", nil
 	}
-	entry, warning, err := seedLoginDB(name, v.LoginDB, source.path, dir, env)
+	entry, warning, err := seedLoginDB(name, v.LoginDB, source, dir, env)
 	if err != nil {
 		return nil, "", err
 	}
@@ -97,11 +98,11 @@ func makeHome(name string, v agentcatalog.EphemeralVar, home string, env []strin
 // ephemeralSource names the real directory a variable's home is seeded from
 // and checks it as state: a relocation root that is a link, the filesystem
 // root, HOME, or an ancestor of HOME refuses, and so does a path with a
-// symlink between it and its base.
+// symlink between it and its base. Every refusal is a [seedPathError].
 func ephemeralSource(v agentcatalog.EphemeralVar, home string, env []string) (statePath, error) {
 	home, err := hostsandbox.ResolvePath(home)
 	if err != nil {
-		return statePath{}, jq.NewErrf("HOME cannot be resolved: %v", err)
+		return statePath{}, seedPathErrorf("HOME cannot be resolved: %v", err)
 	}
 	s := statePath{path: home + string(filepath.Separator) + filepath.FromSlash(v.Root), base: home}
 	if value := hostsandbox.EnvLookup(env, v.Name); filepath.IsAbs(value) {
@@ -110,64 +111,69 @@ func ephemeralSource(v agentcatalog.EphemeralVar, home string, env []string) (st
 			return statePath{}, unsafeRelocation(v.Name, value)
 		}
 		if err != nil {
-			return statePath{}, err
+			return statePath{}, seedPathErrorf("%s cannot be resolved: %v", v.Name, err)
 		}
 		s = statePath{path: resolved, base: resolved, relocated: true}
 	}
 	if err := checkBase(s, hostsandbox.ExpandRealpaths([]string{home})); err != nil {
-		return s, err
+		return s, seedPathErrorf("%v", err)
 	}
 	return s, linkFreeSource(v.Name, s)
 }
 
 // seedHome copies each seed below the real directory into the throwaway
-// home, through a root handle and without following any link.
-func seedHome(source, dir string, v agentcatalog.EphemeralVar) error {
-	root, err := os.OpenRoot(source)
+// home, each opened as [openSeed] opens it.
+func seedHome(source statePath, dir string, v agentcatalog.EphemeralVar) error {
+	root, err := openSource(source)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return jq.Sealed("open "+source, err)
+		return nameSource(source.path, err)
 	}
 	defer func() { _ = root.Close() }()
 	for _, rel := range v.Seed {
-		seed := filepath.Join(source, filepath.FromSlash(rel))
-		if err := seedOne(root, filepath.Join(dir, filepath.FromSlash(rel)), rel, v.SeedKeys[rel]); err != nil {
-			return nameSeed(seed, err)
+		raw, err := readSeed(root, filepath.FromSlash(rel))
+		if err != nil {
+			return nameSeed(filepath.Join(source.path, filepath.FromSlash(rel)), err)
+		}
+		if err := writeSeed(filepath.Join(dir, filepath.FromSlash(rel)), rel, raw, v.SeedKeys[rel]); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// errSeedLinked and errSeedIrregular are a file seeding reads being a link,
-// sighted before or after its open, or another kind of file; the caller that
-// knows which file turns them into its [seedPathError].
+// errSeedLinked, errSeedIrregular and errSeedHardLinked are a file seeding
+// reads being a link, sighted before or after its open, another kind of file,
+// or one of several names; errSeedOversized one too large to be a login or a
+// configuration. The caller that knows which file turns them into its
+// [seedPathError].
 var (
-	errSeedLinked    = errors.New("is a link")
-	errSeedIrregular = errors.New("not a regular file")
+	errSeedLinked     = errors.New("is a link")
+	errSeedIrregular  = errors.New("not a regular file")
+	errSeedHardLinked = errors.New("has another hard link")
+	errSeedOversized  = errors.New("larger than a login or configuration file")
 )
 
 // specialModes are the file types that are never a seed, refused from the
 // lstat: opening a socket fails with an error of its own.
 const specialModes = fs.ModeDir | fs.ModeNamedPipe | fs.ModeSocket | fs.ModeDevice | fs.ModeCharDevice
 
-// errSeedChanged is a leaf the agent CLI rewrote between its lstat and its
-// open — an atomic rename, not a link — which [openSeed] retries.
+// errSeedChanged is a file or directory replaced by another of its kind
+// between its lstat and its open — an atomic rename, not a link — which
+// [retrying] retries.
 var errSeedChanged = errors.New("changed while it was being opened")
 
-// seedOne copies one seed to dst, keeping only keys of a JSON seed when the
-// row names them; a missing seed, or a JSON one that is not an object, is
-// left out.
-func seedOne(root *os.Root, dst, rel string, keys []string) error {
-	raw, err := readSeed(root, filepath.FromSlash(rel))
-	if err != nil || raw == nil {
-		return err
+// writeSeed writes one seed's bytes to dst, keeping only keys of a JSON seed
+// when the row names them; a missing seed, or a JSON one that is not an
+// object, is left out.
+func writeSeed(dst, rel string, raw []byte, keys []string) error {
+	if raw != nil && keys != nil {
+		raw = filterSeed(rel, raw, keys)
 	}
-	if keys != nil {
-		if raw = filterSeed(rel, raw, keys); raw == nil {
-			return nil
-		}
+	if raw == nil {
+		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), viewDirMode); err != nil {
 		return jq.Sealed("make a throwaway home", err)
@@ -195,54 +201,166 @@ func readSeed(root *os.Root, rel string) ([]byte, error) {
 	case err != nil:
 		return nil, jq.Sealed("read", err)
 	case len(raw) > seedCap:
-		return nil, jq.NewErrf("larger than a login or configuration file")
+		return nil, errSeedOversized //nolint:wrapcheck // the caller names the seed
 	}
 	return raw, nil
 }
 
-// openSeed opens one seed below root, [fs.ErrNotExist] for a missing one:
-// every directory on its way must be a directory, not a link, and the file a
-// regular file opened without following a link. A leaf the agent CLI rewrote in
-// place while it was opened is retried, so a token refresh is not mistaken for
-// a link.
-func openSeed(root *os.Root, rel string) (*os.File, error) {
-	present, err := dirsOnTheWay(root, filepath.Dir(rel))
+// seedStepOpening runs between a step's lstat and its open, where a swap
+// lands. It is a seam only because a test cannot otherwise stage one there;
+// nothing else may replace it.
+var seedStepOpening = func(string) {}
+
+// openSource opens the directory s a home is seeded from, its base and every
+// level below it pinned as [openDir] pins them; [fs.ErrNotExist] when it is
+// not there. A directory another was renamed over while it was opened is
+// opened again.
+func openSource(s statePath) (*os.Root, error) {
+	return retrying(func() (*os.Root, error) { return openSourceOnce(s) })
+}
+
+// openSourceOnce is one attempt of [openSource].
+func openSourceOnce(s statePath) (*os.Root, error) {
+	rel, err := filepath.Rel(s.base, s.path)
+	if err != nil {
+		return nil, jq.Sealed("name "+s.path+" below "+s.base, err)
+	}
+	// The trailing "." makes the open take the path as a directory, so it
+	// never waits on a FIFO.
+	base, err := pinDir(s.base,
+		func() (fs.FileInfo, error) { return os.Lstat(s.base) },
+		func() (*os.Root, error) { return os.OpenRoot(s.base + dirItself) })
 	if err != nil {
 		return nil, err
 	}
-	if !present {
-		return nil, fs.ErrNotExist
-	}
-	return openSeedRetrying(func() (*os.File, error) { return openSeedLeaf(root, rel) })
+	defer func() { _ = base.Close() }()
+	return openDirs(base, rel)
 }
 
-// seedOpenAttempts bounds the retries of a seed rewritten while it is opened:
-// the agent's next rename leaves the leaf stable for the attempt after.
+// dirItself ends a path that must be opened as a directory.
+const dirItself = string(filepath.Separator) + here
+
+// openDirs opens the directory rel below root one pinned level at a time; the
+// root it returns is the caller's to close.
+func openDirs(root *os.Root, rel string) (*os.Root, error) {
+	at, err := root.OpenRoot(here)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the caller names the path
+	}
+	for part := range strings.SplitSeq(rel, string(filepath.Separator)) {
+		if part == here {
+			continue
+		}
+		next, err := openDir(at, part)
+		_ = at.Close()
+		if err != nil {
+			return nil, err
+		}
+		at = next
+	}
+	return at, nil
+}
+
+// openDir opens the directory name below root, pinned.
+func openDir(root *os.Root, name string) (*os.Root, error) {
+	return pinDir(filepath.Join(root.Name(), name),
+		func() (fs.FileInfo, error) { return root.Lstat(name) },
+		func() (*os.Root, error) { return root.OpenRoot(name + dirItself) })
+}
+
+// pinDir opens the directory at path as the one its lstat names: [os.Root]
+// follows a link that stays inside it, so identity is what refuses a link
+// swapped in after the check. Missing is [fs.ErrNotExist]; a link or another
+// kind of file is a [seedPathError]; another directory renamed over it, or one
+// moved away before the open, is errSeedChanged.
+func pinDir(path string, lstat func() (fs.FileInfo, error), open func() (*os.Root, error)) (*os.Root, error) {
+	before, err := lstat()
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, fs.ErrNotExist
+	case err != nil:
+		return nil, jq.NewErrf("%s cannot be inspected: %v", path, err)
+	case !before.IsDir():
+		return nil, unsafeDirectory(path, before.Mode())
+	}
+	seedStepOpening(path)
+	dir, openErr := open()
+	if openErr == nil {
+		var opened fs.FileInfo
+		if opened, openErr = dir.Stat(here); openErr == nil && stillNames(lstat, before, opened) {
+			return dir, nil
+		}
+		_ = dir.Close()
+	}
+	return nil, unpinned(path, lstat, openErr)
+}
+
+// unpinned says why the directory at path did not open as the one first seen.
+func unpinned(path string, lstat func() (fs.FileInfo, error), openErr error) error {
+	now, err := lstat()
+	switch {
+	case err == nil && !now.IsDir():
+		return unsafeDirectory(path, now.Mode())
+	case openErr != nil && !errors.Is(openErr, fs.ErrNotExist):
+		return openErr
+	}
+	return errSeedChanged //nolint:wrapcheck // the caller names the path
+}
+
+// openSeed opens one file below root as the login or configuration seeding
+// reads, [fs.ErrNotExist] for a missing one: every directory on its way is
+// pinned (openDirs), and the file a regular file with one name, opened without
+// following a link. One the agent CLI rewrote while it was opened is retried,
+// so a token refresh is not mistaken for a swap.
+func openSeed(root *os.Root, rel string) (*os.File, error) {
+	return retrying(func() (*os.File, error) {
+		dir, err := openDirs(root, filepath.Dir(rel))
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = dir.Close() }()
+		return openSeedLeaf(dir, filepath.Base(rel))
+	})
+}
+
+// seedOpenAttempts bounds the retries of a seed or a directory rewritten while
+// it is opened: the agent's next rename leaves it stable for the attempt after.
 const seedOpenAttempts = 3
 
-// openSeedRetrying runs one leaf open until it stops reporting a rewrite.
-func openSeedRetrying(open func() (*os.File, error)) (*os.File, error) {
+// retrying runs one open until it stops reporting a rewrite.
+func retrying[T any](open func() (T, error)) (T, error) {
 	for range seedOpenAttempts {
-		if f, err := open(); !errors.Is(err, errSeedChanged) {
-			return f, err
+		if got, err := open(); !errors.Is(err, errSeedChanged) {
+			return got, err
 		}
 	}
-	return nil, errSeedChanged //nolint:wrapcheck // names the seed, which the caller prefixes
+	var none T
+	return none, errSeedChanged //nolint:wrapcheck // names the seed, which the caller prefixes
 }
 
-// seedLeafOpened is the identity check one opened seed must pass: the file it
-// lstat'd, not another the agent CLI renamed over it. It is a seam only because
-// a test cannot stage that rename inside the open window; nothing else may
-// replace it.
-var seedLeafOpened = os.SameFile
+// sameAsSeen matches an opened seed or directory to the lstat before its open:
+// the one seen, not another the agent CLI renamed over it. It is a seam only
+// because a test cannot stage that rename inside the open window, nor make a
+// filesystem reuse an inode number; nothing else may replace it.
+var sameAsSeen = os.SameFile
+
+// stillNames reports whether opened is the one first seen and still what lstat
+// names, not a link. The first match alone proves little, as nothing held what
+// was seen: a file made since may have its inode number. opened is held, so
+// what has its number now is it.
+func stillNames(lstat func() (fs.FileInfo, error), seen, opened fs.FileInfo) bool {
+	now, err := lstat()
+	return err == nil && now.Mode()&fs.ModeSymlink == 0 && sameAsSeen(seen, opened) && os.SameFile(now, opened)
+}
 
 // openSeedLeaf lstat's the seed, opens it without following a link, and proves
-// the descriptor is the file that was lstat'd. The leaf's lstat comes first
-// because [os.Root] resolves a relative link inside the root before the open's
-// O_NOFOLLOW check, which would let a seed linked to a sibling read as that
-// sibling; every later step re-reads the leaf, so a link swapped in during the
-// open is refused rather than followed, and a regular file renamed over it is a
-// rewrite to retry.
+// the descriptor is the file that was lstat'd and has no other name: a hard
+// link is another file, a private key say, under the seed's. The leaf's lstat
+// comes first because [os.Root] resolves a relative link inside the root before
+// the open's O_NOFOLLOW check, which would let a seed linked to a sibling read
+// as that sibling; every later step re-reads the leaf, so a link swapped in
+// during the open is refused rather than followed, and a regular file renamed
+// over it is a rewrite to retry.
 func openSeedLeaf(root *os.Root, rel string) (*os.File, error) {
 	before, err := root.Lstat(rel)
 	switch {
@@ -255,20 +373,24 @@ func openSeedLeaf(root *os.Root, rel string) (*os.File, error) {
 	case before.Mode()&specialModes != 0:
 		return nil, errSeedIrregular //nolint:wrapcheck // as above
 	}
+	seedStepOpening(filepath.Join(root.Name(), rel))
 	f, err := readcommon.OpenNoFollowIn(root, rel)
 	if err != nil {
 		return nil, swappedSeed(root, rel, before, err)
 	}
 	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		_ = f.Close()
-		return nil, errSeedIrregular //nolint:wrapcheck // the caller names the seed
-	}
-	if seedLeafOpened(before, info) {
+	switch {
+	case err != nil || !info.Mode().IsRegular():
+		err = errSeedIrregular
+	case !stillNames(func() (fs.FileInfo, error) { return root.Lstat(rel) }, before, info):
+		err = swappedSeed(root, rel, before, errSeedChanged)
+	case readcommon.OpenedHasHardLinks(f, info):
+		err = errSeedHardLinked
+	default:
 		return f, nil
 	}
 	_ = f.Close()
-	return nil, swappedSeed(root, rel, before, errSeedChanged)
+	return nil, err
 }
 
 // swappedSeed reports what a leaf that is not the file its lstat named is now:
@@ -287,29 +409,6 @@ func swappedSeed(root *os.Root, rel string, before fs.FileInfo, err error) error
 		return errSeedChanged //nolint:wrapcheck // as above
 	}
 	return err
-}
-
-// dirsOnTheWay checks each directory below root on the way to a seed: false
-// when one is missing, a [seedPathError] when one is a link or not a
-// directory, and an error when one cannot be inspected.
-func dirsOnTheWay(root *os.Root, dir string) (bool, error) {
-	at := ""
-	for part := range strings.SplitSeq(dir, string(filepath.Separator)) {
-		if part == here {
-			continue
-		}
-		at = filepath.Join(at, part)
-		info, err := root.Lstat(at)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			return false, nil
-		case err != nil:
-			return false, jq.NewErrf("%s on its way cannot be inspected: %v", at, err)
-		case !info.IsDir():
-			return false, unsafeDirectory(filepath.Join(root.Name(), at), info.Mode())
-		}
-	}
-	return true, nil
 }
 
 // filterSeed keeps only the allowed keys of a JSON or TOML seed, by its

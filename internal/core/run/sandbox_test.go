@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
@@ -245,7 +247,8 @@ var printedWrapper = map[string]struct {
 		`/.ssh"))`,
 	}},
 	"linux": {mechanism: "bwrap", parts: []string{
-		"bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net ",
+		"bwrap --ro-bind / / ",
+		" --dev /dev --proc /proc --unshare-pid --unshare-net ",
 		"--bind {snapshot} {snapshot} ",
 		" {egress-socket} /run/verdict-egress/proxy.sock ",
 		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay " +
@@ -628,21 +631,22 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	}
 	sessions := filepath.Join(home, "sessions")
 	extensions := filepath.Join(home, "extensions")
-	for _, dir := range []string{sessions, extensions, filepath.Join(home, ".ssh")} {
+	plugins := filepath.Join(home, "plugins")
+	for _, dir := range []string{sessions, extensions, plugins, filepath.Join(home, ".ssh")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A login inside a read-only state directory, and the agent's own login.
-	inside := filepath.Join(extensions, "auth.json")
+	inside := filepath.Join(plugins, "auth.json")
 	own := filepath.Join(home, "own-login")
-	writeUnder(t, extensions, "auth.json", "login")
+	writeUnder(t, plugins, "auth.json", "login")
 	writeUnder(t, home, "own-login", "login")
 	box := &reviewBox{
 		mechanism: "bwrap", runner: "/usr/bin/bwrap", home: home,
 		credentials: []string{filepath.Join(home, ".ssh"), inside, own},
 		state:       []statePath{{path: sessions, base: home}, {path: own, base: home, prefix: true}},
-		readOnly:    []statePath{{path: extensions, base: home}},
+		readOnly:    []statePath{{path: extensions, base: home}, {path: plugins, base: home}},
 		relayBinary: "/opt/verdict", relaySocket: "/host/egress.sock", loopbackPorts: []int{11434},
 	}
 	argv, err := box.prefix([]string{"/w"}, "", false)
@@ -651,7 +655,8 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	}
 	joined := strings.Join(argv, " ")
 	ordered := []string{
-		"/usr/bin/bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net",
+		"/usr/bin/bwrap --ro-bind / /",
+		"--dev /dev --proc /proc --unshare-pid --unshare-net",
 		"--bind /w /w",
 		"--bind " + sessions + " " + sessions,
 		"--ro-bind " + extensions + " " + extensions,
@@ -665,6 +670,7 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	if strings.Contains(joined, "/dev/null "+own) {
 		t.Errorf("the agent's own login was hidden from it: %s", joined)
 	}
+	assertRebuilt(t, argv, plugins)
 	hidden := hiddenRoots(lstatMode)
 	for _, dir := range hidden {
 		assertInOrder(t, joined, []string{"--tmpfs " + dir + " ", "--bind /w /w", "--remount-ro " + dir})
@@ -697,6 +703,31 @@ func TestReviewEnvDropsSocketVariables(t *testing.T) {
 	if !slices.Equal(got, []string{"HOME=/h"}) {
 		t.Errorf("env = %v, want HOME alone", got)
 	}
+}
+
+// assertRebuilt fails unless the argv rebuilds dir, which holds a login, and
+// never binds it from the host, where the login could be replaced under the
+// mount over it.
+func assertRebuilt(t *testing.T, argv []string, dir string) {
+	t.Helper()
+	if !hasArgs(argv, "--tmpfs", dir) && !hasArgs(argv, "--dir", dir) {
+		t.Errorf("the directory holding a login was not rebuilt: %q", argv)
+	}
+	for _, option := range []string{"--bind", "--ro-bind", "--bind-try", "--ro-bind-try"} {
+		if hasArgs(argv, option, dir, dir) {
+			t.Errorf("the directory holding a login was bound from the host: %q", argv)
+		}
+	}
+}
+
+// hasArgs reports whether argv holds args one after another.
+func hasArgs(argv []string, args ...string) bool {
+	for i := range max(0, len(argv)-len(args)+1) {
+		if slices.Equal(argv[i:i+len(args)], args) {
+			return true
+		}
+	}
+	return false
 }
 
 // assertInOrder fails unless every part appears in s, each after the one
@@ -1285,7 +1316,7 @@ func TestOpenSeedRetryingRetriesARewrite(t *testing.T) {
 	writeUnder(t, dir, "auth.json", "login")
 	path := filepath.Join(dir, "auth.json")
 	attempts := 0
-	f, err := openSeedRetrying(func() (*os.File, error) {
+	f, err := retrying(func() (*os.File, error) {
 		attempts++
 		if attempts < seedOpenAttempts {
 			return nil, errSeedChanged
@@ -1297,7 +1328,7 @@ func TestOpenSeedRetryingRetriesARewrite(t *testing.T) {
 	}
 	_ = f.Close()
 	attempts = 0
-	_, err = openSeedRetrying(func() (*os.File, error) {
+	_, err = retrying(func() (*os.File, error) {
 		attempts++
 		return nil, errSeedChanged
 	})
@@ -1322,8 +1353,8 @@ func TestOpenSeedRetriesARewriteProvenByItsOwnPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = root.Close() }()
-	restore := seedLeafOpened
-	defer func() { seedLeafOpened = restore }()
+	restore := sameAsSeen
+	defer func() { sameAsSeen = restore }()
 	t.Run("a reported rewrite is retried", func(t *testing.T) { checkSeedRetried(t, root) })
 	t.Run("a link mid-open refuses as a link", func(t *testing.T) { checkSeedLinkMidOpen(t, root, dir) })
 }
@@ -1333,7 +1364,7 @@ func TestOpenSeedRetriesARewriteProvenByItsOwnPath(t *testing.T) {
 func checkSeedRetried(t *testing.T, root *os.Root) {
 	t.Helper()
 	attempts := 0
-	seedLeafOpened = func(fs.FileInfo, fs.FileInfo) bool {
+	sameAsSeen = func(fs.FileInfo, fs.FileInfo) bool {
 		attempts++
 		return attempts == seedOpenAttempts
 	}
@@ -1348,7 +1379,7 @@ func checkSeedRetried(t *testing.T, root *os.Root) {
 // and proves openSeed refuses it as a link.
 func checkSeedLinkMidOpen(t *testing.T, root *os.Root, dir string) {
 	t.Helper()
-	seedLeafOpened = func(fs.FileInfo, fs.FileInfo) bool {
+	sameAsSeen = func(fs.FileInfo, fs.FileInfo) bool {
 		stageSeedLink(t, filepath.Join(dir, "auth.json"))
 		return false
 	}
@@ -1556,5 +1587,49 @@ func posixOnly(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("Seatbelt and bwrap take POSIX paths, and neither runs on Windows")
+	}
+}
+
+// TestBwrapRefusesAWritablePathACredentialCanAppearIn proves a writable bind
+// is never of a directory a credential is reached through: replacing the link
+// there with the store would show it to the launch.
+func TestBwrapRefusesAWritablePathACredentialCanAppearIn(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("bubblewrap never runs on Windows")
+	}
+	home := mustResolve(t, t.TempDir())
+	state := filepath.Join(home, "state")
+	for _, dir := range []string{state, filepath.Join(home, "store", "gh")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	written := filepath.Join(state, "gh")
+	if err := os.Symlink("../store/gh", written); err != nil {
+		t.Fatal(err)
+	}
+	box := &reviewBox{
+		mechanism: "bwrap", runner: "/usr/bin/bwrap", home: home, homes: []string{home},
+		written: []string{written}, credentials: []string{filepath.Join(home, "store", "gh")},
+		state: []statePath{{path: state, base: home}},
+	}
+	argv, err := box.prefix([]string{"/w"}, "", false)
+	want := "the writable path " + state + " holds the credential path " + written
+	if _, refused := errors.AsType[*policyError](err); !refused || !strings.Contains(err.Error(), want) {
+		t.Errorf("argv = %v, err = %v; want a policy error with %q", argv, err, want)
+	}
+}
+
+// TestATooLongSandboxLaunchIsThePolicysRefusal proves a bwrap launch the kernel
+// will not start never reads as a host without a sandbox, which a
+// self-confining row would answer by running bare.
+func TestATooLongSandboxLaunchIsThePolicysRefusal(t *testing.T) {
+	t.Parallel()
+	box := &reviewBox{mechanism: hostsandbox.BwrapTool}
+	err := box.gated(new(hostsandbox.Hidden), []string{"bwrap", "--", "true"},
+		func([]string, []*os.File) error { return &core.StartError{Err: fmt.Errorf("start: %w", syscall.E2BIG)} })
+	if _, refused := errors.AsType[*policyError](err); !refused || !strings.Contains(err.Error(), "shrink the environment") {
+		t.Errorf("gated = %v, want the policy's refusal naming the length", err)
 	}
 }

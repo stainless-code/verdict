@@ -4535,14 +4535,10 @@ rule at all (see "Sockets and services").
   land. These policy refusals also stop self-confining agents such as claude
   and codex. On macOS, both the as-written location and the resolved target
   are denied, including targets created after launch. A location that is or resolves to a home
-  refuses. On Linux, where bwrap can hide only what exists, every missing
-  opencode data or database directory is made before launch — the whole
-  missing chain, each level empty and mode 0700, below the real directory of
-  its deepest existing ancestor, and kept — so a host opencode's first run
-  during the review writes into a hidden directory; a level that cannot be
-  made refuses the launch, naming the directory to create. A non-opencode
-  credential location whose target is missing at launch is not hidden on
-  Linux (STA-545). The table also hides the X11
+  refuses. Linux hides a location created or replaced after launch too, and
+  makes nothing on your machine to do it (see
+  "[Credentials created during a launch](#credentials-created-during-a-launch-linux)"
+  below). The table also hides the X11
   cookie `~/.Xauthority`, and the ssh-agent socket directories of 1Password,
   Bitwarden, and Secretive — under your child, process, and account homes,
   plus the stores `XDG_CONFIG_HOME`, `GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`,
@@ -4704,6 +4700,60 @@ rule at all (see "Sockets and services").
   unless you set one: a corporate root that lives only in your keychain
   must be in the bundle you point `SSL_CERT_FILE` at.
 
+#### Credentials created during a launch (Linux)
+
+`bwrap` can mount only over what exists, and a mount over a file is lost when
+a new file is renamed onto it. So both Linux sandboxes, a review's and
+`verify --sandbox`'s, do not bind from the host any directory where a hidden
+location, or a directory above it, can appear or be replaced: the one that
+holds it, or holds the first missing part of its path, and every directory on
+the way to it that is inside a home, or that you own or can write (`/` itself
+excepted). Your home is one of them. The sandbox gets an empty read-only directory
+in its place, holding what the real one held at launch less the hidden
+entries, so a login, key, or token written during the launch is not there.
+Nothing is created on your machine. Inside the launch:
+
+- an entry added to one of those directories during the launch is not seen,
+  and a file saved over by renaming a new one onto it keeps what it held at
+  launch; everything below their other subdirectories stays live;
+- those directories report mode `0755`.
+
+`bwrap` opens each path only when it reaches that mount, so verdict holds the
+command back until the sandbox is finished and checks it. The launch is
+refused, with nothing run, when a mount is not at the path it was planned for,
+shows neither what that path named when verdict looked nor what it names now,
+or a credential path no longer leads where it did. It is refused too when a
+mount shows a credential under another name: a credential file or directory,
+or a directory above one, linked or moved onto a shown path, or a shown state
+file that is already a second name of one. A file saved by renaming a new one
+over it is an ordinary save, and the new one is shown. The check reads the
+sandbox's process under `/proc`.
+
+A launch refuses (`review-sandbox-unavailable`, or `sandbox-unavailable` from
+`verify`), naming what to fix, when:
+
+- one of those directories cannot be listed, or together they hold more than
+  1500 entries, or naming the entries takes more than 1 MiB of arguments;
+- a file in one of them is a hard link to a credential file;
+- a directory of yours inside a credential store cannot be read;
+- the mounts and the environment together are more than the kernel starts a
+  command with;
+- a bind that cannot be rebuilt would show a credential path, now or once it
+  is created: the reviewed root of `verify --sandbox` or a writable state path
+  holds one, or a `verify.share` entry is one, holds one, or sits in one.
+
+Three cases stay open:
+
+- a directory above a credential path that is outside your homes and that you
+  neither own nor can write is bound from the host, and only another user can
+  replace what it holds;
+- a credential linked or moved, alone or with a directory above it, deeper
+  inside a directory that is bound whole is seen (macOS rules name paths, so a
+  new name passes them too);
+- a credential first written after the launch was planned and moved, not
+  linked, onto a shown path before `bwrap` mounts it is shown, as nothing tells
+  it from a save.
+
 A row's state paths come in two cited lists, each read from the CLI's docs or
 observed from the real CLI. **Writable** paths are data nothing trusts later —
 logs, caches, its login's token refresh — and are the only paths beside its
@@ -4723,7 +4773,11 @@ The launch refuses `seed-path-unsafe`, naming the path and its remedy, when
 the real directory is reached through a symlink (the one an absolute
 relocation variable names included), a directory on the way to a seed is a
 link or not a directory, or a seed, opencode's database, or its write-ahead
-log is a link or not a regular file; a seed over 1 MiB refuses the launch too.
+log is a link, a hard link (a file with a second name), or not a regular
+file. So does an unreadable seed, a seed over 1 MiB, one that keeps changing
+while it is read, and a `HOME` that is unset or relative. An opencode database
+or log that cannot be opened for reading warns instead, and the review goes on
+with the copied `auth.json`.
 In verdict's sandbox, a linked `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
 `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, or `XDG_CACHE_HOME`
 value is refused first, as `review-sandbox-unavailable`; claude's state is
@@ -4933,7 +4987,8 @@ agent starts; `--print` probes nothing and reports the posture a launch would
 take in `data.sandbox` (`mechanism`: `sandbox-exec`, `bwrap`, or `none`;
 `posture`: `sandboxed`, `self-sandboxed`, `unsandboxed`, or `unavailable`;
 and the `wrapper` argv with `{snapshot}` standing for the per-launch
-directory), as `loop --print` does for each review step in `plan[].sandbox`.
+directory and, on Linux, `{host-view}` for the directories it rebuilds), as
+`loop --print` does for each review step in `plan[].sandbox`.
 Every review launch runs the agent binary `run` resolved, by its absolute
 path, so neither the wrapper nor a bare launch resolves the name again
 against a `PATH` that may reach into the snapshot. The loop's fix spawn is
@@ -5287,7 +5342,7 @@ agent's own failure visible to CI:
 | `agent-record-failed`   | the launcher could not write its provenance record                                                                 | 1           |
 | `repair-exhausted`      | a round repeated the prior bytes of a malformed `review.json` (a spent cap is `bad-review-input`)                  | 1           |
 | `rounds-path-unsafe`    | the bundle's `.run.rounds` is a symlink or another non-directory                                                   | 1           |
-| `seed-path-unsafe`      | a path the throwaway home is seeded from is a link, or not the file or directory it should be                      | 1           |
+| `seed-path-unsafe`      | a path the throwaway home is seeded from is a link, a hard link, unreadable, oversized, or the wrong kind of file  | 1           |
 
 An agent exiting `1`, `2`, or `3` is indistinguishable on the exit code alone
 from verdict's own refusal, usage, and canceled codes; `--json` disambiguates
@@ -6762,9 +6817,12 @@ temp root:
   session, blocking TIOCSTI; `--die-with-parent` kills the sandbox when
   `verdict` dies.
 
-Each credential path below, when it exists on the host, is replaced before
-the command runs: a directory with an empty `--tmpfs`, a file with a
-read-only bind of `/dev/null`. One table serves both platforms:
+Each credential path below is kept from the command. One that exists is
+covered before it runs, a directory with an empty `--tmpfs`, a file with a
+read-only bind of `/dev/null`; one created or replaced while it runs stays
+out too
+([how](#credentials-created-during-a-launch-linux)). One table serves both
+platforms:
 
 - **Under every home** — the child's `HOME`, the `HOME` of the `verdict`
   process when it differs, and the account home from the passwd database
@@ -6781,7 +6839,7 @@ read-only bind of `/dev/null`. One table serves both platforms:
   `$DOCKER_CONFIG`, every `:`-separated entry of `$KUBECONFIG`, and
   `$CLOUDSDK_CONFIG`. A relative value names nothing.
 
-A missing entry adds no mount. A reviewed root inside one of these paths
+A missing entry gets no mount of its own. A reviewed root inside one of these paths
 refuses `sandbox-unavailable`, because hiding the path would hide the code
 and allowing the root would expose the credential. `/var/run` is shadowed
 too when the host ships it as a real directory; on the distros where it is
@@ -8367,7 +8425,7 @@ bundle build — with an empty `bundle`, and the walk continues.
 Seven failures end the whole walk instead, because every later candidate would
 fail the same way: `agent-missing` (the binary is not on `PATH`),
 `agent-spawn-failed`, `seed-path-unsafe` (a path the launch's throwaway home is
-seeded from is a link, or not the file or directory it should be),
+seeded from cannot be copied safely),
 `review-sandbox-unavailable`
 (the launch's review sandbox cannot be built), and `canceled`, plus
 `backtest-failed` when git vanishes

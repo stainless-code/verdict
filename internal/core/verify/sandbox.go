@@ -1,6 +1,7 @@
 package verifycore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -189,6 +190,11 @@ func seatbeltLiteral(path string) (string, *core.RefusalError) {
 // name the records carry, and the cleanup its private state requires.
 type sandbox struct {
 	cleanup func() error
+	// unmoved asks, before a held launch starts, whether the credential paths
+	// still lead where the wrapper hides them.
+	unmoved func() error
+	// hidden is what no mount of a held launch may show.
+	hidden *hostsandbox.Hidden
 	// files are the descriptors the wrapper inherits: the held verify.share
 	// directories bwrap binds by descriptor.
 	files       []*os.File
@@ -215,6 +221,29 @@ func (sb *sandbox) probeArgv() []string {
 		return append(slices.Clone(sb.prefix), "bash", "-c", sandboxProbeScript)
 	}
 	return append(slices.Clone(sb.prefix), "true")
+}
+
+// spawn runs cmd in the mechanism, unsandboxed on nil. A bwrap launch is held
+// until its mounts are checked ([hostsandbox.Gate]); the refusal is of one
+// that ran nothing: it failed the check, or was too long to start.
+func (sb *sandbox) spawn(ctx context.Context, commander core.Commander, cmd *core.Command,
+) (core.Result, *core.RefusalError, error) {
+	if sb == nil || sb.tool != bwrapTool {
+		res, err := commander.Run(ctx, cmd)
+		return res, nil, err //nolint:wrapcheck // the caller words the failure
+	}
+	gate, err := hostsandbox.NewGate(cmd.Argv, cmd.ExtraFiles, sb.hidden, sb.unmoved)
+	if err != nil {
+		return core.Result{}, unavailable(err), nil
+	}
+	cmd.Argv, cmd.ExtraFiles = gate.Argv, gate.Files
+	res, err := commander.Run(ctx, cmd)
+	long := hostsandbox.TooLong(err, "shrink the environment or verify.share, or move files out of the "+
+		"directories the sandbox rebuilds")
+	if refused := cmp.Or(gate.Finish(), long); refused != nil {
+		return res, unavailable(refused), nil
+	}
+	return res, nil, err //nolint:wrapcheck // as above
 }
 
 // childEnv applies the mechanism's environment overrides, replacing the base
@@ -294,12 +323,17 @@ func linuxSandboxMechanism(root string, in sandboxInputs, networkOnly bool) (*sa
 	if networkOnly {
 		return unshareNetMechanism(), nil
 	}
+	// Resolved and read before the wrapper is planned, so a link or a file
+	// moved during the plan is seen too.
+	planned, unresolved := in.credentialLocations(root, true)
+	hidden, err := hostsandbox.NewHidden(planned, nil)
 	prefix, ref := bwrapArgv(root, in)
-	if ref != nil {
+	if ref = cmp.Or(ref, unresolved, unavailable(err)); ref != nil {
 		return nil, ref
 	}
 	return &sandbox{
 		tool: bwrapTool, mechanism: sandboxMechanismBwrap, prefix: prefix, files: shareFiles(in.sharedDirs()),
+		hidden: hidden, unmoved: func() error { return hostsandbox.Unmoved(planned, planned) },
 	}, nil
 }
 
@@ -340,8 +374,9 @@ func unshareNetMechanism() *sandbox {
 // bwrapArgv is the enforced shape of the manual recipe: a read-only host, a
 // writable reviewed root, a private /tmp, an empty /run, a fresh /dev and
 // /proc under a private PID namespace, empty credential paths, and no
-// network. The repo bind is last so a checkout under /tmp or /run survives
-// the tmpfs that replaces its parent.
+// network. The directories a credential could appear in are rebuilt first
+// ([hostsandbox.View]). The repo bind follows the tmpfs mounts so a checkout
+// under /tmp or /run survives the one that replaces its parent.
 func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	repo, err := filepath.Abs(root)
 	if err != nil {
@@ -350,7 +385,7 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	if ref := sandboxFilesystemRootRefusal(repo, "bind"); ref != nil {
 		return nil, ref
 	}
-	locations, ref := in.credentialLocations(repo, false)
+	locations, ref := in.credentialLocations(repo, true)
 	if ref != nil {
 		return nil, ref
 	}
@@ -358,26 +393,105 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	if ref != nil {
 		return nil, ref
 	}
-	argv := []string{
-		bwrapTool,
-		bwrapROBind, "/", "/",
+	varRun := sandboxVarRunMount(lstatMode)
+	view, mounts, ref := bwrapView(in, repo, locations, varRun)
+	if ref != nil {
+		return nil, ref
+	}
+	argv := slices.Concat([]string{bwrapTool, bwrapROBind, "/", "/"}, mounts, []string{
 		"--dev", "/dev",
 		"--proc", "/proc",
 		"--unshare-pid",
 		sandboxTmpfs, sandboxHostTmpDir,
 		sandboxTmpfs, sandboxRuntimeDir,
-	}
-	argv = append(argv, sandboxVarRunMount(lstatMode)...)
+	}, varRun)
 	argv = append(argv, bwrapBind, repo, repo)
 	argv = append(argv, gitBinds.argv()...)
-	for _, dir := range sandboxGitOutsideDirs(repo) {
-		argv = append(argv, bwrapROBind, dir, dir)
+	gitReads, ref := bwrapGitReads(view, repo)
+	if ref != nil {
+		return nil, ref
 	}
+	argv = append(argv, gitReads...)
 	argv = append(argv, bwrapShareBinds(repo, in.sharedDirs())...)
 	for _, mount := range hostsandbox.CredentialMounts(locations) {
 		argv = append(argv, mount.Argv()...)
 	}
+	argv = append(argv, view.Remounts([]string{repo})...)
 	return append(argv, "--unshare-net", "--new-session", "--die-with-parent", "--"), nil
+}
+
+// replacedRoots are the roots the wrapper mounts over itself.
+func replacedRoots(varRun []string) []string {
+	replaced := []string{sandboxHostTmpDir, sandboxRuntimeDir, "/dev", "/proc"}
+	if len(varRun) > 0 {
+		replaced = append(replaced, varRun[len(varRun)-1])
+	}
+	return replaced
+}
+
+// bwrapView plans and mounts the rebuilt directories that keep a credential
+// created during the command out of it, refusing a root or a share the view
+// cannot cover; varRun is the /var/run mount, if any.
+func bwrapView(in sandboxInputs, repo string, locations, varRun []string,
+) (*hostsandbox.View, []string, *core.RefusalError) {
+	homes, ref := in.homes()
+	if ref != nil {
+		return nil, nil, ref
+	}
+	view, err := hostsandbox.NewView(locations, homes, replacedRoots(varRun), nil)
+	if err != nil {
+		return nil, nil, unavailable(err)
+	}
+	if ref := bwrapExposure(view, repo, in.sharedDirs()); ref != nil {
+		return nil, nil, ref
+	}
+	mounts, err := view.Mounts()
+	return view, mounts, unavailable(err)
+}
+
+// bwrapExposure refuses a reviewed root or a shared directory whose bind would
+// show a credential. The root is writable and a share appears under another
+// name, so neither can be rebuilt around one.
+func bwrapExposure(view *hostsandbox.View, repo string, shared []sharedDir) *core.RefusalError {
+	physical, err := hostsandbox.ResolvePath(repo)
+	if err != nil {
+		return unavailable(err)
+	}
+	if location, ok := view.Holds(physical); ok {
+		return sandboxUnavailable(fmt.Sprintf("the reviewed root %s holds the credential path %s, which its "+
+			"writable bind would show, even one created during the command; verify from a checkout that holds no "+
+			"credential store", repo, location))
+	}
+	return bwrapShareExposure(view, shared)
+}
+
+// bwrapShareExposure refuses a share that is, holds, or sits in a credential
+// location.
+func bwrapShareExposure(view *hostsandbox.View, shared []sharedDir) *core.RefusalError {
+	for _, s := range shared {
+		location, ok := view.Holds(s.real)
+		if !ok {
+			location, ok = view.Covering(s.real)
+		}
+		if ok {
+			return sandboxUnavailable(fmt.Sprintf("verify.share entry %q is, holds, or sits in the credential "+
+				"path %s, which sharing it would show; share only dependency directories", s.rel, location))
+		}
+	}
+	return nil
+}
+
+// bwrapGitReads shows the git directories outside the reviewed root read-only.
+func bwrapGitReads(view *hostsandbox.View, repo string) ([]string, *core.RefusalError) {
+	var argv []string
+	for _, dir := range sandboxGitOutsideDirs(repo) {
+		shown, err := view.ReadOnly(dir)
+		if err != nil {
+			return nil, unavailable(err)
+		}
+		argv = append(argv, shown...)
+	}
+	return argv, nil
 }
 
 // sandboxGitBindTargets validates the reviewed root's git control locations
@@ -1501,11 +1615,14 @@ func sandboxNodePaths(paths []string) []string {
 func (sb *sandbox) probe(ctx context.Context, commander core.Commander, workDir string, env []string) *core.RefusalError {
 	pctx, cancel := context.WithTimeout(ctx, sandboxProbeTimeout)
 	defer cancel()
-	res, err := commander.Run(pctx, &core.Command{
+	res, ref, err := sb.spawn(pctx, commander, &core.Command{
 		Argv: sb.probeArgv(), Env: sb.childEnv(env), Dir: workDir, ExtraFiles: sb.files, OutputCap: sandboxProbeCap,
 	})
 	if ctx.Err() != nil {
 		return canceledRefusal()
+	}
+	if ref != nil {
+		return ref
 	}
 	if err != nil {
 		return sandboxUnavailable(fmt.Sprintf("%s could not start (%v) — %s", sb.tool, err, sb.startRemedy()))

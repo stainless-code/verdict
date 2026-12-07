@@ -1,0 +1,98 @@
+//go:build unix
+
+package hostsandbox
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// namedAt is the hidden file h takes the file at path for.
+func namedAt(t *testing.T, h *Hidden, path string) string {
+	t.Helper()
+	info, err := os.Lstat(path)
+	must(t, err)
+	got, err := h.named(info)
+	must(t, err)
+	return got
+}
+
+// TestHiddenKnowsItsFilesUnderOtherNames proves a hidden file is known after it
+// is moved out, one written since by a second name, and the agent's own login
+// not at all.
+func TestHiddenKnowsItsFilesUnderOtherNames(t *testing.T) {
+	t.Parallel()
+	home := viewHome(t, "store/deep/key", "store/login", "plain")
+	at := func(name string) string { return filepath.Join(home, name) }
+	hidden, err := NewHidden([]string{at("store"), at("absent")}, func(path string) bool {
+		return path == at("store/login")
+	})
+	must(t, err)
+	must(t, os.Rename(at("store/deep/key"), at("moved")))
+	must(t, os.Rename(at("store/deep"), at("moved-dir")))
+	must(t, os.WriteFile(at("store/later"), nil, 0o600))
+	must(t, os.Link(at("store/later"), at("linked")))
+	for name, want := range map[string]string{
+		"moved": at("store/deep/key"), "moved-dir": at("store/deep"), "linked": at("store/later"),
+		"plain": "", "store/login": "",
+	} {
+		if got := namedAt(t, hidden, at(name)); got != want {
+			t.Errorf("%s is taken for %q, want %q", name, got, want)
+		}
+	}
+}
+
+// TestHiddenKnowsADirectoryAboveItsFilesAwayFromItsPath proves a directory on
+// the way to a location is allowed only where it is, as the masks below it are
+// by path.
+func TestHiddenKnowsADirectoryAboveItsFilesAwayFromItsPath(t *testing.T) {
+	t.Parallel()
+	home := viewHome(t, "a/b/key", "other/file")
+	at := func(name string) string { return filepath.Join(home, name) }
+	hidden, err := NewHidden([]string{at("a/b/key")}, nil)
+	must(t, err)
+	for _, name := range []string{"a", "a/b", "other"} {
+		if got := shownAt(t, hidden, at(name), at(name)); got != "" {
+			t.Errorf("%s at its own path shows %q, want nothing", name, got)
+		}
+	}
+	want := at("a") + ", which holds a credential path,"
+	if got := shownAt(t, hidden, at("a"), at("other")); got != want {
+		t.Errorf("a at another path shows %q, want %q", got, want)
+	}
+}
+
+// shownAt is what h takes the file at path, mounted at point, to show.
+func shownAt(t *testing.T, h *Hidden, path, point string) string {
+	t.Helper()
+	info, err := os.Lstat(path)
+	must(t, err)
+	got, err := h.shows(info, point)
+	must(t, err)
+	return got
+}
+
+// TestHiddenAndViewRefuseAStoreTheyCannotInspect proves a directory that lists
+// but cannot be searched fails closed: a link out of it may already exist.
+func TestHiddenAndViewRefuseAStoreTheyCannotInspect(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root searches any directory")
+	}
+	home := viewHome(t, "store/sub/key")
+	store, sub := filepath.Join(home, "store"), filepath.Join(home, "store", "sub")
+	must(t, os.Link(filepath.Join(sub, "key"), filepath.Join(home, "notes")))
+	must(t, os.Chmod(sub, 0o400))
+	t.Cleanup(func() { must(t, os.Chmod(sub, 0o700)) })
+
+	if _, err := NewHidden([]string{store}, nil); err == nil || !strings.Contains(err.Error(), "make it readable") {
+		t.Errorf("NewHidden = %v, want a refusal", err)
+	}
+	view, err := NewView([]string{store}, []string{home}, nil, nil)
+	must(t, err)
+	if _, err := view.Mounts(); err == nil || !strings.Contains(err.Error(), "cannot check") {
+		t.Errorf("Mounts = %v, want a refusal", err)
+	}
+}
