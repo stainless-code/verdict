@@ -4029,6 +4029,12 @@ its artifacts are gone, not only while it is live. While the execution is
 stopped short — its manifest is not complete and its gap is a failed phase or
 an aggregate plan or panel receipt the run never wrote — `gate` fails in every
 mode and names one recovery: the same `run` with `--resume`, then `record`.
+It offers that only when what the bundle alone can prove still matches the
+resume record: `full.diff`, `run.json`, `context.txt`, `threads.json`, the
+prompts, and the head. A moved one is a fresh run naming it; one that cannot be
+read as a regular file is named for you to restore, with neither run offered.
+The agent, its launch definition, and the pass-through arguments are checked by
+`--resume` itself.
 An execution that stopped short in a way `--resume` refuses (a binding
 mismatch, an invalid panel receipt) fails the same way and reads its findings
 `unknown` too, but its recovery is the same `run` without `--resume`, naming
