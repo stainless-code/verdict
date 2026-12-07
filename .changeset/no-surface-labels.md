@@ -1,5 +1,5 @@
 ---
-"@stainless-code/verdict": patch
+"@stainless-code/verdict": minor
 ---
 
 `mcp`, `acp`, `lsp`, `serve`, the Go SDK, and the TypeScript client no longer carry an "experimental" label of their own in the usage text, `lsp --help`, the manual, or the docs. The whole product is pre-1.0, and the manual now says so once, under "Stability before 1.0".
