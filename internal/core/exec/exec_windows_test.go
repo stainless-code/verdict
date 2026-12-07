@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // processQueryLimitedInformation is the least access that answers questions
@@ -137,6 +138,24 @@ func assertJoblessRefusal(t *testing.T, commander core.Commander, marker string)
 	}
 }
 
+// TestEmptyJobHasNoSurvivor proves a job whose processes have all exited is not
+// signalable, so a deadline that lands while Wait still drains is not recorded
+// as an orphan kill.
+func TestEmptyJobHasNoSurvivor(t *testing.T) {
+	var expired atomic.Bool
+	proc, _, _, err := spawnWatched(t.Context(), &core.Command{
+		Argv: []string{"bash", "-c", "exit 0"}, Env: os.Environ(),
+	}, &expired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseTree(proc)
+	if err := proc.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	testenv.Until(t, func() bool { return !treeSignalable(proc) })
+}
+
 // TestResumeOKReadsTheDWORD proves ResumeThread's verdict comes from the low
 // 32 bits: a failure whose upper half carries junk still reads as a failure,
 // not as a resumed thread that lets armStarted return success.
@@ -182,6 +201,11 @@ func TestWin32OKReadsTheBOOL(t *testing.T) {
 
 func pidReport(file string) string {
 	return `cat /proc/$!/winpid > '` + file + `'`
+}
+
+// leaderReport writes the shell's own process id.
+func leaderReport(file string) string {
+	return `cat /proc/$$/winpid > '` + file + `'`
 }
 
 // reapWatched kills the spawned tree, reaps the child, and releases the job

@@ -81,10 +81,9 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		return core.Result{}, err
 	}
 	defer releaseTree(proc)
-	waitDone := make(chan struct{})
-	go endOnCancel(ctx, proc, cmd.GracePeriod, &expired, nil, waitDone)
+	stop := watchCancel(ctx, proc, cmd.GracePeriod, nil)
 	runErr := proc.Wait()
-	close(waitDone)
+	stop()
 	endLeftBehind(ctx, proc, cmd.GracePeriod)
 	return waitResult(cmd, proc, runErr, stdout, stderr, limit, expired.Load())
 }

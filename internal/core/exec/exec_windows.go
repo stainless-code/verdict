@@ -368,10 +368,11 @@ func leaderExited(p *os.Process) bool {
 	return exited || err != nil
 }
 
-// treeSignalable is always true: once the leader is collected a tree is ended
-// through its job, which names no pid, so ending an empty one reaches nobody.
-func treeSignalable(_ *osexec.Cmd) bool {
-	return true
+// treeSignalable reports whether the job still holds a process. An empty job
+// has no survivor to end, or to report as one.
+func treeSignalable(cmd *osexec.Cmd) bool {
+	tr := treeFor(cmd)
+	return tr != nil && tr.active()
 }
 
 func taskkillTree(pid int) error {

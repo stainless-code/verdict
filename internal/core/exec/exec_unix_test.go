@@ -24,6 +24,11 @@ func pidReport(file string) string {
 	return `echo $! > '` + file + `'`
 }
 
+// leaderReport writes the shell's own process id.
+func leaderReport(file string) string {
+	return `echo $$ > '` + file + `'`
+}
+
 func pidAlive(pid int) bool {
 	err := syscall.Kill(pid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
