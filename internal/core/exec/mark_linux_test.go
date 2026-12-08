@@ -114,7 +114,7 @@ func TestNoKillByNumberWithoutAPidfd(t *testing.T) {
 	kept := findProcess
 	findProcess = func(pid int) (*os.Process, error) { return &os.Process{Pid: pid}, nil }
 	defer func() { findProcess = kept }()
-	pinProcess(child.Process.Pid, row.started, nil)(t.Context())
+	pinProcess(child.Process.Pid, row.identity, nil)(t.Context())
 	select {
 	case err := <-exited:
 		exited <- err

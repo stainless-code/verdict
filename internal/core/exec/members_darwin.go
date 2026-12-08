@@ -18,7 +18,7 @@ const (
 // kernel lists an exited leader too, so that one is left out. A group that
 // cannot be listed counts as one with a process left.
 func membersLeft(leader *os.Process) bool {
-	pids, err := groupPIDs(leader.Pid)
+	pids, err := listPIDs(pgrpOnly, leader.Pid)
 	if err != nil {
 		return true
 	}
@@ -27,17 +27,18 @@ func membersLeft(leader *os.Process) bool {
 	})
 }
 
-// groupPIDs lists the processes of the group pgid, zombies included.
-func groupPIDs(pgid int) ([]int32, error) {
-	size, _, errno := libSystemCall(procListpidsAddr, pgrpOnly, uintptr(pgid), 0, 0, 0, 0)
+// listPIDs lists the processes proc_listpids names for kind and info, zombies
+// included.
+func listPIDs(kind uintptr, info int) ([]int32, error) {
+	size, _, errno := libSystemCall(procListpidsAddr, kind, uintptr(info), 0, 0, 0, 0)
 	if errno != 0 || int32(size) <= 0 { //nolint:gosec // G115: the call returns a C int
-		return nil, watchdogError("list the process group")
+		return nil, watchdogError("list the processes")
 	}
 	pids := make([]int32, int(int32(size))/pidBytes+listSlack) //nolint:gosec // G115: as above
-	filled, _, errno := libSystemCall(procListpidsAddr, pgrpOnly, uintptr(pgid),
+	filled, _, errno := libSystemCall(procListpidsAddr, kind, uintptr(info),
 		uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids)*pidBytes), 0, 0)
 	if errno != 0 || int32(filled) < 0 { //nolint:gosec // G115: as above
-		return nil, watchdogError("list the process group")
+		return nil, watchdogError("list the processes")
 	}
 	return pids[:int(int32(filled))/pidBytes], nil //nolint:gosec // G115: as above
 }

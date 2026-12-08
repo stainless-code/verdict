@@ -240,7 +240,7 @@ func TestARuledOutNumberIsAskedAboutAgain(t *testing.T) {
 	pid := child.Process.Pid
 	testenv.Until(t, func() bool { return mark.holds(pid) })
 	w := &memoryWatch{mark: mark, others: map[int]string{pid: "an earlier process"}}
-	if !w.marked(processRow{pid: pid, started: "this one"}) {
+	if !w.marked(processRow{pid: pid, identity: "this one"}) {
 		t.Error("a later process given a ruled-out number was not asked about")
 	}
 }

@@ -39,12 +39,18 @@ var procPidinfoAddr, procListpidsAddr, procSignalAddr uintptr
 // is none.
 func incarnation(pid int) (uint32, bool) {
 	var info [uniqueInfoSize]byte
-	n, _, errno := libSystemCall(procPidinfoAddr, uintptr(pid), uniqueInfo, 0,
-		uintptr(unsafe.Pointer(&info[0])), uniqueInfoSize, 0)
-	if errno != 0 || n&math.MaxUint32 != uniqueInfoSize {
+	if !pidInfo(pid, uniqueInfo, info[:]) {
 		return 0, false
 	}
 	return binary.LittleEndian.Uint32(info[versionAt:]), true
+}
+
+// pidInfo fills into with what proc_pidinfo says of pid under flavor, and
+// reports whether it did.
+func pidInfo(pid int, flavor uintptr, into []byte) bool {
+	n, _, errno := libSystemCall(procPidinfoAddr, uintptr(pid), flavor, 0,
+		uintptr(unsafe.Pointer(&into[0])), uintptr(len(into)), 0)
+	return errno == 0 && n&math.MaxUint32 == uintptr(len(into))
 }
 
 // signalIncarnation signals pid only while it is still that incarnation.

@@ -25,9 +25,9 @@ func markLaunch(cmd *core.Command) (*core.Command, *launchMark, error) {
 	return cmd, &launchMark{}, nil
 }
 
-// learn adds the namespace the process pid started at started is the first
+// learn adds the namespace the process pid with identity is the first
 // process of, and reports whether that was news.
-func (m *launchMark) learn(pid int, started string) bool {
+func (m *launchMark) learn(pid int, identity string) bool {
 	if m == nil || !firstOfNamespace(pid) {
 		return false
 	}
@@ -38,7 +38,7 @@ func (m *launchMark) learn(pid int, started string) bool {
 	info, err := space.Stat()
 	// Read after the open, the start time says the namespace was this process's.
 	row, alive := readStat(strconv.Itoa(pid), 1)
-	if err != nil || !alive || row.started != started || m.has(info) {
+	if err != nil || !alive || row.identity != identity || m.has(info) {
 		_ = space.Close()
 		return false
 	}

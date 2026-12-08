@@ -24,21 +24,26 @@ func TestTheKernelRecordNamesTheProcess(t *testing.T) {
 		t.Fatalf("this process is not among the %d listed", len(rows))
 	}
 	row := rows[i]
-	requireStartedNow(t, row.started)
+	requireIdentityOfThisRun(t, row.identity)
 	if row.ppid != os.Getppid() || row.pgid != syscall.Getpgrp() || row.rss < 1<<20 {
 		t.Errorf("row = ppid %d pgid %d rss %d, want %d %d and over 1 MiB",
 			row.ppid, row.pgid, row.rss, os.Getppid(), syscall.Getpgrp())
 	}
 }
 
-// requireStartedNow requires started to be this process's start, in seconds
-// within this run and microseconds.
-func requireStartedNow(t *testing.T, started string) {
+// requireIdentityOfThisRun requires identity to be this process's: the unique
+// id the kernel also gives on its own, then a start time within this run.
+func requireIdentityOfThisRun(t *testing.T, identity string) {
 	t.Helper()
-	seconds, micros, found := strings.Cut(started, ".")
-	if !found || started != startedAt(os.Getpid()) {
-		t.Fatalf("started = %q, and %q asked for alone", started, startedAt(os.Getpid()))
+	var alone [56]byte
+	if !pidInfo(os.Getpid(), 17, alone[:]) {
+		t.Fatal("this process has no unique id")
 	}
+	unique, started, found := strings.Cut(identity, "@")
+	if !found || unique != strconv.FormatUint(binary.LittleEndian.Uint64(alone[16:]), 10) {
+		t.Fatalf("identity = %q, want the unique id %d first", identity, binary.LittleEndian.Uint64(alone[16:]))
+	}
+	seconds, micros, _ := strings.Cut(started, ".")
 	at, err := strconv.ParseInt(seconds, 10, 64)
 	if age := time.Since(time.Unix(at, 0)); err != nil || age < 0 || age > time.Hour {
 		t.Errorf("started %q is %v ago (%v), want within this run", started, age, err)
@@ -48,57 +53,59 @@ func requireStartedNow(t *testing.T, started string) {
 	}
 }
 
-// TestAReplacementOfTheSameSecondIsNotTheMember puts at the number, before
-// anything reads it again, a process that started in the same second as the
-// member did: only the microseconds tell them apart.
-func TestAReplacementOfTheSameSecondIsNotTheMember(t *testing.T) {
+// TestAReplacementStartedAtTheSameTimeIsNotTheMember pins that the start time
+// is not the identity: it is read off the wall clock, so a clock set back gives
+// a later process the member's. The member's record is made from the
+// replacement's, with only the unique id of an earlier process.
+func TestAReplacementStartedAtTheSameTimeIsNotTheMember(t *testing.T) {
 	t.Parallel()
-	member, replacement := twoOfOneSecond(t)
-	pinProcess(replacement.pid, member.started, nil)(t.Context())
+	child := osexec.CommandContext(t.Context(), "/bin/sleep", "30")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- child.Wait() }()
+	pid := child.Process.Pid
+
+	record := make([]byte, 192)
+	if !pidInfo(pid, 18, record) {
+		t.Fatal("the child has no record")
+	}
+	binary.LittleEndian.PutUint64(record[152:], binary.LittleEndian.Uint64(record[152:])-1)
+	pinProcess(pid, rowOf(pid, record).identity, nil)(t.Context())
 	select {
-	case err := <-replacement.exited:
-		t.Fatalf("a process started %s was ended as the one started %s: %v",
-			replacement.started, member.started, err)
+	case err := <-exited:
+		t.Fatalf("a later process of the same start time was ended: %v", err)
 	case <-time.After(time.Second):
 	}
-	pinProcess(replacement.pid, replacement.started, nil)(t.Context())
+	pinProcess(pid, identityOf(pid), nil)(t.Context())
 	select {
-	case <-replacement.exited: //nolint:errcheck // a killed process exits with an error
+	case <-exited: //nolint:errcheck // a killed process exits with an error
 	case <-time.After(10 * time.Second):
-		t.Error("the process of that start time was not ended")
+		t.Error("the process of that identity was not ended")
 	}
 }
 
-type sleeper struct {
-	exited  <-chan error
-	started string
-	pid     int
-}
-
-// twoOfOneSecond starts two processes within one second of the clock.
-func twoOfOneSecond(t *testing.T) (sleeper, sleeper) {
-	t.Helper()
-	start := func() sleeper {
-		child := osexec.CommandContext(t.Context(), "/bin/sleep", "30")
-		if err := child.Start(); err != nil {
-			t.Fatal(err)
-		}
-		exited := make(chan error, 1)
-		go func() { exited <- child.Wait() }()
-		return sleeper{pid: child.Process.Pid, started: startedAt(child.Process.Pid), exited: exited}
+// TestAMemberKeepsItsIdentityAcrossAnExec pins that a member which execs is
+// still ended: were its identity to change with the program, it would escape.
+func TestAMemberKeepsItsIdentityAcrossAnExec(t *testing.T) {
+	t.Parallel()
+	pid, stdin, exited := startThatExecs(t)
+	identity := identityOf(pid)
+	first, found := incarnation(pid)
+	if !found || identity == "" {
+		t.Fatalf("the child has no identity (%q)", identity)
 	}
-	second := func(s sleeper) string {
-		whole, _, _ := strings.Cut(s.started, ".")
-		return whole
+	replace(t, pid, first, stdin)
+	if now := identityOf(pid); now != identity {
+		t.Errorf("identity after an exec = %q, want %q", now, identity)
 	}
-	for range 20 {
-		first, next := start(), start()
-		if second(first) == second(next) {
-			return first, next
-		}
+	pinProcess(pid, identity, nil)(t.Context())
+	select {
+	case <-exited: //nolint:errcheck // a killed process exits with an error
+	case <-time.After(10 * time.Second):
+		t.Error("the member was not ended after its exec")
 	}
-	t.Fatal("no two processes started within one second")
-	return sleeper{}, sleeper{}
 }
 
 func TestHeldMemoryIsTheLargerCount(t *testing.T) {

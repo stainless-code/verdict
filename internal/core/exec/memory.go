@@ -24,10 +24,10 @@ const escapeGrace = 500 * time.Millisecond
 // escapePoll is the gap between two looks for a process that has yet to go.
 const escapePoll = memorySample / 4
 
-// processRow is one live process as the sampler reads it. started tells it
+// processRow is one live process as the sampler reads it. identity tells it
 // from a later process given the same number.
 type processRow struct {
-	started         string
+	identity        string
 	pid, ppid, pgid int
 	rss             int64
 }
@@ -38,9 +38,9 @@ type processReader func(context.Context) ([]processRow, error)
 // member is one process of a capped tree.
 type member struct {
 	// kill ends that process, and no later one given its number.
-	kill    func(context.Context)
-	started string
-	pgid    int
+	kill     func(context.Context)
+	identity string
+	pgid     int
 }
 
 // memoryReport is what the watcher saw of a capped tree.
@@ -162,7 +162,7 @@ func (w *memoryWatch) holds(row processRow) bool {
 // same group.
 func (w *memoryWatch) stays(row processRow) bool {
 	m, known := w.members[row.pid]
-	return known && m.started == row.started && m.pgid == row.pgid
+	return known && m.identity == row.identity && m.pgid == row.pgid
 }
 
 // marked asks the mark about row's process once: it is under the launch's
@@ -171,13 +171,13 @@ func (w *memoryWatch) marked(row processRow) bool {
 	if w.mark == nil {
 		return false
 	}
-	if started, ruledOut := w.others[row.pid]; ruledOut && started == row.started {
+	if identity, ruledOut := w.others[row.pid]; ruledOut && identity == row.identity {
 		return false
 	}
 	if w.mark.holds(row.pid) {
 		return true
 	}
-	w.others[row.pid] = row.started
+	w.others[row.pid] = row.identity
 	return false
 }
 
@@ -185,9 +185,9 @@ func (w *memoryWatch) marked(row processRow) bool {
 // same process, and else a new one.
 func (w *memoryWatch) member(row processRow) member {
 	m, known := w.members[row.pid]
-	if !known || m.started != row.started {
-		m = member{started: row.started, kill: pinProcess(row.pid, row.started, w.mark)}
-		if w.mark.learn(row.pid, row.started) {
+	if !known || m.identity != row.identity {
+		m = member{identity: row.identity, kill: pinProcess(row.pid, row.identity, w.mark)}
+		if w.mark.learn(row.pid, row.identity) {
 			// A new namespace changes the answer for those ruled out.
 			clear(w.others)
 		}

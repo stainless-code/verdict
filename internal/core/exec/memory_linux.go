@@ -112,7 +112,7 @@ func parseStat(pid int, fields []string, page int64) (processRow, bool) {
 	if err1 != nil || err2 != nil || err3 != nil {
 		return processRow{}, false
 	}
-	return processRow{pid: pid, ppid: ppid, pgid: pgid, rss: pages * page, started: fields[statStart]}, true
+	return processRow{pid: pid, ppid: ppid, pgid: pgid, rss: pages * page, identity: fields[statStart]}, true
 }
 
 // swappedBytes is what pid has in swap, which its resident pages leave out: a
@@ -146,18 +146,19 @@ func swapOf(status []byte) int64 {
 // findProcess is a variable so a test can stand for a kernel without pidfds.
 var findProcess = os.FindProcess
 
-// pinProcess is the kill of the process listed as pid started at started. The
+// pinProcess is the kill of the process listed as pid with identity, its start
+// time in ticks since boot. The
 // handle is a pidfd, which a later process given the number does not answer;
 // the start time, read again once it is held, shows whose it is. Without a
 // pidfd there is no kill here, since it would go by number to whatever had it
 // by then: the group kill and the namespace's teardown still end a sandbox.
-func pinProcess(pid int, started string, _ *launchMark) func(context.Context) {
+func pinProcess(pid int, identity string, _ *launchMark) func(context.Context) {
 	none := func(context.Context) {}
 	handle, err := findProcess(pid)
 	if err != nil || handle.WithHandle(func(uintptr) {}) != nil {
 		return none
 	}
-	if row, ok := readStat(strconv.Itoa(pid), 1); !ok || row.started != started {
+	if row, ok := readStat(strconv.Itoa(pid), 1); !ok || row.identity != identity {
 		return none
 	}
 	return func(context.Context) { _ = handle.Kill() } //nolint:errcheck // already gone is the goal

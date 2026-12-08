@@ -152,8 +152,8 @@ func TestAnUnreadableEndIsUnmeasured(t *testing.T) {
 // number is neither counted nor signaled.
 func TestAReusedNumberIsNotTheMember(t *testing.T) {
 	t.Parallel()
-	w := &memoryWatch{root: 1000, members: map[int]member{500: {started: "then", pgid: 500}}}
-	if total := w.total([]processRow{{pid: 500, ppid: 1, pgid: 500, rss: 7, started: "now"}}); total != 0 {
+	w := &memoryWatch{root: 1000, members: map[int]member{500: {identity: "then", pgid: 500}}}
+	if total := w.total([]processRow{{pid: 500, ppid: 1, pgid: 500, rss: 7, identity: "now"}}); total != 0 {
 		t.Errorf("total = %d, want the stranger left out", total)
 	}
 
@@ -168,16 +168,16 @@ func TestAReusedNumberIsNotTheMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(rows, func(row processRow) bool { return row.pid == child.Process.Pid })
-	if i < 0 || rows[i].started == "" {
-		t.Fatalf("the child is not listed with a start time (index %d)", i)
+	if i < 0 || rows[i].identity == "" {
+		t.Fatalf("the child is not listed with an identity (index %d)", i)
 	}
-	pinProcess(child.Process.Pid, "some other time", nil)(t.Context())
+	pinProcess(child.Process.Pid, "some other process", nil)(t.Context())
 	select {
 	case err := <-exited:
-		t.Fatalf("the process of another start time was ended: %v", err)
+		t.Fatalf("the process of another identity was ended: %v", err)
 	case <-time.After(time.Second):
 	}
-	pinProcess(child.Process.Pid, rows[i].started, nil)(t.Context())
+	pinProcess(child.Process.Pid, rows[i].identity, nil)(t.Context())
 	select {
 	case err := <-exited:
 		t.Logf("ended: %v", err)
@@ -191,7 +191,7 @@ func TestAReusedNumberIsNotTheMember(t *testing.T) {
 func TestTheTotalCountsWhatIsSwappedOut(t *testing.T) {
 	t.Parallel()
 	w := &memoryWatch{root: 1000, swapped: func(pid int) int64 { return int64(pid) }}
-	rows := []processRow{{pid: 1000, ppid: 1, pgid: 1000, rss: 7, started: "then"}}
+	rows := []processRow{{pid: 1000, ppid: 1, pgid: 1000, rss: 7, identity: "then"}}
 	if total := w.total(rows); total != 1007 {
 		t.Errorf("total = %d, want the 7 resident and the 1000 swapped", total)
 	}
@@ -219,7 +219,7 @@ func TestTheFirstSampleIsTakenAtOnce(t *testing.T) {
 				return nil, nil
 			}
 			// A number no process has, so nothing here is signaled.
-			return []processRow{{pid: math.MaxInt32, pgid: proc.Process.Pid, rss: 2, started: "then"}}, nil
+			return []processRow{{pid: math.MaxInt32, pgid: proc.Process.Pid, rss: 2, identity: "then"}}, nil
 		},
 	})
 	defer stop()
