@@ -21,7 +21,8 @@ const (
 // InlineProse sanitizes untrusted text for a single-line Markdown context.
 // It flattens line breaks, control runes, and bidi controls, preserves balanced
 // one- and two-backtick inline code spans, and neutralizes HTML, comments,
-// fences, Markdown links/images, and @mentions outside those code spans.
+// fences, Markdown links/images, @mentions, and a leading quick action outside
+// those code spans.
 //
 // The result leaves nothing open for text that follows it: every backtick
 // outside a span is escaped, and it never ends in an escaping backslash. So
@@ -31,12 +32,19 @@ const (
 // Cutting a result, or placing it where Markdown is not parsed (inside an HTML
 // block), voids that: cap the input, never the output.
 func InlineProse(s string) string {
-	flat := flattenInline(s)
-	if flat == "" {
-		return ""
-	}
+	return inlineSpans(flattenInline(s))
+}
+
+// inlineSpans is [InlineProse] over text that is already one line: it keeps
+// the line's own spacing.
+func inlineSpans(flat string) string {
 	var out strings.Builder
 	out.Grow(len(flat))
+	// A line that starts with a slash is a quick action on GitLab. The escape
+	// renders as the slash alone.
+	if strings.HasPrefix(flat, "/") {
+		out.WriteByte('\\')
+	}
 	for i := 0; i < len(flat); {
 		if flat[i] != '`' {
 			next := strings.IndexByte(flat[i:], '`')
@@ -394,4 +402,18 @@ func maxCharRun(s string, ch byte) int {
 		run = 0
 	}
 	return best
+}
+
+// LinkURL returns raw as the destination of an inline or reference link, or ""
+// when it is not a plain http(s) URL. It encodes what would end the
+// destination early.
+func LinkURL(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" ||
+		strings.IndexFunc(raw, isInlineSpace) >= 0 {
+		return ""
+	}
+	return strings.NewReplacer(
+		"(", "%28", ")", "%29", "<", "%3C", ">", "%3E", "`", "%60", `\`, "%5C", `"`, "%22",
+	).Replace(raw)
 }

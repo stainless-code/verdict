@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/stainless-code/verdict/internal/core"
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
@@ -187,99 +186,33 @@ func splitBodyWithLinks(text string, defs map[int]string, budget int) []string {
 	return acc.parts
 }
 
-// bodyChunksWithLinks splits text into the chunks a part may hold. A maximal
-// <details>…</details> region is one chunk candidate, so a part boundary never
-// lands inside the block and GitHub never renders half a diagram.
+// bodyChunksWithLinks splits text into the chunks a part may hold. A block of
+// [untrusted.Blocks] is one chunk candidate, so a part boundary lands inside a
+// fence, a comment, or a <details> region only when the region alone exceeds
+// the budget.
 func bodyChunksWithLinks(text string, defs map[int]string, budget int) []string {
 	var out []string
-	for _, unit := range bodyUnits(text) {
-		out = append(out, paraChunksWithLinks(unit, defs, budget)...)
+	for _, unit := range untrusted.Blocks(text) {
+		out = append(out, unitChunks(unit, defs, budget)...)
 	}
 	return out
 }
 
-// bodyUnits partitions text into the units the chunker works on: one paragraph
-// outside a <details> region, one whole region while inside one. A region
-// wider than the budget cannot stay whole, so the per-paragraph splitter cuts
-// it like any oversized paragraph; an unbalanced closing tag never starts a
-// region.
-func bodyUnits(text string) []string {
-	var units []string
-	depth := 0
-	for para := range strings.SplitSeq(text, paraSep) {
-		if depth == 0 {
-			units = append(units, para)
-			depth = max(detailsDepth(para), 0)
-			continue
-		}
-		units[len(units)-1] += paraSep + para
-		depth = max(depth+detailsDepth(para), 0)
-	}
-	return units
-}
-
-// detailsDepth is a paragraph's net <details>/</details> line count, so a
-// region spanning blank lines joins into one unit.
-func detailsDepth(para string) int {
-	depth := 0
-	for line := range strings.SplitSeq(para, newline) {
-		t := strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(t, "<details"):
-			depth++
-		case strings.HasPrefix(t, "</details"):
-			depth--
-		}
-	}
-	return depth
-}
-
-func paraChunksWithLinks(para string, defs map[int]string, budget int) []string {
-	if len(defs) == 0 {
-		return runeChunks(para, budget)
-	}
-	var out []string
-	for len(para) > 0 {
-		cut := fitChunkWithDefs(para, defs, budget)
-		out = append(out, para[:cut])
-		para = para[cut:]
-	}
-	return out
-}
-
-func fitChunkWithDefs(para string, defs map[int]string, budget int) int {
-	if len(para)+defsLen(referencedLinkIDs(para, defs), defs) <= budget {
-		return len(para)
-	}
-	lo := minNonSplittingCut(para, budget)
-	hi := min(len(para), budget)
-	best := fitRunes(para, lo)
-	for lo <= hi {
-		mid := lo + (hi-lo)/2
-		cut := fitRunes(para, mid)
-		if cut+defsLen(referencedLinkIDs(para[:cut], defs), defs) <= budget {
-			best = cut
-			lo = mid + 1
-		} else {
-			hi = mid - 1
-		}
-	}
-	return best
-}
-
-func minNonSplittingCut(s string, budget int) int {
-	spans := evRefTokenSpans(s)
-	if len(spans) > 0 && spans[0][0] == 0 && spans[0][1] <= budget {
-		return spans[0][1]
-	}
-	return 1
+// unitChunks cuts one oversized block so that each piece, with the link
+// definitions it references, fits the budget and reads on its own as it did in
+// the block.
+func unitChunks(unit string, defs map[int]string, budget int) []string {
+	return untrusted.Split(unit, func(piece string) bool {
+		return len(piece)+defsLen(referencedLinkIDs(piece, defs), defs) <= budget
+	})
 }
 
 func extractLinkDefs(body string) (string, map[int]string) {
-	paras := strings.Split(body, paraSep)
+	// Whole blocks only: a line inside a fence that spells a definition is code
+	// and stays where it is.
 	var kept []string
 	defs := map[int]string{}
-	for _, p := range paras {
+	for _, p := range untrusted.Blocks(body) {
 		if parsed, ok := parseLinkDefBlock(p); ok {
 			maps.Copy(defs, parsed)
 			continue
@@ -384,80 +317,6 @@ func finishSplitPart(content string, refs map[int]bool, defs map[int]string) str
 	return content + paraSep + strings.Join(lines, newline)
 }
 
-func runeChunks(para string, budget int) []string {
-	var out []string
-	for len(para) > 0 {
-		cut := fitRunes(para, budget)
-		out = append(out, para[:cut])
-		para = para[cut:]
-	}
-	return out
-}
-
-func fitRunes(s string, space int) int {
-	if len(s) <= space {
-		return len(s)
-	}
-	cut := space
-	for cut > 0 && !utf8.ValidString(s[:cut]) {
-		cut--
-	}
-	if cut == 0 {
-		_, w := utf8.DecodeRuneInString(s)
-		return w
-	}
-	return adjustCutForEvRefs(s, cut)
-}
-
-func adjustCutForEvRefs(s string, cut int) int {
-	for _, span := range evRefTokenSpans(s) {
-		if span[0] < cut && cut < span[1] {
-			if span[0] > 0 {
-				return span[0]
-			}
-			return cut
-		}
-	}
-	return cut
-}
-
-func evRefTokenSpans(s string) [][2]int {
-	matches := evRefRe.FindAllStringIndex(s, -1)
-	if len(matches) == 0 {
-		return nil
-	}
-	var spans [][2]int
-	for _, m := range matches {
-		if start, ok := findRefLabelStart(s, m[0]); ok {
-			spans = append(spans, [2]int{start, m[1]})
-		}
-	}
-	return spans
-}
-
-func findRefLabelStart(s string, closeIdx int) (int, bool) {
-	for i := closeIdx - 1; i >= 0; i-- {
-		switch {
-		case s[i] == '\n':
-			return 0, false
-		case isEscapedAt(s, i):
-		case s[i] == ']':
-			return 0, false
-		case s[i] == '[':
-			return i, i < closeIdx-1
-		}
-	}
-	return 0, false
-}
-
-func isEscapedAt(s string, i int) bool {
-	bs := 0
-	for j := i - 1; j >= 0 && s[j] == '\\'; j-- {
-		bs++
-	}
-	return bs%2 == 1
-}
-
 func buildPostComments(kept []any, sigs []string) []any {
 	out := make([]any, 0, len(kept))
 	for i, c := range kept {
@@ -481,11 +340,7 @@ func projectComment(m *jq.Obj, sig string) *jq.Obj {
 			out.Set(k, v)
 		}
 	}
-	sugg, _ := m.Get(fieldSuggestion)
-	if jq.R(jq.Alt(sugg, "")) != "" {
-		bd, _ := m.Get(fieldBody)
-		out.Set(fieldBody, jq.R(jq.Alt(bd, ""))+"\n\n```suggestion\n"+jq.R(sugg)+"\n```")
-	}
+	composeBody(out, m)
 	if line := readcommon.SourcesLine(m); line != "" {
 		body, _ := out.Get(fieldBody)
 		out.Set(fieldBody, jq.R(body)+paragraphBreak+line)
@@ -495,6 +350,18 @@ func projectComment(m *jq.Obj, sig string) *jq.Obj {
 		out.Set(fieldBody, jq.R(jq.Alt(body, ""))+paragraphBreak+threadscore.FindingMarker(sig))
 	}
 	return out
+}
+
+// composeBody sets the comment's Markdown from the finding's claim and
+// suggestion.
+func composeBody(out, m *jq.Obj) {
+	claim, claimed := out.Get(fieldBody)
+	sugg, _ := m.Get(fieldSuggestion)
+	code := jq.R(jq.Alt(sugg, ""))
+	// A false body stays false: the host refuses it, and no text is lost.
+	if code != "" || (claimed && claim != false) {
+		out.Set(fieldBody, threadscore.CommentBody(jq.R(jq.Alt(claim, "")), code))
+	}
 }
 
 func countEmbedded(kept []any) int {

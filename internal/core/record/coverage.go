@@ -168,7 +168,7 @@ func AppendCoverageLine(body string, sum *coverage.Summary) string {
 	if sum.Percent != nil {
 		percent = *sum.Percent
 	}
-	line := fmt.Sprintf(msgCoverageLine, percent, gapList(sum, lineGapCap)) + incrementalSuffix(sum)
+	line := fmt.Sprintf(msgCoverageLine, percent, untrusted.InlineProse(gapList(sum, lineGapCap))) + incrementalSuffix(sum)
 	return body + "\n\n" + line
 }
 

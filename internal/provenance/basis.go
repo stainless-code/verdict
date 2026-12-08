@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 // ReviewBasisCounts derives the expected Basis numbers from
@@ -312,13 +313,11 @@ func EvidenceBaseURL(dir, repo string) string {
 		return ""
 	}
 	if url := jq.StrOf(m["url"]); url != "" {
-		if head, _, ok := strings.Cut(url, "/pull/"); ok {
-			return head
-		}
-		return url
+		head, _, _ := strings.Cut(url, "/pull/")
+		return untrusted.LinkURL(head)
 	}
 	if repo != "" {
-		return "https://github.com/" + repo
+		return untrusted.LinkURL("https://github.com/" + repo)
 	}
 	return ""
 }

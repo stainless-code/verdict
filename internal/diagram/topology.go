@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/overrides"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 const (
@@ -389,10 +390,12 @@ func omittedNote(files, edges int) string {
 }
 
 // Sanitize neutralizes the characters that would break a mermaid label or a
-// markdown table cell.
+// markdown table cell, a line break included.
 func Sanitize(s string) string {
-	s = strings.ReplaceAll(s, quoteMark, "'")
+	s = strings.ReplaceAll(untrusted.Line(s), quoteMark, "'")
 	s = strings.ReplaceAll(s, "|", ":")
+	// A flowchart label renders HTML.
+	s = strings.ReplaceAll(s, "<", "‹")
 	return strings.ReplaceAll(s, "`", "'")
 }
 

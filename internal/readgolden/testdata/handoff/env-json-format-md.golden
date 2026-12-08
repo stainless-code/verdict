@@ -12,7 +12,7 @@ exit: 0
 
 - rigor: walked
 - kb: await-err
-- verify: go test ./...
+- verify: `go test ./...`
 
 fix: The retry path drops the first attempt.
 
@@ -20,12 +20,14 @@ suggested code:
 
     return retry(ctx, firstAttempt(ctx))
 
+```text
 brief:
   outcome: Retry once before surfacing the error to the caller.
   sites: notes.txt:2
   approach: Wrap the first attempt so the retry sees the same context.
   questions:
     - Should the retry reuse the original deadline?
+```
 
 ## b222222222222222222222222222222222222222 — important, notes.txt:2
 

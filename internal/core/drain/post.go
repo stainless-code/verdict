@@ -238,7 +238,7 @@ func postOne(req *PostRequest, byID map[string]*threadscore.Thread, reply Reply,
 		req.Plan.Skipped = appendUniqueSkips(req.Plan.Skipped, []Skip{{ThreadID: reply.ThreadID, Reason: reason}})
 		return
 	}
-	body := untrusted.NeutralizeMentions(reply.Body) + "\n\n" +
+	body := untrusted.Markdown(reply.Body) + "\n\n" +
 		threadscore.ReplyMarker(reply.ThreadID, reply.WaitingCommentID)
 	if req.DryRun {
 		planReply(reply, thread, res, body)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/overrides"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 // FooterOpts carries everything render_footer needs after the record flow
@@ -66,8 +67,8 @@ func footerValues(o *FooterOpts) overrides.Values {
 		ProductURL:      core.DefaultProductURL,
 		Cost:            cost,
 		FilesReviewed:   FileCount(o.Dir),
-		HeadShort:       HeadShort(o.Dir),
-		Model:           OverrideModel(o.Dir, o.ReviewModel),
+		HeadShort:       untrusted.InlineProse(HeadShort(o.Dir)),
+		Model:           untrusted.InlineProse(OverrideModel(o.Dir, o.ReviewModel)),
 		BaseAttribution: baseAttribution(o.Root),
 	}
 }
