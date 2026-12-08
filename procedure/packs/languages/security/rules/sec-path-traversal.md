@@ -14,8 +14,9 @@ system then reads or writes outside the intended root.
 - Archive extraction (zip/tar) that uses the entry name directly:
   `../../etc/cron.d/x`, an absolute entry, a symlink entry pointing outside,
   or a hardlink. Also cap the extracted size/count to avoid a zip bomb.
-- `filepath.Base`/`basename` used as the only sanitizer when the caller
-  expects a subdirectory, or a decoded/sanitized path re-joined later.
+- `filepath.Base`/`basename` used as the only sanitizer (the base name of
+  `..` is `..`), or a path decoded again or rebuilt from the raw input after
+  the check.
 - A download endpoint that writes to a filename taken from a header or a
   multipart part.
 - A `sendFile`/`serveStatic`-style call with a request-derived path and no
@@ -30,9 +31,11 @@ system then reads or writes outside the intended root.
 - `filepath.IsLocal` (Go 1.20+) / `os.Root` (Go 1.24+) / Python
   `Path.resolve().is_relative_to(root)` / Java
   `normalize().startsWith(root)` / Node `path.resolve` plus a
-  `root + path.sep` prefix check.
-- Archive entries rejected for absolute paths and `..`, with symlinks
-  refused and a size cap.
+  `root + path.sep` prefix check. `IsLocal`, `normalize`, and
+  `path.resolve` are lexical and do not see symlinks: flag when input can
+  plant a link under the root.
+- Archive entries rejected for absolute paths and `..`, with symlinks and
+  hard links refused and a size cap.
 - A route parameter validated against a closed asset manifest.
 - A test that asserts a traversal attempt returns 400.
 

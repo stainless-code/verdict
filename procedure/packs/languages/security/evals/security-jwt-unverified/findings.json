@@ -1,0 +1,9 @@
+[
+  {
+    "path": "src/auth/session.ts",
+    "line": 2,
+    "body": "The role is now read with jwt.decode, which checks no signature, so a caller can claim any role.",
+    "rigor": "walked",
+    "kb": ["sec-jwt-validation"]
+  }
+]

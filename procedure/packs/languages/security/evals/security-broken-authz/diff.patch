@@ -1,0 +1,9 @@
+diff --git a/src/api/invoices.ts b/src/api/invoices.ts
+index 1111111..2222222 100644
+--- a/src/api/invoices.ts
++++ b/src/api/invoices.ts
+@@ -1,3 +1,3 @@
+ router.get("/invoices/:id", requireSession, async (req, res) => {
+-  res.json(await db.invoices.findFirst({ where: { id: req.params.id, ownerId: req.user.id } }));
++  res.json(await db.invoices.findFirst({ where: { id: req.params.id } }));
+ });

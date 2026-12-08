@@ -1,0 +1,9 @@
+[
+  {
+    "path": "src/api/invoices.ts",
+    "line": 2,
+    "body": "The lookup dropped the owner filter, so any signed-in user can read another account's invoice by id.",
+    "rigor": "walked",
+    "kb": ["sec-broken-authz"]
+  }
+]

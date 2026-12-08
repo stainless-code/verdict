@@ -1,0 +1,9 @@
+[
+  {
+    "path": "internal/files/download.go",
+    "line": 3,
+    "body": "The request name is joined to the upload directory with no containment check, so ../ segments read files outside it.",
+    "rigor": "walked",
+    "kb": ["sec-path-traversal"]
+  }
+]

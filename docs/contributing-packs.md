@@ -53,9 +53,13 @@ procedure/packs/languages/<stack>/
     expect.json
 ```
 
-`examples/` is reserved for illustrative material: the loader carries it
+`examples/` is reserved for material no loader reads: the loader carries it
 through vendoring and folds it into the tree hash, but parses nothing in it. A
 file no manifest row names is never loaded.
+
+A pack whose rules cite their sources and carry a fact-check record keeps both
+under `examples/`. [`kb-pipeline.md`](kb-pipeline.md) is the procedure for
+that.
 
 ### `pack.json`
 

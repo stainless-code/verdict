@@ -29,6 +29,7 @@ publishing a page adds a route in `apps/docs/sources/`, not a second copy.
 - [Exclusions and withholding](exclusions.md): trusted ignore patterns, byte receipts, finding suppression, severity floors, and quiet reports.
 - [Glossary](glossary.md): the vocabulary the help, prompts and reports use, grouped by where you meet it.
 - [Go KB index](go-kb/README.md): what the knowledge base is, and where the `go-*` skills embed a copy of it.
+- [KB pipeline](kb-pipeline.md): how a rule pack's claims get primary sources, a cross-provider fact-check, and an eval case per rule.
 - [Go knowledge base](go-kb/knowledge-base.md): the 131 cards the `go-*` skills are built from: Rule, Why, Enforce, Since, Sources.
 - [Go rules](go-rules.md): the adopted rules, one per line with their `GO-<TOPIC>-<NN>` IDs and enforcement markers.
 - [Landing claims](landing-claims.md): every factual claim on the home page, and the manual line that checks it.

@@ -1,8 +1,9 @@
 # Untrusted bytes decoded into objects
 
 A native deserializer lets the payload choose types and invoke methods.
-`pickle`, Java `ObjectInputStream`, `yaml.load`, `Marshal.load`, and PHP
-`unserialize` are code execution when the bytes are attacker-controlled.
+`pickle`, Java `ObjectInputStream`, `yaml.load` with an unsafe loader,
+`Marshal.load`, and PHP `unserialize` can run code when the bytes are
+attacker-controlled.
 
 ## When to flag
 
@@ -15,7 +16,8 @@ A native deserializer lets the payload choose types and invoke methods.
   `yaml.full_load` (PyYAML 6 requires an explicit loader; `safe_load` is the
   safe form).
 - Ruby `Marshal.load`, PHP `unserialize`, Node `node-serialize` or a
-  `eval`-based deserializer, .NET `BinaryFormatter`/`LosFormatter`.
+  `eval`-based deserializer, .NET `BinaryFormatter`/`LosFormatter` (the
+  in-box `BinaryFormatter` throws from .NET 9).
 - A deserializer configured to allow arbitrary classes, or a
   `readObject`/`readResolve` reachable from input that performs side effects.
 

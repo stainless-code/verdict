@@ -1,0 +1,9 @@
+diff --git a/internal/files/download.go b/internal/files/download.go
+index 1111111..2222222 100644
+--- a/internal/files/download.go
++++ b/internal/files/download.go
+@@ -1,2 +1,4 @@
+ func Download(w http.ResponseWriter, r *http.Request) {
++	name := r.URL.Query().Get("name")
++	http.ServeFile(w, r, filepath.Join("/srv/uploads", name))
+ }

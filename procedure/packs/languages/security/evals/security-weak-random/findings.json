@@ -1,0 +1,9 @@
+[
+  {
+    "path": "src/auth/reset.js",
+    "line": 2,
+    "body": "The password-reset token now comes from Math.random, which is predictable, so a token for another account can be guessed.",
+    "rigor": "walked",
+    "kb": ["sec-weak-random"]
+  }
+]
