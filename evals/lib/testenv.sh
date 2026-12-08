@@ -63,6 +63,18 @@ testenv_git_config() {
     GIT_COMMITTER_NAME=verdict-test GIT_COMMITTER_EMAIL=test@verdict.invalid
 }
 
+# testenv_sandbox makes the fixture directory, named $1, and prints it. An
+# unsandboxed launch refuses below a directory other users can write to, as a
+# sticky temp directory is, so there the fixtures go under your cache.
+testenv_sandbox() {
+  local base="${TMPDIR:-/tmp}"
+  if [ -k "$base" ]; then
+    base="${XDG_CACHE_HOME:-$HOME/.cache}"
+    mkdir -p "$base"
+  fi
+  mktemp -d "$base/$1.XXXXXX"
+}
+
 testenv_init() {
   local sandbox="$1"
   [ -d "$sandbox" ] || {

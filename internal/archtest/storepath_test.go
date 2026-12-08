@@ -90,6 +90,7 @@ var directMutations = map[string]int{
 	// No repository store: the repository's CI files, and the operator's own
 	// skill, export, shell profile, and install directories.
 	"internal/core/init/service.go":          5,
+	"internal/core/run/service.go":           1, // closes the operator's own probe directory to others
 	"internal/core/skill/service.go":         2,
 	"internal/core/skill/uninstall.go":       6,
 	"internal/core/upgrade/handoff.go":       2,

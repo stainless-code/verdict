@@ -4367,23 +4367,149 @@ shell through either tool.
 
 ### Review configuration
 
-The reviewed tree is untrusted content, and some agents load configuration
-from the directory they start in: a hook runs a shell command, an allow rule
-names paths outside the review snapshot, an MCP server is a program. So every
-`claude` review launch — `--allow-shell` or not, and every `--print` render —
-carries `--setting-sources=user`, which loads your own
-`~/.claude/settings.json` and never the tree's `.claude/settings.json` or
-`.claude/settings.local.json`, and `--strict-mcp-config`, which starts no MCP
-server the tree's `.mcp.json` declares. A project setting your review needs (a
-model, an environment value) belongs in your user settings. The flags that
-would undo that or point the agent outside its snapshot are verdict's on a
-review launch: `claude`'s `--settings`, `--setting-sources`, `--plugin-dir`,
+Nothing in the reviewed tree changes how the review agent runs. A review loads
+the tree's source and its instruction files (`AGENTS.md`, `CLAUDE.md`,
+`GEMINI.md` and the like), which are text the model reads, and nothing
+executable: no plugin, hook, MCP server, command, agent, tool, skill, or
+setting. The reviewed tree is untrusted content, and agent CLIs load all of
+these from the directory they start in.
+
+So no [review snapshot](#review-snapshot) holds a path an agent CLI reads
+configuration from, at any depth and in any case. This one list applies to
+every agent, since CLIs read one another's directories, and so to the agents
+you define in settings:
+
+`.adal`, `.agent`, `.agentignore`, `.agents`, `.aiignore`, `.amazonq`, `.amp`,
+`.augment`, `.augmentignore`, `.autohand`, `.bob`, `.bobignore`,
+`.cargo/config`, `.cargo/config.toml`, `.claude`, `.claude-plugin`, `.claw`,
+`.cline`, `.clineignore`, `.clinerules`, `.codeartsdoer`, `.codebuddy`,
+`.codeiumignore`, `.codex`, `.commandcode`, `.config/mise`,
+`.config/mise.*.toml`, `.config/mise.toml`, `.config/miserc.local.toml`,
+`.config/miserc.toml`, `.continue`, `.continueignore`, `.continuerc.json`,
+`.cortex`, `.crush`, `.crush.json`, `.crushignore`, `.crushrc`, `.cursor`,
+`.cursorignore`, `.cursorindexingignore`, `.deepagents`, `.devin`,
+`.devin-plugin`, `.devinignore`, `.dexto`, `.env`, `.env.*`, `.envrc`,
+`.factory`, `.forge`, `.forge.toml`, `.fx`, `.fx.json`, `.gemini`,
+`.geminiignore`, `.github/agents`, `.github/copilot`, `.github/extensions`,
+`.github/hooks`, `.github/lsp.json`, `.github/mcp.json`, `.github/skills`,
+`.goose`, `.grok`, `.hermes`, `.jazz`, `.junie`, `.kilo`, `.kilocode`,
+`.kilocodeignore`, `.kilocodemodes`, `.kimchi`, `.kimi`, `.kimi-code`,
+`.kiro`, `.kiroignore`, `.kode`, `.lsp.json`, `.mcode`, `.mcp.json`, `.mcprc`,
+`.minimax`, `.mise`, `.mise.*.toml`, `.mise.toml`, `.miserc.local.toml`,
+`.miserc.toml`, `.neovate`, `.node-version`, `.npmrc`, `.openclaw`,
+`.opencode`, `.pi`, `.posit`, `.positai`, `.python-version`, `.qoder`,
+`.qwen`, `.qwenignore`, `.rovodev`, `.ruby-version`, `.snowflake`,
+`.tool-versions`, `.venv`, `.vibe`, `.vibeignore`, `.vscode/mcp.json`,
+`.windsurfignore`, `.yarnrc`, `.yarnrc.yml`, `.zcode`, `.zcodeignore`,
+`bunfig.toml`, `crush.json`, `crushrc`, `forge.yaml`, `kilo.json`,
+`kilo.jsonc`, `mise.*.toml`, `mise.toml`, `mise/conf.d`, `mise/config.*.toml`,
+`mise/config.toml`, `node_modules`, `opencode.json`, `opencode.jsonc`,
+`rust-toolchain`, `rust-toolchain.toml`, `uv.toml`, `venv/Scripts`,
+`venv/bin`.
+
+A `*` stands for any run of characters, so every `.env` and `.env.*` file is
+left out, templates such as `.env.example` included. The launch's copy of the
+bundle leaves out the same paths.
+
+The list holds each shipped row's project paths, the conventions several
+share, and what acts beside them in a working directory: dotenv files,
+package-runner configuration, installed packages and virtual environments,
+toolchain and version-manager files, and the ignore files that would hide part
+of the tree from the reviewer. `internal/agentcatalog` records which row reads
+which, with its source. A run names what it left out in one warning and tells
+the agent which of these entries its copy lacks; changes to those files are
+still in `full.diff` and reviewed as text. An agent you define that reads
+project configuration under a name not listed here is yours to configure: turn
+that off in its `args`.
+
+Three rows leave out more, for their own launches only:
+
+- `autohand`: `package.json`, `package-lock.json`, `yarn.lock`,
+  `pnpm-lock.yaml`, `bun.lock`, `bun.lockb`, `Cargo.lock`, `go.sum`,
+  `poetry.lock`, `requirements.txt`, which its command mode manages
+  dependencies and checks from
+  ([source](https://github.com/autohandai/code-cli/blob/main/src/core/EnvironmentBootstrap.ts)),
+  and `SKILL.md`, since it takes skills from a bare `skills/` directory and
+  from other tools' own
+  ([constants.ts](https://github.com/autohandai/code-cli/blob/main/src/constants.ts),
+  [SkillsRegistry.ts](https://github.com/autohandai/code-cli/blob/main/src/skills/SkillsRegistry.ts));
+- `fx` and `openclaw`: `SKILL.md`, since both take skills from a bare
+  `skills/` directory ([fx](https://fx.sh/llms-full.txt),
+  [openclaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md)).
+
+A bare `skills/` or `hooks/` directory itself stays: many repositories keep
+their own code under those names. A CLI takes hooks from one only where you
+turn that on, so leave it off for reviews.
+
+Some CLIs also walk the directories above the one they start in. A launch
+refuses `agent-spawn-failed` when a directory above its snapshot holds a
+listed path that another user owns, as any user can in a shared temp
+directory. Remove it, or set `TMPDIR` to a private directory. Your own and the
+system's configuration up there loads as yours.
+
+An identity probe is not sandboxed, so it does not use the temp directory. It
+runs in an empty directory of its own under `verdict/probe` in your user cache
+directory (`XDG_CACHE_HOME`, else `~/Library/Caches` on macOS, `~/.cache`
+elsewhere, `%LOCALAPPDATA%` on Windows), with the environment a launch gets.
+It refuses `agent-mismatch` without a cache directory, with one inside the
+reviewed checkout, or below another user's listed path.
+
+A probe, and a launch verdict does not sandbox (`codex`'s own sandbox
+included), also refuses when any directory above the one it starts in, up to
+the root, can be written by another user: one they own, one anyone can write,
+or one a group can write, sticky bit or not. Only your own private group is
+excepted: nobody else is in it, and you are in it or it is named after you, so
+groups such as `staff`, `users`, `admin` and `wheel` count as shared.
+Membership comes from `/etc/group` and `/etc/passwd`; an account a directory
+service holds, an ordinary macOS one included, is not in them, so every
+group-writable directory counts as shared for it. The code is `agent-mismatch`
+for a probe and `agent-spawn-failed` for a launch, and the message names the
+directory. A shared temp directory such as `/tmp` does not stop a launch: its
+snapshot goes under `verdict/snapshots` in your user cache directory instead.
+When the cache is shared too, move it (`XDG_CACHE_HOME`) or the temp directory
+(`TMPDIR`) somewhere private.
+
+Where a CLI documents a switch for project configuration, a review launch sets
+it as well, over whatever your environment holds:
+
+| Agent      | Set on a review launch                                                   | Source                                                                                                    |
+| ---------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `claude`   | `--setting-sources=user`, `--strict-mcp-config`                          | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md)                                  |
+| `copilot`  | `GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false`                            | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)   |
+| `hermes`   | `HERMES_ENABLE_PROJECT_PLUGINS=0`                                        | [plugins.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py)                |
+| `kilo`     | `KILO_DISABLE_PROJECT_CONFIG=1`                                          | [flag.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts)                  |
+| `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts) |
+| `pi`       | `--no-approve`                                                           | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                 |
+
+The `claude` flags go on every `claude` review launch, `--allow-shell` or not,
+and every `--print` render: `--setting-sources=user` loads your own
+`~/.claude/settings.json` and never the tree's, and `--strict-mcp-config`
+starts no MCP server a project file declares. A project setting your review
+needs (a model, an environment value) belongs in your user settings. The flags
+that would undo that or point the agent outside its snapshot are verdict's on
+a review launch: `claude`'s `--settings`, `--setting-sources`, `--plugin-dir`,
 `--mcp-config`, and `--strict-mcp-config`, and `codex`'s `-C`/`--cd`,
 `--worktree`, `--approve-for-me`, and `--dangerously-bypass-hook-trust` refuse
 `bad-flags` after `--` unless `--allow-shell` hands you the agent's tool set
-and configuration.
+and your own configuration. Even then the snapshot holds none of the tree's.
 ([Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md),
-[Codex CLI reference](https://learn.chatgpt.com/docs/developer-commands?surface=cli))
+[Codex CLI
+reference](https://learn.chatgpt.com/docs/developer-commands?surface=cli))
+
+The rule covers every launch verdict makes on a reviewed tree, the identity
+probe included. Not covered:
+
+- [`loop`'s fix step](#agent-self-review-loop), which edits your checkout, so
+  your agent loads that directory's configuration as it would if you ran it
+  there;
+- a `--print` render, a command you run yourself, in your directory, without
+  the environment switches above;
+- [`verify --sandbox`](#enforced-sandbox-verify---sandbox), which runs your
+  verifier command from the reviewed tree by design;
+- language servers an agent starts over its copy, which can run a project's
+  build steps as they index: turn language servers off for reviews;
+- Windows, for the shared-directory check;
+- access control lists: that check reads owners and permission bits alone.
 
 ### Review snapshot
 
@@ -4395,7 +4521,9 @@ the temp directory (a clone in `/tmp`), under `verdict/snapshots` in your user
 cache directory (`XDG_CACHE_HOME`, else the platform's own), so no snapshot
 sits beside the checkout; the cache directory must lie outside both the
 checkout and the temp directory, and without one the review refuses before
-creating anything. The tree is the
+creating anything. A launch verdict does not sandbox moves there too when
+another user can write to the temp directory or one above it (see
+[Review configuration](#review-configuration)). The tree is the
 content-bound snapshot
 `verify` takes (the index paths with their working-tree bytes, no filter,
 hook, or Git LFS program run), taken once per execution and copied afresh for
@@ -4403,7 +4531,8 @@ each launch, with a copy of the bundle at its usual
 `.verdict/state/<bundle>/` path, so every path a directive names resolves
 unchanged. Untracked and ignored files (`node_modules`, build output, local
 config) are not in it: a review reads the diff and the source, not installed
-dependencies. When the agent exits, `run` copies back only the artifacts that
+dependencies. It also leaves out the tree's agent configuration (see
+[Review configuration](#review-configuration)). When the agent exits, `run` copies back only the artifacts that
 launch is expected to write — `review.json` and, beside a bundle-level review,
 `cost.json`, `chunks/chunk-*.cost.json`, `validation.json`, and
 `verification.json`; a finder's `x-finder-N/review.json`; a cross-check's
@@ -5294,7 +5423,9 @@ from.
 
 Six shipped binaries share their name with another tool: `bob`, `cortex`,
 `forge`, `fx`, `grok`, and `kilo`. Before a launch, verdict runs the row's
-harmless help command with the launch's environment, no stdin, a five-second
+harmless help command with the launch's environment, in an empty directory of
+its own under your user cache directory ([Review
+configuration](#review-configuration)), so nothing in the checkout loads, with no stdin, a five-second
 budget, and a capture of the combined stdout and stderr whose first 64 KiB is searched for the match.
 The output must contain the row's match
 text; a non-zero exit, a timeout, or a missing match refuses `agent-mismatch`
@@ -8918,7 +9049,11 @@ expected artifacts come back. The review also runs in `run`'s OS
 `--allow-unsandboxed-review` runs it without, as on `run`, and appears in the
 review step of `--print`'s plan, whose `sandbox` object names the posture and
 wrapper. `--no-sandbox` is verify's alone, and the fix spawn is never
-sandboxed: editing the working tree is its job. Arguments after `--` (`verdict loop owner/repo
+sandboxed: editing the working tree is its job. For the same reason the fix
+loads your checkout's agent configuration, as your agent would if you ran it
+there: [Review configuration](#review-configuration) covers review launches
+alone, so on a branch you do not trust, check what it adds before a loop
+reaches its fix. Arguments after `--` (`verdict loop owner/repo
 --agent claude -- --model opus`) go to every spawn, after the fix's edit
 grant. They also reach the review of untrusted content, so they are an
 allowlist, not a denylist: only the agent row's model flag with one value

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	runcore "github.com/stainless-code/verdict/internal/core/run"
 	"github.com/stainless-code/verdict/internal/egress"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
@@ -34,6 +35,7 @@ func TestMain(m *testing.M) {
 		os.Exit(2)
 	}
 	replayTemplateRoot = root
+	runcore.OthersWrite = testenv.PastSystemTemp(runcore.OthersWrite)
 	code := testenv.Main(m)
 	_ = os.RemoveAll(root)
 	os.Exit(code)

@@ -7,7 +7,7 @@ case_name="${1:?usage: evals/one.sh <case>}"
 for dep in jq shasum git; do
   command -v "$dep" >/dev/null 2>&1 || { echo "evals need $dep on PATH" >&2; exit 2; }
 done
-SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/verdict-eval-one.XXXXXX")"
+SANDBOX="$(testenv_sandbox verdict-eval-one)"
 testenv_init "$SANDBOX"
 STUBBIN="$SANDBOX/stubbin"
 STUBLOG="$SANDBOX/gh-stub.log"

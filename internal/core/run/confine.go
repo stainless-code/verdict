@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/agentusage"
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/config"
@@ -36,9 +37,10 @@ import (
 // one into editing the checkout. Every review launch — a one-shot review, a
 // finder, a cross check, a repair round, a drain draft — runs instead with
 // its working directory in a disposable view of the reviewed tree: verify's
-// content-bound snapshot (contenttree), copied afresh for each launch, with a
-// copy of the bundle at its usual relative path, so every relative path a
-// prompt names resolves unchanged. When the agent exits, verdict copies back
+// content-bound snapshot (contenttree) without the tree's symlinks and agent
+// configuration, copied afresh for each launch, with a copy of the bundle at
+// its usual relative path, so every relative path a prompt names resolves
+// unchanged. When the agent exits, verdict copies back
 // only the artifacts that launch is expected to write, validated, and deletes
 // the view with everything else the agent wrote in it.
 
@@ -134,16 +136,20 @@ const (
 // agent running as root ignores a read-only bit, so one launch could rewrite
 // the tree every later launch reads.
 type workspace struct {
-	err      error
+	err error
+	// bare reports launches that start outside verdict's sandbox.
+	bare     func() bool
 	env      map[string]string
 	deadline time.Time
 	base     string
 	tree     string
 	name     string
 	// print fingerprints the snapshot as it was taken; dropped names the
-	// tree's symlinks the snapshot left out.
+	// tree's symlinks the snapshot left out, and masked its agent
+	// configuration.
 	print   string
 	dropped []string
+	masked  maskedConfig
 	git     contenttree.Git
 	mu      sync.Mutex
 	taken   bool
@@ -166,6 +172,8 @@ func (st *state) newWorkspace(timeout, rounds int) *workspace {
 		env = st.req.Env
 	}
 	return &workspace{
+		// Asked when the snapshot is taken, after the sandbox is settled.
+		bare:     func() bool { return !st.box.sandboxed() && core.StartsHostProcesses(st.commander()) },
 		git:      contenttree.Git{Cmdr: st.commander(), Root: root, Env: st.req.Environ},
 		env:      env,
 		deadline: time.Now().Add(time.Duration(2*rounds+2)*spawn + snapshotSlack),
@@ -221,6 +229,7 @@ func (w *workspace) take(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	base = w.place(base)
 	w.base = base
 	if !git {
 		contenttree.SweepStranded(w.git.Root, base, time.Now())
@@ -243,10 +252,20 @@ func (w *workspace) take(ctx context.Context) (string, error) {
 	return dir, nil
 }
 
+// place is where this execution's snapshots go: base, unless its launches are
+// unsandboxed and base is shared.
+func (w *workspace) place(base string) string {
+	if w.bare == nil || !w.bare() {
+		return base
+	}
+	return privateBase(w.git.Root, base, w.env)
+}
+
 // seal readies the snapshot to be shared by every launch's copy: it drops
 // every committed symlink — the snapshot sits beside each copy, where a
 // write through `../../<snapshot>/<link>` would follow a link to the
-// operator's own files — makes the rest read-only and owner-only
+// operator's own files — and the tree's agent configuration
+// (maskProjectConfig), makes the rest read-only and owner-only
 // (directories 0500, files at most 0500) so a plain file tool's write is
 // refused and no other user reads the copy, and fingerprints it, so a
 // change any launch made despite that is caught before the next copy.
@@ -256,6 +275,9 @@ func (w *workspace) seal(dir string) error {
 		return err
 	}
 	w.dropped = dropped
+	if w.masked, err = maskProjectConfig(dir); err != nil {
+		return err
+	}
 	if err := readOnly(dir); err != nil {
 		return err
 	}
@@ -370,6 +392,27 @@ func snapshotBase(root, tmp string, env map[string]string, git bool) (string, er
 	if !git || !contenttree.Inside(tmp, root) {
 		return tmp, nil
 	}
+	return cacheBase(root, tmp, env)
+}
+
+// privateBase is where the snapshots of unsandboxed launches go: base, unless
+// another user can write above what is made there, as in a shared temp
+// directory, and then verdict's directory under your cache directory. Without
+// one it stays base, where the launch refuses, naming the shared directory.
+func privateBase(root, base string, env map[string]string) string {
+	if sharedAbove(filepath.Join(base, "view")) == "" {
+		return base
+	}
+	dir, err := cacheBase(root, contenttree.Resolved(tempDir(env, runtime.GOOS)), env)
+	if err != nil {
+		return base
+	}
+	return dir
+}
+
+// cacheBase makes verdict's snapshot directory under the user cache directory,
+// apart from the checkout at root and the temp directory tmp.
+func cacheBase(root, tmp string, env map[string]string) (string, error) {
 	dir, err := plannedSnapshotDir(root, tmp, cacheDir(env, runtime.GOOS))
 	if err != nil {
 		return "", err
@@ -569,6 +612,10 @@ type view struct {
 	// dropped names the tree's symlinks the view leaves out: every one, as
 	// the snapshot dropped them.
 	dropped []string
+	// masked is what the view leaves out; omits are the row's own files it
+	// leaves out beside every row's (Launch.ReviewOmits).
+	masked maskedConfig
+	omits  [][]string
 	// root is the bundle copy, opened before the agent starts: settlement
 	// reads only through it, so a directory the agent swaps for a link
 	// cannot redirect the copy-back. pins are the bundle copy and its
@@ -596,8 +643,10 @@ type stamp struct {
 // open makes one launch's view: a fresh wrapper named for the launch's own
 // deadline, the tree copied into it, and the bundle at its relative path.
 // own is the launch's output directory relative to the bundle ("." for the
-// bundle itself); expect names the artifacts the launch may write.
-func (w *workspace) open(ctx context.Context, bundle, own string, expect expectation, timeout int) (*view, error) {
+// bundle itself); expect names the artifacts the launch may write, and omits
+// the files this launch's row alone leaves out.
+func (w *workspace) open(ctx context.Context, bundle, own string, expect expectation, timeout int, omits ...string,
+) (*view, error) {
 	tree, err := w.canonical(ctx, timeout)
 	if err != nil {
 		return nil, err
@@ -616,7 +665,10 @@ func (w *workspace) open(ctx context.Context, bundle, own string, expect expecta
 	}
 	v := &view{
 		wrapper: wrapper, cwd: filepath.Join(wrapper, w.name), tmp: filepath.Join(wrapper, privateTmp), rel: rel,
-		dropped: slices.Clone(w.dropped),
+		dropped: slices.Clone(w.dropped), masked: w.masked.sorted(), omits: configPatterns(omits),
+	}
+	if above := foreignConfigAbove(v.cwd); above != "" {
+		return nil, jq.Sealed("place the view", errors.Join(refuseAbove(above, "TMPDIR"), contenttree.RemoveTree(wrapper)))
 	}
 	v.bundle = filepath.Join(v.cwd, filepath.FromSlash(rel))
 	if err := v.fill(tree, bundle, own, expect); err != nil {
@@ -732,7 +784,11 @@ func (v *view) fill(tree, bundle, own string, expect expectation) error {
 	if err := freshBundleDirs(v.cwd, v.rel); err != nil {
 		return err
 	}
-	return v.copyBundle(bundle, own, expect, budget)
+	if err := v.copyBundle(bundle, own, expect, budget); err != nil {
+		return err
+	}
+	v.masked = v.masked.sorted()
+	return nil
 }
 
 // walkRel walks src and hands visit each entry below it with its slash-form
@@ -764,10 +820,21 @@ func treeExcluded(rel string, d fs.DirEntry) bool {
 	return contenttree.HasPathPrefixFold(rel, stateRel) || (strings.EqualFold(rel, config.VerdictDir) && !d.IsDir())
 }
 
+// leaveOut reports whether the entry rel below root ends in one of patterns,
+// recording it under the path shown when it does.
+func (v *view) leaveOut(root, rel, shown string, patterns [][]string) bool {
+	entry := matchedConfig(root, strings.Split(rel, slash), patterns)
+	if entry != "" {
+		v.masked.add(shown, entry)
+	}
+	return entry != ""
+}
+
 // copyTree copies the snapshot into cwd, stamping each file, outside the
-// excluded paths (treeExcluded). No symlink is copied: a link can lead out
-// of the view, directly or through another, and a review reads code, so
-// every committed symlink is left out, never followed, and named.
+// excluded paths (treeExcluded) and the row's own omissions. No symlink is
+// copied: a link can lead out of the view, directly or through another, and a
+// review reads code, so every committed symlink is left out, never followed,
+// and named.
 func (v *view) copyTree(src string, budget *hashBudget) error {
 	v.tree = map[string]stamp{}
 	if err := storepath.Mkdir(v.cwd, viewDirMode); err != nil {
@@ -778,7 +845,7 @@ func (v *view) copyTree(src string, budget *hashBudget) error {
 	}
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		switch {
-		case treeExcluded(rel, d):
+		case treeExcluded(rel, d), v.leaveOut(src, rel, rel, v.omits):
 			return skipEntry(d)
 		case d.Type()&fs.ModeSymlink != 0:
 			v.dropped = append(v.dropped, rel)
@@ -816,14 +883,16 @@ func standaloneGit(cwd string) error {
 // copyBundle copies the bundle into the view: its inputs, its earlier
 // outputs, and the launch's own output directory, but no other phase
 // directory (x-*) — a parallel phase is writing its own while this launch
-// starts, and this launch reads none of it. Lock files stay out.
+// starts, and this launch reads none of it. Lock files stay out, and so does
+// whatever the tree's copy leaves out: a bundle can hold files named from it.
 func (v *view) copyBundle(src, own string, expect expectation, budget *hashBudget) error {
 	v.seed = map[string]stamp{}
 	ownTop, _, _ := strings.Cut(own, slash)
+	left := slices.Concat(configPatterns(agentcatalog.ProjectConfigPaths()), v.omits)
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		top, _, _ := strings.Cut(rel, slash)
 		switch {
-		case strings.HasPrefix(top, "x-") && top != ownTop:
+		case strings.HasPrefix(top, "x-") && top != ownTop, v.leaveOut(src, rel, v.rel+slash+rel, left):
 			return skipEntry(d)
 		case strings.HasSuffix(d.Name(), storelock.LockSuffix):
 			return nil
@@ -989,14 +1058,16 @@ var configHomes = []string{
 	"XDG_CONFIG_HOME",
 }
 
-// env is the launch environment for the view: PWD names the view and
-// TMPDIR, TMP and TEMP its private temp directory; the variables naming the
-// operator's own directories (droppedEnv) and git's location variables
-// (GIT_DIR and friends), which would point git inside the view back at the
-// operator's repository, are dropped; and a relative agent configuration
-// directory is resolved where the operator ran verdict. Names match
-// whatever their case, as Windows reads them.
-func (v *view) env(env []string) ([]string, error) {
+// env is the environment of a process of the row def started in the view,
+// its launch and its identity probe alike: PWD names the view and TMPDIR, TMP
+// and TEMP its private temp directory; the variables naming the operator's
+// own directories (droppedEnv), git's location variables (GIT_DIR and
+// friends), which would point git inside the view back at the operator's
+// repository, and the socket variables are dropped; a relative agent
+// configuration directory is resolved where the operator ran verdict; and the
+// row's scratch variables and review switches are set over all of it. Names
+// match whatever their case, as Windows reads them.
+func (v *view) env(env []string, def *agentcatalog.Launch) ([]string, error) {
 	anchored, err := absConfigHomes(env)
 	if err != nil {
 		return nil, err
@@ -1008,7 +1079,8 @@ func (v *view) env(env []string) ([]string, error) {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "PWD="+v.cwd, "TMPDIR="+v.tmp, "TMP="+v.tmp, "TEMP="+v.tmp), nil
+	out = append(out, "PWD="+v.cwd, "TMPDIR="+v.tmp, "TMP="+v.tmp, "TEMP="+v.tmp)
+	return hostsandbox.OverrideEnv(stripSocketEnv(out), slices.Concat(tempEnv(def, v.tmp), def.ReviewEnv)), nil
 }
 
 // dropsEnv reports a variable a review launch never inherits.
@@ -1381,13 +1453,14 @@ func (st *state) spawnReview(ctx context.Context, args *launchArgs, argv []strin
 		return nil, &core.StartError{Err: errNoWorkspace}
 	}
 	expect := expectedArtifacts(own, args.target.artifact, readcommon.ManifestChunks(bundle))
-	v, err := st.ws.open(ctx, bundle, own, expect, args.timeout)
+	v, err := st.ws.open(ctx, bundle, own, expect, args.timeout, args.def.ReviewOmits.Paths...)
 	if err != nil {
 		return nil, st.viewFailure(ctx, err)
 	}
 	defer v.closeRoot()
 	st.warnDropped(v.dropped)
-	res, err := st.spawnBoxed(ctx, args, argv, tap, v)
+	st.warnMasked(v.masked.paths)
+	res, err := st.spawnBoxed(ctx, args, maskedNote(argv, v.masked.entries), tap, v)
 	if res != nil {
 		s := v.settle(bundle, expect)
 		st.warnSettled(args.def.Name, &s)
@@ -1413,11 +1486,10 @@ func unbuiltSandbox(err error) error {
 // bare launch.
 func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, v *view,
 ) (*core.Result, error) {
-	env, err := v.env(st.childEnv())
+	env, err := v.env(st.childEnv(), &args.def)
 	if err != nil {
 		return nil, &core.StartError{Err: &policyError{err: err}}
 	}
-	env = hostsandbox.OverrideEnv(stripSocketEnv(env), tempEnv(&args.def, v.tmp))
 	if st.box == nil && core.StartsHostProcesses(st.commander()) {
 		return nil, &core.StartError{Err: errNoBox}
 	}
@@ -1426,7 +1498,7 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 		return nil, err
 	}
 	if !st.box.sandboxed() {
-		return st.spawnAt(ctx, args.bin, argv, args.timeout, tap, v.cwd, env, false)
+		return st.spawnBare(ctx, args, argv, tap, v.cwd, env)
 	}
 	env = hostsandbox.OverrideEnv(env, st.box.trustEnv(env))
 	launch, err := st.box.launch(v.cwd)
@@ -1437,6 +1509,17 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
 	}
 	return st.spawnHeld(ctx, args, argv, tap, v, launch.box, env)
+}
+
+// spawnBare runs one review launch outside verdict's sandbox, never below a
+// directory another user can write to.
+func (st *state) spawnBare(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, cwd string,
+	env []string,
+) (*core.Result, error) {
+	if err := st.refuseShared(cwd); err != nil {
+		return nil, &core.StartError{Err: err}
+	}
+	return st.spawnAt(ctx, args.bin, argv, args.timeout, tap, cwd, env, false)
 }
 
 // spawnHeld wraps the launch in box and runs it through the box's gate.

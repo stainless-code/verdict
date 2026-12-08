@@ -185,7 +185,9 @@ func missingLookPath(string) (string, error) {
 func fixtureEnv(root string) map[string]string {
 	tmp := filepath.Join(filepath.Dir(root), "tmp")
 	_ = os.MkdirAll(tmp, 0o700) //nolint:errcheck // a failure surfaces as the run's own refusal
-	return map[string]string{"TMPDIR": tmp, "TMP": tmp, "TEMP": tmp}
+	return map[string]string{
+		"TMPDIR": tmp, "TMP": tmp, "TEMP": tmp, "XDG_CACHE_HOME": filepath.Join(filepath.Dir(root), "cache"),
+	}
 }
 
 // request builds a service request whose PATH probe resolves the agent, with

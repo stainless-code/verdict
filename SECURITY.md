@@ -115,10 +115,30 @@ In scope (highest priority first):
   no `.git` or `.verdict/state` of the tree's in any case, and no pointer into
   the operator's repository, and neither does the shared snapshot it is made
   from; outside a git checkout it holds the bundle alone.
+  Nothing in the reviewed tree changes how the review agent runs: a review
+  loads its source and instruction files (`AGENTS.md` and the like, text the
+  model reads) and nothing executable. No copy holds a plugin, hook, MCP,
+  command, agent, tool, skill, or settings path an agent CLI reads, at any
+  depth, for any agent (the manual's Review configuration lists them),
+  whether it comes from the tree or the bundle; the identity probe runs in an
+  empty directory under the operator's cache directory with a launch's
+  environment; and a launch refuses when another user owns such a path in a
+  directory above its copy. On macOS and Linux, a probe and a launch verdict
+  does not sandbox also refuse when another user can write to any directory
+  above the one they start in, a group counting unless nobody but the
+  operator is in it; owners and permission bits are read, access control
+  lists are not, and Windows is not covered. Not review
+  launches, and outside this rule: the loop's fix spawn, which loads the
+  configuration of the checkout it edits; a command `--print` renders for the
+  operator to run; and `verify --sandbox`, whose verifier commands come from
+  the reviewed tree by design. An operator-defined agent that reads project
+  configuration under a name the manual does not list is the operator's to
+  configure, as is a language server an agent starts over the copy.
   Also in scope: the shell denial every review launch carries unless
   `--allow-shell` is set (`claude`, `pi`, `bob`; the operator may not pass the
   flag the denial uses), `claude`'s `--setting-sources=user` and
-  `--strict-mcp-config` and the flags a review launch owns, `codex`'s
+  `--strict-mcp-config`, the project-configuration switches a review launch
+  sets for other agents, and the flags a review launch owns, `codex`'s
   workspace sandbox with `/tmp` excluded, the private TMPDIR, and `claude`'s
   review write grant, scoped to the launch's own directory inside the bundle
   copy, with the pre-launch walk that refuses a symlink, a non-regular entry,

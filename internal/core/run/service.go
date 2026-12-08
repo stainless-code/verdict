@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/agentusage"
 	"github.com/stainless-code/verdict/internal/config"
+	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/core/recipe"
@@ -28,6 +30,7 @@ import (
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
@@ -537,8 +540,10 @@ func (st *state) roundLoop(rounds int) bool {
 }
 
 // probe confirms a binary is the agent the row claims before any launch. It
-// runs the declared harmless command with the launch's environment and working
-// directory, no stdin, a five-second budget, and a capped capture. A wrong,
+// runs the declared harmless command with the launch's environment, in an
+// empty directory where review snapshots go (never the reviewed tree, whose
+// configuration a CLI could load even for `--help`), with no stdin, a
+// five-second budget, and a capped capture. A wrong,
 // silent, or hanging binary refuses agent-mismatch without spawning the agent.
 func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError {
 	if len(args.def.ProbeArgs) == 0 {
@@ -552,12 +557,18 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 		return st.refuse(codeAgentMismatch, fmt.Sprintf(
 			"agent '%s' at %s could not be probed: no commander in runtime", args.def.Name, args.bin))
 	}
+	dir, env, err := st.probePlace(&args.def)
+	if err != nil {
+		return st.refuse(codeAgentMismatch, fmt.Sprintf(
+			"agent '%s' at %s could not be probed: %v", args.def.Name, args.bin, err))
+	}
+	defer func() { _ = storepath.RemoveAll(dir) }()
 	pctx, cancel := context.WithTimeout(ctx, st.probeBudget())
 	defer cancel()
 	res, err := commander.Run(pctx, &core.Command{
 		Argv:      append([]string{args.bin}, args.def.ProbeArgs...),
-		Env:       st.childEnv(),
-		Dir:       st.workDir(),
+		Env:       env,
+		Dir:       dir,
 		Stdin:     strings.NewReader(""),
 		OutputCap: coreexec.VerifyOutputCap,
 	})
@@ -573,6 +584,69 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 			"agent '%s' at %s failed its identity probe: %s", args.def.Name, args.bin, result))
 	}
 	args.probe = &launcherProbe{Args: slices.Clone(args.def.ProbeArgs), OK: true}
+	return nil
+}
+
+// probePlace is where one identity probe of def runs: a fresh empty directory
+// in your own probe directory, refused where another user's agent
+// configuration sits above it, and the environment a launch would get there.
+func (st *state) probePlace(def *agentcatalog.Launch) (string, []string, error) {
+	home, err := probeHome(st.workDir(), st.req.Env)
+	if err != nil {
+		return "", nil, err
+	}
+	dir, err := storepath.MkdirTemp(home, "verdict-probe-")
+	if err != nil {
+		return "", nil, jq.Sealed("create the probe directory", err)
+	}
+	if err := st.refuseShared(dir); err != nil {
+		return "", nil, jq.Sealed("place the probe directory", errors.Join(err, storepath.Remove(dir)))
+	}
+	if above := foreignConfigAbove(dir); above != "" {
+		return "", nil, jq.Sealed("place the probe directory", errors.Join(refuseAbove(above, "XDG_CACHE_HOME"), storepath.Remove(dir)))
+	}
+	env, err := (&view{cwd: dir, tmp: dir}).env(st.childEnv(), def)
+	if err != nil {
+		return "", nil, jq.Sealed("set the probe's environment", errors.Join(err, storepath.Remove(dir)))
+	}
+	return dir, env, nil
+}
+
+// probeHome is the directory probes are made in, yours alone and below your
+// user cache directory rather than a temp directory: a probe is not
+// sandboxed, and another user must not be able to put configuration above it.
+func probeHome(root string, env map[string]string) (string, error) {
+	cache := cacheDir(env, runtime.GOOS)
+	if cache == "" {
+		return "", jq.NewErrf("no cache directory (XDG_CACHE_HOME, else HOME, or LOCALAPPDATA on Windows) " +
+			"is set to hold the probe directory")
+	}
+	base, err := physical(cache)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(base, "verdict", "probe")
+	if contenttree.Inside(root, dir) {
+		return "", jq.NewErrf("the probe directory %s is inside the checkout — set XDG_CACHE_HOME outside it", dir)
+	}
+	return dir, ownDir(base, dir)
+}
+
+// ownDir makes dir, below base through no link, a directory of your own that
+// no other user can enter.
+func ownDir(base, dir string) error {
+	if err := noLinkBelow(base, dir); err != nil {
+		return err
+	}
+	if err := storepath.MkdirAll(dir, viewDirMode); err != nil {
+		return jq.Sealed(opCreate+dir, err)
+	}
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || foreignOwner(info) {
+		return jq.NewErrf("the probe directory %s is not a directory of your own — remove it", dir)
+	}
+	if err := os.Chmod(dir, viewDirMode); err != nil {
+		return jq.Sealed("make "+dir+" private", err)
+	}
 	return nil
 }
 
