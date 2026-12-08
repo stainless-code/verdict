@@ -179,6 +179,61 @@ jobs:
           if ($after -ne $before) { throw 'binary changed' }
           Write-Host 'reuse ok: same binary on second invocation'
 
+      # A cache outlives the release it was filled from (this workflow builds a
+      # new one each run), so the installer has to refuse a copy that checksums.txt
+      # disowns and replace it. Own directories: the action's caches stay clean.
+      - name: Replace a stale cached archive (macOS/Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          VERDICT_VERSION: 0.0.0-test.1
+          VERDICT_ARCHIVE_CACHE: ${{ runner.temp }}/stale-cache
+          VERDICT_INSTALL: ${{ runner.temp }}/stale-install
+          VERDICT_NO_MODIFY_PATH: "1"
+          VERDICT_REQUIRE_SIGNATURE: "1"
+        run: |
+          set -eu
+          published=("$RUNNER_TEMP/fake/v$VERDICT_VERSION"/verdict_*.tar.gz)
+          name="$(basename "${published[0]}")"
+          mkdir -p "$VERDICT_ARCHIVE_CACHE"
+          echo 'stale archive' > "$VERDICT_ARCHIVE_CACHE/$name"
+          log="$RUNNER_TEMP/stale.log"
+          sh install.sh 2> "$log" || { cat "$log"; exit 1; }
+          cat "$log"
+          grep -F "cached $name does not match checksums.txt" "$log"
+          out="$("$VERDICT_INSTALL/verdict" --version)"
+          grep -qF "$VERDICT_VERSION" <<<"$out"
+          cmp "${published[0]}" "$VERDICT_ARCHIVE_CACHE/$name"
+
+      - name: Replace a stale cached archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERDICT_VERSION: 0.0.0-test.1
+          VERDICT_ARCHIVE_CACHE: ${{ runner.temp }}/stale-cache
+          VERDICT_INSTALL: ${{ runner.temp }}/stale-install
+          VERDICT_NO_MODIFY_PATH: "1"
+          VERDICT_REQUIRE_SIGNATURE: "1"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $published = Get-Item (Join-Path $env:RUNNER_TEMP "fake/v$env:VERDICT_VERSION/verdict_*.zip")
+          New-Item -ItemType Directory -Path $env:VERDICT_ARCHIVE_CACHE -Force | Out-Null
+          $cached = Join-Path $env:VERDICT_ARCHIVE_CACHE $published.Name
+          Set-Content -LiteralPath $cached -Value 'stale archive'
+          ./install.ps1 -WarningVariable warnings
+          if (-not ($warnings -match [regex]::Escape("cached $($published.Name) does not match checksums.txt"))) {
+            throw "no replace warning: $warnings"
+          }
+          $fresh = Join-Path $env:RUNNER_TEMP 'stale-expected'
+          Expand-Archive -LiteralPath $published.FullName -DestinationPath $fresh
+          $want = (Get-FileHash -LiteralPath (Join-Path $fresh 'verdict.exe')).Hash
+          if ((Get-FileHash -LiteralPath (Join-Path $env:VERDICT_INSTALL 'verdict.exe')).Hash -ne $want) {
+            throw 'installed binary is not the published one'
+          }
+          if ((Get-FileHash -LiteralPath $cached).Hash -ne (Get-FileHash -LiteralPath $published.FullName).Hash) {
+            throw 'cache does not hold the published archive'
+          }
+
       - name: Install corrupt release (must fail)
         id: corrupt
         continue-on-error: true

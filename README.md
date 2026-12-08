@@ -217,7 +217,7 @@ root `.gitlab-ci.yml` include; an existing root pipeline is never touched.
 - run: ${{ steps.verdict.outputs.path }} --version
 ```
 
-Inputs are `version` (default `latest`) and `require-signature` (default `true`). Outputs are `path` and `version`. A full workflow is in [`examples/verdict-review.yml`](examples/verdict-review.yml) and the [CI recipe](docs/ci-recipe.md).
+Inputs are `version` (default `latest`) and `require-signature` (default `true`). Outputs are `path` and `version`. A cached archive that no longer matches the release's `checksums.txt` is deleted, downloaded again, and verified like any download. A full workflow is in [`examples/verdict-review.yml`](examples/verdict-review.yml) and the [CI recipe](docs/ci-recipe.md).
 
 ### The runner is your CI
 

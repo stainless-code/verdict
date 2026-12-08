@@ -34,6 +34,7 @@ $originalUserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 $originalProcessPath = $env:Path
 $originalArch = $env:PROCESSOR_ARCHITECTURE
 $originalArchW6432 = $env:PROCESSOR_ARCHITEW6432
+$originalArchiveCache = $env:VERDICT_ARCHIVE_CACHE
 $job = $null
 New-Item -ItemType Directory -Path $Release, $FakeBin -Force | Out-Null
 # The payload must be a real executable: install.ps1 smokes the installed
@@ -89,6 +90,7 @@ function Reset-Install {
   $env:FAKE_COSIGN_STATUS = '0'
   $env:VERDICT_NO_MODIFY_PATH = '1'
   $env:VERDICT_REQUIRE_SIGNATURE = '0'
+  $env:VERDICT_ARCHIVE_CACHE = ''
 }
 function Invoke-Installer {
   param(
@@ -326,6 +328,34 @@ try {
     Good 'refused runs clean staging behind'
   }
 
+  # --- a stale cached archive is replaced; a bad release stays fatal ---
+  Reset-Install
+  $cacheDir = Join-Path $Sandbox 'archive-cache'
+  New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+  $env:VERDICT_ARCHIVE_CACHE = $cacheDir
+  $cached = Join-Path $cacheDir $expectedArchive
+  Set-Content -Path $cached -Value 'stale' -Encoding ASCII
+  Invoke-Installer
+  $published = Join-Path $Release "v1.2.3/$expectedArchive"
+  if ($script:Status -eq 0 -and (Log-Contains "cached $expectedArchive does not match checksums.txt") `
+      -and (Same-Bytes $BinSrc $target) -and (Same-Bytes $published $cached)) {
+    Good 'a stale cached archive is replaced by a verified download'
+  } else {
+    Bad "stale cache $(Status-Detail)"
+  }
+  Copy-Item -LiteralPath $target -Destination (Join-Path $Sandbox 'old3.exe')
+  $cached = Join-Path $cacheDir 'verdict_2.0.0_windows_amd64.zip'
+  Set-Content -Path $cached -Value 'stale' -Encoding ASCII
+  Remove-Item -LiteralPath $RequestLog -Force
+  Invoke-Installer -Version '2.0.0'
+  if ($script:Status -ne 0 -and (Log-Contains 'SHA-256 mismatch') -and (Log-Contains 'nothing installed') `
+      -and (Request-Seen '/v2.0.0/verdict_2.0.0_windows_amd64.zip') `
+      -and (Same-Bytes (Join-Path $Sandbox 'old3.exe') $target) -and -not (Test-Path -LiteralPath $cached)) {
+    Good 'a fresh download that still mismatches stays fatal and is not cached'
+  } else {
+    Bad "stale cache over a bad release $(Status-Detail)"
+  }
+
   # --- a release without commit.txt fails closed ---
   Reset-Install
   Invoke-Installer -Version '4.0.0'
@@ -463,6 +493,7 @@ try {
   $env:Path = $originalProcessPath
   $env:PROCESSOR_ARCHITECTURE = $originalArch
   $env:PROCESSOR_ARCHITEW6432 = $originalArchW6432
+  $env:VERDICT_ARCHIVE_CACHE = $originalArchiveCache
   Remove-Item -LiteralPath $Sandbox -Recurse -Force -ErrorAction SilentlyContinue
 }
 
