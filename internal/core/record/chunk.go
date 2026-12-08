@@ -34,6 +34,8 @@ func (st *state) validateChunkMerge() (string, error) {
 	if ref != nil {
 		return "", ref
 	}
+	sliced := slicedCaps(manifest)
+	allHunks = hunks.JoinTouching(allHunks, slicedPaths(sliced))
 	if st.dryRun {
 		st.hunkRows = allHunks
 	} else {
@@ -43,7 +45,7 @@ func (st *state) validateChunkMerge() (string, error) {
 			return "", &core.RefusalError{Code: codeRecordFailed, Message: core.Msgf("could not write %s: %v", chunkHunks, err)}
 		}
 	}
-	if !concatEquals(diffs, dir+"/full.diff", exclusions) {
+	if !concatEquals(diffs, dir+"/full.diff", exclusions, sliced) {
 		st.warn(fmt.Sprintf(msgChunkDrifted, dir))
 	}
 	if st.inputChecked {
@@ -143,6 +145,80 @@ func parseChunk(m map[string]any) chunk {
 		diff = d
 	}
 	return chunk{name: chunkName(m["name"]), index: m["index"], diff: diff, files: chunkFiles(m)}
+}
+
+// slicedCaps maps each file the manifest records as sliced to the byte cap it
+// was cut at.
+func slicedCaps(manifest string) map[string]int64 {
+	_, doc := manifestSchema(manifest)
+	out := map[string]int64{}
+	for _, item := range jq.Elements(doc[fieldChunks]) {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, part := range jq.Elements(entry["slices"]) {
+			addSlicedCap(out, part)
+		}
+	}
+	return out
+}
+
+func addSlicedCap(out map[string]int64, item any) {
+	part, ok := item.(map[string]any)
+	if !ok {
+		return
+	}
+	file, named := part["file"].(string)
+	capBytes, numeric := jq.PrefixInt(jq.Str(part["cap_bytes"]))
+	if named && file != "" && numeric && capBytes > 0 {
+		out[file] = int64(capBytes)
+	}
+}
+
+func slicedPaths(caps map[string]int64) map[string]bool {
+	out := make(map[string]bool, len(caps))
+	for p := range caps {
+		out[p] = true
+	}
+	return out
+}
+
+// slicedView rewrites the diff the way the fetch cut it: each section the
+// manifest records as sliced becomes its parts, so drift is still judged byte
+// for byte.
+func slicedView(diffText string, caps map[string]int64) string {
+	if len(caps) == 0 {
+		return diffText
+	}
+	preamble, sections := hunks.Sections(diffText)
+	var sb strings.Builder
+	sb.WriteString(preamble)
+	for _, section := range sections {
+		sb.WriteString(cutSection(section, caps))
+	}
+	return sb.String()
+}
+
+// cutSection returns one section's parts joined. A section the manifest does
+// not name, or that no longer slices, stays whole and a recorded one then reads
+// as drift.
+func cutSection(section string, caps map[string]int64) string {
+	header, _, _ := strings.Cut(section, "\n")
+	_, path := hunks.HeaderPaths(header)
+	capBytes, ok := caps[path]
+	if !ok || int64(len(section)) <= capBytes {
+		return section
+	}
+	parts, err := hunks.SliceSection(section, capBytes)
+	if err != nil {
+		return section
+	}
+	texts := make([]string, len(parts))
+	for i := range parts {
+		texts[i] = parts[i].Text
+	}
+	return strings.Join(texts, "")
 }
 
 func chunkFiles(m map[string]any) []string {
@@ -325,7 +401,7 @@ func fileNonEmpty(path string) bool {
 	return err == nil && fi.Size() > 0
 }
 
-func concatEquals(paths []string, target string, exclusions []string) bool {
+func concatEquals(paths []string, target string, exclusions []string, sliced map[string]int64) bool {
 	want, err := noblock.ReadFile(target)
 	if err != nil {
 		return false
@@ -333,7 +409,7 @@ func concatEquals(paths []string, target string, exclusions []string) bool {
 	// The chunk payloads carry the diff the privacy exclusions already
 	// filtered, so the comparison reads that same view: full.diff keeps every
 	// section for patch identity, and a withheld one is not drift.
-	kept := config.WithoutExcludedSections(string(want), exclusions)
+	kept := slicedView(config.WithoutExcludedSections(string(want), exclusions), sliced)
 	total, ok := concatSize(paths)
 	if !ok || total != len(kept) {
 		return false

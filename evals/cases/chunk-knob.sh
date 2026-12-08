@@ -28,14 +28,15 @@ eval-err.txt
 case-results.txt
 EOF
   fi
-  awk 'BEGIN{for(i=0;i<16000;i++) printf "base line %06d padding padding padding padding\n", i}' > chunkbig.txt
+  # One line over the cap: the single-file input that cannot be sliced.
+  awk 'BEGIN{for(i=0;i<16000;i++) printf "base %06d padding padding padding padding ", i; print ""}' > chunkbig.txt
   printf 'alpha\nbeta\ngamma\n' > chunksmall.txt
   git add chunkbig.txt chunksmall.txt .gitignore
   git commit -qm base 2>/dev/null || true
 )
 (
   cd "$EVAL_SANDBOX" || exit 99
-  awk 'BEGIN{for(i=0;i<16000;i++) printf "changed line %06d completely new words words words\n", i}' > chunkbig.txt
+  awk 'BEGIN{for(i=0;i<16000;i++) printf "changed %06d padding padding padding padding ", i; print ""}' > chunkbig.txt
 )
 
 KNOB="$EVAL_SANDBOX/.verdict/config.json"
@@ -175,7 +176,7 @@ eval_commit_controls
 (
   cd "$EVAL_SANDBOX" || exit 99
   git checkout -q -- chunksmall.txt
-  awk 'BEGIN{for(i=0;i<16000;i++) printf "changed line %06d completely new words words words\n", i}' > chunkbig.txt
+  awk 'BEGIN{for(i=0;i<16000;i++) printf "changed %06d padding padding padding padding ", i; print ""}' > chunkbig.txt
 )
 run_review fetch-local acme/app chunkbig --json
 if [ "$EVAL_STATUS" -eq 1 ] && [ "$(jq -r '.error.code' <"$EVAL_OUT")" = "bad-config" ]; then

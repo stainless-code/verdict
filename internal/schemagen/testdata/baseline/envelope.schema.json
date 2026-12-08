@@ -4622,7 +4622,7 @@
           "description": "The armed cost cap summary; absent when no cap is armed."
         },
         "chunk": {
-          "description": "The chunk plan summary; absent when the run was not chunked."
+          "description": "The chunk plan summary: count, manifest, total_bytes, and sliced_files when a file over the cap was cut into line ranges. Absent when the run was not chunked."
         },
         "prompt_dump": {
           "description": "Where the staged prompt was written; absent unless a dump was requested.",
@@ -4708,7 +4708,7 @@
           "description": "The armed cost cap summary; absent when no cap is armed."
         },
         "chunk": {
-          "description": "The chunk plan summary; absent when the run was not chunked."
+          "description": "The chunk plan summary: count, manifest, total_bytes, and sliced_files when a file over the cap was cut into line ranges. Absent when the run was not chunked."
         },
         "prompt_dump": {
           "description": "Where the staged prompt was written; absent unless a dump was requested.",

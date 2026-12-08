@@ -74,6 +74,7 @@ var markdownSources = map[string]markdownSource{
 	"internal/core/fetch/impact.go":        {inert: "agent input"},
 	"internal/core/fetch/issue.go":         {inert: "agent input"},
 	"internal/core/fetch/kbrecall.go":      {inert: "agent input"},
+	"internal/core/fetch/lineslice.go":     {inert: "agent input"},
 	"internal/core/fetch/local.go":         {inert: "agent input"},
 	"internal/core/fetch/promptdump.go":    {inert: "agent input"},
 	"internal/core/fetch/providers.go":     {inert: "agent input"},

@@ -49,13 +49,13 @@ func TestChunkPlanOK(t *testing.T) {
 		t.Fatal(serr)
 	}
 	half := fi.Size() / 2
-	if !chunkPlanOK(path, fi.Size()) {
+	if !chunkPlanOK(readCapTable(path, nil), fi.Size()) {
 		t.Fatal("plan reads ok at the total size")
 	}
-	if chunkPlanOK(path, half-1) {
+	if chunkPlanOK(readCapTable(path, nil), half-1) {
 		t.Fatal("plan reads refusing below a file slice")
 	}
-	if chunkPlanOK(writeTemp(t, "empty.diff", ""), 512000) {
+	if chunkPlanOK(readCapTable(writeTemp(t, "empty.diff", ""), nil), 512000) {
 		t.Fatal("empty diff has no plan")
 	}
 }

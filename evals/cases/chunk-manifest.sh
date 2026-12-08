@@ -228,10 +228,11 @@ fi
 (
   cd "$EVAL_SANDBOX" || exit 99
   git checkout -q -- $CMAN_FILES
-  awk 'BEGIN{for(i=0;i<16000;i++) printf "base line %06d padding padding padding padding padding\n", i}' > cman-huge.txt
+  # One line over the cap: the single-file input that cannot be sliced.
+  awk 'BEGIN{for(i=0;i<16000;i++) printf "base %06d padding padding padding padding ", i; print ""}' > cman-huge.txt
   git add cman-huge.txt
   git commit -qm cman-huge-base 2>/dev/null || true
-  awk 'BEGIN{for(i=0;i<16000;i++) printf "changed line %06d completely new words words words words\n", i}' > cman-huge.txt
+  awk 'BEGIN{for(i=0;i<16000;i++) printf "changed %06d padding padding padding padding ", i; print ""}' > cman-huge.txt
 )
 run_review fetch-local acme/app cmanhuge --chunk -- cman-huge.txt
 if [ "$EVAL_STATUS" -eq 1 ] \
