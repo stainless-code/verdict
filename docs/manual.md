@@ -4565,11 +4565,28 @@ the root, can be written by another user: one they own, one anyone can write,
 one a group can write, sticky bit or not, or one whose access list (a POSIX or
 NFSv4 ACL on Linux, an extended ACL on macOS) lets someone else write, add,
 delete or take it over. A list that cannot be read counts. Only your own private
-group is excepted: nobody else is in it, and you are in it or it is named after
-you, so groups such as `staff`, `users`, `admin` and `wheel` count as shared.
-Membership comes from `/etc/group` and `/etc/passwd`; an account a directory
-service holds, an ordinary macOS one included, is not in them, so every
-group-writable directory counts as shared for it. The code is `agent-mismatch`
+group on Linux is excepted: nobody else is in it, and you are in it or it is
+named after you, so groups such as `staff`, `users`, `admin` and `wheel` count
+as shared. Membership is what `/usr/bin/getent` lists, and a group is private
+only where that list is complete: the `passwd`, `group` and any `initgroups`
+line of `/etc/nsswitch.conf` name `files`, `altfiles` or `systemd` and no other
+source, each line appears once, `initgroups` names no source that `group`
+does not, no action between sources can stop the walk early (only
+`SUCCESS=merge` and the default `continue` actions pass), and verdict can read
+every store those sources hold: `/etc/passwd` and `/etc/group` for `files`, the
+`passwd` and `group` files under `/lib` and `/usr/lib` for `altfiles`, and the
+`userdb` directories for `systemd`. NSS skips a source it cannot read without
+failing, so a store that exists but cannot be read makes the group shared, and
+so does a missing `/etc/passwd` or `/etc/group` where `files` is named. The
+check sees membership as those stores hold it now: a process that joined the
+group before a member was removed keeps the group until it exits, so to shut
+someone out, clear the write bit as well. A directory service such as `sss` or `ldap` need not list every member,
+so a host that names one, as some distributions do by default, treats every
+group-writable directory as shared. So does macOS, whose directory service
+holds members nothing lists in full, and any host where `nsswitch.conf` or
+`getent` cannot be read or run. `chmod g-w` on the directory the message names
+clears the refusal. Extension programs and their directories follow the same
+rule ([extensions](extensions.md)). The code is `agent-mismatch`
 for a probe and `agent-spawn-failed` for a launch, and the message names the
 directory. A shared temp directory such as `/tmp` does not stop a launch: its
 snapshot goes under `verdict/snapshots` in your user cache directory instead.

@@ -59,7 +59,8 @@ jobs:
         id: gate
         if: github.event_name == 'workflow_run'
         run: |
-          if git tag --points-at HEAD | grep -q .; then
+          tags="$(git tag --points-at HEAD)"
+          if [ -n "$tags" ]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
@@ -129,8 +130,8 @@ jobs:
           fi
           # Guard against a 200 HTML page when `latest` has no release to
           # resolve to: only publish the scripts themselves.
-          if ! head -n 1 "$TMP/install.sh" | grep -qx '#!/bin/sh' \
-            || ! head -n 1 "$TMP/install.ps1" | grep -q '^# verdict binary installer'; then
+          if ! grep -qx '#!/bin/sh' <<<"$(head -n 1 "$TMP/install.sh")" \
+            || ! grep -q '^# verdict binary installer' <<<"$(head -n 1 "$TMP/install.ps1")"; then
             echo "::notice::Latest release did not resolve to install scripts; skipping."
             echo "published=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -200,7 +201,7 @@ jobs:
           else
             for TAG in $TAGS; do
               ATTEMPT=0
-              until curl -sSL "$SITE/changelog" | grep -qF "$TAG"; do
+              until PAGE="$(curl -sSL "$SITE/changelog")" && grep -qF "$TAG" <<<"$PAGE"; do
                 ATTEMPT=$((ATTEMPT + 1))
                 if [ "$ATTEMPT" -ge 3 ]; then exit 1; fi
                 sleep 30

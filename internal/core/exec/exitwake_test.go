@@ -54,11 +54,13 @@ func TestDeadlineDoesNotDelayAShortCommand(t *testing.T) {
 }
 
 // TestHungChildIsKilledAtTheDeadline proves the deadline still ends a child
-// that never exits on its own: Run returns long before the child would, no
-// earlier than the budget, with the kill recorded.
+// that never exits on its own. TimedOut without Decoy is the watchdog's record
+// that its budget stopped a running leader, so no clock is held to the budget:
+// the one bound only shows Run did not wait the child out. The hook is then
+// called on its own, because os/exec kills a child waitDelay after a hook that
+// signals nothing, and Run's result reads the same.
 func TestHungChildIsKilledAtTheDeadline(t *testing.T) {
-	const budget = 500 * time.Millisecond
-	ctx, cancel := context.WithTimeout(t.Context(), budget)
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
 	start := time.Now()
 	res, err := Watchdog{}.Run(ctx, &core.Command{Argv: []string{"bash", "-c", "exec sleep 60"}, Env: os.Environ()})
@@ -70,8 +72,24 @@ func TestHungChildIsKilledAtTheDeadline(t *testing.T) {
 		t.Errorf("result = exit %d timedOut %v decoy %v; want exit %d, timedOut true, decoy false",
 			res.ExitCode, res.TimedOut, res.Decoy, sigkillExit)
 	}
-	if elapsed < budget || elapsed > hungKillBound {
-		t.Errorf("Run took %v, want the kill between the %v budget and %v", elapsed, budget, hungKillBound)
+	if elapsed > hungKillBound {
+		t.Errorf("Run took %v, want the kill within %v", elapsed, hungKillBound)
+	}
+	assertDeadlineHookEnds(t)
+}
+
+// assertDeadlineHookEnds wants the Watchdog's hook, at an expired deadline, to
+// record the timeout and end a running leader itself. The leader here has no
+// context that would end it otherwise.
+func assertDeadlineHookEnds(t *testing.T) {
+	t.Helper()
+	proc := startLeader(t, "exec sleep 60")
+	expired, err := hookAtDeadline(t, cancelHook, proc)
+	if err != nil || !expired {
+		t.Errorf("hook = %v, expired %v; want a kill recorded as the timeout", err, expired)
+	}
+	if _, killed := errors.AsType[*osexec.ExitError](collect(t, proc)); !killed {
+		t.Error("the leader was not ended")
 	}
 }
 

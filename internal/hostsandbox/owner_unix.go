@@ -23,8 +23,8 @@ const (
 	otherWrite fs.FileMode = 0o002
 )
 
-// The fields of an /etc/group entry (name, password, id, members) and of an
-// /etc/passwd one (name, password, user id, group id, and more).
+// The fields of a group entry (name, password, id, members) and of a passwd
+// one (name, password, user id, group id, and more), as getent prints them.
 const (
 	nameField    = 0
 	idField      = 2
@@ -60,19 +60,16 @@ func writableBy(info fs.FileInfo, private func(gid uint32) bool) bool {
 	return !ok || !private(stat.Gid)
 }
 
-// yourOwnGroup asks the local account files whether gid is your private group.
-// A directory service's accounts are not in them, as an ordinary macOS account
-// is not, so there a group that can write counts as shared.
+// yourOwnGroup asks the host's resolver whether gid is your private group.
+// Where it cannot list everyone, as on macOS, a group that can write counts as
+// shared.
 func yourOwnGroup(gid uint32) bool {
-	groups, groupsErr := os.ReadFile("/etc/group")
-	accounts, accountsErr := os.ReadFile("/etc/passwd")
-	return groupsErr == nil && accountsErr == nil &&
-		privateGroup(strconv.Itoa(int(gid)), strconv.Itoa(os.Getuid()), entries(groups), entries(accounts))
+	return host.private(strconv.Itoa(int(gid)), strconv.Itoa(os.Getuid()))
 }
 
 // privateGroup reports that nobody but the user uid is in the group gid, and
-// that they are in it or it is named after them, from the entries of
-// /etc/group and /etc/passwd. A group not listed is not private.
+// that they are in it or it is named after them, from the host's group and
+// passwd entries. A group not listed is not private.
 func privateGroup(gid, uid string, groups, accounts [][]string) bool {
 	you := column(accounts, idField, uid, nameField)
 	named := column(groups, idField, gid, nameField)
@@ -86,10 +83,10 @@ func privateGroup(gid, uid string, groups, accounts [][]string) bool {
 	return len(members) > 0 || slices.ContainsFunc(named, isYou)
 }
 
-// entries splits an account file into its entries of four fields or more.
-func entries(file []byte) [][]string {
+// entries splits getent's output into its entries of four fields or more.
+func entries(listing []byte) [][]string {
 	var out [][]string
-	for line := range strings.Lines(string(file)) {
+	for line := range strings.Lines(string(listing)) {
 		fields := strings.Split(strings.TrimSpace(line), ":")
 		if len(fields) >= entryFields && !strings.HasPrefix(fields[0], "#") {
 			out = append(out, fields)

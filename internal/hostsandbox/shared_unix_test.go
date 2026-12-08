@@ -29,8 +29,9 @@ func dir(uid, gid int, mode fs.FileMode) *dirInfo {
 	return &dirInfo{stat: syscall.Stat_t{Uid: uint32(uid), Gid: uint32(gid)}, mode: mode}
 }
 
-// The account files of a Linux host and of a macOS one, whose ordinary accounts
-// a directory service holds. "you" is user 501 in both.
+// The group and passwd entries of a Linux host and of a macOS one's files,
+// whose ordinary accounts a directory service holds. "you" is user 501 in
+// both.
 const (
 	linuxGroups   = "root:x:0:\nusers:x:100:\nyou:x:1000:\nteam:x:2000:you,them\n"
 	linuxAccounts = "root:x:0:0::/root:/bin/sh\nyou:x:501:1000::/home/you:/bin/sh\n"
@@ -38,7 +39,7 @@ const (
 	macAccounts   = "##\n# User Database\n##\nroot:*:0:0:System Administrator:/var/root:/bin/sh\n"
 )
 
-// writesOn is the rule as a host with these account files applies it.
+// writesOn is the rule as a host that lists these entries applies it.
 func writesOn(groups, accounts string) func(string, fs.FileInfo) bool {
 	return func(_ string, info fs.FileInfo) bool {
 		return writableBy(info, func(gid uint32) bool {
@@ -142,8 +143,8 @@ func TestPrivateGroup(t *testing.T) {
 	}
 }
 
-// TestStaffWritableDirectoryIsShared asks the host's own account files about a
-// directory macOS's staff group can write to.
+// TestStaffWritableDirectoryIsShared asks the host about a directory macOS's
+// staff group can write to.
 func TestStaffWritableDirectoryIsShared(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "darwin" {
