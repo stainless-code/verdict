@@ -89,3 +89,18 @@ func belowRoot(file, root string) (string, bool) {
 	}
 	return strings.CutPrefix(file, root+"/")
 }
+
+// RelocationVars names every variable that moves a credential or login
+// store: the relocation half of the table and every catalog row's
+// [agentcatalog.LoginVar]. A relative value resolves against the directory a
+// tool runs in, which can be the checkout under review, so a child must never
+// be handed one.
+func RelocationVars() []string {
+	_, vars := credentialTable("")
+	names := make([]string, 0, len(vars))
+	for _, v := range vars {
+		names = append(names, v.name)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}

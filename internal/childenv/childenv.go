@@ -22,13 +22,20 @@ const (
 	setTo      = "="
 )
 
-// baseDirs are the XDG directories tools prefer to HOME. The specification
-// says a relative one is ignored; `gh` and `git` read it all the same.
-var baseDirs = []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"}
+// baseDirs are the XDG directories tools prefer to HOME, and the global git
+// config file. The specification says a relative XDG directory is ignored;
+// `gh` and `git` read it all the same.
+var baseDirs = []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "GIT_CONFIG_GLOBAL"}
+
+// placed is every variable that names where a child reads its home, config
+// or logins: baseDirs and each credential store's relocation variable.
+var placed = append(slices.Clone(baseDirs), hostsandbox.RelocationVars()...)
 
 // Apply settles the environment cmd is about to start with, so call it once
 // Env and Dir are set. A HOME that is unset or relative becomes the account's
-// home from the user database, and a relative XDG base directory is dropped.
+// home from the user database, and a relative XDG base directory, or a
+// relative value of any variable that relocates a tool's config or logins
+// (GH_CONFIG_DIR, CODEX_HOME, CLAUDE_CONFIG_DIR, …), is dropped.
 // An environment that needs neither is left as it is. With no home to give,
 // it returns an error and cmd must not start.
 func Apply(cmd *exec.Cmd) error {
@@ -42,8 +49,8 @@ func Apply(cmd *exec.Cmd) error {
 func settle(env []string, goos string, account func() string) (out []string, changed bool, err error) {
 	out = slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
 		name, value, _ := strings.Cut(kv, setTo)
-		return slices.ContainsFunc(baseDirs, func(dir string) bool { return same(name, dir, goos) }) &&
-			value != "" && !filepath.IsAbs(value)
+		return slices.ContainsFunc(placed, func(dir string) bool { return same(name, dir, goos) }) &&
+			relative(value)
 	})
 	changed = len(out) != len(env)
 	home := lookup(out, envHome, goos)
@@ -66,6 +73,14 @@ func settle(env []string, goos string, account func() string) (out []string, cha
 		return same(name, envHome, goos)
 	})
 	return append(out, envHome+setTo+dir), true, nil
+}
+
+// relative reports whether any entry of value, a path or a path list such as
+// KUBECONFIG, would resolve against the directory the child runs in.
+func relative(value string) bool {
+	return slices.ContainsFunc(filepath.SplitList(value), func(entry string) bool {
+		return entry != "" && !filepath.IsAbs(entry)
+	})
 }
 
 // lookup is the value the child reads for name: the last entry wins.

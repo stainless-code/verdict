@@ -7969,7 +7969,12 @@ environment, and the split is deliberate (the security rationale is in
   commands) gets the account's home from the user database instead; `verdict`
   itself still reads no settings from it. A relative `XDG_CONFIG_HOME`,
   `XDG_CACHE_HOME`, `XDG_DATA_HOME` or `XDG_STATE_HOME` is dropped from the
-  child's environment, as the XDG specification says to ignore it. If the user
+  child's environment, as the XDG specification says to ignore it. So is a
+  relative `GIT_CONFIG_GLOBAL`, and a relative value of any variable that moves
+  a tool's config or sign-in files (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`,
+  `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `KUBECONFIG`, and each agent's variables in
+  the table under [Agent login files](#agent-login-files)); the tool then
+  uses its default under the home. If the user
   database names no home for the account, the program is not started and the
   error says to set `HOME`. On Windows, where `HOME` is normally unset, an
   absolute `USERPROFILE` is enough and nothing is added; a relative `HOME` is

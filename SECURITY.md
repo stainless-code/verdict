@@ -511,7 +511,9 @@ Do not "fix" the inherited side: it is the documented local posture.
 One rule holds for all of them: no child gets a home that resolves against the
 directory it runs in, which can be the checkout under review. An unset or
 relative `HOME` is replaced with the account's home from the user database, and a
-relative XDG base directory is dropped; with no home to give, the child does not
+relative XDG base directory, `GIT_CONFIG_GLOBAL`, or variable that moves a
+credential or login store (`hostsandbox.RelocationVars`) is dropped; with no
+home to give, the child does not
 start (`internal/childenv`; the [manual](docs/manual.md#child-environment-what-inherits-what-is-explicit)
 states the Windows rule). A syntactic guard in `internal/archtest` fails on a
 process built without it. A repository's `.config/gh`, `.npmrc` or `.sigstore`

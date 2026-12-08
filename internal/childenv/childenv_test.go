@@ -24,6 +24,20 @@ func TestSettle(t *testing.T) {
 			[]string{"HOME=" + own},
 		},
 		{
+			"relative tool config and login directories are dropped", "linux",
+			[]string{
+				"HOME=" + own, "GH_CONFIG_DIR=.config/gh", "GLAB_CONFIG_DIR=g", "CODEX_HOME=.codex",
+				"CLAUDE_CONFIG_DIR=c", "OPENCLAW_OAUTH_DIR=o", "GIT_CONFIG_GLOBAL=.gitconfig",
+				"KUBECONFIG=" + own + string(filepath.ListSeparator) + "k", "A=rel",
+			},
+			[]string{"HOME=" + own, "A=rel"},
+		},
+		{
+			"absolute tool config directories are kept", "linux",
+			[]string{"HOME=" + own, "GH_CONFIG_DIR=" + own, "KUBECONFIG=" + own + string(filepath.ListSeparator) + account},
+			[]string{"HOME=" + own, "GH_CONFIG_DIR=" + own, "KUBECONFIG=" + own + string(filepath.ListSeparator) + account},
+		},
+		{
 			"absolute and empty XDG directories are kept", "linux",
 			[]string{"HOME=" + own, "XDG_CONFIG_HOME=" + own, "XDG_CACHE_HOME="},
 			[]string{"HOME=" + own, "XDG_CONFIG_HOME=" + own, "XDG_CACHE_HOME="},
