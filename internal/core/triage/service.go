@@ -143,6 +143,11 @@ func (st *state) runTriage(ctx context.Context) *core.RefusalError {
 		return ref
 	}
 	defer unlock()
+	// A cancel that lands while the lock is awaited or just taken stops the
+	// flip here, before anything is written.
+	if ctx.Err() != nil {
+		return st.refuse("canceled", "canceled before triage completed")
+	}
 	return st.applyLocked(dir, now)
 }
 

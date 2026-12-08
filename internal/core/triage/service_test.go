@@ -2,6 +2,7 @@ package triagecore
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/storelock"
 )
 
 const (
@@ -168,4 +170,42 @@ func readTestFile(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+// lockedCancel reports canceled only once the store's lock file exists: the
+// cancel lands after triage takes the lock and before it writes.
+type lockedCancel struct {
+	context.Context
+	lock string
+}
+
+func (c lockedCancel) Err() error {
+	if _, err := os.Stat(c.lock); err == nil {
+		return context.Canceled
+	}
+	return nil
+}
+
+// TestRunCancelUnderTheLockWritesNothing pins the last cancellation point: a
+// cancel that arrives once the bundle lock is held refuses canceled, and the
+// store is untouched.
+func TestRunCancelUnderTheLockWritesNothing(t *testing.T) {
+	t.Parallel()
+	root, path := withheldRoot(t)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := lockedCancel{Context: context.Background(), lock: storelock.LockPath(path)}
+	_, ref := Run(ctx, withheldRequest(root, false))
+	if ref == nil || ref.Code != "canceled" {
+		t.Fatalf("Run = %v, want canceled", ref)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, before) {
+		t.Errorf("findings = %s, want untouched", after)
+	}
 }
