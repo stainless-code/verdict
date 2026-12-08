@@ -1,0 +1,65 @@
+# Publishes the released .vsix to whichever registry is set up, for release.yml.
+# The publishers are third-party code, so nothing here holds id-token: write and
+# they publish with registry tokens. A job with that permission can ask for a
+# token for any audience, and npm's trusted publisher checks the calling
+# workflow's name (release.yml).
+# It stays a file of its own, in its own environment, in case a grant is ever
+# added back: its certificates would name this file, which the installers
+# reject, and an npm trusted publisher that names the release environment would
+# refuse it.
+name: Publish extension
+
+on:
+  workflow_call:
+    # An environment secret reaches a called workflow only when the caller passes
+    # the name.
+    secrets:
+      VSCE_PAT:
+        required: false
+      OVSX_PAT:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Its own environment, away from the release environment's secrets, and
+    # contents stays read, so it cannot replace a release asset.
+    environment: marketplace
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      # The publish step verifies the .vsix against the signed checksums first.
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.0.6
+
+      - name: Publish where a registry is set up
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: scripts/release.sh registries

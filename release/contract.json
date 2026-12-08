@@ -70,6 +70,7 @@
   "signatureBundle": "checksums.txt.sigstore.json",
   "commit": "commit.txt",
   "sbomSuffix": ".sbom.json",
+  "vsix": "verdict-{version}.vsix",
   "npm": {
     "wrapper": "@stainless-code/verdict",
     "bin": {

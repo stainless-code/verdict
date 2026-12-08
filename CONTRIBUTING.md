@@ -3,7 +3,7 @@
 Verdict is a single Go binary (`go.mod`, no third-party runtime
 dependencies) plus a TypeScript client in `clients/ts`, npm packaging
 in `scripts/`, and GitHub workflows (`ci.yml`, `release.yml`,
-`deploy-docs.yml`, `setup-verdict.yml`).
+`publish-extension.yml`, `deploy-docs.yml`, `setup-verdict.yml`).
 
 ## Development setup
 
@@ -217,6 +217,39 @@ shipping. Then `scripts/publish-npm.mjs` publishes six
 postinstall, so `--ignore-scripts` installs work). The same run renders
 `dist/verdict.rb` for the `stainless-code/tap` Homebrew tap.
 
+The VS Code extension's `verdict-<version>.vsix` passes through three jobs.
+`vsix` in [`release.yml`](.github/workflows/release.yml) installs the
+extension's npm dependencies and packages it, with a read-only token and no
+secret or OIDC identity. The release job takes that one file and GoReleaser
+lists it in `checksums.txt`, so the signature and the provenance attestation over
+that file cover it as they cover the archives. `extension-registries` then calls
+[`publish-extension.yml`](.github/workflows/publish-extension.yml), which
+verifies the signature and the `.vsix` digest before it installs the publishers.
+To finish a failed publish, re-run all jobs: each stage skips what already
+shipped.
+
+A signing certificate names the workflow file of the job that asked for it, so
+any job of `release.yml` with `id-token: write` could sign a release that the
+installers accept. A job with that permission can also ask for a token for any
+audience, and npm's trusted publisher checks the filename of the calling
+workflow, so moving a job into a called workflow does not protect the npm
+packages. Only the `release` job holds the permission. The registry publishers
+are third-party code, so their job holds none and publishes with registry tokens.
+`publish-extension.yml` stays a separate file with its own `marketplace`
+environment, so a grant added there by mistake still could not sign a release.
+
+Registry setup lives outside the repository:
+
+- Add `VSCE_PAT` (VS Code Marketplace) and `OVSX_PAT` (Open VSX) as secrets of
+  the `marketplace` environment. A registry without its token is skipped with a
+  notice.
+- Name the `release` environment in the trusted publisher of each of the seven
+  npm packages. This is defence in depth; the barrier is that no publishing job
+  can ask for a token.
+
+`checksums.txt` lists the six archives, their SBOMs, and the `.vsix`. It does
+not list `install.sh`, `install.ps1`, or `commit.txt`.
+
 Before merging the Version PR, write `release/highlights/<version>.md`: six to
 eight `- **Title.** what it does for you` highlight bullets, then a
 `### Breaking changes` list with one migration line per item. The body then
@@ -259,7 +292,8 @@ trigger pin (`--certificate-github-workflow-trigger push`) rules out a
 `workflow_dispatch` run at that same commit, which would otherwise mint the
 same identity and the same SHA claim.
 
-Then compare the archive's SHA-256 with its line in `checksums.txt`.
+Then compare the SHA-256 of the archive or `.vsix` with its line in
+`checksums.txt`.
 
 The release job runs this same verification against the assets it published
 (`Verify the published checksums signature` in
@@ -269,7 +303,8 @@ run instead of shipping.
 
 Dry-run (publishes nothing, pushes nothing, needs no secrets):
 `make release-dry-run`. It builds snapshot archives and the npm tree (a fake
-`npm` records argv), renders the formula and grades it with `brew style` and
+`npm` records argv), checks that a placeholder `.vsix` reaches `checksums.txt`,
+renders the formula and grades it with `brew style` and
 `brew audit --strict` in a throwaway local tap (`make formula-audit`), checks
 the `npm pack` contents, and runs the contract tests. CI runs it on every PR.
 The real chain (`scripts/release.sh`) runs only from the Release workflow

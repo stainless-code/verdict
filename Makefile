@@ -184,7 +184,11 @@ release-dry-run:
 	$(GORELEASER) check
 	node scripts/release-notes.mjs "$$(node -p "require('./package.json').version")" > /dev/null
 	rm -rf dist
-	$(GORELEASER) release --snapshot --clean --skip=sign,sbom
+	@set -e; dir="$$(mktemp -d)"; trap 'rm -rf "$$dir"' EXIT; \
+	  vsix="verdict-$$(node -p "require('./package.json').version").vsix"; \
+	  printf 'placeholder\n' > "$$dir/$$vsix"; \
+	  VERDICT_VSIX="$$dir/$$vsix" $(GORELEASER) release --snapshot --clean --skip=sign,sbom; \
+	  grep -q "  $$vsix\$$" dist/checksums.txt || { echo "release-dry-run: checksums.txt does not list $$vsix" >&2; exit 1; }
 	mkdir -p dist/fakebin
 	cp scripts/fake-npm.sh dist/fakebin/npm
 	chmod +x dist/fakebin/npm

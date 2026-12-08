@@ -38,9 +38,11 @@ archives:
       - README.md
       - NOTICE.md
 
-# The release carries archives, checksums, the signature bundle, SBOMs, and
-# the two installer scripts (stable `releases/latest/download/install.sh`
-# bootstrap URLs); no source tarball.
+# The release carries archives, checksums, the signature bundle, SBOMs, the
+# two installer scripts (stable `releases/latest/download/install.sh`
+# bootstrap URLs), and the VS Code extension; no source tarball. A job with a
+# read-only token packages the .vsix and scripts/release.sh sets VERDICT_VSIX
+# to it; an unset variable or a missing file fails the run.
 source:
   enabled: false
 
@@ -48,6 +50,7 @@ release:
   extra_files:
     - glob: install.sh
     - glob: install.ps1
+    - glob: "{{ .Env.VERDICT_VSIX }}"
 
 # The release body is CHANGELOG.md's section for the tagged version, passed as
 # `--release-notes` (scripts/release.sh). GoReleaser's own changelog is off so a
@@ -62,6 +65,8 @@ changelog:
 checksum:
   name_template: checksums.txt
   algorithm: sha256
+  extra_files:
+    - glob: "{{ .Env.VERDICT_VSIX }}"
 
 # Keyless cosign over checksums.txt. Verify with the workflow identity the
 # release run actually mints — release.yml is triggered by a push to main, so

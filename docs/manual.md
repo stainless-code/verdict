@@ -3252,10 +3252,13 @@ A diagnostic says only what the query layer composes.
 
 #### VS Code extension
 
-`stainless-code.verdict`, in `clients/vscode`, ships with each release: the
-`.vsix` is attached to the GitHub release, and published to the VS Code
-Marketplace and Open VSX once the project has set those registries up. It runs the `verdict` you installed and never
-downloads one: `verdict.path`, then `VERDICT_BIN`, then the project's own
+`stainless-code.verdict`, in `clients/vscode`, ships with each release:
+`verdict-<version>.vsix` is attached to the GitHub release, and published to the
+VS Code Marketplace and Open VSX once the project has set those registries up.
+Before installing a downloaded `.vsix`, verify the release's signed
+`checksums.txt`, which lists it, and compare the file's SHA-256 with that line
+([how to verify a release](https://github.com/stainless-code/verdict/blob/main/CONTRIBUTING.md#release-train)).
+The extension runs the `verdict` you installed and never downloads one: `verdict.path`, then `VERDICT_BIN`, then the project's own
 `node_modules` install (only with `verdict.useWorkspaceInstall` on, in a
 trusted workspace), then `PATH` (a global npm install's platform binary among
 it). It runs in the window's workspace host, so a remote window needs
