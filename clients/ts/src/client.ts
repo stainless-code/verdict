@@ -19,6 +19,7 @@ import {
   VerdictUsageError,
 } from "./errors.js";
 import { PLATFORM_PACKAGES } from "./platforms.gen.js";
+import { stopProcess } from "./stop.js";
 
 export const DEFAULT_TIMEOUT_MS = 300_000;
 
@@ -32,7 +33,8 @@ export interface RunOptions {
   maxStdoutBytes?: number;
   /**
    * Aborting sends SIGINT, what Ctrl-C sends, so verdict stops its agent and
-   * exits 3. Windows has no SIGINT to deliver: there the process is ended.
+   * exits 3. Windows has no SIGINT to deliver: there verdict's whole process
+   * tree is ended.
    */
   signal?: AbortSignal;
   /** Called with each stderr chunk as it arrives; implies `stderr: "pipe"`. */
@@ -124,9 +126,7 @@ function spawnOnce(
     let stdout = Buffer.alloc(0);
     let stderr = Buffer.alloc(0);
     let settled = false;
-    const interrupt = (): void => {
-      child.kill("SIGINT");
-    };
+    const interrupt = (): void => stopProcess(child, "SIGINT");
     opts.signal?.addEventListener("abort", interrupt, { once: true });
     const finish = (result: ChildResult): void => {
       if (settled) return;
@@ -139,7 +139,7 @@ function spawnOnce(
       const partial = stdout.toString("utf8");
       const partialErr = stderr.toString("utf8");
       try {
-        child.kill("SIGKILL");
+        stopProcess(child, "SIGKILL");
       } catch {}
       finish({
         code: null,
@@ -162,9 +162,10 @@ function spawnOnce(
     });
     child.stdout?.on("data", (chunk: Buffer) => {
       stdout = Buffer.concat([stdout, chunk]);
-      if (stdout.length > opts.maxStdoutBytes) {
+      // Output keeps arriving until the kill lands; stop the child once.
+      if (!settled && stdout.length > opts.maxStdoutBytes) {
         try {
-          child.kill("SIGKILL");
+          stopProcess(child, "SIGKILL");
         } catch {}
         finish({
           code: null,

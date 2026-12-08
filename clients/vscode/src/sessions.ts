@@ -49,6 +49,7 @@ class VerdictLanguageClient extends LanguageClient {
 export class Sessions implements vscode.Disposable {
   private active: Session[] = [];
   private pending: Promise<void> = Promise.resolve();
+  private disposed = false;
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
   /** Why the last start ran no server, for the views and the tests. */
@@ -63,6 +64,7 @@ export class Sessions implements vscode.Disposable {
   /** Stops every server and starts them again from the current settings. */
   restart(): Promise<void> {
     this.pending = this.pending.then(async () => {
+      if (this.disposed) return;
       try {
         await this.stop();
         await this.start();
@@ -116,8 +118,14 @@ export class Sessions implements vscode.Disposable {
   }
 
   dispose(): void {
-    void this.stop();
+    void this.shutdown();
     this.changed.dispose();
+  }
+
+  /** Stops every server for good, including one a restart is still starting. */
+  async shutdown(): Promise<void> {
+    this.disposed = true;
+    await Promise.all([this.stop(), this.pending]);
   }
 
   async stop(): Promise<void> {
@@ -127,6 +135,7 @@ export class Sessions implements vscode.Disposable {
   }
 
   private async start(): Promise<void> {
+    if (this.disposed) return;
     this.problem = "";
     const folders = (vscode.workspace.workspaceFolders ?? []).filter(
       (f) => f.uri.scheme === "file",
@@ -147,6 +156,7 @@ export class Sessions implements vscode.Disposable {
     }
     this.output.info(`using ${found.bin} (${found.source})`);
     for (const folder of folders) {
+      if (this.disposed) return;
       await this.serve(folder, found.bin);
     }
   }
@@ -168,6 +178,10 @@ export class Sessions implements vscode.Disposable {
     } catch (error) {
       // A folder outside any git checkout has no bundles to serve.
       this.output.warn(`${folder.name}: ${String(error)}`);
+      await client.dispose().catch(() => undefined);
+      return;
+    }
+    if (this.disposed) {
       await client.dispose().catch(() => undefined);
       return;
     }

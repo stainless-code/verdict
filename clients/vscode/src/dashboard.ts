@@ -4,6 +4,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
+import { stopProcess } from "../../ts/src/stop.js";
 import { canWrite } from "./config.js";
 import type { Sessions } from "./sessions.js";
 
@@ -18,6 +19,9 @@ interface Running {
 export class Dashboard implements vscode.Disposable {
   private running: Running | undefined;
   private opening: Promise<void> | undefined;
+  /** The server not yet shown in a panel. */
+  private starting: ChildProcess | undefined;
+  private disposed = false;
 
   constructor(
     private readonly sessions: Sessions,
@@ -29,19 +33,30 @@ export class Dashboard implements vscode.Disposable {
   }
 
   open(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
     if (this.running) {
       this.running.panel.reveal();
       return Promise.resolve();
     }
-    this.opening ??= this.start().finally(() => (this.opening = undefined));
-    return this.opening;
+    if (this.opening) return this.opening;
+    const opening = this.start().finally(() => {
+      if (this.opening === opening) this.opening = undefined;
+    });
+    this.opening = opening;
+    return opening;
   }
 
+  /** Also cancels an opening, whose server would keep the old posture. */
   close(): void {
+    const starting = this.starting;
+    this.starting = undefined;
+    this.opening = undefined;
+    if (starting) stopProcess(starting, "SIGINT");
     this.running?.panel.dispose();
   }
 
   dispose(): void {
+    this.disposed = true;
     this.close();
   }
 
@@ -63,16 +78,22 @@ export class Dashboard implements vscode.Disposable {
     server.stderr?.on("data", (chunk: Buffer) => {
       this.output.info(redact(chunk.toString("utf8").trimEnd()));
     });
+    this.starting = server;
     let url: URL;
     try {
       url = await startURL(server);
     } catch (error) {
-      server.kill("SIGINT");
+      if (this.starting !== server) return;
+      this.starting = undefined;
+      stopProcess(server, "SIGINT");
       void vscode.window.showErrorMessage(
         `Verdict: ${redact(error instanceof Error ? error.message : String(error))}`,
       );
       return;
     }
+    // Closed while starting: close() has already stopped this server.
+    if (this.starting !== server) return;
+    this.starting = undefined;
     const panel = vscode.window.createWebviewPanel(
       "verdict.dashboard",
       "Verdict Dashboard",
@@ -84,7 +105,7 @@ export class Dashboard implements vscode.Disposable {
     this.running = { panel, server, port: Number(url.port) };
     panel.onDidDispose(() => {
       this.running = undefined;
-      server.kill("SIGINT");
+      stopProcess(server, "SIGINT");
     });
     server.once("exit", () => {
       if (this.running?.server === server) panel.dispose();

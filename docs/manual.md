@@ -3238,8 +3238,11 @@ A diagnostic says only what the query layer composes.
 `stainless-code.verdict`, in `clients/vscode`, ships with each release: the
 `.vsix` is attached to the GitHub release, and published to the VS Code
 Marketplace and Open VSX once the project has set those registries up. It runs the `verdict` you installed and never
-downloads one: `verdict.path`, then `VERDICT_BIN`, then `PATH` (an npm
-install's platform binary among it).
+downloads one: `verdict.path`, then `VERDICT_BIN`, then the project's own
+`node_modules` install (only with `verdict.useWorkspaceInstall` on, in a
+trusted workspace), then `PATH` (a global npm install's platform binary among
+it). It runs in the window's workspace host, so a remote window needs
+`verdict` installed on the remote side.
 
 On top of the language server it adds what LSP cannot express: a findings tree
 by bundle, file, and finding; running a review of staged changes, the branch,

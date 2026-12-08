@@ -55,7 +55,8 @@ verdict's defaults: the agent gets no shell and runs in verdict's sandbox. The
 each setting says what it gives up, and the confirmation lists the ones in force.
 
 Canceling sends what Ctrl-C sends, and verdict stops the agent. Windows has no
-such signal for a child process, so there canceling ends the process outright.
+such signal for a child process, so there canceling ends verdict and every
+process it started with `taskkill /T /F`.
 
 ## Restricted Mode
 
@@ -77,5 +78,8 @@ pull request host and your agent exactly as it does in a terminal. The dashboard
 frames the loopback address `verdict serve` prints; its session token stays in
 that frame, and the server stops when you close the panel.
 
-The dashboard is tested in local windows only. In a remote window it needs the
-server's port forwarded under the same number.
+## Remote windows
+
+In an SSH, container or WSL window the extension runs on the remote side, next
+to your code: install verdict there. Remote windows are not tested. The
+dashboard also needs the server's port forwarded under the same number.

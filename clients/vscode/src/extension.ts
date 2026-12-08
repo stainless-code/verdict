@@ -220,7 +220,7 @@ let running: Sessions | undefined;
 
 // Awaited, so each server gets its shutdown request.
 export function deactivate(): Promise<void> | undefined {
-  return running?.stop();
+  return running?.shutdown();
 }
 
 async function pickFilter(current: Filter): Promise<Filter | undefined> {

@@ -24,6 +24,10 @@ test("Restricted Mode is declared limited", () => {
   expect(manifest.capabilities.untrustedWorkspaces.supported).toBe("limited");
 });
 
+test("a remote window runs it beside the workspace and its binary", () => {
+  expect(manifest.extensionKind).toEqual(["workspace"]);
+});
+
 test("every command that runs or writes is gated on verdict.canWrite", () => {
   const gated = manifest.contributes.commands
     .filter((c) => c.enablement === "verdict.canWrite")

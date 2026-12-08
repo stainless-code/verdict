@@ -28,6 +28,9 @@
     "verdict"
   ],
   "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
   "activationEvents": [
     "workspaceContains:.git",
     "workspaceContains:.verdict/state"
