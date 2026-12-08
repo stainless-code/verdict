@@ -63,12 +63,12 @@ func TestSplitRunsAfterFinalBannersStaysWithinLimit(t *testing.T) {
 	}
 }
 
-func TestRuneChunksDoesNotSplitEvidenceRefToken(t *testing.T) {
+func TestUnitChunksDoNotSplitEvidenceRefToken(t *testing.T) {
 	t.Parallel()
 	para := "prefix [a][ev-1] suffix"
-	chunks := runeChunks(para, 11)
+	chunks := unitChunks(para, nil, 11)
 	if len(chunks) != 3 || chunks[0] != "prefix " || chunks[1] != "[a][ev-1] s" || chunks[2] != "uffix" {
-		t.Fatalf("runeChunks split reference token across boundary: %q", chunks)
+		t.Fatalf("unitChunks split reference token across boundary: %q", chunks)
 	}
 }
 

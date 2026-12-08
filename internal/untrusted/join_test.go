@@ -83,8 +83,10 @@ var evidenceLabel = regexp.MustCompile(`\[ev-[0-9]+\]`)
 
 // liveSyntax names the first live Markdown in s that untrusted text must never
 // leave behind, or "". A live backtick counts: it can pair with a later one.
-func liveSyntax(s string) string {
-	text := liveText(s)
+func liveSyntax(s string) string { return namedLive(liveText(s)) }
+
+// namedLive names the first forbidden syntax of text that is all live.
+func namedLive(text string) string {
 	for _, bad := range []string{"`", "<", "](", "][", "]:", "!["} {
 		if strings.Contains(text, bad) {
 			return bad

@@ -22,6 +22,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 // ReceiptFile is the per-bundle provenance receipt file name.
@@ -921,20 +922,14 @@ func cutString(s string, maxLen int) string {
 	return s
 }
 
-// displayField renders one footer value on a single line: a line-breaking
-// rune (CR/LF, U+2028, U+2029) becomes a space and the result is capped, so no
-// receipt or config value can open a second line or a second comment marker.
+// displayField renders one footer value on a single line: it is capped and
+// then sanitized, so no receipt or config value can open a second line, a
+// second comment marker, or a link.
 func displayField(v string) string {
-	clean := strings.Map(func(r rune) rune {
-		if core.IsLineBreak(r) {
-			return ' '
-		}
-		return r
-	}, v)
-	if utf8.RuneCountInString(clean) > footerFieldLen {
-		clean = string([]rune(clean)[:footerFieldLen])
+	if utf8.RuneCountInString(v) > footerFieldLen {
+		v = string([]rune(v)[:footerFieldLen])
 	}
-	return clean
+	return untrusted.InlineProse(v)
 }
 
 // footerField is one `label value` field of the line, rendered single-line.

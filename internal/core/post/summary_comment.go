@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/stainless-code/verdict/internal/core"
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
@@ -354,9 +353,9 @@ func (st *state) renderSummaryBody(reviewURL string, inlineLinks []summaryInline
 	if short == "" {
 		short = "unknown"
 	}
-	statusLine := fmt.Sprintf("Verdict: **%s** at `%s`", st.event, short)
-	if reviewURL != "" {
-		statusLine += fmt.Sprintf(" — [view review](%s)", reviewURL)
+	statusLine := fmt.Sprintf("Verdict: **%s** at %s", st.event, untrusted.CodeSpan(short))
+	if link := untrusted.LinkURL(reviewURL); link != "" {
+		statusLine += fmt.Sprintf(" — [view review](%s)", link)
 	}
 	sections = append(sections, statusLine)
 
@@ -365,7 +364,7 @@ func (st *state) renderSummaryBody(reviewURL string, inlineLinks []summaryInline
 	sections = append(sections, fmt.Sprintf("Findings: %d open · %d deferred · %d addressed", nOpen, nDeferred, nAddressed))
 
 	if st.driftStale {
-		sections = append(sections, fmt.Sprintf(msgStaleNote, st.req.Repo, st.req.Pr, readcommon.ShortSHA(st.fetchedSHA)))
+		sections = append(sections, fmt.Sprintf(msgStaleNote, st.deltaFetch()))
 	}
 	if prose := cleanSummaryProse(st.merged.Body); prose != "" {
 		sections = append(sections, prose)
@@ -468,11 +467,10 @@ func formatInlineLinkBullet(path string, line int, body, url string) string {
 	if line > 0 {
 		loc = fmt.Sprintf("%s:%d", path, line)
 	}
-	loc = strings.NewReplacer("[", "(", "]", ")").Replace(loc)
 	snippet := inlineSnippet(body)
-	prefix := "- `" + loc + "`"
-	if url != "" {
-		prefix = fmt.Sprintf("- [%s](%s)", loc, url)
+	prefix := "- " + untrusted.CodeSpan(loc)
+	if link := untrusted.LinkURL(url); link != "" {
+		prefix = fmt.Sprintf("- [%s](%s)", untrusted.LinkLabel(loc), link)
 	}
 	if snippet == "" {
 		return prefix
@@ -486,12 +484,9 @@ func inlineSnippet(body string) string {
 		return ""
 	}
 	firstLine, _, _ := strings.Cut(clean, newline)
-	firstLine = strings.Join(strings.Fields(firstLine), " ")
-	runes := []rune(firstLine)
-	if len(runes) > summarySnippetCap {
-		return string(runes[:summarySnippetCap-1]) + "…"
-	}
-	return firstLine
+	// Cap first, sanitize last: a cut can open a code span that then holds
+	// the text after it.
+	return untrusted.InlineProse(untrusted.CapRunes(strings.Join(strings.Fields(firstLine), " "), summarySnippetCap))
 }
 
 func capSummaryWithMarker(content, marker string, limit int) string {
@@ -508,11 +503,11 @@ func capSummaryWithMarker(content, marker string, limit int) string {
 			cutAt = maxContent
 			notice = ""
 		}
-		cut := content[:cutAt]
-		for len(cut) > 0 && !utf8.ValidString(cut) {
-			cut = cut[:len(cut)-1]
+		head := ""
+		if parts := untrusted.Split(content, func(p string) bool { return len(p) <= cutAt }); len(parts) > 0 {
+			head = parts[0]
 		}
-		content = strings.TrimRight(cut, "\r\n \t") + notice
+		content = strings.TrimRight(head, "\r\n \t") + notice
 	}
 	return content + suffix
 }

@@ -185,9 +185,7 @@ func gitlabPostedBody(entry any) string {
 	if !ok {
 		suggestion = ""
 	}
-	if suggestion != "" {
-		body += "\n\n```suggestion\n" + suggestion + "\n```"
-	}
+	body = threadscore.CommentBody(body, suggestion)
 	if sig := entrySigString(entry); sig != "" {
 		body += "\n\n" + threadscore.FindingMarker(sig)
 	}

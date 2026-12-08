@@ -23,6 +23,7 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 var promptFiles = []string{
@@ -368,10 +369,10 @@ func ReviewLink(dir string) string {
 	if postedHeadMatches(dir, m) {
 		return ""
 	}
-	if url != "" {
-		return "[review `" + id + "`](" + url + ")"
+	if link := untrusted.LinkURL(url); link != "" {
+		return "[review " + untrusted.CodeSpan(id) + "](" + link + ")"
 	}
-	return "review `" + id + "`"
+	return "review " + untrusted.CodeSpan(id)
 }
 
 func postRecord(dir string) map[string]any {

@@ -3,6 +3,8 @@ package handoff
 import (
 	"fmt"
 	"strings"
+
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 // render writes the projection as markdown: one section per finding, each
@@ -10,7 +12,7 @@ import (
 // before any quoted finding prose.
 func render(d *Data) []string {
 	lines := []string{
-		"# handoff: " + d.Bundle,
+		"# handoff: " + untrusted.InlineProse(d.Bundle),
 		"",
 		scopeLine(d),
 		"",
@@ -24,13 +26,13 @@ func render(d *Data) []string {
 
 // scopeLine names the floor and, when the request scoped it, the globs.
 func scopeLine(d *Data) string {
-	above := "at or above " + d.Floor
+	above := "at or above " + untrusted.InlineProse(d.Floor)
 	if d.Floor == FloorOff {
 		above = "with no severity floor"
 	}
 	line := fmt.Sprintf("%d open inline finding(s) %s", d.Count, above)
 	if len(d.Paths) > 0 {
-		line += " under " + strings.Join(d.Paths, ", ")
+		line += " under " + untrusted.InlineProse(strings.Join(d.Paths, ", "))
 	}
 	return line + "."
 }
@@ -40,13 +42,13 @@ func scopeLine(d *Data) string {
 func rowLines(r *Row) []string {
 	lines := []string{
 		"",
-		"## " + r.Sig + " — " + r.Severity + ", " + r.Locator,
+		"## " + untrusted.InlineProse(r.Sig) + " — " + untrusted.InlineProse(r.Severity) + ", " + untrusted.InlineProse(r.Locator),
 		"",
-		"- rigor: " + r.Rigor,
+		"- rigor: " + untrusted.InlineProse(r.Rigor),
 		"- kb: " + joinOrNone(r.KBRules),
 		"- verify: " + verifyOf(r),
 		"",
-		"fix: " + r.FixText,
+		"fix: " + untrusted.InlineProse(r.FixText),
 	}
 	if r.Suggestion != nil {
 		lines = append(lines, "", "suggested code:", "")
@@ -56,7 +58,21 @@ func rowLines(r *Row) []string {
 	if r.BriefText == "" {
 		return append(lines, "brief: none stored")
 	}
-	return append(lines, strings.Split(strings.TrimRight(r.BriefText, newline), newline)...)
+	return append(lines, briefLines(r.BriefText)...)
+}
+
+// briefLines fences the brief, so its stored values stay text and its bytes
+// stay the ones fix prints.
+func briefLines(brief string) []string {
+	ticks := untrusted.FenceFor(brief, 0)
+	lines := append([]string{ticks + "text"}, splitLines(brief)...)
+	return append(lines, ticks)
+}
+
+// splitLines splits at every line ending Markdown reads, a lone CR included.
+func splitLines(text string) []string {
+	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", newline), "\r", newline)
+	return strings.Split(strings.TrimRight(text, newline), newline)
 }
 
 // codeIndent opens each line of a suggestion: four spaces make a markdown
@@ -73,24 +89,25 @@ const newline = "\n"
 // suggestion (the reviewing agent's text) cannot start as verdict's own
 // `error:` or `warn:` line. A blank line stays blank.
 func codeLines(code string) []string {
-	split := strings.Split(strings.TrimRight(code, newline), newline)
+	split := splitLines(code)
 	out := make([]string, 0, len(split))
 	for _, line := range split {
 		if strings.TrimSpace(line) == "" {
 			out = append(out, "")
 			continue
 		}
-		out = append(out, codeIndent+strings.TrimRight(line, "\r"))
+		out = append(out, codeIndent+line)
 	}
 	return out
 }
 
-// verifyOf names the recorded rerun command, or says there is none.
+// verifyOf names the recorded rerun command, as code so its bytes copy, or
+// says there is none.
 func verifyOf(r *Row) string {
 	if r.VerifyCmd == nil || *r.VerifyCmd == "" {
 		return "none recorded"
 	}
-	return *r.VerifyCmd
+	return untrusted.CodeSpan(*r.VerifyCmd)
 }
 
 // joinOrNone renders a list on one line, "none" when empty.
@@ -98,5 +115,5 @@ func joinOrNone(items []string) string {
 	if len(items) == 0 {
 		return "none"
 	}
-	return strings.Join(items, ", ")
+	return untrusted.InlineProse(strings.Join(items, ", "))
 }

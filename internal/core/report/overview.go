@@ -24,7 +24,9 @@ func renderOverview(st *state) string {
 	lines := overviewTableLines(b.Files)
 	if st.req.Effective.DiagramsStructural == strTrue {
 		if block := diagram.Block(b, st.req.Pr); block != "" {
-			lines = append(lines, overviewLines(block)...)
+			// The blank line ends the HTML block `</details>` opens; the
+			// next section would otherwise be read as raw HTML.
+			lines = append(append(lines, overviewLines(block)...), "")
 		}
 	}
 	return strings.Join(lines, newline)

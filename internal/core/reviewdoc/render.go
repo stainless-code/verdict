@@ -709,8 +709,7 @@ func fixPromptEligible(m *jq.Obj, b *core.Brief) bool {
 // renderFixPrompt renders the collapsed copy-me prompt for one eligible
 // finding. Every dynamic value goes through promptValue, and every line inside
 // the fence starts with a literal label or the fixed framing prose, so no
-// untrusted byte opens a line and the hosting splitter's fence-blind
-// `detailsDepth` can never see a forged tag. Anchors stay plain `path:line`,
+// untrusted byte opens a line. Anchors stay plain `path:line`,
 // never `[ev-N]`, so a split part gains no link definition from the block.
 func renderFixPrompt(
 	m *jq.Obj, b *core.Brief, findingPath string, findingStart, findingEnd int, claim, indent string,
