@@ -111,22 +111,36 @@ func accountSources(conf []byte) (map[string][]string, bool) {
 	return named, true
 }
 
-// listable reads one database's sources, past the actions in brackets: the
-// ones it names, and whether every one of them enumerates.
+// listable reads one database's sources and the actions in brackets between
+// them: the sources it names, and whether every one of them enumerates and no
+// action can stop a lookup or an enumeration before the last of them.
 func listable(sources string) (named []string, ok bool) {
 	action := false
 	for field := range strings.FieldsSeq(sources) {
-		action = action || strings.HasPrefix(field, "[")
-		switch {
-		case action:
+		if action || strings.HasPrefix(field, "[") {
 			action = !strings.HasSuffix(field, "]")
-		case field == "files" || field == "altfiles" || field == "systemd":
+			ok = keepsGoing(strings.Trim(field, "[]"))
+		} else {
+			ok = slices.Contains([]string{"files", "altfiles", "systemd"}, field)
 			named = append(named, field)
-		default:
+		}
+		if !ok {
 			return named, false
 		}
 	}
 	return named, !action
+}
+
+// keepsGoing reports an nsswitch action item that lets NSS go on to the next
+// source, or merge with it, as the defaults do: only these pass. Any other,
+// such as NOTFOUND=return or a negated status, can end the walk early, so a
+// member held by a later source could go unseen.
+func keepsGoing(item string) bool {
+	switch strings.ToUpper(item) {
+	case "", "SUCCESS=RETURN", "SUCCESS=MERGE", "NOTFOUND=CONTINUE", "UNAVAIL=CONTINUE", "TRYAGAIN=CONTINUE":
+		return true
+	}
+	return false
 }
 
 // getent is what the host's getent prints for args.
