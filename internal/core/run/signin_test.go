@@ -77,6 +77,7 @@ func failedLaunch(t *testing.T, agent string, optOut, verbOpt bool) *core.Refusa
 	}
 	req.AllowUnsandboxedReview = optOut
 	req.UnsandboxedOptOut = verbOpt
+	optIn(req)
 	cmdr.res = core.Result{ExitCode: 1, Stderr: "not signed in"}
 	_, ref := WithAgents(t.Context(), req, rows)
 	if ref == nil || ref.Code != codeAgentFailed {

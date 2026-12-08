@@ -131,7 +131,7 @@ func TestDiscoveryRestrictionsCiteAgentDocs(t *testing.T) {
 			owned:    []string{"--disable-tool-groups"},
 		},
 		"claude": {
-			args:      []string{"--disallowedTools=Bash,PowerShell"},
+			args:      []string{"--disallowedTools=Bash,PowerShell,LSP"},
 			citation:  docClaudeCLI,
 			overrides: []string{"--tools"},
 		},
@@ -231,7 +231,7 @@ func TestGrantsAreScopedAndCited(t *testing.T) {
 		"claude": {"--permission-mode", "acceptEdits", "--disallowedTools=Bash,PowerShell"},
 		"codex":  {"--sandbox", "workspace-write"},
 	}
-	wantReview := map[string][]string{"claude": {"--allowedTools=Edit({review-dir}/**)"}}
+	wantReview := map[string][]string{"claude": {"--allowedTools=Edit({review-dir}/**/*.json)"}}
 	if !maps.EqualFunc(edit, wantEdit, slices.Equal) {
 		t.Errorf("EditArgs rows = %v, want %v", edit, wantEdit)
 	}

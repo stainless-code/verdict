@@ -30,6 +30,7 @@ var refusalCodes = []string{
 	"agent-mismatch",
 	"agent-missing",
 	"agent-record-failed",
+	"agent-runs-code",
 	"agent-spawn-failed",
 	"agent-timeout",
 	"already-adopted",

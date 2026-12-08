@@ -590,14 +590,14 @@ func assertLauncherKeys(t *testing.T, rec map[string]any) {
 // and land in the record verbatim, with the directive reduced to a placeholder.
 func assertPassThroughArgv(t *testing.T, got []string, shape []any) {
 	t.Helper()
-	assertArgvPrefix(t, got, []string{"claude", "-p", "--disallowedTools=Bash,PowerShell", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "opus", "--max-turns", "12"})
+	assertArgvPrefix(t, got, []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "opus", "--max-turns", "12"})
 	if !strings.Contains(got[len(got)-1], ".verdict/state/42") {
 		t.Errorf("last argv element %q does not carry the bundle directive", got[len(got)-1])
 	}
 	if shape[len(shape)-1] != promptPlaceholder {
 		t.Errorf("recorded argv tail = %v, want %q", shape[len(shape)-1], promptPlaceholder)
 	}
-	if shape[2] != "--disallowedTools=Bash,PowerShell" || shape[3] != settingsFlag || shape[4] != mcpFlag || shape[5] != modeFlag ||
+	if shape[2] != "--disallowedTools=Bash,PowerShell,LSP" || shape[3] != settingsFlag || shape[4] != mcpFlag || shape[5] != modeFlag ||
 		shape[6] != modeDefault || shape[7] != reviewGrantFlag || shape[8] != "--model" || shape[9] != "opus" {
 		t.Errorf("recorded argv = %v, want the discovery restriction then the pass-through flags verbatim", shape)
 	}
@@ -1316,9 +1316,9 @@ func assertPrintWroteNothing(t *testing.T, root string) {
 // stage that declares no single hint.
 func argvParts(kind string) []string {
 	if kind == recipe.StageSynthesize {
-		return []string{"claude", "-p", "--disallowedTools=Bash,PowerShell", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, modelFlag, "opus"}
+		return []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, modelFlag, "opus"}
 	}
-	return []string{"claude", "-p", "--disallowedTools=Bash,PowerShell", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag}
+	return []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag}
 }
 
 // TestRunPrintRendersOneStage proves --print --stage composes one stage's
@@ -1455,7 +1455,7 @@ func TestRunPrintWithoutAStageRendersThePipeline(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("Run refused: %v", ref)
 	}
-	if want := []string{"claude", "-p", "--disallowedTools=Bash,PowerShell", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, quickPipelineDirective}; !slices.Equal(resp.Data.Argv, want) {
+	if want := []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, quickPipelineDirective}; !slices.Equal(resp.Data.Argv, want) {
 		t.Fatalf("argv =\n%q\nwant\n%q", resp.Data.Argv, want)
 	}
 	if _, ok := runData(t, resp)["stage"]; ok {
@@ -1574,7 +1574,7 @@ func TestRunStageKeepsAPassThroughModelAgainstADeclaredNothing(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("Run refused: %v", ref)
 	}
-	want := []string{"claude", "-p", "--disallowedTools=Bash,PowerShell", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "haiku"}
+	want := []string{"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", settingsFlag, mcpFlag, modeFlag, modeDefault, reviewGrantFlag, "--model", "haiku"}
 	if len(resp.Data.Argv) != len(want)+1 || !slices.Equal(resp.Data.Argv[:len(want)], want) {
 		t.Fatalf("argv = %q, want %q then the lens directive", resp.Data.Argv, want)
 	}
@@ -1655,6 +1655,7 @@ func assertAgyOneShotWarning(t *testing.T, wantWarning string) {
 	}}
 	req := request(root, cmdr)
 	req.Agent, req.RoundsRaw, req.Progress = "agy", "1", spy
+	optIn(req)
 	resp, ref := Run(t.Context(), req)
 	if ref != nil {
 		t.Fatalf("Run refused: %v", ref)
@@ -1687,6 +1688,7 @@ func assertAgyRepairLoopWarning(t *testing.T, wantWarning string) {
 	}}
 	req := request(root, cmdr)
 	req.Agent, req.RoundsRaw, req.Progress = "agy", "2", spy
+	optIn(req)
 	resp, ref := Run(t.Context(), req)
 	if ref != nil {
 		t.Fatalf("Run refused: %v", ref)
@@ -1712,6 +1714,7 @@ func assertNoLaunchWarning(t *testing.T, agent string, printOnly bool, pass ...s
 	req := request(root, cmdr)
 	req.Agent, req.Print, req.RoundsRaw, req.Progress = agent, printOnly, "1", spy
 	req.PassThrough = pass
+	optIn(req)
 	resp, ref := Run(t.Context(), req)
 	if ref != nil {
 		t.Fatalf("Run refused: %v", ref)

@@ -424,6 +424,8 @@ type renderOptions struct {
 	// directly, so a GitLab render records that name instead of inventing an
 	// alias.
 	keyDocumented bool
+	// needsOptIn is set for a row whose review refuses without an opt-in.
+	needsOptIn bool
 }
 
 // workflowFor renders the workflow for the requested agent, or returns nil
@@ -526,6 +528,7 @@ func wiredOptions(agent, keySecret string) (renderOptions, *core.RefusalError) {
 		modelFlag:     firstNonEmpty(row.Launch.ModelFlag, defaultModelFlag),
 		permission:    row.Launch.PermissionHint,
 		reviewGrant:   reviewGrant(row.Launch),
+		needsOptIn:    row.Launch.Tooling.Refusal() != "",
 		install:       row.Launch.Install,
 	}, nil
 }
@@ -581,6 +584,11 @@ func launchNames() string {
 func runnerHint(opts *renderOptions, indent string) string {
 	hint := fmt.Sprintf("%[1]s# Install %[2]s on the runner before this step: verdict installs\n"+
 		"%[1]s# itself and never downloads an agent CLI.\n", indent, opts.agent)
+	if opts.needsOptIn {
+		hint = fmt.Sprintf("%[1]s# %[2]s reviews only on your opt-in, so the line below refuses as written:\n"+
+			"%[1]s# --allow-agent-tooling lets its own tooling run code from the pull request\n"+
+			"%[1]s# on this runner, or generate this file for an agent that needs no opt-in.\n", indent, opts.agent) + hint
+	}
 	if opts.install == "" {
 		return hint
 	}

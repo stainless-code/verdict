@@ -56,6 +56,7 @@ func probeRequest(root string, cdr *probeCdr) *core.RunRequest {
 	req := request(root, cdr)
 	req.Agent = "local"
 	req.LookPath = func(string) (string, error) { return "/opt/agents/local-agent", nil }
+	optIn(req)
 	return req
 }
 
@@ -378,6 +379,7 @@ func TestProbeRefusesBothFindersAsAgentMismatch(t *testing.T) {
 	req.Agent = "local"
 	req.LookPath = func(string) (string, error) { return "/opt/agents/local-agent", nil }
 	req.FindersRaw = "2"
+	optIn(req)
 	_, ref := WithAgents(t.Context(), req, []config.PersonalAgent{probeDef()})
 	if ref == nil || ref.Code != "agent-mismatch" {
 		t.Fatalf("refusal = %+v, want agent-mismatch", ref)

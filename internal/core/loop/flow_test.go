@@ -578,23 +578,31 @@ func assertEverySpawnCarries(t *testing.T, agent *agentCommander, arg string) {
 }
 
 // assertSpawnGrants proves the edit grant rides the fix spawn alone, the
-// scoped bundle grant every review spawn alone, and every spawn keeps the
-// shell denial.
+// scoped bundle grant every review spawn alone, every spawn keeps the shell
+// denial, and a review's denial covers the language-server tool too.
 func assertSpawnGrants(t *testing.T, agent *agentCommander) {
 	t.Helper()
 	for i, argv := range agent.argvs {
 		// The edit grant is acceptEdits; a review pins the default mode.
 		edits := slices.Contains(argv, "acceptEdits")
 		grant := slices.ContainsFunc(argv, func(a string) bool { return strings.HasPrefix(a, "--allowedTools=Edit(") })
-		if fix := agent.spawns[i] == "fix"; edits != fix || grant == fix || !slices.Contains(argv, shellDenial) {
+		fix := agent.spawns[i] == "fix"
+		denial := reviewDenial
+		if fix {
+			denial = fixDenial
+		}
+		if edits != fix || grant == fix || !slices.Contains(argv, denial) {
 			t.Errorf("%s argv = %q, want the edit grant only on the fix, the bundle grant only on reviews, "+
 				"and the shell denial on every spawn", agent.spawns[i], argv[:len(argv)-1])
 		}
 	}
 }
 
-// shellDenial is claude's restriction every loop spawn carries.
-const shellDenial = "--disallowedTools=Bash,PowerShell"
+// claude's restrictions on the loop's two spawns.
+const (
+	reviewDenial = "--disallowedTools=Bash,PowerShell,LSP"
+	fixDenial    = "--disallowedTools=Bash,PowerShell"
+)
 
 // TestLoopPassesAtImportantWithAnInformationalFinding proves --max-severity
 // reaches the gate: an informational finding stays open and shown, and the

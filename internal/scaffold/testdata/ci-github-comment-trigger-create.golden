@@ -121,7 +121,7 @@ jobs:
           # Install claude on the runner before this step: verdict installs
           # itself and never downloads an agent CLI.
           #   curl -fsSL https://claude.ai/install.sh | bash
-          # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**));
+          # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));
           # this agent's broader documented flag, --permission-mode acceptEdits, stays yours to append inside agent_args.
           agent_args=()
           if [ -n "${VERDICT_MODEL:-}" ]; then agent_args=(-- --model "$VERDICT_MODEL"); fi
@@ -265,7 +265,7 @@ jobs:
           # Install claude on the runner before this step: verdict installs
           # itself and never downloads an agent CLI.
           #   curl -fsSL https://claude.ai/install.sh | bash
-          # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**));
+          # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));
           # this agent's broader documented flag, --permission-mode acceptEdits, stays yours to append inside agent_args.
           agent_args=()
           if [ -n "${VERDICT_MODEL:-}" ]; then agent_args=(-- --model "$VERDICT_MODEL"); fi

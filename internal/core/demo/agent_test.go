@@ -99,6 +99,19 @@ func TestDetectAgentSkipsAnUnrunnableOnlySet(t *testing.T) {
 	}
 }
 
+// TestDetectAgentSkipsRowsNeedingAnOptIn proves the demo, which has no
+// opt-in to give, picks no row whose review would only refuse.
+func TestDetectAgentSkipsRowsNeedingAnOptIn(t *testing.T) {
+	t.Parallel()
+	if row, ok := detectAgent(fakeLookPath("cursor-agent", "copilot", "crush", "amp", "droid")); ok {
+		t.Fatalf("detectAgent picked %s, whose review needs an opt-in", row.Name)
+	}
+	row, ok := detectAgent(fakeLookPath("cursor-agent", "qwen"))
+	if !ok || row.Name != "qwen" {
+		t.Fatalf("detectAgent = %q, %v; want qwen, preferred after cursor", row.Name, ok)
+	}
+}
+
 // TestPreferenceNamesResolveInCatalog proves the preference list names real
 // runnable rows: a catalog rename fails here instead of silently shrinking the
 // detection order.

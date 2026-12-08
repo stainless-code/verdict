@@ -42,6 +42,7 @@ const (
 	// The launcher's own refusal family. Each names its remedy in the hint table.
 	codeAgentMissing     = "agent-missing"
 	codeAgentMismatch    = "agent-mismatch"
+	codeAgentRunsCode    = "agent-runs-code"
 	codeAgentSpawnFailed = "agent-spawn-failed"
 	codeAgentTimeout     = "agent-timeout"
 	codeAgentFailed      = "agent-failed"
@@ -150,7 +151,7 @@ func execute(ctx context.Context, st *state) (resp *core.RunResponse, ref *core.
 	if ref != nil {
 		return nil, ref
 	}
-	if ref := st.refuseOwnedFlag(&def); ref != nil {
+	if ref := st.settleRow(&def); ref != nil {
 		return nil, ref
 	}
 	timeout, ref := st.timeout()
@@ -233,6 +234,15 @@ func (st *state) argsForTarget(def *agentcatalog.Launch, timeout int, target lau
 	}
 	args.argv = argvFor(&args.def, args.model(), args.fixed(), st.req.PassThrough, args.prompt)
 	return args, nil
+}
+
+// settleRow refuses, before any work, what a review may not start as def: a
+// flag verdict owns, and tooling of its own that nothing turns off.
+func (st *state) settleRow(def *agentcatalog.Launch) *core.RefusalError {
+	if ref := st.refuseOwnedFlag(def); ref != nil {
+		return ref
+	}
+	return st.settleTooling(def)
 }
 
 // refuseOwnedFlag refuses a review launch whose `--` tail spells the flag the

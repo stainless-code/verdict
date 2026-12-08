@@ -39,7 +39,7 @@ func (s *argvSpy) seen() [][]string {
 
 // discoveryFlag is the restriction the shipped `claude` row declares; the tests
 // below pin it as a literal because it is what the child's argv carries.
-const discoveryFlag = "--disallowedTools=Bash,PowerShell"
+const discoveryFlag = "--disallowedTools=Bash,PowerShell,LSP"
 
 // settingsFlag, mcpFlag, and modeFlag with modeDefault are the claude row's
 // review flags, which every review launch carries: the reviewed tree's own
@@ -163,7 +163,7 @@ func TestDiscoveryRestrictionResolution(t *testing.T) {
 		row  string
 		want []string
 	}{
-		{name: "claude default", row: "claude", want: []string{"--disallowedTools=Bash,PowerShell"}},
+		{name: "claude default", row: "claude", want: []string{"--disallowedTools=Bash,PowerShell,LSP"}},
 		{name: "bob default", row: "bob", want: []string{"--disable-tool-groups", "execute,mcp"}},
 		{name: "pi default", row: "pi", want: []string{"--exclude-tools", "bash,powershell"}},
 		{name: "row with no documented flag", row: "codex"},
@@ -324,7 +324,7 @@ func TestRecordedArgvRedactsAfterTheRestriction(t *testing.T) {
 	}
 	want := []string{
 		"claude", "-p", "--output-format", "json", discoveryFlag, settingsFlag, mcpFlag, modeFlag, modeDefault,
-		"--allowedTools=Edit(./.verdict/state/42/x-cross-2/**)",
+		"--allowedTools=Edit(./.verdict/state/42/x-cross-2/**/*.json)",
 		"--model", "opus", redactedValue, redactedValue, promptPlaceholder,
 	}
 	if shape := resp.Data.Argv; !slices.Equal(shape, want) {

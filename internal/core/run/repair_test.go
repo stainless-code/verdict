@@ -220,6 +220,7 @@ func TestRepairRecordsProbeInEveryRound(t *testing.T) {
 	var lines collector
 	req := repairRequest(root, nil, "2", &lines)
 	req.Agent = "fx"
+	optIn(req)
 	req.LookPath = func(string) (string, error) { return "/opt/agents/fx", nil }
 	cmdr := &probeRecordingRepair{t: t, root: root, dir: dir}
 	req.Commander = cmdr

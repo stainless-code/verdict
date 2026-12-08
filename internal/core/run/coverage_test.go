@@ -167,7 +167,7 @@ func TestRequireCoverageRefusesLikeRecord(t *testing.T) {
 
 // reviewGrantFlag is the claude row's review-write grant for repairFixture's
 // bundle, spelled from the repository root the agent starts in.
-const reviewGrantFlag = "--allowedTools=Edit(./.verdict/state/42/**)"
+const reviewGrantFlag = "--allowedTools=Edit(./.verdict/state/42/**/*.json)"
 
 // TestRepairRoundsCarryTheScopedReviewGrant proves every claude review round
 // carries the write grant for its own bundle, once, beside the shell
@@ -195,7 +195,7 @@ func TestFinderAndCrossLaunchesGrantOnlyTheirOwnDirectory(t *testing.T) {
 	for _, argv := range spawnedArgvs(t, "", false) {
 		grants := grantsOf(argv)
 		if len(grants) != 1 || !strings.HasPrefix(grants[0], "--allowedTools=Edit(./.verdict/state/42/") ||
-			!strings.HasSuffix(grants[0], "/**)") {
+			!strings.HasSuffix(grants[0], "/**/*.json)") {
 			t.Fatalf("argv = %q, want one grant under the bundle", argv[:len(argv)-1])
 		}
 		seen[grants[0]] = true

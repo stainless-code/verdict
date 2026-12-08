@@ -90,13 +90,14 @@ const (
 )
 
 // replayStopCodes end the whole replay instead of one PR: the launch cannot
-// run at all — the agent is absent or unknown, its sandbox cannot be built, its
-// throwaway home cannot be seeded, or the flags or timeout are the launcher's
-// own — so every later candidate would fail the same way. Every other refusal
-// is that PR's own outcome and the run continues.
+// run at all — the agent is absent or unknown, needs an opt-in replay has none
+// of, its sandbox cannot be built, its throwaway home cannot be seeded, or the
+// flags or timeout are the launcher's own — so every later candidate would fail
+// the same way. Every other refusal is that PR's own outcome and the run
+// continues.
 var replayStopCodes = []string{
 	"agent-missing", "agent-spawn-failed", "unknown-agent", "bad-flags", "bad-timeout",
-	"seed-path-unsafe", "review-sandbox-unavailable", codeCanceled,
+	"seed-path-unsafe", "review-sandbox-unavailable", "agent-runs-code", codeCanceled,
 }
 
 // ReplayRequest is one `backtest replay` invocation: the injected runtime, the

@@ -167,7 +167,7 @@ assert_envelope "--print --stage"
 assert_json_field "data.stage names the rendered position" "2" '.data.stage.index'
 assert_json_field "data.stage names the stage kind" "synthesize" '.data.stage.kind'
 assert_json_field "the rendered command carries the stage's declared model" \
-  "claude -p --disallowedTools=Bash,PowerShell --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-demo/**) --model opus" \
+  "claude -p --disallowedTools=Bash,PowerShell,LSP --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-demo/**/*.json) --model opus" \
   '.data.argv[:10] | join(" ")'
 assert_json_field "the stage directive names the stage and its declared hint" "true" \
   '.data.argv[-1] | contains("stage 2 of 4 (synthesize) of recipe quick@1.2.3 (repo)") and contains("(model hint opus)")'

@@ -65,7 +65,7 @@ assert_file_grep "the model comes from a repository variable" "$WF" '          V
 assert_file_grep "the model key arrives as one repository secret" "$WF" \
   '          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}' -F
 assert_file_grep "the scoped review grant is named in a comment" "$WF" \
-  '          # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**));' -Fx
+  '          # verdict adds only a write scoped to the review bundle (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));' -Fx
 assert_file_grep "the agent's broader permission flag stays a comment" "$WF" \
   '^          # this agent.s broader documented flag, --permission-mode acceptEdits, stays yours'
 assert_file_grep "the gate is the composed verb" "$WF" \

@@ -74,6 +74,11 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	Print        bool
 	Resume       bool
 	AllowShell   bool
+	// AllowAgentTooling is --allow-agent-tooling: the review may start an
+	// agent whose own tooling no switch turns off, or that nobody can check,
+	// and which may therefore run code from the reviewed tree. The shell
+	// denial and the switches that exist stay. AllowShell implies it.
+	AllowAgentTooling bool
 	// AllowUnsandboxedReview is --allow-unsandboxed-review: every review
 	// launch runs without verdict's OS sandbox (writes confined to the
 	// snapshot, the agent's state paths, and a private TMPDIR; the

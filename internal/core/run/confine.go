@@ -1065,8 +1065,8 @@ var configHomes = []string{
 // friends), which would point git inside the view back at the operator's
 // repository, and the socket variables are dropped; a relative agent
 // configuration directory is resolved where the operator ran verdict; and the
-// row's scratch variables and review switches are set over all of it. Names
-// match whatever their case, as Windows reads them.
+// row's scratch variables, review switches, and tooling switches are set over
+// all of it. Names match whatever their case, as Windows reads them.
 func (v *view) env(env []string, def *agentcatalog.Launch) ([]string, error) {
 	anchored, err := absConfigHomes(env)
 	if err != nil {
@@ -1080,7 +1080,12 @@ func (v *view) env(env []string, def *agentcatalog.Launch) ([]string, error) {
 		}
 	}
 	out = append(out, "PWD="+v.cwd, "TMPDIR="+v.tmp, "TMP="+v.tmp, "TEMP="+v.tmp)
-	return hostsandbox.OverrideEnv(stripSocketEnv(out), slices.Concat(tempEnv(def, v.tmp), def.ReviewEnv)), nil
+	out = stripSocketEnv(out)
+	off, err := toolingEnv(out, def)
+	if err != nil {
+		return nil, err
+	}
+	return hostsandbox.OverrideEnv(out, slices.Concat(tempEnv(def, v.tmp), def.ReviewEnv, off)), nil
 }
 
 // dropsEnv reports a variable a review launch never inherits.

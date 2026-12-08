@@ -7,6 +7,10 @@ agent-mismatch (demo)	try: put the real agent CLI first on PATH (this verb launc
 agent-mismatch (drain)	try: put the real agent CLI first on PATH (this verb launches only the built-in agent table), or pass --agent for the one you meant
 agent-missing	try: install the agent CLI (or put it on PATH), or re-run with --agent <name> for one you have
 agent-record-failed	try: make the bundle directory writable (or re-fetch the bundle), then re-run
+agent-runs-code	try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them), or, on run and loop, pass --allow-agent-tooling to accept that this one may run code from the reviewed tree
+agent-runs-code (backtest)	try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them)
+agent-runs-code (demo)	try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them)
+agent-runs-code (drain)	try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them)
 agent-spawn-failed	try: check the binary runs from your shell (permissions, shebang), then re-run
 agent-timeout	try: re-run with a larger --timeout, or pass the agent's faster flags after '--'
 agent-timeout (demo)	try: re-run with a larger --timeout

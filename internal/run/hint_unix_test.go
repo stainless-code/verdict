@@ -27,6 +27,7 @@ func TestRunUsageLimitHint(t *testing.T) {
 	const limitHint = "hit its usage limit — wait for the reset or re-run with another agent (--agent <name>)"
 	tests := []struct {
 		name, agent, stdout, stderr, hint string
+		flags                             []string
 	}{
 		{
 			name: "claude subscription", agent: "claude",
@@ -98,6 +99,8 @@ func TestRunUsageLimitHint(t *testing.T) {
 			stderr: "AGY_ERROR: {\"short_error\":\"RESOURCE_EXHAUSTED (code 429): Individual quota reached.\"," +
 				"\"status\":\"RESOURCE_EXHAUSTED\",\"error_code\":429,\"code_kind\":\"http\",\"retryable\":true}\n",
 			hint: limitHint,
+			// agy reviews only on the operator's opt-in.
+			flags: []string{"--allow-shell"},
 		},
 		{name: "ordinary failure", agent: "claude", stderr: "unknown option\n", hint: "fix the invocation"},
 		{
@@ -117,7 +120,7 @@ func TestRunUsageLimitHint(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			out := runFailedDiagnostic(t, newFixture(t), tc.agent, tc.stdout, tc.stderr)
+			out := runFailedDiagnostic(t, newFixture(t), tc.agent, tc.stdout, tc.stderr, tc.flags...)
 			if !strings.Contains(out, tc.hint) {
 				t.Errorf("want hint containing %q, got %s", tc.hint, out)
 			}

@@ -53,6 +53,8 @@ const (
 	findersFlag    = "--finders"
 	budgetFlag     = "--budget"
 	allowShellFlag = "--allow-shell"
+	// toolingFlag accepts an agent whose own tooling cannot be turned off.
+	toolingFlag = "--allow-agent-tooling"
 	// unsandboxedFlag runs every review launch without verdict's OS sandbox.
 	unsandboxedFlag = "--allow-unsandboxed-review"
 	coverageFlag    = "--require-coverage"
@@ -61,12 +63,13 @@ const (
 // verbsWanted is the flag list the unknown-flag usage error names.
 const verbsWanted = "--agent <name>, --recipe <slug>, --stage <n>, --timeout <secs>, --rounds <n>, " +
 	"--finders <1|2>, --budget <" + budget.RequestAuto + "|" + budget.TierLight + "|" + budget.TierStandard + "|" +
-	budget.TierDeep + ">, --consent-over-budget, --resume, --allow-shell, --allow-unsandboxed-review, " +
+	budget.TierDeep + ">, --consent-over-budget, --resume, --allow-shell, --allow-agent-tooling, " +
+	"--allow-unsandboxed-review, " +
 	"--require-coverage, --print, -- <agent args>, --json"
 
 // Run executes `run <owner/repo> <pr|local-name> --agent <name> [--recipe
 // <slug>] [--stage <n>] [--timeout <secs>] [--rounds <n>] [--allow-shell]
-// [--allow-unsandboxed-review]
+// [--allow-agent-tooling] [--allow-unsandboxed-review]
 // [--require-coverage] [--print] [-- <agent args>...] [--json]`, returning
 // the process exit code. A non-zero agent exit is preserved as this process's
 // exit code after the typed refusal is rendered, so CI surfaces the real
@@ -178,6 +181,7 @@ func runRequest(r *cli.Runner, req *readcommon.Request, flags *flags) *core.RunR
 		Print:                  flags.print,
 		Resume:                 flags.resume,
 		AllowShell:             flags.allowShell,
+		AllowAgentTooling:      flags.agentTooling,
 		AllowUnsandboxedReview: flags.unsandboxed,
 		UnsandboxedOptOut:      true,
 		RequireCoverage:        flags.requireCoverage,
@@ -216,6 +220,8 @@ type flags struct {
 	resume     bool
 	allowShell bool
 	roundsSet  bool
+	// agentTooling is --allow-agent-tooling.
+	agentTooling bool
 	// unsandboxed is --allow-unsandboxed-review.
 	unsandboxed bool
 	// requireCoverage is record --require-coverage carried into the launch.
@@ -250,6 +256,8 @@ func (f *flags) switchFor(flag string) *bool {
 		return &f.resume
 	case allowShellFlag:
 		return &f.allowShell
+	case toolingFlag:
+		return &f.agentTooling
 	case unsandboxedFlag:
 		return &f.unsandboxed
 	case coverageFlag:
@@ -273,7 +281,7 @@ func parseToken(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) 
 		return parseStageFlag(r, f, args, i)
 	case "--timeout", roundsFlag:
 		return parseCountedFlag(r, f, args, i)
-	case "--consent-over-budget", "--resume", allowShellFlag, unsandboxedFlag, coverageFlag, "--print":
+	case "--consent-over-budget", "--resume", allowShellFlag, toolingFlag, unsandboxedFlag, coverageFlag, "--print":
 		*f.switchFor(a) = true
 		return i, 0, false
 	default:
@@ -421,6 +429,7 @@ func flagArgv(f *flags, resume bool) []string {
 	add(f.budget != "", budgetFlag, f.budget)
 	add(resume, "--resume")
 	add(f.allowShell, allowShellFlag)
+	add(f.agentTooling, toolingFlag)
 	add(f.unsandboxed, unsandboxedFlag)
 	add(f.requireCoverage, coverageFlag)
 	add(f.agent != "", "--agent", f.agent)
@@ -475,8 +484,23 @@ func addPermissionHint(ref *core.RefusalError, req *readcommon.Request, f *flags
 		return
 	}
 	command := RenderCommand([]string{"verdict", verbRun, req.Repo, req.Pr, "--agent", f.agent})
-	command += findersTail(f.finders)
+	command += findersTail(f.finders) + optInTail(f)
 	ref.Message += core.Msgf("\nre-run with: %s -- %s", command, row.Launch.PermissionHint)
+}
+
+// optInTail carries the opt-ins the operator typed into a suggested re-run, so
+// the command it names does not refuse on a gate this run already passed.
+func optInTail(f *flags) string {
+	var tail strings.Builder
+	for _, on := range []struct {
+		flag string
+		set  bool
+	}{{allowShellFlag, f.allowShell}, {toolingFlag, f.agentTooling}, {unsandboxedFlag, f.unsandboxed}} {
+		if on.set {
+			tail.WriteString(argSep + on.flag)
+		}
+	}
+	return tail.String()
 }
 
 func parseFindersFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {

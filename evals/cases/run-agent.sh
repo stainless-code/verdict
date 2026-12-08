@@ -152,7 +152,7 @@ assert_envelope "--print"
 assert_json_field "--print names the agent" "claude" '.data.agent'
 assert_json_field "--print is marked printed" "true" '.data.printed'
 assert_json_field "--print keeps the operator's flags before the directive" \
-  "claude -p --disallowedTools=Bash,PowerShell --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-launch/**) --model opus [prompt]" \
+  "claude -p --disallowedTools=Bash,PowerShell,LSP --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-launch/**/*.json) --model opus [prompt]" \
   '.data.argv | "\(.[0:10] | join(" ")) [prompt]"'
 assert_json_field "--print's directive names the one review file" "true" \
   '.data.argv[-1] | startswith("Review acme/app local change local-launch") and contains("Write .verdict/state/local-launch/review.json FIRST with ")'
@@ -166,7 +166,7 @@ fi
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --print -- --model opus
 assert_exit "--print (human) exits 0" 0
 assert_file_grep "--print (human) renders the exact argv" "$EVAL_OUT" \
-  "claude -p --disallowedTools=Bash,PowerShell --setting-sources=user --strict-mcp-config --permission-mode default '--allowedTools=Edit(./.verdict/state/local-launch/**)' --model opus 'Review acme/app local change local-launch" "-F"
+  "claude -p --disallowedTools=Bash,PowerShell,LSP --setting-sources=user --strict-mcp-config --permission-mode default '--allowedTools=Edit(./.verdict/state/local-launch/**/*.json)' --model opus 'Review acme/app local change local-launch" "-F"
 assert_eq "--print (human) launched no agent process" "$before_spawns" "$(spawns)"
 
 # --- --allow-shell renders the row's own argv --------------------------------
@@ -175,9 +175,9 @@ assert_eq "--print (human) launched no agent process" "$before_spawns" "$(spawns
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --print --json --allow-shell -- --model opus
 assert_exit "--allow-shell renders" 0
 assert_json_field "--allow-shell drops the discovery restriction" "true" \
-  '.data.argv | index("--disallowedTools=Bash,PowerShell") == null'
+  '.data.argv | index("--disallowedTools=Bash,PowerShell,LSP") == null'
 assert_json_field "--allow-shell keeps the review flags, the review grant and the operator's flags in order" \
-  "claude -p --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-launch/**) --model opus" \
+  "claude -p --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-launch/**/*.json) --model opus" \
   '.data.argv[:9] | join(" ")'
 assert_eq "--allow-shell launched no agent process" "$before_spawns" "$(spawns)"
 
@@ -240,11 +240,11 @@ assert_json_field "launch names its provenance record" ".verdict/state/$LOCAL/la
 assert_json_field "launch hands off, it does not record" \
   "record the review with verdict record acme/app $LOCAL" '.next'
 assert_json_field "launch's recorded argv carries the restriction, then the operator's flags" "true" \
-  '(.data.argv | map(select(. == "<prompt>")) | length) == 1 and (.data.argv | index("--disallowedTools=Bash,PowerShell")) == 2 and (.data.argv | index("--setting-sources=user")) == 3 and (.data.argv | index("--strict-mcp-config")) == 4 and (.data.argv | index("--permission-mode")) == 5 and (.data.argv | index("default")) == 6 and (.data.argv | index("--allowedTools=Edit(./.verdict/state/local-launch/**)")) == 7 and (.data.argv | index("--model")) == 8'
+  '(.data.argv | map(select(. == "<prompt>")) | length) == 1 and (.data.argv | index("--disallowedTools=Bash,PowerShell,LSP")) == 2 and (.data.argv | index("--setting-sources=user")) == 3 and (.data.argv | index("--strict-mcp-config")) == 4 and (.data.argv | index("--permission-mode")) == 5 and (.data.argv | index("default")) == 6 and (.data.argv | index("--allowedTools=Edit(./.verdict/state/local-launch/**/*.json)")) == 7 and (.data.argv | index("--model")) == 8'
 assert_eq "launch ran exactly one agent process" "1" "$(spawns)"
 assert_file_grep "the agent got the shipped non-interactive flag" "$STUB_AGENT_LOG" '^arg\[0\]=-p$'
 assert_file_grep "the agent got the row's discovery restriction" "$STUB_AGENT_LOG" \
-  '^arg\[1\]=--disallowedTools=Bash,PowerShell$'
+  '^arg\[1\]=--disallowedTools=Bash,PowerShell,LSP$'
 assert_file_grep "the agent loads only the operator's own settings" "$STUB_AGENT_LOG" \
   '^arg\[2\]=--setting-sources=user$'
 assert_file_grep "the agent loads no MCP server from the reviewed tree" "$STUB_AGENT_LOG" \
@@ -253,7 +253,7 @@ assert_file_grep "no settings defaultMode widens the agent's writes" "$STUB_AGEN
   '^arg\[4\]=--permission-mode$'
 assert_file_grep "the permission mode is the default one" "$STUB_AGENT_LOG" '^arg\[5\]=default$'
 assert_file_grep "the agent got a write grant scoped to its own bundle" "$STUB_AGENT_LOG" \
-  'arg[6]=--allowedTools=Edit(./.verdict/state/local-launch/**)' -Fx
+  'arg[6]=--allowedTools=Edit(./.verdict/state/local-launch/**/*.json)' -Fx
 assert_file_grep "the agent got the operator's pass-through flags in order" "$STUB_AGENT_LOG" \
   '^arg\[7\]=--model$'
 assert_file_grep "the operator's flag kept its operand" "$STUB_AGENT_LOG" '^arg\[8\]=opus$'
@@ -276,13 +276,13 @@ rm -f "$STUB_AGENT_LOG"
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --json -- --tools Read
 assert_exit "a pass-through tool flag still launches" 0
 assert_file_grep "the row's shell denial stays first" "$STUB_AGENT_LOG" \
-  '^arg\[1\]=--disallowedTools=Bash,PowerShell$'
+  '^arg\[1\]=--disallowedTools=Bash,PowerShell,LSP$'
 assert_file_grep "the operator's tool flag reached the child" "$STUB_AGENT_LOG" '^arg\[6\]=--tools$'
 assert_file_grep "the operator's tool flag kept its operand" "$STUB_AGENT_LOG" '^arg\[7\]=Read$'
 assert_file_nogrep "the operator's tool flag replaces verdict's review grant" "$STUB_AGENT_LOG" \
   "Edit(" "-F"
 assert_json_field "the recorded argv keeps the denial and hides the operator's tool flag" "true" \
-  '.data.argv[2] == "--disallowedTools=Bash,PowerShell" and .data.argv[3] == "--setting-sources=user" and .data.argv[4] == "--strict-mcp-config" and .data.argv[5] == "--permission-mode" and .data.argv[6] == "default" and .data.argv[7] == "***REDACTED***" and .data.argv[8] == "***REDACTED***"'
+  '.data.argv[2] == "--disallowedTools=Bash,PowerShell,LSP" and .data.argv[3] == "--setting-sources=user" and .data.argv[4] == "--strict-mcp-config" and .data.argv[5] == "--permission-mode" and .data.argv[6] == "default" and .data.argv[7] == "***REDACTED***" and .data.argv[8] == "***REDACTED***"'
 
 assert_json_field "launcher.json carries its own schema_version" "1" '.schema_version' "$LAUNCHER"
 assert_json_field "launcher.json records the agent name" "claude" '.agent' "$LAUNCHER"
