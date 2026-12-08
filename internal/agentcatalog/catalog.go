@@ -566,7 +566,7 @@ var catalog = []Agent{
 		Name: "claude",
 		Logins: &Logins{
 			Citation: docClaudeIAM,
-			Files:    []string{".claude/.credentials.json", ".claude.json"},
+			Files:    []string{".claude/.credentials.json", ".claude.json", ".claude/backups"},
 			Moved:    []LoginVar{{Name: envClaudeConfig, Root: rootClaude}, {Name: envClaudeConfig}},
 		},
 		Launch: &Launch{
@@ -1352,7 +1352,7 @@ var catalog = []Agent{
 			Citation: "https://github.com/openclaw/openclaw/blob/main/src/config/paths.ts",
 			Files: []string{
 				".openclaw/openclaw.json", ".openclaw/.env", ".openclaw/credentials", ".openclaw/agents",
-				".openclaw/state",
+				".openclaw/state", ".openclaw/identity", ".openclaw/devices",
 			},
 			Moved: []LoginVar{
 				{Name: "OPENCLAW_HOME"},

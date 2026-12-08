@@ -29,7 +29,7 @@ func TestReviewSandboxHidesEveryDeclaredLogin(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
 	for agent, own := range map[string][]string{
-		"claude": {".claude.json", ".claude/.credentials.json"},
+		"claude": {".claude.json", ".claude/.credentials.json", ".claude/backups/canary"},
 		"pi":     nil,
 	} {
 		t.Run(agent, func(t *testing.T) {
