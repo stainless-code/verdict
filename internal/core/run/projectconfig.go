@@ -161,14 +161,14 @@ var OthersWrite = writableByOthers
 // looks; a process outside verdict's sandbox that walks upward would also load
 // what appears afterwards.
 func sharedAbove(cwd string) string {
-	return firstWritable(contenttree.Resolved(cwd), os.Stat)
+	return firstWritable(contenttree.Resolved(cwd), os.Stat, OthersWrite)
 }
 
 // firstWritable walks the directories above cwd up to the filesystem root. One
 // that cannot be read about counts: nothing shows that it is private.
-func firstWritable(cwd string, stat func(string) (fs.FileInfo, error)) string {
+func firstWritable(cwd string, stat func(string) (fs.FileInfo, error), writes func(fs.FileInfo) bool) string {
 	for dir := filepath.Dir(cwd); ; dir = filepath.Dir(dir) {
-		if info, err := stat(dir); err != nil || OthersWrite(info) {
+		if info, err := stat(dir); err != nil || writes(info) {
 			return dir
 		}
 		if filepath.Dir(dir) == dir {

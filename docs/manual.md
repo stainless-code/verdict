@@ -4457,14 +4457,17 @@ reviewed checkout, or below another user's listed path.
 A probe, and a launch verdict does not sandbox (`codex`'s own sandbox
 included), also refuses when any directory above the one it starts in, up to
 the root, can be written by another user: one they own, one anyone can write,
-or one a group other than your primary group can write, sticky bit or not. The
-code is `agent-mismatch` for a probe and `agent-spawn-failed` for a launch,
-and the message names the directory. A shared temp directory such as `/tmp`
-does not stop a launch: its snapshot goes under `verdict/snapshots` in your
-user cache directory instead. When the cache is shared too, move it
-(`XDG_CACHE_HOME`) or the temp directory (`TMPDIR`) somewhere private. The
-check reads owners and permission bits, not access control lists, and does not
-run on Windows.
+or one a group can write, sticky bit or not. Only your own private group is
+excepted: nobody else is in it, and you are in it or it is named after you, so
+groups such as `staff`, `users`, `admin` and `wheel` count as shared.
+Membership comes from `/etc/group` and `/etc/passwd`; an account a directory
+service holds, an ordinary macOS one included, is not in them, so every
+group-writable directory counts as shared for it. The code is `agent-mismatch`
+for a probe and `agent-spawn-failed` for a launch, and the message names the
+directory. A shared temp directory such as `/tmp` does not stop a launch: its
+snapshot goes under `verdict/snapshots` in your user cache directory instead.
+When the cache is shared too, move it (`XDG_CACHE_HOME`) or the temp directory
+(`TMPDIR`) somewhere private.
 
 Where a CLI documents a switch for project configuration, a review launch sets
 it as well, over whatever your environment holds:
@@ -4494,17 +4497,19 @@ and your own configuration. Even then the snapshot holds none of the tree's.
 reference](https://learn.chatgpt.com/docs/developer-commands?surface=cli))
 
 The rule covers every launch verdict makes on a reviewed tree, the identity
-probe included. It does not cover three things that are not review launches.
-[`loop`'s fix step](#agent-self-review-loop) edits your checkout, so your
-agent loads that directory's configuration as it would if you ran it there. A
-`--print` render is a command you run yourself, in your directory, without the
-environment switches above. And [`verify
---sandbox`](#enforced-sandbox-verify---sandbox) runs your verifier command
-from the reviewed tree by design.
+probe included. Not covered:
 
-Nor does the rule reach what an agent starts over the code itself. A language
-server can run a project's build steps as it indexes, so turn language
-servers off for reviews.
+- [`loop`'s fix step](#agent-self-review-loop), which edits your checkout, so
+  your agent loads that directory's configuration as it would if you ran it
+  there;
+- a `--print` render, a command you run yourself, in your directory, without
+  the environment switches above;
+- [`verify --sandbox`](#enforced-sandbox-verify---sandbox), which runs your
+  verifier command from the reviewed tree by design;
+- language servers an agent starts over its copy, which can run a project's
+  build steps as they index: turn language servers off for reviews;
+- Windows, for the shared-directory check;
+- access control lists: that check reads owners and permission bits alone.
 
 ### Review snapshot
 

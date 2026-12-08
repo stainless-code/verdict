@@ -125,8 +125,9 @@ In scope (highest priority first):
   environment; and a launch refuses when another user owns such a path in a
   directory above its copy. On macOS and Linux, a probe and a launch verdict
   does not sandbox also refuse when another user can write to any directory
-  above the one they start in; owners and permission bits are read, access
-  control lists are not, and Windows is not covered. Not review
+  above the one they start in, a group counting unless nobody but the
+  operator is in it; owners and permission bits are read, access control
+  lists are not, and Windows is not covered. Not review
   launches, and outside this rule: the loop's fix spawn, which loads the
   configuration of the checkout it edits; a command `--print` renders for the
   operator to run; and `verify --sandbox`, whose verifier commands come from
