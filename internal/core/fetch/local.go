@@ -228,6 +228,16 @@ func localBundleDir(root, slug string) (string, *core.RefusalError) {
 	return dir, refuseSymlinkedBundleDir(root, dir)
 }
 
+// openLocalBundle makes the run's first writes safe: a consented run's ledger
+// is checked, then any delta an earlier remote fetch left is dropped, because a
+// fetch-local run never owns --base-sha and is always non-delta.
+func openLocalBundle(consent bool, dir string) *core.RefusalError {
+	if ref := checkConsentedLedger(consent, dir); ref != nil {
+		return ref
+	}
+	return clearStaleIncremental(dir)
+}
+
 // localSetup owns the fetch-local preamble: slug gate, worktree check,
 // mode resolution, and the bundle directory.
 func localSetup(
@@ -242,9 +252,7 @@ func localSetup(
 		return localMode{}, "", "", ref
 	}
 	ctx2.dir = dir
-	// A fetch-local run never owns --base-sha, so it is always non-delta:
-	// drop any leftover delta from an earlier remote fetch into this bundle.
-	if ref := clearStaleIncremental(dir); ref != nil {
+	if ref := openLocalBundle(f.BudgetConsent, dir); ref != nil {
 		return localMode{}, "", "", ref
 	}
 	if res, err := ctx2.runner.run(ctx, gitCmdRevParse, "--is-inside-work-tree"); err != nil {

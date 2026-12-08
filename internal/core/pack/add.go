@@ -17,6 +17,7 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/gitsource"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -428,7 +429,7 @@ func cloneSource(
 	if err != nil {
 		return nil, badPack(fmt.Sprintf("could not create a pack work dir: %v", err))
 	}
-	cleanup := func() { _ = os.RemoveAll(tmp) }
+	cleanup := func() { _ = storepath.RemoveAll(tmp) }
 	if ref := prepareGitEnv(tmp); ref != nil {
 		cleanup()
 		return nil, ref
@@ -467,7 +468,7 @@ func resolveClone(
 	if ref := runGitPackOK(ctx, cmdr, env, clone, checkoutSub, "--detach", sha); ref != nil {
 		return "", ref
 	}
-	if err := os.RemoveAll(filepath.Join(clone, ".git")); err != nil {
+	if err := storepath.RemoveAll(filepath.Join(clone, ".git")); err != nil {
 		return "", badPack(fmt.Sprintf("clean the pack clone metadata: %v", err))
 	}
 	return sha, checkCloneBounds(clone, bound)
@@ -477,7 +478,7 @@ func resolveClone(
 // Windows clone uses in place of /dev/null.
 func prepareGitEnv(tmp string) *core.RefusalError {
 	for _, dir := range []string{"home", "cache", "config", "data", "state"} {
-		if err := os.MkdirAll(filepath.Join(tmp, dir), packDirPerm); err != nil {
+		if err := storepath.MkdirAll(filepath.Join(tmp, dir), packDirPerm); err != nil {
 			return badPack(fmt.Sprintf("could not create the pack work dir: %v", err))
 		}
 	}
@@ -788,7 +789,7 @@ func vendorPack(root, srcDir, slug string, p *Pack) (string, *core.RefusalError)
 		return "", ref
 	}
 	backup, swapRef := swapVendored(dest, packsDir, slug, stage)
-	if cleanupErr := os.RemoveAll(stage); cleanupErr != nil {
+	if cleanupErr := storepath.RemoveAll(stage); cleanupErr != nil {
 		if swapRef != nil {
 			return "", cleanupStageFailure(swapRef, cleanupErr)
 		}
@@ -809,7 +810,7 @@ func sweepStaleVendored(packsDir, slug string) *core.RefusalError {
 		if !strings.HasPrefix(name, stagingDot+slug+".tmp-") && !strings.HasPrefix(name, stagingDot+slug+".old-") {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(packsDir, name)); err != nil {
+		if err := storepath.RemoveAll(filepath.Join(packsDir, name)); err != nil {
 			return &core.RefusalError{
 				Code: CodePackStagingStale,
 				Message: core.Msgf("remove the stale %s/%s: %v — delete that path by hand, then re-run",
@@ -824,14 +825,14 @@ func sweepStaleVendored(packsDir, slug string) *core.RefusalError {
 // pack root. Every failure closes the staging root before removing the tree:
 // Windows refuses to delete a directory with an open handle.
 func stageVendored(src *os.Root, packsDir, slug string, p *Pack) (string, *core.RefusalError) {
-	stage, err := os.MkdirTemp(packsDir, stagingDot+slug+".tmp-")
+	stage, err := storepath.MkdirTemp(packsDir, stagingDot+slug+".tmp-")
 	if err != nil {
 		return "", badPack(fmt.Sprintf("create a staging directory under %s: %v", RepoPacksDir, err))
 	}
 	stageRoot, err := os.OpenRoot(stage)
 	if err != nil {
 		return "", cleanupStageFailure(badPack(
-			fmt.Sprintf("open the pack staging directory: %v", err)), os.RemoveAll(stage))
+			fmt.Sprintf("open the pack staging directory: %v", err)), storepath.RemoveAll(stage))
 	}
 	if ref := writeVendored(stageRoot, src, rootSelf, p); ref != nil {
 		return "", cleanupStageFailure(ref, closeStage(stageRoot, stage))
@@ -841,7 +842,7 @@ func stageVendored(src *os.Root, packsDir, slug string, p *Pack) (string, *core.
 	}
 	if err := stageRoot.Close(); err != nil {
 		return "", cleanupStageFailure(badPack(
-			fmt.Sprintf("close the pack staging directory: %v", err)), os.RemoveAll(stage))
+			fmt.Sprintf("close the pack staging directory: %v", err)), storepath.RemoveAll(stage))
 	}
 	return stage, nil
 }
@@ -851,7 +852,7 @@ func stageVendored(src *os.Root, packsDir, slug string, p *Pack) (string, *core.
 func closeStage(root *os.Root, stage string) error {
 	return errors.Join( //nolint:wrapcheck // wrapOp names each cause; Join only combines them
 		wrapOp("close the staging root", root.Close()),
-		wrapOp("remove the staging tree", os.RemoveAll(stage)),
+		wrapOp("remove the staging tree", storepath.RemoveAll(stage)),
 	)
 }
 
@@ -894,7 +895,7 @@ func swapVendored(dest *os.Root, packsDir, slug, stage string) (string, *core.Re
 // undoVendored restores the tree a failed lock write replaced, or removes the
 // tree a first add installed.
 func undoVendored(root, slug, backup string) error {
-	dest, err := os.OpenRoot(filepath.Join(root, filepath.FromSlash(RepoPacksDir)))
+	dest, err := storepath.OpenRoot(filepath.Join(root, filepath.FromSlash(RepoPacksDir)))
 	if err != nil {
 		return wrapOp("open the pack root", err)
 	}
@@ -913,7 +914,7 @@ func dropVendoredBackup(root, backup string) error {
 	if backup == "" {
 		return nil
 	}
-	dest, err := os.OpenRoot(filepath.Join(root, filepath.FromSlash(RepoPacksDir)))
+	dest, err := storepath.OpenRoot(filepath.Join(root, filepath.FromSlash(RepoPacksDir)))
 	if err != nil {
 		return wrapOp("open the pack root", err)
 	}
@@ -930,12 +931,12 @@ func backupVendored(dest *os.Root, packsDir, slug string) (string, *core.Refusal
 		}
 		return "", badPack(fmt.Sprintf("inspect %s/%s: %v", RepoPacksDir, slug, err))
 	}
-	holder, err := os.MkdirTemp(packsDir, stagingDot+slug+".old-")
+	holder, err := storepath.MkdirTemp(packsDir, stagingDot+slug+".old-")
 	if err != nil {
 		return "", badPack(fmt.Sprintf("create a backup directory under %s: %v", RepoPacksDir, err))
 	}
 	backup := filepath.Base(holder)
-	if err := os.Remove(holder); err != nil {
+	if err := storepath.Remove(holder); err != nil {
 		return "", badPack(fmt.Sprintf("prepare the %s/%s backup: %v", RepoPacksDir, slug, err))
 	}
 	if err := dest.Rename(slug, backup); err != nil {
@@ -960,7 +961,7 @@ func verifyVendored(packsDir, slug string, p *Pack) *core.RefusalError {
 // [os.Root]; a symlink or non-directory refuses.
 func openPacksRoot(root string) (*os.Root, string, *core.RefusalError) {
 	dir := filepath.Join(root, filepath.FromSlash(RepoPacksDir))
-	if err := os.MkdirAll(dir, packDirPerm); err != nil {
+	if err := storepath.MkdirAll(dir, packDirPerm); err != nil {
 		return nil, "", badPack(fmt.Sprintf("create %s: %v", RepoPacksDir, err))
 	}
 	info, err := os.Lstat(dir)
@@ -970,7 +971,7 @@ func openPacksRoot(root string) (*os.Root, string, *core.RefusalError) {
 	if info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
 		return nil, "", unsafePath(dir)
 	}
-	handle, err := os.OpenRoot(dir)
+	handle, err := storepath.OpenRoot(dir)
 	if err != nil {
 		return nil, "", badPack(fmt.Sprintf("open %s: %v", RepoPacksDir, err))
 	}

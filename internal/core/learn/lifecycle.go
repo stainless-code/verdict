@@ -14,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core/pack"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/kb"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const rejectionDir = ".verdict/learning-rejections"
@@ -82,6 +83,9 @@ func (st *state) persistRejection(id string, row *jq.Obj) *core.RefusalError {
 		return st.refuse(codeLearnFailed, err.Error())
 	}
 	defer root.Close()
+	if err := st.confineRejection(id); err != nil {
+		return st.refuse(codeLearnFailed, err.Error())
+	}
 	if err := root.MkdirAll(rejectionDir, proposalDirMode); err != nil {
 		return st.refuse(codeLearnFailed, err.Error())
 	}
@@ -94,6 +98,15 @@ func (st *state) persistRejection(id string, row *jq.Obj) *core.RefusalError {
 		return st.refuse(codeLearnFailed, err.Error())
 	}
 	return nil
+}
+
+// confineRejection asks the store rule about both directories a rejection
+// touches: a root confines what is under the repository, not the way there.
+func (st *state) confineRejection(id string) error {
+	if err := storepath.CheckDir(filepath.Join(st.root, rejectionDir)); err != nil {
+		return err //nolint:wrapcheck // the store rule's own sentence is the refusal
+	}
+	return storepath.Check(filepath.Join(st.root, learningsDir, id)) //nolint:wrapcheck // as above
 }
 
 func (st *state) checkRejectable(id string) *core.RefusalError {

@@ -19,6 +19,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storelock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -100,7 +101,8 @@ func marshalLine(v any) ([]byte, error) {
 // journal path, and truncating whole lines atomically when the file exceeds
 // maxBytes.
 func appendLineWithLimits(path, repo string, raw []byte, now time.Time, wait time.Duration, maxBytes, keepBytes int64) error {
-	if err := os.MkdirAll(filepath.Dir(path), journalDirMode); err != nil {
+	dir, _ := filepath.Split(path) // as written: filepath.Dir would clean it
+	if err := journalDir(dir); err != nil {
 		return wrapErr("create journal dir for "+path, err)
 	}
 	if err := refuseSymlink(path); err != nil {
@@ -122,6 +124,18 @@ func appendLineWithLimits(path, repo string, raw []byte, now time.Time, wait tim
 		return truncateLocked(path, repo, now, keepBytes)
 	}
 	return nil
+}
+
+// journalOwnDirs counts the directories of a journal path verdict creates
+// under the user's state directory: `verdict`, `journal`, and the
+// repository's key. None of them may be a link.
+const journalOwnDirs = 3
+
+func journalDir(dir string) error {
+	if err := storepath.CheckTail(dir, journalOwnDirs); err != nil {
+		return err //nolint:wrapcheck // the store rule's own sentence; the caller names the journal
+	}
+	return storepath.MkdirAll(dir, journalDirMode) //nolint:wrapcheck // the caller names the journal
 }
 
 func refuseSymlink(path string) error {

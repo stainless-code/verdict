@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -83,7 +84,7 @@ func writeAuthor(ctx2 *fetchRunCtx) error {
 }
 
 func discardAuthor(dir string) error {
-	if err := os.Remove(dir + suffixAuthor); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := storepath.Remove(dir + suffixAuthor); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not remove %s/author.json: %v", dir, err)}
 	}
 	return nil

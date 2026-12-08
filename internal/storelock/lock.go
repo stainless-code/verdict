@@ -1,14 +1,20 @@
 // Package storelock is the OS advisory lock that keeps one store's
 // read-modify-write to one writer at a time: flock on Unix, LockFileEx on
-// Windows.
+// Windows. The lock is only ever a plain file with one name: a lock path sits
+// in a directory other processes can write, so it is never followed, and
+// nothing is created through it, nor through a linked store directory above it
+// ([storepath]).
 package storelock
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"time"
+
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -30,6 +36,16 @@ const (
 // ErrBusy marks a store whose lock could not be taken inside the wait window.
 // The holder is still running, so the caller may retry.
 var ErrBusy = errors.New("store lock busy")
+
+// ErrUnsafe marks a lock path that is not a plain file of its own. Its message
+// names the remedy, so a caller adds none.
+var ErrUnsafe = errors.New("is not a plain lock file")
+
+// Why a lock path is refused.
+const (
+	whySymlink    = "a symlink"
+	whyNotRegular = "not a regular file"
+)
 
 // LockPath names the lock file beside the store at path.
 func LockPath(store string) string { return store + LockSuffix }
@@ -60,16 +76,57 @@ func AcquireContext(ctx context.Context, store string, wait time.Duration) (func
 }
 
 func acquire(store string, wait time.Duration, pause func() error) (func(), error) {
-	file := LockPath(store)
-	f, err := os.OpenFile(file, os.O_CREATE|os.O_RDWR, lockMode)
+	if err := storepath.Check(LockPath(store)); err != nil {
+		return nil, fmt.Errorf("store lock %s: %w", LockPath(store), err) //nolint:wrapcheck // the file names the lock
+	}
+	f, err := openLock(LockPath(store))
 	if err != nil {
-		return nil, fmt.Errorf("store lock %s: %w", file, err) //nolint:wrapcheck // the file names the lock
+		return nil, err
 	}
 	if err := awaitLock(f, time.Now().Add(wait), pause); err != nil {
 		_ = f.Close()
 		return nil, err
 	}
 	return func() { _ = f.Close() }, nil
+}
+
+// openLock opens the lock file, creating it when there is none. openFlags keeps
+// the open from following a link, and [unsafeFile] answers for the descriptor
+// that would be locked, so a name swapped under the open cannot answer for it.
+func openLock(file string) (*os.File, error) {
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_RDWR|openFlags, lockMode)
+	if err != nil {
+		if why := unsafeName(file); why != "" {
+			return nil, unsafeLock(file, why)
+		}
+		return nil, fmt.Errorf("store lock %s: %w", file, err) //nolint:wrapcheck // the file names the lock
+	}
+	if why := unsafeFile(f); why != "" {
+		_ = f.Close()
+		return nil, unsafeLock(file, why)
+	}
+	return f, nil
+}
+
+// unsafeName says why the open of file refused what is there, "" when it failed
+// for another reason.
+func unsafeName(file string) string {
+	info, err := os.Lstat(file)
+	switch {
+	case err != nil:
+		return ""
+	case info.Mode()&fs.ModeSymlink != 0:
+		return whySymlink
+	case !info.Mode().IsRegular():
+		return whyNotRegular
+	}
+	return ""
+}
+
+func unsafeLock(file, why string) error {
+	//nolint:wrapcheck // the package's own sentinel
+	return fmt.Errorf("store lock %s %w (%s): remove it while no other run is writing, then re-run",
+		file, ErrUnsafe, why)
 }
 
 // awaitLock polls the kernel for the lock until deadline, refusing [ErrBusy]

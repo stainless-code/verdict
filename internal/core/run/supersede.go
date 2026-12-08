@@ -13,6 +13,7 @@ import (
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	"github.com/stainless-code/verdict/internal/core/repair"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 func (st *state) launchSelected(ctx context.Context, args *launchArgs, rounds int) (*core.RunResponse, *core.RefusalError) {
@@ -246,7 +247,7 @@ const retirementDirMode = 0o700
 func retireArtifacts(dir string) (string, error) {
 	location := filepath.Join(supersededDir, repair.Nonce())
 	staging := location + ".retiring"
-	root, err := os.OpenRoot(dir)
+	root, err := storepath.OpenRoot(dir)
 	if err != nil {
 		return staging, jq.NewErrf("open retirement root: %v", err)
 	}

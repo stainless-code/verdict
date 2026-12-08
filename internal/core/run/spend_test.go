@@ -116,7 +116,7 @@ func TestSpendAppendKeepsLedgerReadable(t *testing.T) {
 	t.Parallel()
 	state, dir := spendState(t)
 	state.req.ConsentOverBudget = true
-	raw := append(append([]byte(`["`), bytes.Repeat([]byte("a"), 1048570)...), []byte("\"]\n")...)
+	raw := append(append([]byte(`[{"a":"`), bytes.Repeat([]byte("a"), 1048560)...), []byte("\"}]\n")...)
 	path := filepath.Join(dir, "budget.json")
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)

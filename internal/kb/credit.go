@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/storelock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // ApplyCredit stages one credit op per cited rule
@@ -396,20 +397,26 @@ func reviewIDOf(postPath string) any {
 	return id
 }
 
+// opAppendJoin names the joins log write in its errors.
+const opAppendJoin = "append joins"
+
 // appendJoin appends one row to the joins log (creating it when absent).
 // A deferred-Close error after a failed write is already reported; after a
 // successful write the close is checked like any other flush.
 func (c *Ctx) appendJoin(line string) error {
+	if err := storepath.CheckFile(c.path(Joins)); err != nil {
+		return jq.Sealed(opAppendJoin, err)
+	}
 	f, err := os.OpenFile(c.path(Joins), os.O_WRONLY|os.O_APPEND|os.O_CREATE, storeFileMode)
 	if err != nil {
-		return jq.Sealed("append joins", err)
+		return jq.Sealed(opAppendJoin, err)
 	}
 	if _, err := f.WriteString(line); err != nil {
 		_ = f.Close() // write error already returned; close adds nothing
-		return jq.Sealed("append joins", err)
+		return jq.Sealed(opAppendJoin, err)
 	}
 	if err := f.Close(); err != nil {
-		return jq.Sealed("append joins", err)
+		return jq.Sealed(opAppendJoin, err)
 	}
 	return nil
 }

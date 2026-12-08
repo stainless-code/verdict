@@ -23,6 +23,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Replay constants. The bundle name is the fetch-local name the store prefixes
@@ -954,7 +955,7 @@ func (st *state) writeMarker(dir, run string, n int, c *Candidate, agent string)
 // writePR lands one PR's resume record atomically under prs/<NNN>/.
 func (st *state) writePR(run string, n int, doc *ReplayPRDoc) *core.RefusalError {
 	dir := st.prDir(run, n)
-	if err := os.MkdirAll(dir, dirPerm); err != nil {
+	if err := storepath.MkdirAll(dir, dirPerm); err != nil {
 		return st.refuse(codeBacktestFail, "cannot create "+display(st.root, dir)+labelSep+err.Error())
 	}
 	path := filepath.Join(dir, replayFile)
@@ -997,7 +998,7 @@ func (st *state) worktreeAdd(
 	ctx context.Context, run string, n int, head string,
 ) (string, string, string, *core.RefusalError) {
 	state := readcommon.StateDir(st.root)
-	if err := os.MkdirAll(state, dirPerm); err != nil {
+	if err := storepath.MkdirAll(state, dirPerm); err != nil {
 		return "", "", "", st.refuse(codeBacktestFail, "cannot create "+display(st.root, state)+labelSep+err.Error())
 	}
 	dir := filepath.ToSlash(filepath.Join(state, worktreePrefix+run+"-"+strconv.Itoa(n)))
@@ -1075,7 +1076,7 @@ func (st *state) worktreeDetail(ctx context.Context, args ...string) string {
 func (st *state) worktreeDrop(ctx context.Context, dir string) {
 	ctx = context.WithoutCancel(ctx)
 	st.worktreeDetail(ctx, gitWorktreeRemove, flagForce, dir)
-	_ = os.RemoveAll(dir)
+	_ = storepath.RemoveAll(dir)
 	st.worktreeDetail(ctx, gitWorktreePrune)
 }
 
@@ -1086,7 +1087,7 @@ func (st *state) worktreeDrop(ctx context.Context, dir string) {
 func (st *state) worktreeRemove(ctx context.Context, dir string) {
 	ctx = context.WithoutCancel(ctx)
 	detail := st.worktreeDetail(ctx, gitWorktreeRemove, flagForce, dir)
-	_ = os.RemoveAll(dir)
+	_ = storepath.RemoveAll(dir)
 	pruned := st.worktreeDetail(ctx, gitWorktreePrune)
 	if detail == "" && pruned == "" {
 		return

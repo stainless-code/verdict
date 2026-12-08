@@ -1266,6 +1266,30 @@ file itself persists — it carries nothing, and an attach brings
 `.verdict/.gitignore` to the tracked contract (the `incidents.jsonl.lock` line,
 written with `kb.jsonl.lock`) so the lock file is never worktree dirt.
 
+Every `.lock` file verdict takes, here and elsewhere, must be a plain file with
+one name. A symlink (dangling or not), a hard-linked file, or anything that is
+not a regular file is refused, and nothing is created or written through it. The
+refusal comes under the code of whatever wanted the lock, such as
+`learn-failed`, `record-failed`, or `triage-failed`; the journal and a rule's
+credit warn and skip their write instead. Remove the file while no other run is
+writing, then re-run.
+
+No lock, write, or removal passes a linked directory either. From `.verdict`
+down, every directory on the way must be a real one: a symlink or a Windows
+junction refuses wherever it points, even back inside the repository, with
+`<path> is a symlink: refusing to write through it; replace the link with a real
+file or directory, then re-run`. A `..` anywhere after `.verdict` in a path
+verdict would write or remove, such as `report --output
+.verdict/state/42/../report.md`, refuses too: name the file without it. Either
+refusal comes under the code of whatever wanted the write, `bad-config` where
+the verb checks the bundle first, and the spend readers report
+[`spend-unreadable`](#unreadable-spend-receipts-spend-unreadable). The journal
+holds the directories it creates under your state directory
+(`verdict/journal/<repo>`) to the same rule and warns instead of writing.
+`~/.verdict/bin`, where verdict is installed, is no store and may be a link. The
+check looks at the path as the write begins: it does not stop a process that
+swaps a link in while verdict is writing.
+
 Exposure and acceptance: `learn --status` (text and `--json`) joins
 `kb-recall.json` manifests, finding `kb` cites, and `kb-joins.jsonl` across
 reviewed bundles to report per rule: `recalled_in` (measured bundles whose
@@ -5625,6 +5649,49 @@ so a repo with no priced history has an unknown pending projection. The ceiling
 then enforces against month-to-date known spend alone and warns about the unknown
 pending leg, unless `require_known_estimate` refuses the run typed
 `budget-unknown` until consented.
+
+#### Unreadable spend receipts (`spend-unreadable`)
+
+Only a missing file reads as no spend. A receipt that is there but cannot be
+counted refuses typed `spend-unreadable`, and `--consent-over-budget` does not
+lift it: consent approves spend over a limit, not spend nobody can read. The
+receipts are each bundle's `budget.json` (a JSON array of objects), `cost.json`,
+and `chunks/chunk-*.cost.json` (an object or an array of objects), plus the
+bundle directories, `.verdict/state`, and `.verdict` that hold them: a link at
+any of those, to something or to nothing, is not an absent one. verdict's own isolated
+checkouts (a `.worktree-` directory that is a linked git worktree) hold none;
+every other directory there is a bundle, whatever its name.
+
+- `fetch` and `fetch-local` given `--consent-over-budget` check the bundle's
+  `budget.json` before they write anything into the bundle, so a refusal leaves
+  it as it was. A ledger with no room for another receipt refuses
+  `record-failed` there. So does a receipt that cannot be written, or a
+  `budget.json.lock` that is not a plain file, when the run comes to record it.
+- No writer replaces a ledger with one the next read would refuse: it refuses
+  `record-failed` and leaves the file as it was.
+- `run` and `loop` check the bundle's `budget.json` before appending to it.
+- Under a monthly ceiling, `run` and `loop` also check every receipt under
+  `.verdict/state/` before a launch, older months included: a file's month is
+  unknown until it is read. A bundle counted from its spawn receipts is held to
+  its cost records too.
+- `loop --max-cost-usd` stops `cost-budget`, carrying this refusal, when a
+  round's receipt cannot be read, even in a round whose gate passed.
+- `report --cost` and the `fetch` estimate authorize nothing, so they warn
+  instead; the `mtd` block then leaves the remaining ceiling unknown.
+
+The message names up to three files, each with what is wrong:
+
+| The file                                                        | Remedy                                                                                                |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `is a symlink`, `is a symlink or sits below one`                | Replace the link with a file or directory of its own; verdict writes no links here.                   |
+| `cannot be read (…)`                                            | Make it readable: check its permissions and the disk.                                                 |
+| `is not a regular file`, `is not a directory`                   | Move it aside.                                                                                        |
+| `is not a JSON spend record`, `is larger than any spend record` | Repair the JSON. Or move the file aside after noting what it records: verdict then stops counting it. |
+| `changed while it was read`                                     | Wait for whatever is writing it.                                                                      |
+
+Then re-run. Personal settings follow the same rule: a `settings.json`, or its
+directory, that is a link to nothing refuses `bad-config` instead of reading as
+no ceiling.
 
 Lens evidence and group costs are read by two consumers with different
 strictness, and both are visible in `report --cost` and the typed refusals.

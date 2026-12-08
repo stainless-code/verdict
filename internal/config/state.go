@@ -11,6 +11,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // State layout: the `.verdict` directory itself is never ignored. Only
@@ -365,10 +366,10 @@ func (l Layout) CreateBundleDir(name string) (bool, *stateError) {
 	if serr != nil {
 		return false, serr
 	}
-	if err := os.MkdirAll(filepath.Dir(full), stateDirPerm); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(full), stateDirPerm); err != nil {
 		return false, &stateError{msg: "could not create " + filepath.Dir(full), cause: err}
 	}
-	err := os.Mkdir(full, stateDirPerm)
+	err := storepath.Mkdir(full, stateDirPerm)
 	if err == nil {
 		return true, nil
 	}
@@ -440,25 +441,25 @@ func ensureManagedDir(root, name string) *stateError {
 	if serr != nil {
 		return serr
 	}
-	if err := os.MkdirAll(full, stateDirPerm); err != nil {
+	if err := storepath.MkdirAll(full, stateDirPerm); err != nil {
 		return &stateError{msg: "could not create " + full, cause: err}
 	}
 	return nil
 }
 
 // anchoredManagedPath resolves one managed repository-relative path and
-// refuses symlinks in every managed component, creating nothing.
+// refuses symlinks in every managed component, creating nothing. The link walk
+// runs first, so a linked component earns the shared store refusal, naming the
+// link, wherever it points.
 func anchoredManagedPath(root, name string) (string, *stateError) {
-	full, serr := confineJoin(root, name)
-	if serr != nil {
-		return "", serr
-	}
-	for component := full; component != root; component = filepath.Dir(component) {
-		if serr := refuseSymlinkLeaf(component, name); serr != nil {
+	full := filepath.Join(root, name)
+	for component := full; len(component) > len(root); component = filepath.Dir(component) {
+		rel := strings.TrimPrefix(component, root+string(filepath.Separator))
+		if serr := refuseSymlinkLeaf(component, rel); serr != nil {
 			return "", serr
 		}
 	}
-	return full, nil
+	return confineJoin(root, name)
 }
 
 // EnsureStateDir creates the ignored local state directory with its
@@ -586,8 +587,8 @@ func refuseSymlinkLeaf(full, name string) *stateError {
 	if err != nil {
 		return &stateError{msg: "could not inspect " + name, cause: err}
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return &stateError{msg: name + " is a symlink: refusing to write through it", operator: true}
+	if storepath.IsLink(info.Mode()) {
+		return &stateError{msg: storepath.Linked(name).Error(), operator: true}
 	}
 	return nil
 }

@@ -256,7 +256,7 @@ func TestGroupedReceiptBodyStatesGroupsAndOverride(t *testing.T) {
 	if !st.receiptNeeded {
 		t.Fatal("consent armed no receipt")
 	}
-	writeBudgetReceipt(r, &st, root, "2026-11-02T12:00:00Z")
+	recordConsent(t, r, &st, root)
 	body := readReceipt(t, root)
 	for _, want := range []string{
 		`"group": "group-a"`, `"projected_usd": 5.5`, `"guard_usd": 5`, `"over_guard": true`,
@@ -284,7 +284,7 @@ func TestGroupedReceiptBodyStatesKnownLowerBound(t *testing.T) {
 	if err := budgetGate(r, &st, resolved, true); err != nil {
 		t.Fatalf("consented grouped gate = %v, want nil", err)
 	}
-	writeBudgetReceipt(r, &st, root, "2026-11-02T12:00:00Z")
+	recordConsent(t, r, &st, root)
 	body := readReceipt(t, root)
 	for _, want := range []string{
 		`"personal_basis": "known-lower-bound"`, `"personal_known_subtotal_usd": 8`,
@@ -474,4 +474,12 @@ func writeMeasuredUsage(t *testing.T, root, usd string) string {
 		"tokens":{"input":3000,"output":170},"usd":`+usd+`,"started_at":"2000-01-01T00:00:00Z",
 		"ended_at":"2099-01-01T00:00:00Z"}`)
 	return path
+}
+
+// recordConsent writes the armed receipt.
+func recordConsent(t *testing.T, r *session, st *budgetState, dir string) {
+	t.Helper()
+	if ref := writeBudgetReceipt(t.Context(), r, st, dir, "2026-11-02T12:00:00Z"); ref != nil {
+		t.Fatal(ref)
+	}
 }

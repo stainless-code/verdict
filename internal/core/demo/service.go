@@ -29,6 +29,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core/reviewflow"
 	runcore "github.com/stainless-code/verdict/internal/core/run"
 	"github.com/stainless-code/verdict/internal/gitcmd"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -144,7 +145,7 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	Warnings       []string
 	JSONMode       bool
 	Keep           bool
-	// RemoveAll deletes the disposable directory; nil reads [os.RemoveAll]. The
+	// RemoveAll deletes the disposable directory; nil reads [storepath.RemoveAll]. The
 	// adapter never sets it: the seam exists so a cleanup failure is graded
 	// without depending on directory modes, which a root-run CI ignores.
 	RemoveAll func(string) error `json:"-"`
@@ -253,7 +254,7 @@ func tempRoot(req *Request) (string, *core.RefusalError) {
 	if ref := tempParentRefusal(req, checkout); ref != nil {
 		return "", ref
 	}
-	created, err := os.MkdirTemp(req.TmpRoot, tempPattern)
+	created, err := storepath.MkdirTemp(req.TmpRoot, tempPattern)
 	if err != nil {
 		return "", &core.RefusalError{
 			Code:    codeFetchFailed,
@@ -369,7 +370,7 @@ func inside(dir, path string) bool {
 func resolveTempDir(created string) (string, *core.RefusalError) {
 	dir, err := filepath.EvalSymlinks(created)
 	if err != nil {
-		_ = os.RemoveAll(created)
+		_ = storepath.RemoveAll(created)
 		return "", &core.RefusalError{
 			Code:    codeFetchFailed,
 			Message: core.Msgf("could not resolve the demo's temp directory: %v", err),
@@ -399,12 +400,12 @@ func removeTemp(req *Request, dir string, resp *Response) {
 }
 
 // removeAllOf is the cleanup seam: the injected remover when a test supplied
-// one, [os.RemoveAll] otherwise.
+// one, [storepath.RemoveAll] otherwise.
 func removeAllOf(req *Request) func(string) error {
 	if req.RemoveAll != nil {
 		return req.RemoveAll
 	}
-	return os.RemoveAll
+	return storepath.RemoveAll
 }
 
 // bundle is what the fetch phase learned about the review target.

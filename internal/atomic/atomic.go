@@ -3,19 +3,22 @@
 // Nothing is ever truncated in place, so a crash lands on either the old or
 // the new bytes, never a torn middle. Every verb shares this one path, and
 // with it the bounded retry for the two calls a Windows replace makes
-// transient: the rename itself and a reader's open racing it.
+// transient: the rename itself and a reader's open racing it. No write passes
+// a linked store directory ([storepath]).
 package atomic
 
 import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // The bounded retry a replace and the reads racing one share. A lock that
@@ -42,6 +45,12 @@ const tempAttempts = 100
 
 const stagedMode = 0o600
 
+// unconfined carries the store rule's refusal of one write, unsealed so a
+// caller can match [storepath.ErrLinked] and add no remedy of its own.
+func unconfined(op string, err error) error {
+	return fmt.Errorf("%s: %w", op, err) //nolint:wrapcheck // the store rule's own sentence
+}
+
 // ReadFileRetry reads path, waiting out the transient denials a concurrent
 // atomic replace of the same path provokes: the replacer lands the new bytes by
 // renaming a staged file over the target, which holds that target with DELETE
@@ -61,6 +70,10 @@ func ReadFileRetry(path string) ([]byte, error) {
 		wait = min(wait*2, retryMaxBackoff)
 	}
 }
+
+// Transient reports a file call that failed only because a concurrent replace
+// or scanner held the file for a moment. It is never true on POSIX.
+func Transient(err error) bool { return transientFileLock(err) }
 
 // WriteFile writes data to path atomically with mode 0o644 (the
 // umask-022 default for store files). The temp file lives in the target
@@ -114,8 +127,11 @@ func WriteFileModeInAt(root *os.Root, name string, data []byte, mode os.FileMode
 // writeFileIn stages data beside name inside root, stamps it with mtime
 // unless that is zero, and renames it into place.
 func writeFileIn(root *os.Root, name string, data []byte, mode os.FileMode, mtime time.Time) error {
-	dir := filepath.Dir(name)
-	path := filepath.Join(root.Name(), name)
+	dir := beside(name)
+	path := filepath.Join(root.Name(), name) // for the messages
+	if err := storepath.Check(within(root, name)); err != nil {
+		return unconfined(opWrite+path, err)
+	}
 	staged, err := stageIn(root, path, dir, data, mode, mtime)
 	if err != nil {
 		return err
@@ -135,12 +151,32 @@ func WriteErrSidecar(path string, data []byte) error {
 	return writeFile(path, data, errSidecarMode, nil)
 }
 
+// beside names the directory holding path, spelled as path spells it and
+// ending in a separator. [filepath.Dir] would clean it, and a cleaned path
+// drops a ".." that the kernel applies only after it has followed the link
+// before it.
+func beside(path string) string {
+	dir, _ := filepath.Split(path)
+	if dir == filepath.VolumeName(path) { // a bare name
+		return dir + "." + string(filepath.Separator)
+	}
+	return dir
+}
+
+// within spells name under root as root will resolve it, uncleaned.
+func within(root *os.Root, name string) string {
+	return root.Name() + string(filepath.Separator) + name
+}
+
 // writeFile stages data beside path and renames it into place. stamp, when set,
 // runs on the staged file before the rename, so a caller can carry a property
 // the rename would otherwise reset (a modification time) without ever exposing
 // a moment where the file lacks it.
 func writeFile(path string, data []byte, mode os.FileMode, stamp func(string) error) error {
-	dir := filepath.Dir(path)
+	if err := storepath.Check(path); err != nil {
+		return unconfined(opWrite+path, err)
+	}
+	dir := beside(path)
 	tmpName, err := stage(path, dir, data, mode, stamp)
 	if err != nil {
 		return err
@@ -223,7 +259,7 @@ func createStaged(root *os.Root, path, dir string) (string, *os.File, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		name := filepath.Join(dir, base)
+		name := dir + base
 		tmp, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, stagedMode)
 		if errors.Is(err, fs.ErrExist) {
 			continue
@@ -284,7 +320,14 @@ func fsyncRootDir(root *os.Root, dir string) {
 // uses an atomic rename; Windows retries the transient sharing/access
 // denials an antivirus or indexer can hold on the destination, then gives
 // up. Callers stage on the destination filesystem first.
-func Replace(from, to string) error { return replaceFile(from, to) }
+func Replace(from, to string) error {
+	for _, path := range []string{from, to} {
+		if err := storepath.Check(path); err != nil {
+			return unconfined("replace "+path, err)
+		}
+	}
+	return replaceFile(from, to)
+}
 
 // WriteThrough writes data atomically to a path the operator named, which may
 // be a symlink or a node that cannot be replaced. A regular file — or the
@@ -293,6 +336,9 @@ func Replace(from, to string) error { return replaceFile(from, to) }
 // socket, directory or dangling link keeps the direct write, because a rename
 // would replace the node itself instead of writing through it.
 func WriteThrough(path string, data []byte, mode os.FileMode) error {
+	if err := storepath.Check(path); err != nil {
+		return unconfined(opDirectWrite+path, err)
+	}
 	target, perm, ok := replaceable(path)
 	if !ok {
 		if err := os.WriteFile(path, data, mode); err != nil {
@@ -332,8 +378,11 @@ func replaceable(path string) (target string, perm os.FileMode, ok bool) {
 // CreateFileModeIn publishes bytes without replacing existing evidence.
 // The result is false when another file already owns the name.
 func CreateFileModeIn(root *os.Root, name string, data []byte, mode os.FileMode) (bool, error) {
-	path := filepath.Join(root.Name(), name)
-	staged, err := stageIn(root, path, filepath.Dir(name), data, mode, time.Time{})
+	path := filepath.Join(root.Name(), name) // for the messages
+	if err := storepath.Check(within(root, name)); err != nil {
+		return false, unconfined(opWrite+path, err)
+	}
+	staged, err := stageIn(root, path, beside(name), data, mode, time.Time{})
 	if err != nil {
 		return false, err
 	}
@@ -348,6 +397,6 @@ func CreateFileModeIn(root *os.Root, name string, data []byte, mode os.FileMode)
 		}
 		return false, jq.Sealed(opWrite+path, err)
 	}
-	fsyncRootDir(root, filepath.Dir(name))
+	fsyncRootDir(root, beside(name))
 	return true, nil
 }

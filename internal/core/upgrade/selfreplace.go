@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/release"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 func selfReplace(ctx context.Context, req *Request, det *detection) (Response, *core.RefusalError) {
@@ -21,7 +22,7 @@ func selfReplace(ctx context.Context, req *Request, det *detection) (Response, *
 	if ref != nil {
 		return Response{}, ref
 	}
-	stage, err := os.MkdirTemp(det.InstallDir, ".verdict-stage-")
+	stage, err := storepath.MkdirTemp(det.InstallDir, ".verdict-stage-")
 	if err != nil {
 		return Response{}, &core.RefusalError{
 			Code: codeUpgradeFailed,
@@ -29,7 +30,7 @@ func selfReplace(ctx context.Context, req *Request, det *detection) (Response, *
 				det.InstallDir, err),
 		}
 	}
-	defer func() { _ = os.RemoveAll(stage) }() // staging is best-effort after the outcome is decided
+	defer func() { _ = storepath.RemoveAll(stage) }() // staging is best-effort after the outcome is decided
 	result, ref := release.FetchVerify(ctx, &release.Request{
 		Client:           req.Client,
 		RunCosign:        req.RunCosign,
@@ -93,7 +94,7 @@ func replaceInstalled(req *Request, det *detection, result *release.Result, vers
 	if err := copyFile(det.exe, backup); err != nil {
 		return jq.NewErrf("cannot back up %s: %s; the installed binary is untouched", det.exe, err.Error())
 	}
-	defer func() { _ = os.Remove(backup) }() // rollback already decided the outcome
+	defer func() { _ = storepath.Remove(backup) }() // rollback already decided the outcome
 	if err := atomic.Replace(result.Binary, det.exe); err != nil {
 		return jq.NewErrf("atomic replace failed: %s; the old binary is untouched", err.Error())
 	}
@@ -131,7 +132,7 @@ func windowsHandoff(
 	}
 	logPath, err := spawnHandoff(ctx, req, helper, &handoff)
 	if err != nil {
-		_ = os.Remove(helper)
+		_ = storepath.Remove(helper)
 		return Response{}, &core.RefusalError{Code: codeUpgradeFailed, Message: core.Msgf(
 			"cannot start the upgrade helper: %s", err.Error())}
 	}

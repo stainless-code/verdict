@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/spend"
 )
 
 // TestALinkToNothingIsNoAbsentSnapshotFile proves a bundle, or a directory in
@@ -53,8 +54,8 @@ func TestALinkToNothingIsNoMissingSpendLedger(t *testing.T) {
 	if err := os.Symlink("gone", filepath.Join(dir, "budget.json")); err != nil {
 		t.Fatal(err)
 	}
-	if ledger, message := spendLedger(dir); message == "" {
-		t.Errorf("spendLedger = %v, want the link named as a problem", ledger)
+	if ledger, err := spend.ReadLedger(dir); err == nil {
+		t.Errorf("ReadLedger = %v, want the link named as a problem", ledger)
 	}
 }
 

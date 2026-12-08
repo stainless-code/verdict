@@ -269,7 +269,9 @@ func CostModels(rec any) ([]any, bool) {
 }
 
 // readCostFile reads one cost file: records plus its present/parsed
-// tri-state. A non-regular path reads absent;
+// tri-state. It feeds reports only and authorizes nothing: the spend ceiling
+// reads the same files through [spend.AggregateMTD], which refuses what it
+// cannot read. A non-regular path reads absent;
 // invalid JSON reads present-but-unparseable. Records that fail shape
 // validation survive the read and fail at rollup time (the two-stage
 // filter).
@@ -567,32 +569,21 @@ func costZeros() *jq.Obj {
 	)
 }
 
-// attachReceipts owns the budget.json receipts join: an array (or a
-// single record wrapped in one) attaches as receipts; an unreadable file
+// attachReceipts owns the budget.json receipts join: an unreadable ledger
 // warns and leaves receipts null. Receipts decode ordered: the envelope
 // re-emits them in file key order.
 func attachReceipts(dir string, res *CostResult) {
-	path := filepath.Join(dir, "budget.json")
-	if !IsFile(path) {
-		return
-	}
-	raw, err := jq.CappedFile(path, jq.MaxCostBytes)
+	receipts, err := spend.ReadLedger(dir)
 	if err != nil {
 		// The ledger exists, so reading it as no receipts would report a
 		// smaller total as if it were complete.
 		res.Warns = append(res.Warns, warnBudgetUnreadable)
 		return
 	}
-	doc, err := jq.DecodeOrdered(raw)
-	if err != nil {
-		res.Warns = append(res.Warns, warnBudgetUnreadable)
+	if receipts == nil {
 		return
 	}
-	if arr, ok := doc.([]any); ok {
-		res.Receipts = arr
-	} else {
-		res.Receipts = []any{doc}
-	}
+	res.Receipts = receipts
 	res.Cost.Set("receipts", receiptsValue(res.Receipts))
 	if measured := spend.SumMeasured(spend.MeasuredRows(res.Receipts)); measured.Rows > 0 {
 		res.Cost.Set(KeyMeasuredUSD, jq.Number(measured.USD))

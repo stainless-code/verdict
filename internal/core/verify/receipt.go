@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -56,7 +57,7 @@ func openPatchBundle(dir string) (*bundleHandle, *core.RefusalError) {
 // openBundle pins dir. The caller resolved it with ResolveWritableBundleDir,
 // so a symlinked bundle directory was already refused.
 func openBundle(dir string) (*bundleHandle, *core.RefusalError) {
-	root, err := os.OpenRoot(dir)
+	root, err := storepath.OpenRoot(dir)
 	if err != nil {
 		return nil, failed(err)
 	}

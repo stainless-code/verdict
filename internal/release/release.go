@@ -33,6 +33,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 	contract "github.com/stainless-code/verdict/release"
 )
 
@@ -271,7 +272,7 @@ func prepareDirs(req *Request) (dirs, *core.RefusalError) {
 		d.stage = d.download
 	}
 	for _, dir := range []string{d.download, d.stage} {
-		if err := os.MkdirAll(dir, filePermExec); err != nil {
+		if err := storepath.MkdirAll(dir, filePermExec); err != nil {
 			return dirs{}, refuse(codeFetchFailed, jq.Sealed("create "+dir, err).Error())
 		}
 	}
@@ -349,7 +350,7 @@ func check(ctx context.Context, req *Request, doc *contractDoc, src *source) (Re
 	binary := filepath.Join(filepath.Dir(src.Archive), binaryName(req.GOOS))
 	extracted, err := extractBinary(src.Archive, filepath.Dir(binary), binaryName(req.GOOS), src.Members)
 	if err != nil {
-		_ = os.Remove(binary) // no partial binary survives a refusal
+		_ = storepath.Remove(binary) // no partial binary survives a refusal
 		return Result{}, refuse(codeVerifyFailed, err.Error())
 	}
 	return Result{
@@ -500,7 +501,7 @@ func download(ctx context.Context, client *http.Client, rawURL, dst string) erro
 		return jq.Sealed("write "+dst, closeErr)
 	}
 	if written > maxAssetBytes {
-		_ = os.Remove(dst) // oversize cleanup; the size error rules
+		_ = storepath.Remove(dst) // oversize cleanup; the size error rules
 		return jq.NewErrf("%s exceeds the %d-byte download cap", rawURL, maxAssetBytes)
 	}
 	return nil

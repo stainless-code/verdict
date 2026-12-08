@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -372,13 +371,26 @@ type revertLine struct {
 	row  RevertRow
 }
 
+// ensureRevertsHome creates the managed directory the ledger and its lock live
+// in, refusing a linked one before either is touched.
+func (st *state) ensureRevertsHome() *core.RefusalError {
+	serr := config.NewLayout(st.root).EnsureStateHome()
+	if serr == nil {
+		return nil
+	}
+	if ref := config.RefusalOf(serr); ref != nil {
+		return ref
+	}
+	dir := revertPath(st.root, config.VerdictDir)
+	return st.refuse(codeBacktestFail, "cannot create "+display(st.root, dir)+detailSep+serr.Error())
+}
+
 // storeReverts lands the window's rows in the ledger: create the directory,
 // take the ledger's lock, upsert under it, and write. The lock covers the whole
 // read-modify-write, so two concurrent scans cannot lose each other's rows.
 func (st *state) storeReverts(rows []RevertRow) (*RevertsArtifacts, []revertLine, *core.RefusalError) {
-	dir := revertPath(st.root, ".verdict")
-	if err := os.MkdirAll(dir, dirPerm); err != nil {
-		return nil, nil, st.refuse(codeBacktestFail, "cannot create "+display(st.root, dir)+detailSep+err.Error())
+	if ref := st.ensureRevertsHome(); ref != nil {
+		return nil, nil, ref
 	}
 	unlock, ref := st.lockReverts()
 	if ref != nil {

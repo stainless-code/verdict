@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 func readFile(path string) ([]byte, error) {
@@ -123,7 +124,7 @@ func writeErrFile(st *state, path, stderr string) {
 }
 
 func removeErrFile(path string) {
-	_ = os.Remove(path)
+	_ = storepath.Remove(path)
 }
 
 // completeness compares the stored post's head with the fetched one. It

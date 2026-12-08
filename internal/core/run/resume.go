@@ -25,6 +25,7 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/provenance"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // The launcher's resume family. Both refusals fail closed: nothing is launched
@@ -1082,7 +1083,7 @@ func (c *coordinator) clearStaleArtifact(phase, artifact string) *core.RefusalEr
 	case !info.Mode().IsRegular():
 		return snapshotUnsafe(rel)
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := storepath.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return c.st.refuse(codeRecordFailed, fmt.Sprintf("cannot clear stale artifact %s: %v", portableKey(rel), err))
 	}
 	return nil

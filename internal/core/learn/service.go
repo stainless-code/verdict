@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -92,7 +91,6 @@ type state struct {
 }
 
 // storeDir is the tracked shared configuration directory at the Git root.
-func (st *state) storeDir() string { return filepath.Join(st.root, learnStoreDir) }
 
 // kbFile is the tracked shared knowledge corpus the verb reads and writes.
 func (st *state) kbFile() string { return filepath.Join(st.root, kb.File) }
@@ -468,8 +466,8 @@ func (st *state) newAppendInput(ruleT, scopeT string) (*appendInput, *core.Refus
 
 func (st *state) rejectAppendDup(ruleT, lid string) *core.RefusalError {
 	if !st.req.DryRun {
-		if err := os.MkdirAll(st.storeDir(), reviewDirPerm); err != nil {
-			return st.refuse(codeLearnFailed, fmt.Sprintf(msgMkdirReview, err))
+		if serr := config.NewLayout(st.root).EnsureStateHome(); serr != nil {
+			return st.storeRefusal(serr)
 		}
 	}
 	if !readcommon.IsFile(st.kbFile()) {
@@ -675,10 +673,6 @@ func (st *state) corruptStore() *core.RefusalError {
 }
 
 const (
-	// learnStoreDir is the tracked shared configuration directory.
-	learnStoreDir = ".verdict"
-	// reviewDirPerm is the mode the store dir is created with.
-	reviewDirPerm = 0o777
 	// reasonMin is the veto-reason floor (characters, like ${#}).
 	reasonMin = 30
 	// defaultProvenance is the --provenance default.
@@ -767,7 +761,6 @@ const (
 	msgBadRigor        = "refusing learn: unknown rigor '%s' (want said|pointed|walked|ran|reproduced)"
 	msgBadIDExplicit   = "refusing learn: id '%s' is not ^[a-z0-9][a-z0-9-]{0,64}$ (pass --id explicitly)"
 	msgBadID           = "refusing learn: id '%s' is not ^[a-z0-9][a-z0-9-]{0,64}$"
-	msgMkdirReview     = "learn could not create .verdict (storage writable?): %v"
 	msgAlreadyLearned  = "rule text already learned (cite the existing rule id instead of learning it twice)"
 	msgIDTaken         = "id '%s' is taken (pass a different --id)"
 	msgWriteKB         = "learn could not write %s: %v"

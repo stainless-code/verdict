@@ -11,6 +11,7 @@ import (
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const suffixSelected = "/selected.json"
@@ -54,7 +55,7 @@ func writeSelected(ctx context.Context, r *session, dir, repo, pr, inlineBody st
 // a scope the current reactions no longer name.
 func discardSelected(dir string) *core.RefusalError {
 	path := dir + suffixSelected
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := storepath.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(
 			"could not remove %s: %v", path, err)}
 	}

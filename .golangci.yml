@@ -158,6 +158,10 @@ linters:
         - fmt.Fprint
         - fmt.Fprintf
         - fmt.Fprintln
+        # The store-confined removals are cleanup like the os calls they
+        # wrap, which the standard exclusions already let go.
+        - github.com/stainless-code/verdict/internal/storepath.Remove
+        - github.com/stainless-code/verdict/internal/storepath.RemoveAll
     errorlint:
       errorf: true
       asserts: true

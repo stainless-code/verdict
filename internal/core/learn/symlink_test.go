@@ -72,7 +72,7 @@ func assertLayoutRefusal(t *testing.T, root string, mode writeMode) {
 	if ref.Code != config.CodeBadConfig {
 		t.Errorf("%s code = %q (%s); want %q", mode.mode, ref.Code, ref.Message, config.CodeBadConfig)
 	}
-	if ref.Message != "refuses to write outside the repository: .verdict" {
+	if ref.Message != ".verdict is a symlink: refusing to write through it; replace the link with a real file or directory, then re-run" {
 		t.Errorf("%s message = %q; want the layout sentence naming .verdict once", mode.mode, ref.Message)
 	}
 }

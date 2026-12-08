@@ -135,8 +135,9 @@ func TestRunLocalRefusalKeepsABundleAnotherRunCreated(t *testing.T) {
 }
 
 // TestRunLocalRefusalWarnsWhenTheBundleCannotBeRemoved proves a leaf swapped
-// for a symlink after the create is never removed through, and the refusal
-// says the cleanup failed instead of staying silent.
+// for a symlink after the create is never written or removed through: the next
+// write refuses, and the refusal says the cleanup failed instead of staying
+// silent.
 func TestRunLocalRefusalWarnsWhenTheBundleCannotBeRemoved(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -152,7 +153,8 @@ func TestRunLocalRefusalWarnsWhenTheBundleCannotBeRemoved(t *testing.T) {
 			t.Skipf("this platform cannot create symlinks here: %v", err)
 		}
 	})
-	ref := requireRefusal(t, err, "bad-config")
+	ref := requireRefusal(t, err, "fetch-failed")
+	requireNothingIn(t, target)
 	want := "could not remove the refused run's bundle .verdict/state/local-mine: " +
 		filepath.Join(".verdict", "state", "local-mine") + " is a symlink: refusing to remove through it"
 	if !slices.Contains(ref.Warnings, want) {
@@ -160,6 +162,14 @@ func TestRunLocalRefusalWarnsWhenTheBundleCannotBeRemoved(t *testing.T) {
 	}
 	if _, lerr := os.Lstat(".verdict/state/local-mine"); lerr != nil {
 		t.Errorf("the link was removed: %v", lerr)
+	}
+}
+
+// requireNothingIn fails when anything was written into dir.
+func requireNothingIn(t *testing.T, dir string) {
+	t.Helper()
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Errorf("link target gained files: %v, %v", entries, err)
 	}
 }
 
