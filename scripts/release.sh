@@ -38,11 +38,28 @@ die() {
   exit 1
 }
 
-build_client() {
-  [ -x node_modules/.bin/tsc ] ||
-    die "node_modules/.bin/tsc missing: run bun install (the release must prove the client before tagging)"
-  node clients/ts/scripts/gen-ts-types.mjs --check
-  node_modules/.bin/tsc -p clients/ts/tsconfig.json
+# client_files prints the files the client's sources compile to, under $1.
+client_files() {
+  local src name
+  for src in clients/ts/src/*.ts; do
+    name="${src##*/}"
+    printf '%s\n' "$1/${name%.ts}.d.ts" "$1/${name%.ts}.js"
+  done
+}
+
+# require_client proves VERDICT_CLIENT_DIR holds the built TS client and
+# nothing else. The job that built it ran third-party code, and npm publishes
+# what is there. Call it before a step that cannot be undone.
+require_client() {
+  local dir="${VERDICT_CLIENT_DIR:-}" want found file
+  [ -n "$dir" ] || die "VERDICT_CLIENT_DIR is not set; the release needs the TS client the client job built"
+  want="$(client_files "$dir" | LC_ALL=C sort)"
+  found="$(find "$dir" -mindepth 1 2>/dev/null | LC_ALL=C sort || true)"
+  [ "$found" = "$want" ] ||
+    die "VERDICT_CLIENT_DIR ($dir) must hold exactly the .js and .d.ts file of each clients/ts/src source"
+  while IFS= read -r file; do
+    if [ ! -f "$file" ] || [ -L "$file" ]; then die "$file is not a regular file"; fi
+  done <<<"$want"
 }
 
 # remote_tag_commit prints the commit origin's $TAG names, or nothing.
@@ -86,8 +103,10 @@ stage_tag() {
   [ -n "$local_commit" ] || die "changeset git-tag did not create $TAG"
   [ "$local_commit" = "$head" ] ||
     die "tag $TAG points at $local_commit, not HEAD $head"
-  # A pushed tag cannot be taken back, and its release carries the .vsix.
+  # A pushed tag cannot be taken back; its release carries the .vsix and its
+  # npm wrapper the client.
   require_vsix
+  require_client
   git push origin "refs/tags/$TAG"
 }
 
@@ -334,8 +353,8 @@ stage_npm() {
   fi
   echo "release: npm is missing:$missing"
   ensure_release_archives
-  build_client
-  node scripts/publish-npm.mjs --skip-existing --require-client
+  require_client
+  node scripts/publish-npm.mjs --skip-existing --require-client --client-dist="$VERDICT_CLIENT_DIR"
 }
 
 ensure_checksums() {
@@ -380,6 +399,18 @@ stage_tap() {
     attempt=$((attempt + 1))
     git -C "$TAP_DIR" pull --rebase --quiet origin main
   done
+}
+
+# stage_client compiles the TS client the npm wrapper carries. The compiler is
+# third-party code, so its own job runs this with a read-only token and the
+# release job takes only the result (require_client). Not part of run_all.
+stage_client() {
+  [ -n "${VERDICT_CLIENT_DIR:-}" ] || die "VERDICT_CLIENT_DIR is not set; it names where the client goes"
+  node clients/ts/scripts/gen-ts-types.mjs --check
+  without_secrets bun install --cwd clients/ts --frozen-lockfile
+  without_secrets clients/ts/node_modules/.bin/tsc -p clients/ts/tsconfig.json --outDir "$VERDICT_CLIENT_DIR"
+  # Graded here too, so a source layout the release would refuse fails first.
+  require_client
 }
 
 # The editor extension passes through three jobs, and neither stage below is
@@ -475,7 +506,7 @@ without_secrets() {
 
 run_all() {
   goreleaser check
-  build_client
+  require_client
   stage_tag
   stage_goreleaser
   stage_release_body
@@ -485,7 +516,7 @@ run_all() {
 
 case "${1:-all}" in
   all) run_all ;;
-  tag | goreleaser | npm | tap | vsix | registries) "stage_$1" ;;
+  tag | goreleaser | npm | tap | client | vsix | registries) "stage_$1" ;;
   body) stage_release_body ;;
-  *) die "unknown stage '$1' (want: tag, goreleaser, body, npm, tap, vsix, registries, or no argument)" ;;
+  *) die "unknown stage '$1' (want: tag, goreleaser, body, npm, tap, client, vsix, registries, or no argument)" ;;
 esac

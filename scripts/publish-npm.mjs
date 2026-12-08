@@ -28,6 +28,8 @@ function parseArgs(argv) {
       out.skipExisting = true;
     } else if (arg.startsWith("--dist=")) {
       out.dist = arg.slice("--dist=".length);
+    } else if (arg.startsWith("--client-dist=")) {
+      out.clientDist = arg.slice("--client-dist=".length);
     } else if (arg.startsWith("--out=")) {
       out.out = arg.slice("--out=".length);
     } else if (arg.startsWith("--version=")) {
@@ -75,6 +77,7 @@ function main(argv) {
     out,
     bins: args.bins,
     version: args.version,
+    clientDist: args.clientDist,
     requireClient,
   });
   // --bins stages explicit binaries; there is no dist archive version to

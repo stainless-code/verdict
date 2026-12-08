@@ -7,9 +7,11 @@
 # failure finishes the remaining stages instead of wedging. GoReleaser owns
 # the GitHub Release, so create-github-releases stays false. Trusted
 # publishing is npm OIDC (no NPM_TOKEN); cosign is keyless (GitHub OIDC, no
-# keys). The VS Code extension is packaged first, by a job with a read-only
-# token, so the release job can list the .vsix in the signed checksums; a last
-# job calls publish-extension.yml to publish it to whichever registry is set up.
+# keys). Two jobs with a read-only token run first: one compiles the TS client
+# the npm wrapper carries, one packages the VS Code extension, so the release
+# job installs no compiler and can list the .vsix in the signed checksums. A
+# last job calls publish-extension.yml to publish it to whichever registry is
+# set up.
 # Only the release job may hold id-token: write: the installers accept any
 # certificate that names this file, and npm trusts its name to publish.
 name: Release
@@ -25,6 +27,48 @@ permissions:
   contents: read
 
 jobs:
+  # Compiles the TS client. The compiler is third-party code, so this job holds
+  # what the vsix job holds, and hands on only the compiled files.
+  client:
+    name: Build the TypeScript client
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The release publishes what this job makes, so it restores no Actions cache.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Build the client
+        shell: bash
+        env:
+          VERDICT_CLIENT_DIR: ${{ runner.temp }}/client
+        run: scripts/release.sh client
+
+      # overwrite lets "Re-run all jobs" replace the earlier attempt's files.
+      - name: Upload the client
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client
+          path: ${{ runner.temp }}/client
+          if-no-files-found: error
+          overwrite: true
+
   # Packages the VS Code extension. Its npm dependencies are third-party code,
   # so this job gets a read-only token and no secret, environment or OIDC
   # identity, and hands on one file. It does nothing for a version released from
@@ -75,7 +119,7 @@ jobs:
 
   release:
     name: Release
-    needs: vsix
+    needs: [client, vsix]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -85,6 +129,8 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # The one checkout that keeps its credential: release.sh pushes the
+      # release tag with `git push`, which is given no token of its own.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -98,11 +144,11 @@ jobs:
           bun-version: 1.4.4
           no-cache: true
 
-      # Root packages only (changesets, tsc): any other would be third-party
-      # code beside the signing rights for nothing.
-      - name: Install root packages
+      # The root manifest holds the release tool alone: anything else installed
+      # here would run beside the write and signing rights for nothing.
+      - name: Install the publisher
         shell: bash
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Setup Node + npm for trusted publishing
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -133,6 +179,14 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.0.6
+
+      # Outside the checkout, so release.sh can refuse anything but the files
+      # the client's sources compile to.
+      - name: Download the built client
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
+          path: ${{ runner.temp }}/client
 
       # Its own directory, outside the checkout: GoReleaser refuses a dirty tree.
       - name: Download the packaged extension
@@ -169,6 +223,7 @@ jobs:
           # variable; release.sh skips the tap push while TAP_PUSH is unset.
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           TAP_PUSH: ${{ vars.TAP_PUSH }}
+          VERDICT_CLIENT_DIR: ${{ runner.temp }}/client
           VERDICT_VSIX_DIR: ${{ runner.temp }}/vsix
 
       # Provenance attestation over the signed checksums. Runs only when the

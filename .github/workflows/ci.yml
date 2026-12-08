@@ -756,7 +756,7 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Setup Bun and install (the dry run builds the TS client)
+      - name: Setup
         uses: ./.github/actions/setup
 
       - name: Setup Node (npm tree + pack checks)
@@ -801,6 +801,10 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
+
+      - name: Install the TS client packages
+        shell: bash
+        run: bun install --cwd clients/ts --frozen-lockfile
 
       - name: Build the binary, then gate the TS client
         shell: bash
