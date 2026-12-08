@@ -57,9 +57,12 @@ export function resolveBin(explicit?: string): string {
   const key = `${process.platform}-${process.arch}`;
   const pkg = PLATFORM_PACKAGES[key];
   if (pkg !== undefined) {
+    // Resolve from this module, as the wrapper's shim does: the platform
+    // package installs beside the wrapper or in its own node_modules.
+    const require = createRequire(import.meta.url);
     for (const sub of [`${pkg}/bin/verdict`, `${pkg}/bin/verdict.exe`]) {
       try {
-        return createRequire(`${pkg}/package.json`).resolve(sub);
+        return require.resolve(sub);
       } catch {}
     }
   }
