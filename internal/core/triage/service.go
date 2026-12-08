@@ -143,12 +143,7 @@ func (st *state) runTriage(ctx context.Context) *core.RefusalError {
 		return ref
 	}
 	defer unlock()
-	// A cancel that lands while the lock is awaited or just taken stops the
-	// flip here, before anything is written.
-	if ctx.Err() != nil {
-		return st.refuse("canceled", "canceled before triage completed")
-	}
-	return st.applyLocked(dir, now)
+	return st.applyLocked(ctx, dir, now)
 }
 
 // preflight runs the lock-free checks: one findings read, sig resolution,
@@ -174,7 +169,7 @@ func (st *state) preflight(dir string) (string, *core.RefusalError) {
 
 // applyLocked re-reads and re-validates a mutation under the bundle lock:
 // the snapshot the flip stages and writes is the one it validated there.
-func (st *state) applyLocked(dir, now string) *core.RefusalError {
+func (st *state) applyLocked(ctx context.Context, dir, now string) *core.RefusalError {
 	entries, ref := st.readFindings(dir)
 	if ref != nil {
 		return ref
@@ -183,7 +178,7 @@ func (st *state) applyLocked(dir, now string) *core.RefusalError {
 	if ref != nil {
 		return ref
 	}
-	return st.applyFlip(dir, entries, full, now)
+	return st.applyFlip(ctx, dir, entries, full, now)
 }
 
 // checkEntries resolves the request's sig against one snapshot and, when
@@ -324,12 +319,17 @@ func (st *state) kbThresholds() (int, string) {
 	return defaults.KBPolicy()
 }
 
-func (st *state) applyFlip(dir string, entries []any, full, now string) *core.RefusalError {
+// applyFlip stages the flip and writes it. The last cancellation point is
+// right before the write: a cancel up to there leaves the store untouched.
+func (st *state) applyFlip(ctx context.Context, dir string, entries []any, full, now string) *core.RefusalError {
 	ratOut := st.rationaleFor()
 	k := kb.New(st.warn)
 	k.LoadBundled(dir)
 	credited := st.stageCredit(k, entries, full, now)
 	flipEntry(entries, full, st.req.Status, ratOut, now, credited)
+	if ctx.Err() != nil {
+		return st.refuse("canceled", "canceled before triage completed")
+	}
 	if err := writeFindings(dir, entries); err != nil {
 		return st.refuse("triage-failed", fmt.Sprintf("could not write %s%s: %v", dir, findingsSuffix, err))
 	}

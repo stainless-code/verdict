@@ -187,8 +187,10 @@ func (c lockedCancel) Err() error {
 }
 
 // TestRunCancelUnderTheLockWritesNothing pins the last cancellation point: a
-// cancel that arrives once the bundle lock is held refuses canceled, and the
-// store is untouched.
+// cancel that arrives any time after the bundle lock is taken (during the
+// locked re-read, validation, or credit staging) refuses canceled, and the
+// store is untouched. The check sits right before the write, so removing it
+// fails this test.
 func TestRunCancelUnderTheLockWritesNothing(t *testing.T) {
 	t.Parallel()
 	root, path := withheldRoot(t)
