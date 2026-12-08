@@ -124,6 +124,11 @@ elif command -v sha256sum >/dev/null 2>&1; then SHA_CMD='sha256sum'
 else die "need shasum or sha256sum to verify the download"; fi
 
 fetch_file() { curl -fsSL "$1" -o "$2"; }
+fetch_archive() {
+  fetch_file "$base/v$VERSION/$archive_name" "$archive_path" \
+    || die "download failed: $base/v$VERSION/$archive_name (is $os/$arch published?)"
+}
+archive_sha() { $SHA_CMD "$archive_path" | awk '{print $1}'; }
 
 if [ -n "$ARCHIVE" ]; then
   [ -f "$ARCHIVE" ] || die "no such archive: $ARCHIVE"
@@ -161,6 +166,7 @@ cleanup() { [ -z "$STAGE" ] || rm -rf "$STAGE"; [ -z "$TMP" ] || rm -rf "$TMP"; 
 trap cleanup 0
 trap 'cleanup; exit 1' 1 2 15
 
+from_cache=0
 if [ -n "$ARCHIVE" ]; then
   archive_path="$archive_dir/$archive_name"
   CHECKSUMS_PATH="$archive_dir/$CHECKSUMS"; BUNDLE_PATH="$archive_dir/$BUNDLE"
@@ -176,9 +182,9 @@ else
   fi
   if [ -n "$cached_archive" ] && [ -f "$cached_archive" ]; then
     cp "$cached_archive" "$archive_path"
+    from_cache=1
   else
-    fetch_file "$base/v$VERSION/$archive_name" "$archive_path" \
-      || die "download failed: $base/v$VERSION/$archive_name (is $os/$arch published?)"
+    fetch_archive
   fi
   fetch_file "$base/v$VERSION/$CHECKSUMS" "$CHECKSUMS_PATH" \
     || die "download failed: $base/v$VERSION/$CHECKSUMS"
@@ -224,7 +230,15 @@ fi
 
 expected="$(awk -v f="$archive_name" '$2 == f { print $1; exit }' "$CHECKSUMS_PATH")"
 [ -n "$expected" ] || die "$CHECKSUMS has no entry for $archive_name"
-actual="$($SHA_CMD "$archive_path" | awk '{print $1}')"
+actual="$(archive_sha)"
+# A cache can outlive the release that filled it, so a stale copy costs a
+# download, not the install; the download passes the same check.
+if [ "$from_cache" = 1 ] && [ "$actual" != "$expected" ]; then
+  echo "install: cached $archive_name does not match $CHECKSUMS (expected $expected, got $actual); deleting it and downloading again" >&2
+  rm -f "$cached_archive"
+  fetch_archive
+  actual="$(archive_sha)"
+fi
 [ "$actual" = "$expected" ] \
   || die "SHA-256 mismatch for $archive_name (expected $expected, got $actual); nothing installed"
 

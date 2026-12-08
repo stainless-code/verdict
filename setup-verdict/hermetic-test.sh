@@ -9,7 +9,8 @@
 #       build commit), installs verdict, writes a versioned receipt.
 #   A2  `verdict --version` runs; the install dir is the action's
 #       RUNNER_TOOL_CACHE layout and PATH-ready (no rc files touched).
-#   A3  cached archives are re-verified without another archive download.
+#   A3  cached archives are re-verified without another archive download; one
+#       that no longer matches is replaced by a verified download.
 #   A4  corrupt checksums fail closed; the previous binary is untouched.
 #   A5  require-signature=false without cosign installs checksum-only.
 #   A6  a release that publishes no commit.txt fails closed.
@@ -118,12 +119,12 @@ archive="$(find "$VERDICT_ARCHIVE_CACHE" -type f -name '*.tar.gz' | sort | head 
 cp "$archive" "$SANDBOX/original-archive"
 printf 'tampered' >> "$archive"
 if bash "$SANDBOX/install-nix.sh" > "$SANDBOX/cache.log" 2>&1; then
-  bad "tampered cached archive accepted"
+  grep -q 'does not match checksums.txt' "$SANDBOX/cache.log" \
+    && cmp -s "$SANDBOX/original-archive" "$archive" \
+    && good "tampered cached archive replaced" || bad "tampered cached archive kept"
 else
-  grep -q 'SHA-256 mismatch' "$SANDBOX/cache.log" \
-    && good "tampered cached archive refused" || bad "unexpected archive refusal"
+  bad "tampered cached archive was fatal"
 fi
-cp "$SANDBOX/original-archive" "$archive"
 export RUNNER_TOOL_CACHE="$SANDBOX/toolcache" INPUT_REQUIRE_SIGNATURE=true
 export INPUT_VERSION="1.0.0'; touch pwned; #\""
 if (cd "$SANDBOX" && bash ./resolve-nix.sh) > "$SANDBOX/injection.log" 2>&1; then

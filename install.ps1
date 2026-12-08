@@ -55,6 +55,14 @@ function Save-Url {
   Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
 }
 
+function Save-Archive {
+  try { Save-Url "$ReleaseUrl/$ArchiveName" $ArchivePath } catch {
+    throw "download failed: $ReleaseUrl/$ArchiveName (is windows/$Arch published?)"
+  }
+}
+
+function Get-ArchiveSha { return (Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant() }
+
 function Resolve-Latest {
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
   $latest = $LatestUrl
@@ -125,13 +133,13 @@ try {
   $CommitPath = Join-Path $Tmp $CommitName
   Write-Host "install: downloading verdict $Version (windows/$Arch)"
   $CachedArchive = $null
+  $FromCache = $false
   if ($env:VERDICT_ARCHIVE_CACHE) { $CachedArchive = Join-Path $env:VERDICT_ARCHIVE_CACHE $ArchiveName }
   if ($CachedArchive -and (Test-Path -LiteralPath $CachedArchive)) {
     Copy-Item -LiteralPath $CachedArchive -Destination $ArchivePath
+    $FromCache = $true
   } else {
-    try { Save-Url "$ReleaseUrl/$ArchiveName" $ArchivePath } catch {
-      throw "download failed: $ReleaseUrl/$ArchiveName (is windows/$Arch published?)"
-    }
+    Save-Archive
   }
   try { Save-Url "$ReleaseUrl/$ChecksumsName" $ChecksumsPath } catch { throw "download failed: $ReleaseUrl/$ChecksumsName" }
   try { Save-Url "$ReleaseUrl/$CommitName" $CommitPath } catch {
@@ -166,7 +174,15 @@ try {
   if (-not $Expected -or $Expected -notmatch '^[0-9a-fA-F]{64}$') {
     throw "$ChecksumsName has no valid entry for $ArchiveName"
   }
-  $Actual = (Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+  $Actual = Get-ArchiveSha
+  # A cache can outlive the release that filled it, so a stale copy costs a
+  # download, not the install; the download passes the same check.
+  if ($FromCache -and $Actual -ne $Expected.ToLowerInvariant()) {
+    Write-Warning "cached $ArchiveName does not match $ChecksumsName (expected $Expected, got $Actual); deleting it and downloading again"
+    Remove-Item -LiteralPath $CachedArchive -Force
+    Save-Archive
+    $Actual = Get-ArchiveSha
+  }
   if ($Actual -ne $Expected.ToLowerInvariant()) {
     throw "SHA-256 mismatch for $ArchiveName (expected $Expected, got $Actual); nothing installed"
   }

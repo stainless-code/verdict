@@ -121,6 +121,7 @@ COSIGN_LOG="$CASE/cosign.log"
 CURL_LOG="$CASE/curl.log"
 PLAT_OS=linux; PLAT_ARCH=amd64; ROSETTA=0; PIN=1.2.3
 NO_PATH=1; REQUIRE_SIG=0; COSIGN_OVERRIDE=''; EFFECTIVE_URL=''; TEST_SHELL=/bin/sh
+ARCHIVE_CACHE=''
 
 run_install() {
   local uname_s="$PLAT_OS"
@@ -133,6 +134,7 @@ run_install() {
       VERDICT_DOWNLOAD_URL="$REL_URL" VERDICT_INSTALL="$INSTALL_DIR" \
       VERDICT_VERSION="$PIN" VERDICT_NO_MODIFY_PATH="$NO_PATH" \
       VERDICT_REQUIRE_SIGNATURE="$REQUIRE_SIG" \
+      VERDICT_ARCHIVE_CACHE="$ARCHIVE_CACHE" \
       VERDICT_COSIGN="${COSIGN_OVERRIDE:-$FAKEBIN/cosign}" \
       FAKE_COSIGN_LOG="$COSIGN_LOG" FAKE_COSIGN_STATUS="${FAKE_COSIGN_STATUS:-0}" \
       FAKE_CERT_SHA="${FAKE_CERT_SHA:-$RELEASE_SHA}" \
@@ -272,6 +274,61 @@ if [ "$EVAL_STATUS" -ne 0 ] && grep -q "missing commit.txt beside the archive" "
 else
   bad "local archive without commit.txt exit $EVAL_STATUS"
 fi
+
+# A cache outlives the release it was filled from. The planted copy is a
+# well-formed archive, so only the checksum keeps its binary out.
+ARCHIVE_CACHE="$CASE/archive-cache"
+cached="$ARCHIVE_CACHE/verdict_1.2.3_linux_amd64.tar.gz"
+mkdir -p "$ARCHIVE_CACHE" "$CASE/stale"
+printf '#!/bin/sh\necho stale-verdict\n' > "$CASE/stale/verdict"
+chmod +x "$CASE/stale/verdict"
+tar -czf "$cached" -C "$CASE/stale" verdict
+fresh
+PLAT_OS=linux; PLAT_ARCH=amd64; PIN=1.2.3
+run_install
+if [ "$EVAL_STATUS" -eq 0 ] \
+  && grep -Fq 'cached verdict_1.2.3_linux_amd64.tar.gz does not match checksums.txt' "$EVAL_ERR" \
+  && cmp -s "$BIN_SRC" "$INSTALL_DIR/verdict" \
+  && cmp -s "$REL/v1.2.3/verdict_1.2.3_linux_amd64.tar.gz" "$cached"; then
+  good "a stale cached archive is replaced by a verified download"
+else
+  bad "stale cached archive exit $EVAL_STATUS ($(head -c 200 "$EVAL_ERR"))"
+fi
+: > "$CURL_LOG"
+run_install
+if [ "$EVAL_STATUS" -eq 0 ] \
+  && ! grep -Fq 'does not match checksums.txt' "$EVAL_ERR" \
+  && ! grep -Fq 'verdict_1.2.3_linux_amd64.tar.gz' "$CURL_LOG"; then
+  good "a cached archive that matches is reused without a download"
+else
+  bad "matching cache exit $EVAL_STATUS (curl log: $(cat "$CURL_LOG"))"
+fi
+cp "$INSTALL_DIR/verdict" "$CASE/old-verdict"
+cached="$ARCHIVE_CACHE/verdict_2.0.0_linux_amd64.tar.gz"
+echo stale > "$cached"
+PIN=2.0.0
+run_install
+if [ "$EVAL_STATUS" -ne 0 ] \
+  && grep -Fq 'does not match checksums.txt' "$EVAL_ERR" \
+  && grep -Eq 'SHA-256 mismatch .*nothing installed' "$EVAL_ERR" \
+  && grep -Fq "$REL_URL/v2.0.0/verdict_2.0.0_linux_amd64.tar.gz" "$CURL_LOG" \
+  && cmp -s "$CASE/old-verdict" "$INSTALL_DIR/verdict" \
+  && [ ! -e "$cached" ]; then
+  good "a fresh download that still mismatches stays fatal and is not cached"
+else
+  bad "stale cache over a bad release exit $EVAL_STATUS ($(head -c 200 "$EVAL_ERR"))"
+fi
+echo stale > "$cached"
+: > "$CURL_LOG"
+run_install "$REL/v2.0.0/verdict_2.0.0_linux_amd64.tar.gz"
+if [ "$EVAL_STATUS" -ne 0 ] && grep -q "SHA-256 mismatch" "$EVAL_ERR" \
+  && [ ! -s "$CURL_LOG" ] && [ "$(cat "$cached")" = stale ] \
+  && [ -f "$REL/v2.0.0/verdict_2.0.0_linux_amd64.tar.gz" ]; then
+  good "a local archive that mismatches refuses without touching the cache"
+else
+  bad "local mismatch beside a cache exit $EVAL_STATUS"
+fi
+ARCHIVE_CACHE=''
 
 printf '#!/bin/sh\nexit 3\n' > "$BIN_SRC"
 mk_release 4.0.0 linux amd64
