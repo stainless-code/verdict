@@ -173,8 +173,8 @@ func TestDiscoveryRestrictionsCiteAgentDocs(t *testing.T) {
 			"--only-tools=Read,LS,Grep,Glob,Create,Edit",
 			"https://docs.factory.com/droid-cli/cli-reference.md", "--only-tools --add-tools",
 		},
-		"grok": {"--deny=Bash", "https://github.com/xai-org/grok-build/blob/main/crates/codegen/" +
-			"xai-grok-tools/src/permission_access.rs", "--deny"},
+		"grok": {"--deny=Bash --disallowed-tools=Agent", "https://github.com/xai-org/grok-build/blob/main/crates/codegen/" +
+			"xai-grok-tools/src/permission_access.rs", "--deny --disallowed-tools"},
 		"kimchi": {"--deny-tool bash", "https://docs.kimchi.dev/docs/coding-headless.md", "--deny-tool"},
 		"kode": {"--tools=Read,Glob,Grep,Edit,Write", "https://github.com/shareAI-lab/Kode-CLI/blob/main/" +
 			"apps/cli/src/entrypoints/cli/print/runPrintMode.ts", "--tools"},

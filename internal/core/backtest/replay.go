@@ -121,6 +121,8 @@ type ReplayRequest struct { //nolint:govet // field grouping documents the reque
 	SettingsPath  string
 	JSONMode      bool
 	Warnings      []string
+	// AllowAgentShell is --allow-agent-shell, run's flag, for every review.
+	AllowAgentShell bool
 }
 
 // ReplayResponse carries the replay envelope inputs and the accumulated
@@ -837,6 +839,8 @@ func (s *replaySession) runRequest(bundle, checkout string) *core.RunRequest {
 		RoundsRaw:   s.budgets.roundsRaw,
 		FindersRaw:  "1",
 		JSONMode:    s.req.JSONMode,
+
+		AllowAgentShell: s.req.AllowAgentShell,
 	}
 }
 

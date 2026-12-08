@@ -14,12 +14,12 @@ import (
 // fails the tests below until it is read and listed in one.
 var (
 	rowsWithoutAShell = []string{
-		"auggie", "bob", "claude", "codebuddy", "continue", "copilot", "droid", "grok", "kilo", "kode", "neovate",
+		"bob", "claude", "codebuddy", "continue", "copilot", "droid", "grok", "kilo", "kode", "neovate",
 		"opencode", "pi", "qwen", "vibe",
 	}
 	rowsWithAConfinedShell = []string{"codex"}
 	rowsWithAShell         = []string{
-		"adal", "agy", "amp", "autohand", "cline", "codearts", "commandcode", "cortex", "crush", "cursor", "dcode",
+		"adal", "agy", "amp", "auggie", "autohand", "cline", "codearts", "commandcode", "cortex", "crush", "cursor", "dcode",
 		"devin", "dexto", "forge", "fx", "gemini", "goose", "hermes", "jazz", "junie", "kimchi", "kimi", "kiro",
 		"mcode", "openclaw", "pa", "qoder", "qodercn", "rovodev", "zcode",
 	}
@@ -84,16 +84,18 @@ func TestAnUndeclaredShellRefuses(t *testing.T) {
 }
 
 // TestSettingsDenialOwnsTheAgentChoice proves the operator cannot pick
-// another agent than the one the denial is written on.
+// another agent than the one the denial is written on, or another server than
+// the process that reads it.
 func TestSettingsDenialOwnsTheAgentChoice(t *testing.T) {
 	t.Parallel()
+	got := map[string]string{}
 	for _, row := range All() {
-		if row.Launch == nil || row.Launch.Shell.ConfigVar == "" {
-			continue
+		if row.Launch != nil && row.Launch.Shell.ConfigVar != "" {
+			got[row.Name] = strings.Join(row.Launch.DiscoveryOwnedFlags, " ")
 		}
-		if !slices.Equal(row.Launch.DiscoveryOwnedFlags, []string{"--agent"}) {
-			t.Errorf("%s owns %q, want --agent", row.Name, row.Launch.DiscoveryOwnedFlags)
-		}
+	}
+	if want := map[string]string{"kilo": "--agent --attach", "opencode": "--agent --server"}; !maps.Equal(got, want) {
+		t.Errorf("owned flags = %q, want %q", got, want)
 	}
 }
 

@@ -625,7 +625,10 @@ func permissionComment(opts *renderOptions, indent string) string {
 	switch {
 	case opts.boxed:
 		return indent + "# On a Linux runner verdict's review sandbox confines this agent, so it needs no\n" +
-			indent + "# permission flag; the runner needs bubblewrap.\n"
+			indent + "# permission flag; the runner needs bubblewrap, and where AppArmor restricts\n" +
+			indent + "# unprivileged user namespaces (as on ubuntu-latest) the sysctl\n" +
+			indent + "# kernel.apparmor_restrict_unprivileged_userns=0:\n" +
+			indent + "# https://github.com/stainless-code/verdict/blob/main/docs/manual.md#review-sandbox\n"
 	case opts.reviewGrant != "":
 		return indent + "# verdict adds only a write scoped to the review bundle (" + opts.reviewGrant + ");\n" +
 			indent + "# this agent's broader documented flag, " + hint + ", stays yours to append inside agent_args.\n"

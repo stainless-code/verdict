@@ -231,8 +231,11 @@ Pass `repository`, `pull-request`, and `github-token` explicitly. Choose `agent`
 and pass `anthropic-api-key` or `openai-api-key` from your secrets. That four-name
 ceiling — `claude`, `codex`, `cursor`, `opencode` — belongs to the composite
 Action's own input validation; a workflow from `init --ci` takes any built-in
-`run --agent` name. The Action passes no review opt-in, so `codex` and `cursor`
-refuse there. Inputs are strings — Actions composite
+`run --agent` name. `allow-agent-shell` (default `false`) passes
+`--allow-agent-shell` to `run`, for an agent whose model has a shell: without it
+`codex` refuses `agent-has-shell`, and with it a prompt-injected diff can make
+that agent run commands on the runner. The Action passes no other review opt-in,
+so `cursor` refuses there either way. Inputs are strings — Actions composite
 metadata does not support input `type` declarations. Empty key inputs overwrite
 ambient provider key variables; the agent step clears `GH_TOKEN` and `GITHUB_TOKEN`.
 Use a clean CI runner without preconfigured agent login credentials. Verdict

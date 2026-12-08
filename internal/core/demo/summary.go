@@ -346,8 +346,12 @@ func explicitRun(b *bundle, agent string) string {
 	if b.rangeSpec != "" {
 		rangeFlag = " --range " + shellquote.Arg(b.rangeSpec)
 	}
-	return fmt.Sprintf("%s %s%s && verdict run %s %s --agent %s --finders 1 && %s",
-		fetch, name, rangeFlag, repo, name, shellquote.Arg(agent), record)
+	optIn := ""
+	if b.allowAgentShell {
+		optIn = " --allow-agent-shell"
+	}
+	return fmt.Sprintf("%s %s%s && verdict run %s %s --agent %s --finders 1%s && %s",
+		fetch, name, rangeFlag, repo, name, shellquote.Arg(agent), optIn, record)
 }
 
 // dedupe keeps the first occurrence of each warning, preserving order: the same

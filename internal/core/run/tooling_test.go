@@ -61,9 +61,9 @@ func TestReviewTurnsAgentToolingOff(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			agent := toolingRun(t, tc.agent, tc.match, tc.have, false)
-			assertEnvScrubbed(t, tc.agent+"'s launch", agent.launches()[0].Env, []string{tc.want})
+			assertEnvScrubbed(t, tc.agent+"'s launch", unnamed(agent.launches()[0].Env), []string{tc.want})
 			if tc.match != "" {
-				assertEnvScrubbed(t, tc.agent+"'s probe", agent.probeEnv, []string{tc.want})
+				assertEnvScrubbed(t, tc.agent+"'s probe", unnamed(agent.probeEnv), []string{tc.want})
 			}
 		})
 	}

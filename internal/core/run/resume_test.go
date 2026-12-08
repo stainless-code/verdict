@@ -1138,8 +1138,8 @@ func TestResumeRefusesChangedLaunchDefinition(t *testing.T) {
 // TestLaunchDefDigestTracksEveryField proves the digest covers the binary, its
 // argv prefix, its probe argv, the row's documented discovery restriction and
 // review flags, and the restriction, review flags, and write grant one attempt
-// actually applied: a row or an attempt that differs in any of them is a
-// different launch definition.
+// actually applied, and the settings that deny the shell: a row or an attempt
+// that differs in any of them is a different launch definition.
 func TestLaunchDefDigestTracksEveryField(t *testing.T) {
 	t.Parallel()
 	base := agentcatalog.Launch{
@@ -1163,6 +1163,15 @@ func TestLaunchDefDigestTracksEveryField(t *testing.T) {
 			t.Errorf("digest ignored an attempt that dropped the %s", what)
 		}
 	}
+	denied := base
+	denied.Shell = agentcatalog.Shell{ConfigVar: "X_CONFIG", Config: "{}"}
+	allowed := denied
+	if ref := (&state{req: &core.RunRequest{AllowShell: true}}).settleShell(&allowed); ref != nil {
+		t.Fatal(ref)
+	}
+	if launchDefDigest(&allowed, restriction, review, grant) == launchDefDigest(&denied, restriction, review, grant) {
+		t.Error("digest ignored an --allow-shell attempt that dropped the settings denying the shell")
+	}
 }
 
 // assertRowChangesMove fails unless each change to the row moves the digest.
@@ -1174,6 +1183,9 @@ func assertRowChangesMove(t *testing.T, base *agentcatalog.Launch, digest string
 		func(def *agentcatalog.Launch) { def.ProbeArgs = nil },
 		func(def *agentcatalog.Launch) { def.DiscoveryArgs = []string{"--exclude-tools", "bash,powershell"} },
 		func(def *agentcatalog.Launch) { def.ReviewArgs = nil },
+		func(def *agentcatalog.Launch) {
+			def.Shell = agentcatalog.Shell{ConfigVar: "X_CONFIG", Config: "{}"}
+		},
 	} {
 		changed := *base
 		change(&changed)

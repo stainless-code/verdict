@@ -169,11 +169,11 @@ In scope (highest priority first):
   defined in `settings.json` without `"shell": "none"`. A sandbox around a shell
   limits what a command reaches and does not count as denying it:
 
-  | The model has                        | Agents                                                                                                                                                                                                                                                                                 |
-  | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | no shell: reviews                    | `auggie`, `bob`, `claude`, `codebuddy`, `continue`, `copilot`, `droid`, `grok`, `kilo`, `kode`, `neovate`, `opencode`, `pi`, `qwen`, `vibe`                                                                                                                                            |
-  | a confined shell: refuses            | `codex`                                                                                                                                                                                                                                                                                |
-  | a shell verdict cannot deny: refuses | `adal`, `agy`, `amp`, `autohand`, `cline`, `codearts`, `commandcode`, `cortex`, `crush`, `cursor`, `dcode`, `devin`, `dexto`, `forge`, `fx`, `gemini`, `goose`, `hermes`, `jazz`, `junie`, `kimchi`, `kimi`, `kiro`, `mcode`, `openclaw`, `pa`, `qoder`, `qodercn`, `rovodev`, `zcode` |
+  | The model has                        | Agents                                                                                                                                                                                                                                                                                           |
+  | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | no shell: reviews                    | `bob`, `claude`, `codebuddy`, `continue`, `copilot`, `droid`, `grok`, `kilo`, `kode`, `neovate`, `opencode`, `pi`, `qwen`, `vibe`                                                                                                                                                                |
+  | a confined shell: refuses            | `codex`                                                                                                                                                                                                                                                                                          |
+  | a shell verdict cannot deny: refuses | `adal`, `agy`, `amp`, `auggie`, `autohand`, `cline`, `codearts`, `commandcode`, `cortex`, `crush`, `cursor`, `dcode`, `devin`, `dexto`, `forge`, `fx`, `gemini`, `goose`, `hermes`, `jazz`, `junie`, `kimchi`, `kimi`, `kiro`, `mcode`, `openclaw`, `pa`, `qoder`, `qodercn`, `rovodev`, `zcode` |
 
   Only `--allow-agent-shell` (or `--allow-shell`) on the command line accepts
   such an agent: no environment variable, settings key, repository file, or
@@ -338,12 +338,12 @@ In scope (highest priority first):
   the sandbox also closes the login keychain. An agent the operator opted in
   has a live shell inside the sandbox. On Linux `codex` runs in verdict's
   sandbox with its own turned off (`--sandbox danger-full-access`, since the two
-  do not nest), so everything above bounds the commands it runs. On macOS
-  `codex` runs in its own `--sandbox workspace-write` sandbox instead — a nested
-  Seatbelt profile fails — so codex confines its writes to the snapshot but
-  nothing hides the credential table from its reads. On Linux
-  `--allow-unsandboxed-review` keeps codex in its own sandbox the same way,
-  where nothing keeps the credential table or the kernel keyring from the
+  do not nest), so everything above bounds the commands it runs. On macOS and
+  Windows `codex` runs in its own `--sandbox workspace-write` sandbox instead —
+  a nested macOS Seatbelt profile fails — so codex confines its writes to the
+  snapshot but nothing hides the credential table from its reads. On Linux
+  `--allow-agent-shell` with `--allow-unsandboxed-review` keeps codex in its own
+  sandbox the same way, where nothing keeps the credential table or the kernel keyring from the
   commands it runs. On Linux a `bwrap` that is installed but
   does not pass its probe, however it fails, refuses every agent verdict
   sandboxes. With no sandbox (Windows, Linux without `bwrap`, macOS where

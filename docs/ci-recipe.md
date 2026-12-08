@@ -53,9 +53,13 @@ head, so no fork code runs beside your secrets (see the manual's _Every PR_).
    spawns your agent once against the fetched bundle. The Action's `agent` input chooses the
    agent: it sets `VERDICT_AGENT` in the step's `env:` (one of `claude`, `codex`,
    `cursor`, `opencode` — the shipped `run --agent` table) and the `--agent`
-   argument that reads it. `codex` and `cursor` need a
-   [review opt-in](manual.md#what-a-review-agents-model-can-run) the Action does
-   not pass, so they refuse there. Install that CLI on the runner in an earlier step;
+   argument that reads it. `codex` has a shell, so it refuses `agent-has-shell`
+   unless the caller sets `allow-agent-shell: true` (default `false`), which
+   passes `--allow-agent-shell` to `run`: a prompt-injected diff can then make
+   the agent run commands on the runner
+   ([what a review agent's model can run](manual.md#what-a-review-agents-model-can-run)).
+   `cursor` also needs `--allow-agent-tooling`, which the Action does not pass,
+   so it refuses there either way. Install that CLI on the runner in an earlier step;
    the recipe never downloads it. `run` defaults to two isolated whole-diff
    finders with opposite-finder cross-checks. Each finder reads its lean
    procedure and the pinned bundle evidence, then writes its own v1 review.

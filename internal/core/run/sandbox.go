@@ -578,16 +578,17 @@ func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.R
 	}
 	remedy := "install bubblewrap on Linux and let it create user and network namespaces"
 	if st.req.UnsandboxedOptOut {
-		remedy += ", or pass " + flagAllowUnsandboxed + " " + optOutEffect(def)
+		remedy += ", or pass " + flagAllowUnsandboxed + " " + optOutEffect(def, owned)
 	}
 	return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: %s — %s does not "+
 		"review unsandboxed: %s; %s", why, def.Name, not, remedy))
 }
 
 // optOutEffect says what the opt-out does for def: a row with its own sandbox
-// keeps it, and every other row has none.
-func optOutEffect(def *agentcatalog.Launch) string {
-	if len(def.BoxedArgs) > 0 && runtime.GOOS == goosLinux {
+// keeps it, unless the operator's `--` (owned) decides it, and every other row
+// has none.
+func optOutEffect(def *agentcatalog.Launch, owned bool) string {
+	if len(def.BoxedArgs) > 0 && !owned && runtime.GOOS == goosLinux {
 		return "to review in its own sandbox instead (its commands can then read your credentials)"
 	}
 	return "to review without the sandbox (a prompt-injected diff could then write anywhere you can and read " +

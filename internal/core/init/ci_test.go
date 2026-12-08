@@ -187,7 +187,10 @@ func TestRenderWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 			lines: []string{
 				"          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}",
 				"          # On a Linux runner verdict's review sandbox confines this agent, so it needs no",
-				"          # permission flag; the runner needs bubblewrap.",
+				"          # permission flag; the runner needs bubblewrap, and where AppArmor restricts",
+				"          # unprivileged user namespaces (as on ubuntu-latest) the sysctl",
+				"          # kernel.apparmor_restrict_unprivileged_userns=0:",
+				"          # https://github.com/stainless-code/verdict/blob/main/docs/manual.md#review-sandbox",
 				"          # codex reviews only on your opt-in, so the line below refuses as written:",
 				"          # --allow-agent-shell lets the pull request talk its model into running",
 				"          # commands on this runner.",

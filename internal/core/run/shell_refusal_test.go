@@ -101,7 +101,7 @@ func TestReviewDeniesTheModelItsShell(t *testing.T) {
 func TestReviewRunsOpenCodeAsAnAgentWithoutAShell(t *testing.T) {
 	t.Parallel()
 	have := `OPENCODE_CONFIG_CONTENT={"agent":{"mine":{"mode":"primary"}},"default_agent":"mine","model":"mine/one"}`
-	env := toolingRun(t, "opencode", "", have, false).launches()[0].Env
+	env := unnamed(toolingRun(t, "opencode", "", have, false).launches()[0].Env)
 	want := `OPENCODE_CONFIG_CONTENT={"agent":{"mine":{"mode":"primary"},"verdict-review":` +
 		`{"mode":"primary","permission":{"bash":"deny","task":"deny"}}},"default_agent":"verdict-review",` +
 		`"formatter":false,"lsp":false,"model":"mine/one"}`

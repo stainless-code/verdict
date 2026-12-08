@@ -18,6 +18,7 @@ const (
 	nameConfig      = "config"
 	envXDGData      = "XDG_DATA_HOME"
 	envXDGConfig    = "XDG_CONFIG_HOME"
+	flagAgentName   = "--agent"
 	envClaudeConfig = "CLAUDE_CONFIG_DIR"
 	envPiAgentDir   = "PI_CODING_AGENT_DIR"
 )
@@ -566,9 +567,13 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "AUGMENT_CACHE_DIR", Root: ".augment"}},
 		},
 		Launch: &Launch{
-			Shell: noShell("https://docs.augmentcode.com/cli/reference.md"),
-			// An allowlist of built-in tools without its launch-process and terminals,
-			// and no extension to add one back.
+			// Stated limit: nothing read says --tools caps its subagents, which are
+			// built in, carry their own tool lists, and can be defined by you
+			// (https://docs.augmentcode.com/cli/subagents.md), so the row counts
+			// as having a shell.
+			Shell: openShell("https://docs.augmentcode.com/cli/subagents.md"),
+			// An allowlist of built-in tools without its shell, and no extension to
+			// add one back.
 			DiscoveryArgs:       []string{flagTools, "read,edit,write,grep,find,ls", "--no-extensions"},
 			DiscoveryCitation:   "https://docs.augmentcode.com/cli/reference.md",
 			DiscoveryOwnedFlags: []string{flagTools, "--no-extensions", "--extension", "-e"},
@@ -1426,9 +1431,12 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell: noShell("https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs"),
 			// A deny rule wins in every permission mode, and Monitor is Bash access.
-			DiscoveryArgs:       []string{"--deny=Bash"},
+			// A bare Agent entry blocks every subagent (--no-subagents is not read
+			// by a headless run):
+			// https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
+			DiscoveryArgs:       []string{"--deny=Bash", "--disallowed-tools=Agent"},
 			DiscoveryCitation:   "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs",
-			DiscoveryOwnedFlags: []string{"--deny"},
+			DiscoveryOwnedFlags: []string{"--deny", "--disallowed-tools"},
 			Tooling: startsUnstoppably(
 				"https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/05-configuration.md",
 				"the language servers you or its trusted plugins configure"),
@@ -1533,10 +1541,10 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
-			Shell: noShellAgent("https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts",
-				"KILO_CONFIG_CONTENT", `{"background_process":"deny","bash":"deny","task":"deny"}`),
-			// The denial is an agent's, so choosing another is verdict's.
-			DiscoveryOwnedFlags: []string{"--agent"},
+			Shell: kiloShell(),
+			// The denial is an agent's in this process, so choosing another agent,
+			// or another server, is verdict's.
+			DiscoveryOwnedFlags: []string{flagAgentName, "--attach"},
 			Tooling: Tooling{
 				Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts" +
 					" ; https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/lsp/lsp.ts" +
@@ -1558,7 +1566,10 @@ var catalog = []Agent{
 			Binary:   "kilo", ModelFlag: modelFlag,
 			Args:      []string{argsRun},
 			ProbeArgs: []string{argsRun, argsHelp}, ProbeMatch: "--cloud-fork",
-			ReviewEnv:         []string{"KILO_DISABLE_PROJECT_CONFIG=1"},
+			// KILO_NO_DAEMON: `run` hands the review to a running daemon, which
+			// read none of this launch's environment:
+			// https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/daemon/client.ts
+			ReviewEnv:         []string{"KILO_DISABLE_PROJECT_CONFIG=1", "KILO_NO_DAEMON=1"},
 			ReviewEnvCitation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts",
 			Install:           "npm install -g @kilocode/cli",
 		},
@@ -1771,8 +1782,9 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Shell: noShellAgent("https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts",
 				"OPENCODE_CONFIG_CONTENT", `{"bash":"deny","task":"deny"}`),
-			// The denial is an agent's, so choosing another is verdict's.
-			DiscoveryOwnedFlags: []string{"--agent"},
+			// The denial is an agent's in this process, so choosing another agent,
+			// or another server, is verdict's.
+			DiscoveryOwnedFlags: []string{flagAgentName, "--server"},
 			Tooling: Tooling{
 				Citation: "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts" +
 					" ; https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config/plugin/formatter.ts" +

@@ -140,7 +140,7 @@ func usageFlag(args []string) string {
 // pass-through: the structured-output request, the discovery restriction,
 // the review flags, then the write grants.
 func (a *launchArgs) fixed() []string {
-	return slices.Concat(a.usage, a.restriction, a.review, a.grant)
+	return slices.Concat(a.usage, a.restriction, a.def.Shell.AgentArgs(), a.review, a.grant)
 }
 
 // spawnAgent runs one agent process for prompt, tapping its stdout when the

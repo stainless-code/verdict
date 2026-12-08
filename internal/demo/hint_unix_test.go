@@ -99,7 +99,7 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 		},
 		{code: unprobed, agent: "kilo", script: "echo another tool", names: []string{"--agent"}},
 		{code: "agent-runs-code", agent: "crush", script: "exit 1", names: []string{"--agent"}},
-		{code: "agent-has-shell", agent: "codex", script: "exit 1", names: []string{"--agent"}},
+		{code: "agent-has-shell", agent: "codex", script: "exit 1", names: []string{"--agent", "--allow-agent-shell"}},
 		// The two ways the repair rounds end on a malformed review: a round
 		// that repeats the last one's bytes, and a spent round cap.
 		{

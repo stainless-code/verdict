@@ -63,9 +63,13 @@ func toolingEnv(env []string, def *agentcatalog.Launch) ([]string, error) {
 	if name == "" {
 		return out, nil
 	}
-	value, err := settingsOff(envValue(env, name, runtime.GOOS == "windows"), def.Tooling.ConfigFalse)
+	have := envValue(env, name, runtime.GOOS == "windows")
+	value, err := settingsOff(have, def.Tooling.ConfigFalse)
 	if err == nil && def.Shell.ConfigVar != "" {
-		value, err = settingsOver(value, def.Shell.Config)
+		if err := rejectedKey(have, name, def.Shell.Rejects, def.Name); err != nil {
+			return nil, err
+		}
+		value, err = settingsOver(value, def.Shell.LaunchConfig())
 	}
 	if err != nil {
 		return nil, jq.NewErrf("%s must be a JSON object for a review to turn off %s in it (%v)",

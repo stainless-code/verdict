@@ -1,5 +1,10 @@
 package agentcatalog
 
+import (
+	"strconv"
+	"strings"
+)
+
 // A review reads a tree nobody vouches for, and a model that can run commands
 // can be asked by that tree to run them (STA-591). Every launch row says what
 // a review leaves its model able to run, and a row that cannot deny it, or
@@ -34,6 +39,39 @@ type Shell struct {
 	// settings. --allow-shell leaves the variable alone.
 	ConfigVar string
 	Config    string
+	// Agent is the name one review launch gives the agent Config defines, and
+	// "" everywhere else (NameAgent).
+	Agent string
+	// Rejects is a settings key with which the CLI ignores ConfigVar's whole
+	// value, verdict's settings in it included.
+	Rejects string
+}
+
+// NameAgent gives the launch's agent a name no settings can hold an entry
+// for. A CLI ranks some entries over ConfigVar's, such as a managed file or
+// another key naming the same agent, so under a name known in advance one of
+// them could give the agent its shell back. id is new on every launch.
+func (s *Shell) NameAgent(id string) {
+	if s.ConfigVar != "" {
+		s.Agent = reviewAgentName + "-" + id
+	}
+}
+
+// LaunchConfig is Config with the agent under the launch's name.
+func (s *Shell) LaunchConfig() string {
+	if s.Agent == "" {
+		return s.Config
+	}
+	return strings.ReplaceAll(s.Config, strconv.Quote(reviewAgentName), strconv.Quote(s.Agent))
+}
+
+// AgentArgs selects the agent on the command line, which no settings file's
+// default outranks.
+func (s *Shell) AgentArgs() []string {
+	if s.Agent == "" {
+		return nil
+	}
+	return []string{flagAgentName, s.Agent}
 }
 
 // Refusal says why a review may not start this CLI without the opt-in, to
@@ -55,9 +93,9 @@ func openShell(citation string) Shell { return Shell{Posture: ShellUnrestricted,
 
 func boundedShell(citation string) Shell { return Shell{Posture: ShellConfined, Citation: citation} }
 
-// reviewAgentName is the agent verdict defines for a review in a CLI whose
-// permissions are per agent. Under a name of its own, no rule the operator
-// wrote for another agent is merged after verdict's.
+// reviewAgentName begins the name of the agent verdict defines for a review in
+// a CLI whose permissions are per agent. Under a name of its own, no rule the
+// operator wrote for another agent is merged after verdict's.
 const reviewAgentName = "verdict-review"
 
 // noShellAgent is a CLI denied its shell by an agent verdict defines and makes
@@ -68,4 +106,14 @@ func noShellAgent(citation, variable, denied string) Shell {
 		Config: `{"agent":{"` + reviewAgentName + `":{"mode":"primary","permission":` + denied +
 			`}},"default_agent":"` + reviewAgentName + `"}`,
 	}
+}
+
+// kiloShell denies Kilo's. Its V1 decoder throws on the V2 `permissions`
+// key, and a variable that throws is warned about and skipped.
+func kiloShell() Shell {
+	// https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/v2-compat.ts
+	shell := noShellAgent("https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts",
+		"KILO_CONFIG_CONTENT", `{"background_process":"deny","bash":"deny","task":"deny"}`)
+	shell.Rejects = "permissions"
+	return shell
 }

@@ -145,6 +145,8 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	Warnings       []string
 	JSONMode       bool
 	Keep           bool
+	// AllowAgentShell is --allow-agent-shell, run's flag, for the one launch.
+	AllowAgentShell bool
 	// RemoveAll deletes the disposable directory; nil reads [storepath.RemoveAll]. The
 	// adapter never sets it: the seam exists so a cleanup failure is graded
 	// without depending on directory modes, which a root-run CI ignores.
@@ -201,6 +203,7 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 		return nil, ref
 	}
 	resp.Warnings = stageWarnings(resp.Warnings, fetched.Warnings)
+	b.allowAgentShell = req.AllowAgentShell
 	ran, ref := launch(ctx, req, &b, agent, resp.Warnings)
 	if ref != nil {
 		return nil, ref
@@ -423,6 +426,8 @@ type bundle struct {
 	// rangeSpec is the range the local mode chose ("" for the working tree), so
 	// the printed three-step equivalent re-reviews the same change.
 	rangeSpec string
+	// allowAgentShell carries the opt-in into that equivalent.
+	allowAgentShell bool
 }
 
 // dryRun reports whether the record phase is a dry run. A GitHub PR bundle is
@@ -701,6 +706,7 @@ func launch(
 ) (*core.RunResponse, *core.RefusalError) {
 	return flowOf(req).Run(ctx, b.flow(), reviewflow.Launch{
 		Agent: agent, FindersRaw: findersOne, TimeoutRaw: watchdogBudget(req.TimeoutRaw),
+		AllowAgentShell: req.AllowAgentShell,
 	}, warnings)
 }
 

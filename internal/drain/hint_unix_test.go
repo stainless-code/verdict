@@ -63,7 +63,7 @@ func TestDrainLaunchRefusalsNameOnlyDrainsFlags(t *testing.T) {
 	}{
 		{code: unprobed, agent: "kilo", script: "echo another tool", names: []string{"--agent"}},
 		{code: "agent-runs-code", agent: "crush", script: "exit 1", names: []string{"--agent"}},
-		{code: "agent-has-shell", agent: "codex", script: "exit 1", names: []string{"--agent"}},
+		{code: "agent-has-shell", agent: "codex", script: "exit 1", names: []string{"--agent", "--allow-agent-shell"}},
 		{
 			code:   "stale-review-artifact",
 			script: draftsScript("Answer one.") + `touch -t 202001010000 "$target"`,

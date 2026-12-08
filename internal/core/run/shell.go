@@ -1,10 +1,12 @@
 package run
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
@@ -19,6 +21,9 @@ const flagAllowAgentShell = "--allow-agent-shell"
 // verdict's.
 const goosLinux = "linux"
 
+// reviewAgentIDLen is how many random characters end a review agent's name.
+const reviewAgentIDLen = 8
+
 // settleShell decides what a review does about a model that can run commands
 // ([agentcatalog.Shell]): without --allow-agent-shell it refuses, before
 // anything starts, a row that cannot deny the shell; a render starts nothing.
@@ -32,6 +37,7 @@ func (st *state) settleShell(def *agentcatalog.Launch) *core.RefusalError {
 	if st.req.Print {
 		return nil
 	}
+	def.Shell.NameAgent(strings.ToLower(rand.Text()[:reviewAgentIDLen]))
 	why := shellRefusal(def)
 	switch {
 	case why == "":
@@ -126,4 +132,45 @@ func (st *state) sandboxArgs(def *agentcatalog.Launch) {
 		return
 	}
 	def.SnapshotWriteArgs, def.Confinement = def.BoxedArgs, ""
+}
+
+// rejectedKey refuses a settings value holding key, at the top or on an agent
+// under any of the names agents are read from: the CLI would ignore the whole
+// value, verdict's settings in it included.
+func rejectedKey(value, variable, key, agent string) error {
+	if key == "" {
+		return nil
+	}
+	settings, err := settingsObject(value)
+	if err != nil {
+		return err
+	}
+	if holdsRejected(settings, key) {
+		return jq.NewErrf("%s has a `%s` key, with which %s ignores the whole value", variable, key, agent)
+	}
+	return nil
+}
+
+func holdsRejected(settings map[string]json.RawMessage, key string) bool {
+	if _, ok := settings[key]; ok {
+		return true
+	}
+	return slices.ContainsFunc([]string{"agent", "agents", "mode"}, func(from string) bool {
+		return anAgentHolds(settings[from], key)
+	})
+}
+
+// anAgentHolds reports whether any entry of agents has key. A value that is not
+// an object of objects holds no agent's key.
+func anAgentHolds(agents json.RawMessage, key string) bool {
+	var entries map[string]map[string]json.RawMessage
+	if json.Unmarshal(agents, &entries) != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if _, ok := entry[key]; ok {
+			return true
+		}
+	}
+	return false
 }

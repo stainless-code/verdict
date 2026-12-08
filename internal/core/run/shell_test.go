@@ -147,6 +147,28 @@ func TestLinuxKeepsCodexsOwnSandboxOnlyOnTheOptOut(t *testing.T) {
 			t.Errorf("codex ran %d time(s) after the refusal", cmdr.calls)
 		}
 	})
+	t.Run("no bubblewrap, your own sandbox flags", func(t *testing.T) {
+		t.Parallel()
+		assertOwnedOptOutKeepsNoSandbox(t)
+	})
+}
+
+// assertOwnedOptOutKeepsNoSandbox holds the refusal's remedy to what the retry
+// gets: with flags of your own deciding codex's sandbox, the opt-out leaves it
+// none of verdict's choosing.
+func assertOwnedOptOutKeepsNoSandbox(t *testing.T) {
+	t.Helper()
+	pass := []string{"--sandbox", "danger-full-access"}
+	req, _ := sandboxRequest(t, "codex", lookNoSandbox)
+	req.AllowAgentShell, req.PassThrough = true, pass
+	_, ref := Run(t.Context(), req)
+	assertUnavailable(t, ref, "--allow-unsandboxed-review to review without the sandbox")
+	if strings.Contains(ref.Message, "its own sandbox instead") {
+		t.Errorf("refusal promises codex's own sandbox, which the retry does not keep: %s", ref.Message)
+	}
+	retry, _ := sandboxRequest(t, "codex", lookNoSandbox)
+	retry.AllowAgentShell, retry.AllowUnsandboxedReview, retry.PassThrough = true, true, pass
+	assertPosture(t, runBoxed(t, retry), "none", "unsandboxed")
 }
 
 // TestLinuxWarnsAnOperatorsSandboxNestedInVerdicts proves arguments that can

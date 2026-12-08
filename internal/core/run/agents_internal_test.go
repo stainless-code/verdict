@@ -188,8 +188,8 @@ func builtinRows() []builtinRow {
 			name: "grok", binary: "grok", args: []string{}, promptFlag: "-p",
 			probeArgs: []string{"--help"}, probeMatch: "--prompt-json",
 			install:       "curl -fsSL https://x.ai/cli/install.sh | bash",
-			wantArgv:      []string{"grok", "--deny=Bash", "--model", "M", "--x", "-p", "PROMPT"},
-			wantPrintArgv: []string{"grok", "--deny=Bash", "--model", "M", "-p", "PROMPT"},
+			wantArgv:      []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--model", "M", "--x", "-p", "PROMPT"},
+			wantPrintArgv: []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--model", "M", "-p", "PROMPT"},
 		},
 		{
 			name: "hermes", binary: "hermes", args: []string{}, promptFlag: "-z",
