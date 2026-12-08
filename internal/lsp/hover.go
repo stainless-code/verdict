@@ -151,7 +151,7 @@ func hoverSection(shown *shownFinding) string {
 	if quote := textOf(rec, "quote"); quote != "" {
 		title := "Evidence"
 		if quoteStatus != "" {
-			title += " (quote " + plainLine(quoteStatus) + ")"
+			title += " (quote " + quoteWord(quoteStatus) + ")"
 		}
 		parts = append(parts, title+":", fenced(quote))
 	}
@@ -241,6 +241,16 @@ func fenced(quote string) string {
 // span1 renders one stored value as a capped, one-line code span.
 func span1(v string) string {
 	return untrusted.CodeSpan(untrusted.CapRunes(plainLine(v), maxHoverFieldRunes))
+}
+
+// quoteWord is a stored quote status for prose: one of the schema's words as
+// is, anything else as a code span, so the store cannot inject Markdown.
+func quoteWord(v string) string {
+	switch v {
+	case "unchecked", "verified", "unverified":
+		return v
+	}
+	return span1(v)
 }
 
 // label is a stored word for bold text, or fallback when it is empty or not a
