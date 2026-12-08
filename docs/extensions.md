@@ -64,7 +64,9 @@ holds at most 32 extensions of 16 tools each.
 A path inside the reviewed checkout refuses `extension-invalid`. So does one
 another user could replace: the file, or a directory above it or above a link on
 the way to it, is writable by someone else, by its mode or its access list. A
-package manager's directory that a whole group can write is one of those.
+package manager's directory that a whole group can write is one of those. A
+group counts as only yours on Linux alone, where the system can list all of its
+members and finds nobody else; the manual's Review configuration says when.
 
 Each run copies the program and every tool into a private directory under your
 cache (`~/Library/Caches/verdict/extensions` on macOS,

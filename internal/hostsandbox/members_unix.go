@@ -1,0 +1,144 @@
+//go:build unix
+
+package hostsandbox
+
+import (
+	"context"
+	"io"
+	"os"
+	osexec "os/exec"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/stainless-code/verdict/internal/jq"
+)
+
+const (
+	// getentPath is the C library's own way to ask NSS, named in full so no
+	// PATH chooses what answers.
+	getentPath   = "/usr/bin/getent"
+	nsswitchPath = "/etc/nsswitch.conf"
+	getentWait   = 10 * time.Second
+	getentDrain  = time.Second
+	getentCap    = 1 << 22
+)
+
+// The databases of nsswitch.conf that say who is in a group. getent
+// enumerates the first two by the same names.
+const (
+	passwdDatabase     = "passwd"
+	groupDatabase      = "group"
+	initgroupsDatabase = "initgroups"
+)
+
+// resolver is how a host is asked who is in a group.
+type resolver struct {
+	nsswitch func() ([]byte, error)
+	getent   func(args ...string) ([]byte, error)
+	goos     string
+}
+
+// host is the resolver [WritableByOthers] asks: this one, but for the test
+// that shows it is asked.
+var host = resolver{
+	goos:     runtime.GOOS,
+	nsswitch: func() ([]byte, error) { return os.ReadFile(nsswitchPath) },
+	getent:   getent,
+}
+
+// private reports that the host can list everyone in the group gid, and that
+// this is nobody but the user uid (see [privateGroup]). Only Linux can: macOS
+// takes members from its directory service, nested groups and network accounts
+// among them, which nothing here lists in full.
+func (r resolver) private(gid, uid string) bool {
+	if r.goos != "linux" {
+		return false
+	}
+	conf, err := r.nsswitch()
+	if err != nil || !listsEveryone(conf) {
+		return false
+	}
+	// Both are asked: the enumeration has each source's own entry for the
+	// group, and the lookup by id the one a [SUCCESS=merge] makes of them.
+	all, errAll := r.getent(groupDatabase)
+	byID, errByID := r.getent(groupDatabase, gid)
+	accounts, errAccounts := r.getent(passwdDatabase)
+	if errAll != nil || errByID != nil || errAccounts != nil {
+		return false
+	}
+	return privateGroup(gid, uid, append(entries(all), entries(byID)...), entries(accounts))
+}
+
+// listsEveryone reports an nsswitch.conf whose account databases name only
+// sources that enumerate everything they hold: local files and systemd's own
+// records. A directory service such as sss, ldap, nis or winbind need not list
+// its accounts, so a member could go unseen.
+func listsEveryone(conf []byte) bool {
+	named := map[string]bool{}
+	for line := range strings.Lines(string(conf)) {
+		line, _, _ = strings.Cut(line, "#")
+		database, sources, ok := strings.Cut(line, ":")
+		database = strings.TrimSpace(database)
+		if !ok || !slices.Contains([]string{passwdDatabase, groupDatabase, initgroupsDatabase}, database) {
+			continue
+		}
+		listed, ok := listable(sources)
+		if !ok {
+			return false
+		}
+		named[database] = listed
+	}
+	return named[passwdDatabase] && named[groupDatabase]
+}
+
+// listable reads one database's sources, past the actions in brackets: whether
+// it names one, and whether every one it names enumerates.
+func listable(sources string) (named, ok bool) {
+	action := false
+	for field := range strings.FieldsSeq(sources) {
+		action = action || strings.HasPrefix(field, "[")
+		switch {
+		case action:
+			action = !strings.HasSuffix(field, "]")
+		case field == "files" || field == "altfiles" || field == "systemd":
+			named = true
+		default:
+			return named, false
+		}
+	}
+	return named, !action
+}
+
+// getent is what the host's getent prints for args.
+func getent(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), getentWait)
+	defer cancel()
+	cmd := osexec.CommandContext(ctx, getentPath, args...)
+	// Nothing inherited may narrow what the sources answer, as systemd's
+	// bypass variables would.
+	cmd.Env = []string{}
+	cmd.WaitDelay = getentDrain
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, jq.Sealed(getentPath, err)
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, jq.Sealed(getentPath, err)
+	}
+	out, readErr := io.ReadAll(io.LimitReader(pipe, getentCap+1))
+	if len(out) > getentCap {
+		cancel()
+	}
+	waitErr := cmd.Wait()
+	switch {
+	case len(out) > getentCap:
+		return nil, jq.NewErrf("%s printed over %d bytes", getentPath, getentCap)
+	case readErr != nil:
+		return nil, jq.Sealed(getentPath, readErr)
+	case waitErr != nil:
+		return nil, jq.Sealed(getentPath, waitErr)
+	}
+	return out, nil
+}
