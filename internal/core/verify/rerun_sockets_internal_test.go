@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
 // TestReplayOpensNoSocketsItsRecordKeptShut: a record without the field kept
@@ -69,5 +70,31 @@ func requireBroaderSockets(t *testing.T, ref *core.RefusalError, check string) {
 	}
 	if ref == nil || ref.Code != codePostureBroader || !strings.Contains(ref.Message, check) {
 		t.Errorf("ref = %+v, want %s naming the %s", ref, codePostureBroader, check)
+	}
+}
+
+// TestReplayHoldsTheRulesEachWrapperTook pins the check made after each
+// wrapper is built: a setting opened after the up-front check still refuses a
+// check its record kept shut.
+func TestReplayHoldsTheRulesEachWrapperTook(t *testing.T) {
+	t.Parallel()
+	open := &sandbox{rules: hostsandbox.Rules{UnixSockets: true}}
+	for name, tc := range map[string]struct {
+		recorded *core.VerifyRun
+		sb       *sandbox
+		refused  string
+	}{
+		"shut then, open now":  {recorded: &core.VerifyRun{Group: "g1", SandboxMechanism: "bwrap"}, sb: open, refused: "group g1"},
+		"open then and now":    {recorded: &core.VerifyRun{SandboxMechanism: "bwrap", SandboxUnixSockets: true}, sb: open},
+		"shut then and now":    {recorded: &core.VerifyRun{SandboxMechanism: "bwrap"}, sb: &sandbox{}},
+		"network only then":    {recorded: &core.VerifyRun{SandboxMechanism: "unshare-net"}, sb: open},
+		"not a replay":         {sb: open},
+		"no wrapper this time": {recorded: &core.VerifyRun{SandboxMechanism: "bwrap"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st := &state{req: &Request{replay: tc.recorded}}
+			requireBroaderSockets(t, st.socketsWidened(tc.sb), tc.refused)
+		})
 	}
 }

@@ -172,9 +172,7 @@ func broaderSockets(goos string, req *Request, checks []core.VerifyRun) *core.Re
 	if goos != goosLinux || !req.Sandbox {
 		return nil
 	}
-	shut := slices.IndexFunc(checks, func(c core.VerifyRun) bool {
-		return isolation(c.SandboxMechanism) == isolationFull && !c.SandboxUnixSockets
-	})
+	shut := slices.IndexFunc(checks, func(c core.VerifyRun) bool { return keptSocketsShut(&c) })
 	if shut < 0 {
 		return nil
 	}
@@ -182,10 +180,31 @@ func broaderSockets(goos string, req *Request, checks []core.VerifyRun) *core.Re
 	if ref != nil || !rules.UnixSockets {
 		return ref
 	}
+	return socketsRefusal(&checks[shut])
+}
+
+// keptSocketsShut reports a record whose full sandbox shut unix sockets: one
+// recorded before the field existed counts.
+func keptSocketsShut(c *core.VerifyRun) bool {
+	return isolation(c.SandboxMechanism) == isolationFull && !c.SandboxUnixSockets
+}
+
+// socketsWidened refuses a replayed check whose wrapper took the unix socket
+// allowance its record kept shut. [broaderSockets] read the setting before
+// anything ran; this holds the rules each wrapper actually took, so a setting
+// changed since cannot widen a later check.
+func (st *state) socketsWidened(sb *sandbox) *core.RefusalError {
+	if recorded := st.req.replay; recorded != nil && sb.unixSockets() && keptSocketsShut(recorded) {
+		return socketsRefusal(recorded)
+	}
+	return nil
+}
+
+func socketsRefusal(recorded *core.VerifyRun) *core.RefusalError {
 	return &core.RefusalError{Code: codePostureBroader, Message: core.Msgf(
 		"the recorded run of the %s had unix sockets shut, and sandbox.verify_unix_sockets now opens them — "+
 			"a re-run gets no broader posture, so nothing ran; remove the setting, or run verdict verify to record "+
-			"a new run", checkName(checks[shut].Group))}
+			"a new run", checkName(recorded.Group))}
 }
 
 // broaderEnv refuses an --env-allowlist name no recorded run passed.

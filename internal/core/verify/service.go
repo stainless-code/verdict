@@ -256,6 +256,9 @@ func (st *state) sandboxed(ctx context.Context, commander core.Commander, workDi
 		workDir = root
 	}
 	sb, ref := prepareSandbox(ctx, commander, workDir, root, st.sandboxInputs(), st.req.SandboxNetworkOnly)
+	if ref == nil {
+		ref = st.socketsWidened(sb)
+	}
 	if ref != nil {
 		st.releaseSandbox(sb)
 		return nil, ref
