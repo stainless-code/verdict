@@ -599,6 +599,11 @@ func ExactRefusalCodes() []string {
 // at a list would send the reader looking for problems that are not there.
 const hintGapUnlisted = "try: address the gap the message above names, then re-run"
 
+// hintSliceOffered replaces the narrowing line when chunking would carry the
+// whole review, since narrowing leaves part of the change unreviewed.
+const hintSliceOffered = "try: re-fetch with chunking on (--chunk, or the typed chunk default) " +
+	"to review the file as line-range slices"
+
 // hintResumeBlocked answers a canceled run whose bundle no longer passes the
 // resume checks. The message it follows has just taken `--resume` away, so the
 // generic "the same command" line would hand it back: pasting that line buys a
@@ -618,22 +623,20 @@ const hintSnapshotTimeout = "try: check the repository and worktree for a stuck 
 // code, refined for a snapshot timeout, an agent usage limit, or a review
 // that lists no evidence problems.
 func RefusalHint(ref *RefusalError) string {
-	if ref.RestoreInput != "" {
+	switch {
+	case ref.RestoreInput != "":
 		return fmt.Sprintf(hintRestoreInput, ref.RestoreInput)
-	}
-	if ref.ResumeBlocked {
+	case ref.ResumeBlocked:
 		return hintResumeBlocked
-	}
-	if ref.AgentUsageLimited {
+	case ref.AgentUsageLimited:
 		return hintAgentUsageLimit
-	}
-	if ref.SnapshotTimedOut {
+	case ref.SnapshotTimedOut:
 		return hintSnapshotTimeout
-	}
-	if ref.JobObjectCode != 0 {
+	case ref.JobObjectCode != 0:
 		return fmt.Sprintf(hintJobObject, ref.JobObjectCode)
-	}
-	if ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0 {
+	case ref.SliceOffered:
+		return hintSliceOffered
+	case ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0:
 		return hintGapUnlisted
 	}
 	return HintFor(ref.Code)

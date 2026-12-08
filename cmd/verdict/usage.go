@@ -59,8 +59,9 @@ func usageText() string {
 		"    --issue '#12'. Other hosts have no linked-issue read in this build: a PR body with closing keywords\n" +
 		"    warns issue-unavailable (unsupported). An issue in another tracker (Linear, Jira, ...)\n" +
 		"    reaches the review as text through --spec <file>, written by that tracker's own CLI.\n" +
-		"    Chunking opt-in only: --chunk (or the typed chunk default) marks over-cap fetches for " +
-		"chunked slicing (override chain wins; absent reads today's refusal).\n" +
+		"    Chunking opt-in only: --chunk (or the typed chunk default) cuts an over-cap fetch into cap-sized\n" +
+		"    chunks, and a single file over the cap into line ranges (an overridden cap turns chunking off;\n" +
+		"    without the opt-in the fetch refuses).\n" +
 		"    With REVIEW_BUDGET_USD (or the typed budget_usd default) set, fetch prints a pre-run\n" +
 		"    cost estimate from comparable past runs and refuses projected-over-budget\n" +
 		"    runs unless --consent-over-budget is given (consent lands in budget.json,\n" +

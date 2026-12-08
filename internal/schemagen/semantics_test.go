@@ -411,7 +411,7 @@ var publishedSemantics = map[string]string{
 	// measured_receipts. Nothing existing changed.
 	// verify --rerun: additive optional verifyData.status and
 	// verifyData.checks (new $defs/verifyCheck). Nothing existing changed.
-	"envelope.schema.json": "d8405de23a54a0da5313c5b028b57c1c637d46e6cb1f0c1d90c3e5777471697d",
+	"envelope.schema.json": "5a926cc3c6d02b68d563ebc24dcc19ced4e34eda69492fbe3b2c0ced42cca1f6",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).

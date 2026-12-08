@@ -721,7 +721,8 @@ Fix: fix the range so both refs resolve, then re-run `fetch-local`.
 
 Cause: the fetched diff is over the cap, measured after exclusions.
 
-Fix: split the range (`--range`/`--base`/`--base-sha`) or exclude files with `--ignore <glob>`, then re-fetch.
+Fix: when the `next:` line offers `--chunk`, re-fetch with it: a single file over the cap is reviewed as line-range slices.
+Otherwise split the range (`--range`/`--base`/`--base-sha`) or exclude files with `--ignore <glob>`, then re-fetch.
 The `next:` line names the two exclusions that fit the review: `--ignore <glob>`
 (repeatable on `fetch` and `fetch-local`), or a `.verdict/ignore` pattern
 committed on the base revision — the ignore file is read from the base snapshot,

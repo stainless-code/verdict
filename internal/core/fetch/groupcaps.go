@@ -121,11 +121,12 @@ func checkGroupDiffSize(
 	if len(limits) == 0 {
 		return false, nil
 	}
-	table := chunkFileTable(fullDiff)
-	bytes := groupBytes(limits, table)
+	files := readCapTable(fullDiff, r.privacy.Exclusions)
+	bytes := groupBytes(limits, files.all)
 	chunkActive := false
+	retryClears := func() bool { return chunkRetryClears(limits, bytes, files) }
 	for i := range limits {
-		active, ref := applyGroupCap(r, &limits[i], bytes[i], table)
+		active, ref := applyGroupCap(r, &limits[i], bytes[i], files, retryClears)
 		if ref != nil {
 			return false, ref
 		}
@@ -136,7 +137,9 @@ func checkGroupDiffSize(
 
 // applyGroupCap prints one group's explicit cap origin and applies its own
 // limit, reporting whether that group armed chunking.
-func applyGroupCap(r *session, limit *groupLimit, groupBytes int64, table []fileSlice) (bool, *core.RefusalError) {
+func applyGroupCap(
+	r *session, limit *groupLimit, groupBytes int64, files capTable, retryClears func() bool,
+) (bool, *core.RefusalError) {
 	if limit.Source != "" && limit.Source != config.LayerBuiltIn {
 		fmt.Fprint(r.Human, core.Msgf("» cap: group %s %d bytes (from %s, default 512000)\n",
 			limit.ID, limit.MaxBytes, limit.Source))
@@ -144,20 +147,26 @@ func applyGroupCap(r *session, limit *groupLimit, groupBytes int64, table []file
 	if groupBytes <= limit.MaxBytes {
 		return false, nil
 	}
-	return overGroupCap(r, limit, table, groupBytes)
+	return overGroupCap(r, limit, files, groupBytes, retryClears)
 }
 
 // overGroupCap resolves one over-cap group: an ineligible group refuses on
-// its own cap; an eligible group chunks only when every member section fits,
-// so the single-file degenerate keeps today's advisory refusal.
-func overGroupCap(r *session, limit *groupLimit, table []fileSlice, total int64) (bool, *core.RefusalError) {
-	eligible := limit.chunk && chunkPlanFit(table, limit.Files, limit.MaxBytes)
+// its own cap; an eligible group chunks only when every member section fits or
+// can be sliced into parts that do.
+func overGroupCap(
+	r *session, limit *groupLimit, files capTable, total int64, retryClears func() bool,
+) (bool, *core.RefusalError) {
+	paths, blocked := oversized(files.planned, limit.Files, limit.MaxBytes)
+	eligible := limit.chunk && blocked == "" && hasMember(files.all, limit.Files)
 	if !eligible {
 		if limit.chunk {
-			fmt.Fprint(r.Diag, core.Msgf("» chunking opted in for group %s — single file over cap, keeping today's advisory "+
-				"refusal (split the range or narrow, or override the cap deliberately)\n", limit.ID))
+			fmt.Fprint(r.Diag, core.Msgf("» chunking opted in for group %s — single file over cap%s, keeping the advisory "+
+				"refusal (split the range or narrow, or override the cap deliberately)\n", limit.ID, blockedTail(blocked)))
 		}
-		ref := groupCapRefusal(limit, total, table)
+		ref := groupCapRefusal(limit, total, files.all)
+		if offersSlices(limit) && retryClears() {
+			offerSlices(ref, files.planned, paths)
+		}
 		printSplitCandidates(r, ref.Candidates)
 		return false, ref
 	}
@@ -166,19 +175,35 @@ func overGroupCap(r *session, limit *groupLimit, table []fileSlice, total int64)
 	return true, nil
 }
 
-// chunkPlanFit reports whether every member section fits the group cap.
-func chunkPlanFit(table []fileSlice, files map[string]bool, maxBytes int64) bool {
-	seen := false
-	for i := range table {
-		if !files[table[i].path] {
+// offersSlices reports a group whose refusal may offer chunking: not opted in
+// yet, and no explicit cap that would keep it off.
+func offersSlices(limit *groupLimit) bool {
+	return !limit.chunk && builtInCap(limit.Source)
+}
+
+// builtInCap reports a cap chunking can apply to: an explicit one keeps it off.
+func builtInCap(source string) bool {
+	return source == "" || source == config.LayerBuiltIn
+}
+
+// chunkRetryClears reports whether a chunked re-run would pass every over-cap
+// group: an offer that a later group then refuses is no next step.
+func chunkRetryClears(limits []groupLimit, bytes []int64, files capTable) bool {
+	for i := range limits {
+		if bytes[i] <= limits[i].MaxBytes {
 			continue
 		}
-		seen = true
-		if table[i].size > maxBytes {
+		_, blocked := oversized(files.planned, limits[i].Files, limits[i].MaxBytes)
+		if blocked != "" || !builtInCap(limits[i].Source) {
 			return false
 		}
 	}
-	return seen
+	return true
+}
+
+// hasMember reports whether the diff carries a section of the group.
+func hasMember(table []fileSlice, files map[string]bool) bool {
+	return slices.ContainsFunc(table, func(s fileSlice) bool { return files[s.path] })
 }
 
 // groupCapRefusal names the group and its own cap, with split candidates.
