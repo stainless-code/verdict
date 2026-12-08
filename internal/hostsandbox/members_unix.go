@@ -34,9 +34,10 @@ const (
 
 // sourceStores is where each source the rule accepts keeps its records. NSS
 // skips a source it cannot read and getent still succeeds, so a member held
-// there would go unseen: each store must be missing or readable in full.
+// there would go unseen: each store must be missing or readable in full, and
+// the local files, which every host has, must be there.
 var sourceStores = map[string][]string{
-	"files":    {"/etc/passwd", "/etc/group"},
+	localFiles: {"/etc/passwd", "/etc/group"},
 	"altfiles": {"/lib/passwd", "/lib/group", "/usr/lib/passwd", "/usr/lib/group"},
 	"systemd":  {"/etc/userdb", "/run/userdb", "/run/host/userdb", "/usr/local/lib/userdb", "/usr/lib/userdb", "/run/systemd/userdb"},
 }
@@ -47,6 +48,8 @@ const (
 	passwdDatabase     = "passwd"
 	groupDatabase      = "group"
 	initgroupsDatabase = "initgroups"
+	// localFiles is the source that reads /etc, which every host has.
+	localFiles = "files"
 )
 
 // resolver is how a host is asked who is in a group.
@@ -114,16 +117,26 @@ func listsEveryone(conf []byte) ([]string, bool) {
 }
 
 // readsEverything reports that every store of sources under root is missing
-// or can be read in full by this process.
+// or can be read in full by this process, and that the local files exist when
+// files is a source.
 func readsEverything(root string, sources []string) bool {
 	for _, source := range sources {
 		for _, store := range sourceStores[source] {
-			if !readableStore(filepath.Join(root, store)) {
+			if !answersInFull(source, filepath.Join(root, store)) {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+// answersInFull reports a store of source that NSS reads in full: one that
+// can be read, or is missing where source is not the local files.
+func answersInFull(source, path string) bool {
+	if _, err := os.Stat(path); source == localFiles && err != nil {
+		return false
+	}
+	return readableStore(path)
 }
 
 // readableStore reports a store that is missing, or a file, socket or flat
@@ -210,7 +223,7 @@ func listable(sources string) (named []string, ok bool) {
 			action = !strings.HasSuffix(field, "]")
 			ok = keepsGoing(strings.Trim(field, "[]"))
 		} else {
-			ok = slices.Contains([]string{"files", "altfiles", "systemd"}, field)
+			ok = slices.Contains([]string{localFiles, "altfiles", "systemd"}, field)
 			named = append(named, field)
 		}
 		if !ok {

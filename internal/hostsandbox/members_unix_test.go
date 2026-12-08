@@ -218,6 +218,7 @@ func TestAStoreThatCannotBeReadIsNotTrusted(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads every file")
 	}
+	expectReads(t, t.TempDir(), map[string]bool{"files": false, "altfiles systemd": true})
 	root := t.TempDir()
 	for _, name := range []string{"/etc/passwd", "/etc/group", "/usr/lib/userdb/you.group"} {
 		store(t, root+name, 0o644)

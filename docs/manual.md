@@ -4576,8 +4576,11 @@ does not, no action between sources can stop the walk early (only
 every store those sources hold: `/etc/passwd` and `/etc/group` for `files`, the
 `passwd` and `group` files under `/lib` and `/usr/lib` for `altfiles`, and the
 `userdb` directories for `systemd`. NSS skips a source it cannot read without
-failing, so a store that exists but cannot be read makes the group shared. A
-directory service such as `sss` or `ldap` need not list every member,
+failing, so a store that exists but cannot be read makes the group shared, and
+so does a missing `/etc/passwd` or `/etc/group` where `files` is named. The
+check sees membership as those stores hold it now: a process that joined the
+group before a member was removed keeps the group until it exits, so to shut
+someone out, clear the write bit as well. A directory service such as `sss` or `ldap` need not list every member,
 so a host that names one, as some distributions do by default, treats every
 group-writable directory as shared. So does macOS, whose directory service
 holds members nothing lists in full, and any host where `nsswitch.conf` or
