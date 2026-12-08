@@ -128,10 +128,12 @@ func usageText() string {
 		"    get a switch, and an agent with none, or one nobody can check, or one you define, refuses\n" +
 		"    agent-runs-code; --allow-agent-tooling accepts it and keeps the shell denial. The manual's\n" +
 		"    Review configuration lists each agent.\n" +
-		"    verify --sandbox is untouched. On Linux the sandbox also has a network of its own, left through\n" +
-		"    verdict's HTTPS proxy to the agent's provider hosts, your sandbox.egress_hosts, and your\n" +
-		"    sandbox.loopback_ports; claude, opencode, pi and your agents with egress_hosts review there,\n" +
-		"    others refuse. codex's own sandbox is outside that network boundary.\n" +
+		"    verify --sandbox is untouched. On Linux the sandbox reaches no unix socket of the host and no\n" +
+		"    kernel keyring (sandbox.review_unix_sockets in your settings opens the sockets), and has a\n" +
+		"    network of its own, left through verdict's HTTPS proxy to the agent's provider hosts, your\n" +
+		"    sandbox.egress_hosts, and your sandbox.loopback_ports; claude, opencode, pi and your agents\n" +
+		"    with egress_hosts review there, others refuse. codex's own sandbox is outside that network\n" +
+		"    boundary.\n" +
 		"    claude launches also carry a write grant to the launch's own bundle directory\n" +
 		"    (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json)) so the review.json write needs no permission\n" +
 		"    flag; it adds an allow rule and removes none from your Claude settings. Your own permission\n" +
@@ -318,7 +320,8 @@ func usageText() string {
 		"    Runs in its own process group (timeout kills the tree); known secret values\n" +
 		"    are redacted from the recorded tail.\n" +
 		"    --sandbox runs the command under an enforced sandbox: bwrap on Linux (no network,\n" +
-		"    empty ~/.aws and ~/.ssh, a writable snapshot root, a private /tmp), and\n" +
+		"    unix sockets or kernel keyring; empty, read-only ~/.aws and ~/.ssh; a writable snapshot\n" +
+		"    root; a private /tmp; sandbox.verify_unix_sockets in your settings opens the sockets), and\n" +
 		"    sandbox-exec on macOS (no network, loopback included; no Mach services; writes\n" +
 		"    only to the snapshot and a private TMPDIR; credential paths and host /tmp\n" +
 		"    denied; no mount or PID namespace). Your checkout is read-only.\n" +

@@ -272,6 +272,9 @@ func (st *state) warnSandboxLimits(sb *sandbox) {
 		st.human("» sandbox: network-only (unshare --net) — no mount, filesystem, or PID isolation")
 		st.warn(msgSandboxNetworkOnly)
 	}
+	if sb.rules.UnixSockets {
+		st.warn(msgSandboxUnixSockets)
+	}
 	if w := exposedSecretsWarning(sb.name(), st.req.Environ); w != "" {
 		st.warn(w)
 	}

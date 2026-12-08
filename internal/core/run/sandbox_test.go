@@ -250,9 +250,8 @@ var printedWrapper = map[string]struct {
 		"bwrap --ro-bind / / ",
 		" --dev /dev --proc /proc --unshare-pid --cap-drop ALL --unshare-net ",
 		"--bind {snapshot} {snapshot} ",
-		" {egress-socket} /run/verdict-egress/proxy.sock ",
-		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay " +
-			"/run/verdict-egress/proxy.sock 18080 - --",
+		" /run/verdict-egress/verdict ",
+		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay 3 18080 - --",
 	}},
 }
 
@@ -648,7 +647,7 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 		credentials: []string{filepath.Join(home, ".ssh"), inside, own},
 		state:       []statePath{{path: sessions, base: home}, {path: own, base: home, prefix: true}},
 		readOnly:    []statePath{{path: extensions, base: home}, {path: plugins, base: home}},
-		relayBinary: "/opt/verdict", relaySocket: "/host/egress.sock", loopbackPorts: []int{11434},
+		relayBinary: "/opt/verdict", loopbackPorts: []int{11434},
 	}
 	argv, err := box.prefix([]string{"/w"}, "", false)
 	if err != nil {
@@ -663,9 +662,8 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 		"--ro-bind " + extensions + " " + extensions,
 		"--tmpfs " + filepath.Join(home, ".ssh"),
 		"--ro-bind /dev/null " + inside,
-		"--ro-bind /opt/verdict /run/verdict-egress/verdict --ro-bind /host/egress.sock /run/verdict-egress/proxy.sock",
-		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay " +
-			"/run/verdict-egress/proxy.sock 18080 11434 --",
+		"--ro-bind /opt/verdict /run/verdict-egress/verdict",
+		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay 3 18080 11434 --",
 	}
 	assertInOrder(t, joined, ordered)
 	if strings.Contains(joined, "/dev/null "+own) {

@@ -7,6 +7,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/egress"
@@ -26,7 +27,7 @@ func TestRelayAnswersWithTheAgentsExitStatus(t *testing.T) {
 		"not started": {argv: []string{"/nonexistent/agent"}, want: 127},
 	} {
 		// Port 0: nothing connects to the proxy, so the kernel may choose.
-		args := append([]string{"/nonexistent/proxy.sock", "0", "-", "--"}, tc.argv...)
+		args := append([]string{passedControl(t), "0", "-", "--"}, tc.argv...)
 		if got := egress.Relay(args, io.Discard); got != tc.want {
 			t.Errorf("%s: exit = %d, want %d", name, got, tc.want)
 		}
@@ -44,12 +45,37 @@ func TestRelayStartsNoAgentItCannotServe(t *testing.T) {
 	t.Cleanup(func() { _ = held.Close() })
 	busy := strconv.Itoa(portOf(t, held))
 	for name, args := range map[string][]string{
-		"a taken port": {"/nonexistent/proxy.sock", busy, "-", "--", "/bin/sh", "-c", "exit 0"},
-		"by hand":      {"--help"},
+		"a taken port":    {passedControl(t), busy, "-", "--", "/bin/sh", "-c", "exit 0"},
+		"no descriptor":   {"900", "0", "-", "--", "/bin/sh", "-c", "exit 0"},
+		"a path":          {"/nonexistent/proxy.sock", "0", "-", "--", "/bin/sh", "-c", "exit 0"},
+		"a standard file": {"0", "0", "-", "--", "/bin/sh", "-c", "exit 0"},
+		"by hand":         {"--help"},
 	} {
 		diag := &strings.Builder{}
 		if got := egress.Relay(args, diag); got != 126 || !strings.HasPrefix(diag.String(), "verdict: ") {
 			t.Errorf("%s: exit = %d, %q; want 126 and why", name, got, diag)
 		}
+	}
+}
+
+// passedControl is a proxy's inherited end on a descriptor of its own, named as
+// the sandbox names it. The relay closes it.
+func passedControl(t *testing.T) string {
+	t.Helper()
+	fd, err := syscall.Dup(int(start(t, egress.Config{}).Control().Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strconv.Itoa(fd)
+}
+
+// TestRelayKeepsItsDescriptorFromTheAgent: the agent speaks to the proxy
+// through the relay's ports alone.
+func TestRelayKeepsItsDescriptorFromTheAgent(t *testing.T) {
+	t.Parallel()
+	control := passedControl(t)
+	args := []string{control, "0", "-", "--", "/bin/sh", "-c", "if [ -e /dev/fd/" + control + " ]; then exit 9; fi"}
+	if got := egress.Relay(args, io.Discard); got != 0 {
+		t.Errorf("exit = %d, want 0: the agent inherited descriptor %s", got, control)
 	}
 }

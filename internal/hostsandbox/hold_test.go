@@ -92,7 +92,7 @@ func TestGateRefusesASourceItCannotHold(t *testing.T) {
 	home := viewHome(t, "file")
 	under := filepath.Join(home, "file", "x") // below a file: no open reaches it
 	for _, option := range []string{ROBind, Bind, roBindTryOption} {
-		gate, err := NewGate([]string{"bwrap", option, under, under, "--", "true"}, nil, nil, nil)
+		gate, err := NewGate([]string{"bwrap", option, under, under, "--", "true"}, nil, nil, nil, Rules{})
 		if err == nil {
 			must(t, gate.Finish())
 			t.Errorf("%s: a source that cannot be held was launched", option)
@@ -104,7 +104,7 @@ func TestGateRefusesASourceItCannotHold(t *testing.T) {
 		}
 	}
 	gone := filepath.Join(home, "gone")
-	gate, err := NewGate([]string{"bwrap", roBindTryOption, gone, gone, "--", "true"}, nil, nil, nil)
+	gate, err := NewGate([]string{"bwrap", roBindTryOption, gone, gone, "--", "true"}, nil, nil, nil, Rules{})
 	must(t, err)
 	must(t, gate.Finish())
 }

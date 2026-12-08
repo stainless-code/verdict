@@ -25,7 +25,7 @@ const prompt = 5 * time.Second
 // prompt.
 func send(t *testing.T, proxy *egress.Proxy, request string) *bufio.Reader {
 	t.Helper()
-	conn, err := (&net.Dialer{}).DialContext(t.Context(), "unix", proxy.Socket())
+	conn, err := egress.Dial(proxy.Control())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestProxyReachesTheOperatorsProxyByName(t *testing.T) {
 // dialSocket is one connection to the proxy that has sent nothing.
 func dialSocket(t *testing.T, proxy *egress.Proxy) net.Conn {
 	t.Helper()
-	conn, err := (&net.Dialer{}).DialContext(t.Context(), "unix", proxy.Socket())
+	conn, err := egress.Dial(proxy.Control())
 	if err != nil {
 		t.Fatal(err)
 	}

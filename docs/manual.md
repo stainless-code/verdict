@@ -4934,8 +4934,10 @@ rule at all (see "Sockets and services").
   neither the denial nor the allows and reach every loopback service;
   `codex` runs its own `--sandbox` instead of this profile, so no rule here
   applies to it. On
-  Linux the filesystem sockets in
-  `/tmp`, `/var/tmp`, `/run`, and `/var/run` are hidden (the systemd user
+  Linux no unix socket of the host answers a launch in verdict's sandbox
+  ([the rule and its one opt-in](#unix-sockets-and-kernel-keyrings-linux)).
+  The directories that hold most of them are hidden besides: the filesystem
+  sockets in `/tmp`, `/var/tmp`, `/run`, and `/var/run` (the systemd user
   manager and its bus, the docker and podman sockets, tmux, a desktop ssh
   agent; the resolver file behind `/etc/resolv.conf` is bound back read-only
   when it lives there, so DNS keeps working), and so are the ssh-agent
@@ -4944,18 +4946,17 @@ rule at all (see "Sockets and services").
   `NVIM`, `XDG_RUNTIME_DIR`, `DISPLAY`, `WAYLAND_DISPLAY`, or `XAUTHORITY`.
   Abstract-namespace unix sockets (a session bus started by `dbus-launch`,
   an X11 display) belong to the host's network namespace, which the launch is
-  not in. **What stays open on Linux:** a filesystem socket outside those
-  directories and the credential table, one under `HOME` for example, which
-  belongs to no network namespace.
+  not in.
 - **Network (Linux).** A launch in verdict's sandbox runs under
   `bwrap --unshare-net` (`codex` keeps its own sandbox by default, so nothing here
   applies to it unless your `--` arguments decide its permissions): a network
   namespace with its own loopback and no route anywhere, so it reaches no
   service on your machine's loopback and no remote host by itself, whether or
   not its client reads proxy variables. The way out is a proxy verdict runs
-  for that launch on a unix socket mounted into the sandbox; inside, verdict's
-  own binary serves it on `127.0.0.1:18080` (the next port when you list that
-  one). The launch gets `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` (and
+  for that launch outside the sandbox; inside, verdict's own binary serves it
+  on `127.0.0.1:18080` (the next port when you list that one) and passes each
+  connection out over a descriptor it was started with, which the agent does
+  not inherit. The launch gets `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` (and
   their lower-case spellings) pointing there with a token of its own,
   `NO_PROXY` naming loopback alone, whatever yours said, and
   `NODE_USE_ENV_PROXY=1`. The proxy tunnels HTTPS (`CONNECT`) to a listed
@@ -5064,6 +5065,66 @@ rule at all (see "Sockets and services").
   roots from the keychain (codex's) gets `SSL_CERT_FILE=/etc/ssl/cert.pem`
   unless you set one: a corporate root that lives only in your keychain
   must be in the bundle you point `SSL_CERT_FILE` at.
+
+#### Unix sockets and kernel keyrings (Linux)
+
+A review launch in verdict's sandbox and a `verify --sandbox` command connect
+to no unix socket of the host unless you open them, and use no kernel keyring.
+A network namespace does not hold a socket that has a path: a daemon's socket
+in any directory the launch can see still answers, read-only mount or not. So
+both run under a system call filter, loaded before their first instruction,
+the same one [process extensions](extensions.md) run under:
+
+- `socket()` makes IPv4, IPv6, and netlink sockets only. A unix socket, or
+  one of any other family, fails `EPERM`.
+- `socketpair()` makes stream and seqpacket pairs only, which is how a runtime
+  wires its children's pipes.
+- `keyctl`, `add_key`, and `request_key` fail `EPERM`: no mount hides a
+  keyring, and some logins are stored in one.
+- `io_uring_setup` fails `ENOSYS`, since a ring opens sockets without those
+  calls; a runtime falls back to its other I/O.
+- A program built for another instruction set, a 32-bit binary on a 64-bit
+  kernel among them, is killed.
+
+verdict adds the filter and `--cap-drop ALL` to every launch it hands
+bubblewrap, and a launch that cannot have them does not run: a `bwrap` or
+kernel that cannot load the filter, or a Linux architecture other than amd64
+and arm64, refuses `review-sandbox-unavailable` for a review and
+`sandbox-unavailable` for `verify`.
+
+What a launch loses is whatever needs a unix socket of its own or of the
+host's. A test suite that serves one fails under `verify --sandbox`. A user or
+group that only a directory daemon knows may not resolve to a name inside.
+No verified agent needs a socket of the host's: run on Linux against a
+stand-in provider, `claude`, `codex` (in verdict's sandbox), and `pi`
+complete a turn, `claude` without the socket it opens for messages between
+its own sessions, and `opencode` starts and reaches verdict's proxy.
+
+**Opening them.** Two booleans in your settings file, each off by default:
+
+```json
+{ "sandbox": { "review_unix_sockets": true, "verify_unix_sockets": true } }
+```
+
+`review_unix_sockets` is for review launches, `verify_unix_sockets` for
+`verify --sandbox`. Either one lets the launch make unix sockets, and so reach
+**every one it can see**: one under your `HOME` for example, outside the
+hidden temp roots and the credential table. A daemon behind such a socket can
+run code or hand out a login outside the sandbox, so open them only for
+content you trust that much. Abstract-namespace sockets stay out of reach (the
+launch has its own network), and the keyring stays refused. Every run that
+uses an allowance warns. Nothing on the command line or in a repository sets
+one, and a value that is not a boolean refuses `bad-settings`.
+
+**What the rule does not cover.** `codex` in its own sandbox, its review
+default, is bounded by that sandbox: it refuses the commands codex runs a
+connection to a unix socket, but leaves the kernel keyring readable to them.
+[`--sandbox-network-only`](#network-only-linux-fallback---sandbox-network-only)
+and `--allow-unsandboxed-review` load no filter.
+
+On macOS the settings do nothing. The review profile closes every unix socket
+but the resolver's (`mDNSResponder`) and syslog's, and the `verify --sandbox`
+and extension profiles close them all.
 
 #### Agent login files
 
@@ -5360,7 +5421,9 @@ without the sandbox.
 `--sandbox workspace-write`, whose Seatbelt profile cannot nest inside
 verdict's on macOS, so verdict does not wrap it. codex confines its writes —
 its shell included — to the snapshot, but nothing hides the credential table
-from its reads, and `run` warns so. Your own flags after `--` that decide its
+from its reads, and `run` warns so. On Linux nothing keeps the kernel keyring
+from the commands codex runs either
+([what the rule covers](#unix-sockets-and-kernel-keyrings-linux)). Your own flags after `--` that decide its
 sandbox — `-s`/`--sandbox` in any spelling (`-sdanger-full-access`
 included), `-c`/`--config` (a model, connection, or provider setting listed
 under [codex config overrides](#codex-config-overrides) passes; every other
@@ -7351,7 +7414,7 @@ It runs the command (patch `verifyCmd`, or the deep-group
 `--group ... --command ...` pair) under `bwrap` with `--ro-bind / /`, a
 writable bind of the reviewed root, a private `/tmp`, an empty `/run`, a
 fresh `/dev` and `/proc` under `--unshare-pid`, `--cap-drop ALL`, `--unshare-net`,
-`--new-session`, and `--die-with-parent`. The command gets its own loopback,
+`--new-session`, `--die-with-parent`, and a system call filter. The command gets its own loopback,
 its own PID namespace, and no route out. The reviewed root is the snapshot
 `verify` runs in: a private copy of the content it grades, outside your
 checkout. Under both mechanisms that copy is the writable root, and the
@@ -7363,16 +7426,18 @@ temp root:
 - **No host process data.** `/proc/<host-pid>` does not exist, so the
   environment of the parent `verdict` process and every other same-uid
   process is unreadable.
-- **No unix-socket route.** `/run` is empty, so `connect()` on
-  `/run/docker.sock`, `/run/user/<uid>/bus`, or another agent socket fails.
-  `--unshare-net` alone does not cover unix sockets.
+- **No unix socket, no kernel keyring.** The command cannot make a unix
+  socket, so no daemon's socket answers it wherever it sits, and it cannot
+  reach a keyring
+  ([the filter, and the opt-in](#unix-sockets-and-kernel-keyrings-linux)).
+  `/run` is empty besides.
 - **No terminal injection.** `--new-session` starts the command in a new
   session, blocking TIOCSTI; `--die-with-parent` kills the sandbox when
   `verdict` dies.
 
 Each credential path below is kept from the command. One that exists is
-covered before it runs, a directory with an empty `--tmpfs`, a file with a
-read-only bind of `/dev/null`; one created or replaced while it runs stays
+covered before it runs, a directory with an empty, read-only `--tmpfs` (a
+write there fails), a file with a read-only bind of `/dev/null`; one created or replaced while it runs stays
 out too
 ([how](#credentials-created-during-a-launch-linux)). One table serves both
 platforms:
@@ -7750,7 +7815,7 @@ bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --cap-drop ALL --tmpfs
 `--ro-bind / /` makes the host read-only, `--bind` remounts the repo
 writable over it, `--dev` and `--proc` under `--unshare-pid` replace the host
 device and process trees, `--cap-drop ALL` stops a command run as root from
-undoing these mounts, `--tmpfs /run` removes the unix-socket routes, and
+undoing these mounts, `--tmpfs /run` removes the unix sockets under `/run`, and
 each `--tmpfs` hides a credential dir behind an empty mount while
 `--ro-bind /dev/null` replaces a credential file. Add the rest of the
 credential table from above (`~/.docker`, `~/.kube`, `~/.config/gcloud`,
@@ -7766,6 +7831,10 @@ bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --cap-drop ALL --tmpfs
   --ro-bind /dev/null ~/.netrc --unshare-net --new-session --die-with-parent \
   -- verdict verify owner/repo 123
 ```
+
+The one-liner loads no system call filter, so a unix socket outside `/tmp` and
+`/run`, and the kernel keyring, stay reachable from it. `verify --sandbox` is
+the shape with [the filter](#unix-sockets-and-kernel-keyrings-linux).
 
 No `bwrap` (minimal Linux images)? `systemd-nspawn` covers the network
 half of the shape only — network-only isolation, not the same shape:

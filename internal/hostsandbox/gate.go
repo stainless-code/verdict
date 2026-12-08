@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,8 +45,12 @@ const (
 	roBindFDOption = "--ro-bind-fd"
 )
 
-// SeccompOption names the descriptor of a [SeccompFilter].
-const SeccompOption = "--seccomp"
+// seccompOption names the descriptor of a [SeccompFilter]. Only the gate
+// writes it: a launch that names its own is refused as unreadable.
+const seccompOption = "--seccomp"
+
+// everyCapability is [CapDrop]'s operand for all of them.
+const everyCapability = "ALL"
 
 // The mounts a launch that bounds its memory adds.
 const (
@@ -59,7 +64,7 @@ const (
 var bwrapOperands = map[string]int{
 	ROBind: 2, Bind: 2, roBindTryOption: 2, roBindFDOption: 2, symlinkOption: 2,
 	Tmpfs: 1, dirOption: 1, remountOption: 1, "--dev": 1, "--proc": 1,
-	"--unshare-pid": 0, "--unshare-net": 0, "--new-session": 0, "--die-with-parent": 0, SeccompOption: 1,
+	"--unshare-pid": 0, "--unshare-net": 0, "--new-session": 0, "--die-with-parent": 0,
 	DevBind: 2, CapDrop: 1, UnshareIPC: 0,
 }
 
@@ -73,11 +78,12 @@ type Gate struct {
 	unmoved func() error
 	hidden  *Hidden
 	refused error
+	filter  *os.File // the system call filter bwrap loads
 	report  *os.File // bwrap names the sandbox's process here
 	release *os.File // a byte here starts the command
 	wait    *os.File // the end bwrap reads it from
-	// Argv and Files are the launch to spawn: the argv given, held, and the
-	// extra files with the gate's two after them.
+	// Argv and Files are the launch to spawn: the argv given, held and
+	// filtered, and the extra files with the gate's three after them.
 	Argv   []string
 	Files  []*os.File
 	mounts []mount
@@ -94,10 +100,11 @@ type mount struct {
 }
 
 // NewGate holds argv, a bwrap launch with its runner first, whose extra files
-// are extra. No mount may show what hidden knows; unmoved, when set, is asked
-// last whether what the argv was planned from still holds. The caller spawns
-// g.Argv with g.Files and always calls Finish.
-func NewGate(argv []string, extra []*os.File, hidden *Hidden, unmoved func() error) (*Gate, error) {
+// are extra, under the system call filter for rules. No mount may show what
+// hidden knows; unmoved, when set, is asked last whether what the argv was
+// planned from still holds. The caller spawns g.Argv with g.Files and always
+// calls Finish.
+func NewGate(argv []string, extra []*os.File, hidden *Hidden, unmoved func() error, rules Rules) (*Gate, error) {
 	mounts, end, err := mountsOfArgv(argv)
 	if err != nil {
 		return nil, err
@@ -106,8 +113,14 @@ func NewGate(argv []string, extra []*os.File, hidden *Hidden, unmoved func() err
 	if err := holdSources(g.mounts); err != nil {
 		return nil, err
 	}
+	// No filter, no launch: nothing here runs one without it.
+	if g.filter, err = SeccompFilter(runtime.GOARCH, rules); err != nil {
+		releaseSources(g.mounts)
+		return nil, err
+	}
 	if err := g.open(); err != nil {
 		releaseSources(g.mounts)
+		_ = g.filter.Close()
 		return nil, jq.Sealed("open the sandbox's gate", err)
 	}
 	// The mark is a directory in /dev, so it goes ahead of the remount that
@@ -116,11 +129,27 @@ func NewGate(argv []string, extra []*os.File, hidden *Hidden, unmoved func() err
 		end = at
 	}
 	fd := firstExtraFD + len(extra)
-	g.Files = append(slices.Clone(extra), g.report, g.wait)
-	g.Argv = slices.Concat(argv[:1], []string{"--info-fd", strconv.Itoa(fd), "--block-fd", strconv.Itoa(fd + 1)},
-		argv[1:end], []string{dirOption, gateMark}, argv[end:])
+	g.Files = append(slices.Clone(extra), g.filter, g.report, g.wait)
+	held := []string{
+		seccompOption, strconv.Itoa(fd), "--info-fd", strconv.Itoa(fd + 1), "--block-fd", strconv.Itoa(fd + 2),
+	}
+	// A verdict run as root would hand the command what it takes to undo the
+	// mounts, so no builder may leave that out.
+	if !dropsEveryCapability(argv[:end]) {
+		held = append(held, CapDrop, everyCapability)
+	}
+	g.Argv = slices.Concat(argv[:1], held, argv[1:end], []string{dirOption, gateMark}, argv[end:])
 	go g.watch()
 	return g, nil
+}
+
+func dropsEveryCapability(options []string) bool {
+	for i := 1; i+1 < len(options); i++ {
+		if options[i] == CapDrop && options[i+1] == everyCapability {
+			return true
+		}
+	}
+	return false
 }
 
 // remountOfDevices is where options turn /dev read-only, 0 for nowhere.
@@ -156,7 +185,7 @@ func (g *Gate) Finish() error {
 	close(g.done)
 	<-g.stopped
 	_, _ = g.report.Close(), g.wait.Close()
-	_ = g.release.Close()
+	_, _ = g.release.Close(), g.filter.Close()
 	_ = storepath.Remove(g.report.Name())
 	releaseSources(g.mounts)
 	return g.refused
@@ -438,7 +467,7 @@ func mounted(mounts []mount, option string, operands []string) []mount {
 // covers reports whether the option mounts something over a path below "/".
 func covers(option string, operands []string) bool {
 	switch option {
-	case symlinkOption, dirOption, remountOption, SeccompOption, CapDrop:
+	case symlinkOption, dirOption, remountOption, CapDrop:
 		return false
 	}
 	return len(operands) > 0 && operands[len(operands)-1] != string(filepath.Separator)

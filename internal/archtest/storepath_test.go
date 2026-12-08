@@ -90,7 +90,6 @@ var directMutations = map[string]int{
 	"internal/core/run/sandbox.go":           2,
 	"internal/curlauth/curlauth.go":          1,
 	"internal/drain/post.go":                 1,
-	"internal/egress/proxy.go":               1,
 	"internal/hostsandbox/hostsandbox.go":    1, // opens up its own private directory to remove it
 
 	// No repository store: the repository's CI files, and the operator's own

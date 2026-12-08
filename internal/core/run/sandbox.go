@@ -37,9 +37,10 @@ import (
 // TMPDIR), the agent's own data paths, and the devices a process needs; it
 // denies reads of verify's credential table except a path that is the
 // agent's own login, the unix sockets a process could reach past the
-// filesystem rules (an ssh agent, docker, systemd, tmux), and on macOS every
-// Mach service but a short allowlist (the keychain's only for an agent whose
-// login it is). The model API the agent has to reach stays reachable: on
+// filesystem rules (an ssh agent, docker, systemd, tmux), on Linux the kernel
+// keyrings, and on macOS every Mach service but a short allowlist (the
+// keychain's only for an agent whose login it is). The model API the agent has
+// to reach stays reachable: on
 // macOS the network is open but for the loopback addresses, so a local
 // service answers nothing; on Linux the launch has a network namespace of its
 // own, whose only way out is verdict's proxy (package egress).
@@ -178,9 +179,9 @@ const systemCABundle = "/etc/ssl/cert.pem"
 var seatbeltTempRoots = []string{"/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"}
 
 // bwrapHiddenRoots are the Linux directories a launch sees as empty,
-// read-only tmpfs mounts: their unix sockets (the systemd user manager and
-// its bus, docker and podman, tmux, an ssh agent, gnome-keyring) reach a
-// process connect() lets past every filesystem rule.
+// read-only tmpfs mounts: other processes keep their sockets and stray files
+// there. The system call filter closes the sockets everywhere; these stay
+// hidden even where the operator opens sockets.
 var bwrapHiddenRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 
 // bwrapReviewHead and bwrapReviewSpaces are the Linux shape's fixed parts
@@ -243,12 +244,13 @@ type reviewBox struct {
 	loopbackPorts []int
 	// The Linux launch's way out of its network namespace: what the proxy
 	// allows, what the row needs set beside the proxy variables, the verdict
-	// binary the sandbox runs as the relay, and the launch's proxy socket.
+	// binary the sandbox runs as the relay, and the descriptor that relay
+	// inherits to reach the launch's proxy.
 	egressHosts []string
 	egressEnv   []string
 	upstreamEnv []string
 	relayBinary string
-	relaySocket string
+	control     *os.File
 	// Login prefixes can include copies left by a token refresh.
 	shellFileLogins []statePath
 	// written are the credential locations as written, and homes the homes
@@ -265,6 +267,8 @@ type reviewBox struct {
 	operator          bool
 	// shellKeychain marks a keychain login dropped for a launch's shell.
 	shellKeychain bool
+	// rules are what a Linux launch's system call filter allows.
+	rules hostsandbox.Rules
 }
 
 // statePath is one resolved state path below its base (HOME or the
@@ -348,6 +352,7 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 		return st.noBox(def, owned, why)
 	}
 	st.box = box
+	st.warnUnixSockets(def)
 	st.warnStateless(def)
 	st.warnSandboxLogin(def)
 	st.warnNested(def)
@@ -394,6 +399,14 @@ func (st *state) warnSandboxLogin(def *agentcatalog.Launch) {
 		return
 	}
 	st.warnKeychainLogin(def)
+}
+
+// warnUnixSockets names the allowance on every review it opens.
+func (st *state) warnUnixSockets(def *agentcatalog.Launch) {
+	if st.box.rules.UnixSockets {
+		st.boxWarn(core.Msgf("sandbox.review_unix_sockets is set: %s can connect to any unix socket in its view, "+
+			"a container daemon's or a key agent's among them; remove the setting to close them", def.Name))
+	}
 }
 
 // warnKeychainLogin warns a macOS launch of a row whose saved sign-in is the
@@ -654,6 +667,7 @@ func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string,
 	if mechanism != hostsandbox.BwrapTool {
 		return box, nil
 	}
+	box.rules.UnixSockets = allowance.ReviewUnixSockets
 	return box, box.ownNetwork(def, allowance.EgressHosts, env, st.req.Environ)
 }
 
@@ -838,18 +852,19 @@ func (b *reviewBox) hiddenFiles() (*hostsandbox.Hidden, error) {
 	return hidden, nil
 }
 
-// gated hands spawn the launch for argv. A bwrap one is held until its mounts
-// are checked ([hostsandbox.Gate]); one that fails the check, or is too long to
-// start, ran nothing and is the policy's refusal. spawn keeps its own failure.
+// gated hands spawn the launch for argv. A bwrap one runs under the system call
+// filter, held until its mounts are checked ([hostsandbox.Gate]); one that has
+// no filter, fails the check, or is too long to start, ran nothing and is the
+// policy's refusal. spawn keeps its own failure.
 func (b *reviewBox) gated(hidden *hostsandbox.Hidden, argv []string,
 	spawn func(held []string, files []*os.File) error,
 ) error {
 	var gate *hostsandbox.Gate
 	var files []*os.File
 	if b.mechanism == hostsandbox.BwrapTool {
-		held, err := hostsandbox.NewGate(argv, nil, hidden, func() error {
+		held, err := hostsandbox.NewGate(argv, b.inherited(), hidden, func() error {
 			return hostsandbox.Unmoved(b.written, b.credentials)
-		})
+		}, b.rules)
 		if err != nil {
 			return &policyError{err: err}
 		}
@@ -866,35 +881,65 @@ func (b *reviewBox) gated(hidden *hostsandbox.Hidden, argv []string,
 	return nil
 }
 
+// inherited are the extra files a Linux launch starts with.
+func (b *reviewBox) inherited() []*os.File {
+	if b.control == nil {
+		return nil
+	}
+	return []*os.File{b.control} // [egress.ControlFD]
+}
+
 // probeExit reads a probe that ran and failed.
 func (st *state) probeExit(ctx context.Context, box *reviewBox, probe *core.Command, res *core.Result,
 ) (string, error) {
 	detail, _, _ := strings.Cut(strings.TrimSpace(res.Stdout+res.Stderr), "\n")
-	if box.mechanism == hostsandbox.BwrapTool && st.sandboxesWithoutNetwork(ctx, box, probe.Dir, probe.Env) {
-		return "", &policyError{err: jq.NewErrf("%s cannot give the review a network of its own (exit %d: %s); "+
-			"let it create network namespaces", box.mechanism, res.ExitCode, detail)}
+	if box.mechanism == hostsandbox.BwrapTool {
+		if cannot, remedy := st.missingPart(ctx, box, probe.Dir, probe.Env); cannot != "" {
+			return "", &policyError{err: jq.NewErrf("%s cannot %s (exit %d: %s); %s", box.mechanism, cannot,
+				res.ExitCode, detail, remedy)}
+		}
 	}
 	return fmt.Sprintf("%s could not create the sandbox (exit %d: %s)", box.mechanism, res.ExitCode, detail), nil
 }
 
-// sandboxesWithoutNetwork tells a bubblewrap that cannot sandbox at all from
-// one that only cannot make a network, which is what the refusal then names.
-func (st *state) sandboxesWithoutNetwork(ctx context.Context, box *reviewBox, dir string, env []string) bool {
+// missingPart is what a bubblewrap that can sandbox cannot do, and the remedy:
+// load the system call filter, or make a network. Either refuses every launch,
+// which is never run without it. Both are "" for one that cannot sandbox at
+// all.
+func (st *state) missingPart(ctx context.Context, box *reviewBox, dir string, env []string) (cannot, remedy string) {
 	view, err := box.hostView(hiddenRoots(lstatMode))
 	if err != nil {
-		return false
+		return "", ""
 	}
 	mounts, err := view.Mounts()
 	if err != nil {
-		return false
+		return "", ""
 	}
+	argv := slices.Concat([]string{box.runner}, bwrapReviewHead, mounts, bwrapReviewSpaces, []string{"true"})
 	ctx, cancel := context.WithTimeout(ctx, reviewProbeTimeout)
 	defer cancel()
-	res, err := st.commander().Run(ctx, &core.Command{
-		Argv: slices.Concat([]string{box.runner}, bwrapReviewHead, mounts, bwrapReviewSpaces, []string{"true"}),
-		Env:  env, Dir: dir, OutputCap: reviewProbeCap,
+	runs := func(argv []string, files []*os.File) bool {
+		res, err := st.commander().Run(ctx, &core.Command{
+			Argv: argv, Env: env, Dir: dir, ExtraFiles: files, OutputCap: reviewProbeCap,
+		})
+		return err == nil && !res.TimedOut && res.ExitCode == 0
+	}
+	// The one run with no filter: `true`, to tell the filter's failure from the
+	// sandbox's.
+	if !runs(argv, nil) {
+		return "", ""
+	}
+	filtered := false
+	plain := *box
+	plain.control = nil
+	err = plain.gated(new(hostsandbox.Hidden), argv, func(held []string, files []*os.File) error {
+		filtered = runs(held, files)
+		return nil
 	})
-	return err == nil && !res.TimedOut && res.ExitCode == 0
+	if err != nil || !filtered {
+		return "load the review sandbox's system call filter", "run a kernel with seccomp filtering"
+	}
+	return "give the review a network of its own", "let it create network namespaces"
 }
 
 // policyError is a review-sandbox policy that cannot be built — a credential
@@ -1430,10 +1475,9 @@ func bwrapReviewArgv(writable []string, bin string, box *reviewBox) ([]string, e
 	// A box with no relay keeps its empty network: nothing leaves it.
 	var relay []string
 	if box.relayBinary != "" {
-		// Before their hidden root turns read-only, which bwrap needs to make
-		// the mount points.
-		argv = append(argv, hostsandbox.ROBind, box.relayBinary, egress.RelayBinary,
-			hostsandbox.ROBind, box.relaySocket, egress.RelaySocket)
+		// Before its hidden root turns read-only, which bwrap needs to make
+		// the mount point.
+		argv = append(argv, hostsandbox.ROBind, box.relayBinary, egress.RelayBinary)
 		relay = egress.RelayArgv(box.loopbackPorts)
 	}
 	if !box.abridged {

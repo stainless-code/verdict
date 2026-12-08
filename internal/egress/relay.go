@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/stainless-code/verdict/internal/jq"
 )
 
 // RelayFlag is the hidden command that runs the relay inside the sandbox. It
@@ -22,12 +24,13 @@ import (
 // among them, fails instead of running whatever it runs with no arguments.
 const RelayFlag = "--verdict-egress-relay"
 
-// Where the sandbox mounts the relay binary and the proxy's socket, in a
-// hidden root so no host path decides whether they are reachable.
-const (
-	RelayBinary = "/run/verdict-egress/verdict"
-	RelaySocket = "/run/verdict-egress/proxy.sock"
-)
+// RelayBinary is where the sandbox mounts the relay, in a hidden root so no
+// host path decides whether it is reachable.
+const RelayBinary = "/run/verdict-egress/verdict"
+
+// ControlFD is the descriptor the sandbox holds [Proxy.Control] as: the first
+// extra file of the launch.
+const ControlFD = 3
 
 // firstPort is where the relay serves the agent's proxy variables: below the
 // kernel's ephemeral range, so an agent's own server on a port it did not
@@ -49,7 +52,7 @@ const (
 
 // The relay's own arguments, as RelayArgv writes them; the command follows.
 const (
-	argSocket = iota
+	argControl = iota
 	argPort
 	argForwards
 	argDash
@@ -77,7 +80,7 @@ func RelayArgv(listed []int) []string {
 	if joined == "" {
 		joined = noForwards
 	}
-	return []string{RelayBinary, RelayFlag, RelaySocket, strconv.Itoa(Port(listed)), joined, "--"}
+	return []string{RelayBinary, RelayFlag, strconv.Itoa(ControlFD), strconv.Itoa(Port(listed)), joined, "--"}
 }
 
 // proxyVariables are every spelling of a proxy setting a client reads.
@@ -117,7 +120,11 @@ func Relay(args []string, stderr io.Writer) int {
 		return exitRelayFailed
 	}
 	argv := args[argCommand:]
-	if err := serve(args[argSocket], args[argPort], args[argForwards]); err != nil {
+	control, err := inherited(args[argControl])
+	if err == nil {
+		err = serve(control, args[argPort], args[argForwards])
+	}
+	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "verdict: the review sandbox's network could not be set up: %v\n", err)
 		return exitRelayFailed
 	}
@@ -142,12 +149,22 @@ func exitStatus(err error, stderr io.Writer) int {
 	return exited.ExitCode()
 }
 
+// inherited takes the descriptor fd names from the sandbox. It is closed once
+// copied, and the copy closes on exec, so the agent starts with neither.
+func inherited(fd string) (*net.UnixConn, error) {
+	n, err := strconv.Atoi(fd)
+	if err != nil || n < ControlFD {
+		return nil, jq.NewErrf("%q names no inherited descriptor", fd)
+	}
+	file := os.NewFile(uintptr(n), "control")
+	defer func() { _ = file.Close() }()
+	return unixConn(file)
+}
+
 // serve listens on the proxy port, where the agent speaks to the proxy itself,
 // and on each listed port, where it believes it speaks to the host's service.
-func serve(socket, proxyPort, forwards string) error {
-	raw := func(ctx context.Context) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}
+func serve(control *net.UnixConn, proxyPort, forwards string) error {
+	raw := func(context.Context) (net.Conn, error) { return handOver(control) }
 	if err := listen(proxyPort, raw); err != nil {
 		return err
 	}

@@ -151,8 +151,8 @@ func TestOwnNetworkJoinsTheRowsHostsAndTheOperators(t *testing.T) {
 	if want := []string{"api.provider.test:443", "gateway.corp.test:8443"}; !slices.Equal(box.egressHosts, want) {
 		t.Errorf("allowed = %q, want %q", box.egressHosts, want)
 	}
-	if box.relayBinary == "" || box.relaySocket != relaySocketPlaceholder {
-		t.Errorf("relay = %q on %q, want verdict's own binary and a placeholder", box.relayBinary, box.relaySocket)
+	if box.relayBinary == "" || box.control != nil {
+		t.Errorf("relay = %q, descriptor %v; want verdict's own binary and none until a launch", box.relayBinary, box.control)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -55,6 +56,11 @@ const (
 		"the host /proc (other processes' environments), and filesystem unix sockets " +
 		"(docker.sock, the ssh-agent socket) stay reachable, and a unix socket bypasses the " +
 		"network namespace. Use --sandbox with bubblewrap for the full shape."
+
+	// msgSandboxUnixSockets is the warning every run under the allowance
+	// carries: it is easy to set once and forget.
+	msgSandboxUnixSockets = "sandbox.verify_unix_sockets is set: the command can connect to any unix socket in " +
+		"its view, a container daemon's or a key agent's among them; remove the setting to close them"
 
 	// sandboxGitName is the one path component git refuses to check out, so
 	// it is the only thing under the reviewed root the PR itself cannot plant.
@@ -179,6 +185,8 @@ type sandbox struct {
 	prefix      []string
 	env         []string
 	networkOnly bool
+	// rules are what a held launch's system call filter allows.
+	rules hostsandbox.Rules
 }
 
 // argv wraps the verified command: the runner's own exit status is the
@@ -208,7 +216,7 @@ func (sb *sandbox) spawn(ctx context.Context, commander core.Commander, cmd *cor
 		res, err := commander.Run(ctx, cmd)
 		return res, nil, err //nolint:wrapcheck // the caller words the failure
 	}
-	gate, err := hostsandbox.NewGate(cmd.Argv, cmd.ExtraFiles, sb.hidden, sb.unmoved)
+	gate, err := hostsandbox.NewGate(cmd.Argv, cmd.ExtraFiles, sb.hidden, sb.unmoved, sb.rules)
 	if err != nil {
 		return core.Result{}, unavailable(err), nil
 	}
@@ -307,13 +315,29 @@ func linuxSandboxMechanism(root string, in sandboxInputs, networkOnly bool) (*sa
 	// link replaced by a file, which still resolves to a written name, refuses.
 	resolved, moved := hostsandbox.ResolvePaths(written, false)
 	prefix, ref := bwrapArgv(root, in)
-	if ref = cmp.Or(ref, unresolved, unavailable(err), unavailable(moved)); ref != nil {
+	rules, settings := filterRules(in)
+	if ref = cmp.Or(ref, unresolved, unavailable(err), unavailable(moved), settings); ref != nil {
 		return nil, ref
 	}
 	return &sandbox{
 		tool: bwrapTool, mechanism: sandboxMechanismBwrap, prefix: prefix, files: shareFiles(in.sharedDirs()),
-		hidden: hidden, unmoved: func() error { return hostsandbox.Unmoved(written, resolved) },
+		hidden: hidden, rules: rules, unmoved: func() error { return hostsandbox.Unmoved(written, resolved) },
 	}, nil
+}
+
+// filterRules reads the unix socket allowance from the settings file of the
+// operator running verdict, never from the checkout. A file that cannot be
+// parsed refuses the run, as it refuses a review.
+func filterRules(in sandboxInputs) (hostsandbox.Rules, *core.RefusalError) {
+	home, ok := hostsandbox.Home(in.hostEnv)
+	if !ok || !filepath.IsAbs(home) {
+		return hostsandbox.Rules{}, nil
+	}
+	settings, ref := config.LoadPersonal(config.SettingsPath(home, hostsandbox.EnvLookup(in.hostEnv, "XDG_CONFIG_HOME")))
+	if ref != nil {
+		return hostsandbox.Rules{}, sandboxUnavailable(ref.Message)
+	}
+	return hostsandbox.Rules{UnixSockets: settings.Sandbox.VerifyUnixSockets}, nil
 }
 
 // unsupportedMechanism names the right missing mechanism for the requested
@@ -394,11 +418,23 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 	}
 	argv = append(argv, gitReads...)
 	argv = append(argv, bwrapShareBinds(repo, in.sharedDirs())...)
-	for _, mount := range hostsandbox.CredentialMounts(locations) {
-		argv = append(argv, mount.Argv()...)
-	}
-	argv = append(argv, view.Remounts([]string{repo})...)
+	covers, sealed := bwrapCredentialMounts(locations)
+	argv = slices.Concat(argv, covers, view.Remounts([]string{repo}), sealed)
 	return append(argv, "--unshare-net", "--new-session", "--die-with-parent", "--"), nil
+}
+
+// bwrapCredentialMounts covers each credential location, and gives the
+// remounts that turn the covered directories read-only. Those go after every
+// mount, which a read-only parent would take no mount point for: a writable
+// directory is memory the command fills with nothing counting it.
+func bwrapCredentialMounts(locations []string) (covers, sealed []string) {
+	for _, mount := range hostsandbox.CredentialMounts(locations) {
+		covers = append(covers, mount.Argv()...)
+		if mount.Dir {
+			sealed = append(sealed, "--remount-ro", mount.Dest)
+		}
+	}
+	return covers, sealed
 }
 
 // replacedRoots are the roots the wrapper mounts over itself.
@@ -1631,7 +1667,7 @@ func (sb *sandbox) probe(ctx context.Context, commander core.Commander, workDir 
 	if res.ExitCode != 0 {
 		return sandboxUnavailable(fmt.Sprintf(
 			"%s could not create the sandbox (exit %d: %s)%s",
-			sb.tool, res.ExitCode, sandboxDetail(res), sb.probeRemedy()))
+			sb.tool, res.ExitCode, sandboxDetail(res), sb.probeRemedy(sandboxDetail(res))))
 	}
 	return nil
 }
@@ -1655,10 +1691,15 @@ func (sb *sandbox) startRemedy() string {
 
 // probeRemedy is the cause a failed probe names, per mechanism: only the
 // namespace builders depend on unprivileged user namespaces, and only the
-// network-only opt-in points back at the full shape.
-func (sb *sandbox) probeRemedy() string {
+// network-only opt-in points back at the full shape. detail is the runner's own
+// diagnostic, where bubblewrap names the call that refused its filter.
+func (sb *sandbox) probeRemedy(detail string) string {
 	switch sb.tool {
 	case bwrapTool:
+		if strings.Contains(detail, "SECCOMP") {
+			return " — the kernel cannot load the sandbox's system call filter, and nothing runs without it; " +
+				"run a kernel with seccomp filtering"
+		}
 		return " — unprivileged user namespaces may be restricted"
 	case unshareTool:
 		return " — unprivileged user namespaces may be restricted; use --sandbox with bubblewrap for mount isolation"

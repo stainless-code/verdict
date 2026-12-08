@@ -85,7 +85,11 @@ split instead of weakening either side.
 `$schema` is recognized metadata, never fetched; non-string refuses
 `bad-config`. Personal settings (`settings.json` `review`/`spend`/`privacy`/
 `sandbox` sections) parse under the same order via `config.ParsePersonal`; a
-`budget_usd` inside personal `review` refuses as misplaced, and a
+`budget_usd` inside personal `review` refuses as misplaced, a
+`sandbox.review_unix_sockets` or `sandbox.verify_unix_sockets` value that is
+not a boolean (both default `false`; see
+[unix sockets](manual.md#unix-sockets-and-kernel-keyrings-linux)) refuses
+`bad-settings`, and a
 `sandbox.loopback_ports` value that is not an integer from 1 to 65535, a
 `sandbox.egress_hosts` or `agents.<name>.egress_hosts` value that is not a
 host or `host:port` the review proxy would connect to (loopback, link-local,

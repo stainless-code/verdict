@@ -31,7 +31,10 @@ before reporting: many findings are already fixed on the latest tag.
 In scope (highest priority first):
 
 - `verify --sandbox`, the enforced boundary: mount and namespace isolation
-  under `bubblewrap` on Linux, with no capability even for root; under
+  under `bubblewrap` on Linux, with no capability even for root, and a system
+  call filter that leaves the command no unix socket of the host and no kernel
+  keyring (the operator's `sandbox.verify_unix_sockets` opens the sockets in
+  its view, never the keyring); under
   `sandbox-exec` on macOS, the network and
   Mach service denial (default-deny with one lookup-only allow, so no
   keychain, preference, pasteboard, LaunchServices, AppleEvents, or launchd
@@ -251,10 +254,12 @@ In scope (highest priority first):
   (directory lookups, trustd, SystemConfiguration, and for claude without
   `--allow-shell` the keychain brokers) — so no preference write,
   pasteboard, keychain (but claude's own while its shell is denied), LaunchServices registration, login item, window server, or
-  Shortcuts. On Linux it cannot reach a filesystem socket in `/tmp`,
-  `/var/tmp`, `/run`, `/var/run`, or the table; it cannot reach an
-  abstract-namespace unix socket or an unlisted service on the host's
-  loopback, which both belong to the host's network namespace; it cannot reach
+  Shortcuts. On Linux it cannot connect to a unix socket of the host, by path
+  or by abstract name, or use a kernel keyring: a system call filter refuses
+  both, and a launch that cannot load it does not run. The operator's
+  `sandbox.review_unix_sockets` opens the sockets the launch can see, warned
+  each run, never an abstract one or the keyring. It cannot reach an unlisted
+  service on the host's loopback; it cannot reach
   a host the proxy does not list, whether or not its client reads the proxy
   variables; and other processes' environments are hidden (a private PID
   namespace). It inherits no socket
@@ -278,9 +283,8 @@ In scope (highest priority first):
   credential linked or moved, alone or with a directory above it, deeper into a
   readable directory (path rules cannot see it); on Linux a credential first
   written after the launch was planned and moved, not linked, onto a shown path
-  before it is mounted; on Linux a filesystem socket outside the
-  hidden roots and the table, one under `HOME` for example, stays reachable (a
-  socket with a path belongs to no network namespace); the proxy's list is a matter of trust, not inspection —
+  before it is mounted; on Linux, with `sandbox.review_unix_sockets` set,
+  whatever listens on a socket the launch can see; the proxy's list is a matter of trust, not inspection —
   verdict never reads the tunnel, so an allowed provider host takes data under
   any account, a diff that talks an agent into it can send what the agent read
   to that provider under someone else's key, and whatever answers on a listed
@@ -315,7 +319,8 @@ In scope (highest priority first):
   inside the sandbox. `codex` runs in its own `--sandbox workspace-write`
   sandbox instead of verdict's — a nested Seatbelt profile fails on macOS —
   so codex confines its writes to the snapshot but nothing hides the
-  credential table from its reads. On Linux a `bwrap` that is installed but
+  credential table from its reads, nor on Linux the kernel keyring from the
+  commands it runs. On Linux a `bwrap` that is installed but
   does not pass its probe, however it fails, refuses every agent verdict
   sandboxes. With no sandbox (Windows, Linux without `bwrap`, macOS where
   `sandbox-exec` is missing or fails its probe), and so in the host's network, `claude` (shell denied, write grant scoped to the

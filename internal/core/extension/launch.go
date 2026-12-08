@@ -71,7 +71,7 @@ const (
 	// leftFD is the descriptor a Linux launch reports a process left behind
 	// on, the second extra file, and leftTries how often it looks while
 	// finished ones are collected.
-	leftFD    = "4"
+	leftFD    = "3"
 	leftTries = "20"
 
 	// probeScript proves the sandbox lets the program be read and run, the
@@ -375,18 +375,14 @@ func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core
 	if err != nil {
 		return core.Result{}, err
 	}
-	filter, err := hostsandbox.SeccompFilter(runtime.GOARCH)
-	if err != nil {
-		return core.Result{}, err //nolint:wrapcheck // as above
-	}
-	defer func() { _ = filter.Close() }()
 	left, err := unnamedFile()
 	if err != nil {
 		return core.Result{}, err
 	}
 	defer func() { _ = left.Close() }()
-	// In the order of their descriptors: the filter, then [leftFD].
-	gate, err := hostsandbox.NewGate(append(plan.prefix, cmd.Argv...), []*os.File{filter, left}, plan.hidden, plan.unmoved)
+	// The first extra file is [leftFD].
+	gate, err := hostsandbox.NewGate(append(plan.prefix, cmd.Argv...), []*os.File{left}, plan.hidden, plan.unmoved,
+		hostsandbox.Rules{CountedMemory: true})
 	if err != nil {
 		return core.Result{}, err //nolint:wrapcheck // the gate's message is the refusal's reason
 	}

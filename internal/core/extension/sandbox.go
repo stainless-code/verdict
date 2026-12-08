@@ -136,8 +136,7 @@ func (b *box) bwrap() (*bwrapPlan, error) {
 	return &bwrapPlan{
 		hidden:  hidden,
 		unmoved: func() error { return hostsandbox.Unmoved(written, credentials) },
-		// The first extra file is the filter ([Host.confined]).
-		prefix: append(argv, hostsandbox.SeccompOption, "3", "--new-session", "--die-with-parent", "--"),
+		prefix:  append(argv, "--new-session", "--die-with-parent", "--"),
 	}, nil
 }
 

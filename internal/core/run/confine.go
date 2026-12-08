@@ -1499,16 +1499,16 @@ func (st *state) spawnHeld(ctx context.Context, args *launchArgs, argv []string,
 	if err != nil {
 		return nil, unbuiltSandbox(err)
 	}
-	wrapped, env, closeNetwork, err := st.wrapLaunch(ctx, box, env,
+	launch, err := st.wrapLaunch(ctx, box, env,
 		func(box *reviewBox) ([]string, error) { return box.wrap(v.wrapper, args.bin, resolvedArgv(args, argv)) })
 	if err != nil {
 		return nil, unbuiltSandbox(err)
 	}
-	defer closeNetwork(args.def.Name)
-	return gatedStart(box, hidden, wrapped, func(held []string, files []*os.File) (*core.Result, error) {
+	defer launch.close(args.def.Name)
+	return gatedStart(launch.box, hidden, launch.argv, func(held []string, files []*os.File) (*core.Result, error) {
 		// A session of its own: the sandboxed agent has no controlling terminal
 		// to push input into (bwrap's --new-session does the same on Linux).
-		return st.spawnAt(ctx, "", held, args.timeout, tap, v.cwd, env, true, files...)
+		return st.spawnAt(ctx, "", held, args.timeout, tap, v.cwd, launch.env, true, files...)
 	})
 }
 

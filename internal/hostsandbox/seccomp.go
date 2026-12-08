@@ -11,9 +11,10 @@ import (
 
 // A new network namespace holds no connection to a unix socket that has a path:
 // a daemon's socket in any directory the launch can see still answers, read-only
-// mount or not. And memory a launch keeps outside its processes' resident pages
-// (an anonymous file, a shared segment, a tmpfs of its own) is memory no cap on
-// those processes counts. [SeccompFilter] refuses the calls that make either.
+// mount or not. A kernel keyring holds logins no mount can hide. And memory a
+// launch keeps outside its processes' resident pages (an anonymous file, a
+// shared segment, a tmpfs of its own) is memory no cap on those processes
+// counts. [SeccompFilter] refuses the calls that make each.
 
 // Classic BPF, as the kernel's seccomp reads it.
 const (
@@ -40,6 +41,7 @@ const (
 
 	// The socket families an empty network namespace already confines, and the
 	// pair types whose ends cannot be pointed elsewhere.
+	familyUnix    = 1
 	familyInet    = 2
 	familyInet6   = 10
 	familyNetlink = 16
@@ -87,14 +89,29 @@ const (
 	toAbsent = "absent"
 )
 
+// Rules is what one launch may do. The zero value is a review or verify
+// launch: no unix socket, no other socket that leaves its network namespace,
+// and no kernel keyring.
+type Rules struct {
+	// UnixSockets is the operator's allowance: the launch makes unix sockets,
+	// and so reaches every one in its view.
+	UnixSockets bool
+	// CountedMemory also refuses memory no cap on the launch's processes
+	// counts, and the namespaces and mounts that would make some: what a
+	// process extension runs under.
+	CountedMemory bool
+}
+
 // seccompABI is one architecture's audit identifier and call numbers.
 type seccompABI struct {
-	// refused are the calls with no use here whatever their arguments: System V
-	// shared memory, queues and semaphores, which outlive the process that made
-	// them, vmsplice, whose pages a pipe keeps once they are unmapped, the calls
-	// that mount or change namespaces, bpf's maps, and the kernel keyrings,
-	// which hold logins no mount can hide.
-	refused                                            []uint32
+	// keyrings are the kernel keyring calls.
+	keyrings []uint32
+	// uncounted are the calls with no use under [Rules.CountedMemory] whatever
+	// their arguments: System V shared memory, queues and semaphores, which
+	// outlive the process that made them, vmsplice, whose pages a pipe keeps
+	// once they are unmapped, the calls that mount or change namespaces, and
+	// bpf's maps.
+	uncounted                                          []uint32
 	arch, socket, socketpair, mmap, clone, memfdCreate uint32
 }
 
@@ -102,22 +119,22 @@ type seccompABI struct {
 var seccompABIs = map[string]seccompABI{
 	"amd64": {
 		arch: 0xc000003e, socket: 41, socketpair: 53, mmap: 9, clone: 56, memfdCreate: 319,
-		refused: []uint32{
+		keyrings: []uint32{248, 249, 250}, // add_key, request_key, keyctl
+		uncounted: []uint32{
 			29, 30, 31, 67, // shmget, shmat, shmctl, shmdt
 			68, 69, 70, 71, // msgget, msgsnd, msgrcv, msgctl
 			64, 65, 66, 220, // semget, semop, semctl, semtimedop
 			278, 272, 308, 165, 166, 155, 321, // vmsplice, unshare, setns, mount, umount2, pivot_root, bpf
-			248, 249, 250, // add_key, request_key, keyctl
 		},
 	},
 	"arm64": {
 		arch: 0xc00000b7, socket: 198, socketpair: 199, mmap: 222, clone: 220, memfdCreate: 279,
-		refused: []uint32{
+		keyrings: []uint32{217, 218, 219}, // add_key, request_key, keyctl
+		uncounted: []uint32{
 			194, 196, 195, 197, // shmget, shmat, shmctl, shmdt
 			186, 189, 188, 187, // msgget, msgsnd, msgrcv, msgctl
 			190, 193, 191, 192, // semget, semop, semctl, semtimedop
 			75, 97, 268, 40, 39, 41, 280, // vmsplice, unshare, setns, mount, umount2, pivot_root, bpf
-			217, 218, 219, // add_key, request_key, keyctl
 		},
 	},
 }
@@ -130,8 +147,8 @@ type instruction struct {
 	k                      uint32
 }
 
-// filterProgram is the filter for abi.
-func filterProgram(abi seccompABI) []instruction {
+// filterProgram is the filter for abi under rules.
+func filterProgram(abi seccompABI, rules Rules) []instruction {
 	program := []instruction{
 		{code: bpfLoad, k: atArch},
 		{code: bpfEqual, k: abi.arch, then: toNative},
@@ -139,42 +156,76 @@ func filterProgram(abi seccompABI) []instruction {
 		{label: toNative, code: bpfLoad, k: atNumber},
 		{code: bpfAtLeast, k: x32Bit, then: toAbsent},
 	}
-	// Absent, so a caller falls back: a ring creates and connects sockets
-	// without the calls below, clone3 passes its flags where no filter can read
-	// them, and the other two make files that live in memory alone.
-	for _, number := range []uint32{ioURingSetup, clone3, abi.memfdCreate, memfdSecret} {
+	// Absent, so a caller falls back. A ring creates and connects sockets
+	// without the calls below.
+	absent, refused := []uint32{ioURingSetup}, abi.keyrings
+	checked := []instruction{{code: bpfEqual, k: abi.socket, then: toSocket}}
+	if !rules.UnixSockets {
+		checked = append(checked, instruction{code: bpfEqual, k: abi.socketpair, then: toPair})
+	}
+	if rules.CountedMemory {
+		// clone3 passes its flags where no filter can read them, and the other
+		// two make files that live in memory alone.
+		absent = append(absent, clone3, abi.memfdCreate, memfdSecret)
+		mounts := []uint32{openTree, moveMount, fsOpen, fsConfig, fsMount, fsPick, mountSetattr}
+		refused = slices.Concat(refused, abi.uncounted, mounts)
+		checked = append(checked,
+			instruction{code: bpfEqual, k: abi.mmap, then: toMap},
+			instruction{code: bpfEqual, k: abi.clone, then: toClone})
+	}
+	for _, number := range absent {
 		program = append(program, instruction{code: bpfEqual, k: number, then: toAbsent})
 	}
-	mounts := []uint32{openTree, moveMount, fsOpen, fsConfig, fsMount, fsPick, mountSetattr}
-	for _, number := range slices.Concat(abi.refused, mounts) {
+	for _, number := range refused {
 		program = append(program, instruction{code: bpfEqual, k: number, then: toRefuse})
 	}
+	program = append(append(program, checked...), instruction{code: bpfReturn, k: seccompAllow})
+	program = append(program, socketRules(rules)...)
+	if rules.CountedMemory {
+		program = append(program, memoryRules()...)
+	}
 	return append(program,
-		instruction{code: bpfEqual, k: abi.socket, then: toSocket},
-		instruction{code: bpfEqual, k: abi.socketpair, then: toPair},
-		instruction{code: bpfEqual, k: abi.mmap, then: toMap},
-		instruction{code: bpfEqual, k: abi.clone, then: toClone},
-		instruction{code: bpfReturn, k: seccompAllow},
-		instruction{label: toSocket, code: bpfLoad, k: atFirst},
-		instruction{code: bpfEqual, k: familyInet, then: toAllow},
-		instruction{code: bpfEqual, k: familyInet6, then: toAllow},
-		instruction{code: bpfEqual, k: familyNetlink, then: toAllow, otherwise: toRefuse},
-		instruction{label: toPair, code: bpfLoad, k: atSecond},
-		instruction{code: bpfAnd, k: typeMask},
-		instruction{code: bpfEqual, k: typeStream, then: toAllow},
-		instruction{code: bpfEqual, k: typeSeqpacket, then: toAllow, otherwise: toRefuse},
-		// Shared anonymous memory stays allocated after its pages leave the
-		// process, and huge pages are never counted as resident.
-		instruction{label: toMap, code: bpfLoad, k: atFourth},
-		instruction{code: bpfAnyBit, k: mapHugeTLB, then: toRefuse},
-		instruction{code: bpfAnyBit, k: mapAnonymous, then: toAnon, otherwise: toAllow},
-		instruction{label: toAnon, code: bpfAnyBit, k: mapSharedBit, then: toRefuse, otherwise: toAllow},
-		instruction{label: toClone, code: bpfLoad, k: atFirst},
-		instruction{code: bpfAnyBit, k: cloneNewUser, then: toRefuse, otherwise: toAllow},
 		instruction{label: toRefuse, code: bpfReturn, k: seccompErrno | errnoEPERM},
 		instruction{label: toAllow, code: bpfReturn, k: seccompAllow},
 		instruction{label: toAbsent, code: bpfReturn, k: seccompErrno | errnoENOSYS},
 	)
+}
+
+// socketRules judge socket by its family and, without unix sockets,
+// socketpair by its type.
+func socketRules(rules Rules) []instruction {
+	families := []uint32{familyInet, familyInet6, familyNetlink}
+	if rules.UnixSockets {
+		families = append(families, familyUnix)
+	}
+	program := []instruction{{label: toSocket, code: bpfLoad, k: atFirst}}
+	for _, family := range families {
+		program = append(program, instruction{code: bpfEqual, k: family, then: toAllow})
+	}
+	program[len(program)-1].otherwise = toRefuse
+	if rules.UnixSockets {
+		return program
+	}
+	return append(program,
+		instruction{label: toPair, code: bpfLoad, k: atSecond},
+		instruction{code: bpfAnd, k: typeMask},
+		instruction{code: bpfEqual, k: typeStream, then: toAllow},
+		instruction{code: bpfEqual, k: typeSeqpacket, then: toAllow, otherwise: toRefuse},
+	)
+}
+
+// memoryRules judge mmap and clone by their flags. Shared anonymous memory
+// stays allocated after its pages leave the process, and huge pages are never
+// counted as resident.
+func memoryRules() []instruction {
+	return []instruction{
+		{label: toMap, code: bpfLoad, k: atFourth},
+		{code: bpfAnyBit, k: mapHugeTLB, then: toRefuse},
+		{code: bpfAnyBit, k: mapAnonymous, then: toAnon, otherwise: toAllow},
+		{label: toAnon, code: bpfAnyBit, k: mapSharedBit, then: toRefuse, otherwise: toAllow},
+		{label: toClone, code: bpfLoad, k: atFirst},
+		{code: bpfAnyBit, k: cloneNewUser, then: toRefuse, otherwise: toAllow},
+	}
 }
 
 // assemble encodes program, resolving each jump's label to the instructions it
@@ -205,23 +256,21 @@ func skipped(at map[string]byte, from byte, label string) byte {
 	return at[label] - from - 1
 }
 
-// SeccompFilter is a seccomp filter for bwrap's --seccomp, on an open
-// descriptor the caller closes: a launch under it gets no unix socket, no
-// socket of a family that reaches outside its network namespace, no shared
-// memory but a file's, and no namespace or mount of its own. goarch is the
-// architecture the launch runs on.
-func SeccompFilter(goarch string) (*os.File, error) {
+// SeccompFilter is the filter for bwrap's --seccomp under rules, on an open
+// descriptor the caller closes; goarch is the architecture the launch runs on.
+// [NewGate] adds it to every launch it holds.
+func SeccompFilter(goarch string, rules Rules) (*os.File, error) {
 	abi, ok := seccompABIs[goarch]
 	if !ok {
 		return nil, jq.NewErrf("no system call filter for %s, so a launch could reach the host's unix sockets "+
-			"and pass its memory limit", goarch)
+			"and kernel keyrings", goarch)
 	}
 	read, write, err := os.Pipe()
 	if err != nil {
 		return nil, jq.Sealed("open the system call filter", err)
 	}
 	// The filter is far smaller than a pipe holds, so the write cannot block.
-	_, err = write.Write(assemble(filterProgram(abi)))
+	_, err = write.Write(assemble(filterProgram(abi, rules)))
 	if err = errors.Join(err, write.Close()); err != nil {
 		_ = read.Close()
 		return nil, jq.Sealed("write the system call filter", err)

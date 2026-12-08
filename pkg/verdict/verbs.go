@@ -389,8 +389,10 @@ type VerifyRequest struct {
 	// default-deny filtering and secret-name dropping.
 	EnvAllowlist []string
 	// Sandbox wraps the command in the host's enforced sandbox: bwrap on
-	// Linux (no network, empty credential dirs, a writable reviewed root, a
-	// private /tmp), sandbox-exec on macOS (no network, loopback included; no
+	// Linux (no network, unix sockets or kernel keyring, unless the operator's
+	// sandbox.verify_unix_sockets opens the sockets; empty, read-only
+	// credential dirs; a writable reviewed root; a private /tmp),
+	// sandbox-exec on macOS (no network, loopback included; no
 	// Mach services; writes only to the reviewed root and a private TMPDIR;
 	// credential paths and the shared host temp roots denied). The call
 	// refuses with sandbox-unavailable when the host cannot enforce it, or when

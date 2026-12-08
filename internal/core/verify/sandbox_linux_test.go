@@ -261,7 +261,7 @@ func runHeldCat(t *testing.T, home, path string, change func()) (core.Result, er
 	gate, err := hostsandbox.NewGate([]string{
 		"bwrap", "--ro-bind", "/", "/", "--tmpfs", home, "--ro-bind-try", path, path,
 		"--dev", "/dev", "--die-with-parent", "--", "cat", path,
-	}, nil, nil, nil)
+	}, nil, nil, nil, hostsandbox.Rules{})
 	mustSandboxFS(t, err)
 	change()
 	ctx, cancel := probeContext()
