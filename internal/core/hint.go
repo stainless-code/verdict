@@ -27,11 +27,12 @@ type HintRule struct {
 // lifetime; run and loop need one only where the front door's line names an
 // argument they refuse. Most rows need none, so a row carries only the pointer.
 type verbLines struct {
-	demo   string
-	drain  string
-	loop   string
-	report string
-	run    string
+	backtest string
+	demo     string
+	drain    string
+	loop     string
+	report   string
+	run      string
 }
 
 // The per-verb lines more than one [hintRules] row shares.
@@ -441,7 +442,7 @@ var hintRules = []HintRule{
 		codes: []string{"agent-runs-code"}, hint: "try: pass --agent for one that needs no opt-in (the manual's " +
 			"Review configuration lists them), or, on run and loop, pass --allow-agent-tooling to accept " +
 			"that this one may run code from the reviewed tree",
-		verbs: &verbLines{demo: noOptInHint, drain: noOptInHint},
+		verbs: &verbLines{backtest: noOptInHint, demo: noOptInHint, drain: noOptInHint},
 	},
 	{codes: []string{"agent-spawn-failed"}, hint: "try: check the binary runs from your shell " +
 		"(permissions, shebang), then re-run"},
@@ -722,6 +723,8 @@ func (r HintRule) own(verb string) string {
 	switch {
 	case r.verbs == nil:
 		return ""
+	case verb == "backtest":
+		return r.verbs.backtest
 	case verb == "demo":
 		return r.verbs.demo
 	case verb == verbDrain:

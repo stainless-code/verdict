@@ -157,7 +157,6 @@ In scope (highest priority first):
   write grant of the operator's own lets an edit start; hooks, plugins, and
   tools the operator configured; managed configuration that outranks a
   switch; and a command `--print` renders.
-
   Also in scope: the shell denial every review launch carries unless
   `--allow-shell` is set (`claude`, `pi`, `bob`; the operator may not pass the
   flag the denial uses), `claude`'s `--setting-sources=user` and

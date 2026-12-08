@@ -1658,6 +1658,7 @@ var catalog = []Agent{
 			Tooling: Tooling{
 				Citation: "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts" +
 					" ; https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config/plugin/formatter.ts" +
+					" ; https://github.com/anomalyco/opencode/blob/v2.4.5/packages/schema/src/config/lsp.ts" +
 					" ; https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/lsp/lsp.ts",
 				Off:         offFormattersAndServers,
 				ConfigVar:   "OPENCODE_CONFIG_CONTENT",

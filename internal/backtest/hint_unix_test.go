@@ -47,9 +47,32 @@ func checkReplayPrintsNoHint(t *testing.T, wantStatus, exit string) {
 	}
 }
 
+// TestReplayHintForAgentToolingOffersNoOptIn pins that the one refusal replay
+// ends on for an agent's tooling offers what replay takes: another agent, and
+// no opt-in flag.
+func TestReplayHintForAgentToolingOffersNoOptIn(t *testing.T) {
+	root := replayCheckout(t, "0")
+	var out, diag strings.Builder
+	r := &cli.Runner{
+		Cmd: "backtest", Out: &out, Human: &diag, Diag: &diag,
+		Effective: cli.Defaults(), EnvNoColor: true, Now: gitDay,
+	}
+	env := map[string]string{"HOME": os.Getenv("HOME")}
+	code := Run(t.Context(), r, []string{"replay", "--run", "hint", "--agent", "crush", "--rounds", "1"},
+		readcommon.Request{Runtime: &core.Runtime{Env: env, Now: gitDay}, Root: &root, RepoRoot: root})
+	printed := out.String() + diag.String()
+	if code == cli.ExitOK || !strings.Contains(printed, "starts no tooling that runs code") {
+		t.Fatalf("exit = %d, want the agent-tooling refusal:\n%s", code, printed)
+	}
+	const want = "try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them)\n"
+	if !strings.Contains(printed, want) || strings.Contains(printed, "--allow-") {
+		t.Errorf("replay hint is not the one it can follow:\n%s", printed)
+	}
+}
+
 // replayCheckout stands the test in a two-commit checkout whose run "hint" has
-// mined the second commit, with an agent that refuses on stderr, writes
-// nothing, and exits with exit.
+// mined the second commit, with claude and crush stubs that refuse on stderr,
+// write nothing, and exit with exit.
 func replayCheckout(t *testing.T, exit string) string {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(gitCheckout(t))
@@ -83,7 +106,9 @@ func replayCheckout(t *testing.T, exit string) string {
 		`{"schema_version":"1","method":"szz","candidates":[{"head":"`+head+`","base":"`+base+`","pr":1}],"skipped":[]}`, 0o600)
 
 	bin := t.TempDir()
-	write(filepath.Join(bin, "claude"), "#!/bin/sh\necho 'stub: declined' >&2\nexit "+exit+"\n", 0o700)
+	stub := "#!/bin/sh\necho 'stub: declined' >&2\nexit " + exit + "\n"
+	write(filepath.Join(bin, "claude"), stub, 0o700)
+	write(filepath.Join(bin, "crush"), stub, 0o700)
 	t.Chdir(root)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	testenv.ClearAgentEnv(t)
