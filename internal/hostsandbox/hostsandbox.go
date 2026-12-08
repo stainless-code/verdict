@@ -80,8 +80,9 @@ const (
 	msgHomeUnset = "HOME is unset in the child environment, so the credential paths under it cannot be hidden"
 )
 
-// CredentialPaths is the one credential table both platforms hide, relative
-// to every home the account answers to: directories behind an empty tmpfs,
+// CredentialPaths starts the credential table both platforms hide
+// (credentialTable adds every catalog row's logins), relative to every home
+// the account answers to: directories behind an empty tmpfs,
 // files behind a read-only /dev/null bind on Linux, and denied reads and
 // writes under Seatbelt on macOS. Only entries that exist are mounted on
 // Linux, where the [View] keeps one created later out; macOS denies the whole
@@ -138,6 +139,8 @@ type credentialVar struct {
 	name   string
 	suffix string
 	list   bool
+	// database hides the directory of the database file the value names.
+	database bool
 }
 
 // xdgConfigHome relocates the XDG config directory several stores live in.
@@ -215,6 +218,12 @@ func (in Inputs) Homes() ([]string, error) {
 // expose the credential. spellings retains as-written paths for Seatbelt;
 // Linux mounts use only resolved destinations.
 func (in Inputs) CredentialLocations(root string, spellings bool) ([]string, error) {
+	return in.ReviewLocations("", root, spellings)
+}
+
+// ReviewLocations is [Inputs.CredentialLocations] for the review launch of the
+// catalog row reviewer, whose own login files stay readable.
+func (in Inputs) ReviewLocations(reviewer, root string, spellings bool) ([]string, error) {
 	homes, err := in.Homes()
 	if err != nil {
 		return nil, err
@@ -224,9 +233,10 @@ func (in Inputs) CredentialLocations(root string, spellings bool) ([]string, err
 	if err := allRepresentable(homes); err != nil {
 		return nil, err
 	}
-	locations := homeCredentials(homes)
+	paths, vars := credentialTable(reviewer)
+	locations := homeCredentials(homes, paths)
 	for _, env := range [][]string{in.ChildEnv, in.HostEnv} {
-		moved, err := envLocations(env, homes)
+		moved, err := envLocations(env, homes, vars)
 		if err != nil {
 			return nil, err
 		}
@@ -246,16 +256,14 @@ func (in Inputs) CredentialLocations(root string, spellings bool) ([]string, err
 
 // envLocations is the credential stores one environment's relocation
 // variables move, opencode's database directories among them.
-func envLocations(env, homes []string) ([]string, error) {
+func envLocations(env, homes []string, vars []credentialVar) ([]string, error) {
 	var locations []string
-	for _, v := range credentialEnv {
-		for _, raw := range v.paths(env) {
-			resolved, err := ResolvePath(raw)
-			if err != nil {
-				return nil, jq.NewErrf("%s cannot be resolved: %v", v.name, err)
-			}
-			locations = append(locations, raw, resolved)
+	for _, v := range vars {
+		moved, err := v.locations(env)
+		if err != nil {
+			return nil, err
 		}
+		locations = append(locations, moved...)
 	}
 	data, err := ResolvedOpenCodeDataDirs(env, homes)
 	if err != nil {
@@ -263,6 +271,23 @@ func envLocations(env, homes []string) ([]string, error) {
 	}
 	dirs, err := OpenCodeDBDirs(env, homes)
 	return slices.Concat(locations, data, dirs), err
+}
+
+// locations is what the variable moves, as written and as resolved: the paths
+// it names, or the directories holding the database it names.
+func (v credentialVar) locations(env []string) ([]string, error) {
+	if v.database {
+		return dbDirs(v.name, v.paths(env))
+	}
+	var locations []string
+	for _, raw := range v.paths(env) {
+		resolved, err := ResolvePath(raw)
+		if err != nil {
+			return nil, jq.NewErrf("%s cannot be resolved: %v", v.name, err)
+		}
+		locations = append(locations, raw, resolved)
+	}
+	return locations, nil
 }
 
 // ResolvedOpenCodeDataDirs is every opencode data directory as written and
@@ -293,7 +318,7 @@ func OpenCodeDBDirs(env, homes []string) ([]string, error) {
 	case value == memoryDB:
 		return nil, nil
 	case filepath.IsAbs(value):
-		return dbDirs([]string{value})
+		return dbDirs(envOpenCodeDB, []string{value})
 	case value == "":
 		value = defaultOpenCodeDB
 	}
@@ -302,7 +327,7 @@ func OpenCodeDBDirs(env, homes []string) ([]string, error) {
 	for _, dir := range dirs {
 		paths = append(paths, rawAppend(dir, value))
 	}
-	return dbDirs(paths)
+	return dbDirs(envOpenCodeDB, paths)
 }
 
 // defaultOpenCodeDB is the database opencode opens with OPENCODE_DB unset
@@ -330,12 +355,12 @@ const openCodeDir = "opencode"
 // the database's file actually lives in (ResolveDBDir): SQLite resolves a
 // link to the database and keeps its journal and log beside the target,
 // in a directory the path's own does not cover.
-func dbDirs(paths []string) ([]string, error) {
+func dbDirs(name string, paths []string) ([]string, error) {
 	var dirs []string
 	for _, path := range paths {
 		resolved, err := ResolveDBDir(path)
 		if err != nil {
-			return nil, jq.NewErrf("OPENCODE_DB cannot be resolved: %v", err)
+			return nil, jq.NewErrf("%s cannot be resolved: %v", name, err)
 		}
 		dirs = append(dirs, rawDir(path), resolved)
 	}
@@ -541,10 +566,10 @@ func coversOne(location string, homes []string) (bool, error) {
 }
 
 // homeCredentials joins the home-relative table under every home.
-func homeCredentials(homes []string) []string {
-	locations := make([]string, 0, len(homes)*len(CredentialPaths)+len(credentialEnv))
+func homeCredentials(homes, paths []string) []string {
+	locations := make([]string, 0, len(homes)*len(paths))
 	for _, home := range homes {
-		for _, rel := range CredentialPaths {
+		for _, rel := range paths {
 			locations = append(locations, rawAppend(home, rel))
 		}
 	}

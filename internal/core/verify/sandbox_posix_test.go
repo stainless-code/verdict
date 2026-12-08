@@ -148,11 +148,12 @@ func TestSandboxExecProfileOrdersCredentialDenialsLast(t *testing.T) {
 	}
 }
 
-// TestSandboxCredentialLocationsCoverEveryHomeAndRelocation pins the shared
-// table both platforms hide: the full home-relative list under the child
-// HOME, the host HOME, and the account home, then every relocation variable
+// TestSandboxCredentialLocationsCoverEveryHomeAndRelocation pins the start of
+// the shared table both platforms hide, in its mount order, under the child
+// HOME, the host HOME, and the account home, then its relocation variables
 // from the child and the host environments (a relative or empty value names
-// nothing). Paths are literals, never rebuilt from the table.
+// nothing). The catalog's logins follow, none of them excepted for verify.
+// Paths are literals, never rebuilt from the table.
 func TestSandboxCredentialLocationsCoverEveryHomeAndRelocation(t *testing.T) {
 	in := sandboxInputs{
 		childEnv: []string{
@@ -180,19 +181,49 @@ func TestSandboxCredentialLocationsCoverEveryHomeAndRelocation(t *testing.T) {
 		"Library/Group Containers/2BUA8C4S2C.com.1password", "Library/Containers/com.maxgoedjen.Secretive.SecretAgent",
 		".local/share/opencode",
 	}
-	var want []string
 	for _, home := range []string{"/h/child", "/h/host", "/h/account"} {
-		for _, rel := range table {
-			want = append(want, home+"/"+rel)
-		}
+		wantHomeBlock(t, got, home, table)
 	}
-	want = append(want,
+	moved := []string{
 		"/x/cfg/gh", "/x/aws/credentials", "/x/k1", "/x/k2", "/x/cfg/glab-cli", "/x/cfg/github-copilot",
 		"/x/cfg/git/credentials", "/x/xauth",
 		"/x/gh", "/x/aws/config", "/x/docker", "/x/gcloud", "/x/glab",
-	)
-	if !slices.Equal(got, want) {
-		t.Errorf("locations =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	wantInOrder(t, got, moved)
+	if slices.ContainsFunc(got, func(path string) bool { return !strings.HasPrefix(path, "/") }) {
+		t.Errorf("a relative value named a location:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// wantHomeBlock fails unless got holds table under home as one unbroken run,
+// and, somewhere, logins only the catalog declares.
+func wantHomeBlock(t *testing.T, got []string, home string, table []string) {
+	t.Helper()
+	block := make([]string, 0, len(table))
+	for _, rel := range table {
+		block = append(block, home+"/"+rel)
+	}
+	at := slices.Index(got, block[0])
+	if at < 0 || len(got) < at+len(block) || !slices.Equal(got[at:at+len(block)], block) {
+		t.Errorf("under %s the table does not start in its order:\n%s", home, strings.Join(got, "\n"))
+	}
+	for _, rel := range []string{".factory/auth.v2.file", ".claude.json", ".cline/data/secrets.json"} {
+		if !slices.Contains(got, home+"/"+rel) {
+			t.Errorf("locations lack %s/%s", home, rel)
+		}
+	}
+}
+
+// wantInOrder fails unless got holds every path of want, in want's order.
+func wantInOrder(t *testing.T, got, want []string) {
+	t.Helper()
+	rest := got
+	for _, path := range want {
+		at := slices.Index(rest, path)
+		if at < 0 {
+			t.Fatalf("%s is missing or out of order:\n%s", path, strings.Join(got, "\n"))
+		}
+		rest = rest[at+1:]
 	}
 }
 
