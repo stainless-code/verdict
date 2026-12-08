@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stainless-code/verdict/internal/hostsandbox/sandboxmsg"
 )
 
 // bwrapRefusal is what verdict says when an installed bubblewrap fails to build
@@ -44,13 +46,18 @@ func (e *probeError) Unwrap() error { return e.err }
 
 // SkipRefusedSandbox skips a fake-agent test whose launch verdict refused
 // because this host cannot build the review sandbox; said is what verdict
-// reported. It skips only when verdict named that failure and [BwrapProbe]
-// fails too, so a sandbox verdict builds wrongly on a working host still fails
-// the test, as does any other refusal. Where [RequireSandboxEnv] is set it
-// fails instead.
+// reported. It skips only when verdict named a bubblewrap it lacks or cannot
+// use and [BwrapProbe] fails too, so a sandbox verdict builds wrongly on a
+// working host still fails the test, as does any other refusal. Where
+// [RequireSandboxEnv] is set it fails instead.
 func SkipRefusedSandbox(tb testing.TB, said string) {
 	tb.Helper()
-	if runtime.GOOS != "linux" || !strings.Contains(said, bwrapRefusal) {
+	skipRefusedSandbox(tb, runtime.GOOS, said)
+}
+
+func skipRefusedSandbox(tb testing.TB, goos, said string) {
+	tb.Helper()
+	if goos != "linux" || !strings.Contains(said, bwrapRefusal) && !strings.Contains(said, sandboxmsg.BwrapMissing) {
 		return
 	}
 	if err := BwrapProbe(tb.Context()); err != nil {
