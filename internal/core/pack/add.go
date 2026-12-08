@@ -895,7 +895,7 @@ func swapVendored(dest *os.Root, packsDir, slug, stage string) (string, *core.Re
 // undoVendored restores the tree a failed lock write replaced, or removes the
 // tree a first add installed.
 func undoVendored(root, slug, backup string) error {
-	dest, err := os.OpenRoot(filepath.Join(root, filepath.FromSlash(RepoPacksDir)))
+	dest, err := storepath.OpenRoot(filepath.Join(root, filepath.FromSlash(RepoPacksDir)))
 	if err != nil {
 		return wrapOp("open the pack root", err)
 	}

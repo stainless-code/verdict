@@ -3,6 +3,8 @@
 // directory, never a link, so nothing verdict writes or removes lands outside
 // the repository it belongs to. Every mkdir, removal, lock and atomic write
 // asks here first. A path with no `.verdict` element is none of its business.
+// A ".." after `.verdict` is refused outright, and no path is cleaned before
+// the look.
 //
 // The look is by name, so it stops a link that is there when the writer
 // arrives, not one swapped in between the look and the write.
@@ -14,8 +16,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 )
+
+// slash is the separator [elements] splits on.
+const slash = "/"
 
 // home is the directory name every store starts at.
 const home = ".verdict"
@@ -34,6 +41,9 @@ func Linked(path string) error {
 	return fmt.Errorf("%s %w; replace the link with a real file or directory, then re-run", path, ErrLinked)
 }
 
+// ErrClimbs marks a store path with a ".." at or below `.verdict`.
+var ErrClimbs = errors.New(`holds ".." below .verdict: refusing to follow it`)
+
 // IsLink reports a mode that leads somewhere else: a symlink, or the Windows
 // junction Go reports as irregular and not a directory.
 func IsLink(mode fs.FileMode) bool {
@@ -42,16 +52,31 @@ func IsLink(mode fs.FileMode) bool {
 
 // Check refuses a store path whose parent directories include a link. The last
 // element is the caller's: a file, or the link it means to remove.
-func Check(path string) error { return CheckDir(filepath.Dir(path)) }
+func Check(path string) error {
+	parts := elements(path)
+	return walk(path, parts, len(parts)-1)
+}
 
 // CheckDir refuses a store directory that is a link or sits below one. What is
 // missing is fine, as is a file where a directory belongs: the write that
 // follows creates the one and fails on the other.
 func CheckDir(dir string) error {
-	parts := strings.Split(filepath.ToSlash(dir), "/")
-	first := storeStart(parts)
-	for end := first; end < len(parts); end++ {
-		more, err := checkElement(strings.Join(parts[:end+1], "/"))
+	parts := elements(dir)
+	return walk(dir, parts, len(parts))
+}
+
+// elements splits path as written. Nothing is cleaned first: a cleaned path
+// drops a ".." that the kernel applies only after it has followed the link
+// before it.
+func elements(path string) []string { return strings.Split(filepath.ToSlash(path), slash) }
+
+// walk looks at parts from `.verdict` down to, but not including, end.
+func walk(path string, parts []string, end int) error {
+	if err := refuseClimb(path, parts); err != nil {
+		return err
+	}
+	for i := storeStart(parts); i < end; i++ {
+		more, err := checkElement(strings.Join(parts[:i+1], slash))
 		if !more {
 			return err
 		}
@@ -59,23 +84,38 @@ func CheckDir(dir string) error {
 	return nil
 }
 
-// storeStart is the index of the first element to check, len(parts) when the
-// path is in no store.
+// refuseClimb refuses a ".." anywhere after `.verdict`. verdict builds none,
+// and one past a link leaves the directory the look would have passed.
+func refuseClimb(path string, parts []string) error {
+	i := slices.IndexFunc(parts, isHome)
+	if i < 0 || !slices.Contains(parts[i:], "..") {
+		return nil
+	}
+	//nolint:wrapcheck // the package's own sentinel
+	return fmt.Errorf("%s %w; name the file without \"..\", then re-run", path, ErrClimbs)
+}
+
+func isHome(name string) bool { return strings.EqualFold(name, home) }
+
+// storeStart is the first `.verdict` that is not the install directory's own,
+// or len(parts) when there is none.
 func storeStart(parts []string) int {
 	for i, name := range parts {
-		if !strings.EqualFold(name, home) {
-			continue
+		if isHome(name) && (i+1 == len(parts) || !isInstallDir(parts[i+1])) {
+			return i
 		}
-		if i+1 < len(parts) && parts[i+1] == installDir {
-			break
-		}
-		return i
 	}
 	return len(parts)
 }
 
-// checkElement looks at one directory on the way down. more reports that there
-// is something below it to look at.
+// isInstallDir matches `bin` as the platform's installer would find it.
+func isInstallDir(name string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(name, installDir)
+	}
+	return name == installDir
+}
+
 func checkElement(path string) (more bool, err error) {
 	info, err := os.Lstat(path)
 	switch {
@@ -102,11 +142,14 @@ func CheckFile(path string) error {
 // CheckTail refuses a link among the last n elements of dir: the directories a
 // store outside any `.verdict`, the review journal, creates for itself.
 func CheckTail(dir string, n int) error {
-	for ; n > 0; n-- {
-		if _, err := checkElement(filepath.ToSlash(dir)); err != nil {
+	parts := elements(strings.TrimRight(filepath.ToSlash(dir), slash))
+	if err := refuseClimb(dir, parts); err != nil {
+		return err
+	}
+	for i := max(len(parts)-n, 0); i < len(parts); i++ {
+		if _, err := checkElement(strings.Join(parts[:i+1], slash)); err != nil {
 			return err
 		}
-		dir = filepath.Dir(dir)
 	}
 	return nil
 }

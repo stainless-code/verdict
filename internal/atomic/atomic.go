@@ -127,9 +127,9 @@ func WriteFileModeInAt(root *os.Root, name string, data []byte, mode os.FileMode
 // writeFileIn stages data beside name inside root, stamps it with mtime
 // unless that is zero, and renames it into place.
 func writeFileIn(root *os.Root, name string, data []byte, mode os.FileMode, mtime time.Time) error {
-	dir := filepath.Dir(name)
-	path := filepath.Join(root.Name(), name)
-	if err := storepath.Check(path); err != nil {
+	dir := beside(name)
+	path := filepath.Join(root.Name(), name) // for the messages
+	if err := storepath.Check(within(root, name)); err != nil {
 		return unconfined(opWrite+path, err)
 	}
 	staged, err := stageIn(root, path, dir, data, mode, mtime)
@@ -151,15 +151,28 @@ func WriteErrSidecar(path string, data []byte) error {
 	return writeFile(path, data, errSidecarMode, nil)
 }
 
+// beside names the directory holding path, spelled as path spells it.
+// [filepath.Dir] would clean it, and a cleaned path drops a ".." that the
+// kernel applies only after it has followed the link before it.
+func beside(path string) string {
+	dir, _ := filepath.Split(path)
+	return dir + "."
+}
+
+// within spells name under root as root will resolve it, uncleaned.
+func within(root *os.Root, name string) string {
+	return root.Name() + string(filepath.Separator) + name
+}
+
 // writeFile stages data beside path and renames it into place. stamp, when set,
 // runs on the staged file before the rename, so a caller can carry a property
 // the rename would otherwise reset (a modification time) without ever exposing
 // a moment where the file lacks it.
 func writeFile(path string, data []byte, mode os.FileMode, stamp func(string) error) error {
-	dir := filepath.Dir(path)
-	if err := storepath.CheckDir(dir); err != nil {
+	if err := storepath.Check(path); err != nil {
 		return unconfined(opWrite+path, err)
 	}
+	dir := beside(path)
 	tmpName, err := stage(path, dir, data, mode, stamp)
 	if err != nil {
 		return err
@@ -242,7 +255,7 @@ func createStaged(root *os.Root, path, dir string) (string, *os.File, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		name := filepath.Join(dir, base)
+		name := dir + string(filepath.Separator) + base
 		tmp, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, stagedMode)
 		if errors.Is(err, fs.ErrExist) {
 			continue
@@ -303,7 +316,14 @@ func fsyncRootDir(root *os.Root, dir string) {
 // uses an atomic rename; Windows retries the transient sharing/access
 // denials an antivirus or indexer can hold on the destination, then gives
 // up. Callers stage on the destination filesystem first.
-func Replace(from, to string) error { return replaceFile(from, to) }
+func Replace(from, to string) error {
+	for _, path := range []string{from, to} {
+		if err := storepath.Check(path); err != nil {
+			return unconfined("replace "+path, err)
+		}
+	}
+	return replaceFile(from, to)
+}
 
 // WriteThrough writes data atomically to a path the operator named, which may
 // be a symlink or a node that cannot be replaced. A regular file — or the
@@ -354,11 +374,11 @@ func replaceable(path string) (target string, perm os.FileMode, ok bool) {
 // CreateFileModeIn publishes bytes without replacing existing evidence.
 // The result is false when another file already owns the name.
 func CreateFileModeIn(root *os.Root, name string, data []byte, mode os.FileMode) (bool, error) {
-	path := filepath.Join(root.Name(), name)
-	if err := storepath.Check(path); err != nil {
+	path := filepath.Join(root.Name(), name) // for the messages
+	if err := storepath.Check(within(root, name)); err != nil {
 		return false, unconfined(opWrite+path, err)
 	}
-	staged, err := stageIn(root, path, filepath.Dir(name), data, mode, time.Time{})
+	staged, err := stageIn(root, path, beside(name), data, mode, time.Time{})
 	if err != nil {
 		return false, err
 	}
@@ -373,6 +393,6 @@ func CreateFileModeIn(root *os.Root, name string, data []byte, mode os.FileMode)
 		}
 		return false, jq.Sealed(opWrite+path, err)
 	}
-	fsyncRootDir(root, filepath.Dir(name))
+	fsyncRootDir(root, beside(name))
 	return true, nil
 }

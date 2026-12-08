@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -110,8 +111,12 @@ func cancelWhileWaiting(t *testing.T, dir string) {
 		t.Fatalf("receipt = %v before the cancel, want it waiting for the lock", ref)
 	default:
 	}
+	start := time.Now() // the bubble's clock: it moves only while all are blocked
 	cancel()
 	<-done
+	if waited := time.Since(start); waited >= storelock.DefaultWait {
+		t.Errorf("the receipt gave up after %v, want the cancel to end the wait", waited)
+	}
 	if ref == nil || ref.Code != codeCanceled || human != "" {
 		t.Fatalf("receipt = %v (said %q), want canceled", ref, human)
 	}

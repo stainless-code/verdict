@@ -3,7 +3,6 @@ package storepath_test
 import (
 	"context"
 	"errors"
-	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -56,9 +55,17 @@ var data = []byte("bytes")
 
 type write = func(ctx context.Context, root string) string
 
-// atomicWrites are the rows for every way internal/atomic writes a file.
-func atomicWrites() map[string]write {
-	return map[string]write{
+// TestAtomicWritesRefuseALinkedStoreDirectory sweeps every way internal/atomic
+// puts a file somewhere.
+func TestAtomicWritesRefuseALinkedStoreDirectory(t *testing.T) {
+	linksweep.RunAll(t, nil, map[string]write{
+		"internal/atomic.Replace": func(_ context.Context, root string) string {
+			from := filepath.Join(root, "staged")
+			if err := os.WriteFile(from, data, 0o600); err != nil {
+				return err.Error()
+			}
+			return text(atomic.Replace(from, at(root, "file")))
+		},
 		"internal/atomic.WriteFile": func(_ context.Context, root string) string {
 			return text(atomic.WriteFile(at(root, "file"), data))
 		},
@@ -90,7 +97,7 @@ func atomicWrites() map[string]write {
 				return err
 			})
 		},
-	}
+	})
 }
 
 // seedLeafLink makes the file a link to its neighbor, which WriteThrough
@@ -118,10 +125,10 @@ func TestWriteThroughRefusesALinkedStoreDirectory(t *testing.T) {
 	})
 }
 
-// lockAndDirWrites are the rows for the locks and for what creates or opens a
-// directory.
-func lockAndDirWrites() map[string]write {
-	return map[string]write{
+// TestStorePrimitivesRefuseALinkedStoreDirectory sweeps the locks and what
+// creates or opens a directory.
+func TestStorePrimitivesRefuseALinkedStoreDirectory(t *testing.T) {
+	linksweep.RunAll(t, nil, map[string]write{
 		"internal/storelock.Acquire": func(_ context.Context, root string) string {
 			return unlocked(storelock.Acquire(at(root, "store"), storelock.DefaultWait))
 		},
@@ -145,31 +152,18 @@ func lockAndDirWrites() map[string]write {
 			}
 			return text(opened.Close())
 		},
-	}
-}
-
-// TestStorePrimitivesRefuseALinkedStoreDirectory sweeps the calls every other
-// store write goes through.
-func TestStorePrimitivesRefuseALinkedStoreDirectory(t *testing.T) {
-	rows := atomicWrites()
-	maps.Copy(rows, lockAndDirWrites())
-	for id, run := range rows {
-		linksweep.Run(t, id, linksweep.Writer{Write: run})
-	}
+	})
 }
 
 // TestStoreRemovalsRefuseALinkedStoreDirectory sweeps the two removals, which
 // need something there to remove.
 func TestStoreRemovalsRefuseALinkedStoreDirectory(t *testing.T) {
-	removals := map[string]write{
+	linksweep.RunAll(t, seedFile, map[string]write{
 		"internal/storepath.Remove": func(_ context.Context, root string) string {
 			return text(storepath.Remove(at(root, "sub/file")))
 		},
 		"internal/storepath.RemoveAll": func(_ context.Context, root string) string {
 			return text(storepath.RemoveAll(at(root, "sub")))
 		},
-	}
-	for id, remove := range removals {
-		linksweep.Run(t, id, linksweep.Writer{Seed: seedFile, Write: remove})
-	}
+	})
 }

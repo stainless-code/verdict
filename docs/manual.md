@@ -1278,10 +1278,13 @@ No lock, write, or removal passes a linked directory either. From `.verdict`
 down, every directory on the way must be a real one: a symlink or a Windows
 junction refuses wherever it points, even back inside the repository, with
 `<path> is a symlink: refusing to write through it; replace the link with a real
-file or directory, then re-run`. The refusal comes under the code of whatever
-wanted the write, `bad-config` where the verb checks the bundle first, and the
-spend readers report [`spend-unreadable`](#unreadable-spend-receipts-spend-unreadable).
-The journal holds the directories it creates under your state directory
+file or directory, then re-run`. A `..` anywhere after `.verdict` in a path
+verdict would write or remove, such as `report --output
+.verdict/state/42/../report.md`, refuses too: name the file without it. Either
+refusal comes under the code of whatever wanted the write, `bad-config` where
+the verb checks the bundle first, and the spend readers report
+[`spend-unreadable`](#unreadable-spend-receipts-spend-unreadable). The journal
+holds the directories it creates under your state directory
 (`verdict/journal/<repo>`) to the same rule and warns instead of writing.
 `~/.verdict/bin`, where verdict is installed, is no store and may be a link. The
 check looks at the path as the write begins: it does not stop a process that

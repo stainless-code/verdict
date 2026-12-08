@@ -26,6 +26,7 @@ const (
 var Writers = map[string]string{
 	// What every other store write goes through.
 	"internal/atomic.CreateFileModeIn":        bundle,
+	"internal/atomic.Replace":                 bundle,
 	"internal/atomic.WriteErrSidecar":         bundle,
 	"internal/atomic.WriteFile":               bundle,
 	"internal/atomic.WriteFileIn":             bundle,
@@ -68,6 +69,15 @@ var Writers = map[string]string{
 	"internal/core/run.retireArtifacts":     bundle,
 	"internal/core/verify.openBundle":       bundle,
 	"internal/repro.capture":                bundle,
+}
+
+// RunAll runs the rows of writes, which share one seed. The architecture guard
+// reads their names from the map written out in the call.
+func RunAll(t *testing.T, seed func(string) error, writes map[string]func(context.Context, string) string) {
+	t.Helper()
+	for id, write := range writes {
+		Run(t, id, Writer{Seed: seed, Write: write})
+	}
 }
 
 // Writer is one row's two halves.

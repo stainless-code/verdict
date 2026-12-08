@@ -101,7 +101,8 @@ func marshalLine(v any) ([]byte, error) {
 // journal path, and truncating whole lines atomically when the file exceeds
 // maxBytes.
 func appendLineWithLimits(path, repo string, raw []byte, now time.Time, wait time.Duration, maxBytes, keepBytes int64) error {
-	if err := journalDir(filepath.Dir(path)); err != nil {
+	dir, _ := filepath.Split(path) // as written: filepath.Dir would clean it
+	if err := journalDir(dir); err != nil {
 		return wrapErr("create journal dir for "+path, err)
 	}
 	if err := refuseSymlink(path); err != nil {
