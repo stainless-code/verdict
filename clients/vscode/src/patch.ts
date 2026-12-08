@@ -44,7 +44,8 @@ export class PatchPreview
     if (!data) return;
     const files = data.patch ?? [];
     const title = `Fix patch: ${bundle}`;
-    await this.show(title, files);
+    // verdict applies all of a patch or none, so a partial preview would show a
+    // change nobody can make.
     const blocked = files.find((file) => file.state !== "ready");
     if (blocked) {
       const why =
@@ -54,6 +55,7 @@ export class PatchPreview
       );
       return;
     }
+    await this.show(title, files);
     if (!canWrite()) return;
     const count = files.length === 1 ? "1 file" : `${files.length} files`;
     const choice = await vscode.window.showInformationMessage(
@@ -77,24 +79,22 @@ export class PatchPreview
     files: NonNullable<LspData["patch"]>,
   ): Promise<void> {
     const round = ++this.round;
-    const sides = files
-      .filter((file) => file.state === "ready")
-      .map((file) => {
-        const side = (name: string, text?: string | null): vscode.Uri => {
-          const uri = vscode.Uri.from({
-            scheme: SCHEME,
-            path: `/${file.path}`,
-            query: `${round}-${name}`,
-          });
-          this.texts.set(uri.toString(), text ?? "");
-          return uri;
-        };
-        return [
-          vscode.Uri.parse(file.uri),
-          side("before", file.before),
-          side("after", file.after),
-        ] as const;
-      });
+    const sides = files.map((file) => {
+      const side = (name: string, text?: string | null): vscode.Uri => {
+        const uri = vscode.Uri.from({
+          scheme: SCHEME,
+          path: `/${file.path}`,
+          query: `${round}-${name}`,
+        });
+        this.texts.set(uri.toString(), text ?? "");
+        return uri;
+      };
+      return [
+        vscode.Uri.parse(file.uri),
+        side("before", file.before),
+        side("after", file.after),
+      ] as const;
+    });
     const only = sides.length === 1 ? sides[0] : undefined;
     if (only) {
       await vscode.commands.executeCommand(

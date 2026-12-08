@@ -173,6 +173,19 @@ test("a lens pack can still be tested", async () => {
       .getDiagnostics(expect)
       .some((d) => /unknown rule id absent/.test(d.message)),
   );
+  // The route a server quick fix takes.
+  writeFileSync(pack("evals", "case", "expect.json"), '{"rules":["gone"]}');
+  await vscode.commands.executeCommand(
+    "verdict.internal.codeAction",
+    vscode.workspace.workspaceFolders[0].uri.toString(),
+    "verdict.packTest",
+    [{ uri: vscode.Uri.file(pack("pack.json")).toString() }],
+  );
+  await h.until("the quick fix's run", () =>
+    vscode.languages
+      .getDiagnostics(expect)
+      .some((d) => /unknown rule id gone/.test(d.message)),
+  );
 });
 
 test("the dashboard is read-only", async ({ api }) => {

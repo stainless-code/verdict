@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { exported } from "./editor.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "vd-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -45,6 +46,7 @@ let errors = [];
 let clients = [];
 
 mock.module("vscode", () => ({
+  ...exported,
   EventEmitter: class {
     event = () => ({ dispose() {} });
     fire() {}

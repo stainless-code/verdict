@@ -175,6 +175,14 @@ func countFiles(n int) string {
 // refusal is why this plan must not be applied: it is not the patch the client
 // previewed, or a file is not at the patch's base.
 func (c *patchCall) refusal() *core.RefusalError {
+	ref := c.moved()
+	if ref != nil {
+		ref.PatchApplied = c.plan.Applied()
+	}
+	return ref
+}
+
+func (c *patchCall) moved() *core.RefusalError {
 	if c.arg.SHA256 != "" && c.arg.SHA256 != c.plan.SHA256 {
 		return fixcore.StalePatch("lsp: fix.patch changed since it was previewed")
 	}

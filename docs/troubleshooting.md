@@ -1359,7 +1359,7 @@ Fix: re-clone without `--filter=blob:none`, or unset the remote's `promisor` and
 
 Cause: applying `fix.patch` was refused because a file it changes is not at the content the patch was made from (it changed, already holds the patched content, or has unsaved edits in the editor), the patch changed since it was previewed, or the editor did not take the edit. Nothing is fuzzy-applied.
 
-Fix: save or restore the named files to the base the patch was made from, or run `verdict fix` again for a patch of the current tree. If the editor refused the edit, check the files it names.
+Fix: save or restore the named files to the base the patch was made from, or run `verdict fix` again for a patch of the current tree. If every file already holds the patched content, there is nothing to apply. If the editor refused the edit, check the files it names.
 
 ## `patch-unsafe`
 

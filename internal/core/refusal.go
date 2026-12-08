@@ -20,6 +20,7 @@ import (
 // SliceOffered marks an over-cap diff that a chunked re-fetch would slice.
 // ResumeBlocked suppresses a resume suggestion when the bundle fails the
 // resume checks, and RestoreInput names the input a resume waits for instead.
+// PatchApplied marks a patch-stale refusal of a patch every file already holds.
 // JobObjectCode is the Win32 error of a launch Windows refused
 // for want of a job object, 0 otherwise.
 type RefusalError struct {
@@ -37,6 +38,7 @@ type RefusalError struct {
 	ResumeBlocked     bool
 	ContextStopped    bool
 	SliceOffered      bool
+	PatchApplied      bool
 }
 
 // Error implements error.

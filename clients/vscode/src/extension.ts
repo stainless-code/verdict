@@ -169,6 +169,17 @@ export async function activate(
   };
 
   // A pack test writes nothing, so Restricted Mode may run it too.
+  const runPackTest = async (
+    session: Session,
+    args: unknown[],
+  ): Promise<void> => {
+    try {
+      await sessions.execute(session, "verdict.packTest", args);
+    } catch (error) {
+      output.warn(`verdict.packTest: ${explain(error)}`);
+    }
+  };
+
   const testPack = async (resource?: vscode.Uri): Promise<void> => {
     const uri = resource ?? vscode.window.activeTextEditor?.document.uri;
     const folder = uri && vscode.workspace.getWorkspaceFolder(uri);
@@ -182,11 +193,7 @@ export async function activate(
     const argument = {
       uri: session.client.code2ProtocolConverter.asUri(uri),
     };
-    try {
-      await sessions.execute(session, "verdict.packTest", [argument]);
-    } catch (error) {
-      output.warn(`verdict.packTest: ${explain(error)}`);
-    }
+    await runPackTest(session, [argument]);
   };
 
   const register = (
@@ -239,6 +246,10 @@ export async function activate(
         if (command === "verdict.applyPatch") {
           await patches.open(session, args[0] as PatchTarget);
           refresh();
+          return;
+        }
+        if (command === "verdict.packTest") {
+          await runPackTest(session, args);
           return;
         }
         await write(session, command, args);

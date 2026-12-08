@@ -623,11 +623,13 @@ const hintAgentUsageLimit = "try: the agent hit its usage limit — wait for the
 const hintJobObject = "try: Windows would not set up the job object that ends the agent's process tree " +
 	"(Win32 error %d) — run verdict where job objects are allowed (outside a restrictive sandbox or security policy), then re-run"
 
+const hintPatchApplied = "try: nothing to apply: every file in fix.patch already holds the patched content"
+
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
 
 // RefusalHint returns the remediation hint for one refusal: [HintFor] its
-// code, refined for a snapshot timeout, an agent usage limit, or a review
-// that lists no evidence problems.
+// code, refined for a snapshot timeout, an agent usage limit, an applied fix
+// patch, or a review that lists no evidence problems.
 func RefusalHint(ref *RefusalError) string {
 	switch {
 	case ref.RestoreInput != "":
@@ -642,6 +644,8 @@ func RefusalHint(ref *RefusalError) string {
 		return fmt.Sprintf(hintJobObject, ref.JobObjectCode)
 	case ref.SliceOffered:
 		return hintSliceOffered
+	case ref.PatchApplied:
+		return hintPatchApplied
 	case ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0:
 		return hintGapUnlisted
 	}

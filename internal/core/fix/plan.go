@@ -114,6 +114,16 @@ func (p *Plan) Stale() *PlannedFile {
 	return nil
 }
 
+// Applied reports a checkout that already holds the whole patch.
+func (p *Plan) Applied() bool {
+	for i := range p.Files {
+		if p.Files[i].State != StateApplied {
+			return false
+		}
+	}
+	return true
+}
+
 // patchedFile is one parsed file section.
 type patchedFile struct {
 	path   string
@@ -230,7 +240,7 @@ func readFixPatch(bundleDir string) ([]patchedFile, string, *core.RefusalError) 
 	if err != nil {
 		return nil, "", refusePatch(codeCorruptStore, "cannot read %s: %v", name, err)
 	}
-	files, ref := parsePatch(string(raw))
+	files, ref := parsePatch(string(raw), runtime.GOOS == "windows")
 	if ref != nil {
 		return nil, "", ref
 	}
@@ -238,7 +248,7 @@ func readFixPatch(bundleDir string) ([]patchedFile, string, *core.RefusalError) 
 	return files, hex.EncodeToString(sum[:]), nil
 }
 
-func parsePatch(text string) ([]patchedFile, *core.RefusalError) {
+func parsePatch(text string, windows bool) ([]patchedFile, *core.RefusalError) {
 	preamble, sections := hunks.Sections(text)
 	switch {
 	case strings.TrimSpace(preamble) != "" || len(sections) == 0:
@@ -249,11 +259,11 @@ func parsePatch(text string) ([]patchedFile, *core.RefusalError) {
 	out := make([]patchedFile, 0, len(sections))
 	seen := map[string]bool{}
 	for _, section := range sections {
-		file, ref := parseFilePatch(section)
+		file, ref := parseFilePatch(section, windows)
 		if ref != nil {
 			return nil, ref
 		}
-		key := strings.ToLower(file.path)
+		key := aliasKey(file.path, windows)
 		if seen[key] {
 			return nil, refusePatch(CodePatchUnsafe, "fix.patch names %q twice", file.path)
 		}
@@ -270,9 +280,9 @@ type filePatchHeader struct {
 	file     patchedFile
 }
 
-func parseFilePatch(section string) (*patchedFile, *core.RefusalError) {
+func parseFilePatch(section string, windows bool) (*patchedFile, *core.RefusalError) {
 	first, rest, _ := strings.Cut(section, lf)
-	name, ref := sectionPath(first)
+	name, ref := sectionPath(first, windows)
 	if ref != nil {
 		return nil, ref
 	}
@@ -296,7 +306,7 @@ func parseFilePatch(section string) (*patchedFile, *core.RefusalError) {
 }
 
 // sectionPath is the one file a `diff --git` line names.
-func sectionPath(first string) (string, *core.RefusalError) {
+func sectionPath(first string, windows bool) (string, *core.RefusalError) {
 	if !strings.HasPrefix(first, "diff --git a/") && !strings.HasPrefix(first, `diff --git "a/`) {
 		return "", refusePatch(CodePatchUnsafe, "fix.patch has a section without git's a/ and b/ prefixes")
 	}
@@ -304,7 +314,7 @@ func sectionPath(first string) (string, *core.RefusalError) {
 	if oldPath != newPath {
 		return "", refusePatch(CodePatchUnsafe, "fix.patch renames %q to %q: apply it with git apply", oldPath, newPath)
 	}
-	return newPath, safePatchPath(newPath, runtime.GOOS == "windows")
+	return newPath, safePatchPath(newPath, windows)
 }
 
 // readAll reads the header lines; body reports that a hunk follows them.
@@ -424,13 +434,30 @@ func oddSpelling(rel string, windows bool) bool {
 func reservedPath(rel string) bool {
 	var folded []string
 	for part := range strings.SplitSeq(rel, slash) {
-		name := strings.ToLower(strings.TrimRight(part, ". "))
+		name := foldName(part)
 		if part == ".." || name == gitDir || name == gitShortName {
 			return true
 		}
 		folded = append(folded, name)
 	}
 	return len(folded) > 1 && folded[0] == config.VerdictDir && folded[1] == "state"
+}
+
+// foldName is a path component with its case and its trailing dots and spaces
+// folded away, as Windows reads it.
+func foldName(part string) string { return strings.ToLower(strings.TrimRight(part, ". ")) }
+
+// aliasKey is equal for two paths that may name one file. Case folds
+// everywhere, since a volume of any platform may fold it.
+func aliasKey(rel string, windows bool) string {
+	if !windows {
+		return strings.ToLower(rel)
+	}
+	parts := strings.Split(rel, slash)
+	for i := range parts {
+		parts[i] = foldName(parts[i])
+	}
+	return strings.Join(parts, slash)
 }
 
 // target is one file as the checkout holds it. text is nil when it is absent.

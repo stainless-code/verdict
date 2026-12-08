@@ -22,8 +22,9 @@ cost all come from verdict's own output; the extension decides none of them.
 - **Review threads**: open threads of your pull request bundles, jump to the
   code, resolve the ones verdict wrote.
 - **Fix patches**: "Preview Fix Patch" on a bundle shows what `verdict fix`
-  wrote in the diff view; apply it or discard it. A file that changed since the
-  patch was made is refused. Applied files are left unsaved for you to review.
+  wrote in the diff view; apply it or discard it. If any file changed since the
+  patch was made, or already holds it, you get a warning and no preview. Applied
+  files are left unsaved for you to review.
 - **Knowledge base**: "Promote to Knowledge Base…" on an accepted finding asks
   for the rule in your words and its scope.
 - **Lens packs**: an open `pack.json` is checked against verdict's schema, and

@@ -3197,7 +3197,10 @@ would do: its `sha256`, `ready`, and one `patch` row per file with `op`
 `after`. It writes nothing. `verdict.applyPatch` takes the same argument, plus
 an optional `"sha256"` that holds it to the patch previewed, and sends the
 change as one `workspace/applyEdit`. The editor edits its own buffers; verdict
-writes no file, so review and save them.
+writes no file, so review and save them. The `sha256` pin binds a preview to its
+apply, and only the VS Code preview sends it: the quick fix does not. Because the
+editor takes that one edit, all-or-nothing across files, and the disk state of an
+unopened file between verdict's check and the write, are the editor's to hold.
 
 `fix.patch` is the worktree's change against `HEAD` when the pass ran, so right
 after a pass the same checkout reads `applied`. It applies where those files are
@@ -3213,6 +3216,8 @@ back at their base: a restored tree, or another clone at the same commit.
   symlink or executable, a submodule, or a binary; a `fix.patch` the repository
   commits; and one past 8 MiB, 200 files, 4 MiB for one file, or 4 MiB of
   changed files together. Apply such a patch with `git apply` if you trust it.
+- A patch may edit `.verdict/config.json`, shown in the preview like any other
+  file, while `.git` and `.verdict/state/` are refused.
 - No `fix.patch` refuses `missing-fix-patch`.
 
 **Promoting a finding.** `verdict.promote` takes `{"root", "bundle", "sig",

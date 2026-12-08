@@ -346,14 +346,7 @@ func (s *Server) packUnderRoot(uri, physical string) (*packTarget, bool) {
 }
 
 func testPack(ctx context.Context, dir, at string) (*packtest.TestResponse, *core.RefusalError) {
-	p, ref := packcore.LoadDir(dir)
-	if ref != nil {
-		return nil, ref
-	}
-	if p == nil {
-		return nil, &core.RefusalError{Code: packcore.CodeBadPack, Message: "the directory carries no pack.json"}
-	}
-	set, ref := packcore.Merge([]packcore.Origin{{Layer: packcore.LayerBuiltin, Source: "dir:" + dir, Pack: p}})
+	p, set, ref := packcore.ResolveDir(dir)
 	if ref != nil {
 		return nil, ref
 	}

@@ -222,6 +222,8 @@ type movedBase struct {
 	move func(t *testing.T, root string, s *session)
 	sha  string
 	want string
+	// hint is the advice a client shows; empty means the restore line.
+	hint string
 }
 
 // TestApplyRefusesWhatMoved proves each way the base can have moved refuses
@@ -245,6 +247,7 @@ func TestApplyRefusesWhatMoved(t *testing.T) {
 				}})
 			},
 			want: "notes.txt already holds the patched content",
+			hint: "try: nothing to apply: every file in fix.patch already holds the patched content",
 		},
 		"unsaved edits": {
 			move: func(_ *testing.T, root string, s *session) {
@@ -282,6 +285,14 @@ func refusesMoved(t *testing.T, tc movedBase) {
 	refusedWith(t, "apply", &got, "patch-stale")
 	if !strings.Contains(got.raw, tc.want) {
 		t.Errorf("answered %s, want %q", got.raw, tc.want)
+	}
+	hint := tc.hint
+	if hint == "" {
+		hint = "try: save or restore the named files to the patch's base, or run verdict fix again " +
+			"for a patch of the current tree"
+	}
+	if !strings.Contains(got.raw, `"hint":"`+hint+`"`) {
+		t.Errorf("answered %s, want hint %q", got.raw, hint)
 	}
 	askedNothing(t, frames)
 	finishOK(t, s, 4)
