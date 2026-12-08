@@ -347,6 +347,30 @@ func (l *Layer) row(
 	return row, resp, nil, inv
 }
 
+// Threads is one bundle's thread feed as threads.json holds it, nil when the
+// bundle has none. It needs no findings store, so a fetched bundle answers.
+func (l *Layer) Threads(ctx context.Context, rootID, bundle string) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	root, ok := l.rootByID(rootID)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	dir, ok, ref := l.resolve(root, bundle)
+	if ref != nil {
+		return nil, ref
+	}
+	if !ok {
+		return nil, ErrNotFound
+	}
+	data, row := l.threadView(root, bundle, dir)
+	if row != nil {
+		return nil, &core.RefusalError{Code: row.Code, Message: core.Msgf("%s", row.Message)}
+	}
+	return data, nil
+}
+
 // Detail composes one bundle's review view: the report, its gate, the thread
 // feed, the artifact ledger, the sources, and any tolerated errors. A store
 // refusal is the detail's own refusal envelope, never a half-empty report.

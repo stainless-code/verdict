@@ -5,6 +5,7 @@ import {
   mkdirSync,
   writeFileSync,
   readFileSync,
+  readdirSync,
   accessSync,
   chmodSync,
   constants,
@@ -160,6 +161,30 @@ describe("unit: fake binary exit paths", () => {
     assert.equal(result.error, null);
     assert.equal(result.data.outcome, "wait-timeout");
   });
+  it(
+    "streams stderr and interrupts with SIGINT on abort",
+    { skip: process.platform === "win32" },
+    async () => {
+      const controller = new AbortController();
+      const seen = [];
+      const client = createClient({
+        bin: FAKE,
+        env: { FAKE_MODE: "interruptible" },
+      });
+      await assert.rejects(
+        client.run("run", [], {
+          signal: controller.signal,
+          onStderr: (chunk) => {
+            seen.push(chunk);
+            controller.abort();
+          },
+        }),
+        (err) => err instanceof VerdictProcessError && err.exitCode === 3,
+      );
+      assert.equal(seen.join(""), "human progress\n");
+    },
+  );
+
   it("success returns the envelope", async () => {
     const env = await runFake("success");
     assert.equal(env.schema_version, "1");
@@ -670,6 +695,61 @@ describe("unit: fake binary exit paths", () => {
     } finally {
       if (prev === undefined) delete process.env["VERDICT_BIN"];
       else process.env["VERDICT_BIN"] = prev;
+    }
+  });
+
+  it("resolveBin finds the installed platform package before PATH", async (t) => {
+    const { PLATFORM_PACKAGES } = await import(join(DIST, "platforms.gen.js"));
+    const pkg = PLATFORM_PACKAGES[`${process.platform}-${process.arch}`];
+    if (pkg === undefined) {
+      t.skip(
+        `no platform package ships for ${process.platform}-${process.arch}`,
+      );
+      return;
+    }
+    // The npm layout: the client ships inside the wrapper, and the platform
+    // package installs beside it.
+    const root = mkdtempSync(join(tmpdir(), "verdict-platform-"));
+    const client = join(
+      root,
+      "node_modules",
+      "@stainless-code",
+      "verdict",
+      "client",
+    );
+    mkdirSync(client, { recursive: true });
+    for (const name of readdirSync(DIST).filter((n) => n.endsWith(".js"))) {
+      writeFileSync(join(client, name), readFileSync(join(DIST, name)));
+    }
+    writeFileSync(join(client, "package.json"), '{"type":"module"}');
+    const exe = process.platform === "win32" ? "verdict.exe" : "verdict";
+    const binDir = join(root, "node_modules", ...pkg.split("/"), "bin");
+    mkdirSync(binDir, { recursive: true });
+    writeFileSync(
+      join(binDir, "..", "package.json"),
+      JSON.stringify({ name: pkg }),
+    );
+    writeFileSync(join(binDir, exe), "");
+    // A verdict on PATH too: the installed package must win over it.
+    const decoy = join(root, "decoy");
+    mkdirSync(decoy);
+    writeFileSync(join(decoy, exe), "");
+    chmodSync(join(decoy, exe), 0o755);
+    const prevBin = process.env["VERDICT_BIN"];
+    const prevPath = process.env["PATH"];
+    delete process.env["VERDICT_BIN"];
+    process.env["PATH"] = decoy;
+    try {
+      const installed = await import(join(client, "index.js"));
+      assert.equal(
+        realpathSync(installed.resolveBin()),
+        realpathSync(join(binDir, exe)),
+      );
+    } finally {
+      if (prevBin === undefined) delete process.env["VERDICT_BIN"];
+      else process.env["VERDICT_BIN"] = prevBin;
+      process.env["PATH"] = prevPath;
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

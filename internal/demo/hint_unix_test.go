@@ -98,7 +98,7 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 			cause: "the agent hit its usage limit", names: []string{"--agent"},
 		},
 		{code: unprobed, agent: "kilo", script: "echo another tool", names: []string{"--agent"}},
-		{code: "agent-runs-code", agent: "crush", script: "exit 1", names: []string{"--agent"}},
+		{code: "agent-runs-code", agent: "crush", script: "exit 1", names: []string{"--agent", "--allow-agent-tooling"}},
 		{code: "agent-has-shell", agent: "codex", script: "exit 1", names: []string{"--agent", "--allow-agent-shell"}},
 		// The two ways the repair rounds end on a malformed review: a round
 		// that repeats the last one's bytes, and a spent round cap.
@@ -241,7 +241,9 @@ func TestDemoOverCapHintNamesNoRangeFlag(t *testing.T) {
 // demo's parser stopped taking must leave its hints too.
 func TestDemoAcceptsTheFlagsItsHintsName(t *testing.T) {
 	r, _, diag := newRunner(t, false)
-	if _, _, bad := parseFlags(r, []string{"--agent", "claude", "--keep", "--timeout", "900"}); bad {
+	if _, _, bad := parseFlags(r, []string{
+		"--agent", "claude", "--keep", "--timeout", "900", "--allow-agent-tooling", "--allow-agent-shell",
+	}); bad {
 		t.Errorf("demo refuses flags its hints name: %s", diag)
 	}
 }

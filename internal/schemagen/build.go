@@ -465,7 +465,7 @@ func documents() []document {
 		},
 		{
 			name:  "record",
-			title: "record.json — completed-record (local bundles)",
+			title: "record.json — completed-record (local and PR bundles)",
 			root:  reflect.TypeFor[Record](),
 			defs: []definition{
 				{typ: reflect.TypeFor[core.AuthorRef](), name: "author"},
@@ -656,6 +656,13 @@ func envelopeDefs() []definition {
 		{typ: reflect.TypeFor[ServeCache](), name: "serveCache"},
 		{typ: reflect.TypeFor[ServeSkipped](), name: "serveSkipped"},
 		{typ: reflect.TypeFor[ServeDiscovery](), name: "serveDiscovery"},
+		{typ: reflect.TypeFor[LSPData](), name: "lspData"},
+		{typ: reflect.TypeFor[LSPSelected](), name: "lspSelected"},
+		{typ: reflect.TypeFor[LSPFile](), name: "lspFile"},
+		{typ: reflect.TypeFor[LSPFinding](), name: "lspFinding"},
+		{typ: reflect.TypeFor[LSPThread](), name: "lspThread"},
+		{typ: reflect.TypeFor[LSPRange](), name: "lspRange"},
+		{typ: reflect.TypeFor[LSPPosition](), name: "lspPosition"},
 		{typ: reflect.TypeFor[ServeCostData](), name: "serveCostData"},
 		{typ: reflect.TypeFor[ServeCostBucket](), name: "serveCostBucket"},
 		{typ: reflect.TypeFor[ServeCostTotals](), name: "serveCostTotals"},

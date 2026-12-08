@@ -132,8 +132,4 @@ func TestPRBundleDryRun(t *testing.T) {
 	if resp.Data == nil || !resp.Data.DryRun || resp.Data.Findings.Open != 1 {
 		t.Errorf("PR dry run data = %+v", resp.Data)
 	}
-	req.DryRun = false
-	if _, ref := recordcore.Run(context.Background(), req); ref == nil || ref.Code != "not-local" {
-		t.Errorf("real PR record = %+v, want not-local", ref)
-	}
 }

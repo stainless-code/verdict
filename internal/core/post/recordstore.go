@@ -51,12 +51,11 @@ func loadStoredRecord(dir string) (storedRecord, bool) {
 	return out, true
 }
 
-// adoptStoredApproval publishes record's decision. The record is the one verb
-// that decides, so post reads its receipt rather than keeping the second
-// opinion its own merge computed; a record whose review, diff, or head moved
-// since it was written refuses instead of silently recomputing over a review
-// the operator never recorded.
-func (st *state) adoptStoredApproval() *core.RefusalError {
+// checkRecordFresh refuses a record whose review, diff, or head moved since it
+// was written, rather than silently recomputing over a review the operator
+// never recorded. It runs ahead of the merge, which persists findings.json, so
+// a stale record refuses with nothing written.
+func (st *state) checkRecordFresh() *core.RefusalError {
 	record, ok := loadStoredRecord(st.dir)
 	if !ok {
 		return nil
@@ -65,8 +64,17 @@ func (st *state) adoptStoredApproval() *core.RefusalError {
 		record.ReviewSHA256 != bytesSHA256(st.reviewRaw) {
 		return &core.RefusalError{Code: "record-stale", Message: msgRecordStale}
 	}
-	st.merged.Approval = record.Approval
+	st.recorded = record.Approval
 	return nil
+}
+
+// adoptStoredApproval publishes record's decision. The record is the one verb
+// that decides, so post reads its receipt rather than keeping the second
+// opinion its own merge computed.
+func (st *state) adoptStoredApproval() {
+	if st.recorded != nil {
+		st.merged.Approval = st.recorded
+	}
 }
 
 // fileSHA256 hashes one bundle artifact's bytes, the same way record stamps the

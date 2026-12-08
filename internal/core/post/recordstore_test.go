@@ -3,6 +3,7 @@ package postcore
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -71,9 +72,10 @@ func TestAdoptStoredApprovalPublishesTheRecordedDecision(t *testing.T) {
 	loadReviewFor(t, p)
 	p.merged = recordcore.MergeResult{Approval: &core.ApprovalReceipt{Approved: true, Reason: "no gating findings", Tier: "important"}}
 
-	if ref := p.adoptStoredApproval(); ref != nil {
-		t.Fatalf("adoptStoredApproval = %v, want the recorded decision", ref)
+	if ref := p.checkRecordFresh(); ref != nil {
+		t.Fatalf("checkRecordFresh = %v, want a fresh record", ref)
 	}
+	p.adoptStoredApproval()
 	got := p.merged.Approval
 	if got.Approved || got.Reason != "open findings at-or-above informational" || len(got.Clauses) != 1 || got.Clauses[0] != "no-important" {
 		t.Fatalf("approval = %+v, want the record's withheld receipt", got)
@@ -96,10 +98,11 @@ func TestAdoptStoredApprovalRefusesAMovedReview(t *testing.T) {
 	computed := &core.ApprovalReceipt{Approved: true, Reason: "no gating findings", Tier: "important"}
 	p.merged = recordcore.MergeResult{Approval: computed}
 
-	ref := p.adoptStoredApproval()
+	ref := p.checkRecordFresh()
 	if ref == nil || ref.Code != "record-stale" {
-		t.Fatalf("adoptStoredApproval = %v, want record-stale", ref)
+		t.Fatalf("checkRecordFresh = %v, want record-stale", ref)
 	}
+	p.adoptStoredApproval()
 	if p.merged.Approval != computed {
 		t.Errorf("approval = %+v, want the computed decision untouched on refusal", p.merged.Approval)
 	}
@@ -117,9 +120,10 @@ func TestAdoptStoredApprovalIgnoresAnUnrecordedBundle(t *testing.T) {
 	computed := &core.ApprovalReceipt{Approved: true, Reason: "no gating findings", Tier: "important"}
 	p.merged = recordcore.MergeResult{Approval: computed}
 
-	if ref := p.adoptStoredApproval(); ref != nil {
-		t.Fatalf("adoptStoredApproval = %v, want no refusal without a record", ref)
+	if ref := p.checkRecordFresh(); ref != nil {
+		t.Fatalf("checkRecordFresh = %v, want no refusal without a record", ref)
 	}
+	p.adoptStoredApproval()
 	if p.merged.Approval != computed {
 		t.Errorf("approval = %+v, want the computed decision", p.merged.Approval)
 	}
@@ -285,4 +289,98 @@ func TestStoredInsufficientDecisionRefusesBindingApproval(t *testing.T) {
 	if posted := postedPayloads(t, cmdr); len(posted) != 0 {
 		t.Errorf("posted %d review(s), want none for a refused approval", len(posted))
 	}
+}
+
+// TestStaleRecordRefusesWithNothingWritten proves record-stale refuses before
+// the merge persists: a refused post leaves the bundle, findings.json
+// included, exactly as record wrote it.
+func TestStaleRecordRefusesWithNothingWritten(t *testing.T) {
+	moves := []bundleMove{
+		{"review", "/review.json", "Prior wording", "Edited wording"},
+		{"diff", "/full.diff", "+new line", "+newer line"},
+		{"head", "/PR.json", `"headRefOid":"` + storedHead, `"headRefOid":"` + strings.Repeat("c", 40)},
+	}
+	for _, move := range moves {
+		t.Run(move.name, func(t *testing.T) { assertStaleWritesNothing(t, move) })
+	}
+}
+
+// bundleMove is one edit that leaves a recorded bundle's record behind.
+type bundleMove struct{ name, file, from, to string }
+
+func assertStaleWritesNothing(t *testing.T, move bundleMove) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	const bundle = ".verdict/state/7"
+	cmdr := postCommander(t)
+	var warnings, human []string
+	req := postTestReq(cmdr, Flags{Approve: "false", ReviewFile: bundle + "/review.json"}, &warnings, &human)
+	recordOneFinding(t, req)
+	applyMove(t, bundle+move.file, move)
+	before := bundleBytes(t, bundle)
+
+	_, ref := Run(t.Context(), req)
+	if ref == nil || ref.Code != "record-stale" {
+		t.Fatalf("post = %+v, want record-stale", ref)
+	}
+	assertSameFiles(t, before, bundleBytes(t, bundle))
+	if posted := postedPayloads(t, cmdr); len(posted) != 0 {
+		t.Errorf("posted %d review(s), want none", len(posted))
+	}
+}
+
+func applyMove(t *testing.T, path string, move bundleMove) {
+	t.Helper()
+	raw := readTestFile(t, path)
+	if !strings.Contains(raw, move.from) {
+		t.Fatalf("%s does not carry %q:\n%s", move.file, move.from, raw)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(raw, move.from, move.to, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// recordOneFinding records a one-finding review in the fixture bundle with the
+// real record service, so the store and receipt are the ones record writes.
+func recordOneFinding(t *testing.T, req *Request) {
+	t.Helper()
+	postBundle(t, `{"schema_version":"1","summary":"A short summary of the review.",`+
+		`"findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"Prior wording of this finding.",`+
+		`"quote":"new line","confidence":"high","severity":"informational","rigor":"walked"}],`+
+		`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`)
+	if _, ref := recordcore.Run(t.Context(), &recordcore.Request{
+		Runtime: req.Runtime, Repo: "acme/app", Pr: "7", Effective: core.Defaults(),
+	}); ref != nil {
+		t.Fatalf("record refusal: %v", ref)
+	}
+}
+
+func assertSameFiles(t *testing.T, before, after map[string]string) {
+	t.Helper()
+	for path, was := range before {
+		if after[path] != was {
+			t.Errorf("a refused post changed %s:\n--- before\n%s\n--- after\n%s", path, was, after[path])
+		}
+	}
+	for path := range after {
+		if _, ok := before[path]; !ok {
+			t.Errorf("a refused post wrote %s", path)
+		}
+	}
+}
+
+// bundleBytes reads every regular file under a bundle, keyed by path.
+func bundleBytes(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, path := range treePaths(t, dir) {
+		info, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().IsRegular() {
+			out[path] = readTestFile(t, path)
+		}
+	}
+	return out
 }

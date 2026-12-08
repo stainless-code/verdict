@@ -65,6 +65,7 @@ type ReadModel interface {
 	Detail(ctx context.Context, rootID, bundle string) (*query.View, error)
 	Diff(ctx context.Context, rootID, bundle string) (*query.View, error)
 	Finding(ctx context.Context, rootID, bundle, sig string) (*query.Finding, error)
+	Threads(ctx context.Context, rootID, bundle string) (any, error)
 	AcceptRationale(ctx context.Context, rootID, bundle, sig string) (string, error)
 	ResolveBundle(rootID, bundle string) (string, string, error)
 	Invalidate()

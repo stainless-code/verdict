@@ -2,6 +2,8 @@ package readcommon
 
 import (
 	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -11,7 +13,9 @@ import (
 
 // Store refusal codes and messages, frozen as the wire contract.
 const (
-	codeMissingFindings = "missing-findings"
+	// CodeMissingFindings is the one store refusal a reader may treat as an
+	// empty store: nothing is on disk.
+	CodeMissingFindings = "missing-findings"
 	codeCorruptStore    = "corrupt-store"
 	codeBundleOutdated  = "bundle-outdated"
 	msgMissingFindings  = "missing %s/findings.json (run post or record first)"
@@ -20,19 +24,20 @@ const (
 )
 
 // LoadFindings owns the findings-store preamble shared by the readers:
-// the file must exist (missing-findings) and hold a JSON array
+// the file must exist ([CodeMissingFindings]) and hold a JSON array
 // (corrupt-store). Entries must additionally be objects-or-null with a
 // null-or-string sig — anything else refuses typed corrupt-store instead of
 // reaching the rank filters (see evals/cases/read-refusals.sh).
 func LoadFindings(dir string) ([]any, error) {
-	raw, err := jq.CappedFile(dir+"/findings.json", jq.MaxFindingsBytes)
+	path := dir + "/findings.json"
+	raw, err := jq.CappedFile(path, jq.MaxFindingsBytes)
 	if err != nil {
-		// An oversized store is present but unreadable, so it refuses
-		// corrupt-store; only a genuinely absent file reads missing-findings.
-		if errors.Is(err, jq.ErrTooLarge) {
-			return nil, corruptStore(dir)
+		// Lstat, so a dangling link counts as present: a store that is there
+		// but cannot be read must never pass for an absent one.
+		if _, serr := os.Lstat(path); errors.Is(serr, fs.ErrNotExist) {
+			return nil, &core.RefusalError{Code: CodeMissingFindings, Message: core.Msgf(msgMissingFindings, dir)}
 		}
-		return nil, &core.RefusalError{Code: codeMissingFindings, Message: core.Msgf(msgMissingFindings, dir)}
+		return nil, corruptStore(dir)
 	}
 	doc, err := jq.DecodeOrdered(raw)
 	if err != nil {

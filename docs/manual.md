@@ -149,10 +149,12 @@ re-fetch to pin it.
 ## Demo (zero-config first review)
 
 `verdict demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>]
-[--allow-agent-shell] [--json]` reviews one change with no setup: it writes
-nothing in your repository and it cannot post. `--allow-agent-shell` accepts an
-agent [whose model has a shell](#what-a-review-agents-model-can-run), which
-`demo` never picks by itself, so name it with `--agent`.
+[--allow-agent-tooling] [--allow-agent-shell] [--json]` reviews one change with
+no setup: it writes nothing in your repository and it cannot post.
+`--allow-agent-tooling` accepts an agent that may start [tooling of its
+own](#tooling-an-agent-starts-by-itself) and `--allow-agent-shell` one [whose
+model has a shell](#what-a-review-agents-model-can-run). `demo` never picks such
+an agent by itself, so name it with `--agent`.
 
 ```bash
 verdict demo https://github.com/owner/repo/pull/123   # any public PR
@@ -439,7 +441,8 @@ A passing receipt whose content moved reads `stale` there (`(stale: …)` in the
 warning, `VERIFIED (stale): <cmd>` in the history).
 So no commit is needed to prove a fix: for a local bundle, fix → re-run `fetch-local`
 (so the bundle captures the fixed content) → `verdict verify` → `record`; for a PR,
-fix → commit, push, re-fetch → `verdict verify` on that content → `post`. The receipt
+fix → commit, push, re-fetch → `verdict verify` on that content → `post`, with `record`
+before `post` when the bundle already carries a `record.json`. The receipt
 lives in the bundle, so it is bound to that bundle and its root by location; the tree
 is the binding it can go stale on. `NOT VERIFIED` reopens without a receipt (a
 self-reported failure only tightens the gate), `INCONCLUSIVE` only logs. `triage[]`
@@ -544,8 +547,8 @@ carries the same list in `error.problems[]`. A warning alone exits 0 and rides
 typical level; `mixed` means the level depends on whether `record` can drop or
 move the part (warning) or must refuse it (error). The published code set
 (also the `problem.code` enum in `envelope.schema.json`). `record --dry-run`
-validates local and provider-PR bundles and writes nothing; a real `record` on a
-PR bundle still refuses `not-local` (use `post`).
+validates local and PR bundles and writes nothing; a real `record` on either
+stores the review locally and publishes nothing.
 
 Before checking, `record` runs `NormalizeReview` over the agent's bytes: one
 whole-document code fence is unwrapped, prose around exactly one balanced JSON
@@ -771,7 +774,8 @@ write per thread, marks them resolved in `threads.json`, and writes
 refuses typed because its API has no documented resolve endpoint.
 
 `verdict drain owner/repo N [--provider p] [--max-threads 1-100] [--agent name]
-[--timeout s] [--allow-agent-shell] [-- args...] [--post] [--dry-run] [--json]` plans one pass over the threads
+[--timeout s] [--allow-agent-tooling] [--allow-agent-shell] [-- args...] [--post]
+[--dry-run] [--json]` plans one pass over the threads
 waiting on verdict. It refreshes the feed, reads the login once, joins findings,
 and writes `drain.json`: `pending[]`, typed `skipped[]` reasons, `other_threads`,
 and a `plan_digest` over the pending list. The plan also writes
@@ -782,7 +786,8 @@ review comment verdict authored, unresolved, and its last comment is a human
 question with no ledger entry answering it; the oldest questions come first and
 the rest are `deferred`. `--max-threads` defaults to 20. Zero pending is success
 and launches no agent. `--agent` drafts one `drain.replies.json` through the
-`run` launcher. `--allow-agent-shell` accepts an agent
+`run` launcher. `--allow-agent-tooling` accepts an agent that may start [tooling
+of its own](#tooling-an-agent-starts-by-itself) and `--allow-agent-shell` one
 [whose model has a shell](#what-a-review-agents-model-can-run); thread replies
 are text anyone on the pull request can write. `--timeout <secs>` gives Git snapshot setup and the draft
 agent separate budgets of 300 seconds by default. `drafts-invalid` and
@@ -839,14 +844,15 @@ built-in lens pack),
 with `schema_version: "1"`, per-chunk `<name>.cost.json`), plus dot-scratch
 `.difffiles`/`.chunk-hunks.tsv`/`.posted_*`/`.compare.err`/`.diff.err`/`.post.err`/`.recheck.err`).
 Dot-scratch `.err` sidecars are owner-only (`0600`) debug residue, not published
-bundle content. Router-authorized
-agent terminal writes (`report.md` via `prompts/ci.md`, `replies.json` via
+bundle content. `report.md` is what `prompts/ci.md` renders with `report --output`.
+Router-authorized
+agent terminal writes (`replies.json` via
 `prompts/address-reviews.md`, `noreview.md` via `prompts/incremental-review.md`)
 are core-tolerated scratch: core verbs never read them. Anything else a
 plugin or future verb adds MUST live under `x-*` (`x-*.json` recommended) — core
 verbs never read or write `x-*`, so plugins can't collide with core files and
 `check-tree` (which ignores all of `.verdict/state/`) never trips on them. Agents write
-only `review.json` (plus `verification.json`/`patch.json`/`report.md`/`replies.json`/`noreview.md`
+only `review.json` (plus `verification.json`/`patch.json`/`replies.json`/`noreview.md`
 where a mode file says so);
 everything else in a bundle dir is script-owned.
 
@@ -1676,9 +1682,21 @@ missing or stale receipt as required work without executing anything.
 | `description-thin`    | The description is under ~50 chars.                                                    |
 | `compliance`          | A stored finding violates an applicable block clause.                                  |
 | `compliance-conflict` | A required review withholds a reviewed path by an exclusion rule.                      |
-| `compliance-unknown`  | Captured provenance is unavailable, so compliance is unproven.                         |
+| `compliance-unknown`  | Captured provenance or the findings store cannot be read, so compliance is unproven.   |
 | `profile-work`        | A deep group lacks a current receipt, or a capped group lacks usable lens attestation. |
 | `compliance-pending`  | A required check has no passing observation for the saved head.                        |
+
+A bundle with no `findings.json` yet has not been reviewed: that is no stored
+finding, not a blocker. A store that exists but is corrupt, oversized, or
+written by an older verdict blocks `compliance-unknown` and names its own
+refusal. That check needs captured run state: a bundle without it carries no
+policy to hold the store against, so re-fetch it.
+
+The recommendation follows the blockers: `wait` for a draft, an expired build
+wait, or a PR that is not open; `review` when nothing blocks, or only the
+review side's own blockers do (`profile-work`, `compliance-pending`,
+`review-insufficient`, `compliance-unknown`, `compliance-conflict`); and
+`nudge-author` when any other blocker remains.
 
 `ready` stays advisory (exit 0); `ready --check` turns the same list into the
 machine exits 0 ready, 1 blockers-or-wait, 2 usage, 3 tool error.
@@ -2121,10 +2139,9 @@ reviewed, review link when known, plus a leveled attribution line with
 logo) — see
 Publish footer + attribution knobs. Item bodies
 stay 200-char summaries; full reasoning lives in the `--json` envelope only.
-Distinct from `prompts/ci.md`'s agent-written
-`.verdict/state/N/report.md` (no-post CI loop, `SKILL.md` router row) — never point
-`report --output` at that path; the verb's markdown carries `report-machine`
-markers, the agent's does not. Severity is stored at write time (unknown → null,
+A report-only review (`prompts/ci.md`) is this output: write `review.json`,
+`record` it, then `report --output .verdict/state/N/report.md`; nothing is posted.
+Severity is stored at write time (unknown → null,
 prose emoji never parsed) — rank uses status, then severity, then rigor, then
 anchored/inBounds, then path/line/sig. `doctor` preflights one code host (the
 one `--provider` names, otherwise inferred from origin; without an origin, `github`); `calibrate`
@@ -2973,11 +2990,13 @@ verdict lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles 
 `textDocumentSync` with `openClose`, `change: 1` (full), and `save.includeText`,
 `hoverProvider`, `codeActionProvider` (`quickfix`; plain `true` for a client
 without `codeActionLiteralSupport`), and
-`executeCommandProvider.commands: ["verdict.refresh", "verdict.accept",
-"verdict.dismiss", "verdict.verify"]`, plus the `workspace` capability above
-when the client's folders are the roots. Under `--read-only` there is no
-`codeActionProvider` and the one command is `verdict.refresh`. Two optional
-`initializationOptions` keys are read: `bundle` (above) and `showDeferred`
+`executeCommandProvider.commands: ["verdict.refresh", "verdict.bundles",
+"verdict.findings", "verdict.threads", "verdict.accept", "verdict.dismiss",
+"verdict.verify"]`, plus the `workspace` capability above when the client's
+folders are the roots. Under `--read-only` there is no `codeActionProvider` and
+the commands are `verdict.refresh` and the three
+[list commands](#list-commands). Two optional `initializationOptions` keys are
+read: `bundle` (above) and `showDeferred`
 (default `false`); every other key is ignored.
 
 Diagnostics move on five triggers and never on a keystroke:
@@ -3160,6 +3179,28 @@ the same way.
 In Neovim, hover and code actions are the built-in `vim.lsp.buf.hover()` and
 `vim.lsp.buf.code_action()`.
 
+#### List commands
+
+Diagnostics show one bundle per root. These commands read the rest, so an
+editor can draw a tree of reviews without reading `.verdict/` itself. Each
+answers a verb envelope (`verb: "lsp"`), writes nothing, calls no host, and is
+there under `--read-only`.
+
+- `verdict.bundles` takes no argument and answers the rows `serve`'s
+  `GET /v1/bundles` lists, plus `selected`: the bundle each root publishes.
+- `verdict.findings` takes `{"root", "bundle"}` and answers the bundle's
+  findings grouped by file, each as `report` states it, with the range its
+  diagnostic would carry. `"state"` (`open`, `triaged`, or `all`; default
+  `all`) and `"severity"` (a list of `critical`, `important`, `informational`,
+  `untagged`) filter them; `matched` and `total` count what passed. Another
+  value is `bad-params`.
+- `verdict.threads` takes `{"root", "bundle"}` and answers the unresolved
+  review threads `fetch` or `threads` last stored, each with its document and
+  range. `fetched_at` is `null` for a bundle that holds no feed. Refreshing and
+  resolving stay with the `threads` verb.
+
+A bundle no served root holds refuses `missing-bundle`.
+
 #### Editor setup
 
 Every editor launches the same argv: `verdict lsp`. Let the editor pass its
@@ -3179,9 +3220,9 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
-VS Code has no built-in client for an arbitrary language server: install any
-generic stdio LSP client extension and give it the command `verdict` with the
-arguments `["lsp"]`. Zed registers language servers through extensions; an
+VS Code and editors that install from Open VSX have a
+[verdict extension](#vs-code-extension), which starts `verdict lsp` itself.
+Zed registers language servers through extensions; an
 extension that declares a `verdict` server takes the same binary and
 arguments under `lsp.verdict.binary` in `settings.json`:
 
@@ -3208,6 +3249,31 @@ frame() { printf 'Content-Length: %d\r\n\r\n%s' "${#1}" "$1"; }
 ```
 
 A diagnostic says only what the query layer composes.
+
+#### VS Code extension
+
+`stainless-code.verdict`, in `clients/vscode`, ships with each release: the
+`.vsix` is attached to the GitHub release, and published to the VS Code
+Marketplace and Open VSX once the project has set those registries up. It runs the `verdict` you installed and never
+downloads one: `verdict.path`, then `VERDICT_BIN`, then the project's own
+`node_modules` install (only with `verdict.useWorkspaceInstall` on, in a
+trusted workspace), then `PATH` (a global npm install's platform binary among
+it). It runs in the window's workspace host, so a remote window needs
+`verdict` installed on the remote side.
+
+On top of the language server it adds what LSP cannot express: a findings tree
+by bundle, file, and finding; running a review of staged changes, the branch,
+or a pull request, with the `--preview` estimate and a confirmation first and a
+cancel that sends Ctrl-C's signal; a status bar item for `gate`, `ready`, and
+month-to-date spend; the review threads with resolve; and `serve`'s dashboard
+in a webview. Every figure and decision in it is `verdict`'s output.
+
+It reads no credential, makes no network request of its own, and sends no
+telemetry. Every setting is machine-scoped, so a repository's
+`.vscode/settings.json` cannot name the binary or add a flag. In Restricted
+Mode it starts `verdict lsp --read-only`, offers no run, verify, resolve, or
+post, skips `ready` (which runs `gh` in the checkout), and opens the dashboard
+with `--read-only`. Its README lists the settings and limits.
 
 ### Pre-push probe (local gate before CI burns)
 
@@ -3308,7 +3374,8 @@ in `record.json` and `data.approval`,
 with the `review_sha256`, `diff_sha256` and head it was decided on; `post` reads
 that stored decision and publishes it even with `--approve=false`, and a
 `record.json` whose review, diff, or head moved since it was written refuses
-`record-stale` rather than re-deciding over a review nobody recorded. The
+`record-stale`, with `findings.json` untouched, rather than re-deciding over a
+review nobody recorded. The
 rendered body follows the same decision, so a withheld approval never publishes
 the clean lead. A binding verdict (`APPROVE`/`REQUEST_CHANGES`) still needs
 `--bind`; without it, `post` downgrades to `COMMENT`. A binding verdict on your
@@ -3539,7 +3606,8 @@ start; the flag warns it is visible in `ps` and shell history), `--check
 `--no-watch` (disable polling and remove `/v1/events`), `--read-only`
 (the shared write-posture flag: drop the local write endpoints and the
 `verify`/preview job routes, leaving a GET-only surface; the default registers
-them), and `--allow-post`
+them), `--embed-vscode` (let a VS Code webview frame the dashboard; loopback
+only, else `bad-flags`; see **The exchange** below), and `--allow-post`
 (enable host posting through the Tier C endpoint, `POST /v1/post/submit`: without
 it the endpoint answers `403 post-disabled` and posts nothing; refused with
 `--read-only`, default off, and never implied by the local-writes default). Atomic writes are visible
@@ -3568,6 +3636,12 @@ and refuses `?token=` with a `400` `token-in-query` transport error. `/`
 carries no data and needs no credential. A stale cookie after a restart is a
 `401`: open the start URL the running process printed, from the terminal rather
 than from history.
+
+`--embed-vscode` changes two things and no guard. The content security policy
+allows `frame-ancestors vscode-webview: vscode-file:` where it otherwise allows
+none, and the session cookie is `SameSite=None; Secure; Partitioned`, which a
+browser needs to keep it inside a frame on loopback. The token, CSRF, Host, and
+Origin checks stand as they are.
 
 **Routes** (GET, plus HEAD from the mux):
 
@@ -4785,12 +4859,14 @@ commands, and sign-ins stay. Where there is no switch, or nobody can tell what
 the agent starts, the review refuses `agent-runs-code` before anything starts,
 and so does every agent defined in `settings.json`.
 
-`--allow-agent-tooling`, on `run` and `loop`, is the opt-in: it accepts such an
+`--allow-agent-tooling`, on `run`, `loop`, `drain`, `demo`, and `backtest
+replay` (its composed form included), is the opt-in: it accepts such an
 agent, with a warning that its tooling may run code from the reviewed tree, and
 changes nothing else, so a shell denial and the switches below stay.
 `--allow-shell` implies it, and also gives the agent its shell back and sets
-none of the switches. `drain`, `demo`, and `backtest replay` take no
-`--allow-agent-tooling`, so they run only agents that need no tooling opt-in.
+none of the switches. Only the flag sets it, as with
+[`--allow-agent-shell`](#what-a-review-agents-model-can-run), and `demo` never
+picks an agent that needs it by itself.
 
 | Agent         | Starts by itself                                                           | A review with the shell denied                                            | Source                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -7263,7 +7339,10 @@ unchanged; its coverage receipt keys to the bundle's own diff digest.
 
 `record owner/repo local-<name>` runs the validate+merge half of `post` with no
 POST: hunk index, keep-biased anchor partition, sig merge with append-only history,
-resolved/verification/triage claims, writes `findings.json` + `record.json`.
+resolved/verification/triage claims, writes `findings.json` + `record.json`. On a
+PR bundle (`record owner/repo 123`) it does the same for a report-only review:
+read it with `report`. A later `post` publishes the recorded decision, and refuses
+`record-stale` if the review, diff, or head moved since.
 Add `--dry-run` to run every check and write nothing; `--strict` promotes
 review-input warnings to errors.
 
@@ -7476,7 +7555,9 @@ writes `verification.json`, lands via `record`,
 and re-runs `fix`; the loop ends when no open inline sigs remain (completion
 summary with fixed/open/stopped counts plus the ledger path). On a PR bundle
 the instructions say to commit and push the fix, re-fetch, run `verdict verify` on
-the fetched head, and land with `post` instead, since a PR bundle has no `record` path. A PR bundle also requires the
+the fetched head, and land with `post` instead, since that is how the fix reaches the PR.
+A PR bundle that already carries a `record.json` is told to run `record` and then
+`post`, because the push leaves that record stale. A PR bundle also requires the
 checkout to be on the head the bundle reviewed (`git rev-parse HEAD` equal to
 the bundle's head); any other commit refuses `head-mismatch` before anything is
 written, so a pass, a patch, or `--test --commit` never lands on main or a stale
@@ -7545,8 +7626,8 @@ than GitHub never write one) and a selection whose sigs are no longer open inlin
 is `no-selected-findings` (re-fetch for current reactions, or triage them). And
 `selected.json` only comes from a GitHub `fetch`, so this batch always runs on
 a PR bundle — `.verdict/state/<pr>` as readily as `local-<name>`: the
-instructions then say to push the fix, re-fetch, and land with `post`, since a PR
-bundle has no `record` path.
+instructions then say to push the fix, re-fetch, and land with `post`, since that
+is how the fix reaches the PR (`record` first when the bundle carries one).
 
 `--test <sig>` promotes instead of passing: it resolves one open inline finding
 at rigor `reproduced` that carries a usable reproduction receipt, copies the
@@ -9050,11 +9131,13 @@ stay on the CLI, and the SDK forwards every subcommand.
 mines bug-introducing PR candidates from the local clone. It makes zero model
 calls and zero network calls: everything comes from git objects already on
 disk. `backtest replay --run <id> --agent <name> [--max-reviews <n>]
-[--budget-usd <usd>] [--timeout <secs>] [--rounds <n>] [--allow-agent-shell]
-[-- <agent args>]` then reviews those candidates with the operator's own agent,
+[--budget-usd <usd>] [--timeout <secs>] [--rounds <n>] [--allow-agent-tooling]
+[--allow-agent-shell] [-- <agent args>]` then reviews those candidates with the operator's own agent,
 one launch per candidate; it is the backtest step that spends.
-`--allow-agent-shell` accepts an agent
-[whose model has a shell](#what-a-review-agents-model-can-run) for every one. `backtest score --run <id>`
+`--allow-agent-tooling` accepts an agent that may start [tooling of its
+own](#tooling-an-agent-starts-by-itself) and `--allow-agent-shell` one [whose
+model has a shell](#what-a-review-agents-model-can-run), for every one.
+`backtest score --run <id>`
 then grades the replayed findings against the lines the miner blamed, and
 `backtest --since … --agent <name>` runs all three in one invocation.
 `backtest fixtures` is an additional, read-only mode that grades the corpus's
@@ -9872,8 +9955,14 @@ composite Action's own input validation: a generated workflow (below) takes any
 `run --agent` name from the catalog. `allow-agent-shell` (default `false`)
 passes `--allow-agent-shell` to `run`: `codex` refuses `agent-has-shell`
 without it ([what a review agent's model can
-run](#what-a-review-agents-model-can-run)). The Action passes no other review
-opt-in, so `cursor` refuses there either way. Inputs are strings — Actions composite
+run](#what-a-review-agents-model-can-run)). `allow-agent-tooling` (default
+`false`) passes `--allow-agent-tooling`, for an agent that may start [tooling of
+its own](#tooling-an-agent-starts-by-itself), which can then run code from the
+pull request on the runner. `cursor` needs both, and on a Linux runner it still
+refuses `review-sandbox-unavailable` unless the review runs unsandboxed
+(`--allow-unsandboxed-review`, which the Action does not pass): it is not verified
+to reach its model from inside the review sandbox. Use a macOS runner for it.
+Inputs are strings — Actions composite
 metadata does not support input `type` declarations. Empty key inputs overwrite
 ambient provider key variables; the agent step clears `GH_TOKEN` and `GITHUB_TOKEN`.
 Use a clean CI runner without preconfigured agent login credentials. Verdict
@@ -10369,7 +10458,8 @@ scratch directory outside the repository (`--worktree` included), the spend gate
 never refuses a run that spends nothing, and no agent runs. Both lists and the
 tier describe the filtered diff, never the PR's own file list, so a withheld path
 is reported as withheld and never as reviewed. `--json` carries the same payload
-under `data.preview`.
+under `data.preview`, including `estimate`: the spend gate's projection for the
+run from comparable past runs, with `projected_usd` `null` when there are none.
 
 When `--provider` is absent, `fetch` and `doctor` infer the provider
 from `git remote get-url origin`. Recognized hosts are `github.com`, `gitlab.com`,

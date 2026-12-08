@@ -81,26 +81,94 @@ func seedPRBundle(t *testing.T, root string) {
 	}
 }
 
+func seedPRRecord(t *testing.T, root string) {
+	t.Helper()
+	record := filepath.Join(root, ".verdict", "state", "4291", "record.json")
+	if err := os.WriteFile(record, []byte(`{"head":"`+prHead+`"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// prLanding is what one PR-bundle fix run must say lands it, at the
+// instructions, the human next line, and the envelope next.
+type prLanding struct {
+	set              func(*Request)
+	name             string
+	land, step, next string
+	recorded         bool
+}
+
 // TestFixPRBundlePass pins that a PR bundle runs a default fix pass without
-// --selected, and that the instructions name post, not record.
+// --selected, and what each print site says lands it: post, or record and then
+// post when the bundle already carries a record the push will leave stale.
 func TestFixPRBundlePass(t *testing.T) {
+	batch := func(r *Request) { r.All = true; r.VerifyCmd = "go test ./..."; r.MinSeverity = "off" }
+	cases := []prLanding{
+		{
+			name: "pass", set: func(*Request) {},
+			land: "land it with post acme/app 4291; re-run fix",
+			step: "write verification.json, run post to land it, then re-run fix",
+			next: "write verification.json, and run post to land it, then re-run fix",
+		},
+		{
+			name: "pass-recorded", set: func(*Request) {}, recorded: true,
+			land: "land it with record acme/app 4291 and then post acme/app 4291; re-run fix",
+			step: "write verification.json, run record and then post to land it, then re-run fix",
+			next: "write verification.json, and run record and then post to land it, then re-run fix",
+		},
+		{
+			name: "batch", set: batch,
+			land: "land it with post acme/app 4291; re-run fix",
+			step: "write verification.json, run post to land it, then re-run fix --all",
+			next: "claim per sig, land with post, then re-run fix --all",
+		},
+		{
+			name: "batch-recorded", set: batch, recorded: true,
+			land: "land it with record acme/app 4291 and then post acme/app 4291; re-run fix",
+			step: "write verification.json, run record and then post to land it, then re-run fix --all",
+			next: "claim per sig, land with record and then post, then re-run fix --all",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { assertPRLanding(t, &c) })
+	}
+}
+
+func assertPRLanding(t *testing.T, c *prLanding) {
+	t.Helper()
 	root := t.TempDir()
 	seedPRBundle(t, root)
-	cmd := &readOnlyCommander{head: prHead}
-	prog := &recordingProgress{}
+	if c.recorded {
+		seedPRRecord(t, root)
+	}
 	human := &strings.Builder{}
-	resp, ref := Run(t.Context(), prBundleRequest(root, cmd, prog, human))
+	req := prBundleRequest(root, &readOnlyCommander{head: prHead}, &recordingProgress{}, human)
+	c.set(req)
+	resp, ref := Run(t.Context(), req)
 	if ref != nil {
 		t.Fatalf("fix on PR bundle refused: %+v", ref)
 	}
-	if resp.Data == nil || resp.Data.Pass == nil || *resp.Data.Pass != 1 {
-		t.Fatalf("pass = %+v, want pass 1", resp.Data)
+	for _, want := range []string{c.land, c.step} {
+		if !strings.Contains(human.String(), want) {
+			t.Errorf("human output lacks %q:\n%s", want, human.String())
+		}
 	}
-	if !strings.Contains(human.String(), "land it with post acme/app 4291") {
-		t.Errorf("human output lacks the post landing:\n%s", human.String())
+	if !strings.Contains(resp.Next, c.next) {
+		t.Errorf("next = %q, want %q", resp.Next, c.next)
 	}
-	if !strings.Contains(resp.Next, "run post to land it") {
-		t.Errorf("next = %q, want the post landing", resp.Next)
+	if !c.recorded {
+		assertNoRecordStep(t, human.String()+resp.Next)
+	}
+}
+
+// assertNoRecordStep holds a run on an unrecorded bundle to never asking for a
+// record.
+func assertNoRecordStep(t *testing.T, said string) {
+	t.Helper()
+	for _, verb := range []string{"record acme/app", "run record", "with record"} {
+		if strings.Contains(said, verb) {
+			t.Errorf("an unrecorded bundle is told to %q:\n%s", verb, said)
+		}
 	}
 }
 

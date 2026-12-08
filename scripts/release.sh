@@ -44,6 +44,16 @@ build_client() {
   node_modules/.bin/tsc -p clients/ts/tsconfig.json
 }
 
+# remote_tag_commit prints the commit origin's $TAG names, or nothing.
+remote_tag_commit() {
+  local sha
+  sha="$(git ls-remote --tags origin "refs/tags/$TAG^{}" | awk 'NR == 1 { print $1 }')"
+  if [ -z "$sha" ]; then
+    sha="$(git ls-remote --tags origin "refs/tags/$TAG" | awk 'NR == 1 { print $1 }')"
+  fi
+  printf '%s' "$sha"
+}
+
 stage_tag() {
   # The tag is the point of no return: render the release body first, so a
   # body GitHub would refuse (scripts/release-notes.mjs checks the
@@ -59,10 +69,7 @@ stage_tag() {
   else
     local_commit=""
   fi
-  remote_commit="$(git ls-remote --tags origin "refs/tags/$TAG^{}" | awk 'NR == 1 { print $1 }')"
-  if [ -z "$remote_commit" ]; then
-    remote_commit="$(git ls-remote --tags origin "refs/tags/$TAG" | awk 'NR == 1 { print $1 }')"
-  fi
+  remote_commit="$(remote_tag_commit)"
   if [ -n "$remote_commit" ]; then
     if [ -z "$local_commit" ]; then
       git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
@@ -356,6 +363,80 @@ stage_tap() {
   done
 }
 
+# The editor extension ships in two stages, and neither is part of run_all:
+# release.yml runs each in a job of its own, because both execute the
+# extension's npm dependencies. `vsix` may write the release but holds no OIDC
+# identity or registry token; `registries` holds those but cannot write the
+# release.
+released_head() {
+  # A Version-PR run reaches these jobs with a version nobody released.
+  if [ "$(remote_tag_commit)" != "$(git rev-parse HEAD)" ]; then
+    echo "release: $TAG is not the checked-out commit; no extension to ship"
+    return 1
+  fi
+  release_assets || die "GitHub Release $TAG does not exist; publish it before the extension"
+}
+
+stage_vsix() {
+  local file="verdict-$VERSION.vsix"
+  released_head || return 0
+  if has_asset "$file" "$RELEASE_ASSETS"; then
+    echo "release: $TAG already carries $file"
+    return 0
+  fi
+  [ -n "$STAGE_DIR" ] || STAGE_DIR="$(mktemp -d)"
+  without_secrets bun install --cwd clients/vscode --frozen-lockfile
+  without_secrets node clients/vscode/scripts/package.mjs "$STAGE_DIR"
+  gh release upload "$TAG" "$STAGE_DIR/$file" --repo "$REPO"
+  echo "release: attached $file to $TAG"
+}
+
+# stage_registries publishes the .vsix the release carries to each registry that
+# has a credential. The Marketplace takes Trusted Publishing (OIDC) when
+# VSCE_TRUSTED_PUBLISHING=1, else VSCE_PAT.
+stage_registries() {
+  local file="verdict-$VERSION.vsix" failed="" marketplace=""
+  released_head || return 0
+  has_asset "$file" "$RELEASE_ASSETS" || die "GitHub Release $TAG has no $file; run the vsix stage first"
+  if [ "${VSCE_TRUSTED_PUBLISHING:-}" = "1" ]; then
+    marketplace="--oidc"
+  elif [ -n "${VSCE_PAT:-}" ]; then
+    marketplace="--packagePath"
+  else
+    echo "::notice::VSCE_TRUSTED_PUBLISHING and VSCE_PAT are not set; $file was not published to the VS Code Marketplace"
+  fi
+  [ -n "${OVSX_PAT:-}" ] || echo "::notice::OVSX_PAT is not set; $file was not published to Open VSX"
+  if [ -z "$marketplace" ] && [ -z "${OVSX_PAT:-}" ]; then return 0; fi
+  [ -n "$STAGE_DIR" ] || STAGE_DIR="$(mktemp -d)"
+  gh release download "$TAG" --repo "$REPO" --dir "$STAGE_DIR" --pattern "$file" --clobber
+  without_secrets bun install --cwd clients/vscode --frozen-lockfile
+  if [ "$marketplace" = "--oidc" ]; then
+    env -u VSCE_PAT -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN \
+      clients/vscode/node_modules/.bin/vsce publish --oidc --packagePath "$STAGE_DIR/$file" --skip-duplicate ||
+      failed="$failed marketplace"
+  elif [ -n "$marketplace" ]; then
+    without_oidc env -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN \
+      clients/vscode/node_modules/.bin/vsce publish --packagePath "$STAGE_DIR/$file" --skip-duplicate ||
+      failed="$failed marketplace"
+  fi
+  if [ -n "${OVSX_PAT:-}" ]; then
+    without_oidc env -u VSCE_PAT -u GH_TOKEN -u GITHUB_TOKEN \
+      clients/vscode/node_modules/.bin/ovsx publish --packagePath "$STAGE_DIR/$file" --skip-duplicate ||
+      failed="$failed open-vsx"
+  fi
+  [ -z "$failed" ] || die "publishing $file failed on:$failed"
+}
+
+# without_oidc hides the job's identity from a step that does not publish with it.
+without_oidc() {
+  env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN "$@"
+}
+
+# without_secrets runs a build step that needs none of the release's credentials.
+without_secrets() {
+  without_oidc env -u VSCE_PAT -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN -u TAP_GITHUB_TOKEN "$@"
+}
+
 run_all() {
   goreleaser check
   build_client
@@ -368,7 +449,7 @@ run_all() {
 
 case "${1:-all}" in
   all) run_all ;;
-  tag | goreleaser | npm | tap) "stage_$1" ;;
+  tag | goreleaser | npm | tap | vsix | registries) "stage_$1" ;;
   body) stage_release_body ;;
-  *) die "unknown stage '$1' (want: tag, goreleaser, body, npm, tap, or no argument)" ;;
+  *) die "unknown stage '$1' (want: tag, goreleaser, body, npm, tap, vsix, registries, or no argument)" ;;
 esac

@@ -7,7 +7,8 @@
 # failure finishes the remaining stages instead of wedging. GoReleaser owns
 # the GitHub Release, so create-github-releases stays false. Trusted
 # publishing is npm OIDC (no NPM_TOKEN); cosign is keyless (GitHub OIDC, no
-# keys).
+# keys). Two further jobs attach the VS Code extension to the release and
+# publish it to whichever registry is set up.
 name: Release
 
 on:
@@ -137,3 +138,74 @@ jobs:
             --certificate-github-workflow-sha "$(cat "$dir/commit.txt")" \
             "$dir/checksums.txt"
           echo "release: checksums.txt signature verified against release.yml@refs/heads/main"
+
+  # The editor extension, in two jobs so that its npm dependencies never run
+  # beside the signing and publishing rights above. Each stage does nothing
+  # unless HEAD is the released tag, so a re-run can finish a failed publish.
+  extension:
+    name: Attach the VS Code extension
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # No id-token: this job writes the release, so it must not be able to sign.
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+
+      - name: Package and attach the .vsix
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/release.sh vsix
+
+  extension-registries:
+    name: Publish the VS Code extension
+    needs: extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Its own environment, away from the release environment's secrets, and
+    # contents stays read, so it cannot replace a release asset.
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+
+      - name: Publish where a registry is set up
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Marketplace Trusted Publishing (OIDC), enabled by this repository
+          # variable; VSCE_PAT is the fallback where a token still works.
+          VSCE_TRUSTED_PUBLISHING: ${{ vars.VSCE_TRUSTED_PUBLISHING }}
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: scripts/release.sh registries

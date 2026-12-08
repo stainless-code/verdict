@@ -112,12 +112,14 @@ awk '
   body { sub(/^        /, ""); print }
 ' "$WORKFLOW" > "$VALIDATE"
 for opt_in in false true; do
-  VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake ALLOW_AGENT_SHELL="$opt_in" \
-    bash -e "$VALIDATE" || bad "Action rejects valid explicit inputs (allow-agent-shell $opt_in)"
+  VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake \
+    ALLOW_AGENT_SHELL="$opt_in" ALLOW_AGENT_TOOLING="$opt_in" \
+    bash -e "$VALIDATE" || bad "Action rejects valid explicit inputs (opt-ins $opt_in)"
 done
-for invalid in VERSION=latest AGENT=unknown REPOSITORY=bad PR=zero TOKEN= ALLOW_AGENT_SHELL=yes ALLOW_AGENT_SHELL=; do
+for invalid in VERSION=latest AGENT=unknown REPOSITORY=bad PR=zero TOKEN= ALLOW_AGENT_SHELL=yes ALLOW_AGENT_SHELL= \
+  ALLOW_AGENT_TOOLING=yes ALLOW_AGENT_TOOLING=; do
   if env VERSION=1.2.3 AGENT=claude REPOSITORY=acme/app PR=42 TOKEN=fake ALLOW_AGENT_SHELL=false \
-    "$invalid" bash -e "$VALIDATE"; then
+    ALLOW_AGENT_TOOLING=false "$invalid" bash -e "$VALIDATE"; then
     bad "Action accepted invalid input $invalid"
   else
     good "Action rejects invalid input $invalid"
@@ -168,6 +170,7 @@ agent_step_env() {
       else if (key == "VERDICT_PR") value = "4242"
       else if (key == "VERDICT_REPOSITORY") value = "acme/app"
       else if (key == "VERDICT_ALLOW_AGENT_SHELL") value = "false"
+      else if (key == "VERDICT_ALLOW_AGENT_TOOLING") value = "false"
       else if (value ~ /^\$\{\{/) value = "eval-placeholder"
       print key "=" value
     }
@@ -204,27 +207,39 @@ for binding in \
   'VERDICT_AGENT=${{ inputs.agent }}' \
   'VERDICT_REPOSITORY=${{ inputs.repository }}' \
   'VERDICT_PR=${{ inputs.pull-request }}' \
-  'VERDICT_ALLOW_AGENT_SHELL=${{ inputs.allow-agent-shell }}'; do
+  'VERDICT_ALLOW_AGENT_SHELL=${{ inputs.allow-agent-shell }}' \
+  'VERDICT_ALLOW_AGENT_TOOLING=${{ inputs.allow-agent-tooling }}'; do
   assert_file_grep "agent step input binding $binding" "$STEPRAW" "$binding" "-Fx"
 done
-# The shell opt-in reaches `run` only when the caller wrote true: a recording
-# stub stands in for verdict, so the step's own argv is what gets graded.
-assert_file_grep "allow-agent-shell is off unless the caller turns it on" "$WORKFLOW" \
-  '^    default: "false"$' "-E"
+# Each opt-in reaches `run` only when the caller wrote true: a recording stub
+# stands in for verdict, so the step's own argv is what gets graded.
+for input in allow-agent-shell allow-agent-tooling; do
+  assert_eq "$input is off unless the caller turns it on" 'default: "false"' \
+    "$(awk -v name="  $input:" '
+      $0 == name { want = 1; next }
+      want && /^    default:/ { sub(/^ +/, ""); print; exit }
+      want && !/^    / { exit }
+    ' "$WORKFLOW")"
+done
 OPTBIN="$SANDBOX/optin-bin"
 OPTLOG="$EVAL_SANDBOX/optin-argv.log"
 mkdir -p "$OPTBIN"
 printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"$OPT_LOG"\n' >"$OPTBIN/verdict"
 chmod +x "$OPTBIN/verdict"
-for opt_in in false true; do
-  : >"$OPTLOG"
-  OPT_LOG="$OPTLOG" PATH="$OPTBIN:$PATH" VERDICT_AGENT=codex VERDICT_REPOSITORY=acme/app \
-    VERDICT_PR="$PR_BUNDLE" VERDICT_ALLOW_AGENT_SHELL="$opt_in" bash -eo pipefail "$STEPSH" ||
-    bad "the agent step fails with allow-agent-shell $opt_in"
-  want=0
-  [ "$opt_in" = false ] || want=1
-  assert_eq "allow-agent-shell $opt_in passes --allow-agent-shell $want time(s)" \
-    "$want" "$(grep -c -x -- '--allow-agent-shell' "$OPTLOG" || true)"
+for shell_in in false true; do
+  for tooling_in in false true; do
+    : >"$OPTLOG"
+    OPT_LOG="$OPTLOG" PATH="$OPTBIN:$PATH" VERDICT_AGENT=cursor VERDICT_REPOSITORY=acme/app \
+      VERDICT_PR="$PR_BUNDLE" VERDICT_ALLOW_AGENT_SHELL="$shell_in" \
+      VERDICT_ALLOW_AGENT_TOOLING="$tooling_in" bash -eo pipefail "$STEPSH" ||
+      bad "the agent step fails with shell $shell_in and tooling $tooling_in"
+    for pair in "shell:$shell_in" "tooling:$tooling_in"; do
+      want=0
+      [ "${pair#*:}" = false ] || want=1
+      assert_eq "shell $shell_in, tooling $tooling_in passes --allow-agent-${pair%:*} $want time(s)" \
+        "$want" "$(grep -c -x -- "--allow-agent-${pair%:*}" "$OPTLOG" || true)"
+    done
+  done
 done
 agent_step_env >"$STEPENV"
 # The agent gets the diff and its own model key, never the workflow's write

@@ -77,8 +77,10 @@ type Launch struct {
 	RoundsRaw string
 	// RequireCoverage is run's --require-coverage.
 	RequireCoverage bool
-	// AllowAgentShell is run's --allow-agent-shell.
-	AllowAgentShell bool
+	// AllowAgentTooling and AllowAgentShell are run's --allow-agent-tooling and
+	// --allow-agent-shell.
+	AllowAgentTooling bool
+	AllowAgentShell   bool
 }
 
 // RecordOptions selects the record posture.
@@ -163,14 +165,15 @@ func (f *Flow) RunRequest(b *Bundle, l Launch, warnings []string) *core.RunReque
 		RoundsRaw:   l.RoundsRaw,
 		Checkout:    b.Checkout,
 
-		RequireCoverage: l.RequireCoverage,
-		AllowAgentShell: l.AllowAgentShell,
-		LookPath:        f.LookPath,
-		Environ:         f.Environ,
-		JSONMode:        f.JSONMode,
-		Warnings:        warnings,
-		SpendPolicy:     f.SpendPolicy,
-		Prices:          f.Prices,
+		RequireCoverage:   l.RequireCoverage,
+		AllowAgentTooling: l.AllowAgentTooling,
+		AllowAgentShell:   l.AllowAgentShell,
+		LookPath:          f.LookPath,
+		Environ:           f.Environ,
+		JSONMode:          f.JSONMode,
+		Warnings:          warnings,
+		SpendPolicy:       f.SpendPolicy,
+		Prices:            f.Prices,
 	}
 }
 

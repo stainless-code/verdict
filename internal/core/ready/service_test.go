@@ -1,6 +1,7 @@
 package readycore_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -14,10 +15,14 @@ import (
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
 	readycore "github.com/stainless-code/verdict/internal/core/ready"
+	"github.com/stainless-code/verdict/internal/jq"
 )
 
 // readyCommander answers the three live reads ready performs.
-type readyCommander struct{ head string }
+type readyCommander struct {
+	head      string
+	mergeable string
+}
 
 func (c *readyCommander) LookPath(string) error { return nil }
 
@@ -27,7 +32,8 @@ func (c *readyCommander) Run(_ context.Context, cmd *core.Command) (core.Result,
 	case strings.Contains(joined, "pr checks"):
 		return core.Result{Stdout: `[]`}, nil
 	case strings.Contains(joined, "pr view"):
-		return core.Result{Stdout: `{"isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN",` +
+		return core.Result{Stdout: `{"isDraft":false,"mergeable":"` + cmp.Or(c.mergeable, "MERGEABLE") +
+			`","mergeStateStatus":"CLEAN",` +
 			`"body":"A description that is long enough to pass the thin check easily here.",` +
 			`"state":"OPEN","headRefOid":"` + c.head + `"}`}, nil
 	case strings.Contains(joined, "graphql"):
@@ -238,6 +244,117 @@ func readyWithCapture(t *testing.T, resolved *config.Resolved) *readycore.Respon
 	return resp
 }
 
+// readyOverStore runs ready on a freshly fetched bundle whose captured policy
+// states one block clause and no required check; seed writes the findings
+// store, or leaves it absent as a bundle nothing has reviewed does.
+func readyOverStore(t *testing.T, seed func(path string)) *readycore.Response {
+	t.Helper()
+	resolved := resolveReadyCapture(t, &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
+		BlockClauses: []core.BlockClause{{Name: "open-important", Threshold: "important"}},
+	}}, nil)
+	bundle := writeReadyBundle(t, &config.RunState{
+		BaseSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Trusted: true, Resolved: resolved,
+	})
+	if seed != nil {
+		seed(filepath.Join(bundle, "findings.json"))
+	}
+	req := &readycore.Request{Check: true}
+	req.ReadRequest = core.ReadRequest{
+		Runtime: &core.Runtime{Commander: &readyCommander{head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+		Repo:    "acme/app", Pr: "5201",
+	}
+	resp, ref := readycore.Run(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("ready refusal: %v", ref)
+	}
+	return resp
+}
+
+// TestReadyUnreviewedBundleIsNotBlocked proves a bundle with no findings store
+// yet reads as not reviewed: nothing to nudge the author about.
+func TestReadyUnreviewedBundleIsNotBlocked(t *testing.T) {
+	resp := readyOverStore(t, nil)
+	if !resp.Ready || resp.GateFailed || len(resp.Data.Blockers) != 0 {
+		t.Fatalf("ready = %v gateFailed = %v blockers = %+v, want ready with no blockers",
+			resp.Ready, resp.GateFailed, resp.Data.Blockers)
+	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review", resp.Data.Recommendation)
+	}
+	if len(resp.Warnings) != 0 {
+		t.Errorf("warnings = %v, want none", resp.Warnings)
+	}
+}
+
+// TestReadyUnreadableStoreBlocksWithItsRefusal proves a store that exists but
+// cannot be read fails closed and names its own refusal, not the capture's.
+func TestReadyUnreadableStoreBlocksWithItsRefusal(t *testing.T) {
+	const corrupt = "findings store .verdict/state/5201/findings.json is unreadable or" +
+		" not a findings array (re-run post/record to rebuild, or restore the file)"
+	for name, tc := range map[string]struct {
+		seed   func(t *testing.T, path string)
+		detail string
+	}{
+		"corrupt":   {seedCorruptStore, corrupt},
+		"oversized": {seedOversizedStore, corrupt},
+		"directory": {seedDirectoryStore, corrupt},
+		"outdated": {
+			seedOutdatedStore,
+			"findings store .verdict/state/5201/findings.json was written by an older verdict (a finding's " +
+				"verification is a bare array) — re-run the review and record to rebuild it",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertStoreBlocks(t, readyOverStore(t, func(path string) { tc.seed(t, path) }), tc.detail)
+		})
+	}
+}
+
+func seedCorruptStore(t *testing.T, path string) {
+	t.Helper()
+	write(t, path, `{broken`)
+}
+
+func seedOversizedStore(t *testing.T, path string) {
+	t.Helper()
+	write(t, path, `[]`)
+	if err := os.Truncate(path, jq.MaxFindingsBytes+1); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedDirectoryStore(t *testing.T, path string) {
+	t.Helper()
+	mkdir(t, path)
+}
+
+func seedOutdatedStore(t *testing.T, path string) {
+	t.Helper()
+	write(t, path, `[{"sig":"s","status":"open","verification":[]}]`)
+}
+
+// assertStoreBlocks holds resp to one blocker that carries the store's own
+// refusal.
+func assertStoreBlocks(t *testing.T, resp *readycore.Response, detail string) {
+	t.Helper()
+	if resp.Ready || !resp.GateFailed {
+		t.Fatalf("ready = %v gateFailed = %v, want blocked", resp.Ready, resp.GateFailed)
+	}
+	want := []readycore.Blocker{{
+		Kind: "compliance-unknown", Detail: detail,
+		Action: "restore or rebuild the findings store, then re-run ready",
+	}}
+	if !slices.Equal(resp.Data.Blockers, want) {
+		t.Errorf("blockers = %+v, want %+v", resp.Data.Blockers, want)
+	}
+	if warn := []string{"compliance unknown: " + detail}; !slices.Equal(resp.Warnings, warn) {
+		t.Errorf("warnings = %q, want %q", resp.Warnings, warn)
+	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review: a store to rebuild is not the author's work", resp.Data.Recommendation)
+	}
+}
+
 // TestReadyDeepGroupWithoutReceiptBlocks proves a deep-only group is required
 // work: readiness fails with a profile-work blocker instead of passing.
 func TestReadyDeepGroupWithoutReceiptBlocks(t *testing.T) {
@@ -256,6 +373,73 @@ func TestReadyDeepGroupWithoutReceiptBlocks(t *testing.T) {
 	}
 }
 
+// TestReadyRecommendsWhoeverOwnsTheBlockers proves a PR held back only by work
+// the review itself still owes asks for the review, and one blocker the author
+// owns turns that into a nudge. Neither reads as ready.
+func TestReadyRecommendsWhoeverOwnsTheBlockers(t *testing.T) {
+	deep := "deep"
+	captures := map[string]*core.Config{
+		"compliance-pending": {SchemaVersion: "1", Requirements: &core.ConfigRequirements{
+			RequireChecks: []string{"head-current"},
+		}},
+		"profile-work": {
+			SchemaVersion: "1",
+			Profiles:      map[string]core.ConfigProfile{"deep": {Depth: &deep}},
+			Scopes:        []core.ConfigScope{{Name: "deep", Include: []string{"notes.txt"}, Profile: &deep}},
+		},
+	}
+	for kind, repo := range captures {
+		t.Run(kind+"/reviewer-only", func(t *testing.T) {
+			assertRecommendation(t, repo, "MERGEABLE", []string{kind}, "review", "fetch + review")
+		})
+		t.Run(kind+"/with-conflict", func(t *testing.T) {
+			assertRecommendation(t, repo, "CONFLICTING", []string{kind, "conflict"},
+				"nudge-author", "nudge the author instead of reviewing")
+		})
+	}
+}
+
+// assertRecommendation runs ready on a never-reviewed bundle captured under
+// repo and holds it to exactly the blocker kinds and the advice named.
+func assertRecommendation(t *testing.T, repo *core.Config, mergeable string, kinds []string, rec, next string) {
+	t.Helper()
+	writeReadyBundle(t, &config.RunState{
+		BaseSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Trusted: true,
+		Resolved: resolveReadyCapture(t, repo, nil),
+	})
+	var human humanLines
+	req := &readycore.Request{Check: true}
+	req.ReadRequest = core.ReadRequest{
+		Runtime: &core.Runtime{Commander: &readyCommander{
+			head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", mergeable: mergeable,
+		}, Progress: &human},
+		Repo: "acme/app", Pr: "5201",
+	}
+	resp, ref := readycore.Run(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("ready refusal: %v", ref)
+	}
+	got := make([]string, 0, len(resp.Data.Blockers))
+	for _, blocker := range resp.Data.Blockers {
+		got = append(got, blocker.Kind)
+	}
+	if resp.Ready || !resp.GateFailed || !slices.Equal(got, kinds) {
+		t.Fatalf("ready = %v gateFailed = %v blockers = %v, want %v blocking", resp.Ready, resp.GateFailed, got, kinds)
+	}
+	if resp.Data.Recommendation != rec || resp.Next != next {
+		t.Errorf("recommendation = %q next = %q, want %q and %q", resp.Data.Recommendation, resp.Next, rec, next)
+	}
+	if want := "recommendation: " + rec + " — " + next; !slices.Contains(human, want) {
+		t.Errorf("human = %q, want the line %q", []string(human), want)
+	}
+}
+
+type humanLines []string
+
+func (h *humanLines) Human(line string) { *h = append(*h, line) }
+func (h *humanLines) Warn(string)       {}
+func (h *humanLines) Diag(string)       {}
+
 // TestReadyPrivacyConflictBlocks proves withheld required review blocks ready.
 func TestReadyPrivacyConflictBlocks(t *testing.T) {
 	resolved := resolveReadyCapture(t, &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
@@ -267,6 +451,9 @@ func TestReadyPrivacyConflictBlocks(t *testing.T) {
 	}
 	if !hasBlocker(resp.Data.Blockers, "compliance-conflict") {
 		t.Fatalf("blockers = %+v, want compliance-conflict", resp.Data.Blockers)
+	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review: the exclusion is the reviewer's to settle", resp.Data.Recommendation)
 	}
 }
 
@@ -308,5 +495,8 @@ func TestReadyWithholdsOnPriorPanelRefutation(t *testing.T) {
 	}
 	if !resp.GateFailed || !slices.ContainsFunc(resp.Data.Blockers, func(b readycore.Blocker) bool { return b.Kind == "review-insufficient" }) {
 		t.Fatalf("prior refutation readiness = %v, blockers = %+v", resp.Ready, resp.Data.Blockers)
+	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review: the cross checks are the review's own work", resp.Data.Recommendation)
 	}
 }

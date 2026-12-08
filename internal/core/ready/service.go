@@ -8,6 +8,7 @@ package readycore
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"os"
 	"slices"
@@ -115,6 +116,7 @@ type state struct {
 	warnings     []string
 	requiredGaps []string
 	live         map[string]any
+	storeProblem string
 	pr           string
 	rec          string
 	mergeable    string
@@ -130,7 +132,19 @@ type state struct {
 	draft        bool
 }
 
-const recWait = "wait"
+const (
+	recWait   = "wait"
+	recReview = "review"
+)
+
+// The blocker kinds the reviewer owes rather than the author.
+const (
+	kindProfileWork        = "profile-work"
+	kindCompliancePending  = "compliance-pending"
+	kindReviewInsufficient = "review-insufficient"
+	kindComplianceUnknown  = "compliance-unknown"
+	kindComplianceConflict = "compliance-conflict"
+)
 
 const hashSep = "#"
 
@@ -200,7 +214,7 @@ func (st *state) finish() *Response {
 	st.emitHuman()
 	next := "nudge the author instead of reviewing"
 	switch st.rec {
-	case "review":
+	case recReview:
 		next = "fetch + review"
 	case recWait:
 		next = "hold the review — re-run ready later"
@@ -553,9 +567,10 @@ func loadPolicyCompliance(st *state, dir string) {
 		return
 	}
 	entries, err := readcommon.LoadFindings(dir)
-	if err != nil {
+	if problem := unreadableStore(err); problem != "" {
 		st.policy = &config.ReadCompliance{HasPolicy: true, Unverified: true}
-		st.warn("compliance unknown: findings store is unreadable")
+		st.storeProblem = problem
+		st.warn("compliance unknown: " + problem)
 		return
 	}
 	execution.Stamp(entries)
@@ -567,10 +582,27 @@ func loadPolicyCompliance(st *state, dir string) {
 	}
 }
 
+// unreadableStore says why a findings store could not be read. No store yet is
+// no problem: nothing has been recorded, which is no findings, not unknown
+// ones.
+func unreadableStore(err error) string {
+	if err == nil {
+		return ""
+	}
+	ref, ok := errors.AsType[*core.RefusalError](err)
+	switch {
+	case !ok:
+		return err.Error()
+	case ref.Code == readcommon.CodeMissingFindings:
+		return ""
+	}
+	return ref.Message
+}
+
 func (st *state) retainExecutionGap(execution *panelcore.Execution) {
 	if gap := execution.Problem(); gap != "" {
 		st.blockers = append(st.blockers, Blocker{
-			Kind: "review-insufficient", Detail: gap,
+			Kind: kindReviewInsufficient, Detail: gap,
 			Action: "complete the expected execution and cross checks",
 		})
 	}
@@ -582,7 +614,7 @@ func (st *state) retainCrossClause(execution *panelcore.Execution, rs *config.Ru
 	rawCompliance := config.EvaluateReadCompliance(rs, readcommon.PrField(dir, readyHeadSHA), approval.Views(entries))
 	if execution.Active && approval.UnbackedClauses(&rawCompliance, entries) {
 		st.blockers = append(st.blockers, Blocker{
-			Kind: "review-insufficient", Detail: "block clause names an unresolved cross check",
+			Kind: kindReviewInsufficient, Detail: "block clause names an unresolved cross check",
 			Action: "complete the assigned cross checks",
 		})
 	}
@@ -631,13 +663,28 @@ func policyFindings(entries []any) []config.FindingView {
 	return out
 }
 
+// unknownComplianceBlocker names what could not be read: a refused findings
+// store carries its own refusal, because re-fetching does not rebuild it.
+func unknownComplianceBlocker(storeProblem string) Blocker {
+	blocker := Blocker{
+		Kind:   kindComplianceUnknown,
+		Detail: "captured provenance unavailable",
+		Action: "re-fetch the bundle so captured requirements verify",
+	}
+	if storeProblem != "" {
+		blocker.Detail = storeProblem
+		blocker.Action = "restore or rebuild the findings store, then re-run ready"
+	}
+	return blocker
+}
+
 func computeReadiness(st *state) {
 	appendComplianceBlocker(st)
 	appendDraftBlocker(st)
 	appendConflictBlocker(st)
 	appendDescriptionBlocker(st)
 	st.ready = true
-	st.rec = "review"
+	st.rec = recReview
 	if st.prState != stateOpen {
 		st.ready = false
 		st.rec = recWait
@@ -645,12 +692,27 @@ func computeReadiness(st *state) {
 	}
 	if len(st.blockers) > 0 {
 		st.ready = false
-		if st.draft {
+		switch {
+		case st.draft:
 			st.rec = recWait
-		} else {
+		case !reviewerOwned(st.blockers):
 			st.rec = "nudge-author"
 		}
 	}
+}
+
+// reviewerKinds are the blockers only the review side can clear: owed review
+// work, a store or capture to rebuild, an exclusion to settle. Nudging the
+// author over them points at the wrong person.
+var reviewerKinds = []string{
+	kindProfileWork, kindCompliancePending, kindReviewInsufficient, kindComplianceUnknown, kindComplianceConflict,
+}
+
+// reviewerOwned reports whether every blocker is one the review side clears.
+func reviewerOwned(blockers []Blocker) bool {
+	return !slices.ContainsFunc(blockers, func(b Blocker) bool {
+		return !slices.Contains(reviewerKinds, b.Kind)
+	})
 }
 
 // appendComplianceBlocker makes the captured policy part of readiness: a
@@ -672,26 +734,22 @@ func appendComplianceBlocker(st *state) {
 	case len(comp.Conflicts) > 0:
 		first := comp.Conflicts[0]
 		st.blockers = append(st.blockers, Blocker{
-			Kind:   "compliance-conflict",
+			Kind:   kindComplianceConflict,
 			Detail: "required review withholds " + first.Path + " (rule " + first.Rule + ")",
 			Action: "narrow or endorse the exclusion explicitly, or review the material without disclosure",
 		})
 	case comp.Unverified:
-		st.blockers = append(st.blockers, Blocker{
-			Kind:   "compliance-unknown",
-			Detail: "captured provenance unavailable",
-			Action: "re-fetch the bundle so captured requirements verify",
-		})
+		st.blockers = append(st.blockers, unknownComplianceBlocker(st.storeProblem))
 	case len(st.requiredGaps) > 0:
 		st.blockers = append(st.blockers, Blocker{
-			Kind:   "profile-work",
+			Kind:   kindProfileWork,
 			Detail: st.requiredGaps[0],
 			Action: "complete the required profile work for this capture, then re-run ready",
 		})
 	case len(comp.Pending) > 0:
 		first := comp.Pending[0]
 		st.blockers = append(st.blockers, Blocker{
-			Kind:   "compliance-pending",
+			Kind:   kindCompliancePending,
 			Detail: strconv.Itoa(len(comp.Pending)) + " required check(s) pending (first: " + first.Check + ")",
 			Action: "complete the required checks for the saved head, then re-run ready",
 		})
@@ -730,12 +788,14 @@ func appendDescriptionBlocker(st *state) {
 
 const descriptionThin = 50
 
+const msgRecommendReview = "recommendation: review — fetch + review"
+
 func (st *state) emitHuman() {
 	if st.ready {
 		st.human(core.Msgf("ready: yes — %s"+hashSep+"%s looks reviewable "+
 			"(CI %d checks, 0 failing; %d open threads; mergeable %s; body %d chars)",
 			st.repo, st.pr, st.ciTotal, st.threadsOpen, st.mergeable, st.bodyLen))
-		st.human("recommendation: review — fetch + review")
+		st.human(msgRecommendReview)
 		return
 	}
 	if st.prState != stateOpen {
@@ -750,6 +810,8 @@ func (st *state) emitHuman() {
 	switch st.rec {
 	case recWait:
 		st.human("recommendation: wait — hold the review, re-run ready later")
+	case recReview:
+		st.human(msgRecommendReview)
 	default:
 		st.human("recommendation: nudge-author — nudge the author instead of reviewing")
 	}

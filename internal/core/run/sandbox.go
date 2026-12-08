@@ -25,6 +25,7 @@ import (
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/egress"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/hostsandbox/sandboxmsg"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
@@ -815,7 +816,7 @@ func (st *state) reviewMechanism() (mechanism, runner, why string) {
 func bwrapMechanism(look func(string) (string, error)) (mechanism, runner, why string) {
 	path, err := look(hostsandbox.BwrapTool)
 	if err != nil {
-		return "", "", "bubblewrap (bwrap) is not on PATH"
+		return "", "", sandboxmsg.BwrapMissing
 	}
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
