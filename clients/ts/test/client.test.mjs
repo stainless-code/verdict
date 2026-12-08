@@ -674,10 +674,15 @@ describe("unit: fake binary exit paths", () => {
     }
   });
 
-  it("resolveBin finds the installed platform package before PATH", async () => {
+  it("resolveBin finds the installed platform package before PATH", async (t) => {
     const { PLATFORM_PACKAGES } = await import(join(DIST, "platforms.gen.js"));
     const pkg = PLATFORM_PACKAGES[`${process.platform}-${process.arch}`];
-    if (pkg === undefined) return;
+    if (pkg === undefined) {
+      t.skip(
+        `no platform package ships for ${process.platform}-${process.arch}`,
+      );
+      return;
+    }
     // The npm layout: the client ships inside the wrapper, and the platform
     // package installs beside it.
     const root = mkdtempSync(join(tmpdir(), "verdict-platform-"));
@@ -701,10 +706,15 @@ describe("unit: fake binary exit paths", () => {
       JSON.stringify({ name: pkg }),
     );
     writeFileSync(join(binDir, exe), "");
+    // A verdict on PATH too: the installed package must win over it.
+    const decoy = join(root, "decoy");
+    mkdirSync(decoy);
+    writeFileSync(join(decoy, exe), "");
+    chmodSync(join(decoy, exe), 0o755);
     const prevBin = process.env["VERDICT_BIN"];
     const prevPath = process.env["PATH"];
     delete process.env["VERDICT_BIN"];
-    process.env["PATH"] = "";
+    process.env["PATH"] = decoy;
     try {
       const installed = await import(join(client, "index.js"));
       assert.equal(
