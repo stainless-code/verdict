@@ -3,7 +3,7 @@
 Verdict is a single Go binary (`go.mod`, no third-party runtime
 dependencies) plus a TypeScript client in `clients/ts`, npm packaging
 in `scripts/`, and GitHub workflows (`ci.yml`, `release.yml`,
-`deploy-docs.yml`, `setup-verdict.yml`).
+`publish-extension.yml`, `deploy-docs.yml`, `setup-verdict.yml`).
 
 ## Development setup
 
@@ -217,14 +217,33 @@ shipping. Then `scripts/publish-npm.mjs` publishes six
 postinstall, so `--ignore-scripts` installs work). The same run renders
 `dist/verdict.rb` for the `stainless-code/tap` Homebrew tap.
 
-The VS Code extension's `verdict-<version>.vsix` passes through three jobs of
-[`release.yml`](.github/workflows/release.yml). `vsix` installs the extension's
-npm dependencies and packages it, with a read-only token and no secret or OIDC
-identity. The release job takes that one file and GoReleaser lists it in
-`checksums.txt`, so the signature and the provenance attestation over that file
-cover it as they cover the archives. `extension-registries` verifies the
-signature and the `.vsix` digest before it installs the publishers. To finish
-a failed publish, re-run all jobs: each stage skips what already shipped.
+The VS Code extension's `verdict-<version>.vsix` passes through three jobs.
+`vsix` in [`release.yml`](.github/workflows/release.yml) installs the
+extension's npm dependencies and packages it, with a read-only token and no
+secret or OIDC identity. The release job takes that one file and GoReleaser
+lists it in `checksums.txt`, so the signature and the provenance attestation over
+that file cover it as they cover the archives. `extension-registries` then calls
+[`publish-extension.yml`](.github/workflows/publish-extension.yml), which
+verifies the signature and the `.vsix` digest before it installs the publishers.
+To finish a failed publish, re-run all jobs: each stage skips what already
+shipped.
+
+A signing certificate names the workflow file of the job that asked for it, so
+any job of `release.yml` with `id-token: write` could sign a release that the
+installers accept. Only the `release` job runs steps there with that permission.
+The publishers need an OIDC token too, so they run in `publish-extension.yml`,
+whose certificates name that file. Keep publishing steps out of `release.yml`.
+
+Registry trust is set up outside the repository:
+
+- npm's trusted publisher checks the filename of the calling workflow, so it
+  cannot tell `publish-extension.yml` from `release.yml`. The trusted publisher
+  of each of the seven packages must also name the `release` environment, which
+  the publishing job does not run in.
+- A VS Code Marketplace trusted publishing policy names a workflow file and,
+  optionally, an environment (`marketplace`). Microsoft does not document which
+  file it matches for a called workflow. If `vsce publish --oidc` is refused,
+  name the other one and re-run the failed job.
 
 `checksums.txt` lists the six archives, their SBOMs, and the `.vsix`. It does
 not list `install.sh`, `install.ps1`, or `commit.txt`.

@@ -47,9 +47,37 @@ func TestReleaseWriteJobsInstallNoExtension(t *testing.T) {
 	for _, id := range writers {
 		checkInstallsNoExtension(t, id, strings.Join(jobs[id], "\n"))
 	}
-	registries := jobPermissions(jobs["extension-registries"])
-	if !slices.Equal(registries, []string{"contents: read", "id-token: write"}) {
-		t.Errorf("job extension-registries permissions = %q; want contents: read and id-token: write", registries)
+}
+
+// TestReleasePublishersKeepTheirLimits fails when the job that runs the
+// registry publishers gains a scope, leaves its environment or keeps a
+// credential, or when the call to it hands over more than it names.
+func TestReleasePublishersKeepTheirLimits(t *testing.T) {
+	caller := releaseJobs(t)["extension-registries"]
+	checkPublisherJob(t, "extension-registries", caller,
+		"    needs: release",
+		localWorkflow+"publish-extension.yml",
+	)
+	checkPublisherJob(t, "publish", workflowLines(t, "publish-extension.yml")["publish"],
+		"    environment: marketplace",
+		"          persist-credentials: false",
+		"        run: scripts/release.sh registries",
+	)
+	if strings.Contains(strings.Join(caller, "\n"), "secrets: inherit") {
+		t.Error("job extension-registries passes every secret to the job that runs the publishers")
+	}
+}
+
+func checkPublisherJob(t *testing.T, id string, job []string, wants ...string) {
+	t.Helper()
+	limits := []string{"contents: read", "id-token: write"}
+	if got := jobPermissions(job); !slices.Equal(got, limits) {
+		t.Errorf("job %q permissions = %q; want %q", id, got, limits)
+	}
+	for _, want := range wants {
+		if !slices.Contains(job, want) {
+			t.Errorf("job %q lacks %q", id, strings.TrimSpace(want))
+		}
 	}
 }
 
@@ -58,10 +86,7 @@ func TestReleaseWriteJobsInstallNoExtension(t *testing.T) {
 func writingJobs(t *testing.T, jobs map[string][]string) []string {
 	t.Helper()
 	workflow := readRepoFile(t, moduleRoot(t), ".github/workflows/release.yml")
-	var inherited []string
-	for _, line := range topLevelBlock(strings.Split(workflow, "\n"), "permissions") {
-		inherited = append(inherited, strings.TrimSpace(line))
-	}
+	inherited := permissionsAt(strings.Split(workflow, "\n"), "")
 	var writers []string
 	for id, job := range jobs {
 		permissions := jobPermissions(job)
@@ -80,6 +105,7 @@ func checkInstallsNoExtension(t *testing.T, id, job string) {
 	t.Helper()
 	for _, installer := range []string{
 		"release.sh vsix", "release.sh registries", "clients/vscode", "./.github/actions/setup",
+		"vsce", "ovsx",
 	} {
 		if strings.Contains(job, installer) {
 			t.Errorf("job %q holds contents: write and runs %q", id, installer)
@@ -90,14 +116,21 @@ func checkInstallsNoExtension(t *testing.T, id, job string) {
 // TestReleaseSigningJobsRestoreNoCache fails when a job whose output is signed
 // or published restores an Actions cache, which any job on main can write.
 func TestReleaseSigningJobsRestoreNoCache(t *testing.T) {
+	for _, name := range []string{"release.yml", "publish-extension.yml"} {
+		checkWorkflowRestoresNoCache(t, name)
+	}
+}
+
+func checkWorkflowRestoresNoCache(t *testing.T, name string) {
+	t.Helper()
 	graded := 0
-	for id, job := range releaseJobs(t) {
+	for id, job := range workflowLines(t, name) {
 		for _, step := range jobSteps(job) {
 			graded += checkStepRestoresNoCache(t, id, step)
 		}
 	}
 	if graded == 0 {
-		t.Fatal("no setup step found in release.yml: the guard would pass on nothing")
+		t.Fatalf("no setup step found in %s: the guard would pass on nothing", name)
 	}
 }
 
@@ -168,30 +201,19 @@ func checkVSIXName(t *testing.T, root string) {
 // releaseJobs returns release.yml's jobs without their comment lines.
 func releaseJobs(t *testing.T) map[string][]string {
 	t.Helper()
-	jobs := workflowJobs(t, "release.yml", readRepoFile(t, moduleRoot(t), ".github/workflows/release.yml"))
-	for id, job := range jobs {
-		jobs[id] = slices.DeleteFunc(job, func(line string) bool {
-			return strings.HasPrefix(strings.TrimSpace(line), "#")
-		})
-	}
-	return jobs
+	return workflowLines(t, "release.yml")
 }
 
-// jobPermissions returns a job's own permission lines, or nil when it
-// inherits the workflow's.
+// workflowLines returns one workflow's jobs without their comment lines.
+func workflowLines(t *testing.T, name string) map[string][]string {
+	t.Helper()
+	return workflowJobs(t, name, strings.Join(uncommentedWorkflow(t, name), "\n"))
+}
+
+// jobPermissions returns a job's own permissions, or nil when it inherits the
+// workflow's.
 func jobPermissions(job []string) []string {
-	start := slices.Index(job, "    permissions:")
-	if start < 0 {
-		return nil
-	}
-	var permissions []string
-	for _, line := range job[start+1:] {
-		if !strings.HasPrefix(line, "      ") {
-			break
-		}
-		permissions = append(permissions, strings.TrimSpace(line))
-	}
-	return permissions
+	return permissionsAt(job, "    ")
 }
 
 // jobSteps splits a job's lines at each step marker.

@@ -49,6 +49,11 @@ func isWorkflowFile(name string) bool {
 
 func checkJobBudget(t *testing.T, workflow, job string, block []string) {
 	t.Helper()
+	// GitHub refuses timeout-minutes on a job that calls a workflow. The called
+	// file is in this directory, so its jobs are graded on their own.
+	if hasLocalCall(block) {
+		return
+	}
 	const key = "    timeout-minutes: "
 	for _, line := range block {
 		value, ok := strings.CutPrefix(line, key)

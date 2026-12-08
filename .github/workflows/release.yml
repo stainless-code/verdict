@@ -9,7 +9,9 @@
 # publishing is npm OIDC (no NPM_TOKEN); cosign is keyless (GitHub OIDC, no
 # keys). The VS Code extension is packaged first, by a job with a read-only
 # token, so the release job can list the .vsix in the signed checksums; a last
-# job publishes it to whichever registry is set up.
+# job calls publish-extension.yml to publish it to whichever registry is set up.
+# Only the release job may run steps here with id-token: write: the installers
+# accept any certificate that names this file.
 name: Release
 
 on:
@@ -20,10 +22,7 @@ on:
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
   # Packages the VS Code extension. Its npm dependencies are third-party code,
@@ -80,6 +79,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -214,45 +218,12 @@ jobs:
   extension-registries:
     name: Publish the VS Code extension
     needs: release
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Its own environment, away from the release environment's secrets, and
-    # contents stays read, so it cannot replace a release asset.
-    environment: marketplace
+    # This job runs nothing. The grant caps the called workflow's job, whose
+    # certificates name that file and not this one.
     permissions:
       contents: read
       id-token: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-          no-cache: true
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "24"
-          package-manager-cache: false
-
-      # The publish step verifies the .vsix against the signed checksums first.
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        with:
-          cosign-release: v3.0.6
-
-      - name: Publish where a registry is set up
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Marketplace Trusted Publishing (OIDC), enabled by this repository
-          # variable; VSCE_PAT is the fallback where a token still works.
-          VSCE_TRUSTED_PUBLISHING: ${{ vars.VSCE_TRUSTED_PUBLISHING }}
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: scripts/release.sh registries
+    uses: ./.github/workflows/publish-extension.yml
+    secrets:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}

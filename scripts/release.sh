@@ -382,11 +382,12 @@ stage_tap() {
   done
 }
 
-# The editor extension passes through three jobs of release.yml, and neither
-# stage below is part of run_all. `vsix` installs the extension's npm
-# dependencies, so its job holds a read-only token and nothing else. The release
-# job lists the file it made in the signed checksums.txt (require_vsix).
-# `registries` publishes that signed file and cannot write the release.
+# The editor extension passes through three jobs, and neither stage below is
+# part of run_all. `vsix` installs the extension's npm dependencies, so its job
+# holds a read-only token and nothing else. The release job lists the file it
+# made in the signed checksums.txt (require_vsix). `registries` publishes that
+# signed file from publish-extension.yml: it cannot write the release, and a
+# certificate it requests does not name release.yml.
 stage_vsix() {
   local remote
   # This runs before the tag exists, so an untagged version is packaged too.
