@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -53,9 +54,33 @@ func assertCursorNeedsBothOptIns(t *testing.T, args []string) {
 	}
 	code, printed := replayWith(t, "cursor-agent",
 		append(slices.Clone(args), "--allow-agent-tooling", "--allow-agent-shell"))
+	// Linux refuses cursor further on: it is not verified behind the review
+	// sandbox's proxy there. Both opt-ins still have to clear their gates.
+	if runtime.GOOS == "linux" {
+		assertPastBothGates(t, printed)
+		return
+	}
 	testenv.SkipRefusedSandbox(t, printed)
 	if code != cli.ExitOK || strings.Contains(printed, "a review runs no command") {
 		t.Fatalf("exit = %d, want the replay to launch:\n%s", code, printed)
+	}
+}
+
+// assertPastBothGates holds printed to both opt-ins having been taken, and to
+// nothing after them refusing for the gates they answer.
+func assertPastBothGates(t *testing.T, printed string) {
+	t.Helper()
+	for _, gate := range []string{
+		"agent-has-shell", "agent-runs-code", "a review runs no command", "starts no tooling that runs code",
+	} {
+		if strings.Contains(printed, gate) {
+			t.Fatalf("an opt-in did not reach its gate (%s):\n%s", gate, printed)
+		}
+	}
+	for _, want := range []string{"--allow-agent-tooling: agent 'cursor'", "--allow-agent-shell: agent 'cursor'"} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("replay does not warn %q:\n%s", want, printed)
+		}
 	}
 }
 

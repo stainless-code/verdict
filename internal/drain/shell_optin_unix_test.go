@@ -3,6 +3,8 @@
 package drain
 
 import (
+	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -59,12 +61,40 @@ func assertDrainRefusesCursor(t *testing.T, tc cursorRefusal) {
 func assertDrainDraftsWithCursor(t *testing.T) {
 	t.Helper()
 	out, diag, code := drainWith(t, "cursor", "cursor-agent", "--allow-agent-tooling", "--allow-agent-shell")
+	// Linux refuses cursor further on: it is not verified behind the review
+	// sandbox's proxy there. Both opt-ins still have to clear their gates.
+	if runtime.GOOS == "linux" {
+		assertPastBothGates(t, out)
+		return
+	}
 	testenv.SkipRefusedSandbox(t, out+diag)
 	if code != cli.ExitOK {
 		t.Fatalf("exit = %d, want a draft\nout: %s\ndiag: %s", code, out, diag)
 	}
 	if !strings.Contains(out, "--allow-agent-tooling: agent 'cursor'") {
 		t.Errorf("the envelope does not warn of the tooling:\n%s", out)
+	}
+}
+
+// assertPastBothGates holds out to both opt-ins having been taken, and to any
+// refusal after them being neither of the two they answer.
+func assertPastBothGates(t *testing.T, out string) {
+	t.Helper()
+	var env struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("envelope = %s: %v", out, err)
+	}
+	if env.Error.Code == "agent-has-shell" || env.Error.Code == "agent-runs-code" {
+		t.Fatalf("an opt-in did not reach its gate:\n%s", out)
+	}
+	for _, want := range []string{"--allow-agent-tooling: agent 'cursor'", "--allow-agent-shell: agent 'cursor'"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the envelope does not warn %q:\n%s", want, out)
+		}
 	}
 }
 

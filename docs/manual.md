@@ -9901,7 +9901,11 @@ without it ([what a review agent's model can
 run](#what-a-review-agents-model-can-run)). `allow-agent-tooling` (default
 `false`) passes `--allow-agent-tooling`, for an agent that may start [tooling of
 its own](#tooling-an-agent-starts-by-itself), which can then run code from the
-pull request on the runner. `cursor` needs both. Inputs are strings — Actions composite
+pull request on the runner. `cursor` needs both, and on a Linux runner it still
+refuses `review-sandbox-unavailable` unless the review runs unsandboxed
+(`--allow-unsandboxed-review`, which the Action does not pass): it is not verified
+to reach its model from inside the review sandbox. Use a macOS runner for it.
+Inputs are strings — Actions composite
 metadata does not support input `type` declarations. Empty key inputs overwrite
 ambient provider key variables; the agent step clears `GH_TOKEN` and `GITHUB_TOKEN`.
 Use a clean CI runner without preconfigured agent login credentials. Verdict

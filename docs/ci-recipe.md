@@ -62,7 +62,12 @@ head, so no fork code runs beside your secrets (see the manual's _Every PR_).
    passes `--allow-agent-tooling`: the agent's own tooling can then run code
    from the pull request on the runner
    ([tooling an agent starts by itself](manual.md#tooling-an-agent-starts-by-itself)).
-   Without both it refuses. Install that CLI on the runner in an earlier step;
+   Without both it refuses. On a Linux runner `cursor` still refuses
+   `review-sandbox-unavailable` with both, unless the review runs unsandboxed:
+   it is not verified to reach its model from inside the review sandbox. The
+   composite Action has no input for that, so use a macOS runner, or pass
+   `--allow-unsandboxed-review` to `run` in your own workflow for pull requests
+   you trust. Install that CLI on the runner in an earlier step;
    the recipe never downloads it. `run` defaults to two isolated whole-diff
    finders with opposite-finder cross-checks. Each finder reads its lean
    procedure and the pinned bundle evidence, then writes its own v1 review.

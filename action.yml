@@ -17,7 +17,7 @@ inputs:
     description: "Secret string — token with contents read and pull-requests write."
     required: true
   agent:
-    description: "String enum — claude, codex, cursor, or opencode; install the CLI first. codex needs allow-agent-shell; cursor needs allow-agent-shell and allow-agent-tooling."
+    description: "String enum — claude, codex, cursor, or opencode; install the CLI first. codex needs allow-agent-shell; cursor needs allow-agent-shell and allow-agent-tooling, and refuses on Linux runners."
     default: claude
   allow-agent-shell:
     description: "String enum — true or false. true passes --allow-agent-shell to verdict run, for an agent whose model has a shell: a prompt-injected diff can then make it run commands on the runner."
