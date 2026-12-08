@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // ErrLineBreak refuses a credential carrying CR or LF: a curl config document
@@ -68,7 +70,7 @@ func (c Credential) FileArgv(flags ...string) (argv []string, cleanup func(), er
 		return nil, nil, failure{step: "curl credential dir", err: err}
 	}
 	cleanup = func() {
-		_ = os.RemoveAll(dir)
+		_ = storepath.RemoveAll(dir)
 	}
 	path := filepath.Join(dir, "auth.conf")
 	if werr := os.WriteFile(path, []byte(c.Stdin()), credFileMode); werr != nil {

@@ -15,6 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/fence"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // The impact hand-off's literals: the artifact name, the section cap, and the
@@ -72,7 +73,7 @@ func writeImpact(ctx context.Context, ctx2 *fetchRunCtx, in impactInput) error {
 // discardImpact removes an earlier run's artifact when this fetch names no
 // index, so a section and a file always appear and disappear together.
 func discardImpact(ctx2 *fetchRunCtx) error {
-	if err := os.Remove(ctx2.dir + suffixImpact); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := storepath.Remove(ctx2.dir + suffixImpact); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not remove %s: %v", ctx2.dir+suffixImpact, err)}
 	}
 	return nil

@@ -21,7 +21,6 @@ import (
 	"io/fs"
 	"math"
 	"math/big"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -35,6 +34,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -174,7 +174,7 @@ type loop struct { //nolint:govet // request first: the service reads one invoca
 	output   string
 	spent    *big.Rat
 	known    bool
-	unknown  bool
+	blind    *Refusal
 	data     *Data
 	warnings []string
 }
@@ -323,11 +323,11 @@ func (lp *loop) now() time.Time {
 // createOutput creates the receipts directory, which must be new: receipts
 // from two invocations in one directory would read as one run.
 func (lp *loop) createOutput() *core.RefusalError {
-	if err := os.MkdirAll(filepath.Dir(lp.output), dirMode); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(lp.output), dirMode); err != nil {
 		return &core.RefusalError{Code: codeBadFlags, Message: core.Msgf(
 			"cannot create the receipts directory's parent: %v", err)}
 	}
-	if err := os.Mkdir(lp.output, dirMode); err != nil {
+	if err := storepath.Mkdir(lp.output, dirMode); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return &core.RefusalError{Code: codeBadFlags, Message: core.Msgf("--output %s"+
 				" already exists — pass a new directory for each loop", lp.output)}
@@ -351,6 +351,7 @@ func (lp *loop) rounds(ctx context.Context) {
 		stop, ref := lp.round(ctx, rd)
 		rd.EndedAt = core.NowUTC(lp.now())
 		rd.CostUSD = lp.roundCost(rd)
+		stop, ref = lp.unreadPass(stop, ref)
 		rd.Refusal = ref
 		lp.data.Rounds = append(lp.data.Rounds, *rd)
 		if wref := lp.writeReceipt(fmt.Sprintf("round-%d.json", n), rd); wref != nil {
@@ -373,10 +374,19 @@ func (lp *loop) budgetStop(ctx context.Context) (string, *Refusal) {
 		return StopTimeout, nil
 	case lp.overCost():
 		return StopCostBudget, nil
-	case lp.req.MaxCostUSD != "" && lp.unknown:
-		return StopCostBudget, lp.unmeasured(len(lp.data.Rounds))
+	case lp.blind != nil:
+		return StopCostBudget, lp.blind
 	}
 	return "", nil
+}
+
+// unreadPass withholds a pass whose round left a receipt the cost ceiling
+// cannot read: no later round would be there to stop on it.
+func (lp *loop) unreadPass(stop string, ref *Refusal) (string, *Refusal) {
+	if stop == StopPass && lp.blind != nil && lp.blind.Code == readcommon.CodeSpendUnreadable {
+		return StopCostBudget, lp.blind
+	}
+	return stop, ref
 }
 
 func (lp *loop) stop(reason string, ref *Refusal) {
@@ -464,8 +474,8 @@ func (lp *loop) afterFailedGate(rd *Round, dir string) (string, *Refusal) {
 	if lp.overCostWith(pending) {
 		return StopCostBudget, nil
 	}
-	if lp.req.MaxCostUSD != "" && pending.UnknownCount > 0 {
-		return StopCostBudget, lp.unmeasured(rd.Round)
+	if blind := lp.unmeasurable(rd.Round, pending); blind != nil {
+		return StopCostBudget, blind
 	}
 	return "", nil
 }
@@ -489,9 +499,18 @@ func (lp *loop) refuseUnpriceable() *core.RefusalError {
 		runcore.UnpriceableFix(req, lp.req.Flow.Agents, "bound the loop with --max-rounds and --timeout"))}
 }
 
-// unmeasured is the refusal a cost-ceilinged loop stops with when a round's
-// spend has no known amount.
-func (lp *loop) unmeasured(n int) *Refusal {
+// unmeasurable is the refusal a cost-ceilinged loop stops with when a round's
+// spend has no known amount, or a receipt of it cannot be read; nil without a
+// ceiling or with every amount known.
+func (lp *loop) unmeasurable(n int, spent spend.MTD) *Refusal {
+	switch {
+	case lp.req.MaxCostUSD == "":
+		return nil
+	case len(spent.Unreadable) > 0:
+		return asRefusal(readcommon.SpendUnreadable(spent.Unreadable...))
+	case spent.UnknownCount == 0:
+		return nil
+	}
 	return &Refusal{Code: codeBudgetUnknown, Message: core.Msgf("round %d's spend could not be measured "+
 		"(an agent spawn reported no cost) — --max-cost-usd %s cannot be enforced, so the loop stopped "+
 		"before spending more", n, lp.req.MaxCostUSD)}
@@ -681,13 +700,16 @@ func (lp *loop) observe(rd *Round, data *core.RecordData) {
 func (lp *loop) roundCost(rd *Round) *float64 {
 	dir := filepath.Join(readcommon.StateDir(lp.req.RepoRoot), rd.Bundle)
 	mtd := lp.ph.cost(dir)
-	if mtd.UnknownCount > 0 {
-		lp.unknown = true
-		// With a cost ceiling the next round's start stops on this instead.
-		if lp.req.MaxCostUSD == "" {
-			lp.warn(fmt.Sprintf("round %d's spend could not be fully measured (an agent spawn reported "+
-				"no cost) — it counts as unknown toward the monthly spend ceiling", rd.Round))
-		}
+	// With a cost ceiling the next round's start stops on this instead.
+	if blind := lp.unmeasurable(rd.Round, mtd); blind != nil {
+		lp.blind = blind
+	}
+	if lp.req.MaxCostUSD == "" && mtd.UnknownCount > 0 {
+		lp.warn(fmt.Sprintf("round %d's spend could not be fully measured (an agent spawn reported "+
+			"no cost) — it counts as unknown toward the monthly spend ceiling", rd.Round))
+	}
+	for _, err := range mtd.Unreadable {
+		lp.warn(fmt.Sprintf("round %d's spend is incomplete: %v", rd.Round, err))
 	}
 	if mtd.KnownUSD == "" {
 		return nil

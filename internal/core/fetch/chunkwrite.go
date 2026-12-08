@@ -14,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const chunkSchemaVersion = "1"
@@ -38,8 +39,8 @@ func maybeWriteChunks(
 	}
 	table := chunkFileTableText(kept)
 	cdir := dir + "/chunks"
-	_ = os.RemoveAll(cdir)
-	if merr := os.MkdirAll(cdir, dirPerm); merr != nil {
+	_ = storepath.RemoveAll(cdir)
+	if merr := storepath.MkdirAll(cdir, dirPerm); merr != nil {
 		return nil, internalErrorf("could not create %s: %v", cdir, merr)
 	}
 	total := diffBytes(fullDiff)

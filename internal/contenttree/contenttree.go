@@ -40,6 +40,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // excluded is verdict's own runtime state, never reviewed content: bundle
@@ -129,7 +130,7 @@ func (g Git) Snapshot(ctx context.Context, dest string) (content Content, err er
 	}
 	// The staging directory is named after dest, so whatever sweeps a
 	// stranded dest sweeps its staging directory too.
-	staging, err := os.MkdirTemp(filepath.Dir(dest), filepath.Base(dest)+".staging-")
+	staging, err := storepath.MkdirTemp(filepath.Dir(dest), filepath.Base(dest)+".staging-")
 	if err != nil {
 		return Content{}, jq.Sealed("create the staging directory", err)
 	}

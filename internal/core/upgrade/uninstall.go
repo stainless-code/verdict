@@ -3,12 +3,12 @@ package upgrade
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/skill"
 	"github.com/stainless-code/verdict/internal/shellquote"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Uninstall removes an installer-managed binary plus its receipt, and (on
@@ -57,16 +57,16 @@ func removePathEntry(ctx context.Context, req *Request, det *detection, resp *Re
 }
 
 func removeInstaller(det *detection, removed []string) (Response, *core.RefusalError) {
-	if err := os.Remove(det.exe); err != nil {
+	if err := storepath.Remove(det.exe); err != nil {
 		return Response{}, &core.RefusalError{Code: codeUpgradeFailed, Message: core.Msgf("cannot remove %s: %s", det.exe, err.Error())}
 	}
-	if err := os.Remove(det.Receipt); err != nil {
+	if err := storepath.Remove(det.Receipt); err != nil {
 		return Response{}, &core.RefusalError{
 			Code:    codeUpgradeFailed,
 			Message: core.Msgf("removed the binary but not the receipt: %s", err.Error()),
 		}
 	}
-	_ = os.Remove(det.InstallDir) // succeeds only when empty; foreign files keep the dir
+	_ = storepath.Remove(det.InstallDir) // succeeds only when empty; foreign files keep the dir
 	return Response{
 		Channel: det.Channel, Action: ActionUninstall,
 		Target: det.exe, Removed: removed,

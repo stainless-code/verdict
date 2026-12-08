@@ -29,6 +29,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // proxyUser is the user half of the launch's proxy credentials.
@@ -134,7 +135,7 @@ func start(ctx context.Context, cfg Config, tune tuning) (*Proxy, error) {
 	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "unix", p.socket)
 	if err != nil {
-		_ = os.RemoveAll(dir)
+		_ = storepath.RemoveAll(dir)
 		return nil, jq.Sealed("listen for the review's egress proxy", err)
 	}
 	p.ctx, p.cancel = context.WithCancel(ctx)
@@ -155,7 +156,7 @@ func socketDir() (string, error) {
 	const pattern = "verdict-egress-*"
 	dir, err := os.MkdirTemp("", pattern)
 	if err == nil && len(dir)+len("/s") > maxSocketPath {
-		_ = os.Remove(dir)
+		_ = storepath.Remove(dir)
 		dir, err = os.MkdirTemp("/tmp", pattern)
 	}
 	if err != nil {
@@ -201,7 +202,7 @@ func (p *Proxy) Close() error {
 	p.cancel()
 	err := p.server.Close()
 	p.handlers.Wait()
-	return errors.Join(err, os.RemoveAll(p.dir)) //nolint:wrapcheck // the caller only reports it
+	return errors.Join(err, storepath.RemoveAll(p.dir)) //nolint:wrapcheck // the caller only reports it
 }
 
 // ServeHTTP implements [http.Handler].

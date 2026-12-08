@@ -22,8 +22,8 @@ func monthToDate(st *state) *core.ReportMTD {
 	now := parseNow(st.now)
 	repoRoot := st.req.RepoRootPath()
 	agg := spend.AggregateMTD(readcommon.StateDir(repoRoot), now)
-	if agg.Warning != "" {
-		st.warn(agg.Warning)
+	for _, err := range agg.Unreadable {
+		st.warn("month-to-date spend is incomplete: " + err.Error())
 	}
 	return buildMTD(st, agg)
 }
@@ -61,7 +61,10 @@ func buildMTD(st *state, agg spend.MTD) *core.ReportMTD {
 	if sv.MonthlyPersonalCap != nil {
 		mtd.MonthlyPersonalCap = sv.MonthlyPersonalCap
 	}
-	mtd.RemainingUSD = remainingUSD(mtd.MonthlyCapUSD, agg)
+	// What is left under the ceiling is unknown while a receipt is uncounted.
+	if len(agg.Unreadable) == 0 {
+		mtd.RemainingUSD = remainingUSD(mtd.MonthlyCapUSD, agg)
+	}
 	return mtd
 }
 

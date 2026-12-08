@@ -30,6 +30,7 @@ import (
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
@@ -561,7 +562,7 @@ func (st *state) probe(ctx context.Context, args *launchArgs) *core.RefusalError
 		return st.refuse(codeAgentMismatch, fmt.Sprintf(
 			"agent '%s' at %s could not be probed: %v", args.def.Name, args.bin, err))
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	defer func() { _ = storepath.RemoveAll(dir) }()
 	pctx, cancel := context.WithTimeout(ctx, st.probeBudget())
 	defer cancel()
 	res, err := commander.Run(pctx, &core.Command{
@@ -594,16 +595,16 @@ func (st *state) probePlace(def *agentcatalog.Launch) (string, []string, error) 
 	if err != nil {
 		return "", nil, err
 	}
-	dir, err := os.MkdirTemp(home, "verdict-probe-")
+	dir, err := storepath.MkdirTemp(home, "verdict-probe-")
 	if err != nil {
 		return "", nil, jq.Sealed("create the probe directory", err)
 	}
 	if above := foreignConfigAbove(dir); above != "" {
-		return "", nil, jq.Sealed("place the probe directory", errors.Join(refuseAbove(above, "XDG_CACHE_HOME"), os.Remove(dir)))
+		return "", nil, jq.Sealed("place the probe directory", errors.Join(refuseAbove(above, "XDG_CACHE_HOME"), storepath.Remove(dir)))
 	}
 	env, err := (&view{cwd: dir, tmp: dir}).env(st.childEnv(), def)
 	if err != nil {
-		return "", nil, jq.Sealed("set the probe's environment", errors.Join(err, os.Remove(dir)))
+		return "", nil, jq.Sealed("set the probe's environment", errors.Join(err, storepath.Remove(dir)))
 	}
 	return dir, env, nil
 }
@@ -634,7 +635,7 @@ func ownDir(base, dir string) error {
 	if err := noLinkBelow(base, dir); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, viewDirMode); err != nil {
+	if err := storepath.MkdirAll(dir, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+dir, err)
 	}
 	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || foreignOwner(info) {

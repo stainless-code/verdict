@@ -18,6 +18,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Co-change cache and window constants.
@@ -355,7 +356,7 @@ func writeCoChangeCache(dir, path string, doc *coChangeDoc) string {
 	if reason := coChangeCacheLink(dir, path); reason != "" {
 		return reason
 	}
-	if err := os.Mkdir(dir, storeDirPerm); err != nil && !errors.Is(err, os.ErrExist) {
+	if err := storepath.Mkdir(dir, storeDirPerm); err != nil && !errors.Is(err, os.ErrExist) {
 		return "could not create " + dir + ": " + err.Error()
 	}
 	raw, err := json.Marshal(doc)
@@ -379,7 +380,7 @@ func pruneCoChangeCache(dir string) {
 	files := cacheCandidates(entries)
 	slices.SortFunc(files, newestCacheFirst)
 	for _, file := range files[min(len(files), cochangeKeep):] {
-		_ = os.Remove(filepath.Join(dir, file.name))
+		_ = storepath.Remove(filepath.Join(dir, file.name))
 	}
 }
 

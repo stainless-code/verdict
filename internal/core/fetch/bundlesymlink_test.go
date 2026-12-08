@@ -64,7 +64,8 @@ func assertSymlinkedBundleRefused(t *testing.T, err error, name, target string) 
 	if !ok {
 		t.Fatalf("run on a symlinked bundle dir = %v, want a typed refusal", err)
 	}
-	want := filepath.Join(".verdict", "state", name) + " is a symlink: refusing to write through it"
+	want := filepath.Join(".verdict", "state", name) + " is a symlink: refusing to write through it" +
+		"; replace the link with a real file or directory, then re-run"
 	if ref.Code != "bad-config" || ref.Message != want {
 		t.Fatalf("refusal = %s: %q; want bad-config: %q", ref.Code, ref.Message, want)
 	}

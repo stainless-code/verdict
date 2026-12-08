@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 func pageFileList(ctx context.Context, ctx2 *fetchRunCtx, dir, repo, pr string) error {
@@ -220,7 +221,7 @@ func replaceFiles(ordered *jq.Obj, paged []any) {
 }
 
 func discardFileSource(dir string) error {
-	if err := os.Remove(dir + "/filesource.json"); err != nil && !os.IsNotExist(err) {
+	if err := storepath.Remove(dir + "/filesource.json"); err != nil && !os.IsNotExist(err) {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not remove filesource.json: %v", err)}
 	}
 	return nil

@@ -21,6 +21,7 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // ChunkWarning is the one line a chunked bundle emits. It is not a blanket
@@ -586,7 +587,7 @@ func writePrior(dir string, gaps []Gap) error {
 // against the full hunks instead of crediting ranges this head no longer holds.
 // A prior that is already gone is the expected case.
 func ClearPrior(dir string) error {
-	err := os.Remove(dir + priorFile)
+	err := storepath.Remove(dir + priorFile)
 	if err == nil || os.IsNotExist(err) {
 		return nil
 	}

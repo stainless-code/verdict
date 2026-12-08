@@ -32,6 +32,7 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -761,7 +762,7 @@ func (st *state) confirmGate(needOverwrite bool) (int, bool, *core.RefusalError)
 // createStateDir creates .verdict only after the confirm gate, so a refused
 // run leaves no directory behind.
 func (st *state) createStateDir() *core.RefusalError {
-	if err := os.MkdirAll(st.reviewDot(), scaffoldDirPerm); err != nil {
+	if err := storepath.MkdirAll(st.reviewDot(), scaffoldDirPerm); err != nil {
 		return st.refuse(codeInitFailed,
 			fmt.Sprintf("init failed: init could not create .verdict (storage writable?): %v", err))
 	}

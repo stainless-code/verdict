@@ -15,6 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/shellquote"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Store layout names.
@@ -77,7 +78,7 @@ func ensureStore(root string) (string, *core.RefusalError) {
 	}
 	store := storePath(root)
 	for _, dir := range []string{store, filepath.Join(store, treesDirName), filepath.Join(store, shardsDirName)} {
-		if err := os.MkdirAll(dir, storeDirPerm); err != nil {
+		if err := storepath.MkdirAll(dir, storeDirPerm); err != nil {
 			return "", &core.RefusalError{Code: codeIndexFailed, Message: core.Msgf("could not create %s: %s", dir, err.Error())}
 		}
 	}
@@ -103,10 +104,10 @@ func ensureStore(root string) (string, *core.RefusalError) {
 func resetStore(store string) *core.RefusalError {
 	for _, name := range []string{treesDirName, shardsDirName} {
 		dir := filepath.Join(store, name)
-		if err := os.RemoveAll(dir); err != nil {
+		if err := storepath.RemoveAll(dir); err != nil {
 			return &core.RefusalError{Code: codeIndexFailed, Message: core.Msgf("could not reset %s: %s", dir, err.Error())}
 		}
-		if err := os.MkdirAll(dir, storeDirPerm); err != nil {
+		if err := storepath.MkdirAll(dir, storeDirPerm); err != nil {
 			return &core.RefusalError{Code: codeIndexFailed, Message: core.Msgf("could not create %s: %s", dir, err.Error())}
 		}
 	}
@@ -716,7 +717,7 @@ func (st *state) prune(ctx context.Context) (*Response, *core.RefusalError) {
 		}
 	}
 	for _, candidate := range drop {
-		if err := os.Remove(treePath(store, candidate.name)); err != nil {
+		if err := storepath.Remove(treePath(store, candidate.name)); err != nil {
 			return nil, &core.RefusalError{
 				Code: codeIndexFailed, Message: core.Msgf("could not remove tree %s: %s", candidate.name, err.Error()),
 			}
@@ -783,7 +784,7 @@ func removeUnreferencedShards(store string, referenced map[string]bool) (int, *c
 		if referenced[blob] {
 			continue
 		}
-		if err := os.Remove(shardPath(store, blob)); err != nil {
+		if err := storepath.Remove(shardPath(store, blob)); err != nil {
 			return gone, &core.RefusalError{Code: codeIndexFailed, Message: core.Msgf("could not remove shard %s: %s", blob, err.Error())}
 		}
 		gone++

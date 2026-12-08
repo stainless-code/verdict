@@ -9,6 +9,23 @@ import (
 	"syscall"
 )
 
+// openFlags refuse a symlink at the lock path, dangling ones included, and keep
+// the open of a FIFO from waiting for its other end.
+const openFlags = syscall.O_NOFOLLOW | syscall.O_NONBLOCK
+
+// unsafeFile says why the opened lock is no plain file of its own, "" when it
+// is one.
+func unsafeFile(f *os.File) string {
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return whyNotRegular
+	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
+		return "hard-linked"
+	}
+	return ""
+}
+
 // tryLock claims the exclusive lock on f without waiting, reporting false while
 // another process holds it. A signal interrupts the syscall before it answers,
 // which reads as not held: the poll retries.

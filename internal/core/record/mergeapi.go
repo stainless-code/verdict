@@ -29,6 +29,7 @@ import (
 	"github.com/stainless-code/verdict/internal/overrides"
 	"github.com/stainless-code/verdict/internal/provenance"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const recordCommand = "record"
@@ -534,7 +535,7 @@ func removeDerivedSnapshot(st *state) {
 }
 
 func removeBestEffort(path string) {
-	_ = os.Remove(path)
+	_ = storepath.Remove(path)
 }
 
 func exists(path string) bool {

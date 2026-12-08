@@ -15,6 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Azure DevOps has no review CLI of its own, and verdict never reads its
@@ -234,7 +235,7 @@ func azureBodyArgv(method, url, body string) (argv []string, cleanup func(), err
 	if err != nil {
 		return nil, nil, jq.Sealed("azure body dir", err)
 	}
-	cleanup = func() { _ = os.RemoveAll(dir) }
+	cleanup = func() { _ = storepath.RemoveAll(dir) }
 	path := filepath.Join(dir, "body.json")
 	if werr := os.WriteFile(path, []byte(body), azureBodyFileMode); werr != nil {
 		cleanup()

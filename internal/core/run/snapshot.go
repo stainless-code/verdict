@@ -16,6 +16,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storelock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // snapshotAbsent is the digest a name that does not exist at all is recorded
@@ -74,7 +75,7 @@ func (snapshot executionSnapshot) check(dir string) *core.RefusalError {
 // already bound must stay where the recorded manifest names them.
 func phaseDirectory(dir, name string, reuse bool) (string, *core.RefusalError) {
 	path := filepath.Join(dir, name)
-	err := os.Mkdir(path, roundsDirMode)
+	err := storepath.Mkdir(path, roundsDirMode)
 	if err == nil {
 		return path, nil
 	}

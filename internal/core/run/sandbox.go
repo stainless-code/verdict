@@ -25,6 +25,7 @@ import (
 	"github.com/stainless-code/verdict/internal/egress"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Every review launch also runs in the host's OS sandbox (STA-538). The
@@ -1036,7 +1037,7 @@ func (b *reviewBox) launchProject(out *launchBox, cwd string) error {
 // error when one already exists, which is not this launch's to grant; false
 // with the error for any other failure, which refuses the launch.
 func makeProjectDir(dir string) (bool, error) {
-	err := os.Mkdir(dir, viewDirMode)
+	err := storepath.Mkdir(dir, viewDirMode)
 	switch {
 	case errors.Is(err, fs.ErrExist):
 		return false, nil
@@ -1594,7 +1595,7 @@ func under(path string, roots []string) bool {
 func (b *reviewBox) makeStateDirs() error {
 	for _, s := range b.state {
 		if !s.prefix {
-			_ = os.MkdirAll(s.path, viewDirMode) //nolint:errcheck // best effort: an unmade directory stays read-only
+			_ = storepath.MkdirAll(s.path, viewDirMode) //nolint:errcheck // best effort: an unmade directory stays read-only
 		}
 	}
 	must := slices.Concat(b.dirs, slices.DeleteFunc(slices.Clone(b.readOnly), func(r statePath) bool {
@@ -1610,7 +1611,7 @@ func (b *reviewBox) makeStateDirs() error {
 
 // makeOwnDir makes a directory and confirms it is one, not a link.
 func makeOwnDir(path string) error {
-	_ = os.MkdirAll(path, viewDirMode) //nolint:errcheck // the check below decides
+	_ = storepath.MkdirAll(path, viewDirMode) //nolint:errcheck // the check below decides
 	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
 		return jq.NewErrf("the state directory %s could not be made as a directory of its own", path)
 	}

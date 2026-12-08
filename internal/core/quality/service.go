@@ -2,7 +2,6 @@ package quality
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	corpuscore "github.com/stainless-code/verdict/internal/core/corpus"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -510,7 +510,7 @@ func verifyOne(ctx context.Context, verifier QuoteVerifier, out *HallucinationRe
 
 func writeReport(root string, report *Report) *core.RefusalError {
 	path := filepath.Join(root, ".verdict", "backtest", fixturesDir, reportName)
-	if err := os.MkdirAll(filepath.Dir(path), dirPermissions); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(path), dirPermissions); err != nil {
 		return &core.RefusalError{Code: "fixtures-failed", Message: core.Msgf("cannot create fixtures report directory: %s", err.Error())}
 	}
 	if err := atomic.WriteFile(path, []byte(jq.PrettyOrdered(report.Wire()))); err != nil {

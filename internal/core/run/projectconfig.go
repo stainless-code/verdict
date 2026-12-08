@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Nothing in the reviewed tree may change how the review agent runs. Leaving
@@ -55,7 +56,7 @@ func maskProjectConfig(dir string) (maskedConfig, error) {
 			return nil
 		}
 		masked.add(rel, entry)
-		if err := os.RemoveAll(p); err != nil {
+		if err := storepath.RemoveAll(p); err != nil {
 			return err //nolint:wrapcheck // sealed below
 		}
 		return skipEntry(d)

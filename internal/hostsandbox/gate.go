@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // bwrap takes paths and opens them when it gets to each mount, so a rename or
@@ -113,7 +114,7 @@ func (g *Gate) open() error {
 		return err //nolint:wrapcheck // sealed by the caller
 	}
 	// Unlinked while open; where that fails, Finish removes it.
-	_ = os.Remove(report.Name())
+	_ = storepath.Remove(report.Name())
 	g.report = report
 	g.wait, g.release, err = os.Pipe()
 	if err != nil {
@@ -129,7 +130,7 @@ func (g *Gate) Finish() error {
 	<-g.stopped
 	_, _ = g.report.Close(), g.wait.Close()
 	_ = g.release.Close()
-	_ = os.Remove(g.report.Name())
+	_ = storepath.Remove(g.report.Name())
 	releaseSources(g.mounts)
 	return g.refused
 }

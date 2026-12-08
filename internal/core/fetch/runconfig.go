@@ -531,11 +531,11 @@ func localRenames(dir string, listed []string) (previous map[string]string, fold
 // writeTailReceipt records one fresh receipt for a consented over-budget
 // or blind run at the tail, once per run: the phase gates arm the flag,
 // the tail writes it beside the bundle it consented to.
-func writeTailReceipt(ctx2 *fetchRunCtx, budget *budgetState) {
-	if budget == nil || !budget.receiptNeeded {
-		return
+func writeTailReceipt(ctx context.Context, ctx2 *fetchRunCtx, budget *budgetState) *core.RefusalError {
+	if budget == nil {
+		return nil
 	}
-	writeBudgetReceipt(ctx2.runner, budget, ctx2.dir, core.NowUTC(ctx2.runner.Now()))
+	return writeBudgetReceipt(ctx, ctx2.runner, budget, ctx2.dir, core.NowUTC(ctx2.runner.Now()))
 }
 
 // persistRunBundle uses the stored phase-two inputs: the capture replays

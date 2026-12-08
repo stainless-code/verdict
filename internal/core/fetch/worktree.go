@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/gitcmd"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // isolation is one fetch-local --worktree checkout: a temporary detached
@@ -116,7 +117,7 @@ func scrubIsolation(ctx context.Context, s *session, dir string) {
 	if _, err := s.run(ctx, gitCmdWorktree, gitWorktreeRemove, flagForce, dir); err != nil {
 		s.Warn(fmt.Sprintf("isolated worktree %s was not scrubbed after a failed checkout (%v)", dir, err))
 	}
-	_ = os.RemoveAll(dir)
+	_ = storepath.RemoveAll(dir)
 }
 
 // isolationTarget resolves the commit the temporary worktree checks out:
@@ -196,7 +197,7 @@ func resolveIsolationDir(root, slug, stage string) (string, error) {
 	if state == "" {
 		state = readcommon.StateDir(root)
 	}
-	if err := os.MkdirAll(state, dirPerm); err != nil {
+	if err := storepath.MkdirAll(state, dirPerm); err != nil {
 		return "", &core.RefusalError{
 			Code:    codeWorktreeFailed,
 			Message: core.Msgf("could not create %s for an isolated worktree: %v", state, err),
@@ -233,7 +234,7 @@ func (iso *isolation) cleanup(ctx context.Context, s *session) {
 			iso.dir, err, iso.dir))
 		return
 	}
-	_ = os.RemoveAll(iso.dir)
+	_ = storepath.RemoveAll(iso.dir)
 }
 
 // git runs git against the isolated checkout when one is active and against

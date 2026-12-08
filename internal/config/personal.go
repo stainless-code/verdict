@@ -832,7 +832,7 @@ func settingsRefusal(ref *core.RefusalError) *core.RefusalError {
 // it: absent reads as no personal layer. Parse refusals pass through.
 func LoadPersonal(path string) (*PersonalSettings, *core.RefusalError) {
 	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) && !linksNowhere(path) {
 		return &PersonalSettings{}, nil
 	}
 	if err != nil {
@@ -840,6 +840,21 @@ func LoadPersonal(path string) (*PersonalSettings, *core.RefusalError) {
 	}
 	settings, ref := ParsePersonal(raw)
 	return settings, namedRefusal("settings file "+path, ref)
+}
+
+// linksNowhere reports a settings file, or its directory, that is a link to
+// nothing. The spend ceilings live there, so it is a broken file to refuse,
+// never an operator who set none.
+func linksNowhere(path string) bool {
+	for _, at := range []string{path, filepath.Dir(path)} {
+		info, err := os.Lstat(at)
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+			if _, err := os.Stat(at); err != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // personalSections are the settings sections this parser owns.

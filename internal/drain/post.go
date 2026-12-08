@@ -19,6 +19,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storelock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -31,7 +32,7 @@ type dryRunWriteError struct{}
 func (dryRunWriteError) Error() string { return "dry run attempted a write" }
 
 func acquireDrainLock(req Request) (func(), *core.RefusalError) {
-	dir, ref := readcommon.ResolveBundleDir(req.RepoRootPath(), req.Pr)
+	dir, ref := readcommon.ResolveWritableBundleDir(req.RepoRootPath(), req.Pr)
 	if ref != nil {
 		return nil, drainFailed(ref.Message)
 	}
@@ -261,7 +262,7 @@ func dryRunRefresh(ctx context.Context, r *cli.Runner, req Request, fl *flags, d
 	if ref != nil {
 		return nil, nil, ref
 	}
-	defer os.RemoveAll(scratchRoot)
+	defer storepath.RemoveAll(scratchRoot)
 	read := req
 	read.RepoRoot = scratchRoot
 	rt := refreshRequest(r, read, fl)
@@ -286,7 +287,7 @@ func prepareDryRunBundle(dir, pr string) (string, string, *core.RefusalError) {
 	if ref != nil {
 		return "", "", drainFailed(ref.Message)
 	}
-	if err := os.MkdirAll(scratchDir, scratchDirMode); err != nil {
+	if err := storepath.MkdirAll(scratchDir, scratchDirMode); err != nil {
 		return "", "", drainFailed(fmt.Sprintf("could not prepare dry-run read: %v", err))
 	}
 	for _, name := range []string{"PR.json", threadscore.KeyThreadsJSON} {

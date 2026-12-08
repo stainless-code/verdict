@@ -17,6 +17,7 @@ import (
 	"github.com/stainless-code/verdict/internal/envsecret"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // MaxBytes bounds one reproduction file.
@@ -56,7 +57,7 @@ func capture(dir, sig, source, command string, dry bool, write fileWriter) (*Rec
 	if err := validateCapture(sig, command); err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(dir)
+	root, err := storepath.OpenRoot(dir)
 	if err != nil {
 		return nil, jq.Sealed("open reproduction bundle", err)
 	}

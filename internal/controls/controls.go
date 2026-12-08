@@ -23,6 +23,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Snapshot locations, caps (a control file is never truncated), refusal
@@ -189,7 +190,7 @@ func (s *Snapshot) write(bundleDir string, contents map[string][]byte) *core.Ref
 	// A reused bundle still holds the previous base's snapshot: clearing it is
 	// what stops a control (or a pack body) the new base dropped from loading
 	// off its old bytes.
-	if err := os.RemoveAll(s.Dir); err != nil {
+	if err := storepath.RemoveAll(s.Dir); err != nil {
 		return refuse(CodeUnavailable, fmt.Sprintf("could not clear %s: %v", s.Dir, err))
 	}
 	for _, path := range s.Inventory {
@@ -257,7 +258,7 @@ func validPackRel(rel string) bool {
 }
 
 func writeAt(dest string, raw []byte) *core.RefusalError {
-	err := os.MkdirAll(filepath.Dir(dest), dirPerm)
+	err := storepath.MkdirAll(filepath.Dir(dest), dirPerm)
 	if err == nil {
 		err = atomic.WriteFile(dest, raw)
 	}

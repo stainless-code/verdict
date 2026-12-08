@@ -416,3 +416,23 @@ func TestMTDHumanRoundsWithoutHiding(t *testing.T) {
 		}
 	}
 }
+
+// TestMTDLeavesTheRemainderUnknownOverAnUnreadableReceipt proves the report
+// never shows headroom it cannot know.
+func TestMTDLeavesTheRemainderUnknownOverAnUnreadableReceipt(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".verdict", "state", "42")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeCostless(t, dir, "budget.json", `[{"at":"2026-05-10T12:00:00Z","projected_usd":9`)
+	st := makeMTDState(root, dir)
+	attachMTD(st)
+	if st.mtd == nil || st.mtd.RemainingUSD != nil {
+		t.Fatalf("mtd = %+v, want the remainder unknown, not the whole ceiling", st.mtd)
+	}
+	if got := strings.Join(st.warnings, "\n"); !strings.Contains(got, "month-to-date spend is incomplete") ||
+		!strings.Contains(got, "state/42/budget.json") {
+		t.Fatalf("warnings = %q, want the receipt named", got)
+	}
+}

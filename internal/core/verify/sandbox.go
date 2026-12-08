@@ -16,6 +16,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -1465,7 +1466,7 @@ func sandboxExecMechanism(root string, in sandboxInputs, tmpBase string) (*sandb
 // guarded deferred cleanup at its acquisition (GO-DEFER-01); the caller's
 // sandbox owns it on success.
 func sandboxExecPrivate(in sandboxInputs, repo, tmpBase string) (private, profile string, ref *core.RefusalError) {
-	private, err := os.MkdirTemp(tmpBase, hostsandbox.PrivateDirPrefix)
+	private, err := storepath.MkdirTemp(tmpBase, hostsandbox.PrivateDirPrefix)
 	if err != nil {
 		return "", "", sandboxUnavailable(fmt.Sprintf("could not create the private temporary directory: %v", err))
 	}
@@ -1489,7 +1490,7 @@ func sandboxExecPrivate(in sandboxInputs, repo, tmpBase string) (private, profil
 // sandboxExecPrivateProfile creates the private cache directory, then builds
 // the profile around the private tree.
 func sandboxExecPrivateProfile(in sandboxInputs, repo, private, tmpBase string) (string, *core.RefusalError) {
-	if err := os.Mkdir(filepath.Join(private, hostsandbox.CacheDir), hostsandbox.PrivateDirMode); err != nil {
+	if err := storepath.Mkdir(filepath.Join(private, hostsandbox.CacheDir), hostsandbox.PrivateDirMode); err != nil {
 		return "", sandboxUnavailable(fmt.Sprintf("could not create the private cache directory: %v", err))
 	}
 	locations, ref := in.credentialLocations(repo, true)

@@ -17,6 +17,7 @@ import (
 	"github.com/stainless-code/verdict/internal/fence"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -347,7 +348,7 @@ func writeContext(dir string, contextInputs, specInputs []string, at string) err
 }
 
 func writeContextFiles(dir string, files []contextFile, at string) error {
-	root, err := os.OpenRoot(dir)
+	root, err := storepath.OpenRoot(dir)
 	if err != nil {
 		return contextWriteFailure("context bundle: %s", err.Error())
 	}

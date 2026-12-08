@@ -21,6 +21,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
@@ -1425,7 +1426,7 @@ func fetchAzure(ctx context.Context, ctx2 *fetchRunCtx, req *Request) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	defer storepath.RemoveAll(tmp)
 	if err := azureCloneDiff(ctx, r, dir, tmp, &conn); err != nil {
 		return err
 	}
