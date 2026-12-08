@@ -1,7 +1,7 @@
 deps 0
-darwin/amd64 23390000
-darwin/arm64 21200000
-linux/amd64 23000000
-linux/arm64 20790000
-windows/amd64 23460000
-windows/arm64 20880000
+darwin/amd64 23700000
+darwin/arm64 21490000
+linux/amd64 23320000
+linux/arm64 21050000
+windows/amd64 23690000
+windows/arm64 21080000

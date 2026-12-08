@@ -9,7 +9,7 @@ import (
 func usageText() string {
 	return "usage: verdict demo|fetch|post|triage|report|next|show|verify|doctor|calibrate|" +
 		"fetch-local|run|loop|panel|record|adopt|ingest|fix|check-tree|ready|pr-wait|gate|threads|trend|risk|handoff|index|journal|" +
-		"backtest|learn|pack|init|skill|upgrade|uninstall|mcp|serve|dashboard|config|drain|acp|lsp [opts]\n" +
+		"backtest|learn|pack|extension|init|skill|upgrade|uninstall|mcp|serve|dashboard|config|drain|acp|lsp [opts]\n" +
 		"  demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>] [--json]\n" +
 		"    one review, zero setup: a public GitHub pull request by URL (gh when signed in for\n" +
 		"    github.com, the anonymous API otherwise) or your own working tree when the argument\n" +
@@ -20,7 +20,8 @@ func usageText() string {
 		"    review and prints it — posting is structurally out of reach. Exit 2 is usage, 1 a\n" +
 		"    typed refusal, 3 a cancel.\n" +
 		"  fetch <owner/repo> <pr> [--base-sha|--since <sha>] [--provider github|gitlab|gitcafe|forgejo|bitbucket|azure] " +
-		"[--index <ref|dir>] [--context <file|dir>] [--spec <file>] [--issue <ref>] [--ignore <glob>] [--no-default-excludes] " +
+		"[--index <ref|dir>] [--context <file|dir>] [--spec <file>] [--issue <ref>] [--evidence <name>] " +
+		"[--ignore <glob>] [--no-default-excludes] " +
 		"[--preview] [--consent-over-budget] [--show-prompts] [--chunk] [--json]\n" +
 		"    <owner/repo> <pr> may be one pull/merge request URL (it implies --provider), or omitted: the pair is then read\n" +
 		"    from the origin remote and the bundle recorded for the current branch, or, when none records it, the\n" +
@@ -63,6 +64,7 @@ func usageText() string {
 		"    surfaced by report --cost). Unset: estimate off, fetch as today.\n" +
 		"  fetch-local <owner/repo> <name> [--staged] [--range A[..|...]B] [--base R]\n" +
 		"        [--stash [n]] [--worktree] [--scan <path>] [--index <ref|dir>] [--context <file|dir>] [--spec <file>] " +
+		"[--evidence <name>] " +
 		"[--ignore <glob>] [--no-default-excludes] [--preview]\n" +
 		"        [--consent-over-budget] [--allow-head-controls] [--show-prompts] [--chunk]\n" +
 		"        [-- paths...] [--json]\n" +
@@ -725,6 +727,12 @@ func usageText() string {
 		"    findings.json (review comments[]), and expect.json with rules[] and\n" +
 		"    optional not_rules[]. A missing case file or required command skips\n" +
 		"    the case; any skip or failure makes the command exit 1.\n" +
+		"  extension test <name> [--json]\n" +
+		"    run the conformance kit over one external program the settings file\n" +
+		"    lists under extensions, in the same sandbox and limits as a review:\n" +
+		"    each case prints pass or FAIL, and any failure exits 1. Nothing runs\n" +
+		"    that the settings do not list by absolute path and sha256\n" +
+		"    (docs/extensions.md).\n" +
 		"  upgrade [--version <v>] [--dry-run] [--json]\n" +
 		"    explicit, channel-aware self-update. Installer-managed installs verify the\n" +
 		"    release (cosign bundle when present, SHA-256 always), smoke-test, and\n" +

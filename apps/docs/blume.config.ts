@@ -8,6 +8,7 @@ import { custom, filesystem } from "blume/sources";
 import { docsPage } from "./docs-index.ts";
 import { docsRoute, docsSections } from "./navigation.ts";
 import { changelogSource } from "./sources/changelog.ts";
+import { extensionsSource } from "./sources/extensions.ts";
 import { troubleshootingSource } from "./sources/troubleshooting.ts";
 
 const title = "Verdict";
@@ -89,6 +90,7 @@ export default defineConfig({
         }),
       ),
       custom(troubleshootingSource()),
+      custom(extensionsSource()),
     ],
   },
 

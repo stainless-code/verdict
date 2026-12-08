@@ -110,7 +110,7 @@ func cancelDrain(t *testing.T, commander core.Commander, cause error, grace time
 		done <- outcome{err: err, res: res}
 	}()
 	pid := readPid(t, leader)
-	testenv.Until(t, func() bool { return !pidAlive(pid) })
+	testenv.Until(t, func() bool { return overOrGone(t, pid) })
 	start := time.Now()
 	ctx.fire()
 	select {
@@ -123,6 +123,13 @@ func cancelDrain(t *testing.T, commander core.Commander, cause error, grace time
 		t.Fatal("Run did not return after the context ended its drain")
 		return drained{}
 	}
+}
+
+// overOrGone reports a leader that has exited, which Run keeps uncollected
+// until its group needs no more signals.
+func overOrGone(t *testing.T, pid int) bool {
+	t.Helper()
+	return !pidAlive(pid) || unreaped(t, pid)
 }
 
 // TestBudgetKillOutranksTheLeftBehindRecord proves a leader the budget hook

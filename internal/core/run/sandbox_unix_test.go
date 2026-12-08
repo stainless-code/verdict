@@ -73,11 +73,11 @@ func requireReviewSandbox(t *testing.T) {
 	switch runtime.GOOS {
 	case "darwin":
 		if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
-			t.Skipf("sandbox-exec is not present: %v", err)
+			testenv.SkipMechanismf(t, "sandbox-exec is not present: %v", err)
 		}
 	case "linux":
 		if err := testenv.BwrapProbe(t.Context()); err != nil {
-			t.Skipf("bubblewrap cannot run here: %v", err)
+			testenv.SkipMechanismf(t, "bubblewrap cannot run here: %v", err)
 		}
 	}
 }
@@ -1430,7 +1430,7 @@ func visibleTempDir(t *testing.T) string {
 	if dir := cacheTempDir(t); dir != "" && !inHiddenRoot(dir) {
 		return dir
 	}
-	t.Skip("no test directory outside the review sandbox's hidden roots, so nothing here could leak")
+	testenv.SkipMechanismf(t, "no test directory outside the review sandbox's hidden roots, so nothing here could leak")
 	return ""
 }
 

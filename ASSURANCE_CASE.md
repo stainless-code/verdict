@@ -254,10 +254,11 @@ how a reader can tell.
 and measurements). Display never certifies a check: `report` records no
 outcome.
 
-**Scanner evidence is a pilot, not a claim.** `contrib/scanner-evidence/` is an
-operator-invoked out-of-tree adapter. Its README states plainly that a rule
-match is a candidate, never "reproduced", and that a clean scan never means
-safe. Verdict core does not import, discover, or execute it.
+**Scanner evidence is a candidate, not a claim.** `contrib/scanner-evidence/` is
+a separately installed evidence extension. Verdict runs it only when the
+operator listed it with its digest and asked for it, sandboxed as `SECURITY.md`
+describes, and discovers none. A rule match is a candidate, never "reproduced",
+and a clean scan never means safe.
 
 **Review quality is bounded by the model, not proven by the gate.** The gate
 proves that a finding's quote is real and that every required hunk carries a

@@ -1,6 +1,7 @@
 package fetchcore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -102,10 +103,7 @@ func checkoutOptions(ctx context.Context, s *session) ([]string, error) {
 // mode's base commit, or the empty tree on an unborn HEAD where the staged
 // tree has no parent to diff against (matching the classic --cached read).
 func isolationBase(mode *localMode) string {
-	if mode.baseSHA == "" {
-		return gitEmptyTree
-	}
-	return mode.baseSHA
+	return cmp.Or(mode.baseSHA, mode.emptyTree)
 }
 
 // scrubIsolation best-effort removes a half-created checkout after a

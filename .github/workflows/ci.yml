@@ -208,6 +208,10 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # This lane proves its bubblewrap works, so a test that needs the real
+      # mechanism fails here where it would skip.
+      VERDICT_REQUIRE_SANDBOX: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -293,6 +297,16 @@ jobs:
           go test -count=1 -v -run '^TestLinuxReviewHasItsOwnNetwork$' ./internal/core/run/ > "$RUNNER_TEMP/netns-guard.log" 2>&1 \
             || { cat "$RUNNER_TEMP/netns-guard.log"; exit 1; }
           grep -q '^--- PASS: TestLinuxReviewHasItsOwnNetwork' "$RUNNER_TEMP/netns-guard.log"
+
+      - name: Prove the extension sandbox's boundary tests ran (no silent skip)
+        shell: bash
+        run: |
+          # `make ci-go` is not verbose, so show the lines that say they ran.
+          go test -count=1 -v -run '^(TestNoHostSocketIsReachable|TestSharedMemoryIsRefusedOnLinux)$' \
+            ./internal/core/extension/ > "$RUNNER_TEMP/extension-guard.log" 2>&1 \
+            || { cat "$RUNNER_TEMP/extension-guard.log"; exit 1; }
+          grep '^--- PASS: TestNoHostSocketIsReachable' "$RUNNER_TEMP/extension-guard.log"
+          grep -E -- '--- PASS: TestSharedMemoryIsRefusedOnLinux' "$RUNNER_TEMP/extension-guard.log"
 
   go-macos:
     name: 🐹 Go (macos-latest)

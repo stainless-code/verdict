@@ -40,6 +40,10 @@ type Command struct {
 	// cannot open the operator's /dev/tty to push input into it (TIOCSTI).
 	// The group kill reaches it alike, the session leader leading its group.
 	NewSession bool
+	// MemoryCap, when positive, bounds the resident memory of the child and
+	// every process descended from it, in bytes. The watchdog samples the tree
+	// and kills it past the cap, and refuses to start where it cannot sample.
+	MemoryCap int64
 }
 
 // Result is one completed process: the captured streams plus the wait
@@ -69,6 +73,11 @@ type Result struct {
 	// running and the commander stopped it, on a deadline or a cancel alike. A
 	// command that exited on its own reads false, however late.
 	Stopped bool
+	// MemoryExceeded reports that the tree passed [Command.MemoryCap], and
+	// MemoryUnmeasured that it could no longer be sampled; either way the
+	// commander killed it.
+	MemoryExceeded   bool
+	MemoryUnmeasured bool
 }
 
 // Commander runs one process to completion. The production implementation

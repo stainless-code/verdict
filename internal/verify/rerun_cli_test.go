@@ -18,6 +18,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 const bundleRel = ".verdict/state/5201/"
@@ -68,7 +69,7 @@ func rewriteHistory(t *testing.T, root string, edit func(*core.VerifyRun)) {
 func sandboxMissing(t *testing.T, got *verifyEnvelope) {
 	t.Helper()
 	if got.Error != nil && got.Error.Code == "sandbox-unavailable" {
-		t.Skipf("no enforced sandbox on this host: %s", got.Error.Message)
+		testenv.SkipMechanismf(t, "no enforced sandbox on this host: %s", got.Error.Message)
 	}
 }
 

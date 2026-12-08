@@ -167,12 +167,6 @@ func seatbeltLoopbackRules(box *reviewBox) string {
 	return seatbeltLoopbackDenial + strings.Join(allows, "")
 }
 
-// seatbeltTTYDenial closes every terminal to a review launch, after the
-// shared device writes re-open /dev/tty: with a terminal fd an agent can push
-// input into the operator's shell (TIOCSTI), read-only or not. The launch
-// also starts in a session of its own, with no controlling terminal.
-const seatbeltTTYDenial = `(deny file-read* file-write* file-ioctl (literal "/dev/tty") (regex #"^/dev/ttys[0-9]+$"))`
-
 // systemCABundle is macOS's PEM bundle of the system roots. A TLS client that
 // loads its roots from the keychain (codex's) fails without the keychain
 // brokers; SSL_CERT_FILE points it at the bundle instead.
@@ -192,10 +186,11 @@ var bwrapHiddenRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 // bwrapReviewHead and bwrapReviewSpaces are the Linux shape's fixed parts
 // after the runner: a read-only host, then, past the directories the view
 // rebuilds, a fresh /dev and a /proc under a private PID namespace, so other
-// processes' environments stay hidden.
+// processes' environments stay hidden, and no capability, which a verdict run
+// as root would hand on to undo these mounts.
 var (
 	bwrapReviewHead   = []string{hostsandbox.ROBind, "/", "/"}
-	bwrapReviewSpaces = []string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid"}
+	bwrapReviewSpaces = []string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", hostsandbox.CapDrop, "ALL"}
 )
 
 // bwrapOwnNetwork is a network namespace holding nothing but its own loopback,
@@ -231,8 +226,10 @@ var keychainState = filepath.Join("Library", "Keychains")
 // the runner it spawns, the posture data.sandbox publishes, and what the
 // policy is built from, kept so it is checked again before every launch.
 type reviewBox struct {
-	projects    *statePath
-	project     *agentcatalog.ProjectState
+	projects *statePath
+	project  *agentcatalog.ProjectState
+	// table reads the credential table again, as written and resolved.
+	table       func() ([]string, error)
 	mechanism   string
 	runner      string
 	posture     string
@@ -604,6 +601,8 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	if err != nil {
 		return nil, "", err
 	}
+	root, reviewer := st.workDir(), ownLogins(def)
+	box.table = func() ([]string, error) { return in.ReviewLocations(reviewer, root, true) }
 	// A stand-in for the launch's wrapper, which is made fresh and holds nothing.
 	if _, err := box.prefix([]string{filepath.Join(os.TempDir(), contenttree.SnapshotPrefix+"plan")}, "", false); err != nil {
 		return nil, "", err
@@ -992,10 +991,37 @@ type launchBox struct {
 }
 
 // launch prepares one sandboxed launch with its working directory cwd: the
-// launch's own project directory (launchProject).
+// credential table as it is now, and the launch's own project directory
+// (launchProject).
 func (b *reviewBox) launch(cwd string) (*launchBox, error) {
-	out := &launchBox{box: b}
-	return out, b.launchProject(out, cwd)
+	fresh := *b
+	out := &launchBox{box: &fresh}
+	if err := fresh.relist(); err != nil {
+		return out, err
+	}
+	return out, fresh.launchProject(out, cwd)
+}
+
+// relist adds what the credential table names now to the box: a token refresh
+// or a backup can leave a copy beside a login between two launches.
+func (b *reviewBox) relist() error {
+	if b.table == nil {
+		return nil
+	}
+	written, err := b.table()
+	if err != nil {
+		return err
+	}
+	resolved, err := hostsandbox.ResolvePaths(written, false)
+	if err != nil {
+		return err //nolint:wrapcheck // the shared resolver names the offending location
+	}
+	if b.mechanism == hostsandbox.BwrapTool {
+		b.written = hostsandbox.CleanUnique(slices.Concat(b.written, written))
+		written = nil
+	}
+	b.credentials = hostsandbox.CleanUnique(slices.Concat(b.credentials, written, resolved))
+	return nil
 }
 
 // launchProject makes the launch's own project directory — the one the CLI
@@ -1149,7 +1175,8 @@ func (b *reviewBox) bwrapPrefix(writable []string, bin string) ([]string, error)
 //     binary (or its directory) readable, their ancestors' metadata
 //     readable, the device writes a process needs, and every terminal
 //     closed;
-//  5. the credential table denied, reads and writes;
+//  5. the credential table and every name beside an entry that starts with
+//     its name denied, reads and writes;
 //  6. the row's data paths re-allowed, reads and writes, so a login the
 //     table would hide stays the agent's, each directory's own entry pinned
 //     so it cannot be swapped for a link;
@@ -1167,8 +1194,13 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 		func() error { return hostsandbox.WriteRules(&b, "allow", writable) },
 		func() error { return seatbeltBinaryRead(&b, bin, writable) },
 		func() error { return seatbeltAncestors(&b, writable, bin) },
-		func() error { b.WriteString(hostsandbox.SeatbeltDeviceWrites + seatbeltTTYDenial); return nil },
-		func() error { return hostsandbox.WriteRules(&b, "deny", box.credentials) },
+		// The launch also starts in a session of its own, with no controlling
+		// terminal.
+		func() error {
+			b.WriteString(hostsandbox.SeatbeltDeviceWrites + hostsandbox.SeatbeltTTYDenial)
+			return nil
+		},
+		func() error { return hostsandbox.PrefixDenials(&b, box.credentials) },
 		func() error { return seatbeltStateRules(&b, box.state, true) },
 		func() error { return seatbeltStateRules(&b, box.readOnly, false) },
 		func() error { return seatbeltLoginDenials(&b, box.shellFileLogins) },
@@ -1190,8 +1222,8 @@ func seatbeltReadDenials(b *strings.Builder, writable []string) error {
 		return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 	}
 	for _, dir := range hostsandbox.ExpandRealpaths(snapshotBases(writable)) {
-		if err := seatbeltRegex(b, "deny file-read*", filepath.Join(dir, contenttree.SnapshotPrefix), ""); err != nil {
-			return err
+		if err := hostsandbox.SeatbeltRegex(b, "deny file-read*", filepath.Join(dir, contenttree.SnapshotPrefix), ""); err != nil {
+			return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 		}
 	}
 	return nil
@@ -1350,20 +1382,10 @@ func seatbeltLoginDenials(b *strings.Builder, logins []statePath) error {
 // spellings, the stem followed by tail.
 func seatbeltPrefix(b *strings.Builder, rule string, s statePath, tail string) error {
 	for _, dir := range hostsandbox.ExpandRealpaths([]string{filepath.Dir(s.path)}) {
-		if err := seatbeltRegex(b, rule, filepath.Join(dir, filepath.Base(s.path)), tail); err != nil {
-			return err
+		if err := hostsandbox.SeatbeltRegex(b, rule, filepath.Join(dir, filepath.Base(s.path)), tail); err != nil {
+			return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 		}
 	}
-	return nil
-}
-
-// seatbeltRegex renders one rule on the regex `^<quoted path><tail>`.
-func seatbeltRegex(b *strings.Builder, rule, path, tail string) error {
-	literal, err := hostsandbox.SeatbeltLiteral("^" + hostsandbox.SeatbeltRegexQuote(path) + tail)
-	if err != nil {
-		return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
-	}
-	fmt.Fprintf(b, "(%s (regex %s))", rule, literal)
 	return nil
 }
 
@@ -1792,8 +1814,9 @@ func (b *reviewBox) checkState() error {
 }
 
 // ownLogin reports whether a credential location is the agent's own login:
-// a catalog row names it as a writable entry of its own (claude's keychain,
-// codex's auth.json), so a writable directory may hold it. An operator's
+// a catalog row names it as a writable entry of its own (claude's keychain
+// and credentials file), so a writable directory may hold it, and a prefix
+// entry names the copies a token refresh leaves beside it too. An operator's
 // prefs entry never owns one.
 func (b *reviewBox) ownLogin() func(string) bool {
 	if b.operator {
@@ -1804,7 +1827,26 @@ func (b *reviewBox) ownLogin() func(string) bool {
 		own = append(own, s.path)
 	}
 	own = hostsandbox.ExpandRealpaths(own)
-	return func(credential string) bool { return slices.Contains(own, credential) }
+	prefixes := prefixEntries(b.state)
+	return func(credential string) bool {
+		return slices.Contains(own, credential) ||
+			slices.ContainsFunc(prefixes, func(s statePath) bool { return s.encloses(credential) })
+	}
+}
+
+// prefixEntries are the entries that take every name starting with theirs,
+// each spelled under its directory as written and resolved.
+func prefixEntries(state []statePath) []statePath {
+	var out []statePath
+	for _, s := range state {
+		if !s.prefix {
+			continue
+		}
+		for _, dir := range hostsandbox.ExpandRealpaths([]string{filepath.Dir(s.path)}) {
+			out = append(out, statePath{path: filepath.Join(dir, filepath.Base(s.path)), prefix: true})
+		}
+	}
+	return out
 }
 
 // checkEntry checks one writable state entry against the spellings of HOME

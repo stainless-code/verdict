@@ -385,6 +385,8 @@ type fetchRunCtx struct { //nolint:govet // field grouping documents the run sta
 	panelList    []string
 	contextFiles []contextFile
 	previewData  *core.PreviewData
+	// extensions are the evidence extensions this run asked for, nil for none.
+	extensions *extensionRun
 	// stagedDiff is the diff a scan synthesized in memory. The exclusion pass
 	// filters it and publishes full.diff, so unfiltered bytes never land in the
 	// bundle before the filter runs; nil reads full.diff from disk instead.

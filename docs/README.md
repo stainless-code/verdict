@@ -13,6 +13,7 @@ publishing a page adds a route in `apps/docs/sources/`, not a second copy.
 ## Published on the site
 
 - [Refusal codes](troubleshooting.md): every refusal code the binary can emit, with its cause and its fix, kept in sync with the registry by the archtest guard.
+- [Extensions](extensions.md): the protocol for the external programs you allow Verdict to run: how to list one, what it can reach, and what it reads and prints.
 
 ## Repository-only
 

@@ -44,11 +44,23 @@ const (
 	roBindFDOption = "--ro-bind-fd"
 )
 
+// SeccompOption names the descriptor of a [SeccompFilter].
+const SeccompOption = "--seccomp"
+
+// The mounts a launch that bounds its memory adds.
+const (
+	DevBind     = "--dev-bind"
+	CapDrop     = "--cap-drop"
+	UnshareIPC  = "--unshare-ipc"
+	devicesRoot = "/dev"
+)
+
 // bwrapOperands is how many arguments each option a gated argv holds takes.
 var bwrapOperands = map[string]int{
 	ROBind: 2, Bind: 2, roBindTryOption: 2, roBindFDOption: 2, symlinkOption: 2,
 	Tmpfs: 1, dirOption: 1, remountOption: 1, "--dev": 1, "--proc": 1,
-	"--unshare-pid": 0, "--unshare-net": 0, "--new-session": 0, "--die-with-parent": 0,
+	"--unshare-pid": 0, "--unshare-net": 0, "--new-session": 0, "--die-with-parent": 0, SeccompOption: 1,
+	DevBind: 2, CapDrop: 1, UnshareIPC: 0,
 }
 
 // systemRoots are the roots a sandbox replaces, which only root can relink.
@@ -98,12 +110,27 @@ func NewGate(argv []string, extra []*os.File, hidden *Hidden, unmoved func() err
 		releaseSources(g.mounts)
 		return nil, jq.Sealed("open the sandbox's gate", err)
 	}
+	// The mark is a directory in /dev, so it goes ahead of the remount that
+	// turns /dev read-only; both are done before the command can start.
+	if at := remountOfDevices(argv[:end]); at > 0 {
+		end = at
+	}
 	fd := firstExtraFD + len(extra)
 	g.Files = append(slices.Clone(extra), g.report, g.wait)
 	g.Argv = slices.Concat(argv[:1], []string{"--info-fd", strconv.Itoa(fd), "--block-fd", strconv.Itoa(fd + 1)},
 		argv[1:end], []string{dirOption, gateMark}, argv[end:])
 	go g.watch()
 	return g, nil
+}
+
+// remountOfDevices is where options turn /dev read-only, 0 for nowhere.
+func remountOfDevices(options []string) int {
+	for i := 1; i+1 < len(options); i++ {
+		if options[i] == remountOption && options[i+1] == devicesRoot {
+			return i
+		}
+	}
+	return 0
 }
 
 // open makes the report file and the release pipe. The report is a file, not a
@@ -411,7 +438,7 @@ func mounted(mounts []mount, option string, operands []string) []mount {
 // covers reports whether the option mounts something over a path below "/".
 func covers(option string, operands []string) bool {
 	switch option {
-	case symlinkOption, dirOption, remountOption:
+	case symlinkOption, dirOption, remountOption, SeccompOption, CapDrop:
 		return false
 	}
 	return len(operands) > 0 && operands[len(operands)-1] != string(filepath.Separator)

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	skillfs "github.com/stainless-code/verdict"
@@ -22,7 +23,7 @@ import (
 
 // Run executes `fetch <owner/repo> <pr> [--base-sha|--since <sha>]
 // [--provider <name>] [--index <ref|dir>] [--context <file|dir>]
-// [--spec <file>] [--issue <ref>] [--consent-over-budget]
+// [--spec <file>] [--issue <ref>] [--evidence <name>] [--consent-over-budget]
 // [--allow-head-controls] [--show-prompts] [--chunk] [--json]`, returning the
 // process exit code.
 // Human progress goes to the runner's human stream; --json mode prints
@@ -49,8 +50,9 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 
 // RunLocal executes `fetch-local <owner/repo> <name> [--staged]
 // [--range A[..|...]B] [--base R] [--stash [n]] [--worktree] [--scan <path>]
-// [--index <ref|dir>] [--consent-over-budget] [--allow-head-controls]
-// [--show-prompts] [--chunk] [-- paths...] [--json]`, returning the process
+// [--index <ref|dir>] [--evidence <name>] [--consent-over-budget]
+// [--allow-head-controls] [--show-prompts] [--chunk] [-- paths...] [--json]`,
+// returning the process
 // exit code.
 func RunLocal(ctx context.Context, r *cli.Runner, args []string, req readcommon.Request) int {
 	r.Repo, r.Pr = req.Repo, req.Pr
@@ -78,14 +80,16 @@ func RunLocal(ctx context.Context, r *cli.Runner, args []string, req readcommon.
 // adapter-routed streams.
 func fetchRequest(r *cli.Runner, req *readcommon.Request, f *fetchcore.Flags) *fetchcore.Request {
 	return &fetchcore.Request{
-		ReadRequest:  fetchRead(r, req),
-		Flags:        *f,
-		SettingsPath: cli.SettingsPath(req.Env["HOME"], req.Env["XDG_CONFIG_HOME"]),
-		Effective:    r.Effective,
-		JSONMode:     r.JSONMode,
-		Warnings:     append([]string{}, r.Warnings...),
-		Human:        r.Human,
-		Diag:         r.Diag,
+		ReadRequest:      fetchRead(r, req),
+		Flags:            *f,
+		SettingsPath:     cli.SettingsPath(req.Env["HOME"], req.Env["XDG_CONFIG_HOME"]),
+		ExtensionRunner:  coreexec.Watchdog{},
+		ExtensionEnviron: os.Environ(),
+		Effective:        r.Effective,
+		JSONMode:         r.JSONMode,
+		Warnings:         append([]string{}, r.Warnings...),
+		Human:            r.Human,
+		Diag:             r.Diag,
 	}
 }
 
@@ -102,14 +106,16 @@ func fetchRead(r *cli.Runner, req *readcommon.Request) core.ReadRequest {
 // fetchLocalRequest builds the core fetch-local request.
 func fetchLocalRequest(r *cli.Runner, req *readcommon.Request, f *fetchcore.LocalFlags) *fetchcore.LocalRequest {
 	return &fetchcore.LocalRequest{
-		ReadRequest:  fetchRead(r, req),
-		Flags:        *f,
-		SettingsPath: cli.SettingsPath(req.Env["HOME"], req.Env["XDG_CONFIG_HOME"]),
-		Effective:    r.Effective,
-		JSONMode:     r.JSONMode,
-		Warnings:     append([]string{}, r.Warnings...),
-		Human:        r.Human,
-		Diag:         r.Diag,
+		ReadRequest:      fetchRead(r, req),
+		Flags:            *f,
+		SettingsPath:     cli.SettingsPath(req.Env["HOME"], req.Env["XDG_CONFIG_HOME"]),
+		ExtensionRunner:  coreexec.Watchdog{},
+		ExtensionEnviron: os.Environ(),
+		Effective:        r.Effective,
+		JSONMode:         r.JSONMode,
+		Warnings:         append([]string{}, r.Warnings...),
+		Human:            r.Human,
+		Diag:             r.Diag,
 	}
 }
 
@@ -187,12 +193,13 @@ func parseFetchFlags(r *cli.Runner, args []string) (fetchcore.Flags, int, bool) 
 var fetchValueWants = map[string]string{
 	"--base-sha": "<sha>",
 	"--since":    "<sha>",
-	"--provider": "<name>",
+	"--provider": operandName,
 	flagIndex:    "<ref|dir>",
 	flagContext:  "<file|dir>",
 	flagSpec:     "<file>",
 	flagIssue:    "<ref>",
 	flagIgnore:   "<glob>",
+	flagEvidence: operandName,
 }
 
 // parseFetchToken consumes one fetch argument, returning the next index plus a
@@ -220,7 +227,7 @@ func parseFetchToken(r *cli.Runner, f *fetchcore.Flags, args []string, i int) (i
 		f.ChunkFlag = true
 	default:
 		return i, r.ReportUsage(&cli.UsageError{Message: core.Msgf("unknown flag '%s' for fetch (want --base-sha|--since <sha>, "+
-			"--provider <name>, --index <ref|dir>, --issue <ref>, --consent-over-budget, --allow-head-controls, "+
+			"--provider <name>, --index <ref|dir>, --issue <ref>, --evidence <name>, --consent-over-budget, --allow-head-controls, "+
 			"--ignore <glob>, --no-default-excludes, --preview, --show-prompts, --chunk, --json)", a)}), true
 	}
 	return i, 0, false
@@ -301,7 +308,7 @@ func parseLocalToken(r *cli.Runner, f *fetchcore.LocalFlags, args []string, i in
 	default:
 		if strings.HasPrefix(a, "-") {
 			return i, r.ReportUsage(&cli.UsageError{Message: core.Msgf("unknown flag '%s' for fetch-local (want --staged, "+
-				"--range <A..B>, --base <ref>, --stash [n], --worktree, --scan <path>, --index <ref|dir>, "+
+				"--range <A..B>, --base <ref>, --stash [n], --worktree, --scan <path>, --index <ref|dir>, --evidence <name>, "+
 				"--consent-over-budget, --allow-head-controls, --ignore <glob>, --no-default-excludes, "+
 				"--preview, --show-prompts, --chunk, -- <paths>, --json)", a)}), true
 		}
@@ -320,9 +327,11 @@ var localValueWants = map[string]string{
 	flagContext: "<file|dir>",
 	flagSpec:    "<file>",
 	flagScan:    "<path>",
-	"--range":   "A[..|...]B",
-	"--base":    "<ref>",
-	flagIndex:   "<ref|dir>",
+	// An allowlisted extension, repeatable.
+	flagEvidence: operandName,
+	"--range":    "A[..|...]B",
+	"--base":     "<ref>",
+	flagIndex:    "<ref|dir>",
 }
 
 // parseLocalOption consumes fetch-local's value and default-exclusion flags.
@@ -365,6 +374,8 @@ func setLocalValue(f *fetchcore.LocalFlags, name, value string) {
 		f.Spec = append(f.Spec, value)
 	case flagScan:
 		f.Scan = append(f.Scan, value)
+	case flagEvidence:
+		f.Evidence = append(f.Evidence, value)
 	case "--range":
 		f.RangeSpec = value
 	case "--base":
@@ -394,6 +405,8 @@ func setFetchValue(f *fetchcore.Flags, name, value string) {
 		f.Spec = append(f.Spec, value)
 	case flagIssue:
 		f.Issue = append(f.Issue, value)
+	case flagEvidence:
+		f.Evidence = append(f.Evidence, value)
 	case "--provider":
 		f.HasProvider, f.Provider = true, value
 	case flagIndex:
@@ -415,6 +428,8 @@ const (
 	flagChunk      = "--chunk"
 	flagIndex      = "--index"
 	flagPreview    = "--preview"
+	operandName    = "<name>"
+	flagEvidence   = "--evidence"
 )
 
 // CheckFlags validates fetch's flags alone, reporting a usage error on r

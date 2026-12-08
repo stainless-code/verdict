@@ -43,12 +43,13 @@ func TestExecuteTimeoutKillsTree(t *testing.T) {
 // the suspended primary thread is resumed: a grandchild spawned at start is
 // already inside the job, and the child is running afterwards.
 func TestSpawnedChildIsInJobBeforeItRuns(t *testing.T) {
-	proc, _, _, err := spawnWatched(t.Context(), &core.Command{
+	child, err := spawnWatched(t.Context(), &core.Command{
 		Argv: []string{"bash", "-c", "exec sleep 30"}, Env: os.Environ(),
 	}, &canceller{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	proc := child.proc
 	defer reapWatched(t, proc)
 	tr := treeFor(proc)
 	if tr == nil {
@@ -141,12 +142,13 @@ func assertJoblessRefusal(t *testing.T, commander core.Commander, marker string)
 // signalable, so a deadline that lands while Wait still drains is not recorded
 // as an orphan kill.
 func TestEmptyJobHasNoSurvivor(t *testing.T) {
-	proc, _, _, err := spawnWatched(t.Context(), &core.Command{
+	child, err := spawnWatched(t.Context(), &core.Command{
 		Argv: []string{"bash", "-c", "exit 0"}, Env: os.Environ(),
 	}, &canceller{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	proc := child.proc
 	defer releaseTree(proc)
 	if err := proc.Wait(); err != nil {
 		t.Fatal(err)

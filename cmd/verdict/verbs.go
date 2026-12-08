@@ -13,6 +13,7 @@ import (
 	demo "github.com/stainless-code/verdict/internal/demo"
 	"github.com/stainless-code/verdict/internal/doctor"
 	drainverb "github.com/stainless-code/verdict/internal/drain"
+	"github.com/stainless-code/verdict/internal/extension"
 	"github.com/stainless-code/verdict/internal/fetch"
 	"github.com/stainless-code/verdict/internal/fix"
 	"github.com/stainless-code/verdict/internal/gate"
@@ -104,6 +105,7 @@ var verbTable = []verbSpec{
 	{Name: "backtest", Arity: arityOptional, Run: backtestverb.Run},
 	{Name: "learn", Arity: arityBare, Run: learn.Run},
 	{Name: "pack", Arity: arityBare, Run: pack.Run},
+	{Name: "extension", Arity: arityBare, Run: extension.Run},
 	{Name: "init", Arity: arityBare, Run: scaffold.Run},
 	{Name: verbSkill, Arity: arityBare, Run: runSkillVerb},
 	{Name: "upgrade", Arity: arityBare, Run: nil},

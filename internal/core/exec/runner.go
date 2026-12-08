@@ -81,14 +81,22 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	}
 	var owner canceller
 	proc.Cancel = owner.own(proc, cmd.GracePeriod, runnerCancel(ctx, proc, cmd.GracePeriod, &owner.expired))
-	if err := startTree(proc); err != nil {
+	leader, err := holdLeader(proc)
+	if err != nil {
+		releaseTree(proc)
 		return core.Result{}, err
 	}
+	if err := startTree(proc); err != nil {
+		leader.abandon()
+		return core.Result{}, err
+	}
+	leader.started()
 	defer releaseTree(proc)
 	stop := owner.watch(ctx)
-	runErr := proc.Wait()
+	leader.await()
 	stop()
 	endLeftBehind(ctx, proc, cmd.GracePeriod)
+	runErr := owner.collect(leader)
 	res, err := waitResult(cmd, proc, runErr, stdout, stderr, limit, owner.expired.Load())
 	res.Stopped = owner.stopped.Load()
 	return res, err
@@ -119,9 +127,8 @@ func waitResult(cmd *core.Command, proc *osexec.Cmd, runErr error,
 }
 
 // runnerCancel is the Runner's Cancel hook: [cancelHook], plus the end of what
-// an already exited leader left in its group. A group id stays taken while the
-// group has a member, so the signal reaches that tree alone, and an empty group
-// answers ESRCH.
+// an already exited leader left in its group. The [canceller] calls it only
+// while the leader is uncollected, so the group id is still its own.
 func runnerCancel(ctx context.Context, proc *osexec.Cmd, grace time.Duration, expired *atomic.Bool) func() error {
 	cancel := cancelHook(ctx, proc, grace, expired)
 	return func() error {
@@ -133,16 +140,9 @@ func runnerCancel(ctx context.Context, proc *osexec.Cmd, grace time.Duration, ex
 	}
 }
 
-// endLeftBehind ends the tree of a collected leader when the context has ended.
-// os/exec drops the Cancel hook once it collects the leader, while Wait may
-// still be draining a descendant's pipe, and the Runner has no sweep to end
-// that descendant later.
-//
-// Only a tree that still has a member is signaled. A group id cannot be reused
-// while the group has members, so a group that kept one since the leader exited
-// is this run's own, and can pass to another only after emptying between this
-// check and the signal. The check cannot tell a group that emptied during the
-// drain and had its id handed out again before the look.
+// endLeftBehind ends the tree of an exited leader when the context has ended,
+// before that leader is collected: the Runner has no sweep to end a descendant
+// later.
 func endLeftBehind(ctx context.Context, proc *osexec.Cmd, grace time.Duration) {
 	if ctx.Err() != nil && treeSignalable(proc) {
 		terminateGroup(proc, grace)

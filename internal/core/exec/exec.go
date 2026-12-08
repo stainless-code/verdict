@@ -25,7 +25,10 @@ import (
 // process-group kill on timeout, orphan sweep on clean exits, and the
 // shell `wait` exit code (128+signo for signaled processes). It is the only
 // combined-capture runner; every other verb uses [Runner].
-type Watchdog struct{}
+type Watchdog struct {
+	// table is the process reader a test replaces; nil is [processTable].
+	table processReader
+}
 
 // Run starts cmd.Argv in its own process group with combined output
 // capture — unless [core.Command.StdoutSink] asks for the streams apart —
@@ -37,23 +40,36 @@ type Watchdog struct{}
 // orphan sweep ended it. A nil Stdin or Env inherits the caller's. Infra
 // failures (spawn) come back as errors; completed processes — any exit code —
 // come back as results.
-func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
-	if len(cmd.Argv) == 0 {
-		return core.Result{}, &core.StartError{Err: errEmptyArgv}
+func (d Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	read := d.table
+	if read == nil {
+		read = processTable
 	}
-	var owner canceller
-	proc, out, stderr, err := spawnWatched(ctx, cmd, &owner)
+	cmd, mark, err := ready(ctx, cmd, read)
 	if err != nil {
 		return core.Result{}, &core.StartError{Err: err}
 	}
+	defer mark.close()
+	var owner canceller
+	child, err := spawnWatched(ctx, cmd, &owner)
+	if err != nil {
+		return core.Result{}, &core.StartError{Err: err}
+	}
+	proc, out, stderr := child.proc, child.out, child.stderr
 	defer releaseTree(proc)
-	// Wait returns once the child has exited and its output is drained, with
-	// waitDelay bounding a descendant that holds the pipe.
 	stop := owner.watch(ctx)
-	waitErr := proc.Wait()
+	stopMemory := watchMemory(ctx, proc, &memoryWatch{capBytes: cmd.MemoryCap, mark: mark, read: read, halt: owner.halt})
+	// await returns once the child has exited and its output is drained, with
+	// waitDelay bounding a descendant that holds the pipe.
+	child.leader.await()
 	stop()
-	timedOut, decoy := sweepVerdict(proc, owner.expired.Load(), owner.leftKilled.Load())
-	exit := waitExit(proc, waitErr, owner.expired.Load())
+	// The leader stays uncollected through the sweep and the last reading of
+	// its tree, so its number and its group's stay its own.
+	timedOut, decoy := owner.sweep()
+	memory := stopMemory()
+	swept, sweepErr := mark.end(context.WithoutCancel(ctx), read)
+	timedOut, decoy = withEscaped(timedOut, decoy, leftRunning(&memory, swept, sweepErr, cmd.MemoryCap > 0))
+	exit := waitExit(proc, owner.collect(child.leader), owner.expired.Load())
 	res := core.Result{
 		Stdout:          out.String(),
 		ExitCode:        exit,
@@ -62,6 +78,9 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		StdoutTruncated: out.Truncated(),
 		StdoutTapped:    cmd.StdoutTap != nil,
 		Stopped:         owner.stopped.Load(),
+
+		MemoryExceeded:   memory.exceeded,
+		MemoryUnmeasured: memory.unmeasured,
 	}
 	if cmd.StdoutSink != nil {
 		// The combined capture received stderr alone.
@@ -79,9 +98,53 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	return res, nil
 }
 
-// sweepVerdict settles the timeout flags after Wait. The budget's kill of a
-// running leader comes first; otherwise a tree the leader left behind, ended
-// at the cancel or found by the sweep, is a decoy timeout.
+// ready refuses what cannot be run or watched, and returns cmd with its
+// sandbox marked.
+func ready(ctx context.Context, cmd *core.Command, read processReader) (*core.Command, *launchMark, error) {
+	if len(cmd.Argv) == 0 {
+		return nil, nil, errEmptyArgv
+	}
+	if err := measurable(ctx, cmd.MemoryCap, read); err != nil {
+		return nil, nil, err
+	}
+	return markLaunch(cmd)
+}
+
+// measurable refuses a memory cap this host cannot enforce, before anything
+// runs.
+func measurable(ctx context.Context, capBytes int64, read processReader) error {
+	if capBytes <= 0 {
+		return nil
+	}
+	if _, err := readProcesses(ctx, read); err != nil {
+		return watchdogError("the memory cap cannot be enforced: " + err.Error())
+	}
+	return nil
+}
+
+// leftRunning reports a launch that left something running outside its group,
+// by the memory watch or by the sweep of a macOS sandbox. The sweep's find is
+// an escape only for a capped launch, which owes its whole tree back. A launch
+// that could not be swept may have left anything, and is unmeasured if capped.
+func leftRunning(memory *memoryReport, swept bool, sweepErr error, capped bool) bool {
+	if sweepErr != nil {
+		memory.unmeasured = memory.unmeasured || capped
+		return true
+	}
+	return memory.escaped || swept && capped
+}
+
+// withEscaped counts a process that left the group as the orphaned tree it is.
+func withEscaped(timedOut, decoy, escaped bool) (bool, bool) {
+	if escaped && !timedOut {
+		return true, true
+	}
+	return timedOut, decoy
+}
+
+// sweepVerdict settles the timeout flags of an exited leader. The budget's kill
+// of a running leader comes first; otherwise a tree the leader left behind,
+// ended at the cancel or found by the sweep, is a decoy timeout.
 func sweepVerdict(proc *osexec.Cmd, timedOut, leftKilled bool) (bool, bool) {
 	switch {
 	case timedOut:
@@ -94,14 +157,19 @@ func sweepVerdict(proc *osexec.Cmd, timedOut, leftKilled bool) (bool, bool) {
 
 var errEmptyArgv = watchdogError("empty argv")
 
-func spawnWatched(ctx context.Context, cmd *core.Command,
-	owner *canceller,
-) (*osexec.Cmd, *boundedBuffer, *boundedBuffer, error) {
+// watched is one started watchdog command.
+type watched struct {
+	proc        *osexec.Cmd
+	leader      *heldLeader
+	out, stderr *boundedBuffer
+}
+
+func spawnWatched(ctx context.Context, cmd *core.Command, owner *canceller) (*watched, error) {
 	//nolint:gosec // G204: argv is the operator's own verify command (the documented bash -c model), not external input.
 	proc := osexec.CommandContext(ctx, executable(cmd), cmd.Argv[1:]...)
 	proc.Args[0] = cmd.Argv[0]
 	if err := setGroup(proc, cmd.NewSession); err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 	proc.Cancel = owner.own(proc, cmd.GracePeriod, cancelHook(ctx, proc, cmd.GracePeriod, &owner.expired))
 	proc.WaitDelay = waitDelay
@@ -125,16 +193,23 @@ func spawnWatched(ctx context.Context, cmd *core.Command,
 	proc.Stdin = cmd.Stdin
 	proc.Dir = cmd.Dir
 	proc.ExtraFiles = cmd.ExtraFiles
+	leader, err := holdLeader(proc)
+	if err != nil {
+		releaseTree(proc)
+		return nil, err
+	}
 	if err := proc.Start(); err != nil {
+		leader.abandon()
 		releaseTree(proc)
 		// Wrapped: a caller tells a command line too long by its errno.
-		return nil, nil, nil, fmt.Errorf("start command: %w", err) //nolint:wrapcheck // spawn message assembled here
+		return nil, fmt.Errorf("start command: %w", err) //nolint:wrapcheck // spawn message assembled here
 	}
+	leader.started()
 	if err := armStarted(proc); err != nil {
 		releaseTree(proc)
-		return nil, nil, nil, err
+		return nil, err
 	}
-	return proc, out, stderr, nil
+	return &watched{proc: proc, leader: leader, out: out, stderr: stderr}, nil
 }
 
 // cancelHook is the Cancel hook both commanders install: it ends the command's
@@ -179,6 +254,9 @@ type canceller struct {
 	// stopped records that a running leader was ended, for any reason.
 	stopped atomic.Bool
 	claimed bool
+	// collected ends every group signal: it is set before the leader is
+	// collected, and the number is free from then on.
+	collected bool
 }
 
 // own binds proc to c and returns the Cancel hook to install: hook, then the
@@ -189,6 +267,9 @@ func (c *canceller) own(proc *osexec.Cmd, grace time.Duration, hook func() error
 	return func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		if c.collected {
+			return os.ErrProcessDone
+		}
 		err := hook()
 		switch {
 		case err == nil:
@@ -199,6 +280,38 @@ func (c *canceller) own(proc *osexec.Cmd, grace time.Duration, hook func() error
 		}
 		return err
 	}
+}
+
+// halt ends the group of a leader that is still running, for a reason of the
+// watchdog's own. An exited leader's group is the sweep's. The leader may exit
+// after the look, but it cannot be collected before the signal: [collect] takes
+// mu first.
+func (c *canceller) halt() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.collected && !leaderExited(c.proc.Process) {
+		_ = killGroup(c.proc) //nolint:errcheck // already gone is the goal
+	}
+}
+
+// sweep settles the timeout flags of an exited leader, ending what it left
+// behind. It claims the tree first, so a context ending meanwhile adds nothing.
+func (c *canceller) sweep() (timedOut, decoy bool) {
+	c.mu.Lock()
+	c.claimed = true
+	expired, leftKilled := c.expired.Load(), c.leftKilled.Load()
+	c.mu.Unlock()
+	return sweepVerdict(c.proc, expired, leftKilled)
+}
+
+// collect waits out a signal in flight, rules out any later one, and collects
+// the leader. mu is not held while collecting: os/exec waits there for a Cancel
+// hook that takes it.
+func (c *canceller) collect(leader *heldLeader) error {
+	c.mu.Lock()
+	c.collected = true
+	c.mu.Unlock()
+	return leader.collect()
 }
 
 // watch ends what an exited leader left in its tree as soon as ctx ends,
@@ -214,7 +327,7 @@ func (c *canceller) watch(ctx context.Context) (stop func()) {
 		case <-ctx.Done():
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			if leaderExited(c.proc.Process) {
+			if !c.collected && leaderExited(c.proc.Process) {
 				c.killLeftBehind()
 			}
 		case <-waitDone:

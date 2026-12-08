@@ -53,6 +53,7 @@ body:
         - backtest
         - learn
         - pack
+        - extension
         - init
         - install
         - skill

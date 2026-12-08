@@ -153,7 +153,7 @@ func githubBundle(
 	dir, repo, pr string, fc fetchCap, chunkActive bool,
 ) (any, string, error) {
 	r := ctx2.runner
-	if herr := buildHunksTSV(dir+suffixFullDiff, dir+"/hunks.tsv"); herr != nil {
+	if herr := buildHunksTSV(dir+suffixFullDiff, dir+suffixHunksTSV); herr != nil {
 		return nil, "", herr
 	}
 	if _, err := writeIdentityFile(ctx, r.commander, dir,
@@ -394,6 +394,9 @@ func fetchPrepare(ctx2 *fetchRunCtx, req *Request, f *Flags) (*budgetState, stri
 		return nil, "", ref
 	}
 	if ref := clearNonDeltaDelta(dir, f); ref != nil {
+		return nil, "", ref
+	}
+	if ref := dropOldEvidence(ctx2); ref != nil {
 		return nil, "", ref
 	}
 	return &budget, dir, nil

@@ -427,9 +427,9 @@ Fix: pass a comma-separated glob list (e.g. `src/*.ts`) together with `--rule`, 
 
 ## `bad-settings`
 
-Cause: the settings file is malformed, carries an unknown placeholder, or names an invalid operator-defined agent under `agents` — an unknown key, a blank or relative binary, a name outside `[a-z0-9][a-z0-9-]*`, or a collision with a shipped agent.
+Cause: the settings file is malformed, carries an unknown placeholder, or names an invalid operator-defined agent under `agents` — an unknown key, a blank or relative binary, a name outside `[a-z0-9][a-z0-9-]*`, or a collision with a shipped agent — or an invalid entry under `extensions`: a relative path, a program not named `verdict-<kind>-<name>`, a missing or malformed `sha256`, or a kind verdict does not run.
 
-Fix: keep only the eleven accepted top-level keys (including `$schema`): `$schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox`. Fix the named `$.agents.*` field (or choose a non-colliding name), then re-run. Agent definitions belong only in the prefs file, never in `.verdict/config.json` (see `docs/manual.md`).
+Fix: keep only the twelve accepted top-level keys (including `$schema`): `$schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox/extensions`. Fix the named `$.agents.*` or `$.extensions.*` field (or choose a non-colliding name), then re-run. Agent definitions belong only in the prefs file, never in `.verdict/config.json` (see `docs/manual.md`).
 
 ## `bad-settings-credentials`
 
@@ -595,7 +595,7 @@ Fix: trim the file named above under its cap, then re-run.
 
 ## `conflicted-tree`
 
-Cause: the checkout carries unresolved merge conflicts.
+Cause: the checkout carries unresolved merge conflicts. `fetch-local --staged` refuses them too: an index with unmerged paths has no tree to review.
 
 Fix: resolve the conflicts (or abort the merge), then re-run.
 
@@ -762,6 +762,66 @@ Fix: re-run the same `drain --post` command. The ledger skips replies already po
 Cause: every rendered summary part and comment is present in the live remote lists for this reviewed head.
 
 Fix: re-fetch to refresh remote evidence, or use `--force` to deliberately republish. Retry a partially published review directly; `post` refreshes live remote evidence and writes only missing content.
+
+## `extension-bad-output`
+
+Cause: an extension printed something protocol version 1 does not allow: a line that is not one JSON object, a wrong number of lines, an unknown or repeated key, a candidate naming a file or line the view does not hold, or an `incomplete` result with no reason. Nothing it said is kept.
+
+Fix: run `verdict extension test <name>` and send its output to the extension's author, or drop `--evidence`.
+
+## `extension-content-unavailable`
+
+Cause: verdict could not build the read-only view the extension reads: there is no local checkout, the reviewed commit is not in it, or the content is over 100,000 files or 1 GiB.
+
+Fix: run inside a clone that holds the reviewed commit (`git fetch`), then re-run.
+
+## `extension-digest-mismatch`
+
+Cause: the program or a tool at a pinned path no longer has the `sha256` your settings file records. It was not run.
+
+Fix: read the file now at that path. Record its new `sha256` only if you trust it.
+
+## `extension-failed`
+
+Cause: the extension exited non-zero, reported an error of its own, left processes behind, or could not be started.
+
+Fix: read the message, check the extension's own requirements with `verdict extension test <name>`, then re-run, or drop `--evidence`.
+
+## `extension-invalid`
+
+Cause: a pinned path is not a readable executable file, or it sits inside the reviewed checkout, where the change under review could replace it. It was not run.
+
+Fix: install the program outside the checkout, make it executable, and point the entry at it.
+
+## `extension-limit`
+
+Cause: the extension passed its wall-clock, CPU or memory limit, printed over 1 MiB to stdout or stderr, wrote a file over the size limit, or returned over 200 candidates.
+
+Fix: raise `timeout_seconds`, `cpu_seconds` or `memory_mib` on the entry, or review a smaller change. The output and candidate caps are fixed.
+
+## `extension-nonconformant`
+
+Cause: `verdict extension test` ran the program and at least one case of the conformance kit failed.
+
+Fix: read the `FAIL` lines, fix the program against [the extension protocol](extensions.md), then re-run.
+
+## `extension-protocol-mismatch`
+
+Cause: the program does not speak protocol version 1, or its handshake names another kind or name than the settings entry.
+
+Fix: install the release that matches this verdict and the entry.
+
+## `extension-sandbox-unavailable`
+
+Cause: there is no OS sandbox to run the program in, the sandbox probe failed, or its memory could not be measured. Extensions are never run unsandboxed.
+
+Fix: on Linux, install bubblewrap and allow unprivileged user namespaces. Extensions run on Linux and macOS only.
+
+## `extension-unlisted`
+
+Cause: `--evidence` or `extension test` named an extension your settings file does not list. verdict runs no program it was not told to.
+
+Fix: add it under `extensions` with its kind, absolute path and `sha256` ([the extension protocol](extensions.md)), then re-run.
 
 ## `fetch-failed`
 

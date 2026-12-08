@@ -51,6 +51,10 @@ func localScriptReq(
 	}
 }
 
+// stagedRange is how a staged run spells its reads: HEAD to the tree written
+// from the index, never the live index.
+const stagedRange = "\x00" + localTestHead + "\x00" + localTestTree
+
 // stagedLocalCommander scripts one non-isolated --staged run over diff.
 // The trusted-base probes script absent: hermetic runs carry no
 // repository policy unless a test says otherwise (see scriptBasePolicy).
@@ -59,14 +63,14 @@ func stagedLocalCommander(t *testing.T, diff string) *scriptCommander {
 	cmdr := &scriptCommander{
 		t: t,
 		out: map[string]scriptResult{
-			"git\x00rev-parse\x00--is-inside-work-tree":              {stdout: "true\n"},
-			"git\x00branch\x00--show-current":                        {stdout: "main\n"},
-			"git\x00rev-parse\x00HEAD":                               {stdout: localTestHead + "\n"},
-			"git\x00write-tree":                                      {stdout: localTestTree + "\n"},
-			"git\x00diff\x00--cached":                                {stdout: diff},
-			"git\x00diff\x00--no-renames\x00--name-only\x00--cached": {stdout: "a.txt\n"},
-			"git\x00diff\x00--numstat\x00--cached":                   {stdout: "1\t1\ta.txt\n"},
-			"git\x00ls-files\x00--others\x00--exclude-standard":      {stdout: ""},
+			"git\x00rev-parse\x00--is-inside-work-tree":                {stdout: "true\n"},
+			"git\x00branch\x00--show-current":                          {stdout: "main\n"},
+			"git\x00rev-parse\x00HEAD":                                 {stdout: localTestHead + "\n"},
+			"git\x00write-tree":                                        {stdout: localTestTree + "\n"},
+			"git\x00diff" + stagedRange:                                {stdout: diff},
+			"git\x00diff\x00--no-renames\x00--name-only" + stagedRange: {stdout: "a.txt\n"},
+			"git\x00diff\x00--numstat" + stagedRange:                   {stdout: "1\t1\ta.txt\n"},
+			"git\x00ls-files\x00--others\x00--exclude-standard":        {stdout: ""},
 		},
 	}
 	scriptEmptyBasePolicy(cmdr, localTestHead)

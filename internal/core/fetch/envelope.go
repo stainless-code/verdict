@@ -43,6 +43,7 @@ func writeEvidenceAndProcedure(
 
 // writeTail lands a remote bundle's evidence, procedure, and consent receipt.
 func writeTail(ctx context.Context, ctx2 *fetchRunCtx, in impactInput, req *Request, f *Flags, budget *budgetState) error {
+	ctx2.reviewsCommit(in.head)
 	if err := writeEvidenceAndProcedure(ctx, ctx2, in, f.Context, f.Spec, req.TimeUTC()); err != nil {
 		return err
 	}
@@ -482,6 +483,7 @@ func fetchTailLocal(
 	if ref := finalizeLocalRun(ctx, ctx2, req, f, mode.baseSHA, listed); ref != nil {
 		return nil, "", ref
 	}
+	ctx2.reviewsLocal(mode)
 	if err := writeEvidence(ctx, ctx2, impactInput{index: f.Index, head: mode.headSHA}, f.Context, f.Spec, req.TimeUTC()); err != nil {
 		return nil, "", err
 	}
@@ -531,6 +533,9 @@ func writeEvidence(ctx context.Context, ctx2 *fetchRunCtx, in impactInput, conte
 		return err
 	}
 	if err := writeImpact(ctx, ctx2, in); err != nil {
+		return err
+	}
+	if err := runExtensions(ctx, ctx2); err != nil {
 		return err
 	}
 	if ctx2.contextLoaded {

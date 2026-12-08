@@ -543,7 +543,7 @@ func TestRunnerCancelAfterTheLeaderExitedEndsItsGroup(t *testing.T) {
 	done := startRun(ctx, Runner{}, heldInput(release),
 		`(while :; do sleep 0.05; done) & echo $! > "$1"; echo $$ > "$2"`, survivorFile, leaderFile)
 	leader := readPid(t, leaderFile)
-	testenv.Until(t, func() bool { return !pidAlive(leader) })
+	testenv.Until(t, func() bool { return overOrGone(t, leader) })
 	if left := readPid(t, survivorFile); !pidAlive(left) {
 		t.Fatalf("survivor %d is not running before the cancel", left)
 	}
@@ -601,8 +601,8 @@ func unreaped(t *testing.T, pid int) bool {
 
 // TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout drives the order
 // os/exec allows: the deadline passes under a running leader, the leader exits
-// on its own and Wait reaps it, and only then does the Cancel hook look. The
-// run keeps the leader's exit and records no kill.
+// on its own, and only then does the Cancel hook look. The run keeps the
+// leader's exit and records no kill.
 func TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout(t *testing.T) {
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "leader.pid")
@@ -629,7 +629,7 @@ func TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout(t *testing.T) {
 		}
 	})
 	touch(t, exitFile)
-	testenv.Until(t, func() bool { return !pidAlive(leader) })
+	testenv.Until(t, func() bool { return overOrGone(t, leader) })
 	letGo()
 	res := awaitResult(t, done)
 	if res.ExitCode != 3 || res.TimedOut || res.Decoy {
@@ -670,7 +670,7 @@ func TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill(t *testing.T) {
 	ctx := make(manualDeadline)
 	done := startRun(ctx, Watchdog{}, nil, `sleep 30 & echo $! > "$1"; echo $$ > "$2"`, holderFile, leaderFile)
 	leader := readPid(t, leaderFile)
-	testenv.Until(t, func() bool { return !pidAlive(leader) })
+	testenv.Until(t, func() bool { return overOrGone(t, leader) })
 	close(ctx)
 	res := awaitResult(t, done)
 	if res.ExitCode != 0 || !res.TimedOut || !res.Decoy {
