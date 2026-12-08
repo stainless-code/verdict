@@ -103,7 +103,8 @@ jobs:
           set -eu
           [ "${{ steps.first.outputs.version }}" = 0.0.0-test.1 ]
           [ -x "${{ steps.first.outputs.path }}" ]
-          "${{ steps.first.outputs.path }}" --version | grep -q 0.0.0-test.1
+          out="$("${{ steps.first.outputs.path }}" --version)"
+          grep -q 0.0.0-test.1 <<<"$out"
           [ "$(command -v verdict)" = "${{ steps.first.outputs.path }}" ]
           grep -q '"version":"0.0.0-test.1"' "$(dirname "${{ steps.first.outputs.path }}")/.verdict-installer"
           echo "outputs, PATH, and --version ok: ${{ steps.first.outputs.path }}"
@@ -208,4 +209,5 @@ jobs:
         run: |
           set -eu
           [ -x "$RUNNER_TOOL_CACHE/setup-verdict/0.0.0-test.3/verdict" ]
-          "$RUNNER_TOOL_CACHE/setup-verdict/0.0.0-test.3/verdict" --version | grep -q 0.0.0-test.3
+          out="$("$RUNNER_TOOL_CACHE/setup-verdict/0.0.0-test.3/verdict" --version)"
+          grep -q 0.0.0-test.3 <<<"$out"

@@ -110,16 +110,23 @@ jobs:
         run: |
           # Hermetic by construction: --help/--list/error paths never touch the
           # network, never run doctor, and HOME points at a temp dir.
+          # Output is captured before grep reads it: under pipefail, a grep -q
+          # that exits early can fail the command still writing to it.
           export HOME="$RUNNER_TEMP/fakehome"
           mkdir -p "$HOME"
           ./install-skill.sh --help >/dev/null
-          ./install-skill.sh --list | grep -q '^absent:   agents'
-          ./install-skill.sh --list --agent qwen | grep -q '^absent:   qwen'
+          out="$(./install-skill.sh --list)"
+          grep -q '^absent:   agents' <<<"$out"
+          out="$(./install-skill.sh --list --agent qwen)"
+          grep -q '^absent:   qwen' <<<"$out"
           ./install-skill.sh --agent nope >/dev/null 2>&1 && exit 1 || true
           ./install-skill.sh --dir relative/path >/dev/null 2>&1 && exit 1 || true
-          XDG_CONFIG_HOME="$HOME/.xdg" ./install-skill.sh --list --agent opencode | grep -q "$HOME/.xdg/opencode/skills"
-          CLAUDE_CONFIG_DIR="$HOME/claude" ./install-skill.sh --list --agent claude | grep -q "$HOME/claude/skills"
-          ./install-skill.sh --list --detect | grep -q '^absent:   agents'
+          out="$(XDG_CONFIG_HOME="$HOME/.xdg" ./install-skill.sh --list --agent opencode)"
+          grep -q "$HOME/.xdg/opencode/skills" <<<"$out"
+          out="$(CLAUDE_CONFIG_DIR="$HOME/claude" ./install-skill.sh --list --agent claude)"
+          grep -q "$HOME/claude/skills" <<<"$out"
+          out="$(./install-skill.sh --list --detect)"
+          grep -q '^absent:   agents' <<<"$out"
           echo "skill installer smoke ok"
 
   installers:
