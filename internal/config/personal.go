@@ -18,9 +18,11 @@ import (
 
 // SettingsPath returns the operator settings file path from HOME and
 // XDG_CONFIG_HOME: the one spelling the prefs layer and the pack reader use.
+// A relative XDG_CONFIG_HOME is ignored, as XDG says: it would resolve where
+// verdict runs, and a checkout's own file would read as the operator's.
 func SettingsPath(home, xdg string) string {
 	base := home + "/.config"
-	if xdg != "" {
+	if filepath.IsAbs(xdg) {
 		base = xdg
 	}
 	return filepath.Join(base, "verdict", "settings.json")

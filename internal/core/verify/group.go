@@ -260,7 +260,7 @@ func (st *state) executeValidation(ctx context.Context, dir, now string, req *Re
 		At: now, Group: receipt.Group, Command: receipt.Command, Tree: receipt.Tree,
 		Status: runStatus(receipt.Passed), Rerun: req.replay != nil, Exit: new(receipt.Exit), TimedOut: receipt.TimedOut,
 		Sandboxed: receipt.Sandboxed, SandboxMechanism: receipt.SandboxMechanism,
-		EnvAllowlist: receipt.EnvAllowlist, Shared: receipt.Shared,
+		SandboxUnixSockets: run.sandbox.unixSockets(), EnvAllowlist: receipt.EnvAllowlist, Shared: receipt.Shared,
 	}); ref != nil {
 		return nil, st.withWarnings(ref)
 	}

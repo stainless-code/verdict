@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -36,6 +37,11 @@ func TestParsePersonal(t *testing.T) {
 
 // TestRegistryPathUsesSettingsDirectory pins platform paths and XDG precedence.
 func TestRegistryPathUsesSettingsDirectory(t *testing.T) {
+	// Only a value absolute on this platform takes precedence.
+	shared := "/Shared Config"
+	if runtime.GOOS == "windows" {
+		shared = "C:/Shared Config"
+	}
 	tests := []struct {
 		name string
 		home string
@@ -44,7 +50,7 @@ func TestRegistryPathUsesSettingsDirectory(t *testing.T) {
 	}{
 		{name: "default", home: `/home/alice`, want: `/home/alice/.config/verdict/projects.json`},
 		{name: "windows home", home: filepath.FromSlash(`C:/Users/Alice`), want: `C:/Users/Alice/.config/verdict/projects.json`},
-		{name: "xdg with space", home: `~`, xdg: filepath.FromSlash(`C:/Shared Config`), want: `C:/Shared Config/verdict/projects.json`},
+		{name: "xdg with space", home: `~`, xdg: filepath.FromSlash(shared), want: shared + `/verdict/projects.json`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

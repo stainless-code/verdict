@@ -272,7 +272,7 @@ func (st *state) warnSandboxLimits(sb *sandbox) {
 		st.human("» sandbox: network-only (unshare --net) — no mount, filesystem, or PID isolation")
 		st.warn(msgSandboxNetworkOnly)
 	}
-	if sb.rules.UnixSockets {
+	if sb.unixSockets() {
 		st.warn(msgSandboxUnixSockets)
 	}
 	if w := exposedSecretsWarning(sb.name(), st.req.Environ); w != "" {
@@ -378,7 +378,7 @@ func (st *state) record(ctx context.Context, bundle *bundleHandle, now string, r
 		return nil, st.withWarnings(ref)
 	}
 	status := runStatus(res.ExitCode == 0 && !res.TimedOut)
-	if ref := st.recordProof(ctx, bundle, receipt, status); ref != nil {
+	if ref := st.recordProof(ctx, bundle, receipt, status, sb); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
 	st.human(core.Msgf("receipt: %s/%s", dir, ReceiptFile))
@@ -428,11 +428,12 @@ func (st *state) recordPatch(bundle *bundleHandle, receipt *core.VerifyReceipt, 
 // recordProof adds the run to the history, then writes its receipt: a run the
 // history cannot take leaves no receipt to be graded.
 func (st *state) recordProof(ctx context.Context, bundle *bundleHandle, receipt *core.VerifyReceipt, status string,
+	sb *sandbox,
 ) *core.RefusalError {
 	if ref := st.appendHistory(ctx, bundle, &core.VerifyRun{
 		At: receipt.At, Command: receipt.Command, Sig: receipt.Sig, Tree: receipt.Tree, Status: status,
 		Rerun: st.req.replay != nil, Exit: new(receipt.Exit), TimedOut: receipt.TimedOut,
-		Sandboxed: receipt.Sandboxed, SandboxMechanism: receipt.SandboxMechanism,
+		Sandboxed: receipt.Sandboxed, SandboxMechanism: receipt.SandboxMechanism, SandboxUnixSockets: sb.unixSockets(),
 		EnvAllowlist: receipt.EnvAllowlist, Shared: receipt.Shared,
 	}); ref != nil {
 		return ref

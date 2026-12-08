@@ -1364,9 +1364,9 @@ Fix: check the pull request for the review. Re-run the preview and submit again 
 
 ## `posture-broader`
 
-Cause: `verify --rerun` was asked to run a recorded command with less isolation than the run that recorded it, or with an `--env-allowlist` name no recorded run passed.
+Cause: `verify --rerun` was asked to run a recorded command with less isolation than the run that recorded it, with an `--env-allowlist` name no recorded run passed, or (Linux) with unix sockets open under `sandbox.verify_unix_sockets` when the recorded sandbox had them shut.
 
-Fix: pass the sandbox flag the message names and drop the extra names, or run `verify` to record a new run.
+Fix: pass the sandbox flag the message names, drop the extra names, or remove the setting; or run `verify` to record a new run.
 
 ## `pr-not-open`
 

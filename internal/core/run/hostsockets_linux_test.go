@@ -19,8 +19,8 @@ const (
 	sessionKeyring = -3
 	userKeyring    = -4
 	keySetPerm     = 5
+	keyRevoke      = 3
 	keyLink        = 8
-	keyUnlink      = 9
 	keyRead        = 11
 	// ownerAll lets any process of the key's owner read it, whatever its
 	// session, so the test does not depend on the thread that forks.
@@ -58,14 +58,16 @@ func plantKey(t *testing.T) string {
 	if errno != 0 {
 		testenv.SkipMechanismf(t, "no kernel keyring here: %v", errno)
 	}
+	// Revoked, not unlinked: the session keyring holds it too, and can outlive
+	// this process.
+	t.Cleanup(func() {
+		_, _, _ = syscall.Syscall(syscall.SYS_KEYCTL, keyRevoke, key, 0) //nolint:errcheck // best effort
+	})
 	for _, call := range [][2]uintptr{{keySetPerm, ownerAll}, {keyLink, uintptr(user)}} {
 		if _, _, errno := syscall.Syscall(syscall.SYS_KEYCTL, call[0], key, call[1]); errno != 0 {
 			testenv.SkipMechanismf(t, "the key cannot be shared with a child: %v", errno)
 		}
 	}
-	t.Cleanup(func() {
-		_, _, _ = syscall.Syscall(syscall.SYS_KEYCTL, keyUnlink, key, uintptr(user)) //nolint:errcheck // best effort
-	})
 	serial := strconv.Itoa(int(key))
 	if got := readKey(serial); got != "read planted" {
 		testenv.SkipMechanismf(t, "the key cannot be read outside the sandbox either: %s", got)
@@ -147,5 +149,19 @@ func TestLinuxReviewRefusesWithoutTheFilter(t *testing.T) {
 	}
 	if _, err := os.Stat(ran); !os.IsNotExist(err) {
 		t.Errorf("the agent ran without the filter (%v)", err)
+	}
+}
+
+// TestPlantedKeyEndsWithItsTest: the session keyring can outlive the test
+// process, and every key left in it counts against the user's quota.
+func TestPlantedKeyEndsWithItsTest(t *testing.T) {
+	t.Parallel()
+	var serial string
+	t.Run("planted", func(t *testing.T) { serial = plantKey(t) })
+	if serial == "" {
+		t.Skip("no key was planted")
+	}
+	if got := readKey(serial); got != "refused ("+syscall.EKEYREVOKED.Error()+")" {
+		t.Errorf("reading the key after its test: %s, want it revoked", got)
 	}
 }

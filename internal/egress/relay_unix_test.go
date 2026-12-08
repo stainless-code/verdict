@@ -13,10 +13,13 @@ import (
 	"github.com/stainless-code/verdict/internal/egress"
 )
 
+// The tests below that pass a descriptor run one at a time: it does not close
+// on exec, as the sandbox's does not, so a parallel test's agent would inherit
+// it, under the very number that test's relay had just closed.
+
 // TestRelayAnswersWithTheAgentsExitStatus: the launch reads the relay's
 // status as the agent's.
 func TestRelayAnswersWithTheAgentsExitStatus(t *testing.T) {
-	t.Parallel()
 	for name, tc := range map[string]struct {
 		argv []string
 		want int
@@ -37,7 +40,6 @@ func TestRelayAnswersWithTheAgentsExitStatus(t *testing.T) {
 // TestRelayStartsNoAgentItCannotServe: an agent without its proxy would fail
 // somewhere harder to read.
 func TestRelayStartsNoAgentItCannotServe(t *testing.T) {
-	t.Parallel()
 	held, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +48,7 @@ func TestRelayStartsNoAgentItCannotServe(t *testing.T) {
 	busy := strconv.Itoa(portOf(t, held))
 	for name, args := range map[string][]string{
 		"a taken port":    {passedControl(t), busy, "-", "--", "/bin/sh", "-c", "exit 0"},
-		"no descriptor":   {"900", "0", "-", "--", "/bin/sh", "-c", "exit 0"},
+		"no descriptor":   {"2000000000", "0", "-", "--", "/bin/sh", "-c", "exit 0"},
 		"a path":          {"/nonexistent/proxy.sock", "0", "-", "--", "/bin/sh", "-c", "exit 0"},
 		"a standard file": {"0", "0", "-", "--", "/bin/sh", "-c", "exit 0"},
 		"by hand":         {"--help"},
@@ -72,7 +74,6 @@ func passedControl(t *testing.T) string {
 // TestRelayKeepsItsDescriptorFromTheAgent: the agent speaks to the proxy
 // through the relay's ports alone.
 func TestRelayKeepsItsDescriptorFromTheAgent(t *testing.T) {
-	t.Parallel()
 	control := passedControl(t)
 	args := []string{control, "0", "-", "--", "/bin/sh", "-c", "if [ -e /dev/fd/" + control + " ]; then exit 9; fi"}
 	if got := egress.Relay(args, io.Discard); got != 0 {

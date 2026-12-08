@@ -435,3 +435,20 @@ func TestInstallAgentsDedupesByResolvedTarget(t *testing.T) {
 		t.Fatalf("target = %q, want %q", det.Plans[0].Target, want)
 	}
 }
+
+// TestInstallIgnoresARelativeConfigHome: XDG says to, and verdict's own
+// settings read it the same way.
+func TestInstallIgnoresARelativeConfigHome(t *testing.T) {
+	t.Parallel()
+	req := newRequest(t)
+	req.Env["XDG_CONFIG_HOME"] = "cfg"
+	req.DryRun = true
+	det, ref := skill.InstallAgents(context.Background(), req, []string{"opencode"})
+	if ref != nil {
+		t.Fatalf("InstallAgents: %v", ref)
+	}
+	want := filepath.Join(req.Env["HOME"], ".config", "opencode", "skills", "verdict")
+	if len(det.Plans) != 1 || det.Plans[0].Target != want {
+		t.Errorf("plans = %+v, want one at %s", det.Plans, want)
+	}
+}

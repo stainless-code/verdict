@@ -30,6 +30,7 @@ const (
 	sandboxProbeTimeout    = 15 * time.Second
 	sandboxProbeCap        = 4 << 10
 	sandboxShellArgs       = 3
+	goosLinux              = "linux"
 
 	// sandboxMechanismBwrap, sandboxMechanismUnshareNet, and
 	// sandboxMechanismSandboxExec are the stable names the records carry, so a
@@ -258,6 +259,12 @@ func (sb *sandbox) name() string {
 	return sb.mechanism
 }
 
+// unixSockets reports whether the wrapper let the command make unix sockets
+// under the operator's allowance.
+func (sb *sandbox) unixSockets() bool {
+	return sb != nil && sb.rules.UnixSockets
+}
+
 // full reports whether the run had the full sandbox shape — bwrap or
 // sandbox-exec — which is what a recorded `sandboxed: true` means. The
 // network-only opt-in names its mechanism but is never `sandboxed`.
@@ -289,7 +296,7 @@ func prepareSandbox(
 // the full flag still requires bwrap.
 func sandboxMechanism(goos, root string, in sandboxInputs, networkOnly bool) (*sandbox, *core.RefusalError) {
 	switch goos {
-	case "linux":
+	case goosLinux:
 		return linuxSandboxMechanism(root, in, networkOnly)
 	case "darwin":
 		if networkOnly {

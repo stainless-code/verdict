@@ -159,7 +159,33 @@ func replayRefusal(req *Request, checks []core.VerifyRun) *core.RefusalError {
 			return ref
 		}
 	}
+	if ref := broaderSockets(runtime.GOOS, req, checks); ref != nil {
+		return ref
+	}
 	return broaderEnv(req, checks)
+}
+
+// broaderSockets refuses a replay that would open unix sockets a recorded
+// wrapper kept shut. Only the Linux sandbox reads the allowance, and a run
+// recorded under no sandbox, or the network-only one, had them already.
+func broaderSockets(goos string, req *Request, checks []core.VerifyRun) *core.RefusalError {
+	if goos != goosLinux || !req.Sandbox {
+		return nil
+	}
+	shut := slices.IndexFunc(checks, func(c core.VerifyRun) bool {
+		return isolation(c.SandboxMechanism) == isolationFull && !c.SandboxUnixSockets
+	})
+	if shut < 0 {
+		return nil
+	}
+	rules, ref := filterRules(sandboxInputs{hostEnv: req.Environ})
+	if ref != nil || !rules.UnixSockets {
+		return ref
+	}
+	return &core.RefusalError{Code: codePostureBroader, Message: core.Msgf(
+		"the recorded run of the %s had unix sockets shut, and sandbox.verify_unix_sockets now opens them — "+
+			"a re-run gets no broader posture, so nothing ran; remove the setting, or run verdict verify to record "+
+			"a new run", checkName(checks[shut].Group))}
 }
 
 // broaderEnv refuses an --env-allowlist name no recorded run passed.
@@ -354,6 +380,9 @@ func (st *state) notePosture(sb *sandbox) {
 	}
 	if sb.name() != recorded.SandboxMechanism {
 		st.differ("sandbox was " + mechanismName(recorded.SandboxMechanism) + " then and is " + mechanismName(sb.name()) + " now")
+	}
+	if recorded.SandboxUnixSockets && !sb.unixSockets() {
+		st.differ("unix sockets were open then and are not now")
 	}
 	now := sharedRels(st.shared)
 	for _, dir := range recorded.Shared {

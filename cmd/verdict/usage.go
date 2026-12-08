@@ -313,15 +313,17 @@ func usageText() string {
 		"    Every run is added to the bundle's verify-history.json (the newest 20 per check).\n" +
 		"    --rerun replays the recorded commands offline: the patch check and each deep group.\n" +
 		"    A command runs only on the content its record tested; moved content reads stale,\n" +
-		"    never a pass. The record's posture is the ceiling: less isolation than it had, or an\n" +
-		"    env name it did not pass, refuses posture-broader. status is fresh-pass, fail, or stale.\n" +
+		"    never a pass. The record's posture is the ceiling: less isolation than it had, unix\n" +
+		"    sockets it had shut, or an env name it did not pass, refuses posture-broader.\n" +
+		"    status is fresh-pass, fail, or stale.\n" +
 		"    Child env is default-deny (allowlist + LC_*; secret-named vars dropped unless opted in\n" +
 		"    via --env-allowlist or base-snapshotted .verdict/verify-env; dropped names warn).\n" +
 		"    Runs in its own process group (timeout kills the tree); known secret values\n" +
 		"    are redacted from the recorded tail.\n" +
-		"    --sandbox runs the command under an enforced sandbox: bwrap on Linux (no network,\n" +
-		"    unix sockets or kernel keyring; empty, read-only ~/.aws and ~/.ssh; a writable snapshot\n" +
-		"    root; a private /tmp; sandbox.verify_unix_sockets in your settings opens the sockets), and\n" +
+		"    --sandbox runs the command under an enforced sandbox: bwrap on Linux (no network or\n" +
+		"    kernel keyring; no connection to a host unix socket, socketpair still works, and\n" +
+		"    sandbox.verify_unix_sockets in your settings opens the sockets; empty, read-only\n" +
+		"    ~/.aws and ~/.ssh; a writable snapshot root; a private /tmp), and\n" +
 		"    sandbox-exec on macOS (no network, loopback included; no Mach services; writes\n" +
 		"    only to the snapshot and a private TMPDIR; credential paths and host /tmp\n" +
 		"    denied; no mount or PID namespace). Your checkout is read-only.\n" +
@@ -825,7 +827,7 @@ func usageText() string {
 		"  which wins over defaults. The settings file holds presentation (output,\n" +
 		"  layout, color) plus publish (footer receipt + leveled attribution + logo +\n" +
 		"  overview + diagrams + fix prompt) namespaces\n" +
-		"  (~/.config/verdict/settings.json, $XDG_CONFIG_HOME respected).\n" +
+		"  (~/.config/verdict/settings.json, an absolute $XDG_CONFIG_HOME respected).\n" +
 		"  --json on demo/fetch/post/triage/report/next/show/verify/doctor/calibrate/" +
 		"fetch-local/run/loop/record/adopt/fix/check-tree/ready/gate/trend/index/journal/backtest/learn/pack/init/" +
 		"skill/upgrade/uninstall/serve/config/acp/lsp: " +

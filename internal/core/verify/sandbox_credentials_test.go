@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
@@ -192,6 +193,49 @@ func TestSandboxRefusesARootHoldingACredential(t *testing.T) {
 		want := "the reviewed root " + root + " holds the credential path " + home
 		if ref == nil || ref.Code != codeSandboxUnavailable || !strings.Contains(ref.Message, want) {
 			t.Errorf("root %s: argv = %v, ref = %v; want %q", root, argv, ref, want)
+		}
+	}
+}
+
+// TestSandboxArgvCoversAStoreInsideAStoreOnce: the inner one is listed first,
+// and a remount of it after the outer cover would find no mount.
+func TestSandboxArgvCoversAStoreInsideAStoreOnce(t *testing.T) {
+	root := gitRoot(t)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, outer := filepath.Join(base, "home"), filepath.Join(base, "secrets")
+	inner := filepath.Join(outer, "child")
+	writeSandboxDirs(t, home, inner)
+	argv, ref := bwrapArgv(root, sandboxInputs{
+		childEnv: []string{"HOME=" + home},
+		hostEnv:  []string{"GH_CONFIG_DIR=" + inner, "DOCKER_CONFIG=" + outer},
+	})
+	if ref != nil {
+		t.Fatalf("bwrapArgv: %v", ref)
+	}
+	if got, want := coversWithin(argv, outer), []string{"--tmpfs", outer, "--remount-ro", outer}; !slices.Equal(got, want) {
+		t.Errorf("covers = %q, want %q", got, want)
+	}
+}
+
+// coversWithin is the directory covers and remounts argv makes at or below dir.
+func coversWithin(argv []string, dir string) []string {
+	var got []string
+	for i, arg := range argv[:len(argv)-1] {
+		if (arg == "--tmpfs" || arg == "--remount-ro") && hostsandbox.Within(argv[i+1], dir) {
+			got = append(got, arg, argv[i+1])
+		}
+	}
+	return got
+}
+
+func writeSandboxDirs(t *testing.T, dirs ...string) {
+	t.Helper()
+	for _, dir := range dirs {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

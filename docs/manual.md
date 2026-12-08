@@ -453,7 +453,7 @@ override history-logged).
 **Run history and `verify --rerun`.** The receipt holds the latest run;
 `<bundle>/verify-history.json` holds each one, patch and group runs alike: time,
 command, content tree, status (`fresh-pass`, `fail`, or `stale`), exit, and
-posture. It keeps the newest 20 runs of each check, never drops the run a re-run
+posture (`sandbox_unix_sockets` when your allowance opened them). It keeps the newest 20 runs of each check, never drops the run a re-run
 would replay, stays under 1 MiB, counts what it dropped in `dropped`, and warns
 when it drops. An unreadable history refuses `corrupt-store` before a command
 runs.
@@ -476,7 +476,12 @@ It reads the command from the history, not from `patch.json`. Each check reports
 The history is a file in the bundle, so a re-run treats it as untrusted: it can
 only narrow what your flags and the base controls allow. Flags that isolate less
 than the recorded run, or an `--env-allowlist` name no recorded run passed,
-refuse `posture-broader` before anything runs. A `verify.share` entry or
+refuse `posture-broader` before anything runs. So do
+[unix sockets](#unix-sockets-and-kernel-keyrings-linux): on Linux,
+`--rerun --sandbox` with `sandbox.verify_unix_sockets` set refuses a check
+recorded in a full sandbox with them shut, and a record that does not say counts
+as shut. A check recorded with them open replays with them shut once you remove
+the setting. A `verify.share` entry or
 `.verdict/verify-env` name the recorded run did not have is withheld. Anything
 that differs from the record is warned and listed in the check's
 `postureDiffers`. `--json` carries `data.status` (the worst check: `fail`, then
@@ -3502,7 +3507,8 @@ symlink entry; each symlink entry is counted without following it.
 named in warnings. A rule that would require more than two effective
 whole-segment `**` terms is also skipped with a warning to bound matching work.
 The local registry is `~/.config/verdict/projects.json`, or
-`$XDG_CONFIG_HOME/verdict/projects.json` when `XDG_CONFIG_HOME` is set. The
+`$XDG_CONFIG_HOME/verdict/projects.json` when `XDG_CONFIG_HOME` is an absolute
+path. The
 server writes it atomically with mode `0600`, and it expires after 24 hours.
 One entry per root and scan limits is shared with `dashboard` (schema 2; a
 schema-1 file rebuilds once): stored scan warnings carry no command name,
@@ -5092,8 +5098,8 @@ kernel that cannot load the filter, or a Linux architecture other than amd64
 and arm64, refuses `review-sandbox-unavailable` for a review and
 `sandbox-unavailable` for `verify`.
 
-What a launch loses is whatever needs a unix socket of its own or of the
-host's. A test suite that serves one fails under `verify --sandbox`. A user or
+What a launch loses is whatever needs a unix socket with a name of its own, or
+one of the host's. A test suite that serves one fails under `verify --sandbox`. A user or
 group that only a directory daemon knows may not resolve to a name inside.
 No verified agent needs a socket of the host's: run on Linux against a
 stand-in provider, `claude`, `codex` (in verdict's sandbox), and `pi`
@@ -6371,7 +6377,8 @@ panel every run keeps verdicts comparable and costs capped.
 
 The prefs file ends env sprawl without forcing migration. Path:
 `${XDG_CONFIG_HOME:-$HOME/.config}/verdict/settings.json` (`$XDG_CONFIG_HOME`
-respected, `$schema` key carries a schema hint that is never fetched).
+respected when it is an absolute path, and ignored when it is relative, as XDG
+says; the `$schema` key carries a schema hint that is never fetched).
 The file carries the four presentation namespaces below plus the typed personal
 layer (`review`, `spend`, `privacy`) described under "Typed repository
 configuration" above, operator-defined agents under `agents`, the org pack
@@ -7426,9 +7433,9 @@ temp root:
 - **No host process data.** `/proc/<host-pid>` does not exist, so the
   environment of the parent `verdict` process and every other same-uid
   process is unreadable.
-- **No unix socket, no kernel keyring.** The command cannot make a unix
-  socket, so no daemon's socket answers it wherever it sits, and it cannot
-  reach a keyring
+- **No unix socket of the host, no kernel keyring.** A connection to a host
+  socket is refused wherever the socket sits, while stream and seqpacket
+  `socketpair` stay allowed. The command cannot reach a keyring either
   ([the filter, and the opt-in](#unix-sockets-and-kernel-keyrings-linux)).
   `/run` is empty besides.
 - **No terminal injection.** `--new-session` starts the command in a new

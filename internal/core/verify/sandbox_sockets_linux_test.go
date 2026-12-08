@@ -97,13 +97,13 @@ func answerOn(t *testing.T, address string) {
 }
 
 // verified runs vcmd as verify does, gate and all, in the full sandbox of a
-// run whose own HOME and verdict HOME are home.
-func verified(t *testing.T, home, script, vcmd string) core.Result {
+// run whose own HOME and verdict HOME are home, with extra in its environment.
+func verified(t *testing.T, home, script, vcmd string, extra ...string) core.Result {
 	t.Helper()
 	root := t.TempDir()
 	writeSandboxFile(t, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
 	writeSandboxFile(t, filepath.Join(root, "probe.py"), script)
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}
+	env := append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}, extra...)
 	ctx, cancel := probeContext()
 	defer cancel()
 	sb, ref := prepareSandbox(ctx, coreexec.Watchdog{}, root, root,
@@ -168,12 +168,12 @@ func plantKey(t *testing.T) string {
 		userKeyring    = -4
 		setPerm        = 5
 		link           = 8
-		unlink         = 9
+		revoke         = 3
 		ownerAll       = 0x3f3f0000
 	)
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	desc, payload := "verdict-verify-test-"+strconv.Itoa(os.Getpid()), []byte("planted")
+	desc, payload := "verdict-verify-test-"+strconv.Itoa(os.Getpid())+"-"+t.Name(), []byte("planted")
 	kind, name := []byte("user\x00"), []byte(desc+"\x00")
 	session, user := sessionKeyring, userKeyring
 	key, _, errno := syscall.Syscall6(syscall.SYS_ADD_KEY, uintptr(unsafe.Pointer(&kind[0])),
@@ -182,14 +182,16 @@ func plantKey(t *testing.T) string {
 	if errno != 0 {
 		testenv.SkipMechanismf(t, "no kernel keyring here: %v", errno)
 	}
+	// Revoked, not unlinked: the session keyring holds it too, and can outlive
+	// this process.
+	t.Cleanup(func() {
+		_, _, _ = syscall.Syscall(syscall.SYS_KEYCTL, revoke, key, 0) //nolint:errcheck // best effort
+	})
 	for _, call := range [][2]uintptr{{setPerm, ownerAll}, {link, uintptr(user)}} {
 		if _, _, errno := syscall.Syscall(syscall.SYS_KEYCTL, call[0], key, call[1]); errno != 0 {
 			testenv.SkipMechanismf(t, "the key cannot be shared with a child: %v", errno)
 		}
 	}
-	t.Cleanup(func() {
-		_, _, _ = syscall.Syscall(syscall.SYS_KEYCTL, unlink, key, uintptr(user)) //nolint:errcheck // best effort
-	})
 	serial := strconv.Itoa(int(key))
 	script := filepath.Join(t.TempDir(), "probe.py")
 	writeSandboxFile(t, script, keyProbe)
@@ -255,4 +257,39 @@ func (noSeccompHost) Run(_ context.Context, cmd *core.Command) (core.Result, err
 		return core.Result{ExitCode: 1, Stderr: "bwrap: prctl(PR_SET_SECCOMP): Invalid argument\n"}, nil
 	}
 	return core.Result{}, nil
+}
+
+// TestBwrapStartsWithAStoreInsideAStore: both stay hidden under the outer
+// cover, which takes no write.
+func TestBwrapStartsWithAStoreInsideAStore(t *testing.T) {
+	requireBwrap(t)
+	home := homeOutsideTmp(t)
+	outer := filepath.Join(home, "secrets")
+	writeSandboxFile(t, filepath.Join(outer, "child", "hosts.yml"), "secret")
+	res := verified(t, home, "", `ls -A "$HOME/secrets" | wc -l; `+
+		`if { : > "$HOME/secrets/filled"; } 2>/dev/null; then echo writable; else echo read-only; fi`,
+		"GH_CONFIG_DIR="+filepath.Join(outer, "child"), "DOCKER_CONFIG="+outer)
+	requireOutput(t, res, "0\nread-only\n")
+}
+
+// TestPlantedKeyEndsWithItsTest: the session keyring can outlive the test
+// process, and every key left in it counts against the user's quota.
+func TestPlantedKeyEndsWithItsTest(t *testing.T) {
+	requireProbes(t)
+	var serial string
+	t.Run("planted", func(t *testing.T) { serial = plantKey(t) })
+	if serial == "" {
+		t.Skip("no key was planted")
+	}
+	key, err := strconv.Atoi(serial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const read = 11
+	buf := make([]byte, 64)
+	_, _, errno := syscall.Syscall6(syscall.SYS_KEYCTL, read, uintptr(key),
+		uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0, 0)
+	if errno != syscall.EKEYREVOKED {
+		t.Errorf("reading the key after its test = %v, want it revoked", errno)
+	}
 }

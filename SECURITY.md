@@ -32,7 +32,8 @@ In scope (highest priority first):
 
 - `verify --sandbox`, the enforced boundary: mount and namespace isolation
   under `bubblewrap` on Linux, with no capability even for root, and a system
-  call filter that leaves the command no unix socket of the host and no kernel
+  call filter that refuses the command a connection to any unix socket of the
+  host (stream and seqpacket `socketpair` stay allowed) and every kernel
   keyring (the operator's `sandbox.verify_unix_sockets` opens the sockets in
   its view, never the keyring); under
   `sandbox-exec` on macOS, the network and

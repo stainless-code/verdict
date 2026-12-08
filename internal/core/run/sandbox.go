@@ -659,7 +659,9 @@ func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string,
 	}
 	box.mechanism, box.runner, box.posture = mechanism, runner, postureSandboxed
 	box.loopbackTransport = def.LoopbackTransport != ""
-	allowance, err := sandboxAllowance(env)
+	// Verdict's own environment, not env: that one anchors a relative
+	// XDG_CONFIG_HOME where verdict runs, which the settings read ignores.
+	allowance, err := sandboxAllowance(st.req.Environ)
 	if err != nil {
 		return nil, err
 	}
