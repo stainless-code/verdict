@@ -386,8 +386,8 @@ stage_tap() {
 # part of run_all. `vsix` installs the extension's npm dependencies, so its job
 # holds a read-only token and nothing else. The release job lists the file it
 # made in the signed checksums.txt (require_vsix). `registries` publishes that
-# signed file from publish-extension.yml: it cannot write the release, and a
-# certificate it requests does not name release.yml.
+# signed file from publish-extension.yml: it cannot write the release or ask
+# for an OIDC token.
 stage_vsix() {
   local remote
   # This runs before the tag exists, so an untagged version is packaged too.
@@ -433,10 +433,9 @@ verify_vsix() {
 }
 
 # stage_registries publishes the .vsix the release carries to each registry that
-# has a credential. The Marketplace takes Trusted Publishing (OIDC) when
-# VSCE_TRUSTED_PUBLISHING=1, else VSCE_PAT.
+# has a token: VSCE_PAT for the VS Code Marketplace, OVSX_PAT for Open VSX.
 stage_registries() {
-  local failed="" marketplace=""
+  local failed=""
   # A Version-PR run reaches this job with a version nobody released.
   if [ "$(remote_tag_commit)" != "$(git rev-parse HEAD)" ]; then
     echo "release: $TAG is not the checked-out commit; no extension to publish"
@@ -444,24 +443,14 @@ stage_registries() {
   fi
   release_assets || die "GitHub Release $TAG does not exist; publish it before the extension"
   has_asset "$VSIX" "$RELEASE_ASSETS" || die "GitHub Release $TAG has no $VSIX; re-run the release job first"
-  if [ "${VSCE_TRUSTED_PUBLISHING:-}" = "1" ]; then
-    marketplace="--oidc"
-  elif [ -n "${VSCE_PAT:-}" ]; then
-    marketplace="--packagePath"
-  else
-    echo "::notice::VSCE_TRUSTED_PUBLISHING and VSCE_PAT are not set; $VSIX was not published to the VS Code Marketplace"
-  fi
+  [ -n "${VSCE_PAT:-}" ] || echo "::notice::VSCE_PAT is not set; $VSIX was not published to the VS Code Marketplace"
   [ -n "${OVSX_PAT:-}" ] || echo "::notice::OVSX_PAT is not set; $VSIX was not published to Open VSX"
-  if [ -z "$marketplace" ] && [ -z "${OVSX_PAT:-}" ]; then return 0; fi
+  if [ -z "${VSCE_PAT:-}" ] && [ -z "${OVSX_PAT:-}" ]; then return 0; fi
   [ -n "$STAGE_DIR" ] || STAGE_DIR="$(mktemp -d)"
   # Verified before the publishers are installed, while no third-party code is here.
   verify_vsix "$STAGE_DIR"
   without_secrets bun install --cwd clients/vscode --frozen-lockfile
-  if [ "$marketplace" = "--oidc" ]; then
-    env -u VSCE_PAT -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN \
-      clients/vscode/node_modules/.bin/vsce publish --oidc --packagePath "$STAGE_DIR/$VSIX" --skip-duplicate ||
-      failed="$failed marketplace"
-  elif [ -n "$marketplace" ]; then
+  if [ -n "${VSCE_PAT:-}" ]; then
     without_oidc env -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN \
       clients/vscode/node_modules/.bin/vsce publish --packagePath "$STAGE_DIR/$VSIX" --skip-duplicate ||
       failed="$failed marketplace"
@@ -474,7 +463,7 @@ stage_registries() {
   [ -z "$failed" ] || die "publishing $VSIX failed on:$failed"
 }
 
-# without_oidc hides the job's identity from a step that does not publish with it.
+# without_oidc hides a job's identity from a step that must not use it.
 without_oidc() {
   env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN "$@"
 }

@@ -10,8 +10,8 @@
 # keys). The VS Code extension is packaged first, by a job with a read-only
 # token, so the release job can list the .vsix in the signed checksums; a last
 # job calls publish-extension.yml to publish it to whichever registry is set up.
-# Only the release job may run steps here with id-token: write: the installers
-# accept any certificate that names this file.
+# Only the release job may hold id-token: write: the installers accept any
+# certificate that names this file, and npm trusts its name to publish.
 name: Release
 
 on:
@@ -218,11 +218,10 @@ jobs:
   extension-registries:
     name: Publish the VS Code extension
     needs: release
-    # This job runs nothing. The grant caps the called workflow's job, whose
-    # certificates name that file and not this one.
+    # No id-token here: npm checks the calling workflow's name, so a token the
+    # publishers asked for would name this file and could publish the packages.
     permissions:
       contents: read
-      id-token: write
     uses: ./.github/workflows/publish-extension.yml
     secrets:
       VSCE_PAT: ${{ secrets.VSCE_PAT }}

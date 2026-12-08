@@ -1,8 +1,12 @@
 # Publishes the released .vsix to whichever registry is set up, for release.yml.
-# It is a file of its own because a signing certificate names the workflow file
-# of the job that asked for it. This job runs third-party publishers with an OIDC
-# token, so its certificates must not name release.yml, which the installers
-# accept. Keep these steps out of that file.
+# The publishers are third-party code, so nothing here holds id-token: write and
+# they publish with registry tokens. A job with that permission can ask for a
+# token for any audience, and npm's trusted publisher checks the calling
+# workflow's name (release.yml).
+# It stays a file of its own, in its own environment, in case a grant is ever
+# added back: its certificates would name this file, which the installers
+# reject, and an npm trusted publisher that names the release environment would
+# refuse it.
 name: Publish extension
 
 on:
@@ -28,7 +32,6 @@ jobs:
     environment: marketplace
     permissions:
       contents: read
-      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -57,9 +60,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Marketplace Trusted Publishing (OIDC), enabled by this repository
-          # variable; VSCE_PAT is the fallback where a token still works.
-          VSCE_TRUSTED_PUBLISHING: ${{ vars.VSCE_TRUSTED_PUBLISHING }}
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: scripts/release.sh registries

@@ -86,7 +86,7 @@ run_stage() { # $1 = stage, $2... = extra environment
   shift
   printf 'call log\n' >"$LOG"
   set +e
-  env -u VSCE_PAT -u OVSX_PAT -u VSCE_TRUSTED_PUBLISHING -u VERDICT_VSIX -u VERDICT_VSIX_DIR \
+  env -u VSCE_PAT -u OVSX_PAT -u VERDICT_VSIX -u VERDICT_VSIX_DIR \
     -u GITHUB_OUTPUT PATH="$COPY/bin:$PATH" \
     GH_TOKEN=gh-secret ACTIONS_ID_TOKEN_REQUEST_TOKEN=id-secret "$@" \
     bash "$COPY/scripts/release.sh" "$stage" >"$EVAL_OUT" 2>"$EVAL_ERR"
@@ -190,7 +190,7 @@ printf '{}' >"$COPY/published/checksums.txt.sigstore.json"
 run_stage registries
 assert_exit "a release with no registry set up succeeds" 0
 assert_file_nogrep "no registry was published to" "$LOG" '^(vsce|ovsx|bun) ' -E
-assert_file_grep "the Marketplace skip is a notice" "$EVAL_OUT" '::notice::VSCE_TRUSTED_PUBLISHING and VSCE_PAT are not set'
+assert_file_grep "the Marketplace skip is a notice" "$EVAL_OUT" '::notice::VSCE_PAT is not set'
 assert_file_grep "the Open VSX skip is a notice" "$EVAL_OUT" '::notice::OVSX_PAT is not set'
 
 # Leg 7 — both tokens: verify, then publish the attached bytes, each with its
@@ -209,11 +209,13 @@ assert_file_grep "Open VSX gets only its token" "$LOG" "^ovsx publish --packageP
 assert_file_grep "the dependency install held no credential" "$LOG" '^bun install .*\[\]$' -E
 assert_file_nogrep "no token is on a command line" "$LOG" 'secret'
 
-# Leg 8 — Trusted Publishing: only the Marketplace call sees the identity.
-run_stage registries VSCE_TRUSTED_PUBLISHING=1 OVSX_PAT=o-secret
-assert_exit "trusted publishing publishes" 0
-assert_file_grep "the Marketplace gets only the identity" "$LOG" "^vsce publish --oidc --packagePath .*/$VSIX --skip-duplicate \[oidc\]$" -E
-assert_file_grep "Open VSX never sees it" "$LOG" "^ovsx publish .* \[ovsx\]$" -E
+# Leg 8 — one token: only its registry is published to, even where the job
+# could ask for an identity.
+run_stage registries OVSX_PAT=o-secret
+assert_exit "one token publishes" 0
+assert_file_nogrep "the Marketplace is not attempted without its token" "$LOG" '^vsce ' -E
+assert_file_grep "the Marketplace skip is still a notice" "$EVAL_OUT" '::notice::VSCE_PAT is not set'
+assert_file_grep "Open VSX is published to" "$LOG" "^ovsx publish .* \[ovsx\]$" -E
 
 # Leg 9 — anything short of a signed match publishes nothing.
 refuses() { # $1 = label, $2 = refusal text

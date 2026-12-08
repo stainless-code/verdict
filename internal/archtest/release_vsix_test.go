@@ -56,9 +56,9 @@ func TestReleasePublishersKeepTheirLimits(t *testing.T) {
 	caller := releaseJobs(t)["extension-registries"]
 	checkPublisherJob(t, "extension-registries", caller,
 		"    needs: release",
-		localWorkflow+"publish-extension.yml",
+		localWorkflow+publishingWorkflow,
 	)
-	checkPublisherJob(t, "publish", workflowLines(t, "publish-extension.yml")["publish"],
+	checkPublisherJob(t, "publish", workflowLines(t, publishingWorkflow)["publish"],
 		"    environment: marketplace",
 		"          persist-credentials: false",
 		"        run: scripts/release.sh registries",
@@ -70,7 +70,7 @@ func TestReleasePublishersKeepTheirLimits(t *testing.T) {
 
 func checkPublisherJob(t *testing.T, id string, job []string, wants ...string) {
 	t.Helper()
-	limits := []string{"contents: read", "id-token: write"}
+	limits := []string{"contents: read"}
 	if got := jobPermissions(job); !slices.Equal(got, limits) {
 		t.Errorf("job %q permissions = %q; want %q", id, got, limits)
 	}
@@ -116,7 +116,7 @@ func checkInstallsNoExtension(t *testing.T, id, job string) {
 // TestReleaseSigningJobsRestoreNoCache fails when a job whose output is signed
 // or published restores an Actions cache, which any job on main can write.
 func TestReleaseSigningJobsRestoreNoCache(t *testing.T) {
-	for _, name := range []string{"release.yml", "publish-extension.yml"} {
+	for _, name := range []string{signingWorkflow, publishingWorkflow} {
 		checkWorkflowRestoresNoCache(t, name)
 	}
 }

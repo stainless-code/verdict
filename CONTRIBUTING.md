@@ -230,20 +230,22 @@ shipped.
 
 A signing certificate names the workflow file of the job that asked for it, so
 any job of `release.yml` with `id-token: write` could sign a release that the
-installers accept. Only the `release` job runs steps there with that permission.
-The publishers need an OIDC token too, so they run in `publish-extension.yml`,
-whose certificates name that file. Keep publishing steps out of `release.yml`.
+installers accept. A job with that permission can also ask for a token for any
+audience, and npm's trusted publisher checks the filename of the calling
+workflow, so moving a job into a called workflow does not protect the npm
+packages. Only the `release` job holds the permission. The registry publishers
+are third-party code, so their job holds none and publishes with registry tokens.
+`publish-extension.yml` stays a separate file with its own `marketplace`
+environment, so a grant added there by mistake still could not sign a release.
 
-Registry trust is set up outside the repository:
+Registry setup lives outside the repository:
 
-- npm's trusted publisher checks the filename of the calling workflow, so it
-  cannot tell `publish-extension.yml` from `release.yml`. The trusted publisher
-  of each of the seven packages must also name the `release` environment, which
-  the publishing job does not run in.
-- A VS Code Marketplace trusted publishing policy names a workflow file and,
-  optionally, an environment (`marketplace`). Microsoft does not document which
-  file it matches for a called workflow. If `vsce publish --oidc` is refused,
-  name the other one and re-run the failed job.
+- Add `VSCE_PAT` (VS Code Marketplace) and `OVSX_PAT` (Open VSX) as secrets of
+  the `marketplace` environment. A registry without its token is skipped with a
+  notice.
+- Name the `release` environment in the trusted publisher of each of the seven
+  npm packages. This is defence in depth; the barrier is that no publishing job
+  can ask for a token.
 
 `checksums.txt` lists the six archives, their SBOMs, and the `.vsix`. It does
 not list `install.sh`, `install.ps1`, or `commit.txt`.

@@ -3,8 +3,9 @@ package archtest
 // Guard for who can sign a release. A signing certificate names the workflow
 // file of the job that asked for it (Fulcio takes job_workflow_ref), and the
 // installers accept release.yml on main. So every job of that file that can
-// request an OIDC token can sign a checksums.txt users accept, while a job of a
-// called workflow is named after the called file instead.
+// request an OIDC token can sign a checksums.txt users accept. Such a job can
+// also ask for any audience, and npm's trusted publisher checks the calling
+// workflow's name, so a workflow release.yml calls must hold no token either.
 
 import (
 	"os"
@@ -16,27 +17,29 @@ import (
 )
 
 const (
-	signingWorkflow = "release.yml"
-	signingJob      = "release"
-	localWorkflow   = "    uses: ./.github/workflows/"
+	signingWorkflow    = "release.yml"
+	signingJob         = "release"
+	publishingWorkflow = "publish-extension.yml"
+	localWorkflow      = "    uses: ./.github/workflows/"
 )
 
-// TestReleaseTokenStaysWithTheSigningJob fails when release.yml gives an OIDC
-// token to a second job that runs steps, or to every job at once.
+var trailingComment = regexp.MustCompile(`[ \t]+#.*$`)
+
+// TestReleaseTokenStaysWithTheSigningJob fails when a second job of the release
+// or publishing workflow can request an OIDC token, or every job at once.
 func TestReleaseTokenStaysWithTheSigningJob(t *testing.T) {
 	if grantsToken(permissionsAt(uncommentedWorkflow(t, signingWorkflow), "")) {
 		t.Error("release.yml grants id-token: write to the whole workflow: a new job would sign by default")
 	}
-	jobs := tokenJobs(t, signingWorkflow)
-	if _, ok := jobs[signingJob]; !ok {
-		t.Fatal("the release job requests no token: this guard would grade nothing")
-	}
-	delete(jobs, signingJob)
-	for id, job := range jobs {
-		// A calling job runs nothing itself: its grant only caps the called file.
-		if !hasLocalCall(job) || slices.Contains(job, "    steps:") {
-			t.Errorf("job %q holds id-token: write in release.yml; only %q may run steps with it", id, signingJob)
+	var holders []string
+	for _, name := range []string{signingWorkflow, publishingWorkflow} {
+		for id := range tokenJobs(t, name) {
+			holders = append(holders, name+" "+id)
 		}
+	}
+	slices.Sort(holders)
+	if want := []string{signingWorkflow + " " + signingJob}; !slices.Equal(holders, want) {
+		t.Errorf("jobs holding id-token: write = %q; want %q", holders, want)
 	}
 }
 
@@ -149,7 +152,8 @@ func permissionsAt(lines []string, indent string) []string {
 	if at < 0 {
 		return nil
 	}
-	if value := strings.TrimSpace(strings.TrimPrefix(lines[at], key)); value != "" {
+	bare := func(line string) string { return strings.TrimSpace(trailingComment.ReplaceAllString(line, "")) }
+	if value := bare(strings.TrimPrefix(lines[at], key)); value != "" {
 		return []string{value}
 	}
 	permissions := []string{}
@@ -157,7 +161,7 @@ func permissionsAt(lines []string, indent string) []string {
 		if !strings.HasPrefix(entry, indent+"  ") {
 			break
 		}
-		permissions = append(permissions, strings.TrimSpace(entry))
+		permissions = append(permissions, bare(entry))
 	}
 	return permissions
 }
@@ -184,4 +188,23 @@ func workflowFiles(t *testing.T) []string {
 		}
 	}
 	return names
+}
+
+// TestPermissionsAtReadsPastTrailingComments keeps a note beside a grant from
+// reading as a grant this guard cannot parse, or from hiding a block.
+func TestPermissionsAtReadsPastTrailingComments(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		lines []string
+		want  []string
+	}{
+		{"entry", []string{"permissions:", "  id-token: write # signs"}, []string{"id-token: write"}},
+		{"single value", []string{"permissions: write-all\t# all"}, []string{"write-all"}},
+		{"block key", []string{"permissions: # why", "  contents: read"}, []string{"contents: read"}},
+		{"no space is not a comment", []string{"permissions:", "  id-token: write#x"}, []string{"id-token: write#x"}},
+	} {
+		if got := permissionsAt(tc.lines, ""); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: permissionsAt = %q; want %q", tc.name, got, tc.want)
+		}
+	}
 }
