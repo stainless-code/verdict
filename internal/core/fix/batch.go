@@ -394,7 +394,7 @@ func (st *state) batchMode() string {
 }
 
 // landVerb names the command that lands a pass in this bundle: a local bundle
-// records, a PR bundle posts (it has no record path).
+// records, a PR bundle posts, because that is how the fix reaches the PR.
 func (st *state) landVerb() string {
 	if st.providerBundle() {
 		return "post"

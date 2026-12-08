@@ -346,7 +346,7 @@ func allTools(rule posture.Rule) []*tool {
 		dataTool(&toolSpec{
 			name: "record",
 			description: "Validate review.json and merge it into the findings and record stores. " +
-				"Call for local bundles that cannot post; writes findings.json and record.json. " +
+				"Call for local bundles, and for a PR review that is reported without posting; writes findings.json and record.json. " +
 				"Set dry_run to repeat every check without writing, fix each problem, and after 3 rounds report any that remain instead of recording.",
 			required: requiredRepoPr,
 			meta:     toolMeta{title: "Record review", mutates: localWrites, idempotent: true, servedWhenReadOnly: true, readOnlyDryRun: true},

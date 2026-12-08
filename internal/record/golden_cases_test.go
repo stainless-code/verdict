@@ -313,11 +313,19 @@ func TestGoldenMissingFiles(t *testing.T) {
 		})
 	}
 	goldenBoth(t, "missing/bundle", "local-nothing", func(_ *testing.T, _ string) {})
-	goldenBoth(t, "not-local/github", "4251", func(t *testing.T, dir string) {
+	goldenBoth(t, "not-local/no-head", "4251", func(t *testing.T, dir string) {
 		t.Helper()
 		writeFiles(t, dir, map[string]string{
-			".verdict/state/4251/PR.json":   `{"state":"OPEN","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`,
+			".verdict/state/4251/PR.json":   `{"state":"OPEN"}`,
 			".verdict/state/4251/full.diff": genDiff(2),
+		})
+	})
+	goldenBoth(t, "provider/github", "4251", func(t *testing.T, dir string) {
+		t.Helper()
+		writeFiles(t, dir, map[string]string{
+			".verdict/state/4251/PR.json":     `{"state":"OPEN","headRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","baseRefOid":"cccccccccccccccccccccccccccccccccccccccc"}`,
+			".verdict/state/4251/full.diff":   genDiff(2),
+			".verdict/state/4251/review.json": `{"schema_version":"1","body":"> ✅ marker plus enough length to pass.","approved":false,"comments":[{"path":"notes.txt","line":2,"side":"RIGHT","body":"GitHub comment.","rigor":"pointed"}]}`,
 		})
 	})
 	goldenBoth(t, "provider/gitlab", "47", func(t *testing.T, dir string) {

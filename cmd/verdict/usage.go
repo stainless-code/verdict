@@ -186,9 +186,9 @@ func usageText() string {
 		"    never an approval. One git rev-parse root probe runs outside the caller commander.\n" +
 		"  panel <owner/repo> <pr> [--json]\n" +
 		"    plan independent verification in verification/; never calls a model.\n" +
-		"  record <owner/repo> <local-slug> [--dry-run] [--strict] [--cost-names[=<names>]]\n" +
+		"  record <owner/repo> <local-slug|pr> [--dry-run] [--strict] [--cost-names[=<names>]]\n" +
 		"         [--require-coverage] [--json]\n" +
-		"    validate + merge a local review.json into findings.json + record.json. No GitHub, no post.\n" +
+		"    validate + merge a bundle's review.json into findings.json + record.json, locally. No post.\n" +
 		"    --dry-run runs every check and writes nothing; --strict promotes warnings to errors.\n" +
 		"    --cost-names names the cost record's models[] entries from the panel, in order, and\n" +
 		"    changes no count; bare, it reads the panel pinned in the bundle and refuses without one.\n" +

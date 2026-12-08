@@ -1252,9 +1252,9 @@ Fix: list bundles with `query-bundles` first, then re-issue the call with the ri
 
 ## `not-local`
 
-Cause: the verb got the wrong bundle kind (`record` on a GitHub PR, or `fix` on a corpus bundle).
+Cause: `record` found neither a local bundle nor a fetched PR record, or `fix` got a corpus bundle.
 
-Fix: `fetch-local` for local work first; GitHub PRs use `post`, and local bundles use `record` and `report`.
+Fix: run `fetch` or `fetch-local` first, then `record`.
 `fix` runs on PR bundles too — the instructions name the `post` landing there — but
 never on a `corpus-*` bundle, which is a benchmark input, not review work.
 

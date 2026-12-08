@@ -143,7 +143,7 @@ func planRemovalPath(req *Request, files Inventory, target string) (Removal, *os
 	if !owned && !req.Force && !req.DryRun {
 		_ = root.Close()
 		return Removal{}, nil, refuse(codeForeign, target+" is a non-verdict skill dir (no "+ReceiptName+
-			" receipt); re-run with --force to remove only verdict's payload files")
+			" receipt); "+req.forceRerun()+" to remove only verdict's payload files")
 	}
 	present, ref := ownedPayload(root, target, files.Files)
 	if ref != nil {

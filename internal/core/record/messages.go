@@ -38,14 +38,11 @@ const (
 		"(want open|wont-fix|false-positive|deferred)"
 
 	msgRecorded = "recorded: %s/findings.json (%d open) + %s/record.json — " +
-		"report/triage read it; post stays refused (no PR target)\n"
+		"report/triage read it; %s\n"
 
 	msgBadSchema = "review.json schema_version '%s' unknown (script knows 1)"
 
-	msgNotLocal = "record works on local bundles and provider PRs " +
-		"(fetch-local / fetch --provider first); GitHub PRs use post"
-
-	msgNotGH = "GitHub PRs use post; record is for local bundles and provider PRs"
+	msgNotLocal = "record needs a local or PR bundle (run fetch or fetch-local first)"
 
 	msgHunksRebuild = "no fetch-time hunk snapshot (%s/hunks.tsv missing) — " +
 		"rebuilding from full.diff, validation is best-effort (re-fetch to pin the snapshot)"

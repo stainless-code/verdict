@@ -544,8 +544,8 @@ carries the same list in `error.problems[]`. A warning alone exits 0 and rides
 typical level; `mixed` means the level depends on whether `record` can drop or
 move the part (warning) or must refuse it (error). The published code set
 (also the `problem.code` enum in `envelope.schema.json`). `record --dry-run`
-validates local and provider-PR bundles and writes nothing; a real `record` on a
-PR bundle still refuses `not-local` (use `post`).
+validates local and PR bundles and writes nothing; a real `record` on either
+stores the review locally and publishes nothing.
 
 Before checking, `record` runs `NormalizeReview` over the agent's bytes: one
 whole-document code fence is unwrapped, prose around exactly one balanced JSON
@@ -839,14 +839,15 @@ built-in lens pack),
 with `schema_version: "1"`, per-chunk `<name>.cost.json`), plus dot-scratch
 `.difffiles`/`.chunk-hunks.tsv`/`.posted_*`/`.compare.err`/`.diff.err`/`.post.err`/`.recheck.err`).
 Dot-scratch `.err` sidecars are owner-only (`0600`) debug residue, not published
-bundle content. Router-authorized
-agent terminal writes (`report.md` via `prompts/ci.md`, `replies.json` via
+bundle content. `report.md` is what `prompts/ci.md` renders with `report --output`.
+Router-authorized
+agent terminal writes (`replies.json` via
 `prompts/address-reviews.md`, `noreview.md` via `prompts/incremental-review.md`)
 are core-tolerated scratch: core verbs never read them. Anything else a
 plugin or future verb adds MUST live under `x-*` (`x-*.json` recommended) — core
 verbs never read or write `x-*`, so plugins can't collide with core files and
 `check-tree` (which ignores all of `.verdict/state/`) never trips on them. Agents write
-only `review.json` (plus `verification.json`/`patch.json`/`report.md`/`replies.json`/`noreview.md`
+only `review.json` (plus `verification.json`/`patch.json`/`replies.json`/`noreview.md`
 where a mode file says so);
 everything else in a bundle dir is script-owned.
 
@@ -2126,10 +2127,9 @@ reviewed, review link when known, plus a leveled attribution line with
 logo) — see
 Publish footer + attribution knobs. Item bodies
 stay 200-char summaries; full reasoning lives in the `--json` envelope only.
-Distinct from `prompts/ci.md`'s agent-written
-`.verdict/state/N/report.md` (no-post CI loop, `SKILL.md` router row) — never point
-`report --output` at that path; the verb's markdown carries `report-machine`
-markers, the agent's does not. Severity is stored at write time (unknown → null,
+A report-only review (`prompts/ci.md`) is this output: write `review.json`,
+`record` it, then `report --output .verdict/state/N/report.md`; nothing is posted.
+Severity is stored at write time (unknown → null,
 prose emoji never parsed) — rank uses status, then severity, then rigor, then
 anchored/inBounds, then path/line/sig. `doctor` preflights one code host (the
 one `--provider` names, otherwise inferred from origin; without an origin, `github`); `calibrate`
@@ -7268,7 +7268,10 @@ unchanged; its coverage receipt keys to the bundle's own diff digest.
 
 `record owner/repo local-<name>` runs the validate+merge half of `post` with no
 POST: hunk index, keep-biased anchor partition, sig merge with append-only history,
-resolved/verification/triage claims, writes `findings.json` + `record.json`.
+resolved/verification/triage claims, writes `findings.json` + `record.json`. On a
+PR bundle (`record owner/repo 123`) it does the same for a report-only review:
+read it with `report`. A later `post` publishes the recorded decision, and refuses
+`record-stale` if the review, diff, or head moved since.
 Add `--dry-run` to run every check and write nothing; `--strict` promotes
 review-input warnings to errors.
 
@@ -7481,7 +7484,7 @@ writes `verification.json`, lands via `record`,
 and re-runs `fix`; the loop ends when no open inline sigs remain (completion
 summary with fixed/open/stopped counts plus the ledger path). On a PR bundle
 the instructions say to commit and push the fix, re-fetch, run `verdict verify` on
-the fetched head, and land with `post` instead, since a PR bundle has no `record` path. A PR bundle also requires the
+the fetched head, and land with `post` instead, since that is how the fix reaches the PR. A PR bundle also requires the
 checkout to be on the head the bundle reviewed (`git rev-parse HEAD` equal to
 the bundle's head); any other commit refuses `head-mismatch` before anything is
 written, so a pass, a patch, or `--test --commit` never lands on main or a stale
@@ -7550,8 +7553,8 @@ than GitHub never write one) and a selection whose sigs are no longer open inlin
 is `no-selected-findings` (re-fetch for current reactions, or triage them). And
 `selected.json` only comes from a GitHub `fetch`, so this batch always runs on
 a PR bundle — `.verdict/state/<pr>` as readily as `local-<name>`: the
-instructions then say to push the fix, re-fetch, and land with `post`, since a PR
-bundle has no `record` path.
+instructions then say to push the fix, re-fetch, and land with `post`, since that
+is how the fix reaches the PR.
 
 `--test <sig>` promotes instead of passing: it resolves one open inline finding
 at rigor `reproduced` that carries a usable reproduction receipt, copies the

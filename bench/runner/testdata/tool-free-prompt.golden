@@ -79,6 +79,10 @@ verdict fetch owner/repo 123
 #    body from it, and refuses any other key: `body`, `approved` and `comments[]`
 #    are gone, not deprecated. Write clean JSON anyway — repairs are a safety net,
 #    and strict CI refuses them.
+#    The `review.json` you write is `schema_version: "1"`. The aggregate `review.json`
+#    a two-finder `run` writes itself is `schema_version: "2"` with an `execution`
+#    reference — never write that one. A `"2"` elsewhere below is a record bound to
+#    `run.json`, such as `cost.json`.
 #    Before posting or recording, run `verdict record owner/repo <slug>
 #    --dry-run` on the bundle (local or PR), fix every problem it lists, and
 #    repeat at most 3 rounds.
@@ -90,6 +94,8 @@ verdict fetch owner/repo 123
 
 # 3. Post: validates anchors, merges the findings store, submits. Done when
 #    exactly one review lands — one review.json, one post call.
+#    Report without posting: write the same review.json, then follow `prompts/ci.md`
+#    instead — `record`, then `report`, never `post`.
 verdict post owner/repo 123 --approve=false
 ```
 
@@ -126,7 +132,7 @@ and you fall back to the full diff.
 | Answer pending review-thread replies       | `prompts/address-reviews.md`               | `verdict drain owner/repo N --agent <name> --post`              |
 | Fix failing CI                             | `prompts/fix-ci.md`                        | commit/push + summary                                           |
 | Implement / build                          | `prompts/build.md`                         | commit/push + PR link                                           |
-| Draft a review report without posting      | `prompts/ci.md`                            | report markdown file, no post                                   |
+| Draft a review report without posting      | `prompts/ci.md`                            | `record`, then `report` — never `post`                          |
 | Grade closed findings (self-grading probe) | `prompts/grade.md`                         | grade rows + agent judgments (additive) + agreement rate        |
 | Anything else                              | `prompts/system.md` + task text            | summary stdout                                                  |
 
@@ -162,7 +168,7 @@ model, and the recorded reviewer is what `trend` groups by.
    blocks approval until its zero is stated. Beside `lenses`, write one `group_costs` entry per
    group you ran, carrying `group` (the `plan.txt` group id), `effort` (that group's resolved
    tier), and optional `est_usd` (the number) — using each group's own tier, never the run
-   default or another group's, and omit `est_usd` when you cannot price that group. The record must also carry schema
+   default or another group's, and omit `est_usd` when you cannot price that group. `cost.json` must also carry
    `"schema_version": "2"`, set `run` to `run.json`'s `name`, and copy `inputs_sha256` unchanged; a record
    without that binding is unknown for this capture. Actual cost stays agent attestation: an
    unknown group cost stays unknown, and one group's actual cost is never split across groups.

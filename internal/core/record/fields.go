@@ -86,6 +86,7 @@ const (
 	fieldContentTree      = "content_tree"
 	diffSuffix            = "/full.diff"
 	providerLocal         = "local"
+	providerGitHub        = "github"
 	localPrefix           = "local-"
 	corpusPrefix          = "corpus-"
 	statusOpen            = "open"
