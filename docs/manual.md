@@ -3317,7 +3317,8 @@ in `record.json` and `data.approval`,
 with the `review_sha256`, `diff_sha256` and head it was decided on; `post` reads
 that stored decision and publishes it even with `--approve=false`, and a
 `record.json` whose review, diff, or head moved since it was written refuses
-`record-stale` rather than re-deciding over a review nobody recorded. The
+`record-stale`, with `findings.json` untouched, rather than re-deciding over a
+review nobody recorded. The
 rendered body follows the same decision, so a withheld approval never publishes
 the clean lead. A binding verdict (`APPROVE`/`REQUEST_CHANGES`) still needs
 `--bind`; without it, `post` downgrades to `COMMENT`. A binding verdict on your

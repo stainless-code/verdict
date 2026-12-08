@@ -180,6 +180,9 @@ type state struct { //nolint:govet // field grouping documents the post run stat
 	// policy is the typed run bundle when the fetch wrote one; nil on
 	// legacy bundles, which degrade to no repository requirements.
 	policy *runPolicy
+	// recorded is the decision of a record that still matches the bundle; nil
+	// when the bundle carries none.
+	recorded *core.ApprovalReceipt
 	// secretShapes is what --allow-secret-values let through, in first-seen
 	// order; the receipt records it so an overridden post stays legible.
 	secretShapes []string
@@ -403,6 +406,9 @@ func (st *state) prepare(ctx context.Context) *core.RefusalError {
 	st.commitID = st.store().Head()
 
 	st.checkDrift(ctx)
+	if ref := st.checkRecordFresh(); ref != nil {
+		return ref
+	}
 	if err := recordcore.EnsureHunksSnapshot(st.mergeRuntime(), st.dir); err != nil {
 		return refusalOrFailed(err)
 	}
@@ -615,9 +621,7 @@ func (st *state) merge(ctx context.Context) *core.RefusalError {
 	}
 	st.merged, st.body, st.diagram = res, res.Body, res.Diagram
 	st.recordAnchorGap(caps, res.NMoved)
-	if ref := st.adoptStoredApproval(); ref != nil {
-		return ref
-	}
+	st.adoptStoredApproval()
 	st.applyApprovedFlag()
 	return st.rigorGate()
 }

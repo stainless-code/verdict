@@ -100,4 +100,21 @@ run_review post acme/app "$PR" --dry-run --approve=false --json
 assert_exit "a review edited after the record does not post" 1
 assert_refusal "edited after record" "record-stale"
 
+# A fix pass pushes and re-fetches, which moves the head past the record: post
+# refuses with the store untouched until the bundle is recorded again.
+jq '.headRefOid = "cccccccccccccccccccccccccccccccccccccccc"' "$DIR/PR.json" >"$DIR/PR.tmp"
+mv "$DIR/PR.tmp" "$DIR/PR.json"
+cp "$DIR/findings.json" "$EVAL_SANDBOX/findings.before"
+run_review post acme/app "$PR" --dry-run --approve=false --json
+assert_refusal "record behind the fetched head" "record-stale"
+if cmp -s "$EVAL_SANDBOX/findings.before" "$DIR/findings.json"; then
+  good "the refused post left the findings store as it was"
+else
+  bad "the refused post changed findings.json"
+fi
+run_step 2
+assert_exit "record runs again on the moved head" 0
+run_review post acme/app "$PR" --dry-run --approve=false --json
+assert_exit "the re-recorded review passes the post dry run" 0
+
 eval_end
