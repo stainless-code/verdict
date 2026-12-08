@@ -143,6 +143,12 @@ func testServer(t *testing.T, layer Layer) *httptest.Server {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+	return serveHandler(t, server)
+}
+
+// serveHandler runs a built server's handler, leaving redirects to the test.
+func serveHandler(t *testing.T, server *Server) *httptest.Server {
+	t.Helper()
 	ts := httptest.NewServer(server.Handler())
 	ts.Client().CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse

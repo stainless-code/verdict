@@ -2204,6 +2204,122 @@
       "required": ["cached", "scanned_at"],
       "additionalProperties": true
     },
+    "lspData": {
+      "description": "verdict lsp list command data. verdict.bundles answers rows as serve lists them plus selected, the bundle each root publishes. verdict.findings answers files, matched, and total. verdict.threads answers the unresolved threads of the stored feed and when it was fetched; no command calls a host.",
+      "type": "object",
+      "properties": {
+        "truncated": { "type": "boolean" },
+        "truncation_reason": {
+          "enum": [
+            "work_budget",
+            "response_cap",
+            "time_budget",
+            "scan_cap",
+            "chunk_cap"
+          ]
+        },
+        "returned": { "type": "integer", "minimum": 0 },
+        "total": {
+          "description": "How many findings the report holds before the filters.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "next_offset": { "type": ["integer", "null"], "minimum": 0 },
+        "root": { "type": "string" },
+        "bundle": { "type": "string" },
+        "selected": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/lspSelected" }
+        },
+        "rows": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/serveRow" }
+        },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/lspFile" }
+        },
+        "matched": {
+          "description": "How many findings passed the filters.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "total": { "type": ["integer", "null"], "minimum": 0 },
+        "threads": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/lspThread" }
+        },
+        "fetched_at": {
+          "description": "When the thread feed was fetched; null for a bundle with no feed.",
+          "type": ["string", "null"]
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "lspSelected": {
+      "type": "object",
+      "properties": {
+        "root": { "type": "string" },
+        "bundle": { "type": "string" }
+      },
+      "required": ["root", "bundle"],
+      "additionalProperties": true
+    },
+    "lspFile": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "uri": { "type": ["string", "null"] },
+        "findings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/lspFinding" }
+        }
+      },
+      "required": ["path", "uri", "findings"],
+      "additionalProperties": true
+    },
+    "lspFinding": {
+      "type": "object",
+      "properties": {
+        "range": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/lspRange" }]
+        },
+        "finding": { "$ref": "#/$defs/findingItem" }
+      },
+      "required": ["range", "finding"],
+      "additionalProperties": true
+    },
+    "lspThread": {
+      "type": "object",
+      "properties": {
+        "uri": { "type": ["string", "null"] },
+        "range": {
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/lspRange" }]
+        },
+        "thread": { "$ref": "#/$defs/thread" }
+      },
+      "required": ["uri", "range", "thread"],
+      "additionalProperties": true
+    },
+    "lspRange": {
+      "type": "object",
+      "properties": {
+        "start": { "$ref": "#/$defs/lspPosition" },
+        "end": { "$ref": "#/$defs/lspPosition" }
+      },
+      "required": ["start", "end"],
+      "additionalProperties": true
+    },
+    "lspPosition": {
+      "type": "object",
+      "properties": {
+        "line": { "type": "integer", "minimum": 0 },
+        "character": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["line", "character"],
+      "additionalProperties": true
+    },
     "serveCostData": {
       "description": "A cost view for one allowlisted dimension. Model rows carry tokens but no per-model price; corrupt inputs make totals null and partial true.",
       "type": "object",
@@ -4818,7 +4934,8 @@
         "budget": {
           "description": "The resolved review depth for the filtered diff.",
           "$ref": "#/$defs/previewBudget"
-        }
+        },
+        "estimate": { "$ref": "#/$defs/fetchEstimate" }
       },
       "required": [
         "schema_version",

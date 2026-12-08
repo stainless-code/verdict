@@ -149,6 +149,14 @@ switch (mode) {
     emit(envelope());
     break;
   }
+  // Runs until interrupted, then exits 3 as verdict does on Ctrl-C.
+  case "interruptible": {
+    process.on("SIGINT", () => process.exit(3));
+    process.stderr.write("human progress\n");
+    setInterval(() => {}, 1000);
+    await new Promise(() => {});
+    break;
+  }
   case "bad-version": {
     emit(envelope({ schema_version: "2" }));
     break;

@@ -813,6 +813,60 @@ jobs:
         shell: bash
         run: make clients-python
 
+  vscode:
+    name: 🧩 VS Code extension
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Setup Go (the suite runs the built binary)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+
+      - name: Install a display server and bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap xvfb xauth
+
+      - name: Allow unprivileged user namespaces (bubblewrap)
+        shell: bash
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+
+      - name: Typecheck, unit tests, and package
+        shell: bash
+        working-directory: clients/vscode
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run test
+          bun run package
+
+      # The oldest editor engines.vscode admits and a current one, each trusted
+      # and in Restricted Mode, against this commit's binary.
+      - name: End-to-end in VS Code
+        shell: bash
+        env:
+          VSCODE_TEST_VERSION: 1.91.0,1.149.1
+        run: |
+          make build
+          cd clients/vscode
+          xvfb-run -a bun run e2e
+
   audit:
     name: 🛡 Audit
     runs-on: ubuntu-latest
@@ -889,6 +943,25 @@ jobs:
           fi
           exit "$code"
 
+      # The extension bundles its dependencies into the .vsix, and its dev
+      # tools run beside the publish tokens, so nothing is ignored here.
+      - name: bun audit the VS Code extension (block on high/critical)
+        shell: bash
+        working-directory: clients/vscode
+        run: |
+          set +e
+          out=$(NO_COLOR=1 bun audit --audit-level=high 2>&1)
+          code=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$code" -eq 0 ]; then exit 0; fi
+          if ! grep -qE '[0-9]+ vulnerabilit' <<<"$out" &&
+             grep -qE 'error: (GET|POST) |did not answer the audit request|non-JSON audit response' <<<"$out"; then
+            echo "::warning::advisory registry unreachable; audit skipped"
+            exit 0
+          fi
+          exit "$code"
+
   ci-complete:
     name: CI complete
     # The single declaration of what blocks a merge. Every job below must
@@ -908,7 +981,7 @@ jobs:
     # ADVISORY_JOBS are reported but never block: a schedule-only lane reports
     # `skipped` on a pull request, and a skip is not a pass.
     env:
-      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-macos go-windows cross evals evals-macos docs ts-client audit release-dry-run
+      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-macos go-windows cross evals evals-macos docs ts-client vscode audit release-dry-run
       MACOS_JOBS: installers-macos go-macos evals-macos
       MACOS_ADVISORY_EVENTS: push workflow_dispatch
       ADVISORY_JOBS: fuzz bench
@@ -929,6 +1002,7 @@ jobs:
         evals-macos,
         docs,
         ts-client,
+        vscode,
         audit,
         release-dry-run,
         fuzz,

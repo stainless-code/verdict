@@ -46,7 +46,7 @@ _verdict_flags() { # $1 = verb
     acp) printf '%s\n' --root --check --max-bundles --json;;
     dashboard) printf '%s\n' --root --once --tab --width --height --check --interval --sweep --no-watch --json;;
     lsp) printf '%s\n' --root --bundle --check --max-bundles --max-roots --interval --sweep --no-watch --read-only --json;;
-    serve) printf '%s\n' --root --depth --max-visits --max-repos --rediscover --no-registry --host --port --token --check --max-bundles --interval --sweep --no-watch --read-only --allow-post --json;;
+    serve) printf '%s\n' --root --depth --max-visits --max-repos --rediscover --no-registry --host --port --token --check --max-bundles --interval --sweep --no-watch --read-only --embed-vscode --allow-post --json;;
     init) printf '%s\n' --preset --yes --force --json --ci --agent --key-secret --print --comment-trigger;;
     skill) printf '%s\n' show files status install uninstall --format --dir --detect --diff --agent --force --dry-run --json;;
     upgrade) printf '%s\n' --version --dry-run --json;;

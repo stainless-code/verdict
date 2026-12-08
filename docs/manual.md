@@ -2990,11 +2990,13 @@ verdict lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles 
 `textDocumentSync` with `openClose`, `change: 1` (full), and `save.includeText`,
 `hoverProvider`, `codeActionProvider` (`quickfix`; plain `true` for a client
 without `codeActionLiteralSupport`), and
-`executeCommandProvider.commands: ["verdict.refresh", "verdict.accept",
-"verdict.dismiss", "verdict.verify"]`, plus the `workspace` capability above
-when the client's folders are the roots. Under `--read-only` there is no
-`codeActionProvider` and the one command is `verdict.refresh`. Two optional
-`initializationOptions` keys are read: `bundle` (above) and `showDeferred`
+`executeCommandProvider.commands: ["verdict.refresh", "verdict.bundles",
+"verdict.findings", "verdict.threads", "verdict.accept", "verdict.dismiss",
+"verdict.verify"]`, plus the `workspace` capability above when the client's
+folders are the roots. Under `--read-only` there is no `codeActionProvider` and
+the commands are `verdict.refresh` and the three
+[list commands](#list-commands). Two optional `initializationOptions` keys are
+read: `bundle` (above) and `showDeferred`
 (default `false`); every other key is ignored.
 
 Diagnostics move on five triggers and never on a keystroke:
@@ -3177,6 +3179,28 @@ the same way.
 In Neovim, hover and code actions are the built-in `vim.lsp.buf.hover()` and
 `vim.lsp.buf.code_action()`.
 
+#### List commands
+
+Diagnostics show one bundle per root. These commands read the rest, so an
+editor can draw a tree of reviews without reading `.verdict/` itself. Each
+answers a verb envelope (`verb: "lsp"`), writes nothing, calls no host, and is
+there under `--read-only`.
+
+- `verdict.bundles` takes no argument and answers the rows `serve`'s
+  `GET /v1/bundles` lists, plus `selected`: the bundle each root publishes.
+- `verdict.findings` takes `{"root", "bundle"}` and answers the bundle's
+  findings grouped by file, each as `report` states it, with the range its
+  diagnostic would carry. `"state"` (`open`, `triaged`, or `all`; default
+  `all`) and `"severity"` (a list of `critical`, `important`, `informational`,
+  `untagged`) filter them; `matched` and `total` count what passed. Another
+  value is `bad-params`.
+- `verdict.threads` takes `{"root", "bundle"}` and answers the unresolved
+  review threads `fetch` or `threads` last stored, each with its document and
+  range. `fetched_at` is `null` for a bundle that holds no feed. Refreshing and
+  resolving stay with the `threads` verb.
+
+A bundle no served root holds refuses `missing-bundle`.
+
 #### Editor setup
 
 Every editor launches the same argv: `verdict lsp`. Let the editor pass its
@@ -3196,9 +3220,9 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
-VS Code has no built-in client for an arbitrary language server: install any
-generic stdio LSP client extension and give it the command `verdict` with the
-arguments `["lsp"]`. Zed registers language servers through extensions; an
+VS Code and editors that install from Open VSX have a
+[verdict extension](#vs-code-extension), which starts `verdict lsp` itself.
+Zed registers language servers through extensions; an
 extension that declares a `verdict` server takes the same binary and
 arguments under `lsp.verdict.binary` in `settings.json`:
 
@@ -3225,6 +3249,31 @@ frame() { printf 'Content-Length: %d\r\n\r\n%s' "${#1}" "$1"; }
 ```
 
 A diagnostic says only what the query layer composes.
+
+#### VS Code extension
+
+`stainless-code.verdict`, in `clients/vscode`, ships with each release: the
+`.vsix` is attached to the GitHub release, and published to the VS Code
+Marketplace and Open VSX once the project has set those registries up. It runs the `verdict` you installed and never
+downloads one: `verdict.path`, then `VERDICT_BIN`, then the project's own
+`node_modules` install (only with `verdict.useWorkspaceInstall` on, in a
+trusted workspace), then `PATH` (a global npm install's platform binary among
+it). It runs in the window's workspace host, so a remote window needs
+`verdict` installed on the remote side.
+
+On top of the language server it adds what LSP cannot express: a findings tree
+by bundle, file, and finding; running a review of staged changes, the branch,
+or a pull request, with the `--preview` estimate and a confirmation first and a
+cancel that sends Ctrl-C's signal; a status bar item for `gate`, `ready`, and
+month-to-date spend; the review threads with resolve; and `serve`'s dashboard
+in a webview. Every figure and decision in it is `verdict`'s output.
+
+It reads no credential, makes no network request of its own, and sends no
+telemetry. Every setting is machine-scoped, so a repository's
+`.vscode/settings.json` cannot name the binary or add a flag. In Restricted
+Mode it starts `verdict lsp --read-only`, offers no run, verify, resolve, or
+post, skips `ready` (which runs `gh` in the checkout), and opens the dashboard
+with `--read-only`. Its README lists the settings and limits.
 
 ### Pre-push probe (local gate before CI burns)
 
@@ -3557,7 +3606,8 @@ start; the flag warns it is visible in `ps` and shell history), `--check
 `--no-watch` (disable polling and remove `/v1/events`), `--read-only`
 (the shared write-posture flag: drop the local write endpoints and the
 `verify`/preview job routes, leaving a GET-only surface; the default registers
-them), and `--allow-post`
+them), `--embed-vscode` (let a VS Code webview frame the dashboard; loopback
+only, else `bad-flags`; see **The exchange** below), and `--allow-post`
 (enable host posting through the Tier C endpoint, `POST /v1/post/submit`: without
 it the endpoint answers `403 post-disabled` and posts nothing; refused with
 `--read-only`, default off, and never implied by the local-writes default). Atomic writes are visible
@@ -3586,6 +3636,12 @@ and refuses `?token=` with a `400` `token-in-query` transport error. `/`
 carries no data and needs no credential. A stale cookie after a restart is a
 `401`: open the start URL the running process printed, from the terminal rather
 than from history.
+
+`--embed-vscode` changes two things and no guard. The content security policy
+allows `frame-ancestors vscode-webview: vscode-file:` where it otherwise allows
+none, and the session cookie is `SameSite=None; Secure; Partitioned`, which a
+browser needs to keep it inside a frame on loopback. The token, CSRF, Host, and
+Origin checks stand as they are.
 
 **Routes** (GET, plus HEAD from the mux):
 
@@ -10402,7 +10458,8 @@ scratch directory outside the repository (`--worktree` included), the spend gate
 never refuses a run that spends nothing, and no agent runs. Both lists and the
 tier describe the filtered diff, never the PR's own file list, so a withheld path
 is reported as withheld and never as reviewed. `--json` carries the same payload
-under `data.preview`.
+under `data.preview`, including `estimate`: the spend gate's projection for the
+run from comparable past runs, with `projected_usd` `null` when there are none.
 
 When `--provider` is absent, `fetch` and `doctor` infer the provider
 from `git remote get-url origin`. Recognized hosts are `github.com`, `gitlab.com`,

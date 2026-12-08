@@ -231,7 +231,7 @@ var hintRules = []HintRule{
 	{
 		codes: []string{"bad-params"},
 		hint: "try: send one of the commands initialize advertised in executeCommandProvider.commands " +
-			"(a --read-only server lists verdict.refresh alone)",
+			"(a --read-only server lists no write command)",
 	},
 	{
 		codes: []string{"dashboard-no-tty"},

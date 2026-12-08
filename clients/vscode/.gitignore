@@ -1,0 +1,4 @@
+# Build and package outputs.
+dist/
+.package/
+*.vsix

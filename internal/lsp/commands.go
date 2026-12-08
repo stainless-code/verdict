@@ -24,6 +24,12 @@ func (s *Server) handleExecuteCommand(ctx context.Context, msg *rpcMessage, repu
 	switch params.Command {
 	case CommandRefresh:
 		s.handleRefresh(ctx, msg)
+	case CommandBundles:
+		s.handleBundles(ctx, msg, &params)
+	case CommandFindings:
+		s.handleFindings(ctx, msg, &params)
+	case CommandThreads:
+		s.handleThreads(ctx, msg, &params)
 	case CommandAccept, CommandDismiss, CommandVerify:
 		s.handleWrite(ctx, msg, &params, republish)
 	default:

@@ -117,9 +117,19 @@ func (st *state) build(ctx context.Context, ctx2 *fetchRunCtx, s *session, req *
 		return nil, st.fail(ctx, err, s)
 	}
 	if ctx2.previewData != nil {
-		return previewResponse(ctx2, st.warnings, req.Repo, req.Pr, req.TimeUTC()), nil
+		return st.previewed(ctx, ctx2, s, &req.ReadRequest)
 	}
 	return st.response(ctx2, req, data, next)
+}
+
+// previewed answers a --preview run: the preview, priced.
+func (st *state) previewed(
+	ctx context.Context, ctx2 *fetchRunCtx, s *session, req *core.ReadRequest,
+) (*Response, error) {
+	if err := previewEstimate(ctx2); err != nil {
+		return nil, st.fail(ctx, err, s)
+	}
+	return previewResponse(ctx2, st.warnings, req.Repo, req.Pr, req.TimeUTC()), nil
 }
 
 // appendExplicitIssues folds the --issue sources into the context set. The
@@ -212,7 +222,7 @@ func (st *state) buildLocal(ctx context.Context, ctx2 *fetchRunCtx, s *session, 
 		return nil, st.fail(ctx, err, s)
 	}
 	if ctx2.previewData != nil {
-		return previewResponse(ctx2, st.warnings, req.Repo, req.Pr, req.TimeUTC()), nil
+		return st.previewed(ctx, ctx2, s, &req.ReadRequest)
 	}
 	if err := finishTruncation(data); err != nil {
 		return nil, err

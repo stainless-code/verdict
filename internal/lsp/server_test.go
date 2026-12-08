@@ -14,7 +14,7 @@ import (
 
 // TestInitializeAdvertisesOnlyWhatShips pins the capability object literally,
 // writable and read-only: full sync with save text, push diagnostics, hover,
-// and verdict.refresh; code actions and the write commands only when the
+// and the read commands; code actions and the write commands only when the
 // session may write. No workspace-folder capability is claimed under --root.
 func TestInitializeAdvertisesOnlyWhatShips(t *testing.T) {
 	t.Parallel()
@@ -26,8 +26,10 @@ func TestInitializeAdvertisesOnlyWhatShips(t *testing.T) {
 		readOnly bool
 	}{
 		"writable": {want: head + `"codeActionProvider":{"codeActionKinds":["quickfix"]},"executeCommandProvider":` +
-			`{"commands":["verdict.refresh","verdict.accept","verdict.dismiss","verdict.verify"]}},` + tail},
-		"read-only": {readOnly: true, want: head + `"executeCommandProvider":{"commands":["verdict.refresh"]}},` + tail},
+			`{"commands":["verdict.refresh","verdict.bundles","verdict.findings","verdict.threads",` +
+			`"verdict.accept","verdict.dismiss","verdict.verify"]}},` + tail},
+		"read-only": {readOnly: true, want: head + `"executeCommandProvider":` +
+			`{"commands":["verdict.refresh","verdict.bundles","verdict.findings","verdict.threads"]}},` + tail},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -326,12 +328,13 @@ func TestUnknownCommandRefusesBadParams(t *testing.T) {
 	s.initialize(1, nil)
 	s.request(2, methodExecuteCommand, map[string]any{"command": "verdict.reviewFile"})
 	_, bad := s.awaitResponse(2)
-	const advertised = `verdict.refresh, verdict.accept, verdict.dismiss, verdict.verify`
+	const advertised = `verdict.refresh, verdict.bundles, verdict.findings, verdict.threads, ` +
+		`verdict.accept, verdict.dismiss, verdict.verify`
 	want := `{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"bad-params: unknown command ` +
 		`\"verdict.reviewFile\"; this server advertises ` + advertised + `","data":{"code":"bad-params",` +
 		`"message":"unknown command \"verdict.reviewFile\"; this server advertises ` + advertised + `",` +
 		`"hint":"try: send one of the commands initialize advertised in executeCommandProvider.commands ` +
-		`(a --read-only server lists verdict.refresh alone)"}}}`
+		`(a --read-only server lists no write command)"}}}`
 	if bad.raw != want {
 		t.Fatalf("unknown command answered\n%s\nwant\n%s", bad.raw, want)
 	}
