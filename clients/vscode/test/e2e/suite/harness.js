@@ -99,12 +99,22 @@ async function fixPatch(bundle, from, to) {
     stdio: ["ignore", "ignore", "inherit"],
   });
   writeFileSync(notes, base);
-  const uri = vscode.Uri.file(notes);
-  await until("the editor to see the base", async () => {
-    const document = await vscode.workspace.openTextDocument(uri);
-    return !document.isDirty && document.getText() === base;
-  });
+  await reread(notes, base);
   return base;
+}
+
+// The editor can read a change after the test has already taken it out again,
+// so waiting for the old text proves nothing: make it read the file now.
+async function reread(path, expected) {
+  const document = await vscode.workspace.openTextDocument(
+    vscode.Uri.file(path),
+  );
+  await vscode.window.showTextDocument(document);
+  await vscode.commands.executeCommand("workbench.action.files.revert");
+  await until(
+    "the editor to hold the file",
+    () => !document.isDirty && document.getText() === expected,
+  );
 }
 
 // The labels of the tabs opened while `work` runs.
@@ -123,6 +133,7 @@ async function tabsDuring(work) {
 
 module.exports = {
   fixPatch,
+  reread,
   tabsDuring,
   vscode,
   assert,

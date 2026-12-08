@@ -229,7 +229,7 @@ type Server struct { //nolint:govet // the grouping separates config, protocol s
 	// manifests holds the schema diagnostics of open pack.json buffers, and
 	// packRuns each pack directory's last test results, both by file key.
 	manifests map[string]packFile
-	packRuns  map[string]map[string]packFile
+	packRuns  map[string]packRun
 
 	workspace bool
 }
@@ -274,7 +274,7 @@ func New(cfg *Config) *Server {
 		pending:   map[string]bool{},
 		sent:      map[string]published{},
 		manifests: map[string]packFile{},
-		packRuns:  map[string]map[string]packFile{},
+		packRuns:  map[string]packRun{},
 		asked:     map[string]chan rpcReply{},
 		workspace: len(c.Roots) == 0,
 	}

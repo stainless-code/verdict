@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,8 +76,7 @@ type resourceEdit struct {
 }
 
 type workspaceEdit struct {
-	Changes         map[string][]textEdit `json:"changes,omitempty"`
-	DocumentChanges []any                 `json:"documentChanges,omitempty"`
+	DocumentChanges []any `json:"documentChanges"`
 }
 
 type applyEditParams struct {
@@ -122,8 +123,9 @@ func (s *Server) handleApplyPatch(ctx context.Context, msg *rpcMessage, params *
 		return
 	}
 	client := s.clientReads()
-	if !client.applyEdit {
-		s.refuseParams(msg.ID, params.Command+" needs an editor that supports workspace/applyEdit")
+	if !client.appliesPatches() {
+		s.refuseParams(msg.ID, params.Command+
+			" needs an editor that supports workspace/applyEdit with versioned documentChanges")
 		return
 	}
 	call, ok := s.planPatch(ctx, msg, params)
@@ -274,85 +276,119 @@ func (s *Server) decodePatch(msg *rpcMessage, params *executeCommandParams) (pat
 	return patchArgument{}, false
 }
 
-// buffersOf is the text of every open buffer on one file of a root.
+// openCopy is one open document that may be the file a patch names.
+type openCopy struct {
+	// names are its root-relative spellings, as opened and as resolved.
+	names   []string
+	buffers []fixcore.Buffer
+}
+
+// buffersOf is every open buffer on one file of a root, the one an edit names
+// first: a document spelled exactly so, else one the filesystem says is the
+// same file, which a case-insensitive volume makes of two spellings.
 func (s *Server) buffersOf(root *servedRoot, rel string) []fixcore.Buffer {
+	var exact, aliased []fixcore.Buffer
+	for _, c := range s.copiesFolding(root, rel) {
+		switch {
+		case slices.Contains(c.names, rel):
+			exact = append(exact, c.buffers...)
+		case sameFile(root.Path, rel, c.names):
+			aliased = append(aliased, c.buffers...)
+		}
+	}
+	return append(exact, aliased...)
+}
+
+// copiesFolding snapshots, under one lock, the open documents whose spelling
+// matches rel ignoring case: candidates only.
+func (s *Server) copiesFolding(root *servedRoot, rel string) []openCopy {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
-	var out []fixcore.Buffer
-	for _, doc := range s.docsNaming(root, rel) {
-		for _, uri := range slices.Sorted(maps.Keys(doc.bufs)) {
-			// A merged spelling released its text; only the publish spelling
-			// without text means the buffer is unknown.
-			if b := doc.bufs[uri]; b.hasText || uri == doc.uri {
-				out = append(out, fixcore.Buffer{Text: b.text, Known: b.hasText})
-			}
+	folds := func(name string) bool { return strings.EqualFold(name, rel) }
+	var out []openCopy
+	for _, key := range slices.Sorted(maps.Keys(s.docs)) {
+		doc := s.docs[key]
+		if names := namesOf(root, doc); slices.ContainsFunc(names, folds) {
+			out = append(out, openCopy{names: names, buffers: doc.copies()})
 		}
 	}
 	return out
 }
 
-// docsNaming is every open document on one file of a root, by the spelling it
-// was opened under or the file it resolves to, folding case: a
-// case-insensitive volume makes two spellings one file. The caller holds
-// stateMu.
-func (s *Server) docsNaming(root *servedRoot, rel string) []*document {
-	var out []*document
-	for _, key := range slices.Sorted(maps.Keys(s.docs)) {
-		doc := s.docs[key]
-		spelled, err := root.relFromURI(doc.uri)
-		resolved, physicalErr := root.relFromPhysical(doc.physical)
-		if (err == nil && strings.EqualFold(spelled, rel)) || (physicalErr == nil && strings.EqualFold(resolved, rel)) {
-			out = append(out, doc)
+func namesOf(root *servedRoot, doc *document) []string {
+	var names []string
+	if spelled, err := root.relFromURI(doc.uri); err == nil {
+		names = append(names, spelled)
+	}
+	if resolved, err := root.relFromPhysical(doc.physical); err == nil {
+		names = append(names, resolved)
+	}
+	return names
+}
+
+// copies is every buffer an edit of this document must match, the publish
+// spelling first. A merged spelling released its text; only the publish
+// spelling without text means the buffer is unknown.
+func (d *document) copies() []fixcore.Buffer {
+	others := slices.DeleteFunc(slices.Sorted(maps.Keys(d.bufs)), func(uri string) bool { return uri == d.uri })
+	var out []fixcore.Buffer
+	for _, uri := range append([]string{d.uri}, others...) {
+		if b := d.bufs[uri]; b != nil && (b.hasText || uri == d.uri) {
+			out = append(out, fixcore.Buffer{URI: uri, Text: b.text, Version: b.version, Known: b.hasText})
 		}
 	}
 	return out
+}
+
+// sameFile reports that one of names is the file at rel under root.
+func sameFile(root, rel string, names []string) bool {
+	stat := func(name string) (os.FileInfo, error) { return os.Stat(filepath.Join(root, filepath.FromSlash(name))) }
+	want, err := stat(rel)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(names, func(name string) bool {
+		got, err := stat(name)
+		return err == nil && os.SameFile(want, got)
+	})
 }
 
 const noResourceOps = "this editor cannot create or delete files through workspace/applyEdit"
 
-// editFor renders a ready plan as the workspace edit this client reads;
-// problem says what the client cannot do.
+// editFor renders a ready plan as one versioned workspace edit; problem says
+// what the client cannot do.
 func (s *Server) editFor(client clientSupport, call *patchCall) (workspaceEdit, string) {
 	var edit workspaceEdit
 	for i := range call.plan.Files {
 		f := &call.plan.Files[i]
-		uri, version := s.editTarget(&call.root, f.Path)
-		if !edit.add(client, f, editedDocument{URI: uri, Version: version}) {
+		target := editedDocument{URI: call.root.uriFor(f.Path)}
+		if f.Open != nil {
+			target = editedDocument{URI: f.Open.URI, Version: &f.Open.Version}
+		}
+		if !edit.add(client, f, target) {
 			return workspaceEdit{}, noResourceOps
 		}
 	}
 	return edit, ""
 }
 
-// editTarget is the URI one file's edit names: the open document's own
-// spelling and version, so an editor that moved on rejects the edit.
-func (s *Server) editTarget(root *servedRoot, rel string) (string, *int) {
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
-	for _, doc := range s.docsNaming(root, rel) {
-		if b := doc.current(); b != nil {
-			version := b.version
-			return doc.uri, &version
-		}
-	}
-	return root.uriFor(rel), nil
-}
-
 // add appends one file's change; false means the client cannot make it.
 func (w *workspaceEdit) add(client clientSupport, f *fixcore.PlannedFile, target editedDocument) bool {
 	switch f.Op {
 	case fixcore.OpCreate:
-		if !client.documentChanges || !client.createFiles {
+		if !client.createFiles {
 			return false
 		}
 		w.create(*f.After, target)
 	case fixcore.OpDelete:
-		if !client.documentChanges || !client.deleteFiles {
+		if !client.deleteFiles {
 			return false
 		}
-		w.DocumentChanges = append(w.DocumentChanges, resourceEdit{Kind: resourceDelete, URI: target.URI})
+		w.remove(target)
 	default:
-		w.replace(client, []textEdit{{NewText: *f.After, Range: lspRange{End: endOf(*f.Before)}}}, target)
+		w.DocumentChanges = append(w.DocumentChanges, documentEdit{
+			TextDocument: target, Edits: []textEdit{{NewText: *f.After, Range: lspRange{End: endOf(*f.Before)}}},
+		})
 	}
 	return true
 }
@@ -367,15 +403,13 @@ func (w *workspaceEdit) create(text string, target editedDocument) {
 	}
 }
 
-func (w *workspaceEdit) replace(client clientSupport, whole []textEdit, target editedDocument) {
-	if client.documentChanges {
-		w.DocumentChanges = append(w.DocumentChanges, documentEdit{TextDocument: target, Edits: whole})
-		return
+// remove deletes a file. The delete operation carries no version, so an open
+// file's goes ahead of it on an edit that changes nothing.
+func (w *workspaceEdit) remove(target editedDocument) {
+	if target.Version != nil {
+		w.DocumentChanges = append(w.DocumentChanges, documentEdit{TextDocument: target, Edits: []textEdit{}})
 	}
-	if w.Changes == nil {
-		w.Changes = map[string][]textEdit{}
-	}
-	w.Changes[target.URI] = whole
+	w.DocumentChanges = append(w.DocumentChanges, resourceEdit{Kind: resourceDelete, URI: target.URI})
 }
 
 // endOf is the position after a text's last character, counting the three line

@@ -91,7 +91,7 @@ func findingActions(shown *shownFinding) []codeAction {
 // workspaceActions are the quick fixes that are not about one finding.
 func (s *Server) workspaceActions(uri string, shown []shownFinding) []codeAction {
 	var out []codeAction
-	if s.clientReads().applyEdit {
+	if s.clientReads().appliesPatches() {
 		out = s.patchActions(shown)
 	}
 	if action, ok := s.packAction(uri); ok {

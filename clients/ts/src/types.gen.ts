@@ -1211,7 +1211,7 @@ export interface LspPosition {
   [key: string]: unknown;
 }
 
-/** One file of the patch. before and after are its whole text without a byte order mark; a created file has no before, a deleted one no after, and a stale one neither. */
+/** One file of the patch. before and after are its whole text without a byte order mark; the side a file does not have (before of a created one, after of a deleted one) is "", and a stale file has neither. */
 export interface LspPatchFile {
   path: string;
   uri: string;

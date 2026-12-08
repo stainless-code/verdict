@@ -97,7 +97,7 @@ if jq -se '.[] | select(.id == 1) | .result |
   (.capabilities.executeCommandProvider.commands == ["verdict.refresh", "verdict.bundles", "verdict.findings", "verdict.threads",
     "verdict.patch", "verdict.packTest", "verdict.accept", "verdict.dismiss", "verdict.verify", "verdict.promote"]) and
   (.capabilities | keys == ["codeActionProvider", "executeCommandProvider", "hoverProvider", "positionEncoding", "textDocumentSync"])' <"$OUT" >/dev/null; then
-  good "initialize advertises full sync, save text, hover, quickfix code actions, and the ten commands (no applyPatch without workspace/applyEdit)"
+  good "initialize advertises full sync, save text, hover, quickfix code actions, and the ten commands (no applyPatch without workspace/applyEdit and documentChanges)"
 else
   bad "initialize capabilities drifted: $(jq -sc '.[] | select(.id == 1)' <"$OUT")"
 fi

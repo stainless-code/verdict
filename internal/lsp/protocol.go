@@ -153,6 +153,10 @@ type clientSupport struct {
 	deleteFiles     bool
 }
 
+// appliesPatches reports a client that takes a versioned workspace edit: only
+// the version stops a patch landing on text typed after it was checked.
+func (c clientSupport) appliesPatches() bool { return c.applyEdit && c.documentChanges }
+
 type workspaceFolder struct {
 	URI  string `json:"uri"`
 	Name string `json:"name"`

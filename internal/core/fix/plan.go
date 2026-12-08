@@ -77,11 +77,14 @@ const (
 	codeCorruptStore = "corrupt-store"
 )
 
-// Buffer is an editor's open copy of a file. Known is false when the editor
-// surface does not hold its text.
+// Buffer is an editor's open copy of a file, its fields read together: URI and
+// Version name the copy that held Text. Known is false when the editor surface
+// does not hold its text.
 type Buffer struct {
-	Text  string
-	Known bool
+	URI     string
+	Text    string
+	Version int
+	Known   bool
 }
 
 // PlannedFile is one file of a patch against the checkout as it is. Before and
@@ -90,6 +93,9 @@ type Buffer struct {
 type PlannedFile struct {
 	Before *string
 	After  *string
+	// Open is the editor's copy the file was checked against, nil when it is
+	// not open. An edit names its version, never a later one.
+	Open   *Buffer
 	Path   string
 	Op     string
 	State  string
@@ -504,10 +510,31 @@ func readText(tree *os.Root, rel string) (string, *core.RefusalError) {
 		return "", refusePatch(CodePatchUnsafe, "cannot read %q: %v", rel, err)
 	case len(raw) > maxTargetBytes:
 		return "", refusePatch(CodePatchUnsafe, "%q is larger than %d bytes: apply the patch with git apply", rel, maxTargetBytes)
-	case !utf8.Valid(raw) || slices.Contains(raw, 0):
+	}
+	text := string(raw)
+	if !plainText(text) {
 		return "", refusePatch(CodePatchUnsafe, "%q is not UTF-8 text: apply the patch with git apply", rel)
 	}
-	return string(raw), nil
+	return text, nil
+}
+
+func plainText(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
+
+// editable refuses sides an editor cannot write byte for byte: its message is
+// JSON, which rewrites what is not UTF-8, and it decides a byte order mark by
+// the file it already holds.
+func editable(file *patchedFile, before, after string) *core.RefusalError {
+	switch {
+	case !plainText(before) || !plainText(after):
+		return refusePatch(CodePatchUnsafe, "%q is not UTF-8 text on both sides of fix.patch: apply the patch with git apply",
+			file.path)
+	case file.op == OpCreate && strings.HasPrefix(after, byteOrderMark):
+		return refusePatch(CodePatchUnsafe, "fix.patch starts new file %q with a byte order mark: apply it with git apply",
+			file.path)
+	case file.op == OpModify && strings.HasPrefix(before, byteOrderMark) != strings.HasPrefix(after, byteOrderMark):
+		return refusePatch(CodePatchUnsafe, "fix.patch changes the byte order mark of %q: apply it with git apply", file.path)
+	}
+	return nil
 }
 
 func planFile(tree *os.Root, file *patchedFile, buffers []Buffer) (*PlannedFile, *core.RefusalError) {
@@ -529,9 +556,11 @@ func planFile(tree *os.Root, file *patchedFile, buffers []Buffer) (*PlannedFile,
 		out.State, out.Reason = StateStale, reason
 		return out, nil
 	}
-	if strings.HasPrefix(before, byteOrderMark) != strings.HasPrefix(after, byteOrderMark) &&
-		file.op == OpModify {
-		return nil, refusePatch(CodePatchUnsafe, "fix.patch changes the byte order mark of %q: apply it with git apply", file.path)
+	if ref := editable(file, before, after); ref != nil {
+		return nil, ref
+	}
+	if len(buffers) > 0 {
+		out.Open = &buffers[0]
 	}
 	before = strings.TrimPrefix(before, byteOrderMark)
 	after = strings.TrimPrefix(after, byteOrderMark)

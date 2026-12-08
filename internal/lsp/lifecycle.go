@@ -35,7 +35,7 @@ func capabilities(workspace, writable bool, client clientSupport) serverCapabili
 		}
 		caps.ExecuteCommandProvider.Commands = append(caps.ExecuteCommandProvider.Commands,
 			CommandAccept, CommandDismiss, CommandVerify, CommandPromote)
-		if client.applyEdit {
+		if client.appliesPatches() {
 			caps.ExecuteCommandProvider.Commands = append(caps.ExecuteCommandProvider.Commands, CommandApplyPatch)
 		}
 	}

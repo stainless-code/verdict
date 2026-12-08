@@ -441,12 +441,66 @@ test("8. Apply edits the buffer, and a moved file is refused", async ({
     JSON.stringify(ui.seen),
   );
   assert.ok(await document.save());
-  await preview();
+  const tabs = await h.tabsDuring(preview);
+  assert.ok(tabs.includes(`Fix patch: ${FIXED}`), tabs.join("\n"));
   assert.ok(
-    ui.find(/cannot be applied: notes\.txt is already applied/),
+    ui.find(/the fix patch is already applied/),
     JSON.stringify(ui.seen),
   );
   writeFileSync(h.file("notes.txt"), base);
+});
+
+test("8. Discard closes its own preview of two files, no other", async ({
+  ui,
+  api,
+}) => {
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: h.workspace, encoding: "utf8" });
+  const base = h.read(h.file("notes.txt"));
+  writeFileSync(h.file("notes.txt"), base.replace("new line", "kept line"));
+  writeFileSync(h.file("extra.txt"), "more\n");
+  git("add", "-N", "extra.txt");
+  const patch = git(
+    "diff",
+    "--full-index",
+    "--no-renames",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--",
+    "notes.txt",
+    "extra.txt",
+  );
+  writeFileSync(h.file(".verdict", "state", FIXED, "fix.patch"), patch);
+  writeFileSync(h.file("notes.txt"), base);
+  git("reset", "-q", "--", "extra.txt");
+  rmSync(h.file("extra.txt"));
+  await h.reread(h.file("notes.txt"), base);
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  // The editor appends a file count to a multi-file diff's label.
+  const shown = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter((tab) => tab.label.startsWith(`Fix patch: ${FIXED}`));
+  const preview = async () =>
+    vscode.commands.executeCommand(
+      "verdict.previewFixPatch",
+      await findingIn(api, FIXED),
+    );
+  // Left unanswered, so it stays open; pinned, so the next one does not take
+  // its place.
+  await preview();
+  assert.equal(shown().length, 1, JSON.stringify(ui.seen));
+  await vscode.commands.executeCommand("workbench.action.keepEditor");
+  const first = shown()[0].input.textDiffs.map((d) => d.modified.toString());
+  assert.equal(first.length, 2);
+  ui.answer(/^Apply the fix patch to 2 files\?$/, "Discard");
+  await preview();
+  await h.until("the second preview to close", () => shown().length === 1);
+  assert.deepEqual(
+    shown()[0].input.textDiffs.map((d) => d.modified.toString()),
+    first,
+  );
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
 });
 
 test("9. only an accepted finding is promoted, in the words typed", async ({

@@ -104,7 +104,7 @@
       "/$defs/lspData": "verdict lsp command data. verdict.bundles answers rows as serve lists them plus selected, the bundle each root publishes. verdict.findings answers files, matched, and total. verdict.threads answers the unresolved threads of the stored feed and when it was fetched. verdict.patch answers the bundle's fix.patch as sha256, ready, and patch; verdict.applyPatch answers the same keys without ready once the editor took the edit. No command calls a host.",
       "/$defs/lspData/properties/sha256": "SHA-256 of fix.patch; send it to verdict.applyPatch to apply only the patch previewed.",
       "/$defs/lspData/properties/ready": "True when every file is at the patch's base, so verdict.applyPatch would apply it.",
-      "/$defs/lspPatchFile": "One file of the patch. before and after are its whole text without a byte order mark; a created file has no before, a deleted one no after, and a stale one neither.",
+      "/$defs/lspPatchFile": "One file of the patch. before and after are its whole text without a byte order mark; the side a file does not have (before of a created one, after of a deleted one) is \"\", and a stale file has neither.",
       "/$defs/lspPatchFile/properties/state": "ready: at the patch's base. applied: already holds the patched content. stale: anything else, with the reason.",
       "/$defs/lspData/properties/matched": "How many findings passed the filters.",
       "/$defs/lspData/properties/total": "How many findings the report holds before the filters.",

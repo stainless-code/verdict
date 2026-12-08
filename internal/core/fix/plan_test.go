@@ -392,3 +392,36 @@ func TestPatchPaths(t *testing.T) {
 		t.Fatalf("PatchPaths = %v, %v", paths, ref)
 	}
 }
+
+// TestPlanPatchRefusesRebuiltNonText covers a result git still diffs as text
+// that an editor cannot hold byte for byte: only the side verdict rebuilds from
+// the hunks carries it, in either direction.
+func TestPlanPatchRefusesRebuiltNonText(t *testing.T) {
+	// git calls a file binary only for a NUL in its first 8000 bytes.
+	long := strings.Repeat("a line of text\n", 600)
+	for name, tc := range map[string]struct{ base, changed string }{
+		"invalid UTF-8 after":  {"one\n", "two\xff\n"},
+		"invalid UTF-8 before": {"one\xff\n", "two\n"},
+		"a NUL after":          {long + "one\n", long + "two\x00\n"},
+		"a NUL before":         {long + "one\x00\n", long + "two\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCheckout(t, map[string]string{"a.txt": tc.base}, map[string]string{"a.txt": tc.changed})
+			c.refused("patch-unsafe", "is not UTF-8 text")
+			// The same patch over the changed tree rebuilds the other side.
+			c.write("a.txt", tc.changed)
+			c.refused("patch-unsafe", "is not UTF-8 text")
+		})
+	}
+}
+
+// TestPlanPatchRefusesACreatedByteOrderMark pins that a create cannot carry a
+// mark: the editor would write the text without one. A modification and a
+// delete of a marked file still plan.
+func TestPlanPatchRefusesACreatedByteOrderMark(t *testing.T) {
+	c := newCheckout(t, map[string]string{"keep.txt": "k\n"}, map[string]string{"new.txt": "\ufeffhello\n"})
+	c.refused("patch-unsafe", "starts new file \"new.txt\" with a byte order mark")
+
+	gone := newCheckout(t, map[string]string{"old.txt": "\ufeffbye\n"}, map[string]string{"old.txt": ""})
+	wantRows(t, gone.plan(noBuffers), "old.txt|delete|ready||bye\n|")
+}

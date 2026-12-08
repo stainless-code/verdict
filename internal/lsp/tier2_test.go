@@ -5,11 +5,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	fixcore "github.com/stainless-code/verdict/internal/core/fix"
 	"github.com/stainless-code/verdict/internal/core/query"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
@@ -198,23 +200,47 @@ func TestApplyCreatesAndDeletesThroughResourceOperations(t *testing.T) {
 	}
 }
 
-// TestApplyWithoutDocumentChangesSendsChanges pins the older edit shape.
-func TestApplyWithoutDocumentChangesSendsChanges(t *testing.T) {
+// TestApplyNeedsVersionedEdits pins who may apply: only a version on the edit
+// stops it landing on text typed after the check, so a client without
+// workspace/applyEdit or documentChanges gets the preview and nothing else.
+func TestApplyNeedsVersionedEdits(t *testing.T) {
 	t.Parallel()
+	for name, workspace := range map[string]map[string]any{
+		"no documentChanges": {"applyEdit": true},
+		"no applyEdit":       {"workspaceEdit": map[string]any{"documentChanges": true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			previewsOnly(t, workspace)
+		})
+	}
+}
+
+func previewsOnly(t *testing.T, workspace map[string]any) {
+	t.Helper()
 	root := patchRoot(t)
-	plain := editor()
-	plain["workspace"] = map[string]any{"applyEdit": true}
-	s := edits(t, newConfig(root), root, plain)
-	s.request(3, methodExecuteCommand,
-		map[string]any{"command": CommandApplyPatch, "arguments": []any{bundleArg(root)}})
-	request := asked(t, s)
-	wantText(t, "applyEdit", string(request.Params),
-		`{"label":"verdict: apply the fix patch","edit":{"changes":{"`+fileURI(root, "notes.txt")+`":`+
-			`[{"newText":"top\nbetter line\nbottom\n","range":{"start":{"line":0,"character":0},`+
-			`"end":{"line":3,"character":0}}}]}}}`)
-	s.sendRaw(`{"jsonrpc":"2.0","id":"verdict-1","result":{"applied":true}}`)
-	s.awaitResponse(3)
-	finishOK(t, s, 4)
+	caps := literalClient()
+	caps["workspace"] = workspace
+	s := startSession(t, newConfig(root))
+	initialized := s.initializeAs(1, caps, nil)
+	if strings.Contains(initialized.raw, `"`+CommandApplyPatch+`"`) ||
+		!strings.Contains(initialized.raw, `"`+CommandPatch+`"`) {
+		t.Errorf("advertised %s", initialized.raw)
+	}
+	s.notify(methodInitialized, map[string]any{})
+	openDoc(s, fileURI(root, "notes.txt"), 1, notesText)
+	s.barrier(2, 0)
+	_, preview := execute(s, 3, CommandPatch, bundleArg(root))
+	patchHash(t, &preview)
+	frames, got := execute(s, 4, CommandApplyPatch, bundleArg(root))
+	wantError(t, "apply", &got, rpcInvalidParams)
+	askedNothing(t, frames)
+	for _, a := range codeActions(t, s, 5, fileURI(root, "notes.txt"), 1, nil) {
+		if a.Command.Command == CommandApplyPatch {
+			t.Errorf("offered %q", a.Title)
+		}
+	}
+	finishOK(t, s, 6)
 }
 
 // movedBase is one way the base under a previewed patch can have moved.
@@ -624,4 +650,209 @@ func TestPackTestRefusals(t *testing.T) {
 		t.Errorf("diagnostics = %q", published)
 	}
 	finishOK(t, s, 8)
+}
+
+// plannedCall plans the bundle's patch against the session's open buffers, so
+// a test can move one between the plan and the edit.
+func plannedCall(t *testing.T, s *session, root string) *patchCall {
+	t.Helper()
+	served := newServedRoot(root, runtime.GOOS == "windows")
+	plan, ref := fixcore.PlanPatch(root, filepath.Join(root, ".verdict", "state", "local-1"),
+		func(rel string) []fixcore.Buffer { return s.server.buffersOf(&served, rel) })
+	if ref != nil {
+		t.Fatal(ref.Message)
+	}
+	return &patchCall{plan: plan, root: served}
+}
+
+func editJSON(t *testing.T, s *session, call *patchCall) string {
+	t.Helper()
+	edit, problem := s.server.editFor(s.server.clientReads(), call)
+	if problem != "" {
+		t.Fatal(problem)
+	}
+	raw, err := json.Marshal(edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// TestEditKeepsTheVersionThePlanChecked proves a buffer that moves between the
+// plan and the edit keeps the checked version on the edit, which the editor
+// then refuses.
+func TestEditKeepsTheVersionThePlanChecked(t *testing.T) {
+	t.Parallel()
+	root := patchRoot(t)
+	s := edits(t, newConfig(root), root, editor())
+	uri := fileURI(root, "notes.txt")
+	call := plannedCall(t, s, root)
+	s.notify(methodDidChange, map[string]any{
+		"textDocument":   map[string]any{"uri": uri, "version": 2},
+		"contentChanges": []any{map[string]any{"text": "top\nOWN\nbottom\n"}},
+	})
+	s.barrier(3, 0)
+	if got := editJSON(t, s, call); !strings.Contains(got, `{"version":1,"uri":"`+uri+`"}`) {
+		t.Errorf("edit = %s, want the version the plan checked", got)
+	}
+	finishOK(t, s, 4)
+}
+
+const deletePatch = "diff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\n" +
+	"index b023018cabc396e7692c70bbf5784a93d3f738ab..0000000000000000000000000000000000000000\n" +
+	"--- a/gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n"
+
+// TestDeletingAnOpenFileCarriesItsVersion: a delete operation takes no
+// version, so an open file's goes ahead of it on an edit that changes nothing.
+func TestDeletingAnOpenFileCarriesItsVersion(t *testing.T) {
+	t.Parallel()
+	root := fixtureRoot(t)
+	writeFile(t, root, "gone.txt", "bye\n")
+	writeFile(t, root, ".verdict/state/local-1/fix.patch", deletePatch)
+	s := edits(t, newConfig(root), root, editor())
+	uri := fileURI(root, "gone.txt")
+	openDoc(s, uri, 7, "bye\n")
+	s.barrier(3, 0)
+	wantText(t, "edit", editJSON(t, s, plannedCall(t, s, root)),
+		`{"documentChanges":[{"textDocument":{"version":7,"uri":"`+uri+`"},"edits":[]},`+
+			`{"kind":"delete","uri":"`+uri+`"}]}`)
+	finishOK(t, s, 4)
+}
+
+// foldsCase reports a filesystem that reads two cases of a name as one file.
+func foldsCase(t *testing.T) bool {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, dir, "probe", "")
+	_, err := os.Stat(filepath.Join(dir, "PROBE"))
+	return err == nil
+}
+
+// TestACaseVariantIsAnotherFile: where case matters, a patch for notes.txt
+// neither reads nor edits an open Notes.txt that holds the same text.
+func TestACaseVariantIsAnotherFile(t *testing.T) {
+	t.Parallel()
+	if foldsCase(t) {
+		t.Skip("needs a case-sensitive filesystem")
+	}
+	root := patchRoot(t)
+	writeFile(t, root, "Notes.txt", notesText)
+	s := startSession(t, newConfig(root))
+	s.initializeAs(1, editor(), nil)
+	s.notify(methodInitialized, map[string]any{})
+	openDoc(s, fileURI(root, "Notes.txt"), 3, notesText)
+	s.barrier(2, 0)
+	got := editJSON(t, s, plannedCall(t, s, root))
+	if !strings.Contains(got, `{"version":null,"uri":"`+fileURI(root, "notes.txt")+`"}`) {
+		t.Errorf("edit = %s, want notes.txt and no borrowed version", got)
+	}
+	finishOK(t, s, 3)
+}
+
+// TestACaseVariantOfOneFileIsItsDocument: where case folds, the same two
+// spellings are one file, so the open one takes the edit and its unsaved text
+// refuses it.
+func TestACaseVariantOfOneFileIsItsDocument(t *testing.T) {
+	t.Parallel()
+	if !foldsCase(t) {
+		t.Skip("needs a case-insensitive filesystem")
+	}
+	root := patchRoot(t)
+	uri := fileURI(root, "Notes.txt")
+	s := startSession(t, newConfig(root))
+	s.initializeAs(1, editor(), nil)
+	s.notify(methodInitialized, map[string]any{})
+	openDoc(s, uri, 3, notesText)
+	s.barrier(2, 0)
+	if got := editJSON(t, s, plannedCall(t, s, root)); !strings.Contains(got, `{"version":3,"uri":"`+uri+`"}`) {
+		t.Errorf("edit = %s, want the open spelling and its version", got)
+	}
+	s.notify(methodDidChange, map[string]any{
+		"textDocument":   map[string]any{"uri": uri, "version": 4},
+		"contentChanges": []any{map[string]any{"text": "typed\n"}},
+	})
+	frames, got := execute(s, 3, CommandApplyPatch, bundleArg(root))
+	refusedWith(t, "apply", &got, "patch-stale")
+	askedNothing(t, frames)
+	finishOK(t, s, 4)
+}
+
+// TestPackManifestWithBytesAfterTheValue pins a syntax diagnostic for what
+// follows the manifest, and none for trailing whitespace.
+func TestPackManifestWithBytesAfterTheValue(t *testing.T) {
+	t.Parallel()
+	root := fixtureRoot(t)
+	s := ready(t, newConfig(root), root)
+	const manifest = `{"schema_version":"1","name":"acme/team","version":"1.0.0","lenses":[{"id":"a"}]}`
+	for i, name := range []string{".verdict/packs/team/pack.json", "packs/team/pack.json"} {
+		uri := fileURI(root, name)
+		writeFile(t, root, name, manifest+"\nx\n")
+		mark := len(s.snapshot())
+		openDoc(s, uri, 1, manifest+"\nx\n")
+		wantText(t, name, publishedFor(t, s.barrier(3+2*i, mark), uri),
+			"verdict pack|schema|1|1:0-1:1|not one JSON value")
+		mark = len(s.snapshot())
+		s.notify(methodDidSave, map[string]any{
+			"textDocument": map[string]any{"uri": uri}, "text": manifest + " \n\n",
+		})
+		if got := publishedFor(t, s.barrier(4+2*i, mark), uri); strings.Contains(got, "not one JSON value") {
+			t.Errorf("%s with trailing whitespace = %q", name, got)
+		}
+	}
+	finishOK(t, s, 7)
+}
+
+// TestAFolderChangeKeepsServedPackDiagnostics: adding an unrelated folder
+// leaves a served pack's schema and test diagnostics alone, and removing its
+// folder clears them.
+func TestAFolderChangeKeepsServedPackDiagnostics(t *testing.T) {
+	t.Parallel()
+	first, second := fixtureRoot(t), fixtureRoot(t)
+	writeEvalPack(t, first, "packs/team", `{"rules":["missing"]}`)
+	writeFile(t, first, ".verdict/packs/team/pack.json", badManifest)
+	s, _ := workspaceSession(t, map[string]any{"workspaceFolders": []any{folder(first)}})
+	s.notify(methodInitialized, map[string]any{})
+	manifest := fileURI(first, ".verdict/packs/team/pack.json")
+	expect := fileURI(first, "packs/team/evals/case/expect.json")
+	openDoc(s, manifest, 1, badManifest)
+	execute(s, 2, CommandPackTest, map[string]any{"uri": fileURI(first, "packs/team/pack.json")})
+	mark := len(s.snapshot())
+	s.notify(methodDidChangeRoots, map[string]any{"event": map[string]any{"added": []any{folder(second)}}})
+	added := fileURI(second, "notes.txt") + " v- " + sigCrit
+	testenv.Until(t, func() bool { return strings.Contains(summarize(publishes(t, s.snapshot()[mark:])), added) })
+	for _, uri := range []string{manifest, expect} {
+		if got := publishedFor(t, s.snapshot()[mark:], uri); got != "none" {
+			t.Errorf("%s was republished as %q after an unrelated folder arrived", uri, got)
+		}
+	}
+	mark = len(s.snapshot())
+	s.notify(methodDidChangeRoots, map[string]any{"event": map[string]any{"removed": []any{folder(first)}}})
+	for _, uri := range []string{manifest, expect} {
+		testenv.Until(t, func() bool { return publishedFor(t, s.snapshot()[mark:], uri) == "" })
+	}
+	finishOK(t, s, 3)
+}
+
+// TestPackRunForARemovedRootIsDropped: a test that outlives its folder
+// publishes nothing.
+func TestPackRunForARemovedRootIsDropped(t *testing.T) {
+	t.Parallel()
+	root, gone := fixtureRoot(t), fixtureRoot(t)
+	s := ready(t, newConfig(root), root)
+	found := []packFinding{{severity: severityError, code: "case", message: "FAIL case"}}
+	for _, tc := range []struct {
+		root, want string
+		barrier    int
+	}{
+		{gone, "none", 3},
+		{root, "verdict pack test|case|1|0:0-1:0|FAIL case", 4},
+	} {
+		mark := len(s.snapshot())
+		s.server.publishPackRun(&packTarget{
+			root: newServedRoot(tc.root, runtime.GOOS == "windows"), rel: "packs/team",
+		}, found)
+		uri := fileURI(tc.root, "packs/team/pack.json")
+		wantText(t, "published", publishedFor(t, s.barrier(tc.barrier, mark), uri), tc.want)
+	}
+	finishOK(t, s, 5)
 }

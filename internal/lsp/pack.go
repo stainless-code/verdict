@@ -34,6 +34,12 @@ const (
 	additional     = "additional properties not allowed: "
 )
 
+// packRun is one pack's last test results by file key, and the root it ran in.
+type packRun struct {
+	files map[string]packFile
+	root  string
+}
+
 // packFile is one file's pack diagnostics, under the URI they publish as.
 type packFile struct {
 	uri   string
@@ -87,8 +93,9 @@ func isManifest(p, text string) bool {
 	if strings.Contains(p, installedPacks) {
 		return true
 	}
+	// The first value decides: bytes after it are the schema check's to report.
 	var keys map[string]json.RawMessage
-	if json.Unmarshal([]byte(text), &keys) != nil {
+	if json.NewDecoder(strings.NewReader(text)).Decode(&keys) != nil {
 		return false
 	}
 	has := func(name string) bool { _, ok := keys[name]; return ok }
@@ -226,7 +233,7 @@ func (w *jsonWalk) members(at string, depth int) bool {
 func (s *Server) packDiagnostics(key string) []Diagnostic {
 	out := slices.Clone(s.manifests[key].diags)
 	for _, dir := range slices.Sorted(maps.Keys(s.packRuns)) {
-		out = append(out, s.packRuns[dir][key].diags...)
+		out = append(out, s.packRuns[dir].files[key].diags...)
 	}
 	return out
 }
@@ -236,11 +243,28 @@ func (s *Server) packTargets(targets map[string]string) {
 	for key, file := range s.manifests {
 		targets[key] = file.uri
 	}
-	for _, files := range s.packRuns {
-		for key, file := range files {
+	for _, run := range s.packRuns {
+		for key, file := range run.files {
 			targets[key] = file.uri
 		}
 	}
+}
+
+// refilePacks keeps, after the roots changed, the pack diagnostics a served
+// root still holds. The caller holds stateMu.
+func (s *Server) refilePacks() {
+	manifests := s.manifests
+	s.manifests = map[string]packFile{}
+	for _, file := range manifests {
+		doc := s.docs[s.uriKeys[file.uri]]
+		if doc == nil {
+			continue
+		}
+		if ref, ok := s.refFor(file.uri, doc.physical); ok && len(ref.roots) > 0 {
+			s.manifests[ref.key] = file
+		}
+	}
+	maps.DeleteFunc(s.packRuns, func(_ string, run packRun) bool { return !s.serves(run.root) })
 }
 
 // packTarget is the pack a command names, confined to a served root.
@@ -398,11 +422,14 @@ func (s *Server) publishPackRun(target *packTarget, found []packFinding) {
 	}
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	if !s.serves(target.root.ID) {
+		return // the folder left while the test ran
+	}
 	id := target.root.fileKey(path.Join(target.rel, packcore.ManifestFile))
 	if len(files) == 0 {
 		delete(s.packRuns, id)
 	} else {
-		s.packRuns[id] = files
+		s.packRuns[id] = packRun{files: files, root: target.root.ID}
 	}
 	s.republishAll()
 }

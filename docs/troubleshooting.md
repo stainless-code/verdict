@@ -1363,7 +1363,7 @@ Fix: save or restore the named files to the base the patch was made from, or run
 
 ## `patch-unsafe`
 
-Cause: `fix.patch` is not a patch verdict will hand to an editor: the repository commits it (or git cannot say whether it does), it names a path outside the checkout, a symlink or `.git`, renames or changes a file mode, adds a binary, or is too large.
+Cause: `fix.patch` is not a patch verdict will hand to an editor: the repository commits it (or git cannot say whether it does), it names a path outside the checkout, a symlink or `.git`, renames or changes a file mode, adds a binary or text that is not UTF-8, creates a file that starts with a byte order mark, or is too large.
 
 Fix: read `.verdict/state/<bundle>/fix.patch`; apply it by hand with `git apply` only if you trust every path in it.
 

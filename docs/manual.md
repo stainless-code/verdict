@@ -2996,7 +2996,8 @@ without `codeActionLiteralSupport`), and
 `executeCommandProvider.commands: ["verdict.refresh", "verdict.bundles",
 "verdict.findings", "verdict.threads", "verdict.patch", "verdict.packTest",
 "verdict.accept", "verdict.dismiss", "verdict.verify", "verdict.promote",
-"verdict.applyPatch"]` (the last only for a client with `workspace.applyEdit`),
+"verdict.applyPatch"]` (the last only for a client with `workspace.applyEdit` and
+`workspace.workspaceEdit.documentChanges`),
 plus the `workspace` capability above when the client's folders are the roots.
 Under `--read-only` there is no `codeActionProvider` and the commands are
 `verdict.refresh`, the three [list commands](#list-commands), `verdict.patch`,
@@ -3156,7 +3157,8 @@ argument:
   intended.
 - _verify_: offered when `patch.json` holds a check for the finding.
 - _apply the fix patch_: offered when the bundle's `fix.patch` changes the
-  finding's file and the client has `workspace.applyEdit`.
+  finding's file and the client has `workspace.applyEdit` and
+  `workspace.workspaceEdit.documentChanges`.
 
 A `pack.json` offers one more, _test this lens pack_.
 
@@ -3197,7 +3199,10 @@ would do: its `sha256`, `ready`, and one `patch` row per file with `op`
 `after`. It writes nothing. `verdict.applyPatch` takes the same argument, plus
 an optional `"sha256"` that holds it to the patch previewed, and sends the
 change as one `workspace/applyEdit`. The editor edits its own buffers; verdict
-writes no file, so review and save them. The `sha256` pin binds a preview to its
+writes no file, so review and save them. Applying needs a client that declares
+`workspaceEdit.documentChanges`: an open file's edit names the version verdict
+checked, so the editor can refuse one that moved. Any other client, Neovim 0.11
+among them, gets the preview only. The `sha256` pin binds a preview to its
 apply, and only the VS Code preview sends it: the quick fix does not. Because the
 editor takes that one edit, all-or-nothing across files, and the disk state of an
 unopened file between verdict's check and the write, are the editor's to hold.
@@ -3214,8 +3219,11 @@ back at their base: a restored tree, or another clone at the same commit.
 - `patch-unsafe` refuses a path outside the checkout, under `.git` or
   `.verdict/state/`, or through a symlink; a rename, a mode change, a new
   symlink or executable, a submodule, or a binary; a `fix.patch` the repository
-  commits; and one past 8 MiB, 200 files, 4 MiB for one file, or 4 MiB of
-  changed files together. Apply such a patch with `git apply` if you trust it.
+  commits; a side that is not UTF-8 text or holds a NUL byte; a new file that
+  starts with a byte order mark; and one past 8 MiB, 200 files, 4 MiB for one file, or
+  4 MiB for the complete `before` and `after` text of every file together, so
+  editing a file over about 2 MiB is refused too. Apply such a patch with
+  `git apply` if you trust it.
 - A patch may edit `.verdict/config.json`, shown in the preview like any other
   file, while `.git` and `.verdict/state/` are refused.
 - No `fix.patch` refuses `missing-fix-patch`.

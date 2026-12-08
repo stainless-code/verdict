@@ -417,7 +417,7 @@ var publishedSemantics = map[string]string{
 	// lsp fix patches and pack tests: additive optional lspData.sha256, ready,
 	// and patch (new $defs/lspPatchFile), and optional packTestCase.file.
 	// Nothing existing changed.
-	"envelope.schema.json": "1c2245980376641aebc58e779e32e8b9db534774ed10d2ddf001250b1b1bc757",
+	"envelope.schema.json": "38c15f2a519be1fd3b219a0bfa7a6f162e21fff6c56c31deddb048483aafc29b",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).

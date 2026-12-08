@@ -17,17 +17,19 @@ export class PatchPreview
   implements vscode.TextDocumentContentProvider, vscode.Disposable
 {
   private readonly texts = new Map<string, string>();
-  private readonly registration: vscode.Disposable;
+  private readonly registrations: vscode.Disposable[];
   private round = 0;
 
   constructor(
     private readonly sessions: Sessions,
     private readonly output: vscode.LogOutputChannel,
   ) {
-    this.registration = vscode.workspace.registerTextDocumentContentProvider(
-      SCHEME,
-      this,
-    );
+    this.registrations = [
+      vscode.workspace.registerTextDocumentContentProvider(SCHEME, this),
+      vscode.window.tabGroups.onDidChangeTabs(({ closed }) =>
+        this.release(closed),
+      ),
+    ];
   }
 
   provideTextDocumentContent(uri: vscode.Uri): string {
@@ -35,7 +37,8 @@ export class PatchPreview
   }
 
   dispose(): void {
-    this.registration.dispose();
+    for (const registration of this.registrations) registration.dispose();
+    this.texts.clear();
   }
 
   /** Shows the patch, then applies it or closes the preview. */
@@ -44,9 +47,14 @@ export class PatchPreview
     if (!data) return;
     const files = data.patch ?? [];
     const title = `Fix patch: ${bundle}`;
-    // verdict applies all of a patch or none, so a partial preview would show a
-    // change nobody can make.
-    const blocked = files.find((file) => file.state !== "ready");
+    // verdict applies all of a patch or none, so a preview of only some files
+    // would show a change nobody can make. One the files already hold whole is
+    // still worth reading.
+    const applied =
+      files.length > 0 && files.every((file) => file.state === "applied");
+    const blocked = applied
+      ? undefined
+      : files.find((file) => file.state !== "ready");
     if (blocked) {
       const why =
         blocked.state === "applied" ? "is already applied" : blocked.reason;
@@ -55,7 +63,13 @@ export class PatchPreview
       );
       return;
     }
-    await this.show(title, files);
+    const preview = await this.show(title, files);
+    if (applied) {
+      void vscode.window.showInformationMessage(
+        "Verdict: the fix patch is already applied; the diff shows what it changed.",
+      );
+      return;
+    }
     if (!canWrite()) return;
     const count = files.length === 1 ? "1 file" : `${files.length} files`;
     const choice = await vscode.window.showInformationMessage(
@@ -71,14 +85,32 @@ export class PatchPreview
         sha256: data.sha256,
       });
     }
-    await close(title);
+    await this.close(preview);
+  }
+
+  /** Closes the tabs of one preview, and no other of the same bundle. */
+  private async close(preview: string[]): Promise<void> {
+    const tabs = openTabs().filter((tab) =>
+      shownBy(tab).some((uri) => preview.includes(uri)),
+    );
+    if (tabs.length > 0) await vscode.window.tabGroups.close(tabs);
+    for (const uri of preview) this.texts.delete(uri);
+  }
+
+  /** Forgets the sides of closed tabs that no open tab still shows. */
+  private release(closed: readonly vscode.Tab[]): void {
+    const open = new Set(openTabs().flatMap(shownBy));
+    for (const uri of closed.flatMap(shownBy)) {
+      if (!open.has(uri)) this.texts.delete(uri);
+    }
   }
 
   private async show(
     title: string,
     files: NonNullable<LspData["patch"]>,
-  ): Promise<void> {
+  ): Promise<string[]> {
     const round = ++this.round;
+    const shown: string[] = [];
     const sides = files.map((file) => {
       const side = (name: string, text?: string | null): vscode.Uri => {
         const uri = vscode.Uri.from({
@@ -87,6 +119,7 @@ export class PatchPreview
           query: `${round}-${name}`,
         });
         this.texts.set(uri.toString(), text ?? "");
+        shown.push(uri.toString());
         return uri;
       };
       return [
@@ -107,6 +140,7 @@ export class PatchPreview
     } else if (sides.length > 1) {
       await vscode.commands.executeCommand("vscode.changes", title, sides);
     }
+    return shown;
   }
 
   private async run(
@@ -124,9 +158,22 @@ export class PatchPreview
   }
 }
 
-async function close(title: string): Promise<void> {
-  const tabs = vscode.window.tabGroups.all
-    .flatMap((group) => group.tabs)
-    .filter((tab) => tab.label === title);
-  if (tabs.length > 0) await vscode.window.tabGroups.close(tabs);
+function openTabs(): vscode.Tab[] {
+  return vscode.window.tabGroups.all.flatMap((group) => group.tabs);
+}
+
+interface Sides {
+  original?: vscode.Uri;
+  modified?: vscode.Uri;
+}
+
+// The documents a diff tab shows. A multi-file diff's input is outside the
+// stable typings: both ends of the supported range pass it as `textDiffs`.
+function shownBy(tab: vscode.Tab): string[] {
+  const input = tab.input as (Sides & { textDiffs?: Sides[] }) | undefined;
+  return (input?.textDiffs ?? [input]).flatMap((diff) =>
+    [diff?.original, diff?.modified].flatMap((uri) =>
+      uri ? [uri.toString()] : [],
+    ),
+  );
 }

@@ -18,7 +18,9 @@ package schemacheck
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,7 +121,7 @@ func Decode(raw []byte) (any, error) {
 	if err := dec.Decode(&value); err != nil {
 		return nil, jq.Sealed("decode the JSON value", err)
 	}
-	if err := dec.Decode(new(any)); err == nil {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, jq.NewErr("trailing data after the JSON value")
 	}
 	return value, nil
