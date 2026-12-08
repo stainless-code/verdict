@@ -8,6 +8,7 @@ package readycore
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"os"
 	"slices"
@@ -115,6 +116,7 @@ type state struct {
 	warnings     []string
 	requiredGaps []string
 	live         map[string]any
+	storeProblem string
 	pr           string
 	rec          string
 	mergeable    string
@@ -553,9 +555,10 @@ func loadPolicyCompliance(st *state, dir string) {
 		return
 	}
 	entries, err := readcommon.LoadFindings(dir)
-	if err != nil {
+	if problem := unreadableStore(err); problem != "" {
 		st.policy = &config.ReadCompliance{HasPolicy: true, Unverified: true}
-		st.warn("compliance unknown: findings store is unreadable")
+		st.storeProblem = problem
+		st.warn("compliance unknown: " + problem)
 		return
 	}
 	execution.Stamp(entries)
@@ -565,6 +568,23 @@ func loadPolicyCompliance(st *state, dir string) {
 		st.policy = &comp
 		st.requiredGaps = requiredProfileGaps(st, dir)
 	}
+}
+
+// unreadableStore says why a findings store could not be read. No store yet is
+// no problem: nothing has been recorded, which is no findings, not unknown
+// ones.
+func unreadableStore(err error) string {
+	if err == nil {
+		return ""
+	}
+	ref, ok := errors.AsType[*core.RefusalError](err)
+	switch {
+	case !ok:
+		return err.Error()
+	case ref.Code == readcommon.CodeMissingFindings:
+		return ""
+	}
+	return ref.Message
 }
 
 func (st *state) retainExecutionGap(execution *panelcore.Execution) {
@@ -631,6 +651,21 @@ func policyFindings(entries []any) []config.FindingView {
 	return out
 }
 
+// unknownComplianceBlocker names what could not be read: a refused findings
+// store carries its own refusal, because re-fetching does not rebuild it.
+func unknownComplianceBlocker(storeProblem string) Blocker {
+	blocker := Blocker{
+		Kind:   "compliance-unknown",
+		Detail: "captured provenance unavailable",
+		Action: "re-fetch the bundle so captured requirements verify",
+	}
+	if storeProblem != "" {
+		blocker.Detail = storeProblem
+		blocker.Action = "restore or rebuild the findings store, then re-run ready"
+	}
+	return blocker
+}
+
 func computeReadiness(st *state) {
 	appendComplianceBlocker(st)
 	appendDraftBlocker(st)
@@ -677,11 +712,7 @@ func appendComplianceBlocker(st *state) {
 			Action: "narrow or endorse the exclusion explicitly, or review the material without disclosure",
 		})
 	case comp.Unverified:
-		st.blockers = append(st.blockers, Blocker{
-			Kind:   "compliance-unknown",
-			Detail: "captured provenance unavailable",
-			Action: "re-fetch the bundle so captured requirements verify",
-		})
+		st.blockers = append(st.blockers, unknownComplianceBlocker(st.storeProblem))
 	case len(st.requiredGaps) > 0:
 		st.blockers = append(st.blockers, Blocker{
 			Kind:   "profile-work",

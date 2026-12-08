@@ -14,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
 	readycore "github.com/stainless-code/verdict/internal/core/ready"
+	"github.com/stainless-code/verdict/internal/jq"
 )
 
 // readyCommander answers the three live reads ready performs.
@@ -236,6 +237,114 @@ func readyWithCapture(t *testing.T, resolved *config.Resolved) *readycore.Respon
 		t.Fatalf("ready refusal: %v", ref)
 	}
 	return resp
+}
+
+// readyOverStore runs ready on a freshly fetched bundle whose captured policy
+// states one block clause and no required check; seed writes the findings
+// store, or leaves it absent as a bundle nothing has reviewed does.
+func readyOverStore(t *testing.T, seed func(path string)) *readycore.Response {
+	t.Helper()
+	resolved := resolveReadyCapture(t, &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
+		BlockClauses: []core.BlockClause{{Name: "open-important", Threshold: "important"}},
+	}}, nil)
+	bundle := writeReadyBundle(t, &config.RunState{
+		BaseSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Trusted: true, Resolved: resolved,
+	})
+	if seed != nil {
+		seed(filepath.Join(bundle, "findings.json"))
+	}
+	req := &readycore.Request{Check: true}
+	req.ReadRequest = core.ReadRequest{
+		Runtime: &core.Runtime{Commander: &readyCommander{head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+		Repo:    "acme/app", Pr: "5201",
+	}
+	resp, ref := readycore.Run(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("ready refusal: %v", ref)
+	}
+	return resp
+}
+
+// TestReadyUnreviewedBundleIsNotBlocked proves a bundle with no findings store
+// yet reads as not reviewed: nothing to nudge the author about.
+func TestReadyUnreviewedBundleIsNotBlocked(t *testing.T) {
+	resp := readyOverStore(t, nil)
+	if !resp.Ready || resp.GateFailed || len(resp.Data.Blockers) != 0 {
+		t.Fatalf("ready = %v gateFailed = %v blockers = %+v, want ready with no blockers",
+			resp.Ready, resp.GateFailed, resp.Data.Blockers)
+	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review", resp.Data.Recommendation)
+	}
+	if len(resp.Warnings) != 0 {
+		t.Errorf("warnings = %v, want none", resp.Warnings)
+	}
+}
+
+// TestReadyUnreadableStoreBlocksWithItsRefusal proves a store that exists but
+// cannot be read fails closed and names its own refusal, not the capture's.
+func TestReadyUnreadableStoreBlocksWithItsRefusal(t *testing.T) {
+	const corrupt = "findings store .verdict/state/5201/findings.json is unreadable or" +
+		" not a findings array (re-run post/record to rebuild, or restore the file)"
+	for name, tc := range map[string]struct {
+		seed   func(t *testing.T, path string)
+		detail string
+	}{
+		"corrupt":   {seedCorruptStore, corrupt},
+		"oversized": {seedOversizedStore, corrupt},
+		"directory": {seedDirectoryStore, corrupt},
+		"outdated": {
+			seedOutdatedStore,
+			"findings store .verdict/state/5201/findings.json was written by an older verdict (a finding's " +
+				"verification is a bare array) — re-run the review and record to rebuild it",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertStoreBlocks(t, readyOverStore(t, func(path string) { tc.seed(t, path) }), tc.detail)
+		})
+	}
+}
+
+func seedCorruptStore(t *testing.T, path string) {
+	t.Helper()
+	write(t, path, `{broken`)
+}
+
+func seedOversizedStore(t *testing.T, path string) {
+	t.Helper()
+	write(t, path, `[]`)
+	if err := os.Truncate(path, jq.MaxFindingsBytes+1); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedDirectoryStore(t *testing.T, path string) {
+	t.Helper()
+	mkdir(t, path)
+}
+
+func seedOutdatedStore(t *testing.T, path string) {
+	t.Helper()
+	write(t, path, `[{"sig":"s","status":"open","verification":[]}]`)
+}
+
+// assertStoreBlocks holds resp to one blocker that carries the store's own
+// refusal.
+func assertStoreBlocks(t *testing.T, resp *readycore.Response, detail string) {
+	t.Helper()
+	if resp.Ready || !resp.GateFailed {
+		t.Fatalf("ready = %v gateFailed = %v, want blocked", resp.Ready, resp.GateFailed)
+	}
+	want := []readycore.Blocker{{
+		Kind: "compliance-unknown", Detail: detail,
+		Action: "restore or rebuild the findings store, then re-run ready",
+	}}
+	if !slices.Equal(resp.Data.Blockers, want) {
+		t.Errorf("blockers = %+v, want %+v", resp.Data.Blockers, want)
+	}
+	if warn := []string{"compliance unknown: " + detail}; !slices.Equal(resp.Warnings, warn) {
+		t.Errorf("warnings = %q, want %q", resp.Warnings, warn)
+	}
 }
 
 // TestReadyDeepGroupWithoutReceiptBlocks proves a deep-only group is required

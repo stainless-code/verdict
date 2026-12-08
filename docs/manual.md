@@ -1676,9 +1676,14 @@ missing or stale receipt as required work without executing anything.
 | `description-thin`    | The description is under ~50 chars.                                                    |
 | `compliance`          | A stored finding violates an applicable block clause.                                  |
 | `compliance-conflict` | A required review withholds a reviewed path by an exclusion rule.                      |
-| `compliance-unknown`  | Captured provenance is unavailable, so compliance is unproven.                         |
+| `compliance-unknown`  | Captured provenance or the findings store cannot be read, so compliance is unproven.   |
 | `profile-work`        | A deep group lacks a current receipt, or a capped group lacks usable lens attestation. |
 | `compliance-pending`  | A required check has no passing observation for the saved head.                        |
+
+A bundle with no `findings.json` yet has not been reviewed: that is no stored
+finding, not a blocker. A store that exists but is corrupt, oversized, or
+written by an older verdict blocks `compliance-unknown` and names its own
+refusal.
 
 `ready` stays advisory (exit 0); `ready --check` turns the same list into the
 machine exits 0 ready, 1 blockers-or-wait, 2 usage, 3 tool error.
