@@ -96,7 +96,7 @@ run_stage() { # $1 = stage, $2... = extra environment
 
 tagged_at() { printf '%s\trefs/tags/v9.9.9^{}\n' "$1" >"$COPY/tagged"; }
 log_line() { grep -n -m1 -E -- "$1" "$LOG" | cut -d: -f1 || true; }
-assert_before() { # $1 = label, $2 = earlier call, $3 = later call
+called_before() { # $1 = label, $2 = earlier call, $3 = later call
   local first second
   first="$(log_line "$2")"
   second="$(log_line "$3")"
@@ -166,7 +166,7 @@ assert_exit "an incomplete release without the file refuses" 1
 assert_file_nogrep "the release was not deleted" "$LOG" '^gh release delete' -E
 run_stage goreleaser VERDICT_VSIX_DIR="$GOOD"
 assert_exit "an incomplete release is rebuilt" 0
-assert_before "the incomplete release is deleted, then rebuilt" '^gh release delete v9\.9\.9 ' '^goreleaser release '
+called_before "the incomplete release is deleted, then rebuilt" '^gh release delete v9\.9\.9 ' '^goreleaser release '
 
 # Leg 5 — the tag cannot be taken back, so it is not pushed without the file.
 : >"$COPY/tagged"
@@ -201,8 +201,8 @@ assert_file_grep "the .vsix, checksums and bundle are downloaded" "$LOG" \
   "^gh release download v9\.9\.9 .* --pattern $VSIX --pattern checksums\.txt --pattern checksums\.txt\.sigstore\.json " -E
 assert_file_grep "the signature is pinned to this workflow, push and commit" "$LOG" \
   "^cosign verify-blob --bundle .*/checksums\.txt\.sigstore\.json --certificate-identity https://github\.com/stainless-code/verdict/\.github/workflows/release\.yml@refs/heads/main --certificate-oidc-issuer https://token\.actions\.githubusercontent\.com --certificate-github-workflow-trigger push --certificate-github-workflow-sha $HEAD_SHA .*/checksums\.txt \[\]$" -E
-assert_before "it is verified before the publishers are installed" '^cosign verify-blob ' '^bun install '
-assert_before "and before anything is published" '^cosign verify-blob ' '^(vsce|ovsx) '
+called_before "it is verified before the publishers are installed" '^cosign verify-blob ' '^bun install '
+called_before "and before anything is published" '^cosign verify-blob ' '^(vsce|ovsx) '
 assert_file_nogrep "it is neither rebuilt nor re-uploaded" "$LOG" '^(package|gh release upload)' -E
 assert_file_grep "the Marketplace gets only its token" "$LOG" "^vsce publish --packagePath .*/$VSIX --skip-duplicate \[vsce\]$" -E
 assert_file_grep "Open VSX gets only its token" "$LOG" "^ovsx publish --packagePath .*/$VSIX --skip-duplicate \[ovsx\]$" -E
