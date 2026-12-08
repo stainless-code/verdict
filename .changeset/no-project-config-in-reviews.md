@@ -9,6 +9,7 @@ A review no longer loads plugins, hooks, MCP servers, commands, agents, tools, s
 - A review that relied on the tree's own plugins, skills, agents, commands or settings no longer sees them. Put what your review needs in your user configuration.
 - No review copy holds a `.env` or `.env.*` file, templates such as `.env.example` included, nor the tree's toolchain and version-manager files, virtual environments, installed packages or agent ignore files.
 - An `autohand` review's copy also leaves out the package manifest and lockfiles, and an `fx` or `openclaw` one every `SKILL.md`.
+- A `crush` review also skips system-wide `crush` configuration and no longer loads instruction files such as `AGENTS.md` on its own.
 - An identity probe (`bob`, `cortex`, `forge`, `fx`, `grok`, `kilo`, and agents you define with `probe_args`) refuses `agent-mismatch` without a user cache directory (`XDG_CACHE_HOME`, else `HOME`, or `LOCALAPPDATA` on Windows), or with one inside the checkout.
 - Files in the listed paths are not in the review's copy, so a reviewer reads their changes from the diff rather than opening them.
 - A launch refuses `agent-spawn-failed` when a directory above its copy holds one of those paths owned by another user. Remove it, or set `TMPDIR` to a private directory.

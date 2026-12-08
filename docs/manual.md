@@ -4462,6 +4462,12 @@ it as well, over whatever your environment holds:
 | `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts) |
 | `pi`       | `--no-approve`                                                           | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                 |
 
+`CRUSH_CLEAN` does more than that: a `crush` review also skips system-wide
+`crush` configuration, starts no language server unless your own
+configuration asks for one, and does not load the tree's instruction files by
+itself. They stay in the copy for the agent to open, and the `context_paths`
+in your own configuration still apply.
+
 The `claude` flags go on every `claude` review launch, `--allow-shell` or not,
 and every `--print` render: `--setting-sources=user` loads your own
 `~/.claude/settings.json` and never the tree's, and `--strict-mcp-config`
