@@ -26,13 +26,11 @@ the guess was correct, which can be enough to recover the value byte by byte.
   Go `bcrypt.CompareHashAndPassword` or PHP `password_verify`), which
   compares internally. A KDF call that only returns bytes (PBKDF2) still
   needs a constant-time comparison.
-- Comparing public values (a version, a non-secret id, a content hash used
-  for caching) where no secret is inferred.
-- A length check before `crypto.timingSafeEqual`: the length is normally not
-  secret, and that API requires equal-length buffers.
+- A comparison where neither side is a secret (a version, a public id, a
+  cache hash).
+- A length check before `crypto.timingSafeEqual` on a fixed-length value:
+  that API throws on unequal lengths.
 - A comparison in test code that asserts a fixture value.
-- A constant-time library call whose return is negated or wrapped, as long
-  as the comparison itself is constant-time.
 
 ## Evidence
 

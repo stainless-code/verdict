@@ -60,9 +60,12 @@ The three parts are separated by `—` with a space on each side: the claim, its
 sources, and the fact-check result. A source is a backticked URL with its
 section anchor, or a short form the file's header expands (`CWE-918`,
 `RFC8725#3.1`). A page with no anchor for the passage names it in parentheses
-after the source. A line with no result is not fact-checked yet. A result is
-`supported`, optionally followed by `:` and a note; the checker's model family,
-the drafter's, and the date go once in the header.
+after the source.
+
+A result is `supported`, optionally followed by `: ` and a note. A header line
+starting `Fact-check: ` names the checker model, says it is of another family
+than the drafter's, and dates the check. A claim added or reworded after the
+check reads `supported: drafter only` until the checker has judged it.
 
 ## Licences
 

@@ -27,11 +27,11 @@ system then reads or writes outside the intended root.
 - A path built from a fixed root plus a validated identifier (a UUID, a
   numeric id mapped to a known filename).
 - `filepath.Base` when the caller genuinely wants a flat filename and
-  rejects `.`/`..`/empty.
+  rejects `.`, `..`, and a bare separator.
 - `filepath.IsLocal` (Go 1.20+) / `os.Root` (Go 1.24+) / Python
   `Path.resolve().is_relative_to(root)` / Java
   `normalize().startsWith(root)` / Node `path.resolve` plus a
-  `root + path.sep` prefix check. `IsLocal`, `normalize`, and
+  `path.relative` or `root + path.sep` prefix check. `IsLocal`, `normalize`, and
   `path.resolve` are lexical and do not see symlinks: flag when input can
   plant a link under the root.
 - Archive entries rejected for absolute paths and `..`, with symlinks and

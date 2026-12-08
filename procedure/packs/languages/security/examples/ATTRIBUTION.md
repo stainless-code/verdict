@@ -3,10 +3,11 @@
 The rule and lens bodies are original wording under this repository's MIT
 licence. No source text is copied into the pack: each claim in
 [`SOURCES.md`](SOURCES.md) paraphrases and cites its source. The sources stay
-under their own terms, each as its own page stated them on 2026-12-08.
+under their own terms, each as its own page stated them on 2026-12-08 or
+2026-12-09.
 
 - MITRE CWE: CWE Terms of Use, royalty-free, copies keep MITRE's copyright designation and the licence. <https://cwe.mitre.org/about/termsofuse.html>
-- CVE records: CVE Terms of Use, royalty-free, same condition. <https://www.cve.org/Legal/TermsOfUse>
+- GitHub Advisory Database: CC BY 4.0. <https://github.com/github/advisory-database/blob/main/LICENSE.md>
 - OWASP Cheat Sheet Series: CC BY-SA 4.0. <https://github.com/OWASP/CheatSheetSeries/blob/master/LICENSE.md>
 - OWASP API Security Top 10 (2023): CC BY-SA 4.0. <https://api-security.owasp.org/>
 - IETF RFCs 4226, 7519, 7662, 8725, 9562: IETF Trust Legal Provisions. <https://trustee.ietf.org/documents/trust-legal-provisions/tlp-5/>

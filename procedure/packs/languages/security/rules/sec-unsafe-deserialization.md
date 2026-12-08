@@ -12,9 +12,9 @@ attacker-controlled.
 - Java `ObjectInputStream.readObject`, `XMLDecoder`, XStream/Kryo with
   arbitrary types, or Jackson polymorphic typing opened to arbitrary classes
   (`LaissezFaireSubTypeValidator`, `Id.CLASS`).
-- Python `yaml.load` with `Loader=yaml.Loader`/`FullLoader` or
-  `yaml.full_load` (PyYAML 6 requires an explicit loader; `safe_load` is the
-  safe form).
+- Python `yaml.unsafe_load`, `yaml.full_load`, or `yaml.load` with
+  `Loader=yaml.Loader`/`UnsafeLoader`/`FullLoader` (PyYAML 6 requires an
+  explicit loader; `safe_load` is the safe form).
 - Ruby `Marshal.load`, PHP `unserialize`, Node `node-serialize` or a
   `eval`-based deserializer, .NET `BinaryFormatter`/`LosFormatter` (the
   in-box `BinaryFormatter` throws from .NET 9).
@@ -27,11 +27,11 @@ attacker-controlled.
   with no polymorphic type selection.
 - `yaml.safe_load`, `ObjectInputFilter` allowlists, or a signed/encrypted
   payload whose integrity is verified before decoding.
-- A serializer used only for output, or a format with no object
-  construction (CSV, plain text).
+- Code that only serializes; this rule is about decoding.
 - A test fixture that round-trips a trusted object.
-- A pickle file the process itself creates with owner-only permissions and
-  never accepts from outside; state that integrity boundary if you cite it.
+- A pickle the process writes and reads back where nothing else can write
+  it; state that boundary, because only data that cannot have been tampered
+  with is safe to unpickle.
 
 ## Evidence
 

@@ -26,17 +26,13 @@ interfaces. Redirects and DNS resolution are part of the attack surface.
 
 ## Do NOT flag
 
-- A URL from configuration or a module constant, or one built from a closed
-  route map.
+- A URL from configuration or a module constant, or one the application
+  builds from an allowlisted entry with a scheme, port, and path it fixes.
 - A client-supplied URL fetched only after an allowlist check on scheme and
   host, with the resolved IP checked at dial time and redirects either
   disabled or re-validated.
-- A request to a fixed internal service through a service name the
-  application owns, with no user-controlled part.
-- A URL whose only user-controlled component is a path/query on a fixed
-  origin, with the path validated.
-- A health check, a metrics scrape, or a webhook to a user URL that runs
-  through an egress proxy enforcing the same allowlist (state the proxy).
+- A fetch that network-layer rules already confine to the allowed
+  destinations (state the rule).
 - A local `httptest` URL in a test.
 
 ## Evidence

@@ -41,6 +41,9 @@ func requireEvidence(t *testing.T, origin packcore.Origin) {
 	if payload["examples/ATTRIBUTION.md"] == "" {
 		t.Errorf("%s has no examples/ATTRIBUTION.md", origin.Pack.Name)
 	}
+	if !strings.Contains(payload["examples/SOURCES.md"], "\nFact-check: ") {
+		t.Errorf("%s does not say who fact-checked examples/SOURCES.md", origin.Pack.Name)
+	}
 	claims := claimSections(payload["examples/SOURCES.md"])
 	graded := gradedRules(t, origin)
 	for i := range origin.Pack.Rules {
@@ -85,11 +88,11 @@ func requireClaim(t *testing.T, id, line string) {
 	text, isEntry := strings.CutPrefix(line, "- ")
 	parts := strings.Split(text, " — ")
 	switch {
-	case !isEntry || len(parts) < 2 || len(parts) > 3 || parts[0] == "":
+	case !isEntry || len(parts) != 3 || parts[0] == "":
 		t.Errorf("%s: not one `- claim — sources — check` line: %q", id, line)
 	case !claimSource.MatchString(parts[1]):
 		t.Errorf("%s: claim cites no source: %q", id, line)
-	case len(parts) == 3 && !strings.HasPrefix(parts[2], "supported"):
+	case parts[2] != "supported" && !strings.HasPrefix(parts[2], "supported: "):
 		t.Errorf("%s: a claim the fact-check did not support is fixed or dropped: %q", id, line)
 	}
 }
