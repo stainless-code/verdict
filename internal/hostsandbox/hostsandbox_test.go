@@ -98,6 +98,7 @@ func TestCredentialTableHidesTheAgentLogins(t *testing.T) {
 			"PI_CODING_AGENT_DIR=" + filepath.Join(x, "pi"), "CLAUDE_CONFIG_DIR=" + filepath.Join(x, "claude"),
 			"XDG_CONFIG_HOME=" + filepath.Join(x, "cfg"), "XAUTHORITY=" + filepath.Join(x, "xauth"),
 			"OPENCODE_DB=" + filepath.Join(x, "db", "oc.db"),
+			"FACTORY_HOME_OVERRIDE=" + filepath.Join(x, "factory"),
 		},
 	}.CredentialLocations(filepath.Join(base, "r"), false)
 	if err != nil {
@@ -114,6 +115,11 @@ func TestCredentialTableHidesTheAgentLogins(t *testing.T) {
 		"h/Library/Group Containers/2BUA8C4S2C.com.1password",
 		"h/Library/Containers/com.maxgoedjen.Secretive.SecretAgent",
 		"h/.local/share/opencode", "x/data/opencode", "x/db",
+		"h/.factory/auth.v2.file", "h/.factory/auth.v2.key", "h/.factory/auth.v2.keyring",
+		"h/.factory/auth.v2.loginkeychain", "h/.factory/auth.encrypted", "h/.factory/auth.json",
+		"h/.factory/config.json", "h/.factory/computer-identity", "h/.factory/prem-auth",
+		"h/.factory/mcp-oauth.v2.file", "h/.factory/mcp-oauth.v2.key",
+		"x/factory/.factory/auth.v2.file", "x/factory/.factory/computer-identity", "x/factory/.factory/prem-auth",
 	} {
 		root, rest, _ := strings.Cut(want, "/")
 		if path := filepath.Join(roots[root], filepath.FromSlash(rest)); !slices.Contains(got, path) {
