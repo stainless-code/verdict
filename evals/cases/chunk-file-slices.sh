@@ -50,13 +50,11 @@ echo "stub-gh \$*" >> "\${EVAL_STUBLOG:-/dev/null}"
 case "\$*" in
   'pr view'*) cat "$EVAL_SANDBOX/slices-pr.json"; exit 0;;
   'pr diff'*) cat "$EVAL_SANDBOX/slices-canned.diff"; exit 0;;
-  *'--method POST'*reviews*|*reviews*'--method POST'*)
+  'api repos/acme/app/pulls/4655/reviews --method POST --input - --jq {id, state, html_url, submitted_at}')
     cat > "$EVAL_SANDBOX/slices-payload.json"
     printf '%s' '{"id":101,"state":"commented","html_url":"https://example.invalid/r/101","submitted_at":"2026-01-01T00:00:00Z"}'
     exit 0;;
-  'api repos/'*'/pulls/4655') printf '$HEADA'; exit 0;;
-  *'pulls/4655 '*) printf '$HEADA'; exit 0;;
-  'api user'*) printf 'someone-else'; exit 0;;
+  'api repos/acme/app/pulls/4655 --jq .head.sha') printf '$HEADA'; exit 0;;
   'api repos/acme/app/pulls/4655/comments --paginate') echo '[]'; exit 0;;
   'api repos/acme/app/pulls/4655/reviews --paginate') echo '[]'; exit 0;;
   'api graphql -F owner=acme -F name=app -F pr=4655 -f query='*) echo '[]'; exit 0;;
