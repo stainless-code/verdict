@@ -52,7 +52,7 @@ var (
 	personalSandboxFields = []string{"loopback_ports", "egress_hosts", reviewSocketsKey, verifySocketsKey}
 	personalAgentFields   = []string{
 		"binary", "args", "prompt_flag", "model_flag", "install", "probe_args", "probe_match",
-		"state_locations", "egress_hosts",
+		"state_locations", "egress_hosts", "shell",
 	}
 )
 

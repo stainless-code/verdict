@@ -15,13 +15,15 @@ const codexOwnSandbox = "--sandbox workspace-write -c sandbox_workspace_write.ex
 
 // TestModelConfigOverrideKeepsCodexsSandbox proves an override that only sets
 // codex's reasoning effort reaches codex after verdict's own sandbox flags,
-// and a render of it reports codex's own sandbox.
+// and a render of it reports codex's own sandbox. On Linux codex is in that
+// sandbox only on the opt-out.
 func TestModelConfigOverrideKeepsCodexsSandbox(t *testing.T) {
 	t.Parallel()
 	pass := []string{"-c", "model_reasoning_effort=high"}
 	t.Run("launch", func(t *testing.T) {
 		t.Parallel()
 		req, cmdr := sandboxRequest(t, "codex", lookEverything)
+		keepOwnSandbox(req)
 		req.PassThrough = pass
 		resp := runBoxed(t, req)
 		assertUnwrapped(t, cmdr, "codex")
@@ -34,6 +36,7 @@ func TestModelConfigOverrideKeepsCodexsSandbox(t *testing.T) {
 	t.Run("print", func(t *testing.T) {
 		t.Parallel()
 		req, cmdr := sandboxRequest(t, "codex", lookEverything)
+		keepOwnSandbox(req)
 		req.PassThrough, req.Print = pass, true
 		resp := runBoxed(t, req)
 		assertPosture(t, resp, "none", "self-sandboxed")
@@ -81,6 +84,7 @@ func TestCodexModelConfigKeysKeepItsSandbox(t *testing.T) {
 		t.Run(strings.Join(pass, " "), func(t *testing.T) {
 			t.Parallel()
 			req, cmdr := sandboxRequest(t, "codex", lookNoSandbox)
+			keepOwnSandbox(req)
 			req.PassThrough = pass
 			resp := runBoxed(t, req)
 			assertPosture(t, resp, "none", "self-sandboxed")

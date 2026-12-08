@@ -84,8 +84,12 @@ type PersonalAgent struct {
 	ModelFlag  string
 	Install    string
 	ProbeMatch string
-	Args       []string
-	ProbeArgs  []string
+	// Shell is "none" when you declare that the agent, as you launch it, gives
+	// its model no shell. Without it a review of the agent needs
+	// --allow-agent-shell.
+	Shell     string
+	Args      []string
+	ProbeArgs []string
 	// StatePaths are the agent's own state paths, relative to HOME, which a
 	// review launch in verdict's OS sandbox may write: the same shape as a
 	// shipped row's (a trailing `*` names a prefix).
@@ -584,8 +588,28 @@ func agentLaunchFields(entry map[string]any, path string, row *PersonalAgent) *c
 	if row.StatePaths, ref = agentStatePaths(entry, path); ref != nil {
 		return ref
 	}
+	if row.Shell, ref = agentShell(entry, path); ref != nil {
+		return ref
+	}
 	row.EgressHosts, ref = agentEgressHosts(entry, path)
 	return ref
+}
+
+// agentShell reads the optional shell declaration. "none" is the only claim
+// there is to make: anything else is what an absent key already says.
+func agentShell(entry map[string]any, path string) (string, *core.RefusalError) {
+	if _, ok := entry["shell"]; !ok {
+		return "", nil
+	}
+	shell, ref := agentOptionalString(entry, "shell", path)
+	if ref != nil {
+		return "", ref
+	}
+	if shell != agentcatalog.ShellNone {
+		return "", agentRefuse(path+".shell", "%q is not %q, the one posture an agent can declare",
+			shell, agentcatalog.ShellNone)
+	}
+	return shell, nil
 }
 
 // agentEgressHosts reads the optional provider host list.

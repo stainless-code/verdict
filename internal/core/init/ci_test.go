@@ -186,8 +186,12 @@ func TestRenderWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 			agent: "codex",
 			lines: []string{
 				"          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}",
-				"          # verdict never bakes a permission flag: this agent's documented one is " +
-					"--sandbox workspace-write,",
+				"          # On a Linux runner verdict's review sandbox confines this agent, so it needs no",
+				"          # permission flag; the runner needs bubblewrap.",
+				"          # codex reviews only on your opt-in, so the line below refuses as written:",
+				"          # --allow-agent-shell lets the pull request talk its model into running",
+				"          # commands on this runner.",
+				"          # Or generate this file for an agent that needs no opt-in.",
 			},
 		},
 	} {

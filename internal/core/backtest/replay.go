@@ -97,7 +97,8 @@ const (
 // continues.
 var replayStopCodes = []string{
 	"agent-missing", "agent-spawn-failed", "unknown-agent", "bad-flags", "bad-timeout",
-	"seed-path-unsafe", "review-sandbox-unavailable", "agent-runs-code", codeCanceled,
+	"seed-path-unsafe", "review-sandbox-unavailable", "agent-runs-code",
+	"agent-has-shell", codeCanceled,
 }
 
 // ReplayRequest is one `backtest replay` invocation: the injected runtime, the

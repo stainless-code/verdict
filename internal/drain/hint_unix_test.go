@@ -49,7 +49,7 @@ func TestDrainUsageLimitHintNamesOnlyAgent(t *testing.T) {
 // against a code drain really emits.
 func TestDrainLaunchRefusalsNameOnlyDrainsFlags(t *testing.T) {
 	// No agent with an identity probe is verified for the Linux review
-	// sandbox's network, so there forge stops before its probe.
+	// sandbox's network, so there kilo stops before its probe.
 	unprobed := "agent-mismatch"
 	if runtime.GOOS == "linux" {
 		unprobed = "review-sandbox-unavailable"
@@ -61,8 +61,9 @@ func TestDrainLaunchRefusalsNameOnlyDrainsFlags(t *testing.T) {
 		args   []string
 		names  []string
 	}{
-		{code: unprobed, agent: "forge", script: "echo another tool", names: []string{"--agent"}},
+		{code: unprobed, agent: "kilo", script: "echo another tool", names: []string{"--agent"}},
 		{code: "agent-runs-code", agent: "crush", script: "exit 1", names: []string{"--agent"}},
+		{code: "agent-has-shell", agent: "codex", script: "exit 1", names: []string{"--agent"}},
 		{
 			code:   "stale-review-artifact",
 			script: draftsScript("Answer one.") + `touch -t 202001010000 "$target"`,

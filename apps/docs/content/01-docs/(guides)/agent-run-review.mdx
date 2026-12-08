@@ -85,6 +85,10 @@ serves the Procedure and the schemas through `verdict skill`.
   is not in the launcher table. Fix: pick from `claude`, `codex`, `cursor`,
   or `opencode`. (The nine-name host list on the [Agents](/agents) page is the
   `skill install --agent` table, not the `run` launcher.)
+- [`agent-has-shell`](/docs/troubleshooting#agent-has-shell) — the agent's
+  model has a shell a review cannot turn off (`codex` and `cursor` among them).
+  Fix: pick `claude` or `opencode`, or pass `--allow-agent-shell` to accept that
+  a prompt-injected diff can make it run commands.
 - [`agent-missing`](/docs/troubleshooting#agent-missing) — the
   binary is not on `PATH`. Fix: install the agent CLI or adjust `PATH`.
 - [`no-review-artifact`](/docs/troubleshooting#no-review-artifact) —

@@ -17,7 +17,7 @@ inputs:
     description: "Secret string — token with contents read and pull-requests write."
     required: true
   agent:
-    description: "String enum — claude, codex, cursor, or opencode; install the CLI first."
+    description: "String enum — claude, codex, cursor, or opencode; install the CLI first. codex and cursor need a review opt-in this action does not pass."
     default: claude
   anthropic-api-key:
     description: "Secret string — caller's Anthropic key, only for the agent step."

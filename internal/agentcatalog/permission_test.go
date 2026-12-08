@@ -144,6 +144,64 @@ func TestDiscoveryRestrictionsCiteAgentDocs(t *testing.T) {
 			},
 		},
 	}
+	// An allowlist or a denial of a CLI's own, one row each: args, citation,
+	// owned flags.
+	for name, row := range map[string][3]string{
+		"auggie": {
+			"--tools read,edit,write,grep,find,ls --no-extensions",
+			"https://docs.augmentcode.com/cli/reference.md", "--tools --no-extensions --extension -e",
+		},
+		"autohand": {
+			"--disallowed-tools run_command",
+			"https://github.com/autohandai/code-cli/blob/main/src/index.ts", "--disallowed-tools",
+		},
+		"codebuddy": {"--tools=Read,Glob,Grep,Edit,Write", "https://www.codebuddy.ai/docs/cli/cli-reference", "--tools"},
+		"continue": {
+			"--exclude Bash", "https://github.com/continuedev/continue/tree/main/extensions/cli/src",
+			"--exclude --auto --beta-subagent-tool",
+		},
+		"copilot": {
+			"--available-tools=view,create,edit,apply_patch,grep,glob",
+			"https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference",
+			"--available-tools",
+		},
+		"cortex": {
+			"--disallowed-tools Bash",
+			"https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference", "--disallowed-tools",
+		},
+		"droid": {
+			"--only-tools=Read,LS,Grep,Glob,Create,Edit",
+			"https://docs.factory.com/droid-cli/cli-reference.md", "--only-tools --add-tools",
+		},
+		"grok": {"--deny=Bash", "https://github.com/xai-org/grok-build/blob/main/crates/codegen/" +
+			"xai-grok-tools/src/permission_access.rs", "--deny"},
+		"kimchi": {"--deny-tool bash", "https://docs.kimchi.dev/docs/coding-headless.md", "--deny-tool"},
+		"kode": {"--tools=Read,Glob,Grep,Edit,Write", "https://github.com/shareAI-lab/Kode-CLI/blob/main/" +
+			"apps/cli/src/entrypoints/cli/print/runPrintMode.ts", "--tools"},
+		"neovate": {
+			`--tools={"bash":false,"bash_output":false,"kill_bash":false}`,
+			"https://github.com/neovateai/neovate-code/blob/master/src/tool.ts", "--tools",
+		},
+		"openclaw": {
+			`--config-override {"tools":{"deny":["exec"]}}`,
+			"https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md", "--config-override",
+		},
+		"qwen": {
+			"--exclude-tools=run_shell_command,monitor --input-format=text",
+			"https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts", "--exclude-tools",
+		},
+		"vibe": {
+			"--enabled-tools=read_file --enabled-tools=grep --enabled-tools=write_file --enabled-tools=edit",
+			"https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md", "--enabled-tools",
+		},
+		"zcode": {
+			"--disallowed-tools Bash",
+			"https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md",
+			"--disallowed-tools --disallowedTools",
+		},
+	} {
+		want[name] = discoveryRow{args: strings.Fields(row[0]), citation: row[1], owned: strings.Fields(row[2])}
+	}
 	declared := 0
 	for _, agent := range All() {
 		if agent.Launch == nil || len(agent.Launch.DiscoveryArgs) == 0 {

@@ -87,7 +87,7 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 	}
 	rerun := []string{"--agent", "--keep"}
 	// No agent with an identity probe is verified for the Linux review
-	// sandbox's network, so there forge stops before its probe.
+	// sandbox's network, so there kilo stops before its probe.
 	unprobed := "agent-mismatch"
 	if runtime.GOOS == "linux" {
 		unprobed = "review-sandbox-unavailable"
@@ -97,8 +97,9 @@ func TestDemoLaunchRefusalsNameOnlyDemosFlags(t *testing.T) {
 			code: "agent-failed", script: "echo \"You've hit your limit · resets 4pm (UTC)\" >&2\nexit 1",
 			cause: "the agent hit its usage limit", names: []string{"--agent"},
 		},
-		{code: unprobed, agent: "forge", script: "echo another tool", names: []string{"--agent"}},
+		{code: unprobed, agent: "kilo", script: "echo another tool", names: []string{"--agent"}},
 		{code: "agent-runs-code", agent: "crush", script: "exit 1", names: []string{"--agent"}},
+		{code: "agent-has-shell", agent: "codex", script: "exit 1", names: []string{"--agent"}},
 		// The two ways the repair rounds end on a malformed review: a round
 		// that repeats the last one's bytes, and a spent round cap.
 		{

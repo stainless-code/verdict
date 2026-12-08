@@ -467,17 +467,25 @@ func (b *reviewBox) dropFileLogins() {
 // valueFullAccess is codex's sandbox mode that starts no sandbox of its own.
 const valueFullAccess = "danger-full-access"
 
-// warnNested warns when a row with its own OS sandbox runs inside verdict's
-// on macOS — the operator's `--` decided its permissions — without turning
-// its own off: a nested Seatbelt profile fails, so its commands would.
+// warnNested warns when a row's own OS sandbox can start inside verdict's,
+// where it fails and its commands with it: on macOS the operator's `--`
+// decided its permissions, so its own was never turned off; on Linux
+// verdict turned it off and the `--` can turn it back on.
 func (st *state) warnNested(def *agentcatalog.Launch) {
-	if def.Confinement != agentcatalog.OwnSandbox || st.box.mechanism != hostsandbox.SandboxExecTool ||
-		slices.ContainsFunc(st.req.PassThrough, func(a string) bool { return strings.Contains(a, valueFullAccess) }) {
+	if slices.ContainsFunc(st.req.PassThrough, func(a string) bool { return strings.Contains(a, valueFullAccess) }) {
 		return
 	}
-	st.boxWarn(core.Msgf("%s runs inside verdict's review sandbox because your `--` arguments decide its "+
-		"permissions, and its own macOS sandbox fails nested in it: pass `--sandbox %s` after `--` so verdict's "+
-		"sandbox alone confines it", def.Name, valueFullAccess))
+	switch {
+	case def.Confinement == agentcatalog.OwnSandbox && st.box.mechanism == hostsandbox.SandboxExecTool:
+		st.boxWarn(core.Msgf("%s runs inside verdict's review sandbox because your `--` arguments decide its "+
+			"permissions, and its own macOS sandbox fails nested in it: pass `--sandbox %s` after `--` so verdict's "+
+			"sandbox alone confines it", def.Name, valueFullAccess))
+	case len(def.BoxedArgs) > 0 && st.box.mechanism == hostsandbox.BwrapTool &&
+		decidesPermissions(def, st.req.PassThrough, def.ReviewOwnedFlags...):
+		st.boxWarn(core.Msgf("%s runs inside verdict's review sandbox, and its own fails nested in it: if your `--` "+
+			"arguments turn it back on, its commands fail — drop them, or pass `--sandbox %s` after `--`",
+			def.Name, valueFullAccess))
+	}
 }
 
 // optOutRemedy names the opt-out, on a verb that has it.
@@ -495,9 +503,7 @@ func (st *state) bareBox(def *agentcatalog.Launch, owned bool) bool {
 	switch {
 	case def.Confinement == agentcatalog.OwnSandbox && len(def.SnapshotWriteArgs) > 0 && !owned:
 		st.box = &reviewBox{posture: postureSelfSandboxed}
-		st.boxWarn(core.Msgf("%s runs in its own sandbox (%s), not verdict's review sandbox (a nested macOS sandbox "+
-			"fails): it confines its own writes to the review snapshot, but nothing hides your credential files "+
-			"(~/.ssh, ~/.aws, gh tokens) from its reads", def.Name, strings.Join(def.SnapshotWriteArgs, " ")))
+		st.warnOwnSandbox(def)
 		return true
 	case st.req.AllowUnsandboxedReview:
 		st.box = &reviewBox{posture: postureUnsandboxed}
@@ -507,6 +513,22 @@ func (st *state) bareBox(def *agentcatalog.Launch, owned bool) bool {
 		return true
 	}
 	return false
+}
+
+// warnOwnSandbox says what a launch in the row's own sandbox leaves readable:
+// on Linux that is the operator's opt-out, on macOS the only way it runs.
+func (st *state) warnOwnSandbox(def *agentcatalog.Launch) {
+	args := strings.Join(def.SnapshotWriteArgs, " ")
+	if runtime.GOOS == goosLinux {
+		st.boxWarn(core.Msgf("%s: %s runs in its own sandbox (%s), not verdict's review sandbox: it confines its "+
+			"own writes to the review snapshot, but its commands can read your credential files (~/.ssh, ~/.aws, "+
+			"gh tokens) and your kernel keyrings into review text verdict may post",
+			flagAllowUnsandboxed, def.Name, args))
+		return
+	}
+	st.boxWarn(core.Msgf("%s runs in its own sandbox (%s), not verdict's review sandbox (a nested macOS sandbox "+
+		"fails): it confines its own writes to the review snapshot, but nothing hides your credential files "+
+		"(~/.ssh, ~/.aws, gh tokens) from its reads", def.Name, args))
 }
 
 // confinesOwnWrites says why the row's launch does not confine its own
@@ -521,6 +543,8 @@ func (st *state) confinesOwnWrites(def *agentcatalog.Launch, owned bool) string 
 		return "your `--` arguments decide its permissions"
 	case def.Confinement == agentcatalog.OwnSandbox:
 		return ""
+	case len(def.BoxedArgs) > 0:
+		return "on Linux a review turns its own sandbox off and relies on verdict's"
 	case def.Confinement != agentcatalog.OwnWrites:
 		return "it confines neither its writes nor its reads on its own"
 	case st.req.AllowShell:
@@ -540,7 +564,7 @@ func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.R
 	if not == "" {
 		st.box = &reviewBox{posture: postureUnsandboxed}
 		network := ""
-		if runtime.GOOS == "linux" {
+		if runtime.GOOS == goosLinux {
 			network = "; it also shares your network, local services included"
 		}
 		st.boxWarn(core.Msgf("review sandbox unavailable (%s): %s runs unsandboxed — it confines its own writes, "+
@@ -554,11 +578,20 @@ func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.R
 	}
 	remedy := "install bubblewrap on Linux and let it create user and network namespaces"
 	if st.req.UnsandboxedOptOut {
-		remedy += ", or pass " + flagAllowUnsandboxed + " to review without the sandbox (a prompt-injected " +
-			"diff could then write anywhere you can and read your credentials)"
+		remedy += ", or pass " + flagAllowUnsandboxed + " " + optOutEffect(def)
 	}
 	return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: %s — %s does not "+
 		"review unsandboxed: %s; %s", why, def.Name, not, remedy))
+}
+
+// optOutEffect says what the opt-out does for def: a row with its own sandbox
+// keeps it, and every other row has none.
+func optOutEffect(def *agentcatalog.Launch) string {
+	if len(def.BoxedArgs) > 0 && runtime.GOOS == goosLinux {
+		return "to review in its own sandbox instead (its commands can then read your credentials)"
+	}
+	return "to review without the sandbox (a prompt-injected diff could then write anywhere you can and read " +
+		"your credentials)"
 }
 
 // boxWarn records one posture warning for a launch; a render stays quiet
@@ -751,7 +784,7 @@ func (st *state) reviewMechanism() (mechanism, runner, why string) {
 			return "", "", "the built-in " + hostsandbox.SandboxExecPath + " is missing"
 		}
 		return hostsandbox.SandboxExecTool, hostsandbox.SandboxExecPath, ""
-	case "linux":
+	case goosLinux:
 		return bwrapMechanism(look)
 	}
 	return "", "", runtime.GOOS + " has no OS sandbox verdict can apply"
@@ -2105,6 +2138,7 @@ func ReviewSandbox(ctx context.Context, req *core.RunRequest, agents []config.Pe
 	if !ok {
 		return nil, nil
 	}
+	st.sandboxArgs(&def)
 	if ref := st.settleBox(ctx, &def); ref != nil {
 		return nil, ref
 	}

@@ -64,6 +64,7 @@ func checkSeedDotdot(t *testing.T, b, raw, variant string) {
 func TestConfigPathPolicyFailureIsTyped(t *testing.T) {
 	t.Chdir(t.TempDir())
 	req, cmdr := sandboxRequest(t, "codex", lookNoSandbox)
+	keepOwnSandbox(req)
 	sep := string(filepath.Separator)
 	req.Environ = append(req.Environ, "CODEX_HOME=gone"+sep+".."+sep+"x")
 	_, ref := Run(t.Context(), req)

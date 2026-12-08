@@ -874,7 +874,7 @@ func TestCoordinatorRefusesSessionResumePerAgent(t *testing.T) {
 func assertResumePassThrough(t *testing.T, agent string, passThrough []string, refused bool) {
 	t.Helper()
 	req, commander := coordinatorFixture(t)
-	req.Agent, req.PassThrough = agent, passThrough
+	req.Agent, req.PassThrough, req.AllowAgentShell = agent, passThrough, true
 	_, ref := TwoFinders(t.Context(), req)
 	if refused {
 		if ref == nil || ref.Code != "bad-flags" || len(commander.launched()) != 0 {

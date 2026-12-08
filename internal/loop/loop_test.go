@@ -223,3 +223,24 @@ func TestExitFor(t *testing.T) {
 		}
 	}
 }
+
+// TestRunPrintCarriesTheReviewOptIns proves the loop hands its review step
+// each opt-in you typed, and none you did not.
+func TestRunPrintCarriesTheReviewOptIns(t *testing.T) {
+	testenv.ClearAgentEnv(t)
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{args: []string{"--agent", "claude", "--print"}},
+		{args: []string{"--agent", "claude", "--allow-agent-shell", "--print"}, want: true},
+	} {
+		r, out, _ := newRunner(false)
+		if code := Run(t.Context(), r, tc.args, request(t)); code != cli.ExitOK {
+			t.Fatalf("%q: exit = %d, want 0", tc.args, code)
+		}
+		if got := strings.Contains(out.String(), " --allow-agent-shell"); got != tc.want {
+			t.Errorf("%q: review step carries the opt-in = %v, want %v:\n%s", tc.args, got, tc.want, out)
+		}
+	}
+}

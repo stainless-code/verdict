@@ -42,7 +42,7 @@ func runBare(t *testing.T, name string, env map[string]string, optOut bool) (*co
 	marker := filepath.Join(t.TempDir(), "started")
 	bin := plantStub(t, name, "#!/bin/sh\npwd -P > "+shellLiteral(marker)+"\nprintf '%s\\n' --cloud-fork\n")
 	req := request(root, stubCommander{inner: coreexec.Watchdog{}, name: filepath.Base(bin), bin: bin})
-	req.Agent = name
+	req.Agent, req.AllowAgentShell = name, true
 	req.LookPath = hostLook(bin)
 	req.AllowUnsandboxedReview = optOut
 	req.Environ = append(req.Environ, "HOME="+t.TempDir(), "PATH="+os.Getenv("PATH"))
@@ -72,6 +72,7 @@ func TestNothingUnsandboxedStartsBelowASharedDirectory(t *testing.T) {
 		},
 		"an agent's own sandbox": {
 			agent: "codex", variables: []string{"TMPDIR", "XDG_CACHE_HOME"}, code: "agent-spawn-failed",
+			optOut: runtime.GOOS == "linux",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -122,7 +123,7 @@ func TestSharedTempMovesUnsandboxedSnapshots(t *testing.T) {
 	t.Parallel()
 	_, below, private := sharedAndPrivate(t)
 	env := map[string]string{"TMPDIR": below, "XDG_CACHE_HOME": private}
-	ref, cwd := runBare(t, "codex", env, false)
+	ref, cwd := runBare(t, "codex", env, runtime.GOOS == "linux")
 	if want := filepath.Join(private, "verdict", "snapshots") + string(filepath.Separator); !strings.HasPrefix(cwd, want) {
 		t.Errorf("the agent started in %q, want below %s (refusal %+v)", cwd, want, ref)
 	}

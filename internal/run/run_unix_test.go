@@ -714,7 +714,7 @@ func TestRunAgyWarnsOnStderrAtLaunch(t *testing.T) {
 		"gh tokens) into review text verdict may post\n" +
 		"warn: agy print mode (-p) soft-denies file edits outside trusted workspaces, " +
 		"and a review runs in a fresh copy outside them, " +
-		"so review.json may never be written; review with claude or codex instead, or opt into a trade-off the manual names " +
+		"so review.json may never be written; review with claude instead, or opt into a trade-off the manual names " +
 		"(a global agy write rule, or -- --dangerously-skip-permissions, your approval bypass)\n"
 
 	f := newFixture(t)
@@ -744,18 +744,21 @@ func TestRunMissingArtifactPermissionHint(t *testing.T) {
 	t.Run("operator arguments", func(t *testing.T) { checkMissingArtifactHint(t, []string{"--", "--model", "small"}, false) })
 }
 
-// TestRunPermissionHintKeepsTheToolingOptIn pins that the suggested re-run
-// carries --allow-agent-tooling when this run passed it, so following the hint
-// does not refuse on the tooling gate.
-func TestRunPermissionHintKeepsTheToolingOptIn(t *testing.T) {
+// TestRunPermissionHintKeepsTheOptIns pins that the suggested re-run carries
+// the opt-ins this run passed, so following the hint does not refuse on a gate
+// it already passed.
+func TestRunPermissionHintKeepsTheOptIns(t *testing.T) {
 	f := newFixture(t)
 	f.plantAs(t, "codex", "silent")
-	code, out, diag := runVerb(t, f, "--agent", "codex", "--rounds", "1", "--allow-agent-tooling")
+	code, out, diag := runVerb(t, f, "--agent", "codex", "--rounds", "1", "--allow-agent-tooling",
+		"--allow-agent-shell", "--allow-unsandboxed-review")
 	if code != 1 {
 		t.Fatalf("exit = %d: %s %s", code, out, diag)
 	}
-	if !strings.Contains(diag, "--agent codex --finders 1 --allow-agent-tooling -- --sandbox workspace-write") {
-		t.Fatalf("the re-run hint drops the tooling opt-in: %s", diag)
+	want := "--agent codex --finders 1 --allow-agent-tooling --allow-agent-shell --allow-unsandboxed-review " +
+		"-- --sandbox workspace-write"
+	if !strings.Contains(diag, want) {
+		t.Fatalf("the re-run hint drops an opt-in: %s", diag)
 	}
 }
 
@@ -763,12 +766,16 @@ func checkMissingArtifactHint(t *testing.T, pass []string, want bool) {
 	t.Helper()
 	f := newFixture(t)
 	f.plantAs(t, "codex", "silent")
-	args := append([]string{"--agent", "codex", "--rounds", "1"}, pass...)
+	// --allow-unsandboxed-review keeps codex in its own sandbox on every host,
+	// which is where its permission flag decides what it can write.
+	args := append([]string{"--agent", "codex", "--rounds", "1", "--allow-agent-shell", "--allow-unsandboxed-review"},
+		pass...)
 	code, out, diag := runVerb(t, f, args...)
 	if code != 1 {
 		t.Fatalf("exit = %d: %s %s", code, out, diag)
 	}
-	if got := strings.Contains(diag, "--agent codex --finders 1 -- --sandbox workspace-write"); got != want {
+	hint := "--agent codex --finders 1 --allow-agent-shell --allow-unsandboxed-review -- --sandbox workspace-write"
+	if got := strings.Contains(diag, hint); got != want {
 		t.Fatalf("permission hint present = %v, want %v: %s", got, want, diag)
 	}
 }

@@ -75,6 +75,9 @@ func sandboxRequest(t *testing.T, agent string, look func(string) (string, error
 	req.Agent = agent
 	req.LookPath = look
 	req.UnsandboxedOptOut = true
+	// These tests are about the sandbox: the gate on a row's shell comes
+	// before it, and has its own (shell_refusal_test.go).
+	req.AllowAgentShell = true
 	req.Environ = append(req.Environ, "HOME="+t.TempDir())
 	return req, cmdr
 }
@@ -139,6 +142,12 @@ func runBoxed(t *testing.T, req *core.RunRequest) *core.RunResponse {
 	return resp
 }
 
+// keepOwnSandbox gives the opt-out Linux needs to leave codex in its own
+// sandbox, the launch a test is about; macOS runs it there without one.
+func keepOwnSandbox(req *core.RunRequest) {
+	req.AllowUnsandboxedReview = runtime.GOOS == "linux"
+}
+
 // assertUnwrapped fails unless the launch ran the agent itself, no wrapper
 // before it.
 func assertUnwrapped(t *testing.T, cmdr *hostScripted, agent string) {
@@ -150,7 +159,8 @@ func assertUnwrapped(t *testing.T, cmdr *hostScripted, agent string) {
 
 // TestReviewWithoutSandboxSelfConfinedRowsRunAndWarn proves claude and
 // codex — which confine their own review writes — still run on a host with
-// no OS sandbox, each warned that verdict confines nothing of its reads.
+// no OS sandbox (codex on Linux only on the opt-out), each warned that verdict
+// confines nothing of its reads.
 func TestReviewWithoutSandboxSelfConfinedRowsRunAndWarn(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ agent, warning, posture string }{
@@ -163,6 +173,9 @@ func TestReviewWithoutSandboxSelfConfinedRowsRunAndWarn(t *testing.T) {
 		t.Run(tc.agent, func(t *testing.T) {
 			t.Parallel()
 			req, cmdr := sandboxRequest(t, tc.agent, lookNoSandbox)
+			if tc.agent == "codex" {
+				keepOwnSandbox(req)
+			}
 			resp := runBoxed(t, req)
 			assertWarning(t, resp.Warnings, tc.warning)
 			assertUnwrapped(t, cmdr, tc.agent)
@@ -174,10 +187,11 @@ func TestReviewWithoutSandboxSelfConfinedRowsRunAndWarn(t *testing.T) {
 // TestCodexSkipsTheReviewSandboxForItsOwn proves codex is never wrapped in
 // verdict's sandbox while its workspace-write sandbox applies, even where the
 // host has one (a nested Seatbelt profile fails), and that nothing is
-// probed for it.
+// probed for it. On Linux that takes the opt-out.
 func TestCodexSkipsTheReviewSandboxForItsOwn(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "codex", lookEverything)
+	keepOwnSandbox(req)
 	resp := runBoxed(t, req)
 	if cmdr.probes != 0 || !slices.Contains(cmdr.cmd.Argv, "workspace-write") {
 		t.Errorf("probes = %d, launch argv = %v; want codex under its own sandbox, nothing probed",
@@ -1172,6 +1186,7 @@ func TestReviewRefusesALinkedSeed(t *testing.T) {
 	t.Parallel()
 	home, seed := plantLinkedCodexSeed(t)
 	req, cmdr := sandboxRequest(t, "codex", lookNoSandbox)
+	keepOwnSandbox(req)
 	req.Environ = append(req.Environ, "HOME="+home)
 	_, ref := Run(t.Context(), req)
 	assertSeedPathRefusal(t, ref, seed)
@@ -1187,6 +1202,7 @@ func TestTwoFindersRefuseALinkedSeed(t *testing.T) {
 	t.Parallel()
 	home, seed := plantLinkedCodexSeed(t)
 	req, cmdr := capturedTwoFinder(t, "codex", lookNoSandbox)
+	keepOwnSandbox(req)
 	req.Environ = append(req.Environ, "HOME="+home)
 	_, ref := Run(t.Context(), req)
 	assertSeedPathRefusal(t, ref, seed)
@@ -1201,6 +1217,7 @@ func TestTwoFindersRefuseALinkedSeed(t *testing.T) {
 func TestTwoFindersRefuseASandboxPolicy(t *testing.T) {
 	t.Parallel()
 	req, cmdr := capturedTwoFinder(t, "codex", lookNoSandbox)
+	keepOwnSandbox(req)
 	sep := string(filepath.Separator)
 	req.Environ = append(req.Environ, "CODEX_HOME=gone"+sep+".."+sep+"x")
 	_, ref := Run(t.Context(), req)

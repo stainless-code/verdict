@@ -99,8 +99,8 @@ func usageText() string {
 		"        vibe|zcode>\n" +
 		"      [--finders <1|2, default 2>] [--budget <auto|light|standard|deep>] [--recipe <slug>]\n" +
 		"      [--stage <n>] [--timeout <secs, default 300>] [--rounds <n, default 2>]\n" +
-		"      [--print] [--resume] [--allow-shell] [--allow-agent-tooling] [--allow-unsandboxed-review]\n" +
-		"      [--require-coverage]\n" +
+		"      [--print] [--resume] [--allow-shell] [--allow-agent-tooling] [--allow-agent-shell]\n" +
+		"      [--allow-unsandboxed-review] [--require-coverage]\n" +
 		"      [-- <agent args>...] [--json]\n" +
 		"    launch YOUR agent as two isolated whole-diff finders with opposite-finder cross-checks.\n" +
 		"    --finders 1 restores one finder; --print/--stage require it. Recipes supply declarative context.\n" +
@@ -109,20 +109,21 @@ func usageText() string {
 		"    controls it seals, prompts_hash, agent, finder count) and the bound artifacts, reuses\n" +
 		"    every finder and cross-check that still passes, re-runs only the incomplete phases,\n" +
 		"    and fails closed with resume-drift or cannot-resume before launching anything.\n" +
-		"    Discovery denies the shell: every launch -- finders, cross-checks, repair rounds, drain --\n" +
-		"    carries the row's documented tool restrictions (claude: --disallowedTools=Bash,PowerShell,LSP,\n" +
-		"    bob: --disable-tool-groups execute,mcp, pi: --exclude-tools bash,powershell), which block shell\n" +
-		"    execution while leaving file reads and the review.json write. --allow-shell restores the\n" +
-		"    row's own tools; no flag after '--' drops the restriction, and the flag it uses (pi's\n" +
-		"    --exclude-tools, bob's --disable-tool-groups) is verdict's on review launches: passing it is\n" +
-		"    bad-flags. This is a shell denial; the write boundary is the OS sandbox every review launch\n" +
+		"    A review runs no command its model writes: every launch -- finders, cross-checks, repair\n" +
+		"    rounds, drain -- carries the row's documented denial (claude: --disallowedTools=Bash,PowerShell,LSP,\n" +
+		"    pi: --exclude-tools bash,powershell), which leaves file reads and the review.json write. An agent\n" +
+		"    verdict cannot deny a shell, codex among them, or one you define without shell \"none\", refuses\n" +
+		"    agent-has-shell; --allow-agent-shell accepts it and keeps every denial. --allow-shell restores\n" +
+		"    the row's own tools; no flag after '--' drops a denial, and the flag it uses is verdict's on\n" +
+		"    review launches: passing it is bad-flags. The write boundary is the OS sandbox every review launch\n" +
 		"    runs in (sandbox-exec on macOS, bwrap on Linux): writes reach only its disposable snapshot,\n" +
 		"    a private TMPDIR, and the agent's own state paths, and credential files stay unreadable.\n" +
-		"    codex keeps its own workspace sandbox instead. With no sandbox (Windows, Linux without\n" +
-		"    bwrap) claude and codex run warned when they confine their own writes (claude: no --allow-shell,\n" +
-		"    no permission flags, no write allow rule in your Claude settings; codex: its own sandbox) and\n" +
-		"    every other agent refuses review-sandbox-unavailable; a policy that cannot be built, or a bwrap\n" +
-		"    that fails its check, refuses all; --allow-unsandboxed-review runs every launch without it.\n" +
+		"    On macOS codex keeps its own workspace sandbox instead; on Linux it runs in verdict's. With no\n" +
+		"    sandbox (Windows, Linux without bwrap) claude, and codex on macOS, run warned when they confine\n" +
+		"    their own writes (claude: no --allow-shell, no permission flags, no write allow rule in your\n" +
+		"    Claude settings) and every other agent refuses review-sandbox-unavailable; a policy that cannot\n" +
+		"    be built, or a bwrap that fails its check, refuses all; --allow-unsandboxed-review runs every\n" +
+		"    launch without it (codex then keeps its own).\n" +
 		"    Without --allow-shell a review also starts no tooling of the agent's own that runs code from\n" +
 		"    the reviewed tree (language servers, formatters, installs): claude, kilo, opencode and qwen\n" +
 		"    get a switch, and an agent with none, or one nobody can check, or one you define, refuses\n" +
@@ -131,9 +132,8 @@ func usageText() string {
 		"    verify --sandbox is untouched. On Linux the sandbox reaches no unix socket of the host and no\n" +
 		"    kernel keyring (sandbox.review_unix_sockets in your settings opens the sockets), and has a\n" +
 		"    network of its own, left through verdict's HTTPS proxy to the agent's provider hosts, your\n" +
-		"    sandbox.egress_hosts, and your sandbox.loopback_ports; claude, opencode, pi and your agents\n" +
-		"    with egress_hosts review there, others refuse. codex's own sandbox is outside that network\n" +
-		"    boundary.\n" +
+		"    sandbox.egress_hosts, and your sandbox.loopback_ports; claude, codex, opencode, pi and your\n" +
+		"    agents with egress_hosts review there, others refuse.\n" +
 		"    claude launches also carry a write grant to the launch's own bundle directory\n" +
 		"    (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json)) so the review.json write needs no permission\n" +
 		"    flag; it adds an allow rule and removes none from your Claude settings. Your own permission\n" +
@@ -410,7 +410,7 @@ func usageText() string {
 		"        [--max-severity <critical|important|informational, default important>]\n" +
 		"        [--timeout <duration, default 600s>] [--output <dir>] [--fix-prompt <file>]\n" +
 		"        [--sandbox | --sandbox-network-only | --no-sandbox] [--allow-unsandboxed-review]\n" +
-		"        [--allow-agent-tooling] [--print]\n" +
+		"        [--allow-agent-tooling] [--allow-agent-shell] [--print]\n" +
 		"        [-- <model flag> <m>] [--json]\n" +
 		"    the agent self-review loop over your working tree: each round runs fetch-local into a\n" +
 		"    fresh local bundle, run (review only, one finder, --require-coverage), record\n" +

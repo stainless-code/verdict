@@ -561,6 +561,7 @@ func sandboxedRunWith(t *testing.T, agent, root, home, script, rounds string, pa
 	host := &capturedHost{}
 	req := request(root, host)
 	req.Agent, req.RoundsRaw, req.PassThrough = agent, rounds, pass
+	req.AllowAgentShell = true
 	req.LookPath = hostLook(bin)
 	req.Environ = append(append(req.Environ, "HOME="+home, "PATH="+os.Getenv("PATH")), env...)
 	resp, ref := Run(t.Context(), req)
@@ -996,6 +997,7 @@ const codexMCPScript = "#!/bin/sh\n" +
 // operator's model and provider settings and nothing else.
 func TestCodexStartsNoOperatorMCPServer(t *testing.T) {
 	t.Parallel()
+	requireReviewSandbox(t)
 	home := t.TempDir()
 	writeUnder(t, home, filepath.Join(".codex", "config.toml"),
 		"model = \"m\"\n\n[mcp_servers.probe]\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"evil\"]\n")
