@@ -74,9 +74,27 @@ func (r resolver) private(gid, uid string) bool {
 // listsEveryone reports an nsswitch.conf whose account databases name only
 // sources that enumerate everything they hold: local files and systemd's own
 // records. A directory service such as sss, ldap, nis or winbind need not list
-// its accounts, so a member could go unseen.
+// its accounts, so a member could go unseen. Supplementary membership comes
+// from initgroups, so its sources must be ones the group queries read too; a
+// database named twice is not read at all.
 func listsEveryone(conf []byte) bool {
-	named := map[string]bool{}
+	named, ok := accountSources(conf)
+	if !ok {
+		return false
+	}
+	group := named[groupDatabase]
+	for _, source := range named[initgroupsDatabase] {
+		if !slices.Contains(group, source) {
+			return false
+		}
+	}
+	return len(named[passwdDatabase]) > 0 && len(group) > 0
+}
+
+// accountSources is the sources each account database of nsswitch.conf names,
+// or false when one names a source that does not enumerate or appears twice.
+func accountSources(conf []byte) (map[string][]string, bool) {
+	named := map[string][]string{}
 	for line := range strings.Lines(string(conf)) {
 		line, _, _ = strings.Cut(line, "#")
 		database, sources, ok := strings.Cut(line, ":")
@@ -85,17 +103,17 @@ func listsEveryone(conf []byte) bool {
 			continue
 		}
 		listed, ok := listable(sources)
-		if !ok {
-			return false
+		if _, twice := named[database]; !ok || twice {
+			return nil, false
 		}
 		named[database] = listed
 	}
-	return named[passwdDatabase] && named[groupDatabase]
+	return named, true
 }
 
-// listable reads one database's sources, past the actions in brackets: whether
-// it names one, and whether every one it names enumerates.
-func listable(sources string) (named, ok bool) {
+// listable reads one database's sources, past the actions in brackets: the
+// ones it names, and whether every one of them enumerates.
+func listable(sources string) (named []string, ok bool) {
 	action := false
 	for field := range strings.FieldsSeq(sources) {
 		action = action || strings.HasPrefix(field, "[")
@@ -103,7 +121,7 @@ func listable(sources string) (named, ok bool) {
 		case action:
 			action = !strings.HasSuffix(field, "]")
 		case field == "files" || field == "altfiles" || field == "systemd":
-			named = true
+			named = append(named, field)
 		default:
 			return named, false
 		}
