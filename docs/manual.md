@@ -4571,8 +4571,13 @@ as shared. Membership is what `/usr/bin/getent` lists, and a group is private
 only where that list is complete: the `passwd`, `group` and any `initgroups`
 line of `/etc/nsswitch.conf` name `files`, `altfiles` or `systemd` and no other
 source, each line appears once, `initgroups` names no source that `group`
-does not, and no action between sources can stop the walk early (only
-`SUCCESS=merge` and the default `continue` actions pass). A directory service such as `sss` or `ldap` need not list every member,
+does not, no action between sources can stop the walk early (only
+`SUCCESS=merge` and the default `continue` actions pass), and verdict can read
+every store those sources hold: `/etc/passwd` and `/etc/group` for `files`, the
+`passwd` and `group` files under `/lib` and `/usr/lib` for `altfiles`, and the
+`userdb` directories for `systemd`. NSS skips a source it cannot read without
+failing, so a store that exists but cannot be read makes the group shared. A
+directory service such as `sss` or `ldap` need not list every member,
 so a host that names one, as some distributions do by default, treats every
 group-writable directory as shared. So does macOS, whose directory service
 holds members nothing lists in full, and any host where `nsswitch.conf` or

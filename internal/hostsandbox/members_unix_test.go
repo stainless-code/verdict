@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"os/user"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ func answers(goos, nsswitch string, listing map[string]string) resolver {
 	return resolver{
 		goos:     goos,
 		nsswitch: func() ([]byte, error) { return []byte(nsswitch), nil },
+		readable: func([]string) bool { return true },
 		getent: func(args ...string) ([]byte, error) {
 			out, ok := listing[strings.Join(args, " ")]
 			if !ok {
@@ -49,6 +51,7 @@ func onlyYou() map[string]string {
 type groupCase struct {
 	listing        map[string]string
 	goos, nsswitch string
+	unread         bool
 	want           bool
 }
 
@@ -57,7 +60,11 @@ func (c groupCase) host() resolver {
 	if listing == nil {
 		listing = onlyYou()
 	}
-	return answers(cmp.Or(c.goos, "linux"), cmp.Or(c.nsswitch, localSources), listing)
+	r := answers(cmp.Or(c.goos, "linux"), cmp.Or(c.nsswitch, localSources), listing)
+	if c.unread {
+		r.readable = func([]string) bool { return false }
+	}
+	return r
 }
 
 // with is [onlyYou] where command prints out instead.
@@ -104,6 +111,7 @@ func TestAGroupTheHostCannotListInFullIsShared(t *testing.T) {
 		"no enumeration":          {listing: without("group")},
 		"no lookup by id":         {listing: without("group 1000")},
 		"no accounts":             {listing: without("passwd")},
+		"a store it cannot read":  {unread: true},
 		"macOS":                   {goos: "darwin"},
 		"a system without a way":  {goos: "freebsd"},
 	} {
@@ -192,7 +200,7 @@ func ownGroup(t *testing.T) int {
 		t.Skipf("no user-private group here (%v)", err)
 	}
 	conf, err := os.ReadFile(nsswitchPath)
-	if err != nil || !listsEveryone(conf) {
+	if _, ok := listsEveryone(conf); err != nil || !ok {
 		t.Skipf("this host cannot list every account (%v)", err)
 	}
 	gid, err := strconv.Atoi(me.Gid)
@@ -200,4 +208,47 @@ func ownGroup(t *testing.T) int {
 		t.Fatal(err)
 	}
 	return gid
+}
+
+// TestAStoreThatCannotBeReadIsNotTrusted pins that a source's records count
+// only when this process can read every one of them: NSS skips the rest and
+// getent still succeeds.
+func TestAStoreThatCannotBeReadIsNotTrusted(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	root := t.TempDir()
+	for _, name := range []string{"/etc/passwd", "/etc/group", "/usr/lib/userdb/you.group"} {
+		store(t, root+name, 0o644)
+	}
+	store(t, root+"/usr/lib/userdb/them.group-privileged", 0)
+	expectReads(t, root, map[string]bool{"files": true, "files altfiles systemd": true})
+	store(t, root+"/usr/lib/group", 0)
+	store(t, root+"/usr/lib/userdb/them.membership", 0)
+	expectReads(t, root, map[string]bool{"files": true, "files altfiles": false, "files systemd": false})
+}
+
+// store writes a record at path with mode.
+func store(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(yourGroup), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// expectReads checks [readsEverything] under root for each list of sources.
+func expectReads(t *testing.T, root string, want map[string]bool) {
+	t.Helper()
+	for sources, ok := range want {
+		if got := readsEverything(root, strings.Fields(sources)); got != ok {
+			t.Errorf("readsEverything(%s) = %v, want %v", sources, got, ok)
+		}
+	}
 }

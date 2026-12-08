@@ -4,12 +4,16 @@ package hostsandbox
 
 import (
 	"context"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	osexec "os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/jq"
@@ -23,7 +27,19 @@ const (
 	getentWait   = 10 * time.Second
 	getentDrain  = time.Second
 	getentCap    = 1 << 22
+	// The access(2) modes, the same on every Unix.
+	canRead  = 4
+	canWrite = 2
 )
+
+// sourceStores is where each source the rule accepts keeps its records. NSS
+// skips a source it cannot read and getent still succeeds, so a member held
+// there would go unseen: each store must be missing or readable in full.
+var sourceStores = map[string][]string{
+	"files":    {"/etc/passwd", "/etc/group"},
+	"altfiles": {"/lib/passwd", "/lib/group", "/usr/lib/passwd", "/usr/lib/group"},
+	"systemd":  {"/etc/userdb", "/run/userdb", "/run/host/userdb", "/usr/local/lib/userdb", "/usr/lib/userdb", "/run/systemd/userdb"},
+}
 
 // The databases of nsswitch.conf that say who is in a group. getent
 // enumerates the first two by the same names.
@@ -37,6 +53,7 @@ const (
 type resolver struct {
 	nsswitch func() ([]byte, error)
 	getent   func(args ...string) ([]byte, error)
+	readable func(sources []string) bool
 	goos     string
 }
 
@@ -46,6 +63,7 @@ var host = resolver{
 	goos:     runtime.GOOS,
 	nsswitch: func() ([]byte, error) { return os.ReadFile(nsswitchPath) },
 	getent:   getent,
+	readable: func(sources []string) bool { return readsEverything("/", sources) },
 }
 
 // private reports that the host can list everyone in the group gid, and that
@@ -57,7 +75,10 @@ func (r resolver) private(gid, uid string) bool {
 		return false
 	}
 	conf, err := r.nsswitch()
-	if err != nil || !listsEveryone(conf) {
+	if err != nil {
+		return false
+	}
+	if sources, ok := listsEveryone(conf); !ok || !r.readable(sources) {
 		return false
 	}
 	// Both are asked: the enumeration has each source's own entry for the
@@ -76,19 +97,87 @@ func (r resolver) private(gid, uid string) bool {
 // records. A directory service such as sss, ldap, nis or winbind need not list
 // its accounts, so a member could go unseen. Supplementary membership comes
 // from initgroups, so its sources must be ones the group queries read too; a
-// database named twice is not read at all.
-func listsEveryone(conf []byte) bool {
+// database named twice is not read at all. It returns every source named.
+func listsEveryone(conf []byte) ([]string, bool) {
 	named, ok := accountSources(conf)
 	if !ok {
-		return false
+		return nil, false
 	}
 	group := named[groupDatabase]
 	for _, source := range named[initgroupsDatabase] {
 		if !slices.Contains(group, source) {
+			return nil, false
+		}
+	}
+	all := slices.Concat(named[passwdDatabase], group, named[initgroupsDatabase])
+	return all, len(named[passwdDatabase]) > 0 && len(group) > 0
+}
+
+// readsEverything reports that every store of sources under root is missing
+// or can be read in full by this process.
+func readsEverything(root string, sources []string) bool {
+	for _, source := range sources {
+		for _, store := range sourceStores[source] {
+			if !readableStore(filepath.Join(root, store)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// readableStore reports a store that is missing, or a file, socket or flat
+// directory of them this process can read.
+func readableStore(path string) bool {
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return true
+	case err != nil:
+		return false
+	case info.IsDir():
+		return readableRecords(path)
+	}
+	return reachable(path, info.Mode())
+}
+
+// readableRecords reports a directory of records this process can read in
+// full. Privileged records hold no membership, so they are left to whoever may
+// read them; a record that vanished since the listing holds nothing.
+func readableRecords(dir string) bool {
+	records, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, record := range records {
+		if !readableRecord(filepath.Join(dir, record.Name())) {
 			return false
 		}
 	}
-	return len(named[passwdDatabase]) > 0 && len(group) > 0
+	return true
+}
+
+// readableRecord reports one record of a directory store this process can
+// read, or one it need not.
+func readableRecord(name string) bool {
+	if strings.HasSuffix(name, ".user-privileged") || strings.HasSuffix(name, ".group-privileged") {
+		return true
+	}
+	info, err := os.Stat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	return err == nil && !info.IsDir() && reachable(name, info.Mode())
+}
+
+// reachable reports a record this process can read, or a service socket it
+// can connect to. It asks access(2) rather than opening, so a FIFO cannot
+// block it.
+func reachable(path string, mode fs.FileMode) bool {
+	if mode.IsRegular() {
+		return syscall.Access(path, canRead) == nil
+	}
+	return mode.Type() == fs.ModeSocket && syscall.Access(path, canWrite) == nil
 }
 
 // accountSources is the sources each account database of nsswitch.conf names,
