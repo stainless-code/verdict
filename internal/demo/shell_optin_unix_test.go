@@ -10,6 +10,7 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // TestDemoReviewsWithAShellAgentOnlyOnTheOptIn proves demo refuses an agent
@@ -26,6 +27,7 @@ func TestDemoReviewsWithAShellAgentOnlyOnTheOptIn(t *testing.T) {
 		env := map[string]string{"HOME": os.Getenv("HOME"), "XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME")}
 		code := Run(t.Context(), r, []string{"--agent", "codex", "--allow-agent-shell"},
 			readcommon.Request{Runtime: &core.Runtime{Env: env}})
+		testenv.SkipRefusedSandbox(t, out.String()+diag.String())
 		if code != cli.ExitOK {
 			t.Fatalf("exit = %d, want a review\nstdout: %s\nstderr: %s", code, out, diag)
 		}

@@ -34,6 +34,7 @@ func assertOnlyTheOptInLaunches(t *testing.T, args []string) {
 		t.Fatalf("exit = %d, want the shell refusal:\n%s", code, printed)
 	}
 	code, printed = replayWithCodex(t, append(args, "--allow-agent-shell"))
+	testenv.SkipRefusedSandbox(t, printed)
 	if code != cli.ExitOK || strings.Contains(printed, "a review runs no command") {
 		t.Fatalf("exit = %d, want the replay to launch:\n%s", code, printed)
 	}

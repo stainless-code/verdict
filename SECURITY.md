@@ -336,7 +336,8 @@ In scope (highest priority first):
   a nested macOS Seatbelt profile fails — so codex confines its writes to the
   snapshot but nothing hides the credential table from its reads. On Linux
   `--allow-agent-shell` with `--allow-unsandboxed-review` keeps codex in its own
-  sandbox the same way, where nothing keeps the credential table or the kernel keyring from the
+  sandbox the same way, unless arguments after `--` set its sandbox or
+  approvals, which then run it in neither, where nothing keeps the credential table or the kernel keyring from the
   commands it runs. On Linux a `bwrap` that is installed but
   does not pass its probe, however it fails, refuses every agent verdict
   sandboxes. With no sandbox (Windows, Linux without `bwrap`, macOS where

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/cli"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // TestDrainDraftsWithAShellAgentOnlyOnTheOptIn proves drain refuses an agent
@@ -18,6 +19,7 @@ func TestDrainDraftsWithAShellAgentOnlyOnTheOptIn(t *testing.T) {
 	})
 	t.Run("opted in", func(t *testing.T) {
 		out, diag, code := drainWithCodex(t, "--allow-agent-shell")
+		testenv.SkipRefusedSandbox(t, out+diag)
 		if code != cli.ExitOK {
 			t.Fatalf("exit = %d, want a draft\nout: %s\ndiag: %s", code, out, diag)
 		}

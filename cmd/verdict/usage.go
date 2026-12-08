@@ -126,7 +126,8 @@ func usageText() string {
 		"    their own writes (claude: no --allow-shell, no permission flags, no write allow rule in your\n" +
 		"    Claude settings) and every other agent refuses review-sandbox-unavailable; a policy that cannot\n" +
 		"    be built, or a bwrap that fails its check, refuses all; --allow-unsandboxed-review runs every\n" +
-		"    launch without it (codex, which also needs --allow-agent-shell, then keeps its own).\n" +
+		"    launch without it (codex, which also needs --allow-agent-shell, then keeps its own unless\n" +
+		"    your arguments after -- set its sandbox or approvals).\n" +
 		"    Without --allow-shell a review also starts no tooling of the agent's own that runs code from\n" +
 		"    the reviewed tree (language servers, formatters, installs): claude, kilo, opencode and qwen\n" +
 		"    get a switch, and an agent with none, or one nobody can check, or one you define, refuses\n" +
