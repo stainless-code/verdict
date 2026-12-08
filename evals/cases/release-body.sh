@@ -29,6 +29,7 @@ for (const entry of c.archives) {
   console.log(file + c.sbomSuffix);
 }
 for (const name of [c.checksums, c.signatureBundle, c.commit, "install.sh", "install.ps1"]) console.log(name);
+console.log(c.vsix.replaceAll("{version}", v));
 EOF
 : > "$BODY"
 
