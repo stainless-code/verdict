@@ -218,7 +218,6 @@ func TestAStoreThatCannotBeReadIsNotTrusted(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads every file")
 	}
-	expectReads(t, t.TempDir(), map[string]bool{"files": false, "altfiles systemd": true})
 	root := t.TempDir()
 	for _, name := range []string{"/etc/passwd", "/etc/group", "/usr/lib/userdb/you.group"} {
 		store(t, root+name, 0o644)
@@ -228,6 +227,20 @@ func TestAStoreThatCannotBeReadIsNotTrusted(t *testing.T) {
 	store(t, root+"/usr/lib/group", 0)
 	store(t, root+"/usr/lib/userdb/them.membership", 0)
 	expectReads(t, root, map[string]bool{"files": true, "files altfiles": false, "files systemd": false})
+}
+
+// TestMissingLocalFilesAreNotTrusted pins that a host naming files without
+// /etc/passwd and /etc/group is shared, even where getent lists only you. It
+// needs no permissions, so it runs as root too.
+func TestMissingLocalFilesAreNotTrusted(t *testing.T) {
+	t.Parallel()
+	empty := t.TempDir()
+	expectReads(t, empty, map[string]bool{"files": false, "altfiles systemd": true})
+	missing := groupCase{nsswitch: "passwd: files\ngroup: altfiles files\ninitgroups: files\n"}.host()
+	missing.readable = func(sources []string) bool { return readsEverything(empty, sources) }
+	if missing.private("1000", "501") {
+		t.Error("a group passed on a host with no /etc/group whose getent lists only you")
+	}
 }
 
 // store writes a record at path with mode.
