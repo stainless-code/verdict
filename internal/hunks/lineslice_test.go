@@ -49,6 +49,24 @@ func TestSliceSection(t *testing.T) {
 			},
 		},
 		{
+			name:    "a trailing separator stays after the last hunk",
+			section: sliceHeader + "@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n\n",
+			cap:     len(sliceHeader) + 19,
+			want: []hunks.LineSlice{
+				{Text: sliceHeader + "@@ -1 +1 @@\n-a\n+b\n", Old: hunks.Span{Start: 1, End: 1}, New: hunks.Span{Start: 1, End: 1}},
+				{Text: sliceHeader + "@@ -9 +9 @@\n-c\n+d\n\n", Old: hunks.Span{Start: 9, End: 9}, New: hunks.Span{Start: 9, End: 9}},
+			},
+		},
+		{
+			name:    "a trailing separator stays after a cut hunk",
+			section: sliceHeader + "@@ -0,0 +1,4 @@\n+1\n+2\n+3\n+4\n\n",
+			cap:     len(sliceHeader) + 16 + 7,
+			want: []hunks.LineSlice{
+				{Text: sliceHeader + "@@ -0,0 +1,2 @@\n+1\n+2\n", New: hunks.Span{Start: 1, End: 2}},
+				{Text: sliceHeader + "@@ -0,0 +3,2 @@\n+3\n+4\n\n", New: hunks.Span{Start: 3, End: 4}},
+			},
+		},
+		{
 			name:    "the marker stays with its line and the tail keeps a change",
 			section: sliceHeader + "@@ -10,3 +10,3 @@ func f()\n a\n-b\n+B\n c\n\\ No newline at end of file\n",
 			cap:     len(sliceHeader) + 27 + 35,
@@ -94,8 +112,13 @@ func TestSliceSectionRefuses(t *testing.T) {
 			"one wide line", sliceHeader + "@@ -0,0 +1 @@\n+" + strings.Repeat("x", 80) + "\n",
 			"one of its lines is larger than the cap", 90,
 		},
+		{
+			"headers fill the cap", sliceHeader + "@@ -0,0 +1 @@\n+a\n",
+			"its file and hunk headers leave no room under the cap", len(sliceHeader),
+		},
 		{"short body", sliceHeader + "@@ -1,3 +1,3 @@\n a\n", "a hunk does not match its header", 50},
 		{"long body", sliceHeader + "@@ -1 +1 @@\n a\n b\n", "a hunk does not match its header", 50},
+		{"two trailing blanks", sliceHeader + "@@ -1 +1 @@\n a\n\n\n", "a hunk does not match its header", 50},
 		{"combined header", sliceHeader + "@@@ -1 -1 +1 @@@\n  a\n", "it has no text hunks", 40},
 		{"bad numbers", sliceHeader + "@@ -x +1 @@\n a\n", "a hunk does not match its header", 40},
 	}

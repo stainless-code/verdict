@@ -57,7 +57,9 @@ case "\$*" in
   'api repos/'*'/pulls/4655') printf '$HEADA'; exit 0;;
   *'pulls/4655 '*) printf '$HEADA'; exit 0;;
   'api user'*) printf 'someone-else'; exit 0;;
-  api*) echo '[]'; exit 0;;
+  'api repos/acme/app/pulls/4655/comments --paginate') echo '[]'; exit 0;;
+  'api repos/acme/app/pulls/4655/reviews --paginate') echo '[]'; exit 0;;
+  'api graphql -F owner=acme -F name=app -F pr=4655 -f query='*) echo '[]'; exit 0;;
 esac
 echo "evals-stub-gh: network disabled (\$*)" >&2
 exit 1

@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -105,17 +104,14 @@ func partsOf(file fileSlice, capBytes int64) []fileSlice {
 	return out
 }
 
-// reviewable keeps the paths the privacy exclusions leave in the review, with
-// their summed bytes.
-func reviewable(table []fileSlice, paths, exclusions []string) (kept []string, total int64) {
+// pathBytes totals the sections of the named paths.
+func pathBytes(table []fileSlice, paths []string) (total int64) {
 	for i := range table {
-		file := table[i]
-		if slices.Contains(paths, file.path) && !config.ExcludedEndpoint(file.path, file.oldPath, exclusions) {
-			kept = append(kept, file.path)
-			total += file.size
+		if slices.Contains(paths, table[i].path) {
+			total += table[i].size
 		}
 	}
-	return kept, total
+	return total
 }
 
 // sliceNames renders the oversized paths a refusal offers to slice.
@@ -133,16 +129,15 @@ func sliceNames(paths []string) string {
 }
 
 // offerSlices turns an over-cap refusal into one whose first step is the
-// chunked re-run that slices the named files. A withheld file is never offered:
-// the chunked run would drop it, not review it.
-func offerSlices(ref *core.RefusalError, table []fileSlice, paths, exclusions []string) {
-	paths, total := reviewable(table, paths, exclusions)
+// chunked re-run that slices the named files.
+func offerSlices(ref *core.RefusalError, table []fileSlice, paths []string) {
+	total := pathBytes(table, paths)
 	if len(paths) == 0 {
 		return
 	}
-	files := make([]any, len(paths))
-	for i, p := range paths {
-		files[i] = p
+	files := make([]any, min(len(paths), numShownPaths))
+	for i := range files {
+		files[i] = paths[i]
 	}
 	names := sliceNames(paths)
 	ref.SliceOffered = true

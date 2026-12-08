@@ -119,14 +119,14 @@ func checkTotalDiffSize(r *session, res *config.Resolved, fullDiff string, lim f
 // would carry the review.
 func overCap(r *session, res *config.Resolved, fullDiff string, total int64, lim fetchCap, chunkFlag bool) (bool, error) {
 	optIn := resolveChunkOptIn(res, chunkFlag, lim.source)
-	if optIn.active && chunkPlanOK(fullDiff, lim.maxBytes) {
+	files := readCapTable(fullDiff, r.privacy.Exclusions)
+	if optIn.active && chunkPlanOK(files, lim.maxBytes) {
 		// The opt-in notices own stderr in both modes (`>&2`).
 		fmt.Fprint(r.Diag, core.Msgf("» chunking opted in (from %s) — slicing over-cap diff (%d bytes, cap %d) into cap-sized chunks\n",
 			optIn.source, total, lim.maxBytes))
 		return true, nil
 	}
-	table := chunkFileTable(fullDiff)
-	paths, blocked := oversized(table, nil, lim.maxBytes)
+	paths, blocked := oversized(files.planned, nil, lim.maxBytes)
 	if optIn.active {
 		fmt.Fprint(r.Diag, core.Msgf("» chunking opted in (from %s) — single file over cap%s, keeping the advisory refusal "+
 			"(split the range or narrow, or override the cap deliberately)\n",
@@ -139,7 +139,7 @@ func overCap(r *session, res *config.Resolved, fullDiff string, total int64, lim
 	refusal.Candidates = suggestSplits(fullDiff, total)
 	// An overridden cap turns chunking off, so only the built-in one can offer.
 	if !optIn.active && lim.source == "" {
-		offerSlices(refusal, table, paths, r.privacy.Exclusions)
+		offerSlices(refusal, files.planned, paths)
 	}
 	printSplitCandidates(r, refusal.Candidates)
 	return false, refusal
@@ -208,16 +208,36 @@ func chunkFileTableText(diffText string) []fileSlice {
 	_, texts := hunks.Sections(diffText)
 	out := make([]fileSlice, 0, len(sections))
 	for i := range sections {
-		out = append(out, fileSlice{path: sections[i].Path, oldPath: sections[i].OldPath, size: sections[i].Size, text: texts[i]})
+		// The section's own bytes, not File.Size, which counts a newline an
+		// unterminated last line never had: the slicer and record compare these.
+		out = append(out, fileSlice{path: sections[i].Path, oldPath: sections[i].OldPath, size: int64(len(texts[i])), text: texts[i]})
 	}
 	return out
 }
 
-// chunkPlanOK reports whether every file fits the cap or can be sliced to fit.
-func chunkPlanOK(fullDiff string, maxBytes int64) bool {
-	table := chunkFileTable(fullDiff)
-	_, blocked := oversized(table, nil, maxBytes)
-	return len(table) > 0 && blocked == ""
+// capTable is one diff read two ways: all measures the bundle, planned is what
+// the chunk writer will carry.
+type capTable struct {
+	all     []fileSlice
+	planned []fileSlice
+}
+
+// readCapTable filters through the writer's own source, so a withheld file can
+// neither veto chunking nor be offered for slicing. A diff that cannot be read
+// plans nothing.
+func readCapTable(fullDiff string, exclusions []string) capTable {
+	kept, err := chunkSourceDiff(fullDiff, exclusions)
+	if err != nil {
+		return capTable{}
+	}
+	return capTable{all: chunkFileTable(fullDiff), planned: chunkFileTableText(kept)}
+}
+
+// chunkPlanOK reports whether every planned file fits the cap or can be sliced
+// to fit. A diff withheld whole still passes: its chunk list is empty.
+func chunkPlanOK(files capTable, maxBytes int64) bool {
+	_, blocked := oversized(files.planned, nil, maxBytes)
+	return len(files.all) > 0 && blocked == ""
 }
 
 // suggestSplits offers the largest file alone,

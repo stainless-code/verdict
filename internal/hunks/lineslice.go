@@ -31,6 +31,7 @@ func (e sliceError) Error() string { return string(e) }
 const (
 	errNoTextHunks = sliceError("it has no text hunks")
 	errWideLine    = sliceError("one of its lines is larger than the cap")
+	errNoRoom      = sliceError("its file and hunk headers leave no room under the cap")
 	errBadHunk     = sliceError("a hunk does not match its header")
 )
 
@@ -127,17 +128,37 @@ func parseSection(section string) (string, []sectionHunk, error) {
 	if at == len(lines) {
 		return "", nil, errNoTextHunks
 	}
-	header := strings.Join(lines[:at], "")
+	out, err := parseHunks(lines[at:])
+	if err != nil {
+		return "", nil, err
+	}
+	return strings.Join(lines[:at], ""), out, nil
+}
+
+// parseHunks reads every hunk from the first `@@` line on. A joined provider
+// patch leaves one blank line after a file's last hunk.
+func parseHunks(lines []string) ([]sectionHunk, error) {
 	var out []sectionHunk
-	for at < len(lines) {
+	for at := 0; at < len(lines); {
+		if len(out) > 0 && at == len(lines)-1 && lines[at] == newline {
+			out[len(out)-1].trail(lines[at])
+			break
+		}
 		h, used, err := parseHunk(lines[at:])
 		if err != nil {
-			return "", nil, err
+			return nil, err
 		}
 		out = append(out, h)
 		at += used
 	}
-	return header, out, nil
+	return out, nil
+}
+
+// trail keeps bytes that follow the counted body on its last line, so a slice
+// carries them and record's byte comparison still holds.
+func (h *sectionHunk) trail(s string) {
+	h.text += s
+	h.lines[len(h.lines)-1].text += s
 }
 
 // hunkCursor walks one hunk body: where the file stands on each side, and how
@@ -255,6 +276,9 @@ func span(first, n int) Span {
 // split cuts one over-sized hunk between lines into pieces of at most room.
 func (h *sectionHunk) split(room int) ([]LineSlice, error) {
 	body := room - len(h.widestHeader())
+	if body <= 0 {
+		return nil, errNoRoom
+	}
 	cuts := []int{0}
 	used := 0
 	for i := range h.lines {

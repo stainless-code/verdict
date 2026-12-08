@@ -8211,7 +8211,8 @@ the shell expanded cannot narrow a review silently.
 When a single file is over the cap by itself and chunking can slice it, the
 refusal offers that first: a `slice` candidate naming the file, a `next:` line
 that leads with `--chunk`, and a matching `try:` hint. An overridden cap offers
-nothing, because it turns chunking off.
+nothing, because it turns chunking off, and neither does a run where a later
+group would still refuse with chunking on.
 Deliberate exceptions only: `REVIEW_MAX_BYTES=<n>` env
 or the typed `max_bytes` default in `.verdict/config.json` (env wins, then the
 typed default, then 512000; either override disables chunking outright and the
@@ -8259,7 +8260,8 @@ like files. Cuts fall between hunks. A hunk is cut between lines only when it
 cannot fit a chunk by itself, and each piece then carries a hunk header with its
 real line numbers. Every slice repeats the file header, so it reads as a diff on
 its own and a finding quotes the file's own line numbers, never a position in
-the slice. The privacy exclusions run first, so a withheld file is never sliced.
+the slice. The privacy exclusions run first, so a withheld file is never sliced
+and never keeps the rest from being sliced.
 Each chunk entry in the manifest that holds a slice adds `slices[]` (`file`,
 `part`, `of`, `cap_bytes`, `new_lines` and `old_lines` as `{start, end}` or
 `null`); `toc.txt` gains a `## slices` list and each `chunk-NN.toc.txt` names its

@@ -307,11 +307,11 @@ func sliceChunks(diffText, cdir string, plan []chunkEntry) error {
 		// manifest still publishes an empty chunk list.
 		return nil
 	}
-	byChunk, ok := chunkSections(diffText, plan)
-	if !ok {
+	byChunk, failed := chunkSections(diffText, plan)
+	if failed != "" {
 		// Line-ordered slicing routes whole sections, never parts of one.
 		if len(slicedFiles(plan)) > 0 {
-			return &chunkWriteError{name: plan[0].name}
+			return &chunkWriteError{name: failed}
 		}
 		chunkOf := chunkIndex(plan)
 		byChunk = sliceLines(diffText, chunkOf, len(plan))
@@ -328,23 +328,27 @@ func sliceChunks(diffText, cdir string, plan []chunkEntry) error {
 // member belongs to, in the member order the manifest publishes, so a chunk
 // reads in the order its checklist lists. Every section is emitted exactly once
 // and byte for byte; the bytes before the first header ride at the front of the
-// first chunk. A plan that does not account for every section reports false and
-// the caller keeps the line-ordered slicing.
-func chunkSections(raw string, plan []chunkEntry) ([][]string, bool) {
+// first chunk. A plan that does not account for every section names the chunk
+// it failed at, and the caller keeps the line-ordered slicing.
+func chunkSections(raw string, plan []chunkEntry) (byChunk [][]string, failed string) {
 	preamble, sections := hunks.Sections(raw)
 	// An unterminated section keeps the diff's own order, so a sliced plan can
 	// still be written member by member: that section's last part stays last.
-	if len(plan) == 0 || (!terminatedSections(sections) && len(slicedFiles(plan)) == 0) {
-		return nil, false
+	if !terminatedSections(sections) && len(slicedFiles(plan)) == 0 {
+		return nil, plan[0].name
 	}
-	byChunk, count, ok := assignSections(plan, sections, sectionsByPath(sections))
-	if !ok || count != len(sections) {
-		return nil, false
+	byChunk, count, failed := assignSections(plan, sections, sectionsByPath(sections))
+	if failed == "" && count != len(sections) {
+		// A section no member claimed belongs to no chunk in particular.
+		failed = plan[len(plan)-1].name
+	}
+	if failed != "" {
+		return nil, failed
 	}
 	if preamble != "" {
 		byChunk[0] = append([]string{preamble}, byChunk[0]...)
 	}
-	return byChunk, true
+	return byChunk, ""
 }
 
 // terminatedSections reports whether every section ends its own line: a
@@ -371,23 +375,24 @@ func sectionsByPath(sections []string) map[string][]int {
 }
 
 // assignSections places each planned member's section in its chunk, in member
-// order. It reports the assigned chunks, how many members it placed, and
-// whether every member found an unused section.
-func assignSections(plan []chunkEntry, sections []string, byPath map[string][]int) ([][]string, int, bool) {
+// order. It reports the assigned chunks, how many members it placed, and the
+// chunk of the first member that found no unused section.
+func assignSections(
+	plan []chunkEntry, sections []string, byPath map[string][]int,
+) (byChunk [][]string, count int, failed string) {
 	used := make([]bool, len(sections))
-	byChunk := make([][]string, len(plan))
-	count := 0
+	byChunk = make([][]string, len(plan))
 	for i := range plan {
 		for _, member := range plan[i].members {
 			text, claimed, ok := placeMember(member, sections, byPath[member.path], used)
 			if !ok {
-				return nil, 0, false
+				return nil, 0, plan[i].name
 			}
 			byChunk[i] = append(byChunk[i], text)
 			count += claimed
 		}
 	}
-	return byChunk, count, true
+	return byChunk, count, ""
 }
 
 // placeMember returns what a chunk carries for one member and how many
