@@ -1,12 +1,14 @@
 // Package lsp is verdict's stdio Language Server: a zero-dependency LSP 3.17
 // adapter that publishes a review bundle's findings as editor diagnostics,
-// answers hover on them, and offers to triage or verify them. It owns framing,
-// the lifecycle, URI confinement, and the finding-to-editor mapping only:
-// every fact comes from the typed read model in internal/core/query, and every
-// write goes through the triage and verify services the CLI calls. The server
-// reads no workspace file (document text arrives from the client), writes and
-// spawns only on an explicit command (never in a read-only session), and never
-// composes on a keystroke: diagnostics move on open, save, a bundle watch
+// answers hover on them, offers to triage or verify them, previews a bundle's
+// fix patch, and validates lens packs. It owns framing, the lifecycle, URI
+// confinement, and the finding-to-editor mapping only: every fact comes from
+// the typed read model in internal/core/query, and every write goes through the
+// triage, verify, and learn services the CLI calls, or to the editor as a
+// workspace edit. Diagnostics and hover read no workspace file (document text
+// arrives from the client); only an explicit patch or pack command does. The
+// server writes only on an explicit command, never in a read-only session, and
+// never composes on a keystroke: diagnostics move on open, save, a bundle watch
 // change, a write command, and verdict.refresh.
 package lsp
 
@@ -198,6 +200,9 @@ type Server struct { //nolint:govet // the grouping separates config, protocol s
 	exited      bool
 	ended       bool
 	sawCancel   bool
+	// asked are this server's own requests awaiting the client's reply.
+	asked    map[string]chan rpcReply
+	askedSeq int
 
 	pumpCancel context.CancelFunc
 	pumpDone   chan struct{}
@@ -221,6 +226,10 @@ type Server struct { //nolint:govet // the grouping separates config, protocol s
 	docBytes int
 	seq      uint64
 	sent     map[string]published
+	// manifests holds the schema diagnostics of open pack.json buffers, and
+	// packRuns each pack directory's last test results, both by file key.
+	manifests map[string]packFile
+	packRuns  map[string]packRun
 
 	workspace bool
 }
@@ -264,6 +273,9 @@ func New(cfg *Config) *Server {
 		uriKeys:   map[string]string{},
 		pending:   map[string]bool{},
 		sent:      map[string]published{},
+		manifests: map[string]packFile{},
+		packRuns:  map[string]packRun{},
+		asked:     map[string]chan rpcReply{},
 		workspace: len(c.Roots) == 0,
 	}
 	s.setRoots(s.rootsOf(c.Roots))

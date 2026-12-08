@@ -1147,7 +1147,7 @@ export interface ServeDiscovery {
   [key: string]: unknown;
 }
 
-/** verdict lsp list command data. verdict.bundles answers rows as serve lists them plus selected, the bundle each root publishes. verdict.findings answers files, matched, and total. verdict.threads answers the unresolved threads of the stored feed and when it was fetched; no command calls a host. */
+/** verdict lsp command data. verdict.bundles answers rows as serve lists them plus selected, the bundle each root publishes. verdict.findings answers files, matched, and total. verdict.threads answers the unresolved threads of the stored feed and when it was fetched. verdict.patch answers the bundle's fix.patch as sha256, ready, and patch; verdict.applyPatch answers the same keys without ready once the editor took the edit. No command calls a host. */
 export interface LspData {
   truncated?: boolean;
   truncation_reason?:
@@ -1165,6 +1165,11 @@ export interface LspData {
   threads?: Array<LspThread>;
   /** When the thread feed was fetched; null for a bundle with no feed. */
   fetched_at?: string | null;
+  /** SHA-256 of fix.patch; send it to verdict.applyPatch to apply only the patch previewed. */
+  sha256?: string;
+  /** True when every file is at the patch's base, so verdict.applyPatch would apply it. */
+  ready?: boolean | null;
+  patch?: Array<LspPatchFile>;
   [key: string]: unknown;
 }
 
@@ -1203,6 +1208,19 @@ export interface LspRange {
 export interface LspPosition {
   line: number;
   character: number;
+  [key: string]: unknown;
+}
+
+/** One file of the patch. before and after are its whole text without a byte order mark; the side a file does not have (before of a created one, after of a deleted one) is "", and a stale file has neither. */
+export interface LspPatchFile {
+  path: string;
+  uri: string;
+  op: "modify" | "create" | "delete";
+  /** ready: at the patch's base. applied: already holds the patched content. stale: anything else, with the reason. */
+  state: "ready" | "applied" | "stale";
+  reason?: string;
+  before?: string | null;
+  after?: string | null;
   [key: string]: unknown;
 }
 
@@ -2142,11 +2160,13 @@ export interface PackTestData {
   [key: string]: unknown;
 }
 
-/** One offline pack eval case and its result. A reason is present for SKIP and FAIL. */
+/** One offline pack eval case and its result. A reason and a file are present for SKIP and FAIL. */
 export interface PackTestCase {
   case: string;
   status: "PASS" | "SKIP" | "FAIL";
   reason?: string;
+  /** The pack file the result is about, slash-separated from the pack's root. */
+  file?: string;
   [key: string]: unknown;
 }
 

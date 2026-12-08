@@ -2622,7 +2622,8 @@ rule is shared code (`internal/posture`), and the line it draws is the
   writes (`post`, the `threads` resolve mode) on, because posting is verdict's
   core action and carries its own guards (stale-SHA, duplicate-post, anchor,
   secret, and binding-approval checks). `lsp` writes local state only, through
-  its triage and `verify` commands, and has no post path.
+  its triage, `verify`, and promote commands, hands a fix patch to the editor to
+  apply, and has no post path.
 - **`serve` (HTTP) is ambient-reachable, so its writes are a loopback-only
   default and host posting stays opt-in.** Reads always. On a loopback bind
   (`127.0.0.1`, `localhost`, `::1`), local writes are on by default behind its
@@ -2645,7 +2646,7 @@ rule is shared code (`internal/posture`), and the line it draws is the
 | Surface | Transport | Local writes (triage, KB, record, adopt, fix, verify)                              | Host post                                                                                      |
 | ------- | --------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `mcp`   | stdio     | on; `--read-only` removes the tools                                                | `post`, `threads` resolve on; `--read-only` removes them                                       |
-| `lsp`   | stdio     | triage and sandboxed verify on; `--read-only` removes them                         | none exists                                                                                    |
+| `lsp`   | stdio     | triage, KB, sandboxed verify, fix apply on; `--read-only` removes them             | none exists                                                                                    |
 | `serve` | HTTP      | loopback bind: on behind the guards; `--read-only` or any other bind answers `405` | `POST /v1/post/submit` only with `--allow-post` on a loopback bind; refused with `--read-only` |
 
 There is no second flag that turns local writes on: `mcp --operator` and
@@ -2932,10 +2933,12 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 [hover and triage](#hover-code-actions-and-commands) on each: a Language Server
 Protocol 3.17 server over stdio (JSON-RPC 2.0 with `Content-Length` framing,
 capped at 16 MiB per frame). Like `verdict acp`, it has no daemon, listener, or
-remote auth, makes no model calls, and reads no workspace file: document text
-arrives from the editor, and every finding comes from the typed core query
-layer (`internal/core/query`), so a diagnostic says exactly what `report`,
-`serve`, and `acp` say. It writes only when the editor runs a write command.
+remote auth, and makes no model calls. Document text arrives from the editor,
+and every finding comes from the typed core query layer
+(`internal/core/query`), so a diagnostic says exactly what `report`, `serve`,
+and `acp` say. It reads a workspace file only when a command names a
+[fix patch](#fix-patches-promotion-and-packs) or a lens pack, and writes only
+when the editor runs a write command.
 `verdict lsp --help` documents it.
 
 ```text
@@ -2991,11 +2994,14 @@ verdict lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles 
 `hoverProvider`, `codeActionProvider` (`quickfix`; plain `true` for a client
 without `codeActionLiteralSupport`), and
 `executeCommandProvider.commands: ["verdict.refresh", "verdict.bundles",
-"verdict.findings", "verdict.threads", "verdict.accept", "verdict.dismiss",
-"verdict.verify"]`, plus the `workspace` capability above when the client's
-folders are the roots. Under `--read-only` there is no `codeActionProvider` and
-the commands are `verdict.refresh` and the three
-[list commands](#list-commands). Two optional `initializationOptions` keys are
+"verdict.findings", "verdict.threads", "verdict.patch", "verdict.packTest",
+"verdict.accept", "verdict.dismiss", "verdict.verify", "verdict.promote",
+"verdict.applyPatch"]` (the last only for a client with `workspace.applyEdit` and
+`workspace.workspaceEdit.documentChanges`),
+plus the `workspace` capability above when the client's folders are the roots.
+Under `--read-only` there is no `codeActionProvider` and the commands are
+`verdict.refresh`, the three [list commands](#list-commands), `verdict.patch`,
+and `verdict.packTest`. Two optional `initializationOptions` keys are
 read: `bundle` (above) and `showDeferred`
 (default `false`); every other key is ignored.
 
@@ -3150,6 +3156,11 @@ argument:
   as described, the case is already handled elsewhere, or the behavior is
   intended.
 - _verify_: offered when `patch.json` holds a check for the finding.
+- _apply the fix patch_: offered when the bundle's `fix.patch` changes the
+  finding's file and the client has `workspace.applyEdit` and
+  `workspace.workspaceEdit.documentChanges`.
+
+A `pack.json` offers one more, _test this lens pack_.
 
 A client without `codeActionLiteralSupport` gets the same list as plain
 commands.
@@ -3178,6 +3189,70 @@ the same way.
 
 In Neovim, hover and code actions are the built-in `vim.lsp.buf.hover()` and
 `vim.lsp.buf.code_action()`.
+
+#### Fix patches, promotion, and packs
+
+**Applying a fix patch.** `verdict.patch` takes `{"root", "bundle"}` and
+answers what applying the bundle's [`fix.patch`](#fix-loops-bounded-verify-gated)
+would do: its `sha256`, `ready`, and one `patch` row per file with `op`
+(`modify`, `create`, `delete`), `state`, and the whole text `before` and
+`after`. It writes nothing. `verdict.applyPatch` takes the same argument, plus
+an optional `"sha256"` that holds it to the patch previewed, and sends the
+change as one `workspace/applyEdit`. The editor edits its own buffers; verdict
+writes no file, so review and save them. Applying needs a client that declares
+`workspaceEdit.documentChanges`: an open file's edit names the version verdict
+checked, so the editor can refuse one that moved. Any other client, Neovim 0.11
+among them, gets the preview only. The `sha256` pin binds a preview to its
+apply, and only the VS Code preview sends it: the quick fix does not. Because the
+editor takes that one edit, all-or-nothing across files, and the disk state of an
+unopened file between verdict's check and the write, are the editor's to hold.
+
+`fix.patch` is the worktree's change against `HEAD` when the pass ran, so right
+after a pass the same checkout reads `applied`. It applies where those files are
+back at their base: a restored tree, or another clone at the same commit.
+
+- A file is `ready` only when its content hashes to the blob id the patch
+  records as its base (a CRLF checkout of an LF blob counts), `applied` when it
+  hashes to the result, and `stale` otherwise or when an open buffer differs
+  from the file. Anything but all `ready` refuses `patch-stale`, and so does an
+  editor that does not take the edit. Hunks are never fuzzy-matched.
+- `patch-unsafe` refuses a path outside the checkout, under `.git` or
+  `.verdict/state/`, or through a symlink; a rename, a mode change, a new
+  symlink or executable, a submodule, or a binary; a `fix.patch` the repository
+  commits; a side that is not UTF-8 text or holds a NUL byte; a new file that
+  starts with a byte order mark; and one past 8 MiB, 200 files, 4 MiB for one file, or
+  4 MiB for the complete `before` and `after` text of every file together, so
+  editing a file over about 2 MiB is refused too. Apply such a patch with
+  `git apply` if you trust it.
+- A patch may edit `.verdict/config.json`, shown in the preview like any other
+  file, while `.git` and `.verdict/state/` are refused.
+- No `fix.patch` refuses `missing-fix-patch`.
+
+**Promoting a finding.** `verdict.promote` takes `{"root", "bundle", "sig",
+"rule", "scope"}`, with optional `"rigor"` (default `pointed`) and `"id"`, and
+appends the rule through the same service as `verdict learn` and `serve`'s
+`POST /v1/kb/promote`, recording the finding as its provenance. Only an accepted
+(`addressed`) finding promotes; another refuses `finding-unconfirmed`. The rule
+and scope are yours: a finding quotes the change under review, so none of its
+text becomes a rule by itself.
+
+**Authoring packs.** An open `pack.json` under `.verdict/packs/`, or one that
+reads like a lens pack manifest, is checked on open and save against the
+[published schema](../schemas/pack.schema.json), the copy inside the binary;
+nothing is fetched. `verdict.packTest` takes `{"uri"}`, a `pack.json` inside a
+served root, runs its eval cases as [`pack test --dir`](#lens-packs) does, and
+publishes each `FAIL` (Error) and `SKIP` (Warning) on the file it is about. It
+runs nothing from the pack and writes nothing, so `--read-only` allows it.
+
+In Neovim 0.11 or later, with a client from the setup below:
+
+```lua
+local client = vim.lsp.get_clients({ name = "verdict" })[1]
+client:request("workspace/executeCommand", {
+  command = "verdict.packTest",
+  arguments = { { uri = vim.uri_from_bufnr(0) } },
+})
+```
 
 #### List commands
 
@@ -3269,13 +3344,16 @@ by bundle, file, and finding; running a review of staged changes, the branch,
 or a pull request, with the `--preview` estimate and a confirmation first and a
 cancel that sends Ctrl-C's signal; a status bar item for `gate`, `ready`, and
 month-to-date spend; the review threads with resolve; and `serve`'s dashboard
-in a webview. Every figure and decision in it is `verdict`'s output.
+in a webview. It also shows a [fix patch](#fix-patches-promotion-and-packs) in
+the diff view before applying or discarding it, asks for the rule when you
+promote a finding, and runs **Test Lens Pack** on a `pack.json`. Every figure
+and decision in it is `verdict`'s output.
 
 It reads no credential, makes no network request of its own, and sends no
 telemetry. Every setting is machine-scoped, so a repository's
 `.vscode/settings.json` cannot name the binary or add a flag. In Restricted
-Mode it starts `verdict lsp --read-only`, offers no run, verify, resolve, or
-post, skips `ready` (which runs `gh` in the checkout), and opens the dashboard
+Mode it starts `verdict lsp --read-only`, offers no run, verify, resolve,
+apply, promote, or post, skips `ready` (which runs `gh` in the checkout), and opens the dashboard
 with `--read-only`. Its README lists the settings and limits.
 
 ### Pre-push probe (local gate before CI burns)
@@ -7653,9 +7731,10 @@ pointer, while the printed `run:` line names the file on disk. `tests.draft: off
 `.verdict/config.json` stops `record` from retaining the draft to begin with.
 
 Each pass also writes `fix.patch` beside the ledger: the worktree's unified
-diff against `HEAD`, captured before the pass consumes its budget, so the change
-set a pass extends is reviewable and reversible. `fix` never applies it and
-never pushes — an operator applies it with `git apply` — and untracked files
+diff against `HEAD`, with full blob ids, captured before the pass consumes its
+budget, so the change set a pass extends is reviewable and reversible. `fix`
+never applies it and never pushes — an operator applies it with `git apply`, or
+[from an editor](#fix-patches-promotion-and-packs) — and untracked files
 stay out of it until `git add -N` puts them in the diff. An empty diff removes a
 stale patch instead of leaving a diff that no longer describes the tree. The
 diff is scanned for credential shapes before it lands: a private key, an AWS key

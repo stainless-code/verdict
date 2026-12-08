@@ -663,6 +663,7 @@ func envelopeDefs() []definition {
 		{typ: reflect.TypeFor[LSPThread](), name: "lspThread"},
 		{typ: reflect.TypeFor[LSPRange](), name: "lspRange"},
 		{typ: reflect.TypeFor[LSPPosition](), name: "lspPosition"},
+		{typ: reflect.TypeFor[LSPPatchFile](), name: "lspPatchFile"},
 		{typ: reflect.TypeFor[ServeCostData](), name: "serveCostData"},
 		{typ: reflect.TypeFor[ServeCostBucket](), name: "serveCostBucket"},
 		{typ: reflect.TypeFor[ServeCostTotals](), name: "serveCostTotals"},

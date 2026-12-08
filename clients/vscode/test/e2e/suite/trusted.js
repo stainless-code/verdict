@@ -1,7 +1,7 @@
-// The seven first-tier items, in the order an operator meets them.
+// Every feature of the extension, in the order an operator meets them.
 const { execFileSync } = require("node:child_process");
 const { join } = require("node:path");
-const { writeFileSync, rmSync } = require("node:fs");
+const { mkdirSync, writeFileSync, rmSync } = require("node:fs");
 const net = require("node:net");
 const h = require("./harness.js");
 const cdp = require("./cdp.js");
@@ -385,6 +385,196 @@ test("4. a pull request review is posted only on a yes", async ({ ui }) => {
   await review();
   assert.ok(ui.find(/^Verdict: posted\./), JSON.stringify(ui.seen));
   assert.equal(JSON.parse(h.read(posted)).event, "COMMENT");
+});
+
+const FIXED = "local-vscode-branch";
+const patchDialog = /^Apply the fix patch to 1 file\?$/;
+const findingIn = async (api, bundle) =>
+  (await h.walk(api.findings)).find(
+    (r) => r.node.kind === "finding" && r.node.row.bundle === bundle,
+  ).node;
+
+test("8. a fix patch opens in the diff view, and Discard changes nothing", async ({
+  ui,
+  api,
+}) => {
+  const base = await h.fixPatch(FIXED, "new line", "kept line");
+  ui.answer(patchDialog, "Discard");
+  const node = await findingIn(api, FIXED);
+  const tabs = await h.tabsDuring(() =>
+    vscode.commands.executeCommand("verdict.previewFixPatch", node),
+  );
+  assert.ok(tabs.includes(`Fix patch: ${FIXED}`), tabs.join("\n"));
+  assert.ok(ui.find(patchDialog), JSON.stringify(ui.seen));
+  const document = await vscode.workspace.openTextDocument(notes());
+  assert.equal(document.getText(), base);
+  assert.equal(h.read(h.file("notes.txt")), base);
+});
+
+test("8. Apply edits the buffer, and a moved file is refused", async ({
+  ui,
+  api,
+}) => {
+  const document = await vscode.workspace.openTextDocument(notes());
+  const base = document.getText();
+  const patched = base.replace("new line", "kept line");
+  ui.answer(patchDialog, "Apply");
+  const { row, session } = await findingIn(api, FIXED);
+  // The route a server quick fix takes.
+  await vscode.commands.executeCommand(
+    "verdict.internal.codeAction",
+    session.folder.uri.toString(),
+    "verdict.applyPatch",
+    [{ root: row.root, bundle: row.bundle }],
+  );
+  await h.until("the edit", () => document.getText() === patched);
+  assert.equal(h.read(h.file("notes.txt")), base, "verdict wrote the file");
+
+  const preview = async () =>
+    vscode.commands.executeCommand(
+      "verdict.previewFixPatch",
+      await findingIn(api, FIXED),
+    );
+  await preview();
+  assert.ok(
+    ui.find(/cannot be applied: notes\.txt has unsaved changes/),
+    JSON.stringify(ui.seen),
+  );
+  assert.ok(await document.save());
+  const tabs = await h.tabsDuring(preview);
+  assert.ok(tabs.includes(`Fix patch: ${FIXED}`), tabs.join("\n"));
+  assert.ok(
+    ui.find(/the fix patch is already applied/),
+    JSON.stringify(ui.seen),
+  );
+  writeFileSync(h.file("notes.txt"), base);
+});
+
+test("8. Discard closes its own preview of two files, no other", async ({
+  ui,
+  api,
+}) => {
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: h.workspace, encoding: "utf8" });
+  const base = h.read(h.file("notes.txt"));
+  writeFileSync(h.file("notes.txt"), base.replace("new line", "kept line"));
+  writeFileSync(h.file("extra.txt"), "more\n");
+  git("add", "-N", "extra.txt");
+  const patch = git(
+    "diff",
+    "--full-index",
+    "--no-renames",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--",
+    "notes.txt",
+    "extra.txt",
+  );
+  writeFileSync(h.file(".verdict", "state", FIXED, "fix.patch"), patch);
+  writeFileSync(h.file("notes.txt"), base);
+  git("reset", "-q", "--", "extra.txt");
+  rmSync(h.file("extra.txt"));
+  await h.reread(h.file("notes.txt"), base);
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  // The editor appends a file count to a multi-file diff's label.
+  const shown = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter((tab) => tab.label.startsWith(`Fix patch: ${FIXED}`));
+  const preview = async () =>
+    vscode.commands.executeCommand(
+      "verdict.previewFixPatch",
+      await findingIn(api, FIXED),
+    );
+  // Left unanswered, so it stays open; pinned, so the next one does not take
+  // its place.
+  await preview();
+  assert.equal(shown().length, 1, JSON.stringify(ui.seen));
+  await vscode.commands.executeCommand("workbench.action.keepEditor");
+  const first = shown()[0].input.textDiffs.map((d) => d.modified.toString());
+  assert.equal(first.length, 2);
+  ui.answer(/^Apply the fix patch to 2 files\?$/, "Discard");
+  await preview();
+  await h.until("the second preview to close", () => shown().length === 1);
+  assert.deepEqual(
+    shown()[0].input.textDiffs.map((d) => d.modified.toString()),
+    first,
+  );
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+});
+
+test("9. only an accepted finding is promoted, in the words typed", async ({
+  ui,
+  api,
+}) => {
+  const kb = h.file(".verdict", "kb.jsonl");
+  const rule = "Keep every value the caller passed in.";
+  ui.type(rule, "notes.txt", rule, "notes.txt");
+  await vscode.commands.executeCommand(
+    "verdict.promoteFinding",
+    await findingIn(api, FIXED),
+  );
+  await h.until("the refusal", () => ui.find(/finding-unconfirmed/));
+  assert.equal(h.size(kb), 0);
+  await vscode.commands.executeCommand(
+    "verdict.promoteFinding",
+    await findingIn(api, "local-vscode-staged"),
+  );
+  await h.until("the rule", () => h.read(kb).includes(rule));
+  assert.match(h.read(kb), /"provenance":"verdict finding [0-9a-f]{8} /);
+});
+
+test("10. a pack.json is checked against the schema, and its tests report on its files", async () => {
+  const pack = (...parts) => h.file(".verdict", "packs", "team", ...parts);
+  const manifest = {
+    schema_version: "1",
+    name: "acme/team",
+    version: "1.0.0",
+    severity: { s: "important" },
+    rules: [{ id: "keep", severity: "s", globs: ["**/*.go"] }],
+  };
+  mkdirSync(pack("rules"), { recursive: true });
+  mkdirSync(pack("evals", "case"), { recursive: true });
+  writeFileSync(pack("rules", "keep.md"), "Keep the value.\n");
+  writeFileSync(
+    pack("evals", "case", "diff.patch"),
+    "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-old\n+new\n",
+  );
+  writeFileSync(pack("evals", "case", "findings.json"), "[]");
+  writeFileSync(pack("evals", "case", "expect.json"), '{"rules":["absent"]}');
+  writeFileSync(
+    pack("pack.json"),
+    JSON.stringify({ ...manifest, colour: "red" }, null, 2),
+  );
+  const uri = vscode.Uri.file(pack("pack.json"));
+  const from = (target, source) =>
+    vscode.languages.getDiagnostics(target).filter((d) => d.source === source);
+  const editor = await vscode.window.showTextDocument(
+    await vscode.workspace.openTextDocument(uri),
+  );
+  await h.until("the schema problem", () =>
+    from(uri, "verdict pack").some((d) => /colour/.test(d.message)),
+  );
+  const { document } = editor;
+  await editor.edit((edit) =>
+    edit.replace(
+      new vscode.Range(0, 0, document.lineCount, 0),
+      JSON.stringify(manifest, null, 2),
+    ),
+  );
+  assert.ok(await document.save());
+  await h.until(
+    "the problem to clear",
+    () => from(uri, "verdict pack").length === 0,
+  );
+
+  await vscode.commands.executeCommand("verdict.testPack", uri);
+  const expect = vscode.Uri.file(pack("evals", "case", "expect.json"));
+  await h.until("the failing case", () =>
+    from(expect, "verdict pack test").some((d) =>
+      /unknown rule id absent/.test(d.message),
+    ),
+  );
 });
 
 module.exports = tests;

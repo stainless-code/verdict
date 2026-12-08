@@ -44,6 +44,7 @@ func (s *Server) handleCodeAction(ctx context.Context, msg *rpcMessage) {
 	for i := range shown {
 		actions = append(actions, findingActions(&shown[i])...)
 	}
+	actions = append(actions, s.workspaceActions(params.TextDocument.URI, shown)...)
 	if left > 0 {
 		s.logf(msgInfo, "verdict: code actions cover %d findings on these lines; %d more are left out",
 			len(shown), left)
@@ -72,7 +73,7 @@ func findingActions(shown *shownFinding) []codeAction {
 			Title:       title,
 			Kind:        kindQuickFix,
 			Diagnostics: []Diagnostic{shown.diag},
-			Command: command{Title: title, Command: name, Arguments: []findingArgument{{
+			Command: command{Title: title, Command: name, Arguments: []actionArgument{{
 				Root: data.Root, Bundle: data.Bundle, Sig: data.Sig, Rationale: rationale,
 			}}},
 		}
@@ -83,6 +84,18 @@ func findingActions(shown *shownFinding) []codeAction {
 	}
 	if shown.finding.Check != nil {
 		out = append(out, action("verdict: verify "+short+" in the sandbox", CommandVerify, ""))
+	}
+	return out
+}
+
+// workspaceActions are the quick fixes that are not about one finding.
+func (s *Server) workspaceActions(uri string, shown []shownFinding) []codeAction {
+	var out []codeAction
+	if s.clientReads().appliesPatches() {
+		out = s.patchActions(shown)
+	}
+	if action, ok := s.packAction(uri); ok {
+		out = append(out, action)
 	}
 	return out
 }

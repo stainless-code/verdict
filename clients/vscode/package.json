@@ -131,6 +131,23 @@
         "enablement": "verdict.canWrite"
       },
       {
+        "command": "verdict.previewFixPatch",
+        "title": "Preview Fix Patch",
+        "category": "Verdict",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "verdict.promoteFinding",
+        "title": "Promote to Knowledge Base…",
+        "category": "Verdict",
+        "enablement": "verdict.canWrite"
+      },
+      {
+        "command": "verdict.testPack",
+        "title": "Test Lens Pack",
+        "category": "Verdict"
+      },
+      {
         "command": "verdict.filterFindings",
         "title": "Filter Findings…",
         "category": "Verdict",
@@ -181,6 +198,25 @@
         {
           "command": "verdict.verifyFinding",
           "when": "false"
+        },
+        {
+          "command": "verdict.previewFixPatch",
+          "when": "false"
+        },
+        {
+          "command": "verdict.promoteFinding",
+          "when": "false"
+        },
+        {
+          "command": "verdict.testPack",
+          "when": "resourceFilename == pack.json"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "verdict.testPack",
+          "when": "resourceFilename == pack.json",
+          "group": "verdict@1"
         }
       ],
       "view/title": [
@@ -220,6 +256,21 @@
           "command": "verdict.verifyFinding",
           "when": "view == verdict.findingsView && viewItem == verdict.finding && verdict.canWrite",
           "group": "inline@3"
+        },
+        {
+          "command": "verdict.previewFixPatch",
+          "when": "view == verdict.findingsView && viewItem == verdict.bundle",
+          "group": "inline@1"
+        },
+        {
+          "command": "verdict.previewFixPatch",
+          "when": "view == verdict.findingsView && viewItem == verdict.finding",
+          "group": "verdict@1"
+        },
+        {
+          "command": "verdict.promoteFinding",
+          "when": "view == verdict.findingsView && viewItem == verdict.finding && verdict.canWrite",
+          "group": "verdict@2"
         },
         {
           "command": "verdict.resolveThread",

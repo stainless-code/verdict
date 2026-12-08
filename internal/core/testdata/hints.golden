@@ -142,6 +142,7 @@ extension-sandbox-unavailable	try: fix what the message names; on Linux install 
 extension-unlisted	try: add the extension to extensions in your settings file with its absolute path and sha256 (docs/extensions.md), then re-run
 fetch-failed	try: run 'gh auth status', confirm the repo/PR spelling, then re-run
 filtered-out	try: remove --filter to review every PR, or change the trigger at the PR base and re-fetch
+finding-unconfirmed	try: accept the finding first (verdict triage --status addressed), then promote it
 fix-ceiling	try: triage the sig or split the fix — the 3-pass ceiling is hard-coded
 fix-failed	try: address the cause above, then re-run the same command
 fix-patch-secret	try: remove the value from the worktree (rotate it if it was real), then re-run fix
@@ -181,6 +182,7 @@ missing-chunk-snapshot (demo)	try: re-run for a fresh bundle, or with another ag
 missing-compare-bundle	try: pass an existing bundle directory, or the PR or local-<name> the prior run left under .verdict/state
 missing-diff	try: run the fetch/record step named above first, then re-run
 missing-findings	try: run the fetch/record step named above first, then re-run
+missing-fix-patch	try: run verdict fix on this bundle; each pass writes fix.patch
 missing-index	try: run 'verdict index build' first
 missing-patch	try: run the fetch/record step named above first, then re-run
 missing-post	try: run the fetch/record step named above first, then re-run
@@ -221,6 +223,8 @@ panel-stale	try: re-run verification/dispatch.md against the current bundle head
 panel-stale (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
 panel-too-large	try: narrow the review or roster (100 findings, 4 verifiers maximum), then re-run panel
 partial-clone	try: re-clone without --filter=blob:none, then re-run
+patch-stale	try: save or restore the named files to the patch's base, or run verdict fix again for a patch of the current tree
+patch-unsafe	try: read fix.patch and apply it by hand with git apply if you trust it
 post-content-changed	try: re-run the preview to see the review as it is now, then submit again
 post-failed	try: narrow anchor drift or body size (see above), then re-run
 post-secret-shaped	try: remove the value from the draft and re-run; post can pass --allow-secret-values to publish it anyway

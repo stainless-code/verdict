@@ -80,6 +80,12 @@ var hintRules = []HintRule{
 		"commit (git fetch), then re-run"},
 	{codes: []string{"extension-nonconformant"}, hint: "try: fix the failed cases above (docs/extensions.md), then " +
 		"re-run verdict extension test"},
+	{codes: []string{"missing-fix-patch"}, hint: "try: run verdict fix on this bundle; each pass writes fix.patch"},
+	{codes: []string{"patch-stale"}, hint: "try: save or restore the named files to the patch's base, " +
+		"or run verdict fix again for a patch of the current tree"},
+	{codes: []string{"patch-unsafe"}, hint: "try: read fix.patch and apply it by hand with git apply if you trust it"},
+	{codes: []string{"finding-unconfirmed"}, hint: "try: accept the finding first (verdict triage --status addressed), " +
+		"then promote it"},
 	{codes: []string{"bad-suppression"}, hint: "try: give each suppression a path, source, " +
 		"reason (30+ characters for agent) and matching exclusion_id"},
 	{
@@ -617,11 +623,13 @@ const hintAgentUsageLimit = "try: the agent hit its usage limit — wait for the
 const hintJobObject = "try: Windows would not set up the job object that ends the agent's process tree " +
 	"(Win32 error %d) — run verdict where job objects are allowed (outside a restrictive sandbox or security policy), then re-run"
 
+const hintPatchApplied = "try: nothing to apply: every file in fix.patch already holds the patched content"
+
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
 
 // RefusalHint returns the remediation hint for one refusal: [HintFor] its
-// code, refined for a snapshot timeout, an agent usage limit, or a review
-// that lists no evidence problems.
+// code, refined for a snapshot timeout, an agent usage limit, an applied fix
+// patch, or a review that lists no evidence problems.
 func RefusalHint(ref *RefusalError) string {
 	switch {
 	case ref.RestoreInput != "":
@@ -636,6 +644,8 @@ func RefusalHint(ref *RefusalError) string {
 		return fmt.Sprintf(hintJobObject, ref.JobObjectCode)
 	case ref.SliceOffered:
 		return hintSliceOffered
+	case ref.PatchApplied:
+		return hintPatchApplied
 	case ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0:
 		return hintGapUnlisted
 	}
