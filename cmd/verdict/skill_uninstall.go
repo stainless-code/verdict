@@ -28,7 +28,12 @@ func runSkillUninstall(ctx context.Context, r *cli.Runner, args []string, env ma
 	if code, bad := skillScope(r, flags.dir, flags.agents, false); bad {
 		return code
 	}
-	r.Rentry = "verdict skill uninstall" + skillUninstallSuffix(r, flags)
+	base := skillCommand(cmdSkillUninstall, flags.dir, flags.agents, false)
+	r.Rentry = base
+	if flags.force {
+		r.Rentry += entryForce
+	}
+	r.Rentry += skillUninstallSuffix(r, flags)
 	agents := dedupeStrings(flags.agents)
 	req := &skill.Request{
 		Runtime: skillRuntime(r, env),
@@ -36,6 +41,7 @@ func runSkillUninstall(ctx context.Context, r *cli.Runner, args []string, env ma
 		Dir:     flags.dir,
 		Force:   flags.force,
 		DryRun:  flags.dry,
+		Rerun:   base + entryForce + skillUninstallSuffix(r, flags),
 	}
 	if len(agents) > 1 {
 		set, ref := skill.UninstallAgents(ctx, req, agents)

@@ -615,7 +615,7 @@ var publishedSemantics = map[string]string{
 	// $defs/evidenceReceipt, counting the gaps past the 50-problem cap. No
 	// existing property, required key, enum, or type changed.
 	// Record preserves the quote translation note for later gate and report runs.
-	"record.schema.json": "244b27af7f071a712de69057dd46f7f0264ee344adc49cba04288c99ae7b9edc",
+	"record.schema.json": "e9b77c92f02f940c0d4f6481353576a7fe31336c06a651898f19ba14b123d92f",
 
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable comment.brief
 	// (optional; no existing property, required key, or type changed). The

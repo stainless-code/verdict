@@ -11,6 +11,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/skill"
 	"github.com/stainless-code/verdict/internal/jq"
+	runverb "github.com/stainless-code/verdict/internal/run"
 )
 
 const keyFiles = "files"
@@ -176,12 +177,31 @@ func runSkillInstall(ctx context.Context, r *cli.Runner, args []string, env map[
 	if code, bad := skillScope(r, flags.dir, flags.agents, flags.detect); bad {
 		return code
 	}
-	base := "verdict skill install"
-	if flags.detect {
-		base += " --detect"
+	base := skillCommand(cmdSkillInstall, flags.dir, flags.agents, flags.detect)
+	r.Rentry = base
+	if flags.force {
+		r.Rentry += entryForce
 	}
-	r.Rentry = base + skillInstallSuffix(r, flags)
-	return skillInstallRun(ctx, r, env, root, flags)
+	r.Rentry += skillInstallSuffix(r, flags)
+	return skillInstallRun(ctx, r, env, root, base+entryForce+skillInstallSuffix(r, flags), flags)
+}
+
+const entryForce = " --force"
+
+// skillCommand re-spells a skill invocation with the targets the operator
+// named, so a command a refusal suggests reaches the same ones.
+func skillCommand(sub, dir string, agents []string, detect bool) string {
+	argv := []string{"verdict", "skill", sub}
+	if detect {
+		argv = append(argv, "--detect")
+	}
+	if dir != "" {
+		argv = append(argv, flagDir, dir)
+	}
+	for _, agent := range agents {
+		argv = append(argv, flagAgent, agent)
+	}
+	return runverb.RenderCommand(argv)
 }
 
 func skillScope(r *cli.Runner, dir string, agents []string, detect bool) (int, bool) {
@@ -206,13 +226,16 @@ func skillInstallSuffix(r *cli.Runner, flags skillInstallFlags) string {
 	return suffix
 }
 
-func skillInstallRun(ctx context.Context, r *cli.Runner, env map[string]string, root string, flags skillInstallFlags) int {
+func skillInstallRun(
+	ctx context.Context, r *cli.Runner, env map[string]string, root, forced string, flags skillInstallFlags,
+) int {
 	req := &skill.Request{
 		Runtime: skillRuntime(r, env),
 		Version: skillVersion(root),
 		Dir:     flags.dir,
 		Force:   flags.force,
 		DryRun:  flags.dry,
+		Rerun:   forced,
 	}
 	agents := dedupeStrings(flags.agents)
 	switch {

@@ -902,7 +902,7 @@ func TestCacheDoesNotPinRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	restoreMode(t, store, info.Mode())
-	assertDetailRefusal(t, layer, root, "missing-findings")
+	assertDetailRefusal(t, layer, root, "corrupt-store")
 	if got := layer.cacheEntries(); got != 0 {
 		t.Fatalf("cache entries after the refusal = %d, want 0", got)
 	}

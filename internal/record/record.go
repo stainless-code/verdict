@@ -15,7 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Run executes `record <owner/repo> <local-slug> [--dry-run] [--strict]
+// Run executes `record <owner/repo> <local-slug|pr> [--dry-run] [--strict]
 // [--cost-names[=<names>]] [--json]`, returning the
 // process exit code. Human progress goes to the runner's human stream;
 // --json mode prints exactly one envelope to stdout.

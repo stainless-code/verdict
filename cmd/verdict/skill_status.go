@@ -28,7 +28,7 @@ func runSkillStatus(ctx context.Context, r *cli.Runner, args []string, env map[s
 	if code, bad := skillScope(r, flags.dir, flags.agents, flags.detect); bad {
 		return code
 	}
-	r.Rentry = "verdict skill status" + skillStatusSuffix(r, flags)
+	r.Rentry = skillCommand(cmdSkillStatus, flags.dir, flags.agents, flags.detect) + skillStatusSuffix(r, flags)
 	agents := dedupeStrings(flags.agents)
 	req := &skill.Request{Runtime: skillRuntime(r, env), Version: skillVersion(root), Dir: flags.dir}
 	switch {

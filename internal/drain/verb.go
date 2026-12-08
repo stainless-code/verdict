@@ -30,7 +30,7 @@ import (
 const (
 	verbDrain = "drain"
 	wantFlags = "--provider <name>, --max-threads <1-100>, --agent <name>, --timeout <secs>, " +
-		"--allow-agent-shell, --post, --dry-run (with --post), -- <agent args>, --json"
+		"--allow-agent-tooling, --allow-agent-shell, --post, --dry-run (with --post), -- <agent args>, --json"
 	defaultMax = "20"
 	pathSep    = "/"
 )
@@ -47,12 +47,15 @@ type flags struct {
 	args     []string
 	post     bool
 	dryRun   bool
-	// agentShell is --allow-agent-shell, run's flag, for the draft launch.
-	agentShell bool
+	// agentTooling and agentShell are --allow-agent-tooling and
+	// --allow-agent-shell, run's flags, for the draft launch.
+	agentTooling bool
+	agentShell   bool
 }
 
 // Run executes `drain <owner/repo> <pr> [--provider <p>] [--max-threads <n>]
-// [--agent <name> [--timeout <s>] [--allow-agent-shell] [-- <agent args>]]
+// [--agent <name> [--timeout <s>] [--allow-agent-tooling] [--allow-agent-shell]
+// [-- <agent args>]]
 // [--post] [--dry-run] [--json]`. Plan and draft modes never write to the
 // host; --agent --post plans, drafts, validates, and posts in one run; --post
 // alone validates existing drafts locally before any host read. --post
@@ -356,14 +359,7 @@ func parseFlags(r *cli.Runner, args []string) (*flags, int, bool) {
 func consumeFlag(r *cli.Runner, fl *flags, args []string, i int) (int, int, bool) {
 	a := args[i]
 	switch {
-	case a == "--post":
-		fl.post = true
-		return i, 0, false
-	case a == "--dry-run":
-		fl.dryRun = true
-		return i, 0, false
-	case a == "--allow-agent-shell":
-		fl.agentShell = true
+	case fl.takeSwitch(a):
 		return i, 0, false
 	case a == "--provider" || a == "--max-threads" || a == "--agent" || a == "--timeout":
 		v, nextIndex, u := cli.FlagValue(args, i, a, "<value>")
@@ -378,6 +374,24 @@ func consumeFlag(r *cli.Runner, fl *flags, args []string, i int) (int, int, bool
 		return 0, r.ReportUsage(&cli.UsageError{Message: core.Msgf(
 			"unknown flag '%s' for %s (want %s)", a, verbDrain, wantFlags)}), true
 	}
+}
+
+// takeSwitch sets the flag without an operand that a names, false when it
+// names none.
+func (fl *flags) takeSwitch(a string) bool {
+	switch a {
+	case "--post":
+		fl.post = true
+	case "--dry-run":
+		fl.dryRun = true
+	case "--allow-agent-tooling":
+		fl.agentTooling = true
+	case "--allow-agent-shell":
+		fl.agentShell = true
+	default:
+		return false
+	}
+	return true
 }
 
 func setEqualsFlag(fl *flags, a string) bool {
@@ -435,7 +449,8 @@ func draft(ctx context.Context, r *cli.Runner, req Request, fl *flags, dir strin
 		TimeoutRaw:  fl.timeout,
 		Warnings:    append([]string{}, r.Warnings...),
 
-		AllowAgentShell: fl.agentShell,
+		AllowAgentTooling: fl.agentTooling,
+		AllowAgentShell:   fl.agentShell,
 	}
 	if launch.TimeoutRaw == "" {
 		launch.TimeoutRaw = runverb.DefaultTimeoutS

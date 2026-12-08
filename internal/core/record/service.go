@@ -25,7 +25,7 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Run executes `record <owner/repo> <local-slug>`: bundle gates, the
+// Run executes `record <owner/repo> <pr|local-slug>`: bundle gates, the
 // shared merge, the record artifact, and the findings report. It never
 // writes stdout/stderr or exits; human lines stream through the runtime
 // progress observer, stores go through the shared atomic path, and the
@@ -79,7 +79,7 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	}
 	st.warnCostModels(dir, names)
 	if st.req.DryRun {
-		return st.dryRun(dir, now, &res), nil
+		return st.dryRun(dir, prov, now, &res), nil
 	}
 	return st.finalize(ctx, dir, prov, headFull, now, &res)
 }
@@ -132,6 +132,9 @@ func (st *svc) checkInputs(dir string) (CheckResult, *core.RefusalError) {
 		}
 		return CheckResult{}, &core.RefusalError{Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, dir+"/review.json")}
 	}
+	// The receipt is bound to these bytes: re-reading the file after the merge
+	// would stamp a review the decision never saw.
+	st.reviewSHA = sha256Hex(raw)
 	st.normalized, st.repairs = NormalizeReview(raw)
 	res, ref := checkNormalized(dir, st.normalized, st.repairs)
 	if ref != nil {
@@ -245,7 +248,7 @@ func (st *svc) bundle() (dir, prov, headFull, now string, ref *core.RefusalError
 		return "", "", "", "", ref
 	}
 	st.store = readcommon.OpenBundle(dir)
-	if prov, ref = resolveProvider(dir, st.store, req.DryRun); ref != nil {
+	if prov, ref = resolveProvider(dir, st.store); ref != nil {
 		return "", "", "", "", ref
 	}
 	if ref = checkBundleFiles(dir, prov); ref != nil {
@@ -366,6 +369,7 @@ type svc struct {
 	run        *config.RunState
 	check      *core.CheckSummary
 	store      *readcommon.Bundle
+	reviewSHA  string
 	normalized []byte
 	repairs    []Problem
 	hunkRows   []hunks.Hunk
@@ -429,14 +433,13 @@ func (st *svc) finalize(ctx context.Context, dir, prov, headFull, now string, re
 	nOpen := CountStatus(res.Entries, statusOpen)
 	nDeferred := CountStatus(res.Entries, "deferred")
 	nAddressed := CountStatus(res.Entries, "addressed")
-	diffSHA := sha256File(dir + diffSuffix)
 	toolVersion, promptsHash, model := provenance.Triple(st.req.RootPath(), dir)
 	record := &core.Record{
 		SchemaVersion:   "1",
 		Status:          prov,
 		Head:            headFull,
-		DiffSHA256:      diffSHA,
-		ReviewSHA256:    sha256File(dir + reviewSuffix),
+		DiffSHA256:      res.Evidence.DiffSHA256,
+		ReviewSHA256:    st.reviewSHA,
 		RecordedAt:      now,
 		Findings:        len(res.Entries),
 		Open:            nOpen,
@@ -481,8 +484,14 @@ func (st *svc) finalize(ctx context.Context, dir, prov, headFull, now string, re
 	if err := coverage.PersistPrior(dir, res.Coverage); err != nil {
 		st.addWarning(discardPriorWarning(dir, err))
 	}
+	// Only a local bundle has nowhere to post: a PR bundle was just not posted.
+	posting, next := "post stays refused (no PR target)",
+		"report or triage the local bundle; post stays refused (no PR target)"
+	if prov != providerLocal {
+		posting, next = "nothing was posted", "report or triage the bundle; nothing was posted"
+	}
 	if st.req.Runtime != nil {
-		st.req.Human(strings.TrimSuffix(fmt.Sprintf(msgRecorded, dir, nOpen, dir), "\n"))
+		st.req.Human(strings.TrimSuffix(fmt.Sprintf(msgRecorded, dir, nOpen, dir, posting), "\n"))
 	}
 	return &Response{
 		Repo: st.req.Repo,
@@ -506,11 +515,11 @@ func (st *svc) finalize(ctx context.Context, dir, prov, headFull, now string, re
 			ItemsRaw:        EnvelopeItems(res.Entries),
 		},
 		Warnings: st.warnings,
-		Next:     "report or triage the local bundle; post stays refused (no PR target)",
+		Next:     next,
 	}, nil
 }
 
-func (st *svc) dryRun(dir, now string, res *MergeResult) *Response {
+func (st *svc) dryRun(dir, prov, now string, res *MergeResult) *Response {
 	nOpen := CountStatus(res.Entries, statusOpen)
 	nDeferred := CountStatus(res.Entries, "deferred")
 	nAddressed := CountStatus(res.Entries, "addressed")
@@ -535,8 +544,8 @@ func (st *svc) dryRun(dir, now string, res *MergeResult) *Response {
 		Repairs:         repairList(st.repairs),
 	}
 	next := "re-run without --dry-run to record; fix every problem first"
-	if st.store != nil && st.store.Provider() == "github" {
-		next = "fix every problem, then post the review with verdict post"
+	if prov == providerGitHub {
+		next = "fix every problem, then post it with verdict post, or re-run without --dry-run to keep it local"
 	}
 	return &Response{
 		Repo:     st.req.Repo,
@@ -627,21 +636,19 @@ func typedItems(entries []any) []core.FindingItem {
 	return items
 }
 
-func resolveProvider(dir string, store *readcommon.Bundle, allowPR bool) (string, *core.RefusalError) {
+func resolveProvider(dir string, store *readcommon.Bundle) (string, *core.RefusalError) {
 	if readcommon.IsLocalBundleDir(dir) || readcommon.IsCorpusBundleDir(dir) {
 		return providerLocal, nil
 	}
-	switch prov := store.Provider(); prov {
-	case "":
-		return "", &core.RefusalError{Code: codeNotLocal, Message: msgNotLocal}
-	case "github":
-		if allowPR {
-			return prov, nil
-		}
-		return "", &core.RefusalError{Code: codeNotLocal, Message: msgNotGH}
-	default:
+	if prov := store.Provider(); prov != "" {
 		return prov, nil
 	}
+	// A GitHub fetch writes the host's own PR record, which names no provider;
+	// its head is what says the record was read at all.
+	if store.Head() != "" {
+		return providerGitHub, nil
+	}
+	return "", &core.RefusalError{Code: codeNotLocal, Message: msgNotLocal}
 }
 
 func checkBundleFiles(dir, prov string) *core.RefusalError {
@@ -697,11 +704,7 @@ func resolveHead(dir string, store *readcommon.Bundle, prov string) string {
 	return headUnknown
 }
 
-func sha256File(path string) string {
-	raw, err := noblock.ReadFile(path)
-	if err != nil {
-		return ""
-	}
+func sha256Hex(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

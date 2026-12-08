@@ -31,6 +31,7 @@ const (
 	keepFlag    = "--keep"
 	shellFlag   = "--allow-agent-shell"
 	timeoutFlag = "--timeout"
+	toolingFlag = "--allow-agent-tooling"
 	// flagSeparator ends flag parsing, so a positional never reads as a flag.
 	flagSeparator = "--"
 	// flagAssign is the inline-value spelling `--flag=value`.
@@ -40,7 +41,7 @@ const (
 	codeMissingTool = "missing-tool"
 	// msgUnknownFlag is the usage refusal for a flag demo does not take.
 	msgUnknownFlag = "unknown flag '%s' for demo (want --agent <name>, --keep, --timeout <secs>, " +
-		"--allow-agent-shell, --json)"
+		"--allow-agent-tooling, --allow-agent-shell, --json)"
 	// msgEmptyAgent refuses an empty --agent value, which would otherwise read
 	// as "no override" and silently fall back to auto-detection.
 	msgEmptyAgent = "flag '--agent' needs a value (want a name from the agent catalog)"
@@ -54,20 +55,22 @@ const (
 )
 
 // flags is demo's parsed surface: the optional URL, the agent override, the
-// watchdog budget, whether the disposable directory is kept, and the opt-in to
-// an agent whose model has a shell.
+// watchdog budget, whether the disposable directory is kept, and the opt-ins to
+// an agent's tooling and its model's shell.
 type flags struct {
 	target  string
 	agent   string
 	timeout string
 	keep    bool
-	// agentShell is --allow-agent-shell, run's flag.
-	agentShell bool
+	// agentTooling and agentShell are --allow-agent-tooling and
+	// --allow-agent-shell, run's flags.
+	agentTooling bool
+	agentShell   bool
 }
 
 // Run executes `demo [<public-github-pr-url>] [--agent <name>] [--keep]
-// [--timeout <secs>] [--allow-agent-shell] [--json]`, returning the process
-// exit code.
+// [--timeout <secs>] [--allow-agent-tooling] [--allow-agent-shell] [--json]`,
+// returning the process exit code.
 func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Request) int {
 	// The review body owns stdout; every composed verb's progress moves to the
 	// diagnostic stream so the render is the only thing a pipe reads.
@@ -77,9 +80,7 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 		return code
 	}
 	r.Rentry = rentry(f.target, f.agent)
-	if f.agentShell {
-		r.Rentry += " " + shellFlag
-	}
+	r.Rentry += f.optIns()
 	if code, done := r.Canceled(ctx, verb); done {
 		return code
 	}
@@ -94,6 +95,20 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	}
 	renderHuman(r, resp)
 	return cli.ExitOK
+}
+
+// optIns renders the opt-ins the operator typed, for the re-entry line.
+func (f *flags) optIns() string {
+	var out strings.Builder
+	for _, optIn := range []struct {
+		flag string
+		set  bool
+	}{{toolingFlag, f.agentTooling}, {shellFlag, f.agentShell}} {
+		if optIn.set {
+			out.WriteString(" " + optIn.flag)
+		}
+	}
+	return out.String()
 }
 
 // parseFlags strips demo's flags and its one optional positional, reporting
@@ -130,10 +145,7 @@ func parseToken(
 			f.timeout = v
 		}
 		return next, code, done
-	case a == keepFlag:
-		f.keep = true
-	case a == shellFlag:
-		f.agentShell = true
+	case f.takeSwitch(a):
 	case a == flagSeparator:
 		*positionals = append(*positionals, args[i+1:]...)
 		return len(args), 0, false
@@ -143,6 +155,22 @@ func parseToken(
 		*positionals = append(*positionals, a)
 	}
 	return i, 0, false
+}
+
+// takeSwitch sets the flag without an operand that a names, false when it
+// names none.
+func (f *flags) takeSwitch(a string) bool {
+	switch a {
+	case keepFlag:
+		f.keep = true
+	case toolingFlag:
+		f.agentTooling = true
+	case shellFlag:
+		f.agentShell = true
+	default:
+		return false
+	}
+	return true
 }
 
 // parseValueToken consumes one value flag in both spellings, `--flag value`
@@ -216,7 +244,8 @@ func demoRequest(ctx context.Context, r *cli.Runner, req *readcommon.Request, f 
 		SettingsPath:   cli.SettingsPath(req.Env["HOME"], req.Env["XDG_CONFIG_HOME"]),
 		Effective:      r.Effective,
 
-		AllowAgentShell: f.agentShell,
+		AllowAgentTooling: f.agentTooling,
+		AllowAgentShell:   f.agentShell,
 	}
 	out.ReadRequest = r.Read(*req, coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true})
 	return out

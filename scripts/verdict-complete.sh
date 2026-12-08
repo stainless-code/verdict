@@ -8,7 +8,7 @@ _verdict_verbs() {
 
 _verdict_flags() { # $1 = verb
   case "$1" in
-    demo) printf '%s\n' --agent --keep --timeout --allow-agent-shell --json;;
+    demo) printf '%s\n' --agent --keep --timeout --allow-agent-tooling --allow-agent-shell --json;;
     loop) printf '%s\n' --agent --max-rounds --max-severity --max-cost-usd --timeout --output --fix-prompt --sandbox --sandbox-network-only --no-sandbox --allow-unsandboxed-review --allow-agent-tooling --allow-agent-shell --print --json --;;
     fetch) printf '%s\n' --base-sha --since --provider --context --spec --issue --evidence --ignore --no-default-excludes --preview --index --consent-over-budget --show-prompts --chunk --json;;
     post) printf '%s\n' --approve --request-changes --bind --force --review-file --summary --dry-run --require-coverage --min-severity --allow-secret-values --json;;
@@ -28,9 +28,9 @@ _verdict_flags() { # $1 = verb
     handoff) printf '%s\n' --min-severity --paths --format --json;;
     index) printf '%s\n' build status prune callers tests-for co-changed owners blast-radius --from --at --depth --limit --commits --since --min-count --symbol --pr --paths --json;;
     journal) printf '%s\n' --json;;
-    backtest) printf '%s\n' mine replay score fixtures --since --until --run --agent --max-reviews --budget-usd --timeout --rounds --allow-agent-shell --fixture --recordings --json;;
+    backtest) printf '%s\n' mine replay score fixtures --since --until --run --agent --max-reviews --budget-usd --timeout --rounds --allow-agent-tooling --allow-agent-shell --fixture --recordings --json;;
     threads) printf '%s\n' --provider --thread --dry-run --json;;
-    drain) printf '%s\n' --provider --max-threads --agent --timeout --allow-agent-shell --post --dry-run --json --;;
+    drain) printf '%s\n' --provider --max-threads --agent --timeout --allow-agent-tooling --allow-agent-shell --post --dry-run --json --;;
     fetch-local) printf '%s\n' --staged --range --base --stash --worktree --scan --context --spec --evidence --ignore --no-default-excludes --allow-head-controls --preview --index --consent-over-budget --show-prompts --chunk --json;;
     run) printf '%s\n' --agent --recipe --stage --timeout --finders --budget --rounds --print --resume --allow-shell --allow-unsandboxed-review --allow-agent-tooling --allow-agent-shell --require-coverage --json --;;
     learn) printf '%s\n' --propose --from-bundle --accept --reject --dry-run --pack --incident --sha --path --note --url --at --rule --scope --id --provenance --rigor --status --retire --restore --reason --json;;

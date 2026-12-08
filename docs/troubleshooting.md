@@ -59,9 +59,7 @@ Fix: make the bundle directory writable (or re-fetch the bundle), then re-run `v
 
 Cause: the agent starts tooling of its own that can run code from the reviewed tree (a language server, a formatter, a dependency install) and has no switch for it, nobody can tell what it starts, it is defined in `settings.json`, or the settings variable a switch goes in is not a plain JSON object. Nothing started. [Tooling an agent starts by itself](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#tooling-an-agent-starts-by-itself) lists each agent.
 
-Fix: pass `--agent` for one that needs no opt-in, or pass `--allow-agent-tooling` to `verdict run` or `verdict loop` to accept that its tooling may run code from the reviewed tree. For the settings variable, make it a plain JSON object or unset it.
-
-`drain`, `demo`, and `backtest replay` take no `--allow-agent-tooling`: pass `--agent` for one that needs no tooling opt-in.
+Fix: pass `--agent` for one that needs no opt-in, or pass `--allow-agent-tooling` to `verdict run`, `loop`, `drain`, `demo`, or `backtest replay` to accept that its tooling may run code from the reviewed tree; in the composite Action, set `allow-agent-tooling: true`. For the settings variable, make it a plain JSON object or unset it.
 
 ## `agent-spawn-failed`
 
@@ -1253,9 +1251,9 @@ Fix: list bundles with `query-bundles` first, then re-issue the call with the ri
 
 ## `not-local`
 
-Cause: the verb got the wrong bundle kind (`record` on a GitHub PR, or `fix` on a corpus bundle).
+Cause: `record` found neither a local bundle nor a fetched PR record, or `fix` got a corpus bundle.
 
-Fix: `fetch-local` for local work first; GitHub PRs use `post`, and local bundles use `record` and `report`.
+Fix: run `fetch` or `fetch-local` first, then `record`.
 `fix` runs on PR bundles too — the instructions name the `post` landing there — but
 never on a `corpus-*` bundle, which is a benchmark input, not review work.
 

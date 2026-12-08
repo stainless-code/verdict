@@ -47,10 +47,10 @@ func checkReplayPrintsNoHint(t *testing.T, wantStatus, exit string) {
 	}
 }
 
-// TestReplayHintForAgentToolingOffersNoOptIn pins that the one refusal replay
-// ends on for an agent's tooling offers what replay takes: another agent, and
-// no opt-in flag.
-func TestReplayHintForAgentToolingOffersNoOptIn(t *testing.T) {
+// TestReplayHintForAgentToolingOffersTheOptIn pins that the one refusal replay
+// ends on for an agent's tooling offers what replay takes: another agent, or
+// the tooling opt-in.
+func TestReplayHintForAgentToolingOffersTheOptIn(t *testing.T) {
 	root := replayCheckout(t, "0")
 	var out, diag strings.Builder
 	r := &cli.Runner{
@@ -64,8 +64,9 @@ func TestReplayHintForAgentToolingOffersNoOptIn(t *testing.T) {
 	if code == cli.ExitOK || !strings.Contains(printed, "starts no tooling that runs code") {
 		t.Fatalf("exit = %d, want the agent-tooling refusal:\n%s", code, printed)
 	}
-	const want = "try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them)\n"
-	if !strings.Contains(printed, want) || strings.Contains(printed, "--allow-") {
+	const want = "try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them), " +
+		"or pass --allow-agent-tooling to accept that this one may run code from the reviewed tree\n"
+	if !strings.Contains(printed, want) {
 		t.Errorf("replay hint is not the one it can follow:\n%s", printed)
 	}
 }

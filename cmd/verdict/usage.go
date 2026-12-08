@@ -10,18 +10,18 @@ func usageText() string {
 	return "usage: verdict demo|fetch|post|triage|report|next|show|verify|doctor|calibrate|" +
 		"fetch-local|run|loop|panel|record|adopt|ingest|fix|check-tree|ready|pr-wait|gate|threads|trend|risk|handoff|index|journal|" +
 		"backtest|learn|pack|extension|init|skill|upgrade|uninstall|mcp|serve|dashboard|config|drain|acp|lsp [opts]\n" +
-		"  demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>] [--allow-agent-shell]\n" +
-		"      [--json]\n" +
+		"  demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>] [--allow-agent-tooling]\n" +
+		"      [--allow-agent-shell] [--json]\n" +
 		"    one review, zero setup: a public GitHub pull request by URL (gh when signed in for\n" +
 		"    github.com, the anonymous API otherwise) or your own working tree when the argument\n" +
 		"    is omitted. Every artifact lands in one disposable temp directory, removed on exit\n" +
 		"    unless --keep, so nothing is written in your repository. The first installed agent\n" +
 		"    CLI on PATH is used with a single finder; --agent names one instead. --timeout\n" +
 		"    gives Git snapshot setup and each agent launch separate budgets (default 300s). It records the\n" +
-		"    review and prints it — posting is structurally out of reach. --allow-agent-shell is run's:\n" +
-		"    without it an agent whose model has a shell refuses agent-has-shell, and demo never picks\n" +
-		"    such an agent by itself. Exit 2 is usage, 1 a\n" +
-		"    typed refusal, 3 a cancel.\n" +
+		"    review and prints it — posting is structurally out of reach. --allow-agent-tooling and\n" +
+		"    --allow-agent-shell are run's: without them an agent whose own tooling cannot be turned off\n" +
+		"    refuses agent-runs-code and one whose model has a shell refuses agent-has-shell, and demo\n" +
+		"    never picks either by itself. Exit 2 is usage, 1 a typed refusal, 3 a cancel.\n" +
 		"  fetch <owner/repo> <pr> [--base-sha|--since <sha>] [--provider github|gitlab|gitcafe|forgejo|bitbucket|azure] " +
 		"[--index <ref|dir>] [--context <file|dir>] [--spec <file>] [--issue <ref>] [--evidence <name>] " +
 		"[--ignore <glob>] [--no-default-excludes] " +
@@ -187,9 +187,9 @@ func usageText() string {
 		"    never an approval. One git rev-parse root probe runs outside the caller commander.\n" +
 		"  panel <owner/repo> <pr> [--json]\n" +
 		"    plan independent verification in verification/; never calls a model.\n" +
-		"  record <owner/repo> <local-slug> [--dry-run] [--strict] [--cost-names[=<names>]]\n" +
+		"  record <owner/repo> <local-slug|pr> [--dry-run] [--strict] [--cost-names[=<names>]]\n" +
 		"         [--require-coverage] [--json]\n" +
-		"    validate + merge a local review.json into findings.json + record.json. No GitHub, no post.\n" +
+		"    validate + merge a bundle's review.json into findings.json + record.json, locally. No post.\n" +
 		"    --dry-run runs every check and writes nothing; --strict promotes warnings to errors.\n" +
 		"    --cost-names names the cost record's models[] entries from the panel, in order, and\n" +
 		"    changes no count; bare, it reads the panel pinned in the bundle and refuses without one.\n" +
@@ -455,16 +455,18 @@ func usageText() string {
 		"    makes one host write per thread and writes threads-resolve.json. GitHub and\n" +
 		"    GitLab carry it; Forgejo refuses typed (no documented resolve endpoint).\n" +
 		"  drain <owner/repo> <pr> [--provider <p>] [--max-threads <1-100>] [--json]\n" +
-		"        [--agent <name> [--timeout <secs>] [--allow-agent-shell] [-- <agent args>...]]\n" +
+		"        [--agent <name> [--timeout <secs>] [--allow-agent-tooling] [--allow-agent-shell]\n" +
+		"        [-- <agent args>...]]\n" +
 		"        [--post] [--dry-run]\n" +
 		"    answer every review thread waiting on verdict: refresh threads, then write\n" +
 		"    .verdict/state/<pr>/drain.json with the pending list, typed skips, and a plan digest.\n" +
 		"    Zero pending is success and launches no agent. --max-threads defaults to 20;\n" +
 		"    older questions are taken first and the rest are deferred. --agent drafts one\n" +
 		"    drain.replies.json through the run launcher. --timeout gives Git snapshot setup\n" +
-		"    and the agent launch separate budgets (default 300s). --allow-agent-shell is run's:\n" +
-		"    without it an agent whose model has a shell refuses agent-has-shell, and thread\n" +
-		"    replies are text anyone on the pull request can write. --post validates those drafts,\n" +
+		"    and the agent launch separate budgets (default 300s). --allow-agent-tooling and\n" +
+		"    --allow-agent-shell are run's: without them an agent that needs either refuses\n" +
+		"    agent-runs-code or agent-has-shell, and thread replies are text anyone on the pull\n" +
+		"    request can write. --post validates those drafts,\n" +
 		"    re-reads threads, posts one marked reply per draft, and appends replies.json\n" +
 		"    after each write; withdraw also resolves its thread. GitHub and GitLab carry\n" +
 		"    replies; other hosts refuse provider-unimplemented. A failed write records\n" +
@@ -575,7 +577,8 @@ func usageText() string {
 		"    read are counted by reason, never refused. Attach one deliberately with\n" +
 		"    learn --incident.\n" +
 		"  backtest replay --run <id> --agent <name> [--max-reviews <n>] [--budget-usd <usd>]\n" +
-		"        [--timeout <secs>] [--rounds <n>] [--allow-agent-shell] [-- <agent args>] [--json]\n" +
+		"        [--timeout <secs>] [--rounds <n>] [--allow-agent-tooling] [--allow-agent-shell]\n" +
+		"        [-- <agent args>] [--json]\n" +
 		"    replay the mined candidates, newest merge first: each one gets a fresh local\n" +
 		"    bundle at its own base...head, a detached checkout of that head, one agent\n" +
 		"    launch (the same table run uses; everything after -- goes to it), and a\n" +
@@ -583,8 +586,9 @@ func usageText() string {
 		"    backtest step that spends: the ceiling is --max-reviews, --budget-usd (stops\n" +
 		"    before a review whose projected cost would cross it).\n" +
 		"    --timeout gives Git snapshot setup and each agent launch separate budgets.\n" +
-		"    --allow-agent-shell is run's, for every replayed review: without it an agent\n" +
-		"    whose model has a shell refuses agent-has-shell.\n" +
+		"    --allow-agent-tooling and --allow-agent-shell are run's, for every replayed\n" +
+		"    review: without them an agent that needs either refuses agent-runs-code or\n" +
+		"    agent-has-shell.\n" +
 		"    A priced review is the agent-reported estimate; an agent that reports none is\n" +
 		"    unknown spend, never $0. Writes .verdict/backtest/<run>/prs/<NNN>/replay.json\n" +
 		"    plus a backtest.json marker in every bundle it builds: trend skips a marked\n" +

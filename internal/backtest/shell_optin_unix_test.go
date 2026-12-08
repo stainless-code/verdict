@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,6 +29,61 @@ func TestReplayLaunchesAShellAgentOnlyOnTheOptIn(t *testing.T) {
 	}
 }
 
+// TestReplayLaunchesCursorOnlyOnBothOptIns proves replay takes the tooling
+// opt-in too: cursor needs it and the shell one, and either alone refuses.
+func TestReplayLaunchesCursorOnlyOnBothOptIns(t *testing.T) {
+	for name, args := range map[string][]string{
+		"replay":   {"replay", "--run", "hint", "--agent", "cursor", "--rounds", "1"},
+		"composed": {"--since", "10y", "--agent", "cursor", "--rounds", "1"},
+	} {
+		t.Run(name, func(t *testing.T) { assertCursorNeedsBothOptIns(t, args) })
+	}
+}
+
+func assertCursorNeedsBothOptIns(t *testing.T, args []string) {
+	t.Helper()
+	for _, tc := range []struct{ flag, refusal string }{
+		{refusal: "starts no tooling that runs code"},
+		{flag: "--allow-agent-shell", refusal: "starts no tooling that runs code"},
+		{flag: "--allow-agent-tooling", refusal: "a review runs no command"},
+	} {
+		code, printed := replayWith(t, "cursor-agent", append(slices.Clone(args), strings.Fields(tc.flag)...))
+		if code == cli.ExitOK || !strings.Contains(printed, tc.refusal) {
+			t.Fatalf("with %q exit = %d, want %q:\n%s", tc.flag, code, tc.refusal, printed)
+		}
+	}
+	code, printed := replayWith(t, "cursor-agent",
+		append(slices.Clone(args), "--allow-agent-tooling", "--allow-agent-shell"))
+	// Linux refuses cursor further on: it is not verified behind the review
+	// sandbox's proxy there. Both opt-ins still have to clear their gates.
+	if runtime.GOOS == "linux" {
+		assertPastBothGates(t, printed)
+		return
+	}
+	testenv.SkipRefusedSandbox(t, printed)
+	if code != cli.ExitOK || strings.Contains(printed, "a review runs no command") {
+		t.Fatalf("exit = %d, want the replay to launch:\n%s", code, printed)
+	}
+}
+
+// assertPastBothGates holds printed to both opt-ins having been taken, and to
+// nothing after them refusing for the gates they answer.
+func assertPastBothGates(t *testing.T, printed string) {
+	t.Helper()
+	for _, gate := range []string{
+		"agent-has-shell", "agent-runs-code", "a review runs no command", "starts no tooling that runs code",
+	} {
+		if strings.Contains(printed, gate) {
+			t.Fatalf("an opt-in did not reach its gate (%s):\n%s", gate, printed)
+		}
+	}
+	for _, want := range []string{"--allow-agent-tooling: agent 'cursor'", "--allow-agent-shell: agent 'cursor'"} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("replay does not warn %q:\n%s", want, printed)
+		}
+	}
+}
+
 func assertOnlyTheOptInLaunches(t *testing.T, args []string) {
 	t.Helper()
 	code, printed := replayWithCodex(t, args)
@@ -43,10 +100,16 @@ func assertOnlyTheOptInLaunches(t *testing.T, args []string) {
 // replayWithCodex runs one invocation in a mined checkout where codex declines.
 func replayWithCodex(t *testing.T, args []string) (int, string) {
 	t.Helper()
+	return replayWith(t, "codex", args)
+}
+
+// replayWith is the same checkout with binary declining instead.
+func replayWith(t *testing.T, binary string, args []string) (int, string) {
+	t.Helper()
 	root := replayCheckout(t, "1")
 	commitFix(t, root)
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, binary), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))

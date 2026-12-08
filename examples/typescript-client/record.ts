@@ -1,7 +1,7 @@
 // record: the local merge. `--dry-run` runs every check and writes nothing; a
-// real record writes findings.json and record.json; a provider PR bundle is
-// not record's target and refuses typed; a malformed review refuses with the
-// typed problems the fix needs.
+// real record writes findings.json and record.json; a provider PR bundle records
+// the same way and publishes nothing; a malformed review refuses with the typed
+// problems the fix needs.
 //
 //   make build && make clients-ts
 //   node examples/typescript-client/record.ts
@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { createClient } from "../../clients/ts/dist/index.js";
 import {
   expect,
-  expectMatch,
   expectPresent,
   expectRefusal,
   line,
@@ -106,18 +105,22 @@ try {
   ok("record writes findings.json and record.json");
 
   console.log(`record ${REPO} ${PR}`);
-  const refusal = await expectRefusal("record on a provider PR bundle", () =>
-    verdict.record([REPO, PR]),
-  );
-  line("code", refusal.code);
-  line("hint", refusal.hint);
+  const prBundle = join(sandbox.cwd, bundleDir(PR));
+  const recorded = await verdict.record([REPO, PR]);
+  line("findings", recorded.data.findings);
+  line("next", recorded.next);
+  expect(recorded.data.findings.open, 1, "the PR's finding is open");
   expect(
-    refusal.code,
-    "not-local",
-    "a GitHub PR bundle is not record's target",
+    existsSync(join(prBundle, "record.json")),
+    true,
+    "the record is stored in the PR bundle",
   );
-  expectMatch(refusal.hint, /^try: /, "the refusal carries its re-run hint");
-  ok("record refuses a provider PR bundle with a typed not-local");
+  expect(
+    existsSync(join(prBundle, "post.json")),
+    false,
+    "record publishes nothing",
+  );
+  ok("record stores a GitHub PR review without posting it");
 
   console.log(`record ${REPO} ${LOCAL_SLUG} --dry-run (malformed review)`);
   const reviewPath = join(bundle, "review.json");

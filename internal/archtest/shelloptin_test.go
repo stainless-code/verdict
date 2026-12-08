@@ -10,8 +10,9 @@ import (
 	"testing"
 )
 
-// shellOptInSources are the only places each opt-in to an agent's shell is set,
-// each from the flag the operator typed or from the request that carried it.
+// shellOptInSources are the only places each opt-in to an agent's shell or its
+// tooling is set, each from the flag the operator typed or from the request
+// that carried it.
 // AllowShell is --allow-shell, which accepts the shell as well: the gate
 // returns on it, so it is held to the same rule.
 var shellOptInSources = map[string]map[string]string{
@@ -26,11 +27,23 @@ var shellOptInSources = map[string]map[string]string{
 		"internal/loop/loop.go":                  "f.agentShell",
 		"internal/run/run.go":                    "flags.agentShell",
 	},
+	"AllowAgentTooling": {
+		"internal/backtest/backtest.go":          "f.agentTooling",
+		"internal/core/backtest/replay.go":       "s.req.AllowAgentTooling",
+		"internal/core/demo/service.go":          "req.AllowAgentTooling",
+		"internal/core/loop/phases.go":           "p.req.AllowAgentTooling",
+		"internal/core/reviewflow/reviewflow.go": "l.AllowAgentTooling",
+		"internal/demo/demo.go":                  "f.agentTooling",
+		"internal/drain/verb.go":                 "fl.agentTooling",
+		"internal/loop/loop.go":                  "f.agentTooling",
+		"internal/run/run.go":                    "flags.agentTooling",
+	},
 	"AllowShell": {"internal/run/run.go": "flags.allowShell"},
 }
 
 // TestOnlyTheOperatorsFlagSetsTheShellOptIn fails when anything but a verb's
-// own --allow-agent-shell, or run's --allow-shell, can set an opt-in: a
+// own --allow-agent-shell or --allow-agent-tooling, or run's --allow-shell, can
+// set an opt-in: a
 // repository's configuration, the environment, settings, MCP, or pkg/verdict.
 func TestOnlyTheOperatorsFlagSetsTheShellOptIn(t *testing.T) {
 	t.Parallel()

@@ -251,6 +251,39 @@ func TestLoadFindings(t *testing.T) {
 	}
 }
 
+// TestLoadFindingsPresentButUnopenableIsCorrupt proves only a store that is
+// not there reads missing-findings: a reader may treat that one as empty.
+func TestLoadFindingsPresentButUnopenableIsCorrupt(t *testing.T) {
+	t.Parallel()
+	for name, seed := range map[string]func(t *testing.T, path string){
+		"directory":     seedDirectory,
+		"dangling-link": seedDanglingLink,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			seed(t, filepath.Join(dir, "findings.json"))
+			if got := refuseCode(t, dir, ""); got != "corrupt-store" {
+				t.Errorf("LoadFindings(%s) code = %q; want corrupt-store", name, got)
+			}
+		})
+	}
+}
+
+func seedDirectory(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedDanglingLink(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Symlink(filepath.Join(t.TempDir(), "gone.json"), path); err != nil {
+		t.Skipf("symlinks are unavailable: %v", err)
+	}
+}
+
 // TestCostRollupChunkShapeLossIsScopedToTheChunk pins whose loss a shape the
 // reader cannot price is: a chunk carrying an object-valued models field warns
 // under its own name and the chunks beside it still price. Folding the invalid

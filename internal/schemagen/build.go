@@ -465,7 +465,7 @@ func documents() []document {
 		},
 		{
 			name:  "record",
-			title: "record.json — completed-record (local bundles)",
+			title: "record.json — completed-record (local and PR bundles)",
 			root:  reflect.TypeFor[Record](),
 			defs: []definition{
 				{typ: reflect.TypeFor[core.AuthorRef](), name: "author"},

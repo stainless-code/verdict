@@ -234,8 +234,13 @@ Action's own input validation; a workflow from `init --ci` takes any built-in
 `run --agent` name. `allow-agent-shell` (default `false`) passes
 `--allow-agent-shell` to `run`, for an agent whose model has a shell: without it
 `codex` refuses `agent-has-shell`, and with it a prompt-injected diff can make
-that agent run commands on the runner. The Action passes no other review opt-in,
-so `cursor` refuses there either way. Inputs are strings — Actions composite
+that agent run commands on the runner. `allow-agent-tooling` (default `false`)
+passes `--allow-agent-tooling`, for an agent that may start tooling of its own,
+which can then run code from the pull request on the runner. `cursor` needs both,
+and on a Linux runner it still refuses `review-sandbox-unavailable`: it is not
+verified to reach its model from inside the review sandbox, and the Action has no
+input that runs a review unsandboxed. Use a macOS runner for it.
+Inputs are strings — Actions composite
 metadata does not support input `type` declarations. Empty key inputs overwrite
 ambient provider key variables; the agent step clears `GH_TOKEN` and `GITHUB_TOKEN`.
 Use a clean CI runner without preconfigured agent login credentials. Verdict

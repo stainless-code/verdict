@@ -80,12 +80,14 @@ func supportedAgents() []string {
 }
 
 // Request is one skill invocation. Dir/Agent/Force/DryRun are read only by
-// install; Version is stamped into the inventory and the receipt.
+// install; Version is stamped into the inventory and the receipt. Rerun is the
+// caller's own spelling of this invocation with --force, for a refusal to name.
 type Request struct {
 	*core.Runtime
 	Version string
 	Dir     string
 	Agent   string
+	Rerun   string
 	Force   bool
 	DryRun  bool
 }
@@ -206,7 +208,7 @@ func prepare(req *Request, plan *Plan) *core.RefusalError {
 	}
 	if plan.Status == StatusBlocked && !req.Force {
 		return refuse(codeForeign, plan.Target+" is a non-verdict skill dir (no "+ReceiptName+
-			" receipt); re-run with --force to write only verdict's payload files")
+			" receipt); "+req.forceRerun()+" to write only verdict's payload files")
 	}
 	kind, ref := inspectTarget(plan.Target)
 	if ref != nil {
@@ -409,6 +411,14 @@ func ensureTargetRoot(target string) (*os.Root, *core.RefusalError) {
 		}
 	}
 	return openTargetDir(target)
+}
+
+// forceRerun names the command that forces past a foreign skill dir.
+func (req *Request) forceRerun() string {
+	if req.Rerun == "" {
+		return "re-run with --force"
+	}
+	return "re-run `" + req.Rerun + "`"
 }
 
 func (req *Request) target() (string, *core.RefusalError) {
