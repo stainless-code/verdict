@@ -8208,6 +8208,10 @@ exclusions. Nothing auto-narrows, and paths after `--` on `fetch-local` are git
 pathspecs that select the files to review: they narrow, they never exclude. A
 bare word before `--` is a usage error (exit 2), so an unquoted glob or variable
 the shell expanded cannot narrow a review silently.
+When a single file is over the cap by itself and chunking can slice it, the
+refusal offers that first: a `slice` candidate naming the file, a `next:` line
+that leads with `--chunk`, and a matching `try:` hint. An overridden cap offers
+nothing, because it turns chunking off.
 Deliberate exceptions only: `REVIEW_MAX_BYTES=<n>` env
 or the typed `max_bytes` default in `.verdict/config.json` (env wins, then the
 typed default, then 512000; either override disables chunking outright and the
@@ -8220,15 +8224,17 @@ typed default; absent means off and refuses byte-identically to today.
 Under-cap fetches succeed with identical bytes whether chunking is on or not
 (the opt-in is never consulted under the cap).
 
-An opted-in over-cap fetch is machine-sliced on file boundaries (greedy
-next-fit over a semantic file order, deterministic — re-fetch reproduces the
+An opted-in over-cap fetch is machine-sliced on file boundaries, and inside a
+file that is over the cap by itself (see below). The file-level pack is greedy
+next-fit over a semantic file order, deterministic (re-fetch reproduces the
 map): files are grouped by package directory, then by implementation and test
 stem (`foo.go` beside `foo_test.go`, `bar.ts` beside `bar.test.ts`, `baz.py`
 beside `test_baz.py`), then by path bytes, so a package's files and the tests
 under them share a chunk whenever they fit. `<dir>/chunks/` holds
 `chunk-NN.diff` (each at or under the cap, carrying `full.diff`'s sections
-byte-identically in the manifest's order — nothing lost, doubled, or edited,
-though the regrouped order is not the diff's own), `chunk-NN.toc.txt`
+byte-identically in the manifest's order, a file over the cap as its slices —
+nothing lost, doubled, or edited, though the regrouped order is not the diff's
+own), `chunk-NN.toc.txt`
 (per-chunk coverage checklist), and `chunk-NN.roles.txt`, plus
 `chunks/manifest.json` (`schema_version "1"`, fetched HEAD/base SHAs, the cap
 and its source, total bytes, and the ordered chunk list with member files,
@@ -8242,10 +8248,25 @@ payload: the chunks are sliced from the diff the exclusions already filtered, so
 `chunk-NN.diff` and its checklist carry only kept files, and `record` reads the
 same view, so a withheld section is never reported as drift. The top-level
 bundle keeps `full.diff` for anchor pinning and drift detection; the `--json`
-envelope gains additive `data.chunk` (`count`/`manifest`/`total_bytes`);
+envelope gains additive `data.chunk` (`count`/`manifest`/`total_bytes`, plus
+`sliced_files` when a file was sliced);
 `--show-prompts` fences the chunk diffs in manifest order (one ordered document
 carrying every `full.diff` section, labeled `source=full.diff`). `record` warns
 `chunk snapshots drifted` when a section is missing, doubled, or edited.
+
+**A single file over the cap** is cut into line-range slices that are planned
+like files. Cuts fall between hunks. A hunk is cut between lines only when it
+cannot fit a chunk by itself, and each piece then carries a hunk header with its
+real line numbers. Every slice repeats the file header, so it reads as a diff on
+its own and a finding quotes the file's own line numbers, never a position in
+the slice. The privacy exclusions run first, so a withheld file is never sliced.
+Each chunk entry in the manifest that holds a slice adds `slices[]` (`file`,
+`part`, `of`, `cap_bytes`, `new_lines` and `old_lines` as `{start, end}` or
+`null`); `toc.txt` gains a `## slices` list and each `chunk-NN.toc.txt` names its
+range. `data.chunk.sliced_files` lists the sliced paths. Two slices of one file
+never share a chunk, so `chunks[]` attests a slice only by naming its chunk.
+`record` rejoins a hunk that was cut, so a finding spanning the cut still anchors
+inline.
 
 Review from the chunks: read the manifest first, then each chunk diff
 end-to-end against its own checklist — an unread chunk is as visible as an
@@ -8264,11 +8285,13 @@ reviews, so every full synthesis must stamp the claim. Cost is one `cost.json` t
 rolling up every model in the run; `report --cost` additionally folds in
 per-chunk `chunks/<name>.cost.json` records when present.
 
-One file larger than the cap cannot be file-sliced: that degenerate input
-keeps the advisory refusal with no chunks written. The manual hand-slice
-recipe stays valid for opted-out and degenerate inputs alike — hand-slice
-it (split the range and re-fetch each slice, or narrow with a paths filter),
-then review each slice and stitch the verdict yourself:
+Some files over the cap cannot be sliced: one line larger than the cap (a
+minified or single-line data file), a binary patch, or a hunk that does not
+match its header. Those keep the advisory refusal with no chunks written, and
+the stderr notice says which. Exclude such a file with `--ignore <glob>` when it
+needs no review. The manual hand-slice recipe stays valid for opted-out and
+unsliceable inputs alike: split the range and re-fetch each part, or narrow with
+a paths filter, then review each part and stitch the verdict yourself:
 
 ```bash
 verdict fetch-local owner/repo slice-a --range <base>..<mid>   # or --base <R>

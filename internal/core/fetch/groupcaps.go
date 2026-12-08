@@ -148,16 +148,20 @@ func applyGroupCap(r *session, limit *groupLimit, groupBytes int64, table []file
 }
 
 // overGroupCap resolves one over-cap group: an ineligible group refuses on
-// its own cap; an eligible group chunks only when every member section fits,
-// so the single-file degenerate keeps today's advisory refusal.
+// its own cap; an eligible group chunks only when every member section fits or
+// can be sliced into parts that do.
 func overGroupCap(r *session, limit *groupLimit, table []fileSlice, total int64) (bool, *core.RefusalError) {
-	eligible := limit.chunk && chunkPlanFit(table, limit.Files, limit.MaxBytes)
+	paths, blocked := oversized(table, limit.Files, limit.MaxBytes)
+	eligible := limit.chunk && blocked == "" && hasMember(table, limit.Files)
 	if !eligible {
 		if limit.chunk {
-			fmt.Fprint(r.Diag, core.Msgf("» chunking opted in for group %s — single file over cap, keeping today's advisory "+
-				"refusal (split the range or narrow, or override the cap deliberately)\n", limit.ID))
+			fmt.Fprint(r.Diag, core.Msgf("» chunking opted in for group %s — single file over cap%s, keeping the advisory "+
+				"refusal (split the range or narrow, or override the cap deliberately)\n", limit.ID, blockedTail(blocked)))
 		}
 		ref := groupCapRefusal(limit, total, table)
+		if offersSlices(limit) {
+			offerSlices(ref, table, paths, r.privacy.Exclusions)
+		}
 		printSplitCandidates(r, ref.Candidates)
 		return false, ref
 	}
@@ -166,19 +170,15 @@ func overGroupCap(r *session, limit *groupLimit, table []fileSlice, total int64)
 	return true, nil
 }
 
-// chunkPlanFit reports whether every member section fits the group cap.
-func chunkPlanFit(table []fileSlice, files map[string]bool, maxBytes int64) bool {
-	seen := false
-	for i := range table {
-		if !files[table[i].path] {
-			continue
-		}
-		seen = true
-		if table[i].size > maxBytes {
-			return false
-		}
-	}
-	return seen
+// offersSlices reports a group whose refusal may offer chunking: not opted in
+// yet, and no explicit cap that would keep it off.
+func offersSlices(limit *groupLimit) bool {
+	return !limit.chunk && (limit.Source == "" || limit.Source == config.LayerBuiltIn)
+}
+
+// hasMember reports whether the diff carries a section of the group.
+func hasMember(table []fileSlice, files map[string]bool) bool {
+	return slices.ContainsFunc(table, func(s fileSlice) bool { return files[s.path] })
 }
 
 // groupCapRefusal names the group and its own cap, with split candidates.

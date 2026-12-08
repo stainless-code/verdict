@@ -44,17 +44,30 @@ func maybeWriteChunks(
 		return nil, internalErrorf("could not create %s: %v", cdir, merr)
 	}
 	total := diffBytes(fullDiff)
+	table = sliceOversized(table, limits, maxBytes)
 	plan, maxBytes, capSrc := chunkPlanFor(table, limits, maxBytes, capSrc, chunkOrderAllowed(kept))
 	if err := slicePlan(fullDiff, kept, cdir, plan); err != nil {
 		return nil, err
 	}
 	n := len(plan)
-	for i, ch := range plan {
-		if err := writeChunkFiles(dir, cdir, i+1, n, ch); err != nil {
-			return nil, err
-		}
+	if err := writeChecklists(dir, cdir, plan); err != nil {
+		return nil, err
 	}
 	return writeChunkManifest(human, dir, plan, maxBytes, total, n, headSHA, baseSHA, capSrc)
+}
+
+// writeChecklists writes each chunk's checklist and roles, then lists any line
+// ranges on the bundle's own checklist.
+func writeChecklists(dir, cdir string, plan []chunkEntry) error {
+	for i, ch := range plan {
+		if err := writeChunkFiles(dir, cdir, i+1, len(plan), ch); err != nil {
+			return err
+		}
+	}
+	if len(slicedFiles(plan)) == 0 {
+		return nil
+	}
+	return appendTOCSection(dir, sliceSection(plan))
 }
 
 // chunkSourceDiff reads the bundle diff and applies the privacy exclusions:
@@ -134,8 +147,15 @@ func writeChunkManifest(
 	if werr := atomic.WriteFile(cdir+"/manifest.json", []byte(jq.PrettyOrdered(manifest))); werr != nil {
 		return nil, internalErrorf("could not write %s/manifest.json: %v", cdir, werr)
 	}
+	for _, line := range announceSlices(plan) {
+		fmt.Fprint(human, line)
+	}
 	fmt.Fprint(human, core.Msgf("» chunked: %d chunk(s) at or under %d bytes + %s/chunks/manifest.json\n", n, maxBytes, dir))
-	return jq.NewObj("count", n, "manifest", dir+suffixChunkManifest, "total_bytes", total), nil
+	summary := jq.NewObj("count", n, "manifest", dir+suffixChunkManifest, "total_bytes", total)
+	if sliced := slicedFiles(plan); len(sliced) > 0 {
+		summary.Set("sliced_files", sliced)
+	}
+	return summary, nil
 }
 
 // chunkPlanFor selects the packer: per-group when limits exist, whole-diff
@@ -289,6 +309,10 @@ func sliceChunks(diffText, cdir string, plan []chunkEntry) error {
 	}
 	byChunk, ok := chunkSections(diffText, plan)
 	if !ok {
+		// Line-ordered slicing routes whole sections, never parts of one.
+		if len(slicedFiles(plan)) > 0 {
+			return &chunkWriteError{name: plan[0].name}
+		}
 		chunkOf := chunkIndex(plan)
 		byChunk = sliceLines(diffText, chunkOf, len(plan))
 	}
@@ -308,7 +332,9 @@ func sliceChunks(diffText, cdir string, plan []chunkEntry) error {
 // the caller keeps the line-ordered slicing.
 func chunkSections(raw string, plan []chunkEntry) ([][]string, bool) {
 	preamble, sections := hunks.Sections(raw)
-	if len(plan) == 0 || !terminatedSections(sections) {
+	// An unterminated section keeps the diff's own order, so a sliced plan can
+	// still be written member by member: that section's last part stays last.
+	if len(plan) == 0 || (!terminatedSections(sections) && len(slicedFiles(plan)) == 0) {
 		return nil, false
 	}
 	byChunk, count, ok := assignSections(plan, sections, sectionsByPath(sections))
@@ -353,16 +379,33 @@ func assignSections(plan []chunkEntry, sections []string, byPath map[string][]in
 	count := 0
 	for i := range plan {
 		for _, member := range plan[i].members {
-			at := claimSection(byPath[member.path], used)
-			if at < 0 {
+			text, claimed, ok := placeMember(member, sections, byPath[member.path], used)
+			if !ok {
 				return nil, 0, false
 			}
-			used[at] = true
-			byChunk[i] = append(byChunk[i], sections[at])
-			count++
+			byChunk[i] = append(byChunk[i], text)
+			count += claimed
 		}
 	}
 	return byChunk, count, true
+}
+
+// placeMember returns what a chunk carries for one member and how many
+// sections it claimed. The parts of a section stand for it together, so only
+// the first claims it.
+func placeMember(member fileSlice, sections []string, candidates []int, used []bool) (text string, claimed int, ok bool) {
+	if member.part != nil && member.part.index > 1 {
+		return member.part.text, 0, true
+	}
+	at := claimSection(candidates, used)
+	if at < 0 {
+		return "", 0, false
+	}
+	used[at] = true
+	if member.part != nil {
+		return member.part.text, 1, true
+	}
+	return sections[at], 1, true
 }
 
 // claimSection takes the next unused section of one path, so a path that
@@ -438,7 +481,11 @@ func writeChunkFiles(dir, cdir string, i, n int, ch chunkEntry) error {
 	}
 	sb.WriteString("\n## files\n")
 	for _, m := range ch.members {
-		fmt.Fprintf(&sb, "- %s (%d bytes)\n", m.path, m.size)
+		fmt.Fprintf(&sb, "- %s (%d bytes)", m.path, m.size)
+		if m.part != nil {
+			sb.WriteString(" " + m.part.describe())
+		}
+		sb.WriteString(newline)
 	}
 	if werr := atomic.WriteFile(cdir+pathSep+ch.name+".toc.txt", []byte(sb.String())); werr != nil {
 		return internalErrorf("could not write chunk toc: %v", werr)
@@ -488,10 +535,7 @@ func chunksJSON(dir string, plan []chunkEntry) []any {
 	}
 	offset := 0
 	for i, ch := range plan {
-		files := make([]any, len(ch.members))
-		for j, m := range ch.members {
-			files[j] = m.path
-		}
+		files, parts := chunkMembers(ch)
 		entry := jq.NewObj(
 			keyIndex, i+1,
 			"name", ch.name,
@@ -502,6 +546,9 @@ func chunksJSON(dir string, plan []chunkEntry) []any {
 			"toc", dir+suffixChunks+ch.name+".toc.txt",
 			"roles", dir+suffixChunks+ch.name+".roles.txt",
 		)
+		if len(parts) > 0 {
+			entry.Set("slices", parts)
+		}
 		offset += len(files)
 		chunkReceipt(len(plan) > 1, len(files), total, offset).Apply(entry)
 		out = append(out, entry)

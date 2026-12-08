@@ -17,6 +17,7 @@ import (
 // becomes due (empty on every non-retryable refusal, so the envelope key
 // stays dropped). AgentUsageLimited and SnapshotTimedOut refine launch hints.
 // ContextStopped records that the context ending is what stopped a post.
+// SliceOffered marks an over-cap diff that a chunked re-fetch would slice.
 // ResumeBlocked suppresses a resume suggestion when the bundle fails the
 // resume checks, and RestoreInput names the input a resume waits for instead.
 // JobObjectCode is the Win32 error of a launch Windows refused
@@ -35,6 +36,7 @@ type RefusalError struct {
 	SnapshotTimedOut  bool
 	ResumeBlocked     bool
 	ContextStopped    bool
+	SliceOffered      bool
 }
 
 // Error implements error.
