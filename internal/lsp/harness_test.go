@@ -99,6 +99,16 @@ func gitInit(t *testing.T, dir string) {
 	}
 }
 
+// gitAdd stages files of a checkout: verify runs on a snapshot of the index.
+func gitAdd(t *testing.T, dir string, files ...string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"add", "--"}, files...)...)
+	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, testenv.Base(nil), time.Minute
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v\n%s", err, out)
+	}
+}
+
 // logs returns the window/logMessage texts among frames.
 func logs(t *testing.T, frames []wireFrame) []string {
 	t.Helper()
@@ -322,9 +332,22 @@ func (s *session) barrier(id, mark int) []wireFrame {
 	return before[mark:]
 }
 
+// literalClient is the capabilities of an editor with code action literal
+// support that names no hover format.
+func literalClient() map[string]any {
+	return map[string]any{"textDocument": map[string]any{"codeAction": map[string]any{
+		"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}},
+	}}}
+}
+
 func (s *session) initialize(id int, initOptions any) wireFrame {
 	s.t.Helper()
-	params := map[string]any{"processId": nil, "capabilities": map[string]any{}}
+	return s.initializeAs(id, literalClient(), initOptions)
+}
+
+func (s *session) initializeAs(id int, capabilities, initOptions any) wireFrame {
+	s.t.Helper()
+	params := map[string]any{"processId": nil, "capabilities": capabilities}
 	if initOptions != nil {
 		params["initializationOptions"] = initOptions
 	}

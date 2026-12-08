@@ -54,7 +54,9 @@ type writeCall struct {
 // handleWrite runs verdict.accept, verdict.dismiss, or verdict.verify. The
 // posture is checked before anything is read, and the bundle is confined to
 // the served roots as `serve` confines it.
-func (s *Server) handleWrite(ctx context.Context, msg *rpcMessage, params *executeCommandParams) {
+func (s *Server) handleWrite(
+	ctx context.Context, msg *rpcMessage, params *executeCommandParams, republish func(*writeCall),
+) {
 	if !s.writable() {
 		s.refuse(msg.ID, &core.RefusalError{
 			Code:    codeReadOnly,
@@ -84,10 +86,10 @@ func (s *Server) handleWrite(ctx context.Context, msg *rpcMessage, params *execu
 	}
 	call.rootPath, call.dir = rootPath, dir
 	if params.Command == CommandVerify {
-		s.runVerify(ctx, msg, call)
+		s.runVerify(ctx, msg, call, republish)
 		return
 	}
-	s.runTriage(ctx, msg, call, params.Command)
+	s.runTriage(ctx, msg, call, params.Command, republish)
 }
 
 // findingArgumentOf reads a write command's one argument strictly: an unknown
@@ -133,21 +135,16 @@ func (s *Server) runtime() *core.Runtime {
 // runTriage flips one finding through the triage service: accept marks it
 // addressed, with the rationale `verdict triage`'s copied command carries when
 // the client sends none; dismiss marks it false-positive.
-func (s *Server) runTriage(ctx context.Context, msg *rpcMessage, call *writeCall, name string) {
-	status, rationale := statusFalsePositive, call.arg.Rationale
+func (s *Server) runTriage(
+	ctx context.Context, msg *rpcMessage, call *writeCall, name string, republish func(*writeCall),
+) {
+	status := statusFalsePositive
 	if name == CommandAccept {
 		status = statusAddressed
-		if rationale == "" {
-			found, err := call.layer.Finding(ctx, call.rootID, call.arg.Bundle, call.arg.Sig)
-			switch {
-			case err == nil:
-				rationale = found.AcceptRationale
-			case !errors.Is(err, query.ErrNotFound):
-				s.fail(msg.ID, err)
-				return
-			}
-			// A sig the store does not hold is triage's refusal to make.
-		}
+	}
+	rationale, ok := s.rationaleFor(ctx, msg, call, name)
+	if !ok {
+		return
 	}
 	resp, ref := triagecore.Run(ctx, &triagecore.Request{
 		Runtime:        s.runtime(),
@@ -158,20 +155,45 @@ func (s *Server) runTriage(ctx context.Context, msg *rpcMessage, call *writeCall
 		Rationale:      rationale,
 		RefuseWithheld: true,
 	})
-	if ref != nil {
+	switch {
+	case ref != nil && ctx.Err() != nil:
+		// Triage refuses a cancel only before it writes.
+		s.writeError(msg.ID, rpcRequestCancelled, "request canceled", nil)
+		return
+	case ref != nil:
 		s.refuse(msg.ID, ref)
 		return
 	}
-	s.moved(ctx, call)
+	republish(call)
 	s.showMessage(msgInfo, "verdict: finding "+shortSig(resp.Data.Sig)+" marked "+resp.Data.Status)
 	s.writeEnvelope(msg.ID, core.RenderEnvelope(verbName, "", call.arg.Bundle, resp.At, resp.Next,
 		resp.Warnings, resp.Data.Wire(), nil))
 }
 
+// rationaleFor is what a triage command records, false once answered: the
+// client's, or for an accept with none the stored finding's. That reads the
+// record alone, patch.json being verify's to read. A sig the store does not
+// hold reads as "", for triage to refuse.
+func (s *Server) rationaleFor(ctx context.Context, msg *rpcMessage, call *writeCall, name string) (string, bool) {
+	if name != CommandAccept || call.arg.Rationale != "" {
+		return call.arg.Rationale, true
+	}
+	rationale, err := call.layer.AcceptRationale(ctx, call.rootID, call.arg.Bundle, call.arg.Sig)
+	switch {
+	case err == nil, errors.Is(err, query.ErrNotFound):
+		return rationale, true
+	case ctx.Err() != nil:
+		s.writeError(msg.ID, rpcRequestCancelled, "request canceled", nil)
+	default:
+		s.fail(msg.ID, err)
+	}
+	return "", false
+}
+
 // runVerify runs the bundle's check for one finding through the verify service
 // under the enforced sandbox, holding the findings-store lock as a `serve`
 // verify job does.
-func (s *Server) runVerify(ctx context.Context, msg *rpcMessage, call *writeCall) {
+func (s *Server) runVerify(ctx context.Context, msg *rpcMessage, call *writeCall, republish func(*writeCall)) {
 	unlock, ref := lockBundle(ctx, call.dir)
 	if ref != nil {
 		s.refuse(msg.ID, ref)
@@ -182,8 +204,13 @@ func (s *Server) runVerify(ctx context.Context, msg *rpcMessage, call *writeCall
 	if found == nil {
 		return
 	}
-	short := shortSig(textOf(found.Record, "sig"))
+	sig := textOf(found.Record, "sig")
+	short := shortSig(sig)
+	// The service holds its own read of patch.json to this check: a fix agent
+	// can replace the file after the gate, and the lock does not stop it.
+	want := &verifycore.ExpectedCheck{Finding: sig}
 	if found.Check != nil {
+		want.Command = found.Check.Command
 		s.logf(msgInfo, "verdict: verifying %s in the sandbox: %s", short, plainLine(found.Check.Command))
 	}
 	req := verifycore.SandboxedRequest(&core.ReadRequest{
@@ -193,8 +220,9 @@ func (s *Server) runVerify(ctx context.Context, msg *rpcMessage, call *writeCall
 		RepoRoot: call.rootPath,
 	}, s.cfg.Environ)
 	req.Commander = coreexec.Watchdog{}
+	req.Expect = want
 	resp, ref := s.verifyService()(ctx, req)
-	s.moved(ctx, call)
+	republish(call)
 	switch {
 	case ref == nil:
 		s.answerVerify(msg, call, short, resp)
@@ -265,10 +293,14 @@ func lockBundle(ctx context.Context, dir string) (func(), *core.RefusalError) {
 }
 
 // moved republishes after a write: every cached view drops, the written root
-// recomposes, and its diagnostics go out before the command's answer.
-func (s *Server) moved(ctx context.Context, call *writeCall) {
+// recomposes, and its diagnostics go out before the command's answer. The
+// write already happened, so this runs on the session's context, bounded, and
+// not on the request's: a cancel cannot leave the old diagnostics up.
+func (s *Server) moved(session context.Context, call *writeCall) {
 	s.composeMu.Lock()
 	defer s.composeMu.Unlock()
+	ctx, cancel := context.WithTimeout(session, s.lim.refresh)
+	defer cancel()
 	call.layer.Invalidate()
 	s.stateMu.Lock()
 	roots := s.rootsSnapshot()
@@ -277,6 +309,10 @@ func (s *Server) moved(ctx context.Context, call *writeCall) {
 		if roots[i].ID == call.rootID {
 			s.compose(ctx, &roots[i], false)
 		}
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		s.logf(msgWarning, "verdict: diagnostics did not refresh within %s of the write; run %s",
+			s.lim.refresh, CommandRefresh)
 	}
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()

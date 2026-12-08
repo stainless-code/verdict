@@ -65,10 +65,13 @@ save_msg="$(jq -cn --arg u "$URI" --arg t "$TEXT"$'\n' '{jsonrpc:"2.0",method:"t
 change_msg() { jq -cn --arg u "$URI" --argjson v "$1" '{jsonrpc:"2.0",method:"textDocument/didChange",
   params:{textDocument:{uri:$u,version:$v},contentChanges:[{text:"edited\n"}]}}'; }
 
+# An editor with code action literal support, the shape most legs assert.
+EDITOR_CAPS='{"textDocument":{"codeAction":{"codeActionLiteralSupport":{"codeActionKind":{"valueSet":["quickfix"]}}}}}'
+
 # Leg 1: handshake, initial publish, didOpen, then an unchanged save and two
 # keystrokes that must write nothing before the barrier's -32601.
 {
-  lsp_frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"capabilities":{}}}'
+  lsp_frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"capabilities":'"$EDITOR_CAPS"'}}'
   lsp_frame '{"jsonrpc":"2.0","method":"initialized","params":{}}'
   lsp_frame "$open_msg"
   lsp_frame '{"jsonrpc":"2.0","id":2,"method":"verdict/barrier"}'
@@ -240,8 +243,9 @@ printf '[%s]' "$(finding "$SIG_CRIT" open critical 2)" | eval_write_findings loc
 at_line() { jq -cn --arg u "$URI" --argjson id "$1" --arg m "$2" '{jsonrpc:"2.0",id:$id,method:$m,
   params:{textDocument:{uri:$u},position:{line:1,character:0},
     range:{start:{line:1,character:0},end:{line:1,character:0}},context:{diagnostics:[]}}}'; }
+CAPS="$EDITOR_CAPS"
 session() { # stdout = a whole session running the given request bodies
-  lsp_frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}'
+  lsp_frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":'"$CAPS"'}}'
   lsp_frame '{"jsonrpc":"2.0","method":"initialized","params":{}}'
   local body
   for body in "$@"; do lsp_frame "$body"; done
@@ -264,6 +268,22 @@ if jq -se '.[] | select(.id == 3) | .result |
 else
   bad "code actions drifted: $(jq -sc '.[] | select(.id == 3)' <"$OUT" | head -c 600)"
 fi
+CAPS='{"textDocument":{"hover":{"contentFormat":["plaintext"]}}}'
+session "$(at_line 2 textDocument/hover)" "$(at_line 3 textDocument/codeAction)" >"$EVAL_SANDBOX/leg6plain.frames"
+CAPS="$EDITOR_CAPS"
+cp "$OUT" "$EVAL_SANDBOX/leg6.out"
+run_lsp --root "$EVAL_SANDBOX" --no-watch <"$EVAL_SANDBOX/leg6plain.frames"
+split_frames
+if jq -se '(.[] | select(.id == 1) | .result.capabilities.codeActionProvider == true) and
+  (.[] | select(.id == 2) | .result.contents | (.kind == "plaintext") and
+    (.value | startswith("critical · rigor walked · open"))) and
+  (.[] | select(.id == 3) | .result | map(.command) ==
+    ["verdict.accept", "verdict.dismiss", "verdict.dismiss", "verdict.dismiss"])' <"$OUT" >/dev/null; then
+  good "a command-only, plaintext client gets commands and a plain text hover"
+else
+  bad "command-only client drifted: $(jq -sc '.[] | select(.id == 2 or .id == 3)' <"$OUT" | head -c 600)"
+fi
+cp "$EVAL_SANDBOX/leg6.out" "$OUT"
 ACCEPT="$(jq -sc '.[] | select(.id == 3) | .result[0].command |
   {jsonrpc: "2.0", id: 2, method: "workspace/executeCommand", params: {command: .command, arguments: .arguments}}' <"$OUT")"
 BEFORE="$(store_sum)"

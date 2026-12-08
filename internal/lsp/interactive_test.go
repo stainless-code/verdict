@@ -487,6 +487,9 @@ func TestVerifyRunsAsVerifySandbox(t *testing.T) {
 	wantText(t, "shown", shownMessages(t, frames), "verdict: verify c1111111: fail")
 	req := <-asked
 	wantSandboxedOnly(t, &req)
+	if req.Expect == nil || *req.Expect != (verifycore.ExpectedCheck{Finding: sigCrit, Command: "go test ./..."}) {
+		t.Errorf("expected check = %+v", req.Expect)
+	}
 	wantText(t, "request target", strings.Join([]string{req.Repo, req.Pr, req.RepoRoot, strings.Join(req.Environ, " ")}, " | "),
 		strings.Join([]string{"acme/app", "local-1", root, "PATH=/bin"}, " | "))
 	finishOK(t, s, 4)
@@ -511,6 +514,25 @@ func TestVerifyPassesTheServiceRefusalThrough(t *testing.T) {
 	_, resp := execute(s, 3, CommandVerify, target(root, sigCrit))
 	refusedWith(t, "verify with no patch.json", &resp, "missing-patch")
 	finishOK(t, s, 4)
+}
+
+// wantBlockedWrite fails unless the check ran as far as its write and the
+// write failed: touch names the path it could not create.
+func wantBlockedWrite(t *testing.T, resp *wireFrame) {
+	t.Helper()
+	var attempt struct {
+		Data core.VerifyData `json:"data"`
+	}
+	if err := json.Unmarshal(resp.Result, &attempt); err != nil {
+		t.Fatalf("verify = %s: %v", resp.raw, err)
+	}
+	tail := attempt.Data.OutputTail
+	for _, want := range []string{"attempting-escape", "touch: ", "escaped"} {
+		if !strings.Contains(tail, want) {
+			t.Errorf("a write outside the sandbox printed %q, want %q", tail, want)
+		}
+	}
+	wantText(t, "a write outside the sandbox", attempt.Data.Status, core.VerifyFail)
 }
 
 // TestVerifyUnderTheRealSandbox runs a check end to end: it runs sandboxed,
@@ -541,13 +563,13 @@ func TestVerifyUnderTheRealSandbox(t *testing.T) {
 	writePatch(t, root, sigCrit, "touch /var/verdict-escaped", "")
 	_, resp = execute(s, 5, CommandVerify, target(root, sigCrit))
 	refusedWith(t, "an escaping verifyCmd", &resp, "verify-repo-escape")
-	// What the static check cannot see, the sandbox stops.
-	writeFile(t, root, "escape.sh", "touch '"+escaped+"'\n")
+	// What the static check cannot see, the sandbox stops. The script is
+	// staged, so the snapshot holds it, and it says it ran before it writes.
+	writeFile(t, root, "escape.sh", "echo attempting-escape >&2\ntouch '"+escaped+"'\n")
+	gitAdd(t, root, "escape.sh")
 	writePatch(t, root, sigCrit, "bash ./escape.sh", "")
 	_, resp = execute(s, 6, CommandVerify, target(root, sigCrit))
-	if !strings.Contains(string(resp.Result), `"status":"fail"`) {
-		t.Errorf("a write outside the sandbox = %s", resp.raw)
-	}
+	wantBlockedWrite(t, &resp)
 	if _, err := os.Stat(escaped); err == nil {
 		t.Error("the check wrote outside the sandbox")
 	}

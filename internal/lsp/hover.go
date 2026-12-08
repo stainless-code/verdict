@@ -100,15 +100,16 @@ func (s *Server) handleHover(ctx context.Context, msg *rpcMessage) {
 		s.writeResult(msg.ID, nil)
 		return
 	}
+	view := hoverView{plain: s.clientReads().plainHover}
 	sections := make([]string, 0, len(shown)+1)
 	for i := range shown {
-		sections = append(sections, hoverSection(&shown[i]))
+		sections = append(sections, view.section(&shown[i]))
 	}
 	if left > 0 {
 		sections = append(sections, "Findings here not shown: "+strconv.Itoa(left)+".")
 	}
 	s.writeResult(msg.ID, hoverResult{
-		Contents: markupContent{Kind: markupMarkdown, Value: strings.Join(sections, paragraphBreak+"---"+paragraphBreak)},
+		Contents: markupContent{Kind: view.kind(), Value: strings.Join(sections, paragraphBreak+"---"+paragraphBreak)},
 		Range:    shown[0].diag.Range,
 	})
 }
@@ -133,98 +134,129 @@ func lastLine(r lspRange) int {
 	return r.End.Line
 }
 
-// hoverSection renders one finding. Everything from the store is untrusted:
-// prose is neutralized, the quote sits in a fence it cannot close, and every
-// other value is a code span.
-func hoverSection(shown *shownFinding) string {
-	rec := shown.finding.Record
-	head := []string{"**" + label(textOf(rec, "severity"), "untagged") + "**"}
-	if rigor := textOf(rec, "rigor"); rigor != "" {
-		head = append(head, "rigor "+span1(rigor))
+// hoverView renders findings in the markup the client reads. Both shapes cap
+// each value alike and drop control and bidi runes. Everything from the store
+// is untrusted: in Markdown, prose is neutralized, the quote sits in a fence
+// it cannot close, and every other value is a code span; in plain text, the
+// body and quote are indented, so neither can pass for one of verdict's lines.
+type hoverView struct{ plain bool }
+
+const plainIndent = "  "
+
+func (v hoverView) kind() string {
+	if v.plain {
+		return markupPlaintext
 	}
-	head = append(head, span1(textOf(rec, "status")))
+	return markupMarkdown
+}
+
+// section renders one finding.
+func (v hoverView) section(shown *shownFinding) string {
+	rec := shown.finding.Record
+	severity := label(textOf(rec, "severity"), "untagged")
+	if !v.plain {
+		severity = "**" + severity + "**"
+	}
+	head := []string{severity}
+	if rigor := textOf(rec, "rigor"); rigor != "" {
+		head = append(head, "rigor "+v.value(rigor))
+	}
+	head = append(head, v.value(textOf(rec, "status")))
 	parts := []string{strings.Join(head, messageSep)}
-	if body := hoverProse(textOf(rec, "body")); body != "" {
+	if body := v.prose(textOf(rec, "body")); body != "" {
 		parts = append(parts, body)
 	}
 	quoteStatus := textOf(objectOf(rec, "verification"), "quote")
 	if quote := textOf(rec, "quote"); quote != "" {
 		title := "Evidence"
 		if quoteStatus != "" {
-			title += " (quote " + quoteWord(quoteStatus) + ")"
+			title += " (quote " + v.quoteWord(quoteStatus) + ")"
 		}
-		parts = append(parts, title+":", fenced(quote))
+		parts = append(parts, title+":", v.quote(quote))
 	}
-	return strings.Join(append(parts, hoverFacts(shown)), paragraphBreak)
+	return strings.Join(append(parts, v.facts(shown)), paragraphBreak)
 }
 
-// hoverFacts is the finding's list: lens, rule, KB-IDs, proof, and identity.
-func hoverFacts(shown *shownFinding) string {
+// facts is the finding's list: lens, rule, KB-IDs, proof, and identity.
+func (v hoverView) facts(shown *shownFinding) string {
 	rec := shown.finding.Record
 	var facts []string
 	if lens := textOf(rec, "lens"); lens != "" {
-		facts = append(facts, "- Lens: "+span1(lens))
+		facts = append(facts, "- Lens: "+v.value(lens))
 	}
-	if rule := ruleFact(rec); rule != "" {
+	if rule := v.rule(rec); rule != "" {
 		facts = append(facts, "- Rule: "+rule)
 	}
 	if len(shown.finding.Rules) > 0 {
-		facts = append(facts, "- KB: "+kbFact(&shown.root, shown.finding.Rules))
+		facts = append(facts, "- KB: "+v.kb(&shown.root, shown.finding.Rules))
 	}
-	facts = append(facts, "- Proof: "+proofFact(shown.finding.Check),
-		"- Finding "+span1(shortSig(shown.diag.Data.Sig))+" in "+span1(shown.diag.Data.Bundle))
+	facts = append(facts, "- Proof: "+v.proof(shown.finding.Check),
+		"- Finding "+v.value(shortSig(shown.diag.Data.Sig))+" in "+v.value(shown.diag.Data.Bundle))
 	return strings.Join(facts, newline)
 }
 
-// ruleFact names the tool and rule that raised a finding, "" for neither.
-func ruleFact(rec *jq.Obj) string {
+// rule names the tool and rule that raised a finding, "" for neither.
+func (v hoverView) rule(rec *jq.Obj) string {
 	var rule []string
 	for _, key := range []string{"tool", "rule_id"} {
-		if v := textOf(rec, key); v != "" {
-			rule = append(rule, span1(v))
+		if found := textOf(rec, key); found != "" {
+			rule = append(rule, v.value(found))
 		}
 	}
 	return strings.Join(rule, " ")
 }
 
-// kbFact lists the KB-IDs, each linked to its row when the root has one.
-func kbFact(root *servedRoot, rules []query.RuleRef) string {
+// kb lists the KB-IDs, each with its row when the root has one.
+func (v hoverView) kb(root *servedRoot, rules []query.RuleRef) string {
 	ids := make([]string, 0, len(rules))
 	for _, ref := range rules {
-		id := span1(ref.ID)
+		id := v.value(ref.ID)
 		if ref.Path != "" {
-			id = "[" + id + "](" + root.uriFor(ref.Path) + "#L" + strconv.Itoa(ref.Line) + ")"
+			row := root.uriFor(ref.Path) + "#L" + strconv.Itoa(ref.Line)
+			if v.plain {
+				id += " (" + row + ")"
+			} else {
+				id = "[" + id + "](" + row + ")"
+			}
 		}
 		ids = append(ids, id)
 	}
 	return strings.Join(ids, ", ")
 }
 
-// proofFact is the check's verify status and command.
-func proofFact(check *query.FindingCheck) string {
+// proof is the check's verify status and command.
+func (v hoverView) proof(check *query.FindingCheck) string {
 	switch {
 	case check == nil:
 		return "no check for this finding"
 	case check.Status == "":
-		return "not run" + messageSep + span1(check.Command)
+		return "not run" + messageSep + v.value(check.Command)
 	default:
-		return span1(check.Status) + messageSep + span1(check.Command)
+		return v.value(check.Status) + messageSep + v.value(check.Command)
 	}
 }
 
-// hoverProse renders a finding body, one neutralized paragraph per line.
-func hoverProse(body string) string {
+// prose renders a finding body, one paragraph or indented line per line.
+func (v hoverView) prose(body string) string {
 	var out []string
 	for line := range strings.SplitSeq(untrusted.CapRunes(body, maxHoverBodyRunes), newline) {
-		if p := untrusted.Paragraph(plainLine(line)); p != "" {
-			out = append(out, p)
+		text := plainLine(line)
+		switch {
+		case text == "":
+		case v.plain:
+			out = append(out, plainIndent+text)
+		default:
+			out = append(out, untrusted.Paragraph(text))
 		}
+	}
+	if v.plain {
+		return strings.Join(out, newline)
 	}
 	return strings.Join(out, paragraphBreak)
 }
 
-// fenced renders a quote as a code block, indentation kept, tabs included.
-func fenced(quote string) string {
+// quote renders the evidence quote, indentation kept, tabs included.
+func (v hoverView) quote(quote string) string {
 	lines := strings.Split(untrusted.CapRunes(quote, maxHoverQuoteRunes), newline)
 	for i := range lines {
 		cells := strings.Split(lines[i], "\t")
@@ -234,23 +266,31 @@ func fenced(quote string) string {
 		lines[i] = strings.Join(cells, "\t")
 	}
 	body := strings.TrimRight(strings.Join(lines, newline), newline)
+	if v.plain {
+		return plainIndent + strings.ReplaceAll(body, newline, newline+plainIndent)
+	}
 	fence := untrusted.FenceFor(body, minFence)
 	return fence + newline + body + newline + fence
 }
 
-// span1 renders one stored value as a capped, one-line code span.
-func span1(v string) string {
-	return untrusted.CodeSpan(untrusted.CapRunes(plainLine(v), maxHoverFieldRunes))
+// value renders one stored value on one line, capped, as a code span in
+// Markdown.
+func (v hoverView) value(stored string) string {
+	text := untrusted.CapRunes(plainLine(stored), maxHoverFieldRunes)
+	if v.plain {
+		return text
+	}
+	return untrusted.CodeSpan(text)
 }
 
 // quoteWord is a stored quote status for prose: one of the schema's words as
-// is, anything else as a code span, so the store cannot inject Markdown.
-func quoteWord(v string) string {
-	switch v {
+// is, anything else as a value, so the store cannot inject Markdown.
+func (v hoverView) quoteWord(status string) string {
+	switch status {
 	case "unchecked", "verified", "unverified":
-		return v
+		return status
 	}
-	return span1(v)
+	return v.value(status)
 }
 
 // label is a stored word for bold text, or fallback when it is empty or not a

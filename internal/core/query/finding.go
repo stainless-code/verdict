@@ -21,8 +21,6 @@ type Finding struct {
 	// OtherCheck is the sig of the finding patch.json's check names when that
 	// is not this one, else empty.
 	OtherCheck string
-	// AcceptRationale is the rationale the copied `triage` command carries.
-	AcceptRationale string
 	// Rules are the knowledge-base rows the finding's `kb` ids name, in the
 	// finding's order.
 	Rules []RuleRef
@@ -54,14 +52,24 @@ func (l *Layer) Finding(ctx context.Context, rootID, bundle, sig string) (*Findi
 		return nil, err
 	}
 	out := &Finding{
-		Record:          stored.record,
-		Rules:           ruleRefs(stored.root, stored.record),
-		AcceptRationale: triageRationale(stored.record),
+		Record: stored.record,
+		Rules:  ruleRefs(stored.root, stored.record),
 	}
 	if err := l.readCheck(ctx, stored, bundle, out); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// AcceptRationale is the rationale the copied `triage` command
+// carries, read from the record alone: an accept writes only the
+// findings store, so an unreadable patch.json does not block it.
+func (l *Layer) AcceptRationale(ctx context.Context, rootID, bundle, sig string) (string, error) {
+	stored, err := l.storedRecord(ctx, rootID, bundle, sig)
+	if err != nil {
+		return "", err
+	}
+	return triageRationale(stored.record), nil
 }
 
 // storedFinding is one record a surface may publish, with where it was read.

@@ -67,8 +67,11 @@ const (
 // kindQuickFix is the one CodeActionKind the server offers.
 const kindQuickFix = "quickfix"
 
-// markupMarkdown is the MarkupKind a hover answers in.
-const markupMarkdown = "markdown"
+// The MarkupKinds a hover answers in.
+const (
+	markupMarkdown  = "markdown"
+	markupPlaintext = "plaintext"
+)
 
 // textDocumentSyncFull is TextDocumentSyncKind.Full: a didChange carries the
 // whole buffer.
@@ -111,7 +114,18 @@ type initializeParams struct {
 	RootURI               *string           `json:"rootUri"`
 	RootPath              *string           `json:"rootPath"`
 	InitializationOptions json.RawMessage   `json:"initializationOptions"`
+	Capabilities          json.RawMessage   `json:"capabilities"`
 	WorkspaceFolders      []workspaceFolder `json:"workspaceFolders"`
+}
+
+// clientSupport is what the client said it can read, of what this server can
+// answer in more than one shape.
+type clientSupport struct {
+	// literals is `textDocument.codeAction.codeActionLiteralSupport`: without
+	// it a code action answer is a list of commands.
+	literals bool
+	// plainHover is a `textDocument.hover.contentFormat` that omits markdown.
+	plainHover bool
 }
 
 type workspaceFolder struct {
@@ -150,7 +164,7 @@ type serverCapabilities struct { //nolint:govet // field order mirrors the wire 
 	PositionEncoding       string                `json:"positionEncoding"`
 	TextDocumentSync       textDocumentSync      `json:"textDocumentSync"`
 	HoverProvider          bool                  `json:"hoverProvider"`
-	CodeActionProvider     *codeActionOptions    `json:"codeActionProvider,omitempty"`
+	CodeActionProvider     any                   `json:"codeActionProvider,omitempty"` // true or codeActionOptions
 	ExecuteCommandProvider executeCommandOptions `json:"executeCommandProvider"`
 	Workspace              *workspaceOptions     `json:"workspace,omitempty"`
 }

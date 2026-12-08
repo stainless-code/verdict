@@ -100,7 +100,7 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	}
 	defer bundle.close()
 	now := req.TimeUTC()
-	vcmd, ref := readVerifyCmd(bundle)
+	vcmd, ref := bundle.acceptedCmd(req.Expect)
 	if ref != nil {
 		return nil, st.withWarnings(ref)
 	}
@@ -447,7 +447,8 @@ func runStatus(passed bool) string {
 
 // proposes reports whether patch.json still names command as its verifyCmd.
 func proposes(bundle *bundleHandle, command string) bool {
-	vcmd, ref := readVerifyCmd(bundle)
+	raw, err := bundle.read(patchFile)
+	vcmd, ref := verifyCmdOf(bundle.dir, raw, err)
 	return ref == nil && vcmd == command
 }
 
@@ -455,19 +456,44 @@ func (st *state) childEnv() []string {
 	return st.env
 }
 
-// readVerifyCmd reads patch.json's verifyCmd with `jq -r` semantics: a
+// expectedRefusal holds the run to the check a caller's gate accepted, judged
+// on the snapshot the run and its receipt use: the same command, and no
+// finding named but the expected one.
+func expectedRefusal(want *ExpectedCheck, dir, sig, vcmd string) *core.RefusalError {
+	if want == nil {
+		return nil
+	}
+	if sig != "" {
+		entries, err := readcommon.LoadFindings(dir)
+		if err != nil {
+			return failed(err)
+		}
+		if named := readcommon.ResolveSig(entries, sig); named != want.Finding {
+			return &core.RefusalError{Code: codeNoVerifyCmd, Message: core.Msgf(
+				"patch.json's verifyCmd checks finding %s, not %s",
+				readcommon.Prefix(sig), readcommon.Prefix(want.Finding))}
+		}
+	}
+	if vcmd != want.Command {
+		return &core.RefusalError{Code: codeNoVerifyCmd, Message: core.Msgf(
+			"patch.json's verifyCmd is not the one read for finding %s, so nothing ran",
+			readcommon.Prefix(want.Finding))}
+	}
+	return nil
+}
+
+// verifyCmdOf is one patch.json read's verifyCmd with `jq -r` semantics: a
 // missing or null verifyCmd reads empty (refusing no-verify-cmd, the
 // fallback a corrupt store gets); any other
 // non-string renders the way jq -r would print it.
-func readVerifyCmd(bundle *bundleHandle) (string, *core.RefusalError) {
-	raw, err := bundle.read(patchFile)
+func verifyCmdOf(dir string, raw []byte, err error) (string, *core.RefusalError) {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "", missingPatchRefusal(bundle.dir)
+		return "", missingPatchRefusal(dir)
 	case err != nil:
 		// A patch.json the pinned root will not open (a symlink out of the
 		// bundle, a directory, a FIFO) is a damaged store, never a command.
-		return "", corruptStoreRefusal(bundle.dir)
+		return "", corruptStoreRefusal(dir)
 	}
 	doc, err := jq.Decode(raw)
 	if err != nil {

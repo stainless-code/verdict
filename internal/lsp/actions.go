@@ -48,7 +48,20 @@ func (s *Server) handleCodeAction(ctx context.Context, msg *rpcMessage) {
 		s.logf(msgInfo, "verdict: code actions cover %d findings on these lines; %d more are left out",
 			len(shown), left)
 	}
-	s.writeResult(msg.ID, actions)
+	s.writeResult(msg.ID, answerFor(s.clientReads(), actions))
+}
+
+// answerFor is the actions as the client reads them: without literal support,
+// each action's command, under the action's title.
+func answerFor(client clientSupport, actions []codeAction) any {
+	if client.literals {
+		return actions
+	}
+	out := make([]command, 0, len(actions))
+	for i := range actions {
+		out = append(out, actions[i].Command)
+	}
+	return out
 }
 
 func findingActions(shown *shownFinding) []codeAction {

@@ -14,8 +14,8 @@ import (
 const codeBadParams = "bad-params"
 
 // handleExecuteCommand runs one command. An unknown name refuses with the
-// advertised set.
-func (s *Server) handleExecuteCommand(ctx context.Context, msg *rpcMessage) {
+// advertised set. republish is what a command that wrote calls.
+func (s *Server) handleExecuteCommand(ctx context.Context, msg *rpcMessage, republish func(*writeCall)) {
 	var params executeCommandParams
 	if err := json.Unmarshal(msg.Params, &params); err != nil {
 		s.refuseParams(msg.ID, "workspace/executeCommand params are not an object: "+err.Error())
@@ -25,10 +25,11 @@ func (s *Server) handleExecuteCommand(ctx context.Context, msg *rpcMessage) {
 	case CommandRefresh:
 		s.handleRefresh(ctx, msg)
 	case CommandAccept, CommandDismiss, CommandVerify:
-		s.handleWrite(ctx, msg, &params)
+		s.handleWrite(ctx, msg, &params, republish)
 	default:
+		advertised := capabilities(false, s.writable(), clientSupport{}).ExecuteCommandProvider.Commands
 		s.refuseParams(msg.ID, "unknown command "+quote(params.Command)+
-			"; this server advertises "+strings.Join(capabilities(false, s.writable()).ExecuteCommandProvider.Commands, ", "))
+			"; this server advertises "+strings.Join(advertised, ", "))
 	}
 }
 

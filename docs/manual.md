@@ -2958,7 +2958,8 @@ verdict lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles 
 
 `initialize` advertises exactly what ships: `positionEncoding: "utf-16"`,
 `textDocumentSync` with `openClose`, `change: 1` (full), and `save.includeText`,
-`hoverProvider`, `codeActionProvider` (`quickfix`), and
+`hoverProvider`, `codeActionProvider` (`quickfix`; plain `true` for a client
+without `codeActionLiteralSupport`), and
 `executeCommandProvider.commands: ["verdict.refresh", "verdict.accept",
 "verdict.dismiss", "verdict.verify"]`, plus the `workspace` capability above
 when the client's folders are the roots. Under `--read-only` there is no
@@ -3104,7 +3105,9 @@ run` when none is claimed). Like `serve`, `lsp` runs no git to read a pull
 request's head, so a pass on a PR bundle reads `unproven` there; a local bundle
 reads `stale` when its content moved. A `patch.json` that names another finding
 is not this one's proof. Stored text cannot form a Markdown link, image, or
-HTML tag there. At most 8 findings under one position are shown.
+HTML tag there. A client whose `hover.contentFormat` omits `markdown` gets
+plain text, the body and quote indented. At most 8 findings under one position
+are shown.
 
 **Code actions** on a finding's line, each a command with the finding as its
 argument:
@@ -3115,6 +3118,9 @@ argument:
   as described, the case is already handled elsewhere, or the behavior is
   intended.
 - _verify_: offered when `patch.json` holds a check for the finding.
+
+A client without `codeActionLiteralSupport` gets the same list as plain
+commands.
 
 **Commands.** `verdict.accept`, `verdict.dismiss`, and `verdict.verify` take
 one argument, `{"root": "…", "bundle": "…", "sig": "…"}`, the values a
@@ -3129,8 +3135,9 @@ everywhere.
 `verdict.verify` runs the bundle's check as `verdict verify --sandbox` does,
 with the same refusals, a 300-second timeout as in `serve`, no extra
 environment names, and never the network-only opt-in. A `patch.json` that
-checks another finding refuses `no-verify-cmd`. `$/cancelRequest` stops a
-running check.
+checks another finding refuses `no-verify-cmd`, and so does one replaced
+between the command being read for the finding and run. `$/cancelRequest` stops
+a running check. A cancel after a write is stored does not stop the republish.
 
 A command answers the verb envelope (`verb: "lsp"`) with the `triage` or
 `verify` data, and shows its outcome with `window/showMessage`. A refusal is

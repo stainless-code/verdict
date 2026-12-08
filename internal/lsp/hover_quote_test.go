@@ -26,7 +26,7 @@ func TestHoverQuoteStatusIsNeverMarkdown(t *testing.T) {
 	} {
 		rec := jq.NewObj("severity", "critical", "status", "open", "quote", "x := 1",
 			"verification", jq.NewObj("quote", tc.status))
-		got := hoverSection(&shownFinding{finding: &query.Finding{Record: rec}})
+		got := hoverView{}.section(&shownFinding{finding: &query.Finding{Record: rec}})
 		if !strings.Contains(got, "\n\n"+tc.want+"\n\n") {
 			t.Errorf("status %q: hover =\n%s\nwant a line %q", tc.status, got, tc.want)
 		}

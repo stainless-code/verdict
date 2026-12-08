@@ -2,6 +2,14 @@ package verifycore
 
 import "github.com/stainless-code/verdict/internal/core"
 
+// ExpectedCheck is the patch.json check a surface read for one finding.
+type ExpectedCheck struct {
+	// Finding is the finding's full sig.
+	Finding string
+	// Command is the verifyCmd read for it, empty when none was.
+	Command string
+}
+
 // Request is the verify service invocation: the read runtime and
 // positionals, the raw --timeout value (so bad-timeout stays a typed
 // refusal at exit 1), the ordered process-environ snapshot the child
@@ -22,6 +30,11 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	// these fields.
 	Group   string
 	Command string
+	// Expect, when set, binds the patch.json path to the check a caller
+	// already accepted for one finding: patch.json replaced since then
+	// refuses no-verify-cmd before anything runs. It is the calling surface's
+	// own gate, never an argument, so no tool schema carries it.
+	Expect *ExpectedCheck `json:"-"`
 	// Sandbox wraps the executed command in the host's enforced sandbox:
 	// bwrap on Linux (no network, empty credential dirs, a writable reviewed
 	// root, a private /tmp) and sandbox-exec on macOS (no network, no Mach

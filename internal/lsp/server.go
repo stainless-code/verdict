@@ -45,6 +45,8 @@ const (
 	// shutdownGrace is how long `shutdown` lets in-flight requests finish
 	// before canceling the rest.
 	shutdownGrace = 5 * time.Second
+	// refreshBudget bounds the recomposition after a write.
+	refreshBudget = 30 * time.Second
 )
 
 // ErrExitWithoutShutdown is Serve's result when the client sent `exit`
@@ -63,6 +65,7 @@ type ReadModel interface {
 	Detail(ctx context.Context, rootID, bundle string) (*query.View, error)
 	Diff(ctx context.Context, rootID, bundle string) (*query.View, error)
 	Finding(ctx context.Context, rootID, bundle, sig string) (*query.Finding, error)
+	AcceptRationale(ctx context.Context, rootID, bundle, sig string) (string, error)
 	ResolveBundle(rootID, bundle string) (string, string, error)
 	Invalidate()
 	Changes(ctx context.Context) <-chan query.Change
@@ -114,6 +117,7 @@ type Config struct { //nolint:govet // the grouping documents the injection surf
 type limits struct {
 	grace      time.Duration
 	resolve    time.Duration
+	refresh    time.Duration
 	docs       int
 	findings   int
 	frameBytes int
@@ -132,6 +136,10 @@ func (l limits) withDefaults() limits {
 	def.resolve = resolveBudget
 	if l.resolve > 0 {
 		def.resolve = l.resolve
+	}
+	def.refresh = refreshBudget
+	if l.refresh > 0 {
+		def.refresh = l.refresh
 	}
 	for _, pair := range []struct{ src, dst *int }{
 		{&l.docs, &def.docs},
@@ -206,6 +214,7 @@ type Server struct { //nolint:govet // the grouping separates config, protocol s
 	layer    ReadModel
 	roots    []servedRoot
 	initOpts initOptions
+	client   clientSupport
 	states   map[string]*bundleState
 	docs     map[string]*document
 	docBytes int
