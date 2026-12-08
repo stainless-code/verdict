@@ -199,7 +199,7 @@ func (st *state) execute(
 	// The previous receipt goes before the command starts, so a run that
 	// fails, aborts, or cannot record never leaves an earlier pass; the sig
 	// was read when the bundle was pinned, before the command could edit it.
-	if ref := bundle.dropReceipt(); ref != nil {
+	if ref := bundle.dropReceipt(ReceiptFile); ref != nil {
 		st.releaseSandbox(sb)
 		return nil, st.withWarnings(ref)
 	}

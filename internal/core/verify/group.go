@@ -239,7 +239,7 @@ func (st *state) executeValidation(ctx context.Context, dir, now string, req *Re
 		return nil, st.withWarnings(ref)
 	}
 	defer bundle.close()
-	if _, ref := bundle.history(); ref != nil {
+	if ref := bundle.readyGroup(filepath.Base(run.receiptPath)); ref != nil {
 		st.releaseSandbox(run.sandbox)
 		return nil, st.withWarnings(ref)
 	}

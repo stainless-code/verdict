@@ -6,4 +6,6 @@
 
 `verify <owner/repo> <pr> --rerun` replays the recorded commands offline and reports `fresh-pass`, `fail` or `stale`. A command runs only on the content its record tested; moved content reads `stale`, and nothing runs. A re-run never gets a broader posture than the recorded run (`posture-broader`). A `VERIFIED` claim on moved content is now called `stale`, and `report` marks `data.patch.verifyStatus`.
 
-An older `verdict` cannot read a receipt that records a sandbox or an environment allowance, and applies no claim from it: record with the version that ran `verify`.
+**Breaking:**
+
+- An older `verdict` ignores claims from receipts that record a sandbox or an environment allowance: record with the version that ran `verify`.

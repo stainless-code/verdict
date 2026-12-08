@@ -288,7 +288,7 @@ func receiptBindingGap(receipt *core.VerifyReceipt, tree, treeGap, full, vcmd st
 		return fmt.Sprintf("the verify receipt ran %q, not the claim's %q", receipt.Command, vcmd)
 	}
 	if receipt.Sig != "" {
-		if gap := receiptSigGap(receipt.Sig, full, entries); gap != "" {
+		if gap := verifycore.ReceiptSigGap(receipt.Sig, full, entries); gap != "" {
 			return gap
 		}
 	}
@@ -319,23 +319,3 @@ func (st *state) gradedTree() (tree, gap string) {
 // staleGap opens the gap of a passing receipt whose content has moved: the
 // claim is stale, and the finding's history says so.
 const staleGap = core.VerifyStale + ": "
-
-// minSigPrefixLen is the shortest sig prefix a receipt may name a finding by.
-const minSigPrefixLen = 8
-
-// receiptSigGap resolves the receipt's sig the way every claim resolves a
-// sig — against the store, unique or nothing — and requires it to name the
-// claim's own finding. A prefix two findings share backs neither.
-func receiptSigGap(sig, full string, entries []any) string {
-	if len(sig) < minSigPrefixLen {
-		return "the verify receipt names finding " + sig + ", too short a sig to resolve"
-	}
-	resolved, code := resolveSig(entries, sig)
-	switch {
-	case code == sigMany:
-		return "the verify receipt's finding " + readcommon.Prefix(sig) + " is ambiguous in the store"
-	case code == sigNone || resolved != full:
-		return "the verify receipt is for finding " + readcommon.Prefix(sig)
-	}
-	return ""
-}

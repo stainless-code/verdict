@@ -100,7 +100,8 @@ func TestNarrowNeverWidens(t *testing.T) {
 	}
 	want := []string{
 		"env ADDED is allowed now but was not passed then, so it is withheld",
-		"env GONE was passed then and is not now (--env-allowlist GONE passes it)",
+		"env GONE was passed then and is not now (to record a run that passes it, " +
+			"run verdict verify --env-allowlist GONE without --rerun)",
 		"verify.share lists .venv now but the recorded run did not share it, so it is withheld",
 	}
 	if !slices.Equal(st.differs, want) {

@@ -189,10 +189,15 @@ func TestRerunPostureNarrowerSaysItDiffers(t *testing.T) {
 	requireStatus(t, jsonVerify(t, root, env, "--env-allowlist", "PROOF"), "fresh-pass", 0)
 	got := jsonVerify(t, root, env, "--rerun")
 	requireStatus(t, got, "fail", 1)
-	want := []string{"env PROOF was passed then and is not now (--env-allowlist PROOF passes it)"}
+	want := []string{"env PROOF was passed then and is not now (to record a run that passes it, " +
+		"run verdict verify --env-allowlist PROOF without --rerun)"}
 	if !slices.Equal(got.Data.Checks[0].PostureDiffers, want) {
 		t.Errorf("postureDiffers = %q, want %q", got.Data.Checks[0].PostureDiffers, want)
 	}
+	// The narrower re-run is now the record, so only that advice restores it.
+	requireRefusal(t, jsonVerify(t, root, env, "--rerun", "--env-allowlist", "PROOF"), "posture-broader", "PROOF")
+	requireStatus(t, jsonVerify(t, root, env, "--env-allowlist", "PROOF"), "fresh-pass", 0)
+	requireStatus(t, jsonVerify(t, root, env, "--rerun", "--env-allowlist", "PROOF"), "fresh-pass", 0)
 }
 
 // TestRerunRefusesABroaderPosture: flags that isolate less than the recorded
@@ -370,5 +375,39 @@ func TestADamagedHistoryRunsNothing(t *testing.T) {
 		if ref == nil || ref.Code != "corrupt-store" || counter.shells != 0 {
 			t.Errorf("%s: refusal %v after %d shells, want corrupt-store after none", name, ref, counter.shells)
 		}
+	}
+}
+
+// historyBreaker damages the history while the command runs, so the run that
+// just finished cannot be added to it.
+type historyBreaker struct{ path string }
+
+func (b historyBreaker) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	if len(cmd.Argv) > 0 && cmd.Argv[0] == "bash" {
+		if err := os.WriteFile(b.path, []byte("not json"), 0o600); err != nil {
+			return core.Result{}, err
+		}
+	}
+	return coreexec.Watchdog{}.Run(ctx, cmd)
+}
+
+// TestAGroupRunThatCannotRecordLeavesNoEarlierPass: the group's previous
+// receipt goes before the command starts, so a failing run refused at the
+// history leaves nothing post could still accept.
+func TestAGroupRunThatCannotRecordLeavesNoEarlierPass(t *testing.T) {
+	root, _, dir := setupCLIGroupRepo(t)
+	requireStatus(t, jsonVerify(t, root, nil, "--group", "group-a1", "--command", "true"), "fresh-pass", 0)
+	receipt := filepath.Join(dir, "validation-group-a1.json")
+	mustRead(t, receipt)
+	req := verifycore.Request{
+		Runtime: &core.Runtime{Commander: historyBreaker{path: filepath.Join(dir, "verify-history.json")}},
+		Repo:    "acme/app", Pr: "5201", RepoRoot: root,
+		Group: "group-a1", Command: "false", TimeoutRaw: "30", Environ: os.Environ(),
+	}
+	if _, ref := verifycore.Run(t.Context(), &req); ref == nil || ref.Code != "corrupt-store" {
+		t.Fatalf("refusal %v, want corrupt-store", ref)
+	}
+	if _, err := os.Stat(receipt); !os.IsNotExist(err) {
+		t.Errorf("the earlier passing receipt is still there: %v", err)
 	}
 }

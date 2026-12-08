@@ -327,7 +327,8 @@ func (st *state) narrowEnv(recorded, now []string) (kept []string) {
 	}
 	for _, name := range recorded {
 		if !hasName(kept, name) {
-			st.differ("env " + name + " was passed then and is not now (--env-allowlist " + name + " passes it)")
+			st.differ("env " + name + " was passed then and is not now (to record a run that passes it, " +
+				"run verdict verify --env-allowlist " + name + " without --rerun)")
 		}
 	}
 	return kept
