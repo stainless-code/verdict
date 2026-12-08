@@ -2,7 +2,6 @@ package fetchcore
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/pack"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // resolveLensPacks loads the built-in, org, and repo layers and merges them.
@@ -148,13 +148,13 @@ func repoPackOrigin(snap *controls.Snapshot, name string) (pack.Origin, *core.Re
 func writeLensBodies(ctx2 *fetchRunCtx, extra string) {
 	path := ctx2.dir + suffixLensesTxt
 	if ctx2.packs == nil || len(ctx2.packs.Lenses) == 0 {
-		_ = os.Remove(path)
+		_ = storepath.Remove(path)
 		return
 	}
 	files := recallFiles(ctx2.dir, withoutExcluded(ctx2, extra))
 	note := ctx2.packs.NoteFor(files)
 	if note == "" {
-		_ = os.Remove(path)
+		_ = storepath.Remove(path)
 		return
 	}
 	if err := atomic.WriteFile(path, []byte(note)); err != nil {

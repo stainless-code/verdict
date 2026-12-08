@@ -14,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storelock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // RunState is the persisted per-run typed bundle: the fetch-time capture
@@ -85,7 +86,7 @@ func WriteRunState(dir string, rs *RunState) *stateError {
 	if serr := confineBundleDir(dir); serr != nil {
 		return serr
 	}
-	if err := os.MkdirAll(dir, stateDirPerm); err != nil {
+	if err := storepath.MkdirAll(dir, stateDirPerm); err != nil {
 		return &stateError{msg: "could not create run state directory " + rs.Name, cause: err}
 	}
 	if werr := atomic.WriteFile(path, append(raw, '\n')); werr != nil {
@@ -98,6 +99,11 @@ func WriteRunState(dir string, rs *RunState) *stateError {
 // state area: the path must resolve inside a `.verdict/state` parent, so
 // a caller-supplied bundle path can never escape to an unrelated target.
 func confineBundleDir(dir string) *stateError {
+	// Before resolving: a linked `.verdict`, state, or bundle directory would
+	// otherwise resolve to a look-alike outside the repository.
+	if err := storepath.CheckDir(dir); err != nil {
+		return &stateError{msg: err.Error(), operator: true}
+	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return &stateError{msg: "could not resolve bundle directory " + dir, cause: err}
@@ -111,6 +117,9 @@ func confineBundleDir(dir string) *stateError {
 	if parent != StateDirName || grandparent != VerdictDir {
 		outside := filepath.Join(VerdictDir, StateDirName)
 		return &stateError{msg: "refuses to write run state outside " + outside + ": " + dir, operator: true}
+	}
+	if err := storepath.CheckDir(abs); err != nil {
+		return &stateError{msg: err.Error(), operator: true}
 	}
 	return nil
 }

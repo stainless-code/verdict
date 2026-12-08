@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/reverts"
+	"github.com/stainless-code/verdict/internal/storepath"
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
@@ -35,16 +35,16 @@ func writeRevertsNote(ctx2 *fetchRunCtx, dir, extra string) {
 	file := dir + suffixRevertsTxt
 	rows, err := diffReverts(r.repoRoot, recallFiles(dir, extra))
 	if errors.Is(err, fs.ErrNotExist) {
-		_ = os.Remove(file)
+		_ = storepath.Remove(file)
 		return
 	}
 	if err != nil {
 		r.Warn(fmt.Sprintf("reverts skipped: %s (%s)", reverts.File, err.Error()))
-		_ = os.Remove(file)
+		_ = storepath.Remove(file)
 		return
 	}
 	if len(rows) == 0 {
-		_ = os.Remove(file)
+		_ = storepath.Remove(file)
 		return
 	}
 	note, shown, flag := renderRevertsNote(rows)

@@ -2,7 +2,6 @@ package fetchcore
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/stainless-code/verdict/internal/envsecret"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // sensNameSet lists the exact secret-adjacent basenames.
@@ -140,12 +140,12 @@ func writeSensitiveManifest(r *session, dir, extra string) *core.RefusalError {
 		raw = readOptional(dir + suffixFullDiff)
 	}
 	if raw == "" {
-		_ = os.Remove(dir + "/sensitive.txt")
+		_ = storepath.Remove(dir + "/sensitive.txt")
 		return nil
 	}
 	flagged := dedupeHits(sensAllHits(raw, extra))
 	if len(flagged) == 0 {
-		_ = os.Remove(dir + "/sensitive.txt")
+		_ = storepath.Remove(dir + "/sensitive.txt")
 		return nil
 	}
 	var sb strings.Builder

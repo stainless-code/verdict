@@ -20,6 +20,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Supported agents, formats, merge statuses, and refusal codes.
@@ -154,7 +155,7 @@ func apply(path string, old, merged []byte, existed bool, mode os.FileMode, res 
 		}
 		res.Backup = backup
 	}
-	if err := os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
 		return refuse(CodeWrite, fmt.Sprintf("cannot create %s: %v", filepath.Dir(path), err))
 	}
 	if err := atomic.WriteFileMode(path, merged, mode); err != nil {

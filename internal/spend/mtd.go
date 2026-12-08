@@ -61,13 +61,9 @@ func MonthFor(t time.Time) string {
 func AggregateMTD(stateDir string, now time.Time) MTD {
 	month := MonthFor(now)
 	m := MTD{Month: month}
-	entries, err := os.ReadDir(stateDir)
+	entries, err := stateEntries(stateDir)
 	if err != nil {
-		// Windows answers "path not found" for a file in the directory's
-		// place, so a second look decides what is absent.
-		if _, lerr := os.Lstat(stateDir); !errors.Is(lerr, fs.ErrNotExist) {
-			m.Unreadable = []error{accessError(stateDir, err)}
-		}
+		m.Unreadable = []error{err}
 		return m
 	}
 	sum := new(big.Rat)
@@ -85,6 +81,24 @@ func AggregateMTD(stateDir string, now time.Time) MTD {
 	}
 	m.settle(sum, known, unknown)
 	return m
+}
+
+// stateEntries lists the state directory: nothing when there is none, an error
+// when what is there cannot be listed or sits behind a link.
+func stateEntries(stateDir string) ([]os.DirEntry, error) {
+	if err := linkedStore(stateDir); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(stateDir)
+	if err == nil {
+		return entries, nil
+	}
+	// Windows answers "path not found" for a file in the directory's place,
+	// so a second look decides what is absent.
+	if _, lerr := os.Lstat(stateDir); errors.Is(lerr, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return nil, accessError(stateDir, err)
 }
 
 // linkedBundle reports a link where a bundle would be: verdict creates no such
@@ -130,6 +144,10 @@ func (m *MTD) settle(sum *big.Rat, known, unknown int) {
 // suppresses the requested month's ledger rows. It returns what it could not
 // read.
 func aggregateBundle(bundleDir, month string, sum *big.Rat, known, unknown *int) []error {
+	// Said once for the bundle, not once for each receipt behind the link.
+	if err := linkedStore(bundleDir); err != nil {
+		return []error{err}
+	}
 	var bad []error
 	ledger, err := ReadLedger(bundleDir)
 	if err != nil {

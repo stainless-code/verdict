@@ -147,6 +147,7 @@ var facadeAllowedDeps = map[string]bool{
 	"internal/shellquote":  true,
 	"internal/sig":         true,
 	"internal/storelock":   true,
+	"internal/storepath":   true,
 	"internal/strictjson":  true,
 	"internal/trigger":     true,
 	"internal/untrusted":   true,
@@ -154,12 +155,16 @@ var facadeAllowedDeps = map[string]bool{
 	"pkg/verdict":          true,
 }
 
+// confinementRule is the one repository package a leaf helper may import: the
+// store lock asks it before it opens a file, and it is a leaf itself.
+const confinementRule = "internal/storepath"
+
 // leafHelpers are the shared pure helpers every service may import: each must
 // stay a leaf, so a new internal dependency is a deliberate boundary change
 // the facade allowlist would otherwise hide (a leaf that imports another
 // allowlisted package changes no facade dep).
 var leafHelpers = []string{
-	"internal/exclude", "internal/gitcmd", "internal/gitsource", "internal/noblock", "internal/shellquote", "internal/storelock", "internal/strictjson",
+	"internal/exclude", "internal/gitcmd", "internal/gitsource", "internal/noblock", "internal/shellquote", "internal/storelock", "internal/storepath", "internal/strictjson",
 }
 
 // coreSubpackages classifies every package under internal/core. A new package
@@ -279,11 +284,12 @@ func checkLeafHelpers(t *testing.T, repo map[string]listedPackage) {
 	}
 }
 
-// checkNoRepoDeps fails on the first dependency that is a repository package.
+// checkNoRepoDeps fails on a dependency that is a repository package other
+// than [confinementRule].
 func checkNoRepoDeps(t *testing.T, rel string, pkg listedPackage) {
 	t.Helper()
 	for _, dep := range pkg.Deps {
-		if inner, ok := strings.CutPrefix(dep, modulePath); ok {
+		if inner, ok := strings.CutPrefix(dep, modulePath); ok && inner != confinementRule {
 			t.Errorf("leaf helper %s depends on %s", rel, inner)
 		}
 	}

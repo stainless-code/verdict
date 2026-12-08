@@ -22,6 +22,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core/repair"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -559,7 +560,7 @@ func (st *state) roundTarget(args *launchArgs, k int) (string, bool) {
 		st.warn(ref.Message)
 		return "", false
 	}
-	if err := os.MkdirAll(rounded, roundsDirMode); err != nil {
+	if err := storepath.MkdirAll(rounded, roundsDirMode); err != nil {
 		st.warn(fmt.Sprintf("could not keep round-%d evidence: %v", k, err))
 		return "", false
 	}
@@ -602,7 +603,7 @@ func (st *state) removeRoundEvidence(rounded string) {
 		if !roundEvidenceFile(e.Name()) {
 			continue
 		}
-		if err := os.Remove(filepath.Join(rounded, e.Name())); err != nil {
+		if err := storepath.Remove(filepath.Join(rounded, e.Name())); err != nil {
 			st.warn(fmt.Sprintf("could not clear stale round file %s: %v", e.Name(), err))
 			return
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Every review launch of a row with ephemeral state — whether verdict's OS
@@ -78,7 +79,7 @@ func makeHome(name string, v agentcatalog.EphemeralVar, home string, env []strin
 		return nil, "", err
 	}
 	dir := filepath.Join(tmp, "home-"+strings.ToLower(v.Name))
-	if err := os.MkdirAll(dir, viewDirMode); err != nil {
+	if err := storepath.MkdirAll(dir, viewDirMode); err != nil {
 		return nil, "", jq.Sealed("make a throwaway home", err)
 	}
 	if err := seedHome(source, dir, v); err != nil {
@@ -175,7 +176,7 @@ func writeSeed(dst, rel string, raw []byte, keys []string) error {
 	if raw == nil {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), viewDirMode); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(dst), viewDirMode); err != nil {
 		return jq.Sealed("make a throwaway home", err)
 	}
 	// dst is a catalog-cited seed joined under the launch's own TMPDIR.

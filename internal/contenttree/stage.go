@@ -13,6 +13,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // The index modes: a submodule commit, a symbolic link, and the two files.
@@ -327,7 +328,7 @@ func (g Git) restore(ctx context.Context, kept []entry, copyTo string) error {
 // restoreEntry streams one entry's blob into its file.
 func (g Git) restoreEntry(ctx context.Context, e entry, copyTo string) error {
 	to := filepath.Join(copyTo, filepath.FromSlash(e.path))
-	if err := os.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
 		return jq.Sealed(opCreate+filepath.Dir(to), err)
 	}
 	file, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm(e.mode == execMode))

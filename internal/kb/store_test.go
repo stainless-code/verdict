@@ -26,7 +26,7 @@ func TestLockKeepsTheLayoutSentence(t *testing.T) {
 		unlock()
 		t.Fatal("Lock followed an escaping .verdict symlink")
 	}
-	if got, want := err.Error(), "refuses to write outside the repository: .verdict"; got != want {
+	if got, want := err.Error(), ".verdict is a symlink: refusing to write through it; replace the link with a real file or directory, then re-run"; got != want {
 		t.Fatalf("Lock error = %q; want %q", got, want)
 	}
 	if ref := config.RefusalOf(err); ref == nil || ref.Code != config.CodeBadConfig {

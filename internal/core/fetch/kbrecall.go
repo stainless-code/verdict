@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/provenance"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const statusIncluded = "included"
@@ -154,8 +154,8 @@ func packRecallCands(set *pack.Set, files []string) []recallCand {
 
 // clearKBRecall removes both recall stores when the run has nothing to say.
 func clearKBRecall(mf, mfj string) {
-	_ = os.Remove(mf)
-	_ = os.Remove(mfj)
+	_ = storepath.Remove(mf)
+	_ = storepath.Remove(mfj)
 }
 
 // recallRankedFor owns the recall pipeline: store read, active rules, scope
@@ -236,7 +236,7 @@ func writeKBManifest(r *session, mfj, mf string, ranked, packs []recallCand) boo
 		parts[i] = obj.MarshalCompact()
 	}
 	if err := atomic.WriteFile(mfj, []byte("["+strings.Join(parts, ",")+"]\n")); err != nil {
-		_ = os.Remove(mfj)
+		_ = storepath.Remove(mfj)
 		r.Warn(fmt.Sprintf("kb recall manifest skipped: could not write %s (%s kept)", mfj, mf))
 		return false
 	}

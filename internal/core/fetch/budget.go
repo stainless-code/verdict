@@ -20,6 +20,7 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
 	"github.com/stainless-code/verdict/internal/storelock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // floatBitSize is the bit size of the float64 the budget values parse into.
@@ -772,8 +773,8 @@ func receiptFailed(path string, err error) *core.RefusalError {
 	switch {
 	case errors.Is(err, storelock.ErrBusy):
 		fix = " — another run is writing it; re-run once that run finishes"
-	case errors.Is(err, storelock.ErrUnsafe):
-		fix = "" // the lock error names its own remedy
+	case errors.Is(err, storelock.ErrUnsafe), errors.Is(err, storepath.ErrLinked):
+		fix = "" // the refusal names its own remedy
 	}
 	return &core.RefusalError{Code: "record-failed", Message: core.Msgf(
 		"could not record the consented run in %s: %v%s", path, err, fix)}

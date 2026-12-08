@@ -17,6 +17,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // sharedDir is one verify.share entry resolved against the checkout: the
@@ -287,7 +288,7 @@ func exposeShares(snapDir string, shared []sharedDir, mountPoints bool) error {
 	if len(shared) == 0 {
 		return nil
 	}
-	root, err := os.OpenRoot(snapDir)
+	root, err := storepath.OpenRoot(snapDir)
 	if err != nil {
 		return jq.Sealed("open the snapshot", err)
 	}

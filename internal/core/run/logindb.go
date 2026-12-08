@@ -14,6 +14,7 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/sqliteread"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // The credential table opencode keeps its logins in, and its columns: one
@@ -372,7 +373,7 @@ func writeLogins(path string, logins map[string]json.RawMessage) error {
 	if len(out) > seedCap {
 		return jq.NewErrf("the seeded logins are larger than a login file")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), viewDirMode); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(path), viewDirMode); err != nil {
 		return jq.Sealed("make a throwaway home", err)
 	}
 	// path is the catalog-cited login file joined under the launch's own TMPDIR.

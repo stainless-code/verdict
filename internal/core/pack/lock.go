@@ -19,6 +19,7 @@ import (
 	"github.com/stainless-code/verdict/internal/controls"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // LockFile is the repo layer's pin file: one entry per vendored pack. It is
@@ -424,7 +425,7 @@ func writeLock(root string, lock *Lock) *core.RefusalError {
 		return ref
 	}
 	path := filepath.Join(root, filepath.FromSlash(LockFile))
-	if err := os.MkdirAll(filepath.Dir(path), packDirPerm); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(path), packDirPerm); err != nil {
 		return badLock(fmt.Sprintf("create %s: %v", filepath.Dir(LockFile), err))
 	}
 	if err := atomic.WriteFile(path, raw); err != nil {

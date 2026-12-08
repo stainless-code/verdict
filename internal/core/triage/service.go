@@ -105,10 +105,11 @@ func (st *state) response() *Response {
 	}
 }
 
-// openBundle resolves the request's bundle under the shared name guard and
-// proves its findings store exists before the pass reads anything.
+// openBundle resolves the request's bundle like every writing verb, refusing a
+// linked store directory, and proves its findings store exists before the
+// pass reads anything.
 func (st *state) openBundle() (string, *core.RefusalError) {
-	dir, ref := readcommon.ResolveBundleDir(st.req.RepoRootPath(), st.req.Pr)
+	dir, ref := readcommon.ResolveWritableBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
 		return "", st.refuse(ref.Code, ref.Message)
 	}

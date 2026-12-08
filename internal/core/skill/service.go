@@ -23,6 +23,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // Payload, receipt, and install status vocabulary.
@@ -403,7 +404,7 @@ func ensureTargetRoot(target string) (*os.Root, *core.RefusalError) {
 		return nil, ref
 	}
 	if kind == targetMissing {
-		if err := os.MkdirAll(target, dirPerm); err != nil {
+		if err := storepath.MkdirAll(target, dirPerm); err != nil {
 			return nil, refuse(codeInstall, fmt.Sprintf("cannot create %s: %s", target, err))
 		}
 	}

@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -26,6 +25,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
@@ -776,7 +776,7 @@ func (st *state) data(run string, since, until Resolution, candidates []Candidat
 // the deterministic artifact beside it is complete.
 func (st *state) write(data *Data, gitVersion string) *core.RefusalError {
 	dir := filepath.Join(st.root, artifactDir, data.Run)
-	if err := os.MkdirAll(dir, dirPerm); err != nil {
+	if err := storepath.MkdirAll(dir, dirPerm); err != nil {
 		return st.refuse(codeBacktestFail, "cannot create "+display(st.root, dir)+": "+err.Error())
 	}
 	mine := MineDoc{SchemaVersion: schemaVersion, Method: methodSZZ, Candidates: data.Mine.Candidates, Skipped: data.Mine.Skipped}

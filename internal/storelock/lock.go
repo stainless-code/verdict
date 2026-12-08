@@ -2,7 +2,8 @@
 // read-modify-write to one writer at a time: flock on Unix, LockFileEx on
 // Windows. The lock is only ever a plain file with one name: a lock path sits
 // in a directory other processes can write, so it is never followed, and
-// nothing is created through it.
+// nothing is created through it, nor through a linked store directory above it
+// ([storepath]).
 package storelock
 
 import (
@@ -12,6 +13,8 @@ import (
 	"io/fs"
 	"os"
 	"time"
+
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -73,6 +76,9 @@ func AcquireContext(ctx context.Context, store string, wait time.Duration) (func
 }
 
 func acquire(store string, wait time.Duration, pause func() error) (func(), error) {
+	if err := storepath.Check(LockPath(store)); err != nil {
+		return nil, fmt.Errorf("store lock %s: %w", LockPath(store), err) //nolint:wrapcheck // the file names the lock
+	}
 	f, err := openLock(LockPath(store))
 	if err != nil {
 		return nil, err

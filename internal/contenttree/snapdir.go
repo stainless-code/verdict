@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // SnapshotPrefix names a snapshot directory, and with it the worktree's
@@ -43,7 +44,7 @@ func TempRoot(root string) (string, error) {
 // in .verdict. A directory that still lands inside the checkout is removed
 // and refused.
 func NewSnapshotDir(root, tmp string, deadline time.Time) (string, error) {
-	dir, err := os.MkdirTemp(tmp, SnapshotPrefix+strconv.FormatInt(deadline.Unix(), decimal)+"-")
+	dir, err := storepath.MkdirTemp(tmp, SnapshotPrefix+strconv.FormatInt(deadline.Unix(), decimal)+"-")
 	if err != nil {
 		return "", jq.Sealed("create the snapshot directory", err)
 	}
@@ -52,7 +53,7 @@ func NewSnapshotDir(root, tmp string, deadline time.Time) (string, error) {
 		dir = physical
 	}
 	if Inside(root, dir) {
-		if err := os.Remove(dir); err != nil {
+		if err := storepath.Remove(dir); err != nil {
 			return "", jq.Sealed("remove "+dir, err)
 		}
 		return "", jq.NewErrf("the temp directory %s is inside the checkout — set TMPDIR outside it", dir)

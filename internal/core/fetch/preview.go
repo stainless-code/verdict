@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/overrides"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // previewScratchPrefix names the throwaway directory a preview stages its host
@@ -26,7 +27,7 @@ func (c *fetchRunCtx) cleanScratch() {
 	if c.scratch == "" {
 		return
 	}
-	_ = os.RemoveAll(c.scratch)
+	_ = storepath.RemoveAll(c.scratch)
 }
 
 // claimBundleDir creates the run's bundle leaf and records it as the run's
@@ -103,7 +104,7 @@ func previewScratch() (string, *core.RefusalError) {
 	// staging reads go through the same confinement a bundle read does.
 	resolved, rerr := filepath.EvalSymlinks(dir)
 	if rerr != nil {
-		_ = os.RemoveAll(dir)
+		_ = storepath.RemoveAll(dir)
 		return "", &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(
 			"preview could not resolve its scratch directory: %v", rerr)}
 	}

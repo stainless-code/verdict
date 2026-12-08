@@ -8,6 +8,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 func finishTruncation(data *core.FetchData) error {
@@ -38,7 +39,7 @@ func clearBundleTruncation(data *core.FetchData, path string) error {
 }
 
 func removeTruncation(path string) error {
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+	if err := storepath.Remove(path); err != nil && !os.IsNotExist(err) {
 		return truncationWriteError(err)
 	}
 	return nil

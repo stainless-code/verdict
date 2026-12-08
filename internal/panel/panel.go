@@ -16,6 +16,7 @@ import (
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -111,7 +112,7 @@ func writePlan(output *planned) error {
 	if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return &core.RefusalError{Code: codeFailed, Message: "verification/ must not be a symlink"}
 	}
-	if err := os.MkdirAll(dir, outputMode); err != nil {
+	if err := storepath.MkdirAll(dir, outputMode); err != nil {
 		return jq.Sealed("create verification directory", err)
 	}
 	if err := atomic.WriteFile(filepath.Join(dir, "plan.json"), []byte(jq.PrettyOrdered(output.plan))); err != nil {

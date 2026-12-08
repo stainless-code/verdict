@@ -3,13 +3,13 @@ package fixcore
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/envsecret"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -53,7 +53,7 @@ func removeStalePatch(path string) *core.RefusalError {
 	if !readcommon.IsFile(path) {
 		return nil
 	}
-	if err := os.Remove(path); err != nil {
+	if err := storepath.Remove(path); err != nil {
 		return &core.RefusalError{
 			Code:    codeFixFailed,
 			Message: core.Msgf("could not remove the stale %s: %v", path, err),

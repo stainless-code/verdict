@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/spend"
 	"github.com/stainless-code/verdict/internal/storelock"
 )
 
@@ -70,19 +72,48 @@ func TestReceiptNeverWritesALedgerTheNextReadRefuses(t *testing.T) {
 }
 
 // TestACanceledFetchRecordsNoReceipt proves the wait for the ledger's lock
-// ends with the run.
+// ends with the run: another writer holds the lock, and the cancel arrives
+// while the fetch is waiting for it.
 func TestACanceledFetchRecordsNoReceipt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeLedgerFile(t, dir, spentLedger)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	ref, human := writeArmed(ctx, dir, &budgetState{receiptNeeded: true, estTier: "standard"})
-	if ref == nil || ref.Code != codeCanceled || human != "" {
-		t.Fatalf("receipt = %v (said %q), want canceled", ref, human)
+	release, err := storelock.Acquire(filepath.Join(dir, spend.LedgerFile), storelock.DefaultWait)
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer release()
+	synctest.Test(t, func(t *testing.T) {
+		t.Helper()
+		cancelWhileWaiting(t, dir)
+	})
 	if got := ledgerBytes(t, dir); got != spentLedger {
 		t.Fatalf("a canceled run rewrote the ledger: %q", got)
+	}
+}
+
+// cancelWhileWaiting starts the receipt against a held lock, cancels it once it
+// is waiting, and pins the canceled refusal. It runs inside a synctest bubble.
+func cancelWhileWaiting(t *testing.T, dir string) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	var ref *core.RefusalError
+	var human string
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ref, human = writeArmed(ctx, dir, &budgetState{receiptNeeded: true, estTier: "standard"})
+	}()
+	synctest.Wait() // parked between two looks at the held lock
+	select {
+	case <-done:
+		t.Fatalf("receipt = %v before the cancel, want it waiting for the lock", ref)
+	default:
+	}
+	cancel()
+	<-done
+	if ref == nil || ref.Code != codeCanceled || human != "" {
+		t.Fatalf("receipt = %v (said %q), want canceled", ref, human)
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // The sandbox runners and the bwrap mount options both policies use.
@@ -940,11 +941,11 @@ func OverrideEnv(base, overrides []string) []string {
 // MakePrivateDir creates a private scratch tree under base (the system temp
 // directory when empty) with its cache directory inside.
 func MakePrivateDir(base string) (string, error) {
-	private, err := os.MkdirTemp(base, PrivateDirPrefix)
+	private, err := storepath.MkdirTemp(base, PrivateDirPrefix)
 	if err != nil {
 		return "", jq.Sealed("create the private temporary directory", err)
 	}
-	if err := os.Mkdir(filepath.Join(private, CacheDir), PrivateDirMode); err != nil {
+	if err := storepath.Mkdir(filepath.Join(private, CacheDir), PrivateDirMode); err != nil {
 		return "", jq.Sealed("create the private cache directory", errors.Join(err, RemovePrivateDir(private)))
 	}
 	return private, nil
@@ -960,7 +961,7 @@ func RemovePrivateDir(private string) error {
 		restoreErrs = append(restoreErrs, restoreOwnerDir(path, d, err))
 		return nil
 	})
-	if err := os.RemoveAll(private); err != nil {
+	if err := storepath.RemoveAll(private); err != nil {
 		return jq.Sealed("remove "+private, errors.Join(append([]error{err, walkErr}, restoreErrs...)...))
 	}
 	return nil

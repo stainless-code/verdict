@@ -12,6 +12,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // HelperCommand is the hidden argv[0] the new binary runs as the Windows
@@ -48,7 +49,7 @@ func (h *Handoff) Run(ctx context.Context) error {
 		return h.finish(fmt.Errorf("waiting for the parent process: %w", err))
 	}
 	old := h.Target + ".old"
-	_ = os.Remove(old) // stale leftover from an interrupted run
+	_ = storepath.Remove(old) // stale leftover from an interrupted run
 	if err := atomic.Replace(h.Target, old); err != nil {
 		return h.finish(fmt.Errorf("move the old binary aside: %w", err))
 	}
@@ -66,13 +67,13 @@ func (h *Handoff) Run(ctx context.Context) error {
 	if err := atomic.WriteFile(h.ReceiptPath, []byte(h.ReceiptBody)); err != nil {
 		return h.finish(h.restore(old, fmt.Errorf("write the installer receipt: %w", err)))
 	}
-	_ = os.Remove(old) // the parent exited, so the old image is deletable
+	_ = storepath.Remove(old) // the parent exited, so the old image is deletable
 	return h.finish(nil)
 }
 
 func (h *Handoff) restore(old string, cause error) error {
 	failed := h.Target + ".failed"
-	_ = os.Remove(failed) // stale leftover; the rename below owns the outcome
+	_ = storepath.Remove(failed) // stale leftover; the rename below owns the outcome
 	if err := atomic.Replace(h.Target, failed); err != nil {
 		return jq.NewErrf("restoring the old binary failed too: %s; %s", err.Error(), cause.Error())
 	}

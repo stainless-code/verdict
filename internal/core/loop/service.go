@@ -21,7 +21,6 @@ import (
 	"io/fs"
 	"math"
 	"math/big"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -35,6 +34,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -323,11 +323,11 @@ func (lp *loop) now() time.Time {
 // createOutput creates the receipts directory, which must be new: receipts
 // from two invocations in one directory would read as one run.
 func (lp *loop) createOutput() *core.RefusalError {
-	if err := os.MkdirAll(filepath.Dir(lp.output), dirMode); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(lp.output), dirMode); err != nil {
 		return &core.RefusalError{Code: codeBadFlags, Message: core.Msgf(
 			"cannot create the receipts directory's parent: %v", err)}
 	}
-	if err := os.Mkdir(lp.output, dirMode); err != nil {
+	if err := storepath.Mkdir(lp.output, dirMode); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return &core.RefusalError{Code: codeBadFlags, Message: core.Msgf("--output %s"+
 				" already exists — pass a new directory for each loop", lp.output)}

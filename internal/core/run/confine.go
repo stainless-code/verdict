@@ -27,6 +27,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storelock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // A review launch never runs in the operator's checkout (STA-537). Most
@@ -271,7 +272,7 @@ func stripLinks(dir string) ([]string, error) {
 			return nil
 		}
 		links = append(links, rel)
-		return os.Remove(p)
+		return storepath.Remove(p)
 	})
 	slices.Sort(links)
 	if err != nil {
@@ -346,7 +347,7 @@ func (w *workspace) detach(ctx context.Context, dir string) error {
 	if info, err := os.Lstat(pointer); err != nil || !info.Mode().IsRegular() {
 		return jq.NewErrf("%s is not a worktree's .git file", pointer)
 	}
-	if err := os.Remove(pointer); err != nil {
+	if err := storepath.Remove(pointer); err != nil {
 		return jq.Sealed("remove "+pointer, err)
 	}
 	if err := w.git.Prune(ctx); err != nil {
@@ -373,7 +374,7 @@ func snapshotBase(root, tmp string, env map[string]string, git bool) (string, er
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(dir, viewDirMode); err != nil {
+	if err := storepath.MkdirAll(dir, viewDirMode); err != nil {
 		return "", jq.Sealed(opCreate+dir, err)
 	}
 	dir = contenttree.Resolved(dir)
@@ -718,7 +719,7 @@ func bundleRel(bundle string) (string, error) {
 // directory and a temp directory of its own. One budget covers both copies, so
 // the content checks stay bounded per launch however the files split.
 func (v *view) fill(tree, bundle, own string, expect expectation) error {
-	if err := os.Mkdir(v.tmp, viewDirMode); err != nil {
+	if err := storepath.Mkdir(v.tmp, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.tmp, err)
 	}
 	budget := newHashBudget()
@@ -769,7 +770,7 @@ func treeExcluded(rel string, d fs.DirEntry) bool {
 // every committed symlink is left out, never followed, and named.
 func (v *view) copyTree(src string, budget *hashBudget) error {
 	v.tree = map[string]stamp{}
-	if err := os.Mkdir(v.cwd, viewDirMode); err != nil {
+	if err := storepath.Mkdir(v.cwd, viewDirMode); err != nil {
 		return jq.Sealed(opCreate+v.cwd, err)
 	}
 	if src == "" {
@@ -800,7 +801,7 @@ var gitFiles = map[string]string{
 func standaloneGit(cwd string) error {
 	dir := filepath.Join(cwd, gitDir)
 	for _, sub := range []string{"", "objects", "refs", filepath.Join("refs", "heads"), filepath.Join("refs", "tags")} {
-		if err := os.Mkdir(filepath.Join(dir, sub), viewDirMode); err != nil {
+		if err := storepath.Mkdir(filepath.Join(dir, sub), viewDirMode); err != nil {
 			return jq.Sealed(opCreate+dir, err)
 		}
 	}
@@ -861,7 +862,7 @@ func freshBundleDirs(root, rel string) error {
 // realDir creates dir — or, when mayExist, keeps one already there — and
 // checks it is a real directory, not a link to one.
 func realDir(dir string, mayExist bool) error {
-	err := os.Mkdir(dir, viewDirMode)
+	err := storepath.Mkdir(dir, viewDirMode)
 	switch {
 	case errors.Is(err, fs.ErrExist) && !mayExist:
 		return jq.NewErrf("%s already exists in the review snapshot before verdict copied the bundle there", dir)
@@ -885,7 +886,7 @@ func copyEntry(src, dst, rel string, d fs.DirEntry, stamps map[string]stamp, sum
 	}
 	switch {
 	case d.IsDir():
-		if err := os.Mkdir(dst, info.Mode().Perm()|viewDirMode); err != nil && !errors.Is(err, fs.ErrExist) {
+		if err := storepath.Mkdir(dst, info.Mode().Perm()|viewDirMode); err != nil && !errors.Is(err, fs.ErrExist) {
 			return jq.Sealed(opCreate+dst, err)
 		}
 	case d.Type().IsRegular():

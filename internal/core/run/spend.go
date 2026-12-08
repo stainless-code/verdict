@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -20,6 +19,7 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/spend"
 	"github.com/stainless-code/verdict/internal/storelock"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -124,7 +124,7 @@ func (st *state) checkAndRecord(ctx context.Context, dir string, captured *confi
 // the repo-wide lock is always acquired before any bundle lock.
 func (st *state) acquireMonthlyLock(ctx context.Context) (func(), *core.RefusalError) {
 	stateDir := readcommon.StateDir(st.req.RepoRootPath())
-	if err := os.MkdirAll(stateDir, stateDirMode); err != nil {
+	if err := storepath.MkdirAll(stateDir, stateDirMode); err != nil {
 		return nil, st.refuse(codeRecordFailed, fmt.Sprintf("cannot lock monthly spend: %v", err))
 	}
 	unlock, err := storelock.AcquireContext(ctx, filepath.Join(stateDir, "monthly-spend"), storelock.DefaultWait)

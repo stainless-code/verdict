@@ -215,9 +215,9 @@ Fix: pass a different baseline — a bundle directory, or a PR or `local-<name>`
 
 ## `bad-config`
 
-Cause: the repository configuration (or a fragment of it) is malformed or semantically invalid, or the personal settings file cannot be read — a `settings.json` (or its directory) that links to nothing included. The message names the exact key or path.
+Cause: the repository configuration (or a fragment of it) is malformed or semantically invalid, or the personal settings file cannot be read — a `settings.json` (or its directory) that links to nothing included. A directory under `.verdict` that is a link refuses here too (`is a symlink: refusing to write through it`). The message names the exact key or path.
 
-Fix: fix the named key (see `docs/manual.md` for the shape) or the named file, then re-run.
+Fix: fix the named key (see `docs/manual.md` for the shape) or the named file, then re-run. For a link, replace it with a real file or directory; verdict never writes, locks, or removes through one, whatever the refusal's code.
 
 ## `bad-config-credentials`
 
@@ -1350,7 +1350,7 @@ Fix: restart the server without `--read-only`.
 
 Cause: `record` could not write its capture, or `fetch`/`fetch-local` could not record a consented run's receipt in the bundle's `budget.json` (the message names the file and the error). `run` and `loop` refuse the same way. A ledger too large to read back with another receipt in it refuses too. The ledger is left as it was.
 
-Fix: make the bundle directory writable (or re-fetch the bundle), then re-run. If the message says the ledger would be larger than any spend record, move `budget.json` aside after noting the spend it records, which verdict then stops counting. If the message says the lock is busy, another run is writing the ledger: re-run once it finishes. If it says a `.lock` file `is not a plain lock file` (a symlink, a hard-linked file, or not a regular file), remove that file while no other run is writing. Every verdict lock follows this rule, so `learn-failed`, `triage-failed`, and `drain-failed` can carry the same message.
+Fix: make the bundle directory writable (or re-fetch the bundle), then re-run. If the message says the ledger would be larger than any spend record, move `budget.json` aside after noting the spend it records, which verdict then stops counting. If the message says the lock is busy, another run is writing the ledger: re-run once it finishes. If it says a `.lock` file `is not a plain lock file` (a symlink, a hard-linked file, or not a regular file), remove that file while no other run is writing. Every verdict lock follows this rule, so `learn-failed`, `triage-failed`, and `drain-failed` can carry the same message. If it says a path `is a symlink: refusing to write through it`, a directory under `.verdict` is a link: replace it with a real directory.
 
 ## `record-stale`
 
@@ -1610,6 +1610,7 @@ Cause: a spend receipt (`budget.json`, `cost.json`, a chunk cost record, or the 
 Fix: apply the remedy for what the message says, then re-run.
 
 - `is a symlink`: replace the link with a file or directory of its own.
+- `is a symlink or sits below one`: the directory named, or one above it under `.verdict`, is a link; replace that link with a real directory.
 - `cannot be read (…)`: make it readable; check its permissions and the disk.
 - `is not a regular file` or `is not a directory`: move it aside.
 - `is not a JSON spend record` or `is larger than any spend record`: repair the JSON. Or move the file aside after noting what it records, because verdict then stops counting it.

@@ -29,6 +29,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core/reviewflow"
 	runcore "github.com/stainless-code/verdict/internal/core/run"
 	"github.com/stainless-code/verdict/internal/gitcmd"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -253,7 +254,7 @@ func tempRoot(req *Request) (string, *core.RefusalError) {
 	if ref := tempParentRefusal(req, checkout); ref != nil {
 		return "", ref
 	}
-	created, err := os.MkdirTemp(req.TmpRoot, tempPattern)
+	created, err := storepath.MkdirTemp(req.TmpRoot, tempPattern)
 	if err != nil {
 		return "", &core.RefusalError{
 			Code:    codeFetchFailed,
@@ -369,7 +370,7 @@ func inside(dir, path string) bool {
 func resolveTempDir(created string) (string, *core.RefusalError) {
 	dir, err := filepath.EvalSymlinks(created)
 	if err != nil {
-		_ = os.RemoveAll(created)
+		_ = storepath.RemoveAll(created)
 		return "", &core.RefusalError{
 			Code:    codeFetchFailed,
 			Message: core.Msgf("could not resolve the demo's temp directory: %v", err),

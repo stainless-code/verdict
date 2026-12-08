@@ -18,6 +18,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/kb"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 type proposal struct {
@@ -127,6 +128,9 @@ func (st *state) writeProposal(rel string, candidate *proposal) *core.RefusalErr
 		return st.refuse(codeLearnFailed, err.Error())
 	}
 	defer root.Close()
+	if err := storepath.CheckDir(filepath.Join(st.root, rel, "rules")); err != nil {
+		return st.refuse(codeLearnFailed, err.Error())
+	}
 	if err := root.MkdirAll(path.Join(rel, "rules"), proposalDirMode); err != nil {
 		return st.refuse(codeLearnFailed, err.Error())
 	}

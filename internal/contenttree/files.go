@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // opCreate prefixes a failed create in a sealed error.
@@ -36,7 +37,7 @@ func makeDir(base, rel string) error {
 		return nil
 	}
 	dir := filepath.Join(base, filepath.FromSlash(rel))
-	if err := os.MkdirAll(dir, dirPerm); err != nil {
+	if err := storepath.MkdirAll(dir, dirPerm); err != nil {
 		return jq.Sealed(opCreate+dir, err)
 	}
 	return nil
@@ -44,7 +45,7 @@ func makeDir(base, rel string) error {
 
 // writeFile writes body to a new file at to, creating its parents.
 func writeFile(to string, body []byte, exec bool) error {
-	if err := os.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
 		return jq.Sealed(opCreate+filepath.Dir(to), err)
 	}
 	if err := os.WriteFile(to, body, perm(exec)); err != nil {
@@ -55,7 +56,7 @@ func writeFile(to string, body []byte, exec bool) error {
 
 // copyFile copies from's bytes to a new file at to.
 func copyFile(from, to string, exec bool) error {
-	if err := os.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
 		return jq.Sealed(opCreate+filepath.Dir(to), err)
 	}
 	src, err := os.Open(from)
@@ -86,7 +87,7 @@ func copyLinkTo(from, base, rel string) error {
 		return jq.Sealed("read link "+from, err)
 	}
 	to := filepath.Join(base, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
+	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
 		return jq.Sealed(opCreate+filepath.Dir(to), err)
 	}
 	if os.Symlink(target, to) == nil {
@@ -119,7 +120,7 @@ func RemoveTree(dir string) error {
 		errs = append(errs, ownerWritable(path, d, err))
 		return nil
 	})
-	if err := os.RemoveAll(dir); err != nil {
+	if err := storepath.RemoveAll(dir); err != nil {
 		return jq.Sealed("remove "+dir, errors.Join(append([]error{err, walkErr}, errs...)...))
 	}
 	return nil
@@ -145,5 +146,5 @@ func tempIndex() (string, func(), error) {
 	if err != nil {
 		return "", nil, jq.Sealed("create a throwaway index", err)
 	}
-	return filepath.Join(dir, "index"), func() { _ = os.RemoveAll(dir) }, nil
+	return filepath.Join(dir, "index"), func() { _ = storepath.RemoveAll(dir) }, nil
 }

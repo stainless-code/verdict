@@ -3,19 +3,22 @@
 // Nothing is ever truncated in place, so a crash lands on either the old or
 // the new bytes, never a torn middle. Every verb shares this one path, and
 // with it the bounded retry for the two calls a Windows replace makes
-// transient: the rename itself and a reader's open racing it.
+// transient: the rename itself and a reader's open racing it. No write passes
+// a linked store directory ([storepath]).
 package atomic
 
 import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // The bounded retry a replace and the reads racing one share. A lock that
@@ -41,6 +44,12 @@ const opDirectWrite = "write "
 const tempAttempts = 100
 
 const stagedMode = 0o600
+
+// unconfined carries the store rule's refusal of one write, unsealed so a
+// caller can match [storepath.ErrLinked] and add no remedy of its own.
+func unconfined(op string, err error) error {
+	return fmt.Errorf("%s: %w", op, err) //nolint:wrapcheck // the store rule's own sentence
+}
 
 // ReadFileRetry reads path, waiting out the transient denials a concurrent
 // atomic replace of the same path provokes: the replacer lands the new bytes by
@@ -120,6 +129,9 @@ func WriteFileModeInAt(root *os.Root, name string, data []byte, mode os.FileMode
 func writeFileIn(root *os.Root, name string, data []byte, mode os.FileMode, mtime time.Time) error {
 	dir := filepath.Dir(name)
 	path := filepath.Join(root.Name(), name)
+	if err := storepath.Check(path); err != nil {
+		return unconfined(opWrite+path, err)
+	}
 	staged, err := stageIn(root, path, dir, data, mode, mtime)
 	if err != nil {
 		return err
@@ -145,6 +157,9 @@ func WriteErrSidecar(path string, data []byte) error {
 // a moment where the file lacks it.
 func writeFile(path string, data []byte, mode os.FileMode, stamp func(string) error) error {
 	dir := filepath.Dir(path)
+	if err := storepath.CheckDir(dir); err != nil {
+		return unconfined(opWrite+path, err)
+	}
 	tmpName, err := stage(path, dir, data, mode, stamp)
 	if err != nil {
 		return err
@@ -297,6 +312,9 @@ func Replace(from, to string) error { return replaceFile(from, to) }
 // socket, directory or dangling link keeps the direct write, because a rename
 // would replace the node itself instead of writing through it.
 func WriteThrough(path string, data []byte, mode os.FileMode) error {
+	if err := storepath.Check(path); err != nil {
+		return unconfined(opDirectWrite+path, err)
+	}
 	target, perm, ok := replaceable(path)
 	if !ok {
 		if err := os.WriteFile(path, data, mode); err != nil {
@@ -337,6 +355,9 @@ func replaceable(path string) (target string, perm os.FileMode, ok bool) {
 // The result is false when another file already owns the name.
 func CreateFileModeIn(root *os.Root, name string, data []byte, mode os.FileMode) (bool, error) {
 	path := filepath.Join(root.Name(), name)
+	if err := storepath.Check(path); err != nil {
+		return false, unconfined(opWrite+path, err)
+	}
 	staged, err := stageIn(root, path, filepath.Dir(name), data, mode, time.Time{})
 	if err != nil {
 		return false, err

@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
@@ -261,8 +262,8 @@ func githubInline(ctx context.Context, r *session, dir, repo, pr string) (bool, 
 // refuses the fetch, because a delta left behind makes an ordinary round grade
 // as incremental. The note is best-effort: it explains a delta that is gone.
 func clearStaleIncremental(dir string) *core.RefusalError {
-	_ = os.Remove(dir + suffixIncrementalNote)
-	err := os.Remove(dir + suffixIncremental)
+	_ = storepath.Remove(dir + suffixIncrementalNote)
+	err := storepath.Remove(dir + suffixIncremental)
 	if err == nil || os.IsNotExist(err) {
 		return nil
 	}
@@ -326,7 +327,7 @@ func writeIncrementalNote(r *session, dir, reason string) *core.RefusalError {
 	}
 	// The file keeps the host's text as it came; the human line folds it.
 	fmt.Fprintln(r.Human, core.Msgf("incrementalUnavailable: %s", strings.TrimRight(head, newline)))
-	_ = os.Remove(dir + "/incremental.diff")
+	_ = storepath.Remove(dir + "/incremental.diff")
 	return nil
 }
 

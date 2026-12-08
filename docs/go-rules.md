@@ -51,7 +51,7 @@ this repo, and the repo files stay the truth for what is gated:
 - Strict capped JSON entry (`DisallowUnknownFields`, `UseNumber`, size caps) (GO-JSON-01). — partly: `test` reject-cases; analyzer candidate, map §2.
 - Preserve unknown store fields via `RawMessage` maps, never struct round-trips (GO-JSON-02). — partly: byte-exact store goldens in `internal/record`.
 - No `encoding/json/v2` or `jsontext` imports until stable (GO-JSON-05). — enforced: `lint:depguard`.
-- Stores: temp-file + fsync + rename + dir-fsync; never truncate in place (GO-ATOMIC-01). — partly: `internal/atomic` owns store writes (temp file + fsync + rename + dir fsync), exercised by tests.
+- Stores: temp-file + fsync + rename + dir-fsync; never truncate in place (GO-ATOMIC-01). Every mkdir, removal, lock, and write goes through `internal/storepath`, `internal/atomic`, or `internal/storelock`, so nothing passes a linked directory under `.verdict`; a new store writer gets a row in `internal/testkit/linksweep`. — partly: `internal/atomic` owns store writes (temp file + fsync + rename + dir fsync), exercised by tests; `internal/archtest` (`TestStoreMutationsGoThroughTheRule`, `TestEveryStoreWriterIsSwept`) holds the routing and the sweep.
 - Secrets at `0600`; scratch via `MkdirTemp` + deferred cleanup (GO-FS-02). — partly: `lint:gosec` (permission literals) + `internal/testenv` writes its config `0600`.
 - `filepath` for disk, `path` for URLs; never split separators by hand (GO-FS-04). — review-only (analyzer candidate, map §2).
 - One hardened HTTP constructor; never `http.DefaultClient`/`Get`/`Post` (GO-HTTP-01). — enforced: `lint:forbidigo` (`http.Get/Post/PostForm/Head`, `http.DefaultClient/Transport`).
@@ -121,3 +121,4 @@ decision with a reason, not an oversight.
 - **GO-SEC-01 (os.Root):** bundle paths are operator-supplied (G304 excluded in `.golangci.yml`), not agent-supplied.
 - **GO-CRYPTO-02 (SHA-1):** `sig_version "1"` identifiers stay on SHA-1, confined to `internal/sig` by a scoped `depguard` exception; FIPS-only is documented as unsupported rather than tested.
 - **GO-FS-04 (raw sandbox path components):** `internal/hostsandbox`'s `components` and `rawDir` recognize both Windows separators via `filepath.ToSlash` so `ResolvePath` can follow links before applying `..`. Path-cleaning helpers such as `filepath.Clean`, `filepath.Join`, and `filepath.Dir` reduce `..` lexically and would change the kernel target before the walk sees it.
+- **GO-FS-04 (raw store path components):** `internal/storepath` walks a path's own elements from `.verdict` down, split after `filepath.ToSlash`, for the same reason: a cleaned path drops a `..` the kernel would apply after following the link before it.

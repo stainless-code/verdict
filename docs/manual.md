@@ -1274,6 +1274,19 @@ refusal comes under the code of whatever wanted the lock, such as
 credit warn and skip their write instead. Remove the file while no other run is
 writing, then re-run.
 
+No lock, write, or removal passes a linked directory either. From `.verdict`
+down, every directory on the way must be a real one: a symlink or a Windows
+junction refuses wherever it points, even back inside the repository, with
+`<path> is a symlink: refusing to write through it; replace the link with a real
+file or directory, then re-run`. The refusal comes under the code of whatever
+wanted the write, `bad-config` where the verb checks the bundle first, and the
+spend readers report [`spend-unreadable`](#unreadable-spend-receipts-spend-unreadable).
+The journal holds the directories it creates under your state directory
+(`verdict/journal/<repo>`) to the same rule and warns instead of writing.
+`~/.verdict/bin`, where verdict is installed, is no store and may be a link. The
+check looks at the path as the write begins: it does not stop a process that
+swaps a link in while verdict is writing.
+
 Exposure and acceptance: `learn --status` (text and `--json`) joins
 `kb-recall.json` manifests, finding `kb` cites, and `kb-joins.jsonl` across
 reviewed bundles to report per rule: `recalled_in` (measured bundles whose
@@ -5543,7 +5556,8 @@ counted refuses typed `spend-unreadable`, and `--consent-over-budget` does not
 lift it: consent approves spend over a limit, not spend nobody can read. The
 receipts are each bundle's `budget.json` (a JSON array of objects), `cost.json`,
 and `chunks/chunk-*.cost.json` (an object or an array of objects), plus the
-bundle directories and `.verdict/state` that hold them. verdict's own isolated
+bundle directories, `.verdict/state`, and `.verdict` that hold them: a link at
+any of those, to something or to nothing, is not an absent one. verdict's own isolated
 checkouts (a `.worktree-` directory that is a linked git worktree) hold none;
 every other directory there is a bundle, whatever its name.
 
@@ -5568,7 +5582,7 @@ The message names up to three files, each with what is wrong:
 
 | The file                                                        | Remedy                                                                                                |
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `is a symlink`                                                  | Replace the link with a file or directory of its own; verdict writes no links here.                   |
+| `is a symlink`, `is a symlink or sits below one`                | Replace the link with a file or directory of its own; verdict writes no links here.                   |
 | `cannot be read (…)`                                            | Make it readable: check its permissions and the disk.                                                 |
 | `is not a regular file`, `is not a directory`                   | Move it aside.                                                                                        |
 | `is not a JSON spend record`, `is larger than any spend record` | Repair the JSON. Or move the file aside after noting what it records: verdict then stops counting it. |

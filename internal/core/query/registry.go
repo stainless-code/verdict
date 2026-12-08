@@ -15,6 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 const (
@@ -219,7 +220,7 @@ func persistRegistry(
 	saved.Roots = replaceRegistryRoot(saved.Roots, &item)
 	raw, err := jq.Marshal(saved)
 	if err == nil {
-		err = os.MkdirAll(filepath.Dir(path), registryDirMode)
+		err = storepath.MkdirAll(filepath.Dir(path), registryDirMode)
 	}
 	if err == nil {
 		err = writeRegistry(path, raw)

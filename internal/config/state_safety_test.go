@@ -171,7 +171,8 @@ func symlinkedBundleFixture(t *testing.T, name string) (Layout, string) {
 
 // bundleSymlinkMessage is the refusal one symlinked bundle directory renders.
 func bundleSymlinkMessage(name string) string {
-	return filepath.Join(VerdictDir, StateDirName, name) + " is a symlink: refusing to write through it"
+	return filepath.Join(VerdictDir, StateDirName, name) + " is a symlink: refusing to write through it" +
+		"; replace the link with a real file or directory, then re-run"
 }
 
 // TestRefuseBundleSymlinkRefusesALinkedBundle pins the bundle-leaf rule on the

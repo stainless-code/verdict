@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // LedgerFile is the bundle's spend receipt ledger.
@@ -32,6 +33,8 @@ const (
 	fixKind    = "move it aside"
 	fixContent = "repair its JSON, or move it aside after noting the spend it records, which verdict then stops counting"
 	fixChange  = "wait for whatever is writing it"
+
+	fixLinkedDir = "replace the link with a real directory"
 )
 
 // A read that lands while a concurrent write replaces the file is retried.
@@ -145,12 +148,29 @@ func notObject(row any) bool {
 	return !ok
 }
 
+// linkedStore reports a link at dir or above it in the store. Followed, it
+// answers for another tree; dangling, it reads as nothing spent. Only a
+// directory that is truly missing means that.
+func linkedStore(dir string) error {
+	err := storepath.CheckDir(dir)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, storepath.ErrLinked):
+		return unreadable(dir, "is a symlink or sits below one", fixLinkedDir)
+	}
+	return accessError(dir, err)
+}
+
 // readReceipt reads one regular file below bundleDir, following no final link,
 // bounded to jq.MaxCostBytes. found is false only when the first look finds
 // nothing: a name that goes missing or turns into something else afterwards
 // is an error.
 func readReceipt(bundleDir, name string) (raw []byte, found bool, err error) {
 	path := filepath.Join(bundleDir, name)
+	if err := linkedStore(bundleDir); err != nil {
+		return nil, false, err
+	}
 	root, err := os.OpenRoot(bundleDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
