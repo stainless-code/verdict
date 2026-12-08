@@ -132,7 +132,16 @@ type state struct {
 	draft        bool
 }
 
-const recWait = "wait"
+const (
+	recWait   = "wait"
+	recReview = "review"
+)
+
+// The blocker kinds the reviewer owes rather than the author.
+const (
+	kindProfileWork       = "profile-work"
+	kindCompliancePending = "compliance-pending"
+)
 
 const hashSep = "#"
 
@@ -202,7 +211,7 @@ func (st *state) finish() *Response {
 	st.emitHuman()
 	next := "nudge the author instead of reviewing"
 	switch st.rec {
-	case "review":
+	case recReview:
 		next = "fetch + review"
 	case recWait:
 		next = "hold the review — re-run ready later"
@@ -672,7 +681,7 @@ func computeReadiness(st *state) {
 	appendConflictBlocker(st)
 	appendDescriptionBlocker(st)
 	st.ready = true
-	st.rec = "review"
+	st.rec = recReview
 	if st.prState != stateOpen {
 		st.ready = false
 		st.rec = recWait
@@ -680,12 +689,21 @@ func computeReadiness(st *state) {
 	}
 	if len(st.blockers) > 0 {
 		st.ready = false
-		if st.draft {
+		switch {
+		case st.draft:
 			st.rec = recWait
-		} else {
+		case !reviewerOwned(st.blockers):
 			st.rec = "nudge-author"
 		}
 	}
+}
+
+// reviewerOwned reports blockers only the review itself can clear, so nudging
+// the author would point at the wrong person.
+func reviewerOwned(blockers []Blocker) bool {
+	return !slices.ContainsFunc(blockers, func(b Blocker) bool {
+		return b.Kind != kindProfileWork && b.Kind != kindCompliancePending
+	})
 }
 
 // appendComplianceBlocker makes the captured policy part of readiness: a
@@ -715,14 +733,14 @@ func appendComplianceBlocker(st *state) {
 		st.blockers = append(st.blockers, unknownComplianceBlocker(st.storeProblem))
 	case len(st.requiredGaps) > 0:
 		st.blockers = append(st.blockers, Blocker{
-			Kind:   "profile-work",
+			Kind:   kindProfileWork,
 			Detail: st.requiredGaps[0],
 			Action: "complete the required profile work for this capture, then re-run ready",
 		})
 	case len(comp.Pending) > 0:
 		first := comp.Pending[0]
 		st.blockers = append(st.blockers, Blocker{
-			Kind:   "compliance-pending",
+			Kind:   kindCompliancePending,
 			Detail: strconv.Itoa(len(comp.Pending)) + " required check(s) pending (first: " + first.Check + ")",
 			Action: "complete the required checks for the saved head, then re-run ready",
 		})
@@ -761,12 +779,14 @@ func appendDescriptionBlocker(st *state) {
 
 const descriptionThin = 50
 
+const msgRecommendReview = "recommendation: review — fetch + review"
+
 func (st *state) emitHuman() {
 	if st.ready {
 		st.human(core.Msgf("ready: yes — %s"+hashSep+"%s looks reviewable "+
 			"(CI %d checks, 0 failing; %d open threads; mergeable %s; body %d chars)",
 			st.repo, st.pr, st.ciTotal, st.threadsOpen, st.mergeable, st.bodyLen))
-		st.human("recommendation: review — fetch + review")
+		st.human(msgRecommendReview)
 		return
 	}
 	if st.prState != stateOpen {
@@ -781,6 +801,8 @@ func (st *state) emitHuman() {
 	switch st.rec {
 	case recWait:
 		st.human("recommendation: wait — hold the review, re-run ready later")
+	case recReview:
+		st.human(msgRecommendReview)
 	default:
 		st.human("recommendation: nudge-author — nudge the author instead of reviewing")
 	}

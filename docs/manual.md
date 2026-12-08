@@ -1689,7 +1689,13 @@ missing or stale receipt as required work without executing anything.
 A bundle with no `findings.json` yet has not been reviewed: that is no stored
 finding, not a blocker. A store that exists but is corrupt, oversized, or
 written by an older verdict blocks `compliance-unknown` and names its own
-refusal.
+refusal. That check needs captured run state: a bundle without it carries no
+policy to hold the store against, so re-fetch it.
+
+The recommendation follows the blockers: `wait` for a draft, an expired build
+wait, or a PR that is not open; `review` when nothing blocks, or only
+`profile-work` and `compliance-pending` do (work the review itself owes); and
+`nudge-author` for any other blocker.
 
 `ready` stays advisory (exit 0); `ready --check` turns the same list into the
 machine exits 0 ready, 1 blockers-or-wait, 2 usage, 3 tool error.

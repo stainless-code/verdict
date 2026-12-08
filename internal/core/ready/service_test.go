@@ -1,6 +1,7 @@
 package readycore_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -18,7 +19,10 @@ import (
 )
 
 // readyCommander answers the three live reads ready performs.
-type readyCommander struct{ head string }
+type readyCommander struct {
+	head      string
+	mergeable string
+}
 
 func (c *readyCommander) LookPath(string) error { return nil }
 
@@ -28,7 +32,8 @@ func (c *readyCommander) Run(_ context.Context, cmd *core.Command) (core.Result,
 	case strings.Contains(joined, "pr checks"):
 		return core.Result{Stdout: `[]`}, nil
 	case strings.Contains(joined, "pr view"):
-		return core.Result{Stdout: `{"isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN",` +
+		return core.Result{Stdout: `{"isDraft":false,"mergeable":"` + cmp.Or(c.mergeable, "MERGEABLE") +
+			`","mergeStateStatus":"CLEAN",` +
 			`"body":"A description that is long enough to pass the thin check easily here.",` +
 			`"state":"OPEN","headRefOid":"` + c.head + `"}`}, nil
 	case strings.Contains(joined, "graphql"):
@@ -364,6 +369,73 @@ func TestReadyDeepGroupWithoutReceiptBlocks(t *testing.T) {
 		t.Fatalf("blockers = %+v, want profile-work", resp.Data.Blockers)
 	}
 }
+
+// TestReadyRecommendsWhoeverOwnsTheBlockers proves a PR held back only by work
+// the review itself still owes asks for the review, and one blocker the author
+// owns turns that into a nudge. Neither reads as ready.
+func TestReadyRecommendsWhoeverOwnsTheBlockers(t *testing.T) {
+	deep := "deep"
+	captures := map[string]*core.Config{
+		"compliance-pending": {SchemaVersion: "1", Requirements: &core.ConfigRequirements{
+			RequireChecks: []string{"head-current"},
+		}},
+		"profile-work": {
+			SchemaVersion: "1",
+			Profiles:      map[string]core.ConfigProfile{"deep": {Depth: &deep}},
+			Scopes:        []core.ConfigScope{{Name: "deep", Include: []string{"notes.txt"}, Profile: &deep}},
+		},
+	}
+	for kind, repo := range captures {
+		t.Run(kind+"/reviewer-only", func(t *testing.T) {
+			assertRecommendation(t, repo, "MERGEABLE", []string{kind}, "review", "fetch + review")
+		})
+		t.Run(kind+"/with-conflict", func(t *testing.T) {
+			assertRecommendation(t, repo, "CONFLICTING", []string{kind, "conflict"},
+				"nudge-author", "nudge the author instead of reviewing")
+		})
+	}
+}
+
+// assertRecommendation runs ready on a never-reviewed bundle captured under
+// repo and holds it to exactly the blocker kinds and the advice named.
+func assertRecommendation(t *testing.T, repo *core.Config, mergeable string, kinds []string, rec, next string) {
+	t.Helper()
+	writeReadyBundle(t, &config.RunState{
+		BaseSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Trusted: true,
+		Resolved: resolveReadyCapture(t, repo, nil),
+	})
+	var human humanLines
+	req := &readycore.Request{Check: true}
+	req.ReadRequest = core.ReadRequest{
+		Runtime: &core.Runtime{Commander: &readyCommander{
+			head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", mergeable: mergeable,
+		}, Progress: &human},
+		Repo: "acme/app", Pr: "5201",
+	}
+	resp, ref := readycore.Run(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("ready refusal: %v", ref)
+	}
+	got := make([]string, 0, len(resp.Data.Blockers))
+	for _, blocker := range resp.Data.Blockers {
+		got = append(got, blocker.Kind)
+	}
+	if resp.Ready || !resp.GateFailed || !slices.Equal(got, kinds) {
+		t.Fatalf("ready = %v gateFailed = %v blockers = %v, want %v blocking", resp.Ready, resp.GateFailed, got, kinds)
+	}
+	if resp.Data.Recommendation != rec || resp.Next != next {
+		t.Errorf("recommendation = %q next = %q, want %q and %q", resp.Data.Recommendation, resp.Next, rec, next)
+	}
+	if want := "recommendation: " + rec + " — " + next; !slices.Contains(human, want) {
+		t.Errorf("human = %q, want the line %q", []string(human), want)
+	}
+}
+
+type humanLines []string
+
+func (h *humanLines) Human(line string) { *h = append(*h, line) }
+func (h *humanLines) Warn(string)       {}
+func (h *humanLines) Diag(string)       {}
 
 // TestReadyPrivacyConflictBlocks proves withheld required review blocks ready.
 func TestReadyPrivacyConflictBlocks(t *testing.T) {
