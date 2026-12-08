@@ -487,8 +487,9 @@ in any case and ignoring trailing digits and underscores, ends in `token`,
 it hands to the agent: `ANTHROPIC_API_KEY` for `claude`, `OPENAI_API_KEY` for
 `codex`, `GEMINI_API_KEY` for `agy`. A `claude` review whose only secret is
 `ANTHROPIC_API_KEY` therefore does not warn; `verify --sandbox` and a process
-extension count all three. verdict neither edits other processes nor refuses to
-launch. A route to another process's environment that does not go through
+extension count all three. verdict looks only at its own environment, so no
+warning does not mean there is nothing to read. It neither edits other processes
+nor refuses to launch. A route to another process's environment that does not go through
 `kern.procargs2`, or a profile that could deny that sysctl while the programs
 verdict launches still start, is in scope.
 
