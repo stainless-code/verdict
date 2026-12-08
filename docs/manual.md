@@ -821,7 +821,7 @@ built-in lens pack),
 `panel`, `patch.json`, `verification.json`, `incremental.diff`, `kb.txt`,
 `lenses.txt`, `reverts.txt`, `sensitive.txt`, `kb-recall.json`, `context.txt`, `context.json`, `context/`,
 `cost.json`, `budget.json`, `fix.json`,
-`author.json`,
+`author.json`, `extension-evidence.json`,
 `kb-grades.jsonl`, `controls.json`, `controls/`, `chunks/`
 (`chunk-NN.diff`, `chunk-NN.toc.txt`, `chunk-NN.roles.txt`, `manifest.json`
 with `schema_version: "1"`, per-chunk `<name>.cost.json`), plus dot-scratch
@@ -1198,7 +1198,7 @@ carries it as an `org_pack` input.
 
 ### Evidence ledger
 
-Ten artifacts explain what a run knew and what it proved. Each row states
+Eleven artifacts explain what a run knew and what it proved. Each row states
 the artifact, who writes it, and whether a verb gates on it.
 
 | Artifact                                  | What it is                                                                                                                                                                                                                                                                                                                              | Who writes it                                                                                                                 | Gates?                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -1214,6 +1214,7 @@ the artifact, who writes it, and whether a verb gates on it.
 | `impact.json`                             | The index hand-off: the answered tree and commit, the diff's `paths`, `coverage`, the row `limit`, and the measured `symbols`, `callers`, and `tests` lists with their truncation counts (null where unanswered), plus `sources: ["index:<tree>"]`. `stale` is true when the named index answers for another tree than the bundle head. | `fetch`/`fetch-local --index <ref                                                                                             | dir>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No. It is review context, not a gate: the same `## impact` section lands on `toc.txt`, capped at 8 KiB, and `--show-prompts` fences it with the rest of `toc.txt`. |
 | `plan.txt`                                | The combined plan as the `--show-prompts` dump renders it, fenced under this label: one line per group with its stable id, profile, depth, `max_lenses`, checks, files, scopes, panel, panel source, effort, per-group cap, lens pack, and offered lenses.                                                                              | `fetch`/`fetch-local --show-prompts`                                                                                          | No. It is a rendered view for the agent; `run.json` holds the captured plan every gate reads.                                                                                                                                                                                                                                                                                                                                                                         |
 | `context.json`, `context.txt`, `context/` | Reference context (`--context`) and specification sources (`--spec`, and the PR's linked issue or an explicit `--issue`). Each `context.json` entry records `source`, `role` (`"context"` or `"spec"`), `retrieved_at`, `sha256`, and `trust: "untrusted"`; `context.txt` fences the same bytes; `context/` keeps raw copies.           | `fetch`/`fetch-local` with `--context` or `--spec`; `fetch` also for a GitHub linked issue or `--issue <ref>`                 | Spec entries (`role: "spec"`) cap at 150 enumerated checklist items at fetch time (refusing `spec-too-large` with no bundle written); plain `role: "context"` entries stay reference material. A linked issue over the cap is demoted to `role: "context"` with `issue-over-cap (items)` instead.                                                                                                                                                                     |
+| `extension-evidence.json`                 | What each [process extension](#process-extensions) reported: the content tree it saw, and per program its digest, tool digests, version, status, reason and unverified candidates.                                                                                                                                                      | `fetch`/`fetch-local` with `--evidence`                                                                                       | No gate reads it; a fetch without `--evidence` removes it.                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 `config --preview` is the exception: it previews without a bundle directory at
 all, but a bundle directory without `run.json` refuses `bundle-outdated` rather
@@ -2031,7 +2032,7 @@ webhook, listener, or MCP subscription. Killing a wait leaves no background work
 
 ## Machine surface
 
-`demo`/`fetch`/`post`/`triage`/`report`/`gate`/`next`/`show`/`verify`/`doctor`/`calibrate`/`fetch-local`/`run`/`loop`/`record`/`adopt`/`ingest`/`fix`/`handoff`/`check-tree`/`ready`/`pr-wait`/`threads`/`trend`/`risk`/`index`/`journal`/`backtest`/`learn`/`pack`/`init`/`skill`/`upgrade`/`uninstall` take `--json`: stdout is exactly one JSON envelope
+`demo`/`fetch`/`post`/`triage`/`report`/`gate`/`next`/`show`/`verify`/`doctor`/`calibrate`/`fetch-local`/`run`/`loop`/`record`/`adopt`/`ingest`/`fix`/`handoff`/`check-tree`/`ready`/`pr-wait`/`threads`/`trend`/`risk`/`index`/`journal`/`backtest`/`learn`/`pack`/`extension`/`init`/`skill`/`upgrade`/`uninstall` take `--json`: stdout is exactly one JSON envelope
 (`schema_version`, `verb`, `repo`, `pr`, `at`, `next`, `warnings`, `data`, `error`),
 all human progress goes to stderr, failures emit `{data: null, error: {code, message}}`
 non-zero. Bounded CLI `data` envelopes (`fetch`, `report`, `next`, `show`,
@@ -3376,7 +3377,7 @@ static-page marker refuses `html-not-export`. Recovery and I/O failures use
 
 ## Journal
 
-Every bundle-writing CLI or MCP invocation (`fetch`, `fetch-local`, `run`, `record` including `--dry-run`, `post`, `verify`, `fix`, `triage`, `adopt`, `ingest`, `threads`, `calibrate`, `report`, `drain`) appends two compact JSON lines to an external, local-only journal file under `<state>/verdict/journal/<repo-key>/<pr>.jsonl` under `storelock` (`<pr>.jsonl.lock` beside the file, mode `0600`): a `start` line when the call begins and an `end` line when it returns, paired by `step` (`<started_at>-<pid>-<n>`, unique per invocation, so two overlapping calls never fold into one pair). Read-only verbs (`show`, `next`, `handoff`, `config`, `risk`, `pack`, `index`, `check-tree`, `doctor`, `pr-wait`, `ready`, `gate`, `journal`), multi-bundle verbs (`trend`, `panel`, `backtest`), non-bundle verbs (`init`, `learn`, `skill`, `upgrade`, `uninstall`, `serve`, `dashboard`, `mcp`, `acp`, `lsp`), and calls refused by a `--read-only` MCP server never write a journal line.
+Every bundle-writing CLI or MCP invocation (`fetch`, `fetch-local`, `run`, `record` including `--dry-run`, `post`, `verify`, `fix`, `triage`, `adopt`, `ingest`, `threads`, `calibrate`, `report`, `drain`) appends two compact JSON lines to an external, local-only journal file under `<state>/verdict/journal/<repo-key>/<pr>.jsonl` under `storelock` (`<pr>.jsonl.lock` beside the file, mode `0600`): a `start` line when the call begins and an `end` line when it returns, paired by `step` (`<started_at>-<pid>-<n>`, unique per invocation, so two overlapping calls never fold into one pair). Read-only verbs (`show`, `next`, `handoff`, `config`, `risk`, `pack`, `index`, `check-tree`, `doctor`, `pr-wait`, `ready`, `gate`, `journal`), multi-bundle verbs (`trend`, `panel`, `backtest`), non-bundle verbs (`init`, `learn`, `extension`, `skill`, `upgrade`, `uninstall`, `serve`, `dashboard`, `mcp`, `acp`, `lsp`), and calls refused by a `--read-only` MCP server never write a journal line.
 
 **Location, scope, and cleanup.** `<state>` is `$XDG_STATE_HOME` when set, else `~/.local/state` (on Windows, `%LOCALAPPDATA%` when `$XDG_STATE_HOME` is unset). `<repo-key>` is the first 16 hex characters of `sha256` of the canonical absolute repository root, and `<pr>` is the resolved bundle name (`5101`, `local-7`, `corpus-3`). Nothing journal-related is written inside the repository or `.verdict/` — unless `$XDG_STATE_HOME` (or `%LOCALAPPDATA%`) itself points inside the repository, in which case the journal lands wherever that variable points — so dry runs, refusals, and bundle receipts (`provenance.json`, `run.json`) stay completely untouched. The journal is local to your machine — never committed or uploaded. Delete one bundle's journal by removing `<state>/verdict/journal/<repo-key>/<pr>.jsonl` (and its `.lock` file), or wipe every journal for a repository with `rm -rf <state>/verdict/journal/<repo-key>`.
 
@@ -5505,9 +5506,9 @@ auto-commits by default. An operator can still define it below.
 
 Names can also come from your own settings file,
 `${XDG_CONFIG_HOME:-$HOME/.config}/verdict/settings.json`, under `agents`.
-The file accepts eleven top-level keys in total (including `$schema`):
+The file accepts twelve top-level keys in total (including `$schema`):
 `$schema`, `output`, `layout`, `color`, `publish`, `review`, `spend`,
-`privacy`, `packs`, `agents`, and `sandbox`:
+`privacy`, `packs`, `agents`, `sandbox`, and `extensions`:
 
 ```json
 {
@@ -5811,6 +5812,40 @@ configured, and the diff goes wherever your agent sends it. That is your agent's
 contract, not verdict's; run in CI with a key scoped the way you scope any other
 model call. In the Linux [review sandbox](#review-sandbox), verdict's proxy
 carries those calls and limits which hosts they reach.
+
+## Process extensions
+
+An extension is a separate program Verdict runs to gather candidates it cannot
+find itself. Nothing runs unless you list it, by absolute path and `sha256`,
+under `extensions` in your settings file, and ask for it by name.
+[Process extensions](extensions.md) is the whole contract: the settings entry,
+the sandbox and its limits, the protocol, and the conformance kit.
+
+```sh
+verdict extension test <extension> [--json]
+verdict fetch <owner/repo> <pr> --evidence <extension>      # repeatable
+verdict fetch-local <owner/repo> <name> --evidence <extension>
+```
+
+The program runs with no network, over a read-only view of the reviewed content,
+with a scrubbed environment and bounded time, CPU, memory and output. Its
+candidates are written to `extension-evidence.json` and handed to the review
+agent in `context.txt` as untrusted reference material. None is a verified
+finding, none moves a gate, and a clean scan never means safe. An `incomplete`
+result is a warning. `--evidence` exists on the CLI only.
+
+| Code                            | When                                                           |
+| ------------------------------- | -------------------------------------------------------------- |
+| `extension-unlisted`            | the settings file lists no extension of that name              |
+| `extension-invalid`             | a pinned path is not an executable file outside the checkout   |
+| `extension-digest-mismatch`     | a pinned file no longer has the recorded `sha256`              |
+| `extension-sandbox-unavailable` | there is no working OS sandbox, so nothing ran                 |
+| `extension-content-unavailable` | the reviewed content cannot be exported                        |
+| `extension-failed`              | the program exited non-zero, reported an error, or left strays |
+| `extension-bad-output`          | its output is not what the protocol allows                     |
+| `extension-protocol-mismatch`   | it speaks another protocol version, kind or name               |
+| `extension-limit`               | it passed a time, CPU, memory, output or candidate limit       |
+| `extension-nonconformant`       | `extension test` found a failed case                           |
 
 ## Model wiring
 
@@ -6193,10 +6228,11 @@ respected, `$schema` key carries a schema hint that is never fetched).
 The file carries the four presentation namespaces below plus the typed personal
 layer (`review`, `spend`, `privacy`) described under "Typed repository
 configuration" above, operator-defined agents under `agents`, the org pack
-list under `packs`, and the review sandbox allowance under `sandbox`, so it
-accepts eleven top-level keys in total (including `$schema`): `$schema`,
+list under `packs`, the review sandbox allowance under `sandbox`, and the
+[process extension](#process-extensions) allowlist under `extensions`, so it
+accepts twelve top-level keys in total (including `$schema`): `$schema`,
 `output`, `layout`, `color`, `publish`, `review`, `spend`, `privacy`, `packs`,
-`agents`, `sandbox`. Anything else —
+`agents`, `sandbox`, `extensions`. Anything else —
 server-shaped or `org.*` keys included — refuses typed `bad-settings`. The
 presentation sample:
 

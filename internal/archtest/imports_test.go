@@ -31,6 +31,7 @@ var forbiddenDeps = []string{
 	"internal/lsp",
 	"internal/dashboard",
 	"internal/drain",
+	"internal/extension",
 	"internal/mcp",
 	"internal/schemagen",
 	"internal/golden",
@@ -97,6 +98,7 @@ var facadeAllowedDeps = map[string]bool{
 	"internal/core/coverage":  true,
 	"internal/core/doctor":    true,
 	"internal/core/exec":      true,
+	"internal/core/extension": true,
 	"internal/core/fetch":     true,
 	"internal/core/fix":       true,
 	"internal/core/handoff":   true,
@@ -172,7 +174,7 @@ var leafHelpers = []string{
 // unnoticed.
 var coreSubpackages = []string{
 	"adopt", "approval", "backtest", "budget", "calibrate", "checktree", "corpus", "corpus/corpustest", "coverage", "demo", "doctor", "drain", "exec",
-	"fetch", "fix", "handoff", "index", "ingest", "init", "journal", "learn", "loop", "pack", "panel", "post", "quality", "query", "ready", "recipe",
+	"extension", "fetch", "fix", "handoff", "index", "ingest", "init", "journal", "learn", "loop", "pack", "panel", "post", "quality", "query", "ready", "recipe",
 	"record", "repair", "report", "reviewdoc", "reviewflow", "risk", "run", "skill", "threads", "trend", "triage", "upgrade", "verify",
 }
 

@@ -1,0 +1,10 @@
+//go:build !linux && !darwin
+
+package exec
+
+import "context"
+
+// processTable has no reader on this platform, so a memory cap refuses.
+func processTable(context.Context) ([]processRow, error) {
+	return nil, watchdogError("no process table reader on this platform")
+}

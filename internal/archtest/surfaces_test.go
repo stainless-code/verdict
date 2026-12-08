@@ -41,6 +41,7 @@ var mcpOmittedVerbs = map[string]string{
 	"drain":     "writes a local plan and may launch the operator's agent, so a tool call would start unpriced local work",
 	"backtest":  "mining is free, but replay will spend on model runs: the CLI owns both",
 	"serve":     "the MCP surface already exposes the same reads as tools; a tool that binds a listener starts a transport from a transport",
+	"extension": "launches the operator's external program: the CLI owns it",
 }
 
 // sdkOmittedVerbs are CLI verbs with no Go facade method or TypeScript client
@@ -65,6 +66,7 @@ var sdkOmittedVerbs = map[string]string{
 	"drain":     "a local plan and agent launcher, not review data: the CLI owns it",
 	"backtest":  "replay will spend on model runs; the CLI owns the spend boundary",
 	"serve":     "its product is HTTP; a method that blocks on a listener is not a client call",
+	"extension": "launches the operator's external program: the CLI owns it",
 }
 
 // sdkGaps are review verbs one public surface is still missing. Closing a gap

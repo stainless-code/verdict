@@ -442,7 +442,7 @@ func localCap(ctx2 *fetchRunCtx, dir string, chunkFlag bool) (fetchCap, bool, er
 func localStats(
 	ctx context.Context, r *session, dir, listed, numstat string, scan bool, paths []string,
 ) (total, adds, dels int, diffSHA string, err error) {
-	if herr := buildHunksTSV(dir+suffixFullDiff, dir+"/hunks.tsv"); herr != nil {
+	if herr := buildHunksTSV(dir+suffixFullDiff, dir+suffixHunksTSV); herr != nil {
 		return 0, 0, 0, "", herr
 	}
 	fi, statErr := os.Stat(dir + suffixFullDiff)

@@ -305,13 +305,57 @@ func (w *credWalker) countCredentialKey(key string) {
 }
 
 func (w *credWalker) walkChild(key string, child any, root bool) {
-	if root && key == "agents" {
-		if defs, ok := child.(map[string]any); ok {
-			for _, def := range defs {
-				w.walkAt(def, false)
-			}
-			return
+	if root && key == "agents" && w.walkNamed(child) {
+		return
+	}
+	if root && key == "extensions" && w.walkExtensions(child) {
+		return
+	}
+	w.walkAt(child, false)
+}
+
+// walkNamed walks a map whose keys the operator chose, counting only the keys
+// inside each entry. It reports false for any other value.
+func (w *credWalker) walkNamed(v any) bool {
+	defs, ok := v.(map[string]any)
+	for _, def := range defs {
+		w.walkAt(def, false)
+	}
+	return ok
+}
+
+// walkExtensions walks the allowlist, whose extension and tool names are the
+// operator's own. It reports false for any other value.
+func (w *credWalker) walkExtensions(v any) bool {
+	defs, ok := v.(map[string]any)
+	for _, def := range defs {
+		w.walkPin(def)
+	}
+	return ok
+}
+
+// walkPin walks one pinned program: an extension, or one of its tools. `path`
+// is a field of the format, although its name holds "pat".
+func (w *credWalker) walkPin(v any) {
+	def, ok := v.(map[string]any)
+	if !ok {
+		w.walkAt(v, false)
+		return
+	}
+	for k, child := range def {
+		w.walkPinField(k, child)
+	}
+}
+
+func (w *credWalker) walkPinField(key string, child any) {
+	if tools, ok := child.(map[string]any); ok && key == "tools" {
+		for _, tool := range tools {
+			w.walkPin(tool)
 		}
+		return
+	}
+	if key != "path" {
+		w.countCredentialKey(key)
 	}
 	w.walkAt(child, false)
 }

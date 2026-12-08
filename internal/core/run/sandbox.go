@@ -167,12 +167,6 @@ func seatbeltLoopbackRules(box *reviewBox) string {
 	return seatbeltLoopbackDenial + strings.Join(allows, "")
 }
 
-// seatbeltTTYDenial closes every terminal to a review launch, after the
-// shared device writes re-open /dev/tty: with a terminal fd an agent can push
-// input into the operator's shell (TIOCSTI), read-only or not. The launch
-// also starts in a session of its own, with no controlling terminal.
-const seatbeltTTYDenial = `(deny file-read* file-write* file-ioctl (literal "/dev/tty") (regex #"^/dev/ttys[0-9]+$"))`
-
 // systemCABundle is macOS's PEM bundle of the system roots. A TLS client that
 // loads its roots from the keychain (codex's) fails without the keychain
 // brokers; SSL_CERT_FILE points it at the bundle instead.
@@ -1167,7 +1161,12 @@ func seatbeltReviewProfile(writable []string, bin string, box *reviewBox) (strin
 		func() error { return hostsandbox.WriteRules(&b, "allow", writable) },
 		func() error { return seatbeltBinaryRead(&b, bin, writable) },
 		func() error { return seatbeltAncestors(&b, writable, bin) },
-		func() error { b.WriteString(hostsandbox.SeatbeltDeviceWrites + seatbeltTTYDenial); return nil },
+		// The launch also starts in a session of its own, with no controlling
+		// terminal.
+		func() error {
+			b.WriteString(hostsandbox.SeatbeltDeviceWrites + hostsandbox.SeatbeltTTYDenial)
+			return nil
+		},
 		func() error { return hostsandbox.WriteRules(&b, "deny", box.credentials) },
 		func() error { return seatbeltStateRules(&b, box.state, true) },
 		func() error { return seatbeltStateRules(&b, box.readOnly, false) },

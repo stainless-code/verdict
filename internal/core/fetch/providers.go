@@ -100,7 +100,7 @@ func providerCap(r *session, res *config.Resolved, dir string, chunkFlag bool) (
 	if ref != nil {
 		return fc, false, ref
 	}
-	if herr := buildHunksTSV(dir+suffixFullDiff, dir+"/hunks.tsv"); herr != nil {
+	if herr := buildHunksTSV(dir+suffixFullDiff, dir+suffixHunksTSV); herr != nil {
 		return fc, false, herr
 	}
 	return fc, chunkActive, nil

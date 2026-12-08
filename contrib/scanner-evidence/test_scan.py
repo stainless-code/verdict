@@ -1,84 +1,99 @@
-"""Offline adapter contract, invoked by the scanner-evidence shell eval."""
+"""Offline adapter contract, invoked by the scanner-evidence shell eval.
+
+It speaks the extension protocol to the program directly, with a stub engine.
+Verdict's own tests run the same program inside the sandbox.
+"""
 import json
-import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
-ADAPTER = Path(__file__).with_name('scan.py')
+PROGRAM = Path(__file__).with_name('verdict-evidence-opengrep')
+
+# The stub accepts exactly the arguments the real engine was checked with, as
+# that engine rejects an option it does not know. Then it prints a report.
+STUB = '''#!/bin/sh
+if [ "$1" = --version ]; then echo 2.0.0; exit; fi
+[ "$*" = "scan --config $3 --json --disable-nosem --timeout 10 --max-memory 1024 --jobs 1 ." ] || exit 9
+grep -q 'id: verdict.go.insecure-tls' "$3" || exit 9
+cat <<'EOF'
+{"paths":{"scanned":["a.go"]},"errors":[],"results":[
+{"check_id":"tmp.verdict.x.verdict.go.insecure-tls","path":"./a.go","start":{"line":3},"end":{"line":4},"extra":{"message":"password=hunter2","lines":"SECRET","dataflow_trace":"token=secret"}}]}
+EOF
+'''
+
+FOUND = {'rule_id': 'verdict.go.insecure-tls', 'path': 'a.go', 'start_line': 3, 'line': 4,
+         'severity': 'informational', 'message': 'TLS certificate verification is disabled.'}
 
 
 class Contract(unittest.TestCase):
-    def test_contract(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            checkout = root / 'checkout'
-            checkout.mkdir()
-            bundle = root / 'bundle'
-            bundle.mkdir()
-            (bundle / 'hunks.tsv').write_text('a.go\tNEW\t2\t4\n')
-            (checkout / 'a.go').write_text('package a\n')
-            subprocess.run(['git', 'init', '-q', str(checkout)], check=True)
-            subprocess.run(['git', '-C', str(checkout), 'add', '.'], check=True)
-            subprocess.run(['git', '-C', str(checkout), '-c', 'user.name=Test', '-c',
-                            'user.email=test@example.com', 'commit', '-qm', 'fixture'], check=True)
-            head = subprocess.check_output(['git', '-C', str(checkout), 'rev-parse', 'HEAD']).decode().strip()
-            stub = root / 'opengrep'
-            stub.write_text('''#!/bin/sh
-if [ "$1" = --version ]; then echo 2.0.0; exit; fi
-case " $* " in
-  *" --metrics=off "*) ;;
-  *) exit 9 ;;
-esac
-case " $* " in
-  *" --disable-nosem "*) ;;
-  *) exit 9 ;;
-esac
-case " $* " in
-  *" --disable-version-check "*) ;;
-  *) exit 9 ;;
-esac
-case " $* " in
-  *" --config /"*"/rules/starter.yaml "*) ;;
-  *) exit 9 ;;
-esac
-cat <<'EOF'
-{"paths":{"scanned":["a.go"]},"errors":[],"results":[
-{"check_id":"verdict.go.insecure-tls","path":"a.go","start":{"line":3},"end":{"line":3},"extra":{"message":"password=hunter2","lines":"SECRET","dataflow_trace":"token=secret"}},
-{"check_id":"verdict.go.shell-command","path":"a.go","start":{"line":8},"end":{"line":9},"extra":{}}]}
-EOF
-''')
-            stub.chmod(0o700)
-            env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ['PATH'])
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.stub = self.root / 'opengrep'
 
-            def invoke():
-                return subprocess.run(['python3', str(ADAPTER), str(bundle), str(checkout), head], env=env, check=False).returncode
+    def invoke(self, stub=STUB, versions=('1',), method='scan', changed=('a.go',), tools=True,
+               seconds=300, request=True):
+        self.stub.write_text(stub, encoding='utf-8')
+        self.stub.chmod(0o700)
+        lines = [{'type': 'hello', 'kind': 'evidence', 'name': 'opengrep', 'protocol_versions': list(versions),
+                  'limits': {'timeout_seconds': seconds}}]
+        if request:
+            lines.append({'type': 'request', 'method': method, 'params': {
+                'view': str(self.root), 'tools': {'opengrep': str(self.stub)} if tools else {},
+                'changed': [{'path': path, 'ranges': [[1, 1]]} for path in changed]}})
+        done = subprocess.run([sys.executable, '-I', str(PROGRAM)], check=True, capture_output=True,
+                              input=''.join(json.dumps(line) + '\n' for line in lines).encode())
+        for secret in (b'hunter2', b'SECRET', b'token=secret'):
+            self.assertNotIn(secret, done.stdout + done.stderr)
+        return [json.loads(line) for line in done.stdout.splitlines()]
 
-            self.assertEqual(invoke(), 0)
-            raw = (bundle / 'x-scanner.json').read_text(encoding='utf-8')
-            evidence = json.loads(raw)
-            self.assertEqual(evidence['status'], 'complete')
-            self.assertEqual(evidence['tool'], {'name': 'opengrep', 'version': '2.0.0'})
-            self.assertEqual(evidence['findings'][0]['path'], 'a.go')
-            self.assertEqual(evidence['findings'][0]['start'], 3)
-            self.assertEqual(evidence['findings'][0]['changed_hunk'], True)
-            self.assertEqual(evidence['findings'][1]['changed_hunk'], False)
-            self.assertRegex(evidence['rule_sha256'], r'^[a-f0-9]{64}$')
-            for secret in ('hunter2', 'SECRET', 'token=secret'):
-                self.assertNotIn(secret, raw + (bundle / 'x-scanner.md').read_text(encoding='utf-8'))
-            original_stub = stub.read_text(encoding='utf-8')
-            for old, new in [('"scanned":["a.go"]', '"scanned":[]'),
-                             ('"errors":[]', '"errors":[{"type":"unsupported language"}]')]:
-                stub.write_text(original_stub.replace(old, new))
-                self.assertEqual(invoke(), 1)
-                self.assertEqual(json.loads((bundle / 'x-scanner.json').read_text(encoding='utf-8'))['status'], 'incomplete')
-            for body in ('exit 7', 'echo 1.0.0', 'echo 2.0.0; exit 0', 'sleep 6'):
-                stub.write_text('#!/bin/sh\n' + body + '\n')
-                self.assertEqual(invoke(), 1)
-                self.assertEqual(json.loads((bundle / 'x-scanner.json').read_text(encoding='utf-8'))['status'], 'incomplete')
-            stub.unlink()
-            self.assertEqual(invoke(), 1)
+    def result(self, **kwargs):
+        hello, result = self.invoke(**kwargs)
+        self.assertEqual(hello, {'type': 'hello', 'protocol_version': '1', 'kind': 'evidence', 'name': 'opengrep',
+                                 'version': 'opengrep 2.0.0', 'methods': ['scan']})
+        return result
+
+    def test_complete(self):
+        self.assertEqual(self.result(), {'type': 'result', 'status': 'complete', 'candidates': [FOUND]})
+
+    def test_any_doubt_is_incomplete(self):
+        cases = [
+            ('a changed file was not scanned', {'changed': ('a.go', 'notes.md')}, 1),
+            ('scanned no file', {'stub': STUB.replace('"scanned":["a.go"]', '"scanned":[]')}, 1),
+            ('reported errors', {'stub': STUB.replace('"errors":[]', '"errors":[{"type":"x"}]')}, 1),
+            ('outside the shipped rules', {'stub': STUB.replace('verdict.go.insecure-tls","path', 'other.rule","path')}, 0),
+            ('outside the shipped rules or the view', {'stub': STUB.replace('"./a.go"', '"../a.go"')}, 0),
+            ('could not be read', {'stub': STUB.replace('"errors":[],', '')}, 1),
+            ('could not be read', {'stub': '#!/bin/sh\necho 2.0.0\n'}, 0),
+            ('exited 7', {'stub': '#!/bin/sh\nexit 7\n'}, 0),
+            ('not Opengrep 2.0.0', {'stub': '#!/bin/sh\necho 1.0.0\n'}, 0),
+            ('ran out of time', {'stub': '#!/bin/sh\nexec sleep 20\n', 'seconds': 11}, 0),
+            ('could not be started', {'stub': '#!/nowhere\n'}, 0),
+            ('pins no "opengrep" tool', {'tools': False}, 0),
+        ]
+        for reason, kwargs, found in cases:
+            with self.subTest(reason):
+                result = self.result(**kwargs)
+                self.assertEqual(result['status'], 'incomplete')
+                self.assertIn(reason, result['reason'])
+                self.assertEqual(len(result['candidates']), found)
+
+    def test_too_many_matches(self):
+        match = '{"check_id":"verdict.ts.eval","path":"a.go","start":{"line":1},"end":{"line":1}}'
+        report = '{"paths":{"scanned":["a.go"]},"errors":[],"results":[%s]}' % ','.join([match] * 101)
+        (self.root / 'report').write_text(report, encoding='utf-8')
+        result = self.result(stub='#!/bin/sh\nif [ "$1" = --version ]; then echo 2.0.0; exit; fi\ncat report\n')
+        self.assertEqual(result['status'], 'incomplete')
+        self.assertEqual(len(result['candidates']), 100)
+
+    def test_refusals(self):
+        self.assertEqual([m.get('code') for m in self.invoke(versions=('2',))], ['unsupported-protocol'])
+        self.assertEqual([m.get('code') for m in self.invoke(request=False)], ['no-request'])
+        self.assertEqual([m['type'] for m in self.invoke(method='other')], ['hello', 'error'])
 
 
 if __name__ == '__main__':

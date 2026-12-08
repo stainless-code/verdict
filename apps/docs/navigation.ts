@@ -72,6 +72,11 @@ export const docsTree: readonly DocsTreeGroup[] = [
         label: "JSON envelope",
         route: "/docs/json-envelope",
       },
+      {
+        label: "Extensions",
+        docsFile: "extensions.md",
+        route: "/docs/extensions",
+      },
     ],
   },
   {

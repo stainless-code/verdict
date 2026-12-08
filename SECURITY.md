@@ -395,6 +395,25 @@ In scope (highest priority first):
   against a process with the operator's own file access: such a process
   can rewrite the receipt or `findings.json` directly, so forging the
   receipt that way is out of scope.
+- Process extensions (`docs/extensions.md`). An extension is a program the
+  operator listed in their own settings by absolute path and `sha256`, and it
+  runs only when asked for by name, under `bubblewrap` on Linux or
+  `sandbox-exec` on macOS. **It cannot** reach the network; write anywhere but
+  its private run directory; read the credential table, the reviewed checkout,
+  its other worktrees or git directory, or the shared host temp roots; or
+  inherit the operator's environment. It sees a read-only copy of the reviewed
+  content without excluded, secret-adjacent, or privacy-withheld paths.
+  **It can** read the other files the operator's account can read, so listing a
+  program is trusting it with those. Each of these is a vulnerability: running a
+  program the settings do not list or whose digest changed; running one
+  unsandboxed; a repository adding to or changing the list; an escape from the
+  bounds above; a limit on time, CPU, memory, or output that does not stop the
+  run; and program output that reaches a verified finding, a gate, or a
+  terminal as anything but inert, untrusted candidates. Known limits: the memory
+  limit is sampled, so a short spike can pass; the file-size limit is per file;
+  tools are hashed before the run and run in place, so a tool replaced after the
+  hash, or what one loads from beside itself, is not covered by the digest; and on macOS a process that leaves the session
+  before it is sampled can outlive the kill, still inside the sandbox.
 - The write posture of `mcp`, `serve`, and `lsp` (`docs/manual.md` § Write
   posture). Each of these is a vulnerability: any write through a `serve`
   bound to a non-loopback `--host`, or under `--read-only` on any surface; a
@@ -424,7 +443,7 @@ repository does not yet meet, is
 
 ## Child process environment
 
-Verdict spawns two kinds of child, and their environments differ on purpose.
+Verdict spawns three kinds of child, and their environments differ on purpose.
 Do not "fix" the inherited side: it is the documented local posture.
 
 - **Inherited: the fixed `gh` and `git` argv verdict itself issues** (fetch,
@@ -467,6 +486,12 @@ Do not "fix" the inherited side: it is the documented local posture.
   operator passes `--allow-head-controls`, which reads the worktree instead). Dropped variable names — never values — are reported in
   sorted order in `warnings[]`, and the full parent snapshot remains the
   redaction list for `verifiedTail` in `patch.json`.
+
+- **Built from nothing: a process extension.** It gets `PATH` set to the system
+  directories, `HOME`, `TMPDIR`, `TMP`, `TEMP`, and `XDG_CACHE_HOME` inside its
+  private run directory, and `LC_ALL`. No variable of the operator's is passed,
+  and there is no opt-in. The parent environment is read only to find relocated
+  credential files to deny and values to redact.
 
 The hermetic counterpart for tests is `internal/testenv`: every harness that
 spawns `git`, `gh`, or the verdict binary builds its child environment there.

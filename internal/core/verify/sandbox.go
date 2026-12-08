@@ -41,31 +41,6 @@ const (
 	// and the macOS profile denies.
 	sandboxHostTmpDir = "/tmp"
 
-	// seatbeltHeader keeps the network denial, denies every Mach service
-	// lookup but the allowlist after it, and denies every write outside the
-	// paths allowed later. A path policy alone leaves service-mediated
-	// channels open: cfprefsd writes ~/Library/Preferences for `defaults
-	// write`, the pasteboard server reads and writes the operator's clipboard,
-	// the keychain broker hands out stored tokens, LaunchServices and
-	// AppleEvents start other apps outside the sandbox. Every one of them is
-	// reached by a bootstrap lookup of a global name, so default-deny closes
-	// the whole class, including services nobody has listed yet. Seatbelt
-	// applies the last matching rule, so the allows that follow re-open only
-	// what they name.
-	seatbeltHeader = `(version 1)(allow default)(deny network*)` +
-		`(deny mach-lookup)` + seatbeltMachAllow + hostsandbox.SeatbeltServiceDenials +
-		`(deny file-write* (subpath "/"))`
-
-	// seatbeltMachAllow is the whole Mach allowlist, found by running git,
-	// go build/test, node/npm, python3, make, cc, perl, ruby, and a shell
-	// under a blanket deny: they all work with no service at all except the
-	// passwd and group lookups (getpwuid, getgrgid), which libinfo answers
-	// through opendirectoryd. Without it `whoami` prints the uid and Go's
-	// [os/user.Current] fails, which test suites call. The endpoint is
-	// lookup-only: record writes go through opendirectoryd's separate API
-	// service, which stays denied.
-	seatbeltMachAllow = `(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))`
-
 	// sandboxProbeScript is the macOS probe body: it proves Seatbelt permits
 	// bash, mktemp, a write and read inside the private TMPDIR, and a read of
 	// the working directory (the reviewed root in group mode, the repo cwd in
@@ -1539,7 +1514,7 @@ func sandboxExecProfile(in *sandboxProfileInputs) (string, *core.RefusalError) {
 	roots := hostsandbox.ExpandRealpaths([]string{in.root})
 	allow := hostsandbox.ExpandRealpaths([]string{in.private, in.root})
 	var b strings.Builder
-	b.WriteString(seatbeltHeader)
+	b.WriteString(hostsandbox.SeatbeltOfflineHeader)
 	if ref := unavailable(hostsandbox.WriteRules(&b, "deny", denyTemp)); ref != nil {
 		return "", ref
 	}

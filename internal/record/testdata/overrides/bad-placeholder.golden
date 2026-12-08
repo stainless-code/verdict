@@ -7,7 +7,7 @@ warn: evidence: hunk notes.txt	NEW	11	17 has no matched receipt
 warn: evidence: hunk other.txt	NEW	1	3 has no matched receipt
 warn: no fetch-time hunk snapshot (.verdict/state/local-ov/hunks.tsv missing) — rebuilding from full.diff, validation is best-effort (re-fetch to pin the snapshot)
 error: override .verdict/overrides/preamble.md carries unknown placeholder '{frobnicate}' (want one of {version}, {tier}, {product_url}, {files_reviewed}, {head_sha_short}, {model}, {cost}, {attribution})
-try: keep only $schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox keys (see docs/manual.md), then re-run
+try: keep only $schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox/extensions keys (see docs/manual.md), then re-run
 re-enter: verdict record acme/app local-ov
 --- files ---
 --- file C/.verdict/state/local-ov/hunks.tsv ---

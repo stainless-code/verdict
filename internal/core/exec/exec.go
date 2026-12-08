@@ -41,6 +41,9 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	if len(cmd.Argv) == 0 {
 		return core.Result{}, &core.StartError{Err: errEmptyArgv}
 	}
+	if err := measurable(ctx, cmd.MemoryCap); err != nil {
+		return core.Result{}, &core.StartError{Err: err}
+	}
 	var owner canceller
 	proc, out, stderr, err := spawnWatched(ctx, cmd, &owner)
 	if err != nil {
@@ -50,9 +53,12 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	// Wait returns once the child has exited and its output is drained, with
 	// waitDelay bounding a descendant that holds the pipe.
 	stop := owner.watch(ctx)
+	stopMemory := watchMemory(ctx, proc, cmd.MemoryCap)
 	waitErr := proc.Wait()
 	stop()
 	timedOut, decoy := sweepVerdict(proc, owner.expired.Load(), owner.leftKilled.Load())
+	memory := stopMemory()
+	timedOut, decoy = withEscaped(timedOut, decoy, memory.escaped)
 	exit := waitExit(proc, waitErr, owner.expired.Load())
 	res := core.Result{
 		Stdout:          out.String(),
@@ -62,6 +68,9 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		StdoutTruncated: out.Truncated(),
 		StdoutTapped:    cmd.StdoutTap != nil,
 		Stopped:         owner.stopped.Load(),
+
+		MemoryExceeded:   memory.exceeded,
+		MemoryUnmeasured: memory.unmeasured,
 	}
 	if cmd.StdoutSink != nil {
 		// The combined capture received stderr alone.
@@ -77,6 +86,26 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 		}
 	}
 	return res, nil
+}
+
+// measurable refuses a memory cap this host cannot enforce, before anything
+// runs.
+func measurable(ctx context.Context, capBytes int64) error {
+	if capBytes <= 0 {
+		return nil
+	}
+	if _, err := processTable(ctx); err != nil {
+		return watchdogError("the memory cap cannot be enforced: " + err.Error())
+	}
+	return nil
+}
+
+// withEscaped counts a process that left the group as the orphaned tree it is.
+func withEscaped(timedOut, decoy, escaped bool) (bool, bool) {
+	if escaped && !timedOut {
+		return true, true
+	}
+	return timedOut, decoy
 }
 
 // sweepVerdict settles the timeout flags after Wait. The budget's kill of a

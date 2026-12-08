@@ -352,7 +352,7 @@ func TestClientInitCommentTrigger(t *testing.T) {
 		Preset: "standard", CI: "gitlab", CommentTrigger: true, Yes: true,
 	})
 	requireRefusal(t, err, "bad-settings",
-		"try: keep only $schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox keys "+
+		"try: keep only $schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox/extensions keys "+
 			"(see docs/manual.md), then re-run")
 }
 

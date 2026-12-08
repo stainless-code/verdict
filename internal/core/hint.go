@@ -62,6 +62,26 @@ var hintRules = []HintRule{
 	{codes: []string{"ignore-too-large"}, hint: "try: keep .verdict/ignore under 64 KiB and 1,000 patterns, then re-fetch"},
 	{codes: []string{"bad-min-severity"}, hint: "try: pass critical|important|informational|off"},
 	{codes: []string{"bad-ignore"}, hint: "try: use one glob per line, # comments and ! to re-include, then re-fetch"},
+	{codes: []string{"extension-unlisted"}, hint: "try: add the extension to extensions in your settings file " +
+		"with its absolute path and sha256 (docs/extensions.md), then re-run"},
+	{codes: []string{"extension-invalid"}, hint: "try: point the entry at an executable file outside the reviewed " +
+		"checkout, then re-run"},
+	{codes: []string{"extension-digest-mismatch"}, hint: "try: read the program you now have, and record its new " +
+		"sha256 only if you trust it"},
+	{codes: []string{"extension-sandbox-unavailable"}, hint: "try: on Linux install bubblewrap and allow " +
+		"unprivileged user namespaces; extensions run on Linux and macOS only"},
+	{codes: []string{"extension-failed"}, hint: "try: check the extension's own requirements (verdict extension " +
+		"test <name>), then re-run, or drop --evidence"},
+	{codes: []string{"extension-bad-output"}, hint: "try: report it to the extension's author with the output of " +
+		"verdict extension test <name>, or drop --evidence"},
+	{codes: []string{"extension-protocol-mismatch"}, hint: "try: install the extension release that speaks this " +
+		"verdict's protocol version and matches the settings entry"},
+	{codes: []string{"extension-limit"}, hint: "try: raise timeout_seconds, cpu_seconds or memory_mib on the entry, " +
+		"or review a smaller change; output caps are fixed"},
+	{codes: []string{"extension-content-unavailable"}, hint: "try: run inside a clone that holds the reviewed " +
+		"commit (git fetch), then re-run"},
+	{codes: []string{"extension-nonconformant"}, hint: "try: fix the failed cases above (docs/extensions.md), then " +
+		"re-run verdict extension test"},
 	{codes: []string{"bad-suppression"}, hint: "try: give each suppression a path, source, " +
 		"reason (30+ characters for agent) and matching exclusion_id"},
 	{codes: []string{"read-only-tool"}, hint: "try: restart the MCP server without --read-only"},

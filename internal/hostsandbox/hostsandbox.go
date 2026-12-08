@@ -66,6 +66,36 @@ const (
 	// blanket write denial: the bit bucket, the controlling terminal, and the
 	// descriptor aliases (/dev/stdout and /dev/stderr resolve under /dev/fd).
 	SeatbeltDeviceWrites = `(allow file-write* (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))`
+
+	// SeatbeltTTYDenial closes every terminal, after the shared device writes
+	// re-open /dev/tty: with a terminal fd a process can push input into the
+	// operator's shell (TIOCSTI), read-only or not.
+	SeatbeltTTYDenial = `(deny file-read* file-write* file-ioctl (literal "/dev/tty") (regex #"^/dev/ttys[0-9]+$"))`
+
+	// SeatbeltOfflineHeader keeps the network denial, denies every Mach
+	// service lookup but the allowlist after it, and denies every write
+	// outside the paths allowed later. A path policy alone leaves
+	// service-mediated channels open: cfprefsd writes ~/Library/Preferences
+	// for `defaults write`, the pasteboard server reads and writes the
+	// operator's clipboard, the keychain broker hands out stored tokens,
+	// LaunchServices and AppleEvents start other apps outside the sandbox.
+	// Every one of them is reached by a bootstrap lookup of a global name, so
+	// default-deny closes the whole class, including services nobody has
+	// listed yet. Seatbelt applies the last matching rule, so the allows that
+	// follow re-open only what they name.
+	SeatbeltOfflineHeader = `(version 1)(allow default)(deny network*)` +
+		`(deny mach-lookup)` + seatbeltOfflineMachAllow + SeatbeltServiceDenials +
+		`(deny file-write* (subpath "/"))`
+
+	// seatbeltOfflineMachAllow is the whole Mach allowlist, found by running
+	// git, go build/test, node/npm, python3, make, cc, perl, ruby, and a
+	// shell under a blanket deny: they all work with no service at all except
+	// the passwd and group lookups (getpwuid, getgrgid), which libinfo
+	// answers through opendirectoryd. Without it `whoami` prints the uid and
+	// Go's [os/user.Current] fails, which test suites call. The endpoint is
+	// lookup-only: record writes go through opendirectoryd's separate API
+	// service, which stays denied.
+	seatbeltOfflineMachAllow = `(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))`
 )
 
 const (
