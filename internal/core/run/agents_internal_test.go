@@ -36,7 +36,7 @@ func builtinRows() []builtinRow {
 		{
 			name: "agy", binary: "agy", args: []string{}, promptFlag: "-p",
 			install:       "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-			launchWarning: "agy print mode (-p) soft-denies file edits outside trusted workspaces, and a review runs in a fresh copy outside them, so review.json may never be written; review with claude or codex instead, or opt into a trade-off the manual names (a global agy write rule, or -- --dangerously-skip-permissions, your approval bypass)",
+			launchWarning: "agy print mode (-p) soft-denies file edits outside trusted workspaces, and a review runs in a fresh copy outside them, so review.json may never be written; review with claude instead, or opt into a trade-off the manual names (a global agy write rule, or -- --dangerously-skip-permissions, your approval bypass)",
 			wantArgv:      []string{"agy", "--model", "M", "--x", "-p", "PROMPT"},
 			wantPrintArgv: []string{"agy", "--model", "M", "-p", "PROMPT"},
 		},
@@ -49,14 +49,14 @@ func builtinRows() []builtinRow {
 		{
 			name: "auggie", binary: "auggie", args: []string{"--print"}, promptFlag: "",
 			install:       "npm install -g @augmentcode/auggie@prerelease",
-			wantArgv:      []string{"auggie", "--print", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"auggie", "--print", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"auggie", "--print", "--tools", "read,edit,write,grep,find,ls", "--no-extensions", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"auggie", "--print", "--tools", "read,edit,write,grep,find,ls", "--no-extensions", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "autohand", binary: "autohand", args: []string{}, promptFlag: "",
 			install:       "curl -fsSL https://autohand.ai/install.sh | bash",
-			wantArgv:      []string{"autohand", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"autohand", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"autohand", "--disallowed-tools", "run_command", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"autohand", "--disallowed-tools", "run_command", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "bob", binary: "bob", args: []string{"run"}, promptFlag: "",
@@ -87,8 +87,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "codebuddy", binary: "codebuddy", args: []string{"-p"}, promptFlag: "",
 			install:       "npm install -g @tencent-ai/codebuddy-code",
-			wantArgv:      []string{"codebuddy", "-p", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"codebuddy", "-p", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"codebuddy", "-p", "--tools=Read,Glob,Grep,Edit,Write", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"codebuddy", "-p", "--tools=Read,Glob,Grep,Edit,Write", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "codex", binary: "codex", args: []string{"exec"}, promptFlag: "",
@@ -105,21 +105,21 @@ func builtinRows() []builtinRow {
 		{
 			name: "continue", binary: "cn", args: []string{"-p"}, promptFlag: "",
 			install:       "npm i -g @continuedev/cli",
-			wantArgv:      []string{"cn", "-p", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"cn", "-p", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"cn", "-p", "--exclude", "Bash", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"cn", "-p", "--exclude", "Bash", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "copilot", binary: "copilot", args: []string{}, promptFlag: "-p",
 			install:       "npm install -g @github/copilot",
-			wantArgv:      []string{"copilot", "--model", "M", "--x", "-p", "PROMPT"},
-			wantPrintArgv: []string{"copilot", "--model", "M", "-p", "PROMPT"},
+			wantArgv:      []string{"copilot", "--available-tools=view,create,edit,apply_patch,grep,glob", "--model", "M", "--x", "-p", "PROMPT"},
+			wantPrintArgv: []string{"copilot", "--available-tools=view,create,edit,apply_patch,grep,glob", "--model", "M", "-p", "PROMPT"},
 		},
 		{
 			name: "cortex", binary: "cortex", args: []string{}, promptFlag: "-p",
 			probeArgs: []string{"--help"}, probeMatch: "--dangerously-allow-all-tool-calls",
 			install:       "curl -qLsS https://ai.snowflake.com/static/cc-scripts/install.sh | sh",
-			wantArgv:      []string{"cortex", "--model", "M", "--x", "-p", "PROMPT"},
-			wantPrintArgv: []string{"cortex", "--model", "M", "-p", "PROMPT"},
+			wantArgv:      []string{"cortex", "--disallowed-tools", "Bash", "--model", "M", "--x", "-p", "PROMPT"},
+			wantPrintArgv: []string{"cortex", "--disallowed-tools", "Bash", "--model", "M", "-p", "PROMPT"},
 		},
 		{
 			name: "crush", binary: "crush", args: []string{"run"}, promptFlag: "",
@@ -154,8 +154,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "droid", binary: "droid", args: []string{"exec"}, promptFlag: "",
 			install:       "curl -fsSL https://app.factory.ai/cli | sh",
-			wantArgv:      []string{"droid", "exec", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"droid", "exec", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"droid", "exec", "--only-tools=Read,LS,Grep,Glob,Create,Edit", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"droid", "exec", "--only-tools=Read,LS,Grep,Glob,Create,Edit", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "forge", binary: "forge", args: []string{}, promptFlag: "-p",
@@ -188,8 +188,8 @@ func builtinRows() []builtinRow {
 			name: "grok", binary: "grok", args: []string{}, promptFlag: "-p",
 			probeArgs: []string{"--help"}, probeMatch: "--prompt-json",
 			install:       "curl -fsSL https://x.ai/cli/install.sh | bash",
-			wantArgv:      []string{"grok", "--model", "M", "--x", "-p", "PROMPT"},
-			wantPrintArgv: []string{"grok", "--model", "M", "-p", "PROMPT"},
+			wantArgv:      []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--model", "M", "--x", "-p", "PROMPT"},
+			wantPrintArgv: []string{"grok", "--deny=Bash", "--disallowed-tools=Agent", "--model", "M", "-p", "PROMPT"},
 		},
 		{
 			name: "hermes", binary: "hermes", args: []string{}, promptFlag: "-z",
@@ -220,8 +220,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "kimchi", binary: "kimchi", args: []string{}, promptFlag: "-p",
 			install:       "curl -fsSL https://github.com/getkimchi/kimchi/releases/latest/download/install.sh | bash",
-			wantArgv:      []string{"kimchi", "--model", "M", "--x", "-p", "PROMPT"},
-			wantPrintArgv: []string{"kimchi", "--model", "M", "-p", "PROMPT"},
+			wantArgv:      []string{"kimchi", "--deny-tool", "bash", "--model", "M", "--x", "-p", "PROMPT"},
+			wantPrintArgv: []string{"kimchi", "--deny-tool", "bash", "--model", "M", "-p", "PROMPT"},
 		},
 		{
 			name: "kimi", binary: "kimi", args: []string{}, promptFlag: "-p",
@@ -238,8 +238,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "kode", binary: "kode", args: []string{"-p"}, promptFlag: "",
 			install:       "npm install -g @shareai-lab/kode",
-			wantArgv:      []string{"kode", "-p", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"kode", "-p", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"kode", "-p", "--tools=Read,Glob,Grep,Edit,Write", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"kode", "-p", "--tools=Read,Glob,Grep,Edit,Write", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "mcode", binary: "mcode", args: []string{"exec"}, promptFlag: "",
@@ -250,14 +250,14 @@ func builtinRows() []builtinRow {
 		{
 			name: "neovate", binary: "neovate", args: []string{"-q"}, promptFlag: "",
 			install:       "npm install -g @neovate/code",
-			wantArgv:      []string{"neovate", "-q", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"neovate", "-q", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"neovate", "-q", `--tools={"bash":false,"bash_output":false,"kill_bash":false}`, "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"neovate", "-q", `--tools={"bash":false,"bash_output":false,"kill_bash":false}`, "--model", "M", "PROMPT"},
 		},
 		{
 			name: "openclaw", binary: "openclaw", args: []string{"agent", "exec"}, promptFlag: "",
 			install:       "curl -fsSL https://openclaw.ai/install.sh | bash",
-			wantArgv:      []string{"openclaw", "agent", "exec", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"openclaw", "agent", "exec", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"openclaw", "agent", "exec", "--config-override", `{"tools":{"deny":["exec"]}}`, "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"openclaw", "agent", "exec", "--config-override", `{"tools":{"deny":["exec"]}}`, "--model", "M", "PROMPT"},
 		},
 		{
 			name: "opencode", binary: "opencode", args: []string{"run"}, promptFlag: "",
@@ -295,8 +295,8 @@ func builtinRows() []builtinRow {
 		{
 			name: "qwen", binary: "qwen", args: []string{}, promptFlag: "",
 			install:       "npm install -g @qwen-code/qwen-code@latest",
-			wantArgv:      []string{"qwen", "--model", "M", "--x", "PROMPT"},
-			wantPrintArgv: []string{"qwen", "--model", "M", "PROMPT"},
+			wantArgv:      []string{"qwen", "--exclude-tools=run_shell_command,monitor", "--input-format=text", "--model", "M", "--x", "PROMPT"},
+			wantPrintArgv: []string{"qwen", "--exclude-tools=run_shell_command,monitor", "--input-format=text", "--model", "M", "PROMPT"},
 		},
 		{
 			name: "rovodev", binary: "acli", args: []string{"rovodev", "run"}, promptFlag: "",
@@ -308,15 +308,15 @@ func builtinRows() []builtinRow {
 		{
 			name: "vibe", binary: "vibe", args: []string{}, promptFlag: "--prompt",
 			install:       "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
-			wantArgv:      []string{"vibe", "--model", "M", "--x", "--prompt", "PROMPT"},
-			wantPrintArgv: []string{"vibe", "--model", "M", "--prompt", "PROMPT"},
+			wantArgv:      []string{"vibe", "--enabled-tools=read_file", "--enabled-tools=grep", "--enabled-tools=write_file", "--enabled-tools=edit", "--model", "M", "--x", "--prompt", "PROMPT"},
+			wantPrintArgv: []string{"vibe", "--enabled-tools=read_file", "--enabled-tools=grep", "--enabled-tools=write_file", "--enabled-tools=edit", "--model", "M", "--prompt", "PROMPT"},
 		},
 		{
 			name: "zcode", binary: "zcode", args: []string{}, promptFlag: "-p",
 			noModel:       true,
 			install:       "build @zcode/cli from https://github.com/zai-org/ZCode",
-			wantArgv:      []string{"zcode", "--x", "-p", "PROMPT"},
-			wantPrintArgv: []string{"zcode", "--model", "M", "-p", "PROMPT"},
+			wantArgv:      []string{"zcode", "--disallowed-tools", "Bash", "--x", "-p", "PROMPT"},
+			wantPrintArgv: []string{"zcode", "--disallowed-tools", "Bash", "--model", "M", "-p", "PROMPT"},
 		},
 	}
 }

@@ -1623,7 +1623,7 @@ func (*warnSpy) Diag(string)       {}
 // and leaves other agents silent.
 func TestRunAgyEmitsLaunchWarningBeforeSpawn(t *testing.T) {
 	const wantWarning = "agy print mode (-p) soft-denies file edits outside trusted workspaces, and a review runs in a fresh copy outside them, " +
-		"so review.json may never be written; review with claude or codex instead, or opt into a trade-off the manual names " +
+		"so review.json may never be written; review with claude instead, or opt into a trade-off the manual names " +
 		"(a global agy write rule, or -- --dangerously-skip-permissions, your approval bypass)"
 
 	t.Run("one-shot warns before spawn and succeeds", func(t *testing.T) {

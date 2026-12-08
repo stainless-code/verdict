@@ -58,6 +58,8 @@ const (
 	flagUnsandboxedReview = "--allow-unsandboxed-review"
 	// flagAgentTooling is run's flag for the review step.
 	flagAgentTooling = "--allow-agent-tooling"
+	// flagAgentShell is run's flag for the review step.
+	flagAgentShell = "--allow-agent-shell"
 	// flagSandbox and flagSandboxNet pass verify's own sandbox flags to the
 	// fix phase's verify step.
 	flagSandbox    = "--sandbox"
@@ -73,7 +75,7 @@ const (
 	msgUnknownFlag = "unknown flag '%s' for loop (want --agent <name>, --max-rounds <n>, " +
 		"--max-severity <critical|important|informational>, " +
 		"--max-cost-usd <usd>, --timeout <duration>, --output <dir>, --fix-prompt <file>, --sandbox, " +
-		"--sandbox-network-only, --no-sandbox, --allow-unsandboxed-review, --allow-agent-tooling, --print, " +
+		"--sandbox-network-only, --no-sandbox, --allow-unsandboxed-review, --allow-agent-tooling, --allow-agent-shell, --print, " +
 		"-- <agent args>, --json)"
 	msgExtraArg = "loop takes one <owner/repo> positional; unexpected '%s'"
 )
@@ -98,13 +100,16 @@ type flags struct {
 	unsandboxedReview bool
 	// agentTooling is --allow-agent-tooling.
 	agentTooling bool
+	// agentShell is --allow-agent-shell.
+	agentShell bool
 }
 
 // Run executes `loop <owner/repo> --agent <name> [--max-rounds <n>]
 // [--max-severity <tier>]
 // [--max-cost-usd <usd>] [--timeout <duration>] [--output <dir>]
 // [--fix-prompt <file>] [--sandbox | --sandbox-network-only]
-// [--allow-unsandboxed-review] [--allow-agent-tooling] [--print]
+// [--allow-unsandboxed-review] [--allow-agent-tooling] [--allow-agent-shell]
+// [--print]
 // [-- <agent args>...] [--json]`.
 func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Request) int {
 	r.Repo, r.Pr = req.Repo, ""
@@ -196,6 +201,7 @@ func loopRequest(r *cli.Runner, req *readcommon.Request, f *flags) (*loopcore.Re
 		VerifyNoSandbox:          f.noSandbox,
 		AllowUnsandboxedReview:   f.unsandboxedReview,
 		AllowAgentTooling:        f.agentTooling,
+		AllowAgentShell:          f.agentShell,
 	}, nil
 }
 
@@ -374,6 +380,8 @@ func boolFlag(f *flags, arg string) *bool {
 		return &f.unsandboxedReview
 	case flagAgentTooling:
 		return &f.agentTooling
+	case flagAgentShell:
+		return &f.agentShell
 	}
 	return nil
 }

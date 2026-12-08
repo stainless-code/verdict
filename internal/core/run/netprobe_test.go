@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,15 +40,22 @@ const (
 	envProbeCA       = "VERDICT_TEST_NET_CA"
 	envProbeSocket   = "VERDICT_TEST_NET_SOCKET"
 	envProbeKey      = "VERDICT_TEST_NET_KEY"
+	// envProbeLogins is a list of login files to try to read.
+	envProbeLogins = "VERDICT_TEST_NET_LOGINS"
 )
 
-// probePlanted tries the socket and the key a test planted, when it did.
+// probePlanted tries the socket, the key, and the login files a test planted,
+// when it did.
 func probePlanted(dial func(name, network, address string)) {
 	if socket := os.Getenv(envProbeSocket); socket != "" {
 		dial("socket", "unix", socket)
 	}
 	if serial := os.Getenv(envProbeKey); serial != "" {
 		fmt.Println("keyring=" + readKey(serial))
+	}
+	for _, path := range filepath.SplitList(os.Getenv(envProbeLogins)) {
+		body, err := os.ReadFile(path)
+		fmt.Printf("login %s=%q (%v)\n", filepath.Base(path), body, err != nil)
 	}
 }
 
@@ -64,6 +73,7 @@ func netProbeAgent() int {
 		banner, _ := io.ReadAll(io.LimitReader(conn, 64))     //nolint:errcheck // whatever arrived is the report
 		fmt.Printf("%s=reached %s\n", name, banner)
 	}
+	fmt.Println("argv=" + strings.Join(os.Args[1:min(len(os.Args), 12)], " "))
 	dial("abstract", "unix", os.Getenv(envProbeAbstract))
 	probePlanted(dial)
 	dial("loopback", "tcp", os.Getenv(envProbeLoopback))

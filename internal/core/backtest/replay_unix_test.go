@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/testenv"
 	"github.com/stainless-code/verdict/internal/testkit"
@@ -1057,13 +1059,15 @@ func TestReplayMissingAgentStopsTheRun(t *testing.T) {
 // seed-path-unsafe instead of a failed row per candidate.
 func TestReplayStopsOnALinkedSeed(t *testing.T) {
 	t.Parallel()
+	requireHostSandbox(t)
 	f := newReplayFixture(t)
 	f.plant(t, "write", "")
 	home := t.TempDir()
-	plantLinkedCodexLogin(t, home)
+	plantLinkedPiLogin(t, home)
 	f.setEnv("HOME", home)
-	plantFakeBinary(t, filepath.Join(f.agentPath(), "codex"))
-	ref := runReplayRefusal(t, f.request(t, codexWithSeeding(f)))
+	plantFakeBinary(t, filepath.Join(f.agentPath(), "pi"))
+	addProbeTools(t, f)
+	ref := runReplayRefusal(t, f.request(t, piWithSeeding(f)))
 	if ref.Code != "seed-path-unsafe" {
 		t.Fatalf("code = %q, want seed-path-unsafe (%s)", ref.Code, ref.Message)
 	}
@@ -1091,15 +1095,31 @@ func TestReplayStopsOnAnAgentNeedingAnOptIn(t *testing.T) {
 	}
 }
 
+// TestReplayStopsOnAnAgentWithAShell proves an agent whose model keeps a
+// shell ends the walk too: replay has no opt-in for it either.
+func TestReplayStopsOnAnAgentWithAShell(t *testing.T) {
+	t.Parallel()
+	f := newReplayFixture(t)
+	f.plant(t, "write", "")
+	plantFakeBinary(t, filepath.Join(f.agentPath(), "codex"))
+	ref := runReplayRefusal(t, f.request(t, func(r *ReplayRequest) { r.Agent = "codex" }))
+	if ref.Code != "agent-has-shell" {
+		t.Fatalf("code = %q, want agent-has-shell (%s)", ref.Code, ref.Message)
+	}
+	if got := f.launches(t); got != 0 {
+		t.Errorf("launches = %d, want 0", got)
+	}
+}
+
 // TestReplayStopsOnTheSandboxPolicy proves a launch the review sandbox refuses
 // ends the walk: the next candidate would meet the same policy on this host.
 func TestReplayStopsOnTheSandboxPolicy(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
 	f.plant(t, "write", "")
-	f.setEnv("CODEX_HOME", "gone"+string(filepath.Separator)+".."+string(filepath.Separator)+"x")
-	plantFakeBinary(t, filepath.Join(f.agentPath(), "codex"))
-	ref := runReplayRefusal(t, f.request(t, func(r *ReplayRequest) { r.Agent = "codex" }))
+	f.setEnv("PI_CODING_AGENT_DIR", "gone"+string(filepath.Separator)+".."+string(filepath.Separator)+"x")
+	plantFakeBinary(t, filepath.Join(f.agentPath(), "pi"))
+	ref := runReplayRefusal(t, f.request(t, func(r *ReplayRequest) { r.Agent = "pi" }))
 	if ref.Code != "review-sandbox-unavailable" {
 		t.Fatalf("code = %q, want review-sandbox-unavailable (%s)", ref.Code, ref.Message)
 	}
@@ -1111,27 +1131,69 @@ func TestReplayStopsOnTheSandboxPolicy(t *testing.T) {
 	}
 }
 
-// plantLinkedCodexLogin writes codex's login below home as a link to a sibling.
-func plantLinkedCodexLogin(t *testing.T, home string) {
+// requireHostSandbox skips where the host cannot sandbox a review.
+func requireHostSandbox(t *testing.T) {
 	t.Helper()
-	codex := filepath.Join(home, ".codex")
-	if err := os.MkdirAll(codex, 0o700); err != nil {
+	switch runtime.GOOS {
+	case "darwin":
+		if _, err := os.Stat(hostsandbox.SandboxExecPath); err != nil {
+			testenv.SkipMechanismf(t, "sandbox-exec is not present: %v", err)
+		}
+	case "linux":
+		if err := testenv.BwrapProbe(t.Context()); err != nil {
+			testenv.SkipMechanismf(t, "bubblewrap cannot run here: %v", err)
+		}
+	}
+}
+
+// addProbeTools puts what the sandbox's probe runs behind the fixture's PATH,
+// which holds nothing but git and the planted agents. The sandbox hides /tmp,
+// so links planted in the fixture would not resolve there.
+func addProbeTools(t *testing.T, f *replayFixture) {
+	t.Helper()
+	dirs := []string{f.agentPath()}
+	for _, name := range []string{"bash", "true", "mktemp", "rm"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			t.Fatalf("%s is not installed: %v", name, err)
+		}
+		if dir := filepath.Dir(path); !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	f.setEnv("PATH", strings.Join(dirs, string(os.PathListSeparator)))
+}
+
+// plantLinkedPiLogin writes pi's login below home as a link to a sibling.
+func plantLinkedPiLogin(t *testing.T, home string) {
+	t.Helper()
+	agent := filepath.Join(home, ".pi", "agent")
+	if err := os.MkdirAll(agent, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(codex, "real.json"), []byte("login"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(agent, "real.json"), []byte("login"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("real.json", filepath.Join(codex, "auth.json")); err != nil {
+	if err := os.Symlink("real.json", filepath.Join(agent, "auth.json")); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// codexWithSeeding replays codex through a runner that starts host processes:
+// piWithSeeding replays pi through a runner that starts host processes:
 // the fixture's own runner is a simulation, which takes no review-sandbox
 // decision and so seeds no throwaway home.
-func codexWithSeeding(f *replayFixture) func(*ReplayRequest) {
+func piWithSeeding(f *replayFixture) func(*ReplayRequest) {
 	return func(r *ReplayRequest) {
-		r.Agent = "codex"
+		r.Agent = "pi"
+		// pi seeds its home only inside verdict's sandbox, so the host's
+		// runner has to be found beside the planted agent.
+		look := r.LookPath
+		r.LookPath = func(name string) (string, error) {
+			if name == hostsandbox.BwrapTool || name == hostsandbox.SandboxExecPath {
+				return exec.LookPath(name)
+			}
+			return look(name)
+		}
 		r.Runtime.Commander = realProcesses{f.runner()}
 	}
 }

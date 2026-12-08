@@ -42,7 +42,7 @@ func TestPrintRefusesUnsafeArguments(t *testing.T) {
 func TestMissingAgentInstallStep(t *testing.T) {
 	t.Parallel()
 	req := request(fixtureRoot(t), &scripted{})
-	req.Agent = "codex"
+	req.Agent, req.AllowAgentShell = "codex", true
 	req.LookPath = missingLookPath
 	_, ref := Run(t.Context(), req)
 	if ref == nil || ref.Code != codeAgentMissing || !strings.Contains(ref.Message, "npm install -g @openai/codex") {

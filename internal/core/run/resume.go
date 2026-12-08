@@ -836,6 +836,7 @@ func launchDefDigest(def *agentcatalog.Launch, restriction, review, grant []stri
 		sb.WriteString(arg)
 		sb.WriteByte('\n')
 	}
+	sealShellSettings(&sb, def)
 	for _, arg := range def.ReviewArgs {
 		sb.WriteString("row-review=")
 		sb.WriteString(arg)
@@ -853,6 +854,17 @@ func launchDefDigest(def *agentcatalog.Launch, restriction, review, grant []stri
 	}
 	sum := sha256.Sum256([]byte(sb.String()))
 	return hex.EncodeToString(sum[:])
+}
+
+// sealShellSettings seals a denial carried in settings, which is part of the
+// tool set as a flag is.
+func sealShellSettings(sb *strings.Builder, def *agentcatalog.Launch) {
+	if def.Shell.ConfigVar == "" {
+		return
+	}
+	sb.WriteString("shell-settings=")
+	sb.WriteString(def.Shell.Config)
+	sb.WriteByte('\n')
 }
 
 // passThroughDigest seals the operator's pass-through argument list (everything

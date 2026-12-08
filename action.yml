@@ -17,8 +17,11 @@ inputs:
     description: "Secret string — token with contents read and pull-requests write."
     required: true
   agent:
-    description: "String enum — claude, codex, cursor, or opencode; install the CLI first."
+    description: "String enum — claude, codex, cursor, or opencode; install the CLI first. codex needs allow-agent-shell; cursor also needs an opt-in this action does not pass."
     default: claude
+  allow-agent-shell:
+    description: "String enum — true or false. true passes --allow-agent-shell to verdict run, for an agent whose model has a shell: a prompt-injected diff can then make it run commands on the runner."
+    default: "false"
   anthropic-api-key:
     description: "Secret string — caller's Anthropic key, only for the agent step."
     default: ""
@@ -40,12 +43,14 @@ runs:
         REPOSITORY: ${{ inputs.repository }}
         PR: ${{ inputs.pull-request }}
         TOKEN: ${{ inputs.github-token }}
+        ALLOW_AGENT_SHELL: ${{ inputs.allow-agent-shell }}
       run: |
         [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
         [[ "$AGENT" =~ ^(claude|codex|cursor|opencode)$ ]] || exit 2
         [[ "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || exit 2
         [[ "$PR" =~ ^[1-9][0-9]*$ ]] || exit 2
         [[ -n "$TOKEN" ]] || exit 2
+        [[ "$ALLOW_AGENT_SHELL" =~ ^(true|false)$ ]] || exit 2
     - name: Install verdict
       id: install
       uses: stainless-code/verdict/setup-verdict@b4c36344f03375985a8edf859b9092ba7d59f077 # v0.7.0
@@ -82,14 +87,19 @@ runs:
         VERDICT_REPOSITORY: ${{ inputs.repository }}
         VERDICT_PR: ${{ inputs.pull-request }}
         VERDICT_AGENT: ${{ inputs.agent }}
+        VERDICT_ALLOW_AGENT_SHELL: ${{ inputs.allow-agent-shell }}
         GH_TOKEN: ""
         GITHUB_TOKEN: ""
         OPENAI_API_KEY: ${{ inputs.openai-api-key }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
       shell: bash
       run: |
+        set --
+        if [[ "$VERDICT_ALLOW_AGENT_SHELL" == true ]]; then
+          set -- --allow-agent-shell
+        fi
         verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" \
-          --agent "$VERDICT_AGENT"
+          --agent "$VERDICT_AGENT" "$@"
 
     - name: Post the review
       env:

@@ -2,6 +2,7 @@ adopt-failed	try: address the cause above, then re-run the same command
 agent-failed	try: read the recorded tail in launcher.json (under x-finder-N/ when two finders ran): fix the invocation (the agent's own flags go after '--') and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
 agent-failed (demo)	try: read the recorded tail in launcher.json (demo keeps the bundle only with --keep): fix what the agent CLI reports and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
 agent-failed (drain)	try: read the recorded tail in launcher.json: fix the invocation (the agent's own flags go after '--') and re-run, or if the agent declined the content, re-run with another agent (--agent <name>)
+agent-has-shell	try: pass --agent for one that needs no opt-in (the manual's Review configuration lists them), or pass --allow-agent-shell to accept that a prompt-injected diff can make this one run commands
 agent-mismatch	try: define it in settings.json agents with an absolute binary path, or pass --agent for the one you meant
 agent-mismatch (demo)	try: put the real agent CLI first on PATH (this verb launches only the built-in agent table), or pass --agent for the one you meant
 agent-mismatch (drain)	try: put the real agent CLI first on PATH (this verb launches only the built-in agent table), or pass --agent for the one you meant

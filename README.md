@@ -111,7 +111,9 @@ launches one finder on a `light` tier, two with cross-checks on `standard` or `d
 `--print` renders the exact command to run yourself, and everything after `--` is
 passed to the agent unchanged (`verdict run owner/repo 123 --agent claude -- --model opus`).
 The agent authenticates with your key on your machine; verdict makes no calls of
-its own and posts nothing. On Linux it carries the agent's connections out of the
+its own and posts nothing. A review runs no command its model writes: an agent
+whose shell cannot be turned off, `codex` and `cursor` among them,
+[needs `--allow-agent-shell`](docs/manual.md#what-a-review-agents-model-can-run). On Linux it carries the agent's connections out of the
 [review sandbox](docs/manual.md#review-sandbox).
 
 No PR yet? Review your working tree instead. This never posts.
@@ -229,7 +231,11 @@ Pass `repository`, `pull-request`, and `github-token` explicitly. Choose `agent`
 and pass `anthropic-api-key` or `openai-api-key` from your secrets. That four-name
 ceiling — `claude`, `codex`, `cursor`, `opencode` — belongs to the composite
 Action's own input validation; a workflow from `init --ci` takes any built-in
-`run --agent` name. Inputs are strings — Actions composite
+`run --agent` name. `allow-agent-shell` (default `false`) passes
+`--allow-agent-shell` to `run`, for an agent whose model has a shell: without it
+`codex` refuses `agent-has-shell`, and with it a prompt-injected diff can make
+that agent run commands on the runner. The Action passes no other review opt-in,
+so `cursor` refuses there either way. Inputs are strings — Actions composite
 metadata does not support input `type` declarations. Empty key inputs overwrite
 ambient provider key variables; the agent step clears `GH_TOKEN` and `GITHUB_TOKEN`.
 Use a clean CI runner without preconfigured agent login credentials. Verdict

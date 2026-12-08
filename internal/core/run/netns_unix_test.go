@@ -141,6 +141,13 @@ type probedReview struct {
 // are further members of the settings file's sandbox object.
 func probeReview(t *testing.T, sandboxSettings string, env ...string) probedReview {
 	t.Helper()
+	return probeReviewAs(t, "pi", visibleTempDir(t), sandboxSettings, env...)
+}
+
+// probeReviewAs is probeReview as another row, under the home the caller
+// planted.
+func probeReviewAs(t *testing.T, name, home, sandboxSettings string, env ...string) probedReview {
+	t.Helper()
 	abstract := "@verdict-test-" + strconv.Itoa(os.Getpid()) + "-" + filepath.Base(t.TempDir()) + "-" + t.Name()
 	bannerListener(t, "unix", abstract, "host-abstract")
 	unlisted := bannerListener(t, "tcp", "127.0.0.1:0", "host-loopback")
@@ -156,20 +163,19 @@ func probeReview(t *testing.T, sandboxSettings string, env ...string) probedRevi
 	asked := make(chan string, 16)
 	upstream := upstreamTo(t, provider.Listener.Addr().String(), asked)
 
-	home := visibleTempDir(t)
 	writeUnder(t, home, filepath.Join(".config", "verdict", "settings.json"),
 		`{"sandbox":{"loopback_ports":[`+listedPort+`]`+sandboxSettings+`}}`)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	agent := filepath.Join(visibleTempDir(t), "pi")
+	agent := filepath.Join(visibleTempDir(t), name)
 	if err := os.Symlink(self, agent); err != nil {
 		t.Fatal(err)
 	}
 	host := &capturedHost{}
 	req := request(confinedRoot(t), host)
-	req.Agent = "pi"
+	req.Agent, req.AllowAgentShell = name, true
 	req.LookPath = hostLook(agent)
 	req.Environ = append(req.Environ, "HOME="+home, "PATH="+os.Getenv("PATH"),
 		"HTTPS_PROXY="+upstream.URL,

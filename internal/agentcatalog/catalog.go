@@ -18,6 +18,7 @@ const (
 	nameConfig      = "config"
 	envXDGData      = "XDG_DATA_HOME"
 	envXDGConfig    = "XDG_CONFIG_HOME"
+	flagAgentName   = "--agent"
 	envClaudeConfig = "CLAUDE_CONFIG_DIR"
 	envPiAgentDir   = "PI_CODING_AGENT_DIR"
 )
@@ -48,7 +49,12 @@ type MCP struct {
 
 // Launch describes one non-interactive invocation.
 type Launch struct {
-	Usage *Usage
+	// Shell is what a review leaves the model able to run.
+	Shell Shell
+	// BoxedArgs replace SnapshotWriteArgs on a review inside verdict's
+	// sandbox, to turn the CLI's own off: the two do not nest.
+	BoxedArgs []string
+	Usage     *Usage
 	// Project is what the CLI loads from the directory it starts in; a review
 	// launch's copy of the tree holds none of it, nor any other row's
 	// ([ProjectConfigPaths]).
@@ -439,6 +445,16 @@ const (
 	argsHelp     = "--help"
 )
 
+// The spellings several denials share.
+const (
+	flagTools           = "--tools"
+	flagDisallowedTools = "--disallowed-tools"
+	flagExcludeTools    = "--exclude-tools"
+	toolBash            = "Bash"
+	docKimchiHeadless   = "https://docs.kimchi.dev/docs/coding-headless.md"
+	docZCodeCLI         = "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md"
+)
+
 // flagDisableToolGroups is Bob's tool-group switch, spelled once for the row's
 // probe match, its discovery restriction, and the operator spelling that
 // replaces it.
@@ -460,7 +476,7 @@ const (
 // 0 with no artifact, while approval flags stay with the operator after `--`.
 const agyLaunchWarning = "agy print mode (-p) soft-denies file edits outside trusted workspaces, " +
 	"and a review runs in a fresh copy outside them, so review.json may never be written; " +
-	"review with claude or codex instead, or opt into a trade-off the manual names " +
+	"review with claude instead, or opt into a trade-off the manual names " +
 	"(a global agy write rule, or -- --dangerously-skip-permissions, your approval bypass)"
 
 const valueHome = "home"
@@ -483,6 +499,7 @@ var catalog = []Agent{
 			Files:    []string{".adal/adal_oauth_creds.json", ".adal/mcp_oauth"},
 		},
 		Launch: &Launch{
+			Shell:    openShell("https://docs.sylph.ai/llms.txt"),
 			Tooling:  closedSource("https://docs.sylph.ai/llms.txt"),
 			Project:  ProjectConfig{Paths: []string{".adal"}, Citation: "https://docs.sylph.ai/customize/plugins-and-skills.md"},
 			Citation: "https://docs.sylph.ai/integration/headless.md",
@@ -498,6 +515,7 @@ var catalog = []Agent{
 			Files:    []string{".gemini/antigravity-cli", ".gemini/antigravity"},
 		},
 		Launch: &Launch{
+			Shell:              openShell(docAgy),
 			Tooling:            closedSource("https://github.com/google-antigravity/antigravity-cli"),
 			Project:            ProjectConfig{Paths: []string{configGemini, configAgents, configAgent}, Citation: docAgy},
 			Citation:           docAgy,
@@ -528,6 +546,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://ampcode.com/docs/markdown/cli/settings"),
 			Tooling: closedSource("https://ampcode.com/docs/markdown/cli/settings"),
 			Project: ProjectConfig{
 				Paths:    []string{".amp", configAgents, configClaude},
@@ -548,7 +567,17 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "AUGMENT_CACHE_DIR", Root: ".augment"}},
 		},
 		Launch: &Launch{
-			Tooling: closedSource("https://docs.augmentcode.com/llms.txt"),
+			// Stated limit: nothing read says --tools caps its subagents, which are
+			// built in, carry their own tool lists, and can be defined by you
+			// (https://docs.augmentcode.com/cli/subagents.md), so the row counts
+			// as having a shell.
+			Shell: openShell("https://docs.augmentcode.com/cli/subagents.md"),
+			// An allowlist of built-in tools without its shell, and no extension to
+			// add one back.
+			DiscoveryArgs:       []string{flagTools, "read,edit,write,grep,find,ls", "--no-extensions"},
+			DiscoveryCitation:   "https://docs.augmentcode.com/cli/reference.md",
+			DiscoveryOwnedFlags: []string{flagTools, "--no-extensions", "--extension", "-e"},
+			Tooling:             closedSource("https://docs.augmentcode.com/llms.txt"),
 			// .augmentignore: https://docs.augmentcode.com/cli/setup-auggie/workspace-indexing.md
 			Project: ProjectConfig{
 				Paths:    []string{".augment", ".augmentignore"},
@@ -575,6 +604,11 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Shell: openShell("https://github.com/autohandai/code-cli/blob/main/src/index.ts"),
+			// Its other tools can still start processes, so the row stays unrestricted.
+			DiscoveryArgs:       []string{flagDisallowedTools, "run_command"},
+			DiscoveryCitation:   "https://github.com/autohandai/code-cli/blob/main/src/index.ts",
+			DiscoveryOwnedFlags: []string{flagDisallowedTools},
 			Tooling: startsUnstoppably("https://github.com/autohandai/code-cli/blob/main/src/core/EnvironmentBootstrap.ts ; "+
 				"https://github.com/autohandai/code-cli/blob/main/src/core/CodeQualityPipeline.ts",
 				"dependency installs, linters, type checks, and tests of its own"),
@@ -610,6 +644,7 @@ var catalog = []Agent{
 			Files:    []string{".bob/settings/auth-secrets.json"},
 		},
 		Launch: &Launch{
+			Shell:   noShell(docBobShell),
 			Tooling: closedSource("https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive"),
 			// .bobignore: https://bob.ibm.com/docs/shell/configuration/configuring
 			Project: ProjectConfig{
@@ -636,6 +671,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envClaudeConfig, Root: rootClaude}, {Name: envClaudeConfig}},
 		},
 		Launch: &Launch{
+			Shell: noShell(docClaudeCLI + " ; https://code.claude.com/docs/en/tools-reference.md"),
 			Tooling: Tooling{
 				Citation: "https://code.claude.com/docs/en/tools-reference.md#lsp-tool-behavior" +
 					" ; https://code.claude.com/docs/en/plugins/code-intelligence.md",
@@ -690,7 +726,7 @@ var catalog = []Agent{
 			// The shell denial is never dropped for an operator flag; a deny rule
 			// beats any allow. --tools decides the tool set, so it drops the
 			// review write grant.
-			DiscoveryOverrideFlags: []string{"--tools"},
+			DiscoveryOverrideFlags: []string{flagTools},
 			Usage: &Usage{
 				Format: UsageClaudeJSON, Citation: docClaudeHeadless,
 				Args: []string{"--output-format", "json"},
@@ -776,6 +812,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://github.com/cline/cline/blob/main/apps/cli/README.md"),
 			Tooling: startsNone("https://github.com/cline/cline"),
 			// .clineignore:
 			// https://github.com/cline/cline/blob/main/apps/vscode/src/core/ignore/ClineIgnoreController.ts
@@ -798,6 +835,7 @@ var catalog = []Agent{
 			Files: []string{".codeartsdoer/cli-data"},
 		},
 		Launch: &Launch{
+			Shell: openShell("https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html"),
 			Tooling: Tooling{
 				Citation:   "https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html",
 				Unverified: "its source is closed, and its only language-server toggle changes your own settings",
@@ -825,8 +863,16 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "CODEBUDDY_CONFIG_DIR", Root: ".codebuddy"}},
 		},
 		Launch: &Launch{
-			Tooling:  closedSource("https://www.codebuddy.ai/docs/llms.txt"),
-			Project:  ProjectConfig{Paths: []string{".codebuddy", configMCP}, Citation: "https://www.codebuddy.ai/docs/cli/settings"},
+			Shell: noShell("https://www.codebuddy.ai/docs/cli/cli-reference"),
+			// An allowlist of built-in tools: no Bash, PowerShell, or subagent.
+			DiscoveryArgs:       []string{"--tools=Read,Glob,Grep,Edit,Write"},
+			DiscoveryCitation:   "https://www.codebuddy.ai/docs/cli/cli-reference",
+			DiscoveryOwnedFlags: []string{flagTools},
+			Tooling:             closedSource("https://www.codebuddy.ai/docs/llms.txt"),
+			Project: ProjectConfig{
+				Paths:    []string{".codebuddy", configMCP},
+				Citation: "https://www.codebuddy.ai/docs/cli/settings",
+			},
 			Citation: "https://www.codebuddy.ai/docs/cli/headless",
 			Binary:   "codebuddy", ModelFlag: modelFlag,
 			Args:    []string{"-p"},
@@ -842,6 +888,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envCodexHome, Root: dirCodex}},
 		},
 		Launch: &Launch{
+			Shell:              boundedShell(docCodexSandbox),
 			Tooling:            startsNone("https://github.com/openai/codex/tree/main/codex-rs"),
 			Project:            ProjectConfig{Paths: []string{configCodex, configAgents}, Citation: docCodexConfig},
 			Citation:           docCodexReadme,
@@ -861,6 +908,10 @@ var catalog = []Agent{
 				"-c", "sandbox_workspace_write.writable_roots=[]",
 			},
 			SnapshotWriteCitation: docCodexConfig,
+			// Inside verdict's sandbox, on Linux, codex's own sandbox is off:
+			// verdict's confines it, with the credential files hidden and the
+			// kernel keyrings closed, which codex's own leaves open.
+			BoxedArgs: []string{flagSandbox, "danger-full-access"},
 			// A working directory, a managed worktree, an approval reviewer,
 			// or trusted repository hooks would each take the review out of
 			// its snapshot or run the tree's own code.
@@ -951,6 +1002,7 @@ var catalog = []Agent{
 			Files:    []string{".commandcode/auth.json", ".commandcode/credentials.json"},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://commandcode.ai/llms.txt"),
 			Tooling: closedSource("https://commandcode.ai/llms.txt"),
 			Project: ProjectConfig{
 				Paths: []string{".commandcode", configAgents, configMCP}, Citation: "https://commandcode.ai/docs/hooks",
@@ -970,7 +1022,13 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "CONTINUE_GLOBAL_DIR", Root: ".continue"}},
 		},
 		Launch: &Launch{
-			Tooling: startsNone("https://github.com/continuedev/continue/tree/main/extensions/cli/src"),
+			Shell: noShell("https://github.com/continuedev/continue/tree/main/extensions/cli/src"),
+			// --auto restores every excluded tool, and the subagent tool has a
+			// tool set of its own, so both are verdict's.
+			DiscoveryArgs:       []string{"--exclude", toolBash},
+			DiscoveryCitation:   "https://github.com/continuedev/continue/tree/main/extensions/cli/src",
+			DiscoveryOwnedFlags: []string{"--exclude", "--auto", "--beta-subagent-tool"},
+			Tooling:             startsNone("https://github.com/continuedev/continue/tree/main/extensions/cli/src"),
 			// .continuerc.json and .continueignore:
 			// https://github.com/continuedev/continue/blob/main/core/config/json/loadRcConfigs.ts
 			// https://github.com/continuedev/continue/blob/main/core/indexing/walkDir.ts
@@ -996,6 +1054,12 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: envXDGConfig, Root: rootConfig}, {Name: "COPILOT_HOME", Root: ".copilot"}},
 		},
 		Launch: &Launch{
+			Shell: noShell("https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference"),
+			// An allowlist: excluding the shell by name leaves other tools that run
+			// commands. It holds under --allow-all, verified against the agent's CLI.
+			DiscoveryArgs:       []string{"--available-tools=view,create,edit,apply_patch,grep,glob"},
+			DiscoveryCitation:   "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference",
+			DiscoveryOwnedFlags: []string{"--available-tools"},
 			Tooling: startsUnstoppably("https://docs.github.com/en/copilot/concepts/agents/copilot-cli/lsp-servers",
 				"the language servers you or its plugins configure"),
 			Project: ProjectConfig{
@@ -1038,7 +1102,12 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "SNOWFLAKE_HOME", Root: ".snowflake"}},
 		},
 		Launch: &Launch{
-			Tooling: closedSource("https://docs.snowflake.com/en/user-guide/cortex-code/settings"),
+			Shell: openShell("https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference"),
+			// Removes Bash only; the row stays unrestricted.
+			DiscoveryArgs:       []string{flagDisallowedTools, toolBash},
+			DiscoveryCitation:   "https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference",
+			DiscoveryOwnedFlags: []string{flagDisallowedTools},
+			Tooling:             closedSource("https://docs.snowflake.com/en/user-guide/cortex-code/settings"),
 			Project: ProjectConfig{
 				Paths:    []string{".cortex", ".snowflake", configClaude},
 				Citation: "https://docs.snowflake.com/en/user-guide/cortex-code/extensibility",
@@ -1061,6 +1130,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Shell: openShell("https://github.com/charmbracelet/crush/blob/main/internal/cmd/run.go"),
 			Tooling: startsUnstoppably("https://github.com/charmbracelet/crush/blob/main/internal/lsp/manager.go",
 				"the language servers you configure, when it reads a file one covers"),
 			// .crushignore: https://github.com/charmbracelet/crush/blob/main/internal/fsext/ls.go
@@ -1085,6 +1155,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envXDGConfig, Root: rootConfig}, {Name: "CURSOR_DATA_DIR", Root: ".cursor"}},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://cursor.com/docs/cli/reference/permissions.md"),
 			Tooling: closedSource("https://cursor.com/llms.txt"),
 			// The ignore files: https://cursor.com/docs/context/ignore-files
 			Project: ProjectConfig{
@@ -1121,6 +1192,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "DEEPAGENTS_HOME", Root: ".deepagents"}},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/main.py"),
 			Tooling: startsNone("https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/local_context.py"),
 			Project: ProjectConfig{
 				Paths:    []string{".deepagents", configAgents, configMCP},
@@ -1141,6 +1213,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://docs.devin.ai/cli/reference/commands.md"),
 			Tooling: closedSource("https://docs.devin.ai/llms.txt"),
 			// Plugins of the repository: https://docs.devin.ai/cli/extensibility/plugins/overview.md
 			// The ignore files: https://docs.devin.ai/desktop/context-awareness/devin-ignore
@@ -1163,6 +1236,7 @@ var catalog = []Agent{
 			Files:    []string{".dexto/auth.json", ".dexto/.env"},
 		},
 		Launch: &Launch{
+			Shell:    openShell("https://github.com/truffle-ai/dexto/blob/main/packages/cli/src/cli/commands/run/register.ts"),
 			Tooling:  startsNone("https://github.com/truffle-ai/dexto/blob/main/packages/agent-management/src/plugins/validate-plugin.ts"),
 			Project:  ProjectConfig{Paths: []string{".dexto"}, Citation: "https://github.com/truffle-ai/dexto/blob/main/README.md"},
 			Citation: "https://github.com/truffle-ai/dexto/blob/main/packages/cli/src/cli/commands/run/register.ts",
@@ -1185,7 +1259,12 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "FACTORY_HOME_OVERRIDE"}},
 		},
 		Launch: &Launch{
-			Tooling: closedSource("https://docs.factory.com/llms.txt"),
+			Shell: noShell("https://docs.factory.com/droid-cli/cli-reference.md"),
+			// An allowlist without Execute, which exec mode otherwise allows.
+			DiscoveryArgs:       []string{"--only-tools=Read,LS,Grep,Glob,Create,Edit"},
+			DiscoveryCitation:   "https://docs.factory.com/droid-cli/cli-reference.md",
+			DiscoveryOwnedFlags: []string{"--only-tools", "--add-tools"},
+			Tooling:             closedSource("https://docs.factory.com/llms.txt"),
 			// Its settings, hooks, MCP servers, droids, commands and skills all sit
 			// under .factory, and it reads the vendor-neutral directories too.
 			Project: ProjectConfig{
@@ -1212,6 +1291,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "FORGE_CONFIG", Root: ".forge"}},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://github.com/tailcallhq/forgecode/blob/main/crates/forge_main/src/cli.rs"),
 			Tooling: startsNone("https://github.com/tailcallhq/forgecode/tree/main/crates"),
 			Project: ProjectConfig{
 				Paths:    []string{".forge", "forge.yaml", ".forge.toml", configMCP},
@@ -1236,6 +1316,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://fx.sh/llms-full.txt"),
 			Tooling: closedSource("https://fx.sh/llms-full.txt"),
 			// Its settings, agents and MCP servers, and the other CLIs' directories
 			// it takes skills from.
@@ -1267,6 +1348,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "GEMINI_CLI_HOME"}},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://github.com/google-gemini/gemini-cli/tree/main/packages/core/src/policy"),
 			Tooling: startsNone("https://github.com/google-gemini/gemini-cli/tree/main/packages/core/src/tools"),
 			// .geminiignore:
 			// https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/constants.ts
@@ -1310,6 +1392,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/running-tasks.md"),
 			Tooling: startsNone("https://github.com/aaif-goose/goose/tree/main/crates/goose/src"),
 			Project: ProjectConfig{
 				Paths:    []string{".goose", configAgents},
@@ -1346,6 +1429,14 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "GROK_HOME", Root: ".grok"}},
 		},
 		Launch: &Launch{
+			Shell: noShell("https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs"),
+			// A deny rule wins in every permission mode, and Monitor is Bash access.
+			// A bare Agent entry blocks every subagent (--no-subagents is not read
+			// by a headless run):
+			// https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
+			DiscoveryArgs:       []string{"--deny=Bash", "--disallowed-tools=Agent"},
+			DiscoveryCitation:   "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs",
+			DiscoveryOwnedFlags: []string{"--deny", "--disallowed-tools"},
 			Tooling: startsUnstoppably(
 				"https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/05-configuration.md",
 				"the language servers you or its trusted plugins configure"),
@@ -1381,6 +1472,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "HERMES_HOME", Root: ".hermes"}},
 		},
 		Launch: &Launch{
+			Shell: openShell("https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/_parser.py"),
 			Tooling: startsUnstoppably("https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/config_defaults.py ; "+
 				"https://github.com/NousResearch/hermes-agent/blob/main/tools/file_operations_lint.py",
 				"language servers and per-file linters over what it writes"),
@@ -1405,6 +1497,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "JAZZ_HOME", Root: ".jazz"}},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://github.com/lvndry/jazz/blob/main/docs/commands.md"),
 			Tooling: startsNone("https://github.com/lvndry/jazz/blob/main/packages/cli/src/ui/text/syntax-spans.ts"),
 			Project: ProjectConfig{
 				Paths:    []string{".jazz", configAgents},
@@ -1426,6 +1519,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "JUNIE_HOME", Root: ".junie"}},
 		},
 		Launch: &Launch{
+			Shell:    openShell("https://junie.jetbrains.com/docs/junie-cli-parameters.html"),
 			Tooling:  closedSource("https://junie.jetbrains.com/docs/junie-headless.html"),
 			Project:  ProjectConfig{Paths: []string{".junie"}, Citation: "https://junie.jetbrains.com/docs/junie-cli-hooks.html"},
 			Citation: "https://junie.jetbrains.com/docs/junie-headless.html",
@@ -1447,6 +1541,10 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Shell: kiloShell(),
+			// The denial is an agent's in this process, so choosing another agent,
+			// or another server, is verdict's.
+			DiscoveryOwnedFlags: []string{flagAgentName, "--attach"},
 			Tooling: Tooling{
 				Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts" +
 					" ; https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/lsp/lsp.ts" +
@@ -1468,7 +1566,10 @@ var catalog = []Agent{
 			Binary:   "kilo", ModelFlag: modelFlag,
 			Args:      []string{argsRun},
 			ProbeArgs: []string{argsRun, argsHelp}, ProbeMatch: "--cloud-fork",
-			ReviewEnv:         []string{"KILO_DISABLE_PROJECT_CONFIG=1"},
+			// KILO_NO_DAEMON: `run` hands the review to a running daemon, which
+			// read none of this launch's environment:
+			// https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/daemon/client.ts
+			ReviewEnv:         []string{"KILO_DISABLE_PROJECT_CONFIG=1", "KILO_NO_DAEMON=1"},
 			ReviewEnvCitation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts",
 			Install:           "npm install -g @kilocode/cli",
 		},
@@ -1483,10 +1584,15 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "KIMCHI_CODING_AGENT_DIR", Root: ".config/kimchi/harness"}},
 		},
 		Launch: &Launch{
+			Shell: openShell(docKimchiHeadless),
+			// Denies the bash tool only; the row stays unrestricted.
+			DiscoveryArgs:       []string{"--deny-tool", "bash"},
+			DiscoveryCitation:   docKimchiHeadless,
+			DiscoveryOwnedFlags: []string{"--deny-tool"},
 			Tooling: startsUnstoppably("https://github.com/getkimchi/kimchi/blob/main/src/extensions/lsp.ts",
 				"the language servers it detects in the tree, when it edits a file"),
-			Project:  ProjectConfig{Paths: []string{".kimchi"}, Citation: "https://docs.kimchi.dev/docs/coding-headless.md"},
-			Citation: "https://docs.kimchi.dev/docs/coding-headless.md",
+			Project:  ProjectConfig{Paths: []string{".kimchi"}, Citation: docKimchiHeadless},
+			Citation: docKimchiHeadless,
 			Binary:   "kimchi", ModelFlag: modelFlag, PromptFlag: "-p",
 			Install: "curl -fsSL https://github.com/getkimchi/kimchi/releases/latest/download/install.sh | bash",
 		},
@@ -1503,6 +1609,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "KIMI_CODE_HOME", Root: ".kimi-code"}, {Name: "KIMI_SHARE_DIR", Root: ".kimi"}},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/config-files.md"),
 			Tooling: startsNone("https://github.com/MoonshotAI/kimi-code/tree/main/packages"),
 			Project: ProjectConfig{
 				Paths:    []string{".kimi-code", ".kimi", configAgents},
@@ -1522,6 +1629,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://kiro.dev/docs/cli/headless.md"),
 			Tooling: startsNone("https://kiro.dev/docs/tools/code-intelligence.md"),
 			// .kiroignore: https://kiro.dev/docs/kiroignore.md
 			// .amazonq, the project configuration of its predecessor:
@@ -1549,7 +1657,13 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
-			Tooling: startsNone("https://github.com/shareAI-lab/Kode-CLI/blob/main/packages/tools/src/tools/system/LspTool/call.ts"),
+			Shell: noShell("https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/print/runPrintMode.ts"),
+			// An allowlist, which holds when permissions are skipped.
+			DiscoveryArgs:       []string{"--tools=Read,Glob,Grep,Edit,Write"},
+			DiscoveryCitation:   "https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/print/runPrintMode.ts",
+			DiscoveryOwnedFlags: []string{flagTools},
+			Tooling: startsNone(
+				"https://github.com/shareAI-lab/Kode-CLI/blob/main/packages/tools/src/tools/system/LspTool/call.ts"),
 			// .mcprc:
 			// https://github.com/shareAI-lab/Kode-CLI/blob/main/packages/core/src/mcp/client/config.ts
 			Project: ProjectConfig{
@@ -1575,6 +1689,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Shell:   openShell("https://github.com/MiniMax-AI/minimax-code/blob/main/packages/tui/src/cli/contract.ts"),
 			Tooling: startsNone("https://github.com/MiniMax-AI/minimax-code/tree/main/packages"),
 			// .mcode:
 			// https://github.com/MiniMax-AI/minimax-code/blob/main/third_party/sandbox-runtime/src/sandbox/sandbox-utils.ts
@@ -1596,7 +1711,12 @@ var catalog = []Agent{
 			Files:    []string{".neovate/config.json"},
 		},
 		Launch: &Launch{
-			Tooling: startsNone("https://github.com/neovateai/neovate-code/tree/master/src"),
+			Shell: noShell("https://github.com/neovateai/neovate-code/blob/master/src/tool.ts"),
+			// Turns off its shell tools, in yolo mode too.
+			DiscoveryArgs:       []string{`--tools={"bash":false,"bash_output":false,"kill_bash":false}`},
+			DiscoveryCitation:   "https://github.com/neovateai/neovate-code/blob/master/src/tool.ts",
+			DiscoveryOwnedFlags: []string{flagTools},
+			Tooling:             startsNone("https://github.com/neovateai/neovate-code/tree/master/src"),
 			Project: ProjectConfig{
 				Paths: []string{".neovate"}, Citation: "https://github.com/neovateai/neovate-code/blob/master/src/paths.ts",
 			},
@@ -1625,6 +1745,11 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Shell: openShell("https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md"),
+			// Denies exec only; the row stays unrestricted.
+			DiscoveryArgs:       []string{"--config-override", `{"tools":{"deny":["exec"]}}`},
+			DiscoveryCitation:   "https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md",
+			DiscoveryOwnedFlags: []string{"--config-override"},
 			Tooling: startsUnstoppably(
 				"https://github.com/openclaw/openclaw/blob/main/src/agents/embedded-agent-runner/run/attempt-bundle-tools.ts",
 				"the language servers its installed plugin bundles declare"),
@@ -1655,6 +1780,11 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
 		},
 		Launch: &Launch{
+			Shell: noShellAgent("https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts",
+				"OPENCODE_CONFIG_CONTENT", `{"bash":"deny","task":"deny"}`),
+			// The denial is an agent's in this process, so choosing another agent,
+			// or another server, is verdict's.
+			DiscoveryOwnedFlags: []string{flagAgentName, "--server"},
 			Tooling: Tooling{
 				Citation: "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts" +
 					" ; https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config/plugin/formatter.ts" +
@@ -1763,6 +1893,7 @@ var catalog = []Agent{
 			Files:    []string{".posit/assistant", ".posit/ai", ".positai"},
 		},
 		Launch: &Launch{
+			Shell:    openShell("https://assistant.posit.co/docs/reference/tui/"),
 			Tooling:  closedSource("https://assistant.posit.co/docs/reference/tui/"),
 			Project:  ProjectConfig{Paths: []string{".positai", ".posit"}, Citation: "https://assistant.posit.co/docs/reference/tui/"},
 			Citation: "https://assistant.posit.co/docs/reference/tui/",
@@ -1779,6 +1910,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envPiAgentDir, Root: rootPiAgent}},
 		},
 		Launch: &Launch{
+			Shell:    noShell(docPiCLI),
 			Tooling:  startsNone("https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent/src"),
 			Project:  ProjectConfig{Paths: []string{".pi", configAgents}, Citation: docPiCLI},
 			Citation: docPiQuickstart,
@@ -1792,7 +1924,7 @@ var catalog = []Agent{
 			ResumeCitation: docPiQuickstart,
 			// A denylist, so read/edit/write stay and only the two shell tools
 			// go: `bash` on Unix, `powershell` on Windows.
-			DiscoveryArgs:     []string{"--exclude-tools", "bash,powershell"},
+			DiscoveryArgs:     []string{flagExcludeTools, "bash,powershell"},
 			DiscoveryCitation: docPiCLI,
 			// --no-approve ignores the reviewed tree's project-local files
 			// (extensions, settings, MCP servers) without asking, and so
@@ -1805,9 +1937,9 @@ var catalog = []Agent{
 			ReviewOwnedFlags: []string{
 				"--approve", "-a", "--no-approve", "-na", "--mcp-project-servers", "--no-session", "--session-dir",
 			},
-			DiscoveryOwnedFlags: []string{"--exclude-tools", "-xt"},
+			DiscoveryOwnedFlags: []string{flagExcludeTools, "-xt"},
 			DiscoveryOverrideFlags: []string{
-				"--tools", "-t", "--no-builtin-tools", "-nbt", "--no-tools", "-nt",
+				flagTools, "-t", "--no-builtin-tools", "-nbt", "--no-tools", "-nt",
 			},
 			Usage:   &Usage{Format: UsagePiJSON, Citation: docPiJSON, Args: []string{"--mode", valueJSON}},
 			Install: "curl -fsSL https://pi.dev/install.sh | sh",
@@ -1851,6 +1983,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "QODER_CONFIG_DIR", Root: ".qoder"}, {Name: "QODER_CLI_HOME"}},
 		},
 		Launch: &Launch{
+			Shell:    openShell("https://docs.qoder.com/cli/reference.md"),
 			Tooling:  closedSource("https://docs.qoder.com/llms.txt"),
 			Project:  ProjectConfig{Paths: []string{configQoder, configMCP}, Citation: "https://docs.qoder.com/cli/hooks.md"},
 			Citation: "https://docs.qoder.com/cli/run-in-scripts.md",
@@ -1872,6 +2005,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "QODERCN_CONFIG_DIR", Root: ".qoder-cn"}, {Name: "QODERCN_CLI_HOME"}},
 		},
 		Launch: &Launch{
+			Shell:    openShell("https://docs.qoder.com/cli/reference.md"),
 			Tooling:  closedSource("https://www.npmjs.com/package/@qodercn-ai/qoderclicn"),
 			Project:  ProjectConfig{Paths: []string{configQoder}, Citation: "https://docs.qoder.com/cli/hooks.md"},
 			Citation: "https://docs.qoder.cn/cli/run-in-scripts.md",
@@ -1892,6 +2026,12 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "QWEN_HOME", Root: ".qwen"}},
 		},
 		Launch: &Launch{
+			Shell: noShell("https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts"),
+			// An exclusion beats the operator's allow rules and --yolo. The option
+			// takes a list, so another option has to follow it, or it reads the prompt.
+			DiscoveryArgs:       []string{"--exclude-tools=run_shell_command,monitor", "--input-format=text"},
+			DiscoveryCitation:   "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts",
+			DiscoveryOwnedFlags: []string{flagExcludeTools},
 			Tooling: Tooling{
 				Citation: "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/lsp-opt-in.ts",
 				Off:      "language servers",
@@ -1928,6 +2068,7 @@ var catalog = []Agent{
 		Name:   "rovodev",
 		Logins: &Logins{Unverified: "Atlassian publishes no source for it, and its docs name no credential file"},
 		Launch: &Launch{
+			Shell:   openShell("https://support.atlassian.com/rovo/docs/rovo-dev-cli-commands/"),
 			Tooling: closedSource("https://support.atlassian.com/rovo/docs/rovo-dev-cli-commands/"),
 			Project: ProjectConfig{
 				Paths:    []string{".rovodev"},
@@ -1949,7 +2090,14 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "VIBE_HOME", Root: ".vibe"}},
 		},
 		Launch: &Launch{
-			Tooling: startsNone("https://github.com/mistralai/mistral-vibe/tree/main/vibe/core/tools"),
+			Shell: noShell("https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md"),
+			// In programmatic mode this allowlist disables every other tool.
+			DiscoveryArgs: []string{
+				"--enabled-tools=read_file", "--enabled-tools=grep", "--enabled-tools=write_file", "--enabled-tools=edit",
+			},
+			DiscoveryCitation:   "https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md",
+			DiscoveryOwnedFlags: []string{"--enabled-tools"},
+			Tooling:             startsNone("https://github.com/mistralai/mistral-vibe/tree/main/vibe/core/tools"),
 			// .vibeignore: https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/tools/builtins/grep.py
 			Project: ProjectConfig{
 				Paths:    []string{".vibe", ".vibeignore", configAgents},
@@ -1973,14 +2121,20 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
-			Tooling: startsNone("https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/packages/adapters/src/plugins/index.ts"),
+			Shell: openShell(docZCodeCLI),
+			// Removes Bash only; the row stays unrestricted.
+			DiscoveryArgs:       []string{flagDisallowedTools, toolBash},
+			DiscoveryCitation:   docZCodeCLI,
+			DiscoveryOwnedFlags: []string{flagDisallowedTools, "--disallowedTools"},
+			Tooling: startsNone(
+				"https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/packages/adapters/src/plugins/index.ts"),
 			// .zcodeignore:
 			// https://github.com/zai-org/ZCode/blob/main/packages/services/src/file/workspaceFileMentionFilter.ts
 			Project: ProjectConfig{
 				Paths:    []string{".zcode", ".zcodeignore"},
-				Citation: "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md",
+				Citation: docZCodeCLI,
 			},
-			Citation: "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md",
+			Citation: docZCodeCLI,
 			Binary:   "zcode", PromptFlag: "-p",
 			Install: "build @zcode/cli from https://github.com/zai-org/ZCode",
 		},
@@ -2105,6 +2259,7 @@ func All() []Agent {
 			v.ModelConfigKeys = slices.Clone(v.ModelConfigKeys)
 			v.ReviewWriteArgs = slices.Clone(v.ReviewWriteArgs)
 			v.SnapshotWriteArgs = slices.Clone(v.SnapshotWriteArgs)
+			v.BoxedArgs = slices.Clone(v.BoxedArgs)
 			v.StateWritable = slices.Clone(v.StateWritable)
 			v.StateReadOnly = slices.Clone(v.StateReadOnly)
 			v.StateDirs = slices.Clone(v.StateDirs)

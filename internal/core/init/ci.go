@@ -424,8 +424,13 @@ type renderOptions struct {
 	// directly, so a GitLab render records that name instead of inventing an
 	// alias.
 	keyDocumented bool
-	// needsOptIn is set for a row whose review refuses without an opt-in.
-	needsOptIn bool
+	// needsTooling and needsShell are set for a row whose review refuses
+	// without that opt-in.
+	needsTooling bool
+	needsShell   bool
+	// boxed is set for a row verdict's sandbox confines on a Linux runner in
+	// place of its own.
+	boxed bool
 }
 
 // workflowFor renders the workflow for the requested agent, or returns nil
@@ -528,7 +533,9 @@ func wiredOptions(agent, keySecret string) (renderOptions, *core.RefusalError) {
 		modelFlag:     firstNonEmpty(row.Launch.ModelFlag, defaultModelFlag),
 		permission:    row.Launch.PermissionHint,
 		reviewGrant:   reviewGrant(row.Launch),
-		needsOptIn:    row.Launch.Tooling.Refusal() != "",
+		needsTooling:  row.Launch.Tooling.Refusal() != "",
+		needsShell:    row.Launch.Shell.Refusal() != "",
+		boxed:         len(row.Launch.BoxedArgs) > 0,
 		install:       row.Launch.Install,
 	}, nil
 }
@@ -575,6 +582,22 @@ func launchNames() string {
 	return strings.Join(names, ", ")
 }
 
+// optInHint says which opt-ins the row's review refuses without, and what
+// each accepts. The workflow passes none of them itself.
+func optInHint(opts *renderOptions, indent string) string {
+	hint := fmt.Sprintf("%[1]s# %[2]s reviews only on your opt-in, so the line below refuses as written:\n",
+		indent, opts.agent)
+	if opts.needsTooling {
+		hint += indent + "# --allow-agent-tooling lets its own tooling run code from the pull request\n" +
+			indent + "# on this runner.\n"
+	}
+	if opts.needsShell {
+		hint += indent + "# --allow-agent-shell lets the pull request talk its model into running\n" +
+			indent + "# commands on this runner.\n"
+	}
+	return hint + indent + "# Or generate this file for an agent that needs no opt-in.\n"
+}
+
 // runnerHint opens the agent step with the prerequisite verdict cannot supply:
 // the runner must already hold the agent's CLI, because the workflow installs
 // verdict and never downloads a third-party agent. The catalog's install
@@ -584,10 +607,8 @@ func launchNames() string {
 func runnerHint(opts *renderOptions, indent string) string {
 	hint := fmt.Sprintf("%[1]s# Install %[2]s on the runner before this step: verdict installs\n"+
 		"%[1]s# itself and never downloads an agent CLI.\n", indent, opts.agent)
-	if opts.needsOptIn {
-		hint = fmt.Sprintf("%[1]s# %[2]s reviews only on your opt-in, so the line below refuses as written:\n"+
-			"%[1]s# --allow-agent-tooling lets its own tooling run code from the pull request\n"+
-			"%[1]s# on this runner, or generate this file for an agent that needs no opt-in.\n", indent, opts.agent) + hint
+	if opts.needsTooling || opts.needsShell {
+		hint = optInHint(opts, indent) + hint
 	}
 	if opts.install == "" {
 		return hint
@@ -602,6 +623,12 @@ func runnerHint(opts *renderOptions, indent string) string {
 func permissionComment(opts *renderOptions, indent string) string {
 	hint := opts.permission
 	switch {
+	case opts.boxed:
+		return indent + "# On a Linux runner verdict's review sandbox confines this agent, so it needs no\n" +
+			indent + "# permission flag; the runner needs bubblewrap, and where AppArmor restricts\n" +
+			indent + "# unprivileged user namespaces (as on ubuntu-latest) the sysctl\n" +
+			indent + "# kernel.apparmor_restrict_unprivileged_userns=0:\n" +
+			indent + "# https://github.com/stainless-code/verdict/blob/main/docs/manual.md#review-sandbox\n"
 	case opts.reviewGrant != "":
 		return indent + "# verdict adds only a write scoped to the review bundle (" + opts.reviewGrant + ");\n" +
 			indent + "# this agent's broader documented flag, " + hint + ", stays yours to append inside agent_args.\n"

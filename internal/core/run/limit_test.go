@@ -14,7 +14,7 @@ func TestCodexUsageLimitWithOperatorJSON(t *testing.T) {
 	t.Parallel()
 	cmdr := &scripted{res: core.Result{ExitCode: 7, Stdout: codexLimitEvent + "\n"}}
 	req := request(fixtureRoot(t), cmdr)
-	req.Agent = "codex"
+	req.Agent, req.AllowAgentShell = "codex", true
 	req.MeasureSpend = true
 	req.PassThrough = []string{"--json"}
 

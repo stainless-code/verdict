@@ -157,6 +157,8 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	// AllowAgentTooling is --allow-agent-tooling, run's flag, for the review
 	// step.
 	AllowAgentTooling bool
+	// AllowAgentShell is --allow-agent-shell, run's flag, for the review step.
+	AllowAgentShell bool
 }
 
 // Response carries the loop outcome for the adapter.

@@ -171,7 +171,9 @@ func runFailedDiagnostic(t *testing.T, f *fixture, agent, stdout, stderr string,
 	t.Setenv("FAKE_ARGV", "")
 	t.Setenv("FAKE_STDOUT", stdout)
 	t.Setenv("FAKE_STDERR", stderr)
-	argv := append([]string{"--agent", agent, "--allow-unsandboxed-review", "--json"}, extra...)
+	// --allow-agent-shell for the rows whose model keeps one, so the failure
+	// under test is the agent's own.
+	argv := append([]string{"--agent", agent, "--allow-unsandboxed-review", "--allow-agent-shell", "--json"}, extra...)
 	code, out, diag := runVerb(t, f, argv...)
 	if code != 7 || !strings.Contains(out, `"code": "agent-failed"`) {
 		t.Fatalf("exit = %d, want agent failure 7\nstdout: %s\nstderr: %s", code, out, diag)

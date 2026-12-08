@@ -148,9 +148,11 @@ re-fetch to pin it.
 
 ## Demo (zero-config first review)
 
-`verdict demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>] [--json]`
-reviews one change with no setup and no risk: it writes nothing in your
-repository and it cannot post.
+`verdict demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>]
+[--allow-agent-shell] [--json]` reviews one change with no setup: it writes
+nothing in your repository and it cannot post. `--allow-agent-shell` accepts an
+agent [whose model has a shell](#what-a-review-agents-model-can-run), which
+`demo` never picks by itself, so name it with `--agent`.
 
 ```bash
 verdict demo https://github.com/owner/repo/pull/123   # any public PR
@@ -200,7 +202,8 @@ and still refuses `controls-unavailable` when the base commit is not readable.
 The agent is the first runnable coding-agent CLI on `PATH` — a deterministic
 preference order over the shipped table, skipping rows known to soft-deny file
 writes, rows whose binary name another tool shares, and rows whose review
-[needs an opt-in](#tooling-an-agent-starts-by-itself). `--agent <name>` overrides
+needs a [tooling](#tooling-an-agent-starts-by-itself) or
+[shell](#what-a-review-agents-model-can-run) opt-in. `--agent <name>` overrides
 it; an empty `--agent=` (or `--agent ""`) is a usage error at exit 2 rather than
 a silent fall back to detection. With nothing installed the refusal is two lines: what is missing, and the
 shortlist with its install command. Detection is a presence probe, not an
@@ -768,7 +771,7 @@ write per thread, marks them resolved in `threads.json`, and writes
 refuses typed because its API has no documented resolve endpoint.
 
 `verdict drain owner/repo N [--provider p] [--max-threads 1-100] [--agent name]
-[--timeout s] [-- args...] [--post] [--dry-run] [--json]` plans one pass over the threads
+[--timeout s] [--allow-agent-shell] [-- args...] [--post] [--dry-run] [--json]` plans one pass over the threads
 waiting on verdict. It refreshes the feed, reads the login once, joins findings,
 and writes `drain.json`: `pending[]`, typed `skipped[]` reasons, `other_threads`,
 and a `plan_digest` over the pending list. The plan also writes
@@ -779,7 +782,9 @@ review comment verdict authored, unresolved, and its last comment is a human
 question with no ledger entry answering it; the oldest questions come first and
 the rest are `deferred`. `--max-threads` defaults to 20. Zero pending is success
 and launches no agent. `--agent` drafts one `drain.replies.json` through the
-`run` launcher. `--timeout <secs>` gives Git snapshot setup and the draft
+`run` launcher. `--allow-agent-shell` accepts an agent
+[whose model has a shell](#what-a-review-agents-model-can-run); thread replies
+are text anyone on the pull request can write. `--timeout <secs>` gives Git snapshot setup and the draft
 agent separate budgets of 300 seconds by default. `drafts-invalid` and
 `drafts-stale` name a bad site or a moved plan.
 
@@ -4448,29 +4453,46 @@ spends its budget on builds, tests, and cross-compiles, so `run` adds the row's
 own documented tool flags to every launch it makes — finders, opposite-finder
 cross-checks, repair rounds, and drain — while leaving file reads and the
 artifact write (`review.json`, `verdicts.json`, `drain.replies.json`) intact.
-Only rows whose CLI documents the exact spelling carry one; a row without one is
-launched unchanged. The denial is unconditional: only `--allow-shell`
+Only rows whose CLI documents the exact spelling carry one. A row without one,
+and a row whose flag is not verified to deny the shell, refuses unless you opt
+in ([What a review agent's model can run](#what-a-review-agents-model-can-run)).
+The denial is unconditional: only `--allow-shell`
 restores the row's own tool set, and no flag you pass after `--` drops it —
 not an allow or deny list, not a whole tool set (`claude --tools`, pi
 `--tools`/`--no-tools`), not pi's additive `--tools +name`. verdict's denial
 is its own argument, placed ahead of your `--` arguments, so none of them can
-turn it into a message. `claude`'s deny rule beats any allow. For pi and bob
-the denial uses a flag you might also pass (the third column): a later
-`--exclude-tools` replaces an earlier one, and a spelling pi does not parse
-would silently drop it, so on a review launch verdict owns that flag — any
-spelling of it after `--`, `=`-joined, short, after a further `--`, or inside
-another option's value, refuses `bad-flags` (pass `--allow-shell` to own the
-tool set yourself).
+turn it into a message. `claude`'s deny rule beats any allow. Elsewhere the
+denial uses a flag you might also pass (the third column): a later one can
+replace an earlier one, and a spelling the CLI does not parse would silently
+drop it, so on a review launch verdict owns that flag — any spelling of it
+after `--`, `=`-joined, short, after a further `--`, or inside another option's
+value, refuses `bad-flags` (pass `--allow-shell` to own the tool set
+yourself).
 
 Discovery is not the write boundary — the review snapshot is (below).
 The restriction reaches `run` alone: `verify --sandbox` runs your `verifyCmd`
 under its own enforced sandbox and never reads this table.
 
-| Name     | Discovery flags                         | Flag verdict owns on review launches | Source                                                                                     |
-| -------- | --------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `bob`    | `--disable-tool-groups execute,mcp`     | `--disable-tool-groups`              | [Bob shell](https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive) |
-| `claude` | `--disallowedTools=Bash,PowerShell,LSP` | none (a deny rule beats any allow)   | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md)                   |
-| `pi`     | `--exclude-tools bash,powershell`       | `--exclude-tools`, `-xt`             | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)  |
+| Name        | Discovery flags                                                                                  | Flag verdict owns on review launches              | Source                                                                                                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auggie`    | `--tools read,edit,write,grep,find,ls --no-extensions`                                           | `--tools`, `--no-extensions`, `--extension`, `-e` | [Augment CLI reference](https://docs.augmentcode.com/cli/reference.md)                                                                                                                                                                                             |
+| `autohand`  | `--disallowed-tools run_command`                                                                 | `--disallowed-tools`                              | [Autohand parser](https://github.com/autohandai/code-cli/blob/main/src/index.ts)                                                                                                                                                                                   |
+| `bob`       | `--disable-tool-groups execute,mcp`                                                              | `--disable-tool-groups`                           | [Bob shell](https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive)                                                                                                                                                                         |
+| `claude`    | `--disallowedTools=Bash,PowerShell,LSP`                                                          | none (a deny rule beats any allow)                | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md)                                                                                                                                                                                           |
+| `codebuddy` | `--tools=Read,Glob,Grep,Edit,Write`                                                              | `--tools`                                         | [CodeBuddy CLI reference](https://www.codebuddy.ai/docs/cli/cli-reference)                                                                                                                                                                                         |
+| `continue`  | `--exclude Bash`                                                                                 | `--exclude`, `--auto`, `--beta-subagent-tool`     | [Continue CLI](https://github.com/continuedev/continue/tree/main/extensions/cli/src)                                                                                                                                                                               |
+| `copilot`   | `--available-tools=view,create,edit,apply_patch,grep,glob`                                       | `--available-tools`                               | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)                                                                                                                                                            |
+| `cortex`    | `--disallowed-tools Bash`                                                                        | `--disallowed-tools`                              | [Cortex CLI reference](https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference)                                                                                                                                                                         |
+| `droid`     | `--only-tools=Read,LS,Grep,Glob,Create,Edit`                                                     | `--only-tools`, `--add-tools`                     | [Droid CLI reference](https://docs.factory.com/droid-cli/cli-reference.md)                                                                                                                                                                                         |
+| `grok`      | `--deny=Bash --disallowed-tools=Agent`                                                           | `--deny`, `--disallowed-tools`                    | [permission_access.rs](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs), [headless mode](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md) |
+| `kimchi`    | `--deny-tool bash`                                                                               | `--deny-tool`                                     | [Kimchi headless](https://docs.kimchi.dev/docs/coding-headless.md)                                                                                                                                                                                                 |
+| `kode`      | `--tools=Read,Glob,Grep,Edit,Write`                                                              | `--tools`                                         | [runPrintMode.ts](https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/print/runPrintMode.ts)                                                                                                                                            |
+| `neovate`   | `--tools={"bash":false,"bash_output":false,"kill_bash":false}`                                   | `--tools`                                         | [tool.ts](https://github.com/neovateai/neovate-code/blob/master/src/tool.ts)                                                                                                                                                                                       |
+| `openclaw`  | `--config-override {"tools":{"deny":["exec"]}}`                                                  | `--config-override`                               | [OpenClaw agent exec](https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md)                                                                                                                                                                            |
+| `pi`        | `--exclude-tools bash,powershell`                                                                | `--exclude-tools`, `-xt`                          | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                                                                                                                                                                          |
+| `qwen`      | `--exclude-tools=run_shell_command,monitor --input-format=text`                                  | `--exclude-tools`                                 | [config.ts](https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts)                                                                                                                                                                       |
+| `vibe`      | `--enabled-tools=read_file --enabled-tools=grep --enabled-tools=write_file --enabled-tools=edit` | `--enabled-tools`                                 | [Vibe programmatic](https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md)                                                                                                                                                                 |
+| `zcode`     | `--disallowed-tools Bash`                                                                        | `--disallowed-tools`, `--disallowedTools`         | [ZCode reference](https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md)                                                                                                                                                        |
 
 `claude` spells the joined `--disallowedTools=Bash,PowerShell,LSP` form because
 its option takes `<tools...>`: the spaced form swallows the directive as a tool
@@ -4604,14 +4626,14 @@ When the cache is shared too, move it (`XDG_CACHE_HOME`) or the temp directory
 Where a CLI documents a switch for project configuration, a review launch sets
 it as well, over whatever your environment holds:
 
-| Agent      | Set on a review launch                                                   | Source                                                                                                    |
-| ---------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `claude`   | `--setting-sources=user`, `--strict-mcp-config`                          | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md)                                  |
-| `copilot`  | `GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false`                            | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)   |
-| `hermes`   | `HERMES_ENABLE_PROJECT_PLUGINS=0`                                        | [plugins.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py)                |
-| `kilo`     | `KILO_DISABLE_PROJECT_CONFIG=1`                                          | [flag.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts)                  |
-| `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts) |
-| `pi`       | `--no-approve`                                                           | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                 |
+| Agent      | Set on a review launch                                                   | Source                                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude`   | `--setting-sources=user`, `--strict-mcp-config`                          | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md)                                                                                                                              |
+| `copilot`  | `GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false`                            | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)                                                                                               |
+| `hermes`   | `HERMES_ENABLE_PROJECT_PLUGINS=0`                                        | [plugins.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py)                                                                                                            |
+| `kilo`     | `KILO_DISABLE_PROJECT_CONFIG=1`, `KILO_NO_DAEMON=1`                      | [flag.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts), [client.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/daemon/client.ts) |
+| `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts)                                                                                             |
+| `pi`       | `--no-approve`                                                           | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                                                                                                             |
 
 The `claude` flags go on every `claude` review launch, `--allow-shell` or not,
 and every `--print` render: `--setting-sources=user` loads your own
@@ -4641,6 +4663,114 @@ probe included. Not covered:
 - Windows, for the shared-directory check;
 - access control lists: that check reads owners and permission bits alone.
 
+#### What a review agent's model can run
+
+A review runs no command its model writes: the diff is untrusted, and a prompt
+injection in it must not become a command on your machine. Every shipped row
+declares what its model can run on a review launch, and the launch applies the
+strictest setting the row documents:
+
+- `none`: the launch denies every tool of the CLI's own that runs a command,
+  subagents included, and leaves file reads and the `review.json` write. MCP
+  servers, plugins, and tools you configured yourself run as you set them.
+- `confined`: the model has a shell inside a sandbox. A sandbox limits what a
+  command reaches; it does not stop the command from running.
+- `unrestricted`: nothing verdict can set is verified to deny the shell.
+
+A `confined` or `unrestricted` agent refuses `agent-has-shell` before anything
+starts, and so does an agent you define in `settings.json` without
+[`"shell": "none"`](#operator-defined-agents).
+
+`--allow-agent-shell`, on `run`, `loop`, `drain`, `demo`, and `backtest replay`
+(its composed form included), is the opt-in. The agent launches
+with a warning that a prompt-injected diff can make it run commands, and nothing
+else changes: its denial flags, the review sandbox, and the snapshot stay, and
+an agent that also needs [`--allow-agent-tooling`](#tooling-an-agent-starts-by-itself)
+needs both. Its commands run with what the launch can read, the agent's own
+login included. `--allow-shell` implies the opt-in and also gives the row's
+tools back. Only the flag sets it: no environment variable, settings key,
+repository file, or base commit does. The MCP tools and `pkg/verdict` launch no
+agent. A `--print` render refuses nothing. The gate covers review launches:
+`loop`'s fix step edits code, and runs with the tooling you chose for `loop`.
+
+| Agent         | Model can run | A review                                                                                                       | Source                                                                                                                                                                                                                                                             |
+| ------------- | ------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bob`         | none          | launches with `--disable-tool-groups execute,mcp`                                                              | [start-bobshell-non-interactive](https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive)                                                                                                                                                    |
+| `claude`      | none          | launches with `--disallowedTools=Bash,PowerShell,LSP`                                                          | [cli-reference.md](https://code.claude.com/docs/en/cli-reference.md), [tools-reference.md](https://code.claude.com/docs/en/tools-reference.md)                                                                                                                     |
+| `codebuddy`   | none          | launches with `--tools=Read,Glob,Grep,Edit,Write`                                                              | [cli-reference](https://www.codebuddy.ai/docs/cli/cli-reference)                                                                                                                                                                                                   |
+| `continue`    | none          | launches with `--exclude Bash`                                                                                 | [src](https://github.com/continuedev/continue/tree/main/extensions/cli/src)                                                                                                                                                                                        |
+| `copilot`     | none          | launches with `--available-tools=view,create,edit,apply_patch,grep,glob`                                       | [cli-command-reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)                                                                                                                                                  |
+| `droid`       | none          | launches with `--only-tools=Read,LS,Grep,Glob,Create,Edit`                                                     | [cli-reference.md](https://docs.factory.com/droid-cli/cli-reference.md)                                                                                                                                                                                            |
+| `grok`        | none          | launches with `--deny=Bash --disallowed-tools=Agent`                                                           | [permission_access.rs](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-tools/src/permission_access.rs), [headless mode](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md) |
+| `kilo`        | none          | launches as `verdict-review-…`, defined in `KILO_CONFIG_CONTENT`                                               | [config.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts)                                                                                                                                                                 |
+| `kode`        | none          | launches with `--tools=Read,Glob,Grep,Edit,Write`                                                              | [runPrintMode.ts](https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/print/runPrintMode.ts)                                                                                                                                            |
+| `neovate`     | none          | launches with `--tools={"bash":false,"bash_output":false,"kill_bash":false}`                                   | [tool.ts](https://github.com/neovateai/neovate-code/blob/master/src/tool.ts)                                                                                                                                                                                       |
+| `opencode`    | none          | launches as `verdict-review-…`, defined in `OPENCODE_CONFIG_CONTENT`                                           | [config.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts)                                                                                                                                                                         |
+| `pi`          | none          | launches with `--exclude-tools bash,powershell`                                                                | [cli.md](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                                                                                                                                                                          |
+| `qwen`        | none          | launches with `--exclude-tools=run_shell_command,monitor --input-format=text`                                  | [config.ts](https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/config.ts)                                                                                                                                                                       |
+| `vibe`        | none          | launches with `--enabled-tools=read_file --enabled-tools=grep --enabled-tools=write_file --enabled-tools=edit` | [programmatic-mode.md](https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md)                                                                                                                                                              |
+| `codex`       | confined      | refuses `agent-has-shell`                                                                                      | [security](https://developers.openai.com/codex/security)                                                                                                                                                                                                           |
+| `adal`        | unrestricted  | refuses `agent-has-shell`                                                                                      | [llms.txt](https://docs.sylph.ai/llms.txt)                                                                                                                                                                                                                         |
+| `agy`         | unrestricted  | refuses `agent-has-shell`                                                                                      | [antigravity-cli](https://github.com/google-antigravity/antigravity-cli)                                                                                                                                                                                           |
+| `amp`         | unrestricted  | refuses `agent-has-shell`                                                                                      | [settings](https://ampcode.com/docs/markdown/cli/settings)                                                                                                                                                                                                         |
+| `auggie`      | unrestricted  | refuses `agent-has-shell`; opted in, it still gets `--tools read,edit,write,grep,find,ls --no-extensions`      | [subagents.md](https://docs.augmentcode.com/cli/subagents.md)                                                                                                                                                                                                      |
+| `autohand`    | unrestricted  | refuses `agent-has-shell`; opted in, it still gets `--disallowed-tools run_command`                            | [index.ts](https://github.com/autohandai/code-cli/blob/main/src/index.ts)                                                                                                                                                                                          |
+| `cline`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [README.md](https://github.com/cline/cline/blob/main/apps/cli/README.md)                                                                                                                                                                                           |
+| `codearts`    | unrestricted  | refuses `agent-has-shell`                                                                                      | [codeartsagent_cli_0034.html](https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html)                                                                                                                                                          |
+| `commandcode` | unrestricted  | refuses `agent-has-shell`                                                                                      | [llms.txt](https://commandcode.ai/llms.txt)                                                                                                                                                                                                                        |
+| `cortex`      | unrestricted  | refuses `agent-has-shell`; opted in, it still gets `--disallowed-tools Bash`                                   | [cli-reference](https://docs.snowflake.com/en/user-guide/cortex-code/cli-reference)                                                                                                                                                                                |
+| `crush`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [run.go](https://github.com/charmbracelet/crush/blob/main/internal/cmd/run.go)                                                                                                                                                                                     |
+| `cursor`      | unrestricted  | refuses `agent-has-shell`                                                                                      | [permissions.md](https://cursor.com/docs/cli/reference/permissions.md)                                                                                                                                                                                             |
+| `dcode`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [main.py](https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/main.py)                                                                                                                                                                  |
+| `devin`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [commands.md](https://docs.devin.ai/cli/reference/commands.md)                                                                                                                                                                                                     |
+| `dexto`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [register.ts](https://github.com/truffle-ai/dexto/blob/main/packages/cli/src/cli/commands/run/register.ts)                                                                                                                                                         |
+| `forge`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [cli.rs](https://github.com/tailcallhq/forgecode/blob/main/crates/forge_main/src/cli.rs)                                                                                                                                                                           |
+| `fx`          | unrestricted  | refuses `agent-has-shell`                                                                                      | [llms-full.txt](https://fx.sh/llms-full.txt)                                                                                                                                                                                                                       |
+| `gemini`      | unrestricted  | refuses `agent-has-shell`                                                                                      | [policy](https://github.com/google-gemini/gemini-cli/tree/main/packages/core/src/policy)                                                                                                                                                                           |
+| `goose`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [running-tasks.md](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/running-tasks.md)                                                                                                                                                       |
+| `hermes`      | unrestricted  | refuses `agent-has-shell`                                                                                      | [_parser.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/_parser.py)                                                                                                                                                                         |
+| `jazz`        | unrestricted  | refuses `agent-has-shell`                                                                                      | [commands.md](https://github.com/lvndry/jazz/blob/main/docs/commands.md)                                                                                                                                                                                           |
+| `junie`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [junie-cli-parameters.html](https://junie.jetbrains.com/docs/junie-cli-parameters.html)                                                                                                                                                                            |
+| `kimchi`      | unrestricted  | refuses `agent-has-shell`; opted in, it still gets `--deny-tool bash`                                          | [coding-headless.md](https://docs.kimchi.dev/docs/coding-headless.md)                                                                                                                                                                                              |
+| `kimi`        | unrestricted  | refuses `agent-has-shell`                                                                                      | [config-files.md](https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/config-files.md)                                                                                                                                                         |
+| `kiro`        | unrestricted  | refuses `agent-has-shell`                                                                                      | [headless.md](https://kiro.dev/docs/cli/headless.md)                                                                                                                                                                                                               |
+| `mcode`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [contract.ts](https://github.com/MiniMax-AI/minimax-code/blob/main/packages/tui/src/cli/contract.ts)                                                                                                                                                               |
+| `openclaw`    | unrestricted  | refuses `agent-has-shell`; opted in, it still gets `--config-override {"tools":{"deny":["exec"]}}`             | [agent.md](https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md)                                                                                                                                                                                       |
+| `pa`          | unrestricted  | refuses `agent-has-shell`                                                                                      | [tui](https://assistant.posit.co/docs/reference/tui/)                                                                                                                                                                                                              |
+| `qoder`       | unrestricted  | refuses `agent-has-shell`                                                                                      | [reference.md](https://docs.qoder.com/cli/reference.md)                                                                                                                                                                                                            |
+| `qodercn`     | unrestricted  | refuses `agent-has-shell`                                                                                      | [reference.md](https://docs.qoder.com/cli/reference.md)                                                                                                                                                                                                            |
+| `rovodev`     | unrestricted  | refuses `agent-has-shell`                                                                                      | [rovo-dev-cli-commands](https://support.atlassian.com/rovo/docs/rovo-dev-cli-commands/)                                                                                                                                                                            |
+| `zcode`       | unrestricted  | refuses `agent-has-shell`; opted in, it still gets `--disallowed-tools Bash`                                   | [02-cli-reference.md](https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md)                                                                                                                                                    |
+
+An entry rests on the linked source as read; a later release of an agent can
+change it.
+
+`codex` documents a switch that drops its shell (`features.shell_tool`), but the
+shell is how it reads files, so a review without it could be written without
+reading the diff. verdict leaves it on and asks you for the opt-in.
+
+`auggie` takes an allowlist of its built-in tools, but nothing in its
+documentation says the list caps its subagents, which are built in, carry their
+own tool lists, and can be defined by you. It therefore counts as having a
+shell.
+
+`opencode` and `kilo` merge your agent rules over a deny set on a built-in
+agent, so a review runs as an agent verdict defines in
+`OPENCODE_CONFIG_CONTENT` or `KILO_CONFIG_CONTENT`. Its name, `verdict-review-`
+and eight random characters, is new on every launch, because both CLIs rank some
+configuration files and managed settings over the variable: no entry of yours
+can name it. `--agent` selects it. Your other settings stay; overrides you made
+to the `build` or `code` agent do not apply to it. Neither CLI may hand the
+review to a server that is already running and never read the denial:
+`opencode` gets an `XDG_STATE_HOME` of its own, `kilo` gets `KILO_NO_DAEMON=1`,
+and `--agent`, `--server` (`opencode`), and `--attach` (`kilo`) after `--`
+refuse `bad-flags`. `kilo` skips the whole variable, the denial included, when
+any part of it is invalid (a `permissions` key is one such part), and verdict
+cannot run its checks, so a review refuses `agent-runs-code` while
+`KILO_CONFIG_CONTENT` is set: unset it for the review, or pass `--allow-shell`,
+which leaves the variable as you set it. A `--print` render
+carries neither the variable nor `--agent`.
+
 #### Tooling an agent starts by itself
 
 A review without `--allow-shell` or `--allow-agent-tooling` starts no tooling of
@@ -4659,8 +4789,8 @@ and so does every agent defined in `settings.json`.
 agent, with a warning that its tooling may run code from the reviewed tree, and
 changes nothing else, so a shell denial and the switches below stay.
 `--allow-shell` implies it, and also gives the agent its shell back and sets
-none of the switches. `drain`, `demo`, and `backtest replay` take neither, so
-they run only agents that need no opt-in.
+none of the switches. `drain`, `demo`, and `backtest replay` take no
+`--allow-agent-tooling`, so they run only agents that need no tooling opt-in.
 
 | Agent         | Starts by itself                                                           | A review with the shell denied                                            | Source                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -4721,8 +4851,8 @@ value that is not a plain JSON object, one with comments included, refuses
 
 Not covered:
 
-- what the model runs with its own tools: an agent with no entry under
-  [Discovery restrictions](#discovery-restrictions) keeps its shell;
+- what the model runs with its own tools: see
+  [What a review agent's model can run](#what-a-review-agents-model-can-run);
 - a `claude` language server that serves `.json` files, which the review's own
   artifact write starts, and, when you grant writes yourself (a permission flag
   after `--`, or an allow rule in your settings), the server of any file the
@@ -4834,15 +4964,15 @@ copy through their own tools, but any other agent runs as your user, and one tha
 read-only bits, and caught by its fingerprint), a sibling launch's live copy
 — a finder can forge the artifact its sibling hands back — and whatever else
 your user account can write, your checkout included. There, review an
-untrusted pull request with `claude` or `codex`, or inside an OS-isolated
+untrusted pull request with `claude`, or inside an OS-isolated
 environment — a VM or container with no access to your other files and
 credentials. A disposable checkout alone is not that: it protects neither
 your other files nor a sibling launch's artifacts. A review agent can always read the
 reviewed tree and the bundle. On macOS it also has the network: every remote
 address, and (but for `opencode` and `codex`, see the
 [review sandbox](#review-sandbox) below) no loopback service. On Linux it has
-a network of its own and reaches only what verdict's proxy lists (`codex`,
-which keeps its own sandbox, is outside that). A review of a directory
+a network of its own and reaches only what verdict's proxy lists (a `codex`
+you keep in its own sandbox is outside that). A review of a directory
 outside any git checkout — the temp directory `demo` reviews a pull request
 URL in, or a plain directory — copies none of it: its copy holds the bundle
 alone, from which a remote review reads its diff. A snapshot that cannot be
@@ -4854,10 +4984,9 @@ your checkout.
 
 Every review launch — `run`'s finders, cross-checks, repair rounds and drain,
 `loop`'s review step, `demo`'s and `backtest`'s reviews — also runs in the
-host's OS sandbox, because most agents' file tools take absolute paths, and
-most rows (opencode, cline, gemini, cursor, copilot, every agent you define in
-prefs) keep a live shell too: only `claude`, `bob`, and `pi` deny it by flag.
-Without the sandbox, a prompt-injected diff could steer one into `~/.zshrc`,
+host's OS sandbox, because most agents' file tools take absolute paths, and an
+agent you [opt in with its shell](#what-a-review-agents-model-can-run) runs
+commands besides. Without the sandbox, a prompt-injected diff could steer one into `~/.zshrc`,
 `~/.config`, or your checkout, or into reading `~/.ssh` and leaking it through
 review text verdict may post. On macOS the launch runs under
 `/usr/bin/sandbox-exec` with a generated profile; on Linux under `bwrap`
@@ -4871,9 +5000,9 @@ of reach too unless you list its port in settings (below): point the agent at
 a remote endpoint, list the port, or review with
 `--allow-unsandboxed-review`. On Linux the launch gets a network namespace
 of its own, whose one way out is a proxy verdict runs for it (see "Network
-(Linux)" below). Two rows are outside the bound as stated: `codex` runs its
-own sandbox instead of verdict's, so neither the macOS rule nor the Linux
-namespace is applied to it, and on macOS `opencode` drives a private server
+(Linux)" below). On macOS two rows are outside the bound as stated: `codex`
+runs its own sandbox instead of verdict's, so the loopback rule is not applied
+to it, and `opencode` drives a private server
 over loopback on a kernel-assigned port, so its launches carry no loopback
 rule at all (see "Sockets and services").
 
@@ -4956,8 +5085,8 @@ rule at all (see "Sockets and services").
   an X11 display) belong to the host's network namespace, which the launch is
   not in.
 - **Network (Linux).** A launch in verdict's sandbox runs under
-  `bwrap --unshare-net` (`codex` keeps its own sandbox by default, so nothing here
-  applies to it unless your `--` arguments decide its permissions): a network
+  `bwrap --unshare-net` (`codex` included, unless you keep its own sandbox with
+  `--allow-agent-shell --allow-unsandboxed-review`): a network
   namespace with its own loopback and no route anywhere, so it reaches no
   service on your machine's loopback and no remote host by itself, whether or
   not its client reads proxy variables. The way out is a proxy verdict runs
@@ -5176,9 +5305,10 @@ launch has its own network), and the keyring stays refused. Every run that
 uses an allowance warns. Nothing on the command line or in a repository sets
 one, and a value that is not a boolean refuses `bad-settings`.
 
-**What the rule does not cover.** `codex` in its own sandbox, its review
-default, is bounded by that sandbox: it refuses the commands codex runs a
-connection to a unix socket, but leaves the kernel keyring readable to them.
+**What the rule does not cover.** `codex` kept in its own sandbox with
+`--allow-agent-shell --allow-unsandboxed-review` is bounded by that sandbox: it refuses the
+commands codex runs a connection to a unix socket, but leaves the kernel
+keyring readable to them.
 [`--sandbox-network-only`](#network-only-linux-fallback---sandbox-network-only)
 and `--allow-unsandboxed-review` load no filter.
 
@@ -5190,8 +5320,8 @@ and extension profiles close them all.
 
 Verdict's review sandbox and `verify --sandbox` hide every file below, so what
 runs inside them cannot read another agent's saved login. A launch outside them
-can: `codex` in its own sandbox, its default, and any launch that runs
-unsandboxed. A directory is hidden whole. A variable applies
+can: `codex` in its own sandbox (its default on macOS), and any launch that
+runs unsandboxed. A directory is hidden whole. A variable applies
 when its value is absolute, whether your shell or the agent's environment sets
 it.
 
@@ -5438,9 +5568,9 @@ directory.
 | `opencode` | none                                                                                                     | `.config/opencode`, `.cache/opencode` (installed packages), `.local/share/opencode` (logins, database, shadow repositories, managed tools), `.local/state/opencode`                                                                                                                              | `XDG_DATA_HOME`, `XDG_STATE_HOME` in its private `TMPDIR`, seeded with its logins, its database's among them; `OPENCODE_DB` at the copy     | `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `OPENCODE_DB` (its database) | [OpenCode troubleshooting](https://opencode.ai/docs/troubleshooting/)                                   |
 | `pi`       | none                                                                                                     | `.pi` (all of it: login, settings, models, sessions, extensions, skills, prompts, themes, install)                                                                                                                                                                                               | `PI_CODING_AGENT_DIR` in its private `TMPDIR`, seeded with `auth.json`, `models.json`, and settings' model and network keys; `--no-session` | `PI_CODING_AGENT_DIR` (for `.pi/agent`)                                                              | [pi config.ts](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/src/config.ts)       |
 
-`codex`'s read-only list applies only when your `--` decides its permissions;
-otherwise it runs in its own sandbox (below), still with its throwaway
-`CODEX_HOME`. An opencode provider it has not installed yet is read-only in the
+`codex`'s read-only list applies where verdict's sandbox wraps it: on Linux,
+and on macOS when your `--` decides its permissions. Elsewhere it runs in its
+own sandbox (below), still with its throwaway `CODEX_HOME`. An opencode provider it has not installed yet is read-only in the
 sandbox; run opencode once outside verdict to install it, or pass
 `--allow-unsandboxed-review` on `run` or `loop`.
 
@@ -5477,25 +5607,41 @@ the sandbox, which may hide its login, and names
 `--allow-unsandboxed-review` on the verbs that offer it as the way to rerun
 without the sandbox.
 
-`codex` keeps its own sandbox instead: its review launch already runs
+On Linux `codex` runs in verdict's sandbox like any other agent, so the
+credential table, the [unix socket and keyring
+rule](#unix-sockets-and-kernel-keyrings-linux), and the network namespace apply
+to the commands it runs. Its own sandbox would fail nested in verdict's, so the
+launch carries `--sandbox danger-full-access`, which starts none. Your own
+`-s`/`--sandbox`, `--full-auto`, or `sandbox_mode` after `--` can turn it back
+on, and then the commands codex runs fail; `run` warns. A Linux host with no
+`bwrap` refuses `review-sandbox-unavailable`. To keep codex's own sandbox
+instead, pass both `--allow-agent-shell` and `--allow-unsandboxed-review` (on
+`run` and `loop`): codex then runs `--sandbox workspace-write` outside
+verdict's sandbox, and `run` warns that its commands can read your credential
+files and kernel keyrings. With your own sandbox flags after `--`, the opt-out
+keeps no sandbox of verdict's choosing.
+
+On macOS and Windows `codex` keeps its own sandbox. On macOS its review launch runs
 `--sandbox workspace-write`, whose Seatbelt profile cannot nest inside
-verdict's on macOS, so verdict does not wrap it. codex confines its writes —
+verdict's, so verdict does not wrap it. codex confines its writes —
 its shell included — to the snapshot, but nothing hides the credential table
-from its reads, and `run` warns so. On Linux nothing keeps the kernel keyring
-from the commands codex runs either
-([what the rule covers](#unix-sockets-and-kernel-keyrings-linux)). Your own flags after `--` that decide its
+from its reads, and `run` warns so. Your own flags after `--` that decide its
 sandbox — `-s`/`--sandbox` in any spelling (`-sdanger-full-access`
 included), `-c`/`--config` (a model, connection, or provider setting listed
 under [codex config overrides](#codex-config-overrides) passes; every other
 override counts), `-p`/`--profile`, `--full-auto`, and the rest — drop
 codex's sandbox, and the launch takes verdict's instead; so do
 `--enable`/`--disable`, `--remote` (an app server outside any sandbox),
-`--trust`, and `-o`/`--output-last-message`. On macOS codex's own sandbox
-then fails nested inside verdict's, and `run` warns: pass
+`--trust`, and `-o`/`--output-last-message`. codex's own sandbox then fails
+nested inside verdict's, and `run` warns: pass
 `--sandbox danger-full-access` after `--` so verdict's sandbox alone confines
-it. codex's own sandbox also gets
+it.
+
+Wherever codex runs in its own sandbox, it also gets
 `-c sandbox_workspace_write.writable_roots=[]`, so a writable root in your
-`config.toml` cannot widen it past the snapshot.
+`config.toml` cannot widen it past the snapshot. Either way `codex` is a
+[confined shell](#what-a-review-agents-model-can-run), so a review needs
+`--allow-agent-shell`.
 
 `pi`'s review launches carry `--no-approve`: pi ignores the reviewed tree's
 project-local extensions, settings, and MCP servers without asking (and
@@ -5527,8 +5673,8 @@ it cannot make). These refusals apply to every agent, `claude` and `codex`
 included: none falls back to an unsandboxed run. With no sandbox to be had —
 Windows, Linux without `bwrap`, macOS where
 `sandbox-exec` is missing or fails its probe — `claude` (shell denied,
-write grant scoped to the bundle) and `codex` (its own sandbox) still run, warned
-that their reads are not confined, and on Linux that they share your network.
+write grant scoped to the bundle) and, off Linux, `codex` (its own sandbox)
+still run, warned that their reads are not confined, and on Linux that they share your network.
 A `bwrap` that is installed but does not pass its probe is not that case: it
 refuses every agent verdict sandboxes, `claude` included, whether the probe
 fails, cannot start, or does not finish in time (Ubuntu 24.04 restricts the
@@ -5567,7 +5713,7 @@ never sandboxed: editing your checkout is its job.
 #### codex config overrides
 
 A config override that only chooses codex's model or its connection keeps
-codex's sandbox and reaches codex as you wrote it, as in
+codex's sandbox as the launch set it and reaches codex as you wrote it, as in
 `-- -c model_reasoning_effort=high`. Write `-c` or `--config`, then
 `key=value` as the next argument, with one of these keys — the ones the
 review's copy of your `config.toml` keeps:
@@ -5648,8 +5794,9 @@ row's `--permission-mode`, `--dangerously-skip-permissions`,
 `--allowedTools`, `--add-dir`, and `--tools`. `--print` renders the grant like
 every other argument. No other row carries one. `codex exec` runs read-only by
 default and documents no writable option narrower than `--sandbox
-workspace-write` (its whole working directory), so a `codex` review launch
-carries `--sandbox workspace-write` instead: its working directory is the
+workspace-write` (its whole working directory), so a `codex` review launch that
+runs in codex's own sandbox ([where](#review-sandbox)) carries
+`--sandbox workspace-write` instead: its working directory is the
 disposable review snapshot, whose writes come back only as the expected
 artifacts, and `-c sandbox_workspace_write.exclude_slash_tmp=true`, so `/tmp`
 is not one of its writable roots
@@ -5671,8 +5818,8 @@ and exits `0` without writing `review.json`, so `run` refuses
 checkout in `trustedWorkspaces` does not cover it, and agy's docs define no
 flag, project-level setting, or workspace-scoped rule that trusts one launch's
 directory alone; never trust the whole temp or cache directory instead. Review
-with `claude` or `codex` instead: their own scoped grants let them write their
-artifacts in the copy. If you run `agy` anyway, either of two opt-in trade-offs
+with `claude` instead: its own scoped grant lets it write its artifacts in the
+copy. If you run `agy` anyway, either of two opt-in trade-offs
 lets its review write, and verdict recommends neither:
 
 - A `"write_file(.verdict/state/)"` rule under `permissions.allow` in
@@ -5691,15 +5838,16 @@ See the
 [Antigravity CLI settings schema](https://antigravity.google/schemas/v1/settings.json),
 [headless mode docs](https://antigravity.google/docs/cli/headless), and
 [permissions](https://antigravity.google/docs/permissions?tab=cli). The second
-trade-off, spelled on a run, with the `--allow-agent-tooling`
-[opt-in](#tooling-an-agent-starts-by-itself) every `agy` review needs:
+trade-off, spelled on a run, with the two opt-ins every `agy` review needs,
+[`--allow-agent-tooling`](#tooling-an-agent-starts-by-itself) and
+[`--allow-agent-shell`](#what-a-review-agents-model-can-run):
 
 ```bash
-verdict run <owner/repo> <pr|local-name> --agent agy --allow-agent-tooling -- --model gemini-4-neon-high --dangerously-skip-permissions
+verdict run <owner/repo> <pr|local-name> --agent agy --allow-agent-tooling --allow-agent-shell -- --model gemini-4-neon-high --dangerously-skip-permissions
 ```
 
 Because that soft-denial exits `0` silently unless configured, `run --agent agy`
-prints a one-line warning on stderr at launch (`warn: agy print mode (-p) soft-denies file edits outside trusted workspaces, and a review runs in a fresh copy outside them, so review.json may never be written; review with claude or codex instead, or opt into a trade-off the manual names (a global agy write rule, or -- --dangerously-skip-permissions, your approval bypass)`)
+prints a one-line warning on stderr at launch (`warn: agy print mode (-p) soft-denies file edits outside trusted workspaces, and a review runs in a fresh copy outside them, so review.json may never be written; review with claude instead, or opt into a trade-off the manual names (a global agy write rule, or -- --dangerously-skip-permissions, your approval bypass)`)
 and proceeds rather than refusing. The warning is skipped when the arguments
 after `--` already carry `--dangerously-skip-permissions`. As history, `agy` versions before 1.5.13
 were observed returning before sub-agents finished (2026-11-18).
@@ -5751,6 +5899,12 @@ one that overlaps the credential table makes the sandbox unavailable at launch.
 that the agent's client honors `HTTPS_PROXY`, the only way out of the
 [review sandbox](#review-sandbox) there, and without it the launch refuses
 `review-sandbox-unavailable`. macOS ignores it.
+`shell` takes one value, `"none"`: your statement that this agent, launched
+with these `args`, gives its model no tool that runs a command. verdict cannot
+check it. Without it a review refuses
+[`agent-has-shell`](#what-a-review-agents-model-can-run) unless you pass
+`--allow-agent-shell`. This is separate from `--allow-agent-tooling`, which
+every agent you define still needs.
 A name matches `[a-z0-9][a-z0-9-]*` and must not collide with a shipped row.
 Unknown keys at any level, a blank binary, a relative binary containing a path
 separator, a bad name, and a collision all refuse `bad-settings` naming the
@@ -5928,6 +6082,7 @@ agent's own failure visible to CI:
 | Code                    | When                                                                                                               | Exit        |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------- |
 | `agent-mismatch`        | the binary answered the identity probe with a failure or the wrong text                                            | 1           |
+| `agent-has-shell`       | the agent's model has a shell a review cannot deny, and `--allow-agent-shell` is not set                           | 1           |
 | `agent-runs-code`       | the agent's own tooling cannot be turned off, and `--allow-agent-tooling` is not set                               | 1           |
 | `agent-missing`         | the binary is not on `PATH`                                                                                        | 1           |
 | `agent-spawn-failed`    | the binary resolved but could not be started                                                                       | 1           |
@@ -8870,9 +9025,11 @@ stay on the CLI, and the SDK forwards every subcommand.
 mines bug-introducing PR candidates from the local clone. It makes zero model
 calls and zero network calls: everything comes from git objects already on
 disk. `backtest replay --run <id> --agent <name> [--max-reviews <n>]
-[--budget-usd <usd>] [--timeout <secs>] [--rounds <n>] [-- <agent args>]` then
-reviews those candidates with the operator's own agent, one launch per
-candidate; it is the backtest step that spends. `backtest score --run <id>`
+[--budget-usd <usd>] [--timeout <secs>] [--rounds <n>] [--allow-agent-shell]
+[-- <agent args>]` then reviews those candidates with the operator's own agent,
+one launch per candidate; it is the backtest step that spends.
+`--allow-agent-shell` accepts an agent
+[whose model has a shell](#what-a-review-agents-model-can-run) for every one. `backtest score --run <id>`
 then grades the replayed findings against the lines the miner blamed, and
 `backtest --since … --agent <name>` runs all three in one invocation.
 `backtest fixtures` is an additional, read-only mode that grades the corpus's
@@ -9478,7 +9635,8 @@ never used as one). The review spawn needs no edit grant, but it must still
 write `review.json`: it runs in `run`'s disposable review snapshot (see
 [Review snapshot](#review-snapshot)), never in the working tree the fix edits,
 and carries `run`'s review write grants — `claude`'s scoped `Edit` rule,
-`codex`'s `--sandbox workspace-write` inside the snapshot. Any other agent's
+`codex`'s `--sandbox workspace-write` inside the snapshot where it runs in its
+own sandbox. Any other agent's
 review writes with whatever its own default mode allows, and only its
 expected artifacts come back. The review also runs in `run`'s OS
 [review sandbox](#review-sandbox), with the same fallback and refusal;
@@ -9486,6 +9644,8 @@ expected artifacts come back. The review also runs in `run`'s OS
 review step of `--print`'s plan, whose `sandbox` object names the posture and
 wrapper. The review's [tooling rule](#tooling-an-agent-starts-by-itself) is
 `run`'s too, and `--allow-agent-tooling` accepts an agent it refuses, as there.
+So is the [shell rule](#what-a-review-agents-model-can-run), with
+`--allow-agent-shell`.
 `--no-sandbox` is verify's alone, and the fix spawn is never
 sandboxed: editing the working tree is its job. For the same reason the fix
 loads your checkout's agent configuration, as your agent would if you ran it
@@ -9684,7 +9844,11 @@ Pass `repository`, `pull-request`, and `github-token` explicitly. Choose `agent`
 (`claude`, `codex`, `cursor`, or `opencode`) and pass `anthropic-api-key` or
 `openai-api-key` from your secrets. That four-name ceiling belongs to the
 composite Action's own input validation: a generated workflow (below) takes any
-`run --agent` name from the catalog. Inputs are strings — Actions composite
+`run --agent` name from the catalog. `allow-agent-shell` (default `false`)
+passes `--allow-agent-shell` to `run`: `codex` refuses `agent-has-shell`
+without it ([what a review agent's model can
+run](#what-a-review-agents-model-can-run)). The Action passes no other review
+opt-in, so `cursor` refuses there either way. Inputs are strings — Actions composite
 metadata does not support input `type` declarations. Empty key inputs overwrite
 ambient provider key variables; the agent step clears `GH_TOKEN` and `GITHUB_TOKEN`.
 Use a clean CI runner without preconfigured agent login credentials. Verdict
@@ -9716,6 +9880,8 @@ receipt post writes. Every `uses:` pins a full 40-hex commit, `on:` is
 `pull_request` (never `pull_request_target`), and the job budget is 30 minutes.
 
 `--agent` picks any `run --agent` name from the agent table (default `claude`).
+For an agent whose review needs an opt-in, a comment in the agent step names it;
+the workflow passes none.
 The review-skill step installs into that agent's own skills directory, or into
 the shared `~/.agents/skills` when its catalog row declares none — most rows
 declare none, so the step names `agents` there; naming the agent itself is

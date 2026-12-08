@@ -466,6 +466,11 @@ var hintRules = []HintRule{
 	},
 	{codes: []string{"agent-missing"}, hint: "try: install the agent CLI (or put it on PATH), or re-run with " +
 		"--agent <name> for one you have"},
+	// Every verb that launches a review takes --allow-agent-shell, so one line
+	// serves them all.
+	{codes: []string{"agent-has-shell"}, hint: "try: pass --agent for one that needs no opt-in (the manual's " +
+		"Review configuration lists them), or pass --allow-agent-shell to accept " +
+		"that a prompt-injected diff can make this one run commands"},
 	{
 		codes: []string{"agent-runs-code"}, hint: "try: pass --agent for one that needs no opt-in (the manual's " +
 			"Review configuration lists them), or, on run and loop, pass --allow-agent-tooling to accept " +

@@ -77,7 +77,7 @@ fi
 # fx declares no state paths, so in the OS review sandbox its launch could not
 # write the case's log; this leg grades the probe, so the review opts out.
 : >"$STUB_LOG"
-run_review run acme/app "$LOCAL" --finders 1 --agent fx --allow-agent-tooling --allow-unsandboxed-review --json -- --model M
+run_review run acme/app "$LOCAL" --finders 1 --agent fx --allow-agent-tooling --allow-agent-shell --allow-unsandboxed-review --json -- --model M
 assert_exit "fx launches after a matching probe" 0
 assert_envelope "fx launch envelope"
 assert_json_field "the launch accepts one fresh review" "true" '.data.artifact_fresh'
@@ -105,7 +105,7 @@ STUB
 chmod +x "$AGENTBIN/fx"
 rm -f "$DIR/review.json" "$DIR/launcher.json"
 : >"$STUB_LOG"
-run_review run acme/app "$LOCAL" --finders 1 --agent fx --allow-agent-tooling --allow-unsandboxed-review --json -- --model M
+run_review run acme/app "$LOCAL" --finders 1 --agent fx --allow-agent-tooling --allow-agent-shell --allow-unsandboxed-review --json -- --model M
 assert_exit "a clashing binary refuses" 1
 assert_refusal "clash" "agent-mismatch"
 assert_json_field "the refusal names the documented flag" "true" \

@@ -17,7 +17,7 @@ for agent in claude codex opencode my-agent; do
 done
 # An operator-defined agent: the loop takes any settings.json row, not a
 # hardcoded list.
-printf '{"agents":{"mine":{"binary":"my-agent","args":["exec"],"state_locations":[".mine"],"egress_hosts":["api.example.test"]}}}\n' \
+printf '{"agents":{"mine":{"binary":"my-agent","args":["exec"],"shell":"none","state_locations":[".mine"],"egress_hosts":["api.example.test"]}}}\n' \
   >"$EVAL_SANDBOX/home/.config/verdict/settings.json"
 PATH="$EVAL_SANDBOX/agentbin:$(dirname "$EVAL_CLI"):$PATH"
 HOME="$EVAL_SANDBOX/home"
@@ -35,7 +35,7 @@ loop_leg() {
   # The review runs in the OS review sandbox, which lets an agent write only
   # its snapshot, its private TMPDIR, and its own data paths, so each agent's
   # spawn log lives in a data directory under the case's HOME (mine
-  # declares its own in prefs; codex keeps its own sandbox instead).
+  # declares its own in prefs; codex keeps its own sandbox here).
   # opencode has none: its data and state homes are ephemeral, in its
   # wrapper, so only its (unsandboxed) fix spawn logs.
   case "$agent" in
@@ -48,6 +48,10 @@ loop_leg() {
   # Nothing says what tooling a prefs-defined agent starts, so its review
   # needs the opt-in; ahead of any `--`, which would swallow it.
   [ "$agent" != mine ] || set -- --allow-agent-tooling "$@"
+  # codex's model keeps a shell, so its review needs that opt-in. On Linux it
+  # would run in verdict's sandbox, where the stub cannot write its log, so it
+  # keeps its own.
+  [ "$agent" != codex ] || set -- --allow-agent-shell --allow-unsandboxed-review "$@"
   export LOOP_MODE="$mode" LOOP_LOG="$state/$leg.log" LOOP_REPO="$repo"
   : >"$LOOP_LOG"
   set +e

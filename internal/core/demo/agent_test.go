@@ -26,12 +26,17 @@ func fakeLookPath(installed ...string) func(string) (string, error) {
 // which installed agent wins, independent of the catalog's own table order.
 func TestDetectAgentPreferenceOrder(t *testing.T) {
 	t.Parallel()
-	row, ok := detectAgent(fakeLookPath("codex", "opencode"))
+	row, ok := detectAgent(fakeLookPath("qwen", "opencode"))
 	if !ok {
 		t.Fatal("detectAgent found nothing with two installed agents")
 	}
-	if row.Name != "codex" {
-		t.Errorf("detected %q, want codex (preference order)", row.Name)
+	if row.Name != "opencode" {
+		t.Errorf("detected %q, want opencode (preference order)", row.Name)
+	}
+	// codex is preferred to opencode, and reviews only on an opt-in the demo
+	// has none of.
+	if row, ok = detectAgent(fakeLookPath("codex", "opencode")); !ok || row.Name != "opencode" {
+		t.Errorf("detected %q (ok=%v), want opencode: codex would only refuse", row.Name, ok)
 	}
 	row, ok = detectAgent(fakeLookPath("pi", "qwen", "goose"))
 	if !ok || row.Name != "pi" {
@@ -152,7 +157,7 @@ func TestNoAgentRefusalIsTwoLines(t *testing.T) {
 	if lines[0] != msgNoAgent {
 		t.Errorf("line 1 = %q, want %q", lines[0], msgNoAgent)
 	}
-	want := "try: claude (`" + claudeInstall(t) + "`), codex, opencode, or pi, or pass --agent <name>"
+	want := "try: claude (`" + claudeInstall(t) + "`), opencode, pi, or qwen, or pass --agent <name>"
 	if lines[1] != want {
 		t.Errorf("line 2 = %q, want %q", lines[1], want)
 	}

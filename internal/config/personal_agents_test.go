@@ -122,6 +122,16 @@ func TestPersonalAgentsRefusals(t *testing.T) {
 			want: "$.agents.",
 		},
 		{
+			name: "a shell posture other than none",
+			give: []byte(`{"agents":{"local":{"binary":"local","shell":"confined"}}}`),
+			want: "$.agents.local.shell",
+		},
+		{
+			name: "a shell posture that is not a string",
+			give: []byte(`{"agents":{"local":{"binary":"local","shell":false}}}`),
+			want: "$.agents.local.shell",
+		},
+		{
 			name: "wrong agents shape",
 			give: []byte(`{"agents":[]}`),
 			want: "$.agents",
@@ -202,6 +212,19 @@ func assertAgentRefusal(t *testing.T, give []byte, want, detail string) {
 	}
 	if detail != "" && !strings.Contains(ref.Message, detail) {
 		t.Errorf("message = %q, want it to say %q", ref.Message, detail)
+	}
+}
+
+// TestAgentDeclaresNoShell pins the one declaration your settings can make
+// about a model's shell, and that leaving it out declares nothing.
+func TestAgentDeclaresNoShell(t *testing.T) {
+	settings, ref := ParsePersonal([]byte(
+		`{"agents":{"bare":{"binary":"a"},"quiet":{"binary":"b","shell":"none"}}}`))
+	if ref != nil {
+		t.Fatalf("refused: %v", ref)
+	}
+	if got := []string{settings.Agents[0].Shell, settings.Agents[1].Shell}; !slices.Equal(got, []string{"", "none"}) {
+		t.Errorf("shell declarations = %q", got)
 	}
 }
 

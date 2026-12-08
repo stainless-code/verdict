@@ -77,6 +77,8 @@ type Launch struct {
 	RoundsRaw string
 	// RequireCoverage is run's --require-coverage.
 	RequireCoverage bool
+	// AllowAgentShell is run's --allow-agent-shell.
+	AllowAgentShell bool
 }
 
 // RecordOptions selects the record posture.
@@ -162,6 +164,7 @@ func (f *Flow) RunRequest(b *Bundle, l Launch, warnings []string) *core.RunReque
 		Checkout:    b.Checkout,
 
 		RequireCoverage: l.RequireCoverage,
+		AllowAgentShell: l.AllowAgentShell,
 		LookPath:        f.LookPath,
 		Environ:         f.Environ,
 		JSONMode:        f.JSONMode,

@@ -1,6 +1,7 @@
 package run
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"runtime"
@@ -49,18 +50,27 @@ const flagAllowTooling = "--allow-agent-tooling"
 
 func (st *state) refuseTooling(def *agentcatalog.Launch, why string) *core.RefusalError {
 	return st.refuse(codeAgentRunsCode, fmt.Sprintf(
-		"agent '%s' %s; a review with the shell denied starts no tooling that runs code from the reviewed tree", def.Name, why))
+		"agent '%s' %s; a review with the shell denied starts no tooling that runs code from the reviewed tree%s",
+		def.Name, why, st.alsoHasShell(def)))
 }
 
-// toolingEnv is the switches that keep def's CLI from starting tooling of its
-// own, over the environment env it would otherwise get.
+// toolingEnv is the environment that keeps def's CLI from starting tooling of
+// its own, and from giving its model a shell where only settings can deny one,
+// over the environment env it would otherwise get.
 func toolingEnv(env []string, def *agentcatalog.Launch) ([]string, error) {
 	out := slices.Clone(def.Tooling.Env)
-	name := def.Tooling.ConfigVar
+	name := cmp.Or(def.Tooling.ConfigVar, def.Shell.ConfigVar)
 	if name == "" {
 		return out, nil
 	}
-	value, err := settingsOff(envValue(env, name, runtime.GOOS == "windows"), def.Tooling.ConfigFalse)
+	have := envValue(env, name, runtime.GOOS == "windows")
+	value, err := settingsOff(have, def.Tooling.ConfigFalse)
+	if err == nil && def.Shell.ConfigVar != "" {
+		if err := ownedWhole(have, name, def.Name, def.Shell.SkipsWhole); err != nil {
+			return nil, err
+		}
+		value, err = settingsOver(value, def.Shell.LaunchConfig())
+	}
 	if err != nil {
 		return nil, jq.NewErrf("%s must be a JSON object for a review to turn off %s in it (%v)",
 			name, def.Tooling.Off, err)
@@ -80,17 +90,27 @@ func envValue(env []string, name string, anyCase bool) string {
 	return ""
 }
 
+// settingsObject reads one JSON object of settings, empty for a blank value.
+func settingsObject(value string) (map[string]json.RawMessage, error) {
+	settings := map[string]json.RawMessage{}
+	if strings.TrimSpace(value) == "" {
+		return settings, nil
+	}
+	if err := json.Unmarshal([]byte(value), &settings); err != nil {
+		return nil, jq.Sealed("parse it", err)
+	}
+	if settings == nil {
+		return nil, jq.NewErrf("it is null")
+	}
+	return settings, nil
+}
+
 // settingsOff is the JSON object value with every key in off set to false and
 // the rest kept as they were.
 func settingsOff(value string, off []string) (string, error) {
-	settings := map[string]json.RawMessage{}
-	if strings.TrimSpace(value) != "" {
-		if err := json.Unmarshal([]byte(value), &settings); err != nil {
-			return "", jq.Sealed("parse it", err)
-		}
-		if settings == nil {
-			return "", jq.NewErrf("it is null")
-		}
+	settings, err := settingsObject(value)
+	if err != nil {
+		return "", err
 	}
 	for _, key := range off {
 		settings[key] = json.RawMessage("false")

@@ -95,6 +95,7 @@ func (p *flowPhases) review(
 	req.PassThrough = p.req.AgentArgs
 	req.AllowUnsandboxedReview, req.UnsandboxedOptOut = p.req.AllowUnsandboxedReview, true
 	req.AllowAgentTooling = p.req.AllowAgentTooling
+	req.AllowAgentShell = p.req.AllowAgentShell
 	p.measuring(req)
 	model := runcore.SpawnModel(req, p.req.Flow.Agents)
 	var attempts []*attemptCost

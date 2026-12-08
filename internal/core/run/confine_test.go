@@ -74,7 +74,11 @@ func confinedRun(t *testing.T, root, name string, act func(cmd *core.Command), e
 	t.Helper()
 	agent := &viewAgent{act: act}
 	req := request(root, agent)
-	req.Agent = name
+	// Confinement is what this drives; the gate on a row's shell has its own.
+	req.Agent, req.AllowAgentShell = name, true
+	if name == "codex" {
+		keepOwnSandbox(req)
+	}
 	req.Environ = append(req.Environ, environ...)
 	resp, ref := Run(t.Context(), req)
 	return resp, ref, agent

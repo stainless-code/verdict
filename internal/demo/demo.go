@@ -29,6 +29,7 @@ const (
 	// agentFlag, keepFlag, and timeoutFlag are the verb-local flags.
 	agentFlag   = "--agent"
 	keepFlag    = "--keep"
+	shellFlag   = "--allow-agent-shell"
 	timeoutFlag = "--timeout"
 	// flagSeparator ends flag parsing, so a positional never reads as a flag.
 	flagSeparator = "--"
@@ -38,7 +39,8 @@ const (
 	// the adapter renders its frozen line with no hint, like every other verb.
 	codeMissingTool = "missing-tool"
 	// msgUnknownFlag is the usage refusal for a flag demo does not take.
-	msgUnknownFlag = "unknown flag '%s' for demo (want --agent <name>, --keep, --timeout <secs>, --json)"
+	msgUnknownFlag = "unknown flag '%s' for demo (want --agent <name>, --keep, --timeout <secs>, " +
+		"--allow-agent-shell, --json)"
 	// msgEmptyAgent refuses an empty --agent value, which would otherwise read
 	// as "no override" and silently fall back to auto-detection.
 	msgEmptyAgent = "flag '--agent' needs a value (want a name from the agent catalog)"
@@ -51,17 +53,21 @@ const (
 	urlShape = "https://github.com/<owner>/<repo>/pull/<n>"
 )
 
-// flags is demo's parsed surface: the optional URL, the agent override, and
-// whether the disposable directory is kept.
+// flags is demo's parsed surface: the optional URL, the agent override, the
+// watchdog budget, whether the disposable directory is kept, and the opt-in to
+// an agent whose model has a shell.
 type flags struct {
 	target  string
 	agent   string
 	timeout string
 	keep    bool
+	// agentShell is --allow-agent-shell, run's flag.
+	agentShell bool
 }
 
 // Run executes `demo [<public-github-pr-url>] [--agent <name>] [--keep]
-// [--timeout <secs>] [--json]`, returning the process exit code.
+// [--timeout <secs>] [--allow-agent-shell] [--json]`, returning the process
+// exit code.
 func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Request) int {
 	// The review body owns stdout; every composed verb's progress moves to the
 	// diagnostic stream so the render is the only thing a pipe reads.
@@ -71,6 +77,9 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 		return code
 	}
 	r.Rentry = rentry(f.target, f.agent)
+	if f.agentShell {
+		r.Rentry += " " + shellFlag
+	}
 	if code, done := r.Canceled(ctx, verb); done {
 		return code
 	}
@@ -123,6 +132,8 @@ func parseToken(
 		return next, code, done
 	case a == keepFlag:
 		f.keep = true
+	case a == shellFlag:
+		f.agentShell = true
 	case a == flagSeparator:
 		*positionals = append(*positionals, args[i+1:]...)
 		return len(args), 0, false
@@ -204,6 +215,8 @@ func demoRequest(ctx context.Context, r *cli.Runner, req *readcommon.Request, f 
 		Keep:           f.keep,
 		SettingsPath:   cli.SettingsPath(req.Env["HOME"], req.Env["XDG_CONFIG_HOME"]),
 		Effective:      r.Effective,
+
+		AllowAgentShell: f.agentShell,
 	}
 	out.ReadRequest = r.Read(*req, coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true})
 	return out

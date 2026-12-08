@@ -9,12 +9,18 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// optIn gives --allow-shell to a request whose agent reviews only on it, a
+// optIn gives a request the opt-ins its agent reviews only on, a
 // settings-defined one included, for tests of what happens after that.
 func optIn(req *core.RunRequest) {
 	def, ok := lookupAgent(req.Agent)
 	req.AllowShell = !ok || def.Tooling.Refusal() != ""
+	req.AllowAgentShell = true
 }
+
+// openCodeAgent is the settings that deny opencode's model its shell, set
+// beside the tooling switches in the same variable.
+const openCodeAgent = `"agent":{"verdict-review":{"mode":"primary","permission":{"bash":"deny","task":"deny"}}},` +
+	`"default_agent":"verdict-review"`
 
 // TestReviewTurnsAgentToolingOff pins each row's tooling switch, set over
 // whatever the operator's environment says, on the launch and on the identity
@@ -32,17 +38,19 @@ func TestReviewTurnsAgentToolingOff(t *testing.T) {
 		{
 			name: "opencode keeps your other settings", agent: "opencode",
 			have: `OPENCODE_CONFIG_CONTENT={"lsp":true,"formatter":{"x":{"command":["x"]}},"model":"mine/one"}`,
-			want: `OPENCODE_CONFIG_CONTENT={"formatter":false,"lsp":false,"model":"mine/one"}`,
+			want: `OPENCODE_CONFIG_CONTENT={` + openCodeAgent + `,"formatter":false,"lsp":false,"model":"mine/one"}`,
 		},
 		{
 			name: "opencode without any", agent: "opencode",
 			have: "OPENCODE_CONFIG_CONTENT=",
-			want: `OPENCODE_CONFIG_CONTENT={"formatter":false,"lsp":false}`,
+			want: `OPENCODE_CONFIG_CONTENT={` + openCodeAgent + `,"formatter":false,"lsp":false}`,
 		},
 		{
-			name: "kilo", agent: "kilo", match: "--cloud-fork",
-			have: `KILO_CONFIG_CONTENT={"lsp":true}`,
-			want: `KILO_CONFIG_CONTENT={"formatter":false,"lsp":false}`,
+			name: "kilo, which takes no value of yours", agent: "kilo", match: "--cloud-fork",
+			have: "KILO_CONFIG_CONTENT=",
+			want: `KILO_CONFIG_CONTENT={"agent":{"verdict-review":{"mode":"primary","permission":` +
+				`{"background_process":"deny","bash":"deny","task":"deny"}}},"default_agent":"verdict-review",` +
+				`"formatter":false,"lsp":false}`,
 		},
 		{
 			name: "qwen", agent: "qwen",
@@ -53,9 +61,9 @@ func TestReviewTurnsAgentToolingOff(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			agent := toolingRun(t, tc.agent, tc.match, tc.have, false)
-			assertEnvScrubbed(t, tc.agent+"'s launch", agent.launches()[0].Env, []string{tc.want})
+			assertEnvScrubbed(t, tc.agent+"'s launch", unnamed(agent.launches()[0].Env), []string{tc.want})
 			if tc.match != "" {
-				assertEnvScrubbed(t, tc.agent+"'s probe", agent.probeEnv, []string{tc.want})
+				assertEnvScrubbed(t, tc.agent+"'s probe", unnamed(agent.probeEnv), []string{tc.want})
 			}
 		})
 	}

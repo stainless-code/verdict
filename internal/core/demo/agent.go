@@ -18,8 +18,9 @@ var agentPreference = []string{
 }
 
 // guideAgents are the four rows the "nothing installed" guide names: the
-// shortlist an operator is most likely to reach for.
-var guideAgents = []string{"claude", "codex", "opencode", "pi"}
+// shortlist an operator is most likely to reach for, each one the demo can run
+// with no opt-in.
+var guideAgents = []string{"claude", "opencode", "pi", "qwen"}
 
 // msgNoAgent is the first line of the agent-missing refusal: what happened, and
 // the one action that fixes it.
@@ -75,10 +76,11 @@ func runnableRow(name string) (agentcatalog.Launch, bool) {
 // carrying a launch warning soft-denies the writes a review needs, a row
 // probing for its identity shares its binary name with another tool, so
 // neither can be attributed to the agent the operator actually has, and a row
-// whose review needs an opt-in the demo has none of would only refuse.
+// whose review needs an opt-in is never picked: --allow-agent-shell accepts the
+// shell of an agent the operator names, it does not choose one.
 func autoRunnable(row agentcatalog.Agent) bool {
 	return row.Launch != nil && row.Launch.LaunchWarning == "" && len(row.Launch.ProbeArgs) == 0 &&
-		row.Launch.Tooling.Refusal() == ""
+		row.Launch.Tooling.Refusal() == "" && row.Launch.Shell.Refusal() == ""
 }
 
 // noAgentRefusal is the two-line setup guide the demo refuses with when
@@ -92,7 +94,7 @@ func noAgentRefusal() *core.RefusalError {
 	}
 }
 
-// guideLine renders `claude (<install>), codex, opencode, or pi`. The install
+// guideLine renders `claude (<install>), opencode, pi, or qwen`. The install
 // string belongs to the first row's catalog entry, so a changed command cannot
 // drift from the refusal.
 func guideLine() string {

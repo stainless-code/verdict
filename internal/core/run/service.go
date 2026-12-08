@@ -41,9 +41,11 @@ const (
 	// with the same flag.
 	DefaultTimeoutS = "300"
 	// The launcher's own refusal family. Each names its remedy in the hint table.
-	codeAgentMissing     = "agent-missing"
-	codeAgentMismatch    = "agent-mismatch"
-	codeAgentRunsCode    = "agent-runs-code"
+	codeAgentMissing  = "agent-missing"
+	codeAgentMismatch = "agent-mismatch"
+	codeAgentRunsCode = "agent-runs-code"
+	// codeAgentHasShell refuses a row whose model keeps a shell.
+	codeAgentHasShell    = "agent-has-shell"
 	codeAgentSpawnFailed = "agent-spawn-failed"
 	codeAgentTimeout     = "agent-timeout"
 	codeAgentFailed      = "agent-failed"
@@ -237,13 +239,18 @@ func (st *state) argsForTarget(def *agentcatalog.Launch, timeout int, target lau
 	return args, nil
 }
 
-// settleRow refuses, before any work, what a review may not start as def: a
-// flag verdict owns, and tooling of its own that nothing turns off.
+// settleRow decides, before any work, how a review starts def, and refuses
+// what it may not: a flag verdict owns, tooling of its own that nothing turns
+// off, and a shell nothing denies.
 func (st *state) settleRow(def *agentcatalog.Launch) *core.RefusalError {
+	st.sandboxArgs(def)
 	if ref := st.refuseOwnedFlag(def); ref != nil {
 		return ref
 	}
-	return st.settleTooling(def)
+	if ref := st.settleTooling(def); ref != nil {
+		return ref
+	}
+	return st.settleShell(def)
 }
 
 // refuseOwnedFlag refuses a review launch whose `--` tail spells the flag the
@@ -933,6 +940,7 @@ func operatorAgent(def *config.PersonalAgent) agentcatalog.Launch {
 		ProbeArgs: slices.Clone(def.ProbeArgs), Source: agentSourcePrefs,
 		StateWritable: slices.Clone(def.StatePaths), StateCitation: "prefs",
 		EgressHosts: slices.Clone(def.EgressHosts), EgressCitation: "prefs",
+		Shell: agentcatalog.Shell{Posture: def.Shell},
 	}
 }
 

@@ -160,7 +160,7 @@ func TestAdmittedPriceStillMeasuresTheSpawn(t *testing.T) {
 		`{"input_tokens":1000000,"cached_input_tokens":0,"output_tokens":0}}` + "\n"}}
 	req := request(root, cmdr)
 	req.Env["HOME"] = home
-	req.Agent, req.MeasureSpend = "codex", true
+	req.Agent, req.MeasureSpend, req.AllowAgentShell = "codex", true, true
 	req.PassThrough = []string{"-m", "gpt-5"}
 	// Admission runs after the preflight and before the spawn is tapped.
 	req.Admit = func(context.Context, int) *core.RefusalError {

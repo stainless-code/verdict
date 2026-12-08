@@ -106,7 +106,8 @@ In scope (highest priority first):
   residual). A write beyond the wrapper is not discarded by the copy: the OS
   review sandbox (below) blocks it on macOS and Linux, and `claude`'s
   (while the operator's own Claude settings allow no write tool) and
-  `codex`'s own tools keep them in their copy; on Windows, which has no OS
+  `codex`'s own tools (where it runs in its own sandbox) keep them in their
+  copy; on Windows, which has no OS
   sandbox verdict can apply, and under `--allow-unsandboxed-review`, nothing
   blocks it for another agent, and the sandbox's own residuals are tracked
   in STA-540. A copy holds no symlink,
@@ -151,17 +152,36 @@ In scope (highest priority first):
   The manual's Review configuration gives each agent's switch and source. A
   review without the opt-in that starts an agent of the last two groups, or
   one with a switch without it, is a vulnerability. Not covered: what the
-  model runs with its own tools (only `claude`, `pi`, and `bob` carry a shell
-  denial); a `claude` language server that serves `.json` files, or that a
+  model runs with its own tools (the next rule); a `claude` language server that serves `.json` files, or that a
   write grant of the operator's own lets an edit start; hooks, plugins, and
   tools the operator configured; managed configuration that outranks a
   switch; and a command `--print` renders.
+  A review also runs no command its model writes. Each shipped agent declares
+  what its model can run on a review launch, and one that is not known to have
+  no shell refuses `agent-has-shell` before anything starts, as does an agent
+  defined in `settings.json` without `"shell": "none"`. A sandbox around a shell
+  limits what a command reaches and does not count as denying it:
+
+  | The model has                        | Agents                                                                                                                                                                                                                                                                                           |
+  | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | no shell: reviews                    | `bob`, `claude`, `codebuddy`, `continue`, `copilot`, `droid`, `grok`, `kilo`, `kode`, `neovate`, `opencode`, `pi`, `qwen`, `vibe`                                                                                                                                                                |
+  | a confined shell: refuses            | `codex`                                                                                                                                                                                                                                                                                          |
+  | a shell verdict cannot deny: refuses | `adal`, `agy`, `amp`, `auggie`, `autohand`, `cline`, `codearts`, `commandcode`, `cortex`, `crush`, `cursor`, `dcode`, `devin`, `dexto`, `forge`, `fx`, `gemini`, `goose`, `hermes`, `jazz`, `junie`, `kimchi`, `kimi`, `kiro`, `mcode`, `openclaw`, `pa`, `qoder`, `qodercn`, `rovodev`, `zcode` |
+
+  Only `--allow-agent-shell` (or `--allow-shell`) on the command line accepts
+  such an agent: no environment variable, settings key, repository file, or
+  base commit does. A review without it that starts an agent of the last two
+  rows, or one of the first without its denial, is a vulnerability. Not
+  covered: MCP servers, plugins, and tools the operator configured; a later
+  release of an agent that adds a way to run commands the linked source does
+  not show; a command `--print` renders; and what an opted-in agent's commands
+  can read, its own login among them.
   Also in scope: the shell denial every review launch carries unless
-  `--allow-shell` is set (`claude`, `pi`, `bob`; the operator may not pass the
-  flag the denial uses), `claude`'s `--setting-sources=user` and
+  `--allow-shell` is set (each agent's flag or settings value is in the manual;
+  the operator may not pass the flag the denial uses), `claude`'s `--setting-sources=user` and
   `--strict-mcp-config`, the project-configuration switches a review launch
-  sets for other agents, and the flags a review launch owns, `codex`'s
-  workspace sandbox with `/tmp` excluded, the private TMPDIR, and `claude`'s
+  sets for other agents, and the flags a review launch owns, the workspace
+  sandbox with `/tmp` excluded that `codex` runs in where it keeps its own, the private TMPDIR, and `claude`'s
   review write grant, scoped to the launch's own directory inside the bundle
   copy, with the pre-launch walk that refuses a symlink, a non-regular entry,
   or a hard-linked file in the bundle. A review launch that runs in the
@@ -199,9 +219,9 @@ In scope (highest priority first):
   15 minutes is closed. A row that has not been seen reaching
   its model through that proxy refuses `review-sandbox-unavailable`, as does a
   host whose `bwrap` cannot make the namespace. The bound is verdict's sandbox,
-  so a row that runs its own sandbox instead — codex, whose
-  `--sandbox workspace-write` the launch hands it — gets no loopback rule or
-  network namespace from verdict at all. A review agent can write only its launch's
+  so a row that runs its own sandbox instead — codex on macOS, whose
+  `--sandbox workspace-write` the launch hands it — gets no loopback rule from
+  verdict at all. A review agent can write only its launch's
   snapshot directory (its working copy, private `TMPDIR`, and the throwaway
   homes opencode, codex and pi get there — `XDG_DATA_HOME`/`XDG_STATE_HOME`,
   `CODEX_HOME`, `PI_CODING_AGENT_DIR` — seeded with no-follow copies of
@@ -308,18 +328,22 @@ In scope (highest priority first):
   and starts no MCP servers. With `--allow-shell`, verdict's review sandbox
   hides the login file and its siblings in Claude Code's active configuration
   directory on both platforms. Linux masks files present at launch. On macOS,
-  the sandbox also closes the login keychain. Only `claude`,
-  `bob`, and `pi` deny the review shell by flag. Every other row has a live shell
-  inside the sandbox. `codex` runs in its own `--sandbox workspace-write`
-  sandbox instead of verdict's — a nested Seatbelt profile fails on macOS —
-  so codex confines its writes to the snapshot but nothing hides the
-  credential table from its reads, nor on Linux the kernel keyring from the
+  the sandbox also closes the login keychain. An agent the operator opted in
+  has a live shell inside the sandbox. On Linux `codex` runs in verdict's
+  sandbox with its own turned off (`--sandbox danger-full-access`, since the two
+  do not nest), so everything above bounds the commands it runs. On macOS and
+  Windows `codex` runs in its own `--sandbox workspace-write` sandbox instead —
+  a nested macOS Seatbelt profile fails — so codex confines its writes to the
+  snapshot but nothing hides the credential table from its reads. On Linux
+  `--allow-agent-shell` with `--allow-unsandboxed-review` keeps codex in its own
+  sandbox the same way, unless arguments after `--` set its sandbox or
+  approvals, which then run it in neither, where nothing keeps the credential table or the kernel keyring from the
   commands it runs. On Linux a `bwrap` that is installed but
   does not pass its probe, however it fails, refuses every agent verdict
   sandboxes. With no sandbox (Windows, Linux without `bwrap`, macOS where
   `sandbox-exec` is missing or fails its probe), and so in the host's network, `claude` (shell denied, write grant scoped to the
   bundle, `--permission-mode default` pinned, and no write-tool allow rule
-  at all in the operator's own settings) and `codex` (its own
+  at all in the operator's own settings) and, off Linux, `codex` (its own
   sandbox, no operator flag deciding it) run with a warning that their reads
   are not confined, and every other agent refuses
   `review-sandbox-unavailable`; `--allow-unsandboxed-review` (on `run` and
