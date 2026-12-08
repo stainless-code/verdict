@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/atomic"
+	"github.com/stainless-code/verdict/internal/childenv"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/release"
@@ -153,6 +154,9 @@ const helperImageSuffix = ".new"
 func defaultSmoke(ctx context.Context, path, version string) error {
 	cmd := exec.CommandContext(ctx, path, "--version")
 	cmd.WaitDelay = commandWaitDelay
+	if err := childenv.Apply(cmd); err != nil {
+		return jq.Sealed("run "+path+" --version", err)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		return jq.Sealed("run "+path+" --version", err)

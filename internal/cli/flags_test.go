@@ -311,7 +311,7 @@ func TestApplyGlobalForcesKitchenSink(t *testing.T) {
 // explicit org pack array beside the presentation and personal sections.
 func TestSettingsPacksKeyAccepted(t *testing.T) {
 	t.Parallel()
-	env := map[string]string{"HOME": "/home/operator"}
+	env := map[string]string{"HOME": t.TempDir()}
 	body := []byte(`{"packs":["org/security"]}`)
 	_, err := cli.ResolvePrefs(&cli.Runner{}, env, func(string) ([]byte, error) {
 		return body, nil

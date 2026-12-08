@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -519,11 +520,12 @@ func envMap(getenv func(string) string) map[string]string {
 			env[k] = v
 		}
 	}
-	if env[envHome] == "" {
-		if wd, err := os.Getwd(); err == nil {
-			env[envHome] = wd
-		} else {
-			env[envHome] = "."
+	// Windows shells set USERPROFILE, not HOME. An unset home stays unset: any
+	// stand-in, the working directory above all, would be read as the
+	// operator's own.
+	if env[envHome] == "" && runtime.GOOS == "windows" {
+		if profile := getenv("USERPROFILE"); profile != "" {
+			env[envHome] = profile
 		}
 	}
 	return env

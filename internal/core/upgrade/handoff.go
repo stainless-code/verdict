@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stainless-code/verdict/internal/atomic"
+	"github.com/stainless-code/verdict/internal/childenv"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
@@ -167,7 +168,11 @@ func spawnHandoff(ctx context.Context, req *Request, helper string, h *Handoff) 
 	cmd.WaitDelay = commandWaitDelay
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
-	if err := cmd.Start(); err != nil {
+	err = childenv.Apply(cmd)
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
 		_ = logFile.Close() // start error rules
 		return "", jq.Sealed("start helper", err)
 	}

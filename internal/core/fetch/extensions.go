@@ -220,6 +220,9 @@ func writeRecord(path string, record *extensionEvidence) error {
 // scan runs each program and adds its report to the bundle's context.
 func (run *extensionRun) scan(ctx context.Context, ctx2 *fetchRunCtx, content extensioncore.Content) ([]*extensioncore.Evidence, error) {
 	var reports []*extensioncore.Evidence
+	if w := run.host.EnvWarning(); w != "" {
+		ctx2.runner.Warn(w)
+	}
 	for i := range run.listed {
 		report, err := run.host.Scan(ctx, &run.listed[i], content)
 		if err != nil {

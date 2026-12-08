@@ -217,15 +217,15 @@ func discover(root string, now func() time.Time) (query.Discovery, error) {
 	opts := query.DiscoveryOptions{
 		Depth: query.DefaultDiscoveryDepth, MaxVisits: query.DefaultMaxVisits, MaxRepos: query.DefaultMaxRepos, Now: now(), Verb: verb,
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
+	home, _ := os.UserHomeDir() //nolint:errcheck // no home leaves no registry path, handled below
+	path := config.RegistryPath(home, os.Getenv("XDG_CONFIG_HOME"))
+	if path == "" {
 		d, derr := query.Discover(root, opts)
 		if derr == nil {
 			d.Warnings = append(d.Warnings, "dashboard: home directory unavailable; discovery registry disabled")
 		}
 		return d, derr //nolint:wrapcheck // openLayer adds the dashboard context
 	}
-	path := config.RegistryPath(home, os.Getenv("XDG_CONFIG_HOME"))
 	return query.DiscoverCached(root, opts, path, false, false) //nolint:wrapcheck // openLayer adds the dashboard context
 }
 

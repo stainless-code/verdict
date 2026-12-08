@@ -21,9 +21,10 @@ const (
 // StateDir returns the base state directory for the journal from env:
 // $XDG_STATE_HOME when set, else %LOCALAPPDATA% on Windows, else
 // ~/.local/state (falling back to %USERPROFILE%\.local\state on Windows).
-// It returns "" when env supplies none of those variables.
+// It returns "" when env supplies none of those variables as an absolute
+// path: a relative one would keep the journal inside the working directory.
 func StateDir(env map[string]string) string {
-	if v := strings.TrimSpace(env[envXDGStateHome]); v != "" {
+	if v := absolute(env[envXDGStateHome]); v != "" {
 		return v
 	}
 	if runtime.GOOS == osWindows {
@@ -33,21 +34,29 @@ func StateDir(env map[string]string) string {
 }
 
 func windowsStateDir(env map[string]string) string {
-	if v := strings.TrimSpace(env[envLocalAppData]); v != "" {
+	if v := absolute(env[envLocalAppData]); v != "" {
 		return v
 	}
 	if home := unixHomeStateDir(env); home != "" {
 		return home
 	}
-	if up := strings.TrimSpace(env[envUserProfile]); up != "" {
+	if up := absolute(env[envUserProfile]); up != "" {
 		return filepath.Join(up, ".local", "state")
 	}
 	return ""
 }
 
 func unixHomeStateDir(env map[string]string) string {
-	if home := strings.TrimSpace(env[envHome]); home != "" {
+	if home := absolute(env[envHome]); home != "" {
 		return filepath.Join(home, ".local", "state")
+	}
+	return ""
+}
+
+// absolute is value without surrounding space when it is an absolute path.
+func absolute(value string) string {
+	if v := strings.TrimSpace(value); filepath.IsAbs(v) {
+		return v
 	}
 	return ""
 }

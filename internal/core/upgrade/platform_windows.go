@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"syscall"
 
+	"github.com/stainless-code/verdict/internal/childenv"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -40,6 +41,9 @@ func removePathMarker(ctx context.Context, _ map[string]string, installDir strin
 		"[Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')"
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script, installDir)
 	cmd.WaitDelay = commandWaitDelay
+	if err := childenv.Apply(cmd); err != nil {
+		return "", false, jq.Sealed("update user PATH", err)
+	}
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == pathUnchangedExit {

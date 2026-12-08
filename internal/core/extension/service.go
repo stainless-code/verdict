@@ -44,5 +44,8 @@ func Test(ctx context.Context, req *TestRequest) (*Conformance, error) {
 		return nil, refuseExtensionf(codeSandbox, ext.Name,
 			"the checkout cannot be inspected, so it cannot be hidden from the program: %v", err)
 	}
+	if w := host.EnvWarning(); w != "" {
+		req.Warn(w)
+	}
 	return host.Conform(ctx, &ext)
 }

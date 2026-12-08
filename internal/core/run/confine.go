@@ -429,9 +429,8 @@ func cacheBase(root, tmp string, env map[string]string) (string, error) {
 
 // plannedSnapshotDir is the snapshot directory verdict would create under
 // cache, checked before anything is created there: a cache under the checkout
-// (HOME unset reads as the working directory) must not grow a directory
-// there, and no component verdict would create below the cache may be a link
-// that leads somewhere else.
+// must not grow a directory there, and no component verdict would create below
+// the cache may be a link that leads somewhere else.
 func plannedSnapshotDir(root, tmp, cache string) (string, error) {
 	if cache == "" {
 		return "", jq.NewErrf("the checkout %s is inside the temp directory %s, and no cache directory "+
