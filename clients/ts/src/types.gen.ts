@@ -2515,7 +2515,7 @@ export interface FetchData {
   budget?: unknown;
   /** The armed cost cap summary; absent when no cap is armed. */
   cap?: unknown;
-  /** The chunk plan summary; absent when the run was not chunked. */
+  /** The chunk plan summary: count, manifest, total_bytes, and sliced_files when a file over the cap was cut into line ranges. Absent when the run was not chunked. */
   chunk?: unknown;
   /** Where the staged prompt was written; absent unless a dump was requested. */
   prompt_dump?: string | null;
@@ -2554,7 +2554,7 @@ export interface FetchLocalData {
   budget?: unknown;
   /** The armed cost cap summary; absent when no cap is armed. */
   cap?: unknown;
-  /** The chunk plan summary; absent when the run was not chunked. */
+  /** The chunk plan summary: count, manifest, total_bytes, and sliced_files when a file over the cap was cut into line ranges. Absent when the run was not chunked. */
   chunk?: unknown;
   /** Where the staged prompt was written; absent unless a dump was requested. */
   prompt_dump?: string | null;

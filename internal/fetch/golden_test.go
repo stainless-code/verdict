@@ -673,6 +673,34 @@ func TestFetchGoldenCapChunk(t *testing.T) {
 		"fetch", "acme/app", "4704", "--chunk", "--json")
 }
 
+// sliceableDiff is one added file over the cap: a single hunk, so the slices
+// are cut between its lines.
+func sliceableDiff() string {
+	var sb strings.Builder
+	sb.WriteString("diff --git a/huge.txt b/huge.txt\nnew file mode 100644\n--- /dev/null\n+++ b/huge.txt\n@@ -0,0 +1,20000 @@\n")
+	for j := range 20000 {
+		fmt.Fprintf(&sb, "+padding line %05d with enough bytes to grow the single file\n", j+1)
+	}
+	return sb.String()
+}
+
+// TestFetchGoldenSingleFileSlices pins a single file over the cap: the refusal
+// that offers slicing, and the sliced manifest and checklists.
+func TestFetchGoldenSingleFileSlices(t *testing.T) {
+	t.Parallel()
+	setup := func(t *testing.T, dir, _ string) {
+		t.Helper()
+		promptFiles(t, dir)
+		writeCanned(t, dir, "pr.json", `{"state":"OPEN","headRefOid":"`+headA+`","baseRefOid":"`+headB+`",`+
+			`"author":{"login":"teammate"},"files":[{"path":"huge.txt","additions":20000,"deletions":0}],`+
+			`"additions":20000,"deletions":0}`)
+		writeCanned(t, dir, "full.diff", sliceableDiff())
+		writeCanned(t, dir, "stat.txt", "huge.txt (+20000/-0)\n")
+	}
+	golden.Pin(t, harness, "single-file-slice-offer", setup, nil, "fetch", "acme/app", "4705", "--json")
+	golden.Pin(t, harness, "single-file-sliced", setup, nil, "fetch", "acme/app", "4705", "--chunk", "--json")
+}
+
 // typedConfigJSON renders one repository configuration committed at the
 // base for the typed-knob goldens.
 func typedConfigJSON(defaults string) string {

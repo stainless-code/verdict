@@ -243,10 +243,11 @@ fi
 
 (
   cd "$EVAL_SANDBOX" || exit 99
-  awk 'BEGIN{for(i=0;i<16000;i++) printf "base line %06d padding padding padding padding padding\n", i}' > cloc-huge.txt
+  # One line over the cap: the single-file input that cannot be sliced.
+  awk 'BEGIN{for(i=0;i<16000;i++) printf "base %06d padding padding padding padding ", i; print ""}' > cloc-huge.txt
   git add cloc-huge.txt
   git commit -qm cloc-huge-base 2>/dev/null || true
-  awk 'BEGIN{for(i=0;i<16000;i++) printf "changed line %06d completely new words words words words\n", i}' > cloc-huge.txt
+  awk 'BEGIN{for(i=0;i<16000;i++) printf "changed %06d padding padding padding padding ", i; print ""}' > cloc-huge.txt
 )
 run_review fetch-local acme/app clochuge --chunk -- cloc-huge.txt
 if [ "$EVAL_STATUS" -eq 1 ] \

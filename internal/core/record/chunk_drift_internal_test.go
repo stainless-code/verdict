@@ -61,14 +61,39 @@ func TestConcatEqualsToleratesWithheldSections(t *testing.T) {
 	chunk := filepath.Join(dir, "chunk-01.diff")
 	writeRecordFile(t, chunk, kept)
 	paths := []string{chunk}
-	if !concatEquals(paths, filepath.Join(dir, "full.diff"), []string{"secret/**"}) {
+	if !concatEquals(paths, filepath.Join(dir, "full.diff"), []string{"secret/**"}, nil) {
 		t.Fatal("a withheld section read as drift")
 	}
-	if concatEquals(paths, filepath.Join(dir, "full.diff"), nil) {
+	if concatEquals(paths, filepath.Join(dir, "full.diff"), nil, nil) {
 		t.Fatal("a lost section passed without the exclusion that explains it")
 	}
-	if concatEquals(paths, filepath.Join(dir, "full.diff"), []string{"elsewhere/**"}) {
+	if concatEquals(paths, filepath.Join(dir, "full.diff"), []string{"elsewhere/**"}, nil) {
 		t.Fatal("an unrelated exclusion excused a lost section")
+	}
+}
+
+// TestConcatEqualsReadsSlicedSections pins drift detection for a file cut into
+// line ranges: its parts match the section at the recorded cap, an edited part
+// does not, and the same parts without the manifest's record are drift.
+func TestConcatEqualsReadsSlicedSections(t *testing.T) {
+	t.Parallel()
+	const header = "diff --git a/f b/f\n--- a/f\n+++ b/f\n"
+	dir := t.TempDir()
+	full := filepath.Join(dir, "full.diff")
+	writeRecordFile(t, full, header+"@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n")
+	first, second := filepath.Join(dir, "chunk-01.diff"), filepath.Join(dir, "chunk-02.diff")
+	writeRecordFile(t, first, header+"@@ -1 +1 @@\n-a\n+b\n")
+	writeRecordFile(t, second, header+"@@ -9 +9 @@\n-c\n+d\n")
+	caps := map[string]int64{"f": int64(len(header)) + 18}
+	if !concatEquals([]string{first, second}, full, nil, caps) {
+		t.Fatal("the recorded parts read as drift")
+	}
+	if concatEquals([]string{first, second}, full, nil, nil) {
+		t.Fatal("parts passed without the record that explains them")
+	}
+	writeRecordFile(t, second, header+"@@ -9 +9 @@\n-c\n+e\n")
+	if concatEquals([]string{first, second}, full, nil, caps) {
+		t.Fatal("an edited part passed")
 	}
 }
 
