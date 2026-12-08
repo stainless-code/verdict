@@ -1693,9 +1693,10 @@ refusal. That check needs captured run state: a bundle without it carries no
 policy to hold the store against, so re-fetch it.
 
 The recommendation follows the blockers: `wait` for a draft, an expired build
-wait, or a PR that is not open; `review` when nothing blocks, or only
-`profile-work` and `compliance-pending` do (work the review itself owes); and
-`nudge-author` for any other blocker.
+wait, or a PR that is not open; `review` when nothing blocks, or only the
+review side's own blockers do (`profile-work`, `compliance-pending`,
+`review-insufficient`, `compliance-unknown`, `compliance-conflict`); and
+`nudge-author` when any other blocker remains.
 
 `ready` stays advisory (exit 0); `ready --check` turns the same list into the
 machine exits 0 ready, 1 blockers-or-wait, 2 usage, 3 tool error.

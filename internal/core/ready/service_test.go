@@ -350,6 +350,9 @@ func assertStoreBlocks(t *testing.T, resp *readycore.Response, detail string) {
 	if warn := []string{"compliance unknown: " + detail}; !slices.Equal(resp.Warnings, warn) {
 		t.Errorf("warnings = %q, want %q", resp.Warnings, warn)
 	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review: a store to rebuild is not the author's work", resp.Data.Recommendation)
+	}
 }
 
 // TestReadyDeepGroupWithoutReceiptBlocks proves a deep-only group is required
@@ -449,6 +452,9 @@ func TestReadyPrivacyConflictBlocks(t *testing.T) {
 	if !hasBlocker(resp.Data.Blockers, "compliance-conflict") {
 		t.Fatalf("blockers = %+v, want compliance-conflict", resp.Data.Blockers)
 	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review: the exclusion is the reviewer's to settle", resp.Data.Recommendation)
+	}
 }
 
 func hasBlocker(blockers []readycore.Blocker, kind string) bool {
@@ -489,5 +495,8 @@ func TestReadyWithholdsOnPriorPanelRefutation(t *testing.T) {
 	}
 	if !resp.GateFailed || !slices.ContainsFunc(resp.Data.Blockers, func(b readycore.Blocker) bool { return b.Kind == "review-insufficient" }) {
 		t.Fatalf("prior refutation readiness = %v, blockers = %+v", resp.Ready, resp.Data.Blockers)
+	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review: the cross checks are the review's own work", resp.Data.Recommendation)
 	}
 }

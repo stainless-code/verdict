@@ -139,8 +139,11 @@ const (
 
 // The blocker kinds the reviewer owes rather than the author.
 const (
-	kindProfileWork       = "profile-work"
-	kindCompliancePending = "compliance-pending"
+	kindProfileWork        = "profile-work"
+	kindCompliancePending  = "compliance-pending"
+	kindReviewInsufficient = "review-insufficient"
+	kindComplianceUnknown  = "compliance-unknown"
+	kindComplianceConflict = "compliance-conflict"
 )
 
 const hashSep = "#"
@@ -599,7 +602,7 @@ func unreadableStore(err error) string {
 func (st *state) retainExecutionGap(execution *panelcore.Execution) {
 	if gap := execution.Problem(); gap != "" {
 		st.blockers = append(st.blockers, Blocker{
-			Kind: "review-insufficient", Detail: gap,
+			Kind: kindReviewInsufficient, Detail: gap,
 			Action: "complete the expected execution and cross checks",
 		})
 	}
@@ -611,7 +614,7 @@ func (st *state) retainCrossClause(execution *panelcore.Execution, rs *config.Ru
 	rawCompliance := config.EvaluateReadCompliance(rs, readcommon.PrField(dir, readyHeadSHA), approval.Views(entries))
 	if execution.Active && approval.UnbackedClauses(&rawCompliance, entries) {
 		st.blockers = append(st.blockers, Blocker{
-			Kind: "review-insufficient", Detail: "block clause names an unresolved cross check",
+			Kind: kindReviewInsufficient, Detail: "block clause names an unresolved cross check",
 			Action: "complete the assigned cross checks",
 		})
 	}
@@ -664,7 +667,7 @@ func policyFindings(entries []any) []config.FindingView {
 // store carries its own refusal, because re-fetching does not rebuild it.
 func unknownComplianceBlocker(storeProblem string) Blocker {
 	blocker := Blocker{
-		Kind:   "compliance-unknown",
+		Kind:   kindComplianceUnknown,
 		Detail: "captured provenance unavailable",
 		Action: "re-fetch the bundle so captured requirements verify",
 	}
@@ -698,11 +701,17 @@ func computeReadiness(st *state) {
 	}
 }
 
-// reviewerOwned reports blockers only the review itself can clear, so nudging
-// the author would point at the wrong person.
+// reviewerKinds are the blockers only the review side can clear: owed review
+// work, a store or capture to rebuild, an exclusion to settle. Nudging the
+// author over them points at the wrong person.
+var reviewerKinds = []string{
+	kindProfileWork, kindCompliancePending, kindReviewInsufficient, kindComplianceUnknown, kindComplianceConflict,
+}
+
+// reviewerOwned reports whether every blocker is one the review side clears.
 func reviewerOwned(blockers []Blocker) bool {
 	return !slices.ContainsFunc(blockers, func(b Blocker) bool {
-		return b.Kind != kindProfileWork && b.Kind != kindCompliancePending
+		return !slices.Contains(reviewerKinds, b.Kind)
 	})
 }
 
@@ -725,7 +734,7 @@ func appendComplianceBlocker(st *state) {
 	case len(comp.Conflicts) > 0:
 		first := comp.Conflicts[0]
 		st.blockers = append(st.blockers, Blocker{
-			Kind:   "compliance-conflict",
+			Kind:   kindComplianceConflict,
 			Detail: "required review withholds " + first.Path + " (rule " + first.Rule + ")",
 			Action: "narrow or endorse the exclusion explicitly, or review the material without disclosure",
 		})
