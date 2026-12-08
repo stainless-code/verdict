@@ -211,6 +211,7 @@ func (s *Server) runVerify(ctx context.Context, msg *rpcMessage, call *writeCall
 	want := &verifycore.ExpectedCheck{Finding: sig}
 	if found.Check != nil {
 		want.Command = found.Check.Command
+		want.Named = found.Check.Named
 		s.logf(msgInfo, "verdict: verifying %s in the sandbox: %s", short, plainLine(found.Check.Command))
 	}
 	req := verifycore.SandboxedRequest(&core.ReadRequest{

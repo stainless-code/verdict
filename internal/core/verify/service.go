@@ -463,21 +463,37 @@ func expectedRefusal(want *ExpectedCheck, dir, sig, vcmd string) *core.RefusalEr
 	if want == nil {
 		return nil
 	}
-	if sig != "" {
-		entries, err := readcommon.LoadFindings(dir)
-		if err != nil {
-			return failed(err)
-		}
-		if named := readcommon.ResolveSig(entries, sig); named != want.Finding {
-			return &core.RefusalError{Code: codeNoVerifyCmd, Message: core.Msgf(
-				"patch.json's verifyCmd checks finding %s, not %s",
-				readcommon.Prefix(sig), readcommon.Prefix(want.Finding))}
-		}
+	if ref := attributionRefusal(want, dir, sig); ref != nil {
+		return ref
 	}
 	if vcmd != want.Command {
 		return &core.RefusalError{Code: codeNoVerifyCmd, Message: core.Msgf(
 			"patch.json's verifyCmd is not the one read for finding %s, so nothing ran",
 			readcommon.Prefix(want.Finding))}
+	}
+	return nil
+}
+
+// attributionRefusal holds the snapshot's finding name to the gate's: a
+// check read as named keeps its name, and a name it carries is the
+// expected finding's.
+func attributionRefusal(want *ExpectedCheck, dir, sig string) *core.RefusalError {
+	if sig == "" {
+		if !want.Named {
+			return nil
+		}
+		return &core.RefusalError{Code: codeNoVerifyCmd, Message: core.Msgf(
+			"patch.json no longer names finding %s, so nothing ran",
+			readcommon.Prefix(want.Finding))}
+	}
+	entries, err := readcommon.LoadFindings(dir)
+	if err != nil {
+		return failed(err)
+	}
+	if named := readcommon.ResolveSig(entries, sig); named != want.Finding {
+		return &core.RefusalError{Code: codeNoVerifyCmd, Message: core.Msgf(
+			"patch.json's verifyCmd checks finding %s, not %s",
+			readcommon.Prefix(sig), readcommon.Prefix(want.Finding))}
 	}
 	return nil
 }

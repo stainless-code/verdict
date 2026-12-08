@@ -487,7 +487,7 @@ func TestVerifyRunsAsVerifySandbox(t *testing.T) {
 	wantText(t, "shown", shownMessages(t, frames), "verdict: verify c1111111: fail")
 	req := <-asked
 	wantSandboxedOnly(t, &req)
-	if req.Expect == nil || *req.Expect != (verifycore.ExpectedCheck{Finding: sigCrit, Command: "go test ./..."}) {
+	if req.Expect == nil || *req.Expect != (verifycore.ExpectedCheck{Finding: sigCrit, Command: "go test ./...", Named: true}) {
 		t.Errorf("expected check = %+v", req.Expect)
 	}
 	wantText(t, "request target", strings.Join([]string{req.Repo, req.Pr, req.RepoRoot, strings.Join(req.Environ, " ")}, " | "),

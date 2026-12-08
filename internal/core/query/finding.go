@@ -32,6 +32,9 @@ type FindingCheck struct {
 	// Status is report's `data.patch.verifyStatus`, empty when no run is
 	// claimed.
 	Status string
+	// Named is whether patch.json named this finding (findingSig or sig)
+	// rather than leaving the check unattributed.
+	Named bool
 }
 
 // RuleRef is one KB-ID and the committed row that defines it.
@@ -137,11 +140,12 @@ func (l *Layer) readCheck(ctx context.Context, stored *storedFinding, bundle str
 		//nolint:wrapcheck // the typed refusal is the product error the transport renders.
 		return err
 	}
-	if named := reportcore.NamedFinding(patch, entries); named != "" && named != firstText(stored.record, "sig") {
+	named := reportcore.NamedFinding(patch, entries)
+	if named != "" && named != firstText(stored.record, "sig") {
 		out.OtherCheck = named
 		return nil
 	}
-	out.Check = &FindingCheck{Command: command, Status: firstText(patch, "verifyStatus")}
+	out.Check = &FindingCheck{Command: command, Status: firstText(patch, "verifyStatus"), Named: named != ""}
 	return nil
 }
 

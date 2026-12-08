@@ -8,6 +8,10 @@ type ExpectedCheck struct {
 	Finding string
 	// Command is the verifyCmd read for it, empty when none was.
 	Command string
+	// Named is whether that patch.json named its finding (findingSig or
+	// sig). A check read as named never runs once the name is gone: its
+	// receipt would carry no sig and could back another finding.
+	Named bool
 }
 
 // Request is the verify service invocation: the read runtime and

@@ -43,13 +43,17 @@ func wantNoProof(t *testing.T, root string) {
 // no result for another check is ever labeled with the asked finding.
 func TestVerifyRefusesAPatchReplacedAfterTheGate(t *testing.T) {
 	t.Parallel()
-	const stale = "no-verify-cmd: patch.json's verifyCmd is not the one read for finding c1111111, so nothing ran"
+	const (
+		stale   = "no-verify-cmd: patch.json's verifyCmd is not the one read for finding c1111111, so nothing ran"
+		unnamed = "no-verify-cmd: patch.json no longer names finding c1111111, so nothing ran"
+	)
 	for name, tc := range map[string]struct{ replaced, want string }{
 		"another finding's check": {
 			replaced: `{"findingSig":"` + sigImp + `","verifyCmd":"true"}`,
 			want:     "no-verify-cmd: patch.json's verifyCmd checks finding " + shortSig(sigImp) + ", not c1111111",
 		},
-		"another command for no finding":   {replaced: `{"verifyCmd":"false"}`, want: stale},
+		"another command for no finding":   {replaced: `{"verifyCmd":"false"}`, want: unnamed},
+		"the same command, name dropped":   {replaced: `{"verifyCmd":"true"}`, want: unnamed},
 		"another command for the same one": {replaced: `{"findingSig":"` + sigCrit + `","verifyCmd":"false"}`, want: stale},
 	} {
 		t.Run(name, func(t *testing.T) {
