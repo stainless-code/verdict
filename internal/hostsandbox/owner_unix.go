@@ -1,6 +1,6 @@
 //go:build unix
 
-package run
+package hostsandbox
 
 import (
 	"io/fs"
@@ -11,8 +11,8 @@ import (
 	"syscall"
 )
 
-// ownedByAnotherUser reports a file neither you nor root owns.
-func ownedByAnotherUser(info fs.FileInfo) bool {
+// OwnedByAnotherUser reports a file neither you nor root owns.
+func OwnedByAnotherUser(info fs.FileInfo) bool {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	return ok && stat.Uid != 0 && int(stat.Uid) != os.Getuid()
 }
@@ -33,16 +33,17 @@ const (
 	entryFields  = 4
 )
 
-// writableByOthers reports a directory someone besides you and root can add to:
+// WritableByOthers reports a directory someone besides you and root can add to,
+// or a file they can change:
 // another user's, a world-writable one, or a group-writable one unless the
 // group is yours alone. A sticky bit changes none of that: it stops others
 // removing your entries, not making their own.
-func writableByOthers(info fs.FileInfo) bool { return writableBy(info, yourOwnGroup) }
+func WritableByOthers(info fs.FileInfo) bool { return writableBy(info, yourOwnGroup) }
 
-// writableBy is writableByOthers with the question about a group given.
+// writableBy is WritableByOthers with the question about a group given.
 func writableBy(info fs.FileInfo, private func(gid uint32) bool) bool {
 	perm := info.Mode().Perm()
-	if ownedByAnotherUser(info) || perm&otherWrite != 0 {
+	if OwnedByAnotherUser(info) || perm&otherWrite != 0 {
 		return true
 	}
 	if perm&groupWrite == 0 {

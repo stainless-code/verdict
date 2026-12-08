@@ -67,7 +67,10 @@ const (
 
 func conformanceCases() []conformanceCase {
 	one := map[string]string{"sample.go": goSource, "web/sample.ts": "export const sample = 1;\n"}
-	changedOne := []Changed{{Path: "sample.go", Ranges: [][2]int{{sampleFirst, sampleLast}}}, {Path: "web/sample.ts", Ranges: [][2]int{{1, 1}}}}
+	changedOne := []Changed{
+		{Path: "sample.go", Ranges: [][2]int{{sampleFirst, sampleLast}}},
+		{Path: "web/sample.ts", Ranges: [][2]int{{1, 1}}},
+	}
 	awkward := map[string]string{"-rf.go": goSource, "a b.go": goSource, "ünï.go": goSource}
 	var awkwardChanged []Changed
 	for _, name := range slices.Sorted(maps.Keys(awkward)) {
@@ -161,7 +164,8 @@ func (h *Host) grade(c *conformanceCase, l *launch, output []byte, ran error) (s
 			return ref.Message, nil
 		}
 	}
-	return c.judge(h, l, c.changed, output, ran), nil
+	// A reason may quote what the program printed.
+	return h.redact(c.judge(h, l, c.changed, output, ran)), nil
 }
 
 func fillWith(files map[string]string) func(context.Context, string) ([]string, error) {
@@ -206,12 +210,14 @@ func saysIncomplete(h *Host, l *launch, changed []Changed, output []byte, ran er
 	return ""
 }
 
+func chomp(line []byte) []byte { return bytes.TrimSuffix(line, []byte{'\n'}) }
+
 // replyTypes are the types of the output's lines, "" for one that is not a
 // JSON object.
 func replyTypes(output []byte) []string {
 	var out []string
 	for line := range bytes.Lines(output) {
-		obj, bad := object(bytes.TrimSuffix(line, []byte("\n")), 1)
+		obj, bad := object(chomp(line), 1)
 		kind := ""
 		if bad == nil {
 			kind, _ = obj[keyType].(string) //nolint:errcheck // a non-string type is no type
@@ -221,22 +227,40 @@ func replyTypes(output []byte) []string {
 	return out
 }
 
+// errorFrame holds a line to the whole shape of an error, by the reading a
+// scan gives it.
+func errorFrame(line []byte) (map[string]any, *outputError) {
+	obj, bad := object(line, 1)
+	if bad != nil {
+		return nil, bad
+	}
+	if obj[keyType] != typeError {
+		return nil, badOutput("the line is not an error")
+	}
+	if bad := programError(obj, true); bad.Code == codeBadOutput {
+		return nil, bad
+	}
+	return obj, nil
+}
+
 func refusesVersion(_ *Host, _ *launch, _ []Changed, output []byte, _ error) string {
-	obj, bad := object(bytes.TrimSuffix(output, []byte("\n")), 1)
-	if bad != nil || obj[keyType] != typeError || obj[keyCode] != unsupportedProtocol {
-		return `want one line {"type":"error","code":"` + unsupportedProtocol + `",…}`
+	obj, bad := errorFrame(chomp(output))
+	if bad != nil || obj[keyCode] != unsupportedProtocol {
+		return `want one line {"type":"error","code":"` + unsupportedProtocol + `","message":…}`
 	}
 	return ""
 }
 
 func refusesMethod(_ *Host, l *launch, _ []Changed, output []byte, _ error) string {
-	want := "want the hello, then an error"
-	types := replyTypes(output)
-	if !slices.Equal(types, []string{typeHello, typeError}) {
+	want := "want the hello, then an error with a code and a message"
+	if !slices.Equal(replyTypes(output), []string{typeHello, typeError}) {
 		return want
 	}
-	line, _, _ := bytes.Cut(output, []byte("\n"))
-	obj, bad := object(line, 1)
+	first, rest, _ := bytes.Cut(output, []byte{'\n'})
+	if _, bad := errorFrame(chomp(rest)); bad != nil {
+		return want
+	}
+	obj, bad := object(first, 1)
 	if bad != nil {
 		return want
 	}

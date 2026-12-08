@@ -323,7 +323,10 @@ func localStateDir(ctx2 *fetchRunCtx, req *LocalRequest) *core.RefusalError {
 	if ref := ensureBundleState(req.RepoRootPath()); ref != nil {
 		return ref
 	}
-	return ctx2.claimBundleDir(req.RepoRootPath(), ctx2.dir)
+	if ref := ctx2.claimBundleDir(req.RepoRootPath(), ctx2.dir); ref != nil {
+		return ref
+	}
+	return dropOldEvidence(ctx2)
 }
 
 // localPreviewDir resolves where a fetch-local run stages its reads: the
@@ -580,10 +583,20 @@ func (m *localMode) diffArgs() []string {
 		// diff and content_tree name the same commit even if HEAD moves.
 		return []string{gitCmdDiff, m.baseSHA, m.headSHA}
 	case modeStaged:
-		return []string{gitCmdDiff, flagCached}
+		return append([]string{gitCmdDiff}, m.stagedRefs()...)
 	default:
 		return []string{gitCmdDiff, gitHeadRef}
 	}
+}
+
+// stagedRefs is the range every read of a staged bundle uses: HEAD to the tree
+// written from the index when the mode resolved, so a later `git add` changes
+// none of them. An index with no tree, one with unmerged paths, is read live.
+func (m *localMode) stagedRefs() []string {
+	if m.headSHA == "" {
+		return []string{flagCached}
+	}
+	return []string{isolationBase(m), m.headSHA}
 }
 
 // resolveLocalMode owns the fetch-local mode resolution.
@@ -836,7 +849,7 @@ func statRefs(s *session, mode *localMode) []string {
 	}
 	switch mode.kind {
 	case modeStaged:
-		return []string{flagCached}
+		return mode.stagedRefs()
 	case modeRange:
 		return []string{mode.rangeVal}
 	case modeBranch, modeStash:

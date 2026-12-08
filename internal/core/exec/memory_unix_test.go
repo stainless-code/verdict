@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -40,6 +41,9 @@ func TestMemoryHelperProcess(*testing.T) {
 		time.Sleep(time.Second)
 		os.Exit(0)
 	case "exit":
+		os.Exit(0)
+	case "hang":
+		time.Sleep(30 * time.Second)
 		os.Exit(0)
 	}
 }
@@ -102,4 +106,103 @@ func running(t *testing.T, pid int) bool {
 		t.Fatal(err)
 	}
 	return slices.ContainsFunc(rows, func(row processRow) bool { return row.pid == pid })
+}
+
+// readsOnce lists the processes for the first call, the preflight, and fails
+// every one after it.
+func readsOnce() processReader {
+	var calls atomic.Int32
+	return func(ctx context.Context) ([]processRow, error) {
+		if calls.Add(1) > 1 {
+			return nil, watchdogError("no listing")
+		}
+		return processTable(ctx)
+	}
+}
+
+func TestATreeNeverReadIsEnded(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	res, err := Watchdog{table: readsOnce()}.Run(ctx, memoryCommand("hang", 1<<30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.MemoryUnmeasured || res.TimedOut || res.ExitCode != 137 {
+		t.Errorf("result = unmeasured %t timedOut %t exit %d, want unmeasured, exit 137, long before the budget",
+			res.MemoryUnmeasured, res.TimedOut, res.ExitCode)
+	}
+}
+
+func TestAnUnreadableEndIsUnmeasured(t *testing.T) {
+	t.Parallel()
+	killed := false
+	w := &memoryWatch{
+		read:    func(context.Context) ([]processRow, error) { return nil, watchdogError("no listing") },
+		members: map[int]member{500: {kill: func(context.Context) { killed = true }, pgid: 500}},
+	}
+	w.endEscaped(t.Context())
+	if !w.report.unmeasured || !killed {
+		t.Errorf("unmeasured %t killed %t, want both", w.report.unmeasured, killed)
+	}
+}
+
+// TestAReusedNumberIsNotTheMember pins that a later process given a member's
+// number is neither counted nor signaled.
+func TestAReusedNumberIsNotTheMember(t *testing.T) {
+	t.Parallel()
+	w := &memoryWatch{root: 1000, members: map[int]member{500: {started: "then", pgid: 500}}}
+	if total := w.total([]processRow{{pid: 500, ppid: 1, pgid: 500, rss: 7, started: "now"}}); total != 0 {
+		t.Errorf("total = %d, want the stranger left out", total)
+	}
+
+	child := osexec.CommandContext(t.Context(), "/bin/sleep", "30")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- child.Wait() }()
+	rows, err := processTable(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(rows, func(row processRow) bool { return row.pid == child.Process.Pid })
+	if i < 0 || rows[i].started == "" {
+		t.Fatalf("the child is not listed with a start time (index %d)", i)
+	}
+	pinProcess(child.Process.Pid, "some other time", nil)(t.Context())
+	select {
+	case err := <-exited:
+		t.Fatalf("the process of another start time was ended: %v", err)
+	case <-time.After(time.Second):
+	}
+	pinProcess(child.Process.Pid, rows[i].started, nil)(t.Context())
+	select {
+	case err := <-exited:
+		t.Logf("ended: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Error("the listed process was not ended")
+	}
+}
+
+// TestLeftRunning pins what each way of ending a launch's leftovers reads as.
+func TestLeftRunning(t *testing.T) {
+	t.Parallel()
+	broken := watchdogError("no listing")
+	for name, tc := range map[string]struct {
+		err                      error
+		swept, capped            bool
+		wantLeft, wantUnmeasured bool
+	}{
+		"nothing":                 {capped: true},
+		"swept from an agent":     {swept: true},
+		"swept from a capped one": {swept: true, capped: true, wantLeft: true},
+		"unswept agent":           {err: broken, wantLeft: true},
+		"unswept capped one":      {err: broken, capped: true, wantLeft: true, wantUnmeasured: true},
+	} {
+		var memory memoryReport
+		left := leftRunning(&memory, tc.swept, tc.err, tc.capped)
+		if left != tc.wantLeft || memory.unmeasured != tc.wantUnmeasured {
+			t.Errorf("%s: left %t unmeasured %t, want %t %t", name, left, memory.unmeasured, tc.wantLeft, tc.wantUnmeasured)
+		}
+	}
 }

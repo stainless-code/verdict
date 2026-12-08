@@ -37,5 +37,5 @@ func ContentUnavailable(name, reason string) *core.RefusalError {
 }
 
 func errExposed(dir, location string) error {
-	return jq.NewErrf("the run's writable directory %s holds the credential path %s; set TMPDIR elsewhere", dir, location)
+	return jq.NewErrf("the run's writable directory %s holds the credential path %s; set XDG_CACHE_HOME elsewhere", dir, location)
 }

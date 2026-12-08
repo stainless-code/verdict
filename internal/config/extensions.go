@@ -65,7 +65,9 @@ const (
 )
 
 var (
-	extensionFields     = []string{"kind", extensionPathKey, extensionPinKey, extensionToolsKey, "timeout_seconds", "cpu_seconds", "memory_mib"}
+	extensionFields = []string{
+		"kind", extensionPathKey, extensionPinKey, extensionToolsKey, "timeout_seconds", "cpu_seconds", "memory_mib",
+	}
 	extensionToolFields = []string{extensionPathKey, extensionPinKey}
 	sha256Pattern       = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )

@@ -82,6 +82,13 @@ class Contract(unittest.TestCase):
                 self.assertIn(reason, result['reason'])
                 self.assertEqual(len(result['candidates']), found)
 
+    def test_one_deadline_for_both_runs(self):
+        # Three seconds in all: the version probe takes two, so a scan that
+        # takes two more must be cut off while there is still time to report.
+        slow = STUB.replace('echo 2.0.0; exit;', 'sleep 2; echo 2.0.0; exit;').replace('cat <<', 'sleep 2\ncat <<')
+        result = self.result(stub=slow, seconds=13)
+        self.assertEqual((result['status'], result.get('reason')), ('incomplete', 'the engine ran out of time'))
+
     def test_too_many_matches(self):
         match = '{"check_id":"verdict.ts.eval","path":"a.go","start":{"line":1},"end":{"line":1}}'
         report = '{"paths":{"scanned":["a.go"]},"errors":[],"results":[%s]}' % ','.join([match] * 101)

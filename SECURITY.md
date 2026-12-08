@@ -398,22 +398,28 @@ In scope (highest priority first):
 - Process extensions (`docs/extensions.md`). An extension is a program the
   operator listed in their own settings by absolute path and `sha256`, and it
   runs only when asked for by name, under `bubblewrap` on Linux or
-  `sandbox-exec` on macOS. **It cannot** reach the network; write anywhere but
-  its private run directory; read the credential table, the reviewed checkout,
-  its other worktrees or git directory, or the shared host temp roots; or
-  inherit the operator's environment. It sees a read-only copy of the reviewed
-  content without excluded, secret-adjacent, or privacy-withheld paths.
-  **It can** read the other files the operator's account can read, so listing a
-  program is trusting it with those. Each of these is a vulnerability: running a
-  program the settings do not list or whose digest changed; running one
-  unsandboxed; a repository adding to or changing the list; an escape from the
-  bounds above; a limit on time, CPU, memory, or output that does not stop the
-  run; and program output that reaches a verified finding, a gate, or a
-  terminal as anything but inert, untrusted candidates. Known limits: the memory
-  limit is sampled, so a short spike can pass; the file-size limit is per file;
-  tools are hashed before the run and run in place, so a tool replaced after the
-  hash, or what one loads from beside itself, is not covered by the digest; and on macOS a process that leaves the session
-  before it is sampled can outlive the kill, still inside the sandbox.
+  `sandbox-exec` on macOS. What runs is a private copy of the bytes that were
+  hashed, the tools' included. **It cannot** reach the network, or on Linux open
+  a Unix socket; write anywhere but its private run directory; read the
+  credential table and agent logins, the reviewed checkout, its other worktrees
+  or git directory, or the shared host temp roots; or inherit the operator's
+  environment. It sees a read-only copy of the reviewed content without
+  excluded, secret-adjacent, or privacy-withheld paths. **It can** read the
+  other files the operator's account can read, so listing a program is trusting
+  it with those. Each of these is a vulnerability: running a program the
+  settings do not list or whose digest changed; running one another user could
+  replace; running one unsandboxed; a repository adding to or changing the list;
+  an escape from the bounds above; a limit on time, CPU, memory, or output that
+  does not stop the run; and program output that reaches a verified finding, a
+  gate, or a terminal as anything but inert, untrusted candidates. Known limits:
+  the memory limit is sampled, so a short spike can pass; the file-size limit is
+  per file; a script's interpreter and the libraries a program loads are not
+  pinned; and on macOS `sandbox-exec` cannot gate `kern.procargs2`, so a
+  program can read the environment of the operator's other processes.
+- Processes left behind on macOS. A sandboxed review, verify command, or
+  extension that outlives its run is found by the sandbox profile it inherited
+  and killed, whatever session or parent it moved to. One surviving the run is a
+  vulnerability.
 - The write posture of `mcp`, `serve`, and `lsp` (`docs/manual.md` § Write
   posture). Each of these is a vulnerability: any write through a `serve`
   bound to a non-loopback `--host`, or under `--read-only` on any surface; a

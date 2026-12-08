@@ -20,7 +20,8 @@ func usageText() string {
 		"    review and prints it — posting is structurally out of reach. Exit 2 is usage, 1 a\n" +
 		"    typed refusal, 3 a cancel.\n" +
 		"  fetch <owner/repo> <pr> [--base-sha|--since <sha>] [--provider github|gitlab|gitcafe|forgejo|bitbucket|azure] " +
-		"[--index <ref|dir>] [--context <file|dir>] [--spec <file>] [--issue <ref>] [--evidence <name>] [--ignore <glob>] [--no-default-excludes] " +
+		"[--index <ref|dir>] [--context <file|dir>] [--spec <file>] [--issue <ref>] [--evidence <name>] " +
+		"[--ignore <glob>] [--no-default-excludes] " +
 		"[--preview] [--consent-over-budget] [--show-prompts] [--chunk] [--json]\n" +
 		"    <owner/repo> <pr> may be one pull/merge request URL (it implies --provider), or omitted: the pair is then read\n" +
 		"    from the origin remote and the bundle recorded for the current branch, or, when none records it, the\n" +
@@ -62,7 +63,8 @@ func usageText() string {
 		"    runs unless --consent-over-budget is given (consent lands in budget.json,\n" +
 		"    surfaced by report --cost). Unset: estimate off, fetch as today.\n" +
 		"  fetch-local <owner/repo> <name> [--staged] [--range A[..|...]B] [--base R]\n" +
-		"        [--stash [n]] [--worktree] [--scan <path>] [--index <ref|dir>] [--context <file|dir>] [--spec <file>] [--evidence <name>] " +
+		"        [--stash [n]] [--worktree] [--scan <path>] [--index <ref|dir>] [--context <file|dir>] [--spec <file>] " +
+		"[--evidence <name>] " +
 		"[--ignore <glob>] [--no-default-excludes] [--preview]\n" +
 		"        [--consent-over-budget] [--allow-head-controls] [--show-prompts] [--chunk]\n" +
 		"        [-- paths...] [--json]\n" +

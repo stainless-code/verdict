@@ -30,11 +30,10 @@ var emptyRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 // box is one launch's sandbox: the run's own directories and what it hides.
 type box struct {
 	view, bin, tmp string
-	// program is the verified copy under bin.
+	// program is the verified copy under bin, beside the tools' copies.
 	program string
-	tools   []string
-	// deny are directories the program may not read: the reviewed checkout
-	// and its git directory.
+	// deny are directories the program may not read: the reviewed checkout,
+	// its git directory and verdict's cache directory.
 	deny []string
 	// reviewed is the root the credential table is checked against.
 	reviewed string
@@ -55,8 +54,9 @@ func (b *box) childEnv(goos string) []string {
 
 // seatbelt is the macOS argv prefix. Seatbelt applies the last matching rule:
 // the offline header denies the network and every write; the temp roots and
-// the checkout are denied; the run's own directories and the tools are allowed
-// back; the credential table is denied last.
+// the denied directories are denied; the run's own directories are allowed
+// back; the credential table is denied last, with every name that starts with
+// one of its entries.
 func (b *box) seatbelt(hostTemp string) ([]string, error) {
 	credentials, err := b.inputs.CredentialLocations(b.reviewed, true)
 	if err != nil {
@@ -64,7 +64,6 @@ func (b *box) seatbelt(hostTemp string) ([]string, error) {
 	}
 	own := hostsandbox.ExpandRealpaths([]string{b.view, b.bin})
 	writable := hostsandbox.ExpandRealpaths([]string{b.tmp})
-	tools := hostsandbox.ExpandRealpaths(b.tools)
 	var p strings.Builder
 	p.WriteString(hostsandbox.SeatbeltOfflineHeader + `(deny user-preference-write)`)
 	steps := []func() error{
@@ -73,13 +72,12 @@ func (b *box) seatbelt(hostTemp string) ([]string, error) {
 		},
 		func() error { return hostsandbox.ReadRules(&p, own) },
 		func() error { return hostsandbox.WriteRules(&p, "allow", writable) },
-		func() error { return literalReads(&p, tools) },
-		func() error { return hostsandbox.AncestorMetadata(&p, slices.Concat(own, writable, tools)) },
+		func() error { return hostsandbox.AncestorMetadata(&p, slices.Concat(own, writable)) },
 		func() error {
 			p.WriteString(hostsandbox.SeatbeltDeviceWrites + hostsandbox.SeatbeltTTYDenial)
 			return nil
 		},
-		func() error { return hostsandbox.WriteRules(&p, "deny", credentials) },
+		func() error { return hostsandbox.PrefixDenials(&p, credentials) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -87,18 +85,6 @@ func (b *box) seatbelt(hostTemp string) ([]string, error) {
 		}
 	}
 	return []string{hostsandbox.SandboxExecPath, "-p", p.String()}, nil
-}
-
-// literalReads allows reading each path alone, never what sits beside it.
-func literalReads(p *strings.Builder, paths []string) error {
-	for _, path := range paths {
-		literal, err := hostsandbox.SeatbeltLiteral(path)
-		if err != nil {
-			return err //nolint:wrapcheck // as above
-		}
-		p.WriteString("(allow file-read* (literal " + literal + "))")
-	}
-	return nil
 }
 
 // bwrapPlan is one planned Linux launch.
@@ -109,12 +95,12 @@ type bwrapPlan struct {
 }
 
 // bwrap plans the Linux shape: a read-only host rebuilt around the credential
-// table, no network and no other process, empty temp and runtime directories
-// and checkout, then the run's own directories.
+// table, no network and no other process, empty temp, runtime and denied
+// directories, then the run's own.
 func (b *box) bwrap() (*bwrapPlan, error) {
-	credentials, err := b.inputs.CredentialLocations(b.reviewed, true)
+	credentials, err := b.mountedCredentials()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the shared builder's message is the refusal's reason
+		return nil, err
 	}
 	hidden, err := hostsandbox.NewHidden(credentials, nil)
 	if err != nil {
@@ -129,15 +115,36 @@ func (b *box) bwrap() (*bwrapPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	argv, err := b.mountArgs(view, mounts, credentials, slices.Concat(empty, covered))
-	if err != nil {
-		return nil, err
-	}
+	argv := b.mountArgs(view, mounts, credentials, slices.Concat(empty, covered))
 	return &bwrapPlan{
 		hidden:  hidden,
 		unmoved: func() error { return hostsandbox.Unmoved(credentials, credentials) },
-		prefix:  append(argv, "--new-session", "--die-with-parent", "--"),
+		// The first extra file is the filter ([Host.confined]).
+		prefix: append(argv, hostsandbox.SeccompOption, "3", "--new-session", "--die-with-parent", "--"),
 	}, nil
+}
+
+// mountedCredentials is the credential table as mounts hide it: resolved, with
+// the copies a token refresh has left beside its entries, as written or
+// resolved.
+func (b *box) mountedCredentials() ([]string, error) {
+	credentials, err := b.inputs.CredentialLocations(b.reviewed, false)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the shared builder's message is the refusal's reason
+	}
+	written, err := b.inputs.CredentialLocations(b.reviewed, true)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
+	siblings, err := hostsandbox.PrefixSiblings(written)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
+	resolved, err := hostsandbox.ResolvePaths(siblings, false)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
+	return hostsandbox.CleanUnique(append(credentials, resolved...)), nil
 }
 
 // hostView is the read-only host and the mounts that rebuild it around the
@@ -162,8 +169,8 @@ func (b *box) hostView(credentials, empty []string) (*hostsandbox.View, []string
 }
 
 // mountArgs lays the launch out: the host, the emptied directories, the run's
-// own, the tools, then the credential table over all of it.
-func (b *box) mountArgs(view *hostsandbox.View, mounts, credentials, emptied []string) ([]string, error) {
+// own, then the credential table over all of it.
+func (b *box) mountArgs(view *hostsandbox.View, mounts, credentials, emptied []string) []string {
 	argv := slices.Concat([]string{hostsandbox.BwrapTool, hostsandbox.ROBind, "/", "/"}, mounts,
 		[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--unshare-net"})
 	for _, dir := range emptied {
@@ -171,13 +178,6 @@ func (b *box) mountArgs(view *hostsandbox.View, mounts, credentials, emptied []s
 	}
 	argv = append(argv, hostsandbox.ROBind, b.view, b.view, hostsandbox.ROBind, b.bin, b.bin,
 		hostsandbox.Bind, b.tmp, b.tmp)
-	for _, tool := range b.tools {
-		shown, err := view.ReadOnly(tool)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // as above
-		}
-		argv = append(argv, shown...)
-	}
 	for _, mount := range hostsandbox.CredentialMounts(credentials) {
 		argv = append(argv, mount.Argv()...)
 	}
@@ -185,7 +185,7 @@ func (b *box) mountArgs(view *hostsandbox.View, mounts, credentials, emptied []s
 	for _, dir := range emptied {
 		argv = append(argv, "--remount-ro", dir)
 	}
-	return argv, nil
+	return argv
 }
 
 // realDirs keeps the paths that are directories themselves: a link into

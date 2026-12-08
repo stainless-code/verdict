@@ -41,6 +41,18 @@ const (
 // no replace ref substitutes one, and a partial clone fetches none.
 var exportEnv = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1"}
 
+// ExportedTree is the id of rev's tree as [Git.Export] reads objects: a
+// replace ref names no other tree.
+func (g Git) ExportedTree(ctx context.Context, rev string) (string, error) {
+	cmd := g.command("", "rev-parse", "--verify", "-q", rev+"^{tree}")
+	cmd.Env = append(cmd.Env, exportEnv...)
+	res, err := g.check(ctx, cmd)
+	if err != nil {
+		return "", err
+	}
+	return objectID("rev-parse", res.Stdout)
+}
+
 // Export writes the files of the tree or commit rev under dest as plain files
 // holding their blobs byte for byte. No checkout happens, so no filter,
 // attribute or hook runs. Symbolic links, submodules, names that alias .git,

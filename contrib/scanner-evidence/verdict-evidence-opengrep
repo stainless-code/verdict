@@ -1,4 +1,4 @@
-#!/usr/bin/env -S python3 -I
+#!/usr/bin/python3 -I
 """Opengrep as a Verdict evidence extension, protocol version 1.
 
 Self-contained on purpose: Verdict runs a verified copy of this one file, so
@@ -12,6 +12,7 @@ import posixpath
 import subprocess
 import sys
 import tempfile
+import time
 
 NAME = 'opengrep'
 ENGINE_VERSION = '2.0.0'
@@ -60,7 +61,13 @@ class Incomplete(Exception):
     """A run that cannot count as a scan. Its text is a fixed reason."""
 
 
-def engine(argv, view, seconds):
+def engine(argv, view, deadline, most=None):
+    """Run the engine within what is left of the scan's time, and at most `most` seconds."""
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise Incomplete('the engine ran out of time')
+    if most is not None:
+        seconds = min(seconds, most)
     with tempfile.TemporaryFile() as out:
         try:
             done = subprocess.run(argv, cwd=view, stdin=subprocess.DEVNULL, stdout=out,
@@ -100,15 +107,16 @@ def scan(params, limits, candidates):
     if not path:
         raise Incomplete('the settings entry pins no "opengrep" tool')
     view = params['view']
-    seconds = max(1, limits['timeout_seconds'] - REPORT_SECONDS)
-    if engine([path, '--version'], view, min(seconds, VERSION_SECONDS)).strip() != ENGINE_VERSION.encode():
+    # One deadline for both runs, so the two together leave time to report.
+    deadline = time.monotonic() + max(1, limits['timeout_seconds'] - REPORT_SECONDS)
+    if engine([path, '--version'], view, deadline, VERSION_SECONDS).strip() != ENGINE_VERSION.encode():
         raise Incomplete('the engine is not Opengrep ' + ENGINE_VERSION)
     with tempfile.TemporaryDirectory() as scratch:
         rules = os.path.join(scratch, 'verdict-rules.yaml')
         with open(rules, 'w', encoding='utf-8') as handle:
             handle.write(RULES)
         output = engine([path, 'scan', '--config', rules, '--json', '--disable-nosem',
-                         '--timeout', '10', '--max-memory', '1024', '--jobs', '1', '.'], view, seconds)
+                         '--timeout', '10', '--max-memory', '1024', '--jobs', '1', '.'], view, deadline)
     result = json.loads(output.decode('utf-8'))
     unknown = False
     for match in result['results']:

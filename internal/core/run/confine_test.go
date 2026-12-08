@@ -16,6 +16,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/gitcmd"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
@@ -941,8 +942,8 @@ func TestTempAndCacheDirectoriesFollowThePlatform(t *testing.T) {
 		{env: map[string]string{"HOME": home}, goos: "darwin", want: filepath.Join(home, "Library", "Caches")},
 		{env: map[string]string{"HOME": "relative"}, goos: "linux", want: ""},
 	} {
-		if got := cacheDir(tc.env, tc.goos); got != tc.want {
-			t.Errorf("cacheDir(%v, %s) = %q, want %q", tc.env, tc.goos, got, tc.want)
+		if got := hostsandbox.CacheHome(tc.env, tc.goos); got != tc.want {
+			t.Errorf("CacheHome(%v, %s) = %q, want %q", tc.env, tc.goos, got, tc.want)
 		}
 	}
 }

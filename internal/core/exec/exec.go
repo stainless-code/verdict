@@ -25,7 +25,10 @@ import (
 // process-group kill on timeout, orphan sweep on clean exits, and the
 // shell `wait` exit code (128+signo for signaled processes). It is the only
 // combined-capture runner; every other verb uses [Runner].
-type Watchdog struct{}
+type Watchdog struct {
+	// table is the process reader a test replaces; nil is [processTable].
+	table processReader
+}
 
 // Run starts cmd.Argv in its own process group with combined output
 // capture — unless [core.Command.StdoutSink] asks for the streams apart —
@@ -37,13 +40,16 @@ type Watchdog struct{}
 // orphan sweep ended it. A nil Stdin or Env inherits the caller's. Infra
 // failures (spawn) come back as errors; completed processes — any exit code —
 // come back as results.
-func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
-	if len(cmd.Argv) == 0 {
-		return core.Result{}, &core.StartError{Err: errEmptyArgv}
+func (d Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	read := d.table
+	if read == nil {
+		read = processTable
 	}
-	if err := measurable(ctx, cmd.MemoryCap); err != nil {
+	cmd, mark, err := ready(ctx, cmd, read)
+	if err != nil {
 		return core.Result{}, &core.StartError{Err: err}
 	}
+	defer mark.close()
 	var owner canceller
 	proc, out, stderr, err := spawnWatched(ctx, cmd, &owner)
 	if err != nil {
@@ -53,12 +59,13 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	// Wait returns once the child has exited and its output is drained, with
 	// waitDelay bounding a descendant that holds the pipe.
 	stop := owner.watch(ctx)
-	stopMemory := watchMemory(ctx, proc, cmd.MemoryCap)
+	stopMemory := watchMemory(ctx, proc, &memoryWatch{capBytes: cmd.MemoryCap, mark: mark, read: read, halt: owner.halt})
 	waitErr := proc.Wait()
 	stop()
 	timedOut, decoy := sweepVerdict(proc, owner.expired.Load(), owner.leftKilled.Load())
 	memory := stopMemory()
-	timedOut, decoy = withEscaped(timedOut, decoy, memory.escaped)
+	swept, sweepErr := mark.end(context.WithoutCancel(ctx), read)
+	timedOut, decoy = withEscaped(timedOut, decoy, leftRunning(&memory, swept, sweepErr, cmd.MemoryCap > 0))
 	exit := waitExit(proc, waitErr, owner.expired.Load())
 	res := core.Result{
 		Stdout:          out.String(),
@@ -88,16 +95,40 @@ func (Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	return res, nil
 }
 
+// ready refuses what cannot be run or watched, and returns cmd with its
+// sandbox marked.
+func ready(ctx context.Context, cmd *core.Command, read processReader) (*core.Command, *launchMark, error) {
+	if len(cmd.Argv) == 0 {
+		return nil, nil, errEmptyArgv
+	}
+	if err := measurable(ctx, cmd.MemoryCap, read); err != nil {
+		return nil, nil, err
+	}
+	return markLaunch(cmd)
+}
+
 // measurable refuses a memory cap this host cannot enforce, before anything
 // runs.
-func measurable(ctx context.Context, capBytes int64) error {
+func measurable(ctx context.Context, capBytes int64, read processReader) error {
 	if capBytes <= 0 {
 		return nil
 	}
-	if _, err := processTable(ctx); err != nil {
+	if _, err := readProcesses(ctx, read); err != nil {
 		return watchdogError("the memory cap cannot be enforced: " + err.Error())
 	}
 	return nil
+}
+
+// leftRunning reports a launch that left something running outside its group,
+// by the memory watch or by the sweep of a macOS sandbox. The sweep's find is
+// an escape only for a capped launch, which owes its whole tree back. A launch
+// that could not be swept may have left anything, and is unmeasured if capped.
+func leftRunning(memory *memoryReport, swept bool, sweepErr error, capped bool) bool {
+	if sweepErr != nil {
+		memory.unmeasured = memory.unmeasured || capped
+		return true
+	}
+	return memory.escaped || swept && capped
 }
 
 // withEscaped counts a process that left the group as the orphaned tree it is.
@@ -227,6 +258,17 @@ func (c *canceller) own(proc *osexec.Cmd, grace time.Duration, hook func() error
 			c.killLeftBehind()
 		}
 		return err
+	}
+}
+
+// halt ends the group of a leader that is still running, for a reason of the
+// watchdog's own. An exited leader's group is the sweep's: once the leader is
+// collected, the kernel may hand its number out again.
+func (c *canceller) halt() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !leaderExited(c.proc.Process) {
+		_ = killGroup(c.proc) //nolint:errcheck // already gone is the goal
 	}
 }
 

@@ -1189,8 +1189,8 @@ func seatbeltReadDenials(b *strings.Builder, writable []string) error {
 		return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 	}
 	for _, dir := range hostsandbox.ExpandRealpaths(snapshotBases(writable)) {
-		if err := seatbeltRegex(b, "deny file-read*", filepath.Join(dir, contenttree.SnapshotPrefix), ""); err != nil {
-			return err
+		if err := hostsandbox.SeatbeltRegex(b, "deny file-read*", filepath.Join(dir, contenttree.SnapshotPrefix), ""); err != nil {
+			return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 		}
 	}
 	return nil
@@ -1349,20 +1349,10 @@ func seatbeltLoginDenials(b *strings.Builder, logins []statePath) error {
 // spellings, the stem followed by tail.
 func seatbeltPrefix(b *strings.Builder, rule string, s statePath, tail string) error {
 	for _, dir := range hostsandbox.ExpandRealpaths([]string{filepath.Dir(s.path)}) {
-		if err := seatbeltRegex(b, rule, filepath.Join(dir, filepath.Base(s.path)), tail); err != nil {
-			return err
+		if err := hostsandbox.SeatbeltRegex(b, rule, filepath.Join(dir, filepath.Base(s.path)), tail); err != nil {
+			return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 		}
 	}
-	return nil
-}
-
-// seatbeltRegex renders one rule on the regex `^<quoted path><tail>`.
-func seatbeltRegex(b *strings.Builder, rule, path, tail string) error {
-	literal, err := hostsandbox.SeatbeltLiteral("^" + hostsandbox.SeatbeltRegexQuote(path) + tail)
-	if err != nil {
-		return err //nolint:wrapcheck // the shared builder's message is the refusal's reason
-	}
-	fmt.Fprintf(b, "(%s (regex %s))", rule, literal)
 	return nil
 }
 

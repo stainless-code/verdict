@@ -44,11 +44,14 @@ const (
 	roBindFDOption = "--ro-bind-fd"
 )
 
+// SeccompOption names the descriptor of a [SocketFilter].
+const SeccompOption = "--seccomp"
+
 // bwrapOperands is how many arguments each option a gated argv holds takes.
 var bwrapOperands = map[string]int{
 	ROBind: 2, Bind: 2, roBindTryOption: 2, roBindFDOption: 2, symlinkOption: 2,
 	Tmpfs: 1, dirOption: 1, remountOption: 1, "--dev": 1, "--proc": 1,
-	"--unshare-pid": 0, "--unshare-net": 0, "--new-session": 0, "--die-with-parent": 0,
+	"--unshare-pid": 0, "--unshare-net": 0, "--new-session": 0, "--die-with-parent": 0, SeccompOption: 1,
 }
 
 // systemRoots are the roots a sandbox replaces, which only root can relink.
@@ -411,7 +414,7 @@ func mounted(mounts []mount, option string, operands []string) []mount {
 // covers reports whether the option mounts something over a path below "/".
 func covers(option string, operands []string) bool {
 	switch option {
-	case symlinkOption, dirOption, remountOption:
+	case symlinkOption, dirOption, remountOption, SeccompOption:
 		return false
 	}
 	return len(operands) > 0 && operands[len(operands)-1] != string(filepath.Separator)

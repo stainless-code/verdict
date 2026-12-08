@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,12 +19,22 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	extensioncore "github.com/stainless-code/verdict/internal/core/extension"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
+
+// A test's program lives under the system temporary directory, which anyone can
+// write above the test's own folder.
+func TestMain(m *testing.M) {
+	extensioncore.OthersWrite = testenv.PastSystemTemp(extensioncore.OthersWrite)
+	os.Exit(testenv.Main(m))
+}
 
 // evidenceFixture is a checkout with a committed change on a branch, and a
 // settings file allowing one shell extension that reports a candidate on every
 // file in its view.
 type evidenceFixture struct {
+	env                     map[string]string
 	root, settings, program string
 }
 
@@ -87,6 +98,7 @@ func (fx evidenceFixture) git(t *testing.T, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = fx.root
+	cmd.Env = append(testenv.Base(nil), "HOME="+t.TempDir())
 	cmd.WaitDelay = 10 * time.Second
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -115,6 +127,7 @@ func (fx evidenceFixture) run(t *testing.T, flags *LocalFlags) (string, error) {
 	req.ExtensionEnviron = []string{"HOME=" + t.TempDir()}
 	req.SettingsPath = fx.settings
 	req.Env = map[string]string{"HOME": t.TempDir(), "PATH": os.Getenv("PATH")}
+	maps.Copy(req.Env, fx.env)
 	req.Flags = *flags
 	_, err := RunLocal(context.Background(), req)
 	return filepath.Join(fx.root, ".verdict", "state", "local-mine"), err
@@ -227,6 +240,39 @@ func noReport(t *testing.T, dir, after string) {
 		if _, err := os.Stat(filepath.Join(dir, gone)); !os.IsNotExist(err) {
 			t.Errorf("%s survived %s (err %v)", gone, after, err)
 		}
+	}
+}
+
+// TestNoEarlierReportBesideANewDiff pins that a fetch refused after it wrote
+// its diff leaves no report from the fetch before it.
+func TestNoEarlierReportBesideANewDiff(t *testing.T) {
+	fx := newEvidenceFixture(t, evidenceScript)
+	dir := fx.fetched(t, &LocalFlags{BaseRef: "main", Evidence: []string{"files"}})
+	fx.write(t, "app.txt", "another change\n")
+	fx.git(t, "commit", "-q", "-am", "another")
+
+	fx.env = map[string]string{"REVIEW_MAX_BYTES": "1"}
+	if _, err := fx.run(t, &LocalFlags{HeadControls: true, BaseRef: "main"}); err == nil {
+		t.Fatal("a diff over the cap was accepted")
+	}
+	diff, err := os.ReadFile(filepath.Join(dir, "full.diff"))
+	if err != nil || !strings.Contains(string(diff), "another change") {
+		t.Fatalf("the refusal came before the new diff (err %v):\n%s", err, diff)
+	}
+	noReport(t, dir, "a fetch refused after its diff was written")
+}
+
+// TestEvidenceViewFollowsRenames pins that renaming a withheld file does not
+// hand its content to the program under the new name.
+func TestEvidenceViewFollowsRenames(t *testing.T) {
+	fx := newEvidenceFixture(t, evidenceScript)
+	fx.git(t, "mv", ".env", "settings.txt")
+	fx.git(t, "mv", "private/notes.txt", "public.txt")
+	fx.git(t, "commit", "-q", "-m", "rename")
+
+	record := readRecord(t, fx.fetched(t, &LocalFlags{BaseRef: "main", Evidence: []string{"files"}}))
+	if want := []string{"app.txt=committed change"}; !slices.Equal(candidatePaths(record), want) {
+		t.Errorf("candidates = %q, want %q", candidatePaths(record), want)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,18 +22,29 @@ import (
 // tree that moves between the naming and every later read.
 type editAfterNaming struct {
 	path, body string
-	edited     bool
+	// stage also adds the rewritten file to the index.
+	stage, edited bool
 }
 
 func (c *editAfterNaming) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	res, err := coreexec.Runner{}.Run(ctx, cmd)
 	if !c.edited && gitcmd.Subcommand(cmd.Argv) == "write-tree" {
 		c.edited = true
-		if werr := os.WriteFile(c.path, []byte(c.body), 0o600); werr != nil {
+		if werr := c.rewrite(ctx); werr != nil {
 			return res, werr
 		}
 	}
 	return res, err
+}
+
+func (c *editAfterNaming) rewrite(ctx context.Context) error {
+	if err := os.WriteFile(c.path, []byte(c.body), 0o600); err != nil || !c.stage {
+		return err
+	}
+	_, err := coreexec.Runner{}.Run(ctx, &core.Command{
+		Argv: []string{"git", "-C", filepath.Dir(c.path), "add", "--", c.path},
+	})
+	return err
 }
 
 // LookPath finds every tool on PATH, as the real commander does.
@@ -183,5 +195,67 @@ func TestRunLocalBranchBundleIsTheRecordedHead(t *testing.T) {
 	}
 	if tree := readcommon.JSONStr(filepath.Join(bundle, "source.json"), "content_tree"); tree != git("rev-parse", reviewed+"^{tree}") {
 		t.Errorf("content_tree = %s, want the recorded head %s's tree", tree, reviewed)
+	}
+}
+
+// TestStagedBundleIsTheNamedContent pins that a staged bundle is read from the
+// tree written when the run began: a `git add` made right after reaches neither
+// its diff nor its file list.
+func TestStagedBundleIsTheNamedContent(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.WaitDelay = 10 * time.Second
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("config", "user.email", "t@example.com")
+	git("config", "user.name", "t")
+	app := filepath.Join(root, "app.txt")
+	mustWrite(t, app, "base\n")
+	git("add", "app.txt")
+	git("commit", "-q", "-m", "base")
+	mustWrite(t, app, "staged edit\n")
+	git("add", "app.txt")
+	cmdr := &editAfterNaming{path: app, body: "later edit\n", stage: true}
+	var human, diag bytes.Buffer
+	var streamed []string
+	req := worktreeReq(nil, &human, &diag, &streamed)
+	req.Commander = cmdr
+	req.Flags = LocalFlags{HeadControls: true, Staged: true}
+	if _, err := RunLocal(context.Background(), req); err != nil {
+		t.Fatalf("RunLocal: %v\n%s", err, diag.String())
+	}
+	if !cmdr.edited {
+		t.Fatal("the content was never named")
+	}
+	diff, err := os.ReadFile(filepath.Join(root, ".verdict", "state", "local-mine", "full.diff"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(diff), "+staged edit") || strings.Contains(string(diff), "later edit") {
+		t.Errorf("the staged diff is not the named content:\n%s", diff)
+	}
+}
+
+// TestStagedRefs pins the range a staged read uses with and without a HEAD,
+// and for an index no tree can be written from.
+func TestStagedRefs(t *testing.T) {
+	cases := []struct {
+		mode localMode
+		want []string
+	}{
+		{localMode{baseSHA: "base", headSHA: "tree"}, []string{"base", "tree"}},
+		{localMode{headSHA: "tree"}, []string{gitEmptyTree, "tree"}},
+		{localMode{baseSHA: "base"}, []string{"--cached"}},
+	}
+	for _, tc := range cases {
+		if got := tc.mode.stagedRefs(); !slices.Equal(got, tc.want) {
+			t.Errorf("stagedRefs(base %q, head %q) = %q, want %q", tc.mode.baseSHA, tc.mode.headSHA, got, tc.want)
+		}
 	}
 }

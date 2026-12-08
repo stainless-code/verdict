@@ -396,6 +396,9 @@ func fetchPrepare(ctx2 *fetchRunCtx, req *Request, f *Flags) (*budgetState, stri
 	if ref := clearNonDeltaDelta(dir, f); ref != nil {
 		return nil, "", ref
 	}
+	if ref := dropOldEvidence(ctx2); ref != nil {
+		return nil, "", ref
+	}
 	return &budget, dir, nil
 }
 

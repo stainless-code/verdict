@@ -14,6 +14,7 @@ const (
 	statState = 0
 	statPPID  = 1
 	statPGRP  = 2
+	statStart = 19
 	statRSS   = 21
 )
 
@@ -74,5 +75,20 @@ func parseStat(pid int, raw []byte, page int64) (processRow, bool) {
 	if err1 != nil || err2 != nil || err3 != nil {
 		return processRow{}, false
 	}
-	return processRow{pid: pid, ppid: ppid, pgid: pgid, rss: pages * page}, true
+	return processRow{pid: pid, ppid: ppid, pgid: pgid, rss: pages * page, started: fields[statStart]}, true
+}
+
+// pinProcess is the kill of the process listed as pid started at started. The
+// handle is a pidfd, which a later process given the number does not answer;
+// the start time, read again once it is held, shows whose it is.
+func pinProcess(pid int, started string, _ *launchMark) func(context.Context) {
+	none := func(context.Context) {}
+	handle, err := os.FindProcess(pid)
+	if err != nil {
+		return none
+	}
+	if row, ok := readStat(strconv.Itoa(pid), 1); !ok || row.started != started {
+		return none
+	}
+	return func(context.Context) { _ = handle.Kill() } //nolint:errcheck // already gone is the goal
 }

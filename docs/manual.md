@@ -5837,9 +5837,9 @@ result is a warning. `--evidence` exists on the CLI only.
 | Code                            | When                                                           |
 | ------------------------------- | -------------------------------------------------------------- |
 | `extension-unlisted`            | the settings file lists no extension of that name              |
-| `extension-invalid`             | a pinned path is not an executable file outside the checkout   |
+| `extension-invalid`             | a pinned file is not yours alone, outside the checkout         |
 | `extension-digest-mismatch`     | a pinned file no longer has the recorded `sha256`              |
-| `extension-sandbox-unavailable` | there is no working OS sandbox, so nothing ran                 |
+| `extension-sandbox-unavailable` | the program could not be run or watched inside its sandbox     |
 | `extension-content-unavailable` | the reviewed content cannot be exported                        |
 | `extension-failed`              | the program exited non-zero, reported an error, or left strays |
 | `extension-bad-output`          | its output is not what the protocol allows                     |

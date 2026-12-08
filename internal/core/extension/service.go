@@ -36,8 +36,13 @@ func Test(ctx context.Context, req *TestRequest) (*Conformance, error) {
 	// Inside a checkout the same programs are refused, and the same
 	// directories hidden, as during a fetch there.
 	git := contenttree.Git{Cmdr: req.Commander, Root: req.RepoRootPath(), Env: host.Env}
-	if top, private, err := git.Directories(ctx); err == nil {
+	top, private, err := git.Directories(ctx)
+	switch {
+	case err == nil:
 		host.Root, host.Deny = top, private
+	case contenttree.InCheckout(git.Root):
+		return nil, refuseExtensionf(codeSandbox, ext.Name,
+			"the checkout cannot be inspected, so it cannot be hidden from the program: %v", err)
 	}
 	return host.Conform(ctx, &ext)
 }

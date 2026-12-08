@@ -17,6 +17,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
@@ -76,7 +77,9 @@ const (
 
 // launch is one prepared run.
 type launch struct {
-	ext   *config.PersonalExtension
+	ext *config.PersonalExtension
+	// tools maps each of the entry's tools to the verified copy of it.
+	tools map[string]string
 	box   box
 	files []string
 }
@@ -109,7 +112,7 @@ func (h *Host) start(ctx context.Context, ext *config.PersonalExtension, content
 	if runtime.GOOS != goosLinux && runtime.GOOS != goosDarwin {
 		return nil, nil, refuseExtensionf(codeSandbox, ext.Name, "%s has no OS sandbox verdict can run an extension in", runtime.GOOS)
 	}
-	run, err := h.runDir(ext)
+	cache, run, err := h.runDir(ext)
 	if err != nil {
 		return nil, nil, refuseExtensionf(codeSandbox, ext.Name, "%v", err)
 	}
@@ -119,28 +122,49 @@ func (h *Host) start(ctx context.Context, ext *config.PersonalExtension, content
 		done()
 		return nil, nil, err
 	}
+	// Other runs' content and copies are in there too.
+	l.box.deny = append(l.box.deny, cache)
 	return l, done, nil
 }
 
-// runDir makes the run's directory outside the checkout, sweeping what killed
-// runs left.
-func (h *Host) runDir(ext *config.PersonalExtension) (string, error) {
+// runDir makes the run's directory below verdict's own directory in the user
+// cache, outside the checkout and where no other user can write, sweeping what
+// killed runs left. cache is verdict's directory.
+func (h *Host) runDir(ext *config.PersonalExtension) (cache, run string, err error) {
+	home := hostsandbox.CacheHome(map[string]string{
+		"HOME":           hostsandbox.EnvLookup(h.Env, "HOME"),
+		"XDG_CACHE_HOME": hostsandbox.EnvLookup(h.Env, "XDG_CACHE_HOME"),
+	}, runtime.GOOS)
+	if home == "" {
+		return "", "", jq.NewErrf("no cache directory (XDG_CACHE_HOME, else HOME) is set to hold the run's directory")
+	}
+	cache = filepath.Join(contenttree.Resolved(home), "verdict")
+	dir := filepath.Join(cache, "extensions")
 	root := h.Root
 	if root == "" {
-		// Nothing is reviewed, so no temp directory is inside it.
-		root = filepath.Join(os.TempDir(), "verdict-no-checkout")
+		// Nothing is reviewed, so no directory is inside it.
+		root = filepath.Join(dir, "no-checkout")
+	} else if contenttree.Inside(root, dir) {
+		return "", "", jq.NewErrf("%s is inside the reviewed checkout — set XDG_CACHE_HOME outside it", dir)
 	}
-	tmp, err := contenttree.TempRoot(root)
+	if err := storepath.MkdirAll(dir, dirPerm); err != nil {
+		return "", "", jq.Sealed("make "+dir, err)
+	}
+	at, err := hostsandbox.Replaceable(dir, OthersWrite)
 	if err != nil {
-		return "", err //nolint:wrapcheck // contenttree seals its own messages
+		return "", "", err //nolint:wrapcheck // the shared walk's message is the refusal's reason
 	}
-	contenttree.SweepStranded(root, tmp, time.Now())
+	if at != "" {
+		return "", "", jq.NewErrf("another user can write %s, on the way to %s — set XDG_CACHE_HOME somewhere private", at, dir)
+	}
+	contenttree.SweepStranded(root, dir, time.Now())
 	deadline := time.Now().Add(time.Duration(ext.TimeoutSeconds)*time.Second + probeTimeout + cleanupSlack)
-	return contenttree.NewSnapshotDir(root, tmp, deadline) //nolint:wrapcheck // as above
+	run, err = contenttree.NewSnapshotDir(root, dir, deadline)
+	return cache, run, err //nolint:wrapcheck // contenttree seals its own messages
 }
 
-// prepare lays out the run: the content view, the verified program copy and
-// the private writable directory.
+// prepare lays out the run: the content view, the verified copies of the
+// program and its tools, and the private writable directory.
 func (h *Host) prepare(ctx context.Context, ext *config.PersonalExtension, run string, content Content) (*launch, error) {
 	b := box{
 		view: filepath.Join(run, "view"), bin: filepath.Join(run, "bin"), tmp: filepath.Join(run, "tmp"),
@@ -152,22 +176,40 @@ func (h *Host) prepare(ctx context.Context, ext *config.PersonalExtension, run s
 	if h.Root != "" {
 		b.deny = append([]string{h.Root}, h.Deny...)
 	}
-	for _, dir := range []string{b.view, b.bin, b.tmp, filepath.Join(b.tmp, hostsandbox.CacheDir)} {
-		if err := storepath.Mkdir(dir, dirPerm); err != nil {
-			return nil, refuseExtensionf(codeSandbox, ext.Name, "the run's directory cannot be made: %v", err)
-		}
-	}
-	for _, tool := range ext.Tools {
-		b.tools = append(b.tools, tool.Path)
+	tools, copies, err := b.lay(ext)
+	if err != nil {
+		return nil, refuseExtensionf(codeSandbox, ext.Name, "the run's directory cannot be made: %v", err)
 	}
 	files, err := content.Fill(ctx, b.view)
 	if err != nil {
 		return nil, refuseExtensionf(codeContent, ext.Name, "the reviewed content cannot be read: %v", err)
 	}
-	if err := copyProgram(ext, b.program); err != nil {
-		return nil, err
+	for i, pin := range pins(ext) {
+		if err := copyPinned(ext.Name, pin, copies[i]); err != nil {
+			return nil, err
+		}
 	}
-	return &launch{ext: ext, box: b, files: files}, nil
+	return &launch{ext: ext, box: b, tools: tools, files: files}, nil
+}
+
+// lay makes the run's directories, and returns the path of each tool's copy and
+// the copies in the order of [pins].
+func (b *box) lay(ext *config.PersonalExtension) (tools map[string]string, copies []string, err error) {
+	// A directory each, so a tool keeps the name it was installed under.
+	copies = []string{b.program}
+	dirs := []string{b.view, b.bin, b.tmp, filepath.Join(b.tmp, hostsandbox.CacheDir), filepath.Join(b.bin, "tools")}
+	tools = map[string]string{}
+	for _, tool := range ext.Tools {
+		dir := filepath.Join(b.bin, "tools", tool.Name)
+		tools[tool.Name] = filepath.Join(dir, filepath.Base(tool.Path))
+		dirs, copies = append(dirs, dir), append(copies, tools[tool.Name])
+	}
+	for _, dir := range dirs {
+		if err := storepath.Mkdir(dir, dirPerm); err != nil {
+			return nil, nil, err //nolint:wrapcheck // the caller words the refusal
+		}
+	}
+	return tools, copies, nil
 }
 
 // execute proves the sandbox, runs the program in it over input and returns
@@ -210,7 +252,8 @@ func (h *Host) run(ctx context.Context, l *launch, input []byte) ([]byte, error)
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case err != nil:
-		return nil, refuseExtensionf(codeFailed, ext.Name, "the program could not be run: %v", err)
+		// It never ran, so nothing here says how the program behaves.
+		return nil, refuseExtensionf(codeSandbox, ext.Name, "the program could not be run: %v", err)
 	}
 	return stdout.buf.Bytes(), h.classify(ext, &res, stdout)
 }
@@ -226,10 +269,6 @@ func limitScript(ext *config.PersonalExtension) string {
 // messages are the hello and the request of one run.
 func (l *launch) messages(changed []Changed) (*hostHello, *scanRequest) {
 	ext := l.ext
-	tools := map[string]string{}
-	for _, tool := range ext.Tools {
-		tools[tool.Name] = tool.Path
-	}
 	if changed == nil {
 		changed = []Changed{}
 	}
@@ -241,7 +280,7 @@ func (l *launch) messages(changed []Changed) (*hostHello, *scanRequest) {
 		},
 	}, &scanRequest{
 		Type: typeRequest, Method: methodScan,
-		Params: scanParams{View: l.box.view, Changed: changed, Tools: tools},
+		Params: scanParams{View: l.box.view, Changed: changed, Tools: l.tools},
 	}
 }
 
@@ -309,7 +348,12 @@ func (h *Host) confined(ctx context.Context, l *launch, cmd *core.Command) (core
 	if err != nil {
 		return core.Result{}, err
 	}
-	gate, err := hostsandbox.NewGate(append(plan.prefix, cmd.Argv...), nil, plan.hidden, plan.unmoved)
+	filter, err := hostsandbox.SocketFilter(runtime.GOARCH)
+	if err != nil {
+		return core.Result{}, err //nolint:wrapcheck // as above
+	}
+	defer func() { _ = filter.Close() }()
+	gate, err := hostsandbox.NewGate(append(plan.prefix, cmd.Argv...), []*os.File{filter}, plan.hidden, plan.unmoved)
 	if err != nil {
 		return core.Result{}, err //nolint:wrapcheck // the gate's message is the refusal's reason
 	}

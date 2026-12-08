@@ -2,7 +2,6 @@ package exec
 
 import (
 	"context"
-	"os"
 	osexec "os/exec"
 	"slices"
 	"time"
@@ -24,10 +23,23 @@ const escapeGrace = 500 * time.Millisecond
 // escapePoll is the gap between two looks for a process that has yet to go.
 const escapePoll = memorySample / 4
 
-// processRow is one live process as the sampler reads it.
+// processRow is one live process as the sampler reads it. started tells it
+// from a later process given the same number.
 type processRow struct {
+	started         string
 	pid, ppid, pgid int
 	rss             int64
+}
+
+// processReader lists every live process, as [processTable] does.
+type processReader func(context.Context) ([]processRow, error)
+
+// member is one process of a capped tree.
+type member struct {
+	// kill ends that process, and no later one given its number.
+	kill    func(context.Context)
+	started string
+	pgid    int
 }
 
 // memoryReport is what the watcher saw of a capped tree.
@@ -39,23 +51,31 @@ type memoryReport struct {
 
 // memoryWatch samples one capped tree until stopped.
 type memoryWatch struct {
-	// members maps each process of the tree to its group, so one that left
-	// the tree after its parent exited is still counted.
-	members  map[int]int
+	// members is the tree as last read, so one that left it after its parent
+	// exited is still counted.
+	members map[int]member
+	// mark finds a process of a macOS sandbox launch that left the tree
+	// before any reading saw it, and others are those it ruled out.
+	mark   *launchMark
+	others map[int]bool
+	read   processReader
+	// halt ends the leader's group while the leader runs, with or without a
+	// reading.
+	halt     func()
 	report   memoryReport
 	root     int
 	capBytes int64
 	failures int
 }
 
-// watchMemory bounds proc's tree at capBytes, and does nothing without a cap.
-// stop ends the sampling, kills whatever left the leader's group and still
+// watchMemory bounds proc's tree at w.capBytes, and does nothing without a
+// cap. stop ends the sampling, kills whatever left the leader's group and still
 // runs, and reports. Call it once the leader is collected and its group swept.
-func watchMemory(ctx context.Context, proc *osexec.Cmd, capBytes int64) (stop func() memoryReport) {
-	if capBytes <= 0 {
+func watchMemory(ctx context.Context, proc *osexec.Cmd, w *memoryWatch) (stop func() memoryReport) {
+	if w.capBytes <= 0 {
 		return func() memoryReport { return memoryReport{} }
 	}
-	w := &memoryWatch{root: proc.Process.Pid, capBytes: capBytes, members: map[int]int{}}
+	w.root, w.members, w.others = proc.Process.Pid, map[int]member{}, map[int]bool{}
 	done := make(chan struct{})
 	ended := make(chan struct{})
 	// The tree is still measured, and what escaped ended, once ctx is done.
@@ -81,30 +101,27 @@ func watchMemory(ctx context.Context, proc *osexec.Cmd, capBytes int64) (stop fu
 	}
 }
 
-func readProcesses(ctx context.Context) ([]processRow, error) {
+func readProcesses(ctx context.Context, read processReader) ([]processRow, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	return processTable(ctx)
+	return read(ctx)
 }
 
+// sample reads the tree once and ends it when it is over the cap, or can no
+// longer be measured. It goes on reading after that, for what was forked since.
 func (w *memoryWatch) sample(ctx context.Context) {
-	if w.report.exceeded || w.report.unmeasured {
-		w.killMembers()
-		return
-	}
-	rows, err := readProcesses(ctx)
-	if err != nil {
+	rows, err := readProcesses(ctx, w.read)
+	switch {
+	case err != nil:
 		w.failures++
-		if w.failures >= memoryFailures {
-			w.report.unmeasured = true
-			w.killMembers()
-		}
-		return
+		w.report.unmeasured = w.report.unmeasured || w.failures >= memoryFailures && !w.report.exceeded
+	default:
+		w.failures = 0
+		w.report.exceeded = w.total(rows) > w.capBytes && !w.report.unmeasured || w.report.exceeded
 	}
-	w.failures = 0
-	if w.total(rows) > w.capBytes {
-		w.report.exceeded = true
-		w.killMembers()
+	if w.report.exceeded || w.report.unmeasured {
+		w.halt()
+		w.killMembers(ctx)
 	}
 }
 
@@ -126,15 +143,35 @@ func (w *memoryWatch) total(rows []processRow) int64 {
 }
 
 // holds reports whether row belongs to the tree on its own account: the
-// leader, its group, or a member of the last reading still in the same group.
+// leader, its group, a member of the last reading still in the same group, or
+// a process under the launch's mark.
 func (w *memoryWatch) holds(row processRow) bool {
-	pgid, known := w.members[row.pid]
-	return row.pid == w.root || row.pgid == w.root || known && pgid == row.pgid
+	return row.pid == w.root || row.pgid == w.root || w.stays(row) || w.marked(row.pid)
+}
+
+// stays reports a member of the last reading that is the same process, in the
+// same group.
+func (w *memoryWatch) stays(row processRow) bool {
+	m, known := w.members[row.pid]
+	return known && m.started == row.started && m.pgid == row.pgid
+}
+
+// marked asks the mark about pid once: a process is under the launch's profile
+// from its first moment or never.
+func (w *memoryWatch) marked(pid int) bool {
+	if w.mark == nil || w.others[pid] {
+		return false
+	}
+	if w.mark.holds(pid) {
+		return true
+	}
+	w.others[pid] = true
+	return false
 }
 
 // walk records queue and its descendants as the members and sums them.
 func (w *memoryWatch) walk(byPID map[int]processRow, children map[int][]int, queue []int) int64 {
-	members := map[int]int{}
+	members := map[int]member{}
 	var total int64
 	for len(queue) > 0 {
 		pid := queue[0]
@@ -143,7 +180,12 @@ func (w *memoryWatch) walk(byPID map[int]processRow, children map[int][]int, que
 			continue
 		}
 		row := byPID[pid]
-		members[pid] = row.pgid
+		m, known := w.members[pid]
+		if !known || m.started != row.started {
+			m = member{started: row.started, kill: pinProcess(pid, row.started, w.mark)}
+		}
+		m.pgid = row.pgid
+		members[pid] = m
 		total += row.rss
 		queue = append(queue, children[pid]...)
 	}
@@ -153,35 +195,53 @@ func (w *memoryWatch) walk(byPID map[int]processRow, children map[int][]int, que
 
 // killMembers kills every process of the last reading. The group kill alone
 // misses one that started a session of its own.
-func (w *memoryWatch) killMembers() {
-	for pid := range w.members {
-		if p, err := os.FindProcess(pid); err == nil {
-			_ = p.Kill() //nolint:errcheck // already gone is the goal
-		}
+func (w *memoryWatch) killMembers(ctx context.Context) {
+	for _, m := range w.members {
+		m.kill(ctx)
 	}
 }
 
 // endEscaped kills the members that left the leader's group and outlived it.
+// A tree that cannot be read at the end is unmeasured: nothing shows it is
+// gone.
 func (w *memoryWatch) endEscaped(ctx context.Context) {
-	for deadline := time.Now().Add(escapeGrace); ; time.Sleep(escapePoll) {
-		rows, err := readProcesses(ctx)
-		if err != nil || !w.outside(rows) {
-			return
-		}
-		if time.Now().Before(deadline) {
-			continue
-		}
+	rows, err := w.settle(ctx)
+	switch {
+	case err != nil:
+		w.report.unmeasured = true
+	case rows != nil:
 		w.report.escaped = true
 		w.total(rows)
-		w.killMembers()
+	default:
 		return
+	}
+	w.killMembers(ctx)
+}
+
+// settle gives the members that left the leader's group a moment to end, and
+// returns the listing that still shows one, nil when they are gone.
+func (w *memoryWatch) settle(ctx context.Context) ([]processRow, error) {
+	failures := 0
+	for deadline := time.Now().Add(escapeGrace); ; time.Sleep(escapePoll) {
+		rows, err := readProcesses(ctx, w.read)
+		switch {
+		case err != nil:
+			if failures++; failures >= memoryFailures {
+				return nil, err
+			}
+		case !w.outside(rows):
+			return nil, nil
+		case !time.Now().Before(deadline):
+			return rows, nil
+		default:
+			failures = 0
+		}
 	}
 }
 
 // outside reports whether a member that left the leader's group still runs.
 func (w *memoryWatch) outside(rows []processRow) bool {
 	return slices.ContainsFunc(rows, func(row processRow) bool {
-		pgid, known := w.members[row.pid]
-		return known && pgid == row.pgid && pgid != w.root
+		return w.stays(row) && row.pgid != w.root
 	})
 }

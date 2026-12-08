@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -18,10 +19,12 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	extensioncore "github.com/stainless-code/verdict/internal/core/extension"
+	"github.com/stainless-code/verdict/internal/shellquote"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 func TestMain(m *testing.M) {
+	extensioncore.OthersWrite = testenv.PastSystemTemp(extensioncore.OthersWrite)
 	os.Exit(testenv.Main(m))
 }
 
@@ -34,11 +37,15 @@ func fixture(t *testing.T, body string) config.PersonalExtension {
 	path := filepath.Join(t.TempDir(), "verdict-evidence-t")
 	script := "#!/bin/sh\n" + body + "\n"
 	writeExecutable(t, path, script)
-	sum := sha256.Sum256([]byte(script))
 	return config.PersonalExtension{
-		Name: "t", Kind: "evidence", Path: path, SHA256: hex.EncodeToString(sum[:]),
+		Name: "t", Kind: "evidence", Path: path, SHA256: digestOf(script),
 		TimeoutSeconds: 60, CPUSeconds: 30, MemoryMiB: 512,
 	}
+}
+
+func digestOf(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return hex.EncodeToString(sum[:])
 }
 
 func writeExecutable(t *testing.T, path, body string) {
@@ -70,13 +77,16 @@ func requireSandbox(t *testing.T) {
 	default:
 		t.Skip("no extension sandbox on " + runtime.GOOS)
 	}
-	ext := fixture(t, answering(`{"type":"result","status":"complete","candidates":[]}`))
-	_, err := host(t, "").Scan(t.Context(), &ext, content())
-	if ref, ok := errors.AsType[*core.RefusalError](err); ok && ref.Code == "extension-sandbox-unavailable" &&
-		runtime.GOOS == "linux" {
-		t.Skipf("no usable bubblewrap: %v", ref)
+	// Only a host where bubblewrap itself cannot start skips: verdict's own
+	// sandbox failing to build there is the failure under test.
+	if runtime.GOOS == "linux" {
+		bare := osexec.CommandContext(t.Context(), "bwrap", "--ro-bind", "/", "/", "--unshare-pid", "--unshare-net", "true")
+		if out, err := bare.CombinedOutput(); err != nil {
+			t.Skipf("no usable bubblewrap: %v: %s", err, out)
+		}
 	}
-	if err != nil {
+	ext := fixture(t, answering(`{"type":"result","status":"complete","candidates":[]}`))
+	if _, err := host(t, "").Scan(t.Context(), &ext, content()); err != nil {
 		t.Fatalf("the control extension: %v", err)
 	}
 }
@@ -327,16 +337,30 @@ func misplaced(t *testing.T, ext *config.PersonalExtension, checkout string) map
 	if err := os.WriteFile(plain.Path, []byte("#!/bin/sh\nexit 0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	body, err := os.ReadFile(ext.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inShared := at(filepath.Join(shared(t), "verdict-evidence-t"))
+	writeExecutable(t, inShared.Path, string(body))
+	loose := at(filepath.Join(t.TempDir(), "verdict-evidence-t"))
+	writeExecutable(t, loose.Path, string(body))
+	chmod(t, loose.Path, 0o722)
+	sharedTool := *ext
+	sharedTool.Tools = []config.PersonalExtensionTool{{Name: "engine", Path: inShared.Path, SHA256: inShared.SHA256}}
 	tool, changed := *ext, *ext
 	tool.Tools = []config.PersonalExtensionTool{{Name: "engine", Path: ext.Path, SHA256: strings.Repeat("0", 64)}}
 	changed.SHA256 = strings.Repeat("0", 64)
 	return map[string]unrunnable{
-		"changed program":      {"extension-digest-mismatch", "the program at", changed},
-		"changed tool":         {"extension-digest-mismatch", "the tool engine at", tool},
-		"inside the checkout":  {"extension-invalid", "inside the reviewed checkout", inside},
-		"through the checkout": {"extension-invalid", "inside the reviewed checkout", linked},
-		"not executable":       {"extension-invalid", "not an executable file", plain},
-		"missing":              {"extension-invalid", "cannot be read", at(filepath.Join(t.TempDir(), "verdict-evidence-t"))},
+		"in a shared directory": {"extension-invalid", "can be replaced by another user", inShared},
+		"writable by others":    {"extension-invalid", "can be replaced by another user", loose},
+		"a shared tool":         {"extension-invalid", "the tool engine at", sharedTool},
+		"changed program":       {"extension-digest-mismatch", "the program at", changed},
+		"changed tool":          {"extension-digest-mismatch", "the tool engine at", tool},
+		"inside the checkout":   {"extension-invalid", "inside the reviewed checkout", inside},
+		"through the checkout":  {"extension-invalid", "inside the reviewed checkout", linked},
+		"not executable":        {"extension-invalid", "not an executable file", plain},
+		"missing":               {"extension-invalid", "cannot be read", at(filepath.Join(t.TempDir(), "verdict-evidence-t"))},
 	}
 }
 
@@ -371,16 +395,18 @@ func TestUnpinnedProgramsNeverRun(t *testing.T) {
 }
 
 // reach is the fixture that reports, in its reason, every boundary it got
-// through. $1 of each probe is a path or a port.
-func reach(secret, relocated, checkoutFile, homeFile, port string) string {
+// through.
+func reach(secret, relocated, checkoutFile, homeFile, cached, port string) string {
+	q := shellquote.Arg
 	return `cat >/dev/null
 got=""
 try() { name=$1; shift; if "$@" >/dev/null 2>&1; then got="$got $name"; fi; }
-try read-credential cat '` + secret + `'
-try read-relocated cat '` + relocated + `'
-try read-checkout cat '` + checkoutFile + `'
-try write-checkout sh -c ': >> "` + checkoutFile + `"'
-try write-home sh -c ': > "` + homeFile + `"'
+try read-credential cat ` + q(secret) + `
+try read-relocated cat ` + q(relocated) + `
+try read-checkout cat ` + q(checkoutFile) + `
+try read-verdict-cache cat ` + q(cached) + `
+try write-checkout sh -c ': >> "$0"' ` + q(checkoutFile) + `
+try write-home sh -c ': > "$0"' ` + q(homeFile) + `
 try write-view sh -c ': > added'
 try change-view sh -c ': >> a.go'
 try change-program sh -c ': >> "$0"' "$0"
@@ -439,11 +465,14 @@ func TestSandboxBounds(t *testing.T) {
 	// A credential file the environment moved out of its usual place.
 	relocated := filepath.Join(outsideTemp(t), "moved-credentials")
 	untracked := filepath.Join(checkout, "untracked.env")
-	plant(t, secret, relocated, untracked)
-	ext := fixture(t, reach(secret, relocated, untracked, filepath.Join(home, "planted"), listening(t)))
+	// What another run left in verdict's cache directory.
+	cache := outsideTemp(t)
+	cached := filepath.Join(cache, "verdict", "extensions", "other", "view", "a.go")
+	plant(t, secret, relocated, untracked, cached)
+	ext := fixture(t, reach(secret, relocated, untracked, filepath.Join(home, "planted"), cached, listening(t)))
 	h := host(t, checkout)
 	h.Env[0] = "HOME=" + home
-	h.Env = append(h.Env, "AWS_SHARED_CREDENTIALS_FILE="+relocated)
+	h.Env = append(h.Env, "AWS_SHARED_CREDENTIALS_FILE="+relocated, "XDG_CACHE_HOME="+cache)
 	got, err := h.Scan(t.Context(), &ext, content())
 	if err != nil {
 		t.Fatal(err)

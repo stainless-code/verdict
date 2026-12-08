@@ -7,3 +7,7 @@ Verdict can now run external programs you allow, under a versioned JSON protocol
 `verdict extension test <name>` checks a program against the protocol.
 
 **Breaking:** the Opengrep pilot in `contrib/scanner-evidence/` is now an evidence extension. `scan.py` is removed: install `verdict-evidence-opengrep`, list it, and pass `--evidence opengrep`. It writes `extension-evidence.json` in the bundle instead of `x-scanner.json` and `x-scanner.md`.
+
+A program and its tools run from verified private copies, so each must be one self-contained file, in a place only you can write.
+
+On macOS, a process that a sandboxed review, verify command or extension leaves behind is now killed even after it starts its own session.

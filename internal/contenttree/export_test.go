@@ -119,3 +119,22 @@ func TestExportRefusesAMissingObject(t *testing.T) {
 		t.Errorf("err = %v, want the missing object named", err)
 	}
 }
+
+// TestExportedTreeIgnoresReplaceRefs pins that the tree named for a view is the
+// one the view is read from: a replace ref points neither elsewhere.
+func TestExportedTreeIgnoresReplaceRefs(t *testing.T) {
+	root, g := repo(t)
+	commit := git(t, root, "rev-parse", "HEAD")
+	want := git(t, root, "rev-parse", "HEAD^{tree}")
+	write(t, root, "app.go", "package other\n")
+	git(t, root, "commit", "-q", "-am", "other")
+	git(t, root, "replace", commit, "HEAD")
+
+	got, err := g.ExportedTree(t.Context(), commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("tree = %q, want %q", got, want)
+	}
+}

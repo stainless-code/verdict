@@ -74,7 +74,8 @@ func (h *Host) read(l *launch, output []byte, changed []Changed) (*Evidence, err
 			return nil, ref
 		}
 		out.Candidates = append(out.Candidates, Candidate{
-			RuleID: h.redact(c.ruleID), Path: c.path, Severity: c.severity, Message: h.redact(c.message),
+			// The view and the hunks were checked against the path itself.
+			RuleID: h.redact(c.ruleID), Path: h.redact(c.path), Severity: c.severity, Message: h.redact(c.message),
 			StartLine: c.startLine, Line: c.line, ChangedHunk: touches(changed, c),
 		})
 	}

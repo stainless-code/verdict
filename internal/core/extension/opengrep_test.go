@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -36,8 +35,8 @@ printf ']}'
 func opengrep(t *testing.T) config.PersonalExtension {
 	t.Helper()
 	requireSandbox(t)
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("no python3")
+	if _, err := os.Stat("/usr/bin/python3"); err != nil {
+		t.Skip("no python3 where the program's first line names it")
 	}
 	body, err := os.ReadFile(filepath.Join("..", "..", "..", "contrib", "scanner-evidence", "verdict-evidence-opengrep"))
 	if err != nil {

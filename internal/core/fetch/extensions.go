@@ -17,6 +17,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	extensioncore "github.com/stainless-code/verdict/internal/core/extension"
 	"github.com/stainless-code/verdict/internal/exclude"
+	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/storepath"
@@ -165,22 +166,32 @@ type extensionEvidence struct {
 	Extensions  []*extensioncore.Evidence `json:"extensions"`
 }
 
-// runExtensions runs the requested extensions over the reviewed content, adds
-// each report to the bundle's untrusted context and writes the structured
-// record. An earlier fetch's record is removed first, and its context too when
-// programs are about to run, so a refusal leaves no old report beside this
-// fetch's diff.
-func runExtensions(ctx context.Context, ctx2 *fetchRunCtx) error {
-	run := ctx2.extensions
+// dropOldEvidence removes what an earlier fetch's extensions reported, before
+// this one writes any bundle content: a refusal anywhere after that must leave
+// no old report beside a new diff. The context goes with it, as does any
+// context when programs are about to run.
+func dropOldEvidence(ctx2 *fetchRunCtx) *core.RefusalError {
 	path := ctx2.dir + "/" + extensionEvidenceFile
-	if err := storepath.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	err := storepath.Remove(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist) && ctx2.extensions == nil:
+		return nil
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not remove %s: %v", path, err)}
 	}
+	if err := writeContextFiles(ctx2.dir, nil, ""); err != nil {
+		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not remove the old context: %v", err)}
+	}
+	return nil
+}
+
+// runExtensions runs the requested extensions over the reviewed content, adds
+// each report to the bundle's untrusted context and writes the structured
+// record.
+func runExtensions(ctx context.Context, ctx2 *fetchRunCtx) error {
+	run := ctx2.extensions
 	if run == nil {
 		return nil
-	}
-	if err := writeContextFiles(ctx2.dir, nil, ""); err != nil {
-		return err
 	}
 	tree, err := run.contentTree(ctx)
 	if err != nil {
@@ -194,7 +205,7 @@ func runExtensions(ctx context.Context, ctx2 *fetchRunCtx) error {
 	if record.Extensions, err = run.scan(ctx, ctx2, content); err != nil {
 		return err
 	}
-	return writeRecord(path, &record)
+	return writeRecord(ctx2.dir+"/"+extensionEvidenceFile, &record)
 }
 
 func writeRecord(path string, record *extensionEvidence) error {
@@ -230,7 +241,7 @@ func (run *extensionRun) contentTree(ctx context.Context) (string, error) {
 		//nolint:wrapcheck // a typed refusal
 		return "", extensioncore.ContentUnavailable(first, "this bundle names no content to export")
 	}
-	tree, err := run.git.Commit(ctx, run.rev)
+	tree, err := run.git.ExportedTree(ctx, run.rev)
 	if err != nil {
 		return "", extensioncore.ContentUnavailable(first, core.Msgf( //nolint:wrapcheck // a typed refusal
 			"commit %s is not in this checkout (%v): fetch it with `git fetch`, then re-run", run.rev, err))
@@ -272,17 +283,35 @@ func reportExtension(r *session, report *extensioncore.Evidence) {
 
 // viewFilter withholds from the view what the review withholds from the
 // model: the secret set, the exclusion rules and the operator's privacy globs.
+// A rename is withheld under both names when either one is.
 func viewFilter(ctx2 *fetchRunCtx) (func(string) bool, error) {
 	policy, err := loadExclusionPolicy(ctx2)
 	if err != nil {
 		return nil, err
 	}
+	raw, err := noblock.ReadFile(ctx2.dir + suffixRawDiff)
+	if err != nil {
+		return nil, &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not read the bundle's diff: %v", err)}
+	}
 	secrets := exclude.Secrets()
 	privacy := ctx2.runner.privacy
-	return func(path string) bool {
-		_, drop := exclusionRule(secrets, policy.defaults, policy.explicit, policy.attrs, path, "")
-		return !drop && !privacy.Excluded(path)
-	}, nil
+	withheld := func(path, old string) bool {
+		_, drop := exclusionRule(secrets, policy.defaults, policy.explicit, policy.attrs, path, old)
+		return drop || privacy.Excluded(path) || old != "" && privacy.Excluded(old)
+	}
+	renamed := bothNames(hunks.Files(string(raw)), withheld)
+	return func(path string) bool { return !renamed[path] && !withheld(path, "") }, nil
+}
+
+// bothNames are the old and new name of every rename that is withheld.
+func bothNames(files []hunks.File, withheld func(path, old string) bool) map[string]bool {
+	out := map[string]bool{}
+	for i := range files {
+		if path, old := files[i].Path, files[i].OldPath; old != "" && old != path && withheld(path, old) {
+			out[path], out[old] = true, true
+		}
+	}
+	return out
 }
 
 // changedLines reads the bundle's new-side hunks, grouped by file.

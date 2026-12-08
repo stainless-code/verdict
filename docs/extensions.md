@@ -35,7 +35,10 @@ add to it.
       "path": "/home/you/.local/libexec/verdict-evidence-opengrep",
       "sha256": "<64 lowercase hex characters>",
       "tools": {
-        "opengrep": { "path": "/usr/local/bin/opengrep", "sha256": "<digest>" }
+        "opengrep": {
+          "path": "/home/you/.local/libexec/opengrep",
+          "sha256": "<digest>"
+        }
       },
       "timeout_seconds": 300,
       "cpu_seconds": 120,
@@ -58,12 +61,22 @@ add to it.
 A name is lowercase letters, digits and hyphens, up to 64 characters. The file
 holds at most 32 extensions of 16 tools each.
 
-Before each run Verdict hashes the program and every tool. A changed file refuses
-`extension-digest-mismatch`, and a path inside the reviewed checkout refuses
-`extension-invalid`. The program runs from a private copy of the bytes that were
-hashed, so **it must be a single self-contained file**. Tools are run where they
-are: a tool replaced after it was hashed, and anything a tool loads from beside
-itself, are not covered by its digest.
+A path inside the reviewed checkout refuses `extension-invalid`. So does one
+another user could replace: the file, or a directory above it or above a link on
+the way to it, is writable by someone else. A package manager's directory that a
+whole group can write is one of those.
+
+Each run copies the program and every tool into a private directory under your
+cache (`~/Library/Caches/verdict/extensions` on macOS,
+`${XDG_CACHE_HOME:-~/.cache}/verdict/extensions` on Linux), hashes the copies and
+runs only those. A copy that differs refuses `extension-digest-mismatch`, and a
+file replaced later is not run. A cache directory that is inside the checkout or
+writable by another user refuses `extension-sandbox-unavailable`.
+
+So **the program and each tool must be a single self-contained file**: what one
+loads from beside itself is not in the copy. A script's interpreter and the
+libraries it loads are not pinned. Name the interpreter by absolute path on the
+script's first line, which the script's digest covers.
 
 ## Run it
 
@@ -84,7 +97,9 @@ macOS, bubblewrap on Linux. Other systems refuse
 `extension-sandbox-unavailable`, and so does a sandbox that does not work. A
 program is never run unsandboxed.
 
-- **No network.**
+- **No network.** On Linux it can open no Unix socket either, so a service
+  listening on one is out of reach, and `io_uring` is refused. `amd64` and `arm64`
+  only.
 - **A read-only view of the reviewed content** as its working directory: the pull
   request's head commit, the local head, the working tree's content, or the staged
   index. A pull request's head commit must already be in your clone.
@@ -94,9 +109,12 @@ program is never run unsandboxed.
   `extension-content-unavailable`.
 - **One private writable directory**, removed after the run.
 - **It cannot read** your checkout, its other worktrees or git directory, the
-  shared temporary directories, or the credential files the review sandbox hides.
-- It **can** read the other files your account can read. Allow only programs you
-  would run yourself.
+  shared temporary directories, Verdict's own cache, or the credential files and
+  agent logins the review sandbox hides, with the files beside one whose names
+  start with its name.
+- It **can** read the other files your account can read. On macOS it can also
+  read the environment of your other processes, which Seatbelt cannot block.
+  Allow only programs you would run yourself.
 
 The environment holds exactly `PATH`
 (`/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin`), `HOME`, `TMPDIR`, `TMP`,
@@ -119,8 +137,9 @@ limit applies to each file, not to their total.
 
 To cancel, Verdict signals the program's process group with `SIGTERM`, then
 `SIGKILL` two seconds later. A program that leaves processes behind refuses
-`extension-failed`. On macOS a process that left the session before it was seen
-can outlive that kill; it stays inside the sandbox.
+`extension-failed`, and they are killed, including one that started its own
+session. A run whose memory cannot be measured is stopped and refuses
+`extension-sandbox-unavailable`.
 
 ## Protocol version 1
 
@@ -131,10 +150,11 @@ closes standard input. The program writes its two lines and exits 0.
 
 ```json
 {"type":"hello","kind":"evidence","name":"opengrep","protocol_versions":["1"],"limits":{"timeout_seconds":300,"cpu_seconds":120,"memory_mib":2048,"max_output_bytes":1048576,"max_candidates":200}}
-{"type":"request","method":"scan","params":{"view":"/abs/view","changed":[{"path":"a.go","ranges":[[3,9]]}],"tools":{"opengrep":"/usr/local/bin/opengrep"}}}
+{"type":"request","method":"scan","params":{"view":"/abs/view","changed":[{"path":"a.go","ranges":[[3,9]]}],"tools":{"opengrep":"/abs/run/bin/tools/opengrep/opengrep"}}}
 ```
 
-`changed` lists the changed files and their changed lines on the new side. Paths
+`tools` gives the path of this run's copy of each tool. `changed` lists the
+changed files and their changed lines on the new side. Paths
 are relative to the view and use `/`. A changed file can be missing from the view.
 
 A program **must ignore fields it does not know**, so Verdict can add some within
@@ -165,23 +185,15 @@ a third line, or a wrong type refuses `extension-bad-output`.
 
 Instead of its result, a program can print one error after the hello:
 
-```json
-{
-  "type": "error",
-  "code": "no-engine",
-  "message": "the engine is not installed"
-}
+```text
+{"type":"error","code":"no-engine","message":"the engine is not installed"}
 ```
 
 It refuses `extension-failed`. A program that speaks none of the offered versions
 prints this as its **only** line, which refuses `extension-protocol-mismatch`:
 
-```json
-{
-  "type": "error",
-  "code": "unsupported-protocol",
-  "message": "this program speaks version 2"
-}
+```text
+{"type":"error","code":"unsupported-protocol","message":"this program speaks version 2"}
 ```
 
 A non-zero exit refuses `extension-failed`, quoting the redacted end of standard

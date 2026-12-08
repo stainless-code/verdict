@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/stainless-code/verdict/internal/jq"
@@ -888,6 +889,58 @@ func SeatbeltRegexQuote(path string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// SeatbeltRegex renders one rule on the regex `^<quoted path><tail>`.
+func SeatbeltRegex(b *strings.Builder, rule, path, tail string) error {
+	literal, err := SeatbeltLiteral("^" + SeatbeltRegexQuote(path) + tail)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(b, "(%s (regex %s))", rule, literal)
+	return nil
+}
+
+// PrefixDenials denies each path and every name that starts with it, whether
+// or not it exists yet: a token refresh writes the new login beside the old.
+func PrefixDenials(b *strings.Builder, paths []string) error {
+	for _, path := range paths {
+		if err := SeatbeltRegex(b, "deny file-read* file-write*", path, "[^/]*(/|$)"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PrefixSiblings is every file and directory beside one of paths whose name
+// starts with its name, the mounts' form of [PrefixDenials] for what exists
+// now. A directory that cannot be listed is an error unless it is not there:
+// what is in it cannot be hidden.
+func PrefixSiblings(paths []string) ([]string, error) {
+	var out []string
+	for _, path := range paths {
+		dir, name := filepath.Split(path)
+		entries, err := os.ReadDir(dir)
+		switch {
+		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
+			continue
+		case err != nil:
+			return nil, jq.NewErrf("%s cannot be listed (%v), so copies of %s beside it cannot be hidden", dir, err, name)
+		}
+		out = appendNamedAfter(out, dir, name, entries)
+	}
+	return CleanUnique(out), nil
+}
+
+// appendNamedAfter adds the files and directories of dir whose name starts with
+// name and is longer.
+func appendNamedAfter(out []string, dir, name string, entries []os.DirEntry) []string {
+	for _, e := range entries {
+		if e.Name() != name && strings.HasPrefix(e.Name(), name) && (e.Type().IsRegular() || e.IsDir()) {
+			out = append(out, filepath.Join(dir, e.Name()))
+		}
+	}
+	return out
 }
 
 // ReadRules renders one read-only allow per path; a blanket write denial

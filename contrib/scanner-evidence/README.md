@@ -6,22 +6,30 @@ a [Verdict evidence extension](../../docs/extensions.md): a separate program you
 install and list yourself. Verdict does not bundle it, discover it, or run it
 unless you list it and ask for it.
 
-Requirements: Linux with bubblewrap or macOS, Python 3.9+, and **Opengrep
-2.0.0**, installed and verified by you. Any other engine version gives an
+Requirements: Linux with bubblewrap or macOS, Python 3.9+ at
+`/usr/bin/python3`, and **Opengrep 2.0.0**, downloaded and verified by you. Any other engine version gives an
 `incomplete` result. Opengrep is LGPL-2.1; the starter rules are MIT
 ([`rules/LICENSE`](rules/LICENSE)) and live inside the program. No registry rules
 are included.
 
 ## Install
 
-Copy the program somewhere outside any checkout you review, then record both
-files' digests in your settings file
-(`~/.config/verdict/settings.json`):
+Copy the program and the engine's release binary somewhere outside any checkout
+you review, where no other user can write, then record both files' digests in
+your settings file (`~/.config/verdict/settings.json`):
 
 ```sh
+mkdir -p ~/.local/libexec
 install -m 755 contrib/scanner-evidence/verdict-evidence-opengrep ~/.local/libexec/
-shasum -a 256 ~/.local/libexec/verdict-evidence-opengrep /usr/local/bin/opengrep
+install -m 755 path/to/the/downloaded/opengrep ~/.local/libexec/opengrep
+shasum -a 256 ~/.local/libexec/verdict-evidence-opengrep ~/.local/libexec/opengrep
 ```
+
+Verdict runs verified copies of both. The engine therefore has to be one
+self-contained file, as the release binary is, not a package manager's wrapper
+script. The program is a Python script, and its interpreter is not pinned: the
+first line names `/usr/bin/python3`, so edit that line to the absolute path you
+trust before you record the digest.
 
 ```json
 {
@@ -32,7 +40,7 @@ shasum -a 256 ~/.local/libexec/verdict-evidence-opengrep /usr/local/bin/opengrep
       "sha256": "<digest of the program>",
       "tools": {
         "opengrep": {
-          "path": "/usr/local/bin/opengrep",
+          "path": "/home/you/.local/libexec/opengrep",
           "sha256": "<digest of the engine>"
         }
       }

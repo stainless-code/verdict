@@ -65,11 +65,11 @@ var hintRules = []HintRule{
 	{codes: []string{"extension-unlisted"}, hint: "try: add the extension to extensions in your settings file " +
 		"with its absolute path and sha256 (docs/extensions.md), then re-run"},
 	{codes: []string{"extension-invalid"}, hint: "try: point the entry at an executable file outside the reviewed " +
-		"checkout, then re-run"},
+		"checkout that only you can replace, then re-run"},
 	{codes: []string{"extension-digest-mismatch"}, hint: "try: read the program you now have, and record its new " +
 		"sha256 only if you trust it"},
-	{codes: []string{"extension-sandbox-unavailable"}, hint: "try: on Linux install bubblewrap and allow " +
-		"unprivileged user namespaces; extensions run on Linux and macOS only"},
+	{codes: []string{"extension-sandbox-unavailable"}, hint: "try: fix what the message names; on Linux install " +
+		"bubblewrap and allow unprivileged user namespaces; extensions run on Linux and macOS only"},
 	{codes: []string{"extension-failed"}, hint: "try: check the extension's own requirements (verdict extension " +
 		"test <name>), then re-run, or drop --evidence"},
 	{codes: []string{"extension-bad-output"}, hint: "try: report it to the extension's author with the output of " +

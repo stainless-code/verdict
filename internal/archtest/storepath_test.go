@@ -77,7 +77,8 @@ var directMutations = map[string]int{
 	// the verified copy of a listed program, the conformance kit's samples.
 	"internal/contenttree/export.go":         1,
 	"internal/core/extension/conformance.go": 1,
-	"internal/core/extension/pin.go":         1,
+	"internal/core/extension/pin.go":         2, // one is the read-only open of a listed file
+	"internal/core/exec/mark_darwin.go":      1, // two empty files in a temp directory it just made
 	"internal/contenttree/files.go":          6,
 	"internal/contenttree/normalize.go":      1,
 	"internal/contenttree/stage.go":          1,
