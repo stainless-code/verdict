@@ -1,7 +1,8 @@
 package recordcore
 
 import (
-	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -177,34 +178,31 @@ func TestAnchorLeftOldSide(t *testing.T) {
 	}
 }
 
-// TestAnchorClassifyAllocsFlatInHunks proves the merge converts the hunk
-// index once per run: classifying one comment allocates the same bytes
-// whatever the index size, instead of copying it twice per comment.
-func TestAnchorClassifyAllocsFlatInHunks(t *testing.T) {
-	t.Parallel()
-	small := anchorClassifyBytes(t, 8)
-	large := anchorClassifyBytes(t, 512)
-	if large > small {
-		t.Errorf("classifyComment allocates %d B/op at 512 hunks and %d B/op at 8; the index is still rebuilt per comment",
-			large, small)
+// TestAnchorHunkIndexIsBuiltOncePerMerge proves a merge builds the hunk index
+// once, not once per finding. It swaps the builder, so it does not run in
+// parallel.
+func TestAnchorHunkIndexIsBuiltOncePerMerge(t *testing.T) {
+	builds, build := 0, loadHunkRows
+	t.Cleanup(func() { loadHunkRows = build })
+	loadHunkRows = func(path string) []hunks.Hunk {
+		builds++
+		return build(path)
 	}
-}
-
-func anchorClassifyBytes(t *testing.T, n int) uint64 {
-	t.Helper()
-	hs := make([]hunks.Hunk, 0, n)
-	for i := range n - 1 {
-		hs = append(hs, hunks.Hunk{File: fmt.Sprintf("f%05d.txt", i), Side: "NEW", Start: 1, End: 9})
+	st := anchorTestState()
+	st.anchorHunks = filepath.Join(t.TempDir(), "hunks.tsv")
+	if err := os.WriteFile(st.anchorHunks, []byte("notes.txt\tNEW\t1\t9\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	hs = append(hs, hunks.Hunk{File: "notes.txt", Side: "NEW", Start: 1, End: 9})
-	m := anchorComment("notes.txt", "2", "", "RIGHT")
-	res := testing.Benchmark(func(b *testing.B) {
-		b.Helper() // the closure is a measurement body, not a test (thelper)
-		b.ReportAllocs()
-		for b.Loop() {
-			st := &state{}
-			st.classifyComment(m, hs)
-		}
+	st.review = jq.NewObj("findings", []any{
+		anchorComment("notes.txt", "2", "", "RIGHT"),
+		anchorComment("notes.txt", "3", "", "RIGHT"),
+		anchorComment("notes.txt", "40", "", "RIGHT"),
 	})
-	return uint64(res.AllocedBytesPerOp())
+	st.validateAnchors()
+	if builds != 1 {
+		t.Errorf("the index was built %d times for three findings, want once", builds)
+	}
+	if len(st.kept) != 2 || len(st.moved) != 1 {
+		t.Errorf("kept=%d moved=%d, want the two inside the snapshot's hunk kept", len(st.kept), len(st.moved))
+	}
 }

@@ -494,7 +494,11 @@ func jqLine(v any) string {
 	return jq.R(v)
 }
 
-func loadHunkRows(path string) []hunks.Hunk {
+// loadHunkRows builds the hunk index from a hunks.tsv snapshot. It is a seam,
+// so a test can count the builds: a merge makes one, whatever it classifies.
+var loadHunkRows = readHunkRows
+
+func readHunkRows(path string) []hunks.Hunk {
 	raw, err := noblock.ReadFile(path)
 	if err != nil {
 		return nil
