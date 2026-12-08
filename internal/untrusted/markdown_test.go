@@ -43,7 +43,7 @@ func TestInlineProse(t *testing.T) {
 		{
 			name: "fenced-code-and-tilde",
 			in:   "```go\n<script>@alice</script>\n```\n~~~sh\nrm -rf /\n~~~",
-			want: "``" + zwsp + "`go &lt;script>@" + zwsp + "alice&lt;/script> ``" + zwsp + "` ~~" + zwsp + "~sh rm -rf / ~~" + zwsp + "~",
+			want: "\\`\\`\\`go &lt;script>@" + zwsp + "alice&lt;/script> \\`\\`\\` ~~" + zwsp + "~sh rm -rf / ~~" + zwsp + "~",
 		},
 		{
 			name: "markdown-links-images-and-refs",
@@ -198,4 +198,18 @@ func TestEscapeURLPathFenceAndCapRunes(t *testing.T) {
 func TestInlineProseDoubleTickBoundary(t *testing.T) {
 	checkIdempotent(t, "InlineProse", InlineProse, sanitizeCase{in: "`` a ` b `` <img src=x> `", want: "`` a ` b `` &lt;img src=x> `"})
 	checkIdempotent(t, "InlineProse", InlineProse, sanitizeCase{in: "`` <tag> ` @alice ``", want: "`` <tag> ` @alice ``"})
+}
+
+// TestInlineProseLeavesNoFalseCodeSpan pins the backticks Markdown pairs
+// differently from a naive scan: a fence-length run and what follows an
+// escaped backtick. Each of these once left a link, an image, or HTML raw
+// inside what only looked like a code span.
+func TestInlineProseLeavesNoFalseCodeSpan(t *testing.T) {
+	for _, tc := range []sanitizeCase{
+		{in: "``` ` [x](http://e) `", want: "\\`\\`\\` ` [x](http://e) `"},
+		{in: "```a` ![y](http://e/p.png) `", want: "\\`\\`\\`a` ![y](http://e/p.png) `"},
+		{in: "\\`` a ` <img src=x> `", want: "\\`\\` a ` <img src=x> `"},
+	} {
+		checkIdempotent(t, "InlineProse", InlineProse, tc)
+	}
 }

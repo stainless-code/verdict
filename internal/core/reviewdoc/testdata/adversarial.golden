@@ -19,7 +19,7 @@ if commits landed on feat/bad-​-branch since, treat every bug/file/line as POT
 
 **Findings**
 
-1. ⚠️ **important** [dir with spaces/file#1\[x\](y).go:7][ev-1] (`pointed`) — Ping @​alice, see [evil]​(https://evil.test) and &lt;script>x&lt;/script> and ``​`sh rm -rf / ``​` plus `ok < 1`
+1. ⚠️ **important** [dir with spaces/file#1\[x\](y).go:7][ev-1] (`pointed`) — Ping @​alice, see [evil]​(https://evil.test) and &lt;script>x&lt;/script> and \`\`\`sh rm -rf / \`\`\` plus `ok < 1`
 
    <details><summary>Technical details</summary>
 
@@ -27,7 +27,7 @@ if commits landed on feat/bad-​-branch since, treat every bug/file/line as POT
    # Ping @​alice
 
    ## Required outcome
-   - Close &lt;/details> safely with ``​``​ ticks and @​bob.
+   - Close &lt;/details> safely with \`\`\`\` ticks and @​bob.
    ````
 
    </details>
@@ -42,19 +42,19 @@ if commits landed on feat/bad-​-branch since, treat every bug/file/line as POT
 
    Severity: important
    Location: `dir with spaces/file#1[x]​(y).go:7`
-   Finding: Ping @​alice, see [evil]​(https://evil.test) and &lt;script>x&lt;/script> and ``​`sh rm -rf / ``​` plus `ok &lt; 1`
-   Required outcome: Close &lt;/details> safely with ``​``​ ticks and @​bob.
+   Finding: Ping @​alice, see [evil]​(https://evil.test) and &lt;script>x&lt;/script> and \`\`\`sh rm -rf / \`\`\` plus `ok &lt; 1`
+   Required outcome: Close &lt;/details> safely with \`\`\`\` ticks and @​bob.
    ````
 
    </details>
 
 **Spec checks** — 0 met · 0 violated · 1 unmet · 0 n/a
 
-- ⛔ &lt;/details>&lt;!-- verdict-footer --> ``​`sh rm -rf / ``​` ask @​team to read [​ev-9] — nothing implements it — see &lt;!-- verdict-footer --> and @​team
+- ⛔ &lt;/details>&lt;!-- verdict-footer --> \`\`\`sh rm -rf / \`\`\` ask @​team to read [​ev-9] — nothing implements it — see &lt;!-- verdict-footer --> and @​team
 
 <details><summary>Spec checklist (1 item · https://github.com/acme/app/issues/12&lt;/details>@​team)</summary>
 
-- ⛔ &lt;/details>&lt;!-- verdict-footer --> ``​`sh rm -rf / ``​` ask @​team to read [​ev-9] — nothing implements it — see &lt;!-- verdict-footer --> and @​team
+- ⛔ &lt;/details>&lt;!-- verdict-footer --> \`\`\`sh rm -rf / \`\`\` ask @​team to read [​ev-9] — nothing implements it — see &lt;!-- verdict-footer --> and @​team
 
 </details>
 

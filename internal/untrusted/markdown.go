@@ -15,6 +15,7 @@ const (
 	evRefPrefix = "[ev-"
 	hrMinRun    = 3
 	maxListDigs = 9
+	escapedTick = "\\`"
 )
 
 // InlineProse sanitizes untrusted text for a single-line Markdown context.
@@ -177,19 +178,27 @@ func CapRunes(s string, maxRunes int) string {
 	return s
 }
 
+// writeBacktickSegment writes the code span a backtick run opens, or the run
+// as literal text. It must agree with Markdown about which backticks delimit a
+// span: text this pass left raw, believing it was code, would otherwise render
+// as a link, an image, or HTML. So a run that opens no span here is written so
+// it can open none: a fence-length run, and what is left of a run whose first
+// backtick is escaped, backtick by backtick escaped.
 func writeBacktickSegment(out *strings.Builder, flat string, i int) int {
 	run := runLen(flat[i:], '`')
-	if run < fenceRunMin {
-		if !isEscaped(flat, i) {
-			if closeIdx := findClosingTickRun(flat, i+run, run); closeIdx > i {
-				out.WriteString(fence.Safe(flat[i : closeIdx+run]))
-				return closeIdx + run
-			}
+	switch {
+	case isEscaped(flat, i):
+		out.WriteByte('`')
+		out.WriteString(strings.Repeat(escapedTick, run-1))
+	case run >= fenceRunMin:
+		out.WriteString(strings.Repeat(escapedTick, run))
+	default:
+		if closeIdx := findClosingTickRun(flat, i+run, run); closeIdx > i {
+			out.WriteString(fence.Safe(flat[i : closeIdx+run]))
+			return closeIdx + run
 		}
 		out.WriteString(flat[i : i+run])
-		return i + run
 	}
-	out.WriteString(fence.BreakRuns(flat[i:i+run], '`'))
 	return i + run
 }
 
