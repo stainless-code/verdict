@@ -56,7 +56,7 @@ type memoryWatch struct {
 	// exited is still counted.
 	members map[int]member
 	// mark finds a process of a sandbox launch that left the tree before any
-	// reading saw it, and others are those it ruled out, by start time: a later
+	// reading saw it, and others are those it ruled out, by identity: a later
 	// process given the number is asked about again.
 	mark   *launchMark
 	others map[int]string
