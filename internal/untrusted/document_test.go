@@ -238,12 +238,13 @@ func TestCutsBoundWhatTheyRepeat(t *testing.T) {
 }
 
 // TestSplitCutsACodeSpanOverSeveralLines covers a span the sanitizers never
-// write, which still has to fit the host's limit.
+// write. Each chunk still fits, and stays on one line, where a long delimiter
+// cannot open a fence.
 func TestSplitCutsACodeSpanOverSeveralLines(t *testing.T) {
 	t.Parallel()
 	half := strings.Repeat("0", 200)
-	for _, chunk := range chunksOf("`"+half+"\n"+half+"`", minFuzzBudget) {
-		if len(chunk) > minFuzzBudget || !strings.HasPrefix(chunk, "`") || !strings.HasSuffix(chunk, "`") {
+	for _, chunk := range chunksOf("x ```"+half+"\n"+half+"```", minFuzzBudget) {
+		if len(chunk) > minFuzzBudget || strings.Contains(chunk, "\n") || strings.Count(chunk, "```")%2 != 0 {
 			t.Fatalf("chunk %q is %d bytes", chunk, len(chunk))
 		}
 	}
