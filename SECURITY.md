@@ -478,9 +478,17 @@ followed by whether a direct `sysctl` call still read it:
 
 `ps` is setuid and `sandbox-exec` refuses to start it, which does not help: a
 direct call, or a re-signed copy of `ps`, reads the same data. verdict warns,
-naming the variables and never their values, when its own environment carries a
-secret-named one; it neither edits other processes nor refuses to launch. A
-route to another process's environment that does not go through
+naming the variables and never their values, when its own environment carries one
+that counts. A variable counts when its value is at least 8 bytes and its name,
+in any case and ignoring trailing digits and underscores, ends in `token`,
+`secret`, `key`, `password`, `_pat`, `_auth`, `_credential`, `_credentials`,
+`_pass`, `_pwd` or `_passphrase`, or is `AWS_ACCESS_KEY_ID`, `SSH_AUTH_SOCK` or
+`SSH_AGENT_PID`. A review leaves out the variable its agent signs in with, which
+it hands to the agent: `ANTHROPIC_API_KEY` for `claude`, `OPENAI_API_KEY` for
+`codex`, `GEMINI_API_KEY` for `agy`. A `claude` review whose only secret is
+`ANTHROPIC_API_KEY` therefore does not warn; `verify --sandbox` and a process
+extension count all three. verdict neither edits other processes nor refuses to
+launch. A route to another process's environment that does not go through
 `kern.procargs2`, or a profile that could deny that sysctl while the programs
 verdict launches still start, is in scope.
 
@@ -499,13 +507,22 @@ repository does not yet meet, is
 Verdict spawns three kinds of child, and their environments differ on purpose.
 Do not "fix" the inherited side: it is the documented local posture.
 
+One rule holds for all of them: no child gets a home that resolves against the
+directory it runs in, which can be the checkout under review. An unset or
+relative `HOME` is replaced with the account's home from the user database, and a
+relative XDG base directory is dropped; with no home to give, the child does not
+start (`internal/childenv`; the [manual](docs/manual.md#child-environment-what-inherits-what-is-explicit)
+states the Windows rule). A syntactic guard in `internal/archtest` fails on a
+process built without it. A repository's `.config/gh`, `.npmrc` or `.sigstore`
+read as the operator's own through an unset or relative `HOME` is in scope.
+
 - **Inherited: the fixed `gh` and `git` argv verdict itself issues** (fetch,
   post, triage, `doctor`, and the base-owned control reads). These run with
   the developer's environment because verdict is a local CLI acting for the
   operator: the calls must use the operator's existing `gh` auth and git
   configuration, and shadowing either would break the command rather than
   harden it. A `gh` spawn passes no environment, so the child inherits the
-  parent's (`internal/core/exec`). The host choice is not inherited: when the
+  parent's, under the home rule above (`internal/core/exec`). The host choice is not inherited: when the
   target names a host (a URL or `origin` target, `demo <url>`, and every
   `post`, which pins to its bundle's host), every `gh` and `glab` argv names it
   explicitly (`core.PinHostArgv`), so `GH_HOST` or `GITLAB_HOST` cannot redirect

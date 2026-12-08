@@ -65,12 +65,13 @@ func exposedSecretsWarning(mechanism string, environ []string) string {
 		return ""
 	}
 	why := "sandbox-exec cannot hide other processes' environments from the command (macOS kern.procargs2)"
+	section := "Other processes' environments on macOS"
 	if mechanism == sandboxMechanismUnshareNet {
-		why = "the network-only sandbox leaves the host /proc readable to the command"
+		why, section = "the network-only sandbox leaves the host /proc readable to the command", "Hostile-PR sandbox recipe"
 	}
 	return why + ", and verdict's own environment carries " + names +
 		" — unset them before verifying a hostile PR, or run the bwrap recipe in a Linux VM " +
-		"(docs/manual.md, Hostile-PR sandbox recipe)"
+		"(docs/manual.md, " + section + ")"
 }
 
 // ExposedSecretNames lists the secret-named variables in environ for the

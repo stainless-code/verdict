@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/stainless-code/verdict/internal/childenv"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 )
@@ -58,6 +59,9 @@ func (req *Request) run(ctx context.Context, argv []string) (int, error) {
 	cmd.Stderr = req.Stderr
 	cmd.Env = req.EnvSlice
 	cmd.WaitDelay = commandWaitDelay
+	if err := childenv.Apply(cmd); err != nil {
+		return 0, jq.Sealed("run "+argv[0], err)
+	}
 	err := cmd.Run()
 	if err == nil {
 		return 0, nil

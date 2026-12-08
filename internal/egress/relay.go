@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/childenv"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -131,7 +132,10 @@ func Relay(args []string, stderr io.Writer) int {
 	//nolint:gosec // G204: the argv verdict built for the agent, run as is
 	cmd := exec.CommandContext(context.Background(), argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	return exitStatus(cmd.Run(), stderr)
+	if err = childenv.Apply(cmd); err == nil {
+		err = cmd.Run()
+	}
+	return exitStatus(err, stderr)
 }
 
 func exitStatus(err error, stderr io.Writer) int {

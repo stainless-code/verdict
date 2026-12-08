@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/childenv"
 	"github.com/stainless-code/verdict/internal/core"
 )
 
@@ -76,6 +77,11 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	proc.Dir = cmd.Dir
 	proc.ExtraFiles = cmd.ExtraFiles
 	proc.WaitDelay = waitDelay
+	if err := childenv.Apply(proc); err != nil {
+		err = fmt.Errorf("%s: %w", argv[0], err)
+		// Callers that read only the streams still show why.
+		return core.Result{Stderr: err.Error()}, err //nolint:wrapcheck // spawn message assembled here
+	}
 	if err := setGroup(proc, cmd.NewSession); err != nil {
 		return core.Result{}, err
 	}

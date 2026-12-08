@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/childenv"
 	"github.com/stainless-code/verdict/internal/core"
 )
 
@@ -173,26 +174,15 @@ func spawnWatched(ctx context.Context, cmd *core.Command, owner *canceller) (*wa
 	}
 	proc.Cancel = owner.own(proc, cmd.GracePeriod, cancelHook(ctx, proc, cmd.GracePeriod, &owner.expired))
 	proc.WaitDelay = waitDelay
-	out := newBoundedBuffer(outputCap(cmd.OutputCap, VerifyOutputCap), captureTail)
-	proc.Stdout = out
-	if cmd.StdoutTap != nil {
-		// The tap reads stdout alone, uncapped by the tail capture: stderr
-		// never reaches it.
-		proc.Stdout = io.MultiWriter(out, cmd.StdoutTap)
-	}
-	proc.Stderr = out
-	if cmd.StdoutSink != nil {
-		proc.Stdout = cmd.StdoutSink
-	}
-	var stderr *boundedBuffer
-	if cmd.StderrTailCap > 0 {
-		stderr = newBoundedBuffer(cmd.StderrTailCap, captureTail)
-		proc.Stderr = io.MultiWriter(out, stderr)
-	}
+	out, stderr := captureInto(proc, cmd)
 	proc.Env = cmd.Env
 	proc.Stdin = cmd.Stdin
 	proc.Dir = cmd.Dir
 	proc.ExtraFiles = cmd.ExtraFiles
+	if err := childenv.Apply(proc); err != nil {
+		releaseTree(proc)
+		return nil, fmt.Errorf("start command: %w", err) //nolint:wrapcheck // the refusal's own words
+	}
 	leader, err := holdLeader(proc)
 	if err != nil {
 		releaseTree(proc)
@@ -210,6 +200,27 @@ func spawnWatched(ctx context.Context, cmd *core.Command, owner *canceller) (*wa
 		return nil, err
 	}
 	return &watched{proc: proc, leader: leader, out: out, stderr: stderr}, nil
+}
+
+// captureInto wires proc's streams as cmd asks: the combined capture, and the
+// stderr tail when cmd caps one.
+func captureInto(proc *osexec.Cmd, cmd *core.Command) (out, stderr *boundedBuffer) {
+	out = newBoundedBuffer(outputCap(cmd.OutputCap, VerifyOutputCap), captureTail)
+	proc.Stdout = out
+	if cmd.StdoutTap != nil {
+		// The tap reads stdout alone, uncapped by the tail capture: stderr
+		// never reaches it.
+		proc.Stdout = io.MultiWriter(out, cmd.StdoutTap)
+	}
+	proc.Stderr = out
+	if cmd.StdoutSink != nil {
+		proc.Stdout = cmd.StdoutSink
+	}
+	if cmd.StderrTailCap > 0 {
+		stderr = newBoundedBuffer(cmd.StderrTailCap, captureTail)
+		proc.Stderr = io.MultiWriter(out, stderr)
+	}
+	return out, stderr
 }
 
 // cancelHook is the Cancel hook both commanders install: it ends the command's

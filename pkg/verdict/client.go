@@ -11,6 +11,7 @@ import (
 	"time"
 
 	skillfs "github.com/stainless-code/verdict"
+	"github.com/stainless-code/verdict/internal/childenv"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -346,7 +347,13 @@ func (a *commanderAdapter) LookPath(tool string) error {
 
 // Run implements core.Commander.
 func (a *commanderAdapter) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
-	res, err := a.c.Run(ctx, &Command{Argv: cmd.Argv, Stdin: cmd.Stdin, Env: cmd.Env, Dir: cmd.Dir})
+	// The injected runner starts the process, so its environment is settled
+	// here, as the built-in runners settle theirs.
+	child := &osexec.Cmd{Env: cmd.Env, Dir: cmd.Dir}
+	if err := childenv.Apply(child); err != nil {
+		return core.Result{}, &commanderError{err: err}
+	}
+	res, err := a.c.Run(ctx, &Command{Argv: cmd.Argv, Stdin: cmd.Stdin, Env: child.Env, Dir: cmd.Dir})
 	if err != nil {
 		return core.Result{}, &commanderError{err: err}
 	}

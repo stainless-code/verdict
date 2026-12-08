@@ -6434,12 +6434,14 @@ The prefs file ends env sprawl without forcing migration. Path:
 respected when it is an absolute path, and ignored when it is relative, as XDG
 says; the `$schema` key carries a schema hint that is never fetched).
 `HOME` must be absolute too. A relative one counts as no home, since it would
-name a file in whatever directory `verdict` runs in: no personal settings are
-read, spend limits and privacy exclusions included, and `verdict` warns. The
-same holds for everything else it keeps under `HOME` (the journal, skill
-installs, host MCP configs, the installer's receipt, the discovery registry).
-On Windows an unset `HOME` means `USERPROFILE`; Git Bash passes native programs
-a Windows-style `HOME`. Elsewhere an unset `HOME` is no home.
+name a file in whatever directory `verdict` runs in, and so does an unset one.
+With no home and no absolute `XDG_CONFIG_HOME`, no personal settings are read,
+spend limits and privacy exclusions included, and `verdict` warns. The same
+holds for everything else it keeps under `HOME` (the journal, skill installs,
+host MCP configs, the installer's receipt, the discovery registry). On Windows
+an unset `HOME` means `USERPROFILE`; Git Bash passes native programs a
+Windows-style `HOME`. The programs `verdict` starts still get an absolute `HOME`
+(see [Child environment](#child-environment-what-inherits-what-is-explicit)).
 The file carries the four presentation namespaces below plus the typed personal
 layer (`review`, `spend`, `privacy`) described under "Typed repository
 configuration" above, operator-defined agents under `agents`, the org pack
@@ -7959,6 +7961,20 @@ Documented so nobody "fixes" it: verdict's children do not all get the same
 environment, and the split is deliberate (the security rationale is in
 `SECURITY.md` § Child process environment).
 
+- **Every child gets an absolute `HOME`.** A tool joins an unset or relative
+  `HOME` to the directory it runs in, so a reviewed repository's
+  `.config/gh/hosts.yml` would sign `gh` in, and its `config.yml` could redirect
+  API calls. When `HOME` is unset or relative, every program `verdict` starts
+  (`gh`, `glab`, `git`, `curl`, `cosign`, package managers, agents, verify
+  commands) gets the account's home from the user database instead; `verdict`
+  itself still reads no settings from it. A relative `XDG_CONFIG_HOME`,
+  `XDG_CACHE_HOME`, `XDG_DATA_HOME` or `XDG_STATE_HOME` is dropped from the
+  child's environment, as the XDG specification says to ignore it. If the user
+  database names no home for the account, the program is not started and the
+  error says to set `HOME`. On Windows, where `HOME` is normally unset, an
+  absolute `USERPROFILE` is enough and nothing is added; a relative `HOME` is
+  replaced there too. The two system tools `verdict` runs for itself, `getent`
+  (with an empty environment) and `taskkill`, read no home and are left alone.
 - The `gh` and `git` calls **verdict issues itself** (fetch, post, triage,
   `doctor`, and the base-owned control reads) **inherit your environment**.
   That is the point: they must use your `gh` auth and your git config,

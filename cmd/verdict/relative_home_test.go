@@ -60,17 +60,26 @@ func plant(t *testing.T, path, body string) {
 	}
 }
 
-// A relative HOME drops the operator's limits too, so it is never silent.
-func TestARelativeHomeWarns(t *testing.T) {
-	hermeticEnv(t)
-	t.Chdir(t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("HOME", "rel")
-	_, _, errOut := runCapture(t, []string{"pack", "list"})
-	const want = `warn: HOME "rel" is not an absolute path, so no personal settings are read, ` +
-		"spend limits and privacy exclusions included: set HOME to your home directory\n"
-	if !strings.Contains(errOut, want) {
-		t.Errorf("stderr = %q, want %q", errOut, want)
+// A HOME that names no settings file drops the operator's limits too, so it
+// is never silent.
+func TestAHomeThatNamesNoSettingsWarns(t *testing.T) {
+	const dropped = "so no personal settings are read, spend limits and privacy exclusions included: " +
+		"set HOME to your home directory\n"
+	for home, want := range map[string]string{
+		"rel": `warn: HOME "rel" is not an absolute path, ` + dropped,
+		"":    "warn: HOME is unset, " + dropped,
+	} {
+		t.Run("HOME="+home, func(t *testing.T) {
+			hermeticEnv(t)
+			t.Chdir(t.TempDir())
+			t.Setenv("XDG_CONFIG_HOME", "")
+			t.Setenv("USERPROFILE", "")
+			t.Setenv("HOME", home)
+			_, _, errOut := runCapture(t, []string{"pack", "list"})
+			if !strings.Contains(errOut, want) {
+				t.Errorf("stderr = %q, want %q", errOut, want)
+			}
+		})
 	}
 }
 

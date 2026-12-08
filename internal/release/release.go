@@ -31,6 +31,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/childenv"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storepath"
@@ -448,6 +449,9 @@ func runCosign(ctx context.Context, req *Request, cosign string, args []string) 
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	cmd.WaitDelay = commandWaitDelay
+	if err := childenv.Apply(cmd); err != nil {
+		return []byte(err.Error()), jq.Sealed("cosign", err)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		return []byte(stderr.String()), jq.Sealed("cosign", err)

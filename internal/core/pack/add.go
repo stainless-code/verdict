@@ -429,6 +429,11 @@ func cloneSource(
 	if err != nil {
 		return nil, badPack(fmt.Sprintf("could not create a pack work dir: %v", err))
 	}
+	// A relative TMPDIR would make the throwaway home below relative, and the
+	// runner replaces such a home with the operator's own.
+	if tmp, err = filepath.Abs(tmp); err != nil {
+		return nil, badPack(fmt.Sprintf("could not create a pack work dir: %v", err))
+	}
 	cleanup := func() { _ = storepath.RemoveAll(tmp) }
 	if ref := prepareGitEnv(tmp); ref != nil {
 		cleanup()

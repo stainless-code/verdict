@@ -119,8 +119,11 @@ program is never run unsandboxed.
 - It **can** read the other files your account can read. On macOS it can also
   read the environment of your
   [other processes](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#other-processes-environments-on-macos), and the
-  run warns when Verdict's own environment carries a secret. Allow only programs
-  you would run yourself.
+  run warns when Verdict's own environment carries a secret-named variable, such
+  as `GH_TOKEN`, with a value of at least 8 bytes. That check goes by name and
+  length: a credential inside `DATABASE_URL`, or a `GH_TOKEN` shorter than 8
+  bytes, does not trigger it, and it never looks at your other processes. Allow
+  only programs you would run yourself.
 
 The environment holds exactly `PATH`
 (`/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin`), `HOME`, `TMPDIR`, `TMP`,
