@@ -595,7 +595,7 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 		return nil, "", err
 	}
 	in := hostsandbox.Inputs{AccountHome: hostsandbox.AccountHome(), ChildEnv: env, HostEnv: st.req.Environ}
-	credentials, err := in.CredentialLocations(st.workDir(), true)
+	credentials, err := in.ReviewLocations(ownLogins(def), st.workDir(), true)
 	if err != nil {
 		return nil, "", err //nolint:wrapcheck // the shared resolver's message is the refusal's reason
 	}
@@ -612,6 +612,16 @@ func (st *state) buildBox(ctx context.Context, def *agentcatalog.Launch) (*revie
 	}
 	why, perr := st.probeBox(ctx, box)
 	return box, why, unproven(box.mechanism, why, perr)
+}
+
+// ownLogins names the catalog row whose login files stay readable to its own
+// launch ([hostsandbox.Inputs.ReviewLocations]). An operator's prefs entry
+// owns none, as it owns no state a credential sits in.
+func ownLogins(def *agentcatalog.Launch) string {
+	if def.Source == agentSourcePrefs {
+		return ""
+	}
+	return def.Name
 }
 
 // unproven refuses a bubblewrap whose probe did not pass, however it failed.

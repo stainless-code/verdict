@@ -189,7 +189,7 @@ var escapeRows = []escapeRow{
 		pass:    []string{"--sandbox", "danger-full-access"},
 	},
 	{
-		agent: "opencode", stateVar: "XDG_DATA_HOME", stateRel: "opencode/snapshot/x/config", otherCred: ".pi/agent/auth.json",
+		agent: "opencode", stateVar: "XDG_DATA_HOME", stateRel: "opencode/snapshot/x/config", otherCred: ".factory/auth.v2.file",
 		config: []string{
 			".config/opencode/plugin/x.js", ".config/opencode/opencode.json",
 			".cache/opencode/node_modules/x/index.js", ".local/share/opencode/bin/x",

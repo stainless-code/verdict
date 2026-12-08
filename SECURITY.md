@@ -198,9 +198,10 @@ In scope (highest priority first):
   directory with a link (its own entry is pinned, a linked state path
   refuses, and the state is re-checked before every launch). It cannot read
   the credential table `verify --sandbox` hides (`~/.ssh`, `~/.aws`, gh and
-  glab tokens, `.netrc`, `.git-credentials`, the agent logins of codex,
-  opencode (its whole data directory: logins, MCP logins, and the database
-  that holds them), pi, claude, copilot and gemini, the X11
+  glab tokens, `.netrc`, `.git-credentials`, the saved logins each catalog
+  agent declares, listed in the manual under "Agent login files" (opencode's
+  whole data directory among them: logins, MCP logins, and the database that
+  holds them), the X11
   cookie, the 1Password, Bitwarden and Secretive ssh-agent socket
   directories, the rest of that list and the variables that relocate them),
   except its own login where allowed, nor the host temp roots (and on Linux
@@ -235,7 +236,10 @@ In scope (highest priority first):
   connects, or reaches a service past that policy is a vulnerability. Not
   boundaries, and so not findings: everything else stays readable (the agent
   reads the tree and its own config; on Linux a sibling launch's snapshot
-  outside a hidden temp root too); on Linux a credential path replaced by
+  outside a hidden temp root too); claude reads `~/.claude.json` under
+  `--allow-shell` as well, a `/login` API key saved there included; a key you
+  type into an agent's general settings or model file, and the login of an
+  agent whose store the manual says is not established, are not hidden; on Linux a credential path replaced by
   renaming a directory above it that is outside your homes and that you
   neither own nor can write, which takes another user; on both platforms a
   credential linked or moved, alone or with a directory above it, deeper into a
