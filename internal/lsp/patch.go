@@ -3,6 +3,8 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -292,7 +294,7 @@ func (s *Server) buffersOf(root *servedRoot, rel string) []fixcore.Buffer {
 		switch {
 		case slices.Contains(c.names, rel):
 			exact = append(exact, c.buffers...)
-		case sameFile(root.Path, rel, c.names):
+		case mayBeSameFile(root.Path, rel, c.names):
 			aliased = append(aliased, c.buffers...)
 		}
 	}
@@ -340,16 +342,18 @@ func (d *document) copies() []fixcore.Buffer {
 	return out
 }
 
-// sameFile reports that one of names is the file at rel under root.
-func sameFile(root, rel string, names []string) bool {
+// mayBeSameFile reports that one of names is the file at rel under root, or
+// that the disk holds neither and so cannot say: an unsaved new file then
+// refuses the create, whatever case it is spelled in.
+func mayBeSameFile(root, rel string, names []string) bool {
 	stat := func(name string) (os.FileInfo, error) { return os.Stat(filepath.Join(root, filepath.FromSlash(name))) }
-	want, err := stat(rel)
-	if err != nil {
-		return false
-	}
+	want, wantErr := stat(rel)
 	return slices.ContainsFunc(names, func(name string) bool {
 		got, err := stat(name)
-		return err == nil && os.SameFile(want, got)
+		if errors.Is(wantErr, fs.ErrNotExist) && errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+		return wantErr == nil && err == nil && os.SameFile(want, got)
 	})
 }
 

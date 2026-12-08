@@ -856,3 +856,20 @@ func TestPackRunForARemovedRootIsDropped(t *testing.T) {
 	}
 	finishOK(t, s, 5)
 }
+
+// TestAnUnsavedNewFileBlocksItsCreate: with neither spelling on disk nothing
+// says whether they are one file, so an unsaved New.txt refuses a patch that
+// creates new.txt, on any filesystem.
+func TestAnUnsavedNewFileBlocksItsCreate(t *testing.T) {
+	t.Parallel()
+	root := fixtureRoot(t)
+	writeFile(t, root, ".verdict/state/local-1/fix.patch", "diff --git a/new.txt b/new.txt\nnew file mode 100644\n"+
+		"index 0000000000000000000000000000000000000000..ce013625030ba8dba906f756967f9e9ca394464a\n"+
+		"--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+hello\n")
+	s := edits(t, newConfig(root), root, editor())
+	openDoc(s, fileURI(root, "New.txt"), 1, "typed, never saved\n")
+	frames, got := execute(s, 3, CommandApplyPatch, bundleArg(root))
+	refusedWith(t, "apply", &got, "patch-stale")
+	askedNothing(t, frames)
+	finishOK(t, s, 4)
+}
