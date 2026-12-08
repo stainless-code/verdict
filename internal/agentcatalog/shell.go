@@ -42,9 +42,10 @@ type Shell struct {
 	// Agent is the name one review launch gives the agent Config defines, and
 	// "" everywhere else (NameAgent).
 	Agent string
-	// Rejects is a settings key with which the CLI ignores ConfigVar's whole
-	// value, verdict's settings in it included.
-	Rejects string
+	// SkipsWhole is a CLI that skips ConfigVar's whole value, verdict's
+	// settings in it included, when any part of it fails the CLI's checks.
+	// Verdict cannot run those checks, so a review owns the whole value.
+	SkipsWhole bool
 }
 
 // NameAgent gives the launch's agent a name no settings can hold an entry
@@ -108,12 +109,12 @@ func noShellAgent(citation, variable, denied string) Shell {
 	}
 }
 
-// kiloShell denies Kilo's. Its V1 decoder throws on the V2 `permissions`
-// key, and a variable that throws is warned about and skipped.
+// kiloShell denies Kilo's. A variable its decoder throws on, such as one
+// holding the V2 `permissions` key, is warned about and skipped whole.
 func kiloShell() Shell {
 	// https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/v2-compat.ts
 	shell := noShellAgent("https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts",
 		"KILO_CONFIG_CONTENT", `{"background_process":"deny","bash":"deny","task":"deny"}`)
-	shell.Rejects = "permissions"
+	shell.SkipsWhole = true
 	return shell
 }

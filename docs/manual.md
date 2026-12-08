@@ -4764,9 +4764,11 @@ to the `build` or `code` agent do not apply to it. Neither CLI may hand the
 review to a server that is already running and never read the denial:
 `opencode` gets an `XDG_STATE_HOME` of its own, `kilo` gets `KILO_NO_DAEMON=1`,
 and `--agent`, `--server` (`opencode`), and `--attach` (`kilo`) after `--`
-refuse `bad-flags`. `kilo` ignores the whole variable when it holds a
-`permissions` key, so such a value refuses `agent-runs-code`. It also ignores a
-value it rejects for any other reason, so keep yours valid. A `--print` render
+refuse `bad-flags`. `kilo` skips the whole variable, the denial included, when
+any part of it is invalid (a `permissions` key is one such part), and verdict
+cannot run its checks, so a review refuses `agent-runs-code` while
+`KILO_CONFIG_CONTENT` is set: unset it for the review, or pass `--allow-shell`,
+which leaves the variable as you set it. A `--print` render
 carries neither the variable nor `--agent`.
 
 #### Tooling an agent starts by itself

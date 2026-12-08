@@ -46,8 +46,8 @@ func TestReviewTurnsAgentToolingOff(t *testing.T) {
 			want: `OPENCODE_CONFIG_CONTENT={` + openCodeAgent + `,"formatter":false,"lsp":false}`,
 		},
 		{
-			name: "kilo", agent: "kilo", match: "--cloud-fork",
-			have: `KILO_CONFIG_CONTENT={"lsp":true}`,
+			name: "kilo, which takes no value of yours", agent: "kilo", match: "--cloud-fork",
+			have: "KILO_CONFIG_CONTENT=",
 			want: `KILO_CONFIG_CONTENT={"agent":{"verdict-review":{"mode":"primary","permission":` +
 				`{"background_process":"deny","bash":"deny","task":"deny"}}},"default_agent":"verdict-review",` +
 				`"formatter":false,"lsp":false}`,

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"runtime"
-	"slices"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
@@ -134,43 +133,14 @@ func (st *state) sandboxArgs(def *agentcatalog.Launch) {
 	def.SnapshotWriteArgs, def.Confinement = def.BoxedArgs, ""
 }
 
-// rejectedKey refuses a settings value holding key, at the top or on an agent
-// under any of the names agents are read from: the CLI would ignore the whole
-// value, verdict's settings in it included.
-func rejectedKey(value, variable, key, agent string) error {
-	if key == "" {
+// ownedWhole refuses a value the operator set in a variable the CLI skips
+// whole when any part of it is invalid: one key of the operator's that the
+// CLI rejects would drop verdict's denial with it, and verdict cannot run the
+// CLI's checks.
+func ownedWhole(value, variable, agent string, whole bool) error {
+	if !whole || strings.TrimSpace(value) == "" {
 		return nil
 	}
-	settings, err := settingsObject(value)
-	if err != nil {
-		return err
-	}
-	if holdsRejected(settings, key) {
-		return jq.NewErrf("%s has a `%s` key, with which %s ignores the whole value", variable, key, agent)
-	}
-	return nil
-}
-
-func holdsRejected(settings map[string]json.RawMessage, key string) bool {
-	if _, ok := settings[key]; ok {
-		return true
-	}
-	return slices.ContainsFunc([]string{"agent", "agents", "mode"}, func(from string) bool {
-		return anAgentHolds(settings[from], key)
-	})
-}
-
-// anAgentHolds reports whether any entry of agents has key. A value that is not
-// an object of objects holds no agent's key.
-func anAgentHolds(agents json.RawMessage, key string) bool {
-	var entries map[string]map[string]json.RawMessage
-	if json.Unmarshal(agents, &entries) != nil {
-		return false
-	}
-	for _, entry := range entries {
-		if _, ok := entry[key]; ok {
-			return true
-		}
-	}
-	return false
+	return jq.NewErrf("%s is set, and %s skips the whole value when any part of it is invalid, "+
+		"verdict's denial included; unset it for the review", variable, agent)
 }

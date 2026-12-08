@@ -44,7 +44,9 @@ func settingsOf(t *testing.T, env []string, variable string) reviewSettings {
 // TestReviewAgentIsOneNoSettingsCanHaveAnEntryFor proves an entry of the
 // operator's under verdict's agent name, in every key the CLI reads agents
 // from, reaches no review: the launch defines its agent under a name of its
-// own, selects it, and leaves the operator's entries alone.
+// own, selects it, and leaves the operator's entries alone. Kilo takes no
+// value of the operator's (TestReviewRefusesSettingsKiloWouldIgnoreWhole);
+// TestReviewTurnsAgentToolingOff pins its own agent.
 func TestReviewAgentIsOneNoSettingsCanHaveAnEntryFor(t *testing.T) {
 	t.Parallel()
 	granting := `{"verdict-review":{"permission":{"bash":"allow"},` +
@@ -54,13 +56,6 @@ func TestReviewAgentIsOneNoSettingsCanHaveAnEntryFor(t *testing.T) {
 			agent: "opencode", variable: "OPENCODE_CONFIG_CONTENT",
 			denied: `{"mode":"primary","permission":{"bash":"deny","task":"deny"}}`,
 			have:   `{"agent":` + granting + `,"agents":` + granting + `,"mode":` + granting + `}`,
-		},
-		{
-			agent: "kilo", variable: "KILO_CONFIG_CONTENT", match: "--cloud-fork",
-			denied: `{"mode":"primary","permission":{"background_process":"deny","bash":"deny","task":"deny"}}`,
-			have: `{"agent":{"verdict-review":{"permission":{"bash":"allow"}}},` +
-				`"agents":{"verdict-review":{"description":"mine"}},` +
-				`"mode":{"verdict-review":{"permission":{"*":"allow"}}}}`,
 		},
 	} {
 		t.Run(tc.agent, func(t *testing.T) {
@@ -108,8 +103,10 @@ func TestReviewAgentNameIsNewOnEveryLaunch(t *testing.T) {
 	}
 }
 
-// TestReviewRefusesSettingsKiloWouldIgnoreWhole proves a value Kilo rejects,
-// which would drop verdict's settings with the operator's, starts nothing.
+// TestReviewRefusesSettingsKiloWouldIgnoreWhole proves any value of the
+// operator's starts nothing: Kilo skips the whole variable when part of it is
+// invalid, verdict's settings included, so even a value that looks valid
+// could drop the denial.
 func TestReviewRefusesSettingsKiloWouldIgnoreWhole(t *testing.T) {
 	t.Parallel()
 	for _, have := range []string{
@@ -117,6 +114,8 @@ func TestReviewRefusesSettingsKiloWouldIgnoreWhole(t *testing.T) {
 		`{"agents":{"mine":{"permissions":[]}}}`,
 		`{"agent":{"mine":{"permissions":[]}}}`,
 		`{"mode":{"mine":{"permissions":[]}}}`,
+		`{"model":"anthropic/some-model"}`,
+		`{"lsp":"not-a-boolean"}`,
 	} {
 		t.Run(have, func(t *testing.T) {
 			t.Parallel()
@@ -134,7 +133,7 @@ func assertKiloRefuses(t *testing.T, have string) {
 	req.Environ = append(req.Environ, "KILO_CONFIG_CONTENT="+have)
 	_, ref := Run(t.Context(), req)
 	if ref == nil || ref.Code != "agent-runs-code" || !strings.Contains(ref.Message,
-		"KILO_CONFIG_CONTENT has a `permissions` key, with which kilo ignores the whole value") {
+		"KILO_CONFIG_CONTENT is set, and kilo skips the whole value when any part of it is invalid") {
 		t.Fatalf("refusal = %v", ref)
 	}
 	if n := len(agent.launches()); n != 0 {

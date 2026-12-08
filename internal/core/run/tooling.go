@@ -66,7 +66,7 @@ func toolingEnv(env []string, def *agentcatalog.Launch) ([]string, error) {
 	have := envValue(env, name, runtime.GOOS == "windows")
 	value, err := settingsOff(have, def.Tooling.ConfigFalse)
 	if err == nil && def.Shell.ConfigVar != "" {
-		if err := rejectedKey(have, name, def.Shell.Rejects, def.Name); err != nil {
+		if err := ownedWhole(have, name, def.Name, def.Shell.SkipsWhole); err != nil {
 			return nil, err
 		}
 		value, err = settingsOver(value, def.Shell.LaunchConfig())
