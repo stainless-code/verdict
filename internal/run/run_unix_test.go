@@ -320,7 +320,7 @@ func TestRunLaunchesAndHandsOff(t *testing.T) {
 		t.Fatalf("exit = %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 	for _, want := range []string{
-		"» round 1/2: claude -p --disallowedTools=Bash,PowerShell --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-work/**) <prompt>", "» wrote .verdict/state/local-work/review.json",
+		"» round 1/2: claude -p --disallowedTools=Bash,PowerShell,LSP --setting-sources=user --strict-mcp-config --permission-mode default --allowedTools=Edit(./.verdict/state/local-work/**/*.json) <prompt>", "» wrote .verdict/state/local-work/review.json",
 		"» recorded .verdict/state/local-work/launcher.json",
 	} {
 		if !strings.Contains(out, want) {
@@ -413,7 +413,7 @@ func TestRunPrintMatchesTheRealInvocation(t *testing.T) {
 	argv[0] = "claude"
 	assertPrintedMatchesSpawned(t, printed, argv)
 	assertArgvPrefix(t, argv, []string{
-		"claude", "-p", "--disallowedTools=Bash,PowerShell", "--setting-sources=user", "--strict-mcp-config", "--permission-mode", "default", "--allowedTools=Edit(./.verdict/state/local-work/**)",
+		"claude", "-p", "--disallowedTools=Bash,PowerShell,LSP", "--setting-sources=user", "--strict-mcp-config", "--permission-mode", "default", "--allowedTools=Edit(./.verdict/state/local-work/**/*.json)",
 		"--model", "opus",
 	})
 }
@@ -729,7 +729,8 @@ func TestRunAgyWarnsOnStderrAtLaunch(t *testing.T) {
 		t.Errorf("--print stderr = %q, want empty", printDiag)
 	}
 
-	code, out, diag := runVerb(t, f, "--agent", "agy", "--allow-unsandboxed-review", "--rounds", "1")
+	// agy reviews only on the operator's opt-in.
+	code, out, diag := runVerb(t, f, "--agent", "agy", "--allow-shell", "--allow-unsandboxed-review", "--rounds", "1")
 	if code != cli.ExitOK {
 		t.Fatalf("run exit = %d, want 0\nstdout: %s\nstderr: %s", code, out, diag)
 	}

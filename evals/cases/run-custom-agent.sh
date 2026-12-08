@@ -104,6 +104,10 @@ assert_json_field "--print keeps the directive last" "true" \
 
 # --- the launch: one process, provenance marked as prefs, one review ---------
 run_review run acme/app "$LOCAL" --finders 1 --agent local --json -- --model test-model
+assert_exit "a prefs-defined agent needs the tooling opt-in" 1
+assert_refusal "prefs agent without the opt-in" "agent-runs-code"
+
+run_review run acme/app "$LOCAL" --finders 1 --agent local --allow-agent-tooling --json -- --model test-model
 assert_exit "a prefs-defined agent launches" 0
 assert_envelope "custom agent launch"
 assert_json_field "the launch accepts one fresh review" "true" '.data.artifact_fresh'
@@ -131,7 +135,7 @@ done
 set +e
 (
   cd "$EVAL_SANDBOX" || exit 99
-  PATH="$MINBIN" "$EVAL_CLI" run acme/app "$LOCAL" --agent local --json >"$EVAL_OUT" 2>"$EVAL_ERR"
+  PATH="$MINBIN" "$EVAL_CLI" run acme/app "$LOCAL" --agent local --allow-agent-tooling --json >"$EVAL_OUT" 2>"$EVAL_ERR"
 )
 # shellcheck disable=SC2034 # EVAL_STATUS is read by assert_exit in the caller
 EVAL_STATUS=$?

@@ -97,7 +97,8 @@ func usageText() string {
 		"        vibe|zcode>\n" +
 		"      [--finders <1|2, default 2>] [--budget <auto|light|standard|deep>] [--recipe <slug>]\n" +
 		"      [--stage <n>] [--timeout <secs, default 300>] [--rounds <n, default 2>]\n" +
-		"      [--print] [--resume] [--allow-shell] [--allow-unsandboxed-review] [--require-coverage]\n" +
+		"      [--print] [--resume] [--allow-shell] [--allow-agent-tooling] [--allow-unsandboxed-review]\n" +
+		"      [--require-coverage]\n" +
 		"      [-- <agent args>...] [--json]\n" +
 		"    launch YOUR agent as two isolated whole-diff finders with opposite-finder cross-checks.\n" +
 		"    --finders 1 restores one finder; --print/--stage require it. Recipes supply declarative context.\n" +
@@ -107,8 +108,8 @@ func usageText() string {
 		"    every finder and cross-check that still passes, re-runs only the incomplete phases,\n" +
 		"    and fails closed with resume-drift or cannot-resume before launching anything.\n" +
 		"    Discovery denies the shell: every launch -- finders, cross-checks, repair rounds, drain --\n" +
-		"    carries the row's documented tool restrictions (claude: --disallowedTools=Bash,PowerShell, bob:\n" +
-		"    --disable-tool-groups execute,mcp, pi: --exclude-tools bash,powershell), which block shell\n" +
+		"    carries the row's documented tool restrictions (claude: --disallowedTools=Bash,PowerShell,LSP,\n" +
+		"    bob: --disable-tool-groups execute,mcp, pi: --exclude-tools bash,powershell), which block shell\n" +
 		"    execution while leaving file reads and the review.json write. --allow-shell restores the\n" +
 		"    row's own tools; no flag after '--' drops the restriction, and the flag it uses (pi's\n" +
 		"    --exclude-tools, bob's --disable-tool-groups) is verdict's on review launches: passing it is\n" +
@@ -120,12 +121,17 @@ func usageText() string {
 		"    no permission flags, no write allow rule in your Claude settings; codex: its own sandbox) and\n" +
 		"    every other agent refuses review-sandbox-unavailable; a policy that cannot be built, or a bwrap\n" +
 		"    that fails its check, refuses all; --allow-unsandboxed-review runs every launch without it.\n" +
+		"    Without --allow-shell a review also starts no tooling of the agent's own that runs code from\n" +
+		"    the reviewed tree (language servers, formatters, installs): claude, kilo, opencode and qwen\n" +
+		"    get a switch, and an agent with none, or one nobody can check, or one you define, refuses\n" +
+		"    agent-runs-code; --allow-agent-tooling accepts it and keeps the shell denial. The manual's\n" +
+		"    Review configuration lists each agent.\n" +
 		"    verify --sandbox is untouched. On Linux the sandbox also has a network of its own, left through\n" +
 		"    verdict's HTTPS proxy to the agent's provider hosts, your sandbox.egress_hosts, and your\n" +
 		"    sandbox.loopback_ports; claude, opencode, pi and your agents with egress_hosts review there,\n" +
 		"    others refuse. codex's own sandbox is outside that network boundary.\n" +
 		"    claude launches also carry a write grant to the launch's own bundle directory\n" +
-		"    (--allowedTools=Edit(./.verdict/state/<pr>/**)) so the review.json write needs no permission\n" +
+		"    (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json)) so the review.json write needs no permission\n" +
 		"    flag; it adds an allow rule and removes none from your Claude settings. Your own permission\n" +
 		"    flag after '--' drops it, and a symlinked or hard-linked bundle entry is refused.\n" +
 		"    --require-coverage repairs, then refuses coverage-incomplete, a review whose coverage\n" +
@@ -391,7 +397,8 @@ func usageText() string {
 		"  loop <owner/repo> --agent <name> [--max-rounds <1-20, default 3>] [--max-cost-usd <usd>]\n" +
 		"        [--max-severity <critical|important|informational, default important>]\n" +
 		"        [--timeout <duration, default 600s>] [--output <dir>] [--fix-prompt <file>]\n" +
-		"        [--sandbox | --sandbox-network-only | --no-sandbox] [--allow-unsandboxed-review] [--print]\n" +
+		"        [--sandbox | --sandbox-network-only | --no-sandbox] [--allow-unsandboxed-review]\n" +
+		"        [--allow-agent-tooling] [--print]\n" +
 		"        [-- <model flag> <m>] [--json]\n" +
 		"    the agent self-review loop over your working tree: each round runs fetch-local into a\n" +
 		"    fresh local bundle, run (review only, one finder, --require-coverage), record\n" +

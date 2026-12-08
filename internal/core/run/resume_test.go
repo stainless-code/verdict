@@ -1111,6 +1111,7 @@ func TestResumeRefusesChangedLaunchDefinition(t *testing.T) {
 	t.Parallel()
 	req, commander := resumeFixture(t, "local-resume-launch-def")
 	req.Agent = "local"
+	optIn(req)
 	defs := []config.PersonalAgent{{
 		Name: "local", Binary: "local-agent", Args: []string{"exec"}, PromptFlag: "-t",
 	}}
@@ -1147,7 +1148,7 @@ func TestLaunchDefDigestTracksEveryField(t *testing.T) {
 	}
 	restriction := []string{"--exclude-tools", "bash"}
 	review := []string{"--setting-sources=user"}
-	grant := []string{"--allowedTools=Edit(./.verdict/state/42/**)"}
+	grant := []string{"--allowedTools=Edit(./.verdict/state/42/**/*.json)"}
 	digest := launchDefDigest(&base, restriction, review, grant)
 	if digest == "" || digest != launchDefDigest(&base, restriction, review, grant) {
 		t.Fatalf("digest is not stable: %q", digest)
@@ -1195,7 +1196,7 @@ func TestResumeDetectsReviewFlagsDrift(t *testing.T) {
 	path := filepath.Join(commander.dir, launcherFile)
 	def, _ := lookupAgent(nameClaude)
 	restriction := discoveryRestriction(&def, false)
-	grant := []string{"--allowedTools=Edit(./.verdict/state/" + slug + "/**)"}
+	grant := []string{"--allowedTools=Edit(./.verdict/state/" + slug + "/**/*.json)"}
 	sealed := launchDefDigest(&def, restriction, reviewArgs(&def), grant)
 	raw := readFixtureFile(t, path)
 	if !strings.Contains(string(raw), sealed) {

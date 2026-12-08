@@ -1075,6 +1075,22 @@ func TestReplayStopsOnALinkedSeed(t *testing.T) {
 	}
 }
 
+// TestReplayStopsOnAnAgentNeedingAnOptIn proves an agent whose review needs
+// an opt-in, which replay has none of, ends the walk with nothing started.
+func TestReplayStopsOnAnAgentNeedingAnOptIn(t *testing.T) {
+	t.Parallel()
+	f := newReplayFixture(t)
+	f.plant(t, "write", "")
+	plantFakeBinary(t, filepath.Join(f.agentPath(), "crush"))
+	ref := runReplayRefusal(t, f.request(t, func(r *ReplayRequest) { r.Agent = "crush" }))
+	if ref.Code != "agent-runs-code" {
+		t.Fatalf("code = %q, want agent-runs-code (%s)", ref.Code, ref.Message)
+	}
+	if _, err := os.Stat(filepath.Join(f.repo.dir, ".verdict", "backtest", replayTestRun, "prs")); !os.IsNotExist(err) {
+		t.Errorf("a stopped run wrote resume records: %v", err)
+	}
+}
+
 // TestReplayStopsOnTheSandboxPolicy proves a launch the review sandbox refuses
 // ends the walk: the next candidate would meet the same policy on this host.
 func TestReplayStopsOnTheSandboxPolicy(t *testing.T) {
@@ -1150,8 +1166,8 @@ func TestReplayPassThroughReachesTheAgent(t *testing.T) {
 	lines := f.launchLines(t)
 	// The launch starts in its review snapshot of the replay checkout, whose
 	// bundle copy sits at the repository-relative path the grant names.
-	if lines[0][2] != "claude -p --disallowedTools=Bash,PowerShell --setting-sources=user --strict-mcp-config "+
-		"--permission-mode default --allowedTools=Edit(./.verdict/state/local-bt-1-ra/**) --model fast" {
+	if lines[0][2] != "claude -p --disallowedTools=Bash,PowerShell,LSP --setting-sources=user --strict-mcp-config "+
+		"--permission-mode default --allowedTools=Edit(./.verdict/state/local-bt-1-ra/**/*.json) --model fast" {
 		t.Errorf("agent argv = %q; want the restriction, the bundle grant, then the pass-through", lines[0][2])
 	}
 }

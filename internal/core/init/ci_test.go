@@ -154,7 +154,7 @@ func TestRenderWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 				"          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}",
 				`          if [ -n "${VERDICT_MODEL:-}" ]; then agent_args=(-- --model "$VERDICT_MODEL"); fi`,
 				"          # verdict adds only a write scoped to the review bundle " +
-					"(--allowedTools=Edit(./.verdict/state/<pr>/**));",
+					"(--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));",
 				"          # this agent's broader documented flag, --permission-mode acceptEdits, " +
 					"stays yours to append inside agent_args.",
 				"          # Install claude on the runner before this step: verdict installs",
@@ -620,7 +620,7 @@ func TestGitLabWorkflowCarriesTheAgentKeyWiring(t *testing.T) {
 			lines: []string{
 				"    VERDICT_AGENT: claude",
 				"      # verdict adds only a write scoped to the review bundle " +
-					"(--allowedTools=Edit(./.verdict/state/<pr>/**));",
+					"(--allowedTools=Edit(./.verdict/state/<pr>/**/*.json));",
 				"      #   curl -fsSL https://claude.ai/install.sh | bash",
 			},
 			absent: []string{"ANTHROPIC_API_KEY", "VERDICT_SKILL_AGENT"},

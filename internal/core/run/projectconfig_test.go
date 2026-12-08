@@ -233,6 +233,7 @@ func assertNothingLoads(t *testing.T, name, probeMatch string, planted []string,
 	agent := &probingAgent{act: loader.act, match: probeMatch}
 	req := request(root, agent)
 	req.Agent = name
+	optIn(req)
 	resp, ref := WithAgents(t.Context(), req, defs)
 	if ref != nil {
 		t.Fatalf("review refused: %v", ref)
@@ -334,6 +335,7 @@ func assertSwitchedOff(t *testing.T, name, probeMatch string, want []string) {
 	for _, variable := range projectLocators {
 		req.Environ = append(req.Environ, variable+"="+root)
 	}
+	optIn(req)
 	if _, ref := Run(t.Context(), req); ref != nil {
 		t.Fatalf("review refused: %v", ref)
 	}

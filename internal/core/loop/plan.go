@@ -97,6 +97,9 @@ func (lp *loop) reviewArgv(repo, local, timeout string) []string {
 	if lp.req.AllowUnsandboxedReview {
 		argv = append(argv, "--allow-unsandboxed-review")
 	}
+	if lp.req.AllowAgentTooling {
+		argv = append(argv, "--allow-agent-tooling")
+	}
 	if len(lp.req.AgentArgs) > 0 {
 		argv = append(append(argv, "--"), lp.req.AgentArgs...)
 	}

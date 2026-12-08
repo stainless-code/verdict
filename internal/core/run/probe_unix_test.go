@@ -189,6 +189,7 @@ func runWithProbeBudget(t *testing.T, root, name, bin string, budget time.Durati
 	req.AllowUnsandboxedReview = runtime.GOOS == "linux"
 	req.Environ = append(req.Environ, "HOME="+t.TempDir(), "PATH="+os.Getenv("PATH"))
 	req.ProbeTimeout = budget
+	optIn(req)
 	return Run(t.Context(), req)
 }
 

@@ -25,6 +25,7 @@ func TestOperatorAgentUsageLimitFollowsItsBinary(t *testing.T) {
 	cmdr := &scripted{res: core.Result{ExitCode: 7, Stderr: "ERROR: You've hit your usage limit.\n"}}
 	req := request(fixtureRoot(t), cmdr)
 	req.Agent = "local"
+	optIn(req)
 	_, ref := WithAgents(t.Context(), req, []config.PersonalAgent{def})
 	if ref == nil || ref.Code != "agent-failed" || !ref.AgentUsageLimited {
 		t.Fatalf("refusal = %+v, want a usage limit for the prefs-defined Codex agent", ref)
@@ -40,6 +41,7 @@ func TestOperatorAgentUsageLimitRecognizesWindowsShims(t *testing.T) {
 			cmdr := &scripted{res: core.Result{ExitCode: 7, Stderr: "ERROR: You've hit your usage limit.\n"}}
 			req := request(fixtureRoot(t), cmdr)
 			req.Agent = "local"
+			optIn(req)
 			_, ref := WithAgents(t.Context(), req, []config.PersonalAgent{def})
 			if ref == nil || ref.Code != "agent-failed" || !ref.AgentUsageLimited {
 				t.Fatalf("refusal = %+v, want a usage limit for %s", ref, binary)
@@ -85,6 +87,7 @@ func TestOperatorAgentLaunchAndPrint(t *testing.T) {
 	cmdr := &scripted{write: func() { writeReview(t, dir) }}
 	launchReq := request(root, cmdr)
 	launchReq.Agent = "local"
+	optIn(launchReq)
 	launchReq.PassThrough = []string{"--max-turns", "3"}
 	if _, ref := WithAgents(t.Context(), launchReq, defs); ref != nil {
 		t.Fatalf("launch refused: %v", ref)
@@ -108,6 +111,7 @@ func TestOperatorAgentMissingBinaryKeepsItsInstallHint(t *testing.T) {
 	root := fixtureRoot(t)
 	req := request(root, &scripted{})
 	req.Agent = "local"
+	optIn(req)
 	req.LookPath = missingLookPath
 	_, ref := WithAgents(t.Context(), req, []config.PersonalAgent{operatorDef("local")})
 	if ref == nil || ref.Code != codeAgentMissing {

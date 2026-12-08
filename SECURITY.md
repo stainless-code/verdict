@@ -133,7 +133,31 @@ In scope (highest priority first):
   operator to run; and `verify --sandbox`, whose verifier commands come from
   the reviewed tree by design. An operator-defined agent that reads project
   configuration under a name the manual does not list is the operator's to
-  configure, as is a language server an agent starts over the copy.
+  configure.
+  A review without `--allow-shell` or `--allow-agent-tooling` also starts no
+  tooling of the agent's own that runs code from the reviewed tree: no
+  language server, formatter, linter, dependency install, hook, or test run
+  that the agent starts by itself. A review launch and its identity probe set the switch an agent
+  documents, and an agent with none, or one nobody can check, refuses
+  `agent-runs-code` before anything starts, as does every agent defined in
+  `settings.json`:
+
+  | A review with the shell denied     | Agents                                                                                                                                                                  |
+  | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | sets the agent's switch            | `claude`, `kilo`, `opencode`, `qwen`                                                                                                                                    |
+  | launches: starts nothing by itself | `cline`, `codex`, `continue`, `dcode`, `dexto`, `forge`, `gemini`, `goose`, `jazz`, `kimi`, `kiro`, `kode`, `mcode`, `neovate`, `pi`, `vibe`, `zcode`                   |
+  | refuses: no switch turns it off    | `autohand`, `copilot`, `crush`, `grok`, `hermes`, `kimchi`, `openclaw`                                                                                                  |
+  | refuses: closed source, unverified | `adal`, `agy`, `amp`, `auggie`, `bob`, `codearts`, `codebuddy`, `commandcode`, `cortex`, `cursor`, `devin`, `droid`, `fx`, `junie`, `pa`, `qoder`, `qodercn`, `rovodev` |
+
+  The manual's Review configuration gives each agent's switch and source. A
+  review without the opt-in that starts an agent of the last two groups, or
+  one with a switch without it, is a vulnerability. Not covered: what the
+  model runs with its own tools (only `claude`, `pi`, and `bob` carry a shell
+  denial); a `claude` language server that serves `.json` files, or that a
+  write grant of the operator's own lets an edit start; hooks, plugins, and
+  tools the operator configured; managed configuration that outranks a
+  switch; and a command `--print` renders.
+
   Also in scope: the shell denial every review launch carries unless
   `--allow-shell` is set (`claude`, `pi`, `bob`; the operator may not pass the
   flag the denial uses), `claude`'s `--setting-sources=user` and
@@ -154,6 +178,7 @@ In scope (highest priority first):
   refuses every later copy. On Windows the fingerprint holds the first four
   alone, so a same-size rewrite that restores the modification time is not
   detected.
+
 - The review sandbox around every review launch (`run --agent` finders,
   cross-checks, repair rounds and drain, `loop`'s review, `demo` and
   `backtest` reviews; not the loop's fix spawn, which edits the checkout by

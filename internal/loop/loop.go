@@ -56,6 +56,8 @@ const (
 	// flagUnsandboxedReview runs the review step without verdict's OS
 	// sandbox; --no-sandbox is verify's alone.
 	flagUnsandboxedReview = "--allow-unsandboxed-review"
+	// flagAgentTooling is run's flag for the review step.
+	flagAgentTooling = "--allow-agent-tooling"
 	// flagSandbox and flagSandboxNet pass verify's own sandbox flags to the
 	// fix phase's verify step.
 	flagSandbox    = "--sandbox"
@@ -71,7 +73,8 @@ const (
 	msgUnknownFlag = "unknown flag '%s' for loop (want --agent <name>, --max-rounds <n>, " +
 		"--max-severity <critical|important|informational>, " +
 		"--max-cost-usd <usd>, --timeout <duration>, --output <dir>, --fix-prompt <file>, --sandbox, " +
-		"--sandbox-network-only, --no-sandbox, --allow-unsandboxed-review, --print, -- <agent args>, --json)"
+		"--sandbox-network-only, --no-sandbox, --allow-unsandboxed-review, --allow-agent-tooling, --print, " +
+		"-- <agent args>, --json)"
 	msgExtraArg = "loop takes one <owner/repo> positional; unexpected '%s'"
 )
 
@@ -93,13 +96,15 @@ type flags struct {
 	noSandbox  bool
 	// unsandboxedReview is --allow-unsandboxed-review.
 	unsandboxedReview bool
+	// agentTooling is --allow-agent-tooling.
+	agentTooling bool
 }
 
 // Run executes `loop <owner/repo> --agent <name> [--max-rounds <n>]
 // [--max-severity <tier>]
 // [--max-cost-usd <usd>] [--timeout <duration>] [--output <dir>]
 // [--fix-prompt <file>] [--sandbox | --sandbox-network-only]
-// [--allow-unsandboxed-review] [--print]
+// [--allow-unsandboxed-review] [--allow-agent-tooling] [--print]
 // [-- <agent args>...] [--json]`.
 func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Request) int {
 	r.Repo, r.Pr = req.Repo, ""
@@ -190,6 +195,7 @@ func loopRequest(r *cli.Runner, req *readcommon.Request, f *flags) (*loopcore.Re
 		VerifySandboxNetworkOnly: f.sandboxNet,
 		VerifyNoSandbox:          f.noSandbox,
 		AllowUnsandboxedReview:   f.unsandboxedReview,
+		AllowAgentTooling:        f.agentTooling,
 	}, nil
 }
 
@@ -366,6 +372,8 @@ func boolFlag(f *flags, arg string) *bool {
 		return &f.noSandbox
 	case flagUnsandboxedReview:
 		return &f.unsandboxedReview
+	case flagAgentTooling:
+		return &f.agentTooling
 	}
 	return nil
 }

@@ -183,7 +183,7 @@ calls_before="$(hoststub_count curl)"
 demo_run "$MINBIN" "$REPO"
 assert_exit "demo without an agent" 1
 assert_file_grep "the guide says what is missing" "$EVAL_ERR" \
-  'error: no coding agent CLI found on PATH — install one and re-run'
+  'error: no coding agent CLI the demo can pick found on PATH — install one and re-run'
 assert_file_grep "the guide names an install command" "$EVAL_ERR" 'install.sh'
 assert_file_grep "the guide names the --agent escape hatch" "$EVAL_ERR" 'pass --agent <name>'
 assert_eq "the agent-missing leg leaves no temp dir" 0 "$(temp_dirs)"

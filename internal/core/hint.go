@@ -47,6 +47,9 @@ const (
 		"built-in agent table), or pass --agent for the one you meant"
 	noOptOutSandboxHint = "try: on Linux install bubblewrap and allow unprivileged user namespaces, " +
 		"or pass --agent for one verified there"
+	// noOptInHint serves the verbs that cannot accept an agent's tooling.
+	noOptInHint = "try: pass --agent for one that needs no opt-in " +
+		"(the manual's Review configuration lists them)"
 )
 
 // hintRules is the ordered refusal-hint table (specific codes before the
@@ -425,6 +428,12 @@ var hintRules = []HintRule{
 	},
 	{codes: []string{"agent-missing"}, hint: "try: install the agent CLI (or put it on PATH), or re-run with " +
 		"--agent <name> for one you have"},
+	{
+		codes: []string{"agent-runs-code"}, hint: "try: pass --agent for one that needs no opt-in (the manual's " +
+			"Review configuration lists them), or, on run and loop, pass --allow-agent-tooling to accept " +
+			"that this one may run code from the reviewed tree",
+		verbs: &verbLines{demo: noOptInHint, drain: noOptInHint},
+	},
 	{codes: []string{"agent-spawn-failed"}, hint: "try: check the binary runs from your shell " +
 		"(permissions, shebang), then re-run"},
 	{

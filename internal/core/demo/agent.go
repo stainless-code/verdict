@@ -23,7 +23,7 @@ var guideAgents = []string{"claude", "codex", "opencode", "pi"}
 
 // msgNoAgent is the first line of the agent-missing refusal: what happened, and
 // the one action that fixes it.
-const msgNoAgent = "no coding agent CLI found on PATH — install one and re-run"
+const msgNoAgent = "no coding agent CLI the demo can pick found on PATH — install one and re-run"
 
 // detectAgent picks the first runnable shipped agent on PATH. Detection is a
 // binary-presence probe, not an authentication check: it is deterministic,
@@ -72,11 +72,13 @@ func runnableRow(name string) (agentcatalog.Launch, bool) {
 }
 
 // autoRunnable reports whether the demo may pick this row by itself. A row
-// carrying a launch warning soft-denies the writes a review needs, and a row
+// carrying a launch warning soft-denies the writes a review needs, a row
 // probing for its identity shares its binary name with another tool, so
-// neither can be attributed to the agent the operator actually has.
+// neither can be attributed to the agent the operator actually has, and a row
+// whose review needs an opt-in the demo has none of would only refuse.
 func autoRunnable(row agentcatalog.Agent) bool {
-	return row.Launch != nil && row.Launch.LaunchWarning == "" && len(row.Launch.ProbeArgs) == 0
+	return row.Launch != nil && row.Launch.LaunchWarning == "" && len(row.Launch.ProbeArgs) == 0 &&
+		row.Launch.Tooling.Refusal() == ""
 }
 
 // noAgentRefusal is the two-line setup guide the demo refuses with when

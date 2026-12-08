@@ -45,6 +45,9 @@ loop_leg() {
     mine) state="$HOME/.mine" ;;
   esac
   mkdir -p "$state"
+  # Nothing says what tooling a prefs-defined agent starts, so its review
+  # needs the opt-in; ahead of any `--`, which would swallow it.
+  [ "$agent" != mine ] || set -- --allow-agent-tooling "$@"
   export LOOP_MODE="$mode" LOOP_LOG="$state/$leg.log" LOOP_REPO="$repo"
   : >"$LOOP_LOG"
   set +e

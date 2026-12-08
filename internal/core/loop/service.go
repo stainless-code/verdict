@@ -154,6 +154,9 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	// touches verify's sandbox or the fix spawn, which edits the checkout by
 	// design.
 	AllowUnsandboxedReview bool
+	// AllowAgentTooling is --allow-agent-tooling, run's flag, for the review
+	// step.
+	AllowAgentTooling bool
 }
 
 // Response carries the loop outcome for the adapter.

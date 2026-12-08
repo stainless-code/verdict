@@ -49,6 +49,14 @@ Cause: the launcher could not write its provenance record.
 
 Fix: make the bundle directory writable (or re-fetch the bundle), then re-run `verdict run`.
 
+## `agent-runs-code`
+
+Cause: the agent starts tooling of its own that can run code from the reviewed tree (a language server, a formatter, a dependency install) and has no switch for it, nobody can tell what it starts, it is defined in `settings.json`, or the settings variable a switch goes in is not a plain JSON object. Nothing started. [Tooling an agent starts by itself](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#tooling-an-agent-starts-by-itself) lists each agent.
+
+Fix: pass `--agent` for one that needs no opt-in, or pass `--allow-agent-tooling` to `verdict run` or `verdict loop` to accept that its tooling may run code from the reviewed tree. For the settings variable, make it a plain JSON object or unset it.
+
+`drain`, `demo`, and `backtest replay` take no opt-in: pass `--agent` for one that needs none.
+
 ## `agent-spawn-failed`
 
 Cause: the agent binary resolved but could not be started.

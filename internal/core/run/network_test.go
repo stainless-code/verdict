@@ -27,6 +27,7 @@ func TestLinuxReviewRefusesAnUnverifiedAgent(t *testing.T) {
 	t.Parallel()
 	linuxOnly(t)
 	req, cmdr := sandboxRequest(t, "agy", lookEverything)
+	req.AllowAgentTooling = true
 	_, ref := Run(t.Context(), req)
 	assertUnavailable(t, ref, "agy is not verified to reach its model through verdict's proxy there; "+
 		"review with claude, codex, opencode, pi")
@@ -40,7 +41,7 @@ func TestLinuxReviewRefusesAnUnverifiedAgent(t *testing.T) {
 	assertPosture(t, runBoxed(t, render), "none", "unavailable")
 
 	bare, _ := sandboxRequest(t, "agy", lookEverything)
-	bare.AllowUnsandboxedReview = true
+	bare.AllowAgentTooling, bare.AllowUnsandboxedReview = true, true
 	assertPosture(t, runBoxed(t, bare), "none", "unsandboxed")
 }
 
@@ -48,6 +49,7 @@ func TestLinuxReviewRefusesAnUnverifiedAgent(t *testing.T) {
 func runPrefsAgent(t *testing.T, hosts []string) (*core.RunResponse, *core.RefusalError, *hostScripted) {
 	t.Helper()
 	req, cmdr := sandboxRequest(t, "mine", lookEverything)
+	req.AllowAgentTooling = true
 	resp, ref := WithAgents(t.Context(), req, []config.PersonalAgent{{
 		Name: "mine", Binary: "mine", EgressHosts: hosts,
 	}})

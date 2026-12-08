@@ -53,6 +53,9 @@ type Launch struct {
 	// launch's copy of the tree holds none of it, nor any other row's
 	// ([ProjectConfigPaths]).
 	Project ProjectConfig
+	// Tooling is what the CLI starts by itself over the tree, and how a
+	// review turns that off.
+	Tooling Tooling
 	// ProxySetting names the key of a file in the ephemeral home that the CLI
 	// takes as its HTTPS proxy when the environment sets none.
 	ProxySetting   *SeedKey
@@ -315,6 +318,16 @@ type ProjectState struct {
 // output directory.
 const ReviewDir = "{review-dir}"
 
+// claude's two restriction flags also keep its language servers off: the
+// denial covers the tool that starts one on request, and the grant covers
+// only the JSON files a review writes, since an edit starts the server that
+// covers the file. Both are the joined `=` form: `--disallowedTools` takes
+// `<tools...>`, and the separated form would swallow the directive.
+const (
+	claudeShellDenial = "--disallowedTools=Bash,PowerShell,LSP"
+	claudeReviewGrant = "--allowedTools=Edit(" + ReviewDir + "/**/*.json)"
+)
+
 // Usage describes one CLI's structured output that carries its run's cost or
 // token usage. Args request it (the first one is the flag an operator's own
 // spelling after `--` overrides); Format names the parser that reads it from
@@ -470,6 +483,7 @@ var catalog = []Agent{
 			Files:    []string{".adal/adal_oauth_creds.json", ".adal/mcp_oauth"},
 		},
 		Launch: &Launch{
+			Tooling:  closedSource("https://docs.sylph.ai/llms.txt"),
 			Project:  ProjectConfig{Paths: []string{".adal"}, Citation: "https://docs.sylph.ai/customize/plugins-and-skills.md"},
 			Citation: "https://docs.sylph.ai/integration/headless.md",
 			Binary:   "adal", ModelFlag: modelFlag, PromptFlag: "-q",
@@ -484,6 +498,7 @@ var catalog = []Agent{
 			Files:    []string{".gemini/antigravity-cli", ".gemini/antigravity"},
 		},
 		Launch: &Launch{
+			Tooling:            closedSource("https://github.com/google-antigravity/antigravity-cli"),
 			Project:            ProjectConfig{Paths: []string{configGemini, configAgents, configAgent}, Citation: docAgy},
 			Citation:           docAgy,
 			PermissionHint:     "--dangerously-skip-permissions",
@@ -513,6 +528,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
 		},
 		Launch: &Launch{
+			Tooling: closedSource("https://ampcode.com/docs/markdown/cli/settings"),
 			Project: ProjectConfig{
 				Paths:    []string{".amp", configAgents, configClaude},
 				Citation: "https://ampcode.com/docs/markdown/cli/settings",
@@ -532,6 +548,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "AUGMENT_CACHE_DIR", Root: ".augment"}},
 		},
 		Launch: &Launch{
+			Tooling: closedSource("https://docs.augmentcode.com/llms.txt"),
 			// .augmentignore: https://docs.augmentcode.com/cli/setup-auggie/workspace-indexing.md
 			Project: ProjectConfig{
 				Paths:    []string{".augment", ".augmentignore"},
@@ -558,6 +575,9 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: startsUnstoppably("https://github.com/autohandai/code-cli/blob/main/src/core/EnvironmentBootstrap.ts ; "+
+				"https://github.com/autohandai/code-cli/blob/main/src/core/CodeQualityPipeline.ts",
+				"dependency installs, linters, type checks, and tests of its own"),
 			Project: ProjectConfig{
 				Paths:    []string{".autohand"},
 				Citation: "https://github.com/autohandai/code-cli/blob/main/README.md",
@@ -590,6 +610,7 @@ var catalog = []Agent{
 			Files:    []string{".bob/settings/auth-secrets.json"},
 		},
 		Launch: &Launch{
+			Tooling: closedSource("https://bob.ibm.com/docs/shell/getting-started/start-bobshell-non-interactive"),
 			// .bobignore: https://bob.ibm.com/docs/shell/configuration/configuring
 			Project: ProjectConfig{
 				Paths:    []string{".bob", ".bobignore"},
@@ -615,6 +636,12 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envClaudeConfig, Root: rootClaude}, {Name: envClaudeConfig}},
 		},
 		Launch: &Launch{
+			Tooling: Tooling{
+				Citation: "https://code.claude.com/docs/en/tools-reference.md#lsp-tool-behavior" +
+					" ; https://code.claude.com/docs/en/plugins/code-intelligence.md",
+				Off:  "language servers, which it starts on its LSP tool or on an edit of a file one covers",
+				Args: []string{claudeShellDenial, claudeReviewGrant},
+			},
 			Project:            ProjectConfig{Paths: []string{configClaude, configMCP}, Citation: docClaudeSettings},
 			Citation:           docClaudeCLI,
 			PermissionHint:     "--permission-mode acceptEdits",
@@ -627,9 +654,7 @@ var catalog = []Agent{
 				flagPermissionMode, "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions",
 				"--allowedTools", "--allowed-tools", "--add-dir",
 			},
-			// The joined `=` form, like the discovery restriction: the
-			// separated form would swallow the directive as a rule.
-			ReviewWriteArgs:     []string{"--allowedTools=Edit(" + ReviewDir + "/**)"},
+			ReviewWriteArgs:     []string{claudeReviewGrant},
 			ReviewWriteCitation: docClaudePermissions,
 			KeyEnv:              "ANTHROPIC_API_KEY",
 			KeyEnvCitation:      docClaudeCLI,
@@ -643,12 +668,10 @@ var catalog = []Agent{
 			Args:           []string{"-p"},
 			ResumeArgs:     []string{"-c"},
 			ResumeCitation: docClaudeCLI,
-			// `--disallowedTools` takes `<tools...>`, so the joined `=` form is
-			// the one that cannot swallow the directive as a tool name. Bash and
-			// PowerShell are both denied — a Windows Claude Code reaches the
-			// shell through either — which leaves Read/Glob/Grep/Write for
-			// review.json.
-			DiscoveryArgs:     []string{"--disallowedTools=Bash,PowerShell"},
+			// Bash and PowerShell are both denied — a Windows Claude Code reaches
+			// the shell through either — and LSP with them, which leaves
+			// Read/Glob/Grep/Write for review.json.
+			DiscoveryArgs:     []string{claudeShellDenial},
 			DiscoveryCitation: docClaudeCLI,
 			// `--setting-sources=user` loads the operator's own settings only:
 			// the reviewed tree's .claude/settings*.json can carry hooks (shell
@@ -753,6 +776,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/cline/cline"),
 			// .clineignore:
 			// https://github.com/cline/cline/blob/main/apps/vscode/src/core/ignore/ClineIgnoreController.ts
 			Project: ProjectConfig{
@@ -774,6 +798,10 @@ var catalog = []Agent{
 			Files: []string{".codeartsdoer/cli-data"},
 		},
 		Launch: &Launch{
+			Tooling: Tooling{
+				Citation:   "https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html",
+				Unverified: "its source is closed, and its only language-server toggle changes your own settings",
+			},
 			Project: ProjectConfig{
 				Paths:    []string{".codeartsdoer"},
 				Citation: "https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0010.html",
@@ -797,6 +825,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "CODEBUDDY_CONFIG_DIR", Root: ".codebuddy"}},
 		},
 		Launch: &Launch{
+			Tooling:  closedSource("https://www.codebuddy.ai/docs/llms.txt"),
 			Project:  ProjectConfig{Paths: []string{".codebuddy", configMCP}, Citation: "https://www.codebuddy.ai/docs/cli/settings"},
 			Citation: "https://www.codebuddy.ai/docs/cli/headless",
 			Binary:   "codebuddy", ModelFlag: modelFlag,
@@ -813,6 +842,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envCodexHome, Root: dirCodex}},
 		},
 		Launch: &Launch{
+			Tooling:            startsNone("https://github.com/openai/codex/tree/main/codex-rs"),
 			Project:            ProjectConfig{Paths: []string{configCodex, configAgents}, Citation: docCodexConfig},
 			Citation:           docCodexReadme,
 			PermissionHint:     "--sandbox workspace-write",
@@ -921,6 +951,7 @@ var catalog = []Agent{
 			Files:    []string{".commandcode/auth.json", ".commandcode/credentials.json"},
 		},
 		Launch: &Launch{
+			Tooling: closedSource("https://commandcode.ai/llms.txt"),
 			Project: ProjectConfig{
 				Paths: []string{".commandcode", configAgents, configMCP}, Citation: "https://commandcode.ai/docs/hooks",
 			},
@@ -939,6 +970,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "CONTINUE_GLOBAL_DIR", Root: ".continue"}},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/continuedev/continue/tree/main/extensions/cli/src"),
 			// .continuerc.json and .continueignore:
 			// https://github.com/continuedev/continue/blob/main/core/config/json/loadRcConfigs.ts
 			// https://github.com/continuedev/continue/blob/main/core/indexing/walkDir.ts
@@ -964,6 +996,8 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: envXDGConfig, Root: rootConfig}, {Name: "COPILOT_HOME", Root: ".copilot"}},
 		},
 		Launch: &Launch{
+			Tooling: startsUnstoppably("https://docs.github.com/en/copilot/concepts/agents/copilot-cli/lsp-servers",
+				"the language servers you or its plugins configure"),
 			Project: ProjectConfig{
 				Paths: []string{
 					".github/copilot", ".github/hooks", ".github/mcp.json", ".github/lsp.json", ".github/agents",
@@ -1004,6 +1038,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "SNOWFLAKE_HOME", Root: ".snowflake"}},
 		},
 		Launch: &Launch{
+			Tooling: closedSource("https://docs.snowflake.com/en/user-guide/cortex-code/settings"),
 			Project: ProjectConfig{
 				Paths:    []string{".cortex", ".snowflake", configClaude},
 				Citation: "https://docs.snowflake.com/en/user-guide/cortex-code/extensibility",
@@ -1026,6 +1061,8 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: startsUnstoppably("https://github.com/charmbracelet/crush/blob/main/internal/lsp/manager.go",
+				"the language servers you configure, when it reads a file one covers"),
 			// .crushignore: https://github.com/charmbracelet/crush/blob/main/internal/fsext/ls.go
 			Project: ProjectConfig{
 				Paths: []string{
@@ -1048,6 +1085,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envXDGConfig, Root: rootConfig}, {Name: "CURSOR_DATA_DIR", Root: ".cursor"}},
 		},
 		Launch: &Launch{
+			Tooling: closedSource("https://cursor.com/llms.txt"),
 			// The ignore files: https://cursor.com/docs/context/ignore-files
 			Project: ProjectConfig{
 				Paths:    []string{configCursor, ".cursorignore", ".cursorindexingignore", configClaude, configCodex, configAgents},
@@ -1083,6 +1121,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "DEEPAGENTS_HOME", Root: ".deepagents"}},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/local_context.py"),
 			Project: ProjectConfig{
 				Paths:    []string{".deepagents", configAgents, configMCP},
 				Citation: "https://github.com/langchain-ai/deepagents/blob/main/libs/code/deepagents_code/project_utils.py",
@@ -1102,6 +1141,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
 		},
 		Launch: &Launch{
+			Tooling: closedSource("https://docs.devin.ai/llms.txt"),
 			// Plugins of the repository: https://docs.devin.ai/cli/extensibility/plugins/overview.md
 			// The ignore files: https://docs.devin.ai/desktop/context-awareness/devin-ignore
 			Project: ProjectConfig{
@@ -1123,6 +1163,7 @@ var catalog = []Agent{
 			Files:    []string{".dexto/auth.json", ".dexto/.env"},
 		},
 		Launch: &Launch{
+			Tooling:  startsNone("https://github.com/truffle-ai/dexto/blob/main/packages/agent-management/src/plugins/validate-plugin.ts"),
 			Project:  ProjectConfig{Paths: []string{".dexto"}, Citation: "https://github.com/truffle-ai/dexto/blob/main/README.md"},
 			Citation: "https://github.com/truffle-ai/dexto/blob/main/packages/cli/src/cli/commands/run/register.ts",
 			Binary:   "dexto", ModelFlag: modelFlag,
@@ -1144,6 +1185,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "FACTORY_HOME_OVERRIDE"}},
 		},
 		Launch: &Launch{
+			Tooling: closedSource("https://docs.factory.com/llms.txt"),
 			// Its settings, hooks, MCP servers, droids, commands and skills all sit
 			// under .factory, and it reads the vendor-neutral directories too.
 			Project: ProjectConfig{
@@ -1170,6 +1212,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "FORGE_CONFIG", Root: ".forge"}},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/tailcallhq/forgecode/tree/main/crates"),
 			Project: ProjectConfig{
 				Paths:    []string{".forge", "forge.yaml", ".forge.toml", configMCP},
 				Citation: "https://github.com/tailcallhq/forgecode/blob/main/README.md",
@@ -1193,6 +1236,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: closedSource("https://fx.sh/llms-full.txt"),
 			// Its settings, agents and MCP servers, and the other CLIs' directories
 			// it takes skills from.
 			Project: ProjectConfig{
@@ -1223,6 +1267,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "GEMINI_CLI_HOME"}},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/google-gemini/gemini-cli/tree/main/packages/core/src/tools"),
 			// .geminiignore:
 			// https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/constants.ts
 			Project: ProjectConfig{
@@ -1265,6 +1310,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/aaif-goose/goose/tree/main/crates/goose/src"),
 			Project: ProjectConfig{
 				Paths:    []string{".goose", configAgents},
 				Citation: "https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/plugins.md",
@@ -1300,6 +1346,9 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "GROK_HOME", Root: ".grok"}},
 		},
 		Launch: &Launch{
+			Tooling: startsUnstoppably(
+				"https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/05-configuration.md",
+				"the language servers you or its trusted plugins configure"),
 			// .envrc, which load_envrc puts into its shell:
 			// https://docs.grok.com/build/settings/reference.md
 			Project: ProjectConfig{
@@ -1332,6 +1381,9 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "HERMES_HOME", Root: ".hermes"}},
 		},
 		Launch: &Launch{
+			Tooling: startsUnstoppably("https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/config_defaults.py ; "+
+				"https://github.com/NousResearch/hermes-agent/blob/main/tools/file_operations_lint.py",
+				"language servers and per-file linters over what it writes"),
 			Project: ProjectConfig{
 				Paths: []string{".hermes"}, Citation: "https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py",
 			},
@@ -1353,6 +1405,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "JAZZ_HOME", Root: ".jazz"}},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/lvndry/jazz/blob/main/packages/cli/src/ui/text/syntax-spans.ts"),
 			Project: ProjectConfig{
 				Paths:    []string{".jazz", configAgents},
 				Citation: "https://github.com/lvndry/jazz/blob/main/docs/commands.md",
@@ -1373,6 +1426,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "JUNIE_HOME", Root: ".junie"}},
 		},
 		Launch: &Launch{
+			Tooling:  closedSource("https://junie.jetbrains.com/docs/junie-headless.html"),
 			Project:  ProjectConfig{Paths: []string{".junie"}, Citation: "https://junie.jetbrains.com/docs/junie-cli-hooks.html"},
 			Citation: "https://junie.jetbrains.com/docs/junie-headless.html",
 			Binary:   "junie", ModelFlag: modelFlag,
@@ -1393,6 +1447,14 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: Tooling{
+				Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts" +
+					" ; https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/lsp/lsp.ts" +
+					" ; https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/format/index.ts",
+				Off:         offFormattersAndServers,
+				ConfigVar:   "KILO_CONFIG_CONTENT",
+				ConfigFalse: formattersAndServers,
+			},
 			// .kilocodemodes and .kilocodeignore, below https://github.com/Kilo-Org/kilocode/blob/main/packages:
 			// opencode/src/kilocode/modes-migrator.ts, kilo-indexing/src/indexing/shared/load-ignore.ts
 			Project: ProjectConfig{
@@ -1421,6 +1483,8 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "KIMCHI_CODING_AGENT_DIR", Root: ".config/kimchi/harness"}},
 		},
 		Launch: &Launch{
+			Tooling: startsUnstoppably("https://github.com/getkimchi/kimchi/blob/main/src/extensions/lsp.ts",
+				"the language servers it detects in the tree, when it edits a file"),
 			Project:  ProjectConfig{Paths: []string{".kimchi"}, Citation: "https://docs.kimchi.dev/docs/coding-headless.md"},
 			Citation: "https://docs.kimchi.dev/docs/coding-headless.md",
 			Binary:   "kimchi", ModelFlag: modelFlag, PromptFlag: "-p",
@@ -1439,6 +1503,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "KIMI_CODE_HOME", Root: ".kimi-code"}, {Name: "KIMI_SHARE_DIR", Root: ".kimi"}},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/MoonshotAI/kimi-code/tree/main/packages"),
 			Project: ProjectConfig{
 				Paths:    []string{".kimi-code", ".kimi", configAgents},
 				Citation: "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/config-files.md",
@@ -1457,6 +1522,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://kiro.dev/docs/tools/code-intelligence.md"),
 			// .kiroignore: https://kiro.dev/docs/kiroignore.md
 			// .amazonq, the project configuration of its predecessor:
 			// https://kiro.dev/docs/cli/v3/upgrade-agent.md
@@ -1483,6 +1549,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/shareAI-lab/Kode-CLI/blob/main/packages/tools/src/tools/system/LspTool/call.ts"),
 			// .mcprc:
 			// https://github.com/shareAI-lab/Kode-CLI/blob/main/packages/core/src/mcp/client/config.ts
 			Project: ProjectConfig{
@@ -1508,6 +1575,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/MiniMax-AI/minimax-code/tree/main/packages"),
 			// .mcode:
 			// https://github.com/MiniMax-AI/minimax-code/blob/main/third_party/sandbox-runtime/src/sandbox/sandbox-utils.ts
 			Project: ProjectConfig{
@@ -1528,6 +1596,7 @@ var catalog = []Agent{
 			Files:    []string{".neovate/config.json"},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/neovateai/neovate-code/tree/master/src"),
 			Project: ProjectConfig{
 				Paths: []string{".neovate"}, Citation: "https://github.com/neovateai/neovate-code/blob/master/src/paths.ts",
 			},
@@ -1556,6 +1625,9 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: startsUnstoppably(
+				"https://github.com/openclaw/openclaw/blob/main/src/agents/embedded-agent-runner/run/attempt-bundle-tools.ts",
+				"the language servers its installed plugin bundles declare"),
 			Project: ProjectConfig{
 				Paths:    []string{".openclaw", configAgents},
 				Citation: "https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md",
@@ -1583,6 +1655,14 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: envXDGData, Root: rootLocalShare}},
 		},
 		Launch: &Launch{
+			Tooling: Tooling{
+				Citation: "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts" +
+					" ; https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config/plugin/formatter.ts" +
+					" ; https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/lsp/lsp.ts",
+				Off:         offFormattersAndServers,
+				ConfigVar:   "OPENCODE_CONFIG_CONTENT",
+				ConfigFalse: formattersAndServers,
+			},
 			// Its project walk goes from the start directory to the filesystem root.
 			Project: ProjectConfig{
 				Paths:    []string{configOCDir, configOCJSON, configOCJSONC, configClaude, configAgents},
@@ -1682,6 +1762,7 @@ var catalog = []Agent{
 			Files:    []string{".posit/assistant", ".posit/ai", ".positai"},
 		},
 		Launch: &Launch{
+			Tooling:  closedSource("https://assistant.posit.co/docs/reference/tui/"),
 			Project:  ProjectConfig{Paths: []string{".positai", ".posit"}, Citation: "https://assistant.posit.co/docs/reference/tui/"},
 			Citation: "https://assistant.posit.co/docs/reference/tui/",
 			Binary:   "pa", ModelFlag: modelFlag,
@@ -1697,6 +1778,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envPiAgentDir, Root: rootPiAgent}},
 		},
 		Launch: &Launch{
+			Tooling:  startsNone("https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent/src"),
 			Project:  ProjectConfig{Paths: []string{".pi", configAgents}, Citation: docPiCLI},
 			Citation: docPiQuickstart,
 			Binary:   "pi", ModelFlag: modelFlag,
@@ -1768,6 +1850,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "QODER_CONFIG_DIR", Root: ".qoder"}, {Name: "QODER_CLI_HOME"}},
 		},
 		Launch: &Launch{
+			Tooling:  closedSource("https://docs.qoder.com/llms.txt"),
 			Project:  ProjectConfig{Paths: []string{configQoder, configMCP}, Citation: "https://docs.qoder.com/cli/hooks.md"},
 			Citation: "https://docs.qoder.com/cli/run-in-scripts.md",
 			Binary:   "qoder", ModelFlag: modelFlag,
@@ -1788,6 +1871,7 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "QODERCN_CONFIG_DIR", Root: ".qoder-cn"}, {Name: "QODERCN_CLI_HOME"}},
 		},
 		Launch: &Launch{
+			Tooling:  closedSource("https://www.npmjs.com/package/@qodercn-ai/qoderclicn"),
 			Project:  ProjectConfig{Paths: []string{configQoder}, Citation: "https://docs.qoder.com/cli/hooks.md"},
 			Citation: "https://docs.qoder.cn/cli/run-in-scripts.md",
 			Binary:   "qodercn", ModelFlag: modelFlag,
@@ -1807,6 +1891,11 @@ var catalog = []Agent{
 			Moved: []LoginVar{{Name: "QWEN_HOME", Root: ".qwen"}},
 		},
 		Launch: &Launch{
+			Tooling: Tooling{
+				Citation: "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/lsp-opt-in.ts",
+				Off:      "language servers",
+				Env:      []string{"QWEN_CODE_DISABLE_LSP=1"},
+			},
 			// The ignore files and .lsp.json, below https://github.com/QwenLM/qwen-code/blob/main/packages/core/src:
 			// utils/qwenIgnoreParser.ts, lsp/LspConfigLoader.ts
 			Project: ProjectConfig{
@@ -1838,6 +1927,7 @@ var catalog = []Agent{
 		Name:   "rovodev",
 		Logins: &Logins{Unverified: "Atlassian publishes no source for it, and its docs name no credential file"},
 		Launch: &Launch{
+			Tooling: closedSource("https://support.atlassian.com/rovo/docs/rovo-dev-cli-commands/"),
 			Project: ProjectConfig{
 				Paths:    []string{".rovodev"},
 				Citation: "https://support.atlassian.com/rovo/docs/connect-to-an-mcp-server-in-rovo-dev-cli/",
@@ -1858,6 +1948,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: "VIBE_HOME", Root: ".vibe"}},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/mistralai/mistral-vibe/tree/main/vibe/core/tools"),
 			// .vibeignore: https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/tools/builtins/grep.py
 			Project: ProjectConfig{
 				Paths:    []string{".vibe", ".vibeignore", configAgents},
@@ -1881,6 +1972,7 @@ var catalog = []Agent{
 			},
 		},
 		Launch: &Launch{
+			Tooling: startsNone("https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/packages/adapters/src/plugins/index.ts"),
 			// .zcodeignore:
 			// https://github.com/zai-org/ZCode/blob/main/packages/services/src/file/workspaceFileMentionFilter.ts
 			Project: ProjectConfig{
@@ -1996,6 +2088,7 @@ func All() []Agent {
 			v := *a.Launch
 			v.Name = a.Name
 			v.Project.Paths = slices.Clone(v.Project.Paths)
+			v.Tooling = v.Tooling.clone()
 			v.ReviewOmits.Paths = slices.Clone(v.ReviewOmits.Paths)
 			v.Args = slices.Clone(v.Args)
 			v.ProbeArgs = slices.Clone(v.ProbeArgs)
