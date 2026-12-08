@@ -296,13 +296,9 @@ else
 fi
 : > "$CURL_LOG"
 run_install
-if [ "$EVAL_STATUS" -eq 0 ] \
-  && ! grep -Fq 'does not match checksums.txt' "$EVAL_ERR" \
-  && ! grep -Fq 'verdict_1.2.3_linux_amd64.tar.gz' "$CURL_LOG"; then
-  good "a cached archive that matches is reused without a download"
-else
-  bad "matching cache exit $EVAL_STATUS (curl log: $(cat "$CURL_LOG"))"
-fi
+assert_exit "a cached archive that matches installs" 0
+assert_stream_nogrep "a matching cached archive draws no warning" "$EVAL_ERR" 'does not match checksums.txt' -F
+assert_stream_nogrep "a matching cached archive is reused without a download" "$CURL_LOG" 'verdict_1.2.3_linux_amd64.tar.gz' -F
 cp "$INSTALL_DIR/verdict" "$CASE/old-verdict"
 cached="$ARCHIVE_CACHE/verdict_2.0.0_linux_amd64.tar.gz"
 echo stale > "$cached"
