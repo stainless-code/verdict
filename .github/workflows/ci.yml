@@ -298,13 +298,15 @@ jobs:
             || { cat "$RUNNER_TEMP/netns-guard.log"; exit 1; }
           grep -q '^--- PASS: TestLinuxReviewHasItsOwnNetwork' "$RUNNER_TEMP/netns-guard.log"
 
-      - name: Prove the extension sandbox's socket test ran (no silent skip)
+      - name: Prove the extension sandbox's boundary tests ran (no silent skip)
         shell: bash
         run: |
-          # `make ci-go` is not verbose, so show the one line that says it ran.
-          go test -count=1 -v -run '^TestNoHostSocketIsReachable$' ./internal/core/extension/ > "$RUNNER_TEMP/socket-guard.log" 2>&1 \
-            || { cat "$RUNNER_TEMP/socket-guard.log"; exit 1; }
-          grep '^--- PASS: TestNoHostSocketIsReachable' "$RUNNER_TEMP/socket-guard.log"
+          # `make ci-go` is not verbose, so show the lines that say they ran.
+          go test -count=1 -v -run '^(TestNoHostSocketIsReachable|TestSharedMemoryIsRefusedOnLinux)$' \
+            ./internal/core/extension/ > "$RUNNER_TEMP/extension-guard.log" 2>&1 \
+            || { cat "$RUNNER_TEMP/extension-guard.log"; exit 1; }
+          grep '^--- PASS: TestNoHostSocketIsReachable' "$RUNNER_TEMP/extension-guard.log"
+          grep -E -- '--- PASS: TestSharedMemoryIsRefusedOnLinux' "$RUNNER_TEMP/extension-guard.log"
 
   go-macos:
     name: 🐹 Go (macos-latest)

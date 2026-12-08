@@ -98,8 +98,8 @@ macOS, bubblewrap on Linux. Other systems refuse
 program is never run unsandboxed.
 
 - **No network.** On Linux it can open no Unix socket either, so a service
-  listening on one is out of reach, and `io_uring` is refused. `amd64` and `arm64`
-  only.
+  listening on one is out of reach, and `io_uring` and the kernel keyrings are
+  refused. `amd64` and `arm64` only.
 - **A read-only view of the reviewed content** as its working directory: the pull
   request's head commit, the local head, the working tree's content, or the staged
   index. A pull request's head commit must already be in your clone.

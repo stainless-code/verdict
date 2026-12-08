@@ -49,7 +49,8 @@ func decide(t *testing.T, filter []byte, call *filterCall) uint32 {
 type filterCall struct{ arch, number, first, second, fourth, want uint32 }
 
 // memoryCalls are each architecture's numbers for the calls that would hold
-// memory no cap counts, as the kernel's own tables list them.
+// memory no cap counts or reach a kernel keyring, as the kernel's own tables
+// list them.
 var memoryCalls = map[uint32]map[string]uint32{
 	0xc000003e: {
 		"shmget": 29, "shmat": 30, "shmctl": 31, "shmdt": 67, "msgget": 68, "msgsnd": 69, "msgrcv": 70,
@@ -57,6 +58,7 @@ var memoryCalls = map[uint32]map[string]uint32{
 		"mount": 165, "umount2": 166, "pivot_root": 155, "bpf": 321, "open_tree": 428, "move_mount": 429,
 		"fsopen": 430, "fsconfig": 431, "fsmount": 432, "fspick": 433, "mount_setattr": 442,
 		"memfd_create": 319, "memfd_secret": 447, "vmsplice": 278,
+		"add_key": 248, "request_key": 249, "keyctl": 250,
 	},
 	0xc00000b7: {
 		"shmget": 194, "shmat": 196, "shmctl": 195, "shmdt": 197, "msgget": 186, "msgsnd": 189, "msgrcv": 188,
@@ -64,6 +66,7 @@ var memoryCalls = map[uint32]map[string]uint32{
 		"mount": 40, "umount2": 39, "pivot_root": 41, "bpf": 280, "open_tree": 428, "move_mount": 429,
 		"fsopen": 430, "fsconfig": 431, "fsmount": 432, "fspick": 433, "mount_setattr": 442,
 		"memfd_create": 279, "memfd_secret": 447, "vmsplice": 75,
+		"add_key": 217, "request_key": 218, "keyctl": 219,
 	},
 }
 

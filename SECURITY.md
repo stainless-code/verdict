@@ -402,7 +402,7 @@ In scope (highest priority first):
   runs only when asked for by name, under `bubblewrap` on Linux or
   `sandbox-exec` on macOS. What runs is a private copy of the bytes that were
   hashed, the tools' included. **It cannot** reach the network, or on Linux open
-  a Unix socket; write anywhere but its private run directory; read the
+  a Unix socket or use a kernel keyring; write anywhere but its private run directory; read the
   credential table and agent logins, the reviewed checkout, its other worktrees
   or git directory, or the shared host temp roots; or inherit the operator's
   environment. It sees a read-only copy of the reviewed content without

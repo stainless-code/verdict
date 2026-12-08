@@ -82,9 +82,9 @@ const probeBytes = 256 << 20
 // linuxProbes name each call by number where libc may not export it.
 func linuxProbes() []asks {
 	size := strconv.Itoa(probeBytes)
-	memfd, memfdSecret := "319", "447"
+	memfd, memfdSecret, keyctl := "319", "447", "250"
 	if runtime.GOARCH == "arm64" {
-		memfd = "279"
+		memfd, keyctl = "279", "219"
 	}
 	write := func(path string) string {
 		return "    f = os.open(\"" + path + "\", os.O_WRONLY | os.O_CREAT, 0o600)\n" +
@@ -118,20 +118,35 @@ func linuxProbes() []asks {
 			"    check(libc.unshare(0x10000000 | 0x00020000))\n")},
 		{name: "mount", want: "Operation not permitted", script: attempt(
 			"    check(libc.mount(b\"tmpfs\", b\"/tmp\", b\"tmpfs\", 0, None))\n")},
+		// Not memory: a key in your session's keyring is a login no mount hides.
+		// KEYCTL_GET_KEYRING_ID of the session keyring.
+		{name: "session keyring", want: "Operation not permitted", script: attempt(
+			"    check(libc.syscall(" + keyctl + ", 0, -3, 0))\n")},
 		{name: "capabilities", want: "0000000000000000 held", script: "status = open(\"/proc/self/status\").read()\n" +
 			"print(status.split(\"CapEff:\")[1].split()[0], \"held\")\n"},
 		// What is left to write is on disk, in the run's own directory.
-		{name: "writable memory filesystems", want: "none held", script: "import os\n" +
-			"held = []\n" +
-			"for line in open(\"/proc/self/mountinfo\"):\n" +
-			"    fields = line.split()\n" +
-			"    kind = fields[fields.index(\"-\") + 1]\n" +
-			"    if kind in (\"tmpfs\", \"ramfs\", \"devtmpfs\") and not os.statvfs(fields[4]).f_flag & os.ST_RDONLY:\n" +
-			"        if os.access(fields[4], os.W_OK) and os.path.isdir(fields[4]):\n" +
-			"            held.append(fields[4])\n" +
-			"print(\" \".join(held) or \"none\", \"held\")\n"},
+		{name: "writable memory filesystems", want: "none held", script: writableMemory},
 	}
 }
+
+// writableMemory names every directory or file of a memory filesystem the
+// program can write. A mount that a later one covers, or that sits where this
+// user may not look, is in the table and no path reaches it.
+const writableMemory = `import os, stat
+held = []
+for line in open("/proc/self/mountinfo"):
+    fields = line.split()
+    if fields[fields.index("-") + 1] not in ("tmpfs", "ramfs", "devtmpfs"):
+        continue
+    at = fields[4].replace("\\040", " ")
+    try:
+        mode, flags = os.stat(at).st_mode, os.statvfs(at).f_flag
+    except (FileNotFoundError, NotADirectoryError, PermissionError):
+        continue
+    if not flags & os.ST_RDONLY and not stat.S_ISCHR(mode) and os.access(at, os.W_OK):
+        held.append(at)
+print(" ".join(held) or "none", "held")
+`
 
 func TestSharedMemoryIsRefusedOnLinux(t *testing.T) {
 	requirePython(t, "linux")

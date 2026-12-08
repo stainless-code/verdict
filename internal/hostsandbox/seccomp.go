@@ -92,7 +92,8 @@ type seccompABI struct {
 	// refused are the calls with no use here whatever their arguments: System V
 	// shared memory, queues and semaphores, which outlive the process that made
 	// them, vmsplice, whose pages a pipe keeps once they are unmapped, the calls
-	// that mount or change namespaces, and bpf's maps.
+	// that mount or change namespaces, bpf's maps, and the kernel keyrings,
+	// which hold logins no mount can hide.
 	refused                                            []uint32
 	arch, socket, socketpair, mmap, clone, memfdCreate uint32
 }
@@ -106,6 +107,7 @@ var seccompABIs = map[string]seccompABI{
 			68, 69, 70, 71, // msgget, msgsnd, msgrcv, msgctl
 			64, 65, 66, 220, // semget, semop, semctl, semtimedop
 			278, 272, 308, 165, 166, 155, 321, // vmsplice, unshare, setns, mount, umount2, pivot_root, bpf
+			248, 249, 250, // add_key, request_key, keyctl
 		},
 	},
 	"arm64": {
@@ -115,6 +117,7 @@ var seccompABIs = map[string]seccompABI{
 			186, 189, 188, 187, // msgget, msgsnd, msgrcv, msgctl
 			190, 193, 191, 192, // semget, semop, semctl, semtimedop
 			75, 97, 268, 40, 39, 41, 280, // vmsplice, unshare, setns, mount, umount2, pivot_root, bpf
+			217, 218, 219, // add_key, request_key, keyctl
 		},
 	},
 }

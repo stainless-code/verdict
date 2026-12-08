@@ -41,7 +41,7 @@ var macOSStepOmissions = map[string][]string{
 		"Allow unprivileged user namespaces (bubblewrap)",
 		"Require a working bubblewrap (the real review-sandbox tests)",
 		"Prove the review sandbox's network test ran (no silent skip)",
-		"Prove the extension sandbox's socket test ran (no silent skip)",
+		"Prove the extension sandbox's boundary tests ran (no silent skip)",
 	},
 	"evals": {
 		"Install bubblewrap",
