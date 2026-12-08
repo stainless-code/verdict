@@ -23,13 +23,16 @@ const (
 	protocolPrefix       = "$/"
 )
 
-// The executeCommand commands. A read-only session advertises
-// CommandRefresh alone and refuses the others.
+// The executeCommand commands. A read-only session advertises the ones that
+// only read and refuses the others.
 const (
-	CommandRefresh = "verdict.refresh"
-	CommandAccept  = "verdict.accept"
-	CommandDismiss = "verdict.dismiss"
-	CommandVerify  = "verdict.verify"
+	CommandRefresh  = "verdict.refresh"
+	CommandBundles  = "verdict.bundles"
+	CommandFindings = "verdict.findings"
+	CommandThreads  = "verdict.threads"
+	CommandAccept   = "verdict.accept"
+	CommandDismiss  = "verdict.dismiss"
+	CommandVerify   = "verdict.verify"
 )
 
 // JSON-RPC and LSP error codes.

@@ -1147,6 +1147,65 @@ export interface ServeDiscovery {
   [key: string]: unknown;
 }
 
+/** verdict lsp list command data. verdict.bundles answers rows as serve lists them plus selected, the bundle each root publishes. verdict.findings answers files, matched, and total. verdict.threads answers the unresolved threads of the stored feed and when it was fetched; no command calls a host. */
+export interface LspData {
+  truncated?: boolean;
+  truncation_reason?:
+    "work_budget" | "response_cap" | "time_budget" | "scan_cap" | "chunk_cap";
+  returned?: number;
+  total?: number | null;
+  next_offset?: number | null;
+  root?: string;
+  bundle?: string;
+  selected?: Array<LspSelected>;
+  rows?: Array<ServeRow>;
+  files?: Array<LspFile>;
+  /** How many findings passed the filters. */
+  matched?: number | null;
+  threads?: Array<LspThread>;
+  /** When the thread feed was fetched; null for a bundle with no feed. */
+  fetched_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface LspSelected {
+  root: string;
+  bundle: string;
+  [key: string]: unknown;
+}
+
+export interface LspFile {
+  path: string;
+  uri: string | null;
+  findings: Array<LspFinding>;
+  [key: string]: unknown;
+}
+
+export interface LspFinding {
+  range: LspRange | null;
+  finding: FindingItem;
+  [key: string]: unknown;
+}
+
+export interface LspThread {
+  uri: string | null;
+  range: LspRange | null;
+  thread: Thread;
+  [key: string]: unknown;
+}
+
+export interface LspRange {
+  start: LspPosition;
+  end: LspPosition;
+  [key: string]: unknown;
+}
+
+export interface LspPosition {
+  line: number;
+  character: number;
+  [key: string]: unknown;
+}
+
 /** A cost view for one allowlisted dimension. Model rows carry tokens but no per-model price; corrupt inputs make totals null and partial true. */
 export interface ServeCostData {
   by: "repo" | "week" | "model";
@@ -2542,6 +2601,7 @@ export interface PreviewData {
   files: number;
   /** The resolved review depth for the filtered diff. */
   budget: PreviewBudget;
+  estimate?: FetchEstimate;
   [key: string]: unknown;
 }
 

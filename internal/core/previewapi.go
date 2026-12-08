@@ -33,6 +33,9 @@ type PreviewData struct { //nolint:govet // published property order
 	ExcludedBytes int            `json:"excluded_bytes" min:"0"`
 	Files         int            `json:"files"          min:"0"`
 	Budget        PreviewBudget  `json:"budget"`
+	// Estimate is the whole-run cost projection from comparable past runs, in
+	// the shape fetch --json data.estimate carries.
+	Estimate any `json:"estimate,omitempty"`
 }
 
 // Wire renders the preview payload in published order. Both lists are non-nil,
@@ -57,7 +60,7 @@ func (p *PreviewData) Wire() *jq.Obj {
 	for _, r := range p.Budget.Reasons {
 		reasons = append(reasons, r)
 	}
-	return jq.NewObj(
+	out := jq.NewObj(
 		"schema_version", p.SchemaVersion,
 		"included", included,
 		"excluded", excluded,
@@ -71,4 +74,8 @@ func (p *PreviewData) Wire() *jq.Obj {
 			"cross_check", p.Budget.CrossCheck,
 		),
 	)
+	if p.Estimate != nil {
+		out.Set("estimate", p.Estimate)
+	}
+	return out
 }

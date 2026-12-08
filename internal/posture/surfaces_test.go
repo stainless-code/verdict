@@ -214,7 +214,9 @@ func lspAnswer(t *testing.T, readOnly bool) answer {
 		t.Fatal(err)
 	}
 	_, actions := capabilities["codeActionProvider"]
-	offered := !slices.Equal(commands.Commands, []string{lsp.CommandRefresh})
+	// Anything not known to only read counts as a write offer.
+	reads := []string{lsp.CommandRefresh, lsp.CommandBundles, lsp.CommandFindings, lsp.CommandThreads}
+	offered := slices.ContainsFunc(commands.Commands, func(c string) bool { return !slices.Contains(reads, c) })
 	// The probe names no served root, so a writable session refuses the
 	// bundle instead.
 	permitted := refusal == "missing-bundle"

@@ -84,15 +84,24 @@ func queryToken(r *http.Request) string {
 // setSessionCookie writes the exchange cookie: HttpOnly, SameSite=Strict,
 // Path=/v1, no Max-Age (it dies with the browser), no Secure (plain HTTP on
 // loopback).
+//
+// Under --embed-vscode the page is third-party inside the editor window, where
+// a browser sends only a SameSite=None cookie, which must be Secure; loopback
+// counts as a secure origin, and Partitioned keys the cookie to the editor.
+// The Origin gate and the CSRF header, not SameSite, then stop a cross-site
+// write.
 func (s *Server) setSessionCookie(w http.ResponseWriter) {
-	//nolint:gosec // loopback plain HTTP is the documented transport; the manual states the missing Secure attribute.
-	http.SetCookie(w, &http.Cookie{
+	cookie := &http.Cookie{
 		Name:     s.cookieName(),
 		Value:    s.token,
 		Path:     "/v1",
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-	})
+	}
+	if s.cfg.EmbedVSCode {
+		cookie.SameSite, cookie.Secure, cookie.Partitioned = http.SameSiteNoneMode, true, true
+	}
+	http.SetCookie(w, cookie)
 }
 
 // isLoopback reports whether a bind host stays on the local machine.

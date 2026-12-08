@@ -1,0 +1,390 @@
+// The seven first-tier items, in the order an operator meets them.
+const { execFileSync } = require("node:child_process");
+const { join } = require("node:path");
+const { writeFileSync, rmSync } = require("node:fs");
+const net = require("node:net");
+const h = require("./harness.js");
+const cdp = require("./cdp.js");
+
+const { vscode, assert } = h;
+const notes = () => vscode.Uri.file(h.file("notes.txt"));
+const verdictDiagnostics = () =>
+  vscode.languages
+    .getDiagnostics(notes())
+    .filter((d) => d.source === "verdict");
+const staged = () => h.file(".verdict", "state", "local-vscode-staged");
+
+const tests = [];
+const test = (name, run) => tests.push({ name, run });
+
+test("1. zero config: finds the binary, serves the folder, ignores the workspace", async ({
+  api,
+}) => {
+  assert.equal(vscode.workspace.isTrusted, true);
+  const sessions = api.sessions.list();
+  assert.equal(sessions.length, 1, api.sessions.problem);
+  assert.equal(sessions[0].bin, process.env.VV_VERDICT);
+  assert.deepEqual(sessions[0].args, ["lsp", "--root", h.workspace]);
+  assert.equal(
+    h.read(join(h.root, "planted.log")),
+    "",
+    "a workspace binary ran",
+  );
+});
+
+test("1. Verdict: Doctor shows verdict doctor", async () => {
+  const lines = await vscode.commands.executeCommand("verdict.doctor");
+  assert.ok(
+    lines.some((l) => / git — /.test(l)),
+    lines.join("\n"),
+  );
+});
+
+test("4. declining the estimate starts nothing", async ({ ui }) => {
+  await vscode.commands.executeCommand("verdict.reviewStaged");
+  const dialog = ui.find(/^Run this review\?$/);
+  assert.ok(dialog, JSON.stringify(ui.seen));
+  assert.match(dialog.detail, /Files: 1 reviewed/);
+  assert.match(dialog.detail, /Estimated cost: unknown/);
+  assert.match(dialog.detail, /Agent: stub/);
+  // The user setting is listed; the workspace's two opt-ins never apply.
+  assert.match(
+    dialog.detail,
+    /Opted in by your settings: --allow-agent-tooling$/m,
+  );
+  assert.equal(
+    h.size(join(staged(), "full.diff")),
+    0,
+    "a declined review built a bundle",
+  );
+});
+
+test("4. canceling interrupts verdict and its agent", async ({ ui }) => {
+  const slow = join(process.env.HOME, ".stub", "slow");
+  const beats = join(process.env.HOME, ".stub", "beats");
+  writeFileSync(slow, "");
+  ui.answer(/^Run this review\?$/, "Run Review");
+  const original = vscode.window.withProgress;
+  vscode.window.withProgress = (options, task) => {
+    if (!options.cancellable) return original(options, task);
+    const source = new vscode.CancellationTokenSource();
+    const running = task({ report: () => {} }, source.token);
+    void h
+      .until("the agent to start", () => h.size(beats) > 0)
+      .then(() => source.cancel());
+    return running;
+  };
+  try {
+    await vscode.commands.executeCommand("verdict.reviewStaged");
+  } finally {
+    vscode.window.withProgress = original;
+    rmSync(slow);
+  }
+  assert.ok(ui.find(/review canceled/), JSON.stringify(ui.seen));
+  const after = h.size(beats);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(h.size(beats), after, "the agent outlived the cancel");
+  assert.equal(h.size(join(staged(), "findings.json")), 0);
+});
+
+test("4. a confirmed review of staged changes is fetched, run and recorded", async ({
+  ui,
+  api,
+}) => {
+  ui.answer(/^Run this review\?$/, "Run Review");
+  await vscode.commands.executeCommand("verdict.reviewStaged");
+  assert.deepEqual(
+    ui.seen.filter((d) => d.kind === "showErrorMessage"),
+    [],
+  );
+  assert.ok(ui.find(/review recorded/), JSON.stringify(ui.seen));
+  await h.until("the new bundle's finding", async () => {
+    const rows = await h.walk(api.findings);
+    return rows.some((r) => r.label.startsWith("Bug: this line"));
+  });
+});
+
+test("2. diagnostics, hover and quick fixes come from verdict lsp", async () => {
+  await vscode.window.showTextDocument(
+    await vscode.workspace.openTextDocument(notes()),
+  );
+  const diagnostic = await h.until("the diagnostic", () =>
+    verdictDiagnostics().find((d) => d.message.includes("drops the value")),
+  );
+  assert.equal(diagnostic.range.start.line, 1);
+  const hovers = await vscode.commands.executeCommand(
+    "vscode.executeHoverProvider",
+    notes(),
+    diagnostic.range.start,
+  );
+  const card = hovers
+    .flatMap((hover) => hover.contents.map((c) => c.value))
+    .join("\n");
+  assert.match(card, /drops the value/);
+  const actions = await vscode.commands.executeCommand(
+    "vscode.executeCodeActionProvider",
+    notes(),
+    diagnostic.range,
+  );
+  const titles = actions.map((a) => a.title);
+  for (const kind of [
+    /verdict: accept/,
+    /verdict: dismiss .* false positive/,
+  ]) {
+    assert.ok(
+      titles.some((t) => kind.test(t)),
+      titles.join("\n"),
+    );
+  }
+  // The server offers verify only for a finding with a check to run.
+  assert.ok(!titles.some((t) => /verdict: verify/.test(t)), titles.join("\n"));
+});
+
+test("3. the tree is bundle, file, finding, filtered by verdict, and jumps to the line", async ({
+  api,
+}) => {
+  const rows = await h.walk(api.findings);
+  const finding = rows.find((r) => r.label.startsWith("Bug: this line"));
+  const bundle = rows.find(
+    (r) => r.node.kind === "bundle" && r.label === "local-vscode-staged",
+  );
+  assert.equal(bundle.item.description, "1 open");
+  assert.ok(
+    rows.some((r) => r.node.kind === "file" && r.label === "notes.txt"),
+  );
+  await vscode.commands.executeCommand(
+    finding.item.command.command,
+    ...finding.item.command.arguments,
+  );
+  assert.equal(
+    vscode.window.activeTextEditor.document.uri.fsPath,
+    h.file("notes.txt"),
+  );
+  assert.equal(vscode.window.activeTextEditor.selection.active.line, 1);
+
+  const listed = async (filter) => {
+    await api.findings.setFilter(filter);
+    return (await h.walk(api.findings, bundle.node)).filter(
+      (r) => r.node.kind === "finding",
+    ).length;
+  };
+  assert.equal(await listed({ state: "open", severity: [] }), 1);
+  assert.equal(await listed({ state: "triaged", severity: [] }), 0);
+  assert.equal(await listed({ state: "all", severity: ["critical"] }), 0);
+  assert.equal(await listed({ state: "all", severity: ["important"] }), 1);
+  await api.findings.setFilter({ state: "all", severity: [] });
+});
+
+test("5. the status bar prints the gate and the spend, and opens the breakdown", async ({
+  api,
+}) => {
+  const before = await api.status.refresh(true);
+  assert.match(before.text, /Verdict: gate fails/);
+  assert.match(before.text, /\$5\.00/);
+  const picked = [];
+  const original = vscode.window.showQuickPick;
+  vscode.window.showQuickPick = (items) => {
+    picked.push(...items.map((i) => i.label));
+    return Promise.resolve(undefined);
+  };
+  try {
+    await vscode.commands.executeCommand("verdict.showReadiness");
+  } finally {
+    vscode.window.showQuickPick = original;
+  }
+  assert.ok(
+    picked.some((l) =>
+      /^Gate \(--max-severity important\): gate fails$/.test(l),
+    ),
+    picked.join("\n"),
+  );
+  assert.ok(
+    picked.some((l) => /findings: fail/.test(l)),
+    picked.join("\n"),
+  );
+  assert.ok(
+    picked.some((l) => /^Spend /.test(l)),
+    picked.join("\n"),
+  );
+});
+
+test("2. a quick fix triages through the server, and the views follow", async ({
+  api,
+}) => {
+  const diagnostic = verdictDiagnostics()[0];
+  const actions = await vscode.commands.executeCommand(
+    "vscode.executeCodeActionProvider",
+    notes(),
+    diagnostic.range,
+  );
+  const accept = actions.find((a) => /verdict: accept/.test(a.title));
+  await vscode.commands.executeCommand(
+    accept.command.command,
+    ...accept.command.arguments,
+  );
+  await h.until("the finding to read addressed", async () => {
+    const rows = await h.walk(api.findings);
+    return rows.some(
+      (r) =>
+        r.label.startsWith("Bug:") &&
+        /^addressed/.test(String(r.item.description)),
+    );
+  });
+  const readiness = await api.status.refresh(true);
+  assert.ok(
+    readiness.lines.some((l) => /findings: pass/.test(l)),
+    readiness.lines.join("\n"),
+  );
+});
+
+test("2. a branch review, then verify as a quick fix", async ({ ui }) => {
+  const git = (...args) => execFileSync("git", args, { cwd: h.workspace });
+  git("switch", "-q", "-c", "feature");
+  git("commit", "-q", "-m", "change");
+  ui.answer(/^Run this review\?$/, "Run Review");
+  ui.type("main");
+  await vscode.commands.executeCommand("verdict.reviewBranch");
+  assert.deepEqual(
+    ui.seen.filter((d) => d.kind === "showErrorMessage"),
+    [],
+  );
+  const branch = h.file(".verdict", "state", "local-vscode-branch");
+  const [finding] = JSON.parse(h.read(join(branch, "findings.json")));
+  writeFileSync(
+    join(branch, "patch.json"),
+    JSON.stringify({
+      findingSig: finding.sig,
+      verifyCmd: "grep -q 'new line' notes.txt",
+    }),
+  );
+  await vscode.window.showTextDocument(
+    await vscode.workspace.openTextDocument(notes()),
+  );
+  await vscode.commands.executeCommand("verdict.refreshViews");
+  const verify = await h.until("the verify quick fix", async () => {
+    const diagnostic = verdictDiagnostics().find((d) =>
+      d.message.includes("drops the value"),
+    );
+    if (!diagnostic) return undefined;
+    const actions = await vscode.commands.executeCommand(
+      "vscode.executeCodeActionProvider",
+      notes(),
+      diagnostic.range,
+    );
+    return actions.find((a) => /verdict: verify/.test(a.title));
+  });
+  await vscode.commands.executeCommand(
+    verify.command.command,
+    ...verify.command.arguments,
+  );
+  await h.until(
+    "verify's receipt",
+    () => h.size(join(branch, "verify-receipt.json")) > 0,
+  );
+});
+
+test("6. review threads list, jump to the code, and resolve with verdict's reasons", async ({
+  ui,
+  api,
+}) => {
+  const threads = async () =>
+    (await h.walk(api.threads)).filter((r) => r.node.kind === "thread");
+  const listed = await threads();
+  // The resolved thread is verdict's to leave out.
+  assert.deepEqual(
+    listed.map((r) => r.node.entry.thread.id),
+    ["PRRT_kwDOacme", "PRRT_human", "PRRT_forged"],
+  );
+  const human = listed[1];
+  await vscode.commands.executeCommand(
+    human.item.command.command,
+    ...human.item.command.arguments,
+  );
+  assert.equal(vscode.window.activeTextEditor.selection.active.line, 1);
+
+  ui.answer(/^Resolve this thread on acme\/app #7\?$/, "Resolve");
+  await vscode.commands.executeCommand("verdict.resolveThread", human.node);
+  const refusal = ui.find(/not-verdict-authored/);
+  assert.ok(refusal, JSON.stringify(ui.seen));
+  assert.doesNotMatch(h.read(join(h.root, "gh.log")), /resolveReviewThread/);
+
+  await vscode.commands.executeCommand("verdict.resolveThread", listed[0].node);
+  assert.match(
+    h.read(join(h.root, "gh.log")),
+    /resolveReviewThread/,
+    JSON.stringify(ui.seen),
+  );
+});
+
+test("7. the dashboard is verdict serve in a webview, and stops with it", async ({
+  api,
+}) => {
+  await vscode.commands.executeCommand("verdict.openDashboard");
+  const port = await h.until("the server", () => api.dashboard.port());
+  const frame = await h.until("the framed page", async () =>
+    (await cdp.targets()).find((t) =>
+      t.url.startsWith(`http://127.0.0.1:${port}/`),
+    ),
+  );
+  // The session cookie the exchange set is what authorizes this request.
+  const health = await h.until(
+    "an authorized API call from the frame",
+    async () => {
+      const got = await cdp.evaluate(
+        frame,
+        "fetch('/v1/health').then(async r => r.status + ' ' + await r.text())",
+      );
+      return got?.startsWith("200 ") ? got : undefined;
+    },
+  );
+  assert.match(health, /"read_only": ?false/);
+  await h.until("the dashboard to render the bundle", async () =>
+    (await cdp.evaluate(frame, "document.body.innerText"))?.includes(
+      "local-vscode-branch",
+    ),
+  );
+  api.dashboard.close();
+  await h.until(
+    "the server to stop",
+    () =>
+      new Promise((resolve) => {
+        const socket = net.connect(port, "127.0.0.1");
+        socket.once("connect", () => {
+          socket.destroy();
+          resolve(false);
+        });
+        socket.once("error", () => resolve(true));
+      }),
+  );
+  assert.equal(
+    h.read(join(h.root, "planted.log")),
+    "",
+    "a workspace binary ran",
+  );
+});
+
+test("4. a pull request review is posted only on a yes", async ({ ui }) => {
+  const posted = join(h.root, "pr12", "posted.json");
+  const review = async () => {
+    ui.type("12");
+    await vscode.commands.executeCommand("verdict.reviewPullRequest");
+    assert.deepEqual(
+      ui.seen.filter((d) => d.kind === "showErrorMessage"),
+      [],
+    );
+  };
+  ui.answer(/^Run this review\?$/, "Run Review");
+  await review();
+  const offer = ui.find(/^Post the review to acme\/app #12\?$/);
+  assert.ok(offer, JSON.stringify(ui.seen));
+  assert.match(offer.detail, /^1 finding\(s\), review event COMMENT\./);
+  assert.ok(ui.find(/not posted/), JSON.stringify(ui.seen));
+  assert.equal(h.size(posted), 0, "a declined post reached the host");
+
+  ui.answer(/^Post the review to/, "Post Review");
+  await review();
+  assert.ok(ui.find(/^Verdict: posted\./), JSON.stringify(ui.seen));
+  assert.equal(JSON.parse(h.read(posted)).event, "COMMENT");
+});
+
+module.exports = tests;
