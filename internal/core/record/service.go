@@ -132,6 +132,9 @@ func (st *svc) checkInputs(dir string) (CheckResult, *core.RefusalError) {
 		}
 		return CheckResult{}, &core.RefusalError{Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, dir+"/review.json")}
 	}
+	// The receipt is bound to these bytes: re-reading the file after the merge
+	// would stamp a review the decision never saw.
+	st.reviewSHA = sha256Hex(raw)
 	st.normalized, st.repairs = NormalizeReview(raw)
 	res, ref := checkNormalized(dir, st.normalized, st.repairs)
 	if ref != nil {
@@ -366,6 +369,7 @@ type svc struct {
 	run        *config.RunState
 	check      *core.CheckSummary
 	store      *readcommon.Bundle
+	reviewSHA  string
 	normalized []byte
 	repairs    []Problem
 	hunkRows   []hunks.Hunk
@@ -429,14 +433,13 @@ func (st *svc) finalize(ctx context.Context, dir, prov, headFull, now string, re
 	nOpen := CountStatus(res.Entries, statusOpen)
 	nDeferred := CountStatus(res.Entries, "deferred")
 	nAddressed := CountStatus(res.Entries, "addressed")
-	diffSHA := sha256File(dir + diffSuffix)
 	toolVersion, promptsHash, model := provenance.Triple(st.req.RootPath(), dir)
 	record := &core.Record{
 		SchemaVersion:   "1",
 		Status:          prov,
 		Head:            headFull,
-		DiffSHA256:      diffSHA,
-		ReviewSHA256:    sha256File(dir + reviewSuffix),
+		DiffSHA256:      res.Evidence.DiffSHA256,
+		ReviewSHA256:    st.reviewSHA,
 		RecordedAt:      now,
 		Findings:        len(res.Entries),
 		Open:            nOpen,
@@ -701,11 +704,7 @@ func resolveHead(dir string, store *readcommon.Bundle, prov string) string {
 	return headUnknown
 }
 
-func sha256File(path string) string {
-	raw, err := noblock.ReadFile(path)
-	if err != nil {
-		return ""
-	}
+func sha256Hex(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

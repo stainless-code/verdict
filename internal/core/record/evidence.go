@@ -163,9 +163,12 @@ func newEvidencePass(dir string, review *jq.Obj) *evidencePass {
 		review: review,
 		dir:    dir,
 		head:   bundleCheckHead(dir),
-		sha:    sha256File(dir + diffSuffix),
 		run:    bundleRunState(dir),
 		idx:    evidence.IndexDiff(diff),
+	}
+	// An unreadable diff has no digest, so no record can read as fresh over it.
+	if err == nil {
+		pass.sha = sha256Hex(diff)
 	}
 	pass.drift = err == nil && hunkIndexDrift(dir, diff)
 	return pass
