@@ -21,6 +21,14 @@ cost all come from verdict's own output; the extension decides none of them.
   answers, and this month's spend against your budget. Click for the breakdown.
 - **Review threads**: open threads of your pull request bundles, jump to the
   code, resolve the ones verdict wrote.
+- **Fix patches**: "Preview Fix Patch" on a bundle shows what `verdict fix`
+  wrote in the diff view; apply it or discard it. A patch your files already hold
+  is shown, with nothing to apply. If only some files can take it, you get a
+  warning and no preview. Applied files are left unsaved for you to review.
+- **Knowledge base**: "Promote to Knowledge Base…" on an accepted finding asks
+  for the rule in your words and its scope.
+- **Lens packs**: an open `pack.json` is checked against verdict's schema, and
+  "Test Lens Pack" shows failing eval cases in the Problems panel.
 - **Dashboard**: `verdict serve` inside the editor.
 - **Verdict: Doctor** shows what `verdict doctor` finds.
 
@@ -63,11 +71,13 @@ process it started with `taskkill /T /F`.
 In an untrusted workspace the extension is read-only:
 
 - `verdict lsp` and `verdict serve` start with `--read-only`;
-- nothing runs a review, verifies, triages, resolves a thread or posts;
+- nothing runs a review, verifies, triages, applies a patch, promotes, resolves
+  a thread or posts;
 - `verdict ready`, which asks the pull request host, is not run;
 - a binary inside the workspace is never used, however it is named.
 
-Findings, threads, the gate, spend, the dashboard and Doctor stay available.
+Findings, threads, the gate, spend, the patch preview, pack tests, the dashboard
+and Doctor stay available.
 Set `verdict.readOnly` for the same read-only behavior in a trusted workspace.
 
 ## Privacy

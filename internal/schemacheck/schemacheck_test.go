@@ -300,3 +300,14 @@ func TestShippedShimListsTheSubset(t *testing.T) {
 		t.Errorf("%s lists %v;\nwant exactly schemacheck.Subset() = %v", shimPath, documented, want)
 	}
 }
+
+func TestDecodeWantsNothingAfterTheValue(t *testing.T) {
+	for _, give := range []string{`{"a":1}x`, `{"a":1}]`, `{"a":1},`, `{"a":1} {`, "{\"a\":1}\n// note"} {
+		if _, err := schemacheck.Decode([]byte(give)); err == nil {
+			t.Errorf("Decode(%q) accepted what follows the value", give)
+		}
+	}
+	if _, err := schemacheck.Decode([]byte("{\"a\":1} \t\r\n\n")); err != nil {
+		t.Errorf("Decode rejected trailing whitespace: %v", err)
+	}
+}

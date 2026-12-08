@@ -17,7 +17,14 @@ import { canWrite, config } from "./config.js";
 /** The internal command a server code action is rewritten to. */
 export const CODE_ACTION = "verdict.internal.codeAction";
 
-const WRITE_COMMANDS = ["verdict.accept", "verdict.dismiss", "verdict.verify"];
+// What a server code action may name; each runs through the extension.
+const ROUTED_COMMANDS = [
+  "verdict.accept",
+  "verdict.dismiss",
+  "verdict.verify",
+  "verdict.applyPatch",
+  "verdict.packTest",
+];
 
 export interface Session {
   folder: vscode.WorkspaceFolder;
@@ -245,7 +252,7 @@ function rewrite(
   action: vscode.Command | vscode.CodeAction,
 ): vscode.Command | vscode.CodeAction {
   const command = action instanceof vscode.CodeAction ? action.command : action;
-  if (!command || !WRITE_COMMANDS.includes(command.command)) return action;
+  if (!command || !ROUTED_COMMANDS.includes(command.command)) return action;
   const routed: vscode.Command = {
     title: command.title,
     command: CODE_ACTION,

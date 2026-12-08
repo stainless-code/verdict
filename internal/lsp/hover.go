@@ -35,7 +35,8 @@ type shownFinding struct {
 // the diagnostics left out by the per-request bound.
 func (s *Server) findingsAt(ctx context.Context, uri string, keep func(lspRange) bool) ([]shownFinding, int) {
 	s.stateMu.Lock()
-	diags := s.fileDiagnostics(uri, s.docs[s.uriKeys[uri]])
+	key := s.uriKeys[uri]
+	diags := s.fileDiagnostics(key, uri, s.docs[key])
 	roots := s.rootsSnapshot()
 	layer := s.layer
 	s.stateMu.Unlock()
@@ -45,6 +46,7 @@ func (s *Server) findingsAt(ctx context.Context, uri string, keep func(lspRange)
 		switch {
 		case ctx.Err() != nil:
 			return nil, 0
+		case diags[i].Data.Sig == "": // a pack diagnostic names no finding
 		case !keep(diags[i].Range):
 		case len(out) == maxFindingsPerRequest:
 			left++

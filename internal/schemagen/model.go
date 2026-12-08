@@ -525,6 +525,7 @@ type PackTestCase struct {
 	Case   string `json:"case"`
 	Status string `enum:"PASS|SKIP|FAIL" json:"status"`
 	Reason string `json:"reason"         optional:"true"`
+	File   string `json:"file"           optional:"true"`
 }
 
 // PackTestSummary counts the offline pack eval results.
@@ -1513,9 +1514,9 @@ type ServeData struct { //nolint:govet // field order groups the view families
 	Errors    []ServeErrorRow     `json:"errors"`
 }
 
-// LSPData is the shared profile for the `verdict lsp` list commands, so every
-// key one command alone answers is optional.
-type LSPData struct { //nolint:govet // field order groups the command families
+// LSPData is the shared profile for the `verdict lsp` list and patch commands,
+// so every key one command alone answers is optional.
+type LSPData struct {
 	Receipt   *core.Truncation `json:"-"                    receipt:"true"`
 	Root      string           `json:"root,omitempty"`
 	Bundle    string           `json:"bundle,omitempty"`
@@ -1526,6 +1527,20 @@ type LSPData struct { //nolint:govet // field order groups the command families
 	Total     *int             `json:"total,omitempty"      min:"0"`
 	Threads   []LSPThread      `json:"threads,omitempty"`
 	FetchedAt *string          `json:"fetched_at,omitempty" type:"string|null"`
+	SHA256    string           `json:"sha256,omitempty"`
+	Ready     *bool            `json:"ready,omitempty"`
+	Patch     []LSPPatchFile   `json:"patch,omitempty"`
+}
+
+// LSPPatchFile is one file of a bundle's fix.patch against the checkout.
+type LSPPatchFile struct { //nolint:govet // field order is the published property order
+	Path   string  `json:"path"`
+	URI    string  `json:"uri"`
+	Op     string  `enum:"modify|create|delete" json:"op"`
+	State  string  `enum:"ready|applied|stale"  json:"state"`
+	Reason string  `json:"reason,omitempty"`
+	Before *string `json:"before,omitempty"`
+	After  *string `json:"after,omitempty"`
 }
 
 // LSPSelected is the bundle one root publishes diagnostics for.

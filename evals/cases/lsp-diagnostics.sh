@@ -95,9 +95,9 @@ if jq -se '.[] | select(.id == 1) | .result |
   (.capabilities.textDocumentSync == {openClose: true, change: 1, save: {includeText: true}}) and
   (.capabilities.hoverProvider == true) and (.capabilities.codeActionProvider == {codeActionKinds: ["quickfix"]}) and
   (.capabilities.executeCommandProvider.commands == ["verdict.refresh", "verdict.bundles", "verdict.findings", "verdict.threads",
-    "verdict.accept", "verdict.dismiss", "verdict.verify"]) and
+    "verdict.patch", "verdict.packTest", "verdict.accept", "verdict.dismiss", "verdict.verify", "verdict.promote"]) and
   (.capabilities | keys == ["codeActionProvider", "executeCommandProvider", "hoverProvider", "positionEncoding", "textDocumentSync"])' <"$OUT" >/dev/null; then
-  good "initialize advertises full sync, save text, hover, quickfix code actions, and the seven commands"
+  good "initialize advertises full sync, save text, hover, quickfix code actions, and the ten commands (no applyPatch without workspace/applyEdit and documentChanges)"
 else
   bad "initialize capabilities drifted: $(jq -sc '.[] | select(.id == 1)' <"$OUT")"
 fi
@@ -292,7 +292,8 @@ session "$ACCEPT" >"$EVAL_SANDBOX/leg6ro.frames"
 run_lsp --root "$EVAL_SANDBOX" --no-watch --read-only <"$EVAL_SANDBOX/leg6ro.frames"
 split_frames
 if [ "$(store_sum)" = "$BEFORE" ] && jq -se '(.[] | select(.id == 1) | .result.capabilities |
-    (has("codeActionProvider") | not) and (.executeCommandProvider.commands == ["verdict.refresh", "verdict.bundles", "verdict.findings", "verdict.threads"])) and
+    (has("codeActionProvider") | not) and (.executeCommandProvider.commands == ["verdict.refresh", "verdict.bundles", "verdict.findings", "verdict.threads",
+      "verdict.patch", "verdict.packTest"])) and
   (.[] | select(.id == 2) | .error.data.code == "read-only-tool")' <"$OUT" >/dev/null; then
   good "--read-only advertises no write and refuses the accept command, writing nothing"
 else

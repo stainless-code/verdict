@@ -244,25 +244,10 @@ func runTest(ctx context.Context, r *cli.Runner, read Request, name, dir string)
 func resolveTestPack(ctx context.Context, read Request, name, dir string) (*packcore.Pack, *packcore.Set, []string, *core.RefusalError) {
 	read.PackFS = skillfs.FS
 	if dir != "" {
-		return resolveDirectoryPack(dir)
+		p, set, ref := packcore.ResolveDir(dir)
+		return p, set, nil, ref
 	}
 	return resolveInstalledPack(ctx, read, name)
-}
-
-func resolveDirectoryPack(dir string) (*packcore.Pack, *packcore.Set, []string, *core.RefusalError) {
-	p, ref := packcore.LoadDir(dir)
-	if ref != nil {
-		return nil, nil, nil, ref
-	}
-	if p == nil {
-		return nil, nil, nil, &core.RefusalError{
-			Code: packcore.CodeBadPack,
-			Message: core.Msgf("pack directory %q carries no %s", dir,
-				packcore.ManifestFile),
-		}
-	}
-	set, ref := packcore.Merge([]packcore.Origin{{Layer: packcore.LayerBuiltin, Source: "dir:" + dir, Pack: p}})
-	return p, set, nil, ref
 }
 
 //nolint:revive // resolution error path is one cohesive block

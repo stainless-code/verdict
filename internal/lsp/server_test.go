@@ -27,9 +27,11 @@ func TestInitializeAdvertisesOnlyWhatShips(t *testing.T) {
 	}{
 		"writable": {want: head + `"codeActionProvider":{"codeActionKinds":["quickfix"]},"executeCommandProvider":` +
 			`{"commands":["verdict.refresh","verdict.bundles","verdict.findings","verdict.threads",` +
-			`"verdict.accept","verdict.dismiss","verdict.verify"]}},` + tail},
+			`"verdict.patch","verdict.packTest","verdict.accept","verdict.dismiss","verdict.verify",` +
+			`"verdict.promote"]}},` + tail},
 		"read-only": {readOnly: true, want: head + `"executeCommandProvider":` +
-			`{"commands":["verdict.refresh","verdict.bundles","verdict.findings","verdict.threads"]}},` + tail},
+			`{"commands":["verdict.refresh","verdict.bundles","verdict.findings","verdict.threads",` +
+			`"verdict.patch","verdict.packTest"]}},` + tail},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -329,7 +331,7 @@ func TestUnknownCommandRefusesBadParams(t *testing.T) {
 	s.request(2, methodExecuteCommand, map[string]any{"command": "verdict.reviewFile"})
 	_, bad := s.awaitResponse(2)
 	const advertised = `verdict.refresh, verdict.bundles, verdict.findings, verdict.threads, ` +
-		`verdict.accept, verdict.dismiss, verdict.verify`
+		`verdict.patch, verdict.packTest, verdict.accept, verdict.dismiss, verdict.verify, verdict.promote`
 	want := `{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"bad-params: unknown command ` +
 		`\"verdict.reviewFile\"; this server advertises ` + advertised + `","data":{"code":"bad-params",` +
 		`"message":"unknown command \"verdict.reviewFile\"; this server advertises ` + advertised + `",` +

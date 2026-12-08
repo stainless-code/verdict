@@ -1,5 +1,7 @@
 // Restricted Mode: everything reads, nothing runs or writes, and no binary the
 // workspace holds is used, even one first on PATH.
+const { execFileSync } = require("node:child_process");
+const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const h = require("./harness.js");
 const cdp = require("./cdp.js");
@@ -78,6 +80,7 @@ test("no command runs, writes, resolves or posts", async ({ ui, api }) => {
     "verdict.acceptFinding",
     "verdict.dismissFinding",
     "verdict.verifyFinding",
+    "verdict.promoteFinding",
   ]) {
     await vscode.commands.executeCommand(command, finding);
   }
@@ -102,10 +105,86 @@ test("no command runs, writes, resolves or posts", async ({ ui, api }) => {
     [],
   );
   assert.equal(h.read(store()), before);
+  assert.equal(h.size(h.file(".verdict", "kb.jsonl")), 0);
   assert.equal(h.read(join(h.root, "gh.log")), gh);
   assert.equal(
     h.size(h.file(".verdict", "state", "local-vscode-staged", "full.diff")),
     0,
+  );
+});
+
+test("a fix patch previews, and nothing offers or applies it", async ({
+  ui,
+  api,
+}) => {
+  execFileSync("git", ["commit", "-q", "-m", "change"], { cwd: h.workspace });
+  const base = await h.fixPatch("local-seeded", "new line", "kept line");
+  ui.answer(/./, "Apply");
+  const node = (await h.walk(api.findings)).find(
+    (r) => r.node.kind === "finding" && r.node.row.bundle === "local-seeded",
+  ).node;
+  const tabs = await h.tabsDuring(() =>
+    vscode.commands.executeCommand("verdict.previewFixPatch", node),
+  );
+  assert.ok(tabs.includes("Fix patch: local-seeded"), tabs.join("\n"));
+  assert.equal(ui.find(/^Apply the fix patch/), undefined);
+  // The server refuses the write too, whatever the editor offers.
+  await assert.rejects(
+    api.sessions.execute(node.session, "verdict.applyPatch", [
+      { root: node.row.root, bundle: node.row.bundle },
+    ]),
+    /read-only-tool/,
+  );
+  assert.equal(
+    (await vscode.workspace.openTextDocument(notes())).getText(),
+    base,
+  );
+  assert.equal(h.read(h.file("notes.txt")), base);
+});
+
+test("a lens pack can still be tested", async () => {
+  const pack = (...parts) => h.file(".verdict", "packs", "team", ...parts);
+  mkdirSync(pack("rules"), { recursive: true });
+  mkdirSync(pack("evals", "case"), { recursive: true });
+  writeFileSync(
+    pack("pack.json"),
+    JSON.stringify({
+      schema_version: "1",
+      name: "acme/team",
+      version: "1.0.0",
+      severity: { s: "important" },
+      rules: [{ id: "keep", severity: "s", globs: ["**/*.go"] }],
+    }),
+  );
+  writeFileSync(pack("rules", "keep.md"), "Keep the value.\n");
+  writeFileSync(
+    pack("evals", "case", "diff.patch"),
+    "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-old\n+new\n",
+  );
+  writeFileSync(pack("evals", "case", "findings.json"), "[]");
+  writeFileSync(pack("evals", "case", "expect.json"), '{"rules":["absent"]}');
+  await vscode.commands.executeCommand(
+    "verdict.testPack",
+    vscode.Uri.file(pack("pack.json")),
+  );
+  const expect = vscode.Uri.file(pack("evals", "case", "expect.json"));
+  await h.until("the failing case", () =>
+    vscode.languages
+      .getDiagnostics(expect)
+      .some((d) => /unknown rule id absent/.test(d.message)),
+  );
+  // The route a server quick fix takes.
+  writeFileSync(pack("evals", "case", "expect.json"), '{"rules":["gone"]}');
+  await vscode.commands.executeCommand(
+    "verdict.internal.codeAction",
+    vscode.workspace.workspaceFolders[0].uri.toString(),
+    "verdict.packTest",
+    [{ uri: vscode.Uri.file(pack("pack.json")).toString() }],
+  );
+  await h.until("the quick fix's run", () =>
+    vscode.languages
+      .getDiagnostics(expect)
+      .some((d) => /unknown rule id gone/.test(d.message)),
   );
 });
 

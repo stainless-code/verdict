@@ -80,6 +80,9 @@ func (e *transportError) Unwrap() error { return e.err }
 // handleBody decodes one frame body and dispatches it. done reports that
 // the session ends, with err nil for a clean `exit`.
 func (s *Server) handleBody(ctx context.Context, body []byte) (bool, error) {
+	if s.deliverReply(body) {
+		return false, nil
+	}
 	msg, ok := s.decodeMessage(body)
 	if !ok {
 		return false, nil

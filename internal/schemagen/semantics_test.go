@@ -414,7 +414,10 @@ var publishedSemantics = map[string]string{
 	// lsp list commands and the preview estimate: additive $defs/lspData with
 	// its lsp* rows, and an optional previewData.estimate. Nothing existing
 	// changed.
-	"envelope.schema.json": "c8673bbf71cffe2b007c031b9ee262589947c88987c3b96bac568c282a7a1415",
+	// lsp fix patches and pack tests: additive optional lspData.sha256, ready,
+	// and patch (new $defs/lspPatchFile), and optional packTestCase.file.
+	// Nothing existing changed.
+	"envelope.schema.json": "38c15f2a519be1fd3b219a0bfa7a6f162e21fff6c56c31deddb048483aafc29b",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).

@@ -57,11 +57,7 @@ type writeCall struct {
 func (s *Server) handleWrite(
 	ctx context.Context, msg *rpcMessage, params *executeCommandParams, republish func(*writeCall),
 ) {
-	if !s.writable() {
-		s.refuse(msg.ID, &core.RefusalError{
-			Code:    codeReadOnly,
-			Message: core.Msgf("lsp: %s writes, and this server runs --read-only", params.Command),
-		})
+	if !s.mayWrite(msg, params.Command) {
 		return
 	}
 	arg, problem := findingArgumentOf(params)
@@ -69,27 +65,46 @@ func (s *Server) handleWrite(
 		s.refuseParams(msg.ID, problem)
 		return
 	}
-	s.stateMu.Lock()
-	call := &writeCall{layer: s.layer, rootID: arg.Root, arg: arg}
-	s.stateMu.Unlock()
-	rootPath, dir, err := call.layer.ResolveBundle(arg.Root, arg.Bundle)
-	if errors.Is(err, query.ErrNotFound) {
-		s.refuse(msg.ID, &core.RefusalError{
-			Code:    codeMissingBundle,
-			Message: core.Msgf("lsp: no bundle %q under served root %q", arg.Bundle, arg.Root),
-		})
+	call, ok := s.writeTarget(msg, arg)
+	if !ok {
 		return
 	}
-	if err != nil {
-		s.fail(msg.ID, err)
-		return
-	}
-	call.rootPath, call.dir = rootPath, dir
 	if params.Command == CommandVerify {
 		s.runVerify(ctx, msg, call, republish)
 		return
 	}
 	s.runTriage(ctx, msg, call, params.Command, republish)
+}
+
+// mayWrite is the posture gate every write command passes first; false once
+// refused.
+func (s *Server) mayWrite(msg *rpcMessage, name string) bool {
+	if s.writable() {
+		return true
+	}
+	s.refuse(msg.ID, &core.RefusalError{
+		Code:    codeReadOnly,
+		Message: core.Msgf("lsp: %s writes, and this server runs --read-only", name),
+	})
+	return false
+}
+
+// writeTarget resolves the served bundle a command names, false once refused.
+func (s *Server) writeTarget(msg *rpcMessage, arg findingArgument) (*writeCall, bool) {
+	s.stateMu.Lock()
+	call := &writeCall{layer: s.layer, rootID: arg.Root, arg: arg}
+	s.stateMu.Unlock()
+	rootPath, dir, err := call.layer.ResolveBundle(arg.Root, arg.Bundle)
+	if errors.Is(err, query.ErrNotFound) {
+		s.refuseBundle(msg.ID, &listArgument{Root: arg.Root, Bundle: arg.Bundle})
+		return nil, false
+	}
+	if err != nil {
+		s.fail(msg.ID, err)
+		return nil, false
+	}
+	call.rootPath, call.dir = rootPath, dir
+	return call, true
 }
 
 // findingArgumentOf reads a write command's one argument strictly: an unknown

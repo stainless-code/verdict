@@ -32,8 +32,16 @@ func (s *Server) handleExecuteCommand(ctx context.Context, msg *rpcMessage, repu
 		s.handleThreads(ctx, msg, &params)
 	case CommandAccept, CommandDismiss, CommandVerify:
 		s.handleWrite(ctx, msg, &params, republish)
+	case CommandPromote:
+		s.handlePromote(ctx, msg, &params, republish)
+	case CommandPatch:
+		s.handlePatch(ctx, msg, &params)
+	case CommandApplyPatch:
+		s.handleApplyPatch(ctx, msg, &params)
+	case CommandPackTest:
+		s.handlePackTest(ctx, msg, &params)
 	default:
-		advertised := capabilities(false, s.writable(), clientSupport{}).ExecuteCommandProvider.Commands
+		advertised := capabilities(false, s.writable(), s.clientReads()).ExecuteCommandProvider.Commands
 		s.refuseParams(msg.ID, "unknown command "+quote(params.Command)+
 			"; this server advertises "+strings.Join(advertised, ", "))
 	}

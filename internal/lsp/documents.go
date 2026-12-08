@@ -116,6 +116,7 @@ func (s *Server) handleDidOpen(ctx context.Context, msg *rpcMessage) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	if len(ref.roots) > 0 {
+		s.checkManifest(ref.key, item.URI, item.Text)
 		s.publishFile(ref.key, item.URI)
 	}
 }
@@ -180,6 +181,7 @@ func (s *Server) rekeyDocs() {
 			s.uriKeys[uri] = key
 		}
 	}
+	s.refilePacks()
 	if merged > 0 {
 		s.queueLogf(msgInfo, "verdict: %d open document(s) now name a file another open document names; "+
 			"each file publishes once", merged)
@@ -320,6 +322,7 @@ func (s *Server) handleDidSave(ctx context.Context, msg *rpcMessage) {
 	moved := s.composeNow(ctx, ref.roots, false)
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	s.recheckManifest(ref.key, uri)
 	if moved {
 		s.republishAll()
 		return
@@ -406,4 +409,9 @@ func (s *Server) handleDidClose(msg *rpcMessage) {
 		return
 	}
 	delete(s.docs, key)
+	// Schema findings describe the buffer that just closed.
+	if _, had := s.manifests[key]; had {
+		delete(s.manifests, key)
+		s.publishFile(key, uri)
+	}
 }

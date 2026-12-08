@@ -277,6 +277,23 @@ func LoadDir(dir string) (*Pack, *core.RefusalError) {
 	return loadAt(dir, rootSelf, dir)
 }
 
+// ResolveDir loads the pack at dir with the set it makes on its own, which is
+// what a test of that directory runs against.
+func ResolveDir(dir string) (*Pack, *Set, *core.RefusalError) {
+	p, ref := LoadDir(dir)
+	if ref != nil {
+		return nil, nil, ref
+	}
+	if p == nil {
+		return nil, nil, &core.RefusalError{
+			Code:    CodeBadPack,
+			Message: core.Msgf("pack directory %q carries no %s", dir, ManifestFile),
+		}
+	}
+	set, ref := Merge([]Origin{{Layer: LayerBuiltin, Source: sourceDirPrefix + dir, Pack: p}})
+	return p, set, ref
+}
+
 // CheckOrgEntry refuses a settings packs[] entry that resolves inside the repo
 // layer's tracked tree: fetch reads that tree from the PR base, so treating a
 // path in it as the org layer would read PR-editable files at head.
