@@ -175,8 +175,8 @@ func readTestFile(t *testing.T, path string) string {
 // lockedCancel reports canceled only once the store's lock file exists: the
 // cancel lands after triage takes the lock and before it writes.
 type lockedCancel struct {
-	context.Context
-	lock string
+	context.Context //nolint:containedctx // a test double: it overrides Err on the context it wraps
+	lock            string
 }
 
 func (c lockedCancel) Err() error {
