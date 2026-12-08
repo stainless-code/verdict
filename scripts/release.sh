@@ -44,6 +44,16 @@ build_client() {
   node_modules/.bin/tsc -p clients/ts/tsconfig.json
 }
 
+# remote_tag_commit prints the commit origin's $TAG names, or nothing.
+remote_tag_commit() {
+  local sha
+  sha="$(git ls-remote --tags origin "refs/tags/$TAG^{}" | awk 'NR == 1 { print $1 }')"
+  if [ -z "$sha" ]; then
+    sha="$(git ls-remote --tags origin "refs/tags/$TAG" | awk 'NR == 1 { print $1 }')"
+  fi
+  printf '%s' "$sha"
+}
+
 stage_tag() {
   # The tag is the point of no return: render the release body first, so a
   # body GitHub would refuse (scripts/release-notes.mjs checks the
@@ -59,10 +69,7 @@ stage_tag() {
   else
     local_commit=""
   fi
-  remote_commit="$(git ls-remote --tags origin "refs/tags/$TAG^{}" | awk 'NR == 1 { print $1 }')"
-  if [ -z "$remote_commit" ]; then
-    remote_commit="$(git ls-remote --tags origin "refs/tags/$TAG" | awk 'NR == 1 { print $1 }')"
-  fi
+  remote_commit="$(remote_tag_commit)"
   if [ -n "$remote_commit" ]; then
     if [ -z "$local_commit" ]; then
       git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
@@ -356,6 +363,50 @@ stage_tap() {
   done
 }
 
+# stage_vscode attaches the editor extension to the release and publishes it to
+# each registry whose token is set. It is not part of run_all: release.yml runs
+# it as its own step, so no other stage sees the registry tokens and a registry
+# outage cannot skip the checks on the signed binaries.
+stage_vscode() {
+  local file="verdict-$VERSION.vsix" failed=""
+  # A Version-PR run reaches this step with a version nobody released.
+  if [ "$(remote_tag_commit)" != "$(git rev-parse HEAD)" ]; then
+    echo "release: $TAG is not the checked-out commit; no extension to publish"
+    return 0
+  fi
+  release_assets || die "GitHub Release $TAG does not exist; publish it before the extension"
+  without_secrets bun install --cwd clients/vscode --frozen-lockfile
+  [ -n "$STAGE_DIR" ] || STAGE_DIR="$(mktemp -d)"
+  if has_asset "$file" "$RELEASE_ASSETS"; then
+    # A re-run publishes the bytes the release already carries.
+    gh release download "$TAG" --repo "$REPO" --dir "$STAGE_DIR" --pattern "$file" --clobber
+  else
+    without_secrets node clients/vscode/scripts/package.mjs "$STAGE_DIR"
+    gh release upload "$TAG" "$STAGE_DIR/$file" --repo "$REPO"
+    echo "release: attached $file to $TAG"
+  fi
+  if [ -n "${VSCE_PAT:-}" ]; then
+    env -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN \
+      clients/vscode/node_modules/.bin/vsce publish --packagePath "$STAGE_DIR/$file" --skip-duplicate ||
+      failed="$failed marketplace"
+  else
+    echo "::notice::VSCE_PAT is not set; $file was not published to the VS Code Marketplace"
+  fi
+  if [ -n "${OVSX_PAT:-}" ]; then
+    env -u VSCE_PAT -u GH_TOKEN -u GITHUB_TOKEN \
+      clients/vscode/node_modules/.bin/ovsx publish --packagePath "$STAGE_DIR/$file" --skip-duplicate ||
+      failed="$failed open-vsx"
+  else
+    echo "::notice::OVSX_PAT is not set; $file was not published to Open VSX"
+  fi
+  [ -z "$failed" ] || die "publishing $file failed on:$failed"
+}
+
+# without_secrets runs a build step that needs none of the release's tokens.
+without_secrets() {
+  env -u VSCE_PAT -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN -u TAP_GITHUB_TOKEN "$@"
+}
+
 run_all() {
   goreleaser check
   build_client
@@ -368,7 +419,7 @@ run_all() {
 
 case "${1:-all}" in
   all) run_all ;;
-  tag | goreleaser | npm | tap) "stage_$1" ;;
+  tag | goreleaser | npm | tap | vscode) "stage_$1" ;;
   body) stage_release_body ;;
-  *) die "unknown stage '$1' (want: tag, goreleaser, body, npm, tap, or no argument)" ;;
+  *) die "unknown stage '$1' (want: tag, goreleaser, body, npm, tap, vscode, or no argument)" ;;
 esac

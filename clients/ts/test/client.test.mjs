@@ -160,6 +160,30 @@ describe("unit: fake binary exit paths", () => {
     assert.equal(result.error, null);
     assert.equal(result.data.outcome, "wait-timeout");
   });
+  it(
+    "streams stderr and interrupts with SIGINT on abort",
+    { skip: process.platform === "win32" },
+    async () => {
+      const controller = new AbortController();
+      const seen = [];
+      const client = createClient({
+        bin: FAKE,
+        env: { FAKE_MODE: "interruptible" },
+      });
+      await assert.rejects(
+        client.run("run", [], {
+          signal: controller.signal,
+          onStderr: (chunk) => {
+            seen.push(chunk);
+            controller.abort();
+          },
+        }),
+        (err) => err instanceof VerdictProcessError && err.exitCode === 3,
+      );
+      assert.equal(seen.join(""), "human progress\n");
+    },
+  );
+
   it("success returns the envelope", async () => {
     const env = await runFake("success");
     assert.equal(env.schema_version, "1");

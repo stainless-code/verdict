@@ -7,7 +7,8 @@
 # failure finishes the remaining stages instead of wedging. GoReleaser owns
 # the GitHub Release, so create-github-releases stays false. Trusted
 # publishing is npm OIDC (no NPM_TOKEN); cosign is keyless (GitHub OIDC, no
-# keys).
+# keys). A last step packages the VS Code extension onto the release and
+# publishes it where a registry token exists.
 name: Release
 
 on:
@@ -137,3 +138,15 @@ jobs:
             --certificate-github-workflow-sha "$(cat "$dir/commit.txt")" \
             "$dir/checksums.txt"
           echo "release: checksums.txt signature verified against release.yml@refs/heads/main"
+
+      # The editor extension: attached to the release, and published to a
+      # registry only when its token secret exists. Only this step gets them.
+      # The stage does nothing unless HEAD is the released tag, so it is not
+      # gated on `published`: a re-run must be able to finish a failed publish.
+      - name: Publish the VS Code extension
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: scripts/release.sh vscode

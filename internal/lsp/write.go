@@ -100,16 +100,8 @@ func findingArgumentOf(params *executeCommandParams) (findingArgument, string) {
 	if params.Command != CommandVerify {
 		usage = params.Command + ` takes one argument {"root", "bundle", "sig", "rationale"}`
 	}
-	if len(params.Arguments) != 1 {
-		return arg, usage
-	}
-	dec := json.NewDecoder(bytes.NewReader(params.Arguments[0]))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&arg); err != nil {
-		return arg, usage + colon + err.Error()
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return arg, usage
+	if detail, ok := decodeArgument(params.Arguments, &arg); !ok {
+		return arg, usage + detail
 	}
 	switch {
 	case arg.Root == "" || arg.Bundle == "":
@@ -120,6 +112,21 @@ func findingArgumentOf(params *executeCommandParams) (findingArgument, string) {
 		return arg, usage
 	}
 	return arg, ""
+}
+
+// decodeArgument reads a command's one argument into into. When it cannot,
+// detail is what to add to the usage line.
+func decodeArgument(arguments []json.RawMessage, into any) (detail string, ok bool) {
+	if len(arguments) != 1 {
+		return "", false
+	}
+	dec := json.NewDecoder(bytes.NewReader(arguments[0]))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(into); err != nil {
+		return colon + err.Error(), false
+	}
+	_, err := dec.Token()
+	return "", errors.Is(err, io.EOF)
 }
 
 // runtime is the clock and environment a write stamps with, a fresh map per

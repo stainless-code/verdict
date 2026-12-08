@@ -30,7 +30,19 @@ export interface RunOptions {
   timeoutMs?: number;
   stderr?: "inherit" | "pipe";
   maxStdoutBytes?: number;
+  /**
+   * Aborting sends SIGINT, what Ctrl-C sends, so verdict stops its agent and
+   * exits 3. Windows has no SIGINT to deliver: there the process is ended.
+   */
+  signal?: AbortSignal;
+  /** Called with each stderr chunk as it arrives; implies `stderr: "pipe"`. */
+  onStderr?: (chunk: string) => void;
 }
+
+type SpawnOptions = Required<
+  Omit<RunOptions, "cwd" | "env" | "signal" | "onStderr">
+> &
+  Pick<RunOptions, "cwd" | "env" | "signal" | "onStderr">;
 
 export interface ClientOptions extends RunOptions {
   bin?: string;
@@ -85,13 +97,22 @@ interface ChildResult {
 function spawnOnce(
   bin: string,
   argv: string[],
-  opts: Required<Omit<RunOptions, "cwd" | "env">> & {
-    cwd?: string;
-    env?: NodeJS.ProcessEnv;
-  },
+  opts: SpawnOptions,
 ): Promise<ChildResult> {
   return new Promise((resolve) => {
-    const stderrMode = opts.stderr === "pipe" ? "pipe" : "inherit";
+    const stderrMode =
+      opts.stderr === "pipe" || opts.onStderr !== undefined
+        ? "pipe"
+        : "inherit";
+    if (opts.signal?.aborted) {
+      resolve({
+        code: null,
+        signal: "SIGINT",
+        stdout: "",
+        stderr: "",
+      });
+      return;
+    }
     const child = spawn(bin, argv, {
       cwd: opts.cwd,
       env:
@@ -103,10 +124,15 @@ function spawnOnce(
     let stdout = Buffer.alloc(0);
     let stderr = Buffer.alloc(0);
     let settled = false;
+    const interrupt = (): void => {
+      child.kill("SIGINT");
+    };
+    opts.signal?.addEventListener("abort", interrupt, { once: true });
     const finish = (result: ChildResult): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", interrupt);
       resolve(result);
     };
     const timer = setTimeout(() => {
@@ -152,6 +178,7 @@ function spawnOnce(
     if (stderrMode === "pipe") {
       child.stderr?.on("data", (chunk: Buffer) => {
         stderr = Buffer.concat([stderr, chunk]);
+        opts.onStderr?.(chunk.toString("utf8"));
       });
     }
     child.on("close", (code, signal) => {
@@ -397,16 +424,15 @@ export function createClient(defaults: ClientOptions = {}): VerdictClient {
     args: string[] = [],
     opts: RunOptions = {},
   ): Promise<Envelope<T>> {
-    const merged: Required<Omit<RunOptions, "cwd" | "env">> & {
-      cwd?: string;
-      env?: NodeJS.ProcessEnv;
-    } = {
+    const merged: SpawnOptions = {
       timeoutMs: opts.timeoutMs ?? defaults.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       stderr: opts.stderr ?? defaults.stderr ?? "inherit",
       maxStdoutBytes:
         opts.maxStdoutBytes ?? defaults.maxStdoutBytes ?? DEFAULT_MAX_STDOUT,
       cwd: opts.cwd ?? defaults.cwd,
       env: opts.env ?? defaults.env,
+      signal: opts.signal ?? defaults.signal,
+      onStderr: opts.onStderr ?? defaults.onStderr,
     };
     const bin = defaults.bin ?? resolveBin();
     const argv =

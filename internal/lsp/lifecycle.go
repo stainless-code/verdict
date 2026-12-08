@@ -22,8 +22,10 @@ func capabilities(workspace, writable bool, client clientSupport) serverCapabili
 			Change:    textDocumentSyncFull,
 			Save:      saveOptions{IncludeText: true},
 		},
-		HoverProvider:          true,
-		ExecuteCommandProvider: executeCommandOptions{Commands: []string{CommandRefresh}},
+		HoverProvider: true,
+		ExecuteCommandProvider: executeCommandOptions{Commands: []string{
+			CommandRefresh, CommandBundles, CommandFindings, CommandThreads,
+		}},
 	}
 	if writable {
 		// The options form is only for a client with literal support.

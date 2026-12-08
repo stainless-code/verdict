@@ -188,6 +188,26 @@ func previewInputs(ctx2 *fetchRunCtx, files []budget.File, diffBytes int) *budge
 	}
 }
 
+// previewEstimate prices the run a preview describes with the spend gate's own
+// estimator. It gates nothing: a preview starts no run, so a projection over a
+// budget is the fetch's to refuse, not the preview's.
+func previewEstimate(ctx2 *fetchRunCtx) error {
+	var resolved *config.Resolved
+	if ctx2.runCfg != nil {
+		resolved = ctx2.runCfg.resolved
+	}
+	st := resolveBudget(ctx2.runner, resolved)
+	if err := costEstimate(ctx2.runner, &st, resolved); err != nil {
+		return err
+	}
+	var tier any
+	if st.estTier != "" {
+		tier = st.estTier
+	}
+	ctx2.previewData.Estimate = estimateObject(&st, tier)
+	return nil
+}
+
 // previewResponse turns a finished preview into the service response: the
 // envelope identity, the warnings the run raised before the filter, and the
 // preview payload, with no bundle next step because nothing was written. The

@@ -45,7 +45,9 @@ func lspUsageText() string {
 		"  Capabilities: textDocumentSync (open/close, full change, save with text),\n" +
 		"  push textDocument/publishDiagnostics, textDocument/hover, textDocument/codeAction\n" +
 		"  (accept, dismiss as a false positive, verify), workspace/executeCommand\n" +
-		"  verdict.refresh, verdict.accept, verdict.dismiss, verdict.verify.\n" +
+		"  verdict.refresh, verdict.bundles, verdict.findings, verdict.threads (the last\n" +
+		"  three list reviews, findings, and stored threads), verdict.accept,\n" +
+		"  verdict.dismiss, verdict.verify.\n" +
 		"  Diagnostics move on didOpen, didSave, a bundle watch change, a write command, and\n" +
 		"  verdict.refresh; never on didChange. Nothing is written until the client runs a\n" +
 		"  write command; verify runs the check as `verify --sandbox` does. No model calls,\n" +

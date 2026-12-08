@@ -14,9 +14,15 @@ const contentTypeJSON = "application/json; charset=utf-8"
 
 // cspPolicy is the exact Content-Security-Policy every response carries: no
 // inline script or style, no external origin, no framing, no form action.
-const cspPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; " +
+const cspPolicy = cspDirectives + "frame-ancestors 'none'"
+
+// embedCSPPolicy is cspPolicy under --embed-vscode. A webview page sits inside
+// the editor window, so both of the editor's schemes are ancestors.
+const embedCSPPolicy = cspDirectives + "frame-ancestors vscode-webview: vscode-file:"
+
+const cspDirectives = "default-src 'self'; script-src 'self'; style-src 'self'; " +
 	"img-src 'self' data:; connect-src 'self'; base-uri 'none'; " +
-	"form-action 'none'; frame-ancestors 'none'"
+	"form-action 'none'; "
 
 // securityHeader is one frozen response header.
 type securityHeader struct {
@@ -48,6 +54,9 @@ type problemBody struct { //nolint:govet // three-field transport body; grouping
 func (s *Server) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setSecurityHeaders(w)
+		if s.cfg.EmbedVSCode {
+			w.Header().Set("Content-Security-Policy", embedCSPPolicy)
+		}
 		if s.rejected(w, r) {
 			return
 		}
