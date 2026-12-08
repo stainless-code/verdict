@@ -203,8 +203,8 @@ func (st *state) socketsWidened(sb *sandbox) *core.RefusalError {
 func socketsRefusal(recorded *core.VerifyRun) *core.RefusalError {
 	return &core.RefusalError{Code: codePostureBroader, Message: core.Msgf(
 		"the recorded run of the %s had unix sockets shut, and sandbox.verify_unix_sockets now opens them — "+
-			"a re-run gets no broader posture, so nothing ran; remove the setting, or run verdict verify to record "+
-			"a new run", checkName(recorded.Group))}
+			"a re-run gets no broader posture, so the %s did not run; remove the setting, or run verdict verify to "+
+			"record a new run", checkName(recorded.Group), checkName(recorded.Group))}
 }
 
 // broaderEnv refuses an --env-allowlist name no recorded run passed.

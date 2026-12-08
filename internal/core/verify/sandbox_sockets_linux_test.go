@@ -293,3 +293,44 @@ func TestPlantedKeyEndsWithItsTest(t *testing.T) {
 		t.Errorf("reading the key after its test = %v, want it revoked", errno)
 	}
 }
+
+// TestReplayLaunchRefusesSocketsOpenedSinceItsCheck drives the launch path a
+// replayed check takes: its record kept unix sockets shut, and the settings
+// open them now, as an edit made after the up-front check leaves them. The
+// wrapper is refused before the command can run; with the setting off, the
+// same launch builds.
+func TestReplayLaunchRefusesSocketsOpenedSinceItsCheck(t *testing.T) {
+	requireBwrap(t)
+	if handed, ref := launchReplay(t, false); !handed || ref != nil {
+		t.Errorf("with the setting off: wrapper %v, %v", handed, ref)
+	}
+	handed, ref := launchReplay(t, true)
+	if handed {
+		t.Error("a wrapper with sockets its record kept shut was handed back to run")
+	}
+	requireBroaderSockets(t, ref, "group g2 did not run")
+}
+
+// launchReplay builds the wrapper for a replay of a check recorded in bwrap
+// with unix sockets shut, under settings that open them or not, and reports
+// whether a wrapper came back to run.
+func launchReplay(t *testing.T, open bool) (bool, *core.RefusalError) {
+	t.Helper()
+	home := homeOutsideTmp(t)
+	writeSandboxFile(t, filepath.Join(home, ".config", "verdict", "settings.json"),
+		`{"sandbox":{"verify_unix_sockets":`+strconv.FormatBool(open)+`}}`)
+	root := t.TempDir()
+	writeSandboxFile(t, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
+	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}
+	st := &state{req: &Request{
+		Sandbox: true, Environ: env, accountHome: home,
+		replay: &core.VerifyRun{Group: "g2", SandboxMechanism: "bwrap"},
+	}}
+	ctx, cancel := probeContext()
+	defer cancel()
+	sb, ref := st.sandboxed(ctx, coreexec.Watchdog{}, root, root)
+	if sb != nil {
+		closeSandbox(t, sb)
+	}
+	return sb != nil, ref
+}
