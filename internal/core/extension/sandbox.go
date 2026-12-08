@@ -18,7 +18,18 @@ const (
 	childPath = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"
 
 	shell = "/bin/sh"
+
+	devices = "/dev"
 )
+
+// seatbeltMemoryDenials refuse the memory the cap cannot count: it samples
+// each process, and a named segment or a memory entry stays allocated with no
+// process holding its pages. Seatbelt checks a System V object when it is used,
+// not when it is made.
+const seatbeltMemoryDenials = `(deny ipc-posix-shm-write*)` +
+	`(deny ipc-sysv-shm)(deny ipc-sysv-msg)(deny ipc-sysv-sem)` +
+	`(deny syscall-mig (kernel-mig-routine ` +
+	`_mach_make_memory_entry mach_make_memory_entry_64 mach_make_memory_entry))`
 
 // tempRoots are the shared host temp roots a macOS launch may not read.
 var tempRoots = []string{"/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"}
@@ -58,7 +69,7 @@ func (b *box) childEnv(goos string) []string {
 // back; the credential table is denied last, with every name that starts with
 // one of its entries.
 func (b *box) seatbelt(hostTemp string) ([]string, error) {
-	written, resolved, err := b.inputs.LocationsWithCopies(b.reviewed)
+	written, resolved, err := b.inputs.NamedLocations("", b.reviewed)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 	}
@@ -66,7 +77,7 @@ func (b *box) seatbelt(hostTemp string) ([]string, error) {
 	own := hostsandbox.ExpandRealpaths([]string{b.view, b.bin})
 	writable := hostsandbox.ExpandRealpaths([]string{b.tmp})
 	var p strings.Builder
-	p.WriteString(hostsandbox.SeatbeltOfflineHeader + `(deny user-preference-write)`)
+	p.WriteString(hostsandbox.SeatbeltOfflineHeader + `(deny user-preference-write)` + seatbeltMemoryDenials)
 	steps := []func() error{
 		func() error {
 			return hostsandbox.ReadDenials(&p, hostsandbox.ExpandRealpaths(slices.Concat(tempRoots, []string{hostTemp}, b.deny)))
@@ -97,9 +108,12 @@ type bwrapPlan struct {
 
 // bwrap plans the Linux shape: a read-only host rebuilt around the credential
 // table, no network and no other process, empty temp, runtime and denied
-// directories, then the run's own.
+// directories, then the run's own. Nothing it can write is held in memory.
 func (b *box) bwrap() (*bwrapPlan, error) {
-	written, credentials, err := b.inputs.LocationsWithCopies(b.reviewed)
+	if err := onDisk(b.tmp); err != nil {
+		return nil, err
+	}
+	written, credentials, err := b.inputs.NamedLocations("", b.reviewed)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 	}
@@ -134,7 +148,7 @@ func (b *box) hostView(credentials, empty []string) (*hostsandbox.View, []string
 	if err != nil {
 		return nil, nil, err //nolint:wrapcheck // as above
 	}
-	view, err := hostsandbox.NewView(credentials, homes, append([]string{"/dev", "/proc"}, empty...), nil)
+	view, err := hostsandbox.NewView(credentials, homes, append([]string{devices, "/proc"}, empty...), nil)
 	if err != nil {
 		return nil, nil, err //nolint:wrapcheck // as above
 	}
@@ -149,20 +163,30 @@ func (b *box) hostView(credentials, empty []string) (*hostsandbox.View, []string
 }
 
 // mountArgs lays the launch out: the host, the emptied directories, the run's
-// own, then the credential table over all of it.
+// own, then the credential table over all of it. Every memory filesystem it
+// mounts ends read-only, /dev and the /dev/shm in it included, and /dev/zero is
+// /dev/full, which reads the same and cannot be mapped as shared memory. No
+// capability is kept, which bubblewrap run as root would: one mounts.
 func (b *box) mountArgs(view *hostsandbox.View, mounts, credentials, emptied []string) []string {
 	argv := slices.Concat([]string{hostsandbox.BwrapTool, hostsandbox.ROBind, "/", "/"}, mounts,
-		[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--unshare-net"})
+		[]string{
+			"--dev", devices, hostsandbox.DevBind, "/dev/full", "/dev/zero", "--proc", "/proc",
+			"--unshare-pid", "--unshare-net", hostsandbox.UnshareIPC, hostsandbox.CapDrop, "ALL",
+		})
 	for _, dir := range emptied {
 		argv = append(argv, hostsandbox.Tmpfs, dir)
 	}
 	argv = append(argv, hostsandbox.ROBind, b.view, b.view, hostsandbox.ROBind, b.bin, b.bin,
 		hostsandbox.Bind, b.tmp, b.tmp)
+	var hidden []string
 	for _, mount := range hostsandbox.CredentialMounts(credentials) {
 		argv = append(argv, mount.Argv()...)
+		if mount.Dir {
+			hidden = append(hidden, mount.Dest)
+		}
 	}
 	argv = append(argv, view.Remounts([]string{b.tmp})...)
-	for _, dir := range emptied {
+	for _, dir := range slices.Concat(hidden, emptied, []string{devices}) {
 		argv = append(argv, "--remount-ro", dir)
 	}
 	return argv

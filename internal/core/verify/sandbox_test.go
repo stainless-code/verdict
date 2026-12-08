@@ -185,10 +185,10 @@ func checkSeatbeltProfile(t *testing.T, profile, root, home string) {
 		t.Errorf("profile does not open with %q:\n%s", header, profile)
 	}
 	for _, want := range []string{
-		`(deny file-read* file-write* (subpath "` + home + `/.vault-token"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/.ssh"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/.aws"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/.netrc"))`,
+		credentialDenial(home, `\\.vault-token`),
+		credentialDenial(home, `\\.ssh`),
+		credentialDenial(home, `\\.aws`),
+		credentialDenial(home, `\\.netrc`),
 		`(deny file-read* file-write* (subpath "/tmp"))`,
 		`(deny file-read* file-write* (subpath "/private/tmp"))`,
 		`(allow file-read* file-write* (subpath "` + root + `"))`,
@@ -743,4 +743,11 @@ func TestUnsandboxedRunClearsAStaleSandboxClaim(t *testing.T) {
 	if strings.Contains(string(raw), `"sandboxed"`) || strings.Contains(string(raw), `"sandboxMechanism"`) {
 		t.Errorf("unsandboxed run left a stale sandbox claim: %s", raw)
 	}
+}
+
+// credentialDenial is the literal rule that hides the credential path rel,
+// written as the regular expression spells it, and every name beside it that
+// starts with its name.
+func credentialDenial(home, rel string) string {
+	return `(deny file-read* file-write* (regex "^` + strings.ReplaceAll(home, "+", `\\+`) + `/` + rel + `[^/]*(/|$)"))`
 }

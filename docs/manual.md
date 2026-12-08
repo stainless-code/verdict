@@ -4830,7 +4830,11 @@ rule at all (see "Sockets and services").
   `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE`, `DOCKER_CONFIG`,
   `KUBECONFIG`, `CLOUDSDK_CONFIG`, `OPENCODE_DB`, `XAUTHORITY`, and the
   agents' own relocation variables move — except the reviewing agent's own
-  login: pi reads its own copy of `auth.json`, never codex's. The host temp roots (`/tmp`, `/var/tmp`; on
+  login: pi reads its own copy of `auth.json`, never codex's. A name beside an
+  entry that starts with its name is denied with it, as under
+  [`verify --sandbox`](#enforced-sandbox-verify---sandbox), the copies of the
+  agent's own login excepted where the login is; a checkout inside such a
+  directory refuses `review-sandbox-unavailable`. The host temp roots (`/tmp`, `/var/tmp`; on
   Linux `/run` and a real `/var/run` too) are hidden; on macOS the launch
   may still stat (never list) the directories on the way to its own. On macOS every other
   snapshot directory beside the launch's own is unreadable; on Linux one in
@@ -5830,7 +5834,8 @@ verdict fetch-local <owner/repo> <name> --evidence <extension>
 ```
 
 The program runs with no network, over a read-only view of the reviewed content,
-with a scrubbed environment and bounded time, CPU, memory and output. Its
+with a scrubbed environment and bounded time, CPU, memory and output. Shared
+memory the memory limit [cannot count](extensions.md#memory) is refused. Its
 candidates are written to `extension-evidence.json` and handed to the review
 agent in `context.txt` as untrusted reference material. None is a verified
 finding, none moves a gate, and a clean scan never means safe. An `incomplete`
@@ -7310,9 +7315,16 @@ platforms:
   `$DOCKER_CONFIG`, every `:`-separated entry of `$KUBECONFIG`, and
   `$CLOUDSDK_CONFIG`. A relative value names nothing.
 
-A missing entry gets no mount of its own. A reviewed root inside one of these paths
-refuses `sandbox-unavailable`, because hiding the path would hide the code
-and allowing the root would expose the credential. `/var/run` is shadowed
+Every file, directory and link beside one of these whose name starts with its
+name is kept from the command too, with what such a link leads to: a backup
+or a refresh's temporary file is the same secret. The rule is on the name, so it
+also hides `~/.aws-sam` or `~/.config/ghostty`, and, `~/.env` being an
+[agent login file](#agent-login-files), `~/.envrc`.
+
+A missing entry gets no mount of its own. A reviewed root inside one of these paths,
+or inside a directory hidden as a copy of one, refuses `sandbox-unavailable`,
+because hiding the path would hide the code and allowing the root would expose
+the credential. `/var/run` is shadowed
 too when the host ships it as a real directory; on the distros where it is
 a symlink to `/run`, the `/run` mount covers it.
 
@@ -7405,7 +7417,8 @@ re-allows only what the command needs:
   no LaunchAgent, shell rc file, preference, or anything else that would
   execute unsandboxed later.
 - **Credentials denied.** Every path in the credential table above is denied
-  for reads and writes under every home, each entry as written and as its
+  for reads and writes under every home, with every name beside it that starts
+  with its name, each entry as written and as its
   `realpath`, after every allow, so a checkout under `HOME` cannot re-expose
   one. A quote or backslash is escaped into the profile; a path carrying a
   control character (a newline included) refuses `sandbox-unavailable` rather

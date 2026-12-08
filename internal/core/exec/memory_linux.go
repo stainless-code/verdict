@@ -19,6 +19,7 @@ const (
 )
 
 const (
+	kibibyte = 1024
 	decimal  = 10
 	int64Bit = 64
 )
@@ -112,6 +113,34 @@ func parseStat(pid int, fields []string, page int64) (processRow, bool) {
 		return processRow{}, false
 	}
 	return processRow{pid: pid, ppid: ppid, pgid: pgid, rss: pages * page, started: fields[statStart]}, true
+}
+
+// swappedBytes is what pid has in swap, which its resident pages leave out: a
+// program can push its own memory there.
+func swappedBytes(pid int) int64 {
+	status, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
+	if err != nil {
+		return 0
+	}
+	return swapOf(status)
+}
+
+// swapOf reads the VmSwap line of a status file, 0 for one without it.
+func swapOf(status []byte) int64 {
+	_, after, found := bytes.Cut(status, []byte("\nVmSwap:"))
+	if !found {
+		return 0
+	}
+	line, _, _ := bytes.Cut(after, []byte("\n"))
+	fields := strings.Fields(string(line))
+	if len(fields) == 0 {
+		return 0
+	}
+	kib, err := strconv.ParseInt(fields[0], decimal, int64Bit)
+	if err != nil {
+		return 0
+	}
+	return kib * kibibyte
 }
 
 // findProcess is a variable so a test can stand for a kernel without pidfds.

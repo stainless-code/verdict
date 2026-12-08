@@ -375,7 +375,7 @@ func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core
 	if err != nil {
 		return core.Result{}, err
 	}
-	filter, err := hostsandbox.SocketFilter(runtime.GOARCH)
+	filter, err := hostsandbox.SeccompFilter(runtime.GOARCH)
 	if err != nil {
 		return core.Result{}, err //nolint:wrapcheck // as above
 	}

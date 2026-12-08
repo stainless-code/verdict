@@ -231,7 +231,9 @@ In scope (highest priority first):
   whole data directory among them: logins, MCP logins, and the database that
   holds them), the X11
   cookie, the 1Password, Bitwarden and Secretive ssh-agent socket
-  directories, the rest of that list and the variables that relocate them),
+  directories, the rest of that list and the variables that relocate them), nor
+  a file, directory or link beside one of those whose name starts with its
+  name (a backup, a refresh's temporary file) or what such a link leads to,
   except its own login where allowed, nor the host temp roots (and on Linux
   `/run`). A location created or replaced while the launch runs stays unread
   too. On macOS it cannot connect to a unix socket beyond the resolver's and
@@ -412,8 +414,12 @@ In scope (highest priority first):
   an escape from the bounds above; a limit on time, CPU, memory, or output that
   does not stop the run; and program output that reaches a verified finding, a
   gate, or a terminal as anything but inert, untrusted candidates. Known limits:
-  the memory limit is sampled, so a short spike can pass; the file-size limit is
-  per file; a script's interpreter and the libraries a program loads are not
+  the memory limit is sampled, so a short spike can pass; it counts the pages
+  the program's processes hold, so the sandbox refuses shared memory instead
+  ([what is counted and refused](docs/extensions.md#memory)), and it does not
+  count kernel buffers, on Linux the file cache of what the program writes, or
+  on macOS memory in a Mach message not yet received, which Seatbelt cannot
+  block; the file-size limit is per file; a script's interpreter and the libraries a program loads are not
   pinned; and on macOS `sandbox-exec` cannot gate `kern.procargs2`, so a
   program can read the environment of the operator's other processes.
 - Processes left behind on macOS. A sandboxed review, verify command, or

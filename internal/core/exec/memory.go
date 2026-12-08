@@ -61,6 +61,8 @@ type memoryWatch struct {
 	mark   *launchMark
 	others map[int]string
 	read   processReader
+	// swapped is what a member holds in swap, [swappedBytes] when nil.
+	swapped func(pid int) int64
 	// halt ends the leader's group while the leader runs, with or without a
 	// reading.
 	halt   func()
@@ -132,8 +134,8 @@ func (w *memoryWatch) sample(ctx context.Context) {
 	}
 }
 
-// total records the tree as rows show it and sums its resident memory: the
-// leader's group, every member of the last reading, every process of a
+// total records the tree as rows show it and sums its memory, swap included:
+// the leader's group, every member of the last reading, every process of a
 // sandbox launch, and every process descended from one of those.
 func (w *memoryWatch) total(rows []processRow) int64 {
 	children := map[int][]int{}
@@ -197,6 +199,10 @@ func (w *memoryWatch) member(row processRow) member {
 // walk records queue and its descendants as the members and sums them.
 func (w *memoryWatch) walk(byPID map[int]processRow, children map[int][]int, queue []int) int64 {
 	members := map[int]member{}
+	swapped := w.swapped
+	if swapped == nil {
+		swapped = swappedBytes
+	}
 	var total int64
 	for len(queue) > 0 {
 		pid := queue[0]
@@ -206,7 +212,7 @@ func (w *memoryWatch) walk(byPID map[int]processRow, children map[int][]int, que
 		}
 		row := byPID[pid]
 		members[pid] = w.member(row)
-		total += row.rss
+		total += row.rss + swapped(pid)
 		queue = append(queue, children[pid]...)
 	}
 	w.members = members

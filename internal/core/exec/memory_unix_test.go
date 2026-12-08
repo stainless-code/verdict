@@ -186,6 +186,17 @@ func TestAReusedNumberIsNotTheMember(t *testing.T) {
 	}
 }
 
+// TestTheTotalCountsWhatIsSwappedOut pins that memory a member has pushed to
+// swap stays in the total.
+func TestTheTotalCountsWhatIsSwappedOut(t *testing.T) {
+	t.Parallel()
+	w := &memoryWatch{root: 1000, swapped: func(pid int) int64 { return int64(pid) }}
+	rows := []processRow{{pid: 1000, ppid: 1, pgid: 1000, rss: 7, started: "then"}}
+	if total := w.total(rows); total != 1007 {
+		t.Errorf("total = %d, want the 7 resident and the 1000 swapped", total)
+	}
+}
+
 // TestTheFirstSampleIsTakenAtOnce pins that a tree is read before the first
 // tick: it can pass its cap, or leave its leader's tree, within one.
 func TestTheFirstSampleIsTakenAtOnce(t *testing.T) {

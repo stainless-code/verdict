@@ -56,7 +56,7 @@ add to it.
 | `tools`           | Other programs the extension runs, each with its own `path` and `sha256` |
 | `timeout_seconds` | Wall-clock limit, 1 to 1800, default 300                                 |
 | `cpu_seconds`     | CPU time per process, 1 to 1800, default 120                             |
-| `memory_mib`      | Resident memory of the whole process tree, 64 to 16384, default 2048     |
+| `memory_mib`      | [Memory](#memory) of the whole process tree, 64 to 16384, default 2048   |
 
 A name is lowercase letters, digits and hyphens, up to 64 characters. The file
 holds at most 32 extensions of 16 tools each.
@@ -107,7 +107,9 @@ program is never run unsandboxed.
   secret-adjacent paths and your `privacy` globs. Neither are links, submodules,
   or files over 8 MiB. A view over 100,000 files or 1 GiB refuses
   `extension-content-unavailable`.
-- **One private writable directory**, removed after the run.
+- **One private writable directory**, removed after the run. On Linux it must be
+  on disk, not on a memory filesystem, or the run refuses
+  `extension-sandbox-unavailable`; `XDG_CACHE_HOME` moves it.
 - **It cannot read** your checkout, its other worktrees or git directory, the
   shared temporary directories, Verdict's own cache, or the credential files and
   agent logins the review sandbox hides, with the files beside one whose names
@@ -131,16 +133,42 @@ The environment holds exactly `PATH`
 | `reason`, `message`     | 500 characters                 | `extension-limit` |
 | `rule_id`               | 200 bytes                      | `extension-limit` |
 
-Nothing is cut to fit: over a cap, the whole run refuses. The memory limit is
-sampled about every 100 milliseconds, so a short spike can pass unseen. CPU time
-is per process, so a forking extension multiplies it. The file limit applies to
-each file, not to their total.
+Nothing is cut to fit: over a cap, the whole run refuses. CPU time is per
+process, so a forking extension multiplies it. The file limit applies to each
+file, not to their total.
 
 To cancel, Verdict signals the program's process group with `SIGTERM`, then
 `SIGKILL` two seconds later. A program that leaves processes behind refuses
 `extension-failed`, and they are killed, including one that started its own
 session. A run whose memory cannot be measured is stopped and refuses
 `extension-sandbox-unavailable`.
+
+### Memory
+
+The limit counts what the program's processes hold: on Linux their resident and
+swapped pages, on macOS each one's resident pages or physical footprint,
+whichever is larger. It is sampled about every 100 milliseconds, so a short spike
+can pass unseen.
+
+Memory that can stay allocated while no process holds its pages cannot be counted,
+so the sandbox refuses it. A program that needs it gets an error from the call:
+
+| System | Refused                                                                                                                                                                                                                           |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux  | `memfd_create`, `memfd_secret`, System V shared memory, queues and semaphores, shared anonymous and huge-page mappings, `vmsplice`, writing under `/dev` (`/dev/shm` too), keeping a capability, new user namespaces and mounting |
+| macOS  | Creating or writing POSIX shared memory, using System V shared memory, queues and semaphores, and Mach memory entries                                                                                                             |
+
+On Linux `/dev/zero` is `/dev/full`: it reads as zeros, it cannot be mapped as
+shared memory, and a write to it fails. Without `/dev/shm` there are no POSIX
+named semaphores, so Python's `multiprocessing` locks fail too.
+
+Not counted:
+
+- On both, what the kernel holds for the program, such as data waiting in pipes
+  and sockets, and on Linux the file cache of what it writes to disk.
+- On macOS, memory sent in a Mach message that has not been received. The
+  sandbox cannot refuse it, so a program written to evade the limit can.
+- On macOS, empty System V objects, which can be created and can outlive the run.
 
 ## Protocol version 1
 

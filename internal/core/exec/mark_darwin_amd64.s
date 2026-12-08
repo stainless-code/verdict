@@ -25,3 +25,15 @@ TEXT procSignal<>(SB),NOSPLIT,$0-0
 
 GLOBL ·procSignalAddr(SB), RODATA, $8
 DATA ·procSignalAddr(SB)/8, $procSignal<>(SB)
+
+TEXT sysctl<>(SB),NOSPLIT,$0-0
+	JMP	libc_sysctl(SB)
+
+GLOBL ·sysctlAddr(SB), RODATA, $8
+DATA ·sysctlAddr(SB)/8, $sysctl<>(SB)
+
+TEXT procRusage<>(SB),NOSPLIT,$0-0
+	JMP	libc_proc_pid_rusage(SB)
+
+GLOBL ·procRusageAddr(SB), RODATA, $8
+DATA ·procRusageAddr(SB)/8, $procRusage<>(SB)

@@ -244,10 +244,9 @@ func (in Inputs) Homes() ([]string, error) {
 
 // CredentialLocations resolves the shared table: every home-relative entry
 // under every home, then every relocation variable from the child and host
-// environments. A root inside a credential location refuses, since hiding
-// the location would hide the code under review and allowing the root would
-// expose the credential. spellings retains as-written paths for Seatbelt;
-// Linux mounts use only resolved destinations.
+// environments, then the copies beside each ([Inputs.NamedLocations]).
+// spellings retains as-written paths for Seatbelt; Linux mounts use only
+// resolved destinations.
 func (in Inputs) CredentialLocations(root string, spellings bool) ([]string, error) {
 	return in.ReviewLocations("", root, spellings)
 }
@@ -255,34 +254,89 @@ func (in Inputs) CredentialLocations(root string, spellings bool) ([]string, err
 // ReviewLocations is [Inputs.CredentialLocations] for the review launch of the
 // catalog row reviewer, whose own login files stay readable.
 func (in Inputs) ReviewLocations(reviewer, root string, spellings bool) ([]string, error) {
-	homes, err := in.Homes()
+	written, resolved, err := in.NamedLocations(reviewer, root)
 	if err != nil {
 		return nil, err
 	}
+	if spellings {
+		return uniquePaths(append(written, resolved...)), nil
+	}
+	return resolved, nil
+}
+
+// NamedLocations is what every sandbox hides for the catalog row reviewer, ""
+// for none: the table and the copies a token refresh or a backup left beside
+// its entries, links included. written are the paths as they are named, which a
+// policy is planned from and checked against again, and resolved where each
+// leads now, which is what gets mounted over or denied. A root inside one of
+// them refuses, since hiding it would hide the code under review and allowing
+// the root would expose the credential.
+func (in Inputs) NamedLocations(reviewer, root string) (written, resolved []string, err error) {
+	homes, err := in.Homes()
+	if err != nil {
+		return nil, nil, err
+	}
+	table, targets, err := in.tableLocations(reviewer, homes)
+	if err != nil {
+		return nil, nil, err
+	}
+	all := uniquePaths(append(slices.Clone(table), targets...))
+	if location, ok := Enclosing(all, root); ok {
+		return nil, nil, jq.NewErrf(
+			"the reviewed root %s is inside the credential path %s; refusing to expose or hide it", root, location)
+	}
+	copies, led, err := copiesBeside(all)
+	if err != nil {
+		return nil, nil, err
+	}
+	if location, ok := Enclosing(slices.Concat(copies, led), root); ok {
+		return nil, nil, jq.NewErrf("the reviewed root %s is inside %s, which is named after a credential path and "+
+			"hidden as a copy of it; move the checkout, or rename that directory", root, location)
+	}
+	written = uniquePaths(slices.Concat(table, copies))
+	resolved = uniquePaths(slices.Concat(targets, led))
+	// A link beside a credential could name a whole home.
+	return written, resolved, coversAHome(resolved, homes)
+}
+
+// tableLocations is the table's entries as written and where each leads.
+func (in Inputs) tableLocations(reviewer string, homes []string) (written, resolved []string, err error) {
 	// Every home is checked before the filesystem is touched for it, so an
 	// unrepresentable one refuses typed, on every OS, before any Lstat.
 	if err := allRepresentable(homes); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	paths, vars := credentialTable(reviewer)
-	locations := homeCredentials(homes, paths)
+	written = homeCredentials(homes, paths)
 	for _, env := range [][]string{in.ChildEnv, in.HostEnv} {
 		moved, err := envLocations(env, homes, vars)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		locations = append(locations, moved...)
+		written = append(written, moved...)
 	}
-	written := locations
-	locations, err = ResolvePaths(locations, spellings)
+	resolved, err = ResolvePaths(written, false)
+	return uniquePaths(written), resolved, err
+}
+
+// copiesBeside is the copies beside paths and where each leads. A link to a
+// device holds no copy, and denying /dev/null would break every command.
+func copiesBeside(paths []string) (written, resolved []string, err error) {
+	copies, err := PrefixSiblings(paths)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if location, ok := Enclosing(append(slices.Clone(written), locations...), root); ok {
-		return nil, jq.NewErrf(
-			"the reviewed root %s is inside the credential path %s; refusing to expose or hide it", root, location)
+	for _, path := range copies {
+		target, err := ResolvePath(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		if info, err := os.Stat(target); err == nil && info.Mode()&fs.ModeDevice != 0 {
+			continue
+		}
+		written, resolved = append(written, path), append(resolved, target)
 	}
-	return locations, coversAHome(locations, homes)
+	return written, uniquePaths(resolved), nil
 }
 
 // envLocations is the credential stores one environment's relocation
@@ -903,8 +957,9 @@ func SeatbeltRegex(b *strings.Builder, rule, path, tail string) error {
 
 // PrefixDenials denies each path and every name that starts with it, whether
 // or not it exists yet: a token refresh writes the new login beside the old.
+// Each is spelled as Seatbelt matches it too ([ExpandRealpaths]).
 func PrefixDenials(b *strings.Builder, paths []string) error {
-	for _, path := range paths {
+	for _, path := range ExpandRealpaths(paths) {
 		if err := SeatbeltRegex(b, "deny file-read* file-write*", path, "[^/]*(/|$)"); err != nil {
 			return err
 		}
@@ -918,14 +973,17 @@ func PrefixDenials(b *strings.Builder, paths []string) error {
 // there: what is in it cannot be hidden.
 func PrefixSiblings(paths []string) ([]string, error) {
 	var out []string
+	listed := map[string][]os.DirEntry{}
 	for _, path := range paths {
 		dir, name := filepath.Split(path)
-		entries, err := os.ReadDir(dir)
-		switch {
-		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
-			continue
-		case err != nil:
-			return nil, jq.NewErrf("%s cannot be listed (%v), so copies of %s beside it cannot be hidden", dir, err, name)
+		entries, seen := listed[dir]
+		if !seen {
+			var err error
+			entries, err = os.ReadDir(dir)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+				return nil, jq.NewErrf("%s cannot be listed (%v), so copies of %s beside it cannot be hidden", dir, err, name)
+			}
+			listed[dir] = entries
 		}
 		out = appendNamedAfter(out, dir, name, entries)
 	}
@@ -943,32 +1001,6 @@ func appendNamedAfter(out []string, dir, name string, entries []os.DirEntry) []s
 		}
 	}
 	return out
-}
-
-// LocationsWithCopies is the credential table with the copies a token refresh
-// or a backup left beside its entries, links included: written, the paths as
-// they are named, which a policy is planned from and checked against again, and
-// resolved, where each leads now, which is what gets mounted over or denied.
-func (in Inputs) LocationsWithCopies(root string) (written, resolved []string, err error) {
-	table, err := in.CredentialLocations(root, true)
-	if err != nil {
-		return nil, nil, err
-	}
-	copies, err := PrefixSiblings(table)
-	if err != nil {
-		return nil, nil, err
-	}
-	written = uniquePaths(append(table, copies...))
-	resolved, err = ResolvePaths(written, false)
-	if err != nil {
-		return nil, nil, err
-	}
-	homes, err := in.Homes()
-	if err != nil {
-		return nil, nil, err
-	}
-	// A link beside a credential could name a whole home.
-	return written, resolved, coversAHome(resolved, homes)
 }
 
 // ReadRules renders one read-only allow per path; a blanket write denial
