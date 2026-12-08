@@ -536,8 +536,9 @@ func TestVerifyUnderTheRealSandbox(t *testing.T) {
 	if got := hoverText(t, &hover); !strings.Contains(got, "\n- Proof: `stale` · `true`\n") {
 		t.Errorf("hover after verify = %q", got)
 	}
-	// The service's static refusals hold: an absolute path never runs.
-	writePatch(t, root, sigCrit, "touch "+escaped, "")
+	// The service's static refusals hold: an absolute path outside /tmp, which
+	// the gate leaves for scratch, never runs.
+	writePatch(t, root, sigCrit, "touch /var/verdict-escaped", "")
 	_, resp = execute(s, 5, CommandVerify, target(root, sigCrit))
 	refusedWith(t, "an escaping verifyCmd", &resp, "verify-repo-escape")
 	// What the static check cannot see, the sandbox stops.
