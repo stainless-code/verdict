@@ -22,6 +22,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core/coverage"
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
 	"github.com/stainless-code/verdict/internal/core/reviewdoc"
+	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/diagram"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -151,7 +152,7 @@ func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult,
 		bodyOnlyAnchors: in.BodyOnlyAnchors,
 	}
 	st.readTree = func() (string, string, error) {
-		return gradedTree(ctx, rt.Commander, st.repoRoot, st.dir, st.prov, st.headFull)
+		return verifycore.GradedTree(ctx, rt.Commander, st.repoRoot, st.dir, st.prov == providerLocal, st.headFull)
 	}
 	panel, err := st.loadPanel(in)
 	if err != nil {

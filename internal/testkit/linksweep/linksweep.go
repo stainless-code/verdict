@@ -54,6 +54,7 @@ var Writers = map[string]string{
 	"internal/core/run.acquireMonthlyLock":       ".verdict/state",
 	"internal/core/run.updateLedger":             bundle,
 	"internal/core/triage.lockBundle":            bundle,
+	"internal/core/verify.appendHistory":         bundle,
 	"internal/drain.acquireDrainLock":            bundle,
 	"internal/incident.lock":                     home,
 	"internal/kb.acquireLock":                    home,

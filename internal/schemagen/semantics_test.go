@@ -409,7 +409,9 @@ var publishedSemantics = map[string]string{
 	// joins the evidence problem codes.
 	// Serve cost rows and totals: additive optional measured_usd and
 	// measured_receipts. Nothing existing changed.
-	"envelope.schema.json": "97b7e697bb8d7d3dc467dfdb9523a4c51406e10a4d735f7fd17ea7acee9e8abd",
+	// verify --rerun: additive optional verifyData.status and
+	// verifyData.checks (new $defs/verifyCheck). Nothing existing changed.
+	"envelope.schema.json": "d8405de23a54a0da5313c5b028b57c1c637d46e6cb1f0c1d90c3e5777471697d",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).

@@ -34,6 +34,7 @@ const (
 	tierImportant     = "important"
 	tierInformational = "informational"
 	codeCanceled      = "canceled"
+	msgCanceled       = "canceled before report completed"
 	codeBadCategory   = "bad-category"
 	codeBadFlags      = "bad-flags"
 	codeReportFailed  = "report-failed"
@@ -135,7 +136,7 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 		return nil, ref
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, &core.RefusalError{Code: codeCanceled, Message: "canceled before report completed"}
+		return nil, &core.RefusalError{Code: codeCanceled, Message: msgCanceled}
 	}
 	liveGate := flags.Check != "" || flags.Completeness || flags.Coverage != ""
 	st := &state{
@@ -311,12 +312,8 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	st.entries = entries
 	st.headSHA, st.baseSHA = bundleHeads(st.dir)
 	st.panel, st.panelSrc = bundlePanel(st.dir)
-	if isRegular(st.dir + patchSuffix) {
-		patch, err := bundlePatch(st.dir)
-		if err != nil {
-			return st.withWarnings(err)
-		}
-		st.patch = patch
+	if ref := loadStatePatch(ctx, st); ref != nil {
+		return st.withWarnings(ref)
 	}
 	st.ranked = readcommon.Rank(filterCategory(readcommon.VisibleFindings(st.entries), st.flags.Category), st.flags.Status, st.flags.Kind)
 	st.nOpen = readcommon.CountStatus(st.ranked, statusOpen)
@@ -337,6 +334,20 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	execution.Stamp(st.entries)
 	execution.ApplyEvidence(st.currentEvidenceReceipt())
 	return nil
+}
+
+// loadStatePatch reads patch.json, when there is one, and marks what its
+// recorded verify outcome is worth.
+func loadStatePatch(ctx context.Context, st *state) *core.RefusalError {
+	if !isRegular(st.dir + patchSuffix) {
+		return nil
+	}
+	patch, ref := bundlePatch(st.dir)
+	if ref != nil {
+		return ref
+	}
+	st.patch = patch
+	return markPatchStatus(ctx, st)
 }
 
 func loadStateRisk(st *state) {

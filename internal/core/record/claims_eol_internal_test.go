@@ -13,6 +13,7 @@ import (
 	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 )
 
 // TestCRLFCheckoutReceiptBindsAPRClaim pins the end to end binding on Git
@@ -36,9 +37,9 @@ func TestCRLFCheckoutReceiptBindsAPRClaim(t *testing.T) {
 	})
 	const cmd = "go test ./..."
 	receipt := core.VerifyReceipt{Command: cmd, Tree: content.Tree}
-	tree, gap, err := gradedTree(ctx, coreexec.Runner{}, root, t.TempDir(), "github", head)
+	tree, gap, err := verifycore.GradedTree(ctx, coreexec.Runner{}, root, t.TempDir(), false, head)
 	if err != nil || gap != "" {
-		t.Fatalf("gradedTree = %s, gap %q (%v)", tree, gap, err)
+		t.Fatalf("GradedTree = %s, gap %q (%v)", tree, gap, err)
 	}
 	if refused := receiptBindingGap(&receipt, tree, gap, "", cmd, nil); refused != "" {
 		t.Fatalf("the PR claim did not bind: %s", refused)
