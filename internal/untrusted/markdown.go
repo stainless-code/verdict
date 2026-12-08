@@ -20,8 +20,16 @@ const (
 
 // InlineProse sanitizes untrusted text for a single-line Markdown context.
 // It flattens line breaks, control runes, and bidi controls, preserves balanced
-// single-backtick inline code spans, and neutralizes HTML, comments, fences,
-// Markdown links/images, and @mentions outside those code spans.
+// one- and two-backtick inline code spans, and neutralizes HTML, comments,
+// fences, Markdown links/images, and @mentions outside those code spans.
+//
+// The result leaves nothing open for text that follows it: every backtick
+// outside a span is escaped, and it never ends in an escaping backslash. So
+// two results, or a result and a [CodeSpan] or [LinkLabel], stay safe when a
+// line joins them with a plain separator such as a space or ` — `. The
+// separator must not be empty, which would merge adjacent backtick runs.
+// Cutting a result, or placing it where Markdown is not parsed (inside an HTML
+// block), voids that: cap the input, never the output.
 func InlineProse(s string) string {
 	flat := flattenInline(s)
 	if flat == "" {
@@ -42,7 +50,17 @@ func InlineProse(s string) string {
 		}
 		i = writeBacktickSegment(&out, flat, i)
 	}
-	return out.String()
+	return closeBackslash(out.String())
+}
+
+// closeBackslash completes a lone trailing backslash, which would escape
+// whatever the caller appends: an escaped opening backtick turns the next
+// span's content into prose.
+func closeBackslash(s string) string {
+	if !isEscaped(s, len(s)) {
+		return s
+	}
+	return s + `\`
 }
 
 // Paragraph sanitizes untrusted text as one standalone Markdown paragraph.
@@ -87,10 +105,12 @@ func HTMLCommentLine(s string) string {
 // backtick run longer than any run inside the content.
 func CodeSpan(s string) string {
 	flat := flattenInline(s)
-	delim := strings.Repeat("`", maxCharRun(flat, '`')+1)
 	if flat == "" {
-		return delim + delim
+		// Two adjacent delimiters would be one unmatched run of two, which
+		// pairs with a later one; a span holding a space is closed.
+		return "` `"
 	}
+	delim := strings.Repeat("`", maxCharRun(flat, '`')+1)
 	if flat[0] == '`' || flat[len(flat)-1] == '`' {
 		return delim + " " + flat + " " + delim
 	}
@@ -182,8 +202,9 @@ func CapRunes(s string, maxRunes int) string {
 // as literal text. It must agree with Markdown about which backticks delimit a
 // span: text this pass left raw, believing it was code, would otherwise render
 // as a link, an image, or HTML. So a run that opens no span here is written so
-// it can open none: a fence-length run, and what is left of a run whose first
-// backtick is escaped, backtick by backtick escaped.
+// it can open none, in this text or the text a caller appends: an unmatched
+// run, a fence-length run, and what is left of a run whose first backtick is
+// escaped, backtick by backtick escaped.
 func writeBacktickSegment(out *strings.Builder, flat string, i int) int {
 	run := runLen(flat[i:], '`')
 	switch {
@@ -197,7 +218,7 @@ func writeBacktickSegment(out *strings.Builder, flat string, i int) int {
 			out.WriteString(fence.Safe(flat[i : closeIdx+run]))
 			return closeIdx + run
 		}
-		out.WriteString(flat[i : i+run])
+		out.WriteString(strings.Repeat(escapedTick, run))
 	}
 	return i + run
 }

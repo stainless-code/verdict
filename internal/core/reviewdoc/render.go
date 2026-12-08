@@ -961,7 +961,9 @@ func renderSpecChecklistDetails(checks []core.SpecCheck, sources []string, links
 
 // formatSpecSources renders the ` · source · source (+N more)` clause the
 // summary carries, empty when the bundle names no spec source. Each source is
-// escaped and capped: a source name is a URL an attacker chose.
+// escaped and capped: a source name is a URL an attacker chose. The summary
+// sits in an HTML block, where a backtick makes no code, so none reaches the
+// sanitizer to keep `<` or a mention raw.
 func formatSpecSources(sources []string) string {
 	var out strings.Builder
 	for i, source := range sources {
@@ -969,7 +971,8 @@ func formatSpecSources(sources []string) string {
 			fmt.Fprintf(&out, " · %s%d%s", moreSourcesPrefix, len(sources)-specSourcesShown, moreSourcesSuffix)
 			break
 		}
-		out.WriteString(" · " + untrusted.InlineProse(untrusted.CapRunes(source, maxSpecSourceRunes)))
+		plain := strings.ReplaceAll(untrusted.CapRunes(source, maxSpecSourceRunes), "`", "'")
+		out.WriteString(" · " + untrusted.InlineProse(plain))
 	}
 	return out.String()
 }
