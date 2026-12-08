@@ -31,7 +31,8 @@ before reporting: many findings are already fixed on the latest tag.
 In scope (highest priority first):
 
 - `verify --sandbox`, the enforced boundary: mount and namespace isolation
-  under `bubblewrap` on Linux; under `sandbox-exec` on macOS, the network and
+  under `bubblewrap` on Linux, with no capability even for root; under
+  `sandbox-exec` on macOS, the network and
   Mach service denial (default-deny with one lookup-only allow, so no
   keychain, preference, pasteboard, LaunchServices, AppleEvents, or launchd
   channel acts for the command), the denial of the `lsopen`,
@@ -186,7 +187,8 @@ In scope (highest priority first):
   its processes skips it. On macOS the launch runs under `sandbox-exec` with
   a generated profile; the network stays open so the agent reaches its model
   API, but it reaches no loopback service by default (below). On Linux it runs
-  under `bwrap` in a network namespace of its own with no route anywhere. The
+  under `bwrap` in a network namespace of its own with no route anywhere, and
+  holds no capability there, even when verdict runs as root. The
   one way out is a CONNECT proxy verdict runs for that launch, behind a token
   of its own, which tunnels only to the agent's provider hosts, the hosts the
   operator lists under `sandbox.egress_hosts`, and the host loopback ports

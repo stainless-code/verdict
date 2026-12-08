@@ -248,7 +248,7 @@ var printedWrapper = map[string]struct {
 	}},
 	"linux": {mechanism: "bwrap", parts: []string{
 		"bwrap --ro-bind / / ",
-		" --dev /dev --proc /proc --unshare-pid --unshare-net ",
+		" --dev /dev --proc /proc --unshare-pid --cap-drop ALL --unshare-net ",
 		"--bind {snapshot} {snapshot} ",
 		" {egress-socket} /run/verdict-egress/proxy.sock ",
 		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay " +
@@ -657,7 +657,7 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	joined := strings.Join(argv, " ")
 	ordered := []string{
 		"/usr/bin/bwrap --ro-bind / /",
-		"--dev /dev --proc /proc --unshare-pid --unshare-net",
+		"--dev /dev --proc /proc --unshare-pid --cap-drop ALL --unshare-net",
 		"--bind /w /w",
 		"--bind " + sessions + " " + sessions,
 		"--ro-bind " + extensions + " " + extensions,

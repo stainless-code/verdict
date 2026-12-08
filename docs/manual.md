@@ -4777,8 +4777,8 @@ Without the sandbox, a prompt-injected diff could steer one into `~/.zshrc`,
 review text verdict may post. On macOS the launch runs under
 `/usr/bin/sandbox-exec` with a generated profile; on Linux under `bwrap`
 (bubblewrap, run by the path verdict resolved) with a read-only `/`, a fresh
-`/dev`, and a private PID namespace whose `/proc` hides other processes'
-environments. On macOS remote egress stays open — the agent has to reach its model
+`/dev`, a private PID namespace whose `/proc` hides other processes'
+environments, and no capability, even when verdict runs as root. On macOS remote egress stays open — the agent has to reach its model
 API — but a review launch connects to neither `127.0.0.1` nor `::1`,
 so a service listening on your own machine (a dev server, a database console,
 Docker's API) answers nothing to it. A model server bound to loopback is out
@@ -7273,7 +7273,7 @@ verdict verify owner/repo 123 --sandbox
 It runs the command (patch `verifyCmd`, or the deep-group
 `--group ... --command ...` pair) under `bwrap` with `--ro-bind / /`, a
 writable bind of the reviewed root, a private `/tmp`, an empty `/run`, a
-fresh `/dev` and `/proc` under `--unshare-pid`, `--unshare-net`,
+fresh `/dev` and `/proc` under `--unshare-pid`, `--cap-drop ALL`, `--unshare-net`,
 `--new-session`, and `--die-with-parent`. The command gets its own loopback,
 its own PID namespace, and no route out. The reviewed root is the snapshot
 `verify` runs in: a private copy of the content it grades, outside your
@@ -7663,7 +7663,7 @@ whole `verdict` process must run inside the sandbox:
 only the filesystem and network it sees change):
 
 ```bash
-bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --tmpfs /tmp \
+bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --cap-drop ALL --tmpfs /tmp \
   --tmpfs /run --bind "$(pwd)" "$(pwd)" \
   --tmpfs ~/.aws --tmpfs ~/.ssh --tmpfs ~/.config/gh \
   --ro-bind /dev/null ~/.netrc --new-session --die-with-parent \
@@ -7672,7 +7672,8 @@ bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --tmpfs /tmp \
 
 `--ro-bind / /` makes the host read-only, `--bind` remounts the repo
 writable over it, `--dev` and `--proc` under `--unshare-pid` replace the host
-device and process trees, `--tmpfs /run` removes the unix-socket routes, and
+device and process trees, `--cap-drop ALL` stops a command run as root from
+undoing these mounts, `--tmpfs /run` removes the unix-socket routes, and
 each `--tmpfs` hides a credential dir behind an empty mount while
 `--ro-bind /dev/null` replaces a credential file. Add the rest of the
 credential table from above (`~/.docker`, `~/.kube`, `~/.config/gcloud`,
@@ -7682,7 +7683,7 @@ the verify step needs no network at all — full network isolation for the
 command under test:
 
 ```bash
-bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --tmpfs /tmp \
+bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --cap-drop ALL --tmpfs /tmp \
   --tmpfs /run --bind "$(pwd)" "$(pwd)" \
   --tmpfs ~/.aws --tmpfs ~/.ssh --tmpfs ~/.config/gh \
   --ro-bind /dev/null ~/.netrc --unshare-net --new-session --die-with-parent \

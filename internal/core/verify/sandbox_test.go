@@ -124,6 +124,7 @@ func wantProbeArgv(root, home string) []string {
 		"--dev", "/dev",
 		"--proc", "/proc",
 		"--unshare-pid",
+		"--cap-drop", "ALL",
 		"--tmpfs", "/tmp",
 		"--tmpfs", "/run",
 	}

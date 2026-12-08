@@ -381,6 +381,8 @@ func bwrapArgv(root string, in sandboxInputs) ([]string, *core.RefusalError) {
 		"--dev", "/dev",
 		"--proc", "/proc",
 		"--unshare-pid",
+		// A verdict run as root would hand on what it takes to undo these mounts.
+		hostsandbox.CapDrop, "ALL",
 		sandboxTmpfs, sandboxHostTmpDir,
 		sandboxTmpfs, sandboxRuntimeDir,
 	}, varRun)

@@ -44,7 +44,7 @@ func wantBwrapArgv(t *testing.T, home string, binds ...string) []string {
 	return slices.Concat(
 		[]string{"bwrap", "--ro-bind", "/", "/"},
 		besideReplaced(home, "--tmpfs", home),
-		[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--tmpfs", "/tmp", "--tmpfs", "/run"},
+		[]string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", "--cap-drop", "ALL", "--tmpfs", "/tmp", "--tmpfs", "/run"},
 		wantVarRunMount(),
 		binds,
 		besideReplaced(home, "--remount-ro", home),

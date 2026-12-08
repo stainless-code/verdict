@@ -186,10 +186,11 @@ var bwrapHiddenRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 // bwrapReviewHead and bwrapReviewSpaces are the Linux shape's fixed parts
 // after the runner: a read-only host, then, past the directories the view
 // rebuilds, a fresh /dev and a /proc under a private PID namespace, so other
-// processes' environments stay hidden.
+// processes' environments stay hidden, and no capability, which a verdict run
+// as root would hand on to undo these mounts.
 var (
 	bwrapReviewHead   = []string{hostsandbox.ROBind, "/", "/"}
-	bwrapReviewSpaces = []string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid"}
+	bwrapReviewSpaces = []string{"--dev", "/dev", "--proc", "/proc", "--unshare-pid", hostsandbox.CapDrop, "ALL"}
 )
 
 // bwrapOwnNetwork is a network namespace holding nothing but its own loopback,
