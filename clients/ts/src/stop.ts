@@ -36,10 +36,12 @@ export function stopProcess(
     "System32",
     "taskkill.exe",
   );
+  // Detached, because Windows would otherwise end taskkill along with a host
+  // that exits right after asking, as a closing editor window does.
   const killer = (host.spawn ?? spawn)(
     taskkill,
     ["/PID", String(child.pid), "/T", "/F"],
-    { stdio: "ignore", windowsHide: true },
+    { detached: true, stdio: "ignore", windowsHide: true },
   );
   const fallback = (): void => void child.kill();
   killer.once("error", fallback);

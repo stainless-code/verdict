@@ -45,7 +45,7 @@ describe("stopProcess", () => {
       [
         "D:\\Win\\System32\\taskkill.exe",
         ["/PID", "4321", "/T", "/F"],
-        { stdio: "ignore", windowsHide: true },
+        { detached: true, stdio: "ignore", windowsHide: true },
       ],
     ]);
     // Ending verdict first would hide its children from taskkill.
