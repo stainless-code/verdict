@@ -484,8 +484,23 @@ func addPermissionHint(ref *core.RefusalError, req *readcommon.Request, f *flags
 		return
 	}
 	command := RenderCommand([]string{"verdict", verbRun, req.Repo, req.Pr, "--agent", f.agent})
-	command += findersTail(f.finders)
+	command += findersTail(f.finders) + optInTail(f)
 	ref.Message += core.Msgf("\nre-run with: %s -- %s", command, row.Launch.PermissionHint)
+}
+
+// optInTail carries the opt-ins the operator typed into a suggested re-run, so
+// the command it names does not refuse on a gate this run already passed.
+func optInTail(f *flags) string {
+	var tail strings.Builder
+	for _, on := range []struct {
+		flag string
+		set  bool
+	}{{allowShellFlag, f.allowShell}, {toolingFlag, f.agentTooling}, {unsandboxedFlag, f.unsandboxed}} {
+		if on.set {
+			tail.WriteString(argSep + on.flag)
+		}
+	}
+	return tail.String()
 }
 
 func parseFindersFlag(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {

@@ -744,6 +744,21 @@ func TestRunMissingArtifactPermissionHint(t *testing.T) {
 	t.Run("operator arguments", func(t *testing.T) { checkMissingArtifactHint(t, []string{"--", "--model", "small"}, false) })
 }
 
+// TestRunPermissionHintKeepsTheToolingOptIn pins that the suggested re-run
+// carries --allow-agent-tooling when this run passed it, so following the hint
+// does not refuse on the tooling gate.
+func TestRunPermissionHintKeepsTheToolingOptIn(t *testing.T) {
+	f := newFixture(t)
+	f.plantAs(t, "codex", "silent")
+	code, out, diag := runVerb(t, f, "--agent", "codex", "--rounds", "1", "--allow-agent-tooling")
+	if code != 1 {
+		t.Fatalf("exit = %d: %s %s", code, out, diag)
+	}
+	if !strings.Contains(diag, "--agent codex --finders 1 --allow-agent-tooling -- --sandbox workspace-write") {
+		t.Fatalf("the re-run hint drops the tooling opt-in: %s", diag)
+	}
+}
+
 func checkMissingArtifactHint(t *testing.T, pass []string, want bool) {
 	t.Helper()
 	f := newFixture(t)
