@@ -1,6 +1,7 @@
 package untrusted
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -76,14 +77,21 @@ func liveText(s string) string {
 	return string(rest)
 }
 
+// evidenceLabel is a complete evidence reference label. CommonMark needs the
+// closing bracket, so "[ev-1" alone is plain text.
+var evidenceLabel = regexp.MustCompile(`\[ev-[0-9]+\]`)
+
 // liveSyntax names the first live Markdown in s that untrusted text must never
 // leave behind, or "". A live backtick counts: it can pair with a later one.
 func liveSyntax(s string) string {
 	text := liveText(s)
-	for _, bad := range []string{"`", "<", "](", "][", "]:", "![", "[ev-1"} {
+	for _, bad := range []string{"`", "<", "](", "][", "]:", "!["} {
 		if strings.Contains(text, bad) {
 			return bad
 		}
+	}
+	if label := evidenceLabel.FindString(text); label != "" {
+		return label
 	}
 	if strings.HasPrefix(text, "@b") || strings.Contains(text, " @b") {
 		return "@mention"
@@ -133,6 +141,14 @@ func TestJoinOracleReadsCommonMark(t *testing.T) {
 	if got := liveSyntax("> a``.go:1 — \\`\\`\\` `` ![x](https://evil.test/x) ``"); got == "" {
 		t.Error("the oracle passes an image outside code")
 	}
+	// An evidence label is live only when complete: a leaked one fails, a
+	// label missing its closing bracket is plain text.
+	if got := liveSyntax("see [ev-1] here"); got != "[ev-1]" {
+		t.Errorf("liveSyntax(a complete label) = %q, want [ev-1]", got)
+	}
+	if got := liveSyntax("[ev-1 — "); got != "" {
+		t.Errorf("liveSyntax(an incomplete label) = %q, want none", got)
+	}
 }
 
 // hostileFragments is every sanitizer's output for each short hostile input,
@@ -176,6 +192,7 @@ func FuzzSanitizedJoin(f *testing.F) {
 	f.Add("a``.go:1", "``` `` ![x](https://evil.test/x) ``", byte(0), byte(0), byte(1))
 	f.Add("x\\", "`<img src=x>`", byte(0), byte(0), byte(4))
 	f.Add("", "`` ![x](u) ``", byte(2), byte(0), byte(1))
+	f.Add("[ev-1", "", byte(0), byte(0), byte(1))
 	f.Fuzz(func(t *testing.T, a, b string, kindA, kindB, sep byte) {
 		kinds, seps := fragmentKinds(), joinSeparators()
 		checkJoin(t, kinds[int(kindA)%len(kinds)](a), seps[int(sep)%len(seps)],
