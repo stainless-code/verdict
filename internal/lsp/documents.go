@@ -116,6 +116,7 @@ func (s *Server) handleDidOpen(ctx context.Context, msg *rpcMessage) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	if len(ref.roots) > 0 {
+		s.checkManifest(ref.key, item.URI, item.Text)
 		s.publishFile(ref.key, item.URI)
 	}
 }
@@ -169,6 +170,10 @@ func (s *Server) stateOf(id string) *bundleState {
 func (s *Server) rekeyDocs() {
 	docs := s.docs
 	s.docs = map[string]*document{}
+	// Pack diagnostics are keyed by the old roots; the next save or test run
+	// brings them back.
+	clear(s.manifests)
+	clear(s.packRuns)
 	merged := 0
 	for _, key := range slices.Sorted(maps.Keys(docs)) {
 		if s.rekeyDoc(docs[key]) {
@@ -320,6 +325,7 @@ func (s *Server) handleDidSave(ctx context.Context, msg *rpcMessage) {
 	moved := s.composeNow(ctx, ref.roots, false)
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	s.recheckManifest(ref.key, uri)
 	if moved {
 		s.republishAll()
 		return
@@ -406,4 +412,9 @@ func (s *Server) handleDidClose(msg *rpcMessage) {
 		return
 	}
 	delete(s.docs, key)
+	// Schema findings describe the buffer that just closed.
+	if _, had := s.manifests[key]; had {
+		delete(s.manifests, key)
+		s.publishFile(key, uri)
+	}
 }

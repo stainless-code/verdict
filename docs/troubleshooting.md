@@ -842,6 +842,12 @@ Cause: `ready --filter` found a trigger predicate in `.verdict/config.json` at t
 
 Fix: review the PR without `--filter`, or change the trigger at the base branch and re-fetch. The decision is recorded in `run.json`.
 
+## `finding-unconfirmed`
+
+Cause: `verdict.promote` was asked to turn a finding nobody accepted into a knowledge-base rule.
+
+Fix: accept the finding first (`verdict triage --status addressed`, or the accept action in the editor), then promote it.
+
 ## `fix-ceiling`
 
 Cause: the fix loop hit its pass ceiling without clearing the sig.
@@ -1098,6 +1104,12 @@ Cause: `findings.json` is absent.
 
 Fix: run `post` or `record` first, then re-run.
 
+## `missing-fix-patch`
+
+Cause: the bundle holds no `fix.patch`, or the one there is empty: no fix pass has run on it, or the pass changed nothing.
+
+Fix: run `verdict fix` on the bundle, then preview the patch again.
+
 ## `missing-index`
 
 Cause: no tree file exists for the queried tree.
@@ -1342,6 +1354,18 @@ Fix: narrow the review or pinned roster, re-fetch if the roster changed, then ru
 Cause: `backtest mine` ran in a partial clone (`git clone --filter=blob:none`). Blame fetches each missing blob from the promisor remote on its own round-trip, so the run stalls on the network instead of finishing.
 
 Fix: re-clone without `--filter=blob:none`, or unset the remote's `promisor` and `partialclonefilter` settings and run `git fetch --refetch`, then re-run.
+
+## `patch-stale`
+
+Cause: applying `fix.patch` was refused because a file it changes is not at the content the patch was made from (it changed, already holds the patched content, or has unsaved edits in the editor), the patch changed since it was previewed, or the editor did not take the edit. Nothing is fuzzy-applied.
+
+Fix: save or restore the named files to the base the patch was made from, or run `verdict fix` again for a patch of the current tree. If the editor refused the edit, check the files it names.
+
+## `patch-unsafe`
+
+Cause: `fix.patch` is not a patch verdict will hand to an editor: the repository commits it (or git cannot say whether it does), it names a path outside the checkout, a symlink or `.git`, renames or changes a file mode, adds a binary, or is too large.
+
+Fix: read `.verdict/state/<bundle>/fix.patch`; apply it by hand with `git apply` only if you trust every path in it.
 
 ## `post-content-changed`
 

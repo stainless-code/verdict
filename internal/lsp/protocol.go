@@ -20,6 +20,7 @@ const (
 	methodPublish        = "textDocument/publishDiagnostics"
 	methodLogMessage     = "window/logMessage"
 	methodShowMessage    = "window/showMessage"
+	methodApplyEdit      = "workspace/applyEdit"
 	protocolPrefix       = "$/"
 )
 
@@ -33,6 +34,13 @@ const (
 	CommandAccept   = "verdict.accept"
 	CommandDismiss  = "verdict.dismiss"
 	CommandVerify   = "verdict.verify"
+	CommandPromote  = "verdict.promote"
+	// CommandPatch previews a bundle's fix.patch and CommandApplyPatch sends
+	// it to the editor as one workspace/applyEdit.
+	CommandPatch      = "verdict.patch"
+	CommandApplyPatch = "verdict.applyPatch"
+	// CommandPackTest runs a lens pack's eval cases.
+	CommandPackTest = "verdict.packTest"
 )
 
 // JSON-RPC and LSP error codes.
@@ -101,6 +109,13 @@ type rpcErrorResponse struct { //nolint:govet // field order mirrors the wire fr
 	Error   *rpcError       `json:"error"`
 }
 
+type rpcRequest struct { //nolint:govet // field order mirrors the wire frame
+	JSONRPC string `json:"jsonrpc"`
+	ID      string `json:"id"`
+	Method  string `json:"method"`
+	Params  any    `json:"params"`
+}
+
 type rpcNotification struct { //nolint:govet // field order mirrors the wire frame
 	JSONRPC string `json:"jsonrpc"`
 	Method  string `json:"method"`
@@ -129,6 +144,13 @@ type clientSupport struct {
 	literals bool
 	// plainHover is a `textDocument.hover.contentFormat` that omits markdown.
 	plainHover bool
+	// applyEdit is `workspace.applyEdit`: only then is a patch applied.
+	applyEdit bool
+	// documentChanges and the two resource operations are
+	// `workspace.workspaceEdit`.
+	documentChanges bool
+	createFiles     bool
+	deleteFiles     bool
 }
 
 type workspaceFolder struct {
@@ -236,9 +258,19 @@ type codeAction struct {
 }
 
 type command struct {
-	Title     string            `json:"title"`
-	Command   string            `json:"command"`
-	Arguments []findingArgument `json:"arguments"`
+	Title     string           `json:"title"`
+	Command   string           `json:"command"`
+	Arguments []actionArgument `json:"arguments"`
+}
+
+// actionArgument is the argument a code action hands its command; each command
+// reads only the members it names.
+type actionArgument struct {
+	Root      string `json:"root,omitempty"`
+	Bundle    string `json:"bundle,omitempty"`
+	Sig       string `json:"sig,omitempty"`
+	Rationale string `json:"rationale,omitempty"`
+	URI       string `json:"uri,omitempty"`
 }
 
 // findingArgument is the one argument of verdict.accept, verdict.dismiss, and
@@ -314,7 +346,7 @@ type Diagnostic struct { //nolint:govet // field order mirrors the wire frame
 	Code     string         `json:"code"`
 	Source   string         `json:"source"`
 	Message  string         `json:"message"`
-	Data     diagnosticData `json:"data"`
+	Data     diagnosticData `json:"data,omitzero"`
 }
 
 // diagnosticData is the verdict-specific payload a client round-trips.

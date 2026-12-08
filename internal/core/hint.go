@@ -80,6 +80,12 @@ var hintRules = []HintRule{
 		"commit (git fetch), then re-run"},
 	{codes: []string{"extension-nonconformant"}, hint: "try: fix the failed cases above (docs/extensions.md), then " +
 		"re-run verdict extension test"},
+	{codes: []string{"missing-fix-patch"}, hint: "try: run verdict fix on this bundle; each pass writes fix.patch"},
+	{codes: []string{"patch-stale"}, hint: "try: save or restore the named files to the patch's base, " +
+		"or run verdict fix again for a patch of the current tree"},
+	{codes: []string{"patch-unsafe"}, hint: "try: read fix.patch and apply it by hand with git apply if you trust it"},
+	{codes: []string{"finding-unconfirmed"}, hint: "try: accept the finding first (verdict triage --status addressed), " +
+		"then promote it"},
 	{codes: []string{"bad-suppression"}, hint: "try: give each suppression a path, source, " +
 		"reason (30+ characters for agent) and matching exclusion_id"},
 	{

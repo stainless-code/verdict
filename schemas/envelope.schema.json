@@ -2205,7 +2205,7 @@
       "additionalProperties": true
     },
     "lspData": {
-      "description": "verdict lsp list command data. verdict.bundles answers rows as serve lists them plus selected, the bundle each root publishes. verdict.findings answers files, matched, and total. verdict.threads answers the unresolved threads of the stored feed and when it was fetched; no command calls a host.",
+      "description": "verdict lsp command data. verdict.bundles answers rows as serve lists them plus selected, the bundle each root publishes. verdict.findings answers files, matched, and total. verdict.threads answers the unresolved threads of the stored feed and when it was fetched. verdict.patch answers the bundle's fix.patch as sha256, ready, and patch; verdict.applyPatch answers the same keys without ready once the editor took the edit. No command calls a host.",
       "type": "object",
       "properties": {
         "truncated": { "type": "boolean" },
@@ -2252,6 +2252,18 @@
         "fetched_at": {
           "description": "When the thread feed was fetched; null for a bundle with no feed.",
           "type": ["string", "null"]
+        },
+        "sha256": {
+          "description": "SHA-256 of fix.patch; send it to verdict.applyPatch to apply only the patch previewed.",
+          "type": "string"
+        },
+        "ready": {
+          "description": "True when every file is at the patch's base, so verdict.applyPatch would apply it.",
+          "type": ["boolean", "null"]
+        },
+        "patch": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/lspPatchFile" }
         }
       },
       "required": [],
@@ -2318,6 +2330,24 @@
         "character": { "type": "integer", "minimum": 0 }
       },
       "required": ["line", "character"],
+      "additionalProperties": true
+    },
+    "lspPatchFile": {
+      "description": "One file of the patch. before and after are its whole text without a byte order mark; a created file has no before, a deleted one no after, and a stale one neither.",
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "uri": { "type": "string" },
+        "op": { "enum": ["modify", "create", "delete"] },
+        "state": {
+          "description": "ready: at the patch's base. applied: already holds the patched content. stale: anything else, with the reason.",
+          "enum": ["ready", "applied", "stale"]
+        },
+        "reason": { "type": "string" },
+        "before": { "type": ["string", "null"] },
+        "after": { "type": ["string", "null"] }
+      },
+      "required": ["path", "uri", "op", "state"],
       "additionalProperties": true
     },
     "serveCostData": {
@@ -4136,12 +4166,16 @@
       "additionalProperties": true
     },
     "packTestCase": {
-      "description": "One offline pack eval case and its result. A reason is present for SKIP and FAIL.",
+      "description": "One offline pack eval case and its result. A reason and a file are present for SKIP and FAIL.",
       "type": "object",
       "properties": {
         "case": { "type": "string" },
         "status": { "enum": ["PASS", "SKIP", "FAIL"] },
-        "reason": { "type": "string" }
+        "reason": { "type": "string" },
+        "file": {
+          "description": "The pack file the result is about, slash-separated from the pack's root.",
+          "type": "string"
+        }
       },
       "required": ["case", "status"],
       "additionalProperties": true

@@ -27,6 +27,10 @@ const (
 	passStatus        = "PASS"
 	skipStatus        = "SKIP"
 	failStatus        = "FAIL"
+
+	evalDiff     = "diff.patch"
+	evalExpect   = "expect.json"
+	evalFindings = "findings.json"
 )
 
 // TestCase is one offline pack eval result.
@@ -34,6 +38,9 @@ type TestCase struct {
 	Case   string `json:"case"`
 	Status string `json:"status"`
 	Reason string `json:"reason,omitempty"`
+	// File is the pack file a SKIP or FAIL is about, slash-separated from the
+	// pack's root.
+	File string `json:"file,omitempty"`
 }
 
 // TestSummary counts the offline pack eval results.
@@ -161,26 +168,26 @@ func testCase(p *packcore.Pack, set *packcore.Set, payload []packcore.PayloadFil
 	name := result.Case
 	files := caseFiles(payload, name)
 	if missing := missingCaseFile(files); missing != "" {
-		return TestCase{Case: name, Status: skipStatus, Reason: "incomplete case: missing " + missing}
+		return TestCase{Case: name, Status: skipStatus, Reason: "incomplete case: missing " + missing, File: packcore.ManifestFile}
 	}
-	diff := string(files["diff.patch"])
+	diff := string(files[evalDiff])
 	selected := selectRules(p, set, diffPaths(diff))
-	expect, reason := parseExpect(files["expect.json"])
+	expect, reason := parseExpect(files[evalExpect])
 	if reason != "" {
-		return failedCase(name, reason)
+		return failedCase(name, evalExpect, reason)
 	}
 	if reason := checkExpectedRules(p.Rules, selected, expect); reason != "" {
-		return failedCase(name, reason)
+		return failedCase(name, evalExpect, reason)
 	}
 	if missing := missingTool(selected); missing != "" {
-		return TestCase{Case: name, Status: skipStatus, Reason: "required tool is absent: " + missing}
+		return TestCase{Case: name, Status: skipStatus, Reason: "required tool is absent: " + missing, File: packcore.ManifestFile}
 	}
-	findings, reason := parseFindings(files["findings.json"], diff)
+	findings, reason := parseFindings(files[evalFindings], diff)
 	if reason != "" {
-		return failedCase(name, reason)
+		return failedCase(name, evalFindings, reason)
 	}
 	if reason := checkFindingCitations(findings, p, set, expect); reason != "" {
-		return failedCase(name, reason)
+		return failedCase(name, evalFindings, reason)
 	}
 	return TestCase{Case: name, Status: passStatus}
 }
@@ -197,7 +204,7 @@ func caseFiles(payload []packcore.PayloadFile, name string) map[string][]byte {
 }
 
 func missingCaseFile(files map[string][]byte) string {
-	for _, name := range []string{"diff.patch", "findings.json", "expect.json"} {
+	for _, name := range []string{evalDiff, evalFindings, evalExpect} {
 		if _, ok := files[name]; !ok {
 			return name
 		}
@@ -481,6 +488,6 @@ func missingTool(rules map[string]*packcore.Rule) string {
 	return ""
 }
 
-func failedCase(name, reason string) TestCase {
-	return TestCase{Case: name, Status: failStatus, Reason: reason}
+func failedCase(name, file, reason string) TestCase {
+	return TestCase{Case: name, Status: failStatus, Reason: reason, File: "evals/" + name + "/" + file}
 }

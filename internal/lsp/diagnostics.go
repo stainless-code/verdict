@@ -62,8 +62,8 @@ func publishable(status, severity string, showDeferred bool) (int, bool) {
 }
 
 // document is one file the client has open, under one or more URI
-// spellings. Its text arrives only from the client: the server never reads
-// a workspace file.
+// spellings. Its text arrives only from the client: the server reads a
+// workspace file only for a command that names a patch or a pack.
 type document struct {
 	// bufs is every open spelling's buffer; uri is the spelling publishes go
 	// out under, always the most recently changed one.
@@ -146,7 +146,7 @@ func (s *Server) rootDiagnostics(root *servedRoot, key string, docLines []string
 // keeping its own data.root, and a finding two roots both carry on the same
 // range (one review seen through both) appears once. The set is ordered by
 // (start line, start character, code, root).
-func (s *Server) fileDiagnostics(uri string, doc *document) []Diagnostic {
+func (s *Server) fileDiagnostics(key, uri string, doc *document) []Diagnostic {
 	var docLines []string
 	if doc != nil {
 		docLines = doc.lines()
@@ -162,6 +162,7 @@ func (s *Server) fileDiagnostics(uri string, doc *document) []Diagnostic {
 			merged.add(s.rootDiagnostics(root, root.pathKey(rel), docLines))
 		}
 	}
+	merged.out = append(merged.out, s.packDiagnostics(key)...)
 	slices.SortFunc(merged.out, compareDiagnostics)
 	return merged.out
 }
@@ -368,7 +369,7 @@ func (s *Server) publishFile(key, uri string) int {
 	if doc != nil {
 		uri = doc.uri
 	}
-	return s.publish(key, uri, doc, s.fileDiagnostics(uri, doc))
+	return s.publish(key, uri, doc, s.fileDiagnostics(key, uri, doc))
 }
 
 // publish sends one file's set. An empty set is sent only to clear a set this
@@ -492,6 +493,7 @@ func (s *Server) publishTargets() map[string]string {
 			targets[root.fileKey(rel)] = root.uriFor(rel)
 		}
 	}
+	s.packTargets(targets)
 	for key, doc := range s.docs {
 		targets[key] = doc.uri
 	}

@@ -200,7 +200,8 @@ func requireReadOnlyGitCalls(t *testing.T, calls [][]string, root string) {
 	want := [][]string{
 		hookFree("ls-files", "-u"),
 		hookFree("rev-parse", "HEAD"),
-		hookFree("diff", "--no-ext-diff", "--no-textconv", "HEAD", "--no-color"),
+		hookFree("diff", "--no-ext-diff", "--no-textconv", "HEAD", "--no-color", "--full-index", "--no-renames",
+			"--src-prefix=a/", "--dst-prefix=b/"),
 		hookFree("status", "--porcelain", "-z"),
 	}
 	if len(calls) != len(want) {

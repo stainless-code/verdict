@@ -36,6 +36,7 @@ test("every command that runs or writes is gated on verdict.canWrite", () => {
     "acceptFinding",
     "dismissFinding",
     "fetchThreads",
+    "promoteFinding",
     "resolveThread",
     "reviewBranch",
     "reviewPullRequest",

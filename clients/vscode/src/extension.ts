@@ -12,6 +12,7 @@ import {
   type Filter,
   type FindingNode,
 } from "./findings.js";
+import { PatchPreview, type PatchTarget } from "./patch.js";
 import { Reviewer } from "./review.js";
 import { CODE_ACTION, Sessions, type Session } from "./sessions.js";
 import { StatusBar } from "./status.js";
@@ -41,6 +42,7 @@ export async function activate(
   const threads = new ThreadsTree(sessions);
   const status = new StatusBar(sessions);
   const dashboard = new Dashboard(sessions, output);
+  const patches = new PatchPreview(sessions, output);
   const findingsView = vscode.window.createTreeView("verdict.findingsView", {
     treeDataProvider: findings,
     showCollapseAll: true,
@@ -136,6 +138,57 @@ export async function activate(
     await write(node.session, command, [argument]);
   };
 
+  const previewPatch = async (node: FindingNode | undefined): Promise<void> => {
+    if (node?.kind !== "bundle" && node?.kind !== "finding") return;
+    await patches.open(node.session, node.row);
+    refresh();
+  };
+
+  const promote = async (node: FindingNode | undefined): Promise<void> => {
+    if (!canWrite() || node?.kind !== "finding") return;
+    // The rule is the reader's own words: a finding quotes the code under
+    // review, so nothing from it is filled in but its file.
+    const rule = await vscode.window.showInputBox({
+      title: "Promote to Knowledge Base",
+      prompt: "The rule later reviews should check, in your own words.",
+      ignoreFocusOut: true,
+    });
+    if (!rule) return;
+    const scope = await vscode.window.showInputBox({
+      title: "Promote to Knowledge Base",
+      prompt: "The files the rule covers: a path or a glob.",
+      value: String(node.entry.finding["path"] ?? ""),
+      ignoreFocusOut: true,
+    });
+    if (!scope) return;
+    const { root, bundle } = node.row;
+    const sig = node.entry.finding.sig;
+    await write(node.session, "verdict.promote", [
+      { root, bundle, sig, rule, scope },
+    ]);
+  };
+
+  // A pack test writes nothing, so Restricted Mode may run it too.
+  const testPack = async (resource?: vscode.Uri): Promise<void> => {
+    const uri = resource ?? vscode.window.activeTextEditor?.document.uri;
+    const folder = uri && vscode.workspace.getWorkspaceFolder(uri);
+    const session = folder && sessions.byFolder(folder.uri.toString());
+    if (!uri || !session) {
+      void vscode.window.showErrorMessage(
+        `Verdict: ${sessions.problem || "open a lens pack's pack.json first"}`,
+      );
+      return;
+    }
+    const argument = {
+      uri: session.client.code2ProtocolConverter.asUri(uri),
+    };
+    try {
+      await sessions.execute(session, "verdict.packTest", [argument]);
+    } catch (error) {
+      output.warn(`verdict.packTest: ${explain(error)}`);
+    }
+  };
+
   const register = (
     id: string,
     run: (...args: never[]) => unknown,
@@ -147,6 +200,7 @@ export async function activate(
     sessions,
     status,
     dashboard,
+    patches,
     findingsView,
     threadsView,
     { dispose: () => watchers.forEach((w) => w.dispose()) },
@@ -173,11 +227,21 @@ export async function activate(
     register("verdict.verifyFinding", (node: FindingNode) =>
       onFinding("verdict.verify", node),
     ),
+    register("verdict.previewFixPatch", previewPatch),
+    register("verdict.promoteFinding", promote),
+    register("verdict.testPack", testPack),
     register(
       CODE_ACTION,
       async (folder: string, command: string, args: unknown[]) => {
         const session = sessions.byFolder(folder);
-        if (session) await write(session, command, args);
+        if (!session) return;
+        // Applying a patch starts from its preview, never straight away.
+        if (command === "verdict.applyPatch") {
+          await patches.open(session, args[0] as PatchTarget);
+          refresh();
+          return;
+        }
+        await write(session, command, args);
       },
     ),
     register("verdict.fetchThreads", async (node?: ThreadNode) => {

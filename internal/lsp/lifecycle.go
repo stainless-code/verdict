@@ -24,7 +24,7 @@ func capabilities(workspace, writable bool, client clientSupport) serverCapabili
 		},
 		HoverProvider: true,
 		ExecuteCommandProvider: executeCommandOptions{Commands: []string{
-			CommandRefresh, CommandBundles, CommandFindings, CommandThreads,
+			CommandRefresh, CommandBundles, CommandFindings, CommandThreads, CommandPatch, CommandPackTest,
 		}},
 	}
 	if writable {
@@ -34,7 +34,10 @@ func capabilities(workspace, writable bool, client clientSupport) serverCapabili
 			caps.CodeActionProvider = codeActionOptions{CodeActionKinds: []string{kindQuickFix}}
 		}
 		caps.ExecuteCommandProvider.Commands = append(caps.ExecuteCommandProvider.Commands,
-			CommandAccept, CommandDismiss, CommandVerify)
+			CommandAccept, CommandDismiss, CommandVerify, CommandPromote)
+		if client.applyEdit {
+			caps.ExecuteCommandProvider.Commands = append(caps.ExecuteCommandProvider.Commands, CommandApplyPatch)
+		}
 	}
 	if workspace {
 		caps.Workspace = &workspaceOptions{WorkspaceFolders: workspaceFoldersOptions{
@@ -106,14 +109,26 @@ func decodeClient(raw json.RawMessage) clientSupport {
 				ContentFormat []string `json:"contentFormat"`
 			} `json:"hover"`
 		} `json:"textDocument"`
+		Workspace struct {
+			WorkspaceEdit struct {
+				ResourceOperations []string `json:"resourceOperations"`
+				DocumentChanges    bool     `json:"documentChanges"`
+			} `json:"workspaceEdit"`
+			ApplyEdit bool `json:"applyEdit"`
+		} `json:"workspace"`
 	}
 	// Unmarshal fills every member it can and reports the first it cannot.
 	err := json.Unmarshal(raw, &wire)
 	_ = err // the unreadable member stays unsaid
 	literals, formats := wire.TextDocument.CodeAction.Literals, wire.TextDocument.Hover.ContentFormat
+	edit := wire.Workspace.WorkspaceEdit
 	return clientSupport{
-		literals:   len(literals) > 0 && literals[0] == '{',
-		plainHover: len(formats) > 0 && !slices.Contains(formats, markupMarkdown),
+		literals:        len(literals) > 0 && literals[0] == '{',
+		plainHover:      len(formats) > 0 && !slices.Contains(formats, markupMarkdown),
+		applyEdit:       wire.Workspace.ApplyEdit,
+		documentChanges: edit.DocumentChanges,
+		createFiles:     slices.Contains(edit.ResourceOperations, resourceCreate),
+		deleteFiles:     slices.Contains(edit.ResourceOperations, resourceDelete),
 	}
 }
 

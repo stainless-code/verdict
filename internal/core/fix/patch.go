@@ -24,7 +24,10 @@ const (
 
 func (st *state) writePatch(ctx context.Context, dir string) (*string, *core.RefusalError) {
 	path := dir + suffixFixPatch
-	res, err := st.runGit(ctx, "diff", "HEAD", "--no-color")
+	// Full blob ids and fixed prefixes are what an editor checks before it
+	// applies the patch; a rename reads as a delete and an add.
+	res, err := st.runGit(ctx, "diff", "HEAD", "--no-color", "--full-index", "--no-renames",
+		"--src-prefix=a/", "--dst-prefix=b/")
 	if err != nil {
 		return nil, st.refuse(codeFixFailed, fmt.Sprintf(msgPatchDiff, err))
 	}

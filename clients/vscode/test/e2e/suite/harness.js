@@ -1,7 +1,13 @@
 // A few helpers and a test list: the editor needs no test framework.
 const vscode = require("vscode");
 const assert = require("node:assert/strict");
-const { existsSync, readFileSync, statSync } = require("node:fs");
+const { execFileSync } = require("node:child_process");
+const {
+  existsSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} = require("node:fs");
 const { join } = require("node:path");
 
 const root = process.env.VV_ROOT;
@@ -82,7 +88,42 @@ async function walk(provider, node) {
 const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 const size = (path) => (existsSync(path) ? statSync(path).size : 0);
 
+// A fix patch exactly as `verdict fix` writes it: a pass over a worktree that
+// holds the change, which is then taken out again.
+async function fixPatch(bundle, from, to) {
+  const notes = join(workspace, "notes.txt");
+  const base = read(notes);
+  writeFileSync(notes, base.replace(from, to));
+  execFileSync(process.env.VV_VERDICT, ["fix", "acme/app", bundle], {
+    cwd: workspace,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  writeFileSync(notes, base);
+  const uri = vscode.Uri.file(notes);
+  await until("the editor to see the base", async () => {
+    const document = await vscode.workspace.openTextDocument(uri);
+    return !document.isDirty && document.getText() === base;
+  });
+  return base;
+}
+
+// The labels of the tabs opened while `work` runs.
+async function tabsDuring(work) {
+  const labels = [];
+  const watching = vscode.window.tabGroups.onDidChangeTabs((event) =>
+    labels.push(...event.opened.map((tab) => tab.label)),
+  );
+  try {
+    await work();
+  } finally {
+    watching.dispose();
+  }
+  return labels;
+}
+
 module.exports = {
+  fixPatch,
+  tabsDuring,
   vscode,
   assert,
   until,
