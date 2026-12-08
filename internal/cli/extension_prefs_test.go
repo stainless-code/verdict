@@ -1,7 +1,9 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,9 +15,19 @@ import (
 // refuse a credential key inside one.
 func TestPrefsExtensionEntries(t *testing.T) {
 	pin := `"sha256":"` + strings.Repeat("a", 64) + `"`
+	dir := t.TempDir()
+	// Absolute as this system spells it, escaped as JSON.
+	path := func(name string) string {
+		quoted, err := json.Marshal(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return `"path":` + string(quoted) + `,`
+	}
+	program, engine := path("verdict-evidence-token"), path("engine")
 	entry := func(extra, tool string) string {
-		return `{"extensions":{"token":{"kind":"evidence","path":"/opt/verdict-evidence-token",` + pin + extra +
-			`,"tools":{"patchbot":{"path":"/opt/engine",` + pin + tool + `}}}}}`
+		return `{"extensions":{"token":{"kind":"evidence",` + program + pin + extra +
+			`,"tools":{"patchbot":{` + engine + pin + tool + `}}}}}`
 	}
 	for _, tc := range []struct{ name, body, code string }{
 		{name: "names and paths", body: entry("", "")},
