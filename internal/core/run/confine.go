@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/agentusage"
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/config"
@@ -575,8 +576,10 @@ type view struct {
 	// dropped names the tree's symlinks the view leaves out: every one, as
 	// the snapshot dropped them.
 	dropped []string
-	// masked is the agent configuration the view leaves out.
+	// masked is what the view leaves out; omits are the row's own files it
+	// leaves out beside every row's (Launch.ReviewOmits).
 	masked maskedConfig
+	omits  [][]string
 	// root is the bundle copy, opened before the agent starts: settlement
 	// reads only through it, so a directory the agent swaps for a link
 	// cannot redirect the copy-back. pins are the bundle copy and its
@@ -604,8 +607,10 @@ type stamp struct {
 // open makes one launch's view: a fresh wrapper named for the launch's own
 // deadline, the tree copied into it, and the bundle at its relative path.
 // own is the launch's output directory relative to the bundle ("." for the
-// bundle itself); expect names the artifacts the launch may write.
-func (w *workspace) open(ctx context.Context, bundle, own string, expect expectation, timeout int) (*view, error) {
+// bundle itself); expect names the artifacts the launch may write, and omits
+// the files this launch's row alone leaves out.
+func (w *workspace) open(ctx context.Context, bundle, own string, expect expectation, timeout int, omits ...string,
+) (*view, error) {
 	tree, err := w.canonical(ctx, timeout)
 	if err != nil {
 		return nil, err
@@ -624,10 +629,10 @@ func (w *workspace) open(ctx context.Context, bundle, own string, expect expecta
 	}
 	v := &view{
 		wrapper: wrapper, cwd: filepath.Join(wrapper, w.name), tmp: filepath.Join(wrapper, privateTmp), rel: rel,
-		dropped: slices.Clone(w.dropped), masked: w.masked,
+		dropped: slices.Clone(w.dropped), masked: w.masked.sorted(), omits: configPatterns(omits),
 	}
 	if above := foreignConfigAbove(v.cwd); above != "" {
-		return nil, jq.Sealed("place the view", errors.Join(refuseAbove(above), contenttree.RemoveTree(wrapper)))
+		return nil, jq.Sealed("place the view", errors.Join(refuseAbove(above, "TMPDIR"), contenttree.RemoveTree(wrapper)))
 	}
 	v.bundle = filepath.Join(v.cwd, filepath.FromSlash(rel))
 	if err := v.fill(tree, bundle, own, expect); err != nil {
@@ -743,7 +748,11 @@ func (v *view) fill(tree, bundle, own string, expect expectation) error {
 	if err := freshBundleDirs(v.cwd, v.rel); err != nil {
 		return err
 	}
-	return v.copyBundle(bundle, own, expect, budget)
+	if err := v.copyBundle(bundle, own, expect, budget); err != nil {
+		return err
+	}
+	v.masked = v.masked.sorted()
+	return nil
 }
 
 // walkRel walks src and hands visit each entry below it with its slash-form
@@ -775,10 +784,21 @@ func treeExcluded(rel string, d fs.DirEntry) bool {
 	return contenttree.HasPathPrefixFold(rel, stateRel) || (strings.EqualFold(rel, config.VerdictDir) && !d.IsDir())
 }
 
+// leaveOut reports whether the entry rel below root ends in one of patterns,
+// recording it under the path shown when it does.
+func (v *view) leaveOut(root, rel, shown string, patterns [][]string) bool {
+	entry := matchedConfig(root, strings.Split(rel, slash), patterns)
+	if entry != "" {
+		v.masked.add(shown, entry)
+	}
+	return entry != ""
+}
+
 // copyTree copies the snapshot into cwd, stamping each file, outside the
-// excluded paths (treeExcluded). No symlink is copied: a link can lead out
-// of the view, directly or through another, and a review reads code, so
-// every committed symlink is left out, never followed, and named.
+// excluded paths (treeExcluded) and the row's own omissions. No symlink is
+// copied: a link can lead out of the view, directly or through another, and a
+// review reads code, so every committed symlink is left out, never followed,
+// and named.
 func (v *view) copyTree(src string, budget *hashBudget) error {
 	v.tree = map[string]stamp{}
 	if err := os.Mkdir(v.cwd, viewDirMode); err != nil {
@@ -789,7 +809,7 @@ func (v *view) copyTree(src string, budget *hashBudget) error {
 	}
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		switch {
-		case treeExcluded(rel, d):
+		case treeExcluded(rel, d), v.leaveOut(src, rel, rel, v.omits):
 			return skipEntry(d)
 		case d.Type()&fs.ModeSymlink != 0:
 			v.dropped = append(v.dropped, rel)
@@ -827,14 +847,16 @@ func standaloneGit(cwd string) error {
 // copyBundle copies the bundle into the view: its inputs, its earlier
 // outputs, and the launch's own output directory, but no other phase
 // directory (x-*) — a parallel phase is writing its own while this launch
-// starts, and this launch reads none of it. Lock files stay out.
+// starts, and this launch reads none of it. Lock files stay out, and so does
+// whatever the tree's copy leaves out: a bundle can hold files named from it.
 func (v *view) copyBundle(src, own string, expect expectation, budget *hashBudget) error {
 	v.seed = map[string]stamp{}
 	ownTop, _, _ := strings.Cut(own, slash)
+	left := slices.Concat(configPatterns(agentcatalog.ProjectConfigPaths()), v.omits)
 	return walkRel(src, func(p, rel string, d fs.DirEntry) error {
 		top, _, _ := strings.Cut(rel, slash)
 		switch {
-		case strings.HasPrefix(top, "x-") && top != ownTop:
+		case strings.HasPrefix(top, "x-") && top != ownTop, v.leaveOut(src, rel, v.rel+slash+rel, left):
 			return skipEntry(d)
 		case strings.HasSuffix(d.Name(), storelock.LockSuffix):
 			return nil
@@ -1000,14 +1022,16 @@ var configHomes = []string{
 	"XDG_CONFIG_HOME",
 }
 
-// env is the launch environment for the view: PWD names the view and
-// TMPDIR, TMP and TEMP its private temp directory; the variables naming the
-// operator's own directories (droppedEnv) and git's location variables
-// (GIT_DIR and friends), which would point git inside the view back at the
-// operator's repository, are dropped; and a relative agent configuration
-// directory is resolved where the operator ran verdict. Names match
-// whatever their case, as Windows reads them.
-func (v *view) env(env []string) ([]string, error) {
+// env is the environment of a process of the row def started in the view,
+// its launch and its identity probe alike: PWD names the view and TMPDIR, TMP
+// and TEMP its private temp directory; the variables naming the operator's
+// own directories (droppedEnv), git's location variables (GIT_DIR and
+// friends), which would point git inside the view back at the operator's
+// repository, and the socket variables are dropped; a relative agent
+// configuration directory is resolved where the operator ran verdict; and the
+// row's scratch variables and review switches are set over all of it. Names
+// match whatever their case, as Windows reads them.
+func (v *view) env(env []string, def *agentcatalog.Launch) ([]string, error) {
 	anchored, err := absConfigHomes(env)
 	if err != nil {
 		return nil, err
@@ -1019,7 +1043,8 @@ func (v *view) env(env []string) ([]string, error) {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "PWD="+v.cwd, "TMPDIR="+v.tmp, "TMP="+v.tmp, "TEMP="+v.tmp), nil
+	out = append(out, "PWD="+v.cwd, "TMPDIR="+v.tmp, "TMP="+v.tmp, "TEMP="+v.tmp)
+	return hostsandbox.OverrideEnv(stripSocketEnv(out), slices.Concat(tempEnv(def, v.tmp), def.ReviewEnv)), nil
 }
 
 // dropsEnv reports a variable a review launch never inherits.
@@ -1392,7 +1417,7 @@ func (st *state) spawnReview(ctx context.Context, args *launchArgs, argv []strin
 		return nil, &core.StartError{Err: errNoWorkspace}
 	}
 	expect := expectedArtifacts(own, args.target.artifact, readcommon.ManifestChunks(bundle))
-	v, err := st.ws.open(ctx, bundle, own, expect, args.timeout)
+	v, err := st.ws.open(ctx, bundle, own, expect, args.timeout, args.def.ReviewOmits.Paths...)
 	if err != nil {
 		return nil, st.viewFailure(ctx, err)
 	}
@@ -1425,11 +1450,10 @@ func unbuiltSandbox(err error) error {
 // bare launch.
 func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, v *view,
 ) (*core.Result, error) {
-	env, err := v.env(st.childEnv())
+	env, err := v.env(st.childEnv(), &args.def)
 	if err != nil {
 		return nil, &core.StartError{Err: &policyError{err: err}}
 	}
-	env = hostsandbox.OverrideEnv(stripSocketEnv(env), slices.Concat(tempEnv(&args.def, v.tmp), args.def.ReviewEnv))
 	if st.box == nil && core.StartsHostProcesses(st.commander()) {
 		return nil, &core.StartError{Err: errNoBox}
 	}

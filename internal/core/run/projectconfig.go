@@ -3,6 +3,7 @@ package run
 import (
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,12 +20,27 @@ import (
 // it started, and a file that is not there loads under no flag, trust setting,
 // or release of the CLI. The bundle's diff still carries every change to them.
 
-// maskedConfig is what one snapshot left out: the tree's paths, and the
-// catalog entries they matched. Only the entries reach the agent, since a
-// tree path is the author's text.
+// maskedConfig is what a copy left out: its paths, and the catalog entries
+// they matched. Only the entries reach the agent, since a tree path is the
+// author's text.
 type maskedConfig struct {
 	paths   []string
 	entries []string
+}
+
+// add records one path left out and the entry it matched.
+func (m *maskedConfig) add(rel, entry string) {
+	m.paths = append(m.paths, rel)
+	m.entries = append(m.entries, entry)
+}
+
+// sorted is a copy of m in order, each entry once.
+func (m *maskedConfig) sorted() maskedConfig {
+	out := maskedConfig{paths: slices.Clone(m.paths), entries: slices.Clone(m.entries)}
+	slices.Sort(out.paths)
+	slices.Sort(out.entries)
+	out.entries = slices.Compact(out.entries)
+	return out
 }
 
 // maskProjectConfig removes every agent configuration path below dir, at any
@@ -32,14 +48,13 @@ type maskedConfig struct {
 // leads elsewhere.
 func maskProjectConfig(dir string) (maskedConfig, error) {
 	var masked maskedConfig
-	patterns := configPatterns()
+	patterns := configPatterns(agentcatalog.ProjectConfigPaths())
 	err := walkRel(dir, func(p, rel string, d fs.DirEntry) error {
 		entry := matchedConfig(dir, strings.Split(rel, slash), patterns)
 		if entry == "" {
 			return nil
 		}
-		masked.paths = append(masked.paths, rel)
-		masked.entries = append(masked.entries, entry)
+		masked.add(rel, entry)
 		if err := os.RemoveAll(p); err != nil {
 			return err //nolint:wrapcheck // sealed below
 		}
@@ -48,15 +63,11 @@ func maskProjectConfig(dir string) (maskedConfig, error) {
 	if err != nil {
 		return maskedConfig{}, jq.Sealed("leave the tree's agent configuration out", err)
 	}
-	slices.Sort(masked.paths)
-	slices.Sort(masked.entries)
-	masked.entries = slices.Compact(masked.entries)
-	return masked, nil
+	return masked.sorted(), nil
 }
 
-// configPatterns is the catalog's list, each path split into its names.
-func configPatterns() [][]string {
-	paths := agentcatalog.ProjectConfigPaths()
+// configPatterns splits each declared path into its names.
+func configPatterns(paths []string) [][]string {
 	patterns := make([][]string, len(paths))
 	for i, p := range paths {
 		patterns[i] = strings.Split(p, slash)
@@ -89,11 +100,26 @@ func endsIn(root string, segs, pattern []string) bool {
 	return true
 }
 
+// anyRun is the glob a declared name may hold.
+const anyRun = "*"
+
+// globbed reports whether got matches want, whose anyRun stands for any run
+// of characters, in any case. Upper then lower folds what APFS and NTFS do in
+// the letters such a name spells (`ſ` is `s`).
+func globbed(got, want string) bool {
+	fold := func(s string) string { return strings.ToLower(strings.ToUpper(s)) }
+	ok, err := path.Match(fold(want), fold(got))
+	return err == nil && ok
+}
+
 // sameName reports whether a CLI asking for want would open the entry got in
 // the directory parent below root. Case never tells them apart; for a name
 // outside ASCII the filesystem is asked, since APFS also folds ligatures
 // (`bunﬁg.toml` opens as `bunfig.toml`).
 func sameName(root string, parent []string, got, want string) bool {
+	if strings.Contains(want, anyRun) {
+		return globbed(got, want)
+	}
 	if strings.EqualFold(got, want) {
 		return true
 	}
@@ -126,18 +152,39 @@ func foreignConfigAbove(cwd string) string {
 // foreignConfigIn is the first of paths below dir that another user owns.
 func foreignConfigIn(dir string, paths []string) string {
 	for _, p := range paths {
-		name := filepath.Join(dir, filepath.FromSlash(p))
-		if info, err := os.Lstat(name); err == nil && foreignOwner(info) {
-			return name
+		for _, name := range namedBelow(dir, p) {
+			if info, err := os.Lstat(name); err == nil && foreignOwner(info) {
+				return name
+			}
 		}
 	}
 	return ""
 }
 
-// refuseAbove says why nothing starts below the configuration name.
-func refuseAbove(name string) error {
+// namedBelow is what the declared path p names below dir: that path, or, for
+// a glob in its last name, every entry there that matches. A directory that
+// cannot be listed names none.
+func namedBelow(dir, p string) []string {
+	parent, last := path.Split(p)
+	at := filepath.Join(dir, filepath.FromSlash(parent))
+	if !strings.Contains(last, anyRun) {
+		return []string{filepath.Join(at, last)}
+	}
+	entries, _ := os.ReadDir(at) //nolint:errcheck // an unlistable directory names nothing
+	var names []string
+	for _, e := range entries {
+		if globbed(e.Name(), last) {
+			names = append(names, filepath.Join(at, e.Name()))
+		}
+	}
+	return names
+}
+
+// refuseAbove says why nothing starts below the configuration name; variable
+// is what moves the directory elsewhere.
+func refuseAbove(name, variable string) error {
 	return jq.NewErrf("%s is agent configuration another user owns, above the directory the agent would "+
-		"start in, where it could load it; remove it or set TMPDIR to a private directory", name)
+		"start in, where it could load it; remove it or set %s to a private directory", name, variable)
 }
 
 // maskedNote tells the agent what its copy lacks, so an absent file is not

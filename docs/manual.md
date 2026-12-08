@@ -4355,40 +4355,75 @@ configuration from, at any depth and in any case. This one list applies to
 every agent, since CLIs read one another's directories, and so to the agents
 you define in settings:
 
-`.adal`, `.agent`, `.agents`, `.amp`, `.augment`, `.autohand`, `.bob`,
-`.claude`, `.cline`, `.clinerules`, `.codebuddy`, `.codex`, `.commandcode`,
-`.config/mise`, `.config/mise.toml`, `.continue`, `.cortex`, `.crush`,
-`.crush.json`, `.crushrc`, `.cursor`, `.deepagents`, `.devin`, `.dexto`,
-`.env`, `.env.development`, `.env.development.local`, `.env.local`,
-`.env.production`, `.env.production.local`, `.env.test`, `.env.test.local`,
-`.factory`, `.forge`, `.forge.toml`, `.gemini`, `.github/agents`,
-`.github/copilot`, `.github/extensions`, `.github/hooks`, `.github/lsp.json`,
-`.github/mcp.json`, `.github/skills`, `.goose`, `.grok`, `.hermes`, `.jazz`,
-`.junie`, `.kilo`, `.kilocode`, `.kimchi`, `.kimi`, `.kimi-code`, `.kiro`,
-`.kode`, `.mcp.json`, `.minimax`, `.mise`, `.mise.local.toml`, `.mise.toml`,
-`.neovate`, `.npmrc`, `.openclaw`, `.opencode`, `.pi`, `.posit`, `.positai`,
-`.qoder`, `.qwen`, `.rovodev`, `.snowflake`, `.tool-versions`, `.vibe`,
-`.vscode/mcp.json`, `.yarnrc`, `.yarnrc.yml`, `.zcode`, `bunfig.toml`,
-`crush.json`, `crushrc`, `forge.yaml`, `kilo.json`, `kilo.jsonc`,
-`mise.local.toml`, `mise.toml`, `node_modules`, `opencode.json`,
-`opencode.jsonc`, `uv.toml`.
+`.adal`, `.agent`, `.agentignore`, `.agents`, `.aiignore`, `.amazonq`, `.amp`,
+`.augment`, `.augmentignore`, `.autohand`, `.bob`, `.bobignore`,
+`.cargo/config`, `.cargo/config.toml`, `.claude`, `.claude-plugin`, `.claw`,
+`.cline`, `.clineignore`, `.clinerules`, `.codeartsdoer`, `.codebuddy`,
+`.codeiumignore`, `.codex`, `.commandcode`, `.config/mise`,
+`.config/mise.*.toml`, `.config/mise.toml`, `.config/miserc.local.toml`,
+`.config/miserc.toml`, `.continue`, `.continueignore`, `.continuerc.json`,
+`.cortex`, `.crush`, `.crush.json`, `.crushignore`, `.crushrc`, `.cursor`,
+`.cursorignore`, `.cursorindexingignore`, `.deepagents`, `.devin`,
+`.devin-plugin`, `.devinignore`, `.dexto`, `.env`, `.env.*`, `.envrc`,
+`.factory`, `.forge`, `.forge.toml`, `.fx`, `.fx.json`, `.gemini`,
+`.geminiignore`, `.github/agents`, `.github/copilot`, `.github/extensions`,
+`.github/hooks`, `.github/lsp.json`, `.github/mcp.json`, `.github/skills`,
+`.goose`, `.grok`, `.hermes`, `.jazz`, `.junie`, `.kilo`, `.kilocode`,
+`.kilocodeignore`, `.kilocodemodes`, `.kimchi`, `.kimi`, `.kimi-code`,
+`.kiro`, `.kiroignore`, `.kode`, `.lsp.json`, `.mcode`, `.mcp.json`, `.mcprc`,
+`.minimax`, `.mise`, `.mise.*.toml`, `.mise.toml`, `.miserc.local.toml`,
+`.miserc.toml`, `.neovate`, `.node-version`, `.npmrc`, `.openclaw`,
+`.opencode`, `.pi`, `.posit`, `.positai`, `.python-version`, `.qoder`,
+`.qwen`, `.qwenignore`, `.rovodev`, `.ruby-version`, `.snowflake`,
+`.tool-versions`, `.venv`, `.vibe`, `.vibeignore`, `.vscode/mcp.json`,
+`.windsurfignore`, `.yarnrc`, `.yarnrc.yml`, `.zcode`, `.zcodeignore`,
+`bunfig.toml`, `crush.json`, `crushrc`, `forge.yaml`, `kilo.json`,
+`kilo.jsonc`, `mise`, `mise.*.toml`, `mise.toml`, `node_modules`,
+`opencode.json`, `opencode.jsonc`, `rust-toolchain`, `rust-toolchain.toml`,
+`uv.toml`, `venv/Scripts`, `venv/bin`.
 
-It covers each shipped row's project paths, the conventions several share, and
-what acts beside them in a working directory: dotenv files, package-runner
-configuration, installed packages, and version-manager files.
-`internal/agentcatalog` records which row reads which, with
-its source. A run names what it left out in one warning and tells the agent
-which of these entries its copy lacks; changes to those files are still in
-`full.diff` and reviewed as text. An agent you define that reads project
-configuration under a name not listed here is yours to configure: turn that
-off in its `args`.
+A `*` stands for any run of characters, so every `.env` and `.env.*` file is
+left out, templates such as `.env.example` included. The launch's copy of the
+bundle leaves out the same paths.
+
+The list holds each shipped row's project paths, the conventions several
+share, and what acts beside them in a working directory: dotenv files,
+package-runner configuration, installed packages and virtual environments,
+toolchain and version-manager files, and the ignore files that would hide part
+of the tree from the reviewer. `internal/agentcatalog` records which row reads
+which, with its source. A run names what it left out in one warning and tells
+the agent which of these entries its copy lacks; changes to those files are
+still in `full.diff` and reviewed as text. An agent you define that reads
+project configuration under a name not listed here is yours to configure: turn
+that off in its `args`.
+
+Three rows leave out more, for their own launches only:
+
+- `autohand`: `package.json`, `package-lock.json`, `yarn.lock`,
+  `pnpm-lock.yaml`, `bun.lock`, `bun.lockb`, `Cargo.lock`, `go.sum`,
+  `poetry.lock`, `requirements.txt`, which its command mode manages
+  dependencies and checks from
+  ([source](https://github.com/autohandai/code-cli/blob/main/src/core/EnvironmentBootstrap.ts));
+- `fx` and `openclaw`: `SKILL.md`, since both take skills from a bare
+  `skills/` directory ([fx](https://fx.sh/llms-full.txt),
+  [openclaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md)).
+
+A bare `skills/` or `hooks/` directory itself stays: many repositories keep
+their own code under those names. A CLI takes hooks from one only where you
+turn that on, so leave it off for reviews.
 
 Some CLIs also walk the directories above the one they start in. A launch
 refuses `agent-spawn-failed` when a directory above its snapshot holds a
 listed path that another user owns, as any user can in a shared temp
-directory, and an identity probe refuses `agent-mismatch` the same way. Remove
-it, or set `TMPDIR` to a private directory. Your own and the system's
-configuration up there loads as yours.
+directory. Remove it, or set `TMPDIR` to a private directory. Your own and the
+system's configuration up there loads as yours.
+
+An identity probe is not sandboxed, so it does not use the temp directory. It
+runs in an empty directory of its own under `verdict/probe` in your user cache
+directory (`XDG_CACHE_HOME`, else `~/Library/Caches` on macOS, `~/.cache`
+elsewhere, `%LOCALAPPDATA%` on Windows), with the environment a launch gets.
+It refuses `agent-mismatch` without a cache directory, with one inside the
+reviewed checkout, or below another user's listed path.
 
 Where a CLI documents a switch for project configuration, a review launch sets
 it as well, over whatever your environment holds:
@@ -4397,6 +4432,7 @@ it as well, over whatever your environment holds:
 | ---------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | `claude`   | `--setting-sources=user`, `--strict-mcp-config`                          | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md)                                  |
 | `copilot`  | `GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false`                            | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)   |
+| `crush`    | `CRUSH_CLEAN=true`                                                       | [load.go](https://github.com/charmbracelet/crush/blob/main/internal/config/load.go)                       |
 | `hermes`   | `HERMES_ENABLE_PROJECT_PLUGINS=0`                                        | [plugins.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py)                |
 | `kilo`     | `KILO_DISABLE_PROJECT_CONFIG=1`                                          | [flag.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts)                  |
 | `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts) |
@@ -5239,7 +5275,8 @@ from.
 Six shipped binaries share their name with another tool: `bob`, `cortex`,
 `forge`, `fx`, `grok`, and `kilo`. Before a launch, verdict runs the row's
 harmless help command with the launch's environment, in an empty directory of
-its own, so nothing in the checkout loads, with no stdin, a five-second
+its own under your user cache directory ([Review
+configuration](#review-configuration)), so nothing in the checkout loads, with no stdin, a five-second
 budget, and a capture of the combined stdout and stderr whose first 64 KiB is searched for the match.
 The output must contain the row's match
 text; a non-zero exit, a timeout, or a missing match refuses `agent-mismatch`

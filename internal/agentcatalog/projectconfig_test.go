@@ -40,9 +40,15 @@ func TestManualNamesWhatAReviewLeavesOut(t *testing.T) {
 	}
 }
 
-// assertSwitchesNamed requires each of the row's switches, with its source.
+// assertSwitchesNamed requires the files only this row leaves out, and each of
+// its switches with its source.
 func assertSwitchesNamed(t *testing.T, section string, agent *Agent) {
 	t.Helper()
+	for _, p := range agent.Launch.ReviewOmits.Paths {
+		if !strings.Contains(section, "`"+p+"`") {
+			t.Errorf("the section does not name %s, which %s's review leaves out", p, agent.Name)
+		}
+	}
 	for _, entry := range agent.Launch.ReviewEnv {
 		if !strings.Contains(section, "`"+entry+"`") || !strings.Contains(section, agent.Launch.ReviewEnvCitation) {
 			t.Errorf("the section does not name %s's %s and its source", agent.Name, entry)

@@ -119,9 +119,11 @@ In scope (highest priority first):
   loads its source and instruction files (`AGENTS.md` and the like, text the
   model reads) and nothing executable. No copy holds a plugin, hook, MCP,
   command, agent, tool, skill, or settings path an agent CLI reads, at any
-  depth, for any agent (the manual's Review configuration lists them), the
-  identity probe runs in an empty directory, and a launch refuses when
-  another user owns such a path in a directory above its copy. Not review
+  depth, for any agent (the manual's Review configuration lists them),
+  whether it comes from the tree or the bundle; the identity probe runs in an
+  empty directory under the operator's cache directory with a launch's
+  environment; and a launch refuses when another user owns such a path in a
+  directory above its copy. Not review
   launches, and outside this rule: the loop's fix spawn, which loads the
   configuration of the checkout it edits; a command `--print` renders for the
   operator to run; and `verify --sandbox`, whose verifier commands come from

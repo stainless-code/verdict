@@ -22,43 +22,43 @@ var plantedConfig = map[string][]string{
 	"adal":        {".adal/tools.py", ".adal/settings.json"},
 	"agy":         {".agents/hooks.json", ".agent/mcp_config.json", ".gemini/settings.json"},
 	"amp":         {".amp/plugins/p.ts", ".amp/settings.json"},
-	"auggie":      {".augment/settings.json"},
-	"autohand":    {".autohand/config.json"},
-	"bob":         {".bob/mcp.json"},
+	"auggie":      {".augmentignore", ".augment/settings.json"},
+	"autohand":    {"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "Cargo.lock", "go.sum", "poetry.lock", "requirements.txt", ".autohand/config.json"},
+	"bob":         {".bobignore", ".bob/mcp.json"},
 	"claude":      {".claude/settings.json", ".claude/commands/c.md", ".mcp.json"},
-	"cline":       {".cline/plugins/p.js", ".clinerules/hooks/PreToolUse"},
-	"codearts":    {".mcp.json", ".agents/skills/s/SKILL.md"},
+	"cline":       {".clineignore", ".cline/plugins/p.js", ".clinerules/hooks/PreToolUse"},
+	"codearts":    {".codeartsdoer/codearts_cli.json", ".codeartsdoer/skills/s/SKILL.md"},
 	"codebuddy":   {".codebuddy/settings.json", ".mcp.json"},
 	"codex":       {".codex/config.toml", ".codex/hooks.json"},
 	"commandcode": {".commandcode/settings.json", ".commandcode/mcp.json"},
-	"continue":    {".continue/settings.json"},
+	"continue":    {".continuerc.json", ".continueignore", ".continue/settings.json"},
 	"copilot": {
 		".github/hooks/h.json", ".github/mcp.json", ".github/lsp.json", ".github/extensions/e/extension.mjs",
 		".github/copilot/settings.json", ".github/agents/a.md", ".github/skills/s/SKILL.md", ".vscode/mcp.json",
 	},
 	"cortex":   {".cortex/settings.json", ".snowflake/cortex/hooks.json"},
-	"crush":    {"crush.json", ".crush.json", "crushrc", ".crushrc", ".crush/plugins/p.sh"},
-	"cursor":   {".cursor/hooks.json", ".cursor/mcp.json"},
+	"crush":    {".crushignore", "crush.json", ".crush.json", "crushrc", ".crushrc", ".crush/plugins/p.sh"},
+	"cursor":   {".cursorignore", ".cursorindexingignore", ".cursor/hooks.json", ".cursor/mcp.json"},
 	"dcode":    {".deepagents/.mcp.json"},
-	"devin":    {".devin/hooks.v1.json", ".devin/mcp_config.json"},
+	"devin":    {".devin-plugin/plugin.json", ".claude-plugin/plugin.json", ".devinignore", ".codeiumignore", ".windsurfignore", ".devin/hooks.v1.json", ".devin/mcp_config.json"},
 	"dexto":    {".dexto/agent.yml"},
 	"droid":    {".factory/hooks.json", ".factory/mcp.json", ".factory/plugins/p.js", ".factory/droids/d.md"},
 	"forge":    {".forge/agents/a.md", "forge.yaml", ".forge.toml"},
-	"fx":       {".mcp.json", ".env"},
-	"gemini":   {".gemini/settings.json", ".gemini/extensions/e/gemini-extension.json", ".env"},
+	"fx":       {"skills/s/SKILL.md", ".fx.json", ".fx/mcp.json", ".claw/skills/s/SKILL.md", ".mcp.json"},
+	"gemini":   {".geminiignore", ".gemini/settings.json", ".gemini/extensions/e/gemini-extension.json", ".env"},
 	"goose":    {".agents/plugins/p/hooks.json", ".goose/config.yaml"},
-	"grok":     {".grok/hooks/h.json", ".grok/config.toml"},
+	"grok":     {".envrc", ".grok/hooks/h.json", ".grok/config.toml"},
 	"hermes":   {".hermes/plugins/p/__init__.py"},
 	"jazz":     {".jazz/config.json", ".agents/mcp.json"},
 	"junie":    {".junie/config.json", ".junie/mcp/mcp.json"},
-	"kilo":     {".kilo/plugin/p.js", ".kilocode/mcp.json", "kilo.json", "kilo.jsonc", "opencode.json"},
+	"kilo":     {".kilocodemodes", ".kilocodeignore", ".kilo/plugin/p.js", ".kilocode/mcp.json", "kilo.json", "kilo.jsonc", "opencode.json"},
 	"kimchi":   {".kimchi/config.json"},
 	"kimi":     {".kimi-code/mcp.json", ".kimi/mcp.json"},
-	"kiro":     {".kiro/hooks/h.json", ".kiro/settings/mcp.json"},
-	"kode":     {".kode/settings.json", ".mcp.json"},
-	"mcode":    {".minimax/mcp.json"},
+	"kiro":     {".kiroignore", ".amazonq/mcp.json", ".kiro/hooks/h.json", ".kiro/settings/mcp.json"},
+	"kode":     {".mcprc", ".kode/settings.json", ".mcp.json"},
+	"mcode":    {".mcode/agents/a.md", ".minimax/mcp.json"},
 	"neovate":  {".neovate/config.json"},
-	"openclaw": {".openclaw/openclaw.json"},
+	"openclaw": {"skills/s/SKILL.md", ".openclaw/openclaw.json"},
 	"opencode": {
 		".opencode/plugin/p.js", ".opencode/plugins/p.js", ".opencode/command/c.md", "opencode.json", "opencode.jsonc",
 	},
@@ -66,15 +66,16 @@ var plantedConfig = map[string][]string{
 	"pi":      {".pi/extensions/e.ts", ".pi/settings.json", ".pi/mcp.json"},
 	"qoder":   {".qoder/settings.json", ".mcp.json"},
 	"qodercn": {".qoder/settings.json"},
-	"qwen":    {".qwen/settings.json", ".env"},
+	"qwen":    {".qwenignore", ".agentignore", ".aiignore", ".lsp.json", ".qwen/settings.json", ".env"},
 	"rovodev": {".rovodev/mcp.json"},
-	"vibe":    {".vibe/config.toml", ".vibe/tools/t.py"},
-	"zcode":   {".zcode/config.json"},
+	"vibe":    {".vibeignore", ".vibe/config.toml", ".vibe/tools/t.py"},
+	"zcode":   {".zcodeignore", ".zcode/config.json"},
 }
 
 // reviewedFiles are source and instruction files a review still reads.
 var reviewedFiles = []string{
 	"src/main.go", "AGENTS.md", "CLAUDE.md", "package.json", ".github/workflows/ci.yml", "docs/mcp.json",
+	"env.example", ".envoy.yaml", "docs/mise.toml.md", "skills/s/run.sh",
 }
 
 // loadingAgent stands in for a CLI that loads whatever configuration it finds:
@@ -199,20 +200,27 @@ func TestReviewLoadsNoAgentConfigForAnUnknownAgent(t *testing.T) {
 		".opencode/plugins/p.js", ".factory/hooks.json", ".claude/settings.json", ".mcp.json", "bunfig.toml",
 		".npmrc", ".yarnrc.yml", "uv.toml", "node_modules/server/index.js", ".env", ".env.local", "mise.toml",
 		".tool-versions", ".config/mise/config.toml", ".OpenCode/plugin/upper.js", "Opencode.JSON",
+		".env.staging", ".env.example", ".Env.CI", "mise/config.toml", "mise.prod.toml", ".mise.ci.toml",
+		".config/mise.local.toml", ".config/mise.prod.toml", ".miserc.toml", ".cargo/config.toml",
+		".venv/bin/python", "venv/bin/python", "rust-toolchain.toml", ".python-version", ".codeartsdoer/agents/a.md",
+		".fx.json",
 	}
 	def := config.PersonalAgent{Name: "local", Binary: "local-agent", PromptFlag: "-p"}
 	assertNothingLoads(t, def.Name, "", planted, []config.PersonalAgent{def})
 }
 
-// probingAgent answers a row's identity probe, so only the launch runs act.
+// probingAgent answers a row's identity probe, keeping its environment, so
+// only the launch runs act.
 type probingAgent struct {
-	match string
+	match    string
+	probeEnv []string
 	viewAgent
 }
 
 // Run implements core.Commander.
 func (a *probingAgent) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if a.match != "" && cmd.Stdin != nil && strings.HasPrefix(filepath.Base(cmd.Dir), "verdict-probe-") {
+		a.probeEnv = slices.Clone(cmd.Env)
 		return core.Result{Stdout: a.match}, nil
 	}
 	return a.viewAgent.Run(ctx, cmd)
@@ -235,8 +243,9 @@ func assertNothingLoads(t *testing.T, name, probeMatch string, planted []string,
 	if len(loader.loaded) > 0 {
 		t.Errorf("the agent found %q", loader.loaded)
 	}
-	if !slices.Equal(loader.kept, reviewedFiles) {
-		t.Errorf("the copy holds %q of the files a review reads, want %q", loader.kept, reviewedFiles)
+	read := slices.DeleteFunc(slices.Clone(reviewedFiles), func(rel string) bool { return slices.Contains(planted, rel) })
+	if !slices.Equal(loader.kept, read) {
+		t.Errorf("the copy holds %q of the files a review reads, want %q", loader.kept, read)
 	}
 	for _, rel := range planted {
 		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
@@ -283,7 +292,9 @@ func TestReviewTellsTheAgentWhatItsCopyLacks(t *testing.T) {
 }
 
 // TestReviewTurnsProjectConfigOff pins each row's own switch, set over
-// whatever the operator's environment says.
+// whatever the operator's environment says, and the variables naming the
+// operator's project, dropped. A row's identity probe, which is not
+// sandboxed, gets the same as its launch.
 func TestReviewTurnsProjectConfigOff(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string][]string{
@@ -291,6 +302,7 @@ func TestReviewTurnsProjectConfigOff(t *testing.T) {
 		"kilo":     {"KILO_DISABLE_PROJECT_CONFIG=1"},
 		"copilot":  {"GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false"},
 		"hermes":   {"HERMES_ENABLE_PROJECT_PLUGINS=0"},
+		"crush":    {"CRUSH_CLEAN=true"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -303,8 +315,12 @@ func TestReviewTurnsProjectConfigOff(t *testing.T) {
 	}
 }
 
+// projectLocators are variables that name the directory a caller worked in.
+var projectLocators = []string{"INIT_CWD", "PROJECT_CWD", "CLAUDE_PROJECT_DIR", "GIT_DIR"}
+
 // assertSwitchedOff reviews with the operator's environment holding each of
-// want's variables, and requires the launch to carry want's value alone.
+// want's variables and each project locator, and requires every process of
+// the agent to carry want's values alone and no locator.
 func assertSwitchedOff(t *testing.T, name, probeMatch string, want []string) {
 	t.Helper()
 	root := confinedRoot(t)
@@ -316,17 +332,70 @@ func assertSwitchedOff(t *testing.T, name, probeMatch string, want []string) {
 		variable, _, _ := strings.Cut(kv, "=")
 		req.Environ = append(req.Environ, variable+"=operator")
 	}
+	for _, variable := range projectLocators {
+		req.Environ = append(req.Environ, variable+"="+root)
+	}
 	if _, ref := Run(t.Context(), req); ref != nil {
 		t.Fatalf("review refused: %v", ref)
 	}
-	env := agent.launches()[0].Env
+	assertEnvScrubbed(t, name+"'s launch", agent.launches()[0].Env, want)
+	if probeMatch != "" {
+		assertEnvScrubbed(t, name+"'s probe", agent.probeEnv, want)
+	}
+}
+
+// assertEnvScrubbed requires env to hold each of want as its variable's only
+// value, and no project locator.
+func assertEnvScrubbed(t *testing.T, who string, env, want []string) {
+	t.Helper()
+	valuesOf := func(variable string) []string {
+		return slices.DeleteFunc(slices.Clone(env), func(e string) bool { return !strings.HasPrefix(e, variable+"=") })
+	}
 	for _, kv := range want {
 		variable, _, _ := strings.Cut(kv, "=")
-		got := slices.DeleteFunc(slices.Clone(env), func(e string) bool {
-			return !strings.HasPrefix(e, variable+"=")
-		})
-		if !slices.Equal(got, []string{kv}) {
-			t.Errorf("%s's %s = %q, want %q", name, variable, got, kv)
+		if got := valuesOf(variable); !slices.Equal(got, []string{kv}) {
+			t.Errorf("%s has %s = %q, want %q", who, variable, got, kv)
+		}
+	}
+	for _, variable := range projectLocators {
+		if got := valuesOf(variable); len(got) != 0 {
+			t.Errorf("%s inherited %q", who, got)
+		}
+	}
+}
+
+// TestReviewCopyOfTheBundleHoldsNoAgentConfig proves a configuration file
+// inside the bundle stays out of the launch's copy, as one in the tree does,
+// while the bundle's own files and the bundle itself are kept.
+func TestReviewCopyOfTheBundleHoldsNoAgentConfig(t *testing.T) {
+	t.Parallel()
+	root := confinedRoot(t)
+	planted := []string{"files/.mcp.json", "files/pkg/opencode.json", "files/.env.staging", ".claude/settings.json"}
+	for _, rel := range append([]string{"files/pkg/main.go"}, planted...) {
+		writeUnder(t, bundleDir(root), filepath.FromSlash(rel), "{}\n")
+	}
+	var held []string
+	act := func(cmd *core.Command) {
+		view := filepath.Join(cmd.Dir, ".verdict", "state", prNumber)
+		held = existing(view, append([]string{"full.diff", "files/pkg/main.go"}, planted...))
+		inView(t, cmd, viewReview, reviewDoc)
+	}
+	resp, ref, agent := confinedRun(t, root, "opencode", act)
+	if ref != nil {
+		t.Fatalf("review refused: %v", ref)
+	}
+	if want := []string{"full.diff", "files/pkg/main.go"}; !slices.Equal(held, want) {
+		t.Errorf("the bundle copy holds %q, want %q", held, want)
+	}
+	prompt := agent.launches()[0].Argv[len(agent.launches()[0].Argv)-1]
+	if !strings.Contains(prompt, "leaves out agent configuration (.claude, .env.*, .mcp.json, opencode.json)") {
+		t.Errorf("prompt ends %q, want the bundle's left-out entries", prompt[max(0, len(prompt)-300):])
+	}
+	assertWarned(t, resp.Warnings, "the review snapshot leaves out the tree's agent configuration: "+
+		".verdict/state/42/.claude, .verdict/state/42/files/.env.staging")
+	for _, rel := range planted {
+		if _, err := os.Lstat(filepath.Join(bundleDir(root), filepath.FromSlash(rel))); err != nil {
+			t.Errorf("the bundle lost %s: %v", rel, err)
 		}
 	}
 }
@@ -358,7 +427,8 @@ func TestMaskAsksTheFilesystemForFoldedNames(t *testing.T) {
 func TestConfigAboveTheViewRefusesOnlyAnothersFiles(t *testing.T) {
 	act := func(cmd *core.Command) { inView(t, cmd, viewReview, reviewDoc) }
 	root := confinedRoot(t)
-	above := filepath.Join(fixtureEnv(root)["TMPDIR"], "opencode.json")
+	// Above both the temp directory, where views go, and the probe directory.
+	above := filepath.Join(filepath.Dir(root), "opencode.json")
 	writeUnder(t, filepath.Dir(above), filepath.Base(above), "{}\n")
 	if _, ref, _ := confinedRun(t, root, "opencode", act); ref != nil {
 		t.Fatalf("your own configuration above the snapshot refused the review: %v", ref)
@@ -391,19 +461,47 @@ func assertRefusedBelow(t *testing.T, root, name, code string, act func(*core.Co
 	}
 }
 
+// TestForeignConfigAboveMatchesGlobbedNames proves a file named by a pattern
+// refuses above a view as a literal one does. It is serial: it replaces the
+// ownership seam.
+func TestForeignConfigAboveMatchesGlobbedNames(t *testing.T) {
+	owned := foreignOwner
+	t.Cleanup(func() { foreignOwner = owned })
+	foreignOwner = func(info fs.FileInfo) bool { return strings.Contains(info.Name(), "planted") }
+	for _, rel := range []string{".env.planted", "mise.planted.toml", ".config/mise.planted.toml"} {
+		base := t.TempDir()
+		writeUnder(t, base, filepath.FromSlash(rel), "\n")
+		if got, want := foreignConfigAbove(filepath.Join(base, "view")), filepath.Join(base, filepath.FromSlash(rel)); got != want {
+			t.Errorf("foreignConfigAbove = %q, want %q", got, want)
+		}
+	}
+}
+
 // TestCatalogDeclaresProjectConfig holds every declared path to the shape the
 // mask matches, and every declared path and switch to a citation.
 func TestCatalogDeclaresProjectConfig(t *testing.T) {
 	t.Parallel()
-	for _, p := range agentcatalog.ProjectConfigPaths() {
-		if why := agentcatalog.StatePathShape(p); why != "" {
-			t.Errorf("project config path %q %s", p, why)
-		}
-	}
+	assertShaped(t, agentcatalog.ProjectConfigPaths())
 	for _, row := range agentcatalog.All() {
 		if launch := row.Launch; launch != nil {
 			assertCited(t, row.Name, launch.Project.Paths, launch.Project.Citation)
 			assertCited(t, row.Name, launch.ReviewEnv, launch.ReviewEnvCitation)
+			assertCited(t, row.Name, launch.ReviewOmits.Paths, launch.ReviewOmits.Citation)
+			assertShaped(t, launch.ReviewOmits.Paths)
+		}
+	}
+}
+
+// assertShaped requires clean relative paths, a glob only in the last name:
+// the one place the check above a view lists a directory for it.
+func assertShaped(t *testing.T, paths []string) {
+	t.Helper()
+	for _, p := range paths {
+		if why := agentcatalog.StatePathShape(p); why != "" {
+			t.Errorf("project config path %q %s", p, why)
+		}
+		if i := strings.Index(p, anyRun); i >= 0 && strings.Contains(p[i:], "/") {
+			t.Errorf("project config path %q globs a directory", p)
 		}
 	}
 }

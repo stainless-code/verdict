@@ -7,12 +7,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/config"
+	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 )
@@ -131,8 +133,87 @@ func assertProbeDir(t *testing.T, root string, cmd *core.Command) {
 	if _, err := os.Lstat(cmd.Dir); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("probe dir %q survived the probe: %v", cmd.Dir, err)
 	}
-	if want := []string{"ANTHROPIC_API_KEY=sk-ant-0123456789abcdef", "PWD=" + cmd.Dir}; !slices.Equal(cmd.Env, want) {
+	want := []string{
+		"ANTHROPIC_API_KEY=sk-ant-0123456789abcdef", "PWD=" + cmd.Dir, "TMPDIR=" + cmd.Dir, "TMP=" + cmd.Dir,
+		"TEMP=" + cmd.Dir,
+	}
+	if !slices.Equal(cmd.Env, want) {
 		t.Errorf("probe env = %q, want %q", cmd.Env, want)
+	}
+}
+
+// probeHomeOf is the probe directory a fixture over root holds its probes in.
+func probeHomeOf(root string) string {
+	return filepath.Join(fixtureEnv(root)["XDG_CACHE_HOME"], "verdict", "probe")
+}
+
+// TestProbeRunsInYourOwnDirectory proves a probe starts below your user cache
+// directory, never the temp directory, which other users may share, in a
+// directory closed to them even where an earlier one was left open.
+func TestProbeRunsInYourOwnDirectory(t *testing.T) {
+	t.Parallel()
+	root, _, cdr := probeFixture(t)
+	home := probeHomeOf(root)
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(home, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, ref := WithAgents(t.Context(), probeRequest(root, cdr), []config.PersonalAgent{probeDef()}); ref != nil {
+		t.Fatalf("launch refused: %v", ref)
+	}
+	if got, want := filepath.Dir(cdr.calls[0].Dir), contenttree.Resolved(home); got != want {
+		t.Errorf("the probe ran in %s, want a directory of %s", cdr.calls[0].Dir, want)
+	}
+	info, err := os.Lstat(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); runtime.GOOS != goosWindows && perm != 0o700 {
+		t.Errorf("the probe directory is %o, want 700", perm)
+	}
+}
+
+// TestProbeWithoutADirectoryOfYourOwnRunsNothing pins each place a probe
+// refuses to start in: no cache directory to hold it, one inside the reviewed
+// checkout, and one that is not a directory.
+func TestProbeWithoutADirectoryOfYourOwnRunsNothing(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		prepare func(t *testing.T, root string, env map[string]string)
+		want    string
+	}{
+		"none set": {want: "no cache directory", prepare: func(_ *testing.T, _ string, env map[string]string) {
+			delete(env, "XDG_CACHE_HOME")
+		}},
+		"inside the checkout": {want: "is inside the checkout", prepare: func(_ *testing.T, root string, env map[string]string) {
+			env["XDG_CACHE_HOME"] = filepath.Join(root, "cache")
+		}},
+		"a file": {want: "is a link or not a directory", prepare: func(t *testing.T, root string, _ map[string]string) {
+			t.Helper()
+			writeUnder(t, filepath.Dir(probeHomeOf(root)), "probe", "")
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, _, cdr := probeFixture(t)
+			req := probeRequest(root, cdr)
+			tc.prepare(t, root, req.Env)
+			assertUnprobed(t, req, cdr, tc.want)
+		})
+	}
+}
+
+// assertUnprobed requires the probe refused, saying want, with nothing run.
+func assertUnprobed(t *testing.T, req *core.RunRequest, cdr *probeCdr, want string) {
+	t.Helper()
+	_, ref := WithAgents(t.Context(), req, []config.PersonalAgent{probeDef()})
+	if ref == nil || ref.Code != codeAgentMismatch || !strings.Contains(ref.Message, want) {
+		t.Errorf("refusal = %+v, want %s saying %q", ref, codeAgentMismatch, want)
+	}
+	if len(cdr.calls) != 0 {
+		t.Errorf("ran %d processes, want none", len(cdr.calls))
 	}
 }
 

@@ -169,6 +169,9 @@ type Launch struct {
 	// layer behind the copy that leaves it out. ReviewEnvCitation names it.
 	ReviewEnv         []string
 	ReviewEnvCitation string
+	// ReviewOmits are files of the tree this row alone acts on, left out of
+	// its review copy beside the ones every row loses (ProjectConfigPaths).
+	ReviewOmits ProjectConfig
 	// ReviewOwnedFlags are the flags that would undo ReviewArgs or point the
 	// agent at configuration or directories outside its review snapshot. An
 	// operator spelling of one after `--` refuses on a review launch, as a
@@ -495,7 +498,11 @@ var catalog = []Agent{
 	{
 		Name: "auggie",
 		Launch: &Launch{
-			Project:  ProjectConfig{Paths: []string{".augment"}, Citation: "https://docs.augmentcode.com/cli/hooks.md"},
+			// .augmentignore: https://docs.augmentcode.com/cli/setup-auggie/workspace-indexing.md
+			Project: ProjectConfig{
+				Paths:    []string{".augment", ".augmentignore"},
+				Citation: "https://docs.augmentcode.com/cli/hooks.md",
+			},
 			Citation: "https://docs.augmentcode.com/cli/reference.md",
 			Binary:   "auggie", ModelFlag: modelFlag,
 			Args:    []string{"--print"},
@@ -511,6 +518,15 @@ var catalog = []Agent{
 				Paths:    []string{".autohand"},
 				Citation: "https://github.com/autohandai/code-cli/blob/main/README.md",
 			},
+			// Its command mode manages the project's dependencies and checks from
+			// these.
+			ReviewOmits: ProjectConfig{
+				Paths: []string{
+					"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb",
+					"Cargo.lock", "go.sum", "poetry.lock", "requirements.txt",
+				},
+				Citation: "https://github.com/autohandai/code-cli/blob/main/src/core/EnvironmentBootstrap.ts",
+			},
 			Citation: "https://github.com/autohandai/code-cli/blob/main/src/index.ts",
 			Binary:   "autohand", ModelFlag: modelFlag,
 			Install: "curl -fsSL https://autohand.ai/install.sh | bash",
@@ -522,7 +538,11 @@ var catalog = []Agent{
 	{
 		Name: "bob",
 		Launch: &Launch{
-			Project:   ProjectConfig{Paths: []string{".bob"}, Citation: "https://bob.ibm.com/docs/shell/configuration/mcp/mcp-bobshell"},
+			// .bobignore: https://bob.ibm.com/docs/shell/configuration/configuring
+			Project: ProjectConfig{
+				Paths:    []string{".bob", ".bobignore"},
+				Citation: "https://bob.ibm.com/docs/shell/configuration/mcp/mcp-bobshell",
+			},
 			Citation:  docBobShell,
 			Binary:    "bob",
 			Args:      []string{argsRun},
@@ -663,8 +683,10 @@ var catalog = []Agent{
 	{
 		Name: "cline",
 		Launch: &Launch{
+			// .clineignore:
+			// https://github.com/cline/cline/blob/main/apps/vscode/src/core/ignore/ClineIgnoreController.ts
 			Project: ProjectConfig{
-				Paths:    []string{".cline", ".clinerules", configClaude, configAgents},
+				Paths:    []string{".cline", ".clinerules", ".clineignore", configClaude, configAgents},
 				Citation: "https://github.com/cline/cline/blob/main/sdk/packages/shared/src/storage/paths.ts",
 			},
 			Citation: "https://github.com/cline/cline/blob/main/apps/cli/README.md",
@@ -677,6 +699,10 @@ var catalog = []Agent{
 	{
 		Name: "codearts",
 		Launch: &Launch{
+			Project: ProjectConfig{
+				Paths:    []string{".codeartsdoer"},
+				Citation: "https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0010.html",
+			},
 			Citation: "https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html",
 			Binary:   "codearts", ModelFlag: modelFlag,
 			Args: []string{argsRun},
@@ -816,8 +842,11 @@ var catalog = []Agent{
 	{
 		Name: "continue",
 		Launch: &Launch{
+			// .continuerc.json and .continueignore:
+			// https://github.com/continuedev/continue/blob/main/core/config/json/loadRcConfigs.ts
+			// https://github.com/continuedev/continue/blob/main/core/indexing/walkDir.ts
 			Project: ProjectConfig{
-				Paths:    []string{".continue", configClaude},
+				Paths:    []string{".continue", ".continuerc.json", ".continueignore", configClaude},
 				Citation: "https://github.com/continuedev/continue/blob/main/extensions/cli/src/hooks/hookConfig.ts",
 			},
 			Citation: "https://github.com/continuedev/continue/blob/main/docs/cli/quickstart.mdx",
@@ -879,24 +908,30 @@ var catalog = []Agent{
 	{
 		Name: "crush",
 		Launch: &Launch{
+			// .crushignore: https://github.com/charmbracelet/crush/blob/main/internal/fsext/ls.go
 			Project: ProjectConfig{
 				Paths: []string{
-					"crush.json", ".crush.json", "crushrc", ".crushrc", ".crush", configAgents, configClaude, configCursor,
+					"crush.json", ".crush.json", "crushrc", ".crushrc", ".crush", ".crushignore", configAgents, configClaude, configCursor,
 				},
-				Citation: "https://github.com/charmbracelet/crush/blob/main/internal/config/load.go",
+				Citation: docCrushLoad,
 			},
 			Citation: "https://github.com/charmbracelet/crush/blob/main/internal/cmd/run.go",
 			Binary:   "crush", ModelFlag: modelFlag,
-			Args:    []string{argsRun},
-			Install: "brew install charmbracelet/tap/crush",
+			Args: []string{argsRun},
+			// Only your own global configuration: no project one, and no language
+			// server started over the tree.
+			ReviewEnv:         []string{"CRUSH_CLEAN=true"},
+			ReviewEnvCitation: docCrushLoad,
+			Install:           "brew install charmbracelet/tap/crush",
 		},
 	},
 	// https://cursor.com/docs/cli/headless — read 2026-11-17
 	{
 		Name: "cursor",
 		Launch: &Launch{
+			// The ignore files: https://docs.grok.com/build/agents-window/reference/ignore-file.md
 			Project: ProjectConfig{
-				Paths:    []string{configCursor, configClaude, configCodex, configAgents},
+				Paths:    []string{configCursor, ".cursorignore", ".cursorindexingignore", configClaude, configCodex, configAgents},
 				Citation: "https://cursor.com/docs/context/mcp",
 			},
 			Citation: "https://cursor.com/docs/cli/headless",
@@ -938,8 +973,12 @@ var catalog = []Agent{
 	{
 		Name: "devin",
 		Launch: &Launch{
+			// Plugins of the repository: https://docs.devin.ai/cli/extensibility/plugins/overview.md
+			// The ignore files: https://docs.devin.ai/desktop/context-awareness/devin-ignore
 			Project: ProjectConfig{
-				Paths:    []string{".devin", configClaude},
+				Paths: []string{
+					".devin", ".devin-plugin", ".claude-plugin", ".devinignore", ".codeiumignore", ".windsurfignore", configClaude,
+				},
 				Citation: "https://docs.devin.ai/cli/extensibility/hooks.md",
 			},
 			Citation: "https://docs.devin.ai/cli/reference/commands.md",
@@ -996,8 +1035,19 @@ var catalog = []Agent{
 	{
 		Name: "fx",
 		Launch: &Launch{
-			Citation: "https://fx.sh/docs/using-fx/fx-ask",
-			Binary:   "fx", ModelFlag: modelFlag,
+			// Its settings, agents and MCP servers, and the other CLIs' directories
+			// it takes skills from.
+			Project: ProjectConfig{
+				Paths: []string{
+					".fx", ".fx.json", ".claw", configCodex, configClaude, configAgents, configOCDir, configMCP,
+				},
+				Citation: "https://fx.sh/llms-full.txt",
+			},
+			// It also takes skills from a bare skills/ directory, which in other
+			// repositories is ordinary code: only the file that makes one goes.
+			ReviewOmits: ProjectConfig{Paths: []string{fileSkill}, Citation: "https://fx.sh/llms-full.txt"},
+			Citation:    "https://fx.sh/docs/using-fx/fx-ask",
+			Binary:      "fx", ModelFlag: modelFlag,
 			Args:      []string{argsAsk},
 			ProbeArgs: []string{argsAsk, argsHelp}, ProbeMatch: "--ultrafast",
 			Install: "curl -fsSL https://fx.sh/setup.sh | bash",
@@ -1007,8 +1057,10 @@ var catalog = []Agent{
 	{
 		Name: "gemini",
 		Launch: &Launch{
+			// .geminiignore:
+			// https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/constants.ts
 			Project: ProjectConfig{
-				Paths:    []string{configGemini, configEnv, configAgents},
+				Paths:    []string{configGemini, ".geminiignore", configEnv, configAgents},
 				Citation: "https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md",
 			},
 			Citation: "https://github.com/google-gemini/gemini-cli/blob/main/README.md",
@@ -1064,8 +1116,10 @@ var catalog = []Agent{
 	{
 		Name: "grok",
 		Launch: &Launch{
+			// .envrc, which load_envrc puts into its shell:
+			// https://docs.grok.com/build/settings/reference.md
 			Project: ProjectConfig{
-				Paths:    []string{".grok", configCursor, configClaude, configAgents, configMCP},
+				Paths:    []string{".grok", ".envrc", configCursor, configClaude, configAgents, configMCP},
 				Citation: "https://docs.grok.com/build/features/hooks.md",
 			},
 			Citation: "https://github.com/xai-org/grok-build/blob/main/crates/codegen/" +
@@ -1123,9 +1177,12 @@ var catalog = []Agent{
 	{
 		Name: "kilo",
 		Launch: &Launch{
+			// .kilocodemodes and .kilocodeignore, below https://github.com/Kilo-Org/kilocode/blob/main/packages:
+			// opencode/src/kilocode/modes-migrator.ts, kilo-indexing/src/indexing/shared/load-ignore.ts
 			Project: ProjectConfig{
 				Paths: []string{
-					configKilo, ".kilocode", configOCDir, "kilo.json", "kilo.jsonc", configOCJSON, configOCJSONC,
+					configKilo, ".kilocode", configOCDir, "kilo.json", "kilo.jsonc", ".kilocodemodes", ".kilocodeignore",
+					configOCJSON, configOCJSONC,
 				},
 				Citation: "https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/config/config.ts",
 			},
@@ -1167,7 +1224,13 @@ var catalog = []Agent{
 	{
 		Name: "kiro",
 		Launch: &Launch{
-			Project:  ProjectConfig{Paths: []string{".kiro"}, Citation: "https://kiro.dev/docs/hooks.md"},
+			// .kiroignore: https://kiro.dev/docs/kiroignore.md
+			// .amazonq, the project configuration of its predecessor:
+			// https://kiro.dev/docs/cli/v3/upgrade-agent.md
+			Project: ProjectConfig{
+				Paths:    []string{".kiro", ".kiroignore", ".amazonq"},
+				Citation: "https://kiro.dev/docs/hooks.md",
+			},
 			Citation: "https://kiro.dev/docs/cli/headless.md",
 			Binary:   "kiro-cli", ModelFlag: modelFlag,
 			Args:    []string{"chat", "--no-interactive"},
@@ -1179,8 +1242,10 @@ var catalog = []Agent{
 	{
 		Name: "kode",
 		Launch: &Launch{
+			// .mcprc:
+			// https://github.com/shareAI-lab/Kode-CLI/blob/main/packages/core/src/mcp/client/config.ts
 			Project: ProjectConfig{
-				Paths:    []string{".kode", configClaude, configMCP},
+				Paths:    []string{".kode", ".mcprc", configClaude, configMCP},
 				Citation: "https://github.com/shareAI-lab/Kode-CLI/blob/main/README.md",
 			},
 			Citation: "https://github.com/shareAI-lab/Kode-CLI/blob/main/apps/cli/src/entrypoints/cli/cliParser/program.tsx",
@@ -1194,8 +1259,10 @@ var catalog = []Agent{
 	{
 		Name: "mcode",
 		Launch: &Launch{
+			// .mcode:
+			// https://github.com/MiniMax-AI/minimax-code/blob/main/third_party/sandbox-runtime/src/sandbox/sandbox-utils.ts
 			Project: ProjectConfig{
-				Paths:    []string{".minimax"},
+				Paths:    []string{configMinimax, ".mcode"},
 				Citation: "https://github.com/MiniMax-AI/minimax-code/blob/main/README.md",
 			},
 			Citation: "https://github.com/MiniMax-AI/minimax-code/blob/main/packages/tui/src/cli/contract.ts",
@@ -1224,6 +1291,12 @@ var catalog = []Agent{
 		Launch: &Launch{
 			Project: ProjectConfig{
 				Paths:    []string{".openclaw", configAgents},
+				Citation: "https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md",
+			},
+			// Its exec workspace is the directory it starts in, whose bare skills/
+			// it reads: only the file that makes one goes.
+			ReviewOmits: ProjectConfig{
+				Paths:    []string{fileSkill},
 				Citation: "https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md",
 			},
 			Citation: "https://github.com/openclaw/openclaw/blob/main/docs/cli/agent.md",
@@ -1427,8 +1500,10 @@ var catalog = []Agent{
 	{
 		Name: "qwen",
 		Launch: &Launch{
+			// The ignore files and .lsp.json, below https://github.com/QwenLM/qwen-code/blob/main/packages/core/src:
+			// utils/qwenIgnoreParser.ts, lsp/LspConfigLoader.ts
 			Project: ProjectConfig{
-				Paths:    []string{".qwen", configEnv, configAgents},
+				Paths:    []string{configQwen, ".qwenignore", ".agentignore", ".aiignore", ".lsp.json", configEnv, configAgents},
 				Citation: "https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md",
 			},
 			Citation: "https://github.com/QwenLM/qwen-code/blob/main/packages/cli/src/config/top-level-options.ts",
@@ -1470,8 +1545,9 @@ var catalog = []Agent{
 	{
 		Name: "vibe",
 		Launch: &Launch{
+			// .vibeignore: https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/tools/builtins/grep.py
 			Project: ProjectConfig{
-				Paths:    []string{".vibe", configAgents},
+				Paths:    []string{".vibe", ".vibeignore", configAgents},
 				Citation: "https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/paths/_local_config_files.py",
 			},
 			Citation: "https://github.com/mistralai/mistral-vibe/blob/main/docs/programmatic-mode.md",
@@ -1484,8 +1560,10 @@ var catalog = []Agent{
 	{
 		Name: "zcode",
 		Launch: &Launch{
+			// .zcodeignore:
+			// https://github.com/zai-org/ZCode/blob/main/packages/services/src/file/workspaceFileMentionFilter.ts
 			Project: ProjectConfig{
-				Paths:    []string{".zcode"},
+				Paths:    []string{".zcode", ".zcodeignore"},
 				Citation: "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md",
 			},
 			Citation: "https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/docs/usage/02-cli-reference.md",
@@ -1594,6 +1672,7 @@ func All() []Agent {
 			v := *a.Launch
 			v.Name = a.Name
 			v.Project.Paths = slices.Clone(v.Project.Paths)
+			v.ReviewOmits.Paths = slices.Clone(v.ReviewOmits.Paths)
 			v.Args = slices.Clone(v.Args)
 			v.ProbeArgs = slices.Clone(v.ProbeArgs)
 			v.EgressHosts = slices.Clone(v.EgressHosts)
