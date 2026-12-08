@@ -18,6 +18,7 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 // Refusal codes for --compare. Every one is registered in core.RefusalCodes
@@ -1181,12 +1182,14 @@ func compareRowLine(row *core.CompareFinding) string {
 			locator += ":" + strconv.Itoa(*row.Line)
 		}
 	}
-	line := "- [" + row.Status + "] " + locator + " (" + readcommon.Prefix(row.Sig) + ", " + compareText(row.Severity) + ") — " + row.Reason
+	line := "- [" + untrusted.InlineProse(row.Status) + "] " + untrusted.InlineProse(locator) +
+		" (" + untrusted.InlineProse(readcommon.Prefix(row.Sig)) + ", " + untrusted.InlineProse(compareText(row.Severity)) +
+		") — " + untrusted.InlineProse(row.Reason)
 	if len(row.Changes) > 0 {
-		line += " — " + strings.Join(row.Changes, ", ")
+		line += " — " + untrusted.InlineProse(strings.Join(row.Changes, ", "))
 	}
 	if row.Claim != "" {
-		line += " — " + strings.NewReplacer("\n", " ", "\r", " ").Replace(row.Claim)
+		line += " — " + untrusted.InlineProse(row.Claim)
 	}
 	return line
 }

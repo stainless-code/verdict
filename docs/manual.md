@@ -574,7 +574,9 @@ sources), `**What we
 checked**` (with hunk-receipt tally on clean reviews), or `**Evidence gaps**`
 when evidence is insufficient. Withheld findings are omitted from the body.
 When `post` splits a body over 65,536 bytes, each split comment carries its own
-used `[ev-N]` reference definitions so links stay self-contained.
+used `[ev-N]` reference definitions so links stay self-contained, and each reads
+as Markdown on its own: a cut inside a code span, fence, or HTML comment closes
+it at the end of one comment and opens it again in the next.
 
 | Code                           | Level   | Meaning                                                                                                                                           |
 | ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -6716,6 +6718,27 @@ finding's structured `brief` renders into collapsed `Technical details` in the
 review body with untrusted prose sanitized (newlines, HTML tags/comments,
 markdown links, code fences, and `@mentions` neutralized).
 
+## Markdown in the published text
+
+Finding text quotes a diff an attacker can write, so verdict writes every stored
+value into Markdown as text: HTML, links, images, reference definitions, and
+mentions in it are neutralized, while code spans and fenced code stay as
+written. That covers review bodies, inline comments, drain replies, the summary
+comment, `report --output`, `handoff`, and extension evidence.
+
+GitLab runs a comment line that starts with `/` as a quick action, so such a line
+in stored text is written with the slash escaped, which renders the same.
+
+An inline comment `body` and a drain reply keep their paragraphs and lists. They
+are sanitized as a block when `post` or `drain` composes the request, so a
+`--dry-run` shows the bytes that would be sent and the stored record keeps the
+agent's text. A fence in one moves to the left margin and gains its closing line
+when it has none, and a table's delimiter row is escaped, so a table posts as
+text. A `suggestion` keeps its bytes inside a fence longer than any backtick run
+in it. `calibrate` composes the same bytes when it looks for a posted comment,
+so a comment an earlier version posted with different bytes reads
+`comment not found live`.
+
 ## Permalink evidence links
 
 Findings link to code instead of pasting it: verdict renders each site as a reference-style `[path:line][ev-N]` link whose definition points to `blob/<reviewed-SHA>/<path>#Lx` (line ranges as `#Lx-Ly`), pinned to the reviewed commit — never live HEAD — so links survive later pushes; non-trivial fix guidance lives inside collapsed `<details><summary>Technical details</summary>` blocks rendered from `finding.brief`. Non-GitHub and local bundles render plain `` `path:line` `` text instead (a blob URL there would 404), and the same degradation applies to `record`/`report` outputs. When `post` splits a body past 65,536 bytes, each split comment carries only the `[ev-N]` definitions it references.
@@ -7360,7 +7383,9 @@ work. Each row carries the full `sig` (feed it back to `fix --sig`), the
 suggestion, the cited KB rule ids, the verify command the bundle records for
 that sig (`verification.json` first, then `patch.json`; `null` when neither
 names one), and the `brief` block `fix` prints — the identical bytes, because
-both verbs render it from one function.
+both verbs render it from one function. In the markdown the brief sits inside a
+`text` fence and the verify command inside a code span, so neither renders as
+markup and both copy as stored.
 
 `--json` carries the same rows and the same `brief_text` per row; the markdown
 and the envelope also carry the same one-line caution, printed before any

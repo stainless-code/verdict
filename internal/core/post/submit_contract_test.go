@@ -418,16 +418,16 @@ func TestSplitBodyKeepsExactFitChunk(t *testing.T) {
 // on rune boundaries and loses no bytes.
 func TestRuneChunksCutOnBoundaries(t *testing.T) {
 	t.Parallel()
-	parts := runeChunks(strings.Repeat("⚠", 4), 7)
+	parts := unitChunks(strings.Repeat("⚠", 4), nil, 7)
 	if len(parts) != 2 {
-		t.Fatalf("runeChunks = %q, want two 6-byte parts", parts)
+		t.Fatalf("unitChunks = %q, want two 6-byte parts", parts)
 	}
 	for _, part := range parts {
 		if part != "⚠⚠" {
 			t.Errorf("chunk = %q, want the two-rune boundary cut", part)
 		}
 	}
-	if got := strings.Join(runeChunks(strings.Repeat("⚠", 3), 4), ""); got != strings.Repeat("⚠", 3) {
+	if got := strings.Join(unitChunks(strings.Repeat("⚠", 3), nil, 4), ""); got != strings.Repeat("⚠", 3) {
 		t.Errorf("narrow budget lost bytes: %q", got)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -262,10 +263,7 @@ func postedBody(entry any) string {
 	if !ok {
 		suggestion = ""
 	}
-	if suggestion != "" {
-		return body + "\n\n```suggestion\n" + suggestion + "\n```"
-	}
-	return body
+	return threadscore.CommentBody(body, suggestion)
 }
 
 func findThread(threads []any, pb string, path any, match func(any, string, any) bool) any {

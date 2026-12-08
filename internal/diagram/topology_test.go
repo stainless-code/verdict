@@ -533,3 +533,12 @@ func TestLoadBundleDiffBytes(t *testing.T) {
 		t.Errorf("DiffBytes = %d, want %d", b.DiffBytes, len(topologyDiff))
 	}
 }
+
+// TestSanitizeKeepsALabelOnOneLineWithoutMarkup pins the label rule on a
+// literal: a path can hold any byte the host records.
+func TestSanitizeKeepsALabelOnOneLineWithoutMarkup(t *testing.T) {
+	t.Parallel()
+	if got, want := Sanitize("a<b>\n```|\"c"), "a‹b> ''':'c"; got != want {
+		t.Errorf("Sanitize = %q, want %q", got, want)
+	}
+}

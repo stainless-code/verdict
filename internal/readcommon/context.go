@@ -9,6 +9,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 const contextManifestCap = 2097152
@@ -54,7 +55,7 @@ func SourcesLine(value any) string {
 	var sources []string
 	for _, item := range items {
 		if s, ok := item.(string); ok {
-			sources = append(sources, strings.Join(strings.Fields(s), " "))
+			sources = append(sources, untrusted.InlineProse(s))
 		}
 	}
 	if len(sources) == 0 {

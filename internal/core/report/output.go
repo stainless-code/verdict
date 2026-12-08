@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/overrides"
 	"github.com/stainless-code/verdict/internal/provenance"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 func outputArtifact(st *state) *core.FileArtifact {
@@ -23,15 +24,15 @@ func outputArtifact(st *state) *core.FileArtifact {
 
 func buildDocument(st *state) string {
 	lines := []string{
-		"# Review report — " + st.req.Repo + "#" + st.req.Pr,
+		"# Review report — " + untrusted.InlineProse(st.req.Repo) + "#" + untrusted.InlineProse(st.req.Pr),
 		"",
 		"<!-- report-machine:start -->",
 		confidenceLead(st),
 		basisOutputLine(st.entries),
-		"## Counts — open " + strconv.Itoa(st.nAllOpen) + " · head " + readcommon.ShortSHA(st.headSHA),
+		"## Counts — open " + strconv.Itoa(st.nAllOpen) + " · head " + untrusted.InlineProse(readcommon.ShortSHA(st.headSHA)),
 	}
 	if sources := readcommon.ContextSources(st.dir); len(sources) > 0 {
-		lines = append(lines, "Context used: "+strings.Join(sources, ", "))
+		lines = append(lines, "Context used: "+untrusted.InlineProse(strings.Join(sources, ", ")))
 	}
 	for _, item := range viewRanked(st) {
 		if line := readcommon.SourcesLine(item.Entry); line != "" {
@@ -62,7 +63,7 @@ func confidenceLead(st *state) string {
 		return "> Confidence: unrecorded · Safety: not assessed"
 	}
 	conf, sec := leadValues(rec)
-	return "> Confidence: " + conf + " · Safety: " + sec
+	return "> Confidence: " + conf + " · Safety: " + untrusted.InlineProse(sec)
 }
 
 func firstLeadRecord(dir string) (string, bool) {
@@ -184,10 +185,13 @@ func rankedLines(st *state) []string {
 func rankedLine(_ *state, item readcommon.Ranked, linkable bool) string {
 	locator := readcommon.Locator(item.Entry)
 	if linkable && readcommon.FieldOf(item.Entry, "path") != nil && readcommon.FieldOf(item.Entry, "line") != nil {
-		locator = "[" + locator + "][ev-" + strconv.Itoa(item.Rank) + "]"
+		locator = "[" + untrusted.LinkLabel(locator) + "][ev-" + strconv.Itoa(item.Rank) + "]"
+	} else {
+		locator = untrusted.InlineProse(locator)
 	}
-	return strconv.Itoa(item.Rank) + ". [" + jq.Str(readcommon.FieldOf(item.Entry, "status")) + "] " + locator +
-		" (" + sigOutput(item.Entry) + ", " + rigorOutput(item.Entry) + ") — " + bodyOutput(item.Entry) + reproductionOutput(item.Entry)
+	return strconv.Itoa(item.Rank) + ". [" + untrusted.InlineProse(jq.Str(readcommon.FieldOf(item.Entry, "status"))) + "] " + locator +
+		" (" + untrusted.InlineProse(sigOutput(item.Entry)) + ", " + untrusted.InlineProse(rigorOutput(item.Entry)) + ") — " +
+		bodyOutput(item.Entry) + reproductionOutput(item.Entry)
 }
 
 func sigOutput(entry any) string {
@@ -211,7 +215,8 @@ func bodyOutput(entry any) string {
 		body = ""
 	}
 	body = strings.ReplaceAll(body, newline, " ")
-	return readcommon.PrefixN(body, bodyRunes)
+	// Cap first, sanitize last: a cut can open a code span.
+	return untrusted.InlineProse(readcommon.PrefixN(body, bodyRunes))
 }
 
 const bodyRunes = 200
@@ -228,7 +233,8 @@ func linkDefs(st *state) []string {
 		if path == nil || line == nil {
 			continue
 		}
-		defs = append(defs, "[ev-"+strconv.Itoa(item.Rank)+"]: "+base+"/blob/"+st.headSHA+"/"+jq.Str(path)+"#L"+jq.Str(line))
+		defs = append(defs, "[ev-"+strconv.Itoa(item.Rank)+"]: "+base+"/blob/"+untrusted.EscapeURLPath(st.headSHA)+"/"+
+			untrusted.EscapeURLPath(jq.Str(path))+"#L"+untrusted.EscapeURLPath(jq.Str(line)))
 	}
 	return defs
 }
@@ -246,7 +252,7 @@ func checkedBlock(st *state) []string {
 	shown := truncateLines(rawLines, checkedShown)
 	lines := checkedHeading(st)
 	for _, ln := range shown {
-		lines = append(lines, "- "+ln)
+		lines = append(lines, "- "+untrusted.Paragraph(ln))
 	}
 	if n > checkedShown {
 		lines = append(lines, "(+"+strconv.Itoa(n-checkedShown)+" more — see toc.txt for the full coverage manifest)")
@@ -319,7 +325,8 @@ func prFileLines(raw []byte) []string {
 			lines = append(lines, "null (+0/-0)")
 			continue
 		}
-		lines = append(lines, jq.Str(fm["path"])+" (+"+addStr(fm["additions"])+"/-"+addStr(fm["deletions"])+")")
+		// One line per file: the caller splits the list on newlines.
+		lines = append(lines, untrusted.Line(jq.Str(fm["path"]))+" (+"+addStr(fm["additions"])+"/-"+addStr(fm["deletions"])+")")
 	}
 	return lines
 }
@@ -359,8 +366,8 @@ func substitutePlaceholders(text string, st *state) string {
 		ProductURL:    core.DefaultProductURL,
 		Cost:          cost,
 		FilesReviewed: provenance.FileCount(st.dir),
-		HeadShort:     provenance.HeadShort(st.dir),
-		Model:         provenance.OverrideModel(st.dir, st.req.ReviewModel()),
+		HeadShort:     untrusted.InlineProse(provenance.HeadShort(st.dir)),
+		Model:         untrusted.InlineProse(provenance.OverrideModel(st.dir, st.req.ReviewModel())),
 	}
 	vals.BaseAttribution = "Reviewed with [**Verdict " + vals.Version + "**](" + core.DefaultProductURL + ")"
 	return overrides.Substitute(text, vals)
@@ -396,7 +403,7 @@ func reproductionOutput(entry any) string {
 		return " [reproduction missing]"
 	}
 	name := readcommon.FieldOf(raw, reproductionPathKey)
-	return " [reproduction: " + jq.StrOf(name) + "]"
+	return " [reproduction: " + untrusted.InlineProse(jq.StrOf(name)) + "]"
 }
 
 const reproductionPathKey = "path"

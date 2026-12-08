@@ -20,6 +20,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/provenance"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 // eventApprove is the positive binding event the payload and gates name.
@@ -513,11 +514,18 @@ func (st *state) checkDrift(ctx context.Context) {
 		st.driftStale = true
 		fetched, liveShort := readcommon.ShortSHA(st.fetchedSHA), readcommon.ShortSHA(live)
 		st.warn(fmt.Sprintf(msgDriftMoved, fetched, liveShort, st.req.Repo, st.req.Pr, fetched))
-		st.banners = append(st.banners, fmt.Sprintf(msgDriftNote, fetched, liveShort,
-			st.req.Repo, st.req.Pr, fetched))
+		st.banners = append(st.banners, fmt.Sprintf(msgDriftNote, untrusted.CodeSpan(fetched),
+			untrusted.CodeSpan(liveShort), st.deltaFetch()))
 	} else if live == "" {
 		st.warn("live SHA lookup failed — proceeding on fetched hunks")
 	}
+}
+
+// deltaFetch is the delta re-fetch command, as the code span a posted note
+// quotes.
+func (st *state) deltaFetch() string {
+	return untrusted.CodeSpan(fmt.Sprintf("verdict fetch %s %s --base-sha %s",
+		st.req.Repo, st.req.Pr, readcommon.ShortSHA(st.fetchedSHA)))
 }
 
 // commanderOrNil returns the injected command runner, or nil when the
@@ -757,7 +765,7 @@ func (st *state) approvalBlockers() *core.RefusalError {
 func (st *state) downgradeStale() {
 	st.warn(fmt.Sprintf(msgStaleDowngrade, readcommon.ShortSHA(st.fetchedSHA), readcommon.ShortSHA(st.liveSHA),
 		st.req.Repo, st.req.Pr, readcommon.ShortSHA(st.fetchedSHA)))
-	note := fmt.Sprintf(msgStaleNote, st.req.Repo, st.req.Pr, readcommon.ShortSHA(st.fetchedSHA))
+	note := fmt.Sprintf(msgStaleNote, st.deltaFetch())
 	st.banners = append([]string{note}, st.banners...)
 	st.event = eventComment
 }
@@ -839,7 +847,7 @@ func (st *state) probeRecheck(ctx context.Context) (int, bool) {
 		return liveOpen, false
 	}
 	st.warn("live thread recheck unreachable — downgrading to COMMENT (posting on local findings only)")
-	note := "> ⚠️ Note: live thread recheck unreachable (" + reason +
+	note := "> ⚠️ Note: live thread recheck unreachable (" + untrusted.InlineProse(reason) +
 		"); posting as COMMENT instead of " + eventApprove + "."
 	st.banners = append([]string{note}, st.banners...)
 	st.event = eventComment

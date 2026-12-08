@@ -23,6 +23,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 const (
@@ -342,6 +343,22 @@ func ReplyTarget(body string) (threadID, waitingID string, ok bool) {
 // FindingMarker renders the hidden final line carrying a finding sig.
 func FindingMarker(sig string) string {
 	return fmt.Sprintf(findingMarkerFormat, sig)
+}
+
+// CommentBody is a finding as the Markdown of its inline comment, before the
+// sources line and the marker. Post writes it and calibrate looks for it, so
+// the two cannot differ.
+//
+// The claim is agent text over an untrusted diff and is sanitized. A
+// suggestion is a patch and keeps its bytes: its fence is longer than any run
+// inside it.
+func CommentBody(claim, suggestion string) string {
+	body := untrusted.Markdown(claim)
+	if suggestion == "" {
+		return body
+	}
+	ticks := untrusted.FenceFor(suggestion, 0)
+	return body + "\n\n" + ticks + "suggestion\n" + suggestion + "\n" + ticks
 }
 
 // FindingSig reads the hidden finding marker from a body's final line.

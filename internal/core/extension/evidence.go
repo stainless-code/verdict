@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
 // Evidence is what one evidence extension reported over one view. Its
@@ -157,13 +157,13 @@ func (e *Evidence) Markdown() string {
 		}
 		b.WriteString("\n")
 	}
-	line("# Extension evidence: ", e.Name)
+	line("# Extension evidence: ", untrusted.InlineProse(e.Name))
 	line()
-	line("Status: ", e.Status)
+	line("Status: ", untrusted.InlineProse(e.Status))
 	if e.Reason != "" {
-		line("Reason: ", e.Reason)
+		line("Reason: ", untrusted.InlineProse(e.Reason))
 	}
-	line("Program version: ", e.Version, " (sha256 ", e.SHA256, ")")
+	line("Program version: ", untrusted.InlineProse(e.Version), " (sha256 ", untrusted.InlineProse(e.SHA256), ")")
 	line("These are candidates from an external program. None is verified and no bug is reproduced:")
 	line("check each against the code before reporting it. A clean or empty scan never means safe.")
 	line()
@@ -186,5 +186,6 @@ func (c *Candidate) render() string {
 	if c.ChangedHunk {
 		scope = "on changed lines"
 	}
-	return "- " + c.Severity + " " + c.RuleID + " at " + core.FoldLine(c.Path) + ":" + where + " (" + scope + "): " + c.Message
+	return "- " + untrusted.InlineProse(c.Severity) + " " + untrusted.InlineProse(c.RuleID) + " at " +
+		untrusted.InlineProse(c.Path) + ":" + where + " (" + scope + "): " + untrusted.InlineProse(c.Message)
 }

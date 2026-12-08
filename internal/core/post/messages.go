@@ -37,8 +37,8 @@ const (
 	msgDriftMoved = "HEAD moved since fetch (fetched %s, live %s) — anchors potentially stale; " +
 		"run verdict fetch %s %s --base-sha %s and review the delta"
 
-	msgDriftNote = "> ⚠️ Note: commits landed after this review's fetch (fetched `%s`, live `%s`); " +
-		"treat line anchors as potentially stale. Run `verdict fetch %s %s --base-sha %s` and review the delta."
+	msgDriftNote = "> ⚠️ Note: commits landed after this review's fetch (fetched %s, live %s); " +
+		"treat line anchors as potentially stale. Run %s and review the delta."
 
 	msgRecordStale = "refusing post: the bundle's record.json no longer matches the review " +
 		"(the review, diff, or head moved since record) — run 'verdict record <repo> <pr>' again " +
@@ -62,7 +62,7 @@ const (
 		"run verdict fetch %s %s --base-sha %s and review the delta to bind)"
 
 	msgStaleNote = "> ⚠️ Note: posting as COMMENT instead of APPROVE — commits landed after this review's fetch, " +
-		"so the review does not cover live HEAD; run `verdict fetch %s %s --base-sha %s` and review the delta."
+		"so the review does not cover live HEAD; run %s and review the delta."
 
 	msgAlreadyPosted = "refusing second post on reviewed SHA %s (already posted at %s — " +
 		"new commits re-arm automatically; pass --force to override, " +
