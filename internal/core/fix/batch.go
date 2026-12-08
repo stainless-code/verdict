@@ -3,6 +3,7 @@ package fixcore
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -66,16 +67,17 @@ const batchInstructionsFmt = "instructions: patch each anchor file (%s), record 
 	"fix %s %s %s for the next pass\n"
 
 // batchInstructionsPRFmt is the same block for a PR bundle, whose landing path
-// is a push and a re-fetch followed by post — record refuses a PR bundle. The
-// verify run follows the re-fetch, so its receipt covers the content post
-// grades: the pushed head's tree.
+// is a push and a re-fetch followed by post, with record again in between when
+// the bundle carries one ([state.recordedPR]). The verify run follows the
+// re-fetch, so its receipt covers the content post grades: the pushed head's
+// tree.
 const batchInstructionsPRFmt = "instructions: patch each anchor file (%s), record the " +
 	"verify command (%s) as verifyCmd in %s/patch.json, commit and push the fix, " +
 	"re-fetch with fetch %s %s, then run it through verdict verify %s %s and write " +
 	"verification.json beside it [{sig, verdict, verifyCmd}] with one claim per " +
 	"sig, verdict VERIFIED, and that verifyCmd (a claim flips only on the " +
 	"verify-receipt.json verify writes — exit 0 for that command on the pushed " +
-	"head's content); land it with post %s %s; re-run fix %s %s %s for the next pass\n"
+	"head's content); land it with %s; re-run fix %s %s %s for the next pass\n"
 
 type batchRow struct { //nolint:govet // the row reads in ledger order
 	pick     readcommon.Ranked
@@ -360,7 +362,7 @@ func (st *state) printBatch(dir, ledgerPath string, rows []batchRow, verify stri
 	}
 	st.humanf("next: patch %s, %s, run verify %q through verdict verify, write verification.json, "+
 		"run %s to land it, then re-run fix %s\n", joinAnchors(anchors), refresh, verify,
-		st.landVerb(), st.batchMode())
+		st.landStep(), st.batchMode())
 	return ready
 }
 
@@ -402,12 +404,39 @@ func (st *state) landVerb() string {
 	return "record"
 }
 
+// recordedPR reports a PR bundle that carries a record: the push moves the head
+// past it, so post refuses record-stale until record runs on the re-fetch.
+func (st *state) recordedPR() bool {
+	if !st.providerBundle() {
+		return false
+	}
+	_, err := os.Lstat(st.dir + "/record.json")
+	return err == nil
+}
+
+// landStep names the verbs that land a fix pass.
+func (st *state) landStep() string {
+	if st.recordedPR() {
+		return "record and then post"
+	}
+	return st.landVerb()
+}
+
+// landCommands is a PR bundle's landing commands, target included.
+func (st *state) landCommands() string {
+	post := "post " + st.req.Repo + " " + st.req.Pr
+	if st.recordedPR() {
+		return "record " + st.req.Repo + " " + st.req.Pr + " and then " + post
+	}
+	return post
+}
+
 // printBatchInstructions prints the batch's land-and-re-run block: a PR bundle
 // lands through a re-fetch and post, a local bundle through record.
 func (st *state) printBatchInstructions(dir, verify, anchors string) {
 	if st.providerBundle() {
 		st.humanf(batchInstructionsPRFmt, anchors, verify, dir, st.req.Repo, st.req.Pr,
-			st.req.Repo, st.req.Pr, st.req.Repo, st.req.Pr, st.req.Repo, st.req.Pr, st.batchMode())
+			st.req.Repo, st.req.Pr, st.landCommands(), st.req.Repo, st.req.Pr, st.batchMode())
 		return
 	}
 	st.humanf(batchInstructionsFmt, anchors, verify, dir, st.req.Repo, st.req.Pr,
@@ -566,7 +595,7 @@ func (st *state) batchNext(next string) string {
 	out := st.batchMsg(next)
 	if st.providerBundle() {
 		out = strings.ReplaceAll(out, refreshLocal, refreshPR)
-		return strings.ReplaceAll(out, "land with record", "land with post")
+		return strings.ReplaceAll(out, "land with record", "land with "+st.landStep())
 	}
 	return out
 }

@@ -441,7 +441,8 @@ A passing receipt whose content moved reads `stale` there (`(stale: …)` in the
 warning, `VERIFIED (stale): <cmd>` in the history).
 So no commit is needed to prove a fix: for a local bundle, fix → re-run `fetch-local`
 (so the bundle captures the fixed content) → `verdict verify` → `record`; for a PR,
-fix → commit, push, re-fetch → `verdict verify` on that content → `post`. The receipt
+fix → commit, push, re-fetch → `verdict verify` on that content → `post`, with `record`
+before `post` when the bundle already carries a `record.json`. The receipt
 lives in the bundle, so it is bound to that bundle and its root by location; the tree
 is the binding it can go stale on. `NOT VERIFIED` reopens without a receipt (a
 self-reported failure only tightens the gate), `INCONCLUSIVE` only logs. `triage[]`
@@ -7491,7 +7492,9 @@ writes `verification.json`, lands via `record`,
 and re-runs `fix`; the loop ends when no open inline sigs remain (completion
 summary with fixed/open/stopped counts plus the ledger path). On a PR bundle
 the instructions say to commit and push the fix, re-fetch, run `verdict verify` on
-the fetched head, and land with `post` instead, since that is how the fix reaches the PR. A PR bundle also requires the
+the fetched head, and land with `post` instead, since that is how the fix reaches the PR.
+A PR bundle that already carries a `record.json` is told to run `record` and then
+`post`, because the push leaves that record stale. A PR bundle also requires the
 checkout to be on the head the bundle reviewed (`git rev-parse HEAD` equal to
 the bundle's head); any other commit refuses `head-mismatch` before anything is
 written, so a pass, a patch, or `--test --commit` never lands on main or a stale
@@ -7561,7 +7564,7 @@ is `no-selected-findings` (re-fetch for current reactions, or triage them). And
 `selected.json` only comes from a GitHub `fetch`, so this batch always runs on
 a PR bundle — `.verdict/state/<pr>` as readily as `local-<name>`: the
 instructions then say to push the fix, re-fetch, and land with `post`, since that
-is how the fix reaches the PR.
+is how the fix reaches the PR (`record` first when the bundle carries one).
 
 `--test <sig>` promotes instead of passing: it resolves one open inline finding
 at rigor `reproduced` that carries a usable reproduction receipt, copies the

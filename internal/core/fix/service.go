@@ -1121,7 +1121,7 @@ func (st *state) passOutput(
 	st.printInstructions(dir, anchor)
 	st.next = nextPass
 	if st.providerBundle() {
-		st.next = nextPassPR
+		st.next = strings.ReplaceAll(nextPassPR, "run post", "run "+st.landStep())
 	}
 	st.data = &Data{
 		Dir:        dir,
@@ -1220,7 +1220,7 @@ func (st *state) printKB(dir string) {
 func (st *state) printInstructions(dir, anchor string) {
 	if st.providerBundle() {
 		st.humanf(instructionsPRFmt, anchor, st.req.Repo, st.req.Pr, dir,
-			st.req.Repo, st.req.Pr, st.req.Repo, st.req.Pr, st.req.Repo, st.req.Pr)
+			st.req.Repo, st.req.Pr, st.landCommands(), st.req.Repo, st.req.Pr)
 	} else {
 		st.humanf(instructionsFmt,
 			anchor, dir, st.req.Repo, st.req.Pr, st.req.Repo, st.req.Pr, st.req.Repo, st.req.Pr)
@@ -1229,7 +1229,7 @@ func (st *state) printInstructions(dir, anchor string) {
 	st.humanRaw(budgetMsg)
 	if st.providerBundle() {
 		st.humanf("next: patch %s, commit and push the fix, re-fetch, run verdict verify, write verification.json, "+
-			"run post to land it, then re-run fix\n", anchor)
+			"run %s to land it, then re-run fix\n", anchor, st.landStep())
 		return
 	}
 	st.humanf("next: patch %s, re-run fetch-local, run verdict verify, write verification.json, "+
@@ -1444,15 +1444,16 @@ const (
 		"verify writes: exit 0 for that command on the content the bundle " +
 		"grades); land it with record %s %s; re-run fix %s %s for the next pass\n"
 	// instructionsPRFmt is instructionsFmt for a PR bundle, whose landing path
-	// is a push and a re-fetch followed by post — record refuses a PR bundle.
-	// verify runs after the re-fetch, so its receipt covers the head post grades.
+	// is a push and a re-fetch followed by post, with record again in between
+	// when the bundle carries one. verify runs after the re-fetch, so its
+	// receipt covers the head post grades.
 	instructionsPRFmt = "instructions: patch the anchor file (%s), commit and " +
 		"push the fix, re-fetch with fetch %s %s, then run its verify command " +
 		"(verifyCmd in %s/patch.json) through verdict verify %s %s and write " +
 		"verification.json beside it [{sig, verdict, verifyCmd}] with verdict " +
 		"VERIFIED and that verifyCmd (fix itself runs nothing — a claim flips only " +
 		"on the verify-receipt.json verify writes: exit 0 for that command on the " +
-		"pushed head's content); land it with post %s %s; re-run fix %s %s for the " +
+		"pushed head's content); land it with %s; re-run fix %s %s for the " +
 		"next pass\n"
 	// gateMsg constrains verify commands to safe shapes.
 	gateMsg = "gate: keep the verify command repo-scoped, non-destructive, " +
