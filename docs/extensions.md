@@ -118,7 +118,7 @@ program is never run unsandboxed.
   start with its name.
 - It **can** read the other files your account can read. On macOS it can also
   read the environment of your
-  [other processes](manual.md#other-processes-environments-on-macos), and the
+  [other processes](https://github.com/stainless-code/verdict/blob/main/docs/manual.md#other-processes-environments-on-macos), and the
   run warns when Verdict's own environment carries a secret. Allow only programs
   you would run yourself.
 
