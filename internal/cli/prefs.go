@@ -38,6 +38,13 @@ func ResolvePrefs(r *Runner, env map[string]string, readFile func(string) ([]byt
 
 	path := SettingsPath(env["HOME"], env["XDG_CONFIG_HOME"])
 	resolvePublishEnv(env, &eff, warn)
+	if path == "" {
+		if home := env["HOME"]; home != "" {
+			warn(core.Msgf("HOME %q is not an absolute path, so no personal settings are read, spend limits "+
+				"and privacy exclusions included: set HOME to your home directory", home))
+		}
+		return gateMissingFile(&eff, path)
+	}
 
 	raw, err := readFile(path)
 	if err != nil {

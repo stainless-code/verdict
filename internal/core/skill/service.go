@@ -429,7 +429,7 @@ func (req *Request) target() (string, *core.RefusalError) {
 	}
 	if dir == "" {
 		return "", refuse(codeNoHome,
-			"--agent needs HOME (or CLAUDE_CONFIG_DIR/CODEX_HOME) to resolve the skills dir; pass --dir instead")
+			"--agent needs an absolute HOME (or CLAUDE_CONFIG_DIR/CODEX_HOME) to resolve the skills dir; pass --dir instead")
 	}
 	return filepath.Join(dir, Name), nil
 }
@@ -460,6 +460,9 @@ func (req *Request) agentDir(agent string) (string, bool) {
 
 func (req *Request) skillsDir(spec *agentcatalog.Skills) string {
 	base := req.env("HOME")
+	if !filepath.IsAbs(base) {
+		base = ""
+	}
 	parts := spec.Parts
 	if spec.Base == "config" {
 		base = req.configBase(base)

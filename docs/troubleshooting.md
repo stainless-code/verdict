@@ -1019,9 +1019,9 @@ Fix: remove the existing MCP entry by hand, then re-run.
 
 ## `mcp-config-no-home`
 
-Cause: neither `HOME` (nor `CODEX_HOME` for codex) is set.
+Cause: `HOME` is unset or relative (and, for codex, `CODEX_HOME` is unset).
 
-Fix: set `HOME` (or `CODEX_HOME`), then re-run.
+Fix: set `HOME` to your home directory (or set `CODEX_HOME`), then re-run.
 
 ## `mcp-config-read-failed`
 
@@ -1639,9 +1639,9 @@ Fix: name the agent explicitly with `verdict skill install --agent <name>`.
 
 ## `skill-no-home`
 
-Cause: neither `HOME` (nor `CLAUDE_CONFIG_DIR`/`CODEX_HOME`) resolves the agent skills dir.
+Cause: `HOME` is unset or relative, and no `CLAUDE_CONFIG_DIR`/`CODEX_HOME` resolves the agent skills dir.
 
-Fix: set `HOME`, or pass `--dir` instead.
+Fix: set `HOME` to your home directory, or pass `--dir` instead.
 
 ## `skill-not-installed`
 

@@ -22,6 +22,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
+	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/egress"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -356,6 +357,7 @@ func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.
 	st.warnStateless(def)
 	st.warnSandboxLogin(def)
 	st.warnNested(def)
+	st.warnProcessEnvironments(def)
 	return nil
 }
 
@@ -399,6 +401,24 @@ func (st *state) warnSandboxLogin(def *agentcatalog.Launch) {
 		return
 	}
 	st.warnKeychainLogin(def)
+}
+
+// warnProcessEnvironments warns a macOS review whose operator keeps tokens in
+// the environment: Seatbelt cannot stop one process reading another's, and a
+// review keeps the network. The agent's own sign-in variable is handed to it on
+// purpose, so it is no reason to warn.
+func (st *state) warnProcessEnvironments(def *agentcatalog.Launch) {
+	if st.box.mechanism != hostsandbox.SandboxExecTool {
+		return
+	}
+	names := verifycore.ExposedSecretNames(st.req.Environ, def.KeyEnv, def.KeychainLoginEnv)
+	if names == "" {
+		return
+	}
+	st.boxWarn(core.Msgf("sandbox-exec cannot hide other processes' environments from %s (macOS kern.procargs2), "+
+		"and verdict's own environment carries %s — a prompt-injected diff that gets it to run code could send "+
+		"out what any of your processes holds: unset them before reviewing a hostile PR, or review in a Linux VM "+
+		"(docs/manual.md, Other processes' environments on macOS)", def.Name, names))
 }
 
 // warnUnixSockets names the allowance on every review it opens.

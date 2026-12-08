@@ -37,6 +37,22 @@ type Host struct {
 	Deny []string
 }
 
+// EnvWarning is the warning a macOS run gives when verdict's own environment
+// carries secrets, "" otherwise: no program inherits them, but Seatbelt cannot
+// stop one reading them out of verdict's process or any other of yours.
+func (h *Host) EnvWarning() string {
+	if runtime.GOOS != goosDarwin {
+		return ""
+	}
+	names := verifycore.ExposedSecretNames(h.Env)
+	if names == "" {
+		return ""
+	}
+	return core.Msgf("sandbox-exec cannot hide other processes' environments from an extension (macOS "+
+		"kern.procargs2), and verdict's own environment carries %s — unset them, or run it in a Linux VM "+
+		"(docs/manual.md, Other processes' environments on macOS)", names)
+}
+
 // Content is the reviewed content one run sees.
 type Content struct {
 	// Fill writes the content into the empty directory view and returns the

@@ -225,7 +225,11 @@ func detect(req *Request) (*detection, *core.RefusalError) {
 		}
 	}
 	det := &detection{Channel: ChannelUnknown, exe: exe, InstallDir: req.installDir()}
-	det.Receipt = filepath.Join(det.InstallDir, receiptName)
+	// With no install directory there is no receipt to trust: a bare name would
+	// read the working directory's.
+	if det.InstallDir != "" {
+		det.Receipt = filepath.Join(det.InstallDir, receiptName)
+	}
 	adoptInstallerDir(req, det)
 	if method := req.env("VERDICT_INSTALL_METHOD"); method != "" {
 		return detectOverride(req, det, method)
@@ -478,7 +482,11 @@ func resolveExecutable(req *Request) (string, error) {
 func (req *Request) installDir() string {
 	dir := req.env("VERDICT_INSTALL")
 	if dir == "" {
-		dir = filepath.Join(homeDir(req.envMap()), ".verdict", "bin")
+		home := homeDir(req.envMap())
+		if home == "" {
+			return ""
+		}
+		dir = filepath.Join(home, ".verdict", "bin")
 	}
 	dir = filepath.Clean(dir)
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
@@ -525,11 +533,11 @@ func (req *Request) human(line string) {
 }
 
 func homeDir(env map[string]string) string {
-	if home := env["HOME"]; home != "" {
+	if home := env["HOME"]; filepath.IsAbs(home) {
 		return home
 	}
 	home, err := os.UserHomeDir()
-	if err != nil {
+	if err != nil || !filepath.IsAbs(home) {
 		return ""
 	}
 	return home

@@ -117,8 +117,10 @@ program is never run unsandboxed.
   agent logins the review sandbox hides, with the files beside one whose names
   start with its name.
 - It **can** read the other files your account can read. On macOS it can also
-  read the environment of your other processes, which Seatbelt cannot block.
-  Allow only programs you would run yourself.
+  read the environment of your
+  [other processes](manual.md#other-processes-environments-on-macos), and the
+  run warns when Verdict's own environment carries a secret. Allow only programs
+  you would run yourself.
 
 The environment holds exactly `PATH`
 (`/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin`), `HOME`, `TMPDIR`, `TMP`,

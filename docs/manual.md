@@ -5074,6 +5074,58 @@ rule at all (see "Sockets and services").
   unless you set one: a corporate root that lives only in your keychain
   must be in the bundle you point `SSL_CERT_FILE` at.
 
+#### Other processes' environments on macOS
+
+On macOS a sandboxed launch — a review, a `verify --sandbox` command, or a
+[process extension](#process-extensions) — can read the arguments and the
+environment of your other processes. The `kern.procargs2` sysctl returns them
+for any process of your account that does not run restricted. Apple's platform
+binaries (`/bin/zsh`, `/bin/bash`) do, so the kernel returns only their
+arguments. A third-party editor or IDE, an agent CLI, `node`, `python`, a shell
+installed outside the system, and `verdict` itself do not. `ps` is setuid and
+`sandbox-exec` refuses to start it, but a direct `sysctl(3)` call needs no `ps`,
+and neither does a re-signed copy of `ps`.
+
+What a token read this way can reach depends on the launch:
+
+- **A review** keeps the network, so a prompt-injected diff that gets the agent
+  to run code can send it out.
+- **A `verify --sandbox` command** has no network. It can print the token into
+  the verify output or write it into the reviewed root.
+- **A process extension** has no network. It can put the token into its
+  candidates, which the review reads.
+
+No Seatbelt rule that leaves a launch able to start stops the read. Each row
+below was run under `sandbox-exec` against a secret planted in a sibling
+process's environment, reading it with a direct `sysctl` call:
+
+| Rules tried                                                                                                  | The read                                                                                    |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `(deny process-info*)`, alone or allowing back `(target self)` or `(target same-sandbox)`                    | succeeds                                                                                    |
+| `(deny process-info* (target others))`                                                                       | succeeds                                                                                    |
+| `(deny sysctl-read)`, `(deny sysctl-write)` or `(deny sysctl*)`                                              | succeeds, while other sysctls fail                                                          |
+| `(deny sysctl-read …)` naming `kern.procargs2`, the prefix `kern.procargs`, or the pattern `^kern\.proc`     | succeeds                                                                                    |
+| `(deny mach*)`, `(deny mach-task-name)`, `(deny mach-priv-task-port)`                                        | succeeds                                                                                    |
+| `(deny system-info)`, `(deny system-privilege)`                                                              | succeeds                                                                                    |
+| a `(deny default)` profile that allows process execution and file reads                                      | succeeds                                                                                    |
+| `(deny syscall-unix (syscall-number SYS_sysctl))`, in profile versions 1 to 3                                | succeeds: the call stays open while the profile allows any sysctl                           |
+| that system call rule plus `(deny sysctl*)` or `(deny sysctl-write)`, with some sysctls allowed back by name | succeeds                                                                                    |
+| that system call rule plus `(deny sysctl*)` or `(deny sysctl-write)`, with none allowed back                 | fails, and so does every sysctl: a Go program, `node` and the `claude` CLI crash at startup |
+
+`verdict` cannot edit another process's environment, and refusing to launch
+would end every sandboxed run on macOS, so it warns instead. A launch warns when
+`verdict`'s own environment carries a secret-named variable (a name such as
+`GH_TOKEN` with a value of at least 8 bytes), naming the variables and never
+their values. A review does not count the variable its agent signs in with
+(`claude`'s `ANTHROPIC_API_KEY`). `codex` reviewing in its own sandbox gets the
+warning that its reads are not confined instead. No warning does not mean your
+other processes hold nothing: `verdict` looks only at its own environment.
+
+Before reviewing or verifying a hostile PR on macOS, keep credentials out of the
+environment of your long-lived processes (use the credential stores the sandbox
+hides), or run in a Linux VM, where a private PID namespace and a fresh `/proc`
+hide every host process.
+
 #### Unix sockets and kernel keyrings (Linux)
 
 A review launch in verdict's sandbox and a `verify --sandbox` command connect
@@ -6381,6 +6433,13 @@ The prefs file ends env sprawl without forcing migration. Path:
 `${XDG_CONFIG_HOME:-$HOME/.config}/verdict/settings.json` (`$XDG_CONFIG_HOME`
 respected when it is an absolute path, and ignored when it is relative, as XDG
 says; the `$schema` key carries a schema hint that is never fetched).
+`HOME` must be absolute too. A relative one counts as no home, since it would
+name a file in whatever directory `verdict` runs in: no personal settings are
+read, spend limits and privacy exclusions included, and `verdict` warns. The
+same holds for everything else it keeps under `HOME` (the journal, skill
+installs, host MCP configs, the installer's receipt, the discovery registry).
+On Windows an unset `HOME` means `USERPROFILE`; Git Bash passes native programs
+a Windows-style `HOME`. Elsewhere an unset `HOME` is no home.
 The file carries the four presentation namespaces below plus the typed personal
 layer (`review`, `spend`, `privacy`) described under "Typed repository
 configuration" above, operator-defined agents under `agents`, the org pack
@@ -7556,25 +7615,12 @@ re-allows only what the command needs:
   while its own children stay signalable.
   `user-preference-write` is not listed because denying it does not stop
   `cfprefsd` from writing for the command; the Mach denial does.
-- **Other processes' environments stay readable (macOS residual).** The
-  `kern.procargs2` sysctl returns the arguments and the environment of any
-  same-uid process that is not hardened (`CS_RESTRICT`), and no Seatbelt
-  operation gates it: on macOS 15 a command under a `(deny default)` profile,
-  or one that denies `sysctl-read`, still reads it by MIB. `ps` (setuid) cannot run inside
-  `sandbox-exec`, but a direct `sysctl(3)` call needs no `ps`. Apple's
-  platform binaries (`/bin/zsh`, `/bin/bash`) run restricted, so the kernel
-  returns only their arguments; everything else is readable: a third-party
-  editor or IDE, an agent CLI, `node` or `python` processes, and a shell
-  installed outside the system (Homebrew `bash` or `zsh`). A sandboxed
-  command can therefore read a token exported into one of those
-  (`GH_TOKEN`, `AWS_SECRET_ACCESS_KEY`). It cannot send it out
-  over the network, but it can print it into the verify output or write it
-  into the reviewed root. Before verifying a hostile PR on macOS, keep
-  credentials out of the environment of your long-lived processes (use the
-  credential stores the table above hides), or run the `bwrap` recipe in a
-  Linux VM, where `--unshare-pid` and a fresh `/proc` hide every host
-  process. verdict's own process is one of the readable ones, so a
-  `verify --sandbox` run on macOS (including `verify --group … --sandbox`
+- **Other processes' environments stay readable (macOS residual).** A
+  sandboxed command can read a token exported into your editor, an agent CLI,
+  or `verdict` itself. It cannot send it out over the network, but it can print
+  it into the verify output or write it into the reviewed root. See
+  [what was tried and what to do](#other-processes-environments-on-macos).
+  A `verify --sandbox` run on macOS (including `verify --group … --sandbox`
   and `verdict loop --sandbox`, which passes it through) warns when
   verdict's own environment carries a secret: a variable the tail redactor
   treats as one (a secret-shaped name such as `GH_TOKEN` with a value of at

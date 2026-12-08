@@ -30,11 +30,12 @@ func TestCatalogParity(t *testing.T) {
 
 func checkCatalogParity(t *testing.T, name, path, want string) {
 	t.Helper()
-	r, ref := Run(&Request{Agent: name, Cwd: "root", Env: map[string]string{"HOME": "root"}})
+	root := t.TempDir()
+	r, ref := Run(&Request{Agent: name, Cwd: root, Env: map[string]string{"HOME": root}})
 	if ref != nil {
 		t.Fatal(ref)
 	}
-	if got := filepath.ToSlash(r.Path); got != "root/"+path {
+	if got := filepath.ToSlash(r.Path); got != filepath.ToSlash(root)+"/"+path {
 		t.Errorf("%s path=%s", name, got)
 	}
 	if r.Snippet != want {

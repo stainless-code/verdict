@@ -138,7 +138,8 @@ func planDetected(ctx context.Context, req *Request) (Detection, *core.RefusalEr
 	}
 	if !resolvable {
 		return Detection{}, refuse(codeNoHome,
-			"cannot resolve any agent skills dir: HOME (or CLAUDE_CONFIG_DIR/CODEX_HOME/XDG_CONFIG_HOME) is unset; pass --dir or --agent")
+			"cannot resolve any agent skills dir: HOME is unset or relative, and no CLAUDE_CONFIG_DIR, CODEX_HOME "+
+				"or XDG_CONFIG_HOME names one; pass --dir or --agent")
 	}
 	return Detection{Name: files.Name, Version: files.Version, Agents: agents, Plans: plans}, nil
 }

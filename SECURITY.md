@@ -52,16 +52,9 @@ In scope (highest priority first):
   receipt, or `--json` data asserts `bwrap` or `sandbox-exec` enforced it. An
   escape from that sandbox, or a run that records `"sandboxed": true` without
   the enforcement (or for the network-only mode), is a vulnerability. One
-  macOS residual is documented, not a finding: Seatbelt cannot gate the
-  `kern.procargs2` sysctl, so a sandboxed command can read the environment
-  of same-uid processes that are not restricted platform binaries — a
-  third-party editor, an agent CLI, `node` (see the
-  [manual](docs/manual.md#hostile-pr-sandbox-recipe)); `verify --sandbox`
-  warns, naming the variables and never their values, when verdict's own
-  environment carries a secret-named variable a command could read that
-  way. A route to another
-  process's environment that does not go through `kern.procargs2`, or a
-  profile that could deny it and does not, is in scope.
+  macOS residual is documented, not a finding: a sandboxed launch can read
+  the environment of the operator's
+  [other processes](#other-processes-environments-on-macos).
 - `verify --sandbox-network-only`, the explicit Linux opt-in
   (`unshare --user --map-root-user --net`): the promise is network isolation
   alone, a `sandboxMechanism: "unshare-net"` record that never claims
@@ -429,8 +422,8 @@ In scope (highest priority first):
   count kernel buffers, on Linux the file cache of what the program writes, or
   on macOS memory in a Mach message not yet received, which Seatbelt cannot
   block; the file-size limit is per file; a script's interpreter and the libraries a program loads are not
-  pinned; and on macOS `sandbox-exec` cannot gate `kern.procargs2`, so a
-  program can read the environment of the operator's other processes.
+  pinned; and on macOS a program can read the environment of the operator's
+  [other processes](#other-processes-environments-on-macos).
 - Processes left behind on macOS. A sandboxed review, verify command, or
   extension that outlives its run is found by the sandbox profile it inherited
   and killed, whatever session or parent it moved to. One surviving the run is a
@@ -454,6 +447,42 @@ hardening wishes with no exploit path (open a feature request), and
 vulnerabilities in `apps/docs` build-time dependencies that never
 reach the published static site (still reportable, assessed by
 reachability).
+
+## Other processes' environments on macOS
+
+Documented, not a finding: on macOS every sandboxed launch (review,
+`verify --sandbox`, process extension) can read the arguments and environment of
+the operator's other processes through the `kern.procargs2` sysctl, unless the
+target runs restricted, as Apple's platform binaries do. A review keeps the
+network, so a token read this way can leave the host; a verify command and an
+extension have none, but can put it in their output.
+
+Tried under `sandbox-exec` against a secret planted in a sibling process, each
+followed by whether a direct `sysctl` call still read it:
+
+- `(deny process-info*)`, alone or allowing back `(target self)` or
+  `(target same-sandbox)`, and `(deny process-info* (target others))`: read.
+- `(deny sysctl-read)`, `(deny sysctl-write)`, `(deny sysctl*)`: read.
+- `(deny sysctl-read …)` naming `kern.procargs2`, the `kern.procargs` prefix,
+  or `^kern\.proc`: read.
+- `(deny mach*)`, `(deny mach-task-name)`, `(deny mach-priv-task-port)`,
+  `(deny system-info)`, `(deny system-privilege)`: read.
+- A `(deny default)` profile allowing process execution and file reads: read.
+- `(deny syscall-unix (syscall-number SYS_sysctl))`, in profile versions 1 to
+  3: read. The call stays open while the profile allows any sysctl.
+- That rule with `(deny sysctl*)` or `(deny sysctl-write)` and some sysctls
+  allowed back by name: read.
+- That rule with `(deny sysctl*)` or `(deny sysctl-write)` and none allowed
+  back: blocked, along with every other sysctl, and a Go program, `node` and
+  the `claude` CLI crash at startup.
+
+`ps` is setuid and `sandbox-exec` refuses to start it, which does not help: a
+direct call, or a re-signed copy of `ps`, reads the same data. verdict warns,
+naming the variables and never their values, when its own environment carries a
+secret-named one; it neither edits other processes nor refuses to launch. A
+route to another process's environment that does not go through
+`kern.procargs2`, or a profile that could deny that sysctl while the programs
+verdict launches still start, is in scope.
 
 ## Assurance case and audit
 

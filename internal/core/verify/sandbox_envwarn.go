@@ -13,8 +13,10 @@ const maxNamedSecrets = 10
 
 // procEnvExposed reports whether a sandbox mechanism leaves other same-uid
 // processes' environments readable to the command — verdict's own included.
-// sandbox-exec cannot gate the kern.procargs2 sysctl, and the network-only
-// mode keeps the host /proc; bwrap's --unshare-pid and fresh /proc hide them.
+// Under sandbox-exec no rule gates the kern.procargs2 sysctl short of denying
+// every sysctl, which stops Go, node and agent binaries at startup; the
+// network-only mode keeps the host /proc. bwrap's --unshare-pid and fresh
+// /proc hide them.
 func procEnvExposed(mechanism string) bool {
 	return mechanism == sandboxMechanismSandboxExec || mechanism == sandboxMechanismUnshareNet
 }
@@ -58,17 +60,30 @@ func exposedSecretsWarning(mechanism string, environ []string) string {
 	if !procEnvExposed(mechanism) {
 		return ""
 	}
-	names, malformed := secretEnvNames(environ)
-	if len(names) == 0 && malformed == 0 {
+	names := ExposedSecretNames(environ)
+	if names == "" {
 		return ""
 	}
 	why := "sandbox-exec cannot hide other processes' environments from the command (macOS kern.procargs2)"
 	if mechanism == sandboxMechanismUnshareNet {
 		why = "the network-only sandbox leaves the host /proc readable to the command"
 	}
-	return why + ", and verdict's own environment carries " + describeNames(names, malformed, environ) +
+	return why + ", and verdict's own environment carries " + names +
 		" — unset them before verifying a hostile PR, or run the bwrap recipe in a Linux VM " +
 		"(docs/manual.md, Hostile-PR sandbox recipe)"
+}
+
+// ExposedSecretNames lists the secret-named variables in environ for the
+// warning a launch gives where it can read other processes' environments, ""
+// when there are none. expected are names the caller passes the launch on
+// purpose, which are no reason to warn.
+func ExposedSecretNames(environ []string, expected ...string) string {
+	names, malformed := secretEnvNames(environ)
+	names = slices.DeleteFunc(names, func(name string) bool { return slices.Contains(expected, name) })
+	if len(names) == 0 && malformed == 0 {
+		return ""
+	}
+	return describeNames(names, malformed, environ)
 }
 
 // describeNames renders at most maxNamedSecrets names, each through the
