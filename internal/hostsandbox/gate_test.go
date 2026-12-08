@@ -36,6 +36,35 @@ func TestGateChecksOnlyWhatNothingCovers(t *testing.T) {
 	}
 }
 
+// TestGateReadsTheOptionsThatBoundMemory pins that the capability dropped is
+// not taken for a mount, which no sandbox would hold and every launch would be
+// refused for, and that the mark is made while /dev can still be written.
+func TestGateReadsTheOptionsThatBoundMemory(t *testing.T) {
+	t.Parallel()
+	args := []string{
+		"--dev", "/dev", "--dev-bind", "/dev/full", "/dev/zero", "--unshare-ipc", "--cap-drop", "ALL",
+		"--remount-ro", "/dev",
+	}
+	var at []string
+	for _, m := range planned(t, args...) {
+		at = append(at, m.at)
+	}
+	if want := []string{"/dev", "/dev/zero"}; !slices.Equal(at, want) {
+		t.Errorf("mounts at %q, want %q", at, want)
+	}
+	g, err := NewGate(slices.Concat([]string{"bwrap"}, args, []string{"--", "true"}), nil, nil, nil)
+	must(t, err)
+	t.Cleanup(func() {
+		if err := g.Finish(); err != nil {
+			t.Error(err)
+		}
+	})
+	want := "--cap-drop ALL --dir /dev/.verdict-gate --remount-ro /dev -- true"
+	if got := strings.Join(g.Argv, " "); !strings.HasSuffix(got, want) {
+		t.Errorf("argv = %q, want it to end %q", got, want)
+	}
+}
+
 // TestGateRefusesAMountThatIsNotWherePlanned proves each way a finished sandbox
 // differs from the plan is caught: a mount that moved with a renamed ancestor,
 // one that is not the filesystem asked for, and a bind of something else.

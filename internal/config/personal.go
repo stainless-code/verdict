@@ -93,7 +93,8 @@ type PersonalAgent struct {
 // PersonalSettings is the parsed personal layer: review defaults (every
 // defaults key except budget_usd, which lives in spend), the spend
 // constraint, the privacy constraint, the review sandbox allowance, the
-// explicit org pack paths, and the operator-defined run agents.
+// explicit org pack paths, the operator-defined run agents, and the extension
+// allowlist.
 //
 //nolint:govet // the sections read in resolver order
 type PersonalSettings struct {
@@ -103,6 +104,8 @@ type PersonalSettings struct {
 	Sandbox PersonalSandbox
 	Packs   []string
 	Agents  []PersonalAgent
+	// Extensions is the allowlist of external programs, in name order.
+	Extensions []PersonalExtension
 }
 
 // spendPath addresses the personal spend constraint section.
@@ -212,7 +215,10 @@ func checkPersonalSections(root map[string]any) *core.RefusalError {
 	if ref := checkPresent(root, personalSectionSpend, checkPriceRowKeys); ref != nil {
 		return ref
 	}
-	return checkPresent(root, personalSectionAgents, checkAgentKeys)
+	if ref := checkPresent(root, personalSectionAgents, checkAgentKeys); ref != nil {
+		return ref
+	}
+	return checkPresent(root, personalSectionExtensions, checkExtensionKeys)
 }
 
 // checkPriceRowKeys refuses an unknown key inside one operator price row: a
@@ -319,6 +325,10 @@ func buildPersonal(root map[string]any) (*PersonalSettings, *core.RefusalError) 
 		{key: personalSectionSandbox, build: func(raw any) *core.RefusalError {
 			val, ref := buildPersonalSandbox(raw)
 			return assignSection(&out.Sandbox, val, ref)
+		}},
+		{key: personalSectionExtensions, build: func(raw any) *core.RefusalError {
+			val, ref := buildPersonalExtensions(raw)
+			return assignSection(&out.Extensions, val, ref)
 		}},
 	}
 	// The section order is fixed: it decides which refusal a document
@@ -861,6 +871,7 @@ func linksNowhere(path string) bool {
 var personalSections = []string{
 	personalSectionReview, personalSectionSpend, personalSectionPrivacy,
 	personalSectionPacks, personalSectionAgents, personalSectionSandbox,
+	personalSectionExtensions,
 }
 
 // ValidatePersonalSections checks the typed personal sections of an
@@ -884,8 +895,8 @@ func ValidatePersonalSections(doc map[string]any) *core.RefusalError {
 }
 
 // credentialScanPersonal runs the credential scan over a personal document.
-// Agent names are user-defined keys: their direct keys are exempt, but each
-// definition still scans as a fixed-shape object.
+// Agent, extension and tool names are user-defined keys: they are exempt, but
+// each definition still scans as a fixed-shape object.
 func credentialScanPersonal(root map[string]any) *core.RefusalError {
 	creds := make(map[string]bool, len(CredentialKeys))
 	for _, k := range CredentialKeys {
@@ -904,8 +915,11 @@ func scanPersonalCredentialKey(key string, value any, creds map[string]bool) *co
 	if creds[key] {
 		return refuse(CodeBadCredentials, "%s: credential key %q is never stored in configuration", path, key)
 	}
-	if key == personalSectionAgents {
+	switch key {
+	case personalSectionAgents:
 		return scanAgentCredentialDefinitions(value, path, creds)
+	case personalSectionExtensions:
+		return scanExtensionCredentialDefinitions(value, path, creds)
 	}
 	return scanCredentialValue(value, path, creds, false)
 }
@@ -930,6 +944,36 @@ func scanAgentDefinitionCredentials(name string, raw any, path string, creds map
 		return scanCredentialValue(raw, childPath, creds, false)
 	}
 	return scanCredentialObject(def, childPath, creds, false)
+}
+
+// scanExtensionCredentialDefinitions exempts both levels of operator-chosen
+// names: the extensions, and the tools each one pins.
+func scanExtensionCredentialDefinitions(raw any, path string, creds map[string]bool) *core.RefusalError {
+	defs, ok := raw.(map[string]any)
+	if !ok {
+		return scanCredentialValue(raw, path, creds, false)
+	}
+	for _, name := range sortedObjectKeys(defs) {
+		if ref := scanExtensionCredentials(defs[name], path+pathDot+name, creds); ref != nil {
+			return ref
+		}
+	}
+	return nil
+}
+
+func scanExtensionCredentials(raw any, path string, creds map[string]bool) *core.RefusalError {
+	def, ok := raw.(map[string]any)
+	if !ok {
+		return scanCredentialValue(raw, path, creds, false)
+	}
+	fields := maps.Clone(def)
+	if tools, ok := fields[extensionToolsKey].(map[string]any); ok {
+		delete(fields, extensionToolsKey)
+		if ref := scanAgentCredentialDefinitions(tools, path+pathDot+extensionToolsKey, creds); ref != nil {
+			return ref
+		}
+	}
+	return scanCredentialObject(fields, path, creds, false)
 }
 
 // RegistryPath returns the derived discovery registry path.

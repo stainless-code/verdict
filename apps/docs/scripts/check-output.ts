@@ -58,11 +58,15 @@ console.log(
 // `llms.txt` lists the docs tree in sidebar order with one line per page, so
 // the route sequence it carries must equal the `docsTree` order minus the
 // pages kept out of the corpus. Corpus membership is frontmatter `ai.exclude`
-// on the content file, plus two source-level exclusions: the staged
-// troubleshooting page (`sources/troubleshooting.ts` sets `ai.exclude`) and
-// the changelog timeline (every entry excluded in `sources/changelog.ts`).
+// on the content file, plus two source-level exclusions: the staged `docs/`
+// pages (`sources/staged-doc.ts` sets `ai.exclude`) and the changelog timeline
+// (every entry excluded in `sources/changelog.ts`).
 const contentDir = join(docsRoot, "content");
-const excluded = new Set(["/docs/troubleshooting"]);
+const excluded = new Set(
+  docsTree.flatMap((group) =>
+    group.pages.filter((page) => page.docsFile).map((page) => page.route),
+  ),
+);
 const scan = (dir: string): void => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);

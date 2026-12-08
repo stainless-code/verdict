@@ -1,0 +1,172 @@
+#!/usr/bin/python3 -I
+"""Opengrep as a Verdict evidence extension, protocol version 1.
+
+Self-contained on purpose: Verdict runs a verified copy of this one file, so
+the rules live in it. The engine is the "opengrep" tool the settings entry
+pins. Verdict supplies the sandbox, the denied network, the read-only content
+view and the limits; docs/extensions.md specifies the messages.
+"""
+import json
+import os
+import posixpath
+import subprocess
+import sys
+import tempfile
+import time
+
+NAME = 'opengrep'
+ENGINE_VERSION = '2.0.0'
+PROTOCOL = '1'
+ENGINE_OUTPUT_CAP = 4 * 1024 * 1024
+MAX_FINDINGS = 100
+VERSION_SECONDS = 30
+# Left for this program to report an engine that ran out of time.
+REPORT_SECONDS = 10
+
+# MIT licensed; see rules/LICENSE.
+RULES = '''rules:
+  - id: verdict.go.insecure-tls
+    languages: [go]
+    severity: WARNING
+    message: TLS certificate verification is disabled.
+    pattern: "tls.Config{..., InsecureSkipVerify: true, ...}"
+  - id: verdict.go.shell-command
+    languages: [go]
+    severity: WARNING
+    message: A shell command needs argument and trust review.
+    pattern: exec.Command("sh", "-c", ...)
+  - id: verdict.ts.eval
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Dynamic evaluation needs trust review.
+    pattern: eval(...)
+  - id: verdict.ts.loose-false
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Loose equality with false may coerce unexpected values.
+    pattern: $X == false
+'''
+
+# The only text a candidate carries. The engine's own messages, snippets,
+# metavariables and traces can hold source and secrets, so none is repeated.
+MESSAGES = {
+    'verdict.go.insecure-tls': 'TLS certificate verification is disabled.',
+    'verdict.go.shell-command': 'A shell command needs argument and trust review.',
+    'verdict.ts.eval': 'Dynamic evaluation needs trust review.',
+    'verdict.ts.loose-false': 'Loose equality with false may coerce unexpected values.',
+}
+
+
+class Incomplete(Exception):
+    """A run that cannot count as a scan. Its text is a fixed reason."""
+
+
+def engine(argv, view, deadline, most=None):
+    """Run the engine within what is left of the scan's time, and at most `most` seconds."""
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise Incomplete('the engine ran out of time')
+    if most is not None:
+        seconds = min(seconds, most)
+    with tempfile.TemporaryFile() as out:
+        try:
+            done = subprocess.run(argv, cwd=view, stdin=subprocess.DEVNULL, stdout=out,
+                                  stderr=subprocess.DEVNULL, timeout=seconds, check=False)
+        except subprocess.TimeoutExpired:
+            raise Incomplete('the engine ran out of time')
+        except OSError:
+            raise Incomplete('the engine could not be started')
+        if done.returncode:
+            raise Incomplete('the engine exited %d' % done.returncode)
+        out.seek(0)
+        data = out.read(ENGINE_OUTPUT_CAP + 1)
+    if len(data) > ENGINE_OUTPUT_CAP:
+        raise Incomplete('the engine printed more than this adapter reads')
+    return data
+
+
+def candidate(match):
+    """One engine match as a candidate, None for one this adapter cannot vouch for."""
+    check = match['check_id']
+    # The engine prefixes a rule id with the directory of its rule file.
+    rule = next((name for name in MESSAGES if check == name or check.endswith('.' + name)), None)
+    if rule is None:
+        return None
+    path = posixpath.normpath(match['path'])
+    start, end = match['start']['line'], match['end']['line']
+    if posixpath.isabs(path) or path == '..' or path.startswith('../'):
+        return None
+    if type(start) is not int or type(end) is not int or not 1 <= start <= end:
+        return None
+    return {'rule_id': rule, 'path': path, 'start_line': start, 'line': end,
+            'severity': 'informational', 'message': MESSAGES[rule]}
+
+
+def scan(params, limits, candidates):
+    path = params['tools'].get(NAME)
+    if not path:
+        raise Incomplete('the settings entry pins no "opengrep" tool')
+    view = params['view']
+    # One deadline for both runs, so the two together leave time to report.
+    deadline = time.monotonic() + max(1, limits['timeout_seconds'] - REPORT_SECONDS)
+    if engine([path, '--version'], view, deadline, VERSION_SECONDS).strip() != ENGINE_VERSION.encode():
+        raise Incomplete('the engine is not Opengrep ' + ENGINE_VERSION)
+    with tempfile.TemporaryDirectory() as scratch:
+        rules = os.path.join(scratch, 'verdict-rules.yaml')
+        with open(rules, 'w', encoding='utf-8') as handle:
+            handle.write(RULES)
+        output = engine([path, 'scan', '--config', rules, '--json', '--disable-nosem',
+                         '--timeout', '10', '--max-memory', '1024', '--jobs', '1', '.'], view, deadline)
+    result = json.loads(output.decode('utf-8'))
+    unknown = False
+    for match in result['results']:
+        found = candidate(match)
+        if found is None:
+            unknown = True
+        elif len(candidates) < MAX_FINDINGS:
+            candidates.append(found)
+        else:
+            raise Incomplete('more than %d matches; the rest are left out' % MAX_FINDINGS)
+    if unknown:
+        raise Incomplete('the engine reported a match outside the shipped rules or the view')
+    if result['errors']:
+        raise Incomplete('the engine reported errors')
+    scanned = {posixpath.normpath(name) for name in result['paths']['scanned']}
+    if not scanned:
+        raise Incomplete('the engine scanned no file')
+    if any(changed['path'] not in scanned for changed in params['changed']):
+        raise Incomplete('a changed file was not scanned (unsupported language or skipped)')
+
+
+def emit(message):
+    sys.stdout.buffer.write(json.dumps(message).encode('ascii') + b'\n')
+
+
+def main():
+    messages = [json.loads(line.decode('utf-8')) for line in sys.stdin.buffer if line.strip()]
+    hello = messages[0] if messages else {}
+    if PROTOCOL not in hello.get('protocol_versions', []):
+        emit({'type': 'error', 'code': 'unsupported-protocol', 'message': 'this program speaks protocol version 1'})
+        return 0
+    if len(messages) < 2:
+        emit({'type': 'error', 'code': 'no-request', 'message': 'no request followed the hello'})
+        return 0
+    emit({'type': 'hello', 'protocol_version': PROTOCOL, 'kind': 'evidence', 'name': NAME,
+          'version': 'opengrep ' + ENGINE_VERSION, 'methods': ['scan']})
+    if messages[1].get('method') != 'scan':
+        emit({'type': 'error', 'code': 'unknown-method', 'message': 'this program offers "scan"'})
+        return 0
+    candidates = []
+    result = {'type': 'result', 'status': 'complete', 'candidates': candidates}
+    try:
+        scan(messages[1]['params'], hello['limits'], candidates)
+    except Incomplete as doubt:
+        result.update(status='incomplete', reason=str(doubt))
+    except Exception:  # whatever went wrong, it was not a scan
+        result.update(status='incomplete', reason='the engine output could not be read')
+    emit(result)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

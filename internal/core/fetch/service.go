@@ -102,6 +102,12 @@ func (st *state) build(ctx context.Context, ctx2 *fetchRunCtx, s *session, req *
 		return nil, st.fail(ctx, err, s)
 	}
 	ctx2.contextFiles, ctx2.contextLoaded = files, true
+	if err := prepareExtensions(ctx, ctx2, &extensionRequest{
+		names: f.Evidence, settingsPath: req.SettingsPath, root: req.RepoRootPath(), runner: req.ExtensionRunner,
+		environ: req.ExtensionEnviron,
+	}); err != nil {
+		return nil, st.fail(ctx, err, s)
+	}
 	budget, _, err := fetchPrepare(ctx2, req, f)
 	if err != nil {
 		return nil, st.fail(ctx, err, s)
@@ -198,6 +204,9 @@ func (st *state) buildLocal(ctx context.Context, ctx2 *fetchRunCtx, s *session, 
 		return nil, st.fail(ctx, err, s)
 	}
 	ctx2.contextFiles, ctx2.contextLoaded = files, true
+	if err := prepareLocalExtensions(ctx, ctx2, req); err != nil {
+		return nil, st.fail(ctx, err, s)
+	}
 	data, next, err := runLocalTail(ctx, ctx2, req)
 	if err != nil {
 		return nil, st.fail(ctx, err, s)

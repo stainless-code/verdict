@@ -10,6 +10,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // TestBwrapHidesACredentialCreatedDuringTheCommand proves the Linux sandbox,
@@ -373,24 +374,6 @@ func requireBwrap(t *testing.T) {
 	if _, ref := prepareSandbox(ctx, coreexec.Watchdog{}, root, root,
 		sandboxInputs{childEnv: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}, accountHome: home},
 		false); ref != nil {
-		t.Skipf("no usable bubblewrap: %v", ref)
+		testenv.SkipMechanismf(t, "no usable bubblewrap: %v", ref)
 	}
-}
-
-// homeOutsideTmp is a new home the sandbox's own /tmp does not already hide.
-func homeOutsideTmp(t *testing.T) string {
-	t.Helper()
-	base, err := os.UserCacheDir()
-	if err != nil || os.MkdirAll(base, 0o700) != nil {
-		t.Skipf("no cache directory to make a home in: %v", err)
-	}
-	home, err := os.MkdirTemp(base, "verdict-verify-test-") //nolint:usetesting // t.TempDir sits under /tmp
-	if err != nil {
-		t.Skipf("no home outside /tmp: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(home) })
-	if hostsandbox.Within(home, sandboxHostTmpDir) {
-		t.Skip("the cache directory is under /tmp, so nothing here could leak")
-	}
-	return home
 }

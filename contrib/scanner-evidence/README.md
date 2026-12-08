@@ -1,61 +1,77 @@
-# Scanner evidence pilot
+# Opengrep evidence extension
 
-This external adapter is explicitly operator-invoked. It adds candidates to an
-existing bundle; Verdict core does not import or discover them. Recipes and lens
-packs do not execute this adapter.
+`verdict-evidence-opengrep` runs [Opengrep](https://github.com/opengrep/opengrep)
+over the reviewed content and returns what its rules match, as candidates. It is
+a [Verdict evidence extension](../../docs/extensions.md): a separate program you
+install and list yourself. Verdict does not bundle it, discover it, or run it
+unless you list it and ask for it.
 
-Prerequisites: POSIX, Python 3.9+, Git, and an independently installed **Opengrep
-2.0.0** executable on PATH. Provision and verify the executable before review.
-The adapter refuses other versions. Opengrep is LGPL-2.1, separately installed,
-and never bundled with Verdict. The original starter rules have the MIT license
-in `rules/LICENSE`; no registry rules are vendored. ast-grep is not used.
+Requirements: Linux with bubblewrap or macOS, Python 3.9+ at
+`/usr/bin/python3`, and **Opengrep 2.0.0**, downloaded and verified by you. Any other engine version gives an
+`incomplete` result. Opengrep is LGPL-2.1; the starter rules are MIT
+([`rules/LICENSE`](rules/LICENSE)) and live inside the program. No registry rules
+are included.
 
-Use a separate clean checkout at the bundle's exact head commit, with no
-untracked files. Keep the bundle outside that checkout. Run the adapter from a
-trusted base checkout so the reviewed change cannot replace its rules or code:
+## Install
+
+Copy the program and the engine's release binary somewhere outside any checkout
+you review, where no other user can write, then record both files' digests in
+your settings file (`~/.config/verdict/settings.json`):
 
 ```sh
-python3 contrib/scanner-evidence/scan.py /path/to/bundle /path/to/pinned-checkout FULL_HEAD_SHA
+mkdir -p ~/.local/libexec
+install -m 755 contrib/scanner-evidence/verdict-evidence-opengrep ~/.local/libexec/
+install -m 755 path/to/the/downloaded/opengrep ~/.local/libexec/opengrep
+shasum -a 256 ~/.local/libexec/verdict-evidence-opengrep ~/.local/libexec/opengrep
 ```
 
-It writes owner-only `x-scanner.json` and `x-scanner.md`. Give the Markdown to the
-review agent explicitly, or copy it outside the bundle and pass that file to a
-subsequent `verdict fetch ... --context /path/to/scanner.md`. Context is untrusted
-reference material. A rule match is a candidate, never “reproduced”; a clean scan
-never means safe. The four starter patterns cover only a few Go/JS/TS hazards,
-with false positives expected. Findings outside NEW changed hunks remain visible
-with `changed_hunk: false`; OLD-only deleted code is not scanned.
+Verdict runs verified copies of both. The engine therefore has to be one
+self-contained file, as the release binary is, not a package manager's wrapper
+script. The program is a Python script, and its interpreter is not pinned: the
+first line names `/usr/bin/python3`, so edit that line to the absolute path you
+trust before you record the digest.
 
-Only the shipped absolute local rule file is used. Metrics and version checks
-are disabled; no registry configuration is accepted. Run in an operator-provided
-network-denied sandbox for OS-level network enforcement; flags suppress network
-features but are not an OS firewall. Environment is scrubbed. Each scanner run
-has a 90-second wall limit, 60-second CPU limit, 1 MiB per-stream file limit,
-2 GiB address-space limit on Linux, and the engine's
-1024 MiB memory / 10-second matching limits (also used on macOS, where Python
-cannot set an address-space limit). Version and Git probes have five
-seconds. Missing tools, wrong versions, dirty/mismatched trees, scanner errors,
-unscanned changed files, malformed output, and limits produce `incomplete` and
-exit 1. No supported scanned files also means incomplete. Exit 0 means only that
-the bounded scanner invocation completed. Unsupported languages cannot count as
-a clean scan. Inspect status even if findings are present.
+```json
+{
+  "extensions": {
+    "opengrep": {
+      "kind": "evidence",
+      "path": "/home/you/.local/libexec/verdict-evidence-opengrep",
+      "sha256": "<digest of the program>",
+      "tools": {
+        "opengrep": {
+          "path": "/home/you/.local/libexec/opengrep",
+          "sha256": "<digest of the engine>"
+        }
+      }
+    }
+  }
+}
+```
 
-JSON records the pinned commit, tool/version, rule-file SHA-256, rule ID,
-locations, hunk association, fixed rule message/severity, and a withheld trace
-marker. Source snippets, metavariables, scanner messages, stderr, and dataflow
-content are deliberately excluded rather than attempting to recognize every
-secret (the gitleaks-style principle of excluding secret-bearing material).
-Paths use a conservative character allowlist; filenames can still be sensitive,
-so inspect evidence before sharing. Output caps at 100 candidates; overflow is
-incomplete. The checkout must remain immutable while scanning.
+```sh
+verdict extension test opengrep
+verdict fetch-local acme/app work --evidence opengrep
+verdict fetch <owner/repo> <pr> --evidence opengrep
+```
 
-Run the offline shell eval with `make build && ./evals/one.sh scanner-evidence`.
-It invokes the Python contract test with a stub Opengrep; it does not install or
-validate the real engine. Real-engine rule compatibility remains pilot work.
+## What a result means
 
-For the S5 acceptance campaign, the orchestrator will run scanner-assisted and
-unassisted arms with the same driver, model, input changes, and budgets, keeping
-scanner-only results as a separate comparison. Record recall, false positives,
-false greens, quote failures, latency, tokens, unsupported coverage, and failures
-on held-out defective and clean changes. Include defects these starter patterns
-cannot express. This adapter claims no measured improvement and runs no campaign.
+A match is a candidate for the reviewer to check, never a reproduced bug. **A
+clean scan never means safe**: the four starter patterns cover a few Go and
+JavaScript/TypeScript hazards, with false positives expected.
+
+The result is `incomplete`, with the reason, when the engine is missing or the
+wrong version, fails, runs out of time or reports errors, when it scans nothing,
+when any changed file was not scanned (an unsupported language counts), when a
+match falls outside the shipped rules, or past 100 matches. Read the status even
+when candidates are present.
+
+Each candidate carries a rule id, a location and this program's own fixed
+message. The engine's messages, source snippets, metavariables and dataflow
+traces are never repeated, because they can hold secrets. `nosem` comments in the
+reviewed content are ignored. Verdict denies the network, so the engine can send
+nothing.
+
+`python3 contrib/scanner-evidence/test_scan.py` checks the program against a stub
+engine, offline. It does not validate the real engine.

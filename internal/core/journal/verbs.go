@@ -39,6 +39,8 @@ var VerbTable = map[string]VerbPolicy{
 	"doctor":  {Journals: false, Reason: "noLocalWrites: read-only environment preflight"},
 	"gate":    {Journals: false, Reason: "noLocalWrites: CI exit code; must never mutate the checkout"},
 	"handoff": {Journals: false, Reason: "noLocalWrites: read-only finding handoff"},
+	"extension": {Journals: false, Reason: "noLocalWrites: runs a listed program over sample content in a " +
+		"throwaway directory"},
 	"index":   {Journals: false, Reason: "noLocalWrites: read-only code index query"},
 	"journal": {Journals: false, Reason: "noLocalWrites: read-only journal reader; reading must never write"},
 	"next":    {Journals: false, Reason: "noLocalWrites: read-only next-finding cursor"},

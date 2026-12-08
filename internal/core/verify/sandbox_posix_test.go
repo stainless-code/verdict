@@ -18,6 +18,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
 // TestSandboxMechanismBuildsTheSeatbeltProfile pins the macOS shape: the
@@ -81,13 +82,13 @@ func checkSeatbeltProfileRules(t *testing.T, profile, root, home string) {
 	}
 	for _, want := range []string{
 		`(allow file-write* (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/.ssh"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/.vault-token"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/.cargo/credentials.toml"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/.terraform.d"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/Library/Keychains"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/.aws"))`,
-		`(deny file-read* file-write* (subpath "` + home + `/.netrc"))`,
+		credentialDenial(home, `\\.ssh`),
+		credentialDenial(home, `\\.vault-token`),
+		credentialDenial(home, `\\.cargo/credentials\\.toml`),
+		credentialDenial(home, `\\.terraform\\.d`),
+		credentialDenial(home, `Library/Keychains`),
+		credentialDenial(home, `\\.aws`),
+		credentialDenial(home, `\\.netrc`),
 		`(deny file-read* file-write* (subpath "/private/tmp"))`,
 		`(deny file-read* file-write* (subpath "/tmp"))`,
 		`(allow file-read* file-write* (subpath "` + root + `"))`,
@@ -96,6 +97,13 @@ func checkSeatbeltProfileRules(t *testing.T, profile, root, home string) {
 			t.Errorf("profile misses %q:\n%s", want, profile)
 		}
 	}
+}
+
+// credentialDenial is the literal rule that hides the credential path rel,
+// written as the regular expression spells it, and every name beside it that
+// starts with its name.
+func credentialDenial(home, rel string) string {
+	return `(deny file-read* file-write* (regex "^` + strings.ReplaceAll(home, "+", `\\+`) + `/` + rel + `[^/]*(/|$)"))`
 }
 
 // checkPrivateTempEnv proves TMPDIR/TMP/TEMP/GOTMPDIR and the toolchain
@@ -142,7 +150,7 @@ func TestSandboxExecProfileOrdersCredentialDenialsLast(t *testing.T) {
 		`(allow file-write* (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))` +
 		`(deny file-write* (regex "^/nonexistent-home/repo/(.*/)?\\.[Gg][Ii][Tt](/|$)"))` +
 		`(deny file-write* (subpath "/nonexistent-home/repo/.git"))` +
-		`(deny file-read* file-write* (subpath "/nonexistent-home/.ssh"))`
+		`(deny file-read* file-write* (regex "^/nonexistent-home/\\.ssh[^/]*(/|$)"))`
 	if profile != want {
 		t.Errorf("profile =\n%s\nwant\n%s", profile, want)
 	}
@@ -298,4 +306,22 @@ func writeSandboxFile(t *testing.T, path, body string) {
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// homeOutsideTmp is a new home the sandbox's own /tmp does not already hide.
+func homeOutsideTmp(t *testing.T) string {
+	t.Helper()
+	base, err := os.UserCacheDir()
+	if err != nil || os.MkdirAll(base, 0o700) != nil {
+		t.Skipf("no cache directory to make a home in: %v", err)
+	}
+	home, err := os.MkdirTemp(base, "verdict-verify-test-") //nolint:usetesting // t.TempDir sits under /tmp
+	if err != nil {
+		t.Skipf("no home outside /tmp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	if hostsandbox.Within(home, sandboxHostTmpDir) {
+		t.Skip("the cache directory is under /tmp, so nothing here could leak")
+	}
+	return home
 }

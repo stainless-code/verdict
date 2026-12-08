@@ -224,7 +224,7 @@ func (w *workspace) canonical(ctx context.Context, timeout int) (string, error) 
 // whole home directory into every launch: the view holds the bundle alone,
 // from which a remote review reads its diff.
 func (w *workspace) take(ctx context.Context) (string, error) {
-	git := insideGitCheckout(w.git.Root)
+	git := contenttree.InCheckout(w.git.Root)
 	base, err := snapshotBase(w.git.Root, contenttree.Resolved(tempDir(w.env, runtime.GOOS)), w.env, git)
 	if err != nil {
 		return "", err
@@ -413,7 +413,7 @@ func privateBase(root, base string, env map[string]string) string {
 // cacheBase makes verdict's snapshot directory under the user cache directory,
 // apart from the checkout at root and the temp directory tmp.
 func cacheBase(root, tmp string, env map[string]string) (string, error) {
-	dir, err := plannedSnapshotDir(root, tmp, cacheDir(env, runtime.GOOS))
+	dir, err := plannedSnapshotDir(root, tmp, hostsandbox.CacheHome(env, runtime.GOOS))
 	if err != nil {
 		return "", err
 	}
@@ -542,42 +542,6 @@ func tempDir(env map[string]string, goos string) string {
 		}
 	}
 	return os.TempDir()
-}
-
-// cacheDir is the user cache directory the injected environment names on
-// goos: XDG_CACHE_HOME when absolute, else the platform's own, as
-// [os.UserCacheDir] names it — %LocalAppData% on Windows, under HOME
-// elsewhere — "" when none is set.
-func cacheDir(env map[string]string, goos string) string {
-	if xdg := env["XDG_CACHE_HOME"]; filepath.IsAbs(xdg) {
-		return xdg
-	}
-	home := env["HOME"]
-	switch {
-	case goos == goosWindows:
-		if local := env["LOCALAPPDATA"]; filepath.IsAbs(local) {
-			return local
-		}
-		return ""
-	case !filepath.IsAbs(home):
-		return ""
-	case goos == "darwin":
-		return filepath.Join(home, "Library", "Caches")
-	}
-	return filepath.Join(home, ".cache")
-}
-
-// insideGitCheckout reports whether root or a directory above it holds a
-// .git entry, the way git itself finds a checkout.
-func insideGitCheckout(root string) bool {
-	for dir := contenttree.Resolved(root); ; dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(filepath.Join(dir, gitDir)); err == nil {
-			return true
-		}
-		if filepath.Dir(dir) == dir {
-			return false
-		}
-	}
 }
 
 // close removes the snapshot, once; a later call is a no-op.

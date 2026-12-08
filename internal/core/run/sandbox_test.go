@@ -244,11 +244,11 @@ var printedWrapper = map[string]struct {
 		"/usr/bin/sandbox-exec -p (version 1)(allow default)",
 		`(deny network-outbound (remote ip "localhost:*"))`,
 		`(allow file-read* file-write* (subpath "{snapshot}"))`,
-		`/.ssh"))`,
+		`/\\.ssh[^/]*(/|$)"))`,
 	}},
 	"linux": {mechanism: "bwrap", parts: []string{
 		"bwrap --ro-bind / / ",
-		" --dev /dev --proc /proc --unshare-pid --unshare-net ",
+		" --dev /dev --proc /proc --unshare-pid --cap-drop ALL --unshare-net ",
 		"--bind {snapshot} {snapshot} ",
 		" {egress-socket} /run/verdict-egress/proxy.sock ",
 		"--new-session --die-with-parent -- /run/verdict-egress/verdict --verdict-egress-relay " +
@@ -456,7 +456,8 @@ func TestSeatbeltReviewProfileShape(t *testing.T) {
 		`(deny file-read* (subpath "/private/tmp"))`,
 		`(deny file-read* (regex "^/w/verdict-snapshot-"))`,
 		`(allow file-read* file-write* (subpath "/w/verdict-snapshot-1-2"))`,
-		`(deny file-read* file-write* (subpath "` + filepath.Join(home, ".ssh") + `"))`,
+		// The credential entry, and every name beside it that starts with its name.
+		`/\\.ssh[^/]*(/|$)"))`,
 		`(allow file-read* file-write* (subpath "` + sessions + `"))`,
 		`auth\\.json[^/]*$"))`,
 		`(deny file-write* (literal "` + sessions + `"))`,
@@ -656,7 +657,7 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	joined := strings.Join(argv, " ")
 	ordered := []string{
 		"/usr/bin/bwrap --ro-bind / /",
-		"--dev /dev --proc /proc --unshare-pid --unshare-net",
+		"--dev /dev --proc /proc --unshare-pid --cap-drop ALL --unshare-net",
 		"--bind /w /w",
 		"--bind " + sessions + " " + sessions,
 		"--ro-bind " + extensions + " " + extensions,

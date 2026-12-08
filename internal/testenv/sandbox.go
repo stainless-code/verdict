@@ -2,6 +2,7 @@ package testenv
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -45,15 +46,30 @@ func (e *probeError) Unwrap() error { return e.err }
 // because this host cannot build the review sandbox; said is what verdict
 // reported. It skips only when verdict named that failure and [BwrapProbe]
 // fails too, so a sandbox verdict builds wrongly on a working host still fails
-// the test, as does any other refusal. CI proves its bubblewrap works before
-// the suite runs, so nothing skips there.
+// the test, as does any other refusal. Where [RequireSandboxEnv] is set it
+// fails instead.
 func SkipRefusedSandbox(tb testing.TB, said string) {
 	tb.Helper()
 	if runtime.GOOS != "linux" || !strings.Contains(said, bwrapRefusal) {
 		return
 	}
 	if err := BwrapProbe(tb.Context()); err != nil {
-		tb.Skipf("this host cannot build the review sandbox (restricted user namespaces?), "+
+		SkipMechanismf(tb, "this host cannot build the review sandbox (restricted user namespaces?), "+
 			"so verdict refuses the fake agent's launch: %v", err)
 	}
+}
+
+// RequireSandboxEnv, set to any value, makes a test that needs a real OS
+// mechanism fail where it would skip. CI sets it on the lane that proves its
+// bubblewrap works, so a lost mechanism cannot pass as a skipped test.
+const RequireSandboxEnv = "VERDICT_REQUIRE_SANDBOX"
+
+// SkipMechanismf skips a test whose real mechanism this host lacks, and fails
+// it where [RequireSandboxEnv] says there is no such host.
+func SkipMechanismf(tb testing.TB, format string, args ...any) {
+	tb.Helper()
+	if os.Getenv(RequireSandboxEnv) != "" {
+		tb.Fatalf(RequireSandboxEnv+" is set and the test cannot run: "+format, args...)
+	}
+	tb.Skipf(format, args...)
 }

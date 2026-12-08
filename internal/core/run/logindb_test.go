@@ -256,7 +256,9 @@ func assertSeatbeltClaudesFileLogin(t *testing.T, shell bool, wantWarning string
 	stem := `(regex "^` + config + `/\\.credentials\\.json`
 	writable := strings.Contains(profile, `(allow file-read* file-write* `+stem+`[^/]*$"))`)
 	denyLogin := `(deny file-read* file-write* ` + stem + `[^/]*(/|$)"))`
-	hidden := strings.Contains(profile, denyLogin)
+	// The credential table denies the same names earlier, and the last matching
+	// rule decides.
+	hidden := strings.LastIndex(profile, denyLogin) > strings.Index(profile, `(allow file-read* file-write* `+stem)
 	if writable == shell || hidden != shell {
 		t.Errorf("Seatbelt shell=%t: hidden = %t, writable = %t, want hidden = %t, writable = %t",
 			shell, hidden, writable, shell, !shell)

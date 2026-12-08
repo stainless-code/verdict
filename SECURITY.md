@@ -31,7 +31,8 @@ before reporting: many findings are already fixed on the latest tag.
 In scope (highest priority first):
 
 - `verify --sandbox`, the enforced boundary: mount and namespace isolation
-  under `bubblewrap` on Linux; under `sandbox-exec` on macOS, the network and
+  under `bubblewrap` on Linux, with no capability even for root; under
+  `sandbox-exec` on macOS, the network and
   Mach service denial (default-deny with one lookup-only allow, so no
   keychain, preference, pasteboard, LaunchServices, AppleEvents, or launchd
   channel acts for the command), the denial of the `lsopen`,
@@ -126,8 +127,8 @@ In scope (highest priority first):
   directory above its copy. On macOS and Linux, a probe and a launch verdict
   does not sandbox also refuse when another user can write to any directory
   above the one they start in, a group counting unless nobody but the
-  operator is in it; owners and permission bits are read, access control
-  lists are not, and Windows is not covered. Not review
+  operator is in it; owners, permission bits and access control lists are
+  read, and Windows is not covered. Not review
   launches, and outside this rule: the loop's fix spawn, which loads the
   configuration of the checkout it edits; a command `--print` renders for the
   operator to run; and `verify --sandbox`, whose verifier commands come from
@@ -186,7 +187,8 @@ In scope (highest priority first):
   its processes skips it. On macOS the launch runs under `sandbox-exec` with
   a generated profile; the network stays open so the agent reaches its model
   API, but it reaches no loopback service by default (below). On Linux it runs
-  under `bwrap` in a network namespace of its own with no route anywhere. The
+  under `bwrap` in a network namespace of its own with no route anywhere, and
+  holds no capability there, even when verdict runs as root. The
   one way out is a CONNECT proxy verdict runs for that launch, behind a token
   of its own, which tunnels only to the agent's provider hosts, the hosts the
   operator lists under `sandbox.egress_hosts`, and the host loopback ports
@@ -231,7 +233,9 @@ In scope (highest priority first):
   whole data directory among them: logins, MCP logins, and the database that
   holds them), the X11
   cookie, the 1Password, Bitwarden and Secretive ssh-agent socket
-  directories, the rest of that list and the variables that relocate them),
+  directories, the rest of that list and the variables that relocate them), nor
+  a file, directory or link beside one of those whose name starts with its
+  name (a backup, a refresh's temporary file) or what such a link leads to,
   except its own login where allowed, nor the host temp roots (and on Linux
   `/run`). A location created or replaced while the launch runs stays unread
   too. On macOS it cannot connect to a unix socket beyond the resolver's and
@@ -395,6 +399,35 @@ In scope (highest priority first):
   against a process with the operator's own file access: such a process
   can rewrite the receipt or `findings.json` directly, so forging the
   receipt that way is out of scope.
+- Process extensions (`docs/extensions.md`). An extension is a program the
+  operator listed in their own settings by absolute path and `sha256`, and it
+  runs only when asked for by name, under `bubblewrap` on Linux or
+  `sandbox-exec` on macOS. What runs is a private copy of the bytes that were
+  hashed, the tools' included. **It cannot** reach the network, or on Linux open
+  a Unix socket or use a kernel keyring; write anywhere but its private run directory; read the
+  credential table and agent logins, the reviewed checkout, its other worktrees
+  or git directory, or the shared host temp roots; or inherit the operator's
+  environment. It sees a read-only copy of the reviewed content without
+  excluded, secret-adjacent, or privacy-withheld paths. **It can** read the
+  other files the operator's account can read, so listing a program is trusting
+  it with those. Each of these is a vulnerability: running a program the
+  settings do not list or whose digest changed; running one another user could
+  replace; running one unsandboxed; a repository adding to or changing the list;
+  an escape from the bounds above; a limit on time, CPU, memory, or output that
+  does not stop the run; and program output that reaches a verified finding, a
+  gate, or a terminal as anything but inert, untrusted candidates. Known limits:
+  the memory limit is sampled, so a short spike can pass; it counts the pages
+  the program's processes hold, so the sandbox refuses shared memory instead
+  ([what is counted and refused](docs/extensions.md#memory)), and it does not
+  count kernel buffers, on Linux the file cache of what the program writes, or
+  on macOS memory in a Mach message not yet received, which Seatbelt cannot
+  block; the file-size limit is per file; a script's interpreter and the libraries a program loads are not
+  pinned; and on macOS `sandbox-exec` cannot gate `kern.procargs2`, so a
+  program can read the environment of the operator's other processes.
+- Processes left behind on macOS. A sandboxed review, verify command, or
+  extension that outlives its run is found by the sandbox profile it inherited
+  and killed, whatever session or parent it moved to. One surviving the run is a
+  vulnerability.
 - The write posture of `mcp`, `serve`, and `lsp` (`docs/manual.md` § Write
   posture). Each of these is a vulnerability: any write through a `serve`
   bound to a non-loopback `--host`, or under `--read-only` on any surface; a
@@ -427,7 +460,7 @@ repository does not yet meet, is
 
 ## Child process environment
 
-Verdict spawns two kinds of child, and their environments differ on purpose.
+Verdict spawns three kinds of child, and their environments differ on purpose.
 Do not "fix" the inherited side: it is the documented local posture.
 
 - **Inherited: the fixed `gh` and `git` argv verdict itself issues** (fetch,
@@ -470,6 +503,12 @@ Do not "fix" the inherited side: it is the documented local posture.
   operator passes `--allow-head-controls`, which reads the worktree instead). Dropped variable names — never values — are reported in
   sorted order in `warnings[]`, and the full parent snapshot remains the
   redaction list for `verifiedTail` in `patch.json`.
+
+- **Built from nothing: a process extension.** It gets `PATH` set to the system
+  directories, `HOME`, `TMPDIR`, `TMP`, `TEMP`, and `XDG_CACHE_HOME` inside its
+  private run directory, and `LC_ALL`. No variable of the operator's is passed,
+  and there is no opt-in. The parent environment is read only to find relocated
+  credential files to deny and values to redact.
 
 The hermetic counterpart for tests is `internal/testenv`: every harness that
 spawns `git`, `gh`, or the verdict binary builds its child environment there.

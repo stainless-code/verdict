@@ -28,6 +28,7 @@ import (
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 	"github.com/stainless-code/verdict/internal/core/repair"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
+	"github.com/stainless-code/verdict/internal/hostsandbox"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/storepath"
@@ -626,7 +627,7 @@ func (st *state) probePlace(def *agentcatalog.Launch) (string, []string, error) 
 // user cache directory rather than a temp directory: a probe is not
 // sandboxed, and another user must not be able to put configuration above it.
 func probeHome(root string, env map[string]string) (string, error) {
-	cache := cacheDir(env, runtime.GOOS)
+	cache := hostsandbox.CacheHome(env, runtime.GOOS)
 	if cache == "" {
 		return "", jq.NewErrf("no cache directory (XDG_CACHE_HOME, else HOME, or LOCALAPPDATA on Windows) " +
 			"is set to hold the probe directory")

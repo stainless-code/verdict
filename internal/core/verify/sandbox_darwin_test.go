@@ -25,7 +25,7 @@ import (
 func requireSandboxExec(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(sandboxExecPath); err != nil {
-		t.Skipf("%s is not present: %v", sandboxExecPath, err)
+		testenv.SkipMechanismf(t, "%s is not present: %v", sandboxExecPath, err)
 	}
 }
 

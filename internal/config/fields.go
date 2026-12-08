@@ -65,6 +65,8 @@ const (
 	personalSectionPacks   = "packs"
 	personalSectionAgents  = "agents"
 	personalSectionSandbox = "sandbox"
+
+	personalSectionExtensions = "extensions"
 )
 
 // checkUnknownFields refuses any key outside the contract on fixed-shape

@@ -269,8 +269,8 @@ func testGitLabOmittedExcludes(t *testing.T) {
 func testLocalOmittedExcludes(t *testing.T) {
 	t.Chdir(t.TempDir())
 	cmdr := stagedLocalCommander(t, generatedSection+fetchTestDiff())
-	cmdr.out["git\x00diff\x00--no-renames\x00--name-only\x00--cached"] = scriptResult{stdout: "a.txt\nempty.txt\nvendor/.env\n"}
-	cmdr.out["git\x00diff\x00--numstat\x00--cached"] = scriptResult{stdout: "1\t1\ta.txt\n0\t0\tempty.txt\n1\t1\tvendor/.env\n"}
+	cmdr.out["git\x00diff\x00--no-renames\x00--name-only"+stagedRange] = scriptResult{stdout: "a.txt\nempty.txt\nvendor/.env\n"}
+	cmdr.out["git\x00diff\x00--numstat"+stagedRange] = scriptResult{stdout: "1\t1\ta.txt\n0\t0\tempty.txt\n1\t1\tvendor/.env\n"}
 	var human, diag bytes.Buffer
 	var streamed []string
 	req := localScriptReq(cmdr, &human, &diag, &streamed, map[string]string{}, LocalFlags{Staged: true})

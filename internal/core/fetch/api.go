@@ -13,11 +13,14 @@ type Flags struct {
 	Provider string `enum:"github|gitlab|gitcafe|forgejo|bitbucket|azure"`
 	// Index is the operator's explicit index hand-off (a ref or a directory);
 	// empty means no impact section is written.
-	Index             string
-	Context           []string
-	Spec              []string
-	Issue             []string
-	Ignore            []string
+	Index   string
+	Context []string
+	Spec    []string
+	Issue   []string
+	Ignore  []string
+	// Evidence names the allowlisted extensions to run over the reviewed
+	// content. CLI only: no transport starts the operator's programs.
+	Evidence          []string `json:"-"`
 	NoDefaultExcludes bool
 	// Preview computes the diff file list, applies every exclusion, and
 	// resolves the review budget without writing a bundle or launching an
@@ -53,11 +56,18 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	// SettingsPath is adapter-injected (HOME/XDG_CONFIG_HOME), never a
 	// transport argument: MCP/JSON callers cannot set operator paths.
 	SettingsPath string `json:"-"`
-	Effective    core.Effective
-	JSONMode     bool
-	Warnings     []string
-	Human        io.Writer
-	Diag         io.Writer
+	// ExtensionRunner runs the extensions Flags.Evidence names; it enforces
+	// the memory cap. Adapter-injected.
+	ExtensionRunner core.Commander `json:"-"`
+	// ExtensionEnviron is the process's whole environment, which an extension
+	// never gets: it names the relocated credential files its sandbox denies
+	// and the values redacted from what it says. Adapter-injected.
+	ExtensionEnviron []string `json:"-"`
+	Effective        core.Effective
+	JSONMode         bool
+	Warnings         []string
+	Human            io.Writer
+	Diag             io.Writer
 }
 
 // Response carries the fetch outcome: the envelope identity, the typed
@@ -92,6 +102,8 @@ type LocalFlags struct {
 	Spec    []string
 	Ignore  []string
 	Paths   []string
+	// Evidence is [Flags.Evidence] for a local bundle.
+	Evidence []string `json:"-"`
 	// Scan selects files rather than a git change: each operand is a file or
 	// directory inside the repository, and the bundle reviews their contents as
 	// added files. It needs no diff and is mutually exclusive with every diff
@@ -118,11 +130,15 @@ type LocalRequest struct { //nolint:govet // field grouping documents the reques
 	Flags LocalFlags
 	// SettingsPath is adapter-injected like the fetch request.
 	SettingsPath string `json:"-"`
-	Effective    core.Effective
-	JSONMode     bool
-	Warnings     []string
-	Human        io.Writer
-	Diag         io.Writer
+	// ExtensionRunner and ExtensionEnviron are adapter-injected like the fetch
+	// request.
+	ExtensionRunner  core.Commander `json:"-"`
+	ExtensionEnviron []string       `json:"-"`
+	Effective        core.Effective
+	JSONMode         bool
+	Warnings         []string
+	Human            io.Writer
+	Diag             io.Writer
 }
 
 // Presences lists the presence bits JSON transports derive for fetch.

@@ -821,7 +821,7 @@ built-in lens pack),
 `panel`, `patch.json`, `verification.json`, `incremental.diff`, `kb.txt`,
 `lenses.txt`, `reverts.txt`, `sensitive.txt`, `kb-recall.json`, `context.txt`, `context.json`, `context/`,
 `cost.json`, `budget.json`, `fix.json`,
-`author.json`,
+`author.json`, `extension-evidence.json`,
 `kb-grades.jsonl`, `controls.json`, `controls/`, `chunks/`
 (`chunk-NN.diff`, `chunk-NN.toc.txt`, `chunk-NN.roles.txt`, `manifest.json`
 with `schema_version: "1"`, per-chunk `<name>.cost.json`), plus dot-scratch
@@ -1198,7 +1198,7 @@ carries it as an `org_pack` input.
 
 ### Evidence ledger
 
-Ten artifacts explain what a run knew and what it proved. Each row states
+Eleven artifacts explain what a run knew and what it proved. Each row states
 the artifact, who writes it, and whether a verb gates on it.
 
 | Artifact                                  | What it is                                                                                                                                                                                                                                                                                                                              | Who writes it                                                                                                                 | Gates?                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -1214,6 +1214,7 @@ the artifact, who writes it, and whether a verb gates on it.
 | `impact.json`                             | The index hand-off: the answered tree and commit, the diff's `paths`, `coverage`, the row `limit`, and the measured `symbols`, `callers`, and `tests` lists with their truncation counts (null where unanswered), plus `sources: ["index:<tree>"]`. `stale` is true when the named index answers for another tree than the bundle head. | `fetch`/`fetch-local --index <ref                                                                                             | dir>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No. It is review context, not a gate: the same `## impact` section lands on `toc.txt`, capped at 8 KiB, and `--show-prompts` fences it with the rest of `toc.txt`. |
 | `plan.txt`                                | The combined plan as the `--show-prompts` dump renders it, fenced under this label: one line per group with its stable id, profile, depth, `max_lenses`, checks, files, scopes, panel, panel source, effort, per-group cap, lens pack, and offered lenses.                                                                              | `fetch`/`fetch-local --show-prompts`                                                                                          | No. It is a rendered view for the agent; `run.json` holds the captured plan every gate reads.                                                                                                                                                                                                                                                                                                                                                                         |
 | `context.json`, `context.txt`, `context/` | Reference context (`--context`) and specification sources (`--spec`, and the PR's linked issue or an explicit `--issue`). Each `context.json` entry records `source`, `role` (`"context"` or `"spec"`), `retrieved_at`, `sha256`, and `trust: "untrusted"`; `context.txt` fences the same bytes; `context/` keeps raw copies.           | `fetch`/`fetch-local` with `--context` or `--spec`; `fetch` also for a GitHub linked issue or `--issue <ref>`                 | Spec entries (`role: "spec"`) cap at 150 enumerated checklist items at fetch time (refusing `spec-too-large` with no bundle written); plain `role: "context"` entries stay reference material. A linked issue over the cap is demoted to `role: "context"` with `issue-over-cap (items)` instead.                                                                                                                                                                     |
+| `extension-evidence.json`                 | What each [process extension](#process-extensions) reported: the content tree it saw, and per program its digest, tool digests, version, status, reason and unverified candidates.                                                                                                                                                      | `fetch`/`fetch-local` with `--evidence`                                                                                       | No gate reads it; a fetch without `--evidence` removes it.                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 `config --preview` is the exception: it previews without a bundle directory at
 all, but a bundle directory without `run.json` refuses `bundle-outdated` rather
@@ -2031,7 +2032,7 @@ webhook, listener, or MCP subscription. Killing a wait leaves no background work
 
 ## Machine surface
 
-`demo`/`fetch`/`post`/`triage`/`report`/`gate`/`next`/`show`/`verify`/`doctor`/`calibrate`/`fetch-local`/`run`/`loop`/`record`/`adopt`/`ingest`/`fix`/`handoff`/`check-tree`/`ready`/`pr-wait`/`threads`/`trend`/`risk`/`index`/`journal`/`backtest`/`learn`/`pack`/`init`/`skill`/`upgrade`/`uninstall` take `--json`: stdout is exactly one JSON envelope
+`demo`/`fetch`/`post`/`triage`/`report`/`gate`/`next`/`show`/`verify`/`doctor`/`calibrate`/`fetch-local`/`run`/`loop`/`record`/`adopt`/`ingest`/`fix`/`handoff`/`check-tree`/`ready`/`pr-wait`/`threads`/`trend`/`risk`/`index`/`journal`/`backtest`/`learn`/`pack`/`extension`/`init`/`skill`/`upgrade`/`uninstall` take `--json`: stdout is exactly one JSON envelope
 (`schema_version`, `verb`, `repo`, `pr`, `at`, `next`, `warnings`, `data`, `error`),
 all human progress goes to stderr, failures emit `{data: null, error: {code, message}}`
 non-zero. Bounded CLI `data` envelopes (`fetch`, `report`, `next`, `show`,
@@ -3436,7 +3437,7 @@ static-page marker refuses `html-not-export`. Recovery and I/O failures use
 
 ## Journal
 
-Every bundle-writing CLI or MCP invocation (`fetch`, `fetch-local`, `run`, `record` including `--dry-run`, `post`, `verify`, `fix`, `triage`, `adopt`, `ingest`, `threads`, `calibrate`, `report`, `drain`) appends two compact JSON lines to an external, local-only journal file under `<state>/verdict/journal/<repo-key>/<pr>.jsonl` under `storelock` (`<pr>.jsonl.lock` beside the file, mode `0600`): a `start` line when the call begins and an `end` line when it returns, paired by `step` (`<started_at>-<pid>-<n>`, unique per invocation, so two overlapping calls never fold into one pair). Read-only verbs (`show`, `next`, `handoff`, `config`, `risk`, `pack`, `index`, `check-tree`, `doctor`, `pr-wait`, `ready`, `gate`, `journal`), multi-bundle verbs (`trend`, `panel`, `backtest`), non-bundle verbs (`init`, `learn`, `skill`, `upgrade`, `uninstall`, `serve`, `dashboard`, `mcp`, `acp`, `lsp`), and calls refused by a `--read-only` MCP server never write a journal line.
+Every bundle-writing CLI or MCP invocation (`fetch`, `fetch-local`, `run`, `record` including `--dry-run`, `post`, `verify`, `fix`, `triage`, `adopt`, `ingest`, `threads`, `calibrate`, `report`, `drain`) appends two compact JSON lines to an external, local-only journal file under `<state>/verdict/journal/<repo-key>/<pr>.jsonl` under `storelock` (`<pr>.jsonl.lock` beside the file, mode `0600`): a `start` line when the call begins and an `end` line when it returns, paired by `step` (`<started_at>-<pid>-<n>`, unique per invocation, so two overlapping calls never fold into one pair). Read-only verbs (`show`, `next`, `handoff`, `config`, `risk`, `pack`, `index`, `check-tree`, `doctor`, `pr-wait`, `ready`, `gate`, `journal`), multi-bundle verbs (`trend`, `panel`, `backtest`), non-bundle verbs (`init`, `learn`, `extension`, `skill`, `upgrade`, `uninstall`, `serve`, `dashboard`, `mcp`, `acp`, `lsp`), and calls refused by a `--read-only` MCP server never write a journal line.
 
 **Location, scope, and cleanup.** `<state>` is `$XDG_STATE_HOME` when set, else `~/.local/state` (on Windows, `%LOCALAPPDATA%` when `$XDG_STATE_HOME` is unset). `<repo-key>` is the first 16 hex characters of `sha256` of the canonical absolute repository root, and `<pr>` is the resolved bundle name (`5101`, `local-7`, `corpus-3`). Nothing journal-related is written inside the repository or `.verdict/` — unless `$XDG_STATE_HOME` (or `%LOCALAPPDATA%`) itself points inside the repository, in which case the journal lands wherever that variable points — so dry runs, refusals, and bundle receipts (`provenance.json`, `run.json`) stay completely untouched. The journal is local to your machine — never committed or uploaded. Delete one bundle's journal by removing `<state>/verdict/journal/<repo-key>/<pr>.jsonl` (and its `.lock` file), or wipe every journal for a repository with `rm -rf <state>/verdict/journal/<repo-key>`.
 
@@ -4561,9 +4562,11 @@ reviewed checkout, or below another user's listed path.
 A probe, and a launch verdict does not sandbox (`codex`'s own sandbox
 included), also refuses when any directory above the one it starts in, up to
 the root, can be written by another user: one they own, one anyone can write,
-or one a group can write, sticky bit or not. Only your own private group is
-excepted: nobody else is in it, and you are in it or it is named after you, so
-groups such as `staff`, `users`, `admin` and `wheel` count as shared.
+one a group can write, sticky bit or not, or one whose access list (a POSIX or
+NFSv4 ACL on Linux, an extended ACL on macOS) lets someone else write, add,
+delete or take it over. A list that cannot be read counts. Only your own private
+group is excepted: nobody else is in it, and you are in it or it is named after
+you, so groups such as `staff`, `users`, `admin` and `wheel` count as shared.
 Membership comes from `/etc/group` and `/etc/passwd`; an account a directory
 service holds, an ordinary macOS one included, is not in them, so every
 group-writable directory counts as shared for it. The code is `agent-mismatch`
@@ -4834,8 +4837,8 @@ Without the sandbox, a prompt-injected diff could steer one into `~/.zshrc`,
 review text verdict may post. On macOS the launch runs under
 `/usr/bin/sandbox-exec` with a generated profile; on Linux under `bwrap`
 (bubblewrap, run by the path verdict resolved) with a read-only `/`, a fresh
-`/dev`, and a private PID namespace whose `/proc` hides other processes'
-environments. On macOS remote egress stays open — the agent has to reach its model
+`/dev`, a private PID namespace whose `/proc` hides other processes'
+environments, and no capability, even when verdict runs as root. On macOS remote egress stays open — the agent has to reach its model
 API — but a review launch connects to neither `127.0.0.1` nor `::1`,
 so a service listening on your own machine (a dev server, a database console,
 Docker's API) answers nothing to it. A model server bound to loopback is out
@@ -4887,7 +4890,11 @@ rule at all (see "Sockets and services").
   `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE`, `DOCKER_CONFIG`,
   `KUBECONFIG`, `CLOUDSDK_CONFIG`, `OPENCODE_DB`, `XAUTHORITY`, and the
   agents' own relocation variables move — except the reviewing agent's own
-  login: pi reads its own copy of `auth.json`, never codex's. The host temp roots (`/tmp`, `/var/tmp`; on
+  login: pi reads its own copy of `auth.json`, never codex's. A name beside an
+  entry that starts with its name is denied with it, as under
+  [`verify --sandbox`](#enforced-sandbox-verify---sandbox), the copies of the
+  agent's own login excepted where the login is; a checkout inside such a
+  directory refuses `review-sandbox-unavailable`. The host temp roots (`/tmp`, `/var/tmp`; on
   Linux `/run` and a real `/var/run` too) are hidden; on macOS the launch
   may still stat (never list) the directories on the way to its own. On macOS every other
   snapshot directory beside the launch's own is unreadable; on Linux one in
@@ -5565,9 +5572,9 @@ auto-commits by default. An operator can still define it below.
 
 Names can also come from your own settings file,
 `${XDG_CONFIG_HOME:-$HOME/.config}/verdict/settings.json`, under `agents`.
-The file accepts eleven top-level keys in total (including `$schema`):
+The file accepts twelve top-level keys in total (including `$schema`):
 `$schema`, `output`, `layout`, `color`, `publish`, `review`, `spend`,
-`privacy`, `packs`, `agents`, and `sandbox`:
+`privacy`, `packs`, `agents`, `sandbox`, and `extensions`:
 
 ```json
 {
@@ -5871,6 +5878,41 @@ configured, and the diff goes wherever your agent sends it. That is your agent's
 contract, not verdict's; run in CI with a key scoped the way you scope any other
 model call. In the Linux [review sandbox](#review-sandbox), verdict's proxy
 carries those calls and limits which hosts they reach.
+
+## Process extensions
+
+An extension is a separate program Verdict runs to gather candidates it cannot
+find itself. Nothing runs unless you list it, by absolute path and `sha256`,
+under `extensions` in your settings file, and ask for it by name.
+[Process extensions](extensions.md) is the whole contract: the settings entry,
+the sandbox and its limits, the protocol, and the conformance kit.
+
+```sh
+verdict extension test <extension> [--json]
+verdict fetch <owner/repo> <pr> --evidence <extension>      # repeatable
+verdict fetch-local <owner/repo> <name> --evidence <extension>
+```
+
+The program runs with no network, over a read-only view of the reviewed content,
+with a scrubbed environment and bounded time, CPU, memory and output. Shared
+memory the memory limit [cannot count](extensions.md#memory) is refused. Its
+candidates are written to `extension-evidence.json` and handed to the review
+agent in `context.txt` as untrusted reference material. None is a verified
+finding, none moves a gate, and a clean scan never means safe. An `incomplete`
+result is a warning. `--evidence` exists on the CLI only.
+
+| Code                            | When                                                           |
+| ------------------------------- | -------------------------------------------------------------- |
+| `extension-unlisted`            | the settings file lists no extension of that name              |
+| `extension-invalid`             | a pinned file is not yours alone, outside the checkout         |
+| `extension-digest-mismatch`     | a pinned file no longer has the recorded `sha256`              |
+| `extension-sandbox-unavailable` | the program could not be run or watched inside its sandbox     |
+| `extension-content-unavailable` | the reviewed content cannot be exported                        |
+| `extension-failed`              | the program exited non-zero, reported an error, or left strays |
+| `extension-bad-output`          | its output is not what the protocol allows                     |
+| `extension-protocol-mismatch`   | it speaks another protocol version, kind or name               |
+| `extension-limit`               | it passed a time, CPU, memory, output or candidate limit       |
+| `extension-nonconformant`       | `extension test` found a failed case                           |
 
 ## Model wiring
 
@@ -6253,10 +6295,11 @@ respected, `$schema` key carries a schema hint that is never fetched).
 The file carries the four presentation namespaces below plus the typed personal
 layer (`review`, `spend`, `privacy`) described under "Typed repository
 configuration" above, operator-defined agents under `agents`, the org pack
-list under `packs`, and the review sandbox allowance under `sandbox`, so it
-accepts eleven top-level keys in total (including `$schema`): `$schema`,
+list under `packs`, the review sandbox allowance under `sandbox`, and the
+[process extension](#process-extensions) allowlist under `extensions`, so it
+accepts twelve top-level keys in total (including `$schema`): `$schema`,
 `output`, `layout`, `color`, `publish`, `review`, `spend`, `privacy`, `packs`,
-`agents`, `sandbox`. Anything else —
+`agents`, `sandbox`, `extensions`. Anything else —
 server-shaped or `org.*` keys included — refuses typed `bad-settings`. The
 presentation sample:
 
@@ -7290,7 +7333,7 @@ verdict verify owner/repo 123 --sandbox
 It runs the command (patch `verifyCmd`, or the deep-group
 `--group ... --command ...` pair) under `bwrap` with `--ro-bind / /`, a
 writable bind of the reviewed root, a private `/tmp`, an empty `/run`, a
-fresh `/dev` and `/proc` under `--unshare-pid`, `--unshare-net`,
+fresh `/dev` and `/proc` under `--unshare-pid`, `--cap-drop ALL`, `--unshare-net`,
 `--new-session`, and `--die-with-parent`. The command gets its own loopback,
 its own PID namespace, and no route out. The reviewed root is the snapshot
 `verify` runs in: a private copy of the content it grades, outside your
@@ -7332,9 +7375,16 @@ platforms:
   `$DOCKER_CONFIG`, every `:`-separated entry of `$KUBECONFIG`, and
   `$CLOUDSDK_CONFIG`. A relative value names nothing.
 
-A missing entry gets no mount of its own. A reviewed root inside one of these paths
-refuses `sandbox-unavailable`, because hiding the path would hide the code
-and allowing the root would expose the credential. `/var/run` is shadowed
+Every file, directory and link beside one of these whose name starts with its
+name is kept from the command too, with what such a link leads to: a backup
+or a refresh's temporary file is the same secret. The rule is on the name, so it
+also hides `~/.aws-sam` or `~/.config/ghostty`, and, `~/.env` being an
+[agent login file](#agent-login-files), `~/.envrc`.
+
+A missing entry gets no mount of its own. A reviewed root inside one of these paths,
+or inside a directory hidden as a copy of one, refuses `sandbox-unavailable`,
+because hiding the path would hide the code and allowing the root would expose
+the credential. `/var/run` is shadowed
 too when the host ships it as a real directory; on the distros where it is
 a symlink to `/run`, the `/run` mount covers it.
 
@@ -7427,7 +7477,8 @@ re-allows only what the command needs:
   no LaunchAgent, shell rc file, preference, or anything else that would
   execute unsandboxed later.
 - **Credentials denied.** Every path in the credential table above is denied
-  for reads and writes under every home, each entry as written and as its
+  for reads and writes under every home, with every name beside it that starts
+  with its name, each entry as written and as its
   `realpath`, after every allow, so a checkout under `HOME` cannot re-expose
   one. A quote or backslash is escaped into the profile; a path carrying a
   control character (a newline included) refuses `sandbox-unavailable` rather
@@ -7672,7 +7723,7 @@ whole `verdict` process must run inside the sandbox:
 only the filesystem and network it sees change):
 
 ```bash
-bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --tmpfs /tmp \
+bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --cap-drop ALL --tmpfs /tmp \
   --tmpfs /run --bind "$(pwd)" "$(pwd)" \
   --tmpfs ~/.aws --tmpfs ~/.ssh --tmpfs ~/.config/gh \
   --ro-bind /dev/null ~/.netrc --new-session --die-with-parent \
@@ -7681,7 +7732,8 @@ bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --tmpfs /tmp \
 
 `--ro-bind / /` makes the host read-only, `--bind` remounts the repo
 writable over it, `--dev` and `--proc` under `--unshare-pid` replace the host
-device and process trees, `--tmpfs /run` removes the unix-socket routes, and
+device and process trees, `--cap-drop ALL` stops a command run as root from
+undoing these mounts, `--tmpfs /run` removes the unix-socket routes, and
 each `--tmpfs` hides a credential dir behind an empty mount while
 `--ro-bind /dev/null` replaces a credential file. Add the rest of the
 credential table from above (`~/.docker`, `~/.kube`, `~/.config/gcloud`,
@@ -7691,7 +7743,7 @@ the verify step needs no network at all — full network isolation for the
 command under test:
 
 ```bash
-bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --tmpfs /tmp \
+bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --cap-drop ALL --tmpfs /tmp \
   --tmpfs /run --bind "$(pwd)" "$(pwd)" \
   --tmpfs ~/.aws --tmpfs ~/.ssh --tmpfs ~/.config/gh \
   --ro-bind /dev/null ~/.netrc --unshare-net --new-session --die-with-parent \

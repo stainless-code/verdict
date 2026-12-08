@@ -5,6 +5,7 @@ package verifycore
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -108,13 +109,13 @@ func requireHostSandbox(t *testing.T) {
 	switch runtime.GOOS {
 	case "darwin":
 		if _, err := os.Stat(sandboxExecPath); err != nil {
-			t.Skipf("%s is not present: %v", sandboxExecPath, err)
+			testenv.SkipMechanismf(t, "%s is not present: %v", sandboxExecPath, err)
 		}
 	case "linux":
 		cmd := exec.CommandContext(t.Context(), bwrapTool, "--ro-bind", "/", "/", "--unshare-net", "true")
 		cmd.Env = testenv.Base(nil)
 		if err := cmd.Run(); err != nil {
-			t.Skipf("bubblewrap cannot run here: %v", err)
+			testenv.SkipMechanismf(t, "bubblewrap cannot run here: %v", err)
 		}
 	default:
 		t.Skipf("%s has no sandbox mechanism", runtime.GOOS)
@@ -460,4 +461,32 @@ func openShare(t *testing.T, base, rel string) sharedDir {
 	mustSandboxFS(t, err)
 	t.Cleanup(func() { _ = dir.Close() })
 	return sharedDir{dir: dir, rel: rel, real: path}
+}
+
+// TestBwrapRefusesACredentialLinkSinceReplaced pins what a held launch asks
+// before it starts: a login kept as a link must still be that link, since only
+// where it led was mounted over.
+func TestBwrapRefusesACredentialLinkSinceReplaced(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, target := filepath.Join(dir, "home"), filepath.Join(dir, "elsewhere")
+	link := filepath.Join(home, ".netrc")
+	if err := errors.Join(os.Mkdir(home, 0o700), os.WriteFile(target, nil, 0o600), os.Symlink(target, link)); err != nil {
+		t.Fatal(err)
+	}
+	sb, ref := linuxSandboxMechanism(gitRoot(t), homeInputs(home), false)
+	if ref != nil {
+		t.Fatalf("linuxSandboxMechanism: %s: %s", ref.Code, ref.Message)
+	}
+	if err := sb.unmoved(); err != nil {
+		t.Fatalf("nothing moved: %v", err)
+	}
+	if err := errors.Join(os.Remove(link), os.WriteFile(link, []byte("new login"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if err := sb.unmoved(); err == nil || !strings.Contains(err.Error(), link+" was relinked") {
+		t.Errorf("unmoved = %v, want the replaced link refused", err)
+	}
 }

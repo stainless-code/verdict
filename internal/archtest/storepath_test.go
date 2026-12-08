@@ -73,19 +73,25 @@ var directMutations = map[string]int{
 
 	// Files inside a tree this process just made in a temp or snapshot
 	// directory, whose parents storepath.MkdirAll created.
-	"internal/contenttree/files.go":       6,
-	"internal/contenttree/normalize.go":   1,
-	"internal/contenttree/stage.go":       1,
-	"internal/core/fetch/providers.go":    1,
-	"internal/core/post/host_azure.go":    1,
-	"internal/core/run/confine.go":        6,
-	"internal/core/run/ephemeral.go":      2,
-	"internal/core/run/logindb.go":        1,
-	"internal/core/run/sandbox.go":        2,
-	"internal/curlauth/curlauth.go":       1,
-	"internal/drain/post.go":              1,
-	"internal/egress/proxy.go":            1,
-	"internal/hostsandbox/hostsandbox.go": 1, // opens up its own private directory to remove it
+	// Writes into a run's own private temporary directory: a content view,
+	// the verified copy of a listed program, the conformance kit's samples.
+	"internal/contenttree/export.go":         1,
+	"internal/core/extension/conformance.go": 1,
+	"internal/core/extension/pin.go":         2, // one is the read-only open of a listed file
+	"internal/core/exec/mark_darwin.go":      1, // two empty files in a temp directory it just made
+	"internal/contenttree/files.go":          6,
+	"internal/contenttree/normalize.go":      1,
+	"internal/contenttree/stage.go":          1,
+	"internal/core/fetch/providers.go":       1,
+	"internal/core/post/host_azure.go":       1,
+	"internal/core/run/confine.go":           6,
+	"internal/core/run/ephemeral.go":         2,
+	"internal/core/run/logindb.go":           1,
+	"internal/core/run/sandbox.go":           2,
+	"internal/curlauth/curlauth.go":          1,
+	"internal/drain/post.go":                 1,
+	"internal/egress/proxy.go":               1,
+	"internal/hostsandbox/hostsandbox.go":    1, // opens up its own private directory to remove it
 
 	// No repository store: the repository's CI files, and the operator's own
 	// skill, export, shell profile, and install directories.

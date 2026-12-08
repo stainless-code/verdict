@@ -115,6 +115,19 @@ func Inside(root, path string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// InCheckout reports whether root or a directory above it holds a .git entry,
+// the way git itself finds a checkout.
+func InCheckout(root string) bool {
+	for dir := Resolved(root); ; dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		if filepath.Dir(dir) == dir {
+			return false
+		}
+	}
+}
+
 // Resolved is path made absolute with every link it holds followed, or as
 // absolute as it can be made when it does not exist.
 func Resolved(path string) string {

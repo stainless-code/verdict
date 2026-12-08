@@ -140,7 +140,7 @@ func TestUnknownCmdListsVerbsInTableOrder(t *testing.T) {
 	t.Parallel()
 	want := "unknown cmd 'bogus' (want demo|fetch|fetch-local|run|loop|panel|record|adopt|ingest|fix|post|triage|" +
 		"report|next|show|check-tree|verify|doctor|calibrate|ready|pr-wait|gate|threads|trend|risk|handoff|index|" +
-		"journal|backtest|learn|pack|init|skill|upgrade|uninstall|mcp|serve|dashboard|config|drain|acp|lsp)"
+		"journal|backtest|learn|pack|extension|init|skill|upgrade|uninstall|mcp|serve|dashboard|config|drain|acp|lsp)"
 	if got := unknownCmdMessage("bogus"); got != want {
 		t.Fatalf("unknownCmdMessage = %q, want %q", got, want)
 	}

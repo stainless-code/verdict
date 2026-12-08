@@ -74,7 +74,7 @@ bad-rule	try: re-run with one of the valid values named above
 bad-sarif	try: pass a valid UTF-8 SARIF 2.1.0 JSON file with repository-relative URIs
 bad-scan	try: pass --scan <path> for a file or directory inside the repository (no symlink, and .git/.verdict are never scanned), or narrow --scan so the tree fits the cap
 bad-scope	try: re-run with one of the valid values named above
-bad-settings	try: keep only $schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox keys (see docs/manual.md), then re-run
+bad-settings	try: keep only $schema/output/layout/color/publish/review/spend/privacy/packs/agents/sandbox/extensions keys (see docs/manual.md), then re-run
 bad-settings-credentials	try: remove the credential key from the settings file (credentials never live there), then re-run
 bad-sig	try: list open inline sigs with report --status open --kind inline, then re-run with the full prefix
 bad-since	try: pass --since <90d|12w|18mo|2y|ref> (a bare m is not a unit, and the ref must precede --until)
@@ -132,6 +132,16 @@ drafts-stale	try: re-run drain for a fresh plan, then draft against its new plan
 drain-failed	try: refresh threads, confirm host auth, then re-run drain
 drain-incomplete	try: re-run the same drain --post command; the ledger skips replies already posted
 duplicate-payload	try: re-run with --force to repost the identical payload — re-fetch if the earlier review was deleted
+extension-bad-output	try: report it to the extension's author with the output of verdict extension test <name>, or drop --evidence
+extension-content-unavailable	try: run inside a clone that holds the reviewed commit (git fetch), then re-run
+extension-digest-mismatch	try: read the program you now have, and record its new sha256 only if you trust it
+extension-failed	try: check the extension's own requirements (verdict extension test <name>), then re-run, or drop --evidence
+extension-invalid	try: point the entry at an executable file outside the reviewed checkout that only you can replace, then re-run
+extension-limit	try: raise timeout_seconds, cpu_seconds or memory_mib on the entry, or review a smaller change; output caps are fixed
+extension-nonconformant	try: fix the failed cases above (docs/extensions.md), then re-run verdict extension test
+extension-protocol-mismatch	try: install the extension release that speaks this verdict's protocol version and matches the settings entry
+extension-sandbox-unavailable	try: fix what the message names; on Linux install bubblewrap and allow unprivileged user namespaces; extensions run on Linux and macOS only
+extension-unlisted	try: add the extension to extensions in your settings file with its absolute path and sha256 (docs/extensions.md), then re-run
 fetch-failed	try: run 'gh auth status', confirm the repo/PR spelling, then re-run
 filtered-out	try: remove --filter to review every PR, or change the trigger at the PR base and re-fetch
 fix-ceiling	try: triage the sig or split the fix — the 3-pass ceiling is hard-coded
