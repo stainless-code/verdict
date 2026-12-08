@@ -940,7 +940,7 @@ func TestRunRecordVerifiedNeedsReceipt(t *testing.T) {
 		},
 		{
 			name: "other-content", receipt: toolReceipt(cmd, "", "cccccccccccccccccccccccccccccccccccccccc", 0, false), wantStatus: "open",
-			wantWarn: "VERIFIED claim for 101d0761 not applied (the verify receipt covers content tree ccccccc, " +
+			wantWarn: "VERIFIED claim for 101d0761 not applied (stale: the verify receipt covers content tree ccccccc, " +
 				"not the graded content's 7777777)" + tail,
 		},
 		{
@@ -1004,7 +1004,11 @@ func checkReceiptWarn(t *testing.T, warnings []string, entry map[string]any, wan
 	if !slices.Contains(warnings, wantWarn) {
 		t.Errorf("warnings = %q, want %q", warnings, wantWarn)
 	}
-	if event, note := lastHistory(t, historyOf(t, entry)); event != "revalidation" || note != "VERIFIED: go test ./..." {
+	want := "VERIFIED: go test ./..."
+	if strings.Contains(wantWarn, "(stale: ") {
+		want = "VERIFIED (stale): go test ./..."
+	}
+	if event, note := lastHistory(t, historyOf(t, entry)); event != "revalidation" || note != want {
 		t.Errorf("last history = %q/%q, want the claim logged as a revalidation", event, note)
 	}
 }

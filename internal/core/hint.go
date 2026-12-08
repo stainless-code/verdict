@@ -181,6 +181,15 @@ var hintRules = []HintRule{
 			"or triage the selected sigs, then re-run",
 	},
 	{
+		codes: []string{"no-verify-history"},
+		hint:  "try: run verdict verify on the bundle once, then verify --rerun",
+	},
+	{
+		codes: []string{"posture-broader"},
+		hint: "try: add the sandbox flag the message names and drop extra --env-allowlist names, " +
+			"or run verdict verify to record a new run",
+	},
+	{
 		codes: []string{"no-verify-cmd"},
 		hint: "try: write verifyCmd in the bundle's patch.json (the command verify and " +
 			"fix --all hand back), or pass --verify-cmd <cmd> to a fix batch, then re-run",

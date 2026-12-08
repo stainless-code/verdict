@@ -644,9 +644,9 @@ Fix: re-run `record` or `post` on the baseline bundle, or restore its `findings.
 
 ## `corrupt-store`
 
-Cause: `findings.json` (or the knowledge-base store, or the incident ledger `.verdict/incidents.jsonl`) is present but unreadable, or a bundle home (`.verdict/state`) is not a directory so a listing cannot read it.
+Cause: `findings.json` (or the knowledge-base store, the incident ledger `.verdict/incidents.jsonl`, or a bundle's `patch.json` or `verify-history.json`) is present but unreadable, or a bundle home (`.verdict/state`) is not a directory so a listing cannot read it.
 
-Fix: re-run `post`/`record` to rebuild the store, or restore `findings.json` (or the incident ledger) from backup, then re-run.
+Fix: re-run `post`/`record` to rebuild the store, or restore `findings.json` (or the incident ledger) from backup, then re-run. Move an unreadable `verify-history.json` aside; the next `verify` starts a new one.
 
 ## `cost-entry-contradicts-panel`
 
@@ -1166,6 +1166,12 @@ Cause: `patch.json` carries no `verifyCmd` to execute.
 
 Fix: add a `verifyCmd` to the patch claim, then re-run `verify`.
 
+## `no-verify-history`
+
+Cause: `verify --rerun` found no recorded run in the bundle's `verify-history.json`.
+
+Fix: run `verify` once, then `verify --rerun`.
+
 ## `not-a-repo`
 
 Cause: the command needs a git worktree and this directory is not one.
@@ -1295,6 +1301,12 @@ Fix: remove the value from the draft and re-run. `post` can pass `--allow-secret
 Cause: a confirmed `verdict serve --allow-post` submit did not finish within its five-minute bound, so the stalled host call was stopped and the bundle lock released. The host may or may not have recorded the review.
 
 Fix: check the pull request for the review. Re-run the preview and submit again only if it is absent.
+
+## `posture-broader`
+
+Cause: `verify --rerun` was asked to run a recorded command with less isolation than the run that recorded it, or with an `--env-allowlist` name no recorded run passed.
+
+Fix: pass the sandbox flag the message names and drop the extra names, or run `verify` to record a new run.
 
 ## `pr-not-open`
 

@@ -108,15 +108,44 @@ func (b *bundleHandle) patchSig() string {
 	return ""
 }
 
-// dropReceipt removes the previous receipt before the command starts, so a
-// run that fails, aborts, or cannot record leaves no receipt at all rather
-// than an earlier pass. A receipt that cannot be removed refuses the run.
-func (b *bundleHandle) dropReceipt() *core.RefusalError {
-	if err := b.root.Remove(ReceiptFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
+// dropReceipt removes the previous receipt named name before the command
+// starts, so a run that fails, aborts, or cannot record leaves no receipt at
+// all rather than an earlier pass. A receipt that cannot be removed refuses
+// the run.
+func (b *bundleHandle) dropReceipt(name string) *core.RefusalError {
+	if err := b.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return &core.RefusalError{Code: codeVerifyFailed, Message: core.Msgf(
-			"could not clear the previous %s/%s: %v", b.dir, ReceiptFile, err)}
+			"could not clear the previous %s/%s: %v", b.dir, name, err)}
 	}
 	return nil
+}
+
+// readyGroup refuses a damaged history, then removes the group's previous
+// receipt: nothing after this point may leave an earlier pass standing.
+func (b *bundleHandle) readyGroup(receipt string) *core.RefusalError {
+	if _, ref := b.history(); ref != nil {
+		return ref
+	}
+	return b.dropReceipt(receipt)
+}
+
+// minSigPrefixLen is the shortest sig prefix a receipt may name a finding by.
+const minSigPrefixLen = 8
+
+// ReceiptSigGap names why a receipt recorded for sig does not back finding
+// full ("" when it does). sig resolves against the store the way every claim
+// does, unique or nothing: a prefix two findings share backs neither.
+func ReceiptSigGap(sig, full string, entries []any) string {
+	if len(sig) < minSigPrefixLen {
+		return "the verify receipt names finding " + sig + ", too short a sig to resolve"
+	}
+	switch resolved := readcommon.ResolveSig(entries, sig); {
+	case resolved == "MANY":
+		return "the verify receipt's finding " + readcommon.Prefix(sig) + " is ambiguous in the store"
+	case resolved == "NONE" || resolved != full:
+		return "the verify receipt is for finding " + readcommon.Prefix(sig)
+	}
+	return ""
 }
 
 // unchanged refuses when the bundle path no longer names the directory verify

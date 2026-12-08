@@ -716,6 +716,7 @@ func envelopeDefs() []definition {
 		{typ: reflect.TypeFor[ThreadsResolveData](), name: "threadsResolveData"},
 		{typ: reflect.TypeFor[ThreadsResolveSkip](), name: "threadsResolveSkip"},
 		{typ: reflect.TypeFor[VerifyData](), name: "verifyData"},
+		{typ: reflect.TypeFor[VerifyCheck](), name: "verifyCheck"},
 		{typ: reflect.TypeFor[TrendData](), name: "trendData"},
 		{typ: reflect.TypeFor[TrendStatuses](), name: "trendStatuses"},
 		{typ: reflect.TypeFor[TrendTiers](), name: "trendTiers"},

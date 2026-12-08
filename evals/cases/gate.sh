@@ -379,7 +379,7 @@ capture
 run_review record acme/app "$B" --json
 assert_eq "content changed after verify keeps the finding open" "open" "$(status)"
 assert_file_grep "a stale receipt names both trees" "$EVAL_ERR" \
-  "$(unapplied "the verify receipt covers content tree ${FIRST:0:7}, not the graded content's $(content_tree | cut -c1-7)")"
+  "$(unapplied "stale: the verify receipt covers content tree ${FIRST:0:7}, not the graded content's $(content_tree | cut -c1-7)")"
 assert_eq "a stale receipt fails the findings dimension" "fail" "$(findings_dim)"
 
 # A passing receipt for another command than the claim names.

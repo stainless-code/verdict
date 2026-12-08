@@ -18,8 +18,9 @@ import (
 )
 
 // Run executes `verify <owner/repo> <slug> [--timeout <secs>]
-// [--group <stableID> --command <cmd>] [--sandbox | --sandbox-network-only]
-// [--json]`, returning the process exit code.
+// [--group <stableID> --command <cmd> | --rerun]
+// [--sandbox | --sandbox-network-only] [--json]`, returning the process exit
+// code.
 func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Request) int {
 	r.Repo, r.Pr = req.Repo, req.Pr
 	r.Rentry = ""
@@ -53,6 +54,7 @@ func verifyRequest(r *cli.Runner, req *readcommon.Request, flags *verifyFlags) *
 		Sandbox:            flags.sandbox,
 		SandboxNetworkOnly: flags.networkOnly,
 		EnvAllowlist:       flags.envAllowlist,
+		Rerun:              flags.rerun,
 		Environ:            os.Environ(),
 		JSONMode:           r.JSONMode,
 		Warnings:           append([]string{}, r.Warnings...),
@@ -72,6 +74,7 @@ type verifyFlags struct {
 	envAllowlist []string
 	sandbox      bool
 	networkOnly  bool
+	rerun        bool
 }
 
 // parseFlags strips verify's flags, reporting unknown ones. A value flag with
@@ -100,6 +103,9 @@ func parseToken(r *cli.Runner, args []string, i int, flags *verifyFlags) (int, i
 		return takeValue(r, args, i, a, "<stableID>", false, &flags.group)
 	case "--command":
 		return takeValue(r, args, i, a, "<cmd>", false, &flags.command)
+	case "--rerun":
+		flags.rerun = true
+		return i, 0, false
 	case "--sandbox":
 		flags.sandbox = true
 		return i, 0, false
@@ -116,7 +122,7 @@ func parseToken(r *cli.Runner, args []string, i int, flags *verifyFlags) (int, i
 	}
 	return i, r.ReportUsage(&cli.UsageError{Message: core.Msgf(
 		"unknown flag '%s' for verify (want --timeout <secs>, --group <stableID>,"+
-			" --command <cmd>, --sandbox, --sandbox-network-only, --env-allowlist <names>, --json)", a)}), true
+			" --command <cmd>, --rerun, --sandbox, --sandbox-network-only, --env-allowlist <names>, --json)", a)}), true
 }
 
 // takeValue consumes one value flag. An empty explicit timeout keeps the

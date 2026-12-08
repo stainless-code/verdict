@@ -58,10 +58,15 @@ func (st *state) prepareEnv(dir, base string) *core.RefusalError {
 	if ref != nil {
 		return ref
 	}
-	st.share = share
 	explicit := make([]string, 0, len(st.req.EnvAllowlist)+len(repoNames))
 	explicit = append(explicit, st.req.EnvAllowlist...)
 	explicit = append(explicit, repoNames...)
+	slices.Sort(explicit)
+	explicit = slices.Compact(explicit)
+	if recorded := st.req.replay; recorded != nil {
+		explicit, share = st.narrow(recorded, explicit, share)
+	}
+	st.share, st.allowed = share, explicit
 
 	env, dropped := filterChildEnv(st.req.Environ, explicit, st.req.JSONMode, runtime.GOOS == "windows")
 	st.env = env

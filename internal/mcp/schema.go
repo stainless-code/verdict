@@ -394,6 +394,9 @@ var fieldDocs = map[string]string{
 		"a gitdir or commondir that does not resolve; a gitdir that is the root itself; an unreadable or " +
 		"non-regular pointer file; or a pointer whose walk passes through a symlink or a missing component inside " +
 		"the root).",
+	"verify.Rerun": "Replay the recorded verify commands offline, each only on the content it ran on and with no " +
+		"broader posture than its record (posture-broader refuses); data.status is fresh-pass, fail, or stale. " +
+		"Takes neither group nor command.",
 	"SandboxNetworkOnly": "Linux-only fallback for hosts without bwrap: unshare --user --map-root-user --net, " +
 		"network isolation alone with no mount, filesystem, or PID isolation (credential paths, /tmp, the host " +
 		"/proc, and unix sockets stay reachable; never recorded as sandboxed); mutually exclusive with sandbox " +

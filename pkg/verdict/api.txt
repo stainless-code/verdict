@@ -730,6 +730,18 @@ type TriageResponse struct {
 }
     TriageResponse carries the flip summary and the human line.
 
+type VerifyCheck struct {
+	Group   string // deep plan group; empty for the patch path
+	Command string
+	Status  string // fresh-pass, fail, or stale
+	Stale   string // why nothing ran, when Status is stale
+	// PostureDiffers lists how this run's posture departed from the record's.
+	PostureDiffers []string
+	Exit           int // -1 when Status is stale
+	TimedOut       bool
+}
+    VerifyCheck is one recorded check's outcome under Rerun.
+
 type VerifyRequest struct {
 	Invocation
 	Timeout string
@@ -761,6 +773,11 @@ type VerifyRequest struct {
 	// SandboxMechanism is "unshare-net". It refuses sandbox-unavailable on
 	// every other host and bad-flags together with Sandbox.
 	SandboxNetworkOnly bool
+	// Rerun replays the commands verify-history.json recorded, offline, each
+	// only on the content it ran on. The sandbox fields and EnvAllowlist may
+	// narrow a recorded run's posture, never broaden it (posture-broader).
+	// It takes neither Group nor Command.
+	Rerun bool
 }
     VerifyRequest runs the recorded verifyCmd under the watchdog, or one deep
     plan group's explicit command when Group and Command are both set.
@@ -779,6 +796,9 @@ type VerifyResponse struct {
 	// "sandbox-exec" (the full shape), "unshare-net" (network-only), or empty
 	// when the run was not wrapped.
 	SandboxMechanism string
+	// Status is fresh-pass, fail, or stale; under Rerun the worst of Checks.
+	Status string
+	Checks []VerifyCheck // Rerun only
 }
     VerifyResponse carries the verify outcome and the recorded proof.
 

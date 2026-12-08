@@ -68,6 +68,9 @@ func RunGroup(ctx context.Context, req *Request, dir, now string) (resp *Respons
 	// A backstop for the refusal paths; the run removes it as soon as the
 	// command ends, so a cleanup warning reaches the response.
 	defer func() { st.finishSnapshot(ctx, run.snap, ref) }()
+	if resp, ref, done := st.replayStale(ctx, run.commander, dir, now, snap.content.Tree); done {
+		return resp, ref
+	}
 	if snap.content.Tree != run.tree {
 		return nil, st.withWarnings(otherContent(run, snap.content.Filtered))
 	}
@@ -224,8 +227,9 @@ func (st *state) executeValidation(ctx context.Context, dir, now string, req *Re
 		SchemaVersion: validationSchema, Run: run.rs.Name, InputsSHA256: run.rs.InputsSHA256,
 		Group: run.group.ID, ReviewedHead: run.reviewedHead, Tree: run.tree,
 		RepoRoot: run.root, Command: req.Command, At: now, Sandboxed: run.sandbox.full(),
-		SandboxMechanism: run.sandbox.name(), Shared: sharedRels(st.shared),
+		SandboxMechanism: run.sandbox.name(), Shared: sharedRels(st.shared), EnvAllowlist: st.allowed,
 	}
+	st.notePosture(run.sandbox)
 	// Pin the bundle before the command can touch it, as the patch path does:
 	// the receipt is written only through this root, and a command that moves
 	// or replaces the bundle directory leaves no receipt anywhere.
@@ -235,6 +239,10 @@ func (st *state) executeValidation(ctx context.Context, dir, now string, req *Re
 		return nil, st.withWarnings(ref)
 	}
 	defer bundle.close()
+	if ref := bundle.readyGroup(filepath.Base(run.receiptPath)); ref != nil {
+		st.releaseSandbox(run.sandbox)
+		return nil, st.withWarnings(ref)
+	}
 	st.human(core.Msgf("» group validation %s: %s in %s (timeout %ss)",
 		run.group.ID, req.Command, run.root, req.TimeoutRaw))
 	res, runRef := runCommand(ctx, run.commander, req.Command, run.timeout, commandDir(run.workDir, run.sandbox),
@@ -248,6 +256,14 @@ func (st *state) executeValidation(ctx context.Context, dir, now string, req *Re
 	}
 	st.applyExecution(ctx, req, &receipt, res, runRef)
 	st.applyPostChecks(dir, run, &receipt)
+	if ref := st.appendHistory(ctx, bundle, &core.VerifyRun{
+		At: now, Group: receipt.Group, Command: receipt.Command, Tree: receipt.Tree,
+		Status: runStatus(receipt.Passed), Rerun: req.replay != nil, Exit: new(receipt.Exit), TimedOut: receipt.TimedOut,
+		Sandboxed: receipt.Sandboxed, SandboxMechanism: receipt.SandboxMechanism,
+		EnvAllowlist: receipt.EnvAllowlist, Shared: receipt.Shared,
+	}); ref != nil {
+		return nil, st.withWarnings(ref)
+	}
 	if ref := bundle.writeValidationReceipt(filepath.Base(run.receiptPath), &receipt); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
@@ -530,6 +546,7 @@ func (st *state) groupResponse(dir, receiptPath string, receipt *core.Validation
 			Exit: receipt.Exit, TimedOut: receipt.TimedOut, OutputTail: receipt.OutputTail,
 			Group: receipt.Group, Head: receipt.ReviewedHead, Tree: receipt.Tree, Receipt: receiptPath,
 			Sandboxed: receipt.Sandboxed, SandboxMechanism: receipt.SandboxMechanism, Shared: receipt.Shared,
+			Status: runStatus(receipt.Passed),
 		},
 		Warnings: st.warnings,
 		Next:     next,
@@ -537,6 +554,7 @@ func (st *state) groupResponse(dir, receiptPath string, receipt *core.Validation
 		TimedOut: receipt.TimedOut,
 		Tail:     receipt.OutputTail,
 		PatchDir: dir,
+		differs:  st.differs,
 	}
 }
 

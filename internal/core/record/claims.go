@@ -1,12 +1,10 @@
 package recordcore
 
 import (
-	"context"
-	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
-	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -88,6 +86,9 @@ func (st *state) applyVerdict(target *jq.Obj, full string, claim verifyClaim) {
 		tree, treeGap := st.gradedTree()
 		if gap := verifyReceiptGap(st.dir, tree, treeGap, full, claim.vcmd, st.entries); gap != "" {
 			st.warn(fmt.Sprintf(msgClaimUnbacked, readcommon.Prefix(full), gap))
+			if strings.HasPrefix(gap, staleGap) {
+				claim.verdict += " (" + core.VerifyStale + ")"
+			}
 			st.recordRevalidation(target, claim)
 			return
 		}
@@ -287,7 +288,7 @@ func receiptBindingGap(receipt *core.VerifyReceipt, tree, treeGap, full, vcmd st
 		return fmt.Sprintf("the verify receipt ran %q, not the claim's %q", receipt.Command, vcmd)
 	}
 	if receipt.Sig != "" {
-		if gap := receiptSigGap(receipt.Sig, full, entries); gap != "" {
+		if gap := verifycore.ReceiptSigGap(receipt.Sig, full, entries); gap != "" {
 			return gap
 		}
 	}
@@ -298,7 +299,7 @@ func receiptBindingGap(receipt *core.VerifyReceipt, tree, treeGap, full, vcmd st
 		return treeGap
 	}
 	if receipt.Tree != tree {
-		return fmt.Sprintf("the verify receipt covers content tree %s, not the graded content's %s",
+		return fmt.Sprintf(staleGap+"the verify receipt covers content tree %s, not the graded content's %s",
 			readcommon.ShortSHA(receipt.Tree), readcommon.ShortSHA(tree))
 	}
 	return ""
@@ -315,53 +316,6 @@ func (st *state) gradedTree() (tree, gap string) {
 	return st.tree, st.treeGap
 }
 
-// gradedTree reads the graded content's tree id, or names the gap. err is
-// set only when ctx ended, which stops the run instead of reading as a gap.
-func gradedTree(ctx context.Context, cmdr core.Commander, root, dir, prov, head string) (tree, gap string, err error) {
-	if prov == providerLocal {
-		if tree := readcommon.JSONStr(dir+sourceSuffix, fieldContentTree); tree != "" {
-			return tree, "", nil
-		}
-		return "", "the bundle records no content tree — re-run fetch-local; its warning names why", nil
-	}
-	if cmdr == nil || len(head) < shortSHALen {
-		return "", "the graded head is unknown, so its content tree cannot be read", nil
-	}
-	tree, readErr := contenttree.Git{Cmdr: cmdr, Root: root}.Commit(ctx, head)
-	if ctx.Err() != nil {
-		return "", "canceled", ctx.Err()
-	}
-	return tree, commitGap(head, readErr), nil
-}
-
-// commitGap names why the graded commit's tree is unknown ("" when it is
-// known).
-func commitGap(head string, err error) string {
-	switch {
-	case errors.Is(err, contenttree.ErrUnresolved):
-		return "the graded commit " + readcommon.ShortSHA(head) + " is not in the local repository — fetch it to compare content"
-	case err != nil:
-		return "the graded commit's content tree could not be read: " + err.Error()
-	}
-	return ""
-}
-
-// minSigPrefixLen is the shortest sig prefix a receipt may name a finding by.
-const minSigPrefixLen = 8
-
-// receiptSigGap resolves the receipt's sig the way every claim resolves a
-// sig — against the store, unique or nothing — and requires it to name the
-// claim's own finding. A prefix two findings share backs neither.
-func receiptSigGap(sig, full string, entries []any) string {
-	if len(sig) < minSigPrefixLen {
-		return "the verify receipt names finding " + sig + ", too short a sig to resolve"
-	}
-	resolved, code := resolveSig(entries, sig)
-	switch {
-	case code == sigMany:
-		return "the verify receipt's finding " + readcommon.Prefix(sig) + " is ambiguous in the store"
-	case code == sigNone || resolved != full:
-		return "the verify receipt is for finding " + readcommon.Prefix(sig)
-	}
-	return ""
-}
+// staleGap opens the gap of a passing receipt whose content has moved: the
+// claim is stale, and the finding's history says so.
+const staleGap = core.VerifyStale + ": "
