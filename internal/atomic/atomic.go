@@ -151,12 +151,16 @@ func WriteErrSidecar(path string, data []byte) error {
 	return writeFile(path, data, errSidecarMode, nil)
 }
 
-// beside names the directory holding path, spelled as path spells it.
-// [filepath.Dir] would clean it, and a cleaned path drops a ".." that the
-// kernel applies only after it has followed the link before it.
+// beside names the directory holding path, spelled as path spells it and
+// ending in a separator. [filepath.Dir] would clean it, and a cleaned path
+// drops a ".." that the kernel applies only after it has followed the link
+// before it.
 func beside(path string) string {
 	dir, _ := filepath.Split(path)
-	return dir + "."
+	if dir == filepath.VolumeName(path) { // a bare name
+		return dir + "." + string(filepath.Separator)
+	}
+	return dir
 }
 
 // within spells name under root as root will resolve it, uncleaned.
@@ -255,7 +259,7 @@ func createStaged(root *os.Root, path, dir string) (string, *os.File, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		name := dir + string(filepath.Separator) + base
+		name := dir + base
 		tmp, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, stagedMode)
 		if errors.Is(err, fs.ErrExist) {
 			continue
