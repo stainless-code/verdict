@@ -3,6 +3,7 @@ package fetchcore
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -242,20 +243,114 @@ func TestStagedBundleIsTheNamedContent(t *testing.T) {
 	}
 }
 
-// TestStagedRefs pins the range a staged read uses with and without a HEAD,
-// and for an index no tree can be written from.
+// TestStagedRefs pins the range a staged read uses with and without a HEAD.
 func TestStagedRefs(t *testing.T) {
 	cases := []struct {
 		mode localMode
 		want []string
 	}{
 		{localMode{baseSHA: "base", headSHA: "tree"}, []string{"base", "tree"}},
-		{localMode{headSHA: "tree"}, []string{gitEmptyTree, "tree"}},
-		{localMode{baseSHA: "base"}, []string{"--cached"}},
+		{localMode{emptyTree: "empty", headSHA: "tree"}, []string{"empty", "tree"}},
 	}
 	for _, tc := range cases {
 		if got := tc.mode.stagedRefs(); !slices.Equal(got, tc.want) {
 			t.Errorf("stagedRefs(base %q, head %q) = %q, want %q", tc.mode.baseSHA, tc.mode.headSHA, got, tc.want)
 		}
+	}
+}
+
+// scratchRepo makes the working directory a new repository, and returns its git
+// and the path of app.txt in it.
+func scratchRepo(t *testing.T, initArgs ...string) (git func(...string) (string, error), app string) {
+	t.Helper()
+	root := t.TempDir()
+	t.Chdir(root)
+	git = func(args ...string) (string, error) {
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.WaitDelay = 10 * time.Second
+		out, err := cmd.CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+	for _, args := range [][]string{
+		append([]string{"init", "-q", "-b", "main"}, initArgs...),
+		{"config", "user.email", "t@example.com"},
+		{"config", "user.name", "t"},
+	} {
+		if out, err := git(args...); err != nil {
+			t.Skipf("git %v: %v: %s", args, err, out)
+		}
+	}
+	return git, filepath.Join(root, "app.txt")
+}
+
+// fetchLocal runs fetch-local with the real git and returns the bundle.
+func fetchLocal(t *testing.T, flags *LocalFlags) (string, error) {
+	t.Helper()
+	var human, diag bytes.Buffer
+	var streamed []string
+	req := worktreeReq(nil, &human, &diag, &streamed)
+	req.Commander = coreexec.Runner{}
+	req.Flags = *flags
+	_, err := RunLocal(context.Background(), req)
+	return filepath.Join(".verdict", "state", "local-mine"), err
+}
+
+// TestStagedReviewOfAnUnmergedIndexIsRefused pins that an index with no tree is
+// refused rather than read live, where it could change between two reads.
+func TestStagedReviewOfAnUnmergedIndexIsRefused(t *testing.T) {
+	git, app := scratchRepo(t)
+	step := func(body string, args ...string) {
+		t.Helper()
+		if body != "" {
+			mustWrite(t, app, body)
+		}
+		if out, err := git(args...); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	step("base\n", "add", "app.txt")
+	step("", "commit", "-q", "-m", "base")
+	step("", "checkout", "-q", "-b", "other")
+	step("theirs\n", "commit", "-q", "-am", "theirs")
+	step("", "checkout", "-q", "main")
+	step("ours\n", "commit", "-q", "-am", "ours")
+	if _, err := git("merge", "other"); err == nil {
+		t.Fatal("the merge did not conflict")
+	}
+	_, err := fetchLocal(t, &LocalFlags{Staged: true, HeadControls: true})
+	ref, ok := errors.AsType[*core.RefusalError](err)
+	if !ok || ref.Code != "conflicted-tree" || !strings.Contains(ref.Message, "unmerged paths") {
+		t.Fatalf("err = %v, want conflicted-tree over the unmerged paths", err)
+	}
+}
+
+// TestUnbornSHA256Repository pins that a repository with no commit is diffed
+// against the empty tree of its own object format.
+func TestUnbornSHA256Repository(t *testing.T) {
+	for name, flags := range map[string]LocalFlags{
+		"staged":                      {Staged: true, HeadControls: true},
+		"staged, in its own checkout": {Staged: true, HeadControls: true, Worktree: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireUnbornDiff(t, &flags)
+		})
+	}
+}
+
+// requireUnbornDiff stages a file in a new SHA-256 repository and requires the
+// bundle flags make to show it.
+func requireUnbornDiff(t *testing.T, flags *LocalFlags) {
+	t.Helper()
+	git, app := scratchRepo(t, "--object-format=sha256")
+	mustWrite(t, app, "first line\n")
+	if out, err := git("add", "app.txt"); err != nil {
+		t.Fatalf("git add: %v\n%s", err, out)
+	}
+	bundle, err := fetchLocal(t, flags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := mustRead(t, filepath.Join(bundle, "full.diff")); !strings.Contains(diff, "+first line") {
+		t.Errorf("full.diff lacks the staged file:\n%s", diff)
 	}
 }

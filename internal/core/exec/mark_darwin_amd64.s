@@ -7,3 +7,21 @@ TEXT sandboxCheck<>(SB),NOSPLIT,$0-0
 
 GLOBL ·sandboxCheckAddr(SB), RODATA, $8
 DATA ·sandboxCheckAddr(SB)/8, $sandboxCheck<>(SB)
+
+TEXT procPidinfo<>(SB),NOSPLIT,$0-0
+	JMP	libc_proc_pidinfo(SB)
+
+GLOBL ·procPidinfoAddr(SB), RODATA, $8
+DATA ·procPidinfoAddr(SB)/8, $procPidinfo<>(SB)
+
+TEXT procListpids<>(SB),NOSPLIT,$0-0
+	JMP	libc_proc_listpids(SB)
+
+GLOBL ·procListpidsAddr(SB), RODATA, $8
+DATA ·procListpidsAddr(SB)/8, $procListpids<>(SB)
+
+TEXT procSignal<>(SB),NOSPLIT,$0-0
+	JMP	libc_proc_signal_with_audittoken(SB)
+
+GLOBL ·procSignalAddr(SB), RODATA, $8
+DATA ·procSignalAddr(SB)/8, $procSignal<>(SB)

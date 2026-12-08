@@ -2,6 +2,7 @@ package extensioncore_test
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"net"
 	"os"
@@ -198,7 +199,11 @@ func TestNoLoginIsReadable(t *testing.T) {
 		filepath.Join(moved, "auth.json.tmp-refresh"),
 	}
 	control := filepath.Join(home, "readable")
-	plant(t, append(slices.Clone(others), control)...)
+	// A copy kept elsewhere, with a link beside its login naming it.
+	kept, beside := filepath.Join(moved, "kept"), filepath.Join(home, ".netrc.backup")
+	plant(t, append(slices.Clone(others), control, kept)...)
+	symlink(t, kept, beside)
+	others = append(others, kept, beside)
 	paths := append(append(slices.Clone(logins), others...), control)
 	ext := fixture(t, reading(paths))
 	h := host(t, "")
@@ -222,24 +227,97 @@ func TestNoLoginIsReadable(t *testing.T) {
 }
 
 // TestNothingOutlivesARun pins that a process with a session of its own and no
-// parent ends with the run. macOS has no process namespace, so there the run
-// is refused as well.
+// parent ends with the run, and that the run which left it is refused.
 func TestNothingOutlivesARun(t *testing.T) {
 	requireSandbox(t)
 	if _, err := osexec.LookPath("perl"); err != nil {
-		t.Skip("no perl")
+		testenv.SkipMechanismf(t, "no perl: %v", err)
 	}
 	seconds := "600." + strconv.Itoa(os.Getpid())
 	ext := fixture(t, `cat >/dev/null
 perl -MPOSIX=setsid -e 'fork and exit; setsid; fork and exit; exec "sleep", $ARGV[0]' `+seconds+` </dev/null >/dev/null 2>&1
 printf '%s\n' '`+hello+`' '{"type":"result","status":"complete","candidates":[]}'`)
 	_, err := host(t, "").Scan(t.Context(), &ext, content())
-	if runtime.GOOS == "darwin" {
-		wantRefusal(t, err, "extension-failed", "left processes running behind it")
-	} else if err != nil {
+	wantRefusal(t, err, "extension-failed", "left processes running behind it")
+	testenv.Until(t, func() bool { return !commandRuns(t, "sleep "+seconds) })
+}
+
+// TestADetachedProcessCountsAgainstTheMemoryCap pins that a process which
+// left its session and its parent at once is still measured and killed.
+func TestADetachedProcessCountsAgainstTheMemoryCap(t *testing.T) {
+	requireSandbox(t)
+	if _, err := osexec.LookPath("perl"); err != nil {
+		testenv.SkipMechanismf(t, "no perl: %v", err)
+	}
+	seconds := "601." + strconv.Itoa(os.Getpid())
+	ext := fixture(t, `cat >/dev/null
+perl -MPOSIX=setsid -e 'fork and exit; setsid; fork and exit; my $n = 700 << 20; my $held = "a" x $n;
+	system "sleep", $ARGV[0]' `+seconds+` </dev/null >/dev/null 2>&1
+sleep 600`)
+	ext.MemoryMiB = 256
+	_, err := host(t, "").Scan(t.Context(), &ext, content())
+	wantRefusal(t, err, "extension-limit", "memory limit of 256 MiB")
+	testenv.Until(t, func() bool { return !commandRuns(t, "sleep "+seconds) })
+}
+
+// TestALoginReplacedDuringARunStaysHidden pins that a login the user keeps as a
+// link is still hidden once something else is put at the link's path.
+func TestALoginReplacedDuringARunStaysHidden(t *testing.T) {
+	requireSandbox(t)
+	home, elsewhere, cache := outsideTemp(t), outsideTemp(t), outsideTemp(t)
+	// Not beside a login: the sandbox shows what appears here later.
+	signals := outsideTemp(t)
+	target, link := filepath.Join(elsewhere, "netrc"), filepath.Join(home, ".netrc")
+	plant(t, target)
+	symlink(t, target, link)
+	replaced := filepath.Join(signals, "replaced")
+	ext := fixture(t, `cat >/dev/null
+: > "$TMPDIR/started"
+while [ ! -e `+shellquote.Arg(replaced)+` ]; do sleep 0.05; done
+got=hidden
+[ "$(cat `+shellquote.Arg(link)+` 2>/dev/null)" = new-login ] && got=read
+printf '%s\n' '`+hello+`'
+printf '{"type":"result","status":"incomplete","reason":"%s","candidates":[]}\n' "$got"`)
+	h := host(t, "")
+	h.Env[0] = "HOME=" + home
+	h.Env = append(h.Env, "XDG_CACHE_HOME="+cache)
+	var got *extensioncore.Evidence
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		got, err = h.Scan(t.Context(), &ext, content())
+	}()
+	testenv.Until(t, func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+		}
+		started, globErr := filepath.Glob(filepath.Join(cache, "verdict", "extensions", "*", "tmp", "started"))
+		return globErr == nil && len(started) == 1
+	})
+	if replaceErr := errors.Join(
+		os.Remove(link),
+		os.WriteFile(link, []byte("new-login"), 0o600),
+		os.WriteFile(replaced, nil, 0o600),
+	); replaceErr != nil {
+		t.Fatal(replaceErr)
+	}
+	<-done
+	if err != nil {
 		t.Fatal(err)
 	}
-	testenv.Until(t, func() bool { return !commandRuns(t, "sleep "+seconds) })
+	if got.Reason != "hidden" {
+		t.Errorf("the program %s the login put at the link's path, want it hidden", got.Reason)
+	}
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // commandRuns reports whether some process of the host runs exactly command.
@@ -247,7 +325,7 @@ func commandRuns(t *testing.T, command string) bool {
 	t.Helper()
 	out, err := osexec.CommandContext(t.Context(), "ps", "-axo", "command=").Output()
 	if err != nil {
-		t.Skipf("no ps: %v", err)
+		testenv.SkipMechanismf(t, "no ps: %v", err)
 	}
 	return slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), command)
 }
@@ -261,13 +339,13 @@ func dialable(t *testing.T) string {
 	var listen net.ListenConfig
 	listener, err := listen.Listen(t.Context(), "unix", socket)
 	if err != nil {
-		t.Skipf("no unix socket here: %v", err)
+		testenv.SkipMechanismf(t, "no unix socket here: %v", err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
 	go acceptAndClose(listener)
 	out, err := osexec.CommandContext(t.Context(), "/usr/bin/python3", "-I", "-c", dial, socket).CombinedOutput()
 	if err != nil {
-		t.Skipf("python3 cannot reach the socket outside the sandbox either: %v: %s", err, out)
+		testenv.SkipMechanismf(t, "python3 cannot reach the socket outside the sandbox either: %v: %s", err, out)
 	}
 	return socket
 }
@@ -287,7 +365,7 @@ func acceptAndClose(listener net.Listener) {
 func TestNoHostSocketIsReachable(t *testing.T) {
 	requireSandbox(t)
 	if _, err := os.Stat("/usr/bin/python3"); err != nil {
-		t.Skip("no python3")
+		testenv.SkipMechanismf(t, "no python3: %v", err)
 	}
 	socket := dialable(t)
 	ext := fixture(t, `cat >/dev/null

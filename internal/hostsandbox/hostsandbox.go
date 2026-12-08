@@ -912,10 +912,10 @@ func PrefixDenials(b *strings.Builder, paths []string) error {
 	return nil
 }
 
-// PrefixSiblings is every file and directory beside one of paths whose name
-// starts with its name, the mounts' form of [PrefixDenials] for what exists
-// now. A directory that cannot be listed is an error unless it is not there:
-// what is in it cannot be hidden.
+// PrefixSiblings is every file, directory and link beside one of paths whose
+// name starts with its name, the mounts' form of [PrefixDenials] for what
+// exists now. A directory that cannot be listed is an error unless it is not
+// there: what is in it cannot be hidden.
 func PrefixSiblings(paths []string) ([]string, error) {
 	var out []string
 	for _, path := range paths {
@@ -929,18 +929,46 @@ func PrefixSiblings(paths []string) ([]string, error) {
 		}
 		out = appendNamedAfter(out, dir, name, entries)
 	}
-	return CleanUnique(out), nil
+	return uniquePaths(out), nil
 }
 
-// appendNamedAfter adds the files and directories of dir whose name starts with
-// name and is longer.
+// appendNamedAfter adds the files, directories and links of dir whose name
+// starts with name and is longer. dir ends in a separator and is not cleaned:
+// a ".." in it applies after the links before it.
 func appendNamedAfter(out []string, dir, name string, entries []os.DirEntry) []string {
 	for _, e := range entries {
-		if e.Name() != name && strings.HasPrefix(e.Name(), name) && (e.Type().IsRegular() || e.IsDir()) {
-			out = append(out, filepath.Join(dir, e.Name()))
+		shows := e.Type().IsRegular() || e.IsDir() || e.Type()&fs.ModeSymlink != 0
+		if e.Name() != name && strings.HasPrefix(e.Name(), name) && shows {
+			out = append(out, dir+e.Name())
 		}
 	}
 	return out
+}
+
+// LocationsWithCopies is the credential table with the copies a token refresh
+// or a backup left beside its entries, links included: written, the paths as
+// they are named, which a policy is planned from and checked against again, and
+// resolved, where each leads now, which is what gets mounted over or denied.
+func (in Inputs) LocationsWithCopies(root string) (written, resolved []string, err error) {
+	table, err := in.CredentialLocations(root, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	copies, err := PrefixSiblings(table)
+	if err != nil {
+		return nil, nil, err
+	}
+	written = uniquePaths(append(table, copies...))
+	resolved, err = ResolvePaths(written, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	homes, err := in.Homes()
+	if err != nil {
+		return nil, nil, err
+	}
+	// A link beside a credential could name a whole home.
+	return written, resolved, coversAHome(resolved, homes)
 }
 
 // ReadRules renders one read-only allow per path; a blanket write denial

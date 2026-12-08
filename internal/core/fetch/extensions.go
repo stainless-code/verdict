@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -169,18 +170,18 @@ type extensionEvidence struct {
 // dropOldEvidence removes what an earlier fetch's extensions reported, before
 // this one writes any bundle content: a refusal anywhere after that must leave
 // no old report beside a new diff. The context goes with it, as does any
-// context when programs are about to run.
+// context when programs are about to run. The context goes first: the record is
+// what tells a later fetch there is one to remove.
 func dropOldEvidence(ctx2 *fetchRunCtx) *core.RefusalError {
 	path := ctx2.dir + "/" + extensionEvidenceFile
-	err := storepath.Remove(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist) && ctx2.extensions == nil:
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) && ctx2.extensions == nil {
 		return nil
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
-		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not remove %s: %v", path, err)}
 	}
 	if err := writeContextFiles(ctx2.dir, nil, ""); err != nil {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not remove the old context: %v", err)}
+	}
+	if err := storepath.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not remove %s: %v", path, err)}
 	}
 	return nil
 }

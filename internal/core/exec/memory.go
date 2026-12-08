@@ -1,6 +1,7 @@
 package exec
 
 import (
+	"cmp"
 	"context"
 	osexec "os/exec"
 	"slices"
@@ -54,15 +55,18 @@ type memoryWatch struct {
 	// members is the tree as last read, so one that left it after its parent
 	// exited is still counted.
 	members map[int]member
-	// mark finds a process of a macOS sandbox launch that left the tree
-	// before any reading saw it, and others are those it ruled out.
+	// mark finds a process of a sandbox launch that left the tree before any
+	// reading saw it, and others are those it ruled out, by start time: a later
+	// process given the number is asked about again.
 	mark   *launchMark
-	others map[int]bool
+	others map[int]string
 	read   processReader
 	// halt ends the leader's group while the leader runs, with or without a
 	// reading.
-	halt     func()
-	report   memoryReport
+	halt   func()
+	report memoryReport
+	// every is the gap between two samples, [memorySample] when zero.
+	every    time.Duration
 	root     int
 	capBytes int64
 	failures int
@@ -70,20 +74,23 @@ type memoryWatch struct {
 
 // watchMemory bounds proc's tree at w.capBytes, and does nothing without a
 // cap. stop ends the sampling, kills whatever left the leader's group and still
-// runs, and reports. Call it once the leader is collected and its group swept.
+// runs, and reports. Call it once the leader's group is swept and before the
+// leader is collected: the tree is known by the leader's number until then.
 func watchMemory(ctx context.Context, proc *osexec.Cmd, w *memoryWatch) (stop func() memoryReport) {
 	if w.capBytes <= 0 {
 		return func() memoryReport { return memoryReport{} }
 	}
-	w.root, w.members, w.others = proc.Process.Pid, map[int]member{}, map[int]bool{}
+	w.root, w.members, w.others = proc.Process.Pid, map[int]member{}, map[int]string{}
 	done := make(chan struct{})
 	ended := make(chan struct{})
 	// The tree is still measured, and what escaped ended, once ctx is done.
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		defer close(ended)
-		ticker := time.NewTicker(memorySample)
+		ticker := time.NewTicker(cmp.Or(w.every, memorySample))
 		defer ticker.Stop()
+		// At once: a tree can pass its cap and move before the first tick.
+		w.sample(ctx)
 		for {
 			select {
 			case <-done:
@@ -126,8 +133,8 @@ func (w *memoryWatch) sample(ctx context.Context) {
 }
 
 // total records the tree as rows show it and sums its resident memory: the
-// leader's group, every member of the last reading, and every process
-// descended from one of those.
+// leader's group, every member of the last reading, every process of a
+// sandbox launch, and every process descended from one of those.
 func (w *memoryWatch) total(rows []processRow) int64 {
 	children := map[int][]int{}
 	byPID := make(map[int]processRow, len(rows))
@@ -146,7 +153,7 @@ func (w *memoryWatch) total(rows []processRow) int64 {
 // leader, its group, a member of the last reading still in the same group, or
 // a process under the launch's mark.
 func (w *memoryWatch) holds(row processRow) bool {
-	return row.pid == w.root || row.pgid == w.root || w.stays(row) || w.marked(row.pid)
+	return row.pid == w.root || row.pgid == w.root || w.stays(row) || w.marked(row)
 }
 
 // stays reports a member of the last reading that is the same process, in the
@@ -156,17 +163,35 @@ func (w *memoryWatch) stays(row processRow) bool {
 	return known && m.started == row.started && m.pgid == row.pgid
 }
 
-// marked asks the mark about pid once: a process is under the launch's profile
-// from its first moment or never.
-func (w *memoryWatch) marked(pid int) bool {
-	if w.mark == nil || w.others[pid] {
+// marked asks the mark about row's process once: it is under the launch's
+// profile or in its namespace from its first moment or never.
+func (w *memoryWatch) marked(row processRow) bool {
+	if w.mark == nil {
 		return false
 	}
-	if w.mark.holds(pid) {
+	if started, ruledOut := w.others[row.pid]; ruledOut && started == row.started {
+		return false
+	}
+	if w.mark.holds(row.pid) {
 		return true
 	}
-	w.others[pid] = true
+	w.others[row.pid] = row.started
 	return false
+}
+
+// member is the record of row's process: the one already held while it is the
+// same process, and else a new one.
+func (w *memoryWatch) member(row processRow) member {
+	m, known := w.members[row.pid]
+	if !known || m.started != row.started {
+		m = member{started: row.started, kill: pinProcess(row.pid, row.started, w.mark)}
+		if w.mark.learn(row.pid, row.started) {
+			// A new namespace changes the answer for those ruled out.
+			clear(w.others)
+		}
+	}
+	m.pgid = row.pgid
+	return m
 }
 
 // walk records queue and its descendants as the members and sums them.
@@ -180,12 +205,7 @@ func (w *memoryWatch) walk(byPID map[int]processRow, children map[int][]int, que
 			continue
 		}
 		row := byPID[pid]
-		m, known := w.members[pid]
-		if !known || m.started != row.started {
-			m = member{started: row.started, kill: pinProcess(pid, row.started, w.mark)}
-		}
-		m.pgid = row.pgid
-		members[pid] = m
+		members[pid] = w.member(row)
 		total += row.rss
 		queue = append(queue, children[pid]...)
 	}
@@ -242,6 +262,6 @@ func (w *memoryWatch) settle(ctx context.Context) ([]processRow, error) {
 // outside reports whether a member that left the leader's group still runs.
 func (w *memoryWatch) outside(rows []processRow) bool {
 	return slices.ContainsFunc(rows, func(row processRow) bool {
-		return w.stays(row) && row.pgid != w.root
+		return row.pgid != w.root && (w.stays(row) || w.marked(row))
 	})
 }

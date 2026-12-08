@@ -168,7 +168,7 @@ func (m *launchMark) end(ctx context.Context, read processReader) (bool, error) 
 		return false, nil
 	}
 	stopped := map[int]bool{}
-	defer killStopped(stopped)
+	defer m.kill(stopped)
 	failures := 0
 	for range sweepPasses {
 		found, err := m.stop(ctx, read, stopped)
@@ -184,9 +184,10 @@ func (m *launchMark) end(ctx context.Context, read processReader) (bool, error) 
 	return true, watchdogError("the sandbox kept starting processes while they were being ended")
 }
 
-func killStopped(stopped map[int]bool) {
+// kill ends the stopped processes.
+func (m *launchMark) kill(stopped map[int]bool) {
 	for pid := range stopped {
-		_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // already gone is the goal
+		signalIf(pid, syscall.SIGKILL, func() bool { return m.holds(pid) })
 	}
 }
 
@@ -199,19 +200,16 @@ func (m *launchMark) stop(ctx context.Context, read processReader, stopped map[i
 	}
 	found := false
 	for _, row := range rows {
-		if stopped[row.pid] || !m.holds(row.pid) {
-			continue
-		}
-		_ = syscall.Kill(row.pid, syscall.SIGSTOP) //nolint:errcheck // already gone is the goal
-		// A stopped process keeps its number, so this look says whose it is.
-		if !m.holds(row.pid) {
-			_ = syscall.Kill(row.pid, syscall.SIGCONT) //nolint:errcheck // as above
+		if stopped[row.pid] || !signalIf(row.pid, syscall.SIGSTOP, func() bool { return m.holds(row.pid) }) {
 			continue
 		}
 		stopped[row.pid], found = true, true
 	}
 	return found, nil
 }
+
+// learn has nothing to add on macOS: the profile is the whole mark.
+func (*launchMark) learn(int, string) bool { return false }
 
 func (m *launchMark) close() {
 	if m != nil {

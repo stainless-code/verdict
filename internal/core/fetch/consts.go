@@ -78,7 +78,6 @@ const (
 	flagH              = "-H"
 	flagOut            = "-o"
 	flagQuery          = "--query"
-	flagCached         = "--cached"
 	flagChunk          = "--chunk"
 	flagCurlDisable    = "--disable"
 	flagCurlFail       = "-sf"
@@ -105,7 +104,6 @@ const (
 	gitWorktreeAdd    = "add"
 	gitWorktreeRemove = "remove"
 	gitStashCreate    = "create"
-	gitEmptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	gitHeadRef        = "HEAD"
 	gitRange3         = "..."
 	modeBranch        = "branch"
@@ -149,6 +147,7 @@ const (
 	codeBadProvider    = "bad-provider"
 	codeThreadsFailed  = "threads-failed"
 	codeBadRange       = "bad-range"
+	codeConflictedTree = "conflicted-tree"
 	codeBadSlug        = "bad-slug"
 	codeWorktreeFailed = "worktree-failed"
 

@@ -68,8 +68,8 @@ func (r *recorder) Run(ctx context.Context, cmd *core.Command) (core.Result, err
 	return coreexec.Watchdog{}.Run(ctx, cmd)
 }
 
-// requireSandbox skips a host with no OS sandbox for extensions. CI proves
-// bubblewrap works on its Linux lane before the tests run.
+// requireSandbox skips a host with no OS sandbox for extensions, and fails
+// there instead where [testenv.RequireSandboxEnv] is set.
 func requireSandbox(t *testing.T) {
 	t.Helper()
 	switch runtime.GOOS {
@@ -82,7 +82,7 @@ func requireSandbox(t *testing.T) {
 	if runtime.GOOS == "linux" {
 		bare := osexec.CommandContext(t.Context(), "bwrap", "--ro-bind", "/", "/", "--unshare-pid", "--unshare-net", "true")
 		if out, err := bare.CombinedOutput(); err != nil {
-			t.Skipf("no usable bubblewrap: %v: %s", err, out)
+			testenv.SkipMechanismf(t, "no usable bubblewrap: %v: %s", err, out)
 		}
 	}
 	ext := fixture(t, answering(`{"type":"result","status":"complete","candidates":[]}`))
@@ -113,7 +113,7 @@ func outsideTemp(t *testing.T) string {
 	t.Helper()
 	base, err := os.UserCacheDir()
 	if err != nil || os.MkdirAll(base, 0o700) != nil {
-		t.Skipf("no cache directory: %v", err)
+		testenv.SkipMechanismf(t, "no cache directory: %v", err)
 	}
 	dir, err := os.MkdirTemp(base, "verdict-extension-test-") //nolint:usetesting // t.TempDir is inside a temp root the sandbox hides anyway
 	if err != nil {

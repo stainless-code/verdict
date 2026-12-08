@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // requireOwnNetwork skips where no review sandbox has a network of its own.
@@ -33,7 +35,7 @@ func requireOwnNetwork(t *testing.T) {
 		if os.Getenv("CI") != "" {
 			t.Fatalf("CI cannot create the network namespace: %v: %s", err, out)
 		}
-		t.Skipf("bubblewrap cannot create a network namespace here: %v: %s", err, out)
+		testenv.SkipMechanismf(t, "bubblewrap cannot create a network namespace here: %v: %s", err, out)
 	}
 }
 

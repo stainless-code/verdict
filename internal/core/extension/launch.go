@@ -68,6 +68,12 @@ const (
 
 	stderrTail = 400
 
+	// leftFD is the descriptor a Linux launch reports a process left behind
+	// on, the second extra file, and leftTries how often it looks while
+	// finished ones are collected.
+	leftFD    = "4"
+	leftTries = "20"
+
 	// probeScript proves the sandbox lets the program be read and run, the
 	// view be read and the private directory be written.
 	probeScript = `test -r . && test -x "$1" && : > "$TMPDIR/probe" && rm "$TMPDIR/probe"`
@@ -242,7 +248,7 @@ func (h *Host) run(ctx context.Context, l *launch, input []byte) ([]byte, error)
 	// Output past the cap stops the program rather than being dropped.
 	stdout := &capped{limit: MaxOutputBytes, over: cancel}
 	cmd := &core.Command{
-		Argv: []string{shell, "-c", limitScript(ext), "verdict-limits", l.box.program},
+		Argv: []string{shell, "-c", limitScript(ext, runtime.GOOS), "verdict-limits", l.box.program},
 		Env:  l.box.childEnv(runtime.GOOS), Dir: l.box.view, Stdin: bytes.NewReader(input),
 		StdoutSink: stdout, OutputCap: MaxOutputBytes, GracePeriod: killGrace, NewSession: true,
 		MemoryCap: int64(ext.MemoryMiB) * mib,
@@ -259,11 +265,27 @@ func (h *Host) run(ctx context.Context, l *launch, input []byte) ([]byte, error)
 }
 
 // limitScript sets the limits the kernel enforces, then becomes the program.
-func limitScript(ext *config.PersonalExtension) string {
-	return "ulimit -c 0 && ulimit -f " + strconv.Itoa(maxFileSizeBlocks) +
+// On Linux it runs the program as a child instead: the sandbox's PID namespace
+// takes every process with it, so only from inside can one the program left
+// behind be seen. `kill -0 -1` succeeds while the namespace holds any process
+// but its first and this shell, zombies included until they are collected.
+func limitScript(ext *config.PersonalExtension, goos string) string {
+	limits := "ulimit -c 0 && ulimit -f " + strconv.Itoa(maxFileSizeBlocks) +
 		" && ulimit -S -t " + strconv.Itoa(ext.CPUSeconds) +
-		" && ulimit -H -t " + strconv.Itoa(ext.CPUSeconds+cpuHardSlack) +
-		` && exec "$@"`
+		" && ulimit -H -t " + strconv.Itoa(ext.CPUSeconds+cpuHardSlack)
+	if goos != goosLinux {
+		return limits + ` && exec "$@"`
+	}
+	return limits + ` || exit
+"$@" ` + leftFD + `>&-
+status=$?
+tries=0
+while kill -0 -1 2>/dev/null; do
+	[ "$tries" -lt ` + leftTries + ` ] || { echo left >&` + leftFD + `; break; }
+	tries=$((tries+1))
+	sleep 0.025
+done
+exit "$status"`
 }
 
 // messages are the hello and the request of one run.
@@ -333,17 +355,22 @@ func (h *Host) exited(ext *config.PersonalExtension, res *core.Result, stdout *c
 	return refuseExtensionf(codeFailed, ext.Name, "the program exited %d: %s", res.ExitCode, h.tail(res.Stderr))
 }
 
-// confined runs cmd inside the sandbox. A Linux launch is held until its
-// mounts are checked ([hostsandbox.Gate]).
+// confined runs cmd inside the sandbox.
 func (h *Host) confined(ctx context.Context, l *launch, cmd *core.Command) (core.Result, error) {
-	if runtime.GOOS == goosDarwin {
-		prefix, err := l.box.seatbelt(os.TempDir())
-		if err != nil {
-			return core.Result{}, err
-		}
-		cmd.Argv = append(prefix, cmd.Argv...)
-		return h.Commander.Run(ctx, cmd) //nolint:wrapcheck // the caller words the failure
+	if runtime.GOOS != goosDarwin {
+		return h.bwrapped(ctx, l, cmd)
 	}
+	prefix, err := l.box.seatbelt(os.TempDir())
+	if err != nil {
+		return core.Result{}, err
+	}
+	cmd.Argv = append(prefix, cmd.Argv...)
+	return h.Commander.Run(ctx, cmd) //nolint:wrapcheck // the caller words the failure
+}
+
+// bwrapped runs cmd under bubblewrap, held until its mounts are checked
+// ([hostsandbox.Gate]).
+func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core.Result, error) {
 	plan, err := l.box.bwrap()
 	if err != nil {
 		return core.Result{}, err
@@ -353,7 +380,13 @@ func (h *Host) confined(ctx context.Context, l *launch, cmd *core.Command) (core
 		return core.Result{}, err //nolint:wrapcheck // as above
 	}
 	defer func() { _ = filter.Close() }()
-	gate, err := hostsandbox.NewGate(append(plan.prefix, cmd.Argv...), []*os.File{filter}, plan.hidden, plan.unmoved)
+	left, err := unnamedFile()
+	if err != nil {
+		return core.Result{}, err
+	}
+	defer func() { _ = left.Close() }()
+	// In the order of their descriptors: the filter, then [leftFD].
+	gate, err := hostsandbox.NewGate(append(plan.prefix, cmd.Argv...), []*os.File{filter, left}, plan.hidden, plan.unmoved)
 	if err != nil {
 		return core.Result{}, err //nolint:wrapcheck // the gate's message is the refusal's reason
 	}
@@ -363,7 +396,29 @@ func (h *Host) confined(ctx context.Context, l *launch, cmd *core.Command) (core
 	if refused := cmp.Or(gate.Finish(), long); refused != nil {
 		return res, refused //nolint:wrapcheck // their messages are the refusal's reason
 	}
+	markLeftBehind(&res, left)
 	return res, err //nolint:wrapcheck // as above
+}
+
+// markLeftBehind marks a run whose launch reported a process left behind, as
+// the watchdog marks one it finds on macOS.
+func markLeftBehind(res *core.Result, left *os.File) {
+	if info, err := left.Stat(); (err != nil || info.Size() > 0) && !res.TimedOut {
+		res.TimedOut, res.Decoy = true, true
+	}
+}
+
+// unnamedFile is a new temporary file that only its descriptor reaches.
+func unnamedFile() (*os.File, error) {
+	f, err := os.CreateTemp("", "verdict-left-*")
+	if err != nil {
+		return nil, jq.Sealed("make the run's report file", err)
+	}
+	if err := storepath.Remove(f.Name()); err != nil {
+		_ = f.Close()
+		return nil, jq.Sealed("unlink the run's report file", err)
+	}
+	return f, nil
 }
 
 // redact removes secrets and control characters from a program's text and

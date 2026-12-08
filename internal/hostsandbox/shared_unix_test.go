@@ -39,8 +39,8 @@ const (
 )
 
 // writesOn is the rule as a host with these account files applies it.
-func writesOn(groups, accounts string) func(fs.FileInfo) bool {
-	return func(info fs.FileInfo) bool {
+func writesOn(groups, accounts string) func(string, fs.FileInfo) bool {
+	return func(_ string, info fs.FileInfo) bool {
 		return writableBy(info, func(gid uint32) bool {
 			return privateGroup(strconv.Itoa(int(gid)), "501", entries([]byte(groups)), entries([]byte(accounts)))
 		})
@@ -57,7 +57,7 @@ func TestFirstWritableAboveACwd(t *testing.T) {
 	linux, mac := writesOn(linuxGroups, linuxAccounts), writesOn(macGroups, macAccounts)
 	for name, tc := range map[string]struct {
 		chain  map[string]*dirInfo
-		writes func(fs.FileInfo) bool
+		writes func(string, fs.FileInfo) bool
 		cwd    string
 		want   string
 	}{
@@ -154,7 +154,7 @@ func TestStaffWritableDirectoryIsShared(t *testing.T) {
 		t.Skipf("not a member of staff: %v", err)
 	}
 	for mode, want := range map[fs.FileMode]bool{0o755: false, 0o775: true} {
-		if got := WritableByOthers(chmodded(t, name, mode)); got != want {
+		if got := WritableByOthers(name, chmodded(t, name, mode)); got != want {
 			t.Errorf("WritableByOthers(staff, %o) = %v, want %v", mode, got, want)
 		}
 	}

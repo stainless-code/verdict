@@ -2,6 +2,7 @@ package exec
 
 import (
 	"context"
+	"io"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -145,6 +146,103 @@ func TestSandboxMemoryCapCountsADetachedProcess(t *testing.T) {
 			res.MemoryExceeded, res.TimedOut, res.ExitCode)
 	}
 	testenv.Until(t, func() bool { return !pidAlive(pid) })
+}
+
+// TestAProcessThatReplacedTheTargetIsNotSignaled puts another process at the
+// number between the check and the signal, the way a reused number would: the
+// kernel gives it a new incarnation, and the signal for the old one reaches
+// nothing.
+func TestAProcessThatReplacedTheTargetIsNotSignaled(t *testing.T) {
+	pid, stdin, exited := startThatExecs(t)
+	first, found := incarnation(pid)
+	if !found {
+		t.Fatal("the child has no incarnation")
+	}
+	checks := 0
+	sent := signalIf(pid, syscall.SIGKILL, func() bool {
+		if checks++; checks > 1 {
+			return false // what is there now is not the target
+		}
+		replace(t, pid, first, stdin)
+		return true // the answer was about the process that has gone
+	})
+	if sent || checks != 2 {
+		t.Errorf("sent %t after %d checks, want nothing sent and a second look", sent, checks)
+	}
+	requireOnlyThenSignaled(t, pid, exited)
+}
+
+// requireOnlyThenSignaled requires the process at pid to be running still, and
+// to end once signaled itself.
+func requireOnlyThenSignaled(t *testing.T, pid int, exited <-chan error) {
+	t.Helper()
+	select {
+	case err := <-exited:
+		t.Fatalf("the replacement was signaled: %v", err)
+	case <-time.After(time.Second):
+	}
+	if !signalIf(pid, syscall.SIGKILL, func() bool { return true }) {
+		t.Error("the process that is there was not signaled")
+	}
+	select {
+	case <-exited: //nolint:errcheck // a killed process exits with an error
+	case <-time.After(10 * time.Second):
+		t.Error("the signaled process did not end")
+	}
+}
+
+// startThatExecs starts a process that becomes another once told to.
+func startThatExecs(t *testing.T) (int, io.Writer, <-chan error) {
+	t.Helper()
+	child := osexec.CommandContext(t.Context(), "/bin/sh", "-c", "read -r go; exec /bin/sleep 30")
+	stdin, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- child.Wait() }()
+	return child.Process.Pid, stdin, exited
+}
+
+// replace has the process numbered pid become another incarnation than first.
+func replace(t *testing.T, pid int, first uint32, stdin io.Writer) {
+	t.Helper()
+	if _, err := io.WriteString(stdin, "go\n"); err != nil {
+		t.Fatal(err)
+	}
+	testenv.Until(t, func() bool {
+		now, found := incarnation(pid)
+		return found && now != first
+	})
+}
+
+// TestARuledOutNumberIsAskedAboutAgain pins that a sandboxed process given the
+// number of one the mark once ruled out is still found.
+func TestARuledOutNumberIsAskedAboutAgain(t *testing.T) {
+	marked, mark, err := markLaunch(&core.Command{
+		Argv: []string{hostsandbox.SandboxExecPath, "-p", "(version 1)(allow default)", "/bin/sleep", "30"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mark.close()
+	child := osexec.CommandContext(t.Context(), marked.Argv[0], marked.Argv[1:]...)
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = child.Process.Kill() //nolint:errcheck // best-effort reap
+		_ = child.Wait()         //nolint:errcheck // it was just killed
+	}()
+	pid := child.Process.Pid
+	testenv.Until(t, func() bool { return mark.holds(pid) })
+	w := &memoryWatch{mark: mark, others: map[int]string{pid: "an earlier process"}}
+	if !w.marked(processRow{pid: pid, started: "this one"}) {
+		t.Error("a later process given a ruled-out number was not asked about")
+	}
 }
 
 // TestSandboxSweepThatCannotListFails pins that a launch nothing could sweep

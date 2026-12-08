@@ -34,13 +34,20 @@ const (
 )
 
 // WritableByOthers reports a directory someone besides you and root can add to,
-// or a file they can change:
-// another user's, a world-writable one, or a group-writable one unless the
-// group is yours alone. A sticky bit changes none of that: it stops others
-// removing your entries, not making their own.
-func WritableByOthers(info fs.FileInfo) bool { return writableBy(info, yourOwnGroup) }
+// or a file they can change: another user's, a world-writable one, a
+// group-writable one unless the group is yours alone, or one whose access list
+// lets another write. A sticky bit changes none of that: it stops others
+// removing your entries, not making their own. info is what path leads to.
+func WritableByOthers(path string, info fs.FileInfo) bool {
+	if writableBy(info, yourOwnGroup) {
+		return true
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return !ok || aclLetsOthersWrite(path, stat.Gid, yourOwnGroup)
+}
 
-// writableBy is WritableByOthers with the question about a group given.
+// writableBy is the part of [WritableByOthers] the mode and owner answer, with
+// the question about a group given.
 func writableBy(info fs.FileInfo, private func(gid uint32) bool) bool {
 	perm := info.Mode().Perm()
 	if OwnedByAnotherUser(info) || perm&otherWrite != 0 {

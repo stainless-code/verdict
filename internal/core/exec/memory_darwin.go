@@ -64,14 +64,12 @@ func parsePS(line string) (processRow, bool) {
 	}, true
 }
 
-// pinProcess is the kill of the process listed as pid started at started. macOS
-// gives no handle on a process that is not a child, so right before the signal
-// the number must still be under the launch's mark, or started when it did.
+// pinProcess is the kill of the process listed as pid started at started: it is
+// signaled while it is under the launch's mark, or started when it did, and no
+// later process given the number is ([signalIf]).
 func pinProcess(pid int, started string, mark *launchMark) func(context.Context) {
 	return func(ctx context.Context) {
-		if mark.holds(pid) || startedAt(ctx, pid) == started {
-			_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // already gone is the goal
-		}
+		signalIf(pid, syscall.SIGKILL, func() bool { return mark.holds(pid) || startedAt(ctx, pid) == started })
 	}
 }
 

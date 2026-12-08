@@ -301,15 +301,18 @@ func linuxSandboxMechanism(root string, in sandboxInputs, networkOnly bool) (*sa
 	}
 	// Resolved and read before the wrapper is planned, so a link or a file
 	// moved during the plan is seen too.
-	planned, unresolved := in.credentialLocations(root, true)
-	hidden, err := hostsandbox.NewHidden(planned, nil)
+	written, unresolved := in.credentialLocations(root, true)
+	hidden, err := hostsandbox.NewHidden(written, nil)
+	// Where each name leads now. The check compares against these alone, so a
+	// link replaced by a file, which still resolves to a written name, refuses.
+	resolved, moved := hostsandbox.ResolvePaths(written, false)
 	prefix, ref := bwrapArgv(root, in)
-	if ref = cmp.Or(ref, unresolved, unavailable(err)); ref != nil {
+	if ref = cmp.Or(ref, unresolved, unavailable(err), unavailable(moved)); ref != nil {
 		return nil, ref
 	}
 	return &sandbox{
 		tool: bwrapTool, mechanism: sandboxMechanismBwrap, prefix: prefix, files: shareFiles(in.sharedDirs()),
-		hidden: hidden, unmoved: func() error { return hostsandbox.Unmoved(planned, planned) },
+		hidden: hidden, unmoved: func() error { return hostsandbox.Unmoved(written, resolved) },
 	}, nil
 }
 

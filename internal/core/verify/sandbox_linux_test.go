@@ -10,6 +10,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // TestBwrapHidesACredentialCreatedDuringTheCommand proves the Linux sandbox,
@@ -373,7 +374,7 @@ func requireBwrap(t *testing.T) {
 	if _, ref := prepareSandbox(ctx, coreexec.Watchdog{}, root, root,
 		sandboxInputs{childEnv: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}, accountHome: home},
 		false); ref != nil {
-		t.Skipf("no usable bubblewrap: %v", ref)
+		testenv.SkipMechanismf(t, "no usable bubblewrap: %v", ref)
 	}
 }
 

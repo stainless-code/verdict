@@ -21,9 +21,9 @@ const maxProgramBytes = 1 << 30
 
 // The permissions of the verified copies and of the run's directories.
 const (
-	copyPerm fs.FileMode = 0o500
-	dirPerm  fs.FileMode = 0o700
-	execBits fs.FileMode = 0o111
+	copyPerm  fs.FileMode = 0o500
+	dirPerm   fs.FileMode = 0o700
+	execOwner fs.FileMode = 0o100
 )
 
 // OthersWrite decides what another user can write on the way to a pinned
@@ -70,7 +70,7 @@ func (h *Host) checkPin(name string, pin pinned) error {
 	if err != nil {
 		return refuseExtensionf(codeInvalid, name, "%s at %s cannot be read: %v", pin.what, pin.path, errors.Unwrap(err))
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&execBits == 0 {
+	if !executable(info) {
 		return refuseExtensionf(codeInvalid, name, "%s at %s is not an executable file", pin.what, pin.path)
 	}
 	if h.Root != "" && inCheckout(h.Root, pin.path) {
@@ -123,7 +123,14 @@ func checkDigest(name string, pin pinned, digest string) error {
 	return refuseExtensionf(codeDigest, name, "%s at %s has sha256 %s, and the settings record %s", pin.what, pin.path, digest, pin.sha256)
 }
 
-// hashInto copies path into dst and returns the sha256 of what was copied.
+// executable reports a regular file its owner may run.
+func executable(info fs.FileInfo) bool {
+	return info.Mode().IsRegular() && info.Mode().Perm()&execOwner != 0
+}
+
+// hashInto copies path into dst and returns the sha256 of what was copied. It
+// looks at the file it opened, so one that stopped being a program since the
+// path was last looked at is refused.
 func hashInto(path string, dst io.Writer) (string, error) {
 	// Without O_NONBLOCK, a pipe put at the path since it was looked at would
 	// hold the open, before any time limit runs.
@@ -132,8 +139,12 @@ func hashInto(path string, dst io.Writer) (string, error) {
 		return "", jq.Sealed("open", err)
 	}
 	defer func() { _ = file.Close() }()
-	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+	info, err := file.Stat()
+	switch {
+	case err != nil || !info.Mode().IsRegular():
 		return "", jq.NewErr("it is not a regular file")
+	case !executable(info):
+		return "", jq.NewErr("it is not an executable file")
 	}
 	hash := sha256.New()
 	n, err := io.Copy(io.MultiWriter(hash, dst), io.LimitReader(file, maxProgramBytes+1))

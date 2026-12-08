@@ -45,30 +45,66 @@ func processTable(ctx context.Context) ([]processRow, error) {
 	return rows, nil
 }
 
-// readStat reads the process /proc lists as name, false for any other entry.
+// readStat reads the process /proc lists as name, false for any other entry
+// and for a process that is over.
 func readStat(name string, page int64) (processRow, bool) {
 	pid, err := strconv.Atoi(name)
 	if err != nil {
 		return processRow{}, false
 	}
-	raw, err := os.ReadFile("/proc/" + name + "/stat")
-	if err != nil {
+	fields := statFields("/proc/" + name + "/stat")
+	if fields == nil {
 		// The process ended between the listing and the read.
 		return processRow{}, false
 	}
-	return parseStat(pid, raw, page)
+	if over(fields) {
+		// A process whose first thread has exited reads as over, and holds no
+		// memory here, while its other threads run on.
+		rss, running := runningThread("/proc/" + name + "/task")
+		if !running {
+			return processRow{}, false
+		}
+		fields[statRSS] = rss
+	}
+	return parseStat(pid, fields, page)
 }
 
-func parseStat(pid int, raw []byte, page int64) (processRow, bool) {
+// statFields are the fields of a stat file from the state on, nil when there is
+// none to read.
+func statFields(path string) []string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
 	// The command name may itself hold spaces and parentheses.
 	_, after, found := bytes.CutLast(raw, []byte(")"))
 	if !found {
-		return processRow{}, false
+		return nil
 	}
-	fields := strings.Fields(string(after))
-	if len(fields) <= statRSS || fields[statState] == "Z" {
-		return processRow{}, false
+	if fields := strings.Fields(string(after)); len(fields) > statRSS {
+		return fields
 	}
+	return nil
+}
+
+func over(fields []string) bool { return fields[statState] == "Z" || fields[statState] == "X" }
+
+// runningThread is the resident pages of the process whose threads are listed
+// in tasks, as one still running shows them, false when none is.
+func runningThread(tasks string) (string, bool) {
+	threads, err := os.ReadDir(tasks)
+	if err != nil {
+		return "", false
+	}
+	for _, thread := range threads {
+		if fields := statFields(tasks + "/" + thread.Name() + "/stat"); fields != nil && !over(fields) {
+			return fields[statRSS], true
+		}
+	}
+	return "", false
+}
+
+func parseStat(pid int, fields []string, page int64) (processRow, bool) {
 	ppid, err1 := strconv.Atoi(fields[statPPID])
 	pgid, err2 := strconv.Atoi(fields[statPGRP])
 	pages, err3 := strconv.ParseInt(fields[statRSS], decimal, int64Bit)
@@ -78,13 +114,18 @@ func parseStat(pid int, raw []byte, page int64) (processRow, bool) {
 	return processRow{pid: pid, ppid: ppid, pgid: pgid, rss: pages * page, started: fields[statStart]}, true
 }
 
+// findProcess is a variable so a test can stand for a kernel without pidfds.
+var findProcess = os.FindProcess
+
 // pinProcess is the kill of the process listed as pid started at started. The
 // handle is a pidfd, which a later process given the number does not answer;
-// the start time, read again once it is held, shows whose it is.
+// the start time, read again once it is held, shows whose it is. Without a
+// pidfd there is no kill here, since it would go by number to whatever had it
+// by then: the group kill and the namespace's teardown still end a sandbox.
 func pinProcess(pid int, started string, _ *launchMark) func(context.Context) {
 	none := func(context.Context) {}
-	handle, err := os.FindProcess(pid)
-	if err != nil {
+	handle, err := findProcess(pid)
+	if err != nil || handle.WithHandle(func(uintptr) {}) != nil {
 		return none
 	}
 	if row, ok := readStat(strconv.Itoa(pid), 1); !ok || row.started != started {

@@ -3,7 +3,6 @@
 package exec
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	osexec "os/exec"
@@ -48,40 +47,17 @@ const terminatePoll = 25 * time.Millisecond
 // pid would leave the agent's own children running — and escalates to SIGKILL
 // only when the group is still there at the end of it. ESRCH ends the wait
 // immediately, so a child that honors the stop signal costs no grace at all. A
-// group that emptied inside its grace is signaled no further: with its leader
-// reaped, the kernel may hand the id out again.
+// group that emptied inside its grace is signaled no further. The caller holds
+// the leader uncollected ([heldLeader]), so the group id is still its own.
 func terminateGroup(cmd *osexec.Cmd, grace time.Duration) {
 	if cmd.Process == nil {
 		return
 	}
-	if grace > 0 && signalStop(cmd) && !groupOutlived(cmd.Process.Pid, grace) {
+	if grace > 0 && signalStop(cmd) && !groupOutlived(cmd.Process, grace) {
 		return
 	}
 	_ = killGroup(cmd) //nolint:errcheck // no process left to report a kill failure to
 }
-
-// treeSignalable reports whether the process group of an exited leader still
-// has a member a signal would reach.
-func treeSignalable(cmd *osexec.Cmd) bool {
-	if cmd.Process == nil {
-		return false
-	}
-	awaitReap(cmd.Process)
-	return syscall.Kill(-cmd.Process.Pid, 0) == nil
-}
-
-// awaitReap waits for Wait to collect an exited leader, which until then
-// answers for its group and would read as its own survivor.
-func awaitReap(p *os.Process) {
-	for deadline := time.Now().Add(reapPatience); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if errors.Is(p.Signal(syscall.Signal(0)), os.ErrProcessDone) {
-			return
-		}
-	}
-}
-
-// reapPatience bounds [awaitReap] when nothing is waiting on the leader.
-const reapPatience = 500 * time.Millisecond
 
 // signalStop asks the whole group to stop, reporting whether the signal was
 // delivered: a group that is already gone needs no escalation either.
@@ -89,14 +65,14 @@ func signalStop(cmd *osexec.Cmd) bool {
 	return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) == nil
 }
 
-// groupOutlived reports whether the process group still has a member when the
-// grace period runs out, which only ESRCH denies. The poll is a plain sleep,
-// not a context wait: the escalation and the orphan sweep must happen whether
-// or not a caller is still listening.
-func groupOutlived(pid int, grace time.Duration) bool {
+// groupOutlived reports whether the process group still has a process when the
+// grace period runs out ([membersLeft]). The poll is a plain sleep, not a
+// context wait: the escalation and the orphan sweep must happen whether or not
+// a caller is still listening.
+func groupOutlived(leader *os.Process, grace time.Duration) bool {
 	deadline := time.Now().Add(grace)
 	for {
-		if errors.Is(syscall.Kill(-pid, 0), syscall.ESRCH) {
+		if !membersLeft(leader) {
 			return false
 		}
 		remaining := time.Until(deadline)
@@ -107,13 +83,10 @@ func groupOutlived(pid int, grace time.Duration) bool {
 	}
 }
 
-// sweepOrphans ends what still runs in a collected leader's group once
-// sweepGrace is over. The group id stays taken while the group has a member, so
-// the signal reaches that tree alone. The grace is polled, so a group that
-// empties, whose id the kernel may then hand out again, is dropped at the next
-// look instead of signaled at the end.
+// sweepOrphans ends what still runs in an exited leader's group once
+// sweepGrace is over.
 func sweepOrphans(cmd *osexec.Cmd) bool {
-	if cmd.Process == nil || !groupOutlived(cmd.Process.Pid, sweepGrace) {
+	if cmd.Process == nil || !groupOutlived(cmd.Process, sweepGrace) {
 		return false
 	}
 	_ = killGroup(cmd) //nolint:errcheck // a survivor the kill cannot reach is still reported

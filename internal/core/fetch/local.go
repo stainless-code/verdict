@@ -568,7 +568,10 @@ type localMode struct {
 	// contentTree is the reviewed content's git tree id (source.json
 	// content_tree), what a local bundle's VERIFIED claims are graded on.
 	contentTree string
-	dirty       bool
+	// emptyTree is the base of a repository with no commit, whose id depends
+	// on its object format; empty when there is a base commit.
+	emptyTree string
+	dirty     bool
 }
 
 // diffArgs owns the per-kind diff argv (paths appended by the caller).
@@ -591,11 +594,8 @@ func (m *localMode) diffArgs() []string {
 
 // stagedRefs is the range every read of a staged bundle uses: HEAD to the tree
 // written from the index when the mode resolved, so a later `git add` changes
-// none of them. An index with no tree, one with unmerged paths, is read live.
+// none of them.
 func (m *localMode) stagedRefs() []string {
-	if m.headSHA == "" {
-		return []string{flagCached}
-	}
 	return []string{isolationBase(m), m.headSHA}
 }
 
@@ -613,7 +613,7 @@ func resolveLocalMode(ctx context.Context, s *session, f *LocalFlags, branch str
 	case f.Staged:
 		return resolveStagedMode(ctx, s)
 	default:
-		return resolveWorktreeMode(ctx, s, branch), nil
+		return resolveWorktreeMode(ctx, s, branch)
 	}
 }
 
@@ -711,18 +711,55 @@ func resolveBaseMode(ctx context.Context, s *session, f *LocalFlags, branch stri
 }
 
 func resolveStagedMode(ctx context.Context, s *session) (localMode, error) {
-	base := s.gitLineOrEmpty(ctx, gitCmdRevParse, gitHeadRef)
-	head := s.gitLineOrEmpty(ctx, "write-tree")
-	return localMode{kind: modeStaged, baseSHA: base, headSHA: head, headRef: keyIndex, rangeVal: "HEAD:index"}, nil
+	mode := localMode{kind: modeStaged, headRef: keyIndex, rangeVal: "HEAD:index"}
+	var err error
+	if mode.headSHA, err = s.gitLine(ctx, "write-tree"); err != nil {
+		return localMode{}, unwritableIndex(ctx, s, err)
+	}
+	return mode, mode.resolveBase(ctx, s)
 }
 
-func resolveWorktreeMode(ctx context.Context, s *session, branch string) localMode {
-	base := s.gitLineOrEmpty(ctx, gitCmdRevParse, gitHeadRef)
+// unwritableIndex refuses a staged review whose index has no tree: reading it
+// live instead would let it change between one read and the next.
+func unwritableIndex(ctx context.Context, s *session, err error) error {
+	if s.missing(err) {
+		return err
+	}
+	if s.gitLineOrEmpty(ctx, "ls-files", "--unmerged") != "" {
+		return &core.RefusalError{
+			Code: codeConflictedTree,
+			Message: "the index has unmerged paths, so it has no tree to review — " +
+				"resolve them (or abort the merge), then re-run",
+		}
+	}
+	return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("git cannot write a tree from the index: %v", err)}
+}
+
+func resolveWorktreeMode(ctx context.Context, s *session, branch string) (localMode, error) {
 	headRef := branch
 	if headRef == "" {
 		headRef = "worktree"
 	}
-	return localMode{kind: modeWorktree, baseSHA: base, headRef: headRef, rangeVal: "HEAD:worktree", dirty: true}
+	mode := localMode{kind: modeWorktree, headRef: headRef, rangeVal: "HEAD:worktree", dirty: true}
+	return mode, mode.resolveBase(ctx, s)
+}
+
+// resolveBase sets the base commit, or on a repository with none its empty
+// tree.
+func (m *localMode) resolveBase(ctx context.Context, s *session) error {
+	if m.baseSHA = s.gitLineOrEmpty(ctx, gitCmdRevParse, gitHeadRef); m.baseSHA != "" {
+		return nil
+	}
+	// No input: the id of a tree with nothing in it.
+	tree, err := s.gitLine(ctx, "hash-object", "-t", "tree", "--stdin")
+	switch {
+	case s.missing(err):
+		return err
+	case err != nil:
+		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("git cannot name the empty tree: %v", err)}
+	}
+	m.emptyTree = tree
+	return nil
 }
 
 // resolveRangeMode owns the range split: three-dot wins when present,

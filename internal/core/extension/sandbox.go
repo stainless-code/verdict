@@ -58,10 +58,11 @@ func (b *box) childEnv(goos string) []string {
 // back; the credential table is denied last, with every name that starts with
 // one of its entries.
 func (b *box) seatbelt(hostTemp string) ([]string, error) {
-	credentials, err := b.inputs.CredentialLocations(b.reviewed, true)
+	written, resolved, err := b.inputs.LocationsWithCopies(b.reviewed)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 	}
+	credentials := hostsandbox.CleanUnique(slices.Concat(written, resolved))
 	own := hostsandbox.ExpandRealpaths([]string{b.view, b.bin})
 	writable := hostsandbox.ExpandRealpaths([]string{b.tmp})
 	var p strings.Builder
@@ -98,16 +99,18 @@ type bwrapPlan struct {
 // table, no network and no other process, empty temp, runtime and denied
 // directories, then the run's own.
 func (b *box) bwrap() (*bwrapPlan, error) {
-	credentials, err := b.mountedCredentials()
+	written, credentials, err := b.inputs.LocationsWithCopies(b.reviewed)
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // the shared builder's message is the refusal's reason
 	}
 	hidden, err := hostsandbox.NewHidden(credentials, nil)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
 	empty := realDirs(emptyRoots)
-	view, mounts, err := b.hostView(credentials, empty)
+	// Planned from the names as written, so the directory a link is in is
+	// rebuilt: a file put in the link's place is then not in the sandbox.
+	view, mounts, err := b.hostView(slices.Concat(written, credentials), empty)
 	if err != nil {
 		return nil, err
 	}
@@ -118,33 +121,10 @@ func (b *box) bwrap() (*bwrapPlan, error) {
 	argv := b.mountArgs(view, mounts, credentials, slices.Concat(empty, covered))
 	return &bwrapPlan{
 		hidden:  hidden,
-		unmoved: func() error { return hostsandbox.Unmoved(credentials, credentials) },
+		unmoved: func() error { return hostsandbox.Unmoved(written, credentials) },
 		// The first extra file is the filter ([Host.confined]).
 		prefix: append(argv, hostsandbox.SeccompOption, "3", "--new-session", "--die-with-parent", "--"),
 	}, nil
-}
-
-// mountedCredentials is the credential table as mounts hide it: resolved, with
-// the copies a token refresh has left beside its entries, as written or
-// resolved.
-func (b *box) mountedCredentials() ([]string, error) {
-	credentials, err := b.inputs.CredentialLocations(b.reviewed, false)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the shared builder's message is the refusal's reason
-	}
-	written, err := b.inputs.CredentialLocations(b.reviewed, true)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	siblings, err := hostsandbox.PrefixSiblings(written)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	resolved, err := hostsandbox.ResolvePaths(siblings, false)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	return hostsandbox.CleanUnique(append(credentials, resolved...)), nil
 }
 
 // hostView is the read-only host and the mounts that rebuild it around the

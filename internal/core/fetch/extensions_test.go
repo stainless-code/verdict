@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -60,7 +61,7 @@ func newEvidenceFixture(t *testing.T, script string) evidenceFixture {
 		probe := exec.CommandContext(t.Context(), "bwrap", "--ro-bind", "/", "/", "--unshare-pid", "--unshare-net", "true")
 		probe.WaitDelay = 10 * time.Second
 		if err := probe.Run(); err != nil {
-			t.Skipf("no usable bubblewrap: %v", err)
+			testenv.SkipMechanismf(t, "no usable bubblewrap: %v", err)
 		}
 	}
 	fx := evidenceFixture{root: t.TempDir(), settings: filepath.Join(t.TempDir(), "settings.json")}
@@ -260,6 +261,53 @@ func TestNoEarlierReportBesideANewDiff(t *testing.T) {
 		t.Fatalf("the refusal came before the new diff (err %v):\n%s", err, diff)
 	}
 	noReport(t, dir, "a fetch refused after its diff was written")
+}
+
+// TestAFailedCleanupIsRetried pins that a fetch which could not remove an old
+// report's context leaves the next one knowing there is one to remove.
+func TestAFailedCleanupIsRetried(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a directory's mode does not stop this removal here")
+	}
+	dir, stuck := stuckContext(t)
+	if ref := dropOldEvidence(&fetchRunCtx{dir: dir}); ref == nil {
+		t.Fatal("a cleanup that could not remove the context passed")
+	}
+	if err := os.Chmod(stuck, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if ref := dropOldEvidence(&fetchRunCtx{dir: dir}); ref != nil {
+		t.Fatal(ref)
+	}
+	requireAbsent(t, dir, "context", "context.txt", "extension-evidence.json")
+}
+
+func requireAbsent(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s is still beside the new diff (err %v)", name, err)
+		}
+	}
+}
+
+// stuckContext is a bundle holding an old report whose context cannot be
+// removed until stuck is writable again.
+func stuckContext(t *testing.T) (dir, stuck string) {
+	t.Helper()
+	dir = t.TempDir()
+	stuck = filepath.Join(dir, "context")
+	if err := errors.Join(
+		os.Mkdir(stuck, 0o700),
+		os.WriteFile(filepath.Join(stuck, "000.md"), []byte("an old report"), 0o600),
+		os.WriteFile(filepath.Join(dir, "context.txt"), []byte("an old report"), 0o600),
+		os.WriteFile(filepath.Join(dir, "extension-evidence.json"), []byte("{}"), 0o600),
+		os.Chmod(stuck, 0o500),
+	); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o700) }) //nolint:errcheck // the test restores it unless it failed
+	return dir, stuck
 }
 
 // TestEvidenceViewFollowsRenames pins that renaming a withheld file does not

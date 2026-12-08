@@ -39,11 +39,7 @@ func (m *localMode) contentRefs() []string {
 	if m.kind != modeWorktree || m.contentTree == "" {
 		return nil
 	}
-	base := m.baseSHA
-	if base == "" {
-		base = gitEmptyTree
-	}
-	return []string{base, m.contentTree}
+	return []string{isolationBase(m), m.contentTree}
 }
 
 // captureContentTree names the content a committed local bundle reviews by

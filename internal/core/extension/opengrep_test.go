@@ -12,6 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	extensioncore "github.com/stainless-code/verdict/internal/core/extension"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // opengrepStub stands in for the engine: it reports every file of the view as
@@ -36,7 +37,7 @@ func opengrep(t *testing.T) config.PersonalExtension {
 	t.Helper()
 	requireSandbox(t)
 	if _, err := os.Stat("/usr/bin/python3"); err != nil {
-		t.Skip("no python3 where the program's first line names it")
+		testenv.SkipMechanismf(t, "no python3 where the program's first line names it")
 	}
 	body, err := os.ReadFile(filepath.Join("..", "..", "..", "contrib", "scanner-evidence", "verdict-evidence-opengrep"))
 	if err != nil {

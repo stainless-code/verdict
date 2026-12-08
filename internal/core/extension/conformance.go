@@ -106,7 +106,7 @@ func conformanceCases() []conformanceCase {
 			changed: changedOne, input: otherMethod, judge: refusesMethod,
 		},
 		{
-			id: "no-request", about: "reports no result when no request follows the hello", files: one,
+			id: "no-request", about: "reports no result, and does not crash, when no request follows the hello", files: one,
 			changed: changedOne, input: helloOnly, judge: noResult,
 		},
 	}
@@ -270,9 +270,18 @@ func refusesMethod(_ *Host, l *launch, _ []Changed, output []byte, _ error) stri
 	return ""
 }
 
-func noResult(_ *Host, _ *launch, _ []Changed, output []byte, _ error) string {
+// noResult accepts a program that ends cleanly having reported nothing, or
+// fails and says why in an error. One that fails without a word crashed.
+func noResult(_ *Host, _ *launch, _ []Changed, output []byte, ran error) string {
 	if slices.Contains(replyTypes(output), typeResult) {
 		return "the program reported a result for a request it never got"
+	}
+	if ran == nil {
+		return ""
+	}
+	lines := bytes.Split(chomp(output), []byte{'\n'})
+	if _, bad := errorFrame(lines[len(lines)-1]); bad != nil {
+		return "the program failed without an error saying why: " + ran.Error()
 	}
 	return ""
 }

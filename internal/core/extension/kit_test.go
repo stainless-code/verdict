@@ -96,6 +96,39 @@ func TestKitHoldsAnErrorToItsShape(t *testing.T) {
 	}
 }
 
+// TestKitTellsSilenceFromACrash pins that a program given no request may end
+// quietly or say why it failed, and that dying without a word is a failure.
+func TestKitTellsSilenceFromACrash(t *testing.T) {
+	requireSandbox(t)
+	const sorry = `{"type":"error","code":"no-request","message":"no request came"}`
+	on := func(body string) string {
+		return `request=$(cat)
+case $request in
+*'"type":"request"'*) ;;
+*) ` + body + ` ;;
+esac`
+	}
+	for name, tc := range map[string]struct {
+		script string
+		passes bool
+	}{
+		"ends quietly":        {script: on("exit 0"), passes: true},
+		"says why":            {script: on("printf '%s\\n' '" + hello + "' '" + sorry + "'; exit 1"), passes: true},
+		"exits non-zero":      {script: on("exit 1")},
+		"killed":              {script: on("kill -KILL $$")},
+		"crashes after hello": {script: on("printf '%s\\n' '" + hello + "'; exit 70")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ext := fixture(t, tc.script)
+			got, err := host(t, "").Conform(t.Context(), &ext)
+			if err != nil {
+				t.Fatal(err)
+			}
+			judgedAs(t, got.Cases, map[string]bool{"no-request": tc.passes})
+		})
+	}
+}
+
 // TestCandidatePathsAreRedacted pins that a file named like a secret does not
 // carry it into the report.
 func TestCandidatePathsAreRedacted(t *testing.T) {

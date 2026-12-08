@@ -4502,9 +4502,11 @@ reviewed checkout, or below another user's listed path.
 A probe, and a launch verdict does not sandbox (`codex`'s own sandbox
 included), also refuses when any directory above the one it starts in, up to
 the root, can be written by another user: one they own, one anyone can write,
-or one a group can write, sticky bit or not. Only your own private group is
-excepted: nobody else is in it, and you are in it or it is named after you, so
-groups such as `staff`, `users`, `admin` and `wheel` count as shared.
+one a group can write, sticky bit or not, or one whose access list (a POSIX or
+NFSv4 ACL on Linux, an extended ACL on macOS) lets someone else write, add,
+delete or take it over. A list that cannot be read counts. Only your own private
+group is excepted: nobody else is in it, and you are in it or it is named after
+you, so groups such as `staff`, `users`, `admin` and `wheel` count as shared.
 Membership comes from `/etc/group` and `/etc/passwd`; an account a directory
 service holds, an ordinary macOS one included, is not in them, so every
 group-writable directory counts as shared for it. The code is `agent-mismatch`

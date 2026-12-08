@@ -63,8 +63,8 @@ holds at most 32 extensions of 16 tools each.
 
 A path inside the reviewed checkout refuses `extension-invalid`. So does one
 another user could replace: the file, or a directory above it or above a link on
-the way to it, is writable by someone else. A package manager's directory that a
-whole group can write is one of those.
+the way to it, is writable by someone else, by its mode or its access list. A
+package manager's directory that a whole group can write is one of those.
 
 Each run copies the program and every tool into a private directory under your
 cache (`~/Library/Caches/verdict/extensions` on macOS,
@@ -132,8 +132,9 @@ The environment holds exactly `PATH`
 | `rule_id`               | 200 bytes                      | `extension-limit` |
 
 Nothing is cut to fit: over a cap, the whole run refuses. The memory limit is
-sampled about every 100 milliseconds, so a short spike can pass unseen. The file
-limit applies to each file, not to their total.
+sampled about every 100 milliseconds, so a short spike can pass unseen. CPU time
+is per process, so a forking extension multiplies it. The file limit applies to
+each file, not to their total.
 
 To cancel, Verdict signals the program's process group with `SIGTERM`, then
 `SIGKILL` two seconds later. A program that leaves processes behind refuses
@@ -221,16 +222,16 @@ the fetch. A later fetch without `--evidence` removes the earlier report.
 `verdict extension test <name>` runs a listed program, in the sandbox and under
 its limits, over small sample content:
 
-| Case              | The program must                                       |
-| ----------------- | ------------------------------------------------------ |
-| `scan`            | Answer an ordinary scan with a valid result            |
-| `no-changes`      | Answer a scan with no changed file                     |
-| `awkward-names`   | Read files whose names look like flags or hold spaces  |
-| `later-fields`    | Ignore fields it does not know                         |
-| `absent-file`     | Report `incomplete` for a changed file not in the view |
-| `unknown-version` | Answer `unsupported-protocol` to a version it lacks    |
-| `unknown-method`  | Answer its hello, then an error, to a method it lacks  |
-| `no-request`      | Report no result when no request follows the hello     |
+| Case              | The program must                                                |
+| ----------------- | --------------------------------------------------------------- |
+| `scan`            | Answer an ordinary scan with a valid result                     |
+| `no-changes`      | Answer a scan with no changed file                              |
+| `awkward-names`   | Read files whose names look like flags or hold spaces           |
+| `later-fields`    | Ignore fields it does not know                                  |
+| `absent-file`     | Report `incomplete` for a changed file not in the view          |
+| `unknown-version` | Answer `unsupported-protocol` to a version it lacks             |
+| `unknown-method`  | Answer its hello, then an error, to a method it lacks           |
+| `no-request`      | Get no request: exit 0, or print an error, but report no result |
 
 A failed case refuses `extension-nonconformant`. The kit checks how a program
 behaves, not whether its findings are right.

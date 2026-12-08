@@ -11,9 +11,9 @@ import (
 // FirstWritable is the first directory above cwd, up to the filesystem root,
 // that writes reports. One that cannot be read about counts: nothing shows
 // that it is private.
-func FirstWritable(cwd string, stat func(string) (fs.FileInfo, error), writes func(fs.FileInfo) bool) string {
+func FirstWritable(cwd string, stat func(string) (fs.FileInfo, error), writes func(string, fs.FileInfo) bool) string {
 	for dir := filepath.Dir(cwd); ; dir = filepath.Dir(dir) {
-		if info, err := stat(dir); err != nil || writes(info) {
+		if info, err := stat(dir); err != nil || writes(dir, info) {
 			return dir
 		}
 		if filepath.Dir(dir) == dir {
@@ -25,7 +25,7 @@ func FirstWritable(cwd string, stat func(string) (fs.FileInfo, error), writes fu
 // Replaceable is the first directory a lookup of path goes through, links
 // followed, or what it leads to, that writes reports, "" when there is none:
 // whoever can write one of them can put something else at path.
-func Replaceable(path string, writes func(fs.FileInfo) bool) (string, error) {
+func Replaceable(path string, writes func(string, fs.FileInfo) bool) (string, error) {
 	resolved, walked, err := walk(path)
 	if err != nil {
 		return "", err
@@ -35,7 +35,7 @@ func Replaceable(path string, writes func(fs.FileInfo) bool) (string, error) {
 		if err != nil {
 			return "", jq.Sealed("inspect "+name, err)
 		}
-		if writes(info) {
+		if writes(name, info) {
 			return name, nil
 		}
 	}

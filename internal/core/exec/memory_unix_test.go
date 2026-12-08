@@ -4,11 +4,13 @@ package exec
 
 import (
 	"context"
+	"math"
 	"os"
 	osexec "os/exec"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -181,6 +183,39 @@ func TestAReusedNumberIsNotTheMember(t *testing.T) {
 		t.Logf("ended: %v", err)
 	case <-time.After(10 * time.Second):
 		t.Error("the listed process was not ended")
+	}
+}
+
+// TestTheFirstSampleIsTakenAtOnce pins that a tree is read before the first
+// tick: it can pass its cap, or leave its leader's tree, within one.
+func TestTheFirstSampleIsTakenAtOnce(t *testing.T) {
+	t.Parallel()
+	proc := osexec.CommandContext(t.Context(), "/bin/sleep", "30")
+	if err := proc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = proc.Process.Kill() //nolint:errcheck // best-effort reap
+		_ = proc.Wait()         //nolint:errcheck // it was just killed
+	}()
+	halted := make(chan struct{})
+	halt := sync.OnceFunc(func() { close(halted) })
+	var calls atomic.Int32
+	stop := watchMemory(t.Context(), proc, &memoryWatch{
+		capBytes: 1, every: time.Hour, halt: halt,
+		read: func(context.Context) ([]processRow, error) {
+			if calls.Add(1) > 1 {
+				return nil, nil
+			}
+			// A number no process has, so nothing here is signaled.
+			return []processRow{{pid: math.MaxInt32, pgid: proc.Process.Pid, rss: 2, started: "then"}}, nil
+		},
+	})
+	defer stop()
+	select {
+	case <-halted:
+	case <-time.After(10 * time.Second):
+		t.Error("the tree was not read before the first tick")
 	}
 }
 

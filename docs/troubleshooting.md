@@ -595,7 +595,7 @@ Fix: trim the file named above under its cap, then re-run.
 
 ## `conflicted-tree`
 
-Cause: the checkout carries unresolved merge conflicts.
+Cause: the checkout carries unresolved merge conflicts. `fetch-local --staged` refuses them too: an index with unmerged paths has no tree to review.
 
 Fix: resolve the conflicts (or abort the merge), then re-run.
 
@@ -771,9 +771,9 @@ Fix: run `verdict extension test <name>` and send its output to the extension's 
 
 ## `extension-content-unavailable`
 
-Cause: verdict could not build the read-only view the extension reads: there is no local checkout, the reviewed commit is not in it, `--staged` found unmerged paths, or the content is over 100,000 files or 1 GiB.
+Cause: verdict could not build the read-only view the extension reads: there is no local checkout, the reviewed commit is not in it, or the content is over 100,000 files or 1 GiB.
 
-Fix: run inside a clone that holds the reviewed commit (`git fetch`), resolve unmerged paths before `--staged`, then re-run.
+Fix: run inside a clone that holds the reviewed commit (`git fetch`), then re-run.
 
 ## `extension-digest-mismatch`
 
