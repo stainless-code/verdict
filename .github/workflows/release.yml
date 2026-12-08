@@ -7,8 +7,9 @@
 # failure finishes the remaining stages instead of wedging. GoReleaser owns
 # the GitHub Release, so create-github-releases stays false. Trusted
 # publishing is npm OIDC (no NPM_TOKEN); cosign is keyless (GitHub OIDC, no
-# keys). Two further jobs attach the VS Code extension to the release and
-# publish it to whichever registry is set up.
+# keys). The VS Code extension is packaged first, by a job with a read-only
+# token, so the release job can list the .vsix in the signed checksums; a last
+# job publishes it to whichever registry is set up.
 name: Release
 
 on:
@@ -25,8 +26,57 @@ permissions:
   attestations: write
 
 jobs:
+  # Packages the VS Code extension. Its npm dependencies are third-party code,
+  # so this job gets a read-only token and no secret, environment or OIDC
+  # identity, and hands on one file. It does nothing for a version released from
+  # another commit. It never skips as a job: that would skip the release too.
+  vsix:
+    name: Package the VS Code extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      built: ${{ steps.package.outputs.path != '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The release signs what this job makes, so it restores no Actions cache.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Package the .vsix
+        id: package
+        shell: bash
+        env:
+          VERDICT_VSIX_DIR: ${{ runner.temp }}/vsix
+        run: scripts/release.sh vsix
+
+      # overwrite lets "Re-run all jobs" replace the earlier attempt's file.
+      - name: Upload the .vsix
+        if: steps.package.outputs.path != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vsix
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+          overwrite: true
+
   release:
     name: Release
+    needs: vsix
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -36,19 +86,32 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Bun and install
-        uses: ./.github/actions/setup
+      # A job that runs third-party code can write an Actions cache, so this
+      # one, which signs, restores none.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+
+      # Root packages only (changesets, tsc): any other would be third-party
+      # code beside the signing rights for nothing.
+      - name: Install root packages
+        shell: bash
+        run: bun install --frozen-lockfile
 
       - name: Setup Node + npm for trusted publishing
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
 
       - name: Setup Go (GoReleaser builds the binary)
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Install GoReleaser (pinned)
         shell: bash
@@ -66,6 +129,14 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.0.6
+
+      # Its own directory, outside the checkout: GoReleaser refuses a dirty tree.
+      - name: Download the packaged extension
+        if: needs.vsix.outputs.built == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix
+          path: ${{ runner.temp }}/vsix
 
       # Opens/updates the Version PR when `.changeset/*.md` exist. When there are none, the action
       # can still run `publish` so a just-merged Version PR ships.
@@ -94,6 +165,7 @@ jobs:
           # variable; release.sh skips the tap push while TAP_PUSH is unset.
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           TAP_PUSH: ${{ vars.TAP_PUSH }}
+          VERDICT_VSIX_DIR: ${{ runner.temp }}/vsix
 
       # Provenance attestation over the signed checksums. Runs only when the
       # publish chain produced a release (no dist/ on Version-PR-only runs).
@@ -139,42 +211,9 @@ jobs:
             "$dir/checksums.txt"
           echo "release: checksums.txt signature verified against release.yml@refs/heads/main"
 
-  # The editor extension, in two jobs so that its npm dependencies never run
-  # beside the signing and publishing rights above. Each stage does nothing
-  # unless HEAD is the released tag, so a re-run can finish a failed publish.
-  extension:
-    name: Attach the VS Code extension
-    needs: release
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # No id-token: this job writes the release, so it must not be able to sign.
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "24"
-
-      - name: Package and attach the .vsix
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: scripts/release.sh vsix
-
   extension-registries:
     name: Publish the VS Code extension
-    needs: extension
+    needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Its own environment, away from the release environment's secrets, and
@@ -193,11 +232,19 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
+          no-cache: true
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
+          package-manager-cache: false
+
+      # The publish step verifies the .vsix against the signed checksums first.
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.0.6
 
       - name: Publish where a registry is set up
         shell: bash

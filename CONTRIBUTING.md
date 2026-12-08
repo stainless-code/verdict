@@ -217,6 +217,18 @@ shipping. Then `scripts/publish-npm.mjs` publishes six
 postinstall, so `--ignore-scripts` installs work). The same run renders
 `dist/verdict.rb` for the `stainless-code/tap` Homebrew tap.
 
+The VS Code extension's `verdict-<version>.vsix` passes through three jobs of
+[`release.yml`](.github/workflows/release.yml). `vsix` installs the extension's
+npm dependencies and packages it, with a read-only token and no secret or OIDC
+identity. The release job takes that one file and GoReleaser lists it in
+`checksums.txt`, so the signature and the provenance attestation over that file
+cover it as they cover the archives. `extension-registries` verifies the
+signature and the `.vsix` digest before it installs the publishers. To finish
+a failed publish, re-run all jobs: each stage skips what already shipped.
+
+`checksums.txt` lists the six archives, their SBOMs, and the `.vsix`. It does
+not list `install.sh`, `install.ps1`, or `commit.txt`.
+
 Before merging the Version PR, write `release/highlights/<version>.md`: six to
 eight `- **Title.** what it does for you` highlight bullets, then a
 `### Breaking changes` list with one migration line per item. The body then
@@ -259,7 +271,8 @@ trigger pin (`--certificate-github-workflow-trigger push`) rules out a
 `workflow_dispatch` run at that same commit, which would otherwise mint the
 same identity and the same SHA claim.
 
-Then compare the archive's SHA-256 with its line in `checksums.txt`.
+Then compare the SHA-256 of the archive or `.vsix` with its line in
+`checksums.txt`.
 
 The release job runs this same verification against the assets it published
 (`Verify the published checksums signature` in
@@ -269,7 +282,8 @@ run instead of shipping.
 
 Dry-run (publishes nothing, pushes nothing, needs no secrets):
 `make release-dry-run`. It builds snapshot archives and the npm tree (a fake
-`npm` records argv), renders the formula and grades it with `brew style` and
+`npm` records argv), checks that a placeholder `.vsix` reaches `checksums.txt`,
+renders the formula and grades it with `brew style` and
 `brew audit --strict` in a throwaway local tap (`make formula-audit`), checks
 the `npm pack` contents, and runs the contract tests. CI runs it on every PR.
 The real chain (`scripts/release.sh`) runs only from the Release workflow

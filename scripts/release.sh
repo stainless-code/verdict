@@ -21,6 +21,7 @@ TAP_REPO="$(node -p "require('./release/contract.json').formula.tap")"
 TAP_GH_REPO="${TAP_REPO%%/*}/homebrew-${TAP_REPO#*/}"
 TAP_FORMULA="$(node -p "require('./release/contract.json').formula.path")"
 TAG="${TAG_PREFIX}${VERSION}"
+VSIX="$(node -p "require('./release/contract.json').vsix.replaceAll('{version}', require('./package.json').version)")"
 
 TAP_DIR=""
 NOTES_FILE=""
@@ -85,7 +86,22 @@ stage_tag() {
   [ -n "$local_commit" ] || die "changeset git-tag did not create $TAG"
   [ "$local_commit" = "$head" ] ||
     die "tag $TAG points at $local_commit, not HEAD $head"
+  # A pushed tag cannot be taken back, and its release carries the .vsix.
+  require_vsix
   git push origin "refs/tags/$TAG"
+}
+
+# require_vsix hands GoReleaser the file the vsix job packaged, to list in
+# checksums.txt and upload. That job ran third-party code, so anything but the
+# one regular file is refused. Call it before a step that cannot be undone.
+require_vsix() {
+  local dir="${VERDICT_VSIX_DIR:-}" found
+  [ -n "$dir" ] || die "VERDICT_VSIX_DIR is not set; the release needs the $VSIX the vsix job packaged"
+  found="$(find "$dir" -mindepth 1 2>/dev/null || true)"
+  if [ "$found" != "$dir/$VSIX" ] || [ ! -f "$dir/$VSIX" ] || [ -L "$dir/$VSIX" ]; then
+    die "VERDICT_VSIX_DIR ($dir) must hold exactly one regular file, $VSIX"
+  fi
+  export VERDICT_VSIX="$dir/$VSIX"
 }
 
 archive_files() {
@@ -110,6 +126,7 @@ console.log(c.signatureBundle);
 console.log(c.commit);
 console.log("install.sh");
 console.log("install.ps1");
+console.log(c.vsix.replaceAll("{version}", v));
 EOF
 }
 
@@ -172,6 +189,7 @@ stage_goreleaser() {
         echo "release: GitHub Release $TAG is missing only $COMMIT_FILE; pinning it without a rebuild"
         stage_release_commit
       else
+        require_vsix
         echo "release: GitHub Release $TAG is missing:$RELEASE_MISSING; deleting the incomplete release and rebuilding"
         gh release delete "$TAG" --repo "$REPO" --yes
         build_release
@@ -185,6 +203,7 @@ stage_goreleaser() {
 }
 
 build_release() {
+  require_vsix
   prepare_notes
   goreleaser release --clean --release-notes "$NOTES_FILE"
   stage_release_commit
@@ -363,68 +382,95 @@ stage_tap() {
   done
 }
 
-# The editor extension ships in two stages, and neither is part of run_all:
-# release.yml runs each in a job of its own, because both execute the
-# extension's npm dependencies. `vsix` may write the release but holds no OIDC
-# identity or registry token; `registries` holds those but cannot write the
-# release.
-released_head() {
-  # A Version-PR run reaches these jobs with a version nobody released.
-  if [ "$(remote_tag_commit)" != "$(git rev-parse HEAD)" ]; then
-    echo "release: $TAG is not the checked-out commit; no extension to ship"
-    return 1
-  fi
-  release_assets || die "GitHub Release $TAG does not exist; publish it before the extension"
-}
-
+# The editor extension passes through three jobs of release.yml, and neither
+# stage below is part of run_all. `vsix` installs the extension's npm
+# dependencies, so its job holds a read-only token and nothing else. The release
+# job lists the file it made in the signed checksums.txt (require_vsix).
+# `registries` publishes that signed file and cannot write the release.
 stage_vsix() {
-  local file="verdict-$VERSION.vsix"
-  released_head || return 0
-  if has_asset "$file" "$RELEASE_ASSETS"; then
-    echo "release: $TAG already carries $file"
+  local remote
+  # This runs before the tag exists, so an untagged version is packaged too.
+  remote="$(remote_tag_commit)"
+  if [ -n "$remote" ] && [ "$remote" != "$(git rev-parse HEAD)" ]; then
+    echo "release: $TAG was released from another commit; no $VSIX to package"
     return 0
   fi
-  [ -n "$STAGE_DIR" ] || STAGE_DIR="$(mktemp -d)"
+  [ -n "${VERDICT_VSIX_DIR:-}" ] || die "VERDICT_VSIX_DIR is not set; it names where $VSIX goes"
+  mkdir -p "$VERDICT_VSIX_DIR"
   without_secrets bun install --cwd clients/vscode --frozen-lockfile
-  without_secrets node clients/vscode/scripts/package.mjs "$STAGE_DIR"
-  gh release upload "$TAG" "$STAGE_DIR/$file" --repo "$REPO"
-  echo "release: attached $file to $TAG"
+  without_secrets node clients/vscode/scripts/package.mjs "$VERDICT_VSIX_DIR"
+  [ -f "$VERDICT_VSIX_DIR/$VSIX" ] || die "packaging produced no $VSIX"
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then
+    echo "path=$VERDICT_VSIX_DIR/$VSIX" >>"$GITHUB_OUTPUT"
+  fi
+}
+
+# verify_vsix proves the .vsix in $1 is the one this commit's release signed.
+# It pins the commit checked out here, not the release's own commit.txt.
+verify_vsix() {
+  local checksums bundle identity issuer trigger want got
+  checksums="$(node -p "require('./release/contract.json').checksums")"
+  bundle="$(node -p "require('./release/contract.json').signatureBundle")"
+  identity="$(node -p "require('./release/contract.json').cosign.identity")"
+  issuer="$(node -p "require('./release/contract.json').cosign.issuer")"
+  trigger="$(node -p "require('./release/contract.json').cosign.trigger")"
+  gh release download "$TAG" --repo "$REPO" --dir "$1" \
+    --pattern "$VSIX" --pattern "$checksums" --pattern "$bundle" --clobber
+  without_secrets cosign verify-blob \
+    --bundle "$1/$bundle" \
+    --certificate-identity "$identity" \
+    --certificate-oidc-issuer "$issuer" \
+    --certificate-github-workflow-trigger "$trigger" \
+    --certificate-github-workflow-sha "$(git rev-parse HEAD)" \
+    "$1/$checksums" || die "$checksums on $TAG failed signature verification; publishing nothing"
+  want="$(awk -v f="$VSIX" '$2 == f { print $1 }' "$1/$checksums")"
+  got="$(node -p 'require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(process.argv[1])).digest("hex")' "$1/$VSIX")"
+  if [ -z "$want" ] || [ "$want" != "$got" ]; then
+    die "$VSIX on $TAG does not match the signed $checksums; publishing nothing"
+  fi
+  echo "release: $VSIX matches the signed $checksums"
 }
 
 # stage_registries publishes the .vsix the release carries to each registry that
 # has a credential. The Marketplace takes Trusted Publishing (OIDC) when
 # VSCE_TRUSTED_PUBLISHING=1, else VSCE_PAT.
 stage_registries() {
-  local file="verdict-$VERSION.vsix" failed="" marketplace=""
-  released_head || return 0
-  has_asset "$file" "$RELEASE_ASSETS" || die "GitHub Release $TAG has no $file; run the vsix stage first"
+  local failed="" marketplace=""
+  # A Version-PR run reaches this job with a version nobody released.
+  if [ "$(remote_tag_commit)" != "$(git rev-parse HEAD)" ]; then
+    echo "release: $TAG is not the checked-out commit; no extension to publish"
+    return 0
+  fi
+  release_assets || die "GitHub Release $TAG does not exist; publish it before the extension"
+  has_asset "$VSIX" "$RELEASE_ASSETS" || die "GitHub Release $TAG has no $VSIX; re-run the release job first"
   if [ "${VSCE_TRUSTED_PUBLISHING:-}" = "1" ]; then
     marketplace="--oidc"
   elif [ -n "${VSCE_PAT:-}" ]; then
     marketplace="--packagePath"
   else
-    echo "::notice::VSCE_TRUSTED_PUBLISHING and VSCE_PAT are not set; $file was not published to the VS Code Marketplace"
+    echo "::notice::VSCE_TRUSTED_PUBLISHING and VSCE_PAT are not set; $VSIX was not published to the VS Code Marketplace"
   fi
-  [ -n "${OVSX_PAT:-}" ] || echo "::notice::OVSX_PAT is not set; $file was not published to Open VSX"
+  [ -n "${OVSX_PAT:-}" ] || echo "::notice::OVSX_PAT is not set; $VSIX was not published to Open VSX"
   if [ -z "$marketplace" ] && [ -z "${OVSX_PAT:-}" ]; then return 0; fi
   [ -n "$STAGE_DIR" ] || STAGE_DIR="$(mktemp -d)"
-  gh release download "$TAG" --repo "$REPO" --dir "$STAGE_DIR" --pattern "$file" --clobber
+  # Verified before the publishers are installed, while no third-party code is here.
+  verify_vsix "$STAGE_DIR"
   without_secrets bun install --cwd clients/vscode --frozen-lockfile
   if [ "$marketplace" = "--oidc" ]; then
     env -u VSCE_PAT -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN \
-      clients/vscode/node_modules/.bin/vsce publish --oidc --packagePath "$STAGE_DIR/$file" --skip-duplicate ||
+      clients/vscode/node_modules/.bin/vsce publish --oidc --packagePath "$STAGE_DIR/$VSIX" --skip-duplicate ||
       failed="$failed marketplace"
   elif [ -n "$marketplace" ]; then
     without_oidc env -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN \
-      clients/vscode/node_modules/.bin/vsce publish --packagePath "$STAGE_DIR/$file" --skip-duplicate ||
+      clients/vscode/node_modules/.bin/vsce publish --packagePath "$STAGE_DIR/$VSIX" --skip-duplicate ||
       failed="$failed marketplace"
   fi
   if [ -n "${OVSX_PAT:-}" ]; then
     without_oidc env -u VSCE_PAT -u GH_TOKEN -u GITHUB_TOKEN \
-      clients/vscode/node_modules/.bin/ovsx publish --packagePath "$STAGE_DIR/$file" --skip-duplicate ||
+      clients/vscode/node_modules/.bin/ovsx publish --packagePath "$STAGE_DIR/$VSIX" --skip-duplicate ||
       failed="$failed open-vsx"
   fi
-  [ -z "$failed" ] || die "publishing $file failed on:$failed"
+  [ -z "$failed" ] || die "publishing $VSIX failed on:$failed"
 }
 
 # without_oidc hides the job's identity from a step that does not publish with it.
