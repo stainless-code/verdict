@@ -42,7 +42,7 @@ const CHECKPOINTS = {
   "record.ts": [
     "record --dry-run previews the merge and writes nothing",
     "record writes findings.json and record.json",
-    "record refuses a provider PR bundle with a typed not-local",
+    "record stores a GitHub PR review without posting it",
     "record refuses a malformed review with typed problems",
   ],
 };
