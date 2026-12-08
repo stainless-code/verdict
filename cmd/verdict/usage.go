@@ -767,7 +767,8 @@ func usageText() string {
 		"    an absent journal on an existing bundle exits 0 with zero steps.\n" +
 		"  serve [--root <dir>] [--depth <n>] [--max-visits <n>] [--max-repos <n>]\n" +
 		"      [--rediscover | --no-registry] [--host <addr>] [--port <n>] [--token <s>] [--check <tier>]\n" +
-		"      [--max-bundles <n>] [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--allow-post] [--json]\n" +
+		"      [--max-bundles <n>] [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--allow-post]\n" +
+		"      [--embed-vscode] [--json]\n" +
 		"    loopback HTTP surface over the current repository, or every repository below --root.\n" +
 		"    Binds 127.0.0.1 on a kernel-assigned port and prints one tokenised start URL.\n" +
 		"    GET /?token=<t> sets verdict_session_<port> (HttpOnly, SameSite=Strict, Path=/v1)\n" +
@@ -782,6 +783,8 @@ func usageText() string {
 		"    bodies); --allow-post (refused with --read-only) adds POST /v1/post/submit, the\n" +
 		"    confirmation-gated host posting route through core/post;\n" +
 		"    Ctrl-C exits 3.\n" +
+		"    --embed-vscode (loopback only) lets a VS Code webview frame the page: frame-ancestors names\n" +
+		"    the editor's schemes and the cookie is SameSite=None; Secure; Partitioned.\n" +
 		"    Discovery defaults to depth 6, 20000 directory visits, 500 repositories;\n" +
 		"    --rediscover forces a walk, --no-registry skips the 24-hour local cache.\n" +
 		"  dashboard [<owner/repo>] [--root <dir>] [--once] [--tab <name>] [--width <cols>] [--height <rows>]\n" +

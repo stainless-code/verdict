@@ -1114,6 +1114,7 @@ type PreviewData struct { //nolint:govet // field order is the published propert
 	ExcludedBytes int            `json:"excluded_bytes" min:"0"`
 	Files         int            `json:"files"          min:"0"`
 	Budget        PreviewBudget  `json:"budget"`
+	Estimate      FetchEstimate  `json:"estimate"       optional:"true"`
 }
 
 // PreviewFile is one changed file a preview would send for review.
@@ -1510,6 +1511,61 @@ type ServeData struct { //nolint:govet // field order groups the view families
 	Partial   bool                `json:"partial"`
 	Sources   []ServeSource       `json:"sources"`
 	Errors    []ServeErrorRow     `json:"errors"`
+}
+
+// LSPData is the shared profile for the `verdict lsp` list commands, so every
+// key one command alone answers is optional.
+type LSPData struct { //nolint:govet // field order groups the command families
+	Receipt   *core.Truncation `json:"-"                    receipt:"true"`
+	Root      string           `json:"root,omitempty"`
+	Bundle    string           `json:"bundle,omitempty"`
+	Selected  []LSPSelected    `json:"selected,omitempty"`
+	Rows      []ServeRow       `json:"rows,omitempty"`
+	Files     []LSPFile        `json:"files,omitempty"`
+	Matched   *int             `json:"matched,omitempty"    min:"0"`
+	Total     *int             `json:"total,omitempty"      min:"0"`
+	Threads   []LSPThread      `json:"threads,omitempty"`
+	FetchedAt *string          `json:"fetched_at,omitempty" type:"string|null"`
+}
+
+// LSPSelected is the bundle one root publishes diagnostics for.
+type LSPSelected struct {
+	Root   string `json:"root"`
+	Bundle string `json:"bundle"`
+}
+
+// LSPFile is one file's findings; a finding with no file groups under an empty
+// path and a null uri.
+type LSPFile struct {
+	Path     string       `json:"path"`
+	URI      *string      `json:"uri"`
+	Findings []LSPFinding `json:"findings"`
+}
+
+// LSPFinding is one report item with the range its diagnostic carries, null
+// where the finding has no line to underline.
+type LSPFinding struct {
+	Range   *LSPRange   `anyOf:"null"   json:"range"`
+	Finding FindingItem `json:"finding"`
+}
+
+// LSPThread is one unresolved review thread with where it sits.
+type LSPThread struct {
+	URI    *string            `json:"uri"`
+	Range  *LSPRange          `anyOf:"null"  json:"range"`
+	Thread threadscore.Thread `json:"thread"`
+}
+
+// LSPRange is an LSP range: whole lines, counted from zero.
+type LSPRange struct {
+	Start LSPPosition `json:"start"`
+	End   LSPPosition `json:"end"`
+}
+
+// LSPPosition is an LSP position.
+type LSPPosition struct {
+	Line      int `json:"line"      min:"0"`
+	Character int `json:"character" min:"0"`
 }
 
 // ServeCostData is one repository, week, or model cost rollup.

@@ -60,6 +60,7 @@ const (
 	flagRediscover = "--rediscover"
 	flagNoRegistry = "--no-registry"
 	flagAllowPost  = "--allow-post"
+	flagEmbed      = "--embed-vscode"
 	flagReadOnly   = posture.FlagReadOnly
 
 	codeBadRoot           = "bad-root"
@@ -79,6 +80,8 @@ var (
 	errAllowPostReadOnly    error = startError("serve: --allow-post and --read-only are mutually exclusive")
 	errAllowPostNonLoopback error = startError("serve: --allow-post needs a loopback --host: a bind beyond loopback " +
 		"serves read-only, because the token and CSRF token cross plain HTTP")
+	errEmbedNonLoopback error = startError("serve: --embed-vscode needs a loopback --host: the editor webview " +
+		"it admits is on this machine")
 	errNoRoot        error = startError("serve: no root to serve")
 	errNoListener    error = startError("serve: listener is not bound")
 	errRange         error = startError("value out of range")
@@ -145,7 +148,10 @@ type Config struct { //nolint:govet // start snapshot; field order mirrors the f
 	ReadOnly bool
 	// AllowPost is --allow-post, the separate host-posting consent; it never
 	// rides on ReadOnly being false, and it refuses alongside ReadOnly.
-	AllowPost         bool
+	AllowPost bool
+	// EmbedVSCode is --embed-vscode: a VS Code webview may frame the page.
+	// Loopback only.
+	EmbedVSCode       bool
 	VerifyRunner      VerifyRunner
 	PostPreviewRunner PostPreviewRunner
 	PostSubmitRunner  PostSubmitRunner
@@ -266,6 +272,9 @@ func validateStartConfig(cfg *Config) error {
 	}
 	if cfg.AllowPost && !cfg.loopbackBind() {
 		return errAllowPostNonLoopback
+	}
+	if cfg.EmbedVSCode && !cfg.loopbackBind() {
+		return errEmbedNonLoopback
 	}
 	return nil
 }
@@ -516,6 +525,7 @@ type serveOptions struct { //nolint:govet // field order mirrors the flag table
 	rediscover, noRegistry     bool
 	readOnly                   bool
 	allowPost                  bool
+	embedVSCode                bool
 	interval                   time.Duration
 	sweep                      time.Duration
 	noWatch                    bool
@@ -627,11 +637,11 @@ func start(
 		Root: root, Host: opts.host, Port: opts.port, Token: opts.token,
 		Check: opts.check, MaxBundles: opts.maxBundles, Interval: opts.interval,
 		Sweep: opts.sweep, NoWatch: opts.noWatch, Version: req.Version, Now: r.Now,
-		Layer: opts.layer, ReadOnly: opts.readOnly, AllowPost: opts.allowPost,
+		Layer: opts.layer, ReadOnly: opts.readOnly, AllowPost: opts.allowPost, EmbedVSCode: opts.embedVSCode,
 		Env: req.Env, Effective: r.Effective, InstallRoot: req.InstallRoot,
 	})
 	if err != nil {
-		if errors.Is(err, errAllowPostReadOnly) || errors.Is(err, errAllowPostNonLoopback) {
+		if badStartFlags(err) {
 			return nil, r.Refuse(&cli.RefusalError{Code: "bad-flags", Message: core.Msgf(msgErrText, err)}), false
 		}
 		return nil, r.Refuse(&cli.RefusalError{Code: codeServeListenFailed, Message: core.Msgf(msgErrText, err)}), false
@@ -640,6 +650,13 @@ func start(
 		return nil, r.Refuse(&cli.RefusalError{Code: codeServeListenFailed, Message: core.Msgf(msgErrText, err)}), false
 	}
 	return server, 0, true
+}
+
+// badStartFlags reports a start refusal that is the argv's fault, not the
+// listener's.
+func badStartFlags(err error) bool {
+	return errors.Is(err, errAllowPostReadOnly) || errors.Is(err, errAllowPostNonLoopback) ||
+		errors.Is(err, errEmbedNonLoopback)
 }
 
 // announce prints the one start surface: the JSON envelope when requested,
@@ -753,6 +770,9 @@ func parseFlag(r *cli.Runner, opts *serveOptions, args []string, i int) (int, in
 	case flagAllowPost:
 		opts.allowPost = true
 		return i, 0, false
+	case flagEmbed:
+		opts.embedVSCode = true
+		return i, 0, false
 	case flagRoot, flagHost, flagPort, flagToken, flagCheck, flagMaxBundles, flagInterval, flagSweep,
 		flagDepth, flagMaxVisits, flagMaxRepos:
 		value, next, uerr := cli.FlagValue(args, i, name, flagWants(name))
@@ -765,7 +785,7 @@ func parseFlag(r *cli.Runner, opts *serveOptions, args []string, i int) (int, in
 		return i, r.ReportUsage(&cli.UsageError{Message: core.Msgf(
 			"unknown flag '%s' for serve (want --root, --depth, --max-visits, --max-repos, "+
 				"--rediscover, --no-registry, --host, --port, --token, --check, --max-bundles, "+
-				"--interval, --sweep, --no-watch, --read-only, --allow-post, --json)", name)}), true
+				"--interval, --sweep, --no-watch, --read-only, --allow-post, --embed-vscode, --json)", name)}), true
 	}
 }
 
