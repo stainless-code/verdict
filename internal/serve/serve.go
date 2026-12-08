@@ -567,15 +567,17 @@ func discoveryLayer(
 	}
 	var discovery query.Discovery
 	var err error
-	if opts.noRegistry {
+	home, _ := os.UserHomeDir() //nolint:errcheck // no home leaves no registry path, handled below
+	registryPath := config.RegistryPath(home, os.Getenv("XDG_CONFIG_HOME"))
+	switch {
+	case opts.noRegistry:
 		discovery, err = query.DiscoverCached(root, discoveryOptions, "", opts.rediscover, true)
-	} else if home, homeErr := os.UserHomeDir(); homeErr != nil {
+	case registryPath == "":
 		discovery, err = query.Discover(root, discoveryOptions)
 		if err == nil {
 			discovery.Warnings = append(discovery.Warnings, "serve: home directory unavailable; discovery registry disabled")
 		}
-	} else {
-		registryPath := config.RegistryPath(home, os.Getenv("XDG_CONFIG_HOME"))
+	default:
 		discovery, err = query.DiscoverCached(root, discoveryOptions, registryPath, opts.rediscover, false)
 	}
 	if err != nil {

@@ -99,3 +99,17 @@ func TestExposedSecretsWarningScrubsANameThatIsAnotherSecret(t *testing.T) {
 		t.Fatalf("warning lost the GH_TOKEN name: %q", w)
 	}
 }
+
+// TestExposedSecretsWarningSection pins the manual section each mechanism's
+// warning sends the operator to.
+func TestExposedSecretsWarningSection(t *testing.T) {
+	environ := []string{"GH_TOKEN=ghp_0123456789abcdef"}
+	for mechanism, section := range map[string]string{
+		sandboxMechanismSandboxExec: "(docs/manual.md, Other processes' environments on macOS)",
+		sandboxMechanismUnshareNet:  "(docs/manual.md, Hostile-PR sandbox recipe)",
+	} {
+		if got := exposedSecretsWarning(mechanism, environ); !strings.HasSuffix(got, section) {
+			t.Errorf("%s warning = %q, want it to end %q", mechanism, got, section)
+		}
+	}
+}

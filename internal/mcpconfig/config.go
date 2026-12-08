@@ -189,12 +189,12 @@ func toAnyArgs(want []string) []any {
 	return out
 }
 
-// homeDir reads HOME for user-scoped host configs.
+// homeDir reads HOME for user-scoped host configs; a relative one is none.
 func homeDir(env map[string]string) string {
-	if env == nil {
-		return ""
+	if home := env["HOME"]; filepath.IsAbs(home) {
+		return home
 	}
-	return env["HOME"]
+	return ""
 }
 
 func resolve(req *Request) (host, *core.RefusalError) {
@@ -217,7 +217,7 @@ func resolveSpec(req *Request, spec *agentcatalog.MCP) (host, *core.RefusalError
 	if spec.Scope == "home" {
 		base = homeDir(req.Env)
 		if base == "" {
-			return host{}, refuse(CodeNoHome, req.Agent+" config needs HOME; set it and re-run")
+			return host{}, refuse(CodeNoHome, req.Agent+" config needs an absolute HOME; set it and re-run")
 		}
 	}
 	return host{filepath.Join(base, filepath.FromSlash(spec.Path)), spec.Format, spec.PrintOnly}, nil
@@ -227,16 +227,16 @@ func codexBase(env map[string]string) (string, *core.RefusalError) {
 	if base := CodexHome(env); base != "" {
 		return base, nil
 	}
-	return "", refuse(CodeNoHome, "codex config needs HOME or CODEX_HOME; set one and re-run")
+	return "", refuse(CodeNoHome, "codex config needs an absolute HOME, or CODEX_HOME; set one and re-run")
 }
 
 // CodexHome is Codex CLI's configuration directory: CODEX_HOME, else
-// ~/.codex; empty when neither variable is set.
+// ~/.codex; empty when CODEX_HOME is unset and HOME is not absolute.
 func CodexHome(env map[string]string) string {
 	if base := env["CODEX_HOME"]; base != "" {
 		return base
 	}
-	if home := env["HOME"]; home != "" {
+	if home := homeDir(env); home != "" {
 		return filepath.Join(home, ".codex")
 	}
 	return ""

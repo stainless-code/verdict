@@ -640,3 +640,35 @@ func TestCheckCloneBoundsKeepsTheMissingBoundDiagnostic(t *testing.T) {
 		t.Fatalf("checkCloneBounds(missing bound) = %v, want no refusal", ref)
 	}
 }
+
+// The clone's throwaway home is under TMPDIR. A relative one would not count
+// as a home, and git would be given the operator's own.
+func TestAddGitHomeStaysAbsoluteUnderARelativeTMPDIR(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("tmp", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, "tmp")
+	}
+	cmdr := &gitCommander{t: t, files: map[string]string{"pack.json": lockManifest, "lenses/perf.md": "perf body\n"}}
+	if _, ref := RunAdd(context.Background(), &AddRequest{
+		Runtime: &core.Runtime{Commander: cmdr},
+		Source:  "https://example.invalid/acme/packs.git@v1.2.3",
+	}); ref != nil {
+		t.Fatalf("RunAdd: %s: %s", ref.Code, ref.Message)
+	}
+	for _, call := range cmdr.calls {
+		assertAbsoluteHomes(t, call.env)
+	}
+}
+
+func assertAbsoluteHomes(t *testing.T, env []string) {
+	t.Helper()
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		if (name == "HOME" || strings.HasPrefix(name, "XDG_")) && !filepath.IsAbs(value) {
+			t.Errorf("git was given %q, want an absolute path", kv)
+		}
+	}
+}

@@ -18,12 +18,15 @@ import (
 
 // SettingsPath returns the operator settings file path from HOME and
 // XDG_CONFIG_HOME: the one spelling the prefs layer and the pack reader use.
-// A relative XDG_CONFIG_HOME is ignored, as XDG says: it would resolve where
+// It is "" when neither is absolute: a relative one would resolve where
 // verdict runs, and a checkout's own file would read as the operator's.
 func SettingsPath(home, xdg string) string {
-	base := home + "/.config"
-	if filepath.IsAbs(xdg) {
-		base = xdg
+	base := xdg
+	if !filepath.IsAbs(base) {
+		if !filepath.IsAbs(home) {
+			return ""
+		}
+		base = filepath.Join(home, ".config")
 	}
 	return filepath.Join(base, "verdict", "settings.json")
 }
@@ -880,6 +883,9 @@ func settingsRefusal(ref *core.RefusalError) *core.RefusalError {
 // LoadPersonal reads the operator settings file at path without creating
 // it: absent reads as no personal layer. Parse refusals pass through.
 func LoadPersonal(path string) (*PersonalSettings, *core.RefusalError) {
+	if path == "" {
+		return &PersonalSettings{}, nil
+	}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) && !linksNowhere(path) {
 		return &PersonalSettings{}, nil
@@ -1015,7 +1021,12 @@ func scanExtensionCredentials(raw any, path string, creds map[string]bool) *core
 	return scanCredentialObject(fields, path, creds, false)
 }
 
-// RegistryPath returns the derived discovery registry path.
+// RegistryPath returns the derived discovery registry path, "" when there is
+// no settings directory.
 func RegistryPath(home, xdg string) string {
-	return filepath.Join(filepath.Dir(SettingsPath(home, xdg)), "projects.json")
+	settings := SettingsPath(home, xdg)
+	if settings == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(settings), "projects.json")
 }

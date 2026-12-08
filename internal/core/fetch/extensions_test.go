@@ -36,8 +36,13 @@ func TestMain(m *testing.M) {
 // file in its view.
 type evidenceFixture struct {
 	env                     map[string]string
+	host                    *extensionHost
 	root, settings, program string
 }
+
+// extensionHost is verdict's side of a run: what joins HOME in its own
+// environment, which no program inherits, and the warnings it raised.
+type extensionHost struct{ env, warnings []string }
 
 const evidenceScript = `#!/bin/sh
 cat >/dev/null
@@ -64,7 +69,9 @@ func newEvidenceFixture(t *testing.T, script string) evidenceFixture {
 			testenv.SkipMechanismf(t, "no usable bubblewrap: %v", err)
 		}
 	}
-	fx := evidenceFixture{root: t.TempDir(), settings: filepath.Join(t.TempDir(), "settings.json")}
+	fx := evidenceFixture{
+		root: t.TempDir(), settings: filepath.Join(t.TempDir(), "settings.json"), host: &extensionHost{},
+	}
 	fx.program = filepath.Join(t.TempDir(), "verdict-evidence-files")
 	if err := os.WriteFile(fx.program, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
@@ -125,12 +132,13 @@ func (fx evidenceFixture) run(t *testing.T, flags *LocalFlags) (string, error) {
 	req := worktreeReq(nil, &human, &diag, &streamed)
 	req.Commander = coreexec.Runner{}
 	req.ExtensionRunner = coreexec.Watchdog{}
-	req.ExtensionEnviron = []string{"HOME=" + t.TempDir()}
+	req.ExtensionEnviron = append([]string{"HOME=" + t.TempDir()}, fx.host.env...)
 	req.SettingsPath = fx.settings
 	req.Env = map[string]string{"HOME": t.TempDir(), "PATH": os.Getenv("PATH")}
 	maps.Copy(req.Env, fx.env)
 	req.Flags = *flags
 	_, err := RunLocal(context.Background(), req)
+	fx.host.warnings = streamed
 	return filepath.Join(fx.root, ".verdict", "state", "local-mine"), err
 }
 
@@ -189,6 +197,24 @@ func TestEvidenceSeesTheReviewedContent(t *testing.T) {
 		t.Errorf("content_tree = %q, want %q", record.ContentTree, want)
 	}
 	reportHolds(t, dir, "extension:files", "A clean or empty scan never means safe.", "informational seen at app.txt:1")
+}
+
+// TestEvidenceWarnsThatProcessEnvironmentsAreReadable: only Seatbelt leaves
+// the programs able to read verdict's own environment.
+func TestEvidenceWarnsThatProcessEnvironmentsAreReadable(t *testing.T) {
+	fx := newEvidenceFixture(t, evidenceScript)
+	fx.host.env = []string{"GH_TOKEN=hunter2hunter2"}
+	fx.fetched(t, &LocalFlags{BaseRef: "main", Evidence: []string{"files"}})
+	got := slices.DeleteFunc(fx.host.warnings, func(w string) bool { return !strings.Contains(w, "kern.procargs2") })
+	var want []string
+	if runtime.GOOS == "darwin" {
+		want = []string{"sandbox-exec cannot hide other processes' environments from an extension " +
+			"(macOS kern.procargs2), and verdict's own environment carries GH_TOKEN — unset them, or run it " +
+			"in a Linux VM (docs/manual.md, Other processes' environments on macOS)"}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
 }
 
 func reportHolds(t *testing.T, dir string, wants ...string) {
