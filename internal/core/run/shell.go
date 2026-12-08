@@ -60,9 +60,9 @@ func shellRefusal(def *agentcatalog.Launch) string {
 }
 
 // alsoHasShell is what the tooling refusal adds for a row that needs both
-// opt-ins, on a verb that has them: one refusal names both.
+// opt-ins: one refusal names both.
 func (st *state) alsoHasShell(def *agentcatalog.Launch) string {
-	if !st.req.UnsandboxedOptOut || st.req.AllowShell || st.req.AllowAgentShell || shellRefusal(def) == "" {
+	if st.req.AllowShell || st.req.AllowAgentShell || shellRefusal(def) == "" {
 		return ""
 	}
 	return " (its model also has a shell a review cannot deny, which needs " + flagAllowAgentShell + ")"

@@ -36,3 +36,48 @@ func TestDemoReviewsWithAShellAgentOnlyOnTheOptIn(t *testing.T) {
 		}
 	})
 }
+
+// TestDemoReviewsWithCursorOnlyOnBothOptIns proves demo takes the tooling
+// opt-in too: cursor needs it and the shell one, and either alone refuses.
+func TestDemoReviewsWithCursorOnlyOnBothOptIns(t *testing.T) {
+	writes := "printf '%s' '" + cleanReview + "' >.verdict/state/local-demo/review.json"
+	for name, tc := range map[string]struct {
+		code string
+		args []string
+	}{
+		"neither":      {code: "agent-runs-code"},
+		"shell only":   {code: "agent-runs-code", args: []string{"--allow-agent-shell"}},
+		"tooling only": {code: "agent-has-shell", args: []string{"--allow-agent-tooling"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			demoCheckout(t, "cursor-agent", writes)
+			runDecliningDemo(t, tc.code, append([]string{"--agent", "cursor"}, tc.args...)...)
+		})
+	}
+	t.Run("both", func(t *testing.T) {
+		demoCheckout(t, "cursor-agent", writes)
+		assertDemoReviewsWithCursor(t)
+	})
+}
+
+func assertDemoReviewsWithCursor(t *testing.T) {
+	t.Helper()
+	r, out, diag := newRunner(t, false)
+	env := map[string]string{"HOME": os.Getenv("HOME"), "XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME")}
+	code := Run(t.Context(), r, []string{"--agent", "cursor", "--allow-agent-tooling", "--allow-agent-shell"},
+		readcommon.Request{Runtime: &core.Runtime{Env: env}})
+	said := out.String() + diag.String()
+	testenv.SkipRefusedSandbox(t, said)
+	if code != cli.ExitOK {
+		t.Fatalf("exit = %d, want a review\nstdout: %s\nstderr: %s", code, out, diag)
+	}
+	for _, want := range []string{
+		"--allow-agent-tooling: agent 'cursor'",
+		// The command the demo prints to repeat the review must run as is.
+		"--finders 1 --allow-agent-tooling --allow-agent-shell",
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("demo does not say %q:\n%s", want, said)
+		}
+	}
+}

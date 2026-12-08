@@ -47,8 +47,10 @@ const (
 	defaultMaxReviews = "10"
 	// defaultUntil is the miner's window end when --until is absent.
 	defaultUntil = "HEAD"
-	// shellFlag accepts an agent whose model keeps a shell, as run's does.
-	shellFlag = "--allow-agent-shell"
+	// toolingFlag accepts an agent's own tooling and shellFlag its model's
+	// shell, as run's do.
+	toolingFlag = "--allow-agent-tooling"
+	shellFlag   = "--allow-agent-shell"
 )
 
 // wanted names the flag list a per-mode usage error publishes.
@@ -56,12 +58,12 @@ var wanted = map[string]string{
 	modeMine:    "--since <90d|12w|18mo|2y|ref>, --until <ref>, --run <slug>, --json",
 	modeReverts: "--since <90d|12w|18mo|2y|ref>, --until <ref>, --json",
 	modeReplay: "--run <id>, --agent <name>, --max-reviews <n>, --budget-usd <usd>, " +
-		"--timeout <secs>, --rounds <n>, --allow-agent-shell, -- <agent args>, --json",
+		"--timeout <secs>, --rounds <n>, --allow-agent-tooling, --allow-agent-shell, -- <agent args>, --json",
 	modeScore:    "--run <id>, --json",
 	modeFixtures: "--fixture <id>, --recordings <dir>, --json",
 	modeComposed: "--since <90d|12w|18mo|2y|ref>, --until <ref>, --run <slug>, --agent <name>, " +
-		"--max-reviews <n>, --budget-usd <usd>, --timeout <secs>, --rounds <n>, --allow-agent-shell, " +
-		"-- <agent args>, --json",
+		"--max-reviews <n>, --budget-usd <usd>, --timeout <secs>, --rounds <n>, --allow-agent-tooling, " +
+		"--allow-agent-shell, -- <agent args>, --json",
 }
 
 // Run executes one `backtest <mode>` invocation.
@@ -206,7 +208,8 @@ func replayRequest(r *cli.Runner, req readcommon.Request, f *flags, run string) 
 		JSONMode:      r.JSONMode,
 		Warnings:      append([]string{}, r.Warnings...),
 
-		AllowAgentShell: f.agentShell,
+		AllowAgentTooling: f.agentTooling,
+		AllowAgentShell:   f.agentShell,
 	}
 }
 
@@ -249,8 +252,10 @@ type flags struct {
 	fixture    string
 	recordings string
 	pass       []string
-	// agentShell is --allow-agent-shell, run's flag, for every replayed review.
-	agentShell bool
+	// agentTooling and agentShell are --allow-agent-tooling and
+	// --allow-agent-shell, run's flags, for every replayed review.
+	agentTooling bool
+	agentShell   bool
 }
 
 // parseFlags reads the positional mode and the flags that mode accepts. A
@@ -336,6 +341,9 @@ func parseToken(f *flags, args []string, i int) (int, *cli.UsageError) {
 // agent.
 func (f *flags) launchSwitch(a string) *cli.UsageError {
 	switch a {
+	case toolingFlag:
+		f.agentTooling = true
+		return nil
 	case shellFlag:
 		f.agentShell = true
 		return nil
@@ -522,6 +530,15 @@ func replayRentry(f *flags) string {
 	}
 	if f.rounds != defaultRounds {
 		s += " --rounds " + f.rounds
+	}
+	return s + optInRentry(f)
+}
+
+// optInRentry renders the opt-ins the operator typed.
+func optInRentry(f *flags) string {
+	s := ""
+	if f.agentTooling {
+		s += " " + toolingFlag
 	}
 	if f.agentShell {
 		s += " " + shellFlag

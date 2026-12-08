@@ -17,10 +17,13 @@ inputs:
     description: "Secret string — token with contents read and pull-requests write."
     required: true
   agent:
-    description: "String enum — claude, codex, cursor, or opencode; install the CLI first. codex needs allow-agent-shell; cursor also needs an opt-in this action does not pass."
+    description: "String enum — claude, codex, cursor, or opencode; install the CLI first. codex needs allow-agent-shell; cursor needs allow-agent-shell and allow-agent-tooling."
     default: claude
   allow-agent-shell:
     description: "String enum — true or false. true passes --allow-agent-shell to verdict run, for an agent whose model has a shell: a prompt-injected diff can then make it run commands on the runner."
+    default: "false"
+  allow-agent-tooling:
+    description: "String enum — true or false. true passes --allow-agent-tooling to verdict run, for an agent that may start tooling of its own: that tooling can then run code from the pull request on the runner."
     default: "false"
   anthropic-api-key:
     description: "Secret string — caller's Anthropic key, only for the agent step."
@@ -44,6 +47,7 @@ runs:
         PR: ${{ inputs.pull-request }}
         TOKEN: ${{ inputs.github-token }}
         ALLOW_AGENT_SHELL: ${{ inputs.allow-agent-shell }}
+        ALLOW_AGENT_TOOLING: ${{ inputs.allow-agent-tooling }}
       run: |
         [[ "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
         [[ "$AGENT" =~ ^(claude|codex|cursor|opencode)$ ]] || exit 2
@@ -51,6 +55,7 @@ runs:
         [[ "$PR" =~ ^[1-9][0-9]*$ ]] || exit 2
         [[ -n "$TOKEN" ]] || exit 2
         [[ "$ALLOW_AGENT_SHELL" =~ ^(true|false)$ ]] || exit 2
+        [[ "$ALLOW_AGENT_TOOLING" =~ ^(true|false)$ ]] || exit 2
     - name: Install verdict
       id: install
       uses: stainless-code/verdict/setup-verdict@b4c36344f03375985a8edf859b9092ba7d59f077 # v0.7.0
@@ -88,6 +93,7 @@ runs:
         VERDICT_PR: ${{ inputs.pull-request }}
         VERDICT_AGENT: ${{ inputs.agent }}
         VERDICT_ALLOW_AGENT_SHELL: ${{ inputs.allow-agent-shell }}
+        VERDICT_ALLOW_AGENT_TOOLING: ${{ inputs.allow-agent-tooling }}
         GH_TOKEN: ""
         GITHUB_TOKEN: ""
         OPENAI_API_KEY: ${{ inputs.openai-api-key }}
@@ -97,6 +103,9 @@ runs:
         set --
         if [[ "$VERDICT_ALLOW_AGENT_SHELL" == true ]]; then
           set -- --allow-agent-shell
+        fi
+        if [[ "$VERDICT_ALLOW_AGENT_TOOLING" == true ]]; then
+          set -- "$@" --allow-agent-tooling
         fi
         verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" \
           --agent "$VERDICT_AGENT" "$@"

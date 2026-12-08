@@ -179,15 +179,18 @@ func TestEnvValueReadsTheEntryAChildWould(t *testing.T) {
 func TestReviewNeedsAnOptInForToolingNothingTurnsOff(t *testing.T) {
 	t.Parallel()
 	const tail = "; a review with the shell denied starts no tooling that runs code from the reviewed tree"
+	// Every verb takes both opt-ins, so a row that needs both says so at once.
+	const shell = " (its model also has a shell a review cannot deny, which needs --allow-agent-shell)"
 	for _, tc := range []struct {
 		agent string
 		want  string
 	}{
 		{"crush", "agent 'crush' starts the language servers you configure, when it reads a file one covers, " +
-			"and no switch turns that off" + tail},
+			"and no switch turns that off" + tail + shell},
 		{"bob", "agent 'bob' may start tooling of its own: its source is closed, " +
 			"and nothing read says what it starts or how to stop it" + tail},
-		{"local", "agent 'local' is defined in your settings, so nothing says what tooling it starts by itself" + tail},
+		{"local", "agent 'local' is defined in your settings, so nothing says what tooling it starts by itself" +
+			tail + shell},
 	} {
 		t.Run(tc.agent, func(t *testing.T) {
 			t.Parallel()

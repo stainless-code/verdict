@@ -346,12 +346,20 @@ func explicitRun(b *bundle, agent string) string {
 	if b.rangeSpec != "" {
 		rangeFlag = " --range " + shellquote.Arg(b.rangeSpec)
 	}
-	optIn := ""
-	if b.allowAgentShell {
-		optIn = " --allow-agent-shell"
-	}
 	return fmt.Sprintf("%s %s%s && verdict run %s %s --agent %s --finders 1%s && %s",
-		fetch, name, rangeFlag, repo, name, shellquote.Arg(agent), optIn, record)
+		fetch, name, rangeFlag, repo, name, shellquote.Arg(agent), b.optIns, record)
+}
+
+// optIns is the opt-ins the demo was given, spelled for run in its own order.
+func optIns(req *Request) string {
+	out := ""
+	if req.AllowAgentTooling {
+		out += " --allow-agent-tooling"
+	}
+	if req.AllowAgentShell {
+		out += " --allow-agent-shell"
+	}
+	return out
 }
 
 // dedupe keeps the first occurrence of each warning, preserving order: the same

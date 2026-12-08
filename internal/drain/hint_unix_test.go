@@ -62,7 +62,7 @@ func TestDrainLaunchRefusalsNameOnlyDrainsFlags(t *testing.T) {
 		names  []string
 	}{
 		{code: unprobed, agent: "kilo", script: "echo another tool", names: []string{"--agent"}},
-		{code: "agent-runs-code", agent: "crush", script: "exit 1", names: []string{"--agent"}},
+		{code: "agent-runs-code", agent: "crush", script: "exit 1", names: []string{"--agent", "--allow-agent-tooling"}},
 		{code: "agent-has-shell", agent: "codex", script: "exit 1", names: []string{"--agent", "--allow-agent-shell"}},
 		{
 			code:   "stale-review-artifact",
@@ -104,7 +104,9 @@ printf '{"schema_version":"1","plan_digest":"%s","replies":[{"thread_id":"PRRT_1
 func TestDrainAcceptsTheFlagsItsLaunchHintsName(t *testing.T) {
 	diag := &strings.Builder{}
 	r := &cli.Runner{Diag: diag}
-	if _, bad := CheckFlags(r, []string{"--agent", "claude", "--post", "--", "--model", "small"}); bad {
+	if _, bad := CheckFlags(r, []string{
+		"--agent", "claude", "--allow-agent-tooling", "--allow-agent-shell", "--post", "--", "--model", "small",
+	}); bad {
 		t.Errorf("drain refuses flags its hints name: %s", diag)
 	}
 }

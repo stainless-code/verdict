@@ -4,7 +4,7 @@
 
 **Breaking:** a review no longer starts an agent whose model can run commands, and on Linux `codex` now reviews inside verdict's sandbox.
 
-- Agents whose model has a shell that a review cannot turn off now refuse with `agent-has-shell`, `codex` among them: a sandbox around a shell does not count as turning it off. Pass `--allow-agent-shell` to `verdict run`, `loop`, `drain`, `demo` or `backtest replay` to accept the agent anyway; `cursor` also needs `--allow-agent-tooling`, which the composite Action cannot pass yet.
+- Agents whose model has a shell that a review cannot turn off now refuse with `agent-has-shell`, `codex` among them: a sandbox around a shell does not count as turning it off. Pass `--allow-agent-shell` to `verdict run`, `loop`, `drain`, `demo` or `backtest replay` to accept the agent anyway; `cursor` also needs `--allow-agent-tooling`.
 - **GitHub Action and `init --ci` users:** a workflow with `agent: codex`, or another agent with a shell, now refuses. In the composite Action set `allow-agent-shell: true`; in a workflow `init --ci` generated, add `--allow-agent-shell` to the `verdict run` line. Either lets the pull request talk the model into running commands on your runner.
 - An agent you define in `settings.json` refuses the same way until it declares `"shell": "none"`.
 - More agents now launch with their shell turned off. For `opencode` and `kilo`, a review runs as an agent of its own, named `verdict-review-…`, so changes you made to their built-in agents do not apply to it.

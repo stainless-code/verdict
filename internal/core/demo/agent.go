@@ -76,8 +76,9 @@ func runnableRow(name string) (agentcatalog.Launch, bool) {
 // carrying a launch warning soft-denies the writes a review needs, a row
 // probing for its identity shares its binary name with another tool, so
 // neither can be attributed to the agent the operator actually has, and a row
-// whose review needs an opt-in is never picked: --allow-agent-shell accepts the
-// shell of an agent the operator names, it does not choose one.
+// whose review needs an opt-in is never picked: --allow-agent-tooling and
+// --allow-agent-shell accept what an agent the operator names can do, they do
+// not choose one.
 func autoRunnable(row agentcatalog.Agent) bool {
 	return row.Launch != nil && row.Launch.LaunchWarning == "" && len(row.Launch.ProbeArgs) == 0 &&
 		row.Launch.Tooling.Refusal() == "" && row.Launch.Shell.Refusal() == ""

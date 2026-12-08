@@ -149,10 +149,12 @@ re-fetch to pin it.
 ## Demo (zero-config first review)
 
 `verdict demo [<public-github-pr-url>] [--agent <name>] [--keep] [--timeout <secs>]
-[--allow-agent-shell] [--json]` reviews one change with no setup: it writes
-nothing in your repository and it cannot post. `--allow-agent-shell` accepts an
-agent [whose model has a shell](#what-a-review-agents-model-can-run), which
-`demo` never picks by itself, so name it with `--agent`.
+[--allow-agent-tooling] [--allow-agent-shell] [--json]` reviews one change with
+no setup: it writes nothing in your repository and it cannot post.
+`--allow-agent-tooling` accepts an agent that may start [tooling of its
+own](#tooling-an-agent-starts-by-itself) and `--allow-agent-shell` one [whose
+model has a shell](#what-a-review-agents-model-can-run). `demo` never picks such
+an agent by itself, so name it with `--agent`.
 
 ```bash
 verdict demo https://github.com/owner/repo/pull/123   # any public PR
@@ -771,7 +773,8 @@ write per thread, marks them resolved in `threads.json`, and writes
 refuses typed because its API has no documented resolve endpoint.
 
 `verdict drain owner/repo N [--provider p] [--max-threads 1-100] [--agent name]
-[--timeout s] [--allow-agent-shell] [-- args...] [--post] [--dry-run] [--json]` plans one pass over the threads
+[--timeout s] [--allow-agent-tooling] [--allow-agent-shell] [-- args...] [--post]
+[--dry-run] [--json]` plans one pass over the threads
 waiting on verdict. It refreshes the feed, reads the login once, joins findings,
 and writes `drain.json`: `pending[]`, typed `skipped[]` reasons, `other_threads`,
 and a `plan_digest` over the pending list. The plan also writes
@@ -782,7 +785,8 @@ review comment verdict authored, unresolved, and its last comment is a human
 question with no ledger entry answering it; the oldest questions come first and
 the rest are `deferred`. `--max-threads` defaults to 20. Zero pending is success
 and launches no agent. `--agent` drafts one `drain.replies.json` through the
-`run` launcher. `--allow-agent-shell` accepts an agent
+`run` launcher. `--allow-agent-tooling` accepts an agent that may start [tooling
+of its own](#tooling-an-agent-starts-by-itself) and `--allow-agent-shell` one
 [whose model has a shell](#what-a-review-agents-model-can-run); thread replies
 are text anyone on the pull request can write. `--timeout <secs>` gives Git snapshot setup and the draft
 agent separate budgets of 300 seconds by default. `drafts-invalid` and
@@ -4790,12 +4794,14 @@ commands, and sign-ins stay. Where there is no switch, or nobody can tell what
 the agent starts, the review refuses `agent-runs-code` before anything starts,
 and so does every agent defined in `settings.json`.
 
-`--allow-agent-tooling`, on `run` and `loop`, is the opt-in: it accepts such an
+`--allow-agent-tooling`, on `run`, `loop`, `drain`, `demo`, and `backtest
+replay` (its composed form included), is the opt-in: it accepts such an
 agent, with a warning that its tooling may run code from the reviewed tree, and
 changes nothing else, so a shell denial and the switches below stay.
 `--allow-shell` implies it, and also gives the agent its shell back and sets
-none of the switches. `drain`, `demo`, and `backtest replay` take no
-`--allow-agent-tooling`, so they run only agents that need no tooling opt-in.
+none of the switches. Only the flag sets it, as with
+[`--allow-agent-shell`](#what-a-review-agents-model-can-run), and `demo` never
+picks an agent that needs it by itself.
 
 | Agent         | Starts by itself                                                           | A review with the shell denied                                            | Source                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -9033,11 +9039,13 @@ stay on the CLI, and the SDK forwards every subcommand.
 mines bug-introducing PR candidates from the local clone. It makes zero model
 calls and zero network calls: everything comes from git objects already on
 disk. `backtest replay --run <id> --agent <name> [--max-reviews <n>]
-[--budget-usd <usd>] [--timeout <secs>] [--rounds <n>] [--allow-agent-shell]
-[-- <agent args>]` then reviews those candidates with the operator's own agent,
+[--budget-usd <usd>] [--timeout <secs>] [--rounds <n>] [--allow-agent-tooling]
+[--allow-agent-shell] [-- <agent args>]` then reviews those candidates with the operator's own agent,
 one launch per candidate; it is the backtest step that spends.
-`--allow-agent-shell` accepts an agent
-[whose model has a shell](#what-a-review-agents-model-can-run) for every one. `backtest score --run <id>`
+`--allow-agent-tooling` accepts an agent that may start [tooling of its
+own](#tooling-an-agent-starts-by-itself) and `--allow-agent-shell` one [whose
+model has a shell](#what-a-review-agents-model-can-run), for every one.
+`backtest score --run <id>`
 then grades the replayed findings against the lines the miner blamed, and
 `backtest --since … --agent <name>` runs all three in one invocation.
 `backtest fixtures` is an additional, read-only mode that grades the corpus's
@@ -9855,8 +9863,10 @@ composite Action's own input validation: a generated workflow (below) takes any
 `run --agent` name from the catalog. `allow-agent-shell` (default `false`)
 passes `--allow-agent-shell` to `run`: `codex` refuses `agent-has-shell`
 without it ([what a review agent's model can
-run](#what-a-review-agents-model-can-run)). The Action passes no other review
-opt-in, so `cursor` refuses there either way. Inputs are strings — Actions composite
+run](#what-a-review-agents-model-can-run)). `allow-agent-tooling` (default
+`false`) passes `--allow-agent-tooling`, for an agent that may start [tooling of
+its own](#tooling-an-agent-starts-by-itself), which can then run code from the
+pull request on the runner. `cursor` needs both. Inputs are strings — Actions composite
 metadata does not support input `type` declarations. Empty key inputs overwrite
 ambient provider key variables; the agent step clears `GH_TOKEN` and `GITHUB_TOKEN`.
 Use a clean CI runner without preconfigured agent login credentials. Verdict

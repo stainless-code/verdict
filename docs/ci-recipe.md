@@ -58,8 +58,11 @@ head, so no fork code runs beside your secrets (see the manual's _Every PR_).
    passes `--allow-agent-shell` to `run`: a prompt-injected diff can then make
    the agent run commands on the runner
    ([what a review agent's model can run](manual.md#what-a-review-agents-model-can-run)).
-   `cursor` also needs `--allow-agent-tooling`, which the Action does not pass,
-   so it refuses there either way. Install that CLI on the runner in an earlier step;
+   `cursor` also needs `allow-agent-tooling: true` (default `false`), which
+   passes `--allow-agent-tooling`: the agent's own tooling can then run code
+   from the pull request on the runner
+   ([tooling an agent starts by itself](manual.md#tooling-an-agent-starts-by-itself)).
+   Without both it refuses. Install that CLI on the runner in an earlier step;
    the recipe never downloads it. `run` defaults to two isolated whole-diff
    finders with opposite-finder cross-checks. Each finder reads its lean
    procedure and the pinned bundle evidence, then writes its own v1 review.

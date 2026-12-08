@@ -88,7 +88,8 @@ serves the Procedure and the schemas through `verdict skill`.
 - [`agent-has-shell`](/docs/troubleshooting#agent-has-shell) — the agent's
   model has a shell a review cannot turn off (`codex` and `cursor` among them).
   Fix: pick `claude` or `opencode`, or pass `--allow-agent-shell` to accept that
-  a prompt-injected diff can make it run commands.
+  a prompt-injected diff can make it run commands. `cursor` also needs
+  `--allow-agent-tooling`.
 - [`agent-missing`](/docs/troubleshooting#agent-missing) — the
   binary is not on `PATH`. Fix: install the agent CLI or adjust `PATH`.
 - [`no-review-artifact`](/docs/troubleshooting#no-review-artifact) —
