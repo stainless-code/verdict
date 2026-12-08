@@ -123,13 +123,16 @@ In scope (highest priority first):
   whether it comes from the tree or the bundle; the identity probe runs in an
   empty directory under the operator's cache directory with a launch's
   environment; and a launch refuses when another user owns such a path in a
-  directory above its copy. Not review
+  directory above its copy. On macOS and Linux, a probe and a launch verdict
+  does not sandbox also refuse when another user can write to any directory
+  above the one they start in; owners and permission bits are read, access
+  control lists are not, and Windows is not covered. Not review
   launches, and outside this rule: the loop's fix spawn, which loads the
   configuration of the checkout it edits; a command `--print` renders for the
   operator to run; and `verify --sandbox`, whose verifier commands come from
   the reviewed tree by design. An operator-defined agent that reads project
   configuration under a name the manual does not list is the operator's to
-  configure.
+  configure, as is a language server an agent starts over the copy.
   Also in scope: the shell denial every review launch carries unless
   `--allow-shell` is set (`claude`, `pi`, `bob`; the operator may not pass the
   flag the denial uses), `claude`'s `--setting-sources=user` and

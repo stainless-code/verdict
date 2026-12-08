@@ -4402,9 +4402,10 @@ you define in settings:
 `.tool-versions`, `.venv`, `.vibe`, `.vibeignore`, `.vscode/mcp.json`,
 `.windsurfignore`, `.yarnrc`, `.yarnrc.yml`, `.zcode`, `.zcodeignore`,
 `bunfig.toml`, `crush.json`, `crushrc`, `forge.yaml`, `kilo.json`,
-`kilo.jsonc`, `mise`, `mise.*.toml`, `mise.toml`, `node_modules`,
-`opencode.json`, `opencode.jsonc`, `rust-toolchain`, `rust-toolchain.toml`,
-`uv.toml`, `venv/Scripts`, `venv/bin`.
+`kilo.jsonc`, `mise.*.toml`, `mise.toml`, `mise/conf.d`, `mise/config.*.toml`,
+`mise/config.toml`, `node_modules`, `opencode.json`, `opencode.jsonc`,
+`rust-toolchain`, `rust-toolchain.toml`, `uv.toml`, `venv/Scripts`,
+`venv/bin`.
 
 A `*` stands for any run of characters, so every `.env` and `.env.*` file is
 left out, templates such as `.env.example` included. The launch's copy of the
@@ -4427,7 +4428,11 @@ Three rows leave out more, for their own launches only:
   `pnpm-lock.yaml`, `bun.lock`, `bun.lockb`, `Cargo.lock`, `go.sum`,
   `poetry.lock`, `requirements.txt`, which its command mode manages
   dependencies and checks from
-  ([source](https://github.com/autohandai/code-cli/blob/main/src/core/EnvironmentBootstrap.ts));
+  ([source](https://github.com/autohandai/code-cli/blob/main/src/core/EnvironmentBootstrap.ts)),
+  and `SKILL.md`, since it takes skills from a bare `skills/` directory and
+  from other tools' own
+  ([constants.ts](https://github.com/autohandai/code-cli/blob/main/src/constants.ts),
+  [SkillsRegistry.ts](https://github.com/autohandai/code-cli/blob/main/src/skills/SkillsRegistry.ts));
 - `fx` and `openclaw`: `SKILL.md`, since both take skills from a bare
   `skills/` directory ([fx](https://fx.sh/llms-full.txt),
   [openclaw](https://github.com/openclaw/openclaw/blob/main/docs/tools/skills.md)).
@@ -4449,6 +4454,18 @@ elsewhere, `%LOCALAPPDATA%` on Windows), with the environment a launch gets.
 It refuses `agent-mismatch` without a cache directory, with one inside the
 reviewed checkout, or below another user's listed path.
 
+A probe, and a launch verdict does not sandbox (`codex`'s own sandbox
+included), also refuses when any directory above the one it starts in, up to
+the root, can be written by another user: one they own, one anyone can write,
+or one a group other than your primary group can write, sticky bit or not. The
+code is `agent-mismatch` for a probe and `agent-spawn-failed` for a launch,
+and the message names the directory. A shared temp directory such as `/tmp`
+does not stop a launch: its snapshot goes under `verdict/snapshots` in your
+user cache directory instead. When the cache is shared too, move it
+(`XDG_CACHE_HOME`) or the temp directory (`TMPDIR`) somewhere private. The
+check reads owners and permission bits, not access control lists, and does not
+run on Windows.
+
 Where a CLI documents a switch for project configuration, a review launch sets
 it as well, over whatever your environment holds:
 
@@ -4456,17 +4473,10 @@ it as well, over whatever your environment holds:
 | ---------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | `claude`   | `--setting-sources=user`, `--strict-mcp-config`                          | [Claude CLI reference](https://code.claude.com/docs/en/cli-reference.md)                                  |
 | `copilot`  | `GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false`                            | [Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)   |
-| `crush`    | `CRUSH_CLEAN=true`                                                       | [load.go](https://github.com/charmbracelet/crush/blob/main/internal/config/load.go)                       |
 | `hermes`   | `HERMES_ENABLE_PROJECT_PLUGINS=0`                                        | [plugins.py](https://github.com/NousResearch/hermes-agent/blob/main/hermes_cli/plugins.py)                |
 | `kilo`     | `KILO_DISABLE_PROJECT_CONFIG=1`                                          | [flag.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/flag/flag.ts)                  |
 | `opencode` | `OPENCODE_CONFIG_PROJECT_DISABLE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` | [server-process.ts](https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts) |
 | `pi`       | `--no-approve`                                                           | [Pi CLI](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/cli.md)                 |
-
-`CRUSH_CLEAN` does more than that: a `crush` review also skips system-wide
-`crush` configuration, starts no language server unless your own
-configuration asks for one, and does not load the tree's instruction files by
-itself. They stay in the copy for the agent to open, and the `context_paths`
-in your own configuration still apply.
 
 The `claude` flags go on every `claude` review launch, `--allow-shell` or not,
 and every `--print` render: `--setting-sources=user` loads your own
@@ -4492,6 +4502,10 @@ environment switches above. And [`verify
 --sandbox`](#enforced-sandbox-verify---sandbox) runs your verifier command
 from the reviewed tree by design.
 
+Nor does the rule reach what an agent starts over the code itself. A language
+server can run a project's build steps as it indexes, so turn language
+servers off for reviews.
+
 ### Review snapshot
 
 No review launch runs in your checkout. Every launch `run` makes — the
@@ -4502,7 +4516,9 @@ the temp directory (a clone in `/tmp`), under `verdict/snapshots` in your user
 cache directory (`XDG_CACHE_HOME`, else the platform's own), so no snapshot
 sits beside the checkout; the cache directory must lie outside both the
 checkout and the temp directory, and without one the review refuses before
-creating anything. The tree is the
+creating anything. A launch verdict does not sandbox moves there too when
+another user can write to the temp directory or one above it (see
+[Review configuration](#review-configuration)). The tree is the
 content-bound snapshot
 `verify` takes (the index paths with their working-tree bytes, no filter,
 hook, or Git LFS program run), taken once per execution and copied afresh for

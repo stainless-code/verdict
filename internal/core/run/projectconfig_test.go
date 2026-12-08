@@ -23,7 +23,7 @@ var plantedConfig = map[string][]string{
 	"agy":         {".agents/hooks.json", ".agent/mcp_config.json", ".gemini/settings.json"},
 	"amp":         {".amp/plugins/p.ts", ".amp/settings.json"},
 	"auggie":      {".augmentignore", ".augment/settings.json"},
-	"autohand":    {"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "Cargo.lock", "go.sum", "poetry.lock", "requirements.txt", ".autohand/config.json"},
+	"autohand":    {"skills/s/SKILL.md", ".windsurf/skills/s/SKILL.md", "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "Cargo.lock", "go.sum", "poetry.lock", "requirements.txt", ".autohand/config.json"},
 	"bob":         {".bobignore", ".bob/mcp.json"},
 	"claude":      {".claude/settings.json", ".claude/commands/c.md", ".mcp.json"},
 	"cline":       {".clineignore", ".cline/plugins/p.js", ".clinerules/hooks/PreToolUse"},
@@ -75,7 +75,7 @@ var plantedConfig = map[string][]string{
 // reviewedFiles are source and instruction files a review still reads.
 var reviewedFiles = []string{
 	"src/main.go", "AGENTS.md", "CLAUDE.md", "package.json", ".github/workflows/ci.yml", "docs/mcp.json",
-	"env.example", ".envoy.yaml", "docs/mise.toml.md", "skills/s/run.sh",
+	"env.example", ".envoy.yaml", "docs/mise.toml.md", "skills/s/run.sh", "internal/mise/x.go",
 }
 
 // loadingAgent stands in for a CLI that loads whatever configuration it finds:
@@ -200,7 +200,7 @@ func TestReviewLoadsNoAgentConfigForAnUnknownAgent(t *testing.T) {
 		".opencode/plugins/p.js", ".factory/hooks.json", ".claude/settings.json", ".mcp.json", "bunfig.toml",
 		".npmrc", ".yarnrc.yml", "uv.toml", "node_modules/server/index.js", ".env", ".env.local", "mise.toml",
 		".tool-versions", ".config/mise/config.toml", ".OpenCode/plugin/upper.js", "Opencode.JSON",
-		".env.staging", ".env.example", ".Env.CI", "mise/config.toml", "mise.prod.toml", ".mise.ci.toml",
+		".env.staging", ".env.example", ".Env.CI", "mise/config.toml", "mise/config.prod.toml", "mise/conf.d/a.toml", "mise.prod.toml", ".mise.ci.toml",
 		".config/mise.local.toml", ".config/mise.prod.toml", ".miserc.toml", ".cargo/config.toml",
 		".venv/bin/python", "venv/bin/python", "rust-toolchain.toml", ".python-version", ".codeartsdoer/agents/a.md",
 		".fx.json",
@@ -302,7 +302,6 @@ func TestReviewTurnsProjectConfigOff(t *testing.T) {
 		"kilo":     {"KILO_DISABLE_PROJECT_CONFIG=1"},
 		"copilot":  {"GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS=false"},
 		"hermes":   {"HERMES_ENABLE_PROJECT_PLUGINS=0"},
-		"crush":    {"CRUSH_CLEAN=true"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

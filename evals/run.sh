@@ -51,7 +51,7 @@ if [ "$JOBS" -lt 1 ]; then
   exit 2
 fi
 
-SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/verdict-evals.XXXXXX")"
+SANDBOX="$(testenv_sandbox verdict-evals)"
 testenv_init "$SANDBOX"
 # Snapshot after the scrub so both reads of the repo ignore any GIT_DIR the
 # launcher exported (hooks do), instead of comparing two different checkouts.

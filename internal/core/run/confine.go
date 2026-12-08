@@ -136,7 +136,9 @@ const (
 // agent running as root ignores a read-only bit, so one launch could rewrite
 // the tree every later launch reads.
 type workspace struct {
-	err      error
+	err error
+	// bare reports launches that start outside verdict's sandbox.
+	bare     func() bool
 	env      map[string]string
 	deadline time.Time
 	base     string
@@ -170,6 +172,8 @@ func (st *state) newWorkspace(timeout, rounds int) *workspace {
 		env = st.req.Env
 	}
 	return &workspace{
+		// Asked when the snapshot is taken, after the sandbox is settled.
+		bare:     func() bool { return !st.box.sandboxed() && core.StartsHostProcesses(st.commander()) },
 		git:      contenttree.Git{Cmdr: st.commander(), Root: root, Env: st.req.Environ},
 		env:      env,
 		deadline: time.Now().Add(time.Duration(2*rounds+2)*spawn + snapshotSlack),
@@ -225,6 +229,7 @@ func (w *workspace) take(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	base = w.place(base)
 	w.base = base
 	if !git {
 		contenttree.SweepStranded(w.git.Root, base, time.Now())
@@ -245,6 +250,15 @@ func (w *workspace) take(ctx context.Context) (string, error) {
 		return "", jq.Sealed("seal the snapshot", errors.Join(err, contenttree.RemoveTree(dir)))
 	}
 	return dir, nil
+}
+
+// place is where this execution's snapshots go: base, unless its launches are
+// unsandboxed and base is shared.
+func (w *workspace) place(base string) string {
+	if w.bare == nil || !w.bare() {
+		return base
+	}
+	return privateBase(w.git.Root, base, w.env)
 }
 
 // seal readies the snapshot to be shared by every launch's copy: it drops
@@ -378,6 +392,27 @@ func snapshotBase(root, tmp string, env map[string]string, git bool) (string, er
 	if !git || !contenttree.Inside(tmp, root) {
 		return tmp, nil
 	}
+	return cacheBase(root, tmp, env)
+}
+
+// privateBase is where the snapshots of unsandboxed launches go: base, unless
+// another user can write above what is made there, as in a shared temp
+// directory, and then verdict's directory under your cache directory. Without
+// one it stays base, where the launch refuses, naming the shared directory.
+func privateBase(root, base string, env map[string]string) string {
+	if sharedAbove(filepath.Join(base, "view")) == "" {
+		return base
+	}
+	dir, err := cacheBase(root, contenttree.Resolved(tempDir(env, runtime.GOOS)), env)
+	if err != nil {
+		return base
+	}
+	return dir
+}
+
+// cacheBase makes verdict's snapshot directory under the user cache directory,
+// apart from the checkout at root and the temp directory tmp.
+func cacheBase(root, tmp string, env map[string]string) (string, error) {
 	dir, err := plannedSnapshotDir(root, tmp, cacheDir(env, runtime.GOOS))
 	if err != nil {
 		return "", err
@@ -1463,7 +1498,7 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 		return nil, err
 	}
 	if !st.box.sandboxed() {
-		return st.spawnAt(ctx, args.bin, argv, args.timeout, tap, v.cwd, env, false)
+		return st.spawnBare(ctx, args, argv, tap, v.cwd, env)
 	}
 	env = hostsandbox.OverrideEnv(env, st.box.trustEnv(env))
 	launch, err := st.box.launch(v.cwd)
@@ -1474,6 +1509,17 @@ func (st *state) spawnBoxed(ctx context.Context, args *launchArgs, argv []string
 		return nil, &core.StartError{Err: jq.NewErrf("could not build its review sandbox (%v) — nothing ran", err)}
 	}
 	return st.spawnHeld(ctx, args, argv, tap, v, launch.box, env)
+}
+
+// spawnBare runs one review launch outside verdict's sandbox, never below a
+// directory another user can write to.
+func (st *state) spawnBare(ctx context.Context, args *launchArgs, argv []string, tap *agentusage.Tap, cwd string,
+	env []string,
+) (*core.Result, error) {
+	if err := st.refuseShared(cwd); err != nil {
+		return nil, &core.StartError{Err: err}
+	}
+	return st.spawnAt(ctx, args.bin, argv, args.timeout, tap, cwd, env, false)
 }
 
 // spawnHeld wraps the launch in box and runs it through the box's gate.

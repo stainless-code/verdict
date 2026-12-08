@@ -564,10 +564,14 @@ var catalog = []Agent{
 			},
 			// Its command mode manages the project's dependencies and checks from
 			// these.
+			// It takes skills from a bare skills/ directory and from other tools'
+			// own, each one a SKILL.md. Sources:
+			// https://github.com/autohandai/code-cli/blob/main/src/constants.ts
+			// https://github.com/autohandai/code-cli/blob/main/src/skills/SkillsRegistry.ts
 			ReviewOmits: ProjectConfig{
 				Paths: []string{
 					"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb",
-					"Cargo.lock", "go.sum", "poetry.lock", "requirements.txt",
+					"Cargo.lock", "go.sum", "poetry.lock", "requirements.txt", fileSkill,
 				},
 				Citation: "https://github.com/autohandai/code-cli/blob/main/src/core/EnvironmentBootstrap.ts",
 			},
@@ -1014,7 +1018,7 @@ var catalog = []Agent{
 	{
 		Name: "crush",
 		Logins: &Logins{
-			Citation: docCrushLoad,
+			Citation: "https://github.com/charmbracelet/crush/blob/main/internal/config/load.go",
 			Files:    []string{".local/share/crush/crush.json"},
 			Moved: []LoginVar{
 				{Name: envXDGData, Root: rootLocalShare},
@@ -1027,16 +1031,12 @@ var catalog = []Agent{
 				Paths: []string{
 					"crush.json", ".crush.json", "crushrc", ".crushrc", ".crush", ".crushignore", configAgents, configClaude, configCursor,
 				},
-				Citation: docCrushLoad,
+				Citation: "https://github.com/charmbracelet/crush/blob/main/internal/config/load.go",
 			},
 			Citation: "https://github.com/charmbracelet/crush/blob/main/internal/cmd/run.go",
 			Binary:   "crush", ModelFlag: modelFlag,
-			Args: []string{argsRun},
-			// Only your own global configuration: no project one, and no language
-			// server started over the tree.
-			ReviewEnv:         []string{"CRUSH_CLEAN=true"},
-			ReviewEnvCitation: docCrushLoad,
-			Install:           "brew install charmbracelet/tap/crush",
+			Args:    []string{argsRun},
+			Install: "brew install charmbracelet/tap/crush",
 		},
 	},
 	// https://cursor.com/docs/cli/headless — read 2026-11-17
@@ -1048,7 +1048,7 @@ var catalog = []Agent{
 			Moved:    []LoginVar{{Name: envXDGConfig, Root: rootConfig}, {Name: "CURSOR_DATA_DIR", Root: ".cursor"}},
 		},
 		Launch: &Launch{
-			// The ignore files: https://docs.grok.com/build/agents-window/reference/ignore-file.md
+			// The ignore files: https://cursor.com/docs/context/ignore-files
 			Project: ProjectConfig{
 				Paths:    []string{configCursor, ".cursorignore", ".cursorindexingignore", configClaude, configCodex, configAgents},
 				Citation: "https://cursor.com/docs/context/mcp",

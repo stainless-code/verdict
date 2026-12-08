@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
+	"github.com/stainless-code/verdict/internal/contenttree"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storepath"
@@ -148,6 +149,48 @@ func foreignConfigAbove(cwd string) string {
 			return name
 		}
 	}
+}
+
+// OthersWrite decides which directory above an unsandboxed process refuses it.
+// It is a seam, as foreignOwner is, and exported for the suites of the packages
+// that launch through this one, whose directories lie in a shared temp.
+var OthersWrite = writableByOthers
+
+// sharedAbove is the first directory above cwd that another user can write to,
+// "" when there is none. foreignConfigAbove sees only what is there when it
+// looks; a process outside verdict's sandbox that walks upward would also load
+// what appears afterwards.
+func sharedAbove(cwd string) string {
+	return firstWritable(contenttree.Resolved(cwd), os.Stat)
+}
+
+// firstWritable walks the directories above cwd up to the filesystem root. One
+// that cannot be read about counts: nothing shows that it is private.
+func firstWritable(cwd string, stat func(string) (fs.FileInfo, error)) string {
+	for dir := filepath.Dir(cwd); ; dir = filepath.Dir(dir) {
+		if info, err := stat(dir); err != nil || OthersWrite(info) {
+			return dir
+		}
+		if filepath.Dir(dir) == dir {
+			return ""
+		}
+	}
+}
+
+// refuseShared refuses to start an unsandboxed process in cwd below a directory
+// another user can write to. A test double that starts no process has nothing
+// to refuse.
+func (st *state) refuseShared(cwd string) error {
+	if !core.StartsHostProcesses(st.commander()) {
+		return nil
+	}
+	dir := sharedAbove(cwd)
+	if dir == "" {
+		return nil
+	}
+	return jq.NewErrf("%s can be written by another user and is above the directory the agent would start in, "+
+		"unsandboxed, where it could load what they put there; move the temp or cache directory (TMPDIR, "+
+		"XDG_CACHE_HOME) somewhere private", dir)
 }
 
 // foreignConfigIn is the first of paths below dir that another user owns.

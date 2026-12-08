@@ -40,7 +40,6 @@ const (
 	fileSkill     = "SKILL.md"
 	configMinimax = ".minimax"
 	configQwen    = ".qwen"
-	docCrushLoad  = "https://github.com/charmbracelet/crush/blob/main/internal/config/load.go"
 )
 
 // sharedProjectConfig are conventions more than one CLI reads, and what acts
@@ -70,7 +69,7 @@ var sharedProjectConfig = []string{
 	".npmrc", ".yarnrc", ".yarnrc.yml", "uv.toml", ".cargo/config", ".cargo/config.toml",
 	"node_modules", ".venv", "venv/bin", "venv/Scripts",
 	".tool-versions", ".node-version", ".python-version", ".ruby-version", "rust-toolchain", "rust-toolchain.toml",
-	"mise", ".mise", "mise.toml", ".mise.toml", "mise.*.toml", ".mise.*.toml",
+	"mise/config.toml", "mise/config.*.toml", "mise/conf.d", ".mise", "mise.toml", ".mise.toml", "mise.*.toml", ".mise.*.toml",
 	".config/mise", ".config/mise.toml", ".config/mise.*.toml",
 	".miserc.toml", ".miserc.local.toml", ".config/miserc.toml", ".config/miserc.local.toml",
 }

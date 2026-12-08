@@ -599,6 +599,9 @@ func (st *state) probePlace(def *agentcatalog.Launch) (string, []string, error) 
 	if err != nil {
 		return "", nil, jq.Sealed("create the probe directory", err)
 	}
+	if err := st.refuseShared(dir); err != nil {
+		return "", nil, jq.Sealed("place the probe directory", errors.Join(err, storepath.Remove(dir)))
+	}
 	if above := foreignConfigAbove(dir); above != "" {
 		return "", nil, jq.Sealed("place the probe directory", errors.Join(refuseAbove(above, "XDG_CACHE_HOME"), storepath.Remove(dir)))
 	}

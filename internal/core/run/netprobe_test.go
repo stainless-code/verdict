@@ -25,6 +25,7 @@ func TestMain(m *testing.M) {
 	if os.Getenv(envProbeCA) != "" {
 		os.Exit(netProbeAgent())
 	}
+	OthersWrite = testenv.PastSystemTemp(OthersWrite)
 	os.Exit(testenv.Main(m))
 }
 
