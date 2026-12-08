@@ -40,6 +40,7 @@ func TestLSPHelpIsExitOK(t *testing.T) {
 	}
 	for _, want := range []string{
 		"usage: verdict lsp", "publishDiagnostics", "verdict.refresh", "never on didChange",
+		"textDocument/hover", "textDocument/codeAction", "verdict.accept", "verdict.dismiss", "verdict.verify",
 		"--root <dir>", "--bundle <name>", "--max-roots <n>", "--interval <duration>", "--no-watch",
 	} {
 		if !strings.Contains(out, want) {
@@ -80,10 +81,9 @@ func TestLSPArgvRefusals(t *testing.T) {
 	}
 }
 
-// TestLSPAcceptsReadOnly proves --read-only is accepted on lsp, the one
-// write-posture flag every long-running surface takes. lsp has no write path,
-// so the flag moves nothing; accepting it keeps one flag set valid on all three
-// surfaces, while the retired spellings stay unknown there.
+// TestLSPAcceptsReadOnly proves --read-only, the one write-posture flag every
+// long-running surface takes, turns the lsp session read-only, while the
+// retired spellings stay unknown there.
 func TestLSPAcceptsReadOnly(t *testing.T) {
 	out, errOut := mcpTempFiles(t)
 	r := newRunner("lsp", "", "", out, errOut, os.Getenv)
@@ -93,6 +93,12 @@ func TestLSPAcceptsReadOnly(t *testing.T) {
 	}
 	if !opts.noWatch {
 		t.Error("--read-only swallowed the flag after it")
+	}
+	if !opts.readOnly {
+		t.Error("--read-only left the session writable")
+	}
+	if writable, _, done := parseLSPFlags(r, nil); done || writable.readOnly {
+		t.Errorf("no flag = readOnly %v, want a writable session", writable.readOnly)
 	}
 	if got := readOutput(t, errOut); got != "" {
 		t.Errorf("--read-only wrote to stderr: %q", got)
@@ -163,5 +169,29 @@ func TestLSPExitCodeContract(t *testing.T) {
 		if got := lspExitCode(tc.canceled, tc.err); got != tc.want {
 			t.Errorf("lspExitCode(%v, %v) = %d, want %d", tc.canceled, tc.err, got, tc.want)
 		}
+	}
+}
+
+// TestManualEditorSnippetsStartAWritableSession parses the argv the manual's
+// Neovim and Zed snippets launch: both still say `verdict lsp` and no flag,
+// which starts a session that offers the write actions.
+func TestManualEditorSnippetsStartAWritableSession(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manual := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	for name, snippet := range map[string]string{
+		"neovim": `vim.lsp.start({ name = "verdict", cmd = { "verdict", "lsp" }, root_dir = root })`,
+		"zed":    `"binary": { "path": "verdict", "arguments": ["lsp"] }`,
+	} {
+		if !strings.Contains(manual, snippet) {
+			t.Errorf("the manual's %s snippet changed; want %s", name, snippet)
+		}
+	}
+	out, errOut := mcpTempFiles(t)
+	opts, code, done := parseLSPFlags(newRunner("lsp", "", "", out, errOut, os.Getenv), nil)
+	if done || code != 0 || opts.readOnly || len(opts.roots) != 0 {
+		t.Fatalf("`verdict lsp` = done %v code %d readOnly %v roots %v", done, code, opts.readOnly, opts.roots)
 	}
 }

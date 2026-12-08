@@ -43,9 +43,12 @@ func lspUsageText() string {
 		"  (JSON-RPC 2.0, Content-Length framed). stdout is the protocol channel;\n" +
 		"  warnings go to stderr.\n" +
 		"  Capabilities: textDocumentSync (open/close, full change, save with text),\n" +
-		"  push textDocument/publishDiagnostics, workspace/executeCommand verdict.refresh.\n" +
-		"  Diagnostics move on didOpen, didSave, a bundle watch change, and verdict.refresh;\n" +
-		"  never on didChange. No hover or code actions yet, no model calls, no writes,\n" +
+		"  push textDocument/publishDiagnostics, textDocument/hover, textDocument/codeAction\n" +
+		"  (accept, dismiss as a false positive, verify), workspace/executeCommand\n" +
+		"  verdict.refresh, verdict.accept, verdict.dismiss, verdict.verify.\n" +
+		"  Diagnostics move on didOpen, didSave, a bundle watch change, a write command, and\n" +
+		"  verdict.refresh; never on didChange. Nothing is written until the client runs a\n" +
+		"  write command; verify runs the check as `verify --sandbox` does. No model calls,\n" +
 		"  no workspace file reads; the process exits on exit or when stdin closes.\n" +
 		"  --root <dir>  serve the bundles under <dir>, which must be inside a git checkout;\n" +
 		"                repeat for several roots. Without it the client's workspace folders\n" +
@@ -62,8 +65,8 @@ func lspUsageText() string {
 		"  --sweep <duration>  watch content sweep (default 30s, at least --interval)\n" +
 		"  --no-watch  publish on open, save, and verdict.refresh only; a bundle recorded\n" +
 		"              after start is then picked up by verdict.refresh\n" +
-		"  --read-only  accepted for write-posture parity with mcp and serve (see the manual's\n" +
-		"               write posture rule); lsp has no write path, so it is always read-only\n" +
+		"  --read-only  no local writes, as on mcp and serve (see the manual's write posture\n" +
+		"               rule): no code actions, and the write commands refuse read-only-tool\n" +
 		"  --json  accepted for CLI-convention parity; stdio is LSP either way\n" +
 		"  Exit 0 after shutdown+exit or on stdin EOF, 1 on exit without shutdown or a start\n" +
 		"  refusal, 2 on argv shape, 3 on a signal that interrupted a running session (a signal\n" +
@@ -72,7 +75,7 @@ func lspUsageText() string {
 
 // runLSP executes `verdict lsp [flags]`: parse the transport flags, resolve
 // the served roots, and speak LSP until exit or EOF.
-func runLSP(ctx context.Context, r *cli.Runner, args []string, version string) int {
+func runLSP(ctx context.Context, r *cli.Runner, args []string, version string, env map[string]string) int {
 	opts, code, done := parseLSPFlags(r, args)
 	if done {
 		return code
@@ -96,6 +99,9 @@ func runLSP(ctx context.Context, r *cli.Runner, args []string, version string) i
 		Interval:     opts.interval,
 		Sweep:        opts.sweep,
 		NoWatch:      opts.noWatch,
+		ReadOnly:     opts.readOnly,
+		Env:          env,
+		Environ:      os.Environ(),
 		Now:          r.Now,
 		Stderr:       r.Diag,
 	})
@@ -133,6 +139,7 @@ type lspOptions struct {
 	maxBundles int
 	maxRoots   int
 	noWatch    bool
+	readOnly   bool
 }
 
 // parseLSPFlags reads the transport flags left to right, then checks the
@@ -164,7 +171,10 @@ func parseLSPFlag(r *cli.Runner, opts *lspOptions, args []string, i int) (int, i
 	case flagShortHelp, flagHelp:
 		fmt.Fprint(r.Out, lspUsageText())
 		return i, cli.ExitOK, true
-	case flagLSPJSON, posture.FlagReadOnly:
+	case flagLSPJSON:
+		return i, 0, false
+	case posture.FlagReadOnly:
+		opts.readOnly = true
 		return i, 0, false
 	case flagLSPNoWatch:
 		opts.noWatch = true

@@ -13,8 +13,8 @@ import (
 // server cannot act on: an unknown command or malformed arguments.
 const codeBadParams = "bad-params"
 
-// handleExecuteCommand runs one advertised command. Only verdict.refresh
-// exists in this build; anything else refuses with the advertised set.
+// handleExecuteCommand runs one command. An unknown name refuses with the
+// advertised set.
 func (s *Server) handleExecuteCommand(ctx context.Context, msg *rpcMessage) {
 	var params executeCommandParams
 	if err := json.Unmarshal(msg.Params, &params); err != nil {
@@ -24,9 +24,11 @@ func (s *Server) handleExecuteCommand(ctx context.Context, msg *rpcMessage) {
 	switch params.Command {
 	case CommandRefresh:
 		s.handleRefresh(ctx, msg)
+	case CommandAccept, CommandDismiss, CommandVerify:
+		s.handleWrite(ctx, msg, &params)
 	default:
 		s.refuseParams(msg.ID, "unknown command "+quote(params.Command)+
-			"; this server advertises "+strings.Join(capabilities(false).ExecuteCommandProvider.Commands, ", "))
+			"; this server advertises "+strings.Join(capabilities(false, s.writable()).ExecuteCommandProvider.Commands, ", "))
 	}
 }
 

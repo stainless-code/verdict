@@ -401,7 +401,10 @@ In scope (highest priority first):
   `serve` write that passes without the session token, the CSRF token, or the
   Host and Origin checks; and a host post from `serve` without `--allow-post`
   plus a confirmed preview, its single-use nonce, and a matching payload
-  digest.
+  digest. On `lsp`, so is a write or a check that runs without an explicit
+  `executeCommand`, a `verdict.verify` that runs outside the enforced sandbox,
+  and stored finding text that renders in a hover as an image, HTML, or a link
+  whose text hides its target.
 
 Out of scope: a `verifyCmd` spelling the string gate does not know (the
 documented tripwire ceiling above — send it, it gets armed and added to

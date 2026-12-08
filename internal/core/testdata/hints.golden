@@ -55,7 +55,7 @@ bad-pack	try: fix pack.json against schemas/pack.schema.json (exact lowercase ke
 bad-pack-source	try: use https://host/path with no userinfo, ssh://user@host/path, or user@host:path — a token in the URL, ref, or path is recorded in the committed lock; use an ssh key or a public https URL
 bad-panel	try: fix verification/verdicts.json: one result per (sig, model), a known verdict, evidence 10–500 characters
 bad-panel (demo)	try: re-run for a fresh bundle, or with another agent (--agent <name>) if this one repeats the problem named above; --keep keeps the bundle to inspect
-bad-params	try: send one of the commands initialize advertised in executeCommandProvider.commands (this build: verdict.refresh)
+bad-params	try: send one of the commands initialize advertised in executeCommandProvider.commands (a --read-only server lists verdict.refresh alone)
 bad-path	try: pass the path as Git spells it — repository-relative, forward slashes, no '..' segment
 bad-preset	try: re-run with one of the valid values named above
 bad-provider	try: re-run with one of the valid values named above
@@ -226,7 +226,9 @@ prompt-dump-failed	try: reinstall verdict; an embedded Procedure file is missing
 provider-unimplemented	try: use the verb named above for this bundle kind
 provider-unknown	try: pass --provider github|gitlab|gitcafe|forgejo|bitbucket|azure
 rationale-required	try: add --rationale with 30+ chars, or --force
+rationale-required (lsp)	try: send a rationale of 30+ characters in the command's argument
 read-only-tool	try: restart the MCP server without --read-only
+read-only-tool (lsp)	try: restart verdict lsp without --read-only
 record-failed	try: address the cause above, then re-run the same command
 record-stale	try: run 'verdict record <repo> <slug>' again on the current review, then post — record.json's decision predates the review or the bundle
 repair-exhausted	try: fix every error named in error.problems, then re-run (check the round files)

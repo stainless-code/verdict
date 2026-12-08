@@ -63,7 +63,7 @@ func bindingGap(patch *jq.Obj, receipt *core.VerifyReceipt, entries []any) strin
 	if receipt.Sig == "" {
 		return ""
 	}
-	return verifycore.ReceiptSigGap(receipt.Sig, namedFinding(patch, entries), entries)
+	return verifycore.ReceiptSigGap(receipt.Sig, NamedFinding(patch, entries), entries)
 }
 
 func patchStatus(ctx context.Context, st *state, receipt *core.VerifyReceipt) (status, why string) {
@@ -89,9 +89,9 @@ func patchStatus(ctx context.Context, st *state, receipt *core.VerifyReceipt) (s
 	return core.VerifyFreshPass, ""
 }
 
-// namedFinding is the full sig of the finding patch.json names (findingSig,
+// NamedFinding is the full sig of the finding patch.json names (findingSig,
 // else sig, as verify reads it), "" when it names none.
-func namedFinding(patch *jq.Obj, entries []any) string {
+func NamedFinding(patch *jq.Obj, entries []any) string {
 	for _, key := range []string{"findingSig", "sig"} {
 		v, _ := patch.Get(key)
 		if sig, ok := v.(string); ok && sig != "" {

@@ -785,8 +785,9 @@ func usageText() string {
 		"  lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles <n>] [--max-roots <n>]\n" +
 		"      [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--json]\n" +
 		"    publish a review bundle's findings as LSP 3.17 diagnostics over stdio (Content-Length\n" +
-		"    framed JSON-RPC 2.0). Diagnostics move on didOpen, didSave, a bundle watch change, and\n" +
-		"    the verdict.refresh command, never on didChange. No model calls, no writes.\n" +
+		"    framed JSON-RPC 2.0), with hover and code actions to accept, dismiss, or verify one.\n" +
+		"    Diagnostics move on didOpen, didSave, a bundle watch change, a write command, and\n" +
+		"    verdict.refresh, never on didChange. No model calls; --read-only turns writes off.\n" +
 		"  Targets: every verb that takes <owner/repo> <pr> also takes one pull/merge request URL in their place\n" +
 		"  (github, gitlab, forgejo, bitbucket, azure; a self-hosted host only when GITLAB_HOST or FORGEJO_HOST maps it),\n" +
 		"  and with no positionals infers the pair from the origin remote and the recorded bundle whose head ref is the\n" +

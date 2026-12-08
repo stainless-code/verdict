@@ -6,8 +6,8 @@
 // with --read-only. --read-only is the only knob for them. Posting to a code
 // host is a stronger trust decision: it needs the local-writes answer plus
 // whatever separate consent the surface demands (`serve --allow-post`), and
-// --read-only forbids it outright. A surface that has no write path at all
-// (lsp) answers no to both for every input.
+// --read-only forbids it outright. A surface with no post path (lsp) never
+// posts, whatever the input.
 package posture
 
 // FlagReadOnly is the one write-posture flag every surface accepts.

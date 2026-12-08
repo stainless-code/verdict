@@ -8,7 +8,6 @@ import (
 
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
-	"github.com/stainless-code/verdict/internal/core/report"
 	"github.com/stainless-code/verdict/internal/core/reviewdoc"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -138,46 +137,19 @@ func reportCommand(repo, bundle, baseline string) string {
 // is empty when the finding holds no brief; the triage command is always
 // present. Read-only: nothing here writes or executes.
 func (l *Layer) Copy(ctx context.Context, rootID, bundle, sig string) (*View, error) {
-	root, ok := l.rootByID(rootID)
-	if !ok {
-		return nil, ErrNotFound
-	}
-	dir, ok, ref := l.resolve(root, bundle)
-	if ref != nil {
-		return nil, ref
-	}
-	if !ok {
-		return nil, ErrNotFound
-	}
-	read := core.ReadRequest{
-		Runtime:  l.runtimeFor(),
-		Repo:     bundleRepo(dir),
-		Pr:       bundle,
-		RepoRoot: root.Path,
-	}
-	resp, refusal := reportcore.RunShow(ctx, &core.ShowRequest{ReadRequest: read, Sig: sig})
-	if refusal != nil {
-		if refusal.Code == "unknown-sig" {
-			// A copy of a finding the store does not hold is not found,
-			// not a product refusal.
-			return nil, ErrNotFound
-		}
-		//nolint:wrapcheck // the typed refusal is the product error the transport renders.
-		return nil, refusal
-	}
-	rec, err := copyableRecord(resp)
+	stored, err := l.storedRecord(ctx, rootID, bundle, sig)
 	if err != nil {
 		return nil, err
 	}
-	named := filepath.Base(filepath.FromSlash(dir))
+	named := filepath.Base(filepath.FromSlash(stored.dir))
 	return &View{
-		At:   resp.At,
-		Repo: resp.Repo,
-		Pr:   resp.Pr,
+		At:   stored.resp.At,
+		Repo: stored.resp.Repo,
+		Pr:   stored.resp.Pr,
 		Data: jq.NewObj(
 			"sig", sig,
-			"prompt", reviewdoc.RenderFixPrompt(rec),
-			"triage", triageCommand(bundleRepo(dir), named, sig, rec),
+			"prompt", reviewdoc.RenderFixPrompt(stored.record),
+			"triage", triageCommand(bundleRepo(stored.dir), named, sig, stored.record),
 		),
 	}, nil
 }

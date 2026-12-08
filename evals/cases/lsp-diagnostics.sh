@@ -4,9 +4,10 @@
 # capability set, publishDiagnostics on initialized and didOpen with the
 # exact severity, code, and range, no frame for an unchanged save or any
 # didChange (proved by frame order against a barrier request), a refresh
-# that clears a finding triaged out of band, the exit contract, a store the
-# server never writes, roots that must sit in a git checkout, client
-# workspace folders without --root, and nested roots merged per file.
+# that clears a finding triaged out of band, the exit contract, a store no
+# read ever writes, roots that must sit in a git checkout, client workspace
+# folders without --root, nested roots merged per file, hover and code
+# actions on a finding, an accept that `show` then reads, and --read-only.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -89,9 +90,10 @@ fi
 if jq -se '.[] | select(.id == 1) | .result |
   (.serverInfo.name == "verdict") and (.capabilities.positionEncoding == "utf-16") and
   (.capabilities.textDocumentSync == {openClose: true, change: 1, save: {includeText: true}}) and
-  (.capabilities.executeCommandProvider.commands == ["verdict.refresh"]) and
-  (.capabilities | keys == ["executeCommandProvider", "positionEncoding", "textDocumentSync"])' <"$OUT" >/dev/null; then
-  good "initialize advertises full sync, save text, and verdict.refresh only (no hover, no code actions)"
+  (.capabilities.hoverProvider == true) and (.capabilities.codeActionProvider == {codeActionKinds: ["quickfix"]}) and
+  (.capabilities.executeCommandProvider.commands == ["verdict.refresh", "verdict.accept", "verdict.dismiss", "verdict.verify"]) and
+  (.capabilities | keys == ["codeActionProvider", "executeCommandProvider", "hoverProvider", "positionEncoding", "textDocumentSync"])' <"$OUT" >/dev/null; then
+  good "initialize advertises full sync, save text, hover, quickfix code actions, and the four commands"
 else
   bad "initialize capabilities drifted: $(jq -sc '.[] | select(.id == 1)' <"$OUT")"
 fi
@@ -147,7 +149,7 @@ AFTER="$(store_sum)"
 EXPECT="$(printf '[%s,%s]' "$(finding "$SIG_CRIT" wont-fix critical 2)" "$(finding "$SIG_INFO" open informational 1)" |
   { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)"
 if [ "$AFTER" = "$EXPECT" ] && [ "$BEFORE" != "$AFTER" ]; then
-  good "the findings store holds exactly what the terminal wrote: the server wrote nothing"
+  good "the findings store holds exactly what the terminal wrote: reading and refreshing wrote nothing"
 else
   bad "findings.json changed under the server"
 fi
@@ -229,6 +231,60 @@ if [ "$EVAL_STATUS" -eq 0 ] && jq -se --arg u "$INNER_URI" --arg c "$SIG_CRIT" -
   good "nested roots merge one file into one publish carrying both roots, and a refresh sends nothing new"
 else
   bad "nested roots drifted: $(jq -sc '[.[] | select(.method == "textDocument/publishDiagnostics" or .id == 2)]' <"$OUT" | head -c 900)"
+fi
+
+# Leg 6: hover and code actions on a finding, then the accept action's own
+# command in a second session, which `show` reads back; --read-only offers no
+# action and refuses the same command.
+printf '[%s]' "$(finding "$SIG_CRIT" open critical 2)" | eval_write_findings local-lsp
+at_line() { jq -cn --arg u "$URI" --argjson id "$1" --arg m "$2" '{jsonrpc:"2.0",id:$id,method:$m,
+  params:{textDocument:{uri:$u},position:{line:1,character:0},
+    range:{start:{line:1,character:0},end:{line:1,character:0}},context:{diagnostics:[]}}}'; }
+session() { # stdout = a whole session running the given request bodies
+  lsp_frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}'
+  lsp_frame '{"jsonrpc":"2.0","method":"initialized","params":{}}'
+  local body
+  for body in "$@"; do lsp_frame "$body"; done
+  lsp_frame '{"jsonrpc":"2.0","id":9,"method":"shutdown"}'
+  lsp_frame '{"jsonrpc":"2.0","method":"exit"}'
+}
+session "$(at_line 2 textDocument/hover)" "$(at_line 3 textDocument/codeAction)" >"$EVAL_SANDBOX/leg6.frames"
+run_lsp --root "$EVAL_SANDBOX" --no-watch <"$EVAL_SANDBOX/leg6.frames"
+split_frames
+if jq -se '.[] | select(.id == 2) | .result.contents | (.kind == "markdown") and
+  (.value | startswith("**critical** · rigor `walked` · `open`")) and
+  (.value | contains("- Proof: no check for this finding"))' <"$OUT" >/dev/null; then
+  good "hover shows the finding's severity, rung, status, and proof"
+else
+  bad "hover drifted: $(jq -sc '.[] | select(.id == 2)' <"$OUT" | head -c 600)"
+fi
+if jq -se '.[] | select(.id == 3) | .result |
+  map(.command.command) == ["verdict.accept", "verdict.dismiss", "verdict.dismiss", "verdict.dismiss"]' <"$OUT" >/dev/null; then
+  good "code actions offer accept and three dismissals, and no verify without a check"
+else
+  bad "code actions drifted: $(jq -sc '.[] | select(.id == 3)' <"$OUT" | head -c 600)"
+fi
+ACCEPT="$(jq -sc '.[] | select(.id == 3) | .result[0].command |
+  {jsonrpc: "2.0", id: 2, method: "workspace/executeCommand", params: {command: .command, arguments: .arguments}}' <"$OUT")"
+BEFORE="$(store_sum)"
+session "$ACCEPT" >"$EVAL_SANDBOX/leg6ro.frames"
+run_lsp --root "$EVAL_SANDBOX" --no-watch --read-only <"$EVAL_SANDBOX/leg6ro.frames"
+split_frames
+if [ "$(store_sum)" = "$BEFORE" ] && jq -se '(.[] | select(.id == 1) | .result.capabilities |
+    (has("codeActionProvider") | not) and (.executeCommandProvider.commands == ["verdict.refresh"])) and
+  (.[] | select(.id == 2) | .error.data.code == "read-only-tool")' <"$OUT" >/dev/null; then
+  good "--read-only advertises no write and refuses the accept command, writing nothing"
+else
+  bad "--read-only drifted: $(jq -sc '.[] | select(.id == 1 or .id == 2)' <"$OUT" | head -c 600)"
+fi
+run_lsp --root "$EVAL_SANDBOX" --no-watch <"$EVAL_SANDBOX/leg6ro.frames"
+split_frames
+SHOWN="$( (cd "$EVAL_SANDBOX" && "$EVAL_CLI" show acme/app local-lsp --sig "$SIG_CRIT" --json) )"
+if jq -se '.[] | select(.id == 2) | .result | (.verb == "lsp") and (.data.status == "addressed")' <"$OUT" >/dev/null &&
+  jq -e '.data.item.status == "addressed"' <<<"$SHOWN" >/dev/null; then
+  good "the accept command marks the finding addressed and show reads it back"
+else
+  bad "accept drifted: $(jq -sc '.[] | select(.id == 2)' <"$OUT" | head -c 400) $(head -c 300 <<<"$SHOWN")"
 fi
 
 set +e

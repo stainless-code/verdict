@@ -309,6 +309,12 @@ func message(rec *record) string {
 // byte-order mark (U+FEFF), and the soft hyphen (U+00AD). A tab
 // becomes a space.
 func plainLine(s string) string {
+	return strings.TrimSpace(visible(s))
+}
+
+// visible is plainLine keeping the indentation: tabs become spaces and every
+// invisible rune goes.
+func visible(s string) string {
 	var b strings.Builder
 	for _, c := range s {
 		switch {
@@ -319,7 +325,7 @@ func plainLine(s string) string {
 			b.WriteRune(c)
 		}
 	}
-	return strings.TrimSpace(b.String())
+	return b.String()
 }
 
 func invisibleRune(c rune) bool {

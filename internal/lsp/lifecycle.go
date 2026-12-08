@@ -9,10 +9,11 @@ import (
 // speaks it, so the server never negotiates another.
 const positionEncodingUTF16 = "utf-16"
 
-// capabilities advertises exactly what this build implements. Workspace
-// folder support is advertised only when the client's folders are the
-// served roots; with --root the operator's roots are authoritative.
-func capabilities(workspace bool) serverCapabilities {
+// capabilities advertises exactly what this session implements. A session
+// that may not write advertises no code action and no write command.
+// Workspace folder support is advertised only when the client's folders are
+// the served roots; with --root the operator's roots are authoritative.
+func capabilities(workspace, writable bool) serverCapabilities {
 	caps := serverCapabilities{
 		PositionEncoding: positionEncodingUTF16,
 		TextDocumentSync: textDocumentSync{
@@ -20,7 +21,13 @@ func capabilities(workspace bool) serverCapabilities {
 			Change:    textDocumentSyncFull,
 			Save:      saveOptions{IncludeText: true},
 		},
+		HoverProvider:          true,
 		ExecuteCommandProvider: executeCommandOptions{Commands: []string{CommandRefresh}},
+	}
+	if writable {
+		caps.CodeActionProvider = &codeActionOptions{CodeActionKinds: []string{kindQuickFix}}
+		caps.ExecuteCommandProvider.Commands = append(caps.ExecuteCommandProvider.Commands,
+			CommandAccept, CommandDismiss, CommandVerify)
 	}
 	if workspace {
 		caps.Workspace = &workspaceOptions{WorkspaceFolders: workspaceFoldersOptions{
@@ -59,7 +66,7 @@ func (s *Server) handleInitialize(msg *rpcMessage, initialized, shutdown bool) {
 	s.initialized = true
 	s.callMu.Unlock()
 	s.writeResult(msg.ID, initializeResult{
-		Capabilities: capabilities(s.workspace),
+		Capabilities: capabilities(s.workspace, s.writable()),
 		ServerInfo:   serverInfo{Name: serverName, Version: s.cfg.Version},
 	})
 	s.flushLogs()

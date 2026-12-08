@@ -59,6 +59,7 @@ var Writers = map[string]string{
 	"internal/incident.lock":                     home,
 	"internal/kb.acquireLock":                    home,
 	"internal/kb.appendJoin":                     home,
+	"internal/lsp.lockBundle":                    bundle,
 	"internal/serve.acquireBundleLock":           bundle,
 	"internal/serve.takeBundleLock":              bundle,
 
