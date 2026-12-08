@@ -321,9 +321,9 @@ From `demo`, re-run for a fresh bundle, or with another agent (`--agent <name>`)
 
 ## `bad-params`
 
-Cause: an editor sent `verdict lsp` a `workspace/executeCommand` it does not advertise, or params it cannot read. This build advertises `verdict.refresh` alone; the JSON-RPC error is `-32602` with this code in `error.data`.
+Cause: an editor sent `verdict lsp` a `workspace/executeCommand` it does not have, or params it cannot read, such as a write command whose argument is not `{"root", "bundle", "sig"}` (plus `"rationale"` on `verdict.accept` and `verdict.dismiss`). The JSON-RPC error is `-32602` with this code in `error.data`.
 
-Fix: send only a command `initialize` listed in `executeCommandProvider.commands` (this build: `verdict.refresh`), then retry. An editor extension built for a newer `verdict lsp` needs that newer binary.
+Fix: send only a command `initialize` listed in `executeCommandProvider.commands` (`verdict.refresh` alone under `--read-only`), then retry. An editor extension built for a newer `verdict lsp` needs that newer binary.
 
 ## `bad-path`
 
@@ -1222,7 +1222,7 @@ Fix: `adopt` and `post` first, then calibrate the PR.
 
 ## `no-verify-cmd`
 
-Cause: `patch.json` carries no `verifyCmd` to execute.
+Cause: `patch.json` carries no `verifyCmd` to execute, or an editor asked `verdict lsp` to verify a finding while `patch.json`'s check names another.
 
 Fix: add a `verifyCmd` to the patch claim, then re-run `verify`.
 
@@ -1422,7 +1422,7 @@ Fix: add `--rationale` with 30+ chars, or `--force`.
 
 ## `read-only-tool`
 
-Cause: an MCP call names a tool hidden by `--read-only` because it writes local state.
+Cause: an MCP call names a tool hidden by `--read-only` because it writes local state, or an editor sent a `--read-only` `verdict lsp` a write command.
 
 Fix: restart the server without `--read-only`.
 

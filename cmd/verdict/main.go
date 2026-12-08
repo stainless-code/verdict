@@ -314,7 +314,7 @@ func dispatch(
 	case verbACP:
 		return runACP(ctx, r, rest, cliVersion(root, readFile))
 	case verbLSP:
-		return runLSP(ctx, r, rest, cliVersion(root, readFile))
+		return runLSP(ctx, r, rest, cliVersion(root, readFile), env)
 	}
 	repoRoot, code, ok := resolveRepoRoot(ctx, r, cmd)
 	if !ok {

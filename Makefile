@@ -83,7 +83,8 @@ FUZZ_TARGETS := \
 	./internal/release:FuzzExtractTarGz \
 	./internal/release:FuzzExtractZip \
 	./internal/sqliteread:FuzzTable \
-	./internal/untrusted:FuzzFlatten
+	./internal/untrusted:FuzzFlatten \
+	./internal/untrusted:FuzzSanitizedJoin
 
 .PHONY: fuzz
 fuzz:

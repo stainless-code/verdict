@@ -1,11 +1,13 @@
 // Package lsp is verdict's stdio Language Server: a zero-dependency LSP 3.17
-// adapter that publishes a review bundle's findings as editor diagnostics. It
-// owns framing, the lifecycle, URI confinement, and the finding-to-diagnostic
-// mapping only; every fact comes from the typed read model in
-// internal/core/query. The server reads no workspace file (document text
-// arrives from the client), writes nothing, spawns nothing, and never
+// adapter that publishes a review bundle's findings as editor diagnostics,
+// answers hover on them, and offers to triage or verify them. It owns framing,
+// the lifecycle, URI confinement, and the finding-to-editor mapping only:
+// every fact comes from the typed read model in internal/core/query, and every
+// write goes through the triage and verify services the CLI calls. The server
+// reads no workspace file (document text arrives from the client), writes and
+// spawns only on an explicit command (never in a read-only session), and never
 // composes on a keystroke: diagnostics move on open, save, a bundle watch
-// change, and the explicit verdict.refresh command.
+// change, a write command, and verdict.refresh.
 package lsp
 
 import (
@@ -19,6 +21,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/query"
+	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 )
 
 // Session bounds. Each is a refusal or a truncation with a log line, never a
@@ -42,6 +45,8 @@ const (
 	// shutdownGrace is how long `shutdown` lets in-flight requests finish
 	// before canceling the rest.
 	shutdownGrace = 5 * time.Second
+	// refreshBudget bounds the recomposition after a write.
+	refreshBudget = 30 * time.Second
 )
 
 // ErrExitWithoutShutdown is Serve's result when the client sent `exit`
@@ -59,6 +64,8 @@ type ReadModel interface {
 	Bundles(ctx context.Context, pattern string) (*query.View, error)
 	Detail(ctx context.Context, rootID, bundle string) (*query.View, error)
 	Diff(ctx context.Context, rootID, bundle string) (*query.View, error)
+	Finding(ctx context.Context, rootID, bundle, sig string) (*query.Finding, error)
+	AcceptRationale(ctx context.Context, rootID, bundle, sig string) (string, error)
 	ResolveBundle(rootID, bundle string) (string, string, error)
 	Invalidate()
 	Changes(ctx context.Context) <-chan query.Change
@@ -80,10 +87,19 @@ type Config struct { //nolint:govet // the grouping documents the injection surf
 	Interval     time.Duration
 	Sweep        time.Duration
 	NoWatch      bool
-	Now          func() time.Time
-	Stderr       io.Writer
-	Layer        ReadModel
+	// ReadOnly is --read-only: no code action is offered and every write
+	// command refuses.
+	ReadOnly bool
+	// Env is the verb-visible environment a write reads, and Environ the
+	// ordered process environment a verify child is allowlisted from.
+	Env     map[string]string
+	Environ []string
+	Now     func() time.Time
+	Stderr  io.Writer
+	Layer   ReadModel
 
+	// verify replaces the verify service; nil is verifycore.Run.
+	verify func(context.Context, *verifycore.Request) (*verifycore.Response, *core.RefusalError)
 	// lim overrides the session bounds; tests shrink them.
 	lim limits
 	// eval resolves a path's physical spelling; tests fake it with
@@ -101,6 +117,7 @@ type Config struct { //nolint:govet // the grouping documents the injection surf
 type limits struct {
 	grace      time.Duration
 	resolve    time.Duration
+	refresh    time.Duration
 	docs       int
 	findings   int
 	frameBytes int
@@ -119,6 +136,10 @@ func (l limits) withDefaults() limits {
 	def.resolve = resolveBudget
 	if l.resolve > 0 {
 		def.resolve = l.resolve
+	}
+	def.refresh = refreshBudget
+	if l.refresh > 0 {
+		def.refresh = l.refresh
 	}
 	for _, pair := range []struct{ src, dst *int }{
 		{&l.docs, &def.docs},
@@ -193,6 +214,7 @@ type Server struct { //nolint:govet // the grouping separates config, protocol s
 	layer    ReadModel
 	roots    []servedRoot
 	initOpts initOptions
+	client   clientSupport
 	states   map[string]*bundleState
 	docs     map[string]*document
 	docBytes int

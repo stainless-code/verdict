@@ -35,12 +35,17 @@ const (
 type bundleHandle struct {
 	info fs.FileInfo
 	root *os.Root
-	dir  string
+	// patchErr and patch are one read of patch.json: the sig, the command,
+	// and the expected-check test all come from it, so none of them can
+	// answer for a file another writer swapped in between.
+	patchErr error
+	dir      string
 	// sig is the finding sig patch.json named when the bundle was pinned.
-	sig string
+	sig   string
+	patch []byte
 }
 
-// openPatchBundle pins a patch-path bundle and snapshots its finding sig. A
+// openPatchBundle pins a patch-path bundle and snapshots patch.json. A
 // bundle directory that does not exist reads as the missing patch it implies.
 func openPatchBundle(dir string) (*bundleHandle, *core.RefusalError) {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
@@ -50,7 +55,8 @@ func openPatchBundle(dir string) (*bundleHandle, *core.RefusalError) {
 	if ref != nil {
 		return nil, ref
 	}
-	bundle.sig = bundle.patchSig()
+	bundle.patch, bundle.patchErr = bundle.read(patchFile)
+	bundle.sig = patchSig(bundle.patch)
 	return bundle, nil
 }
 
@@ -87,14 +93,24 @@ func (b *bundleHandle) read(name string) ([]byte, error) {
 	return raw, nil
 }
 
-// patchSig is the finding sig patch.json names (findingSig, else sig), read
+// verifyCmd is the command of the pinned read.
+func (b *bundleHandle) verifyCmd() (string, *core.RefusalError) {
+	return verifyCmdOf(b.dir, b.patch, b.patchErr)
+}
+
+// acceptedCmd is the pinned read's command, held to the caller's gate.
+func (b *bundleHandle) acceptedCmd(want *ExpectedCheck) (string, *core.RefusalError) {
+	vcmd, ref := b.verifyCmd()
+	if ref != nil {
+		return "", ref
+	}
+	return vcmd, expectedRefusal(want, b.dir, b.sig, vcmd)
+}
+
+// patchSig is the finding sig a patch.json names (findingSig, else sig), taken
 // before the command runs so the command cannot widen its own receipt by
 // editing patch.json; a receipt for one finding never backs another.
-func (b *bundleHandle) patchSig() string {
-	raw, err := b.read(patchFile)
-	if err != nil {
-		return ""
-	}
+func patchSig(raw []byte) string {
 	doc, err := jq.Decode(raw)
 	m, ok := jq.AsMap(doc)
 	if err != nil || !ok {

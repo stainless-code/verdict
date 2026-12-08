@@ -43,7 +43,7 @@ func TestInlineProse(t *testing.T) {
 		{
 			name: "fenced-code-and-tilde",
 			in:   "```go\n<script>@alice</script>\n```\n~~~sh\nrm -rf /\n~~~",
-			want: "``" + zwsp + "`go &lt;script>@" + zwsp + "alice&lt;/script> ``" + zwsp + "` ~~" + zwsp + "~sh rm -rf / ~~" + zwsp + "~",
+			want: "\\`\\`\\`go &lt;script>@" + zwsp + "alice&lt;/script> \\`\\`\\` ~~" + zwsp + "~sh rm -rf / ~~" + zwsp + "~",
 		},
 		{
 			name: "markdown-links-images-and-refs",
@@ -63,7 +63,7 @@ func TestInlineProse(t *testing.T) {
 		{
 			name: "unclosed-backtick-still-escapes-html",
 			in:   "dangling ` <img src=x onerror=1>",
-			want: "dangling ` &lt;img src=x onerror=1>",
+			want: "dangling \\` &lt;img src=x onerror=1>",
 		},
 		{
 			name: "fence-marker-in-code-span",
@@ -78,12 +78,12 @@ func TestInlineProse(t *testing.T) {
 		{
 			name: "escaped-opening-backtick-sanitizes-following-prose",
 			in:   "see \\`@mallory <script>x</script> [l](https://evil.test)` ok",
-			want: "see \\`@" + zwsp + "mallory &lt;script>x&lt;/script> [l]" + zwsp + "(https://evil.test)` ok",
+			want: "see \\`@" + zwsp + "mallory &lt;script>x&lt;/script> [l]" + zwsp + "(https://evil.test)\\` ok",
 		},
 		{
 			name: "odd-backslash-run-before-backtick-is-escaped",
 			in:   "see \\\\\\`@mallory <img src=x>` end",
-			want: "see \\\\\\`@" + zwsp + "mallory &lt;img src=x>` end",
+			want: "see \\\\\\`@" + zwsp + "mallory &lt;img src=x>\\` end",
 		},
 		{
 			name: "even-backslash-run-before-backtick-opens-code-span",
@@ -162,6 +162,10 @@ func TestCodeSpanAndLinkLabel(t *testing.T) {
 	if got := CodeSpan("a`b\nc"); got != "``a`b c``" {
 		t.Errorf("CodeSpan embedded tick = %q", got)
 	}
+	// An empty or blank value must not become a bare run of two.
+	if got := CodeSpan(" \n "); got != "` `" {
+		t.Errorf("CodeSpan blank = %q", got)
+	}
 	if got := CodeSpan("`edge`"); got != "`` `edge` ``" {
 		t.Errorf("CodeSpan edge ticks = %q", got)
 	}
@@ -196,6 +200,35 @@ func TestEscapeURLPathFenceAndCapRunes(t *testing.T) {
 }
 
 func TestInlineProseDoubleTickBoundary(t *testing.T) {
-	checkIdempotent(t, "InlineProse", InlineProse, sanitizeCase{in: "`` a ` b `` <img src=x> `", want: "`` a ` b `` &lt;img src=x> `"})
+	checkIdempotent(t, "InlineProse", InlineProse, sanitizeCase{in: "`` a ` b `` <img src=x> `", want: "`` a ` b `` &lt;img src=x> \\`"})
 	checkIdempotent(t, "InlineProse", InlineProse, sanitizeCase{in: "`` <tag> ` @alice ``", want: "`` <tag> ` @alice ``"})
+}
+
+// TestInlineProseLeavesNoFalseCodeSpan pins the backticks Markdown pairs
+// differently from a naive scan: a fence-length run and what follows an
+// escaped backtick. Each of these once left a link, an image, or HTML raw
+// inside what only looked like a code span.
+func TestInlineProseLeavesNoFalseCodeSpan(t *testing.T) {
+	for _, tc := range []sanitizeCase{
+		{in: "``` ` [x](http://e) `", want: "\\`\\`\\` ` [x](http://e) `"},
+		{in: "```a` ![y](http://e/p.png) `", want: "\\`\\`\\`a` ![y](http://e/p.png) `"},
+		{in: "\\`` a ` <img src=x> `", want: "\\`\\` a ` <img src=x> `"},
+	} {
+		checkIdempotent(t, "InlineProse", InlineProse, tc)
+	}
+}
+
+// TestInlineProseLeavesNothingOpen pins what a following fragment cannot pair
+// with: an unmatched run of any length, and a trailing escaping backslash.
+func TestInlineProseLeavesNothingOpen(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []sanitizeCase{
+		{in: "a``.go:1", want: "a\\`\\`.go:1"},
+		{in: "stray ` tick", want: "stray \\` tick"},
+		{in: `dir\`, want: `dir\\`},
+		{in: `dir\\`, want: `dir\\`},
+		{in: "`a\\`", want: "`a\\`"},
+	} {
+		checkIdempotent(t, "InlineProse", InlineProse, tc)
+	}
 }

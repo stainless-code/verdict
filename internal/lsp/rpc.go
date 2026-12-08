@@ -171,7 +171,18 @@ func (s *Server) dispatchRequest(ctx context.Context, msg *rpcMessage) {
 	case methodShutdown:
 		s.handleShutdown(msg)
 	case methodExecuteCommand:
-		s.goCall(ctx, msg, s.handleExecuteCommand)
+		s.goCall(ctx, msg, func(request context.Context, msg *rpcMessage) {
+			s.handleExecuteCommand(request, msg, func(call *writeCall) { s.moved(ctx, call) })
+		})
+	case methodHover:
+		s.goCall(ctx, msg, s.handleHover)
+	case methodCodeAction:
+		if !s.writable() {
+			// Not advertised, so not implemented in this session.
+			s.writeError(msg.ID, rpcMethodNotFound, "method not found: "+msg.Method, nil)
+			return
+		}
+		s.goCall(ctx, msg, s.handleCodeAction)
 	default:
 		s.writeError(msg.ID, rpcMethodNotFound, "method not found: "+msg.Method, nil)
 	}

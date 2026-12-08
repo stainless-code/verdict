@@ -12,21 +12,34 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestInitializeAdvertisesOnlyWhatShips pins the capability object literally:
-// full sync with save text, push diagnostics, and verdict.refresh. No hover,
-// code action, or workspace-folder capability is claimed before it exists.
+// TestInitializeAdvertisesOnlyWhatShips pins the capability object literally,
+// writable and read-only: full sync with save text, push diagnostics, hover,
+// and verdict.refresh; code actions and the write commands only when the
+// session may write. No workspace-folder capability is claimed under --root.
 func TestInitializeAdvertisesOnlyWhatShips(t *testing.T) {
 	t.Parallel()
-	s := startSession(t, newConfig(fixtureRoot(t)))
-	resp := s.initialize(1, nil)
-	want := `{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,` +
-		`"save":{"includeText":true}},"executeCommandProvider":{"commands":["verdict.refresh"]}},` +
-		`"serverInfo":{"name":"verdict","version":"1.2.3"}}`
-	if string(resp.Result) != want {
-		t.Fatalf("initialize result =\n%s\nwant\n%s", resp.Result, want)
-	}
-	if err := s.finish(2); err != nil {
-		t.Fatalf("Serve = %v, want nil after shutdown+exit", err)
+	const head = `{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,` +
+		`"save":{"includeText":true}},"hoverProvider":true,`
+	const tail = `"serverInfo":{"name":"verdict","version":"1.2.3"}}`
+	for name, tc := range map[string]struct {
+		want     string
+		readOnly bool
+	}{
+		"writable": {want: head + `"codeActionProvider":{"codeActionKinds":["quickfix"]},"executeCommandProvider":` +
+			`{"commands":["verdict.refresh","verdict.accept","verdict.dismiss","verdict.verify"]}},` + tail},
+		"read-only": {readOnly: true, want: head + `"executeCommandProvider":{"commands":["verdict.refresh"]}},` + tail},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cfg := newConfig(fixtureRoot(t))
+			cfg.ReadOnly = tc.readOnly
+			s := startSession(t, cfg)
+			resp := s.initialize(1, nil)
+			if string(resp.Result) != tc.want {
+				t.Fatalf("initialize result =\n%s\nwant\n%s", resp.Result, tc.want)
+			}
+			finishOK(t, s, 2)
+		})
 	}
 }
 
@@ -53,9 +66,9 @@ func TestLifecycleGates(t *testing.T) {
 	if extra := s.barrier(4, mark); len(extra) != 0 {
 		t.Fatalf("ignored notifications wrote %d frames: %s", len(extra), extra[0].raw)
 	}
-	s.request(5, "textDocument/hover", map[string]any{})
-	_, hover := s.awaitResponse(5)
-	wantError(t, "hover (never advertised)", &hover, rpcMethodNotFound)
+	s.request(5, "textDocument/completion", map[string]any{})
+	_, completion := s.awaitResponse(5)
+	wantError(t, "completion (never advertised)", &completion, rpcMethodNotFound)
 	s.request(6, methodShutdown, nil)
 	s.awaitResponse(6)
 	s.request(7, methodExecuteCommand, map[string]any{"command": CommandRefresh})
@@ -313,11 +326,12 @@ func TestUnknownCommandRefusesBadParams(t *testing.T) {
 	s.initialize(1, nil)
 	s.request(2, methodExecuteCommand, map[string]any{"command": "verdict.reviewFile"})
 	_, bad := s.awaitResponse(2)
+	const advertised = `verdict.refresh, verdict.accept, verdict.dismiss, verdict.verify`
 	want := `{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"bad-params: unknown command ` +
-		`\"verdict.reviewFile\"; this server advertises verdict.refresh","data":{"code":"bad-params",` +
-		`"message":"unknown command \"verdict.reviewFile\"; this server advertises verdict.refresh",` +
+		`\"verdict.reviewFile\"; this server advertises ` + advertised + `","data":{"code":"bad-params",` +
+		`"message":"unknown command \"verdict.reviewFile\"; this server advertises ` + advertised + `",` +
 		`"hint":"try: send one of the commands initialize advertised in executeCommandProvider.commands ` +
-		`(this build: verdict.refresh)"}}}`
+		`(a --read-only server lists verdict.refresh alone)"}}}`
 	if bad.raw != want {
 		t.Fatalf("unknown command answered\n%s\nwant\n%s", bad.raw, want)
 	}

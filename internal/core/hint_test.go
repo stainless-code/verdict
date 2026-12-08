@@ -132,7 +132,7 @@ func TestHintGoldenPinsEveryRefusalCode(t *testing.T) {
 	var sb strings.Builder
 	for _, code := range codes {
 		sb.WriteString(code + "\t" + HintFor(code) + "\n")
-		for _, verb := range []string{"backtest", "demo", "drain", "loop", "run"} {
+		for _, verb := range []string{"backtest", "demo", "drain", "loop", "lsp", "run"} {
 			if hint := ruleFor(code).own(verb); hint != "" {
 				sb.WriteString(code + " (" + verb + ")\t" + hint + "\n")
 			}

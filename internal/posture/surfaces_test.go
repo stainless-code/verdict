@@ -46,14 +46,14 @@ var postureCases = []postureCase{
 		name:      "default",
 		mcpWant:   answer{local: true, host: true},
 		serveWant: answer{local: true, host: false},
-		lspWant:   answer{},
+		lspWant:   answer{local: true},
 	},
 	{
 		name:      "allow-post",
 		allowPost: true,
 		mcpWant:   answer{local: true, host: true},
 		serveWant: answer{local: true, host: true},
-		lspWant:   answer{},
+		lspWant:   answer{local: true},
 	},
 	{
 		name:     "read-only",
@@ -81,7 +81,7 @@ func TestSurfacesAnswerTheSameWritePosture(t *testing.T) {
 			if got := serveAnswer(t, tc.readOnly, tc.allowPost); got != tc.serveWant {
 				t.Errorf("serve answer = %+v, want %+v", got, tc.serveWant)
 			}
-			if got := lspAnswer(t); got != tc.lspWant {
+			if got := lspAnswer(t, tc.readOnly); got != tc.lspWant {
 				t.Errorf("lsp answer = %+v, want %+v", got, tc.lspWant)
 			}
 			rule := posture.Rule{ReadOnly: tc.readOnly, HostPostOptIn: tc.allowPost}
@@ -184,51 +184,78 @@ func servePost(t *testing.T, ts *httptest.Server, path, csrf string) probeResult
 	return probeResult{status: resp.StatusCode, body: string(raw)}
 }
 
-// lspAnswer initializes a session and reads what it advertises. lsp has no
-// write path to gate: its only command recomputes diagnostics, and it offers
-// no code action, rename, or edit provider, whatever flags it started with.
-//
-//nolint:revive // the capability walk reads as one probe
-func lspAnswer(t *testing.T) answer {
+// lspAnswer initializes a session, reads what it advertises, and runs a write
+// command. A local write answers yes when the session offers code actions and
+// write commands and the command gets past the posture; it answers no only
+// when neither is offered and the command refuses read-only-tool. lsp has no
+// post path: no command it advertises posts.
+func lspAnswer(t *testing.T, readOnly bool) answer {
 	t.Helper()
-	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}`
-	shutdown := `{"jsonrpc":"2.0","id":2,"method":"shutdown"}`
-	exit := `{"jsonrpc":"2.0","method":"exit"}`
 	var in bytes.Buffer
-	for _, frame := range []string{body, shutdown, exit} {
+	for _, frame := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,"rootUri":null,"capabilities":{}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"workspace/executeCommand","params":{"command":"verdict.accept",` +
+			`"arguments":[{"root":"none","bundle":"local-1","sig":"c111"}]}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"shutdown"}`,
+		`{"jsonrpc":"2.0","method":"exit"}`,
+	} {
 		fmt.Fprintf(&in, "Content-Length: %d\r\n\r\n%s", len(frame), frame)
 	}
 	var out bytes.Buffer
-	server := lsp.New(&lsp.Config{Roots: []string{t.TempDir()}})
+	server := lsp.New(&lsp.Config{Roots: []string{t.TempDir()}, ReadOnly: readOnly})
 	if err := server.Serve(context.Background(), &in, &out); err != nil {
-		t.Logf("lsp session ended with %v; the initialize reply is already written", err)
+		t.Logf("lsp session ended with %v; the replies are already written", err)
 	}
-	_, rest, ok := strings.Cut(out.String(), "\r\n\r\n")
-	if !ok {
-		t.Fatalf("no initialize reply in %q", out.String())
-	}
-	var reply struct {
-		Result struct {
-			Capabilities map[string]json.RawMessage `json:"capabilities"`
-		} `json:"result"`
-	}
-	dec := json.NewDecoder(strings.NewReader(rest))
-	if err := dec.Decode(&reply); err != nil {
-		t.Fatalf("initialize reply %q: %v", rest, err)
-	}
-	readerOnly := []string{"positionEncoding", "textDocumentSync", "executeCommandProvider"}
-	var extra []string
-	for key := range reply.Result.Capabilities {
-		if !slices.Contains(readerOnly, key) {
-			extra = append(extra, key)
-		}
-	}
+	capabilities, refusal := lspReplies(t, out.String())
 	var commands struct {
 		Commands []string `json:"commands"`
 	}
-	if err := json.Unmarshal(reply.Result.Capabilities["executeCommandProvider"], &commands); err != nil {
+	if err := json.Unmarshal(capabilities["executeCommandProvider"], &commands); err != nil {
 		t.Fatal(err)
 	}
-	writes := len(extra) > 0 || !slices.Equal(commands.Commands, []string{lsp.CommandRefresh})
-	return answer{local: writes, host: writes}
+	_, actions := capabilities["codeActionProvider"]
+	offered := !slices.Equal(commands.Commands, []string{lsp.CommandRefresh})
+	// The probe names no served root, so a writable session refuses the
+	// bundle instead.
+	permitted := refusal == "missing-bundle"
+	if offered != actions || offered != permitted || (!permitted && refusal != "read-only-tool") {
+		t.Fatalf("lsp offered=%v actions=%v refusal=%q: advertisement and enforcement disagree",
+			offered, actions, refusal)
+	}
+	return answer{local: permitted}
+}
+
+// lspReplies reads the session's output: the capabilities initialize answered
+// and the refusal code the write command got.
+func lspReplies(t *testing.T, out string) (map[string]json.RawMessage, string) {
+	t.Helper()
+	var capabilities map[string]json.RawMessage
+	refusal := ""
+	for _, part := range strings.Split(out, "Content-Length: ")[1:] {
+		_, body, ok := strings.Cut(part, "\r\n\r\n")
+		if !ok {
+			t.Fatalf("unframed reply %q", part)
+		}
+		var reply struct {
+			Result struct {
+				Capabilities map[string]json.RawMessage `json:"capabilities"`
+			} `json:"result"`
+			Error struct {
+				Data struct {
+					Code string `json:"code"`
+				} `json:"data"`
+			} `json:"error"`
+			ID int `json:"id"`
+		}
+		if err := json.Unmarshal([]byte(body), &reply); err != nil {
+			t.Fatalf("reply %q: %v", body, err)
+		}
+		switch reply.ID {
+		case 1:
+			capabilities = reply.Result.Capabilities
+		case 2:
+			refusal = reply.Error.Data.Code
+		}
+	}
+	return capabilities, refusal
 }

@@ -2592,7 +2592,8 @@ rule is shared code (`internal/posture`), and the line it draws is the
   sandboxed `verify`, and the other bundle-writing verbs) on by default; host
   writes (`post`, the `threads` resolve mode) on, because posting is verdict's
   core action and carries its own guards (stale-SHA, duplicate-post, anchor,
-  secret, and binding-approval checks). `lsp` has no write path at all.
+  secret, and binding-approval checks). `lsp` writes local state only, through
+  its triage and `verify` commands, and has no post path.
 - **`serve` (HTTP) is ambient-reachable, so its writes are a loopback-only
   default and host posting stays opt-in.** Reads always. On a loopback bind
   (`127.0.0.1`, `localhost`, `::1`), local writes are on by default behind its
@@ -2607,14 +2608,15 @@ rule is shared code (`internal/posture`), and the line it draws is the
 - **`--read-only` removes every write, on every surface.** It is the only knob
   for local writes. On `mcp` the write tools leave `tools/list` (only the read
   tools plus `record` with `dry_run` remain); on `serve` every write and job
-  route answers `405` and the server never mints a CSRF token; `lsp` accepts the
-  flag and behaves the same with or without it. `serve --allow-post` beside
-  `--read-only` refuses at startup with `bad-flags`.
+  route answers `405` and the server never mints a CSRF token; `lsp` advertises
+  no code action and no write command, and refuses one with `read-only-tool`.
+  `serve --allow-post` beside `--read-only` refuses at startup with
+  `bad-flags`.
 
 | Surface | Transport | Local writes (triage, KB, record, adopt, fix, verify)                              | Host post                                                                                      |
 | ------- | --------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `mcp`   | stdio     | on; `--read-only` removes the tools                                                | `post`, `threads` resolve on; `--read-only` removes them                                       |
-| `lsp`   | stdio     | none exist                                                                         | none exists                                                                                    |
+| `lsp`   | stdio     | triage and sandboxed verify on; `--read-only` removes them                         | none exists                                                                                    |
 | `serve` | HTTP      | loopback bind: on behind the guards; `--read-only` or any other bind answers `405` | `POST /v1/post/submit` only with `--allow-post` on a loopback bind; refused with `--read-only` |
 
 There is no second flag that turns local writes on: `mcp --operator` and
@@ -2897,24 +2899,23 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 
 ### LSP server (stdio)
 
-`verdict lsp` publishes a review bundle's findings as editor diagnostics: a
-Language Server Protocol 3.17 server over stdio (JSON-RPC 2.0 with
-`Content-Length` framing, capped at 16 MiB per frame). Like `verdict acp`, it
-has no daemon, listener, or remote auth, makes no model calls, writes nothing,
-and reads no workspace file: document text arrives from the editor, and every
-finding comes from the typed core query layer (`internal/core/query`), so a
-diagnostic says exactly what `report`, `serve`, and `acp` say. `verdict lsp
---help` documents it.
+`verdict lsp` publishes a review bundle's findings as editor diagnostics, with
+[hover and triage](#hover-code-actions-and-commands) on each: a Language Server
+Protocol 3.17 server over stdio (JSON-RPC 2.0 with `Content-Length` framing,
+capped at 16 MiB per frame). Like `verdict acp`, it has no daemon, listener, or
+remote auth, makes no model calls, and reads no workspace file: document text
+arrives from the editor, and every finding comes from the typed core query
+layer (`internal/core/query`), so a diagnostic says exactly what `report`,
+`serve`, and `acp` say. It writes only when the editor runs a write command.
+`verdict lsp --help` documents it.
 
 ```text
 verdict lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles <n>]
             [--max-roots <n>] [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--json]
 ```
 
-- `--read-only` is accepted so one flag set configures all three long-running
-  surfaces ([Write posture](#write-posture-mcp-serve-lsp)); `lsp` has no write
-  path, so it behaves the same with or without it.
-
+- `--read-only` turns every write off, as on `mcp` and `serve`
+  ([Write posture](#write-posture-mcp-serve-lsp)).
 - `--root <dir>` serves the bundles under one directory, which must sit inside
   a git checkout (a `.git` entry in it or an ancestor), or the start refuses
   `not-a-repo`. Repeat it for a multi-root workspace (at most `--max-roots`,
@@ -2958,14 +2959,16 @@ verdict lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles 
 
 `initialize` advertises exactly what ships: `positionEncoding: "utf-16"`,
 `textDocumentSync` with `openClose`, `change: 1` (full), and `save.includeText`,
-and `executeCommandProvider.commands: ["verdict.refresh"]`, plus the
-`workspace` capability above when the client's folders are the roots. Hover, code
-actions (the suggestion quick-fix and the AI fix prompt), and local triage
-from the editor are coming in a follow-up and are not advertised. Two optional
+`hoverProvider`, `codeActionProvider` (`quickfix`; plain `true` for a client
+without `codeActionLiteralSupport`), and
+`executeCommandProvider.commands: ["verdict.refresh", "verdict.accept",
+"verdict.dismiss", "verdict.verify"]`, plus the `workspace` capability above
+when the client's folders are the roots. Under `--read-only` there is no
+`codeActionProvider` and the one command is `verdict.refresh`. Two optional
 `initializationOptions` keys are read: `bundle` (above) and `showDeferred`
 (default `false`); every other key is ignored.
 
-Diagnostics move on four triggers and never on a keystroke:
+Diagnostics move on five triggers and never on a keystroke:
 
 1. `initialized` composes every root and publishes every path carrying a
    finding, so the editor's problem list fills before a file is opened.
@@ -2984,6 +2987,8 @@ Diagnostics move on four triggers and never on a keystroke:
    where the filesystem hides modification times) and answers
    `{at, roots: [{root, bundle, findings, truncated}], published}`, where
    `published` counts the frames it sent.
+5. A [write command](#hover-code-actions-and-commands) republishes its root
+   before it answers.
 
 `textDocument/didChange` only keeps the buffer and its version current: it
 never reads a bundle and never publishes. A path that loses its last finding
@@ -3072,8 +3077,8 @@ the session stops waiting for it. One file open under two spellings stays tracke
 each with its own version: publishes use the spelling changed most
 recently. A finding whose `path` is absolute,
 drive-qualified, backslashed, or carries `..` is never published (one
-warning names the count). A `workspace/executeCommand` other than
-`verdict.refresh` answers `-32602` with `bad-params` in `error.data`; a request
+warning names the count). A `workspace/executeCommand` the server does not
+have answers `-32602` with `bad-params` in `error.data`; a request
 before `initialize` answers `-32002`, an unknown request `-32601`, a request
 after `shutdown` `-32600`, and `$/cancelRequest` answers a canceled request
 `-32800`. Unknown notifications are ignored. `shutdown` refuses new requests
@@ -3087,6 +3092,61 @@ on stdin EOF, 1 on `exit` without `shutdown` or a start refusal (`bad-root`,
 interrupted a running session (a signal after the session already ended keeps
 its own code). A frame body is read as it arrives, so a declared length
 costs only the bytes actually sent.
+
+#### Hover, code actions, and commands
+
+These work in any LSP client, with no editor extension.
+
+**Hover** over a finding shows its severity, rung, and status; its body; the
+evidence quote and whether it was verified; its lens and rule; each KB-ID,
+linked to its row in `.verdict/kb.jsonl` when the root has one; and its proof:
+the `verifyCmd` in the bundle's `patch.json` with `report`'s
+`data.patch.verifyStatus` (`fresh-pass`, `fail`, `stale`, or `unproven`; `not
+run` when none is claimed). Like `serve`, `lsp` runs no git to read a pull
+request's head, so a pass on a PR bundle reads `unproven` there; a local bundle
+reads `stale` when its content moved. A `patch.json` that names another finding
+is not this one's proof. Stored text cannot form a Markdown link, image, or
+HTML tag there. A client whose `hover.contentFormat` omits `markdown` gets
+plain text, the body and quote indented. At most 8 findings under one position
+are shown.
+
+**Code actions** on a finding's line, each a command with the finding as its
+argument:
+
+- _accept_: mark it `addressed`.
+- _dismiss as false positive_: mark it `false-positive`. LSP has no text
+  prompt, so there is one action per reason: the quoted code does not behave
+  as described, the case is already handled elsewhere, or the behavior is
+  intended.
+- _verify_: offered when `patch.json` holds a check for the finding.
+
+A client without `codeActionLiteralSupport` gets the same list as plain
+commands.
+
+**Commands.** `verdict.accept`, `verdict.dismiss`, and `verdict.verify` take
+one argument, `{"root": "…", "bundle": "…", "sig": "…"}`, the values a
+diagnostic carries in `data`, so a client without a code-action menu can bind
+them to keys. The two triage commands also take `"rationale"`:
+`verdict.dismiss` needs one of at least 30 characters, and `verdict.accept`
+without one records the rationale the `triage` command `serve` and `acp` copy
+for the finding carries. An unknown member is `bad-params`. Triage goes through
+the same service as `verdict triage` and `serve`, so it reads the same
+everywhere.
+
+`verdict.verify` runs the bundle's check as `verdict verify --sandbox` does,
+with the same refusals, a 300-second timeout as in `serve`, no extra
+environment names, and never the network-only opt-in. A `patch.json` that
+checks another finding refuses `no-verify-cmd`, and so does one replaced
+between the command being read for the finding and run. `$/cancelRequest` stops
+a running check. A cancel after a write is stored does not stop the republish.
+
+A command answers the verb envelope (`verb: "lsp"`) with the `triage` or
+`verify` data, and shows its outcome with `window/showMessage`. A refusal is
+`-32803` (RequestFailed) with `{code, message, hint}` in `error.data`, shown
+the same way.
+
+In Neovim, hover and code actions are the built-in `vim.lsp.buf.hover()` and
+`vim.lsp.buf.code_action()`.
 
 #### Editor setup
 

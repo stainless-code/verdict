@@ -15,13 +15,22 @@ const (
 	methodDidClose       = "textDocument/didClose"
 	methodExecuteCommand = "workspace/executeCommand"
 	methodDidChangeRoots = "workspace/didChangeWorkspaceFolders"
+	methodHover          = "textDocument/hover"
+	methodCodeAction     = "textDocument/codeAction"
 	methodPublish        = "textDocument/publishDiagnostics"
 	methodLogMessage     = "window/logMessage"
+	methodShowMessage    = "window/showMessage"
 	protocolPrefix       = "$/"
 )
 
-// CommandRefresh is the one executeCommand this server advertises.
-const CommandRefresh = "verdict.refresh"
+// The executeCommand commands. A read-only session advertises
+// CommandRefresh alone and refuses the others.
+const (
+	CommandRefresh = "verdict.refresh"
+	CommandAccept  = "verdict.accept"
+	CommandDismiss = "verdict.dismiss"
+	CommandVerify  = "verdict.verify"
+)
 
 // JSON-RPC and LSP error codes.
 const (
@@ -35,6 +44,9 @@ const (
 	// rpcServerCancelled is LSP's ServerCancelled: the server dropped a
 	// request it could not queue.
 	rpcServerCancelled = -32802
+	// rpcRequestFailed is LSP's RequestFailed: a well-formed request the
+	// product refused; error.data carries the refusal.
+	rpcRequestFailed = -32803
 )
 
 // MessageType values for window/logMessage.
@@ -50,6 +62,15 @@ const (
 	severityWarning     = 2
 	severityInformation = 3
 	severityHint        = 4
+)
+
+// kindQuickFix is the one CodeActionKind the server offers.
+const kindQuickFix = "quickfix"
+
+// The MarkupKinds a hover answers in.
+const (
+	markupMarkdown  = "markdown"
+	markupPlaintext = "plaintext"
 )
 
 // textDocumentSyncFull is TextDocumentSyncKind.Full: a didChange carries the
@@ -93,7 +114,18 @@ type initializeParams struct {
 	RootURI               *string           `json:"rootUri"`
 	RootPath              *string           `json:"rootPath"`
 	InitializationOptions json.RawMessage   `json:"initializationOptions"`
+	Capabilities          json.RawMessage   `json:"capabilities"`
 	WorkspaceFolders      []workspaceFolder `json:"workspaceFolders"`
+}
+
+// clientSupport is what the client said it can read, of what this server can
+// answer in more than one shape.
+type clientSupport struct {
+	// literals is `textDocument.codeAction.codeActionLiteralSupport`: without
+	// it a code action answer is a list of commands.
+	literals bool
+	// plainHover is a `textDocument.hover.contentFormat` that omits markdown.
+	plainHover bool
 }
 
 type workspaceFolder struct {
@@ -125,12 +157,14 @@ type serverInfo struct {
 	Version string `json:"version"`
 }
 
-// serverCapabilities advertises exactly what this build implements: push
-// diagnostics fed by open/save, and the refresh command. No hover, code
-// action, completion, or pull diagnostics.
+// serverCapabilities advertises exactly what this session implements: push
+// diagnostics fed by open/save, hover, and the commands; code actions only
+// when the session may write. No completion or pull diagnostics.
 type serverCapabilities struct { //nolint:govet // field order mirrors the wire frame
 	PositionEncoding       string                `json:"positionEncoding"`
 	TextDocumentSync       textDocumentSync      `json:"textDocumentSync"`
+	HoverProvider          bool                  `json:"hoverProvider"`
+	CodeActionProvider     any                   `json:"codeActionProvider,omitempty"` // true or codeActionOptions
 	ExecuteCommandProvider executeCommandOptions `json:"executeCommandProvider"`
 	Workspace              *workspaceOptions     `json:"workspace,omitempty"`
 }
@@ -158,6 +192,60 @@ type saveOptions struct {
 
 type executeCommandOptions struct {
 	Commands []string `json:"commands"`
+}
+
+type codeActionOptions struct {
+	CodeActionKinds []string `json:"codeActionKinds"`
+}
+
+type textDocumentIdentifier struct {
+	URI string `json:"uri"`
+}
+
+type hoverParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Position     position               `json:"position"`
+}
+
+type hoverResult struct {
+	Contents markupContent `json:"contents"`
+	Range    lspRange      `json:"range"`
+}
+
+type markupContent struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+type codeActionParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Context      struct {
+		Only []string `json:"only"`
+	} `json:"context"`
+	Range lspRange `json:"range"`
+}
+
+type codeAction struct {
+	Title       string       `json:"title"`
+	Kind        string       `json:"kind"`
+	Diagnostics []Diagnostic `json:"diagnostics"`
+	Command     command      `json:"command"`
+}
+
+type command struct {
+	Title     string            `json:"title"`
+	Command   string            `json:"command"`
+	Arguments []findingArgument `json:"arguments"`
+}
+
+// findingArgument is the one argument of verdict.accept, verdict.dismiss, and
+// verdict.verify: the finding a diagnostic's data names, plus the rationale
+// the two triage commands record.
+type findingArgument struct {
+	Root      string `json:"root"`
+	Bundle    string `json:"bundle"`
+	Sig       string `json:"sig"`
+	Rationale string `json:"rationale,omitempty"`
 }
 
 type textDocumentItem struct {

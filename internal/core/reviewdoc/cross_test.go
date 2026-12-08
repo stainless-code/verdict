@@ -1,6 +1,7 @@
 package reviewdoc_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -76,4 +77,32 @@ func finderClean() *reviewdoc.RenderInput {
 	in := cleanRenderInput()
 	in.Verification = &core.PanelSummary{Finders: &core.FinderSummary{Completed: 2}}
 	return in
+}
+
+// TestRefutationKeepsAQuoteInsideItsCodeSpan pins two fields joined on one
+// line: the locator's unmatched backticks must not pair with the quote's, which
+// would leave the quote's image live.
+func TestRefutationKeepsAQuoteInsideItsCodeSpan(t *testing.T) {
+	check := finderCheck("finder-2", "refuted")
+	check.Set("quote", jq.NewObj("path", "a``.go", "line", 1, "side", "RIGHT",
+		"text", "``` `` ![x](https://evil.test/x) ``"))
+	entry := finderEntry("contested", []any{"finder-1"}, []any{"finder-2"}, []any{check})
+	got := reviewdoc.Render(finderBody(entry, &core.FinderSummary{Completed: 2, Contested: 1}))
+	want := "> a\\`\\`.go:1 — \\`\\`\\` `` ![x](https://evil.test/x) ``\n"
+	if !strings.Contains(got, want) {
+		t.Errorf("body lacks %q:\n%s", want, got)
+	}
+}
+
+// TestSpecSummaryKeepsNoRawMarkup pins the spec sources, which sit in an HTML
+// block where backticks make no code: nothing inside them stays raw.
+func TestSpecSummaryKeepsNoRawMarkup(t *testing.T) {
+	in := cleanRenderInput()
+	in.SpecChecks = []core.SpecCheck{{Item: "keeps the guard", Status: "met"}}
+	in.SpecSources = []string{"`<img src=https://evil.test/x> @mallory`"}
+	got := reviewdoc.Render(in)
+	want := "<details><summary>Spec checklist (1 item · '&lt;img src=https://evil.test/x> @\u200bmallory')</summary>"
+	if !strings.Contains(got, want) {
+		t.Errorf("body lacks %q:\n%s", want, got)
+	}
 }

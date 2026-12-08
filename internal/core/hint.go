@@ -31,6 +31,7 @@ type verbLines struct {
 	demo     string
 	drain    string
 	loop     string
+	lsp      string
 	report   string
 	run      string
 }
@@ -84,7 +85,10 @@ var hintRules = []HintRule{
 		"re-run verdict extension test"},
 	{codes: []string{"bad-suppression"}, hint: "try: give each suppression a path, source, " +
 		"reason (30+ characters for agent) and matching exclusion_id"},
-	{codes: []string{"read-only-tool"}, hint: "try: restart the MCP server without --read-only"},
+	{
+		codes: []string{"read-only-tool"}, hint: "try: restart the MCP server without --read-only",
+		verbs: &verbLines{lsp: "try: restart verdict lsp without --read-only"},
+	},
 	{codes: []string{"panel-empty"}, hint: "try: configure defaults.panel with a synthesizer and verifiers, re-fetch, then re-run panel"},
 	{codes: []string{"panel-too-large"}, hint: "try: narrow the review or roster (100 findings, 4 verifiers maximum), then re-run panel"},
 	{
@@ -229,7 +233,8 @@ var hintRules = []HintRule{
 	},
 	{
 		codes: []string{"bad-params"},
-		hint:  "try: send one of the commands initialize advertised in executeCommandProvider.commands (this build: verdict.refresh)",
+		hint: "try: send one of the commands initialize advertised in executeCommandProvider.commands " +
+			"(a --read-only server lists verdict.refresh alone)",
 	},
 	{
 		codes: []string{"dashboard-no-tty"},
@@ -346,7 +351,10 @@ var hintRules = []HintRule{
 	{codes: []string{"test-conflict"}, hint: "try: resolve the named target or symlink by hand, then re-run fix --test"},
 	{codes: []string{"fix-ceiling"}, hint: "try: triage the sig or split the fix — the 3-pass ceiling is hard-coded"},
 	{codes: []string{"scope-escape"}, hint: "try: revert or stash files outside the anchor path, then re-run fix"},
-	{codes: []string{"rationale-required"}, hint: "try: add --rationale with 30+ chars, or --force"},
+	{
+		codes: []string{"rationale-required"}, hint: "try: add --rationale with 30+ chars, or --force",
+		verbs: &verbLines{lsp: "try: send a rationale of 30+ characters in the command's argument"},
+	},
 	{codes: []string{codeProviderUnknown}, hint: "try: pass --provider github|gitlab|gitcafe|forgejo|bitbucket|azure"},
 	{codes: []string{"already-adopted", "provider-unimplemented"}, hint: "try: use the verb named above for this bundle kind"},
 	{codes: []string{"needs-confirm"}, hint: "try: re-run with --yes after reviewing the preview, then re-run"},
@@ -751,6 +759,8 @@ func (r HintRule) own(verb string) string {
 		return r.verbs.drain
 	case verb == verbLoop:
 		return r.verbs.loop
+	case verb == "lsp":
+		return r.verbs.lsp
 	case verb == "report":
 		return r.verbs.report
 	case verb == "run":

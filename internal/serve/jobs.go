@@ -41,10 +41,6 @@ const (
 	maxConcurrentJobs = 4
 	// maxRetainedJobs bounds the in-memory history, including active jobs.
 	maxRetainedJobs = 64
-	// verifyTimeoutS is the watchdog budget every sandboxed verify runs
-	// under: the CLI default, so a job verifies what `verdict verify
-	// --sandbox` would.
-	verifyTimeoutS = "300"
 	// jobIDFallbackLen is the prefix of the fallback token used as a job id.
 	jobIDFallbackLen = 16
 	// reasonNotFound is the transport reason for an absent job or finding.
@@ -389,13 +385,7 @@ func (m *jobManager) runVerify(ctx context.Context, current *job) {
 		Pr:       current.bundle,
 		RepoRoot: current.rootPath,
 	}
-	req := &verifycore.Request{
-		ReadRequest: read,
-		TimeoutRaw:  verifyTimeoutS,
-		Environ:     os.Environ(),
-		Sandbox:     true,
-	}
-	resp, ref := runner(ctx, req)
+	resp, ref := runner(ctx, verifycore.SandboxedRequest(&read, os.Environ()))
 	if ref == nil {
 		result := resp.Data.Wire()
 		m.server.layer.Invalidate()
@@ -599,7 +589,7 @@ func prodVerifyRunner(
 ) (*verifycore.Response, *core.RefusalError) {
 	req.Sandbox = true
 	if req.TimeoutRaw == "" {
-		req.TimeoutRaw = verifyTimeoutS
+		req.TimeoutRaw = verifycore.InteractiveTimeout
 	}
 	if req.Environ == nil {
 		req.Environ = os.Environ()
