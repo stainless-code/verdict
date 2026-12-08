@@ -315,8 +315,9 @@ a `.verdict/state/N/verification.json` claim (`{sig, verdict: VERIFIED, verifyCm
 and `patch.json` too — both are proposals. Only `verdict verify` writes
 `verify-receipt.json`, and only it is the tool's observation: the command it ran
 (`command`, the bundle's `patch.json` `verifyCmd`), the finding `patch.json` named
-(`sig`, from `findingSig` or `sig`), the exit, whether the watchdog fired, and
-`tree` — the git tree id of the content the command ran on.
+(`sig`, from `findingSig` or `sig`), the exit, whether the watchdog fired,
+`tree` — the git tree id of the content the command ran on — and the posture it
+ran under (`sandbox_mechanism`, `sandboxed`, `env_allowlist`, `shared`).
 
 `verify` binds the receipt to content, not to HEAD. The content is the paths in your
 index — exactly what a working-tree bundle's diff covers: tracked files and
@@ -430,6 +431,8 @@ finding, or a receipt for other content (the fix changed after `verify` ran, or 
 bundle was not refreshed). The finding keeps its status, the claim is logged as a
 `revalidation` history event, and the run warns
 `VERIFIED claim for <sig> not applied (<reason>)`, naming both trees when they differ.
+A passing receipt whose content moved reads `stale` there (`(stale: …)` in the
+warning, `VERIFIED (stale): <cmd>` in the history).
 So no commit is needed to prove a fix: for a local bundle, fix → re-run `fetch-local`
 (so the bundle captures the fixed content) → `verdict verify` → `record`; for a PR,
 fix → commit, push, re-fetch → `verdict verify` on that content → `post`. The receipt
@@ -445,6 +448,44 @@ it. Every grade of a finding's status — `gate`, `post --approve`, and the MCP 
 agree. The operator mutates the store directly between
 runs with `verdict triage … --sig … --status … --rationale …` (human supremacy, every
 override history-logged).
+
+**Run history and `verify --rerun`.** The receipt holds the latest run;
+`<bundle>/verify-history.json` holds each one, patch and group runs alike: time,
+command, content tree, status (`fresh-pass`, `fail`, or `stale`), exit, and
+posture. It keeps the newest 20 runs of each check, never drops the run a re-run
+would replay, stays under 1 MiB, counts what it dropped in `dropped`, and warns
+when it drops. An unreadable history refuses `corrupt-store` before a command
+runs.
+
+```bash
+verdict verify owner/repo 123 --rerun [--sandbox] [--env-allowlist NAME]
+```
+
+`--rerun` replays the recorded commands offline, with no host call: the last
+patch-path command and the last command of each deep group, through the same
+allowlist, watchdog, snapshot, and sandbox rules as the run that recorded them.
+It reads the command from the history, not from `patch.json`. Each check reports:
+
+- `fresh-pass` or `fail`: the content is the tree the recorded run tested, and
+  the command ran. The result is added to the history and replaces the receipt.
+- `stale`: the content here is another tree, the bundle grades another tree, or
+  the plan no longer has the group. Nothing runs, the history records it, and
+  the receipt stays as it was. Re-fetch, then `verify`, to prove new content.
+
+The history is a file in the bundle, so a re-run treats it as untrusted: it can
+only narrow what your flags and the base controls allow. Flags that isolate less
+than the recorded run, or an `--env-allowlist` name no recorded run passed,
+refuse `posture-broader` before anything runs. A `verify.share` entry or
+`.verdict/verify-env` name the recorded run did not have is withheld. Anything
+that differs from the record is warned and listed in the check's
+`postureDiffers`. `--json` carries `data.status` (the worst check: `fail`, then
+`stale`) and `data.checks[]`; `data.exit` is `-1` on `stale`. A history with no
+run to replay refuses `no-verify-history`.
+
+`report` also marks `data.patch.verifyStatus` against the graded content:
+`fresh-pass`, `fail`, `stale`, or `unproven` (no receipt backs `patch.json`'s
+outcome, or the graded tree cannot be read). `stale` and `unproven` are never a
+pass.
 
 **What the receipt defends against.** It stops a claim nobody observed: an agent
 that is sloppy, hallucinates a pass, or writes the outcome it expects instead of
@@ -1163,7 +1204,8 @@ the artifact, who writes it, and whether a verb gates on it.
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `run.json`                                | The typed per-run capture: resolved defaults, per-file resolutions, plan, spend and privacy views, trusted-base inventory hashes, base SHA, the `inputs_sha256` digest, appended check observations, and the `trigger` decision from `ready --filter`.                                                                                  | `fetch`/`fetch-local`; `post` appends observations, `ready --filter` records the trigger decision                             | Yes, except `config --preview` (see below). `post`, `record`, `triage`, `report`, `ready`, `config --explain`, and `verify --group` verify it; a run bundle deleted while its controls snapshot remains, or an edited captured input, refuses `controls-stale`; a `run.json` an older verdict wrote, without `requires_evidence` and `inputs_sha256`, refuses `bundle-outdated` (re-fetch it); a bare bundle dir reads with a warning and no repository requirements. |
 | `validation-<group>.json`                 | The deep-validation receipt for one plan group: run, inputs digest, group, reviewed head and the content tree the command ran on, canonical root, command, exit, timeout and sandbox flags, status, and a redacted output tail.                                                                                                         | `verify --group <id> --command <cmd>`                                                                                         | Yes. `post` refuses a binding approval while any `depth: "deep"` group lacks a current receipt; `ready` reports the gap as `profile-work`.                                                                                                                                                                                                                                                                                                                            |
-| `verify-receipt.json`                     | The patch-path receipt `verify` writes (record and post validate its contents; authorship is not checked against a process with bundle write access, per SECURITY.md): the command `verify` ran, the finding sig `patch.json` named, exit, timeout, and the tree id of the content it ran on (`schema_version` `"2"`).                  | `verify` (patch path); `verify` (authorship not enforced)                                                                     | Yes. `record`/`post` flip a `VERIFIED` claim only on a passing receipt for its command, finding, and the graded content.                                                                                                                                                                                                                                                                                                                                              |
+| `verify-receipt.json`                     | The patch-path receipt `verify` writes (record and post validate its contents; authorship is not checked against a process with bundle write access, per SECURITY.md): the command `verify` ran, the finding sig `patch.json` named, exit, timeout, posture, and the tree id of the content it ran on (`schema_version` `"2"`).         | `verify` (patch path); `verify` (authorship not enforced)                                                                     | Yes. `record`/`post` flip a `VERIFIED` claim only on a passing receipt for its command, finding, and the graded content.                                                                                                                                                                                                                                                                                                                                              |
+| `verify-history.json`                     | Every `verify` run in the bundle: time, command, content tree, status, exit, and posture; the newest 20 per check.                                                                                                                                                                                                                      | `verify` (patch path, `--group`, `--rerun`)                                                                                   | No. `verify --rerun` replays from it; `record`/`post` read only the receipts.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `filesource.json`                         | Provenance for the PR file list: `source` (`paged` or `cli`), `cli_cap` (100), `provider_ceiling` (3000), `count`, and `truncated` or `paging_error`.                                                                                                                                                                                   | GitHub `fetch`, when the CLI list arrives at its 100-file cap                                                                 | No. It is an advisory coverage note: a paging failure warns and the run proceeds with the CLI's first 100 files.                                                                                                                                                                                                                                                                                                                                                      |
 | `full.raw.diff`                           | The raw pre-exclusion diff, kept as the patch-identity input when a filtered diff would otherwise replace it. No shipped verb writes it today: `fetch` writes the host diff to `full.diff` and records the filtered hash in `run.json` without writing filtered bytes.                                                                  | Nothing today (a future exclusion pass)                                                                                       | Partly. When present it feeds the identity, and `identity.json`'s `raw_diff_sha256` must reproduce it; a present-but-unreadable file refuses instead of falling back to `full.diff`. Absence is normal.                                                                                                                                                                                                                                                               |
 | `sensitive.txt`                           | The advisory manifest of secret-adjacent paths: filename, extension, and added-line content hits, one path and reason per line, behind a comment header.                                                                                                                                                                                | `fetch`/`fetch-local` (and every provider fetch)                                                                              | No. It is advisory, not a gate: flagged paths stay reviewable evidence, the file is removed when nothing is flagged, and its header asks reviewers to name the path, never the value.                                                                                                                                                                                                                                                                                 |

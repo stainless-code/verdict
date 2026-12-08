@@ -554,6 +554,7 @@ func decodeVerify(req *verifycore.Request, a *args) {
 	a.boolean("sandbox", &req.Sandbox)
 	a.boolean("sandboxNetworkOnly", &req.SandboxNetworkOnly)
 	a.strings("envAllowlist", &req.EnvAllowlist)
+	a.boolean("rerun", &req.Rerun)
 }
 
 func wireVerify(ctx context.Context, b *bindings, req *verifycore.Request) error {

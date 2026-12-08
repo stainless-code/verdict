@@ -57,6 +57,12 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	// names (even if secret-named) on top of the default allowlist and any
 	// base-snapshotted .verdict/verify-env entries.
 	EnvAllowlist []string
+	// Rerun replays the commands verify-history.json recorded, each only on
+	// the content it ran on and under a posture no broader than its own. It
+	// takes neither Group nor Command.
+	Rerun bool
+	// replay is the recorded run this request repeats; only [rerun] sets it.
+	replay *core.VerifyRun
 }
 
 // Response carries the verify outcome: the envelope data, warnings,
@@ -74,4 +80,7 @@ type Response struct { //nolint:govet // field grouping documents the response s
 	TimedOut bool
 	Tail     string
 	PatchDir string
+	// stale and differs carry a replay's per-check facts to its row.
+	stale   string
+	differs []string
 }

@@ -773,6 +773,9 @@ type ThreadsData = fetchcore.ThreadsData
 // unshare-net, which is never sandboxed).
 type VerifyData = core.VerifyData
 
+// VerifyCheck is one recorded check's outcome under verify --rerun.
+type VerifyCheck = core.VerifyCheck
+
 // TrendData is the trend verb's --json data profile: the portfolio rollup,
 // one row per reviewed bundle, and the opt-in overlap and corpus joins.
 type TrendData struct { //nolint:govet // field order is the published property order

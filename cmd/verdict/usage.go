@@ -288,7 +288,7 @@ func usageText() string {
 		"  check-tree [--expect <prefix,...>] [--json]\n" +
 		"    refuse on unexpected dirt (own .verdict/state/ scratch ignored). No network. Machine clean-tree gate for mutating modes.\n" +
 		"  verify <owner/repo> <pr> [--timeout <secs, default 300>] [--group <stableID> --command <cmd>]\n" +
-		"        [--sandbox | --sandbox-network-only] [--env-allowlist <name[,name...]>] [--json]\n" +
+		"        [--rerun] [--sandbox | --sandbox-network-only] [--env-allowlist <name[,name...]>] [--json]\n" +
 		"    With neither --group nor --command, execute patch.json verifyCmd with a watchdog and\n" +
 		"    record exit + tail in the patch record, and write verify-receipt.json: the command,\n" +
 		"    the finding sig patch.json names, exit, timeout, and the tree id of the content it\n" +
@@ -300,6 +300,11 @@ func usageText() string {
 		"    --group and --command are required together:\n" +
 		"    --command runs for the named deep plan group at the reviewed head and writes\n" +
 		"    validation-<group>.json (patch.json stays untouched).\n" +
+		"    Every run is added to the bundle's verify-history.json (the newest 20 per check).\n" +
+		"    --rerun replays the recorded commands offline: the patch check and each deep group.\n" +
+		"    A command runs only on the content its record tested; moved content reads stale,\n" +
+		"    never a pass. The record's posture is the ceiling: less isolation than it had, or an\n" +
+		"    env name it did not pass, refuses posture-broader. status is fresh-pass, fail, or stale.\n" +
 		"    Child env is default-deny (allowlist + LC_*; secret-named vars dropped unless opted in\n" +
 		"    via --env-allowlist or base-snapshotted .verdict/verify-env; dropped names warn).\n" +
 		"    Runs in its own process group (timeout kills the tree); known secret values\n" +

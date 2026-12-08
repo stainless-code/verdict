@@ -360,7 +360,7 @@ func allTools(rule posture.Rule) []*tool {
 			writeArgs: map[string]string{"Output": "output", "Sarif": "sarif"},
 			required:  requiredRepoPr,
 			meta:      toolMeta{title: "Render report", mutates: localWrites, idempotent: true, servedWhenReadOnly: true},
-		}, toolDeps{}, decodeReport, wireReport, invokeReport),
+		}, toolDeps{commander: coreexec.Runner{}}, decodeReport, wireReport, invokeReport),
 		dataTool(&toolSpec{
 			name: "risk",
 			description: "Rank the bundles under .verdict/state into an advisory triage queue. " +
@@ -408,10 +408,8 @@ func allTools(rule posture.Rule) []*tool {
 			func(resp *triagecore.Response) *jq.Obj { return wireData(resp.Data) }),
 		dataTool(&toolSpec{
 			name: "verify",
-			description: "Run the recorded verifyCmd under the watchdog and record the proof. " +
-				"Pass group and command together to validate one deep plan group at the reviewed root, " +
-				"or set sandbox true for enforced isolation — bubblewrap on Linux, sandbox-exec " +
-				"on macOS. " +
+			description: "Run the recorded verifyCmd under the watchdog and record the proof; rerun replays past runs. " +
+				"Pass group and command together for one deep plan group, or sandbox for bwrap or sandbox-exec. " +
 				"Never fabricates a patch or a command from configuration.",
 			required: requiredRepoPr,
 			meta:     toolMeta{title: "Run verification", mutates: localWrites, destructive: true, openWorld: true},

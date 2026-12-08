@@ -42,7 +42,7 @@ func TestToolCommanders(t *testing.T) {
 		"post":           "exec.Runner{cap=67108864 missing=true}",
 		"ready":          "exec.Runner{cap=4194304 missing=false}",
 		"record":         "exec.Runner{cap=67108864 missing=true}",
-		"report":         "<nil>",
+		"report":         "exec.Runner{cap=4194304 missing=false}",
 		"risk":           "<nil>",
 		"show":           "<nil>",
 		"threads":        "exec.Runner{cap=67108864 missing=true}",
@@ -90,8 +90,8 @@ func TestCommanderOverride(t *testing.T) {
 	if got := server.bindings(post).commander; got != fake {
 		t.Fatalf("bindings commander = %T, want the injected fake", got)
 	}
-	if other := server.byName["report"]; other.deps.commander != nil {
-		t.Fatalf("report commander = %T, want its production nil", other.deps.commander)
+	if other := server.byName["risk"]; other.deps.commander != nil {
+		t.Fatalf("risk commander = %T, want its production nil", other.deps.commander)
 	}
 }
 

@@ -410,6 +410,23 @@ type VerifyRequest struct {
 	// SandboxMechanism is "unshare-net". It refuses sandbox-unavailable on
 	// every other host and bad-flags together with Sandbox.
 	SandboxNetworkOnly bool
+	// Rerun replays the commands verify-history.json recorded, offline, each
+	// only on the content it ran on. The sandbox fields and EnvAllowlist may
+	// narrow a recorded run's posture, never broaden it (posture-broader).
+	// It takes neither Group nor Command.
+	Rerun bool
+}
+
+// VerifyCheck is one recorded check's outcome under Rerun.
+type VerifyCheck struct {
+	Group   string // deep plan group; empty for the patch path
+	Command string
+	Status  string // fresh-pass, fail, or stale
+	Stale   string // why nothing ran, when Status is stale
+	// PostureDiffers lists how this run's posture departed from the record's.
+	PostureDiffers []string
+	Exit           int // -1 when Status is stale
+	TimedOut       bool
 }
 
 // VerifyResponse carries the verify outcome and the recorded proof.
@@ -427,6 +444,9 @@ type VerifyResponse struct { //nolint:govet // field order is the public API sur
 	// "sandbox-exec" (the full shape), "unshare-net" (network-only), or empty
 	// when the run was not wrapped.
 	SandboxMechanism string
+	// Status is fresh-pass, fail, or stale; under Rerun the worst of Checks.
+	Status string
+	Checks []VerifyCheck // Rerun only
 }
 
 // Verify runs the recorded verifyCmd with the watchdog and records proof.
@@ -443,6 +463,7 @@ func (c *Client) Verify(ctx context.Context, req *VerifyRequest) (*VerifyRespons
 		Sandbox:            req.Sandbox,
 		SandboxNetworkOnly: req.SandboxNetworkOnly,
 		EnvAllowlist:       req.EnvAllowlist,
+		Rerun:              req.Rerun,
 		Environ:            req.Env,
 	})
 	if ref != nil {
@@ -462,7 +483,25 @@ func (c *Client) Verify(ctx context.Context, req *VerifyRequest) (*VerifyRespons
 		// The mechanism rides beside the deep-validation fields because a
 		// patch run and a group run both carry it.
 		SandboxMechanism: data.SandboxMechanism,
+		Status:           data.Status,
+		Checks:           verifyChecks(data.Checks),
 	}, nil
+}
+
+func verifyChecks(rows []core.VerifyCheck) []VerifyCheck {
+	var checks []VerifyCheck
+	for i := range rows {
+		r := &rows[i]
+		exit := -1
+		if r.Exit != nil {
+			exit = *r.Exit
+		}
+		checks = append(checks, VerifyCheck{
+			Group: r.Group, Command: r.Command, Status: r.Status, Stale: r.Stale,
+			PostureDiffers: r.PostureDiffers, Exit: exit, TimedOut: r.TimedOut,
+		})
+	}
+	return checks
 }
 
 // FetchRequest carries the fetch options: base/provider overrides and flags.

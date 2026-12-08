@@ -39,7 +39,7 @@ func missingPatchRefusal(dir string) *core.RefusalError {
 
 func corruptStoreRefusal(dir string) *core.RefusalError {
 	return &core.RefusalError{
-		Code:    "corrupt-store",
+		Code:    codeCorruptStore,
 		Message: core.Msgf("patch store %s/patch.json is unreadable (restore it from backup, then re-run)", dir),
 	}
 }
@@ -51,6 +51,10 @@ func corruptStoreRefusal(dir string) *core.RefusalError {
 func preflightRefusal(ctx context.Context, req *Request) *core.RefusalError {
 	if ref := sandboxFlagsRefusal(req); ref != nil {
 		return ref
+	}
+	if req.Rerun && deepGroup(req) {
+		return &core.RefusalError{Code: codeBadFlags, Message: "--rerun replays the recorded commands; " +
+			"drop --group and --command"}
 	}
 	if err := ctx.Err(); err != nil {
 		return &core.RefusalError{Code: codeCanceled, Message: msgCanceled}
@@ -81,7 +85,10 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	if ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	if deepGroup(req) {
+	switch {
+	case req.Rerun:
+		return rerun(ctx, req, dir, req.TimeUTC())
+	case deepGroup(req):
 		return RunGroup(ctx, req, dir, req.TimeUTC())
 	}
 	// Pin the bundle before reading anything from it: patch.json is read
@@ -116,6 +123,10 @@ type state struct {
 	// this run resolved and exposed from it.
 	share  []string
 	shared []sharedDir
+	// allowed is the environment names this run passes on top of the default
+	// allowlist; differs is how a replay's posture departs from its record.
+	allowed []string
+	differs []string
 }
 
 func (st *state) withWarnings(ref *core.RefusalError) *core.RefusalError {
@@ -140,9 +151,10 @@ func (st *state) runtime() *core.Runtime {
 	return st.req.Runtime
 }
 
-// prepareExecute checks the runtime can run the command and resolves the
-// child environment from the bundle's base.
-func (st *state) prepareExecute(dir string) (core.Commander, *core.RefusalError) {
+// prepareExecute checks the runtime can run the command, resolves the child
+// environment from the bundle's base, and refuses a damaged history before
+// anything runs: this run could not be added to it.
+func (st *state) prepareExecute(bundle *bundleHandle) (core.Commander, *core.RefusalError) {
 	commander := st.commander()
 	if commander == nil {
 		return nil, st.withWarnings(&core.RefusalError{
@@ -150,7 +162,10 @@ func (st *state) prepareExecute(dir string) (core.Commander, *core.RefusalError)
 			Message: "verify failed: no commander in runtime",
 		})
 	}
-	if ref := st.prepareEnv(dir, readcommon.BundleBase(dir, nil)); ref != nil {
+	if ref := st.prepareEnv(bundle.dir, readcommon.BundleBase(bundle.dir, nil)); ref != nil {
+		return nil, st.withWarnings(ref)
+	}
+	if _, ref := bundle.history(); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
 	return commander, nil
@@ -159,7 +174,7 @@ func (st *state) prepareExecute(dir string) (core.Commander, *core.RefusalError)
 func (st *state) execute(
 	ctx context.Context, bundle *bundleHandle, now, vcmd string, timeout int,
 ) (resp *Response, ref *core.RefusalError) {
-	commander, ref := st.prepareExecute(bundle.dir)
+	commander, ref := st.prepareExecute(bundle)
 	if ref != nil {
 		return nil, ref
 	}
@@ -174,6 +189,9 @@ func (st *state) execute(
 	// command ends, so a cleanup warning reaches the response.
 	defer func() { st.finishSnapshot(ctx, snap, ref) }()
 	runRoot, tree := snap.dir, snap.content.Tree
+	if resp, ref, done := st.replayStale(ctx, commander, bundle.dir, now, tree); done {
+		return resp, ref
+	}
 	sb, ref := st.sandboxed(ctx, commander, runRoot, runRoot)
 	if ref != nil {
 		return nil, st.withWarnings(ref)
@@ -187,7 +205,9 @@ func (st *state) execute(
 	}
 	receipt := &core.VerifyReceipt{
 		SchemaVersion: receiptSchema, Command: vcmd, Sig: bundle.sig, Tree: tree, At: now, Shared: sharedRels(st.shared),
+		Sandboxed: sb.full(), SandboxMechanism: sb.name(), EnvAllowlist: st.allowed,
 	}
+	st.notePosture(sb)
 	st.human(core.Msgf("» verify: %s (timeout %ss)", vcmd, st.req.TimeoutRaw))
 	res, ref := runCommand(ctx, commander, vcmd, timeout, commandDir(runRoot, sb), st.childEnv(), sb)
 	st.reportShares(sb)
@@ -201,7 +221,7 @@ func (st *state) execute(
 		return nil, st.withWarnings(ref)
 	}
 	receipt.Exit, receipt.TimedOut = res.ExitCode, res.TimedOut
-	return st.record(bundle, now, res, sb, receipt)
+	return st.record(ctx, bundle, now, res, sb, receipt)
 }
 
 func (st *state) commander() core.Commander {
@@ -333,7 +353,7 @@ func failed(err error) *core.RefusalError {
 	return &core.RefusalError{Code: codeVerifyFailed, Message: core.Msgf(msgVerifyFailed, err)}
 }
 
-func (st *state) record(bundle *bundleHandle, now string, res core.Result, sb *sandbox,
+func (st *state) record(ctx context.Context, bundle *bundleHandle, now string, res core.Result, sb *sandbox,
 	receipt *core.VerifyReceipt,
 ) (*Response, *core.RefusalError) {
 	dir := bundle.dir
@@ -345,22 +365,23 @@ func (st *state) record(bundle *bundleHandle, now string, res core.Result, sb *s
 	if ref := bundle.unchanged(); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	st.human(core.Msgf("recorded into %s/patch.json", dir))
 	if err := atomic.WriteFileModeIn(bundle.root, verifyOutName, []byte(combined), verifyOutputMode); err != nil {
 		return nil, st.withWarnings(failed(err))
 	}
 	if ref := recordTimeoutMarker(bundle, timeoutMarker(st.req.TimeoutRaw, res.TimedOut, res.Decoy)); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	if ref := recordOutcome(bundle, now, res.ExitCode, res.TimedOut, tail, sb); ref != nil {
+	if ref := st.recordPatch(bundle, receipt, res, tail, sb); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	if ref := bundle.writeReceipt(receipt); ref != nil {
+	status := runStatus(res.ExitCode == 0 && !res.TimedOut)
+	if ref := st.recordProof(ctx, bundle, receipt, status); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
 	st.human(core.Msgf("receipt: %s/%s", dir, ReceiptFile))
 	resp := st.response(dir, now, res.ExitCode, res.TimedOut, tail, sb)
 	resp.Data.Tree, resp.Data.Receipt = receipt.Tree, dir+"/"+ReceiptFile
+	resp.Data.Status = status
 	return resp, nil
 }
 
@@ -384,7 +405,50 @@ func (st *state) response(dir, now string, exit int, timedOut bool, tail string,
 		TimedOut: timedOut,
 		Tail:     tail,
 		PatchDir: dir,
+		differs:  st.differs,
 	}
+}
+
+// recordPatch merges the outcome into patch.json. A replayed command may no
+// longer be the one patch.json proposes; its outcome is written there only
+// while it is.
+func (st *state) recordPatch(bundle *bundleHandle, receipt *core.VerifyReceipt, res core.Result, tail string,
+	sb *sandbox,
+) *core.RefusalError {
+	if st.req.replay != nil && !proposes(bundle, receipt.Command) {
+		return nil
+	}
+	st.human(core.Msgf("recorded into %s/patch.json", bundle.dir))
+	return recordOutcome(bundle, receipt.At, res.ExitCode, res.TimedOut, tail, sb)
+}
+
+// recordProof adds the run to the history, then writes its receipt: a run the
+// history cannot take leaves no receipt to be graded.
+func (st *state) recordProof(ctx context.Context, bundle *bundleHandle, receipt *core.VerifyReceipt, status string,
+) *core.RefusalError {
+	if ref := st.appendHistory(ctx, bundle, &core.VerifyRun{
+		At: receipt.At, Command: receipt.Command, Sig: receipt.Sig, Tree: receipt.Tree, Status: status,
+		Rerun: st.req.replay != nil, Exit: new(receipt.Exit), TimedOut: receipt.TimedOut,
+		Sandboxed: receipt.Sandboxed, SandboxMechanism: receipt.SandboxMechanism,
+		EnvAllowlist: receipt.EnvAllowlist, Shared: receipt.Shared,
+	}); ref != nil {
+		return ref
+	}
+	return bundle.writeReceipt(receipt)
+}
+
+// runStatus is the status of a run that executed.
+func runStatus(passed bool) string {
+	if passed {
+		return core.VerifyFreshPass
+	}
+	return core.VerifyFail
+}
+
+// proposes reports whether patch.json still names command as its verifyCmd.
+func proposes(bundle *bundleHandle, command string) bool {
+	vcmd, ref := readVerifyCmd(bundle)
+	return ref == nil && vcmd == command
 }
 
 func (st *state) childEnv() []string {

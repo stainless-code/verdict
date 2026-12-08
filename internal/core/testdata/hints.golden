@@ -190,6 +190,7 @@ no-run-bundle	try: address the cause above, then re-run the same command
 no-selected-findings	try: re-fetch the PR for current reactions, widen --min-severity/--paths, or triage the selected sigs, then re-run
 no-threads	try: run the fetch/record step named above first, then re-run
 no-verify-cmd	try: write verifyCmd in the bundle's patch.json (the command verify and fix --all hand back), or pass --verify-cmd <cmd> to a fix batch, then re-run
+no-verify-history	try: run verdict verify on the bundle once, then verify --rerun
 not-a-repo	try: run the fetch/record step named above first, then re-run
 not-found	try: address the cause above, then re-run the same command
 not-local	try: run the fetch/record step named above first, then re-run
@@ -213,6 +214,7 @@ post-failed	try: narrow anchor drift or body size (see above), then re-run
 post-secret-shaped	try: remove the value from the draft and re-run; post can pass --allow-secret-values to publish it anyway
 post-secret-shaped (drain)	try: remove the value from drain.replies.json (rotate it if it was real), then re-run drain --post
 post-timeout	try: check the pull request for the review, then re-run the preview and submit again only if it is absent
+posture-broader	try: add the sandbox flag the message names and drop extra --env-allowlist names, or run verdict verify to record a new run
 pr-not-open	try: re-fetch the PR (bundle may be stale)
 pr-read-failed	try: run 'gh auth status' (GitHub) or 'glab auth status' (GitLab), confirm the repo/PR spelling, then re-run
 privacy-unavailable	try: address the cause above, then re-run the same command

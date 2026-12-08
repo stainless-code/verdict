@@ -317,6 +317,7 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 			return st.withWarnings(err)
 		}
 		st.patch = patch
+		markPatchStatus(ctx, st)
 	}
 	st.ranked = readcommon.Rank(filterCategory(readcommon.VisibleFindings(st.entries), st.flags.Category), st.flags.Status, st.flags.Kind)
 	st.nOpen = readcommon.CountStatus(st.ranked, statusOpen)

@@ -1804,7 +1804,7 @@ export interface ThreadsResolveSkip {
   [key: string]: unknown;
 }
 
-/** verify --json data: the command's exit status, whether the watchdog timed it out, the redacted output tail, the patch read back from the bundle, whether the run had the full sandbox shape (sandboxed: bwrap or sandbox-exec), and which wrapper it ran under (sandboxMechanism: bwrap, sandbox-exec, or the network-only unshare-net, which never sets sandboxed; absent means unwrapped). head is the reviewed head a deep-group receipt certifies. tree is the git tree id of the content the command ran on, in a snapshot of it outside the checkout: the binding a receipt carries. A checkout verify cannot snapshot refuses verify-failed and runs nothing, so a successful run always names its tree. receipt is the tool-only receipt path: validation-<group>.json for a deep group, verify-receipt.json on the patch path. A timed-out run is never proof. */
+/** verify --json data: the command's exit status, whether the watchdog timed it out, the redacted output tail, the patch read back from the bundle, whether the run had the full sandbox shape (sandboxed: bwrap or sandbox-exec), and which wrapper it ran under (sandboxMechanism: bwrap, sandbox-exec, or the network-only unshare-net, which never sets sandboxed; absent means unwrapped). head is the reviewed head a deep-group receipt certifies. tree is the git tree id of the content the command ran on, in a snapshot of it outside the checkout: the binding a receipt carries. A checkout verify cannot snapshot refuses verify-failed and runs nothing, so a successful run always names its tree. receipt is the tool-only receipt path: validation-<group>.json for a deep group, verify-receipt.json on the patch path. A timed-out run is never proof. status is fresh-pass, fail, or stale; under verify --rerun it is the worst of checks (fail, then stale), checks holds one row per recorded check, and exit is -1 when status is stale because no command ran. */
 export interface VerifyData {
   exit: number;
   timedOut: boolean;
@@ -1818,6 +1818,23 @@ export interface VerifyData {
   sandboxMechanism?: string;
   /** The gitignored directories verify.share exposed from the checkout inside the snapshot, sorted: content outside tree the outcome may depend on. Read-only only when sandboxed is true (bwrap or sandbox-exec); under the network-only unshare-net mechanism, or with no wrapper, a share is a writable link into the checkout. Absent means the snapshot was clean. */
   shared?: Array<string>;
+  status?: "fresh-pass" | "fail" | "stale";
+  checks?: Array<VerifyCheck>;
+  [key: string]: unknown;
+}
+
+/** One recorded check under verify --rerun: group (absent for the patch.json check), the recorded command, its status (fresh-pass, fail, or stale), exit and timedOut (exit absent on stale: nothing ran), the content tree here now and the recordedTree the recorded run tested, the sandboxMechanism this run used, stale (why nothing ran), and postureDiffers (how this run's posture departs from the recorded one; never broader). */
+export interface VerifyCheck {
+  group?: string;
+  command: string;
+  status: "fresh-pass" | "fail" | "stale";
+  exit?: number | null;
+  timedOut?: boolean;
+  tree?: string;
+  recordedTree: string;
+  sandboxMechanism?: string;
+  stale?: string;
+  postureDiffers?: Array<string>;
   [key: string]: unknown;
 }
 
