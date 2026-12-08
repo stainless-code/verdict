@@ -619,3 +619,25 @@ func TestCredentialMountsMountALinkAtItsTarget(t *testing.T) {
 		t.Errorf("mounts = %+v, want one directory mount at %s", got, target)
 	}
 }
+
+// TestCredentialMountsCoverANestedStoreOnce: a directory's cover hides what is
+// in it, so a cover made inside it first is gone by the time it would be turned
+// read-only, and bwrap fails the launch. A sibling sharing the name's start is
+// not inside.
+func TestCredentialMountsCoverANestedStoreOnce(t *testing.T) {
+	t.Parallel()
+	base := resolvedTempDir(t)
+	outer := filepath.Join(base, "secrets")
+	inner, file := filepath.Join(outer, "child"), filepath.Join(outer, "child", "token")
+	sibling := filepath.Join(base, "secrets-other")
+	mustMkdirAll(t, inner)
+	mustMkdirAll(t, sibling)
+	if err := os.WriteFile(file, []byte("t"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := CredentialMounts([]string{file, inner, sibling, outer})
+	want := []Mount{{Dest: sibling, Dir: true}, {Dest: outer, Dir: true}}
+	if !slices.Equal(got, want) {
+		t.Errorf("mounts = %v, want %v", got, want)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"slices"
 	"testing"
 )
 
@@ -122,10 +123,10 @@ func filterCalls(abi seccompABI) map[string]filterCall {
 	return calls
 }
 
-// assembled is the filter bwrap would read for goarch.
-func assembled(t *testing.T, goarch string) []byte {
+// assembled is the filter bwrap would read for goarch under rules.
+func assembled(t *testing.T, goarch string, rules Rules) []byte {
 	t.Helper()
-	file, err := SeccompFilter(goarch)
+	file, err := SeccompFilter(goarch, rules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,14 +140,66 @@ func assembled(t *testing.T, goarch string) []byte {
 func TestSeccompFilter(t *testing.T) {
 	t.Parallel()
 	for goarch, abi := range seccompABIs {
-		filter := assembled(t, goarch)
+		filter := assembled(t, goarch, Rules{CountedMemory: true})
 		for name, tc := range filterCalls(abi) {
 			if got := decide(t, filter, &tc); got != tc.want {
 				t.Errorf("%s, %s: %#x, want %#x", goarch, name, got, tc.want)
 			}
 		}
 	}
-	if _, err := SeccompFilter("riscv64"); err == nil {
+	if _, err := SeccompFilter("riscv64", Rules{}); err == nil {
 		t.Error("an architecture with no filter got one")
+	}
+}
+
+// reviewCalls are what a review or verify launch's filter answers: sockets and
+// keyrings as an extension's does, and none of the memory rules, which would
+// break the test suites and runtimes those launches run.
+func reviewCalls(abi seccompABI, unixSockets bool) map[string]filterCall {
+	const (
+		allow   = 0x7fff0000
+		refused = 0x00050001
+	)
+	calls := filterCalls(abi)
+	uncounted := []string{
+		"a shared anonymous map", "a validated shared map", "a huge page map", "a new user namespace",
+		"clone3", "memfd_create", "memfd_secret",
+	}
+	for name := range memoryCalls[abi.arch] {
+		if name != "add_key" && name != "request_key" && name != "keyctl" {
+			uncounted = append(uncounted, name)
+		}
+	}
+	opened := []string{}
+	if unixSockets {
+		opened = []string{"a unix socket", "a datagram pair"}
+	}
+	for _, name := range slices.Concat(uncounted, opened) {
+		call := calls[name]
+		call.want = allow
+		calls[name] = call
+	}
+	// The operator's allowance is unix sockets alone.
+	vsock := calls["a vsock socket"]
+	vsock.want = refused
+	calls["a vsock socket"] = vsock
+	return calls
+}
+
+func TestSeccompFilterForReviewAndVerify(t *testing.T) {
+	t.Parallel()
+	for goarch, abi := range seccompABIs {
+		checkReviewCalls(t, goarch, abi, false)
+		checkReviewCalls(t, goarch, abi, true)
+	}
+}
+
+func checkReviewCalls(t *testing.T, goarch string, abi seccompABI, unixSockets bool) {
+	t.Helper()
+	filter := assembled(t, goarch, Rules{UnixSockets: unixSockets})
+	for name, tc := range reviewCalls(abi, unixSockets) {
+		if got := decide(t, filter, &tc); got != tc.want {
+			t.Errorf("%s, unix sockets %v, %s: %#x, want %#x", goarch, unixSockets, name, got, tc.want)
+		}
 	}
 }

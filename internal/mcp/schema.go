@@ -386,7 +386,8 @@ var fieldDocs = map[string]string{
 	"Index": "Explicit index hand-off: a ref or a directory holding an index store. The fetch " +
 		"verb writes impact.json and a capped ## impact section on toc.txt; omitted means no " +
 		"impact section.",
-	"Sandbox": "Run under an enforced sandbox — bwrap on Linux (no network, hidden credential dirs, " +
+	"Sandbox": "Run under an enforced sandbox — bwrap on Linux (no network or kernel keyring; connections " +
+		"to host unix sockets refused, stream and seqpacket socketpair allowed; hidden credential dirs, " +
 		"a writable repo, a private /tmp), sandbox-exec on macOS (no network, loopback included; no Mach " +
 		"services; writes only to the repo and a private TMPDIR; credential paths and shared host temp roots " +
 		"denied); refuses sandbox-unavailable when the host cannot enforce it or the root's shape cannot be " +

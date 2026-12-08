@@ -5,13 +5,9 @@ package egress_test
 import (
 	"bufio"
 	"encoding/base64"
-	"errors"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -115,7 +111,7 @@ func basic(password string) string {
 // behind the answer.
 func ask(t *testing.T, proxy *egress.Proxy, method, target, auth string) (int, *bufio.Reader) {
 	t.Helper()
-	conn, err := (&net.Dialer{}).DialContext(t.Context(), "unix", proxy.Socket())
+	conn, err := egress.Dial(proxy.Control())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,16 +315,11 @@ func holding(t *testing.T) int {
 	return portOf(t, held)
 }
 
-// TestCloseEndsTunnelsAndRemovesTheSocket: nothing a launch opened outlives
-// it.
-func TestCloseEndsTunnelsAndRemovesTheSocket(t *testing.T) {
+// TestCloseEndsTunnelsAndTheWayIn: nothing a launch opened outlives it.
+func TestCloseEndsTunnelsAndTheWayIn(t *testing.T) {
 	t.Parallel()
 	port := holding(t)
 	proxy := start(t, egress.Config{LoopbackPorts: []int{port}})
-	dir := filepath.Dir(proxy.Socket())
-	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
-		t.Errorf("socket directory = %v, %v; want it private", info, err)
-	}
 	status, reader := ask(t, proxy, http.MethodConnect, "localhost:"+strconv.Itoa(port), basic(proxy.Token()))
 	if status != http.StatusOK {
 		t.Fatalf("CONNECT = %d", status)
@@ -339,7 +330,8 @@ func TestCloseEndsTunnelsAndRemovesTheSocket(t *testing.T) {
 	if _, err := reader.ReadByte(); err == nil {
 		t.Error("the tunnel stayed open after Close")
 	}
-	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the socket directory survived Close: %v", err)
+	if conn, err := egress.Dial(proxy.Control()); err == nil {
+		_ = conn.Close()
+		t.Error("a connection opened after Close")
 	}
 }

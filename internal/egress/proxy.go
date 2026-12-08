@@ -1,8 +1,9 @@
 // Package egress is the one way out of the Linux review sandbox, whose network
-// namespace has no route anywhere: a CONNECT proxy on a unix socket on the
-// host side, and a relay on the namespace's own loopback that carries the
-// agent's connections to it. Nothing inside the sandbox is trusted — the relay
-// holds nothing the agent does not — so the proxy alone decides what leaves.
+// namespace has no route anywhere: a CONNECT proxy on the host side, and a
+// relay on the namespace's own loopback that hands it the agent's connections
+// over an inherited descriptor. Nothing inside the sandbox is trusted — the
+// relay holds nothing that opens more than the agent's token does — so the
+// proxy alone decides what leaves.
 //
 // A user-mode network stack (slirp4netns, pasta) would not do: it gives the
 // namespace a route, so a client that ignores the proxy variables reaches any
@@ -20,7 +21,6 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,7 +29,6 @@ import (
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/storepath"
 )
 
 // proxyUser is the user half of the launch's proxy credentials.
@@ -52,9 +51,6 @@ const (
 	maxRefused = 32
 	// maxHost is the longest DNS name with a port.
 	maxHost = 259
-	// maxSocketPath is under the shortest sun_path among the hosts Go builds
-	// for.
-	maxSocketPath = 100
 )
 
 const (
@@ -90,15 +86,14 @@ type tuning struct {
 	MaxConns int
 }
 
-// Proxy serves one launch. Only its token opens it: sibling launches can see
-// the same filesystem, where a unix socket is reachable whatever the network.
+// Proxy serves one launch, over a descriptor that launch alone inherits, and
+// only to its token.
 type Proxy struct {
 	server     *http.Server
 	upstream   *upstream
 	ctx        context.Context //nolint:containedctx // the proxy's own lifetime, which its tunnels follow
 	cancel     context.CancelFunc
-	dir        string
-	socket     string
+	control    *os.File
 	token      string
 	auth       []byte
 	allow      []string
@@ -111,7 +106,7 @@ type Proxy struct {
 	closed     bool
 }
 
-// Start listens on a socket in a private directory of its own. The context
+// Start serves the connections handed to it over [Proxy.Control]. The context
 // bounds every connection the proxy makes, and so does Close.
 func Start(ctx context.Context, cfg Config) (*Proxy, error) {
 	return start(ctx, cfg, tuning{Idle: tunnelIdle, MaxConns: maxConns})
@@ -124,19 +119,14 @@ func start(ctx context.Context, cfg Config, tune tuning) (*Proxy, error) {
 	}
 	up.resolver = tune.Resolver
 	token := rand.Text()
-	dir, err := socketDir()
+	ln, control, err := newHandoff()
 	if err != nil {
-		return nil, err
+		return nil, jq.Sealed("open the review's egress proxy", err)
 	}
 	p := &Proxy{
-		upstream: up, dir: dir, socket: filepath.Join(dir, "s"), idle: tune.Idle,
+		upstream: up, control: control, idle: tune.Idle,
 		token: token, auth: []byte(basicAuth(proxyUser, token)),
 		allow: slices.Clone(cfg.Allow), ports: slices.Clone(cfg.LoopbackPorts),
-	}
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "unix", p.socket)
-	if err != nil {
-		_ = storepath.RemoveAll(dir)
-		return nil, jq.Sealed("listen for the review's egress proxy", err)
 	}
 	p.ctx, p.cancel = context.WithCancel(ctx)
 	p.server = &http.Server{
@@ -150,23 +140,20 @@ func start(ctx context.Context, cfg Config, tune tuning) (*Proxy, error) {
 	return p, nil
 }
 
-// socketDir makes the socket's private directory, in /tmp when TMPDIR is too
-// long a prefix for a socket address.
-func socketDir() (string, error) {
-	const pattern = "verdict-egress-*"
-	dir, err := os.MkdirTemp("", pattern)
-	if err == nil && len(dir)+len("/s") > maxSocketPath {
-		_ = storepath.Remove(dir)
-		dir, err = os.MkdirTemp("/tmp", pattern)
-	}
-	if err != nil {
-		return "", jq.Sealed("create the review's egress proxy directory", err)
-	}
-	return dir, nil
-}
+// Control is the end of the proxy's descriptor pair the sandbox inherits, as
+// [ControlFD]. Close closes it.
+func (p *Proxy) Control() *os.File { return p.control }
 
-// Socket is the proxy's socket on the host.
-func (p *Proxy) Socket() string { return p.socket }
+// Dial opens one connection to the proxy whose [Proxy.Control] is control, as
+// the relay does.
+func Dial(control *os.File) (net.Conn, error) {
+	conn, err := unixConn(control)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = conn.Close() }()
+	return handOver(conn)
+}
 
 // Token is the password of the launch's proxy credentials.
 func (p *Proxy) Token() string { return p.token }
@@ -193,8 +180,8 @@ func (p *Proxy) overflow() {
 	p.mu.Unlock()
 }
 
-// Close ends every connection and whatever is being waited on for one, and
-// removes the socket.
+// Close ends every connection and whatever is being waited on for one, and the
+// way in.
 func (p *Proxy) Close() error {
 	p.mu.Lock()
 	p.closed = true
@@ -202,7 +189,7 @@ func (p *Proxy) Close() error {
 	p.cancel()
 	err := p.server.Close()
 	p.handlers.Wait()
-	return errors.Join(err, storepath.RemoveAll(p.dir)) //nolint:wrapcheck // the caller only reports it
+	return errors.Join(err, p.control.Close()) //nolint:wrapcheck // the caller only reports it
 }
 
 // ServeHTTP implements [http.Handler].

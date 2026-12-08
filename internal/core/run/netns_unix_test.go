@@ -123,7 +123,25 @@ func assertAsked(t *testing.T, asked <-chan string, want string) {
 func TestLinuxReviewHasItsOwnNetwork(t *testing.T) {
 	t.Parallel()
 	requireOwnNetwork(t)
-	abstract := "@verdict-test-" + strconv.Itoa(os.Getpid())
+	probe := probeReview(t, "")
+	assertReached(t, probe.log)
+	assertWarning(t, probe.warnings, "stranger.example:443")
+	assertAsked(t, probe.asked, "CONNECT api.anthropic.com:443")
+}
+
+// probedReview is what one probing launch reported, warned, and asked the
+// operator's proxy.
+type probedReview struct {
+	asked    <-chan string
+	log      string
+	warnings []string
+}
+
+// probeReview runs the stand-in agent as a real review launch. sandboxSettings
+// are further members of the settings file's sandbox object.
+func probeReview(t *testing.T, sandboxSettings string, env ...string) probedReview {
+	t.Helper()
+	abstract := "@verdict-test-" + strconv.Itoa(os.Getpid()) + "-" + filepath.Base(t.TempDir()) + "-" + t.Name()
 	bannerListener(t, "unix", abstract, "host-abstract")
 	unlisted := bannerListener(t, "tcp", "127.0.0.1:0", "host-loopback")
 	listed := bannerListener(t, "tcp", "127.0.0.1:0", "listed-service")
@@ -140,7 +158,7 @@ func TestLinuxReviewHasItsOwnNetwork(t *testing.T) {
 
 	home := visibleTempDir(t)
 	writeUnder(t, home, filepath.Join(".config", "verdict", "settings.json"),
-		`{"sandbox":{"loopback_ports":[`+listedPort+`]}}`)
+		`{"sandbox":{"loopback_ports":[`+listedPort+`]`+sandboxSettings+`}}`)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -159,12 +177,11 @@ func TestLinuxReviewHasItsOwnNetwork(t *testing.T) {
 		envProbeLoopback+"="+unlisted.Addr().String(),
 		envProbeListed+"=127.0.0.1:"+listedPort,
 		envProbeCA+"="+string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: provider.Certificate().Raw})))
+	req.Environ = append(req.Environ, env...)
 
 	resp, ref := Run(t.Context(), req)
 	if ref != nil {
 		t.Fatalf("the probing review was refused: %v\n%s", ref, host.output())
 	}
-	assertReached(t, host.output())
-	assertWarning(t, resp.Warnings, "stranger.example:443")
-	assertAsked(t, asked, "CONNECT api.anthropic.com:443")
+	return probedReview{asked: asked, log: host.output(), warnings: resp.Warnings}
 }

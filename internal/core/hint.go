@@ -211,8 +211,8 @@ var hintRules = []HintRule{
 	},
 	{
 		codes: []string{"posture-broader"},
-		hint: "try: add the sandbox flag the message names and drop extra --env-allowlist names, " +
-			"or run verdict verify to record a new run",
+		hint: "try: add the sandbox flag the message names, drop extra --env-allowlist names or remove " +
+			"the setting it names, or run verdict verify to record a new run",
 	},
 	{
 		codes: []string{"no-verify-cmd"},

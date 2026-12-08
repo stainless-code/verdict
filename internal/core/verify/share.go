@@ -278,7 +278,7 @@ func (st *state) reportShares(sb *sandbox) {
 // Every other run gets a symbolic link: Seatbelt denies writes through it by
 // the real path, and an unsandboxed run cannot be stopped from writing.
 func (st *state) bindsShares() bool {
-	return st.req.Sandbox && runtime.GOOS == "linux"
+	return st.req.Sandbox && runtime.GOOS == goosLinux
 }
 
 // exposeShares places each share in the snapshot at its configured path,

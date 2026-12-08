@@ -26,6 +26,25 @@ func TestPersonalSandboxLoopbackPorts(t *testing.T) {
 	}
 }
 
+// TestPersonalSandboxUnixSockets: each verb's allowance is its own, and
+// neither is on unless written.
+func TestPersonalSandboxUnixSockets(t *testing.T) {
+	for give, want := range map[string][2]bool{
+		`{}`:             {},
+		`{"sandbox":{}}`: {},
+		`{"sandbox":{"review_unix_sockets":true}}`: {true, false},
+		`{"sandbox":{"verify_unix_sockets":true}}`: {false, true},
+	} {
+		got, ref := ParsePersonal([]byte(give))
+		if ref != nil {
+			t.Fatalf("ParsePersonal(%s): %v", give, ref)
+		}
+		if have := [2]bool{got.Sandbox.ReviewUnixSockets, got.Sandbox.VerifyUnixSockets}; have != want {
+			t.Errorf("%s: review, verify = %v, want %v", give, have, want)
+		}
+	}
+}
+
 // cappedPorts renders a loopback_ports list of n distinct ports.
 func cappedPorts(n int) string {
 	ports := make([]string, 0, n)
@@ -90,6 +109,14 @@ func TestPersonalSandboxRefusals(t *testing.T) {
 		{
 			name: "a misspelled key", give: `{"sandbox":{"loopback_port":[11434]}}`,
 			want: "$.sandbox.loopback_port: unknown field", code: CodeBadConfig,
+		},
+		{
+			name: "a quoted allowance", give: `{"sandbox":{"verify_unix_sockets":"true"}}`,
+			want: "$.sandbox.verify_unix_sockets: want a boolean, got string",
+		},
+		{
+			name: "a numbered allowance", give: `{"sandbox":{"review_unix_sockets":1}}`,
+			want: "$.sandbox.review_unix_sockets: want a boolean, got number",
 		},
 		{
 			name: "a list past the cap", give: cappedPorts(65),

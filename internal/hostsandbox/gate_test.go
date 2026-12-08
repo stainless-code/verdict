@@ -3,8 +3,11 @@
 package hostsandbox
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -52,7 +55,7 @@ func TestGateReadsTheOptionsThatBoundMemory(t *testing.T) {
 	if want := []string{"/dev", "/dev/zero"}; !slices.Equal(at, want) {
 		t.Errorf("mounts at %q, want %q", at, want)
 	}
-	g, err := NewGate(slices.Concat([]string{"bwrap"}, args, []string{"--", "true"}), nil, nil, nil)
+	g, err := NewGate(slices.Concat([]string{"bwrap"}, args, []string{"--", "true"}), nil, nil, nil, Rules{})
 	must(t, err)
 	t.Cleanup(func() {
 		if err := g.Finish(); err != nil {
@@ -62,6 +65,46 @@ func TestGateReadsTheOptionsThatBoundMemory(t *testing.T) {
 	want := "--cap-drop ALL --dir /dev/.verdict-gate --remount-ro /dev -- true"
 	if got := strings.Join(g.Argv, " "); !strings.HasSuffix(got, want) {
 		t.Errorf("argv = %q, want it to end %q", got, want)
+	}
+}
+
+// TestGateFiltersEveryLaunch pins that holding a launch filters it: the
+// descriptor --seccomp names is the filter for its rules, after the launch's
+// own extra files, and a launch cannot name one of its own.
+func TestGateFiltersEveryLaunch(t *testing.T) {
+	t.Parallel()
+	own, err := os.CreateTemp(t.TempDir(), "own")
+	must(t, err)
+	t.Cleanup(func() { _ = own.Close() })
+	for _, rules := range []Rules{{}, {UnixSockets: true}, {CountedMemory: true}} {
+		g, err := NewGate([]string{"bwrap", "--", "true"}, []*os.File{own}, nil, nil, rules)
+		must(t, err)
+		if got := strings.Join(g.Argv[:3], " "); got != "bwrap --seccomp 4" {
+			t.Fatalf("argv starts %q, want the filter on the descriptor after the launch's own", got)
+		}
+		got, err := io.ReadAll(g.Files[1])
+		must(t, err)
+		if want := assembled(t, runtime.GOARCH, rules); !bytes.Equal(got, want) {
+			t.Errorf("%+v: the launch loads %d bytes, want its rules' %d", rules, len(got), len(want))
+		}
+		must(t, g.Finish())
+	}
+	if _, err := NewGate([]string{"bwrap", "--seccomp", "9", "--", "true"}, nil, nil, nil, Rules{}); err == nil {
+		t.Error("a launch with a filter of its own was held")
+	}
+}
+
+// TestGateDropsEveryCapability pins that a builder which drops none, or only
+// some, is held with none, and one that drops them all is not told twice.
+func TestGateDropsEveryCapability(t *testing.T) {
+	t.Parallel()
+	for _, written := range [][]string{nil, {CapDrop, "CAP_SYS_ADMIN"}, {CapDrop, "ALL"}} {
+		g, err := NewGate(slices.Concat([]string{"bwrap"}, written, []string{"--", "true"}), nil, nil, nil, Rules{})
+		must(t, err)
+		if got := strings.Count(strings.Join(g.Argv, " "), "--cap-drop ALL"); got != 1 {
+			t.Errorf("%q is held as %q, want every capability dropped once", written, g.Argv)
+		}
+		must(t, g.Finish())
 	}
 }
 

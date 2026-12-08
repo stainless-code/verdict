@@ -806,7 +806,9 @@ func (m Mount) Argv() []string {
 
 // CredentialMounts resolves the locations against the host, so a missing
 // entry adds no mount, a file never gets a directory's tmpfs, and a link is
-// mounted at the path it resolves to.
+// mounted at the path it resolves to. Nothing inside a covered directory is
+// mounted: that cover hides it, and a cover made first and then hidden is no
+// longer there to turn read-only, which fails the launch.
 func CredentialMounts(locations []string) []Mount {
 	mounts := make([]Mount, 0, len(locations))
 	seen := map[string]bool{}
@@ -817,7 +819,20 @@ func CredentialMounts(locations []string) []Mount {
 			mounts = append(mounts, mount)
 		}
 	}
-	return mounts
+	return outermost(mounts)
+}
+
+// outermost leaves out each mount inside a directory another one covers.
+func outermost(mounts []Mount) []Mount {
+	var covered []string
+	for _, mount := range mounts {
+		if mount.Dir {
+			covered = append(covered, mount.Dest)
+		}
+	}
+	return slices.DeleteFunc(mounts, func(m Mount) bool {
+		return slices.ContainsFunc(covered, func(dir string) bool { return dir != m.Dest && Within(m.Dest, dir) })
+	})
 }
 
 // CredentialLocations has already resolved every destination. A missing target

@@ -42,7 +42,7 @@ func TestRelayArgvServesEveryListedPortOnce(t *testing.T) {
 		{listed: []int{11434, 11434, 1234}, port: "18080", serve: "11434,1234"},
 		{listed: []int{18080, 18081}, port: "18082", serve: "18080,18081"},
 	} {
-		want := []string{egress.RelayBinary, egress.RelayFlag, egress.RelaySocket, tc.port, tc.serve, "--"}
+		want := []string{egress.RelayBinary, egress.RelayFlag, "3", tc.port, tc.serve, "--"}
 		if got := egress.RelayArgv(tc.listed); !slices.Equal(got, want) {
 			t.Errorf("RelayArgv(%v) = %q, want %q", tc.listed, got, want)
 		}

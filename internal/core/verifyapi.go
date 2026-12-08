@@ -75,10 +75,14 @@ type VerifyRun struct { //nolint:govet // field order is the published property 
 	Exit     *int `json:"exit,omitempty"`
 	TimedOut bool `json:"timed_out,omitempty"`
 	// The posture of the run, as the receipt records it; absent on a stale row.
-	Sandboxed        bool     `json:"sandboxed,omitempty"`
-	SandboxMechanism string   `json:"sandbox_mechanism,omitempty"`
-	EnvAllowlist     []string `json:"env_allowlist,omitempty"`
-	Shared           []string `json:"shared,omitempty"`
+	Sandboxed        bool   `json:"sandboxed,omitempty"`
+	SandboxMechanism string `json:"sandbox_mechanism,omitempty"`
+	// SandboxUnixSockets is true when the operator's allowance opened unix
+	// sockets to the wrapper, which only the history records. Absent means
+	// shut, so --rerun opens none.
+	SandboxUnixSockets bool     `json:"sandbox_unix_sockets,omitempty"`
+	EnvAllowlist       []string `json:"env_allowlist,omitempty"`
+	Shared             []string `json:"shared,omitempty"`
 }
 
 // VerifyHistory is verify-history.json: the bundle's recorded runs, oldest

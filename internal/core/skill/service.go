@@ -472,7 +472,7 @@ func (req *Request) skillsDir(spec *agentcatalog.Skills) string {
 }
 
 func (req *Request) configBase(home string) string {
-	if dir := req.env("XDG_CONFIG_HOME"); dir != "" {
+	if dir := req.env("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
 		return dir
 	}
 	return joinBase(home, ".config")

@@ -18,9 +18,11 @@ import (
 
 // SettingsPath returns the operator settings file path from HOME and
 // XDG_CONFIG_HOME: the one spelling the prefs layer and the pack reader use.
+// A relative XDG_CONFIG_HOME is ignored, as XDG says: it would resolve where
+// verdict runs, and a checkout's own file would read as the operator's.
 func SettingsPath(home, xdg string) string {
 	base := home + "/.config"
-	if xdg != "" {
+	if filepath.IsAbs(xdg) {
 		base = xdg
 	}
 	return filepath.Join(base, "verdict", "settings.json")
@@ -54,10 +56,9 @@ type PersonalPrivacy struct {
 	Exclusions []string
 }
 
-// PersonalSandbox is the review sandbox's operator allowance, and each entry
-// is a trust decision, not a preference: anything listening on a listed
-// loopback port, and any account behind a listed host, is reachable by the
-// agent.
+// PersonalSandbox is the operator's sandbox allowance, and each entry is a
+// trust decision, not a preference: anything listening on a listed loopback
+// port, and any account behind a listed host, is reachable by the agent.
 type PersonalSandbox struct {
 	// LoopbackPorts are the local services a launch may reach — a local model
 	// server, typically.
@@ -66,6 +67,11 @@ type PersonalSandbox struct {
 	// reach beyond its agent's own provider hosts. A macOS launch's network is
 	// open, so they change nothing there.
 	EgressHosts []string
+	// ReviewUnixSockets and VerifyUnixSockets let a Linux review launch, or a
+	// `verify --sandbox` command, make unix sockets, and so connect to any in
+	// its view.
+	ReviewUnixSockets bool
+	VerifyUnixSockets bool
 }
 
 // PersonalAgent is one operator-defined run agent from the prefs file. It has
@@ -123,10 +129,12 @@ const (
 // sandboxPath addresses the review sandbox allowance section.
 const sandboxPath = "$.sandbox"
 
-// loopbackPortsPath and egressHostsPath address the allowance lists.
+// loopbackPortsPath and the others address the sandbox allowance's members.
 const (
 	loopbackPortsPath = sandboxPath + pathDot + "loopback_ports"
 	egressHostsPath   = sandboxPath + pathDot + "egress_hosts"
+	reviewSocketsKey  = "review_unix_sockets"
+	verifySocketsKey  = "verify_unix_sockets"
 )
 
 // Loopback port bounds: a JSON integer inside the TCP port range, and a cap on
@@ -756,8 +764,8 @@ func buildPersonalPrivacy(raw any) (PersonalPrivacy, *core.RefusalError) {
 	return PersonalPrivacy{Exclusions: exclusions}, nil
 }
 
-// buildPersonalSandbox validates the review sandbox allowance. Absent reads as
-// no listed ports. A document that names anything but a port — a string, a
+// buildPersonalSandbox validates the sandbox allowance. Absent reads as no
+// allowance. A document that names anything but a port — a string, a
 // fraction, a value outside 1-65535 — refuses rather than reviewing with a
 // list the operator did not write, so a typo narrows the allowance, never
 // widens it. A repeated port renders one more allow for the same port, which
@@ -768,17 +776,48 @@ func buildPersonalSandbox(raw any) (PersonalSandbox, *core.RefusalError) {
 	if ref != nil {
 		return zero, settingsRefusal(ref)
 	}
+	if ref := buildSocketAllowances(obj, &out); ref != nil {
+		return zero, ref
+	}
+	if ref := buildNetworkAllowances(obj, &out); ref != nil {
+		return zero, ref
+	}
+	return out, nil
+}
+
+// buildSocketAllowances reads the two unix socket booleans into out.
+func buildSocketAllowances(obj map[string]any, out *PersonalSandbox) *core.RefusalError {
+	for _, allowance := range []struct {
+		to  *bool
+		key string
+	}{{&out.ReviewUnixSockets, reviewSocketsKey}, {&out.VerifyUnixSockets, verifySocketsKey}} {
+		raw, ok := obj[allowance.key]
+		if !ok {
+			continue
+		}
+		value, ref := asBool(raw, sandboxPath+pathDot+allowance.key)
+		if ref != nil {
+			return settingsRefusal(ref)
+		}
+		*allowance.to = value
+	}
+	return nil
+}
+
+// buildNetworkAllowances reads the host and port lists into out.
+func buildNetworkAllowances(obj map[string]any, out *PersonalSandbox) *core.RefusalError {
+	var ref *core.RefusalError
 	if rawHosts, ok := obj["egress_hosts"]; ok {
 		if out.EgressHosts, ref = buildEgressHosts(rawHosts); ref != nil {
-			return zero, ref
+			return ref
 		}
 	}
 	if rawPorts, ok := obj["loopback_ports"]; ok {
 		if out.LoopbackPorts, ref = buildLoopbackPorts(rawPorts); ref != nil {
-			return zero, ref
+			return ref
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // buildLoopbackPorts validates the port list.

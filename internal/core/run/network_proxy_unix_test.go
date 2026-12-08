@@ -6,16 +6,17 @@ import (
 	"bufio"
 	"encoding/base64"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/agentcatalog"
+	"github.com/stainless-code/verdict/internal/egress"
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
@@ -90,14 +91,14 @@ func TestPiRefusesASettingsProxyItCannotChain(t *testing.T) {
 }
 
 // askLaunchProxy asks a launch's proxy for a tunnel, as its relay would.
-func askLaunchProxy(t *testing.T, socket string, env []string, target string) {
+func askLaunchProxy(t *testing.T, control *os.File, env []string, target string) {
 	t.Helper()
 	relay, err := url.Parse(hostsandbox.EnvLookup(env, "HTTPS_PROXY"))
 	if err != nil || relay.User == nil {
 		t.Fatalf("the launch's HTTPS_PROXY = %v, %v", relay, err)
 	}
 	password, _ := relay.User.Password()
-	conn, err := (&net.Dialer{}).DialContext(t.Context(), "unix", socket)
+	conn, err := egress.Dial(control)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func TestLaunchProxyChainsWhatTheBoxResolved(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { closeNetwork("") })
-	askLaunchProxy(t, own.relaySocket, env, "192.0.2.7:443")
+	askLaunchProxy(t, own.control, env, "192.0.2.7:443")
 	got := []string{}
 	select {
 	case host := <-asked:

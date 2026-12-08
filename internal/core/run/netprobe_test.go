@@ -36,7 +36,19 @@ const (
 	envProbeLoopback = "VERDICT_TEST_NET_LOOPBACK"
 	envProbeListed   = "VERDICT_TEST_NET_LISTED"
 	envProbeCA       = "VERDICT_TEST_NET_CA"
+	envProbeSocket   = "VERDICT_TEST_NET_SOCKET"
+	envProbeKey      = "VERDICT_TEST_NET_KEY"
 )
+
+// probePlanted tries the socket and the key a test planted, when it did.
+func probePlanted(dial func(name, network, address string)) {
+	if socket := os.Getenv(envProbeSocket); socket != "" {
+		dial("socket", "unix", socket)
+	}
+	if serial := os.Getenv(envProbeKey); serial != "" {
+		fmt.Println("keyring=" + readKey(serial))
+	}
+}
 
 // netProbeAgent is the stand-in agent: it reports what the sandbox let it
 // reach and writes the review the launch owes.
@@ -53,6 +65,7 @@ func netProbeAgent() int {
 		fmt.Printf("%s=reached %s\n", name, banner)
 	}
 	dial("abstract", "unix", os.Getenv(envProbeAbstract))
+	probePlanted(dial)
 	dial("loopback", "tcp", os.Getenv(envProbeLoopback))
 	dial("listed", "tcp", os.Getenv(envProbeListed))
 	pool := x509.NewCertPool()

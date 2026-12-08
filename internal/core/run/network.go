@@ -16,9 +16,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// relaySocketPlaceholder is the per-launch socket in a --print render.
-const relaySocketPlaceholder = "{egress-socket}"
-
 // minUnprivilegedPort is the lowest port the relay can listen on: it holds no
 // capability inside its namespace.
 const minUnprivilegedPort = 1024
@@ -44,7 +41,7 @@ func (b *reviewBox) ownNetwork(def *agentcatalog.Launch, extra, env, host []stri
 	if err != nil {
 		return &policyError{err: jq.Sealed("name verdict's own binary for the sandbox's relay", err)}
 	}
-	b.relayBinary, b.relaySocket, b.egressEnv = self, relaySocketPlaceholder, def.EgressEnv
+	b.relayBinary, b.egressEnv = self, def.EgressEnv
 	return nil
 }
 
@@ -125,10 +122,10 @@ func relayable(ports []int) error {
 }
 
 // network opens one launch's way out of its network namespace: a proxy of its
-// own, a copy of the box that mounts its socket, and the environment that
-// points the agent's clients at the relay. closeNetwork ends the proxy and,
-// for a named agent, warns about what it turned away. A box that shares no
-// namespace comes back as it was.
+// own, a copy of the box that passes on its descriptor, and the environment
+// that points the agent's clients at the relay. closeNetwork ends the proxy
+// and, for a named agent, warns about what it turned away. A box that shares
+// no namespace comes back as it was.
 func (st *state) network(ctx context.Context, box *reviewBox, env []string,
 ) (launch *reviewBox, launchEnv []string, closeNetwork func(agent string), err error) {
 	if box.relayBinary == "" {
@@ -141,7 +138,7 @@ func (st *state) network(ctx context.Context, box *reviewBox, env []string,
 		return nil, nil, nil, err //nolint:wrapcheck // the proxy's message is the refusal's reason
 	}
 	own := *box
-	own.relaySocket = proxy.Socket()
+	own.control = proxy.Control()
 	launchEnv = egress.Env(hostsandbox.OverrideEnv(env, box.egressEnv), proxy.Token(), box.loopbackPorts)
 	return &own, launchEnv, st.closeProxy(proxy), nil
 }
@@ -169,19 +166,28 @@ func (st *state) warnTurnedAway(agent string, refused []string, overflowed int) 
 	}
 }
 
+// wrappedLaunch is one launch inside its own network: the box that passes on
+// the proxy's descriptor, the argv it wraps, and the environment.
+type wrappedLaunch struct {
+	box   *reviewBox
+	close func(agent string)
+	argv  []string
+	env   []string
+}
+
 // wrapLaunch opens the launch's network and wraps its argv in the box that
-// mounts it. closeNetwork is the caller's to run when err is nil.
+// passes it on. The result's close is the caller's to run when err is nil.
 func (st *state) wrapLaunch(ctx context.Context, box *reviewBox, env []string,
 	wrap func(*reviewBox) ([]string, error),
-) (wrapped, launchEnv []string, closeNetwork func(agent string), err error) {
+) (*wrappedLaunch, error) {
 	own, launchEnv, closeNetwork, err := st.network(ctx, box, env)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	wrapped, err = wrap(own)
+	argv, err := wrap(own)
 	if err != nil {
 		closeNetwork("")
-		return nil, nil, nil, err
+		return nil, err
 	}
-	return wrapped, launchEnv, closeNetwork, nil
+	return &wrappedLaunch{box: own, close: closeNetwork, argv: argv, env: launchEnv}, nil
 }

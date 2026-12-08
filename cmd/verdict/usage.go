@@ -128,10 +128,12 @@ func usageText() string {
 		"    get a switch, and an agent with none, or one nobody can check, or one you define, refuses\n" +
 		"    agent-runs-code; --allow-agent-tooling accepts it and keeps the shell denial. The manual's\n" +
 		"    Review configuration lists each agent.\n" +
-		"    verify --sandbox is untouched. On Linux the sandbox also has a network of its own, left through\n" +
-		"    verdict's HTTPS proxy to the agent's provider hosts, your sandbox.egress_hosts, and your\n" +
-		"    sandbox.loopback_ports; claude, opencode, pi and your agents with egress_hosts review there,\n" +
-		"    others refuse. codex's own sandbox is outside that network boundary.\n" +
+		"    verify --sandbox is untouched. On Linux the sandbox reaches no unix socket of the host and no\n" +
+		"    kernel keyring (sandbox.review_unix_sockets in your settings opens the sockets), and has a\n" +
+		"    network of its own, left through verdict's HTTPS proxy to the agent's provider hosts, your\n" +
+		"    sandbox.egress_hosts, and your sandbox.loopback_ports; claude, opencode, pi and your agents\n" +
+		"    with egress_hosts review there, others refuse. codex's own sandbox is outside that network\n" +
+		"    boundary.\n" +
 		"    claude launches also carry a write grant to the launch's own bundle directory\n" +
 		"    (--allowedTools=Edit(./.verdict/state/<pr>/**/*.json)) so the review.json write needs no permission\n" +
 		"    flag; it adds an allow rule and removes none from your Claude settings. Your own permission\n" +
@@ -311,14 +313,17 @@ func usageText() string {
 		"    Every run is added to the bundle's verify-history.json (the newest 20 per check).\n" +
 		"    --rerun replays the recorded commands offline: the patch check and each deep group.\n" +
 		"    A command runs only on the content its record tested; moved content reads stale,\n" +
-		"    never a pass. The record's posture is the ceiling: less isolation than it had, or an\n" +
-		"    env name it did not pass, refuses posture-broader. status is fresh-pass, fail, or stale.\n" +
+		"    never a pass. The record's posture is the ceiling: less isolation than it had, unix\n" +
+		"    sockets it had shut, or an env name it did not pass, refuses posture-broader.\n" +
+		"    status is fresh-pass, fail, or stale.\n" +
 		"    Child env is default-deny (allowlist + LC_*; secret-named vars dropped unless opted in\n" +
 		"    via --env-allowlist or base-snapshotted .verdict/verify-env; dropped names warn).\n" +
 		"    Runs in its own process group (timeout kills the tree); known secret values\n" +
 		"    are redacted from the recorded tail.\n" +
-		"    --sandbox runs the command under an enforced sandbox: bwrap on Linux (no network,\n" +
-		"    empty ~/.aws and ~/.ssh, a writable snapshot root, a private /tmp), and\n" +
+		"    --sandbox runs the command under an enforced sandbox: bwrap on Linux (no network or\n" +
+		"    kernel keyring; no connection to a host unix socket, socketpair still works, and\n" +
+		"    sandbox.verify_unix_sockets in your settings opens the sockets; empty, read-only\n" +
+		"    ~/.aws and ~/.ssh; a writable snapshot root; a private /tmp), and\n" +
 		"    sandbox-exec on macOS (no network, loopback included; no Mach services; writes\n" +
 		"    only to the snapshot and a private TMPDIR; credential paths and host /tmp\n" +
 		"    denied; no mount or PID namespace). Your checkout is read-only.\n" +
@@ -822,7 +827,7 @@ func usageText() string {
 		"  which wins over defaults. The settings file holds presentation (output,\n" +
 		"  layout, color) plus publish (footer receipt + leveled attribution + logo +\n" +
 		"  overview + diagrams + fix prompt) namespaces\n" +
-		"  (~/.config/verdict/settings.json, $XDG_CONFIG_HOME respected).\n" +
+		"  (~/.config/verdict/settings.json, an absolute $XDG_CONFIG_HOME respected).\n" +
 		"  --json on demo/fetch/post/triage/report/next/show/verify/doctor/calibrate/" +
 		"fetch-local/run/loop/record/adopt/fix/check-tree/ready/gate/trend/index/journal/backtest/learn/pack/init/" +
 		"skill/upgrade/uninstall/serve/config/acp/lsp: " +

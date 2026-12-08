@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -75,6 +76,53 @@ func sandboxExecHostFixture(t *testing.T) (string, string, string, string) {
 	sibling := filepath.Join(hostTmp, "sibling.txt")
 	writeSandboxFile(t, sibling, "sibling-secret")
 	return root, home, hostTmp, sibling
+}
+
+// answeringSocket is a unix socket on the host that takes every connection.
+func answeringSocket(t *testing.T) string {
+	t.Helper()
+	// A short path: unix socket names are capped near 100 bytes.
+	dir, err := os.MkdirTemp("", "vs") //nolint:usetesting // see above
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "s")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+	return socket
+}
+
+// TestSandboxExecReachesNoHostSocket: a daemon's socket answers outside the
+// sandbox and refuses the verification command, which never reaches it.
+func TestSandboxExecReachesNoHostSocket(t *testing.T) {
+	requireSandboxExec(t)
+	socket := answeringSocket(t)
+	dial := `nc -U -w 2 "` + socket + `" </dev/null && echo socket=connected || echo socket=denied`
+	outside := exec.CommandContext(t.Context(), "/bin/bash", "-c", dial)
+	outside.WaitDelay = time.Second
+	if out, err := outside.CombinedOutput(); err != nil || string(out) != "socket=connected\n" {
+		t.Fatalf("outside the sandbox the dial said %q (%v)", out, err)
+	}
+	root := t.TempDir()
+	env := sandboxTestEnv(t.TempDir())
+	sb, _ := prepareHostSandbox(t, root, env)
+	defer closeSandbox(t, sb)
+	if res := runWrapped(t, sb, env, root, dial); !strings.Contains(res.Stdout, "socket=denied") {
+		t.Errorf("the verification command's dial = %q (%s), want it denied", res.Stdout, res.Stderr)
+	}
 }
 
 // prepareHostSandbox prepares the shipped mechanism against the real host and

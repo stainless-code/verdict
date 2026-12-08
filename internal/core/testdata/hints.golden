@@ -228,7 +228,7 @@ post-failed	try: narrow anchor drift or body size (see above), then re-run
 post-secret-shaped	try: remove the value from the draft and re-run; post can pass --allow-secret-values to publish it anyway
 post-secret-shaped (drain)	try: remove the value from drain.replies.json (rotate it if it was real), then re-run drain --post
 post-timeout	try: check the pull request for the review, then re-run the preview and submit again only if it is absent
-posture-broader	try: add the sandbox flag the message names and drop extra --env-allowlist names, or run verdict verify to record a new run
+posture-broader	try: add the sandbox flag the message names, drop extra --env-allowlist names or remove the setting it names, or run verdict verify to record a new run
 pr-not-open	try: re-fetch the PR (bundle may be stale)
 pr-read-failed	try: run 'gh auth status' (GitHub) or 'glab auth status' (GitLab), confirm the repo/PR spelling, then re-run
 privacy-unavailable	try: address the cause above, then re-run the same command
