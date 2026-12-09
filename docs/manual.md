@@ -10303,9 +10303,8 @@ which is why the fork guard stays:
 A skipped job reads as a pass to branch protection, the same honest cost as the
 GitHub workflow.
 
-There is no readiness step yet. The workflow does not render one for Forgejo, so keeping the
-step would fail every pull request. The merge gate is still the blocker;
-the readiness step lands here the day `ready` gains a Forgejo host row.
+There is no readiness step yet: the workflow does not render one for Forgejo.
+The merge gate is still the blocker.
 
 Runner prerequisites: a registered runner label named `ubuntu-latest` (or
 rename `runs-on` to a label you register), the selected agent CLI on `PATH`

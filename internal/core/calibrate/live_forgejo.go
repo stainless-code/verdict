@@ -63,16 +63,16 @@ func (st *state) readForgejoReactions(ctx context.Context, entries []any, review
 	if err != nil {
 		return nil, "", st.reactionReadFailed()
 	}
-	comments, err := attachMatchedReactions(ctx, pr, rows, entries, reviewID)
+	comments, err := reactionsOnMatches(ctx, pr, rows, entries, reviewID)
 	if err != nil {
 		return nil, "", st.reactionReadFailed()
 	}
 	return comments, doc.Author, nil
 }
 
-// attachMatchedReactions reads the reactions of the comments that carry a
+// reactionsOnMatches reads the reactions of the comments that carry a
 // finding of this review and keeps every comment, in the host's order.
-func attachMatchedReactions(
+func reactionsOnMatches(
 	ctx context.Context, pr *postcore.ForgejoPR, rows []map[string]any, entries []any, reviewID string,
 ) ([]any, error) {
 	comments := make([]any, 0, len(rows))

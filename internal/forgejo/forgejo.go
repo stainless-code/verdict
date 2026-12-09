@@ -149,16 +149,30 @@ func nameRune(r rune) bool {
 	return r == '-' || r == '_' || r == '.' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
 }
 
+// pullsMark is the path segment that ends a repository base and starts the
+// pull number. It is found from the right: the number is always the last
+// segment, while an owner or repository may itself be named `pulls`.
+const pullsMark = "/pulls/"
+
+// splitPull splits one pull-scoped base into its repository base and number.
+func splitPull(base string) (repo, number string) {
+	repo, number, ok := strings.CutLast(base, pullsMark)
+	if !ok {
+		return base, ""
+	}
+	return repo, number
+}
+
 // RepoURL is the repository-scoped base of one pull-scoped base.
 func RepoURL(base string) string {
-	repo, _, _ := strings.Cut(base, "/pulls/")
+	repo, _ := splitPull(base)
 	return repo
 }
 
 // IssueCommentsURL is the pull request's issue-comment list, which Forgejo
 // takes no page or limit for and answers whole.
 func IssueCommentsURL(base string) string {
-	repo, number, _ := strings.Cut(base, "/pulls/")
+	repo, number := splitPull(base)
 	return repo + "/issues/" + number + "/comments"
 }
 
@@ -289,18 +303,32 @@ func DecodeComments(raw string) ([]map[string]any, bool) {
 
 // Resolution reads a conversation's resolution from its first comment, the only
 // one that carries a resolver. A missing or null resolver is an open thread, a
-// resolver object is a resolved one, and anything else is no reading: it is not
-// taken for resolved, so the thread counts as open and the caller can say that
-// its state could not be read.
+// resolver object that names its user is a resolved one, and anything else is
+// no reading: an empty object, a string, or a flag is not taken for resolved,
+// so the thread counts as open and the caller can say that its state could not
+// be read.
 func Resolution(comment map[string]any) (resolved, unreadable bool) {
-	switch comment["resolver"].(type) {
+	switch resolver := comment["resolver"].(type) {
 	case nil:
 		return false, false
 	case map[string]any:
-		return true, false
+		if namesUser(resolver) {
+			return true, false
+		}
+		return false, true
 	default:
 		return false, true
 	}
+}
+
+// namesUser reports whether a user object carries the member the host always
+// sets: a login, or a positive numeric id.
+func namesUser(user map[string]any) bool {
+	if login, ok := user["login"].(string); ok && login != "" {
+		return true
+	}
+	id, ok := user["id"].(float64)
+	return ok && id > 0
 }
 
 type conversationKey struct {

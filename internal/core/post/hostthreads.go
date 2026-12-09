@@ -2,6 +2,7 @@ package postcore
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -184,7 +185,7 @@ func forgejoLiveThreads(
 	if err != nil {
 		return nil, stderr, err
 	}
-	return threadscore.LiveForgejo(comments), "", nil
+	return threadscore.LiveForgejo(comments), stderr, nil
 }
 
 // forgejoSubmittedComments reads the comments of every submitted review, in
@@ -197,6 +198,7 @@ func forgejoSubmittedComments(
 		return nil, "", err
 	}
 	var out []map[string]any
+	var notes []string
 	for _, review := range reviews {
 		if review.State == forgejo.StatePending {
 			continue
@@ -205,9 +207,15 @@ func forgejoSubmittedComments(
 		if err != nil {
 			return nil, stderr, err
 		}
+		notes = append(notes, stderr)
 		out = append(out, comments...)
 	}
-	return out, "", nil
+	return out, joinNotes(notes), nil
+}
+
+// joinNotes keeps the host's own words from every read that said something.
+func joinNotes(notes []string) string {
+	return strings.Join(slices.DeleteFunc(notes, func(note string) bool { return note == "" }), "\n")
 }
 
 func forgejoCommentList(

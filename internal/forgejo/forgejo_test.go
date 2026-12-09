@@ -78,6 +78,38 @@ func assertResolveRefused(t *testing.T, dropped, want string, auth curlauth.Cred
 	}
 }
 
+// TestRepoScopedURLsSurviveANameCalledPulls: the pull number is always the
+// last segment, so an owner or repository named `pulls` still derives the right
+// repository base. Cutting at the first `/pulls/` addressed another endpoint.
+func TestRepoScopedURLsSurviveANameCalledPulls(t *testing.T) {
+	t.Parallel()
+	for _, repo := range []string{"pulls/app", "acme/pulls", "pulls/pulls"} {
+		_, base, ref := forgejo.Resolve(env(), repo, "7")
+		if ref != nil {
+			t.Fatalf("%s refused: %v", repo, ref)
+		}
+		comment, ok := forgejo.CommentURL(base, "42")
+		root := "https://forgejo.invalid/api/v1/repos/" + repo
+		got := []string{forgejo.RepoURL(base), forgejo.IssueCommentsURL(base), comment}
+		want := []string{root, root + "/issues/7/comments", root + "/issues/comments/42"}
+		if !ok || !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", repo, got, want)
+		}
+	}
+}
+
+// TestResolveRefusesADotSegmentBeforeAnyToken: a client resolves `.` and `..`
+// off the path, so neither may name an owner or a repository.
+func TestResolveRefusesADotSegmentBeforeAnyToken(t *testing.T) {
+	t.Parallel()
+	for _, repo := range []string{"./app", "../app", "acme/.", "acme/..", ".//app", "/app", "acme/"} {
+		auth, base, ref := forgejo.Resolve(env(), repo, "7")
+		if ref == nil || ref.Code != forgejo.CodeBadTarget || auth.Stdin() != "" || base != "" {
+			t.Errorf("%q = %v, config %q, base %q; want a bad-target refusal with no credential", repo, ref, auth.Stdin(), base)
+		}
+	}
+}
+
 // TestResolveRefusesLineBreak proves a token carrying a newline refuses before
 // any curl argv or config can be built.
 func TestResolveRefusesLineBreak(t *testing.T) {
@@ -183,6 +215,11 @@ func TestResolution(t *testing.T) {
 		{name: "no resolver", comment: map[string]any{"id": float64(1)}},
 		{name: "null resolver", comment: map[string]any{"resolver": nil}},
 		{name: "resolved", comment: map[string]any{"resolver": map[string]any{"login": "rev"}}, wantResolved: true},
+		{name: "resolved by id", comment: map[string]any{"resolver": map[string]any{"id": float64(9)}}, wantResolved: true},
+		{name: "empty resolver", comment: map[string]any{"resolver": map[string]any{}}, wantUnread: true},
+		{name: "resolver with no user", comment: map[string]any{"resolver": map[string]any{"full_name": "Rev"}}, wantUnread: true},
+		{name: "blank login", comment: map[string]any{"resolver": map[string]any{"login": ""}}, wantUnread: true},
+		{name: "zero id", comment: map[string]any{"resolver": map[string]any{"id": float64(0)}}, wantUnread: true},
 		{name: "string resolver", comment: map[string]any{"resolver": "rev"}, wantUnread: true},
 		{name: "true resolver", comment: map[string]any{"resolver": true}, wantUnread: true},
 		{name: "false resolver", comment: map[string]any{"resolver": false}, wantUnread: true},

@@ -148,3 +148,17 @@ func TestForgejoReadsReviewCommentsOnce(t *testing.T) {
 		t.Errorf("inline links = %d, %v; want all 60", len(links), err)
 	}
 }
+
+// TestForgejoThreadsKeepTheHostsStderr: a comment read that succeeds can still
+// say something, and the sidecar the gates stage it into must carry it.
+func TestForgejoThreadsKeepTheHostsStderr(t *testing.T) {
+	t.Parallel()
+	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
+		forgejoReviewsPage(1):        forgejoReviewList(1, `[{"id":301,"state":"COMMENT"}]`),
+		forgejoReviewComments("301"): {stdout: forgejoOpenComment, stderr: "warning: slow host"},
+	}}
+	threads, stderr, err := forgejoHost{}.threads(context.Background(), cmdr, forgejoEnv(), "acme/app", "7")
+	if err != nil || len(threads) != 1 || !strings.Contains(stderr, "slow host") {
+		t.Errorf("threads = %d, stderr = %q, err = %v; want the host's note kept", len(threads), stderr, err)
+	}
+}
