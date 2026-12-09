@@ -76,4 +76,9 @@ func TestForgejoSummaryListIsOneRead(t *testing.T) {
 	if err != nil || len(got) != 120 || len(cmdr.calls) != 1 {
 		t.Fatalf("comments = %d, calls = %d, err = %v; want 120 from one call", len(got), len(cmdr.calls), err)
 	}
+	// The fake maps a paged route onto the bare one, so the read itself is
+	// compared: no page or limit may reach the host.
+	if key := routeKey(cmdr.calls[0]); key != route {
+		t.Errorf("read %q, want the bare list %q", key, route)
+	}
 }

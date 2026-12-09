@@ -77,6 +77,7 @@ func TestForgejoReplyRefusesBeforeAnyWrite(t *testing.T) {
 		{name: "no review", repo: "acme/app", pr: "7", root: `{"id":11,"path":"a.go","position":3}`, rootID: "11"},
 		{name: "dotted repo", repo: "acme/..", pr: "7", root: forgejoRoot(`,"position":3`), rootID: "11"},
 		{name: "traversing pr", repo: "acme/app", pr: "7/../../user", root: forgejoRoot(`,"position":3`), rootID: "11"},
+		{name: "non-numeric review", repo: "acme/app", pr: "7", root: `{"id":11,"pull_request_review_id":"301/../x","path":"a.go","position":3}`, rootID: "11"},
 		{name: "non-numeric root", repo: "acme/app", pr: "7", root: forgejoRoot(`,"position":3`), rootID: "11/../x"},
 	} {
 		cmdr := forgejoReplyCommander(t, tc.root, forgejoAnswer("200 OK", `{"id":99}`))

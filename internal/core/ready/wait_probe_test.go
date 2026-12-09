@@ -3,6 +3,7 @@ package readycore
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -168,6 +169,46 @@ func TestWaitParsePullStatusLines(t *testing.T) {
 			assertPullStatusLine(t, tc.status, tc.body, tc.cached, tc.wantSHA, tc.wantErr)
 		})
 	}
+}
+
+// fixedHost answers every call with one raw `gh api --include` document.
+type fixedHost struct{ res core.Result }
+
+func (fixedHost) LookPath(string) error { return nil }
+func (h fixedHost) Run(context.Context, *core.Command) (core.Result, error) {
+	return h.res, nil
+}
+
+// TestWaitPullReadsTheHostsStatusBehindAProxy: gh exits non-zero on a 304 and
+// a 4xx alike, so the exit gate reads the host's own status, not the tunnel's.
+func TestWaitPullReadsTheHostsStatusBehindAProxy(t *testing.T) {
+	t.Parallel()
+	for name, answer := range map[string]string{
+		"direct 304":  "HTTP/2 304\r\n\r\n",
+		"proxied 304": waitTunnel + "HTTP/2 304\r\n\r\n",
+	} {
+		if got, ref := pullAfterExit(t, answer); ref != nil || !reflect.DeepEqual(got, waitCachedPull) {
+			t.Errorf("%s: got %v, %v; want the cached pull request", name, got, ref)
+		}
+	}
+	for name, answer := range map[string]string{
+		"direct 403":  "HTTP/2 403\r\n\r\n{}",
+		"proxied 403": waitTunnel + "HTTP/2 403\r\n\r\n{}",
+	} {
+		if got, ref := pullAfterExit(t, answer); ref == nil {
+			t.Errorf("%s: a refused read answered %v", name, got)
+		}
+	}
+}
+
+var waitCachedPull = map[string]any{"state": "open", "head": map[string]any{"sha": "cached"}}
+
+// pullAfterExit reads the pull request once, from a gh that exited non-zero.
+func pullAfterExit(t *testing.T, answer string) (map[string]any, *core.RefusalError) {
+	t.Helper()
+	host := fixedHost{core.Result{Stdout: answer, ExitCode: 1}}
+	req := &core.ReadRequest{Repo: "acme/app", Pr: "42", Runtime: &core.Runtime{Commander: host}}
+	return (&WaitProbe{cached: waitCachedPull}).pull(t.Context(), req)
 }
 
 func assertPullStatusLine(t *testing.T, status, body string, cached map[string]any, wantSHA string, wantErr bool) {
