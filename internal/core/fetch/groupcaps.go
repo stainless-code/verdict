@@ -7,7 +7,6 @@ import (
 
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
-	"github.com/stainless-code/verdict/internal/jq"
 )
 
 // groupLimit is one plan group's actual resolved byte cap and increment
@@ -163,7 +162,7 @@ func overGroupCap(
 			fmt.Fprint(r.Diag, core.Msgf("» chunking opted in for group %s — single file over cap%s, keeping the advisory "+
 				"refusal (split the range or narrow, or override the cap deliberately)\n", limit.ID, blockedTail(blocked)))
 		}
-		ref := groupCapRefusal(limit, total, files.all)
+		ref := groupCapRefusal(limit, total, files.planned)
 		if offersSlices(limit) && retryClears() {
 			offerSlices(ref, files.planned, paths)
 		}
@@ -227,36 +226,16 @@ func orEmptyCapSource(source string) string {
 }
 
 // splitCandidatesFor offers the largest member file, everything but the
-// largest, and a range half-split for one group, with byte estimates.
-func splitCandidatesFor(table []fileSlice, files map[string]bool, total int64) []any {
-	members := make([]fileSlice, 0, len(table))
-	for i := range table {
-		if files[table[i].path] {
-			members = append(members, table[i])
+// largest, and a range half-split for one group, with byte estimates. It reads
+// the planned table, so a withheld member is neither named nor counted.
+func splitCandidatesFor(planned []fileSlice, files map[string]bool, total int64) []any {
+	members := make([]fileSlice, 0, len(planned))
+	for i := range planned {
+		if files[planned[i].path] {
+			members = append(members, planned[i])
 		}
 	}
-	if len(members) == 0 {
-		return []any{}
-	}
-	sorted := append([]fileSlice{}, members...)
-	slices.SortFunc(sorted, compareFileSlices)
-	top := sorted[0]
-	restBytes := max(total-top.size, 0)
-	rest := make([]string, 0, len(sorted)-1)
-	for _, member := range sorted[1:] {
-		rest = append(rest, member.path)
-	}
-	half := (total + 1) / 2
-	out := []any{jq.NewObj(
-		keyKind, "paths", keyFiles, []any{top.path}, keyEstimated, top.size,
-		keySuggestion, fmt.Sprintf("re-fetch narrowed to -- %s (~%d bytes)", narrowArg(top.path), top.size))}
-	if len(rest) > 0 {
-		out = append(out, restSplit(top, rest, restBytes))
-	}
-	out = append(out, jq.NewObj(
-		keyKind, modeRange, keyFiles, []any{}, keyEstimated, half,
-		keySuggestion, fmt.Sprintf("split the range in half (~%d bytes each): fetch-local --range/--base, fetch --base-sha/--since", half)))
-	return out
+	return suggestSplits(members, total)
 }
 
 // capSummarySource joins the distinct group cap origins for the chunk

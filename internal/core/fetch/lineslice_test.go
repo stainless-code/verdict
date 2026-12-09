@@ -306,6 +306,34 @@ func assertKeptFileOffered(t *testing.T, listed string) {
 	}
 }
 
+// TestOverCapRefusalNeverNamesAWithheldFile proves every part of the refusal
+// reads the diff the privacy exclusions already filtered: the message, the
+// printed candidates, and the candidates the envelope carries never name a file
+// that is withheld, wherever it ranks by size.
+func TestOverCapRefusalNeverNamesAWithheldFile(t *testing.T) {
+	for _, tc := range []struct{ name, listed string }{
+		{name: "per-group", listed: "big.go\nprivate/blob.json\n"},
+		{name: "whole-diff", listed: "a.txt\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { requireNoWithheldName(t, tc.listed) })
+	}
+}
+
+func requireNoWithheldName(t *testing.T, listed string) {
+	t.Helper()
+	_, diag, err := runWithWithheldWideFile(t, listed, false)
+	ref := requireRefusal(t, err, "diff-too-large")
+	candidates := jq.PrettyOrdered(ref.Candidates)
+	for part, text := range map[string]string{"message": ref.Message, "printed candidates": diag, "envelope candidates": candidates} {
+		if strings.Contains(text, "blob.json") {
+			t.Errorf("%s names the withheld file:\n%s", part, text)
+		}
+	}
+	if !strings.Contains(candidates, "big.go") {
+		t.Errorf("candidates lost the kept file:\n%s", candidates)
+	}
+}
+
 // TestSliceWriteFailureNamesItsChunk proves a sliced plan that cannot be
 // written blames the chunk holding the unplaceable member.
 func TestSliceWriteFailureNamesItsChunk(t *testing.T) {

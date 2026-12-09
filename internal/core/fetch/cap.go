@@ -136,7 +136,7 @@ func overCap(r *session, res *config.Resolved, fullDiff string, total int64, lim
 		"diff %d bytes exceeds cap %d bytes — split the range (fetch-local --range/--base, fetch --base-sha) "+
 			"or exclude files with --ignore <glob>, then re-fetch (override deliberate exceptions only: "+
 			"REVIEW_MAX_BYTES=<n> or the typed max_bytes default)\n"+diffFitNext, total, lim.maxBytes)}
-	refusal.Candidates = suggestSplits(fullDiff, total)
+	refusal.Candidates = suggestSplits(files.planned, total)
 	// An overridden cap turns chunking off, so only the built-in one can offer.
 	if !optIn.active && lim.source == "" {
 		offerSlices(refusal, files.planned, paths)
@@ -240,23 +240,24 @@ func chunkPlanOK(files capTable, maxBytes int64) bool {
 	return len(files.all) > 0 && blocked == ""
 }
 
-// suggestSplits offers the largest file alone,
-// everything-but-largest (up to 10 files named), and a range half-split,
-// with byte estimates. Empty when the diff holds no parseable slices.
-func suggestSplits(fullDiff string, total int64) []any {
-	table := chunkFileTable(fullDiff)
-	if len(table) == 0 {
+// suggestSplits offers the largest file alone, everything-but-largest (up to
+// 10 files named), and a range half-split, with byte estimates. It reads the
+// table the chunk writer plans from, so a withheld file is neither named nor
+// counted. Empty when the diff holds no parseable slices.
+func suggestSplits(planned []fileSlice, total int64) []any {
+	if len(planned) == 0 {
 		return []any{}
 	}
-	sorted := append([]fileSlice{}, table...)
+	sorted := append([]fileSlice{}, planned...)
 	// Largest first: numeric reverse on the size, whole-line comparison
 	// breaking ties — equal sizes order by path bytes ascending.
 	slices.SortFunc(sorted, compareFileSlices)
 	top := sorted[0]
-	restBytes := max(total-top.size, 0)
 	var rest []string
+	var restBytes int64
 	for _, s := range sorted[1:] {
 		rest = append(rest, s.path)
+		restBytes += s.size
 	}
 	half := (total + 1) / 2
 	out := []any{

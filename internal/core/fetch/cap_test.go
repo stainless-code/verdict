@@ -298,7 +298,7 @@ func assertNarrowSuggestion(t *testing.T, path, arg string) {
 	diff := "diff --git a/kept.txt b/kept.txt\n" + strings.ReplaceAll(hunk, "@P@", "kept.txt") +
 		"diff --git a/" + path + " b/" + path + "\n" +
 		strings.ReplaceAll(hunk, "@P@", path) + strings.ReplaceAll(hunk, "@P@", path)
-	first, ok := suggestSplits(writeTemp(t, "full.diff", diff), int64(len(diff)))[0].(*jq.Obj)
+	first, ok := suggestSplits(chunkFileTable(writeTemp(t, "full.diff", diff)), int64(len(diff)))[0].(*jq.Obj)
 	if !ok {
 		t.Fatalf("first candidate is not a jq object")
 	}
