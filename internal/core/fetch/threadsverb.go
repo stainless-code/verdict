@@ -278,8 +278,9 @@ func forgejoThreadFeed(
 	return feed, revErr != nil || !complete, revErr
 }
 
-// bitbucketThreadFeed re-reads the comment pages. A page that cannot be read
-// fails the refresh, so the previous feed stays.
+// bitbucketThreadFeed re-reads the comment pages. A page that cannot be read,
+// or a walk the page cap or a repeated cursor cut short, fails the refresh, so
+// the previous feed stays; only a complete feed replaces it.
 func bitbucketThreadFeed(ctx context.Context, s *session, repo, pr string) ([]threadscore.Thread, bool, error) {
 	auth, base, ref := bitbucket.Resolve(s.env, repo, pr)
 	if ref != nil {
@@ -289,7 +290,10 @@ func bitbucketThreadFeed(ctx context.Context, s *session, repo, pr string) ([]th
 	if err != nil {
 		return nil, true, err
 	}
-	return threadscore.FromBitbucket(comments), truncated, nil
+	if truncated {
+		return nil, true, internalErrorf("bitbucket comment pages ended early (page cap or repeated next cursor)")
+	}
+	return threadscore.FromBitbucket(comments), false, nil
 }
 
 // azureThreadFeed re-reads the Azure thread list.

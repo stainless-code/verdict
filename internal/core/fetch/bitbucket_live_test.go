@@ -2,6 +2,7 @@ package fetchcore
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -37,6 +38,30 @@ func TestBitbucketThreadFeedRefusesAnUnreadPage(t *testing.T) {
 			bitbucketCall(testBitbucketFirst): {stdout: first},
 			bitbucketCall(next):               second,
 		})
+		if feed, _, err := bitbucketThreadFeed(context.Background(), s, "o/r", "7"); err == nil {
+			t.Errorf("%s: the feed read %d thread(s) with no error", name, len(feed))
+		}
+	}
+}
+
+// TestBitbucketThreadFeedRefusesACutShortWalk pins that a walk the page cap or
+// a repeated cursor ended is no feed: it would replace a whole one.
+func TestBitbucketThreadFeedRefusesACutShortWalk(t *testing.T) {
+	t.Parallel()
+	page := func(next string) scriptResult {
+		return scriptResult{stdout: `{"values":[{"id":1,"inline":{"path":"a.go"},"content":{"raw":"x"}}],"next":"` + next + `"}`}
+	}
+	at := func(n int) string { return bitbucketTestBase + "/comments?page=" + strconv.Itoa(n) }
+	capped := map[string]scriptResult{bitbucketCall(testBitbucketFirst): page(at(2))}
+	for n := 2; n <= providerMaxPages; n++ {
+		capped[bitbucketCall(at(n))] = page(at(n + 1))
+	}
+	repeated := map[string]scriptResult{
+		bitbucketCall(testBitbucketFirst): page(at(2)),
+		bitbucketCall(at(2)):              page(testBitbucketFirst),
+	}
+	for name, routes := range map[string]map[string]scriptResult{"page cap": capped, "repeated cursor": repeated} {
+		s, _, _ := bitbucketSession(t, routes)
 		if feed, _, err := bitbucketThreadFeed(context.Background(), s, "o/r", "7"); err == nil {
 			t.Errorf("%s: the feed read %d thread(s) with no error", name, len(feed))
 		}
