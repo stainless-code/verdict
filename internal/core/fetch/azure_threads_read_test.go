@@ -17,6 +17,7 @@ var azureThreadsTarget = azure.Target{Org: "https://example.invalid", Project: "
 // not the thread list: none may read as a pull request with no threads.
 var azureUnreadableThreads = map[string]string{
 	"empty": ``, "null": `null`, "an object": `{"value":[]}`, "not json": `<html>`, "cut array": `[{"id":1},{"id":`,
+	"scalars": `[1,2]`, "a scalar among threads": `[{"id":1,"comments":[]},7]`, "a null row": `[null]`,
 }
 
 // TestAzureThreadsReadRefusesWhatIsNotAList: the threads verb reports a read

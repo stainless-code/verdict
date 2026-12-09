@@ -33,7 +33,8 @@ func TestDecodePullDocStates(t *testing.T) {
 
 func TestDecodePullDocRefusesUnknownState(t *testing.T) {
 	t.Parallel()
-	for _, raw := range []string{pullDoc("notSet", "succeeded", testHead), `{}`, `[]`, `not json`} {
+	noDraft := `{"status":"active","mergeStatus":"succeeded","lastMergeSourceCommit":{"commitId":"` + testHead + `"}}`
+	for _, raw := range []string{pullDoc("notSet", "succeeded", testHead), `{}`, `[]`, `not json`, noDraft} {
 		if _, ok := DecodePullDoc(raw); ok {
 			t.Fatalf("read %q", raw)
 		}
@@ -73,12 +74,13 @@ func TestLatestIterationIsTheHighestID(t *testing.T) {
 func TestLatestIterationRefusesShortAnswers(t *testing.T) {
 	t.Parallel()
 	for name, raw := range map[string]string{
-		"empty":       `{"count":0,"value":[]}`,
-		"no list":     `{}`,
-		"count short": `{"count":2,"value":[` + iteration(1, testHead) + `]}`,
-		"no commit":   `{"value":[{"id":1,"sourceRefCommit":{}}]}`,
-		"no id":       `{"value":[{"sourceRefCommit":{"commitId":"` + testHead + `"}}]}`,
-		"not json":    `x`,
+		"empty":        `{"count":0,"value":[]}`,
+		"no list":      `{}`,
+		"count short":  `{"count":2,"value":[` + iteration(1, testHead) + `]}`,
+		"no commit":    `{"value":[{"id":1,"sourceRefCommit":{}}]}`,
+		"no id":        `{"value":[{"sourceRefCommit":{"commitId":"` + testHead + `"}}]}`,
+		"not json":     `x`,
+		"duplicate id": iterations(iteration(2, testHead), iteration(2, testOther)),
 	} {
 		if _, ok := DecodeLatestIteration(raw); ok {
 			t.Fatalf("%s: read", name)
@@ -121,8 +123,11 @@ func TestDecodeStatusesRefusesShapeless(t *testing.T) {
 	for name, raw := range map[string]string{
 		"no list":     `{}`,
 		"count short": `{"count":3,"value":[` + status(1, "ci", "unit", "succeeded", 1) + `]}`,
-		"no name":     `{"value":[{"state":"succeeded","context":{"genre":"ci"}}]}`,
-		"no state":    `{"value":[{"context":{"name":"unit"}}]}`,
+		"no name":     `{"value":[{"id":1,"state":"succeeded","context":{"genre":"ci"}}]}`,
+		"no state":    `{"value":[{"id":1,"context":{"name":"unit"}}]}`,
+		"no id":       `{"value":[{"state":"succeeded","context":{"name":"unit"}}]}`,
+		"zero id":     `{"value":[{"id":0,"state":"succeeded","context":{"name":"unit"}}]}`,
+		"negative id": `{"value":[{"id":-4,"state":"succeeded","context":{"name":"unit"}}]}`,
 	} {
 		if _, ok := DecodeStatuses(raw); ok {
 			t.Fatalf("%s: read", name)
@@ -161,23 +166,36 @@ func TestDecodeEvaluationsRefusesCutOrShapelessAnswers(t *testing.T) {
 	}
 	row := evalRow(testBuild, "approved", true, true, false)
 	for name, raw := range map[string]string{
-		"full page":      `{"value":[` + strings.Join(full, ",") + `]}`,
-		"token":          `{"continuationToken":"abc","value":[` + row + `]}`,
-		"count short":    `{"count":4,"value":[` + row + `]}`,
-		"no list":        `{}`,
-		"no config":      `{"value":[{"status":"approved"}]}`,
-		"no enabled":     `{"value":[{"status":"approved","configuration":{"isBlocking":true,"isDeleted":false,"type":{"id":"x"}}}]}`,
-		"no blocking":    `{"value":[{"status":"approved","configuration":{"isEnabled":true,"isDeleted":false,"type":{"id":"x"}}}]}`,
-		"no deleted":     `{"value":[{"status":"approved","configuration":{"isEnabled":true,"isBlocking":true,"type":{"id":"x"}}}]}`,
-		"no type":        `{"value":[{"status":"approved","configuration":{"isEnabled":true,"isBlocking":true,"isDeleted":false}}]}`,
-		"no status":      `{"value":[{"configuration":{"isEnabled":true,"isBlocking":true,"isDeleted":false,"type":{"id":"x"}}}]}`,
-		"not json":       `x`,
-		"empty is nil":   `{"value":null}`,
-		"non-null token": `{"continuationToken":1,"value":[]}`,
+		"one past the cap": `{"value":[` + strings.Join(append(full, full[0]), ",") + `]}`,
+		"token":            `{"continuationToken":"abc","value":[` + row + `]}`,
+		"count short":      `{"count":4,"value":[` + row + `]}`,
+		"no list":          `{}`,
+		"no config":        `{"value":[{"status":"approved"}]}`,
+		"no enabled":       `{"value":[{"status":"approved","configuration":{"isBlocking":true,"isDeleted":false,"type":{"id":"x"}}}]}`,
+		"no blocking":      `{"value":[{"status":"approved","configuration":{"isEnabled":true,"isDeleted":false,"type":{"id":"x"}}}]}`,
+		"no deleted":       `{"value":[{"status":"approved","configuration":{"isEnabled":true,"isBlocking":true,"type":{"id":"x"}}}]}`,
+		"no type":          `{"value":[{"status":"approved","configuration":{"isEnabled":true,"isBlocking":true,"isDeleted":false}}]}`,
+		"no status":        `{"value":[{"configuration":{"isEnabled":true,"isBlocking":true,"isDeleted":false,"type":{"id":"x"}}}]}`,
+		"not json":         `x`,
+		"empty is nil":     `{"value":null}`,
+		"non-null token":   `{"continuationToken":1,"value":[]}`,
 	} {
 		if _, ok := DecodeEvaluations(raw); ok {
 			t.Fatalf("%s: read", name)
 		}
+	}
+}
+
+// TestDecodeEvaluationsAcceptsAWholeHundred: a complete answer of exactly the
+// cap, with a matching count and no continuation token, is not a cut one.
+func TestDecodeEvaluationsAcceptsAWholeHundred(t *testing.T) {
+	t.Parallel()
+	rows := make([]string, EvaluationsTop)
+	for i := range rows {
+		rows[i] = evalRow(testBuild, "approved", true, true, false)
+	}
+	if got, ok := DecodeEvaluations(`{"count":100,"value":[` + strings.Join(rows, ",") + `]}`); !ok || len(got) != EvaluationsTop {
+		t.Fatalf("a whole hundred read %d rows, ok=%v", len(got), ok)
 	}
 }
 
@@ -195,7 +213,7 @@ func TestEvaluationsURLPinsTheVersionAndThePage(t *testing.T) {
 	target := Target{Org: "https://dev.azure.com/acme", Project: "My Proj", Repo: "r", PR: 7}
 	got, ok := target.EvaluationsURL(testProj)
 	want := "https://dev.azure.com/acme/My%20Proj/_apis/policy/evaluations?artifactId=" +
-		"vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" + testProj + "%2F7&$top=100&api-version=7.1-preview.1"
+		"vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" + testProj + "%2F7&$top=101&api-version=7.1-preview.1"
 	if !ok || got != want {
 		t.Fatalf("got %q ok=%v, want %q", got, ok, want)
 	}
@@ -318,6 +336,19 @@ func TestCIKeepsTheNewestStatusPerName(t *testing.T) {
 		{Genre: "ci", Name: "b", State: "failed", Iteration: 3, ID: 4},
 	}))
 	if checkNames(checks) != "ci/a=pass,ci/b=fail" {
+		t.Fatalf("got %q", checkNames(checks))
+	}
+}
+
+// TestCIKeepsDifferentPairsApart: two statuses that spell one display name
+// are still two statuses, and a failure is never shadowed by the other's pass.
+func TestCIKeepsDifferentPairsApart(t *testing.T) {
+	t.Parallel()
+	checks, _ := CI(ciInput(t, "succeeded", []CommitStatus{
+		{Genre: "a", Name: "b/c", State: "succeeded", Iteration: 3, ID: 2},
+		{Genre: "a/b", Name: "c", State: "failed", Iteration: 3, ID: 1},
+	}))
+	if checkNames(checks) != "a/b/c=pass,a/b/c=fail" {
 		t.Fatalf("got %q", checkNames(checks))
 	}
 }

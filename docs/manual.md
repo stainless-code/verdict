@@ -8815,10 +8815,19 @@ body thread with a warning plus a `withheld` entry in `post.json`.
 `az rest` transport and the same completeness rules as every host: a read that
 fails, answers nothing readable, is capped or cut short, or leaves out a field
 the rule needs is an error, never a smaller list. `az rest` returns only the body, so
-the continuation header is unreadable; every list asks for at most 100 rows and
-treats a body continuation token or a row count that disagrees with the rows as
-cut short. `ready` reads the pull request, its newest iteration, the head's
-statuses, the blocking policy evaluations, the reviewers, and the threads.
+the continuation header is unreadable, and each list carries the guard its
+endpoint allows. The policy evaluations are the one list that pages: the read
+asks for 101 rows and refuses an answer of more than 100, a body continuation
+token, a `count` that disagrees with the rows, or a row missing a field the rule
+needs, while a complete answer of exactly 100 passes. The threads, iterations,
+statuses, and reviewers come back as one document, so each is held to a `count`
+that agrees with its rows and to a capture that was not cut at its cap; a status
+with no positive `id`, a duplicate iteration `id`, and a pull request with no
+`isDraft` flag are no answer either. The changed-files compare asks for 1000 rows
+and refuses an answer that does not say it includes every change. `ready` reads
+the pull request, its newest iteration, the head's statuses, the blocking policy
+evaluations, and the threads; `pr-wait` reads the reviewers too, for
+`review-changed`.
 
 The checks follow one rule. Every policy evaluation that is enabled, blocking,
 and not deleted is a CI row, except the policy types that are not CI: the
@@ -8826,17 +8835,19 @@ minimum-reviewer, required-reviewer, work-item-link, and merge-strategy
 policies. A type the build does not recognize is CI, so a new blocking policy can
 fail a pull request and never pass silently. An `approved` evaluation counts as a
 pass, `rejected` and `broken` as failing, and `queued` and `running` as pending.
-A Build policy that reads `approved` is trusted only when a build or an
-iteration status ties it to the head: the evaluation does not name a commit, so
-without a succeeded status for the newest iteration it reads as unknown and
-blocks as `signal-unknown`. A repository whose only CI is a Build policy therefore
+A Build policy that reads `approved` is trusted only when a status ties it to
+the head: the evaluation does not name a commit, so unless some status with the
+state `succeeded` was posted for the newest iteration it reads as unknown and
+blocks as `signal-unknown`. Any succeeded status on the newest iteration ties it,
+whatever its genre or name; the tie does not check that the status is a build's. A repository whose only CI is a Build policy therefore
 reads `signal-unknown` until it posts a status, which is the cost of never
 passing on a result that may belong to an older push. The evaluations call is the
 `7.1-preview.1` preview API and is pinned; any other shape is unreadable.
 
 The head is `lastMergeSourceCommit`, and it must equal the newest iteration's
 `sourceRefCommit`; when it does not, the head is untied and every check reads as
-unknown. Of the statuses, the newest of each `genre/name` wins. A `succeeded`
+unknown. Of the statuses, the newest (highest `id`) of each genre and name pair
+wins; two pairs that spell the same `genre/name` are still two statuses. A `succeeded`
 status that names no iteration reads as unknown, and a status for an older
 iteration is ignored. `mergeStatus` of `queued` or `notSet` makes the CI read
 unknown, `succeeded` reads `MERGEABLE`, and `conflicts` reads `CONFLICTING`. A

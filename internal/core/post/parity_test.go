@@ -187,7 +187,7 @@ func azureThreadPages() []string { return []string{azureRead + azureBase + "/thr
 // azureEvaluationsLine is the policy read ready's CI answer comes from.
 func azureEvaluationsLine() string {
 	return azureRead + azureOrg + "/acme/_apis/policy/evaluations?artifactId=vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" +
-		azureProject + "%2F7&$top=100&api-version=7.1-preview.1"
+		azureProject + "%2F7&$top=101&api-version=7.1-preview.1"
 }
 
 func azureParity(t *testing.T, story *parityStory) parityRoutes {

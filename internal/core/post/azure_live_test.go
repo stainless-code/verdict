@@ -204,11 +204,11 @@ const (
 	azureIterationsRoute  = azureReadPrefix + azureBase + "/iterations?api-version=7.1"
 	azureStatusesRoute    = azureReadPrefix + azureBase + "/statuses?api-version=7.1"
 	azureEvaluationsRoute = azureReadPrefix + azureOrg + "/acme/_apis/policy/evaluations?artifactId=" +
-		"vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" + azureTestProject + "%2F7&$top=100&api-version=7.1-preview.1"
+		"vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" + azureTestProject + "%2F7&$top=101&api-version=7.1-preview.1"
 )
 
 func azurePullDoc(merge, head string) string {
-	return `{"status":"active","mergeStatus":"` + merge + `","lastMergeSourceCommit":{"commitId":"` + head + `"},` +
+	return `{"status":"active","mergeStatus":"` + merge + `","isDraft":false,"lastMergeSourceCommit":{"commitId":"` + head + `"},` +
 		`"repository":{"project":{"id":"` + azureTestProject + `"}},"createdBy":{"id":"author"}}`
 }
 

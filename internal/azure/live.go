@@ -58,8 +58,8 @@ type PullDoc struct {
 }
 
 // DecodePullDoc reads the pull request. A state Azure does not define is no
-// read; the draft flag is read as false when the host leaves it out, because a
-// draft always says so.
+// read, and neither is a document with no draft flag: ready leans on it, so an
+// absent flag is never taken to mean false.
 func DecodePullDoc(raw string) (PullDoc, bool) {
 	var doc struct {
 		Status                string `json:"status"`
@@ -76,19 +76,19 @@ func DecodePullDoc(raw string) (PullDoc, bool) {
 		CreatedBy struct {
 			ID string `json:"id"`
 		} `json:"createdBy"`
-		IsDraft bool `json:"isDraft"`
+		IsDraft *bool `json:"isDraft"`
 	}
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return PullDoc{}, false
 	}
 	state, ok := stateByStatus[doc.Status]
-	if !ok {
+	if !ok || doc.IsDraft == nil {
 		return PullDoc{}, false
 	}
 	return PullDoc{
 		State: state, Merge: mergeOf(doc.MergeStatus), Head: doc.LastMergeSourceCommit.CommitID,
 		Body: doc.Description, ProjectID: doc.Repository.Project.ID, AuthorID: doc.CreatedBy.ID,
-		MergeStatus: doc.MergeStatus, Draft: doc.IsDraft,
+		MergeStatus: doc.MergeStatus, Draft: *doc.IsDraft,
 	}, true
 }
 
@@ -145,10 +145,12 @@ func DecodeLatestIteration(raw string) (Iteration, bool) {
 		return Iteration{}, false
 	}
 	var latest Iteration
+	seen := make(map[int]bool, len(list))
 	for i := range list {
-		if !list[i].valid() {
+		if !list[i].valid() || seen[list[i].ID] {
 			return Iteration{}, false
 		}
+		seen[list[i].ID] = true
 		if list[i].ID > latest.ID {
 			latest = Iteration{ID: list[i].ID, Source: list[i].SourceRefCommit.CommitID}
 		}
@@ -183,13 +185,19 @@ type CommitStatus struct {
 	ID        int
 }
 
-// Key is the status identity a newer post replaces.
+// Key is the status's display name, genre/name.
 func (s CommitStatus) Key() string {
 	if s.Genre == "" {
 		return s.Name
 	}
 	return s.Genre + "/" + s.Name
 }
+
+// statusIdentity is what a newer post replaces: the pair itself, since two
+// different pairs can spell the same display name.
+type statusIdentity struct{ genre, name string }
+
+func (s CommitStatus) identity() statusIdentity { return statusIdentity{s.Genre, s.Name} }
 
 type statusRow struct {
 	IterationID *int   `json:"iterationId"`
@@ -198,14 +206,16 @@ type statusRow struct {
 		Genre string `json:"genre"`
 		Name  string `json:"name"`
 	} `json:"context"`
-	ID int `json:"id"`
+	ID *int `json:"id"`
 }
 
+// status reads one row. The id orders two posts of one name, so a row without a
+// positive one cannot be placed against its twin and is no answer.
 func (r *statusRow) status() (CommitStatus, bool) {
-	if r.Context.Name == "" || r.State == "" {
+	if r.Context.Name == "" || r.State == "" || r.ID == nil || *r.ID <= 0 {
 		return CommitStatus{}, false
 	}
-	status := CommitStatus{Genre: r.Context.Genre, Name: r.Context.Name, State: r.State, ID: r.ID}
+	status := CommitStatus{Genre: r.Context.Genre, Name: r.Context.Name, State: r.State, ID: *r.ID}
 	if r.IterationID != nil {
 		status.Iteration = *r.IterationID
 	}
@@ -240,10 +250,11 @@ type Evaluation struct {
 	Deleted  bool
 }
 
-// EvaluationsTop is the page size the evaluations read asks for. `az rest`
+// EvaluationsTop is the most evaluations one pull request is read with. `az rest`
 // hands back the body and never the response headers, so a continuation header
-// cannot be read: a list as long as the page, or one that names a continuation
-// token itself, is treated as cut short.
+// cannot be read: the read asks for one row more than this, and a page that
+// fills that extra row, or one that names a continuation token itself, is cut
+// short. A complete answer of exactly this many rows passes.
 const EvaluationsTop = 100
 
 // The one preview version the policy evaluations read is pinned to. The API has
@@ -260,7 +271,7 @@ func (t Target) EvaluationsURL(projectID string) (string, bool) {
 	}
 	artifact := "vstfs:///CodeReview/CodeReviewId/" + projectID + slash + strconv.Itoa(t.PR)
 	return t.Org + slash + url.PathEscape(t.Project) + "/_apis/policy/evaluations?artifactId=" +
-		url.QueryEscape(artifact) + "&$top=" + strconv.Itoa(EvaluationsTop) + "&" + evaluationsQuery, true
+		url.QueryEscape(artifact) + "&$top=" + strconv.Itoa(EvaluationsTop+1) + "&" + evaluationsQuery, true
 }
 
 // The evaluation statuses Azure defines.
@@ -322,7 +333,7 @@ func DecodeEvaluations(raw string) ([]Evaluation, bool) {
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil || doc.Value == nil || continues(doc.ContinuationToken) {
 		return nil, false
 	}
-	if len(doc.Value) >= EvaluationsTop || countMismatch(doc.Count, len(doc.Value)) {
+	if len(doc.Value) > EvaluationsTop || countMismatch(doc.Count, len(doc.Value)) {
 		return nil, false
 	}
 	out := make([]Evaluation, 0, len(doc.Value))
@@ -411,21 +422,23 @@ func CI(in *CIInput) (checks []Check, unknown string) {
 // for the head: the ones posted for the newest iteration or for the pull
 // request as a whole. A status for an older iteration says nothing about it.
 func headStatuses(all []CommitStatus, latest int) []CommitStatus {
-	newest := map[string]CommitStatus{}
+	newest := map[statusIdentity]CommitStatus{}
 	for _, status := range all {
 		if speaksForHead(status, latest) {
 			keepNewer(newest, status)
 		}
 	}
 	out := slices.Collect(maps.Values(newest))
-	slices.SortFunc(out, func(a, b CommitStatus) int { return strings.Compare(a.Key(), b.Key()) })
+	slices.SortFunc(out, func(a, b CommitStatus) int {
+		return cmp.Or(strings.Compare(a.Key(), b.Key()), strings.Compare(a.Genre, b.Genre))
+	})
 	return out
 }
 
 // keepNewer stores a status unless a newer one of the same name is held.
-func keepNewer(held map[string]CommitStatus, status CommitStatus) {
-	if prior, seen := held[status.Key()]; !seen || status.ID > prior.ID {
-		held[status.Key()] = status
+func keepNewer(held map[statusIdentity]CommitStatus, status CommitStatus) {
+	if prior, seen := held[status.identity()]; !seen || status.ID > prior.ID {
+		held[status.identity()] = status
 	}
 }
 

@@ -88,7 +88,7 @@ func TestAzureChangedFilesSplicesOnlyCommitIds(t *testing.T) {
 }
 
 func azPullDoc(status string) string {
-	return `{"status":"` + status + `","mergeStatus":"succeeded","lastMergeSourceCommit":{"commitId":"` + azNew + `"},"createdBy":{"id":"alice"}}`
+	return `{"status":"` + status + `","mergeStatus":"succeeded","isDraft":false,"lastMergeSourceCommit":{"commitId":"` + azNew + `"},"createdBy":{"id":"alice"}}`
 }
 
 func azIterations(sha string) core.Result {
@@ -108,7 +108,7 @@ func TestAzureLivePR(t *testing.T) {
 		{name: "merged", pull: azPullDoc("completed"), iter: azIterations(azNew), state: "MERGED", ok: true},
 		{name: "closed", pull: azPullDoc("abandoned"), iter: azIterations(azNew), state: "CLOSED", ok: true},
 		{name: "head moved", pull: azPullDoc("active"), iter: azIterations(azOld)},
-		{name: "no head", pull: `{"status":"active","mergeStatus":"succeeded"}`, iter: azIterations(azNew)},
+		{name: "no head", pull: `{"status":"active","mergeStatus":"succeeded","isDraft":false}`, iter: azIterations(azNew)},
 		{name: "no iteration read", pull: azPullDoc("active"), iter: core.Result{Stderr: "boom", ExitCode: 1}},
 		{name: "no iterations", pull: azPullDoc("active"), iter: core.Result{Stdout: `{"value":[]}`}},
 		{name: "unknown state", pull: azPullDoc("weird"), iter: azIterations(azNew)},
@@ -213,7 +213,7 @@ func TestAzureReactionsFailClosed(t *testing.T) {
 			h.routes[azSelfRoute] = core.Result{Stdout: `{"authenticatedUser":{"providerDisplayName":"Verdict"}}`}
 		},
 		"no author": func(h *bbHost) {
-			h.routes[azPullRoute] = core.Result{Stdout: `{"status":"active","mergeStatus":"succeeded"}`}
+			h.routes[azPullRoute] = core.Result{Stdout: `{"status":"active","mergeStatus":"succeeded","isDraft":false}`}
 		},
 		"pull failed": func(h *bbHost) { h.routes[azPullRoute] = core.Result{Stderr: "boom", ExitCode: 1} },
 	} {

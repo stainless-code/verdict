@@ -26,7 +26,7 @@ const (
 	azStatusRoute  = azRead + azBase + "/statuses?api-version=7.1"
 	azThreadsRoute = azRead + azBase + "/threads?api-version=7.1"
 	azEvalRoute    = azRead + azOrg + "/acme/_apis/policy/evaluations?artifactId=" +
-		"vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" + azProject + "%2F5201&$top=100&api-version=7.1-preview.1"
+		"vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" + azProject + "%2F5201&$top=101&api-version=7.1-preview.1"
 )
 
 func azEnv() map[string]string { return map[string]string{"AZURE_DEVOPS_ORG": azOrg} }

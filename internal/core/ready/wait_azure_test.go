@@ -22,7 +22,7 @@ const (
 	waReviewersRoute = waRead + waBase + "/reviewers?api-version=7.1"
 	waThreadsRoute   = waRead + waBase + "/threads?api-version=7.1"
 	waEvalRoute      = waRead + waOrg + "/acme/_apis/policy/evaluations?artifactId=" +
-		"vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" + waProject + "%2F7&$top=100&api-version=7.1-preview.1"
+		"vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" + waProject + "%2F7&$top=101&api-version=7.1-preview.1"
 )
 
 // azureWaitHost answers exact argv lines; any other argv fails and is

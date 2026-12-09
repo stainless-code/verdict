@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/stainless-code/verdict/internal/azure"
 	"github.com/stainless-code/verdict/internal/bitbucket"
@@ -323,10 +324,24 @@ func azureThreadsRead(ctx context.Context, s *session, target azure.Target) (str
 	if res.StdoutTruncated {
 		return emptyJSONArray, true, internalErrorf("azure thread list is larger than the capture limit")
 	}
-	if _, aerr := jsonArray(res.Stdout); aerr != nil {
+	rows, aerr := jsonArray(res.Stdout)
+	if aerr != nil {
 		return emptyJSONArray, true, internalErrorf("azure thread list unreadable: %v", aerr)
 	}
+	if !allObjects(rows) {
+		return emptyJSONArray, true, internalErrorf("azure thread list unreadable: a row is not an object")
+	}
 	return res.Stdout, false, nil
+}
+
+// allObjects reports a list whose every element is a JSON object. A scalar
+// among the threads would be dropped by the feed, leaving a short list that
+// still reads as complete.
+func allObjects(rows []any) bool {
+	return !slices.ContainsFunc(rows, func(row any) bool {
+		_, ok := row.(map[string]any)
+		return !ok
+	})
 }
 
 // session builds the refresh session: the injected commander, clock, env, and
