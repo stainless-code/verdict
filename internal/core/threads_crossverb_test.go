@@ -60,7 +60,7 @@ func (c threadStubCommander) Run(_ context.Context, cmd *core.Command) (core.Res
 
 // threadPayload wraps one nodes array in the paginated GraphQL page shape.
 func threadPayload(nodes string) string {
-	return `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":` +
+	return `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":` +
 		nodes + `}}}}}`
 }
 

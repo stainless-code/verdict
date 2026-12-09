@@ -551,18 +551,23 @@ func decodeBitbucketPage(raw string) ([]map[string]any, string, error) {
 	if !ok {
 		return nil, "", shapeError("bitbucket comments page unreadable")
 	}
-	return values, bitbucketPageNext(raw), nil
+	next, ok := bitbucketPageNext(raw)
+	if !ok {
+		return nil, "", shapeError("bitbucket comments next url unreadable")
+	}
+	return values, next, nil
 }
 
-// bitbucketPageNext reads the next URL of one comments page.
-func bitbucketPageNext(raw string) string {
+// bitbucketPageNext reads the next URL of one comments page. The last page
+// names none, which is not the same as naming one that cannot be read.
+func bitbucketPageNext(raw string) (string, bool) {
 	var page struct {
 		Next string `json:"next"`
 	}
 	if err := json.Unmarshal([]byte(raw), &page); err != nil {
-		return ""
+		return "", false
 	}
-	return page.Next
+	return page.Next, true
 }
 
 // liveSHA reads the PR's current head from the same payload fetch

@@ -188,6 +188,12 @@ func TestWaitGitLabHardFailures(t *testing.T) {
 	if ref := refusalCode(t, err); ref.Code != "pr-read-failed" {
 		t.Fatalf("unreadable approvals code = %q", ref.Code)
 	}
+	for _, answer := range []string{`{}`, `{"approved_by":null}`, `{"approved_by":{}}`} {
+		host := &gitlabWaitHost{mr: gitlabMR("opened", `null`), approvals: answer, discuss: `[]`}
+		if _, err := readGitLabWait(t, host, "review-changed"); err == nil {
+			t.Errorf("approvals %s read as nobody approving", answer)
+		}
+	}
 	if _, err := readGitLabWait(t, &gitlabWaitHost{mr: `{"state":"opened"}`}, "merged"); err == nil {
 		t.Fatal("a merge request with no head read as complete")
 	}
@@ -199,7 +205,7 @@ func TestWaitGitLabHardFailures(t *testing.T) {
 func TestWaitGitLabRefusalKeepsHostError(t *testing.T) {
 	for _, failOn := range []string{"/approvals", "/discussions", "/repository/commits/"} {
 		mr := gitlabMR("opened", gitlabPipeline("success", "refs/merge-requests/7/merge", mergeCommit))
-		host := &gitlabWaitHost{mr: mr, failOn: failOn, approvals: `{}`, discuss: `[]`, commit: commitWithParents("x", waitGitLabHead)}
+		host := &gitlabWaitHost{mr: mr, failOn: failOn, approvals: `{"approved_by":[]}`, discuss: `[]`, commit: commitWithParents("x", waitGitLabHead)}
 		_, err := readGitLabWait(t, host, "review-changed")
 		ref := refusalCode(t, err)
 		if ref.Code != "pr-read-failed" || !strings.Contains(ref.Message, "403 Forbidden") {

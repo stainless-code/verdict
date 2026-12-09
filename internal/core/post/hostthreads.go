@@ -147,6 +147,10 @@ func (gitlabHost) threads(
 	if err != nil {
 		return nil, res.Stderr, jq.Sealed("slurp gitlab discussions", err)
 	}
+	// An empty list still arrives as an array, so no document is no answer.
+	if len(docs) == 0 {
+		return nil, res.Stderr, errRecheckShape
+	}
 	var discussions []any
 	for _, doc := range docs {
 		page, ok := doc.([]any)

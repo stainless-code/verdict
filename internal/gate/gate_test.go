@@ -394,7 +394,7 @@ func gateDimensions(t *testing.T, data map[string]any) []map[string]any {
 func TestGateNeverWritesOrPosts(t *testing.T) {
 	req := gateBundle(t, "["+openFinding(gateSigImp, "important")+"]")
 	cmd := &recordCommander{stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":` +
-		`{"nodes":[{"isResolved":true}]}}}}}`}
+		`{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":true}]}}}}}`}
 	req.Runtime = &core.Runtime{Now: gateNow, Commander: cmd}
 	before := bundleFingerprint(t)
 	code, _, _ := gateRun(t, []string{"--max-severity", "important", "--coverage", "warn"}, req, false)

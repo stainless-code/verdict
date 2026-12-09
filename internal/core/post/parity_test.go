@@ -86,7 +86,9 @@ type parityWire struct {
 	// name wrote every marked root.
 	forge func(stdout string) string
 	// endless is set on a host whose pages verdict walks itself.
-	endless     func(line string) (core.Result, bool)
+	endless func(line string) (core.Result, bool)
+	// unsignalled are last pages that do not say they are the last one.
+	unsignalled map[string]string
 	resolvedKey string
 	// ci names the route ready's CI read hits.
 	ci string
@@ -96,6 +98,11 @@ var parityWires = map[string]parityWire{
 	"github": {
 		routes: githubParity, resolvedKey: "isResolved", threadPages: githubThreadPages,
 		ci: "gh pr checks 7 --repo acme/app --json bucket,name,state", endless: endlessGitHub(),
+		unsignalled: map[string]string{
+			"no paging signal":         githubLastPage(``),
+			"unreadable paging signal": githubLastPage(`"pageInfo":{"hasNextPage":"true"},`),
+			"next page with no cursor": githubLastPage(`"pageInfo":{"hasNextPage":true},`),
+		},
 		forge: func(stdout string) string {
 			return strings.ReplaceAll(stdout, `"viewerDidAuthor": true`, `"viewerDidAuthor": false`)
 		},
@@ -107,6 +114,12 @@ var parityWires = map[string]parityWire{
 			return strings.ReplaceAll(stdout, `"username": "verdict-bot"`, `"username": "mallory"`)
 		},
 	},
+}
+
+// githubLastPage is one page holding one thread, with the given paging signal.
+func githubLastPage(pageInfo string) string {
+	return `{"data":{"repository":{"pullRequest":{"reviewThreads":{` + pageInfo +
+		`"nodes":[{"id":"t9","isResolved":true}]}}}}}`
 }
 
 // endlessGitHub hands out a fresh cursor on every page.
@@ -418,7 +431,15 @@ func shortReads(wire *parityWire) map[string]func(*parityHost) {
 		line := pages[len(pages)-1]
 		return line, h.routes[line]
 	}
+	answers := func(stdout string) func(*parityHost) {
+		return func(h *parityHost) {
+			line, _ := last(h)
+			h.routes[line] = core.Result{Stdout: stdout}
+		}
+	}
 	cases := map[string]func(*parityHost){
+		"empty answer": answers(""),
+		"blank answer": answers(" \n"),
 		"failed page": func(h *parityHost) {
 			line, _ := last(h)
 			h.routes[line] = core.Result{Stderr: "HTTP 502: Bad Gateway", ExitCode: 1}
@@ -428,10 +449,10 @@ func shortReads(wire *parityWire) map[string]func(*parityHost) {
 			res.StdoutTruncated = true
 			h.routes[line] = res
 		},
-		"not a thread list": func(h *parityHost) {
-			line, _ := last(h)
-			h.routes[line] = core.Result{Stdout: `{"message":"nope"}`}
-		},
+		"not a thread list": answers(`{"message":"nope"}`),
+	}
+	for name, stdout := range wire.unsignalled {
+		cases[name] = answers(stdout)
 	}
 	if wire.endless != nil {
 		cases["pages past the limit"] = func(h *parityHost) { h.endless = wire.endless }

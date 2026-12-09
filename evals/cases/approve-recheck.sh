@@ -18,8 +18,8 @@ echo "stub-gh $*" >> "${EVAL_STUBLOG:-/dev/null}"
 if [ "${1:-}" = "api" ] && [ "${2:-}" = "graphql" ]; then
   mode="$(cat "${EVAL_SANDBOX:-/tmp}/recheck-mode" 2>/dev/null || echo unreachable)"
   case "$mode" in
-    clear) printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}'; exit 0;;
-    open) printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":false},{"isResolved":false},{"isResolved":true}]}}}}}'; exit 0;;
+    clear) printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}'; exit 0;;
+    open) printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":false},{"isResolved":false},{"isResolved":true}]}}}}}'; exit 0;;
     *) echo "evals-stub-gh: threads unreachable" >&2; exit 1;;
   esac
 fi

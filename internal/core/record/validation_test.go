@@ -138,7 +138,7 @@ func validationReads(argv string) (core.Result, bool) {
 	case strings.HasSuffix(argv, coverageHead+"^{tree}"):
 		return core.Result{Stdout: coverageTree + "\n"}, true
 	case strings.Contains(argv, "graphql"):
-		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`}, true
+		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`}, true
 	case strings.Contains(argv, ".head.sha"):
 		return core.Result{Stdout: coverageHead + "\n"}, true
 	case strings.Contains(argv, "user"):

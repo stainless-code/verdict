@@ -114,12 +114,13 @@ func gitlabCompareFiles(stdout string) ([]any, error) {
 	if err != nil {
 		return nil, jq.Sealed("gitlab compare", err)
 	}
-	m, ok := jq.AsMap(doc)
-	if !ok {
+	m, _ := jq.AsMap(doc)
+	diffs, listed := m["diffs"].([]any)
+	if !listed {
 		return nil, jq.Sealed("gitlab compare", errGitLabCompareShape)
 	}
 	var out []any
-	for _, e := range jq.Elements(m["diffs"]) {
+	for _, e := range diffs {
 		em, ok := e.(map[string]any)
 		if !ok {
 			continue

@@ -132,7 +132,7 @@ func requirementCommander(t *testing.T, live *string, unresolved int, threadsFai
 	for range unresolved {
 		nodes = append(nodes, `{"isResolved":false}`)
 	}
-	cmdr.out[threads] = scriptResult{stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[` +
+	cmdr.out[threads] = scriptResult{stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[` +
 		strings.Join(nodes, ",") + `]}}}}}` + "\n"}
 	return cmdr
 }

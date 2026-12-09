@@ -24,7 +24,7 @@ func (c *checksCommander) Run(ctx context.Context, cmd *core.Command) (core.Resu
 		return c.checks, nil
 	}
 	if c.open && strings.Contains(joined, "graphql") {
-		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":false}]}}}}}`}, nil
+		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":false}]}}}}}`}, nil
 	}
 	return c.readyCommander.Run(ctx, cmd)
 }

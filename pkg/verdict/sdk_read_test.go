@@ -398,7 +398,7 @@ func TestClientReady(t *testing.T) {
 	writeFindings(t, "6101", sdkStore())
 	cmdr := &fakeCommander{t: t, rules: []cannedRule{
 		{tokens: []string{"api", "graphql"}, result: verdict.CommandResult{Stdout: `{"data":{"repository":` +
-			`{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":false},{"isResolved":true}]}}}}}`}},
+			`{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":false},{"isResolved":true}]}}}}}`}},
 		{tokens: []string{"pr", "view"}, result: verdict.CommandResult{Stdout: `{"isDraft":false,` +
 			`"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN",` +
 			`"body":"A description that is long enough to pass the thin check easily here.",` +

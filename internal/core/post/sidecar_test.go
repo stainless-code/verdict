@@ -24,7 +24,7 @@ func TestPostSidecarsOwnerOnly(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 		cmdr := &retryCommander{t: t, results: []retryResult{{
-			stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`,
+			stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`,
 		}}}
 		if _, _, err := recheckThreads(context.Background(), cmdr, nil, providerGitHub, "acme/app", "7", dir); err != nil {
 			t.Fatalf("recheck: %v", err)

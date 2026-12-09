@@ -89,6 +89,16 @@ func ReviewThreadsArgv(owner, name, pr, cursor string) []string {
 	return append(args, "-f", "query="+QueryThreadsFull)
 }
 
+// opSlurpThreads names the thread read in its errors.
+const opSlurpThreads = "slurp threads"
+
+var (
+	errNoThreadData = errors.New("payload carries no reviewThreads data")
+	errNoThreadList = errors.New("payload carries no thread list")
+	errNoPageSignal = errors.New("payload does not say whether more threads follow")
+	errNoPageCursor = errors.New("payload names no cursor for the next threads")
+)
+
 // ThreadsPage decodes one authoritative thread page: its reviewThreads
 // nodes, the next cursor ("" when the host says the list ended), and whether
 // more pages exist. A GraphQL errors payload is an error, never an empty
@@ -97,22 +107,19 @@ func ReviewThreadsArgv(owner, name, pr, cursor string) []string {
 func ThreadsPage(stdout string) (nodes []any, next string, more bool, err error) {
 	doc, err := jq.Decode([]byte(stdout))
 	if err != nil {
-		return nil, "", false, jq.Sealed("slurp threads", err)
+		return nil, "", false, jq.Sealed(opSlurpThreads, err)
 	}
 	threads := reviewThreadsNode(doc)
 	if threads == nil {
-		return nil, "", false, jq.Sealed("slurp threads", errors.New("payload carries no reviewThreads data"))
+		return nil, "", false, jq.Sealed(opSlurpThreads, errNoThreadData)
 	}
-	pageInfo, _ := jq.AsMap(threads["pageInfo"])
-	if b, ok := pageInfo["hasNextPage"].(bool); ok && b {
-		more = true
-		if s, ok := pageInfo["endCursor"].(string); ok {
-			next = s
-		}
+	next, more, err = threadsPageEnd(threads["pageInfo"])
+	if err != nil {
+		return nil, "", false, err
 	}
 	nodes, listed := threads["nodes"].([]any)
 	if !listed {
-		return nil, "", false, jq.Sealed("slurp threads", errors.New("payload carries no thread list"))
+		return nil, "", false, jq.Sealed(opSlurpThreads, errNoThreadList)
 	}
 	return nodes, next, more, nil
 }
@@ -168,6 +175,24 @@ func closingIssuesNode(doc any) map[string]any {
 		return nil
 	}
 	return issues
+}
+
+// threadsPageEnd reads whether another page follows and where it starts. A
+// page that does not say is never taken for the last one.
+func threadsPageEnd(pageInfo any) (next string, more bool, err error) {
+	info, _ := jq.AsMap(pageInfo)
+	more, said := info["hasNextPage"].(bool)
+	switch {
+	case !said:
+		return "", false, jq.Sealed(opSlurpThreads, errNoPageSignal)
+	case !more:
+		return "", false, nil
+	}
+	cursor, named := info["endCursor"].(string)
+	if !named || cursor == "" {
+		return "", false, jq.Sealed(opSlurpThreads, errNoPageCursor)
+	}
+	return cursor, true, nil
 }
 
 func reviewThreadsNode(doc any) map[string]any {

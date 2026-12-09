@@ -46,7 +46,7 @@ jq -n '{headRefOid:"cccccccccccccccccccccccccccccccccccccccc",state:"OPEN",merge
 jq -n '["notes.txt"]' > "$EVAL_SANDBOX/changed.json"
 # The bodies post writes: the claim, then the hidden marker naming the finding.
 # Thread 5 copies finding 5's marker under another account, so it settles nothing.
-jq -n '{data:{repository:{pullRequest:{reviewThreads:{nodes:[
+jq -n '{data:{repository:{pullRequest:{reviewThreads:{pageInfo:{hasNextPage:false},nodes:[
  range(0;6) | {isResolved:(.!=4),path:(if .==3 then "unchanged.txt" else "notes.txt" end),comments:{nodes:[{
    body:("Finding "+tostring+" with enough substance.\n\n<!-- verdict-finding sig="+((tostring)*40)+" -->"),
    path:(if .==3 then "unchanged.txt" else "notes.txt" end),

@@ -276,7 +276,7 @@ func TestRunApproveLiveThreadBoundary(t *testing.T) {
 	threadsArgvKey := ghThreadsKey("7")
 	nodes := func(n int) string {
 		var b strings.Builder
-		b.WriteString(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[`)
+		b.WriteString(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[`)
 		for i := range n {
 			if i > 0 {
 				b.WriteString(",")

@@ -785,8 +785,8 @@ func cafePage(call func(cursor string) (core.Result, error), cursor string) (str
 	return res.Stdout, nil
 }
 
-// cafePageItems reads `.data.items // .items // []`: the page items,
-// or ok=false when the page is not valid JSON.
+// cafePageItems reads `.data.items // .items`: the page items, or ok=false
+// when the page carries no item list, which is not an empty one.
 func cafePageItems(page string) ([]any, bool) {
 	doc, err := jq.Decode([]byte(page))
 	if err != nil {
@@ -800,7 +800,7 @@ func cafePageItems(page string) ([]any, bool) {
 			return items, true
 		}
 	}
-	return []any{}, true
+	return nil, false
 }
 
 // plainAll converts ordered objects to plain maps for rendering.

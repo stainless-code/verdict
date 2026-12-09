@@ -233,7 +233,7 @@ func (c *postCommander) Run(_ context.Context, cmd *core.Command) (core.Result, 
 		c.t.Errorf("post dry-run reached the reviews POST: %q", cmd.Argv)
 		return core.Result{}, errors.New("unexpected reviews POST")
 	case strings.Contains(joined, "graphql"):
-		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`}, nil
+		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`}, nil
 	case strings.Contains(joined, "pulls/7"):
 		return core.Result{Stdout: strings.Repeat("a", 40) + "\n"}, nil
 	case strings.Contains(joined, "api user"):

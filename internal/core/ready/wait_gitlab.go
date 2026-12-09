@@ -182,12 +182,13 @@ func gitlabReadApprovals(ctx context.Context, st *state) ([]string, *core.Refusa
 		return nil, gitlabWaitRead(st, "merge request approvals", stderr)
 	}
 	doc, err := jq.Decode([]byte(stdout))
-	m, isMap := jq.AsMap(doc)
-	if err != nil || !isMap {
+	m, _ := jq.AsMap(doc)
+	approved, listed := m["approved_by"].([]any)
+	if err != nil || !listed {
 		return nil, waitReadFailed()
 	}
 	names := []string{}
-	for _, entry := range jq.Elements(m["approved_by"]) {
+	for _, entry := range approved {
 		if name, ok := approverName(entry); ok {
 			names = append(names, name)
 		}

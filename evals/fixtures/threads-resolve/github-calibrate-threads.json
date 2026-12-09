@@ -3,6 +3,7 @@
     "repository": {
       "pullRequest": {
         "reviewThreads": {
+          "pageInfo": { "hasNextPage": false },
           "nodes": [
             {
               "isResolved": true,

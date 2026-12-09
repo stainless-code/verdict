@@ -37,7 +37,7 @@ func (c *readyCommander) Run(_ context.Context, cmd *core.Command) (core.Result,
 			`"body":"A description that is long enough to pass the thin check easily here.",` +
 			`"state":"OPEN","headRefOid":"` + c.head + `"}`}, nil
 	case strings.Contains(joined, "graphql"):
-		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`}, nil
+		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`}, nil
 	}
 	return core.Result{Stderr: "unstubbed", ExitCode: 1}, nil
 }

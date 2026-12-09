@@ -22,7 +22,7 @@ func (prWaitStubCommander) Run(_ context.Context, cmd *core.Command) (core.Resul
 	case strings.Contains(argv, "pr view"):
 		return core.Result{Stdout: `{"headRefOid":"abc","statusCheckRollup":[],"reviews":[]}`}, nil
 	case strings.Contains(argv, "graphql"):
-		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`}, nil
+		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`}, nil
 	}
 	return core.Result{ExitCode: 1}, nil
 }

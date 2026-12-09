@@ -659,7 +659,7 @@ func postCommander(t *testing.T) *scriptCommander {
 		"gh\x00api\x00repos/acme/app/pulls/7/comments\x00--paginate": {stdout: "[]"},
 		"gh\x00api\x00repos/acme/app/pulls/7\x00--jq\x00.head.sha":   {stdout: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"},
 		"gh\x00api\x00user\x00--jq\x00.login":                        {stdout: "someone-else\n"},
-		threads:                                                      {stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`},
+		threads:                                                      {stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`},
 		"gh\x00api\x00repos/acme/app/pulls/7/reviews\x00--method\x00POST\x00--input\x00-\x00--jq\x00" + postJQFilter: {
 			stdout: `{"id":101,"state":"commented","html_url":"https://example.invalid/r/101","submitted_at":"2026-01-01T00:00:00Z"}`,
 		},

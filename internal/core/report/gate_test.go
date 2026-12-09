@@ -301,7 +301,7 @@ func threadsPage(open, resolved int) string {
 	for range resolved {
 		nodes = append(nodes, `{"isResolved":true}`)
 	}
-	return `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[` +
+	return `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[` +
 		strings.Join(nodes, ",") + `]}}}}}`
 }
 
@@ -347,7 +347,7 @@ func TestRunReportLiveGate(t *testing.T) {
 		},
 		{
 			name: "malformed-thread-counts-open", findings: oneOpen, gate: true,
-			page:      `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":"yes"}]}}}}}`,
+			page:      `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":"yes"}]}}}}}`,
 			wantCalls: 1, wantFail: false,
 			wantDims:  []wantDim{{"live_threads", "pass", "1 live open thread(s) vs 1 local open finding(s)"}},
 			wantWarns: []string{"live thread recheck: 1 malformed thread node(s) counted as unresolved (fail-closed)"},
@@ -719,6 +719,15 @@ func TestRunReportLiveOtherProviderGate(t *testing.T) {
 			},
 			wantCalls: []string{gitcafeReviews, gitcafeReviewsNext, gitcafeComments}, wantFail: true,
 			wantDim: wantDim{"live_threads", "unknown", "live thread recheck unreachable (gitcafe thread read incomplete) — offline posture is strict"},
+		},
+		{
+			name: "page-with-no-item-list-strict-fails-closed", provider: "gitcafe", live: "strict",
+			script: map[string]core.Result{
+				gitcafeReviews:  {Stdout: `{"message":"nope"}`},
+				gitcafeComments: {Stdout: `{"data":{"items":[]}}`},
+			},
+			wantCalls: []string{gitcafeReviews, gitcafeComments}, wantFail: true,
+			wantDim: wantDim{"live_threads", "unknown", "live thread recheck unreachable (gitcafe thread read failed: cafe page 1 unreadable) — offline posture is strict"},
 		},
 	}
 	for _, tc := range tests {

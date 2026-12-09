@@ -19,7 +19,7 @@ case "$*" in
   *"isDraft,mergeable,mergeStateStatus,body,state,headRefOid"*)
     printf '%s' '{"isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","body":"A long enough description for the readiness check to pass without a blocker.","state":"OPEN","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}' ;;
   *"pr checks"*) printf '%s' '[]' ;;
-  *"graphql"*) printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}' ;;
+  *"graphql"*) printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' ;;
   *) echo "trigger-eval: unhandled gh call ($*)" >&2
      echo "unhandled gh call ($*)" >> "${EVAL_STUBLOG:-/dev/null}"
      exit 1 ;;

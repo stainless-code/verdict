@@ -25,7 +25,7 @@ if [ "${1:-}" = api ] && [ "${2:-}" = --hostname ] && [ "${3:-}" = github.com ];
 case " $* " in *" --hostname"*) echo "evals-stub-gh: call pinned to another host ($*)" >&2; exit 64;; esac
 echo "stub-gh $*" >> "${EVAL_STUBLOG:-/dev/null}"
 if [ "${1:-}" = "api" ] && [ "${2:-}" = "graphql" ]; then
-  printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}'; exit 0
+  printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}'; exit 0
 fi
 case "$*" in
   'api repos/'*'/reviews --paginate'|'api repos/'*'/comments --paginate')

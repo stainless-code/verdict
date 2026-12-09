@@ -29,7 +29,7 @@ func (h *waitHost) Run(_ context.Context, cmd *core.Command) (core.Result, error
 	case strings.Contains(argv, "pr view"):
 		return core.Result{Stdout: `{"headRefOid":"abc","statusCheckRollup":[{"__typename":"CheckRun","status":"COMPLETED","conclusion":"FAILURE"}],"reviews":[{"id":"r1","state":"APPROVED"}]}`}, nil
 	case strings.Contains(argv, "graphql"):
-		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`}, nil
+		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`}, nil
 	}
 	return core.Result{ExitCode: 1}, nil
 }
@@ -113,7 +113,7 @@ func TestWaitRejectsTruncatedComments(t *testing.T) {
 		"no count":   `{"nodes":[]}`,
 	}
 	for name, comments := range cases {
-		host := staticHost(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[` +
+		host := staticHost(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[` +
 			`{"id":"one","isResolved":false,"comments":` + comments + `}]}}}}}`)
 		_, ref := waitThreads(t.Context(), &core.ReadRequest{Repo: "acme/app", Pr: "42", Runtime: &core.Runtime{Commander: host}})
 		if ref == nil {

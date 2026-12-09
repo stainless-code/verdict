@@ -87,7 +87,7 @@ func TestReadRetryRecheck(t *testing.T) {
 	t.Parallel()
 	cmdr := &retryCommander{t: t, results: []retryResult{
 		{stderr: "HTTP 403: You have exceeded a secondary rate limit. Please retry after 0 seconds.", fail: true},
-		{stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":false},{"isResolved":true}]}}}}}`},
+		{stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":false},{"isResolved":true}]}}}}}`},
 	}}
 	dir := t.TempDir()
 	open, reason, err := recheckThreads(context.Background(), cmdr, nil, providerGitHub, "acme/app", "7", dir)

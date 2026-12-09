@@ -29,7 +29,7 @@ func githubLiveCall() string {
 // unreadable both count open, and the malformed node is reported on top.
 func TestReadLiveThreadsGitHubTallies(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
-		githubLiveCall(): {stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[` +
+		githubLiveCall(): {stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[` +
 			`{"isResolved":true},{"isResolved":false},{"isResolved":"yes"}]}}}}}`},
 	}}
 	read, err := ReadLiveThreads(context.Background(), liveRequest(cmdr, "acme/app", "5101"), "", "", nil)
