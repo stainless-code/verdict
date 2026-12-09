@@ -15,7 +15,8 @@
 # Route keys are the argv joined by single spaces, which is exactly what the
 # stub logs and what `hoststub_argv_log` writes out for comparison. The one
 # operand a stub rewrites is the private file behind `--config` (logged as
-# `FILE`): its path changes every call and is not part of the contract.
+# `FILE`): its path changes every call and is not part of the contract, but
+# its mode is graded: only an owner-only (0600) file carries a credential.
 set -euo pipefail
 
 : "${EVAL_STUBBIN:?run via evals/run.sh}"
@@ -65,6 +66,12 @@ for arg in "\$@"; do
       config="\$(cat)"
     else
       config="\$(cat "\$arg" 2>/dev/null || true)"
+      # A credential file anyone else can read is a failed credential: the
+      # document is blanked, so a route that expects one answers a mismatch.
+      case "\$(ls -ld "\$arg" 2>/dev/null | cut -c1-10)" in
+        -rw-------) ;;
+        *) config="" ;;
+      esac
       arg="FILE"
     fi
   fi
