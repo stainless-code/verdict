@@ -40,3 +40,11 @@ func tryLock(f *os.File) (bool, error) {
 		return false, fmt.Errorf("store lock %s: %w", f.Name(), err) //nolint:wrapcheck // the file names the lock
 	}
 }
+
+// unlock drops the lock on the open file description itself, so a copy of the
+// descriptor in a forked child that has not yet exec'd stops holding it too.
+// The error is dropped: the Close that follows releases what an unlock that
+// failed leaves, and there is no caller left to act on it.
+func unlock(f *os.File) {
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) //nolint:errcheck // the Close that follows releases it
+}

@@ -10,15 +10,21 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/cli"
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 const mcpSignalExitBound = 15 * time.Second
+
+// mcpChildProbeBudget is the child's root-probe budget: longer than
+// [testenv.Until]'s bound, so the parent's wait decides the outcome.
+const mcpChildProbeBudget = time.Minute
 
 const mcpSignalToolCall = `{"jsonrpc":"2.0","id":2,"method":"tools/call",` +
 	`"params":{"name":"verify","arguments":{"repo":"acme/app","pr":"5201","timeoutRaw":"300"}}}`
@@ -33,6 +39,10 @@ func TestMCPChild(t *testing.T) {
 	if os.Getenv(envMCPChild) == "" {
 		t.Skip("child half of TestMCPShutdownSignalKillsTheToolTree")
 	}
+	// The shipped five seconds for the child's git must not decide the test: a
+	// loaded machine that starts it later refuses the in-flight call with
+	// not-a-repo before the verify command runs, while the code is right.
+	readcommon.RepoRootBudgetForTest(mcpChildProbeBudget)
 	os.Exit(run([]string{"mcp"}, os.Stdout, os.Stderr, os.Getenv, os.ReadFile))
 }
 
@@ -107,9 +117,10 @@ func runMCPThenSignal(t *testing.T, sig syscall.Signal) mcpRun {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr syncBuffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
+	t.Cleanup(reportChildOnFailure(t, &stdout, &stderr))
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +142,37 @@ func runMCPThenSignal(t *testing.T, sig syscall.Signal) mcpRun {
 	return mcpRun{
 		gcPID: gcPID, code: cmd.ProcessState.ExitCode(), elapsed: elapsed,
 		stdout: stdout.String(), stderr: stderr.String(),
+	}
+}
+
+// syncBuffer is a buffer the child's copy goroutines and the test's failure
+// report can share: the report may read while the child still runs.
+type syncBuffer struct {
+	buf bytes.Buffer
+	mu  sync.Mutex
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// reportChildOnFailure logs what the child said when the test failed. A wait
+// that times out before the process ends reads nothing back, so the child's own
+// words are the only evidence of where it stopped.
+func reportChildOnFailure(t *testing.T, stdout, stderr *syncBuffer) func() {
+	t.Helper()
+	return func() {
+		if t.Failed() {
+			t.Logf("child stdout: %s\nchild stderr: %s", stdout.String(), stderr.String())
+		}
 	}
 }
 

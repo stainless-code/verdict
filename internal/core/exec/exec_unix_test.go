@@ -294,29 +294,62 @@ const holdSeconds = "9"
 const returnBound = 6 * time.Second
 
 // TestRunnerCancelDoesNotWaitForPipeHolders pins the Ctrl-C hang: the
-// context fires, the child is killed, but a grandchild keeps the stdout pipe
+// context ends, the child is killed, but a grandchild keeps the stdout pipe
 // open. Run must give up on the pipe after WaitDelay instead of blocking
 // until the grandchild exits (found by running `verdict fetch` against a gh
-// that spawned a long-lived helper: SIGINT took 18s to exit 3).
+// that spawned a long-lived helper: SIGINT took 18s to exit 3). The context
+// ends only once the child has reported its helper, because a deadline that
+// runs from the call is spent by a machine that starts the child late, and a
+// context that ended before the start refuses the spawn instead of killing a
+// running child.
 func TestRunnerCancelDoesNotWaitForPipeHolders(t *testing.T) {
-	tctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	tctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	pidFile := filepath.ToSlash(filepath.Join(t.TempDir(), "holder.pid"))
-	start := time.Now()
-	res, err := Runner{}.Run(tctx, &core.Command{
-		Argv: []string{"sh", "-c", `sleep ` + holdSeconds + ` & ` + pidReport(pidFile) + `; wait`},
-	})
-	elapsed := time.Since(start)
 	t.Cleanup(func() { killReportedPid(pidFile) })
+	type outcome struct {
+		err error
+		res core.Result
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := Runner{}.Run(tctx, &core.Command{
+			Argv: []string{"sh", "-c", `sleep ` + holdSeconds + ` & ` + pidReport(pidFile) + `; wait`},
+		})
+		done <- outcome{res: res, err: err}
+	}()
+	testenv.Until(t, func() bool { return pidFileComplete(pidFile) })
+	canceledAt := time.Now()
+	cancel()
+	// Bounded like every other wait: a Run that never returns fails here,
+	// instead of holding the test until the package timeout.
+	var got outcome
+	testenv.Until(t, func() bool {
+		select {
+		case got = <-done:
+			return true
+		default:
+			return false
+		}
+	})
+	elapsed := time.Since(canceledAt)
 	if elapsed > returnBound {
-		t.Fatalf("Run took %v after a 300ms deadline; want it to return within %v of the kill", elapsed, returnBound)
+		t.Fatalf("Run took %v after the context ended; want it to return within %v of the kill", elapsed, returnBound)
 	}
-	if err != nil {
-		t.Errorf("err = %v, want a completed result for the killed child", err)
+	if got.err != nil {
+		t.Errorf("err = %v, want a completed result for the killed child", got.err)
 	}
-	if res.ExitCode != 137 {
-		t.Errorf("ExitCode = %d, want 137 (SIGKILL by the context)", res.ExitCode)
+	if got.res.ExitCode != 137 {
+		t.Errorf("ExitCode = %d, want 137 (SIGKILL by the context)", got.res.ExitCode)
 	}
+}
+
+// pidFileComplete reports whether the fixture child has finished writing its
+// pid: the line ends with a newline, so a read between the write's bytes never
+// passes for a short pid.
+func pidFileComplete(pidFile string) bool {
+	raw, err := os.ReadFile(pidFile)
+	return err == nil && strings.HasSuffix(string(raw), "\n")
 }
 
 // TestRunnerExitZeroWithLingeringPipeHolder pins the other WaitDelay arm: a

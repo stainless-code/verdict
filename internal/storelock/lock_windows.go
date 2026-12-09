@@ -65,3 +65,8 @@ func tryLock(f *os.File) (bool, error) {
 	}
 	return false, fmt.Errorf("store lock %s: %w", f.Name(), err) //nolint:wrapcheck // the file names the lock
 }
+
+// unlock has nothing to add on Windows: Go opens the lock file's handle
+// non-inheritable, so no child holds a copy and closing the handle releases
+// the range.
+func unlock(*os.File) {}
