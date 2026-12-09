@@ -242,14 +242,18 @@ func unreadableLines(lines []string) []string {
 	for _, line := range slices.DeleteFunc(slices.Clone(lines), blank) {
 		indent := len(line) - len(strings.TrimLeft(line, " "))
 		inJobs = line == "jobs:" || (inJobs && indent > 0)
-		// A job's keys share the first one's indent, which jobPermissions takes
-		// to be four.
-		if !isReadableLine(line, indent, inJobs) || (jobOpened && indent != 4) {
+		if misread(line, indent, inJobs, jobOpened) {
 			unread = append(unread, line)
 		}
 		jobOpened = inJobs && indent == 2
 	}
 	return unread
+}
+
+// A job's keys share the first one's indent, which jobPermissions takes to be
+// four.
+func misread(line string, indent int, inJobs, jobOpened bool) bool {
+	return (jobOpened && indent != 4) || !isReadableLine(line, indent, inJobs)
 }
 
 func isReadableLine(line string, indent int, inJobs bool) bool {
