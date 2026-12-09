@@ -260,7 +260,7 @@ func TestWaitRefusesUnsupportedProviderBeforeAnyRead(t *testing.T) {
 	req, host, _ := waitTestRequest(t, "merged")
 	req.Provider = "forgejo"
 	_, ref := Wait(t.Context(), req)
-	want := "pr-wait has no live reads for forgejo — supported hosts: github, gitlab"
+	want := "pr-wait has no live reads for forgejo — supported hosts: bitbucket, github, gitlab"
 	if ref == nil || ref.Code != "provider-unimplemented" || ref.Message != want || host.polls != 0 {
 		t.Fatalf("ref=%v polls=%d", ref, host.polls)
 	}

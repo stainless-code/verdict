@@ -29,7 +29,8 @@ func TestCapabilityTable(t *testing.T) {
 		},
 		"bitbucket": {
 			Provider: "bitbucket", Fetch: true, Post: true, InlineAnchors: true,
-			Approve: true,
+			Approve: true, ThreadResolution: true, ThreadReply: true, Ready: true, PRWait: true,
+			Calibrate: true, NoReactionsAPI: true,
 		},
 		"azure": {
 			Provider: "azure", Fetch: true, Post: true, InlineAnchors: true,
@@ -55,7 +56,7 @@ func TestCapabilityTable(t *testing.T) {
 	}
 }
 
-// TestThreadReplyCapability pins the two hosts that carry drain's reply call.
+// TestThreadReplyCapability pins the three hosts that carry drain's reply call.
 // A third host advertising it would let post mode aim a write at a host with
 // no endpoint for it.
 func TestThreadReplyCapability(t *testing.T) {
@@ -68,7 +69,7 @@ func TestThreadReplyCapability(t *testing.T) {
 		{provider: "gitlab", want: true},
 		{provider: "forgejo", want: false},
 		{provider: "gitcafe", want: false},
-		{provider: "bitbucket", want: false},
+		{provider: "bitbucket", want: true},
 		{provider: "azure", want: false},
 		{provider: "codeberg", want: false},
 	} {
@@ -178,8 +179,21 @@ func TestBranchLookupProviders(t *testing.T) {
 func TestLiveReadProviders(t *testing.T) {
 	t.Parallel()
 	for name, got := range map[string][]string{"ready": ReadyProviders(), "pr-wait": PRWaitProviders()} {
-		if !slices.Equal(got, []string{"github", "gitlab"}) {
-			t.Errorf("%s providers = %v, want [github gitlab]", name, got)
+		if !slices.Equal(got, []string{"bitbucket", "github", "gitlab"}) {
+			t.Errorf("%s providers = %v, want [bitbucket github gitlab]", name, got)
+		}
+	}
+}
+
+// TestReactionsReason pins that only a host with no reactions to read says so,
+// and that the reason is the one the refusal quotes.
+func TestReactionsReason(t *testing.T) {
+	t.Parallel()
+	for provider, want := range map[string]string{
+		"bitbucket": "no-reactions-api", "github": "", "gitlab": "", "forgejo": "", "azure": "", "codeberg": "",
+	} {
+		if got := CapabilitiesFor(provider).ReactionsReason(); got != want {
+			t.Errorf("%s: ReactionsReason = %q, want %q", provider, got, want)
 		}
 	}
 }

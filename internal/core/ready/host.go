@@ -26,8 +26,9 @@ const (
 )
 
 var readyHosts = map[string]readyHost{
-	providerGitHub: {live: githubLive, checks: githubChecks},
-	providerGitLab: {live: gitlabLive, checks: gitlabChecks},
+	providerGitHub:    {live: githubLive, checks: githubChecks},
+	providerGitLab:    {live: gitlabLive, checks: gitlabChecks},
+	providerBitbucket: {live: bitbucketLive, checks: bitbucketChecks},
 }
 
 // readyHostFor resolves the live-read surface for one provider: false

@@ -473,6 +473,27 @@ func TestBitbucketCommentPagination(t *testing.T) {
 	}
 }
 
+// TestBitbucketCommentPaginationStopsOnARepeatedNext: a cursor that names a
+// page already read ends the walk with an error at the repeat, not after the
+// page cap.
+func TestBitbucketCommentPaginationStopsOnARepeatedNext(t *testing.T) {
+	t.Parallel()
+	dir := bitbucketPostDir(t)
+	next := bitbucketAPI + "/comments?pagelen=100&page=2"
+	page := `{"values":[{"id":1,"content":{"raw":"open"},"inline":{"path":"a.go","to":4}}],"next":"` + next + `"}`
+	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
+		bitbucketListRoute:           {stdout: page},
+		bitbucketFollowPrefix + next: {stdout: page},
+	}}
+	_, _, err := recheckThreads(context.Background(), cmdr, bitbucketEnv(), providerBitbucket, "acme/app", "7", dir)
+	if err == nil || !strings.Contains(err.Error(), "repeated") {
+		t.Fatalf("a repeated next read as %v", err)
+	}
+	if got := countCalls(cmdr, bitbucketFollowPrefix+next); got != 1 {
+		t.Errorf("repeated page reads = %d, want 1", got)
+	}
+}
+
 // TestBitbucketReads proves the drift read, the token-user read, and the
 // open-thread recheck.
 func TestBitbucketReads(t *testing.T) {
@@ -483,7 +504,7 @@ func TestBitbucketReads(t *testing.T) {
 		bitbucketUserRoute: {stdout: `{"nickname":"rev","uuid":"{0d0f6a1e-5c1b-4f55-9c2a-7b1f3d9e8a42}"}`},
 		bitbucketListRoute: {stdout: `{"values":[` +
 			`{"id":1,"content":{"raw":"open"},"inline":{"path":"a.go","to":4}},` +
-			`{"id":2,"content":{"raw":"done"},"inline":{"path":"a.go","to":5},"resolution":{"user":{"nickname":"rev"}}},` +
+			`{"id":2,"content":{"raw":"done"},"inline":{"path":"a.go","to":5},"resolution":{"type":"comment_resolution","user":{"nickname":"rev"}}},` +
 			`{"id":3,"parent":{"id":1},"content":{"raw":"reply"},"inline":{"path":"a.go","to":4}},` +
 			`{"id":4,"content":{"raw":"summary"},"resolution":null}` +
 			`],"next":null}`},

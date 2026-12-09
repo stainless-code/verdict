@@ -1406,6 +1406,22 @@ func conformanceEmitHost(t *testing.T, docs conformanceDocs, provider string, em
 		}
 		emitted[gap.Reason] = append(emitted[gap.Reason], provider+"/"+gap.Capability)
 	}
+	conformanceEmitReactions(t, docs, caps, emitted)
+}
+
+// conformanceEmitReactions records the cause a host gives for having no
+// reactions. Reactions are not a posting capability, so it is reported beside
+// the table, not inside Unsupported.
+func conformanceEmitReactions(t *testing.T, docs conformanceDocs, caps core.HostCapabilities, emitted map[string][]string) {
+	t.Helper()
+	reason := caps.ReactionsReason()
+	if reason == "" {
+		return
+	}
+	if _, ok := docs.codes[reason]; !ok {
+		t.Errorf("%s: reactions reason %q is not a code docs/manual.md publishes", caps.Provider, reason)
+	}
+	emitted[reason] = append(emitted[reason], caps.Provider+"/reactions")
 }
 
 // conformanceCheckThreadProse checks the promise the manual makes in the

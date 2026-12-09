@@ -37,6 +37,9 @@ type HostCapabilities struct {
 	// Internal like Ready and PRWait; a test pins the implementations to them.
 	Calibrate bool
 	Reactions bool
+	// NoReactionsAPI marks a host that publishes no reactions at all, so
+	// Reactions can never read true there.
+	NoReactionsAPI bool
 	// BranchLookup says the host CLI can list the open pull request whose head
 	// is a branch (`gh pr list --head`, `glab mr list --source-branch`), which
 	// target inference asks only for verbs that already talk to the host.
@@ -91,6 +94,7 @@ const (
 	// host/CLI step there.
 	reasonNoResolveMutation = "no-resolve-mutation"
 	reasonNoThreadReply     = "no-thread-reply"
+	reasonNoReactionsAPI    = "no-reactions-api"
 )
 
 // CapabilityGap is one absent capability and the code that says why.
@@ -115,9 +119,9 @@ type CapabilityGap struct {
 // does not resolve, so approve and request_changes both read false and the
 // submit path comments instead. review_verdicts is derived from that pair by
 // CapabilitiesFor, never declared here. Thread resolution reads true on GitHub
-// (resolveReviewThread) and GitLab (the discussion resolved flag); Forgejo,
-// Bitbucket, and Azure have no wired resolve endpoint, so it reads false there
-// and on every fetch-only host.
+// (resolveReviewThread), GitLab (the discussion resolved flag), and Bitbucket
+// (the comment resolve call); Forgejo and Azure have no wired resolve endpoint,
+// so it reads false there and on every fetch-only host.
 var hostCapabilities = map[string]HostCapabilities{
 	providerGitHub: {
 		Provider: providerGitHub, Fetch: true, Post: true,
@@ -137,7 +141,8 @@ var hostCapabilities = map[string]HostCapabilities{
 	},
 	providerBitbucket: {
 		Provider: providerBitbucket, Fetch: true, Post: true, InlineAnchors: true,
-		Approve: true,
+		Approve: true, ThreadResolution: true, ThreadReply: true, Ready: true, PRWait: true,
+		Calibrate: true, NoReactionsAPI: true,
 	},
 	providerAzure: {
 		Provider: providerAzure, Fetch: true, Post: true, InlineAnchors: true,
@@ -248,6 +253,16 @@ func (c HostCapabilities) ThreadReplyReason() string {
 		return c.submitReason(reasonNoThreadReply)
 	}
 	return reasonNoThreadReply
+}
+
+// ReactionsReason returns the published cause for a host that has no
+// reactions to read, or "" where the gap is only that verdict does not read
+// them.
+func (c HostCapabilities) ReactionsReason() string {
+	if c.NoReactionsAPI {
+		return reasonNoReactionsAPI
+	}
+	return ""
 }
 
 // submitReason names why one submit-side capability is absent: the host has no

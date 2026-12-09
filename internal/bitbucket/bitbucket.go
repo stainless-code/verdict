@@ -122,11 +122,15 @@ func Resolve(env map[string]string, repo, pr string) (auth curlauth.Credential, 
 // segments.
 func splitRepo(repo string) (string, string, bool) {
 	ws, slug, ok := strings.Cut(repo, slash)
-	if !ok || ws == "" || slug == "" || strings.Contains(slug, slash) {
+	if !ok || !plainSegment(ws) || !plainSegment(slug) || strings.Contains(slug, slash) {
 		return "", "", false
 	}
 	return ws, slug, true
 }
+
+// plainSegment is a path segment that names something: empty and dot segments
+// are not, because a client resolves them off the path they sit in.
+func plainSegment(s string) bool { return s != "" && s != "." && s != ".." }
 
 // Auth gates the environment alone, for a caller that has not resolved a
 // position yet.
@@ -211,21 +215,6 @@ type Comment struct {
 	Created  string `json:"created_on"`
 	Updated  string `json:"updated_on"`
 	RemoteID int    `json:"id"`
-}
-
-// DecodeComments decodes one comments page as maps, the shape the
-// duplicate and recheck reads consume.
-func DecodeComments(raw string) ([]map[string]any, bool) {
-	var page struct {
-		Values []map[string]any `json:"values"`
-	}
-	if err := json.Unmarshal([]byte(raw), &page); err != nil {
-		return nil, false
-	}
-	if page.Values == nil {
-		return nil, false
-	}
-	return page.Values, true
 }
 
 // DecodeComment decodes one created comment.

@@ -2,7 +2,6 @@ package postcore
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -50,14 +49,18 @@ const (
 // inside msgPostFailed; a sentence recorded through postRefusal is the
 // whole message.
 const (
-	msgBitbucketPayload = "bitbucket post payload unreadable"
-	msgBitbucketLost    = "bitbucket did not answer — the review may exist; check the PR before re-running"
-	msgBitbucketDropped = "bitbucket anchors need a path, numeric line, and body — %d finding(s) withheld from the review"
-	msgBitbucketDeleted = "bitbucket cannot anchor a comment on a file the change deletes — %d finding(s) withheld at submit"
-	msgBitbucketMulti   = "bitbucket anchors are single-line — %d multi-line anchor(s) anchored at their end line"
-	msgBitbucketConfig  = "post failed: bitbucket could not stage the curl credential file — nothing was written"
-	msgBitbucketNoHead  = "post failed: bitbucket could not read the PR head — nothing was written"
-	msgBitbucketStale   = "post failed: the PR head moved since fetch (review covers %s, live HEAD is %s) — " +
+	msgBitbucketPayload     = "bitbucket post payload unreadable"
+	msgBitbucketLost        = "bitbucket did not answer — the review may exist; check the PR before re-running"
+	msgBitbucketDropped     = "bitbucket anchors need a path, numeric line, and body — %d finding(s) withheld from the review"
+	msgBitbucketDeleted     = "bitbucket cannot anchor a comment on a file the change deletes — %d finding(s) withheld at submit"
+	msgBitbucketMulti       = "bitbucket anchors are single-line — %d multi-line anchor(s) anchored at their end line"
+	msgBitbucketConfig      = "post failed: bitbucket could not stage the curl credential file — nothing was written"
+	msgBitbucketNoHead      = "post failed: bitbucket could not read the PR head — nothing was written"
+	msgBitbucketHeadUnknown = "post failed: bitbucket abbreviates the PR head and it could not be resolved " +
+		"to a full commit hash, so an approval cannot be tied to the reviewed code — re-run, or approve on the host"
+	msgBitbucketBundleHead = "post failed: the bundle records the PR head abbreviated, but the host's head now resolves in " +
+		"full, so a retry could not tell which comments already landed — re-fetch and re-run"
+	msgBitbucketStale = "post failed: the PR head moved since fetch (review covers %s, live HEAD is %s) — " +
 		"a Bitbucket approval carries no commit pin, so it would approve code this review never covered; " +
 		"re-fetch and re-run"
 	msgBitbucketNoCommit = "post failed: the payload carries no commit_id — bitbucket would approve the " +
@@ -170,11 +173,28 @@ func bitbucketPostHead(
 	if !ok {
 		return bitbucketPR{}, attempt, false
 	}
-	if part.event == eventApprove && live.head != part.commitID {
-		stale := fmt.Sprintf(msgBitbucketStale, shortOrUnknown(part.commitID), shortOrUnknown(live.head))
-		return bitbucketPR{}, postRefusal(dir, stale, warnings), false
+	if attempt, ok := bitbucketCheckHead(part, live.head, dir); !ok {
+		return bitbucketPR{}, attempt, false
 	}
 	return live, postAttempt{}, true
+}
+
+// bitbucketCheckHead holds the live head to what the payload reviewed: an
+// approval needs a whole head equal to it, and any post needs the bundle and
+// the host to spell the head the same way, because the duplicate check
+// compares heads exactly.
+func bitbucketCheckHead(part *bitbucketPostPayload, head, dir string) (postAttempt, bool) {
+	if part.event == eventApprove && !bitbucket.WholeHash(head) {
+		return postRefusal(dir, msgBitbucketHeadUnknown, part.warnings), false
+	}
+	if part.event == eventApprove && head != part.commitID {
+		stale := fmt.Sprintf(msgBitbucketStale, shortOrUnknown(part.commitID), shortOrUnknown(head))
+		return postRefusal(dir, stale, part.warnings), false
+	}
+	if !bitbucket.WholeHash(part.commitID) && bitbucket.WholeHash(head) {
+		return postRefusal(dir, msgBitbucketBundleHead, part.warnings), false
+	}
+	return postAttempt{}, true
 }
 
 // bitbucketPR is the slice of one PR read a post needs: the live head
@@ -199,11 +219,15 @@ func bitbucketPRRead(
 		}
 		return bitbucketPR{}, postFailure(dir, reason, false, warnings), false
 	}
-	pull := bitbucket.DecodePull(raw)
-	if pull.Source.Commit.Hash == "" {
+	short := bitbucket.DecodePull(raw).Source.Commit.Hash
+	if short == "" {
 		return bitbucketPR{}, postFailure(dir, msgBitbucketNoHead, false, warnings), false
 	}
-	return bitbucketPR{head: pull.Source.Commit.Hash, htmlURL: bitbucket.DecodePullHTML(raw)}, postAttempt{}, true
+	head, err := bitbucketHeadRead(ctx, cmdr, auth, base, raw)
+	if err != nil {
+		head = short
+	}
+	return bitbucketPR{head: head, htmlURL: bitbucket.DecodePullHTML(raw)}, postAttempt{}, true
 }
 
 // shortOrUnknown shortens one SHA for an operator sentence. The live head is
@@ -402,11 +426,11 @@ func bitbucketMessage(body string) string {
 	return jq.StrOf(m["error"])
 }
 
-// parseBitbucketResponse splits one `curl -i` document at its first
-// blank line and reads the status code out of the status line.
+// parseBitbucketResponse reads the status code out of the last status line of
+// one `curl -i` document, so a proxy's tunnel answer never stands for the
+// host's.
 func parseBitbucketResponse(raw string) (bitbucketHTTP, bool) {
-	text := strings.ReplaceAll(raw, "\r\n", "\n")
-	head, body, _ := strings.Cut(text, "\n\n")
+	head, body := curlauth.FinalResponse(strings.ReplaceAll(raw, "\r\n", "\n"))
 	fields := strings.Fields(strings.SplitN(head, "\n", 2)[0])
 	if len(fields) < 2 || !strings.HasPrefix(fields[0], "HTTP/") {
 		return bitbucketHTTP{}, false
@@ -468,9 +492,18 @@ func bitbucketRead(ctx context.Context, cmdr Commander, auth curlauth.Credential
 		return "", errNoCommander.Error(), errNoCommander
 	}
 	argv, stdin := bitbucketReadArgv(auth, url)
+	return bitbucketCapture(ctx, cmdr, argv, stdin)
+}
+
+// bitbucketCapture runs one read. A capture cut at its cap is refused outright
+// rather than left to whether the remainder still parses.
+func bitbucketCapture(ctx context.Context, cmdr Commander, argv []string, stdin string) (body, stderr string, err error) {
 	res, err := runReadRetry(ctx, cmdr, &core.Command{Argv: argv, Stdin: strings.NewReader(stdin)})
 	if err != nil {
 		return "", res.Stderr, err
+	}
+	if res.StdoutTruncated {
+		return "", errThreadsTooLarge.Error(), errThreadsTooLarge
 	}
 	return res.Stdout, res.Stderr, nil
 }
@@ -481,11 +514,7 @@ func bitbucketFollowRead(ctx context.Context, cmdr Commander, auth curlauth.Cred
 		return "", errNoCommander.Error(), errNoCommander
 	}
 	argv, stdin := bitbucketFollowArgv(auth, url)
-	res, err := runReadRetry(ctx, cmdr, &core.Command{Argv: argv, Stdin: strings.NewReader(stdin)})
-	if err != nil {
-		return "", res.Stderr, err
-	}
-	return res.Stdout, res.Stderr, nil
+	return bitbucketCapture(ctx, cmdr, argv, stdin)
 }
 
 // bitbucketSelfLogin reads the login the authorship gate compares
@@ -502,72 +531,10 @@ func bitbucketSelfLogin(ctx context.Context, cmdr Commander, auth curlauth.Crede
 	return threadscore.Identity{Login: user.Login(), ID: user.UUID, ByID: true}, nil
 }
 
-// bitbucketCommentList reads every comments page, following the
-// server-supplied next URL while it stays on the API origin.
+// bitbucketCommentList reads every comments page.
 func bitbucketCommentList(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) ([]map[string]any, error) {
-	var out []map[string]any
-	url := bitbucket.CommentsURL(base)
-	for range bitbucketMaxCommentPages {
-		page, next, err := bitbucketCommentPage(ctx, cmdr, auth, url)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, page...)
-		if next, err = bitbucketCommentNext(base, next); err != nil {
-			return nil, err
-		}
-		if next == "" {
-			return out, nil
-		}
-		url = next
-	}
-	return nil, shapeError("bitbucket comments pagination exceeded limit")
-}
-
-// bitbucketCommentPage reads one comments page: its values and its next
-// URL.
-func bitbucketCommentPage(
-	ctx context.Context, cmdr Commander, auth curlauth.Credential, url string,
-) ([]map[string]any, string, error) {
-	raw, _, err := bitbucketFollowRead(ctx, cmdr, auth, url)
-	if err != nil {
-		return nil, "", err
-	}
-	return decodeBitbucketPage(raw)
-}
-
-// bitbucketCommentNext validates the next URL before following it.
-func bitbucketCommentNext(base, next string) (string, error) {
-	if next == "" || bitbucket.SameOrigin(base, next) {
-		return next, nil
-	}
-	return "", shapeError("bitbucket next url off origin")
-}
-
-// decodeBitbucketPage reads one comments page: its values and its next
-// URL.
-func decodeBitbucketPage(raw string) ([]map[string]any, string, error) {
-	values, ok := bitbucket.DecodeComments(raw)
-	if !ok {
-		return nil, "", shapeError("bitbucket comments page unreadable")
-	}
-	next, ok := bitbucketPageNext(raw)
-	if !ok {
-		return nil, "", shapeError("bitbucket comments next url unreadable")
-	}
-	return values, next, nil
-}
-
-// bitbucketPageNext reads the next URL of one comments page. The last page
-// names none, which is not the same as naming one that cannot be read.
-func bitbucketPageNext(raw string) (string, bool) {
-	var page struct {
-		Next string `json:"next"`
-	}
-	if err := json.Unmarshal([]byte(raw), &page); err != nil {
-		return "", false
-	}
-	return page.Next, true
+	items, _, err := bitbucketList(ctx, cmdr, auth, base, bitbucket.CommentsURL(base))
+	return items, err
 }
 
 // liveSHA reads the PR's current head from the same payload fetch
@@ -581,7 +548,7 @@ func (bitbucketHost) liveSHA(ctx context.Context, cmdr Commander, env map[string
 	if err != nil {
 		return "", err
 	}
-	return bitbucket.DecodePull(raw).Source.Commit.Hash, nil
+	return bitbucketHeadRead(ctx, cmdr, auth, base, raw)
 }
 
 // selfLogin reads the token user's login, which the authorship gate
@@ -620,7 +587,12 @@ func (bitbucketHost) publication(ctx context.Context, cmdr Commander, env map[st
 	if err != nil {
 		return remotePublication{}, err
 	}
-	head := bitbucket.DecodePull(raw).Source.Commit.Hash
+	// An unresolved head keeps the host's own spelling, which is what a bundle
+	// captured under the same failure recorded.
+	head, herr := bitbucketHeadRead(ctx, cmdr, auth, base, raw)
+	if herr != nil {
+		head = bitbucket.DecodePull(raw).Source.Commit.Hash
+	}
 	items, err := bitbucketCommentList(ctx, cmdr, auth, base)
 	if err != nil {
 		return remotePublication{}, err

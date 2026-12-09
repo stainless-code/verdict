@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/stainless-code/verdict/internal/azure"
+	"github.com/stainless-code/verdict/internal/bitbucket"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -277,18 +278,22 @@ func forgejoThreadFeed(
 	return feed, revErr != nil || !complete, revErr
 }
 
-// bitbucketThreadFeed re-reads the comment pages.
+// bitbucketThreadFeed re-reads the comment pages. A page that cannot be read,
+// or a walk the page cap or a repeated cursor cut short, fails the refresh, so
+// the previous feed stays; only a complete feed replaces it.
 func bitbucketThreadFeed(ctx context.Context, s *session, repo, pr string) ([]threadscore.Thread, bool, error) {
-	auth, ref := bitbucketAuthFor(s.env)
+	auth, base, ref := bitbucket.Resolve(s.env, repo, pr)
 	if ref != nil {
-		return nil, true, ref
+		return nil, true, refusalErr(ref)
 	}
-	base := "https://api.bitbucket.org/2.0/repositories/" + repo + "/pullrequests/" + pr
-	comments, truncated, ref := bitbucketPages(ctx, s, auth, base+"/comments?pagelen=100")
-	if ref != nil {
-		return nil, true, ref
+	comments, truncated, err := bitbucketWalk(ctx, s, auth, bitbucket.CommentsURL(base))
+	if err != nil {
+		return nil, true, err
 	}
-	return threadscore.FromBitbucket(comments), truncated, nil
+	if truncated {
+		return nil, true, internalErrorf("bitbucket comment pages ended early (page cap or repeated next cursor)")
+	}
+	return threadscore.FromBitbucket(comments), false, nil
 }
 
 // azureThreadFeed re-reads the Azure thread list.

@@ -1,0 +1,21 @@
+{
+  "state": "OPEN",
+  "draft": false,
+  "summary": {
+    "raw": "Retry the upload up to three times before surfacing the error, with the boundary named."
+  },
+  "source": {
+    "commit": {
+      "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "participants": [
+    {
+      "user": {
+        "uuid": "{u-rev}"
+      },
+      "approved": false,
+      "state": null
+    }
+  ]
+}

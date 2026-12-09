@@ -1,0 +1,23 @@
+{
+  "values": [
+    {
+      "id": 101,
+      "content": {
+        "raw": "Fixed body here with enough substance.\n\n<!-- verdict-finding sig=cccccccccccccccccccccccccccccccccccccccc -->"
+      },
+      "user": {
+        "uuid": "{u-rev}",
+        "nickname": "rev"
+      },
+      "created_on": "2026-11-01T10:00:00Z",
+      "inline": {
+        "path": "notes.txt",
+        "to": 2
+      },
+      "resolution": null,
+      "deleted": false,
+      "pending": false
+    }
+  ],
+  "next": null
+}

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"github.com/stainless-code/verdict/internal/curlauth"
 )
 
 // ReviewPageLimit bounds one review walk.
@@ -64,25 +66,13 @@ func parseReviewPage(raw string) (total, rows int, body string, err error) {
 // reviewPage reads the total and body of one successful `curl -i` answer. A
 // proxy or interim response may come first, so the last header block is read.
 func reviewPage(raw string) (total int, body string, ok bool) {
-	head, body := "", raw
-	for strings.HasPrefix(body, "HTTP/") {
-		head, body = cutHead(body)
-	}
+	head, body := curlauth.FinalResponse(raw)
 	status := strings.Fields(head)
 	if len(status) < 2 || !strings.HasPrefix(status[1], "2") {
 		return 0, "", false
 	}
 	total, ok = totalCount(head)
 	return total, body, ok
-}
-
-// cutHead splits at the first blank line, CRLF or bare.
-func cutHead(text string) (head, rest string) {
-	head, rest, _ = strings.Cut(text, "\r\n\r\n")
-	if bare, after, found := strings.Cut(text, "\n\n"); found && len(bare) < len(head) {
-		return bare, after
-	}
-	return head, rest
 }
 
 func totalCount(head string) (total int, ok bool) {

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/azure"
+	"github.com/stainless-code/verdict/internal/bitbucket"
 	"github.com/stainless-code/verdict/internal/forgejo"
 	"github.com/stainless-code/verdict/internal/jq"
 )
@@ -407,9 +408,10 @@ func bitbucketThread(root map[string]any, group []map[string]any) Thread {
 	slices.SortStableFunc(group, func(a, b map[string]any) int {
 		return strings.Compare(str(a, "created_on"), str(b, "created_on"))
 	})
+	resolved, _ := bitbucket.Resolution(root)
 	t := Thread{
 		ID:       idStr(root[keyID]),
-		Resolved: root["resolution"] != nil,
+		Resolved: resolved,
 		Outdated: truthy(inline["outdated"]),
 		Kind:     KindIssue,
 		Comments: bitbucketComments(group),

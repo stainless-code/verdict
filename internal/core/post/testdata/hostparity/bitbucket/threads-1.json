@@ -1,0 +1,52 @@
+{
+  "pagelen": 100,
+  "values": [
+    {
+      "id": 101,
+      "content": {
+        "raw": "Finding A with enough substance to be posted.\n\n<!-- verdict-finding sig=a111111111111111111111111111111111111111 -->"
+      },
+      "user": {
+        "uuid": "{u-bot}",
+        "nickname": "verdict-bot",
+        "display_name": "Verdict"
+      },
+      "created_on": "2026-01-01T00:00:01Z",
+      "deleted": false,
+      "pending": false,
+      "resolution": null,
+      "inline": {
+        "path": "a.go",
+        "to": 1
+      }
+    },
+    {
+      "id": 102,
+      "content": {
+        "raw": "Finding B with enough substance to be posted.\n\n<!-- verdict-finding sig=b111111111111111111111111111111111111111 -->"
+      },
+      "user": {
+        "uuid": "{u-bot}",
+        "nickname": "verdict-bot",
+        "display_name": "Verdict"
+      },
+      "created_on": "2026-01-01T00:00:02Z",
+      "deleted": false,
+      "pending": false,
+      "resolution": {
+        "type": "comment_resolution",
+        "user": {
+          "uuid": "{u-bot}",
+          "nickname": "verdict-bot",
+          "display_name": "Verdict"
+        },
+        "created_on": "2026-01-02T00:00:00Z"
+      },
+      "inline": {
+        "path": "b.go",
+        "to": 1
+      }
+    }
+  ],
+  "next": "https://api.bitbucket.org/2.0/repositories/acme/app/pullrequests/7/comments?page=2"
+}

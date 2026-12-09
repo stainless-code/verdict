@@ -27,8 +27,9 @@ const providerGitHub = "github"
 const msgThreadsFailed = "could not read live review threads"
 
 var liveHosts = map[string]liveHost{
-	providerGitHub: {pr: githubLivePR, changed: githubLiveChanged},
-	providerGitLab: {pr: gitlabLivePR, changed: gitlabLiveChanged},
+	providerGitHub:    {pr: githubLivePR, changed: githubLiveChanged},
+	providerGitLab:    {pr: gitlabLivePR, changed: gitlabLiveChanged},
+	providerBitbucket: {pr: bitbucketLivePR, changed: bitbucketLiveChanged},
 }
 
 // liveHostFor resolves the join surface for one provider: false names a
@@ -68,7 +69,7 @@ func (st *state) liveThreads(ctx context.Context) ([]threadscore.Live, *core.Ref
 		return nil, st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: msgThreadsFailed})
 	}
 	if err := postcore.MarkOwn(ctx, st.commander(), st.env(), st.provider, threads); err != nil {
-		return nil, st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: "could not read the signed-in GitLab account"})
+		return nil, st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: "could not read the signed-in account"})
 	}
 	return threads, nil
 }
@@ -84,7 +85,7 @@ func githubLivePR(ctx context.Context, st *state) (map[string]any, *core.Refusal
 	stdout, _, ok := coreexec.Gh(ctx, st.commander(),
 		"pr", "view", st.req.Pr, "--repo", st.req.Repo, "--json", "headRefOid,state,mergedAt")
 	if !ok {
-		return nil, st.withWarnings(&core.RefusalError{Code: codePRReadFailed, Message: "could not read live PR state"})
+		return nil, st.withWarnings(&core.RefusalError{Code: codePRReadFailed, Message: msgLivePRUnreadable})
 	}
 	if m, ok := decodeLivePR(stdout); ok {
 		return m, nil

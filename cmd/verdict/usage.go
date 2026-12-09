@@ -40,7 +40,7 @@ func usageText() string {
 		"    Provider scope: record/report/triage/show/next run on any provider bundle; post submits to GitHub,\n" +
 		"    GitLab, and Forgejo (GitLab takes an approval but has no request-changes event — a bound\n" +
 		"    request-changes posts as a comment; post.json records the withheld capability in withheld[]); live\n" +
-		"    calibrate and ready run on GitHub and GitLab; adopt needs one verdict can post to (forgejo, github,\n" +
+		"    calibrate and ready run on GitHub, GitLab, and Bitbucket; adopt needs one verdict can post to (forgejo, github,\n" +
 		"    gitlab); the rest refuse typed (provider-unimplemented; a local bundle has its own code — post/ready\n" +
 		"    no-pr-target, calibrate no-threads, adopt bad-target). calibrate --probe is offline and runs on any\n" +
 		"    bundle. Incremental re-review (--base-sha/--since) runs on GitHub and GitLab; other providers write\n" +
@@ -380,7 +380,7 @@ func usageText() string {
 		"  ready <owner/repo> <pr> [--json] [--check] [--filter] [--wait-for build --timeout D]\n" +
 		"    advisory by default (exit 0): CI state, open threads, draft/conflict,\n" +
 		"    description completeness. Prints blockers with actions + recommendation\n" +
-		"    (review/wait/nudge-author). GitHub and GitLab PR bundles; local bundles refuse\n" +
+		"    (review/wait/nudge-author). GitHub, GitLab, and Bitbucket PR bundles; local bundles refuse\n" +
 		"    (no-pr-target) and other providers refuse typed (provider-unimplemented).\n" +
 		"    --check opts into gating (same output, machine exits): 0 ready, 1 blockers\n" +
 		"    or wait, 2 usage, 3 tool error. Without --check the run stays advisory:\n" +
@@ -468,8 +468,8 @@ func usageText() string {
 		"    agent-runs-code or agent-has-shell, and thread replies are text anyone on the pull\n" +
 		"    request can write. --post validates those drafts,\n" +
 		"    re-reads threads, posts one marked reply per draft, and appends replies.json\n" +
-		"    after each write; withdraw also resolves its thread. GitHub and GitLab carry\n" +
-		"    replies; other hosts refuse provider-unimplemented. A failed write records\n" +
+		"    after each write; withdraw also resolves its thread. GitHub, GitLab, and\n" +
+		"    Bitbucket carry replies; other hosts refuse provider-unimplemented. A failed write records\n" +
 		"    failed[] and refuses drain-incomplete so a re-run finishes the rest. A\n" +
 		"    truncated feed or unreadable login refuses drain-failed before any write.\n" +
 		"    --dry-run requires --post: it runs every post gate and live read, writes\n" +

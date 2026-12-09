@@ -26,7 +26,7 @@ var errGitLabCompareShape = errors.New("gitlab compare read unreadable")
 func gitlabLivePR(ctx context.Context, st *state) (map[string]any, *core.RefusalError) {
 	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI, gitlabAPIPath(st.req.Repo, st.req.Pr, ""))
 	if !ok {
-		return nil, st.withWarnings(&core.RefusalError{Code: codePRReadFailed, Message: "could not read live PR state"})
+		return nil, st.withWarnings(&core.RefusalError{Code: codePRReadFailed, Message: msgLivePRUnreadable})
 	}
 	if m, ok := decodeGitLabLivePR(stdout); ok {
 		return m, nil
