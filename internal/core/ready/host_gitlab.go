@@ -70,12 +70,12 @@ func gitlabReadLive(ctx context.Context, st *state) (string, *core.RefusalError)
 // and the head prefers sha with the diff-refs fallback fetch uses.
 func gitlabLiveMap(m map[string]any) map[string]any {
 	out := map[string]any{
-		"isDraft":          gitlabDraft(m),
-		"mergeable":        gitlabMergeable(m),
-		"mergeStateStatus": gitlabMergeState(m),
-		"body":             gitlabStr(m, "description"),
-		"state":            gitlabState(m),
-		"headRefOid":       gitlabHead(m),
+		keyIsDraft:    gitlabDraft(m),
+		keyMergeable:  gitlabMergeable(m),
+		keyMergeState: gitlabMergeState(m),
+		keyBody:       gitlabStr(m, "description"),
+		keyState:      gitlabState(m),
+		keyHeadRefOid: gitlabHead(m),
 	}
 	if s := gitlabStr(m, "merged_at"); s != "" {
 		out["mergedAt"] = s

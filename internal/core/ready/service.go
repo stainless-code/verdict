@@ -100,8 +100,8 @@ func (d *Data) Wire() *jq.Obj {
 		"blockers", blockers,
 		"state", d.State,
 		"draft", d.Draft,
-		"mergeable", d.Mergeable,
-		"mergeStateStatus", d.MergeState,
+		keyMergeable, d.Mergeable,
+		keyMergeState, d.MergeState,
 		"ci", jq.NewObj("failing", d.CI.Failing, "total", d.CI.Total),
 		"threads_open", d.ThreadsOpen,
 		"description_chars", d.DescriptionChars,
@@ -334,14 +334,14 @@ func githubLive(ctx context.Context, st *state, dir string) *core.RefusalError {
 // once for either provider.
 func applyLive(st *state, dir string) {
 	fetched := readcommon.PrField(dir, readyHeadSHA)
-	liveHead := liveString(st.live, "headRefOid")
+	liveHead := liveString(st.live, keyHeadRefOid)
 	if fetched != "" && liveHead != "" && fetched != liveHead {
 		st.warn("bundle stale (fetched " + readcommon.ShortSHA(fetched) + ", live " +
 			readcommon.ShortSHA(liveHead) + ") — re-fetch before review, advice reads live")
 	}
-	st.draft = liveString(st.live, "isDraft") == "true"
-	st.mergeable = liveOr(st.live, "mergeable", mergeUnknown)
-	st.mergeState = liveOr(st.live, "mergeStateStatus", mergeUnknown)
+	st.draft = liveString(st.live, keyIsDraft) == "true"
+	st.mergeable = liveOr(st.live, keyMergeable, mergeUnknown)
+	st.mergeState = liveOr(st.live, keyMergeState, mergeUnknown)
 	st.prState = liveOr(st.live, "state", mergeUnknown)
 	st.bodyLen = bodyLength(liveBody(st.live))
 	if st.mergeable == mergeUnknown && st.mergeState == mergeUnknown && !slices.ContainsFunc(st.blockers, signalUnknown) {
@@ -383,7 +383,7 @@ func liveOr(live map[string]any, key, dflt string) string {
 }
 
 func liveBody(live map[string]any) string {
-	v, ok := live["body"]
+	v, ok := live[keyBody]
 	if !ok || v == nil {
 		return ""
 	}

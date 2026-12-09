@@ -226,13 +226,13 @@ func TestPostLocalRefusalsMakeZeroHostCallsAndKeepThreadsUnchanged(t *testing.T)
 	}
 
 	cases := []localRefusalCase{
-		{name: "unsupported provider flag without plan", args: []string{"--provider", "forgejo", "--post"}, wantCode: "provider-unimplemented"},
+		{name: "unsupported provider flag without plan", args: []string{"--provider", "gitcafe", "--post"}, wantCode: "provider-unimplemented"},
 		{name: "missing plan", args: []string{"--post"}, wantCode: draincore.CodeDrainFailed},
 		{name: "provider flag disagrees with plan", args: []string{"--provider", "gitlab", "--post"}, planProvider: "github", replies: goodReplies, wantCode: draincore.CodeDrainFailed},
 		{name: "missing drafts file", args: []string{"--post"}, planProvider: "github", wantCode: draincore.CodeDraftsInvalid},
 		{name: "invalid drafts file", args: []string{"--post"}, planProvider: "github", rawBadDrafts: true, wantCode: draincore.CodeDraftsInvalid},
 		{name: "stale drafts file", args: []string{"--post"}, planProvider: "github", replies: goodReplies, overrideDigest: "old-digest", wantCode: draincore.CodeDraftsStale},
-		{name: "unsupported plan provider", args: []string{"--post"}, planProvider: "forgejo", replies: goodReplies, wantCode: "provider-unimplemented"},
+		{name: "unsupported plan provider", args: []string{"--post"}, planProvider: "gitcafe", replies: goodReplies, wantCode: "provider-unimplemented"},
 		{name: "secret-shaped draft body", args: []string{"--post"}, planProvider: "github", replies: secretReplies, wantCode: "post-secret-shaped"},
 	}
 

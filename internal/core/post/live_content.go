@@ -2,7 +2,6 @@ package postcore
 
 import (
 	"context"
-	"strconv"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -98,11 +97,10 @@ func (gitlabHost) publication(ctx context.Context, cmdr Commander, _ map[string]
 }
 
 func (forgejoHost) publication(ctx context.Context, cmdr Commander, env map[string]string, repo, pr string) (remotePublication, error) {
-	auth, api, ref := forgejo.APIBase(env)
+	auth, pull, ref := forgejo.Resolve(env, repo, pr)
 	if ref != nil {
 		return remotePublication{}, forgejoRefusal(ref)
 	}
-	pull := api + "/repos/" + repo + "/pulls/" + pr
 	base := pull + forgejo.ReviewsPath
 	read := func(url string) ([]map[string]any, error) {
 		raw, _, err := forgejoRead(ctx, cmdr, auth, url)
@@ -141,23 +139,6 @@ func forgejoPublication(base string, reviews []map[string]any, read func(string)
 		remote.comments = append(remote.comments, comments...)
 	}
 	return remote, nil
-}
-
-func readPages(base string, read func(string) ([]map[string]any, error)) ([]map[string]any, error) {
-	const pageSize = 50
-	const pageLimit = 1000
-	var out []map[string]any
-	for page := 1; page <= pageLimit; page++ {
-		items, err := read(base + "?limit=50&page=" + strconv.Itoa(page))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, items...)
-		if len(items) < pageSize {
-			return out, nil
-		}
-	}
-	return nil, shapeError("live publication pagination exceeded limit")
 }
 
 func publicationPage(doc any) ([]map[string]any, error) {

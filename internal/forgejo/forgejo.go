@@ -9,7 +9,9 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,14 +89,117 @@ func APIBase(env map[string]string) (auth curlauth.Credential, api string, err *
 	return auth, host + apiPrefix, nil
 }
 
+// CodeBadTarget is the refusal code for a pull position that is not an
+// `owner/name` repo plus a numeric pull number.
+const CodeBadTarget = "bad-target"
+
 // Resolve gates the environment and returns the pull-scoped API base the read
-// and write paths share.
+// and write paths share. The repo must be one `owner/name` pair and the pull
+// number must be numeric, so a value like `--pr 7/../../user` cannot walk to
+// another API endpoint; each segment is path-escaped before it is spliced in,
+// and the check runs before the credential is ever attached.
 func Resolve(env map[string]string, repo, pr string) (auth curlauth.Credential, base string, err *core.RefusalError) {
 	auth, api, ref := APIBase(env)
 	if ref != nil {
 		return curlauth.Credential{}, "", ref
 	}
-	return auth, api + "/repos/" + repo + "/pulls/" + pr, nil
+	owner, name, ok := splitRepo(repo)
+	if !ok {
+		return curlauth.Credential{}, "", &core.RefusalError{
+			Code:    CodeBadTarget,
+			Message: core.Msgf("forgejo needs an owner/repo pair, got %q", repo),
+		}
+	}
+	n, aerr := strconv.Atoi(pr)
+	if aerr != nil || n <= 0 {
+		return curlauth.Credential{}, "", &core.RefusalError{
+			Code:    CodeBadTarget,
+			Message: core.Msgf("forgejo needs a numeric pull-request number, got %q", pr),
+		}
+	}
+	return auth, api + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/pulls/" + strconv.Itoa(n), nil
+}
+
+// splitRepo splits one `owner/name` repo into its two plain segments.
+func splitRepo(repo string) (owner, name string, ok bool) {
+	owner, name, ok = strings.Cut(repo, "/")
+	if !ok || !plainSegment(owner) || !plainSegment(name) {
+		return "", "", false
+	}
+	return owner, name, true
+}
+
+// plainSegment is a path segment that names something: an empty or a dot
+// segment does not, because a client resolves it off the path it sits in, and
+// a character outside the ones a Forgejo name may carry could end the segment
+// early or start a query.
+func plainSegment(s string) bool {
+	if s == "" || s == "." || s == ".." {
+		return false
+	}
+	for _, r := range s {
+		if !nameRune(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func nameRune(r rune) bool {
+	return r == '-' || r == '_' || r == '.' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+}
+
+// pullsMark is the path segment that ends a repository base and starts the
+// pull number. It is found from the right: the number is always the last
+// segment, while an owner or repository may itself be named `pulls`.
+const pullsMark = "/pulls/"
+
+// splitPull splits one pull-scoped base into its repository base and number.
+func splitPull(base string) (repo, number string) {
+	repo, number, ok := strings.CutLast(base, pullsMark)
+	if !ok {
+		return base, ""
+	}
+	return repo, number
+}
+
+// RepoURL is the repository-scoped base of one pull-scoped base.
+func RepoURL(base string) string {
+	repo, _ := splitPull(base)
+	return repo
+}
+
+// IssueCommentsURL is the pull request's issue-comment list, which Forgejo
+// takes no page or limit for and answers whole.
+func IssueCommentsURL(base string) string {
+	repo, number := splitPull(base)
+	return repo + "/issues/" + number + "/comments"
+}
+
+// CommentURL is one issue comment, by its numeric id.
+func CommentURL(base, id string) (string, bool) {
+	if !numericID(id) {
+		return "", false
+	}
+	return RepoURL(base) + "/issues/comments/" + id, true
+}
+
+// ReactionsURL is one comment's reaction list, by its numeric id.
+func ReactionsURL(base, id string) (string, bool) {
+	comment, ok := CommentURL(base, id)
+	return comment + "/reactions", ok
+}
+
+// numericID reports whether s is a plain positive decimal id.
+func numericID(s string) bool {
+	n, err := strconv.Atoi(s)
+	return err == nil && n > 0 && strconv.Itoa(n) == s
+}
+
+// ReviewCommentsURL is the write target of one reply: the review the root
+// comment belongs to.
+func ReviewCommentsURL(base, reviewID string) (string, bool) {
+	return CommentsURL(base, reviewID), numericID(reviewID)
 }
 
 // Auth gates the environment alone, for a caller that has not resolved a
@@ -134,6 +239,8 @@ type Review struct {
 	HTMLURL     string `json:"html_url"`
 	User        User   `json:"user"`
 	ID          int    `json:"id"`
+	Stale       bool   `json:"stale"`
+	Dismissed   bool   `json:"dismissed"`
 }
 
 // User is the login a review attributes to its author.
@@ -194,11 +301,34 @@ func DecodeComments(raw string) ([]map[string]any, bool) {
 	return comments, true
 }
 
-// Resolved reports whether a comment carries a resolver. Forgejo sets it on a
-// conversation's first comment only, so ask it of that comment: a missing or
-// null resolver is an open thread.
-func Resolved(comment map[string]any) bool {
-	return comment["resolver"] != nil
+// Resolution reads a conversation's resolution from its first comment, the only
+// one that carries a resolver. A missing or null resolver is an open thread, a
+// resolver object that names its user is a resolved one, and anything else is
+// no reading: an empty object, a string, or a flag is not taken for resolved,
+// so the thread counts as open and the caller can say that its state could not
+// be read.
+func Resolution(comment map[string]any) (resolved, unreadable bool) {
+	switch resolver := comment["resolver"].(type) {
+	case nil:
+		return false, false
+	case map[string]any:
+		if namesUser(resolver) {
+			return true, false
+		}
+		return false, true
+	default:
+		return false, true
+	}
+}
+
+// namesUser reports whether a user object carries the member the host always
+// sets: a login, or a positive numeric id.
+func namesUser(user map[string]any) bool {
+	if login, ok := user["login"].(string); ok && login != "" {
+		return true
+	}
+	id, ok := user["id"].(float64)
+	return ok && id > 0
 }
 
 type conversationKey struct {

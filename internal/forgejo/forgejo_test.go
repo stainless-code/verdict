@@ -78,6 +78,38 @@ func assertResolveRefused(t *testing.T, dropped, want string, auth curlauth.Cred
 	}
 }
 
+// TestRepoScopedURLsSurviveANameCalledPulls: the pull number is always the
+// last segment, so an owner or repository named `pulls` still derives the right
+// repository base. Cutting at the first `/pulls/` addressed another endpoint.
+func TestRepoScopedURLsSurviveANameCalledPulls(t *testing.T) {
+	t.Parallel()
+	for _, repo := range []string{"pulls/app", "acme/pulls", "pulls/pulls"} {
+		_, base, ref := forgejo.Resolve(env(), repo, "7")
+		if ref != nil {
+			t.Fatalf("%s refused: %v", repo, ref)
+		}
+		comment, ok := forgejo.CommentURL(base, "42")
+		root := "https://forgejo.invalid/api/v1/repos/" + repo
+		got := []string{forgejo.RepoURL(base), forgejo.IssueCommentsURL(base), comment}
+		want := []string{root, root + "/issues/7/comments", root + "/issues/comments/42"}
+		if !ok || !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", repo, got, want)
+		}
+	}
+}
+
+// TestResolveRefusesADotSegmentBeforeAnyToken: a client resolves `.` and `..`
+// off the path, so neither may name an owner or a repository.
+func TestResolveRefusesADotSegmentBeforeAnyToken(t *testing.T) {
+	t.Parallel()
+	for _, repo := range []string{"./app", "../app", "acme/.", "acme/..", ".//app", "/app", "acme/"} {
+		auth, base, ref := forgejo.Resolve(env(), repo, "7")
+		if ref == nil || ref.Code != forgejo.CodeBadTarget || auth.Stdin() != "" || base != "" {
+			t.Errorf("%q = %v, config %q, base %q; want a bad-target refusal with no credential", repo, ref, auth.Stdin(), base)
+		}
+	}
+}
+
 // TestResolveRefusesLineBreak proves a token carrying a newline refuses before
 // any curl argv or config can be built.
 func TestResolveRefusesLineBreak(t *testing.T) {
@@ -169,39 +201,52 @@ func TestDecodePull(t *testing.T) {
 	}
 }
 
-// TestResolved pins the one resolution rule threads and the post recheck
-// share: a comment with no resolver is an open thread, and a null resolver is
-// the same as a missing one.
-func TestResolved(t *testing.T) {
+// TestResolution pins the one resolution rule threads and the post recheck
+// share: a comment with no resolver is an open thread, a null resolver is the
+// same as a missing one, and a resolver that is not an object is no reading,
+// which is never taken for resolved.
+func TestResolution(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		comment map[string]any
-		name    string
-		want    bool
+		comment                  map[string]any
+		name                     string
+		wantResolved, wantUnread bool
 	}{
-		{name: "no resolver", comment: map[string]any{"id": float64(1)}, want: false},
-		{name: "null resolver", comment: map[string]any{"resolver": nil}, want: false},
-		{name: "resolved", comment: map[string]any{"resolver": map[string]any{"login": "rev"}}, want: true},
+		{name: "no resolver", comment: map[string]any{"id": float64(1)}},
+		{name: "null resolver", comment: map[string]any{"resolver": nil}},
+		{name: "resolved", comment: map[string]any{"resolver": map[string]any{"login": "rev"}}, wantResolved: true},
+		{name: "resolved by id", comment: map[string]any{"resolver": map[string]any{"id": float64(9)}}, wantResolved: true},
+		{name: "empty resolver", comment: map[string]any{"resolver": map[string]any{}}, wantUnread: true},
+		{name: "resolver with no user", comment: map[string]any{"resolver": map[string]any{"full_name": "Rev"}}, wantUnread: true},
+		{name: "blank login", comment: map[string]any{"resolver": map[string]any{"login": ""}}, wantUnread: true},
+		{name: "zero id", comment: map[string]any{"resolver": map[string]any{"id": float64(0)}}, wantUnread: true},
+		{name: "string resolver", comment: map[string]any{"resolver": "rev"}, wantUnread: true},
+		{name: "true resolver", comment: map[string]any{"resolver": true}, wantUnread: true},
+		{name: "false resolver", comment: map[string]any{"resolver": false}, wantUnread: true},
+		{name: "list resolver", comment: map[string]any{"resolver": []any{}}, wantUnread: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := forgejo.Resolved(tc.comment); got != tc.want {
-				t.Errorf("Resolved(%v) = %v, want %v", tc.comment, got, tc.want)
+			resolved, unreadable := forgejo.Resolution(tc.comment)
+			if resolved != tc.wantResolved || unreadable != tc.wantUnread {
+				t.Errorf("Resolution(%v) = %v, %v; want %v, %v", tc.comment, resolved, unreadable, tc.wantResolved, tc.wantUnread)
 			}
 		})
 	}
 }
 
-// TestDecodeComments pins the comment page decode Resolved runs over.
+// TestDecodeComments pins the comment page decode Resolution runs over.
 func TestDecodeComments(t *testing.T) {
 	t.Parallel()
 	comments, ok := forgejo.DecodeComments(`[{"id":401,"position":2},{"id":402,"resolver":{"login":"rev"}}]`)
 	if !ok || len(comments) != 2 {
 		t.Fatalf("DecodeComments = %v, %v", comments, ok)
 	}
-	if forgejo.Resolved(comments[0]) || !forgejo.Resolved(comments[1]) {
-		t.Errorf("resolution read = %v, %v; want false, true", forgejo.Resolved(comments[0]), forgejo.Resolved(comments[1]))
+	first, _ := forgejo.Resolution(comments[0])
+	second, _ := forgejo.Resolution(comments[1])
+	if first || !second {
+		t.Errorf("resolution read = %v, %v; want false, true", first, second)
 	}
 	if _, ok := forgejo.DecodeComments(`{"id":401}`); ok {
 		t.Error("DecodeComments accepted an object where the API sends an array")

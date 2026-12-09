@@ -115,9 +115,11 @@ func LiveForgejo(comments []map[string]any) []Live {
 	out := make([]Live, 0, len(conversations))
 	for _, conversation := range conversations {
 		root := conversation[0]
+		resolved, unreadable := forgejo.Resolution(root)
 		out = append(out, Live{
 			Raw: conversation, Path: str(root, keyPath), Body: str(root, keyBody),
-			Login: str(obj(root["user"]), keyLogin), Resolvable: true, Resolved: forgejo.Resolved(root),
+			Login: str(obj(root["user"]), keyLogin), Resolvable: true, Resolved: resolved, Unreadable: unreadable,
+			Notes: len(conversation),
 		})
 	}
 	return out

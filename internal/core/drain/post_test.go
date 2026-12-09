@@ -260,7 +260,7 @@ func TestPostNoDraftsRefuses(t *testing.T) {
 // before the drafts are posted, and the reason names the missing capability.
 func TestPostRefusesUnsupportedHost(t *testing.T) {
 	req, calls, ledger := postFixture(t, nil)
-	req.Provider = "forgejo"
+	req.Provider = "gitcafe"
 	_, ref := Post(req)
 	if ref == nil || ref.Code != "provider-unimplemented" {
 		t.Fatalf("refusal = %+v, want provider-unimplemented", ref)

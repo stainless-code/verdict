@@ -32,13 +32,22 @@ const (
 // asked for. A page holds at least as many rows as the largest one seen, so
 // total divided by that is never fewer pages than there are.
 func WalkReviews(read func(page int) (string, error)) (pages []string, uncountable bool, err error) {
+	return walkPages(read, parseReviewPage)
+}
+
+// walkPages is the paging rule both walks share: read pages until the host's
+// total leaves none unread. parse reads one `curl -i` answer into the total
+// its header names, the rows it holds, and its body.
+func walkPages(
+	read func(page int) (string, error), parse func(raw string) (total, rows int, body string, err error),
+) (pages []string, uncountable bool, err error) {
 	size, total := 1, 0
 	for page := 1; page <= ReviewPageLimit; page++ {
 		raw, err := read(page)
 		if err != nil {
 			return pages, false, err
 		}
-		count, rows, body, err := parseReviewPage(raw)
+		count, rows, body, err := parse(raw)
 		if err != nil {
 			return pages, errors.Is(err, errReviewCount), err
 		}

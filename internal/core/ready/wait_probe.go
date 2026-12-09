@@ -10,6 +10,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	"github.com/stainless-code/verdict/internal/curlauth"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -52,6 +53,7 @@ var waitHosts = map[string]func(*WaitProbe, context.Context, *core.ReadRequest, 
 	providerGitHub:    (*WaitProbe).github,
 	providerGitLab:    (*WaitProbe).gitlab,
 	providerBitbucket: (*WaitProbe).bitbucket,
+	providerForgejo:   (*WaitProbe).forgejo,
 }
 
 // waitUnsupported refuses a host with no live reads, naming the ones that have
@@ -139,7 +141,8 @@ func (p *WaitProbe) pull(ctx context.Context, req *core.ReadRequest) (map[string
 		return nil, waitReadFailed()
 	}
 	raw := result.Stdout
-	if result.ExitCode != 0 && httpStatusCode(strings.SplitN(raw, "\n", 2)[0]) != "304" {
+	head, _ := curlauth.FinalResponse(raw)
+	if result.ExitCode != 0 && httpStatusCode(strings.SplitN(head, "\n", 2)[0]) != "304" {
 		return nil, waitReadFailed()
 	}
 
@@ -154,8 +157,11 @@ func httpStatusCode(statusLine string) string {
 	return fields[1]
 }
 
+// parsePull reads the last answer in one `--include` document, so an interim or
+// tunnel answer in front of it never stands for the host's.
 func (p *WaitProbe) parsePull(raw string) (map[string]any, *core.RefusalError) {
-	reader := bufio.NewReader(strings.NewReader(raw))
+	head, body := curlauth.FinalResponse(raw)
+	reader := bufio.NewReader(strings.NewReader(head + "\n\n"))
 	status, err := reader.ReadString('\n')
 	if err != nil {
 		return nil, waitReadFailed()
@@ -172,7 +178,7 @@ func (p *WaitProbe) parsePull(raw string) (map[string]any, *core.RefusalError) {
 		return nil, waitReadFailed()
 	}
 	var doc map[string]any
-	if json.NewDecoder(reader).Decode(&doc) != nil {
+	if json.NewDecoder(strings.NewReader(body)).Decode(&doc) != nil {
 		return nil, waitReadFailed()
 	}
 	p.etag = http.Header(header).Get("ETag")

@@ -2,6 +2,7 @@ package postcore
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -171,27 +172,55 @@ func (forgejoHost) threads(
 	if ref != nil {
 		return nil, ref.Message, forgejoRefusal(ref)
 	}
+	return forgejoLiveThreads(ctx, cmdr, auth, base)
+}
+
+// forgejoLiveThreads reads every submitted review's conversations. A review
+// list or a comment list that cannot be read to its end is an error, never a
+// shorter list of threads.
+func forgejoLiveThreads(
+	ctx context.Context, cmdr Commander, auth curlauth.Credential, base string,
+) ([]threadscore.Live, string, error) {
+	comments, stderr, err := forgejoSubmittedComments(ctx, cmdr, auth, base)
+	if err != nil {
+		return nil, stderr, err
+	}
+	return threadscore.LiveForgejo(comments), stderr, nil
+}
+
+// forgejoSubmittedComments reads the comments of every submitted review, in
+// review order. The unsubmitted drafts are skipped: nobody else sees them.
+func forgejoSubmittedComments(
+	ctx context.Context, cmdr Commander, auth curlauth.Credential, base string,
+) ([]map[string]any, string, error) {
 	reviews, err := forgejoReviews(ctx, cmdr, auth, base)
 	if err != nil {
 		return nil, "", err
 	}
-	var out []threadscore.Live
+	var out []map[string]any
+	var notes []string
 	for _, review := range reviews {
 		if review.State == forgejo.StatePending {
 			continue
 		}
-		live, stderr, err := forgejoReviewThreads(ctx, cmdr, auth, forgejo.CommentsURL(base, strconv.Itoa(review.ID)))
+		comments, stderr, err := forgejoCommentList(ctx, cmdr, auth, forgejo.CommentsURL(base, strconv.Itoa(review.ID)))
 		if err != nil {
 			return nil, stderr, err
 		}
-		out = append(out, live...)
+		notes = append(notes, stderr)
+		out = append(out, comments...)
 	}
-	return out, "", nil
+	return out, joinNotes(notes), nil
 }
 
-func forgejoReviewThreads(
+// joinNotes keeps the host's own words from every read that said something.
+func joinNotes(notes []string) string {
+	return strings.Join(slices.DeleteFunc(notes, func(note string) bool { return note == "" }), "\n")
+}
+
+func forgejoCommentList(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, url string,
-) ([]threadscore.Live, string, error) {
+) ([]map[string]any, string, error) {
 	raw, stderr, err := forgejoRead(ctx, cmdr, auth, url)
 	if err != nil {
 		return nil, stderr, err
@@ -200,7 +229,7 @@ func forgejoReviewThreads(
 	if !ok {
 		return nil, stderr, shapeError("forgejo review comments unreadable")
 	}
-	return threadscore.LiveForgejo(comments), stderr, nil
+	return comments, stderr, nil
 }
 
 func (bitbucketHost) threads(
