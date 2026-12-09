@@ -7429,19 +7429,19 @@ fragments.
 Same review machinery, no GitHub object. `fetch-local owner/repo <name>` builds a
 bundle from the worktree instead of the API:
 
-| Invocation                                           | Diff source                                  | Head anchor          |
-| ---------------------------------------------------- | -------------------------------------------- | -------------------- |
-| `fetch-local owner/repo work`                        | `git diff HEAD` (unstaged + staged)          | `HEAD`, marked dirty |
-| `fetch-local owner/repo x --staged`                  | `git diff --cached`                          | `git write-tree`     |
-| `fetch-local owner/repo x --range A..B` (or `A...B`) | endpoints (two-dot) / merge-base (three-dot) | `B^{commit}`         |
-| `fetch-local owner/repo x --base R`                  | `git diff $(merge-base R HEAD) HEAD`         | `HEAD`               |
-| `fetch-local owner/repo x --stash [n]`               | `git diff stash@{n}^ stash@{n}`              | stash commit         |
-| `fetch-local owner/repo x -- <paths>`                | any of the above, pathspec-filtered          | as above             |
-| `fetch-local owner/repo x --scan <path>`             | synthesized added-file diff from the files   | none, marked dirty   |
+| Invocation                                           | Diff source                                                                         | Head anchor                                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `fetch-local owner/repo work`                        | `git diff HEAD` (unstaged + staged); against the empty tree before the first commit | `HEAD` (the empty tree before the first commit), marked dirty |
+| `fetch-local owner/repo x --staged`                  | `git diff --cached`                                                                 | `git write-tree`                                              |
+| `fetch-local owner/repo x --range A..B` (or `A...B`) | endpoints (two-dot) / merge-base (three-dot)                                        | `B^{commit}`                                                  |
+| `fetch-local owner/repo x --base R`                  | `git diff $(merge-base R HEAD) HEAD`                                                | `HEAD`                                                        |
+| `fetch-local owner/repo x --stash [n]`               | `git diff stash@{n}^ stash@{n}`                                                     | stash commit                                                  |
+| `fetch-local owner/repo x -- <paths>`                | any of the above, pathspec-filtered                                                 | as above                                                      |
+| `fetch-local owner/repo x --scan <path>`             | synthesized added-file diff from the files                                          | none, marked dirty                                            |
 
 Flags are mutually exclusive (one diff source per bundle); an empty diff,
 including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept: the review proceeds on the empty diff.
-Default `git diff HEAD` omits untracked files and warns to stage or commit;
+The default worktree diff (`git diff HEAD`, or the same diff against the empty tree in a repository with no commit yet, where the anchor is the empty tree's id) omits untracked files and warns to stage or commit;
 `--staged` includes them after `git add`; binary or mode-only changes are
 skipped with a warning and anchors stay unchecked. Writes `.verdict/state/local-<name>/` (`source.json`, `full.diff`,
 `toc.txt`, `roles.txt`) — `source.json` stands in for `PR.json` (kind, base/head
@@ -8764,8 +8764,12 @@ starts with the abbreviation, and anything else (a refused read, a different
 commit, an ambiguous answer) is an unknown head. An unknown head is recorded
 as the host wrote it with a warning, and `post` refuses an approval on it
 rather than approve code it cannot tie to the review. A comment post is not
-pinned to a head and still proceeds. `ready`, `pr-wait`, and `calibrate` read
-the live head the same way.
+pinned to a head and still proceeds on a moved one, but the bundle, the
+duplicate check's read, and the write must spell the head alike: when one
+reads it abbreviated and another in full (a lookup that answered once and then
+failed, or the other way round), `post` refuses before writing and says to
+re-fetch, because a retry could not tell which comments already landed.
+`ready`, `pr-wait`, and `calibrate` read the live head the same way.
 
 `ready` on Bitbucket reads the pull request (state, the draft flag, the
 description, the head), its merge checks, its commit statuses, and its comments.
@@ -10567,7 +10571,10 @@ The failure posture splits by cause, so nothing is ever silently skipped:
 - An issue document over 64 KiB is cut on a UTF-8 rune boundary with a final
   `[truncated: <kept> of <total> bytes]` line and `issue-truncated (bytes)`.
   A `closingIssuesReferences` page that reports more warns
-  `issue-truncated (list)` and keeps the first page.
+  `issue-truncated (list)` and keeps the first page. A page with no issue
+  list, no paging flag, or more pages but no cursor is an unreadable answer: it
+  warns `issue-unavailable (host-error)`, never an empty list, whatever text
+  the page itself carries.
 - Caps count the whole set, not the flag that brought each source. An explicit
   `--issue` keeps `--spec`'s strict posture: past 150 enumerated items the fetch
   refuses `spec-too-large` before writing anything, and past 64 files or 1 MiB

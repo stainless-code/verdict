@@ -53,6 +53,29 @@ func TestWatchdogTapsStdoutAlone(t *testing.T) {
 	}
 }
 
+// TestWatchdogSinkDisplacesTheTap proves a command that names a stdout sink as
+// well as a tap is not reported as tapped: the sink takes the child's stdout
+// whole, so the tap saw none of it and the caller must not read it as complete.
+func TestWatchdogSinkDisplacesTheTap(t *testing.T) {
+	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	tap, sink := &lockedBuffer{}, &lockedBuffer{}
+	res, err := Watchdog{}.Run(tctx, &core.Command{
+		Argv:       []string{"bash", "-c", "echo out"},
+		StdoutTap:  tap,
+		StdoutSink: sink,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sink.buf.String(); got != "out\n" {
+		t.Errorf("sink holds %q, want the child's stdout", got)
+	}
+	if tap.buf.Len() != 0 || res.StdoutTapped {
+		t.Errorf("tap holds %q and tapped=%v, want an untouched tap that is not reported as fed", tap.buf.String(), res.StdoutTapped)
+	}
+}
+
 // TestWatchdogStartFailureIsTyped proves a launch whose process never
 // existed is the typed start error, the one failure that proves no spend.
 func TestWatchdogStartFailureIsTyped(t *testing.T) {

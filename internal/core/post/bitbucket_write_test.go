@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/stainless-code/verdict/internal/core"
 )
 
 const (
@@ -191,13 +193,112 @@ func TestBitbucketApprovalComparesWholeHashes(t *testing.T) {
 	}
 }
 
-func TestBitbucketCommentPostsOnAnUnresolvedHead(t *testing.T) {
+// TestBitbucketCommentRefusesAnUnresolvedHeadOnAWholeBundle pins that a bundle
+// which recorded the head in full is not posted from a host head that cannot be
+// resolved: the retry would compare two spellings of one head.
+func TestBitbucketCommentRefusesAnUnresolvedHeadOnAWholeBundle(t *testing.T) {
 	t.Parallel()
 	cmdr := bitbucketShortCommander(t, scriptResult{fail: true})
 	attempt := bitbucketPost(t, cmdr, bitbucketPostDir(t), bitbucketPayload("COMMENT", ""))
-	if !attempt.ok || countCalls(cmdr, bitbucketApproveRoute) != 0 {
-		t.Fatalf("a comment post refused: %s", attempt.message)
+	if attempt.ok || countCalls(cmdr, bitbucketWriteRoute) != 0 || !strings.Contains(attempt.message, "re-fetch") {
+		t.Fatalf("ok %v, writes %d, %q", attempt.ok, countCalls(cmdr, bitbucketWriteRoute), attempt.message)
 	}
+}
+
+// sequencedCommit answers the commit lookup from a list, one answer per call,
+// the last one repeating: a lookup that succeeds and then fails, or the other
+// way round.
+type sequencedCommit struct {
+	*scriptCommander
+	answers []scriptResult
+	asked   int
+}
+
+func (s *sequencedCommit) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
+	if routeKey(cmd.Argv) == bitbucketCommitRoute {
+		s.out[bitbucketCommitRoute] = s.answers[min(s.asked, len(s.answers)-1)]
+		s.asked++
+	}
+	return s.scriptCommander.Run(ctx, cmd)
+}
+
+// TestBitbucketRetryKeepsOneHeadIdentity pins that the head the duplicate check
+// reads comments against, the head the post resolves, and the head the bundle
+// recorded are spelled alike, or nothing is written: two lookups of one head
+// may succeed and fail in any order, and a retry never posts on a head it
+// cannot compare to what already landed.
+func TestBitbucketRetryKeepsOneHeadIdentity(t *testing.T) {
+	t.Parallel()
+	resolved := scriptResult{stdout: `{"hash":"` + bitbucketHead + `"}`}
+	unresolved := scriptResult{fail: true}
+	for _, tc := range []struct {
+		name, bundle, refusal string
+		lookups               []scriptResult
+	}{
+		{name: "whole bundle, both lookups answer", bundle: bitbucketHead, lookups: []scriptResult{resolved, resolved}},
+		{
+			name: "whole bundle, the post's lookup fails", bundle: bitbucketHead,
+			lookups: []scriptResult{resolved, unresolved}, refusal: "spell the PR head differently",
+		},
+		{
+			name: "whole bundle, the read's lookup fails", bundle: bitbucketHead,
+			lookups: []scriptResult{unresolved, resolved}, refusal: "spell the PR head differently",
+		},
+		{
+			name: "whole bundle, neither lookup answers", bundle: bitbucketHead,
+			lookups: []scriptResult{unresolved}, refusal: "spell the PR head differently",
+		},
+		{
+			name: "abbreviated bundle, both lookups answer", bundle: bitbucketShortHead,
+			lookups: []scriptResult{resolved, resolved}, refusal: "spell the PR head differently",
+		},
+		{
+			name: "abbreviated bundle, the post's lookup fails", bundle: bitbucketShortHead,
+			lookups: []scriptResult{resolved, unresolved}, refusal: "spell the PR head differently",
+		},
+		{
+			name: "abbreviated bundle, the read's lookup fails", bundle: bitbucketShortHead,
+			lookups: []scriptResult{unresolved, resolved}, refusal: "spell the PR head differently",
+		},
+		{name: "abbreviated bundle, neither lookup answers", bundle: bitbucketShortHead, lookups: []scriptResult{unresolved}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			requireRetryOutcome(t, tc.bundle, tc.lookups, tc.refusal)
+		})
+	}
+}
+
+// requireRetryOutcome runs a retry whose commit lookups answer as lookups say,
+// and requires exactly one write when refusal is empty and none otherwise.
+func requireRetryOutcome(t *testing.T, bundle string, lookups []scriptResult, refusal string) {
+	t.Helper()
+	cmdr := &sequencedCommit{scriptCommander: bitbucketShortCommander(t, scriptResult{}), answers: lookups}
+	wrote, got := retryOnBitbucket(t, cmdr, bundle)
+	if wrote != (refusal == "") || !strings.Contains(got, refusal) {
+		t.Errorf("wrote %v, refused with %q, want a refusal naming %q", wrote, got, refusal)
+	}
+	if writes := countCalls(cmdr.scriptCommander, bitbucketWriteRoute); wrote != (writes == 1) || (!wrote && writes != 0) {
+		t.Errorf("%d comment write(s), want one exactly when it posted", writes)
+	}
+}
+
+// retryOnBitbucket runs the post's two host reads in order — the live
+// publication, then the write — for a bundle that recorded head, and reports
+// whether the write landed and what refused it.
+func retryOnBitbucket(t *testing.T, cmdr Commander, head string) (wrote bool, refusal string) {
+	t.Helper()
+	dir := bitbucketPostDir(t)
+	st := &state{
+		req: &Request{Runtime: &core.Runtime{Env: bitbucketEnv(), Commander: cmdr}, Repo: "acme/app", Pr: "7"},
+		dir: dir, commitID: head, flags: Flags{},
+	}
+	if ref := st.refreshRemote(context.Background()); ref != nil {
+		return false, ref.Message
+	}
+	payload := strings.ReplaceAll(bitbucketPayload("COMMENT", ""), bitbucketHead, head)
+	attempt := bitbucketPost(t, cmdr, dir, payload)
+	return attempt.ok, attempt.message
 }
 
 // TestBitbucketPostKeepsOneSpellingOfTheHead: a bundle that recorded the head

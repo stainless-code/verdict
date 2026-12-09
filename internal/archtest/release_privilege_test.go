@@ -23,7 +23,8 @@ var privilegedSteps = []string{
 	`      - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0`,
+          fetch-depth: 0
+          persist-credentials: false`,
 	`      - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
@@ -191,7 +192,7 @@ func pinnableSteps(t *testing.T, where string, job []string) []string {
 	}
 	checkPrivilegedJobKeys(t, where, job[:at])
 	var steps []string
-	for _, step := range jobSteps(job[at+1:]) {
+	for _, step := range jobSteps(job[at:]) {
 		steps = append(steps, pinnedForm(step))
 	}
 	return steps

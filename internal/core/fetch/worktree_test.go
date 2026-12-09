@@ -152,6 +152,37 @@ func TestRunLocalUnnameableContentStillBundles(t *testing.T) {
 	requireNoContentTree(t, &cmdr, "could not name the reviewed content (git ls-files exited 128: fatal: unable to read nested/data")
 }
 
+// TestRunLocalUnbornWorktreeReadsTheEmptyTree proves the live reads a
+// working-tree bundle falls back to — its diff, file list, and numstat — name
+// the empty tree of the repository's object format where there is no HEAD: the
+// scripted commander refuses any `git diff HEAD`.
+func TestRunLocalUnbornWorktreeReadsTheEmptyTree(t *testing.T) {
+	for name, empty := range map[string]string{
+		"sha1":   "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+		"sha256": "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b426cc2f4a0ec5bc",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			cmdr := scriptCommander{t: t, untreeable: true, out: map[string]scriptResult{
+				"git\x00rev-parse\x00--is-inside-work-tree":              {stdout: "true\n"},
+				"git\x00branch\x00--show-current":                        {stdout: "main\n"},
+				"git\x00rev-parse\x00HEAD":                               {fail: true},
+				"git\x00hash-object\x00-t\x00tree\x00--stdin":            {stdout: empty + "\n"},
+				"git\x00stash\x00create":                                 {fail: true},
+				"git\x00diff\x00" + empty:                                {stdout: worktreeTestDiff},
+				"git\x00diff\x00--no-renames\x00--name-only\x00" + empty: {stdout: "a.txt\n"},
+				"git\x00diff\x00--numstat\x00" + empty:                   {stdout: "1\t1\ta.txt\n"},
+				"git\x00ls-files\x00--others\x00--exclude-standard":      {stdout: ""},
+			}}
+			requireNoContentTree(t, &cmdr, "could not name the reviewed content")
+			raw, err := os.ReadFile(".verdict/state/local-mine/full.diff")
+			if err != nil || string(raw) != worktreeTestDiff {
+				t.Errorf("full.diff = %q (%v), want the diff read against the empty tree", raw, err)
+			}
+		})
+	}
+}
+
 // requireNoContentTree runs a worktree fetch-local and checks it bundles,
 // warns with want, and records a null content_tree.
 func requireNoContentTree(t *testing.T, cmdr *scriptCommander, want string) {

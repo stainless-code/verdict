@@ -129,12 +129,18 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      # The one checkout that keeps its credential: release.sh pushes the
-      # release tag with `git push`, which is given no token of its own.
+      # Persists no credential: release.sh pushes the release tag to
+      # https://github.com/$GITHUB_REPOSITORY.git with a one-shot helper that
+      # reads GITHUB_TOKEN from the publish step's environment and answers for
+      # github.com alone, so nothing the later setup actions and `go install`
+      # builds run can read a token out of .git/config. Those steps can still
+      # write the checkout, so the push runs no hook, reads no system config,
+      # and refuses any url.*.insteadOf or pushInsteadOf.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # A job that runs third-party code can write an Actions cache, so this
       # one, which signs, restores none.

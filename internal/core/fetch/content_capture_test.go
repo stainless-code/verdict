@@ -354,3 +354,79 @@ func requireUnbornDiff(t *testing.T, flags *LocalFlags) {
 		t.Errorf("full.diff lacks the staged file:\n%s", diff)
 	}
 }
+
+// TestUnbornWorkingTreeReview pins that a plain working-tree review of a
+// repository with no commit diffs against the empty tree of the repository's
+// own object format, as the staged review does: a staged file, a file that is
+// only marked for adding, and a staged file edited since all reach full.diff,
+// and an untracked file stays out, as it does in a repository with commits.
+func TestUnbornWorkingTreeReview(t *testing.T) {
+	for name, initArgs := range map[string][]string{
+		"sha1":   {"--object-format=sha1"},
+		"sha256": {"--object-format=sha256"},
+	} {
+		for mode, flags := range map[string]LocalFlags{
+			"in place":            {HeadControls: true},
+			"in its own checkout": {HeadControls: true, Worktree: true},
+		} {
+			t.Run(name+"/"+mode, func(t *testing.T) {
+				requireUnbornWorkingTree(t, initArgs, &flags)
+			})
+		}
+	}
+}
+
+func requireUnbornWorkingTree(t *testing.T, initArgs []string, flags *LocalFlags) {
+	t.Helper()
+	git, app := scratchRepo(t, initArgs...)
+	mustWrite(t, app, "first line\n")
+	mustWrite(t, "marked.txt", "marked line\n")
+	mustWrite(t, "edited.txt", "staged line\n")
+	mustWrite(t, "loose.txt", "loose line\n")
+	for _, args := range [][]string{{"add", "app.txt", "edited.txt"}, {"add", "-N", "marked.txt"}} {
+		if out, err := git(args...); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	mustWrite(t, "edited.txt", "staged line\nedited line\n")
+	bundle, err := fetchLocal(t, flags)
+	if err != nil {
+		t.Fatalf("fetch-local on a repository with no commit: %v", err)
+	}
+	requireUnbornTreeDiff(t, mustRead(t, filepath.Join(bundle, "full.diff")))
+	requireUnbornBundleFresh(t, bundle)
+}
+
+// requireUnbornTreeDiff pins what the unborn working-tree bundle's diff lists.
+func requireUnbornTreeDiff(t *testing.T, diff string) {
+	t.Helper()
+	for _, want := range []string{"+++ b/app.txt", "+first line", "+++ b/marked.txt", "+marked line", "+++ b/edited.txt", "+edited line"} {
+		if !strings.Contains(diff, want) {
+			t.Errorf("full.diff lacks %q:\n%s", want, diff)
+		}
+	}
+	if strings.Contains(diff, "loose.txt") {
+		t.Errorf("full.diff names the untracked file:\n%s", diff)
+	}
+}
+
+// requireUnbornBundleFresh pins that the bundle's recorded working-tree
+// identity is checkable on a repository with no commit: it matches the tree it
+// was taken from and goes stale when that tree moves.
+func requireUnbornBundleFresh(t *testing.T, bundle string) {
+	t.Helper()
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := func() *core.RefusalError {
+		return readcommon.CheckLocalFresh(t.Context(), coreexec.Runner{}, root, bundle)
+	}
+	if ref := fresh(); ref != nil {
+		t.Fatalf("the unchanged working tree reads as %s: %s", ref.Code, ref.Message)
+	}
+	mustWrite(t, "edited.txt", "staged line\nedited again\n")
+	if ref := fresh(); ref == nil || ref.Code != "coverage-stale" {
+		t.Errorf("an edited working tree = %v, want coverage-stale", ref)
+	}
+}

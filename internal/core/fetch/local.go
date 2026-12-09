@@ -1,6 +1,7 @@
 package fetchcore
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -397,8 +398,9 @@ func readLocalDiff(ctx context.Context, r *session, mode *localMode, paths []str
 	return r.git(ctx, diffArgs...)
 }
 
-// captureWorktreeIdentity records worktree_diff_sha256, the live `git diff
-// HEAD` record's freshness check compares later. It is the working tree's
+// captureWorktreeIdentity records worktree_diff_sha256, the live worktree
+// diff record's freshness check compares later (against HEAD, or the empty
+// tree before the first commit). It is the working tree's
 // identity, not the content binding, so a bundle whose diff was read some
 // other way (a path filter, a checkout, a named tree) reads it on its own.
 func captureWorktreeIdentity(ctx context.Context, r *session, mode *localMode, paths []string, live core.Result) error {
@@ -406,7 +408,7 @@ func captureWorktreeIdentity(ctx context.Context, r *session, mode *localMode, p
 		return nil
 	}
 	if len(paths) > 0 || r.iso != nil || mode.contentRefs() != nil {
-		result, err := r.run(ctx, gitCmdDiff, gitHeadRef)
+		result, err := r.run(ctx, gitCmdDiff, mode.worktreeBase())
 		if err != nil {
 			return jq.Sealed("read tracked working tree", err)
 		}
@@ -588,9 +590,14 @@ func (m *localMode) diffArgs() []string {
 	case modeStaged:
 		return append([]string{gitCmdDiff}, m.stagedRefs()...)
 	default:
-		return []string{gitCmdDiff, gitHeadRef}
+		return []string{gitCmdDiff, m.worktreeBase()}
 	}
 }
+
+// worktreeBase is what a working-tree diff reads from: HEAD, or on a
+// repository with no commit the empty tree of its object format, as the staged
+// read does. The id is set only where [localMode.resolveBase] ran.
+func (m *localMode) worktreeBase() string { return cmp.Or(m.emptyTree, gitHeadRef) }
 
 // stagedRefs is the range every read of a staged bundle uses: HEAD to the tree
 // written from the index when the mode resolved, so a later `git add` changes
@@ -894,7 +901,7 @@ func statRefs(s *session, mode *localMode) []string {
 		// form would resolve, and headSHA the commit content_tree names.
 		return []string{mode.baseSHA, mode.headSHA}
 	}
-	return []string{gitHeadRef}
+	return []string{mode.worktreeBase()}
 }
 
 // rangeBaseRef recovers the --base ref from the stored range spec.

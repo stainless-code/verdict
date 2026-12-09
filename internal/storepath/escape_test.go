@@ -255,3 +255,18 @@ func TestAWriteStagesBesideItsTargetAsTheKernelSeesIt(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestDotDotInTheCheckedTailIsRefusedOutsideTheStore pins CheckTail for the
+// journal, whose path holds no `.verdict`: a ".." among the elements it looks
+// at is refused.
+func TestDotDotInTheCheckedTailIsRefusedOutsideTheStore(t *testing.T) {
+	t.Parallel()
+	root, outside := pastALink(t)
+	dirs(t, filepath.Join(root, "journal"))
+	linkTo(t, outside, filepath.Join(root, "journal", "link"))
+	for _, name := range []string{"journal/link/../x/y", "journal/link/../../.."} {
+		if err := storepath.CheckTail(under(root, name), 3); !errors.Is(err, storepath.ErrClimbs) {
+			t.Errorf("CheckTail(%s, 3) = %v, want the dot-dot refusal", name, err)
+		}
+	}
+}
