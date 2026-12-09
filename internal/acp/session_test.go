@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -78,6 +80,8 @@ func dial(t *testing.T, cfg *Config) *conn {
 	c.server = New(cfg)
 	go func() { c.done <- c.server.Serve(context.Background(), reader, c.out) }()
 	t.Cleanup(func() { _ = writer.Close() })
+	c.send(initLine)
+	c.await(initID)
 	return c
 }
 
@@ -226,8 +230,12 @@ func TestSessionNewReplyThenCommands(t *testing.T) {
 	if s, ok := id1.(string); !ok || !strings.HasPrefix(s, "sess_") || id1 == id2 {
 		t.Fatalf("sessionIds = %v, %v, want two distinct sess_ ids", id1, id2)
 	}
+	// The reply and its update are two writes, so the response a request
+	// returns on can precede the update: wait for both before reading the order.
+	testenv.Until(t, func() bool { return len(c.frames()) >= 5 })
 	var seen []string
-	for _, w := range c.frames() {
+	frames := c.frames()[1:] // the first frame answers the handshake
+	for _, w := range frames {
 		if w.Method == "" {
 			seen = append(seen, "reply")
 			continue
@@ -237,7 +245,7 @@ func TestSessionNewReplyThenCommands(t *testing.T) {
 	if got := strings.Join(seen, ","); got != "reply,session/update,reply,session/update" {
 		t.Fatalf("frame order = %s, want each reply before its session/update", got)
 	}
-	params := resultMap(t, c.frames()[1].Params)
+	params := resultMap(t, frames[1].Params)
 	if params["sessionId"] != id1 {
 		t.Errorf("update sessionId = %v, want %v", params["sessionId"], id1)
 	}
@@ -288,6 +296,10 @@ func TestSessionNewRefusals(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
 	outside := t.TempDir()
+	if err := os.Mkdir(dir+"-sibling", 0o755); err != nil { // it exists, so only its place is wrong
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(dir + "-sibling") })
 	cfg := testConfig(dir)
 	c := dial(t, &cfg)
 	const (
@@ -325,6 +337,41 @@ func TestSessionNewRefusals(t *testing.T) {
 	}
 }
 
+// TestSessionNewFailsClosedOnUnresolvablePaths proves a cwd that cannot be
+// resolved is refused, never judged by its spelling: root/link/missing, with
+// link pointing outside the root, reads as inside the root lexically, and a
+// path that does not exist cannot name a workspace.
+//
+//nolint:revive // the assertions read as one block
+func TestSessionNewFailsClosedOnUnresolvablePaths(t *testing.T) {
+	t.Parallel()
+	dir := fixture(t)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, dir+"/link"); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	cfg := testConfig(dir)
+	c := dial(t, &cfg)
+	cases := []struct{ name, cwd, wantMsg string }{
+		{"link out, missing child", dir + "/link/missing", "cannot be resolved"},
+		{"link out, existing", dir + "/link", "outside the served root"},
+		{"missing in root", dir + "/missing", "cannot be resolved"},
+	}
+	for _, tc := range cases {
+		resp := c.request("session/new", fmt.Sprintf(`{"cwd":%q,"mcpServers":[]}`, tc.cwd))
+		if resp.Error == nil || resp.Error.Code != codeBadParams || errorCode(t, frame{Error: resp.Error}) != "bad-cwd" {
+			t.Errorf("%s: error = %+v, want -32602 bad-cwd", tc.name, resp.Error)
+			continue
+		}
+		if !strings.Contains(resp.Error.Message, tc.wantMsg) {
+			t.Errorf("%s: message = %q, want it to say %q", tc.name, resp.Error.Message, tc.wantMsg)
+		}
+	}
+	if len(c.server.sessions) != 0 {
+		t.Errorf("a refused cwd opened %d session(s)", len(c.server.sessions))
+	}
+}
+
 // TestSessionCapRefusesTheNext proves the 32nd session opens and the 33rd is
 // refused with a server error that names the cap, and that the refusal leaves
 // the open sessions working.
@@ -338,8 +385,10 @@ func TestSessionCapRefusesTheNext(t *testing.T) {
 		last = c.newSession(dir)
 	}
 	resp := c.request("session/new", fmt.Sprintf(`{"cwd":%q,"mcpServers":[]}`, dir))
-	if resp.Error == nil || resp.Error.Code != -32001 {
-		t.Fatalf("33rd session = %+v, want -32001", resp.Error)
+	// ACP reserves -32768..-32000 and -32899..-32800 and asks an
+	// implementation-specific code to sit outside both.
+	if resp.Error == nil || resp.Error.Code != codeLimit || inReservedRange(resp.Error.Code) {
+		t.Fatalf("33rd session = %+v, want %d, outside the ACP-reserved ranges", resp.Error, codeLimit)
 	}
 	if got := errorCode(t, frame{Error: resp.Error}); got != "session-limit" {
 		t.Errorf("code = %q, want session-limit", got)
@@ -419,7 +468,10 @@ func TestPromptCommandsAnswerFromTheQueryLayer(t *testing.T) {
 
 // TestPromptNeverShowsAWithheldFinding proves a policy-withheld finding stays
 // hidden from the listing, the single read, and the copy, as it does through
-// the extension methods.
+// the extension methods. Its body and brief carry text no visible finding
+// shares, so the canary appearing anywhere on the wire is a leak.
+//
+//nolint:revive // the assertions read as one block
 func TestPromptNeverShowsAWithheldFinding(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -427,17 +479,129 @@ func TestPromptNeverShowsAWithheldFinding(t *testing.T) {
 	c := dial(t, &cfg)
 	sid := c.newSession(dir)
 	listing, _ := c.prompt(sid, "/findings 1234")
-	if strings.Contains(listing, "f6666666") {
+	if strings.Contains(listing, "f6666666") || strings.Contains(listing, withheldCanary) {
 		t.Errorf("listing shows the withheld finding:\n%s", listing)
 	}
 	for _, cmd := range []string{"/finding 1234 " + sigWith, "/copy 1234 " + sigWith} {
 		got, stop := c.prompt(sid, cmd)
-		if stop != "end_turn" || strings.Contains(got, "stale read") || strings.Contains(got, "Fix the finding") {
+		if stop != "end_turn" || strings.Contains(got, withheldCanary) {
 			t.Errorf("%s = %q (%s), want a refusal that carries no finding text", cmd, got, stop)
 		}
 		if !strings.HasPrefix(got, "**Refused** — `") {
 			t.Errorf("%s = %q, want a refusal", cmd, got)
 		}
+	}
+	if raw := string(c.out.bytes()); strings.Contains(raw, withheldCanary) {
+		t.Errorf("the withheld finding's text reached the wire:\n%s", raw)
+	}
+}
+
+// TestSectionFindingsShowTheirHeading proves /findings and /finding use the
+// locator the view publishes: a section finding reads as its heading, and one
+// with no heading as "?", never as an empty code span.
+//
+//nolint:revive // the assertions read as one block
+func TestSectionFindingsShowTheirHeading(t *testing.T) {
+	t.Parallel()
+	dir := sectionFixture(t)
+	cfg := testConfig(dir)
+	c := dial(t, &cfg)
+	sid := c.newSession(dir)
+	listing, stop := c.prompt(sid, "/findings 1234")
+	if stop != "end_turn" {
+		t.Fatalf("stopReason = %q, want end_turn", stop)
+	}
+	if !strings.Contains(listing, "`Missing migration note`") {
+		t.Errorf("listing = %q, want the heading as the locator", listing)
+	}
+	if !strings.Contains(listing, "**informational** `?`") {
+		t.Errorf("listing = %q, want %s for the heading-less section", listing, "`?`")
+	}
+	one, _ := c.prompt(sid, "/finding 1234 "+sigSection)
+	if !strings.Contains(one, "`Missing migration note` · rigor pointed · open") {
+		t.Errorf("/finding = %q, want the heading as the locator", one)
+	}
+	headless, _ := c.prompt(sid, "/finding 1234 "+sigHeadless)
+	if !strings.Contains(headless, "`?` · rigor pointed · open") {
+		t.Errorf("/finding of a heading-less section = %q, want ? as the locator", headless)
+	}
+	for _, text := range []string{listing, one, headless} {
+		if strings.Contains(text, "``") {
+			t.Errorf("answer has an empty code span:\n%s", text)
+		}
+	}
+}
+
+// TestMissingFindingIsNotAMissingBundle proves /finding and /copy tell an
+// unknown or withheld sig in a bundle that exists apart from a bundle that does
+// not: the first names the finding, the second keeps the bundle answer.
+func TestMissingFindingIsNotAMissingBundle(t *testing.T) {
+	t.Parallel()
+	dir := fixture(t)
+	cfg := testConfig(dir)
+	c := dial(t, &cfg)
+	sid := c.newSession(dir)
+	noFindingAnswer := "**Refused** — `not-found`: " + noFinding + "\n"
+	noBundleAnswer := "**Refused** — `not-found`: " + notFoundMessage + "\n"
+	cases := []struct{ cmd, want string }{
+		{"/copy 1234 " + strings.Repeat("0", 40), noFindingAnswer},
+		{"/copy 1234 " + sigWith, noFindingAnswer},
+		{"/finding 1234 " + sigWith, noFindingAnswer},
+		{"/copy nope " + sigCrit, noBundleAnswer},
+		{"/finding nope " + sigCrit, noBundleAnswer},
+	}
+	for _, tc := range cases {
+		got, stop := c.prompt(sid, tc.cmd)
+		if got != tc.want || stop != "end_turn" {
+			t.Errorf("%s = %q (%s), want %q", tc.cmd, got, stop, tc.want)
+		}
+	}
+	got, _ := c.prompt(sid, "/finding 1234 "+strings.Repeat("0", 40))
+	if !strings.HasPrefix(got, "**Refused** — `unknown-sig`") {
+		t.Errorf("/finding of an unknown sig = %q, want the layer's unknown-sig refusal", got)
+	}
+}
+
+// TestRequestsBeforeInitializeAreRefused proves ACP's rule that a request other
+// than initialize before initialization is -32600, that a notification gets no
+// reply, that a failed initialize does not open the gate, and that the same
+// requests are answered once initialize succeeds.
+//
+//nolint:revive // the assertions read as one block
+func TestRequestsBeforeInitializeAreRefused(t *testing.T) {
+	t.Parallel()
+	dir := fixture(t)
+	cfg := testConfig(dir)
+	sessionNew := fmt.Sprintf(`"method":"session/new","params":{"cwd":%q,"mcpServers":[]}`, dir)
+	frames := serveBare(t, &cfg,
+		`{"jsonrpc":"2.0","id":1,`+sessionNew+`}`,
+		`{"jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"sess_x","prompt":[]}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"verdict/bundles/list"}`,
+		`{"jsonrpc":"2.0","id":4,"method":"authenticate","params":{}}`,
+		`{"jsonrpc":"2.0","id":5,"method":"ping"}`,
+		`{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"sess_x"}}`,
+		`{"jsonrpc":"2.0","id":6,"method":"initialize","params":{}}`,
+		`{"jsonrpc":"2.0","id":7,`+sessionNew+`}`,
+		`{"jsonrpc":"2.0","id":8,"method":"initialize","params":{"protocolVersion":1}}`,
+		`{"jsonrpc":"2.0","id":9,`+sessionNew+`}`,
+		`{"jsonrpc":"2.0","id":10,"method":"verdict/bundles/list"}`,
+	)
+	for _, id := range []string{"1", "2", "3", "4", "5", "7"} {
+		if f := frames[id]; f.Error == nil || f.Error.Code != codeInvalidReq {
+			t.Errorf("id %s before initialize = %+v, want -32600", id, f.Error)
+		}
+	}
+	if f := frames["6"]; f.Error == nil || f.Error.Code != codeBadParams {
+		t.Errorf("initialize without a version = %+v, want -32602", f.Error)
+	}
+	for _, id := range []string{"8", "9", "10"} {
+		if f := frames[id]; f.Error != nil || len(f.Result) == 0 {
+			t.Errorf("id %s after initialize = %+v, want a result", id, f.Error)
+		}
+	}
+	delete(frames, "") // the one session/update after the post-initialize session/new, which has no id
+	if got := len(frames); got != 10 {
+		t.Errorf("frames = %d (%v), want one per request (10), none for the notification", got, slices.Sorted(maps.Keys(frames)))
 	}
 }
 
@@ -468,6 +632,27 @@ func TestFindingsWithoutABundle(t *testing.T) {
 	got, _ = c.prompt(c.newSession(empty), "/findings")
 	if got != "No review bundles under the served root.\n" {
 		t.Errorf("no bundles = %q", got)
+	}
+}
+
+// TestFindingsDoesNotPickFromATruncatedListing proves /findings names the only
+// bundle only when the listing is complete: with two bundles and a cap of one,
+// the listing shows one row and its truncation warning, and the user is asked
+// to choose, not handed a bundle the cap happened to keep.
+func TestFindingsDoesNotPickFromATruncatedListing(t *testing.T) {
+	t.Parallel()
+	dir := fixture(t)
+	cfg := testConfig(dir)
+	cfg.MaxBundles = 1
+	c := dial(t, &cfg)
+	got, stop := c.prompt(c.newSession(dir), "/findings")
+	if stop != "end_turn" || strings.Contains(got, "**Findings in") {
+		t.Fatalf("/findings under a bundle cap = %q (%s), want the listing, not one bundle's findings", got, stop)
+	}
+	for _, want := range []string{"**Bundles** (1)", "listing truncated", "Name one with `/findings <bundle>`."} {
+		if !strings.Contains(got, want) {
+			t.Errorf("/findings under a bundle cap = %q, want it to say %q", got, want)
+		}
 	}
 }
 
@@ -559,7 +744,6 @@ func TestPromptParamRefusals(t *testing.T) {
 	c := dial(t, &cfg)
 	sid := c.newSession(dir)
 	cases := []struct{ name, params, wantCode string }{
-		{"unknown session", `{"sessionId":"sess_nope","prompt":[]}`, "unknown-session"},
 		{"no session", `{"prompt":[]}`, "bad-params"},
 		{"session number", `{"sessionId":7,"prompt":[]}`, "bad-params"},
 		{"no prompt", fmt.Sprintf(`{"sessionId":%q}`, sid), "bad-params"},
@@ -583,6 +767,52 @@ func TestPromptParamRefusals(t *testing.T) {
 	}
 }
 
+func inReservedRange(code int) bool {
+	return code >= -32768 && code <= -32000 || code >= -32899 && code <= -32800
+}
+
+// TestUnknownSessionIsResourceNotFound proves a prompt to a session the
+// connection does not have answers ACP's -32002 with data.sessionId set to the
+// requested id, beside verdict's own refusal code, message, and hint.
+//
+//nolint:revive // the assertions read as one block
+func TestUnknownSessionIsResourceNotFound(t *testing.T) {
+	t.Parallel()
+	dir := fixture(t)
+	cfg := testConfig(dir)
+	c := dial(t, &cfg)
+	resp := c.request("session/prompt", `{"sessionId":"sess_nope","prompt":[{"type":"text","text":"/bundles"}]}`)
+	if resp.Error == nil || resp.Error.Code != codeNotFound {
+		t.Fatalf("unknown session = %+v, want %d", resp.Error, codeNotFound)
+	}
+	data := asMap(t, resp.Error.Data)
+	if data["sessionId"] != "sess_nope" {
+		t.Errorf("data.sessionId = %v, want the requested id sess_nope", data["sessionId"])
+	}
+	for _, key := range []string{"code", "message", "hint"} {
+		if text, ok := data[key].(string); !ok || text == "" {
+			t.Errorf("data.%s = %v, want the refusal's %s beside sessionId", key, data[key], key)
+		}
+	}
+	if data["code"] != "unknown-session" {
+		t.Errorf("data.code = %v, want unknown-session", data["code"])
+	}
+}
+
+// waitEntered blocks until the prompt's read has reached the layer, and fails
+// the test at testenv's bound when it never does, rather than hanging.
+func waitEntered(t *testing.T, layer *blockingLayer) {
+	t.Helper()
+	testenv.Until(t, func() bool {
+		select {
+		case <-layer.entered:
+			return true
+		default:
+			return false
+		}
+	})
+}
+
 // startBlocked opens a connection whose bundle reads wait for cancellation,
 // opens a session, and starts a /bundles prompt that is therefore in flight.
 func startBlocked(t *testing.T) (c *conn, sessionID, promptID string) {
@@ -596,11 +826,7 @@ func startBlocked(t *testing.T) (c *conn, sessionID, promptID string) {
 	promptID = strconv.Itoa(c.nextID)
 	c.send(fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"method":"session/prompt","params":{"sessionId":%q,"prompt":[{"type":"text","text":"/bundles"}]}}`,
 		promptID, sessionID))
-	select {
-	case <-layer.entered:
-	case <-t.Context().Done():
-		t.Fatal("prompt never reached the query layer")
-	}
+	waitEntered(t, layer)
 	return c, sessionID, promptID
 }
 
@@ -678,7 +904,7 @@ func TestTurnIsReleasedBeforeItsReplyIsWritten(t *testing.T) {
 		seen.Store(true)
 	})
 	c.send(fmt.Sprintf(`{"jsonrpc":"2.0","id":90,"method":"session/prompt","params":{"sessionId":%q,"prompt":[{"type":"text","text":"/bundles"}]}}`, sid))
-	<-layer.entered
+	waitEntered(t, layer)
 	c.send(fmt.Sprintf(`{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":%q}}`, sid))
 	c.await("90")
 	if !seen.Load() || busy.Load() {

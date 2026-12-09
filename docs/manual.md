@@ -2944,7 +2944,12 @@ The agent speaks the baseline ACP v1 methods
   `embeddedContext` all `false` (text and resource links, the baseline), and
   `mcpCapabilities` of `http` and `sse` both `false`; the identity under both
   `agentInfo` and `serverInfo` (`name: verdict`, `version: <build>`); and an
-  empty `authMethods`. Nothing here resumes, lists, or closes a session.
+  empty `authMethods`. Nothing here resumes, lists, or closes a session. The
+  capabilities live under `agentCapabilities`, the ACP key; earlier releases
+  published them under `capabilities`, which is gone, so a client that read
+  `result.capabilities` must read `result.agentCapabilities`. Initialize comes
+  first: any other request before an `initialize` has succeeded answers
+  `-32600`, and a notification before it is dropped.
 - `authenticate` refuses `-32602` with code `no-auth-methods`: there is no
   method to authenticate with.
 - `session/new` (`{cwd, mcpServers}`) creates a session and answers
@@ -2956,24 +2961,32 @@ The agent speaks the baseline ACP v1 methods
 - `session/cancel` (`{sessionId}`, a notification) cancels that session's
   running prompt; the prompt's reply is then `stopReason: "cancelled"`, never
   an error. `$/cancel_request` and `notifications/cancelled` name a request id
-  and cancel a prompt (or an extension-method query) the same way; `ping`
-  answers an empty result, and unknown methods answer `-32601`.
+  and cancel a prompt the same way; a canceled extension-method query answers
+  `-32800` (ACP's "Request cancelled"), not an internal error. `ping` answers
+  an empty result, and unknown methods answer `-32601`.
 
 **Sessions** live in memory only: a session is an id and the cancel hook of its
 running prompt, nothing is written, and nothing survives the process. A process
-hosts at most 32 sessions; the 33rd `session/new` refuses `-32001` with code
-`session-limit` (restart `verdict acp` to start over). A session runs one
-prompt at a time: a second `session/prompt` on a busy session refuses
-`-32600` with code `prompt-active`. An unknown `sessionId` and malformed params
-answer `-32602`, with the refusal `code` (`unknown-session`, `bad-params`) in
-`error.data`, as the extension methods do.
+hosts at most 32 sessions; the 33rd `session/new` refuses `-31000` with code
+`session-limit` (restart `verdict acp` to start over). ACP reserves `-32768`
+to `-32000` and `-32899` to `-32800` for JSON-RPC and the protocol, and asks
+implementation-specific codes to sit outside both, so this one does. A session
+runs one prompt at a time: a second `session/prompt` on a busy session refuses
+`-32600` with code `prompt-active`. A `session/prompt` to a `sessionId` this
+process does not hold answers ACP's `-32002` ("Resource not found") with
+`error.data.sessionId` set to the id that was sent, beside the refusal `code`
+(`unknown-session`), `message`, and `hint`. Malformed params answer `-32602`
+with the refusal `code` (`bad-params`) in `error.data`, as the extension methods
+do.
 
 **`cwd` and `--root`.** `--root` stays authoritative: it picks what a session
 serves (default: the current repository, through the same probe the read verbs
 share), and `cwd` does not move it. `cwd` must be an absolute path (ACP
 requires it) and must be the served root or sit inside it, compared after
 symlinks resolve; anything else refuses `-32602` with code `bad-cwd` before
-anything reads there, the way a traversal bundle name is refused. So a client
+anything reads there, the way a traversal bundle name is refused. A `cwd` that
+cannot be resolved (it does not exist, or a link on the way points nowhere) is
+refused too, never judged by its spelling. So a client
 that opens the checkout, or a folder in it, works, and a client opened on an
 unrelated folder says so instead of reading the wrong store. `mcpServers` must
 be an array (or absent) and is otherwise ignored: `mcpCapabilities` are false
@@ -2986,10 +2999,15 @@ and there is no model that could call a tool.
 - `/findings [bundle]` lists one bundle's ranked findings (via
   `query.Layer.Detail`): severity, location, a one-line summary, the short
   sig, rigor, and status. With no bundle it uses the served root's only
-  bundle; with several it lists them and asks for one. The query layer has no
-  "latest" bundle and a bundle row carries no timestamp, so none is guessed.
-- `/finding <bundle> <sig>` shows one finding in full (via `query.Layer.Show`),
-  with its brief when it has one. A short sig prefix works, as in `show`.
+  bundle; with several, or with a listing the bundle cap or an unreadable
+  bundle left incomplete, it lists them (with the listing's warnings) and asks
+  for one. The query layer has no "latest" bundle and a bundle row carries no
+  timestamp, so none is guessed. A listing line carries the first line of the
+  finding's body, capped at 160 characters.
+- `/finding <bundle> <sig>` shows one finding (via `query.Layer.Show`), with
+  its brief when it has one. A short sig prefix works, as in `show`. The chat
+  shows at most the first 4000 characters of the body, and of each brief field;
+  `verdict show` and `verdict/findings/get` return the full text.
 - `/copy <bundle> <sig>` prints the deterministic `Prompt for AI agent` and
   the runnable `verdict triage` command (via `query.Layer.Copy`), each in a
   code fence.
@@ -2997,7 +3015,11 @@ and there is no model that could call a tool.
 They make the same reads as the four extension methods below, so the same
 guards hold: a policy-withheld finding never appears in `/findings`, and
 `/copy` and `/finding` answer it as `not-found` (`/finding` is stricter than
-`verdict/findings/get`, which answers a named withheld sig). Any other text,
+`verdict/findings/get`, which answers a named withheld sig). A withheld
+finding, and a `/copy` of a sig the bundle does not hold, answer `no such
+finding (or it is withheld)`; a `/finding` of an unknown sig answers the
+layer's `unknown-sig` refusal; a bundle that does not exist keeps `no such
+bundle in this served root`. Any other text,
 an empty prompt, and a known command with the wrong arguments get a short
 answer (the command list, or the usage line) and still end the turn with
 `end_turn`. A refusal, such as a bundle that is missing, a traversal name, or

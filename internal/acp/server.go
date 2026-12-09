@@ -35,6 +35,7 @@ const (
 	codeNoMethod   = -32601
 	codeBadParams  = -32602
 	codeInternal   = -32603
+	codeCanceled   = -32800
 )
 
 // Layer is the read model the transport serves. The query package implements
@@ -78,6 +79,9 @@ type Server struct { //nolint:govet // the grouping separates config, the layer,
 	calls    map[string]context.CancelFunc
 	stopping bool
 	closed   bool
+	// ready is set once initialize succeeds. Only the read loop touches it:
+	// dispatch runs there, one frame at a time.
+	ready bool
 }
 
 // New builds a server for one session. Config values are normalized here so
@@ -225,6 +229,14 @@ func (s *Server) handleLine(ctx context.Context, line []byte) {
 }
 
 func (s *Server) dispatch(ctx context.Context, req *rpcRequest) {
+	if !s.ready && req.Method != methodInitialize {
+		// ACP: a request other than initialize before initialization is
+		// -32600. A notification has no reply to carry it, so it is dropped.
+		if len(req.ID) > 0 {
+			s.writeError(req.ID, codeInvalidReq, "invalid request: initialize must succeed before "+req.Method)
+		}
+		return
+	}
 	switch req.Method {
 	case methodInitialize:
 		s.handleInitialize(req)

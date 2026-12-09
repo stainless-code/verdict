@@ -18,9 +18,13 @@ const (
 	typeText      = "text"
 	stopEndTurn   = "end_turn"
 	stopCancelled = "cancelled" //nolint:misspell // the ACP stopReason spells it "cancelled"
-	// codeLimit is a JSON-RPC server error (the -32000 range is
-	// implementation-defined; ACP itself uses -32000 and -32002).
-	codeLimit = -32001
+	// codeLimit is verdict's own session-limit code. ACP reserves -32768 to
+	// -32000 and -32899 to -32800 for JSON-RPC and the protocol itself, and asks
+	// implementation-specific errors to sit outside both, so this one does.
+	codeLimit = -31000
+	// codeNotFound is ACP's "Resource not found", the answer for a session the
+	// connection does not have (its data carries the requested sessionId).
+	codeNotFound = -32002
 
 	refBadParams   = "bad-params"
 	refUnknownSess = "unknown-session"
@@ -29,6 +33,21 @@ const (
 	refActive      = "prompt-active"
 	refNoAuth      = "no-auth-methods"
 )
+
+// unknownSession is the data of a -32002 answer: the requested id the spec
+// asks for, beside the same code, message, and hint every refusal carries.
+type unknownSession struct {
+	SessionID string `json:"sessionId"`
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	Hint      string `json:"hint"`
+}
+
+// sessionRefusal builds the -32002 data: the same code, message, and hint a
+// refusal carries, with the requested sessionId beside them.
+func sessionRefusal(sessionID, code, message, hint string) unknownSession {
+	return unknownSession{SessionID: sessionID, Code: code, Message: message, Hint: hint}
+}
 
 // session is one in-memory chat. It keeps no history: the only state is the
 // cancel hook of the prompt turn that is running, guarded by Server.callMu.
@@ -100,23 +119,27 @@ func decodeNewSession(raw json.RawMessage) (string, bool) {
 // cwdRefusal is empty when cwd may open a session: --root stays authoritative,
 // so cwd must be absolute and be the served root or sit inside it, compared
 // after symlinks resolve. A cwd outside the root is refused the way a
-// traversal bundle is: before anything reads there.
+// traversal bundle is: before anything reads there. It fails closed: a path
+// that cannot be resolved (it does not exist, or a link on the way points
+// nowhere) is never judged by its spelling, because a lexical check would let
+// root/link/missing through when link leaves the root.
 func (s *Server) cwdRefusal(cwd string) string {
 	if !filepath.IsAbs(cwd) {
 		return "cwd must be an absolute path"
 	}
-	rel, err := filepath.Rel(resolved(s.root), resolved(cwd))
+	root, err := filepath.EvalSymlinks(s.root)
+	if err != nil {
+		return "the served root " + s.root + " cannot be resolved"
+	}
+	dir, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return "cwd does not exist or cannot be resolved inside the served root " + s.root
+	}
+	rel, err := filepath.Rel(root, dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "cwd is outside the served root " + s.root
 	}
 	return ""
-}
-
-func resolved(path string) string {
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		return target
-	}
-	return filepath.Clean(path)
 }
 
 // addSession registers one session, or reports that the cap is reached.
@@ -180,8 +203,9 @@ func (s *Server) handlePrompt(ctx context.Context, req *rpcRequest) {
 	}
 	switch s.admitTurn(ctx, req, sessionID, text) {
 	case refUnknownSess:
-		s.writeRefusal(req.ID, codeBadParams, refUnknownSess, "no such session in this process",
-			"try: call session/new first and use the sessionId it returns")
+		const message = "no such session in this process"
+		s.writeErrorData(req.ID, codeNotFound, refUnknownSess+": "+message, sessionRefusal(sessionID, refUnknownSess, message,
+			"try: call session/new first and use the sessionId it returns"))
 	case refActive:
 		s.writeRefusal(req.ID, codeInvalidReq, refActive, "this session already has a prompt running",
 			"try: wait for its response, or send session/cancel")

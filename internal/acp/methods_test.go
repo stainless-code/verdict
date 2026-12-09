@@ -432,7 +432,7 @@ func TestCancelRequestStopsAnInflightCall(t *testing.T) {
 	done := make(chan error, 1)
 	server := New(&cfg)
 	go func() { done <- server.Serve(context.Background(), reader, &out) }()
-	request := `{"jsonrpc":"2.0","id":7,"method":"verdict/bundles/list"}` + "\n"
+	request := initLine + "\n" + `{"jsonrpc":"2.0","id":7,"method":"verdict/bundles/list"}` + "\n"
 	if _, err := io.WriteString(writer, request); err != nil {
 		t.Fatal(err)
 	}
@@ -456,8 +456,9 @@ func TestCancelRequestStopsAnInflightCall(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve did not return after cancel")
 	}
-	if !strings.Contains(out.String(), `"id":7`) {
-		t.Errorf("no response for canceled id 7: %q", out.String())
+	canceled := decodeFrames(t, []byte(out.String()))["7"]
+	if canceled.Error == nil || canceled.Error.Code != codeCanceled {
+		t.Errorf("canceled id 7 = %+v, want %d (Request cancelled), not -32603", canceled.Error, codeCanceled) //nolint:misspell // ACP's spelling
 	}
 }
 
@@ -593,6 +594,9 @@ func TestConcurrentStderrWritesAreSerialized(t *testing.T) {
 	server := New(&cfg)
 	go func() { done <- server.Serve(ctx, reader, &out) }()
 	const calls = 48
+	if _, err := io.WriteString(writer, initLine+"\n"); err != nil {
+		t.Fatal(err)
+	}
 	writeConcurrentRequests(t, writer, calls)
 	_ = writer.Close()
 	waitServe(t, done)
@@ -637,6 +641,7 @@ func waitServe(t *testing.T, done <-chan error) {
 func assertConcurrentResponses(t *testing.T, raw []byte, logs string, calls int) {
 	t.Helper()
 	frames := decodeFrames(t, raw)
+	delete(frames, initID)
 	if len(frames) != calls {
 		t.Fatalf("got %d response frames, want %d", len(frames), calls)
 	}
