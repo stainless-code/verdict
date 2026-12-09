@@ -84,6 +84,11 @@ func bbStatus(key, state, commit string) string {
 	return `{"key":"` + key + `","state":"` + state + `","links":{"commit":{"href":"` + bbAPI + `/commit/` + commit + `"}}}`
 }
 
+// bbStatusWith is one status whose own members are given, beside its commit link.
+func bbStatusWith(members, commit string) string {
+	return `{"links":{"commit":{"href":"` + bbAPI + `/commit/` + commit + `"}}` + members + `}`
+}
+
 // bbHealthy is every read of a clean, open pull request.
 func bbHealthy() *bbCommander {
 	return &bbCommander{routes: map[string]core.Result{
@@ -276,6 +281,14 @@ func TestReadyBitbucketCI(t *testing.T) {
 		{
 			name: "link to no commit", statuses: bbValues(`{"key":"lint","state":"FAILED","links":{"commit":{"href":"https://x/commit/../user"}}}`),
 			kinds: "signal-unknown",
+		},
+		{name: "state missing", statuses: bbValues(bbStatusWith(`,"key":"lint"`, bbHead)), kinds: "signal-unknown"},
+		{name: "state null", statuses: bbValues(bbStatusWith(`,"key":"lint","state":null`, bbHead)), kinds: "signal-unknown"},
+		{name: "state not a string", statuses: bbValues(bbStatusWith(`,"key":"lint","state":7`, bbHead)), kinds: "signal-unknown"},
+		{name: "state the host does not define", statuses: bbValues(bbStatus("lint", "PAUSED", bbHead)), kinds: "signal-unknown"},
+		{
+			name: "another commit's odd state", statuses: bbValues(bbStatus("lint", "PAUSED", other), bbStatus("a", "SUCCESSFUL", bbHead)),
+			total: 1,
 		},
 		{name: "failed read", statuses: core.Result{Stderr: "HTTP 502", ExitCode: 1}, kinds: "signal-unknown"},
 		{name: "second page unreadable", statuses: core.Result{

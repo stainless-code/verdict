@@ -103,7 +103,6 @@ func TestWaitBitbucketChecks(t *testing.T) {
 		{name: "green", rows: []string{wbStatus("a", "SUCCESSFUL", wbHead)}, known: true, done: true, passed: true},
 		{name: "failed", rows: []string{wbStatus("a", "FAILED", wbHead), wbStatus("b", "SUCCESSFUL", wbHead)}, known: true, done: true},
 		{name: "stopped", rows: []string{wbStatus("a", "STOPPED", wbHead)}, known: true, done: true},
-		{name: "a new state", rows: []string{wbStatus("a", "PAUSED", wbHead)}},
 		{name: "an older commit's green", rows: []string{wbStatus("a", "SUCCESSFUL", strings.Repeat("c", 40))}},
 		{
 			name: "one running among green", rows: []string{wbStatus("a", "SUCCESSFUL", wbHead), wbStatus("b", "INPROGRESS", wbHead)},

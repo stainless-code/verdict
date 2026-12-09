@@ -2,6 +2,7 @@ package readycore
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/bitbucket"
@@ -248,11 +249,7 @@ func bitbucketKeepHead(
 	kept := []map[string]any{}
 	resolved := map[string]string{}
 	for _, row := range rows {
-		hash, ok := bitbucketStatusCommit(row)
-		if !ok {
-			return nil, unreadChecks("a status names no commit")
-		}
-		isHead, err := bitbucketIsHead(ctx, bb, pull, hash, resolved)
+		isHead, err := bitbucketBindStatus(ctx, bb, pull, row, resolved)
 		if err != nil {
 			return nil, unreadChecks(err.Error())
 		}
@@ -261,6 +258,29 @@ func bitbucketKeepHead(
 		}
 	}
 	return kept, nil
+}
+
+// bitbucketStatusStates is the host's whole state vocabulary for a status.
+var bitbucketStatusStates = []string{"INPROGRESS", "SUCCESSFUL", bitbucketStateFailed, "STOPPED"}
+
+// bitbucketBindStatus ties one status to the head. A status that names no
+// commit, or a head status whose state is not one the host defines, is no
+// reading: it must never count as a pass, or as no status at all.
+func bitbucketBindStatus(
+	ctx context.Context, bb *postcore.BitbucketPR, pull *postcore.BitbucketPull, row map[string]any, resolved map[string]string,
+) (bool, error) {
+	hash, ok := bitbucketStatusCommit(row)
+	if !ok {
+		return false, jq.NewErr("a status names no commit")
+	}
+	isHead, err := bitbucketIsHead(ctx, bb, pull, hash, resolved)
+	if err != nil || !isHead {
+		return false, err
+	}
+	if state, named := row[keyStatusState].(string); !named || !slices.Contains(bitbucketStatusStates, state) {
+		return false, jq.NewErr("a status carries no state the host defines")
+	}
+	return true, nil
 }
 
 func bitbucketIsHead(
