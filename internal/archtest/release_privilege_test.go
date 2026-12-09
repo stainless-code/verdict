@@ -124,7 +124,22 @@ var (
 // TestPrivilegedJobsRunOnlyPinnedSteps fails when a job that can write or sign
 // runs a step that is not pinned above.
 func TestPrivilegedJobsRunOnlyPinnedSteps(t *testing.T) {
-	var holders, steps []string
+	holders, steps := privilegedRuns(t)
+	if want := []string{signingWorkflow + " " + signingJob}; !slices.Equal(holders, want) {
+		t.Errorf("jobs holding contents: write or id-token: write = %q; want %q", holders, want)
+	}
+	for _, step := range missingFrom(privilegedSteps, steps) {
+		t.Errorf("a job that can write or sign runs a step this guard does not know. Move the work "+
+			"to a job with contents: read, or add the step to privilegedSteps in review:\n%s", step)
+	}
+	for _, step := range missingFrom(steps, privilegedSteps) {
+		t.Errorf("privilegedSteps allows a step no job runs; remove or update it:\n%s", step)
+	}
+}
+
+// privilegedRuns names the jobs that can write or sign, and their steps.
+func privilegedRuns(t *testing.T) (holders, steps []string) {
+	t.Helper()
 	for _, name := range releaseWorkflows {
 		jobs := workflowLines(t, name)
 		for id, permissions := range grantedJobs(t, name) {
@@ -136,16 +151,7 @@ func TestPrivilegedJobsRunOnlyPinnedSteps(t *testing.T) {
 		}
 	}
 	slices.Sort(holders)
-	if want := []string{signingWorkflow + " " + signingJob}; !slices.Equal(holders, want) {
-		t.Errorf("jobs holding contents: write or id-token: write = %q; want %q", holders, want)
-	}
-	for _, step := range missingFrom(privilegedSteps, steps) {
-		t.Errorf("a job that can write or sign runs a step this guard does not know. Move the work "+
-			"to a job with contents: read, or add the step to privilegedSteps in review:\n%s", step)
-	}
-	for _, step := range missingFrom(steps, privilegedSteps) {
-		t.Errorf("privilegedSteps allows a step no job runs; remove or update it:\n%s", step)
-	}
+	return holders, steps
 }
 
 // missingFrom returns the items of want that have does not hold.
@@ -175,7 +181,7 @@ func grantedJobs(t *testing.T, name string) map[string][]string {
 }
 
 // pinnableSteps returns a privileged job's steps in the form privilegedSteps
-// holds. Whatever follows `steps:` lands in a step, so none of it goes ungraded.
+// holds. Whatever follows `steps:` lands in a step, so nothing goes ungraded.
 func pinnableSteps(t *testing.T, where string, job []string) []string {
 	t.Helper()
 	job = slices.DeleteFunc(slices.Clone(job), func(line string) bool { return strings.TrimSpace(line) == "" })
@@ -186,15 +192,20 @@ func pinnableSteps(t *testing.T, where string, job []string) []string {
 	checkPrivilegedJobKeys(t, where, job[:at])
 	var steps []string
 	for _, step := range jobSteps(job[at+1:]) {
-		for i, line := range step {
-			// Dependabot keeps the version beside each pinned SHA.
-			if strings.HasPrefix(strings.TrimSpace(line), "uses: ") {
-				step[i] = trailingComment.ReplaceAllString(line, "")
-			}
-		}
-		steps = append(steps, strings.Join(step, "\n"))
+		steps = append(steps, pinnedForm(step))
 	}
 	return steps
+}
+
+// pinnedForm drops the version Dependabot keeps beside each pinned SHA.
+func pinnedForm(step []string) string {
+	lines := slices.Clone(step)
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "uses: ") {
+			lines[i] = trailingComment.ReplaceAllString(line, "")
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func checkPrivilegedJobKeys(t *testing.T, where string, head []string) {
@@ -212,7 +223,9 @@ func checkPrivilegedJobKeys(t *testing.T, where string, head []string) {
 func TestReleaseWorkflowsStayReadable(t *testing.T) {
 	for _, name := range releaseWorkflows {
 		lines := uncommentedWorkflow(t, name)
-		checkLayoutIsReadable(t, name, lines)
+		for _, line := range unreadableLines(lines) {
+			t.Errorf("%s: this guard cannot read the line %q", name, line)
+		}
 		checkPermissionsAreReadable(t, name, permissionsAt(lines, ""))
 		for id, job := range workflowLines(t, name) {
 			checkPermissionsAreReadable(t, name+" "+id, jobPermissions(job))
@@ -220,24 +233,27 @@ func TestReleaseWorkflowsStayReadable(t *testing.T) {
 	}
 }
 
-func checkLayoutIsReadable(t *testing.T, name string, lines []string) {
-	t.Helper()
-	inJobs := false
-	for _, line := range lines {
+// unreadableLines returns the lines of a workflow laid out in a way the guards
+// would misread.
+func unreadableLines(lines []string) []string {
+	var unread []string
+	inJobs, jobOpened := false, false
+	blank := func(line string) bool { return strings.TrimSpace(line) == "" }
+	for _, line := range slices.DeleteFunc(slices.Clone(lines), blank) {
 		indent := len(line) - len(strings.TrimLeft(line, " "))
-		if indent == 0 && line != "" {
-			inJobs = line == "jobs:"
+		inJobs = line == "jobs:" || (inJobs && indent > 0)
+		// A job's keys share the first one's indent, which jobPermissions takes
+		// to be four.
+		if !isReadableLine(line, indent, inJobs) || (jobOpened && indent != 4) {
+			unread = append(unread, line)
 		}
-		if !isReadableLine(line, indent, inJobs) {
-			t.Errorf("%s: this guard cannot read the line %q", name, line)
-		}
+		jobOpened = inJobs && indent == 2
 	}
+	return unread
 }
 
 func isReadableLine(line string, indent int, inJobs bool) bool {
 	switch {
-	case strings.TrimSpace(line) == "":
-		return true
 	case indent == 0:
 		return workflowKey.MatchString(line)
 	case !inJobs || indent > 4:
@@ -247,6 +263,23 @@ func isReadableLine(line string, indent int, inJobs bool) bool {
 		return ok
 	default:
 		return jobKey.MatchString(line)
+	}
+}
+
+// TestUnreadableLinesFindsOtherLayouts keeps a grant written another way from
+// passing unseen.
+func TestUnreadableLinesFindsOtherLayouts(t *testing.T) {
+	for _, src := range []string{
+		"env:\n  NODE_OPTIONS: x",
+		`"permissions":`,
+		"jobs:\n  extra: {runs-on: x}",
+		"jobs:\n  extra:\n      permissions:\n        contents: write",
+		"jobs:\n  extra:\n    <<: *base",
+		"jobs:\n  extra:\n    - run: x",
+	} {
+		if len(unreadableLines(strings.Split(src, "\n"))) == 0 {
+			t.Errorf("unreadableLines(%q) found none; want the layout refused", src)
+		}
 	}
 }
 
@@ -400,15 +433,15 @@ func shellLines(src string) []string {
 var (
 	shellFunction = regexp.MustCompile(`^([a-z_]+)\(\) \{(?: #.*)?$`)
 	// Any way of writing a definition, readable here or not.
-	shellDefinition = regexp.MustCompile(`(?:^|[;&|{(])\s*function\s|[^\s$=<>(]\s*\(\s*\)`)
+	shellDefinition = regexp.MustCompile(`\bfunction\s|[^\s$=<>(]\s*\(\s*\)`)
 	heredocStart    = regexp.MustCompile(`(?:^|[^<])<<(?:[^<]|$)`)
 )
 
 type shellReader struct {
 	functions        map[string][]string // top-level lines are under ""
 	current          string
-	heredoc          bool
 	unreadableReason string
+	heredoc          bool
 }
 
 // shellFunctions returns each function's lines. A definition or heredoc in a
@@ -469,6 +502,7 @@ func (r *shellReader) open(line string) {
 func TestReadShellRefusesWhatItCannotFollow(t *testing.T) {
 	for _, src := range []string{
 		"function build {\n  tsc\n}",
+		"if true; then function build { tsc; }; fi",
 		"function build() {\n  tsc\n}",
 		"build () {\n  tsc\n}",
 		"build()\n{\n  tsc\n}",

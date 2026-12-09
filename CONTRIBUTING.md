@@ -226,6 +226,12 @@ nothing else. The `client` job compiles the TypeScript client, and
 `clients/ts/src`. The release job's checkout is the one that keeps its
 credential, because `release.sh` pushes the release tag with `git push`.
 
+The release job's steps are pinned in
+[`release_privilege_test.go`](internal/archtest/release_privilege_test.go),
+as are the root `package.json` scripts and the `release.sh` lines that run a
+file or an npm tool. Changing one, including an action bump from Dependabot,
+means updating the pin in the same PR.
+
 The VS Code extension's `verdict-<version>.vsix` passes through three jobs.
 `vsix` in [`release.yml`](.github/workflows/release.yml) installs the
 extension's npm dependencies and packages it, with a read-only token and no
