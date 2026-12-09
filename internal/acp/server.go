@@ -35,6 +35,7 @@ const (
 	codeNoMethod   = -32601
 	codeBadParams  = -32602
 	codeInternal   = -32603
+	codeCanceled   = -32800
 )
 
 // Layer is the read model the transport serves. The query package implements
@@ -60,12 +61,15 @@ type Config struct { //nolint:govet // the grouping documents the injection surf
 	Layer      Layer
 }
 
-// Server is one stdio ACP session. A process serves exactly one session:
-// stdin EOF ends it. It never daemonizes and has no listener.
+// Server is one stdio ACP connection: stdin EOF ends it, and it hosts up to
+// [maxSessions] in-memory chat sessions. It never daemonizes and has no
+// listener.
 type Server struct { //nolint:govet // the grouping separates config, the layer, and protocol state
-	cfg    Config
-	layer  Layer
-	rootID string
+	cfg      Config
+	layer    Layer
+	rootID   string
+	root     string
+	sessions map[string]*session
 
 	out      io.Writer
 	writeMu  sync.Mutex
@@ -75,6 +79,9 @@ type Server struct { //nolint:govet // the grouping separates config, the layer,
 	calls    map[string]context.CancelFunc
 	stopping bool
 	closed   bool
+	// ready is set once initialize succeeds. Only the read loop touches it:
+	// dispatch runs there, one frame at a time.
+	ready bool
 }
 
 // New builds a server for one session. Config values are normalized here so
@@ -94,12 +101,14 @@ func New(cfg *Config) *Server {
 	if layer == nil {
 		layer = productionLayer(cfg)
 	}
-	rootID := query.RootID(absRoot(cfg.Root))
+	root := absRoot(cfg.Root)
 	return &Server{
-		cfg:    *cfg,
-		layer:  layer,
-		rootID: rootID,
-		calls:  map[string]context.CancelFunc{},
+		cfg:      *cfg,
+		layer:    layer,
+		rootID:   query.RootID(root),
+		root:     root,
+		sessions: map[string]*session{},
+		calls:    map[string]context.CancelFunc{},
 	}
 }
 
@@ -220,6 +229,14 @@ func (s *Server) handleLine(ctx context.Context, line []byte) {
 }
 
 func (s *Server) dispatch(ctx context.Context, req *rpcRequest) {
+	if !s.ready && req.Method != methodInitialize {
+		// ACP: a request other than initialize before initialization is
+		// -32600. A notification has no reply to carry it, so it is dropped.
+		if len(req.ID) > 0 {
+			s.writeError(req.ID, codeInvalidReq, "invalid request: initialize must succeed before "+req.Method)
+		}
+		return
+	}
 	switch req.Method {
 	case methodInitialize:
 		s.handleInitialize(req)
@@ -234,6 +251,23 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) {
 		s.handleCancelled(req)
 	case methodBundlesList, methodFindingsList, methodFindingsGet, methodFindingsCopy:
 		s.handleQuery(ctx, req)
+	default:
+		s.dispatchBaseline(ctx, req)
+	}
+}
+
+// dispatchBaseline routes the ACP v1 agent methods beyond initialize, and
+// answers anything else -32601.
+func (s *Server) dispatchBaseline(ctx context.Context, req *rpcRequest) {
+	switch req.Method {
+	case methodAuthenticate:
+		s.handleAuthenticate(req)
+	case methodSessionNew:
+		s.handleSessionNew(req)
+	case methodSessionPrompt:
+		s.handlePrompt(ctx, req)
+	case methodSessionCancel:
+		s.handleSessionCancel(req)
 	default:
 		if len(req.ID) > 0 {
 			s.writeError(req.ID, codeNoMethod, "method not found: "+req.Method)
@@ -301,12 +335,12 @@ func (s *Server) writeErrorData(id json.RawMessage, code int, message string, da
 // writeFrame serializes one frame under the write lock. A failed write is
 // remembered and returned from Serve. HTML escaping stays off so query text
 // (findings carry `>` and markdown) keeps the same bytes on every surface.
-func (s *Server) writeFrame(resp rpcResponse) {
+func (s *Server) writeFrame(frame any) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(resp); err != nil {
-		s.logf("marshal response: %v", err)
+	if err := enc.Encode(frame); err != nil {
+		s.logf("marshal frame: %v", err)
 		return
 	}
 	raw := bytes.TrimSuffix(jq.EscapeControls(buf.Bytes()), []byte(lineBreak))
@@ -353,6 +387,13 @@ type rpcRequest struct {
 	ID      json.RawMessage `json:"id"`
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params"`
+}
+
+// rpcNotification is one agent-to-client notification: no id, no reply.
+type rpcNotification struct { //nolint:govet // field order mirrors the wire frame
+	JSONRPC string `json:"jsonrpc"`
+	Method  string `json:"method"`
+	Params  any    `json:"params"`
 }
 
 type rpcResponse struct { //nolint:govet // field order mirrors the wire frame

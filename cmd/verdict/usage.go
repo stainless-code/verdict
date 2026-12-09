@@ -809,10 +809,12 @@ func usageText() string {
 		"       [--write] [--dry-run] [--json] [--read-only]\n" +
 		"    print or idempotently merge the exact host config snippet; never prompts.\n" +
 		"  acp [--root <dir>] [--check <tier>] [--max-bundles <n>] [--json]\n" +
-		"    serve read-only queries as ACP v1 over stdio (JSON-RPC 2.0, one frame per line).\n" +
+		"    serve a read-only ACP v1 agent over stdio (JSON-RPC 2.0, one frame per line): sessions with\n" +
+		"    /bundles, /findings, /finding and /copy slash commands for ACP chat clients.\n" +
 		"    stdout is the protocol channel; progress and warnings go to stderr.\n" +
-		"    Protocol: initialize, ping, verdict/bundles/list, verdict/findings/list,\n" +
-		"    verdict/findings/get, verdict/findings/copy, $/cancel_request.\n" +
+		"    Protocol: initialize, authenticate, session/new, session/prompt, session/cancel, ping,\n" +
+		"    verdict/bundles/list, verdict/findings/list, verdict/findings/get, verdict/findings/copy,\n" +
+		"    $/cancel_request.\n" +
 		"    No daemon, no HTTP, no model calls, no writes; exits when stdin closes.\n" +
 		"  lsp [--root <dir>]... [--bundle <name>] [--check <tier>] [--max-bundles <n>] [--max-roots <n>]\n" +
 		"      [--interval <duration>] [--sweep <duration>] [--no-watch] [--read-only] [--json]\n" +

@@ -21,7 +21,7 @@ import (
 // TestInitializeNegotiatesVersionOne proves the handshake answers protocol 1
 // with the verdict identity and honest read-only capabilities.
 //
-//nolint:revive,gocognit // the handshake matrix reads as one assertion block
+//nolint:revive,gocognit,cyclop // the handshake matrix reads as one assertion block
 func TestInitializeNegotiatesVersionOne(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -47,9 +47,21 @@ func TestInitializeNegotiatesVersionOne(t *testing.T) {
 		if server["name"] != "verdict" || server["version"] != "1.2.3" {
 			t.Errorf("initialize %s serverInfo = %v, want name verdict version 1.2.3", id, server)
 		}
-		capabilities := asMap(t, result["capabilities"])
+		if _, old := result["capabilities"]; old {
+			t.Errorf("initialize %s carries capabilities; the ACP v1 key is agentCapabilities", id)
+		}
+		capabilities := asMap(t, result["agentCapabilities"])
 		if capabilities["loadSession"] != false {
-			t.Errorf("initialize %s loadSession = %v, want false (read-only, no session resume)", id, capabilities["loadSession"])
+			t.Errorf("initialize %s loadSession = %v, want false (no session resume)", id, capabilities["loadSession"])
+		}
+		for key, want := range map[string]string{
+			"promptCapabilities": `{"audio":false,"embeddedContext":false,"image":false}`,
+			"mcpCapabilities":    `{"http":false,"sse":false}`,
+		} {
+			got, err := json.Marshal(capabilities[key])
+			if err != nil || string(got) != want {
+				t.Errorf("initialize %s %s = %s, want %s (text only, no MCP)", id, key, got, want)
+			}
 		}
 		if methods, ok := result["authMethods"].([]any); !ok || len(methods) != 0 {
 			t.Errorf("initialize %s authMethods = %v, want [] (no auth)", id, result["authMethods"])
@@ -420,7 +432,7 @@ func TestCancelRequestStopsAnInflightCall(t *testing.T) {
 	done := make(chan error, 1)
 	server := New(&cfg)
 	go func() { done <- server.Serve(context.Background(), reader, &out) }()
-	request := `{"jsonrpc":"2.0","id":7,"method":"verdict/bundles/list"}` + "\n"
+	request := initLine + "\n" + `{"jsonrpc":"2.0","id":7,"method":"verdict/bundles/list"}` + "\n"
 	if _, err := io.WriteString(writer, request); err != nil {
 		t.Fatal(err)
 	}
@@ -444,8 +456,9 @@ func TestCancelRequestStopsAnInflightCall(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve did not return after cancel")
 	}
-	if !strings.Contains(out.String(), `"id":7`) {
-		t.Errorf("no response for canceled id 7: %q", out.String())
+	canceled := decodeFrames(t, []byte(out.String()))["7"]
+	if canceled.Error == nil || canceled.Error.Code != codeCanceled {
+		t.Errorf("canceled id 7 = %+v, want %d (Request cancelled), not -32603", canceled.Error, codeCanceled) //nolint:misspell // ACP's spelling
 	}
 }
 
@@ -581,6 +594,9 @@ func TestConcurrentStderrWritesAreSerialized(t *testing.T) {
 	server := New(&cfg)
 	go func() { done <- server.Serve(ctx, reader, &out) }()
 	const calls = 48
+	if _, err := io.WriteString(writer, initLine+"\n"); err != nil {
+		t.Fatal(err)
+	}
 	writeConcurrentRequests(t, writer, calls)
 	_ = writer.Close()
 	waitServe(t, done)
@@ -625,6 +641,7 @@ func waitServe(t *testing.T, done <-chan error) {
 func assertConcurrentResponses(t *testing.T, raw []byte, logs string, calls int) {
 	t.Helper()
 	frames := decodeFrames(t, raw)
+	delete(frames, initID)
 	if len(frames) != calls {
 		t.Fatalf("got %d response frames, want %d", len(frames), calls)
 	}

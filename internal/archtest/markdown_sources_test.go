@@ -45,6 +45,7 @@ var markdownSources = map[string]markdownSource{
 	"internal/core/reviewdoc/meta.go":       {sweep: "TestStoredTextStaysInertInTheReviewBody"},
 	"internal/core/reviewdoc/render.go":     {sweep: "TestStoredTextStaysInertInTheReviewBody"},
 	"internal/diagram/topology.go":          {sweep: "TestStoredTextStaysInertInTheReport", in: "internal/core/report"},
+	"internal/acp/render.go":                {sweep: "TestStoredTextStaysInertInAnswers"},
 	"internal/lsp/hover.go":                 {sweep: "TestStoredTextStaysInertInHover"},
 	"internal/provenance/footer.go":         {sweep: "TestStoredTextStaysInertInProvenanceLines"},
 	"internal/provenance/provenance.go":     {sweep: "TestStoredTextStaysInertInProvenanceLines"},

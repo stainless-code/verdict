@@ -22,6 +22,9 @@ const (
 	sigCrit = "c111111111111111111111111111111111111111"
 	sigImp  = "b222222222222222222222222222222222222222"
 	sigWith = "f666666666666666666666666666666666666666"
+
+	sigSection  = "d444444444444444444444444444444444444444"
+	sigHeadless = "d555555555555555555555555555555555555555"
 )
 
 func testConfig(root string) Config {
@@ -64,15 +67,37 @@ func briefFinding(sig, status, severity string) string {
 		`"questions":["Confirm the cache window with the owner."]}}`
 }
 
+// withheldCanary is text that exists only in the withheld finding: no visible
+// finding shares it, so seeing it in any answer proves a leak.
+const withheldCanary = "Canary-withheld-9c1e"
+
 func withheldFinding(sig string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
-		`"body":"Usable body here with enough substance.","suggestion":null,` +
+		`"body":"` + withheldCanary + `: the staging key was committed in this hunk.","suggestion":null,` +
 		`"severity":"critical","sig":` + jsonStr(sig) + `,"status":"open","rationale":"",` +
 		`"history":[],"withheld":{"source":"agent","reason":"operator suppressed","at":"2026-11-02T12:00:00Z"},` +
 		`"brief":{"sites":[{"path":"notes.txt","line":2}],` +
-		`"outcome":"Remove the stale read before the next release.",` +
-		`"approach":"Delete the dead branch and add a regression test.",` +
-		`"questions":["Confirm the cache window with the owner."]}}`
+		`"outcome":"` + withheldCanary + ` outcome: rotate the staging key.",` +
+		`"approach":"` + withheldCanary + ` approach: purge it from history.",` +
+		`"questions":["` + withheldCanary + ` question: who holds the key?"]}}`
+}
+
+// sectionFixture is a bundle whose findings carry no path: one section with a
+// heading and one with none, so a locator is a heading or "?", never empty.
+func sectionFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, dir, ".verdict/state/1234/PR.json",
+		`{"state":"OPEN","headRefOid":`+jsonStr(headA)+`,"baseRefOid":`+jsonStr(headB)+`,`+
+			`"author":{"login":"teammate"},"url":"https://github.com/acme/app/pull/1234"}`)
+	writeFile(t, dir, ".verdict/state/1234/full.diff", fullDiff)
+	writeFile(t, dir, ".verdict/state/1234/findings.json", "["+
+		`{"kind":"section","heading":"Missing migration note","body":"Section body with enough substance.",`+
+		`"severity":"important","rigor":"pointed","sig":`+jsonStr(sigSection)+`,"status":"open","rationale":"","history":[]},`+
+		`{"kind":"section","body":"Headless section body with enough substance.",`+
+		`"severity":"informational","rigor":"pointed","sig":`+jsonStr(sigHeadless)+`,"status":"open","rationale":"","history":[]}`+
+		"]")
+	return dir
 }
 
 func jsonStr(s string) string {
@@ -110,7 +135,24 @@ type frame struct { //nolint:govet // field order mirrors the decoded wire frame
 	Error   *rpcError       `json:"error"`
 }
 
+// initLine is the handshake every ACP client opens with. The server refuses
+// any other request until one succeeds, so the helpers send it first.
+const initLine = `{"jsonrpc":"2.0","id":"init","method":"initialize","params":{"protocolVersion":1}}`
+
+// initID is the key decodeFrames files the handshake's response under.
+const initID = `"init"`
+
+// serveFrames opens with the handshake, then plays lines; the handshake's own
+// response is dropped so a test reads only the frames it sent.
 func serveFrames(t *testing.T, cfg *Config, lines ...string) map[string]frame {
+	t.Helper()
+	frames := serveBare(t, cfg, append([]string{initLine}, lines...)...)
+	delete(frames, initID)
+	return frames
+}
+
+// serveBare plays lines exactly as given, with no handshake in front.
+func serveBare(t *testing.T, cfg *Config, lines ...string) map[string]frame {
 	t.Helper()
 	var out bytes.Buffer
 	input := strings.NewReader(strings.Join(lines, "\n") + "\n")

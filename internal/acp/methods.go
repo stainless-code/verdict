@@ -9,20 +9,28 @@ import (
 	"github.com/stainless-code/verdict/internal/core/query"
 )
 
-// Method names the transport speaks. The query methods are ACP extension
-// methods namespaced under verdict so they cannot collide with the protocol
-// surface an editor already names.
+// Method names the transport speaks: the ACP v1 baseline (initialize,
+// authenticate, session/new, session/prompt, session/cancel) plus four query
+// methods that are ACP extension methods namespaced under verdict so they
+// cannot collide with the protocol surface an editor already names.
 const (
 	methodInitialize        = "initialize"
 	methodPing              = "ping"
 	methodInitializedNotice = "notifications/initialized"
 	methodCancelACP         = "$/cancel_request"
 	methodCancelMCP         = "notifications/cancelled" //nolint:misspell // MCP spells the method "cancelled"
+	methodAuthenticate      = "authenticate"
+	methodSessionNew        = "session/new"
+	methodSessionPrompt     = "session/prompt"
+	methodSessionCancel     = "session/cancel"
+	methodSessionUpdate     = "session/update"
 	methodBundlesList       = "verdict/bundles/list"
 	methodFindingsList      = "verdict/findings/list"
 	methodFindingsGet       = "verdict/findings/get"
 	methodFindingsCopy      = "verdict/findings/copy"
 	jsonNull                = "null"
+	notFoundMessage         = "no such bundle in this served root"
+	canceledMessage         = "Request cancelled" //nolint:misspell // ACP names the -32800 error "Request cancelled"
 )
 
 // negotiationVersion answers one initialize request: only protocol 1 is
@@ -38,6 +46,7 @@ func (s *Server) handleInitialize(req *rpcRequest) {
 		s.writeError(req.ID, codeBadParams, "invalid initialize params: protocolVersion is required")
 		return
 	}
+	s.ready = true
 	s.writeResult(req.ID, initializeResult{
 		ProtocolVersion: negotiationVersion(params.ProtocolVersion),
 		Capabilities:    s.capabilities(),
@@ -47,8 +56,9 @@ func (s *Server) handleInitialize(req *rpcRequest) {
 	})
 }
 
-// capabilities advertises only reads backed by the query layer: no session
-// resume, no prompt turn, no filesystem or terminal tools, no MCP servers.
+// capabilities advertises only what the transport does: sessions and text
+// prompts over the query layer, no session resume, no image, audio or embedded
+// context, no MCP servers. Text and resource links are baseline in ACP v1.
 func (s *Server) capabilities() map[string]any {
 	return map[string]any{
 		"loadSession": false,
@@ -125,7 +135,7 @@ func (s *Server) handleBundles(ctx context.Context, req *rpcRequest) {
 	}
 	view, err := s.layer.Bundles(ctx, pattern)
 	if err != nil {
-		s.writeLayerError(req.ID, err)
+		s.writeLayerError(ctx, req.ID, err)
 		return
 	}
 	s.writeResult(req.ID, viewResult(view))
@@ -139,7 +149,7 @@ func (s *Server) handleFindingsList(ctx context.Context, req *rpcRequest) {
 	}
 	view, err := s.layer.Detail(ctx, s.rootID, bundle)
 	if err != nil {
-		s.writeLayerError(req.ID, err)
+		s.writeLayerError(ctx, req.ID, err)
 		return
 	}
 	s.writeResult(req.ID, viewResult(view))
@@ -153,7 +163,7 @@ func (s *Server) handleFindingsGet(ctx context.Context, req *rpcRequest) {
 	}
 	view, err := s.layer.Show(ctx, s.rootID, bundle, sig)
 	if err != nil {
-		s.writeLayerError(req.ID, err)
+		s.writeLayerError(ctx, req.ID, err)
 		return
 	}
 	s.writeResult(req.ID, viewResult(view))
@@ -167,7 +177,7 @@ func (s *Server) handleFindingsCopy(ctx context.Context, req *rpcRequest) {
 	}
 	view, err := s.layer.Copy(ctx, s.rootID, bundle, sig)
 	if err != nil {
-		s.writeLayerError(req.ID, err)
+		s.writeLayerError(ctx, req.ID, err)
 		return
 	}
 	s.writeResult(req.ID, viewResult(view))
@@ -187,18 +197,23 @@ func viewResult(view *query.View) json.RawMessage {
 	return json.RawMessage(result.MarshalCompact())
 }
 
-// writeLayerError maps one layer failure onto a JSON-RPC error: a typed
+// writeLayerError maps one layer failure onto a JSON-RPC error: a request the
+// client canceled is -32800 (ACP's request-canceled code), a typed
 // refusal and a missing root or bundle are invalid params (the client named
 // something outside the served root), anything else is internal. A client
 // matches on the refusal code in data.
-func (s *Server) writeLayerError(id json.RawMessage, err error) {
+func (s *Server) writeLayerError(ctx context.Context, id json.RawMessage, err error) {
+	if ctx.Err() != nil {
+		s.writeError(id, codeCanceled, canceledMessage)
+		return
+	}
 	if ref, ok := errors.AsType[*core.RefusalError](err); ok {
 		s.writeErrorData(id, codeBadParams, ref.Code+": "+ref.Message, refusalData(ref))
 		return
 	}
 	if errors.Is(err, query.ErrNotFound) {
-		s.writeErrorData(id, codeBadParams, "not-found: no such bundle in this served root",
-			map[string]any{"code": "not-found", "message": "no such bundle in this served root"})
+		s.writeErrorData(id, codeBadParams, "not-found: "+notFoundMessage,
+			map[string]any{"code": "not-found", "message": notFoundMessage})
 		return
 	}
 	s.logf("query: %v", err)
@@ -270,7 +285,7 @@ func decodeBundleSig(raw json.RawMessage) (bundle, sig string, ok bool) {
 
 type initializeResult struct { //nolint:govet // field order mirrors the wire frame
 	ProtocolVersion int            `json:"protocolVersion"`
-	Capabilities    map[string]any `json:"capabilities"`
+	Capabilities    map[string]any `json:"agentCapabilities"`
 	AgentInfo       serverInfo     `json:"agentInfo"`
 	ServerInfo      serverInfo     `json:"serverInfo"`
 	AuthMethods     []any          `json:"authMethods"`
