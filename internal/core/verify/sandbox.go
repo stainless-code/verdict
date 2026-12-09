@@ -209,26 +209,34 @@ func (sb *sandbox) probeArgv() []string {
 }
 
 // spawn runs cmd in the mechanism, unsandboxed on nil. A bwrap launch is held
-// until its mounts are checked ([hostsandbox.Gate]); the refusal is of one
-// that ran nothing: it failed the check, or was too long to start.
+// until its mounts are checked ([hostsandbox.Gate]) and made again while
+// bubblewrap ends before the command could start; the refusal is of one that
+// ran nothing: it failed the check, or was too long to start.
 func (sb *sandbox) spawn(ctx context.Context, commander core.Commander, cmd *core.Command,
 ) (core.Result, *core.RefusalError, error) {
 	if sb == nil || sb.tool != bwrapTool {
 		res, err := commander.Run(ctx, cmd)
 		return res, nil, err //nolint:wrapcheck // the caller words the failure
 	}
-	gate, err := hostsandbox.NewGate(cmd.Argv, cmd.ExtraFiles, sb.hidden, sb.unmoved, sb.rules)
-	if err != nil {
-		return core.Result{}, unavailable(err), nil
+	launch := &hostsandbox.Launch{
+		Argv: cmd.Argv, Extra: cmd.ExtraFiles, Hidden: sb.hidden, Unmoved: sb.unmoved, Rules: sb.rules,
+		Remedy: "shrink the environment or verify.share, or move files out of the directories the sandbox rebuilds",
 	}
-	cmd.Argv, cmd.ExtraFiles = gate.Argv, gate.Files
-	res, err := commander.Run(ctx, cmd)
-	long := hostsandbox.TooLong(err, "shrink the environment or verify.share, or move files out of the "+
-		"directories the sandbox rebuilds")
-	if refused := cmp.Or(gate.Finish(), long); refused != nil {
+	res, refused, err := hostsandbox.Run(ctx, launch, func(argv []string, files []*os.File) (core.Result, error) {
+		held := *cmd
+		held.Argv, held.ExtraFiles = argv, files
+		return commander.Run(ctx, &held)
+	}, vanishedMount)
+	if refused != nil {
 		return res, unavailable(refused), nil
 	}
 	return res, nil, err //nolint:wrapcheck // as above
+}
+
+// vanishedMount reports a launch bubblewrap failed on a path that was gone when
+// it came to mount it.
+func vanishedMount(res core.Result) bool {
+	return hostsandbox.VanishedMount(res.Stdout + res.Stderr)
 }
 
 // childEnv applies the mechanism's environment overrides, replacing the base

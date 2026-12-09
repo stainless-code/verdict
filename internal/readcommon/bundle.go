@@ -1,6 +1,7 @@
 package readcommon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/stainless-code/verdict/internal/config"
@@ -101,6 +103,22 @@ func bundleDir(root, name string) (string, *core.RefusalError) {
 // the verb.
 const repoRootTimeout = 5 * time.Second
 
+// repoRootBudget is the budget, in nanoseconds, a test of another package gave
+// [RepoRoot]; zero keeps [repoRootTimeout].
+var repoRootBudget atomic.Int64
+
+// RepoRootBudgetForTest sets the budget [RepoRoot] gives its git probe for the
+// rest of this process and returns the function that restores the shipped one.
+// It is the seam a test that re-executes the front door needs: the child's git
+// must start inside the probe's budget, and a loaded machine can take longer
+// than five seconds to start it while the code is right, which refuses the verb
+// before the call the test waits on (docs/ci-and-tests.md). No product caller
+// touches it, and [repoRootTimeout] stays the shipped budget.
+func RepoRootBudgetForTest(budget time.Duration) (restore func()) {
+	prev := repoRootBudget.Swap(int64(budget))
+	return func() { repoRootBudget.Store(prev) }
+}
+
 // absentCheckoutError marks a probe that ran and answered "no repository here";
 // every other probe failure (spawn, cap, cancellation) proves nothing.
 type absentCheckoutError struct{}
@@ -170,7 +188,7 @@ func probeFailure(label string, cause error) error {
 // unreadable working directory report ErrRootUnresolved wrapped with the
 // cause, so no caller can mistake a broken probe for an absent checkout.
 func RepoRoot(ctx context.Context) (string, error) {
-	return repoRoot(ctx, repoRootTimeout)
+	return repoRoot(ctx, cmp.Or(time.Duration(repoRootBudget.Load()), repoRootTimeout))
 }
 
 // repoRoot is RepoRoot under a caller-chosen probe budget, so a test whose

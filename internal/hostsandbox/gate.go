@@ -87,6 +87,8 @@ type Gate struct {
 	Argv   []string
 	Files  []*os.File
 	mounts []mount
+	// started is set once the command was let start; read it after [Gate.Finish].
+	started bool
 }
 
 // mount is one mount nothing mounts over later.
@@ -191,6 +193,11 @@ func (g *Gate) Finish() error {
 	return g.refused
 }
 
+// Started reports whether the gate let the command start. A launch that never
+// was had bubblewrap end first, without a word from the gate: it ran nothing,
+// whatever its exit code says. Read it after [Gate.Finish].
+func (g *Gate) Started() bool { return g.started }
+
 // holdSources holds every bound source until [releaseSources], refusing the
 // launch when one cannot be: without it, a file swapped in there could not be
 // told from it. A -try source that is already gone has nothing to hold, and
@@ -236,6 +243,7 @@ func (g *Gate) watch() {
 	if err == nil {
 		_, err = g.release.Write([]byte{0})
 	}
+	g.started = err == nil
 	if err != nil {
 		g.refused = err
 		// Before the release end closes, which would start the command.

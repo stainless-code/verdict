@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -385,7 +386,8 @@ func (h *Host) confined(ctx context.Context, l *launch, cmd *core.Command) (core
 }
 
 // bwrapped runs cmd under bubblewrap, held until its mounts are checked
-// ([hostsandbox.Gate]).
+// ([hostsandbox.Gate]) and made again while bubblewrap ends before the program
+// could start.
 func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core.Result, error) {
 	plan, err := l.box.bwrap()
 	if err != nil {
@@ -397,16 +399,21 @@ func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core
 	}
 	defer func() { _ = left.Close() }()
 	// The first extra file is [leftFD].
-	gate, err := hostsandbox.NewGate(append(plan.prefix, cmd.Argv...), []*os.File{left}, plan.hidden, plan.unmoved,
-		hostsandbox.Rules{CountedMemory: true})
-	if err != nil {
-		return core.Result{}, err //nolint:wrapcheck // the gate's message is the refusal's reason
+	launch := &hostsandbox.Launch{
+		Argv: append(plan.prefix, cmd.Argv...), Extra: []*os.File{left}, Hidden: plan.hidden, Unmoved: plan.unmoved,
+		Rules: hostsandbox.Rules{CountedMemory: true}, Remedy: "move files out of the directories the sandbox rebuilds",
 	}
-	cmd.Argv, cmd.ExtraFiles = gate.Argv, gate.Files
-	res, err := h.Commander.Run(ctx, cmd)
-	long := hostsandbox.TooLong(err, "move files out of the directories the sandbox rebuilds")
-	if refused := cmp.Or(gate.Finish(), long); refused != nil {
-		return res, refused //nolint:wrapcheck // their messages are the refusal's reason
+	res, refused, err := hostsandbox.Run(ctx, launch, func(argv []string, files []*os.File) (core.Result, error) {
+		held := *cmd
+		held.Argv, held.ExtraFiles = argv, files
+		// An attempt that ended unstarted read none of its input.
+		if again, ok := held.Stdin.(io.Seeker); ok {
+			_, _ = again.Seek(0, io.SeekStart) //nolint:errcheck // a reader that cannot rewind is read from where it stands
+		}
+		return h.Commander.Run(ctx, &held)
+	}, func(res core.Result) bool { return hostsandbox.VanishedMount(res.Stdout + res.Stderr) })
+	if refused != nil {
+		return res, refused //nolint:wrapcheck // the gate's message is the refusal's reason
 	}
 	markLeftBehind(&res, left)
 	return res, err //nolint:wrapcheck // as above

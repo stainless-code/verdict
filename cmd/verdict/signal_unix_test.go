@@ -10,9 +10,15 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/testenv"
 )
+
+// signalChildProbeBudget is the child's root-probe budget: longer than
+// [testenv.Until]'s bound, so the parent's wait decides the outcome.
+const signalChildProbeBudget = time.Minute
 
 // TestSignalChild is the child half of TestShutdownSignalsCancelTheVerb: it
 // runs the real front door and exits with its code. It is inert in a normal
@@ -21,6 +27,10 @@ func TestSignalChild(t *testing.T) {
 	if os.Getenv(envSignalChild) == "" {
 		t.Skip("child half of TestShutdownSignalsCancelTheVerb")
 	}
+	// The shipped five seconds for the child's git must not decide the test: a
+	// loaded machine that starts it later refuses the verb before it reaches
+	// the host call the parent waits for, while the code is right.
+	readcommon.RepoRootBudgetForTest(signalChildProbeBudget)
 	code := run([]string{"fetch", "o/r", "1", "--json"}, os.Stdout, os.Stderr, os.Getenv, os.ReadFile)
 	os.Exit(code)
 }

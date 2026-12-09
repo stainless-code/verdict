@@ -3,6 +3,7 @@ package exec
 import (
 	"context"
 	"io"
+	"math"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -252,5 +253,59 @@ func TestSandboxSweepThatCannotListFails(t *testing.T) {
 	res, _ := sandboxed(t, none, "daemon", 0)
 	if !res.TimedOut || !res.Decoy {
 		t.Errorf("timedOut %t decoy %t, want a tree left behind", res.TimedOut, res.Decoy)
+	}
+}
+
+// The two files of the mark the tests below ask about.
+const (
+	markAllowedFile = "/mark/allowed"
+	markDeniedFile  = "/mark/denied"
+)
+
+// kernelByPath answers the way a process under one profile does: its answer for
+// the allowed file, and its answer for the denied one.
+func kernelByPath(onAllowed, onDenied uintptr) func(int, string) uintptr {
+	return func(_ int, path string) uintptr {
+		if path == markAllowedFile {
+			return onAllowed
+		}
+		return onDenied
+	}
+}
+
+// kernelGivenAProfile is a process given a profile after its first answer:
+// unrestricted to the first question, denied everywhere to every later one, as
+// another launch's sandbox-exec is between its two answers.
+func kernelGivenAProfile() func(int, string) uintptr {
+	asked := 0
+	return func(int, string) uintptr {
+		if asked++; asked == 1 {
+			return sandboxAllowed
+		}
+		return sandboxDenied
+	}
+}
+
+// TestMarkHoldsOnlyTheProcessUnderItsOwnProfile proves what the two answers
+// make of each process a sweep may meet, including the one given a profile
+// between its two answers: it must not read as this launch's.
+func TestMarkHoldsOnlyTheProcessUnderItsOwnProfile(t *testing.T) {
+	t.Parallel()
+	unaskable := uintptr(math.MaxUint32)
+	for name, tc := range map[string]struct {
+		check func(int, string) uintptr
+		holds bool
+	}{
+		"its own profile":            {check: kernelByPath(sandboxAllowed, sandboxDenied), holds: true},
+		"no profile":                 {check: kernelByPath(sandboxAllowed, sandboxAllowed)},
+		"another launch's profile":   {check: kernelByPath(sandboxDenied, sandboxDenied)},
+		"given a profile in between": {check: kernelGivenAProfile()},
+		"cannot be asked":            {check: kernelByPath(unaskable, unaskable)},
+		"allowed the wrong file":     {check: kernelByPath(sandboxDenied, sandboxAllowed)},
+	} {
+		m := &launchMark{allowed: markAllowedFile, denied: markDeniedFile, check: tc.check}
+		if got := m.holds(1); got != tc.holds {
+			t.Errorf("%s: holds = %v, want %v", name, got, tc.holds)
+		}
 	}
 }

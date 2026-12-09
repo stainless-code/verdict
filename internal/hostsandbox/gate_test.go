@@ -167,3 +167,28 @@ func TestUnmovedRefusesARelinkedLocation(t *testing.T) {
 		t.Errorf("err = %v, want the relink named", err)
 	}
 }
+
+// TestVanishedMountIsOnlyBubblewrapsReportOfAGonePath proves what a launch
+// printed is taken for a path removed before its mount only when bubblewrap
+// said so: a command may print anything, and a sandbox that cannot be built
+// fails the same way on the next try. "Can't mkdir" is not taken for it:
+// bubblewrap makes that directory inside the new root it built, which the host
+// does not touch, so the same words mean a destination that cannot be made, as
+// when a link on its way leads nowhere, and that fails again.
+func TestVanishedMountIsOnlyBubblewrapsReportOfAGonePath(t *testing.T) {
+	t.Parallel()
+	for output, want := range map[string]bool{
+		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Unable to mount source on destination: " +
+			"No such file or directory\n": true,
+		"bwrap: Can't mkdir /newroot/h: No such file or directory\n":                   false,
+		"bwrap: Can't get type of source /h/x: No such file or directory\n":            false,
+		"bwrap: No permissions to creating new namespace, likely because the kernel\n": false,
+		"bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: Permission denied\n":    false,
+		"cat: /h/notes: No such file or directory\n":                                   false,
+		"": false,
+	} {
+		if got := VanishedMount(output); got != want {
+			t.Errorf("VanishedMount(%q) = %v, want %v", output, got, want)
+		}
+	}
+}
