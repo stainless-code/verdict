@@ -145,7 +145,7 @@ func attachAzureLikes(root, row map[string]any) error {
 	}
 	users := make([]any, 0, len(likers))
 	for _, id := range likers {
-		users = append(users, map[string]any{reactionUserKey: map[string]any{reactionLoginKey: id}, "content": "+1"})
+		users = append(users, map[string]any{reactionUserKey: map[string]any{reactionLoginKey: id}, reactionContentKey: "+1"})
 	}
 	row["reaction_users"] = users
 	return nil
