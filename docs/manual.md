@@ -1725,22 +1725,25 @@ missing or stale receipt as required work without executing anything.
 | `description-thin`    | The description is under ~50 chars.                                                    |
 | `compliance`          | A stored finding violates an applicable block clause.                                  |
 | `compliance-conflict` | A required review withholds a reviewed path by an exclusion rule.                      |
-| `compliance-unknown`  | Captured provenance or the findings store cannot be read, so compliance is unproven.   |
+| `compliance-unknown`  | Captured provenance does not verify, so compliance is unproven.                        |
+| `store-unreadable`    | The findings store exists but cannot be read, so compliance is unproven.               |
 | `profile-work`        | A deep group lacks a current receipt, or a capped group lacks usable lens attestation. |
 | `compliance-pending`  | A required check has no passing observation for the saved head.                        |
 
 A bundle with no `findings.json` yet has not been reviewed: that is no stored
 finding, not a blocker. A store that exists but is corrupt, oversized, or
-written by an older verdict blocks `compliance-unknown` and names its own
-refusal. That check needs captured run state: a bundle without it carries no
-policy to hold the store against, so re-fetch it.
+written by an older verdict blocks `store-unreadable` and names its own
+refusal. `record` and `post` refuse the same store, so a review cannot clear it:
+restore or remove the file. That check needs captured run state: a bundle
+without it carries no policy to hold the store against, so re-fetch it.
 
 The recommendation follows the blockers: `wait` for a draft, an expired build
 wait, or a PR that is not open; `review` when nothing blocks, or only the
 review side's own blockers do (`profile-work`, `compliance-pending`,
 `review-insufficient`, `compliance-unknown`, `compliance-conflict`);
 `nudge-author` when a blocker the author can clear remains; and otherwise `wait`,
-because `signal-unknown` is nobody's to fix by pushing.
+because `signal-unknown` and `store-unreadable` are nobody's to fix by pushing
+or by reviewing.
 
 `ready` stays advisory (exit 0); `ready --check` turns the recommendation into
 the machine exits: 0 when it is `review`, 1 when it is `wait` or `nudge-author`,

@@ -344,15 +344,16 @@ func seedOutdatedStore(t *testing.T, path string) {
 }
 
 // assertStoreBlocks holds resp to one blocker that carries the store's own
-// refusal.
+// refusal, and to a failed gate: record and post refuse the same store, so a
+// review spent on it could never be recorded.
 func assertStoreBlocks(t *testing.T, resp *readycore.Response, detail string) {
 	t.Helper()
-	if resp.Ready || resp.GateFailed {
-		t.Fatalf("ready = %v gateFailed = %v, want blocked with the gate open: the review rebuilds the store",
+	if resp.Ready || !resp.GateFailed {
+		t.Fatalf("ready = %v gateFailed = %v, want blocked with the gate failed: the review cannot clear the store",
 			resp.Ready, resp.GateFailed)
 	}
 	want := []readycore.Blocker{{
-		Kind: "compliance-unknown", Detail: detail,
+		Kind: "store-unreadable", Detail: detail,
 		Action: "restore or rebuild the findings store, then re-run ready",
 	}}
 	if !slices.Equal(resp.Data.Blockers, want) {
@@ -361,8 +362,34 @@ func assertStoreBlocks(t *testing.T, resp *readycore.Response, detail string) {
 	if warn := []string{"compliance unknown: " + detail}; !slices.Equal(resp.Warnings, warn) {
 		t.Errorf("warnings = %q, want %q", resp.Warnings, warn)
 	}
+	if resp.Data.Recommendation != "wait" {
+		t.Errorf("recommendation = %q, want wait: neither the author nor the review can restore the store",
+			resp.Data.Recommendation)
+	}
+}
+
+// TestReadyUnverifiedCaptureLeavesTheGateOpen proves the other half of the
+// unknown: a capture that no longer verifies (here, run.json deleted from its
+// snapshot) is compliance-unknown, which the fetch before the review redoes,
+// so --check passes and the recommendation stays review.
+func TestReadyUnverifiedCaptureLeavesTheGateOpen(t *testing.T) {
+	resp := readyOverStore(t, func(path string) {
+		if err := os.Remove(filepath.Join(filepath.Dir(path), "run.json")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if resp.Ready || resp.GateFailed {
+		t.Fatalf("ready = %v gateFailed = %v, want blocked with the gate open", resp.Ready, resp.GateFailed)
+	}
+	want := []readycore.Blocker{{
+		Kind: "compliance-unknown", Detail: "captured provenance unavailable",
+		Action: "re-fetch the bundle so captured requirements verify",
+	}}
+	if !slices.Equal(resp.Data.Blockers, want) {
+		t.Errorf("blockers = %+v, want %+v", resp.Data.Blockers, want)
+	}
 	if resp.Data.Recommendation != "review" {
-		t.Errorf("recommendation = %q, want review: a store to rebuild is not the author's work", resp.Data.Recommendation)
+		t.Errorf("recommendation = %q, want review", resp.Data.Recommendation)
 	}
 }
 

@@ -152,6 +152,11 @@ const (
 	kindComplianceConflict = "compliance-conflict"
 )
 
+// kindStoreUnreadable is a findings store that exists but cannot be read.
+// record and post refuse the same store, so neither the author nor the review
+// can clear it: an operator restores or removes the file.
+const kindStoreUnreadable = "store-unreadable"
+
 const hashSep = "#"
 
 const (
@@ -721,19 +726,23 @@ func policyFindings(entries []any) []config.FindingView {
 	return out
 }
 
-// unknownComplianceBlocker names what could not be read: a refused findings
-// store carries its own refusal, because re-fetching does not rebuild it.
+// unknownComplianceBlocker names what could not be read. A refused findings
+// store carries its own refusal under its own kind, because neither re-fetching
+// nor reviewing rebuilds it; a capture that does not verify is the fetch's to
+// redo.
 func unknownComplianceBlocker(storeProblem string) Blocker {
-	blocker := Blocker{
+	if storeProblem != "" {
+		return Blocker{
+			Kind:   kindStoreUnreadable,
+			Detail: storeProblem,
+			Action: "restore or rebuild the findings store, then re-run ready",
+		}
+	}
+	return Blocker{
 		Kind:   kindComplianceUnknown,
 		Detail: "captured provenance unavailable",
 		Action: "re-fetch the bundle so captured requirements verify",
 	}
-	if storeProblem != "" {
-		blocker.Detail = storeProblem
-		blocker.Action = "restore or rebuild the findings store, then re-run ready"
-	}
-	return blocker
 }
 
 func computeReadiness(st *state) {
@@ -755,32 +764,38 @@ func computeReadiness(st *state) {
 			st.rec = recWait
 		case authorOwned(st.blockers):
 			st.rec = "nudge-author"
-		case slices.ContainsFunc(st.blockers, signalUnknown):
+		case slices.ContainsFunc(st.blockers, nobodyOwned):
 			st.rec = recWait
 		}
 	}
 }
 
 // reviewerKinds are the blockers only the review side can clear: owed review
-// work, a store or capture to rebuild, an exclusion to settle. Nudging the
-// author over them points at the wrong person.
+// work, a capture to re-fetch, an exclusion to settle. Nudging the author over
+// them points at the wrong person.
 var reviewerKinds = []string{
 	kindProfileWork, kindCompliancePending, kindReviewInsufficient, kindComplianceUnknown, kindComplianceConflict,
 }
 
-// authorOwned reports whether any blocker is the author's to clear. A signal
-// nobody could read is not.
+// nobodyKinds are the blockers neither the author nor the review can clear: a
+// signal nobody could read, a findings store record and post refuse. The
+// advice is to wait, so the --check gate fails before the review is spent.
+var nobodyKinds = []string{kindSignalUnknown, kindStoreUnreadable}
+
+// authorOwned reports whether any blocker is the author's to clear.
 func authorOwned(blockers []Blocker) bool {
 	return slices.ContainsFunc(blockers, func(b Blocker) bool {
-		return !signalUnknown(b) && !slices.Contains(reviewerKinds, b.Kind)
+		return !nobodyOwned(b) && !slices.Contains(reviewerKinds, b.Kind)
 	})
 }
+
+func nobodyOwned(b Blocker) bool { return slices.Contains(nobodyKinds, b.Kind) }
 
 func signalUnknown(b Blocker) bool { return b.Kind == kindSignalUnknown }
 
 // appendComplianceBlocker makes the captured policy part of readiness: a
-// blocking finding, pending required check, or unverified capture is a
-// blocker, never a pass.
+// blocking finding, pending required check, unverified capture, or unreadable
+// store is a blocker, never a pass.
 func appendComplianceBlocker(st *state) {
 	comp := st.policy
 	if comp == nil || !comp.HasPolicy {
