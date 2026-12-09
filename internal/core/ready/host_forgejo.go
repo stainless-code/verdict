@@ -82,17 +82,18 @@ func forgejoChecks(ctx context.Context, st *state) error {
 	if err != nil {
 		return err
 	}
+	// The tally is published only once every status has validated, so a read
+	// that errors part-way never leaves a failing count beside a zero total.
 	failNames := []string{}
 	for _, row := range rows {
 		if _, _, known := forgejo.CheckVerdict(row.State); !known {
 			return unreadChecks("a status carries no state the host defines")
 		}
 		if forgejo.Failing(row.State) {
-			st.ciFail++
 			failNames = append(failNames, row.Context)
 		}
 	}
-	st.ciTotal = len(rows)
+	st.ciFail, st.ciTotal = len(failNames), len(rows)
 	appendCIFailing(st, failNames)
 	return nil
 }

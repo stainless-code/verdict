@@ -5,6 +5,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	postcore "github.com/stainless-code/verdict/internal/core/post"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/forgejo"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -93,6 +94,11 @@ func attachForgejoReactions(ctx context.Context, pr *postcore.ForgejoPR, comment
 	id, ok := readcommon.NumVal(comment["id"])
 	if !ok || id <= 0 {
 		return jq.NewErr("comment carries no id")
+	}
+	// The poster is what keeps a self-reaction out of the proposals, so a
+	// comment that does not name one is no reading at all.
+	if poster, _ := threadscore.ReactionUser(comment[reactionUserKey]); poster == "" {
+		return jq.NewErr("comment carries no poster login")
 	}
 	reactions, err := pr.Reactions(ctx, jq.Interp(comment["id"]))
 	if err != nil {

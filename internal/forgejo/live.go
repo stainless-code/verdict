@@ -143,7 +143,7 @@ func WalkStatuses(read func(page int) (string, error)) ([]Status, error) {
 	}
 	var out []Status
 	for _, page := range pages {
-		rows, ok := decodeStatuses(page)
+		rows, _, ok := decodeStatuses(page)
 		if !ok {
 			return nil, errStatusShape
 		}
@@ -163,16 +163,13 @@ func parseStatusPage(raw string) (total, rows int, body string, err error) {
 	if len(fields) < 2 || !strings.HasPrefix(fields[1], "2") {
 		return 0, 0, "", errStatusShape
 	}
-	list, ok := decodeStatuses(body)
+	list, claimed, ok := decodeStatuses(body)
 	if !ok {
 		return 0, 0, "", errStatusShape
 	}
 	total, counted := totalCount(head)
 	if !counted {
-		if len(list) > 0 {
-			return 0, 0, "", errReviewCount
-		}
-		return 0, 0, body, nil
+		return 0, 0, body, noTotalIsEmpty(len(list), claimed)
 	}
 	if total < len(list) {
 		return 0, 0, "", errStatusShape
@@ -180,21 +177,34 @@ func parseStatusPage(raw string) (total, rows int, body string, err error) {
 	return total, len(list), body, nil
 }
 
-// decodeStatuses reads the statuses of one answer. An object with no statuses
-// is the empty answer; a status with no context or state is unreadable.
-func decodeStatuses(body string) ([]Status, bool) {
-	var doc struct {
-		Statuses []Status `json:"statuses"`
+// noTotalIsEmpty reports whether an answer with no total header is the host's
+// empty one: no row, and no count in the body that says there should have
+// been one. Anything else with no total cannot be trusted to be whole.
+func noTotalIsEmpty(rows, claimed int) error {
+	if rows > 0 || claimed != 0 {
+		return errReviewCount
 	}
-	if json.Unmarshal([]byte(body), &doc) != nil {
-		return nil, false
+	return nil
+}
+
+// decodeStatuses reads the statuses of one answer and the row count the body
+// claims for itself. An object with no statuses is the empty answer; anything
+// that is not an object (`null`, a list) and a status with no context or state
+// are unreadable.
+func decodeStatuses(body string) (rows []Status, claimed int, ok bool) {
+	var doc *struct {
+		Statuses   []Status `json:"statuses"`
+		TotalCount int      `json:"total_count"`
+	}
+	if json.Unmarshal([]byte(body), &doc) != nil || doc == nil {
+		return nil, 0, false
 	}
 	for _, status := range doc.Statuses {
 		if status.Context == "" || status.State == "" {
-			return nil, false
+			return nil, 0, false
 		}
 	}
-	return doc.Statuses, true
+	return doc.Statuses, doc.TotalCount, true
 }
 
 // CheckVerdict classifies one commit status state as terminal, passed, known.

@@ -122,6 +122,11 @@ func TestWalkStatuses(t *testing.T) {
 		{name: "no context", answers: []string{statusPage(1, `{"status":"success"}`)}, fails: true},
 		{name: "not an object", answers: []string{"HTTP/2 200 \r\nX-Total-Count: 1\r\n\r\n[]"}, fails: true},
 		{name: "no status line", answers: []string{"{}"}, fails: true},
+		{name: "empty object with a zero count", answers: []string{"HTTP/2 200 \r\n\r\n{\"total_count\":0,\"statuses\":[]}"}},
+		{name: "null body without a total", answers: []string{"HTTP/2 200 \r\n\r\nnull"}, fails: true},
+		{name: "list body without a total", answers: []string{"HTTP/2 200 \r\n\r\n[]"}, fails: true},
+		{name: "null body with a total", answers: []string{"HTTP/2 200 \r\nX-Total-Count: 0\r\n\r\nnull"}, fails: true},
+		{name: "claims rows it does not carry", answers: []string{"HTTP/2 200 \r\n\r\n{\"total_count\":3,\"statuses\":[]}"}, fails: true},
 	} {
 		page := 0
 		got, err := WalkStatuses(func(int) (string, error) {

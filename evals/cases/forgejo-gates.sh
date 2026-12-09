@@ -60,6 +60,7 @@ assert_json_field "the open thread blocks" threads-open '.data.blockers[0].kind'
 hoststub_argv_log curl "$EVAL_SANDBOX/ready-argvs.txt"
 assert_file_nogrep "no argv carries the token" "$EVAL_SANDBOX/ready-argvs.txt" "$TOKEN" -F
 
+hoststub_assert_all_routed
 : >"$HOSTSTUB_LOG"
 rm -f "$DIR/.ready.err"
 run_review pr-wait acme/app "$PR" --provider forgejo --until checks-green --timeout 5s --json
@@ -68,6 +69,7 @@ assert_json_field "typed condition result" condition-met '.data.outcome'
 assert_json_field "the snapshot names the head in full" "$HEAD" '.data.snapshot.head'
 if [ -e "$DIR/.ready.err" ]; then bad "forgejo pr-wait staged a probe file"; else good "forgejo pr-wait writes no local file"; fi
 
+hoststub_assert_all_routed
 : >"$HOSTSTUB_LOG"
 run_review threads resolve acme/app "$PR" --json
 assert_exit "forgejo has no resolve call" 1

@@ -174,6 +174,10 @@ func TestForgejoReactionsFailClosed(t *testing.T) {
 		"reaction no user": func(h *bbHost) {
 			h.routes[fjRead+fjRepo+"/issues/comments/11/reactions"] = core.Result{Stdout: `[{"content":"+1"}]`}
 		},
+		"poster names no login": func(h *bbHost) {
+			h.routes[fjRead+fjPull+"/reviews/301/comments"] = core.Result{Stdout: `[{"id":11,"pull_request_review_id":301,"path":"x.go","position":3,"user":{},` +
+				`"body":"finding\n\n<!-- verdict-finding sig=` + fjSig + ` -->","created_at":"2026-01-01T00:00:00Z"}]`}
+		},
 		"comments failed": func(h *bbHost) {
 			h.routes[fjRead+fjPull+"/reviews/301/comments"] = core.Result{Stderr: "boom", ExitCode: 1}
 		},
