@@ -1,0 +1,48 @@
+id = "verdict-lsp"
+name = "Verdict"
+version = "0.1.0"
+schema_version = 1
+authors = ["stainless-code"]
+description = "Review findings from your own verdict binary as diagnostics, hovers and quick fixes. Runs `verdict lsp`; never downloads anything."
+repository = "https://github.com/stainless-code/verdict"
+
+# One `verdict lsp` process per worktree serves every language below. Zed only
+# attaches it to the languages listed here, each by the `name` in that
+# language's config.toml. C, C++, CSS, Go, JavaScript, JSON, JSONC, Markdown,
+# Python, Rust, Shell Script, TSX, TypeScript and YAML are built into Zed; the
+# others exist only once the user has installed that language's extension, and
+# a name for a language that is not installed is harmless. Findings show in the
+# listed languages the user has.
+[language_servers.verdict]
+name = "Verdict"
+languages = [
+  "C",
+  "C++",
+  "CSS",
+  "CSharp",
+  "Dart",
+  "Elixir",
+  "Go",
+  "HTML",
+  "Java",
+  "JavaScript",
+  "JSON",
+  "JSONC",
+  "Kotlin",
+  "Lua",
+  "Markdown",
+  "PHP",
+  "Python",
+  "Ruby",
+  "Rust",
+  "Shell Script",
+  "SQL",
+  "Svelte",
+  "Swift",
+  "TOML",
+  "TSX",
+  "TypeScript",
+  "Vue.js",
+  "YAML",
+  "Zig",
+]

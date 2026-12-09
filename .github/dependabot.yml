@@ -1,5 +1,5 @@
 # Automated bump proposals: GitHub Actions (SHA pins included),
-# Go modules, and npm (root wrapper + TS client). Weekly, grouped so
+# Go modules, npm (root wrapper + TS client), and cargo (Zed extension). Weekly, grouped so
 # each ecosystem arrives as one reviewable PR.
 version: 2
 updates:
@@ -57,6 +57,19 @@ updates:
       time: "09:00"
     groups:
       ts-client:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: client
+
+  - package-ecosystem: cargo
+    directory: /clients/zed
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+    groups:
+      zed-extension:
         patterns:
           - "*"
     commit-message:

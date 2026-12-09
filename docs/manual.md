@@ -3358,9 +3358,16 @@ vim.api.nvim_create_autocmd("FileType", {
 
 VS Code and editors that install from Open VSX have a
 [verdict extension](#vs-code-extension), which starts `verdict lsp` itself.
-Zed registers language servers through extensions; an
-extension that declares a `verdict` server takes the same binary and
-arguments under `lsp.verdict.binary` in `settings.json`:
+Zed registers language servers through extensions, so it has its own: `verdict-lsp`, in
+`clients/zed`, which starts `verdict lsp` for the languages verdict reviews. It
+runs the `verdict` you installed and never downloads one: the
+`lsp.verdict.binary.path` setting, then `verdict` on the worktree's `PATH`, then
+an error that points at the install docs. Until it is in Zed's extension
+registry, install it as a dev extension from a checkout: run `zed: install dev
+extension` (or press Install Dev Extension on the Extensions page) and pick
+`clients/zed`. Zed compiles it to `wasm32-wasip2`, so Rust must come from
+rustup. The same `binary` key carries the optional `arguments` and `env`, set in
+`settings.json`:
 
 ```json
 {
@@ -3371,6 +3378,12 @@ arguments under `lsp.verdict.binary` in `settings.json`:
   }
 }
 ```
+
+Every key is optional. Without `arguments`, or with an empty list, the server starts as `verdict lsp`;
+`arguments` you set replace that argv outright, so keep `lsp` first (add
+`--read-only` or `--root` after it). `env` adds variables to the server process. Zed opens every worktree in
+Restricted Mode, which starts no language server, so verdict starts only after
+you trust the worktree ([Zed and trusted worktrees](https://zed.dev/docs/worktree-trust)).
 
 A manual smoke test frames each message by hand:
 
