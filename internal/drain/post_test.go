@@ -421,8 +421,9 @@ func TestPostConcurrentRunsSerialize(t *testing.T) {
 // TestPostConcurrentRunWaitsForTheLockThenPosts proves a run that arrives
 // while another is mid-post waits for the lock, then reads what that run left:
 // it posts the one reply the host refused the first run, and nothing twice. The
-// bubble puts the lock wait on a fake clock that moves only once every run is
-// blocked, so no machine speed can expire it.
+// bubble puts the lock wait on a fake clock, and [freezeClock] holds that clock
+// still while the first run does its real file work, so no machine speed can
+// spend the waiter's lock budget before the lock is free.
 func TestPostConcurrentRunWaitsForTheLockThenPosts(t *testing.T) {
 	t.Parallel()
 	root, dir := setupDrainBundle(t)
@@ -436,12 +437,41 @@ func TestPostConcurrentRunWaitsForTheLockThenPosts(t *testing.T) {
 		release := holdFirstPost(t, root, holder, cli.ExitRefused)
 		waiter := &drainHostStub{pageJSON: twoPendingPageJSON(), self: "verdict-bot"}
 		finish := startWaitingPost(t, root, waiter)
+		thaw := freezeClock(t)
 		release()
+		thaw()
 		finish()
 		assertPostCounts(t, "first run", holder, 1, 0)
 		assertPostCounts(t, "waiting run", waiter, 0, 1)
 		assertConcurrentLedgerAndPlan(t, dir)
 	})
+}
+
+// freezeClock stops the bubble's fake clock until thaw. The clock moves only
+// when every goroutine of the bubble is durably blocked, and a goroutine parked
+// in a read on a pipe is not: this one stays parked until thaw closes the pipe,
+// so the waiting run's lock budget cannot pass while the run holding the lock
+// does real file work. Call it inside the bubble; a failed test thaws too, as a
+// bubble does not end while a goroutine in it is parked.
+func freezeClock(t *testing.T) (thaw func()) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	parked := make(chan struct{})
+	go func() {
+		defer close(parked)
+		var b [1]byte
+		_, _ = r.Read(b[:])
+	}()
+	thaw = sync.OnceFunc(func() {
+		_ = w.Close()
+		<-parked
+		_ = r.Close()
+	})
+	t.Cleanup(thaw)
+	return thaw
 }
 
 // startWaitingPost starts a post run inside a synctest bubble, against a bundle
