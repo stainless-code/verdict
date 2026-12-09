@@ -59,8 +59,8 @@ const (
 		"a draft review is not feedback; submit or discard it, then post again"
 	msgForgejoDraft = "post failed: an unsubmitted review draft exists on this PR — verdict's comments " +
 		"would join it and publish it under this review's body; submit or discard the draft, then post again"
-	msgForgejoDraftUnread = "post failed: forgejo did not answer the review-list read, so an unsubmitted " +
-		"draft could not be ruled out — nothing was written; re-run when the read works"
+	msgForgejoDraftUnread = "post failed: the forgejo review list could not be read to its end, so an " +
+		"unsubmitted draft could not be ruled out — nothing was written"
 )
 
 // forgejoHost is the `curl` host: Forgejo ships no CLI, so a read is one
@@ -186,7 +186,7 @@ func forgejoDraftGate(ctx context.Context, cmdr Commander, auth curlauth.Credent
 	}
 	reviews, err := forgejoReviews(ctx, cmdr, auth, url)
 	if err != nil {
-		return postRefusal(dir, msgForgejoDraftUnread, *warnings), false
+		return postRefusal(dir, core.Msgf("%s: %v", msgForgejoDraftUnread, err), *warnings), false
 	}
 	for _, review := range reviews {
 		if review.State == forgejo.StatePending && review.User.Login == me {
@@ -268,8 +268,8 @@ func forgejoMethodArgv(auth curlauth.Credential, method, url string) (argv []str
 
 // forgejoReadArgv is one authenticated GET, in fetch's shape: curl reads the
 // credential from stdin.
-func forgejoReadArgv(auth curlauth.Credential, url string) (argv []string, stdin string) {
-	argv, stdin = auth.StdinArgv(curlFail, url)
+func forgejoReadArgv(auth curlauth.Credential, args ...string) (argv []string, stdin string) {
+	argv, stdin = auth.StdinArgv(append([]string{curlFail}, args...)...)
 	return append([]string{toolCurl}, argv...), stdin
 }
 
@@ -289,12 +289,12 @@ func forgejoCall(ctx context.Context, cmdr Commander, argv []string, body string
 
 // forgejoRead runs one authenticated GET and hands back the body with the
 // host's stderr, so a caller that owns the recheck sidecar records the host's
-// own words.
-func forgejoRead(ctx context.Context, cmdr Commander, auth curlauth.Credential, url string) (body, stderr string, err error) {
+// own words. args are the URL, after any extra curl flag.
+func forgejoRead(ctx context.Context, cmdr Commander, auth curlauth.Credential, args ...string) (body, stderr string, err error) {
 	if cmdr == nil {
 		return "", errNoCommander.Error(), errNoCommander
 	}
-	argv, stdin := forgejoReadArgv(auth, url)
+	argv, stdin := forgejoReadArgv(auth, args...)
 	res, err := runReadRetry(ctx, cmdr, &core.Command{Argv: argv, Stdin: strings.NewReader(stdin)})
 	if err != nil {
 		return "", res.Stderr, err
@@ -318,36 +318,32 @@ func forgejoSelfLogin(ctx context.Context, cmdr Commander, auth curlauth.Credent
 
 // forgejoReviews reads every review for the draft check and the recheck.
 func forgejoReviews(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) ([]forgejo.Review, error) {
-	return walkForgejoReviews(func(page int) ([]forgejo.Review, error) {
-		raw, _, err := forgejoRead(ctx, cmdr, auth, forgejo.ReviewPageURL(base, page))
-		if err != nil {
-			return nil, err
-		}
-		reviews, ok := forgejo.DecodeReviews(raw)
+	pages, err := forgejoReviewPages(ctx, cmdr, auth, base)
+	if err != nil {
+		return nil, err
+	}
+	var out []forgejo.Review
+	for _, page := range pages {
+		reviews, ok := forgejo.DecodeReviews(page)
 		if !ok {
 			return nil, shapeError("forgejo review list unreadable")
 		}
-		return reviews, nil
-	})
+		out = append(out, reviews...)
+	}
+	return out, nil
 }
 
-const forgejoReviewPageLimit = 100
-
-// walkForgejoReviews ends only on an empty page: Forgejo drops other users'
-// drafts after paging, so a short page can have more reviews behind it.
-func walkForgejoReviews[T any](read func(page int) ([]T, error)) ([]T, error) {
-	var out []T
-	for page := 1; page <= forgejoReviewPageLimit; page++ {
-		rows, err := read(page)
-		if err != nil {
-			return nil, err
-		}
-		if len(rows) == 0 {
-			return out, nil
-		}
-		out = append(out, rows...)
+// forgejoReviewPages walks the review list, reading each page with its headers
+// because only they say where the list ends.
+func forgejoReviewPages(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) ([]string, error) {
+	pages, _, err := forgejo.WalkReviews(func(page int) (string, error) {
+		raw, _, err := forgejoRead(ctx, cmdr, auth, curlInclude, forgejo.ReviewPageURL(base, page))
+		return raw, err
+	})
+	if err != nil {
+		return nil, jq.Sealed("forgejo review list", err)
 	}
-	return nil, shapeError("forgejo review list exceeded the page limit")
+	return pages, nil
 }
 
 // forgejoPostPayload renders CreatePullReviewOptions: one comment per finding,
@@ -727,14 +723,11 @@ func (forgejoHost) postedInlineURLs(ctx context.Context, cmdr Commander, env map
 	if ref != nil {
 		return nil, forgejoRefusal(ref)
 	}
-	read := func(url string) ([]map[string]any, error) {
-		raw, _, err := forgejoRead(ctx, cmdr, auth, url)
-		if err != nil {
-			return nil, err
-		}
-		return publicationList(raw)
+	raw, _, err := forgejoRead(ctx, cmdr, auth, forgejo.CommentsURL(base, id))
+	if err != nil {
+		return nil, err
 	}
-	items, err := readPages(forgejo.CommentsURL(base, id), read)
+	items, err := publicationList(raw)
 	if err != nil {
 		return nil, err
 	}

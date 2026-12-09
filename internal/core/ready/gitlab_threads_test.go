@@ -19,6 +19,7 @@ func TestReadyGitLabUnreadableThreadsBlock(t *testing.T) {
 		{name: "resolved flag missing", discuss: `[{"id":"d1","notes":[{"resolvable":true,"system":false}]}]`, blocked: true},
 		{name: "resolved flag null", discuss: `[{"id":"d1","notes":[{"resolved":null,"system":false}]}]`, blocked: true},
 		{name: "no notes", discuss: `[{"id":"d1"}]`, blocked: true},
+		{name: "empty note list", discuss: `[{"id":"d1","notes":[]}]`, blocked: true},
 		{name: "not an object", discuss: `["d1"]`, blocked: true},
 		{name: "plain comment", discuss: `[{"id":"d1","notes":[{"resolvable":false,"system":false}]}]`},
 		{name: "system note", discuss: `[{"id":"d1","notes":[{"resolvable":false,"system":true}]}]`},

@@ -102,7 +102,8 @@ func (forgejoHost) publication(ctx context.Context, cmdr Commander, env map[stri
 	if ref != nil {
 		return remotePublication{}, forgejoRefusal(ref)
 	}
-	base := api + "/repos/" + repo + "/pulls/" + pr + "/reviews"
+	pull := api + "/repos/" + repo + "/pulls/" + pr
+	base := pull + forgejo.ReviewsPath
 	read := func(url string) ([]map[string]any, error) {
 		raw, _, err := forgejoRead(ctx, cmdr, auth, url)
 		if err != nil {
@@ -110,11 +111,17 @@ func (forgejoHost) publication(ctx context.Context, cmdr Commander, env map[stri
 		}
 		return publicationList(raw)
 	}
-	reviews, err := walkForgejoReviews(func(page int) ([]map[string]any, error) {
-		return read(base + "?limit=50&page=" + strconv.Itoa(page))
-	})
+	pages, err := forgejoReviewPages(ctx, cmdr, auth, pull)
 	if err != nil {
 		return remotePublication{}, err
+	}
+	var reviews []map[string]any
+	for _, page := range pages {
+		rows, err := publicationList(page)
+		if err != nil {
+			return remotePublication{}, err
+		}
+		reviews = append(reviews, rows...)
 	}
 	return forgejoPublication(base, reviews, read)
 }
@@ -125,7 +132,8 @@ func forgejoPublication(base string, reviews []map[string]any, read func(string)
 		if jq.StrOf(review["state"]) == forgejo.StatePending {
 			continue
 		}
-		comments, err := readPages(base+"/"+jq.Interp(review["id"])+"/comments", read)
+		// The endpoint takes no page and answers the whole list.
+		comments, err := read(base + "/" + jq.Interp(review["id"]) + "/comments")
 		if err != nil {
 			return remotePublication{}, err
 		}

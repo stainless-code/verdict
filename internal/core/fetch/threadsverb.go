@@ -271,10 +271,10 @@ func forgejoThreadFeed(
 	if ref != nil {
 		return nil, true, ref
 	}
-	revs, revTrunc, revErr := forgejoReviewListRead(ctx, s, auth, api+"/reviews")
+	revs, _, revErr := forgejoReviewListRead(ctx, s, auth, api)
 	inline, complete := forgejoInline(ctx, s, api, auth, revs)
 	feed := threadscore.FromForgejo(decodeThreadPayload(revs), decodeThreadPayload(inline), head)
-	return feed, revTrunc || !complete, revErr
+	return feed, revErr != nil || !complete, revErr
 }
 
 // bitbucketThreadFeed re-reads the comment pages.

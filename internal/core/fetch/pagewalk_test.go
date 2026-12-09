@@ -295,9 +295,8 @@ func TestForgejoCommentReadFailureWarns(t *testing.T) {
 	t.Parallel()
 	api := "https://example.invalid/api/v1/repos/o/r/pulls/7"
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
-		forgejoCall(api + "/reviews?limit=50&page=1"): {stdout: `[{"id":7}]`},
-		forgejoCall(api + "/reviews?limit=50&page=2"): {stdout: `[]`},
-		forgejoCall(api + "/reviews/7/comments"):      {stderr: "curl: (22)", fail: true},
+		forgejoReviewPage(1):                     forgejoReviewList(1, `[{"id":7}]`),
+		forgejoCall(api + "/reviews/7/comments"): {stderr: "curl: (22)", fail: true},
 	}}
 	s, warns := newTestSession(cmdr)
 	dir := t.TempDir()

@@ -36,21 +36,16 @@ func contestedSigs(threads []threadscore.Thread) map[string]bool {
 	return contested
 }
 
+// feedNode stamps authorship on the root alone, the one comment the join reads.
 func feedNode(provider string, thread *threadscore.Thread) any {
 	comments := make([]any, 0, len(thread.Comments))
 	for i := range thread.Comments {
-		comment := &thread.Comments[i]
-		if provider == providerGitLab {
-			comments = append(comments, map[string]any{
-				"body":             comment.Body,
-				"position":         map[string]any{"new_path": thread.Path},
-				"resolved":         thread.Resolved,
-				"system":           false,
-				keyViewerDidAuthor: true,
-			})
-			continue
+		comments = append(comments, feedComment(provider, thread, &thread.Comments[i]))
+	}
+	if len(comments) > 0 {
+		if root, ok := comments[0].(map[string]any); ok {
+			root[keyViewerDidAuthor] = true
 		}
-		comments = append(comments, map[string]any{"body": comment.Body, "path": thread.Path, keyViewerDidAuthor: true})
 	}
 	if provider == providerGitLab {
 		return map[string]any{"notes": comments}
@@ -59,6 +54,18 @@ func feedNode(provider string, thread *threadscore.Thread) any {
 		"isResolved": thread.Resolved,
 		"comments":   map[string]any{"nodes": comments},
 	}
+}
+
+func feedComment(provider string, thread *threadscore.Thread, comment *threadscore.Comment) map[string]any {
+	if provider == providerGitLab {
+		return map[string]any{
+			"body":     comment.Body,
+			"position": map[string]any{"new_path": thread.Path},
+			"resolved": thread.Resolved,
+			"system":   false,
+		}
+	}
+	return map[string]any{"body": comment.Body, "path": thread.Path}
 }
 
 // StoredOutcome carries the dimensions and result used by the serve view.

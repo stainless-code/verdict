@@ -475,6 +475,7 @@ func TestGitLabRecheckCountsResolvableOpen(t *testing.T) {
 		{name: "discussion without notes", raw: `[{"id":"d1"}]`, want: 1},
 		{name: "discussion is not an object", raw: `["d1"]`, want: 1},
 		{name: "only system notes", raw: `[{"notes":[{"system":true}]}]`, want: 0},
+		{name: "empty note list", raw: `[{"id":"d1","notes":[]}]`, want: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -189,7 +189,7 @@ func gitLabThread(dm map[string]any, headSHA string) (Thread, bool) {
 // cannot be read stays open, so a thinner payload never clears a gate.
 func GitLabState(discussion any) (open, unreadable bool) {
 	notes, listed := obj(discussion)["notes"].([]any)
-	if !listed {
+	if !listed || len(notes) == 0 {
 		return true, true
 	}
 	for _, n := range notes {

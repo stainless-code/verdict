@@ -172,8 +172,7 @@ const (
 
 	conformanceForgejoPull     = conformanceForgejoRead + conformanceForgejoBase
 	conformanceForgejoUser     = conformanceForgejoRead + "https://forgejo.invalid/api/v1/user"
-	conformanceForgejoReviews  = conformanceForgejoRead + conformanceForgejoBase + "/reviews?limit=50&page=1"
-	conformanceForgejoLastPage = conformanceForgejoRead + conformanceForgejoBase + "/reviews?limit=50&page=2"
+	conformanceForgejoReviews  = conformanceForgejoRead + "-i\x00" + conformanceForgejoBase + "/reviews?limit=50&page=1"
 	conformanceForgejoComments = conformanceForgejoRead + conformanceForgejoBase + "/reviews/301/comments"
 	conformanceForgejoWrite    = "curl\x00--config\x00" + configPlaceholder + "\x00-sS\x00-i\x00" +
 		"-H\x00Content-Type: application/json\x00-X\x00POST\x00--data-binary\x00@-\x00" +
@@ -520,8 +519,7 @@ func conformanceForgejoCommander(t *testing.T, row *hostConformance, scn conform
 	return &scriptCommander{t: t, out: map[string]scriptResult{
 		conformanceForgejoPull:     {stdout: `{"head":{"sha":"` + gitlabHead + `"}}`},
 		conformanceForgejoUser:     {stdout: `{"login":"teammate"}`},
-		conformanceForgejoReviews:  {stdout: `[{"id":301,"state":"COMMENT","user":{"login":"alice"}}]`},
-		conformanceForgejoLastPage: {stdout: `[]`},
+		conformanceForgejoReviews:  forgejoReviewList(1, `[{"id":301,"state":"COMMENT","user":{"login":"alice"}}]`),
 		conformanceForgejoComments: {stdout: `[{"id":401,"path":"notes.txt","position":2,"user":{"login":"alice"}}]`},
 		conformanceForgejoWrite:    {stdout: conformanceForgejoAnswer(row.hostEvent(scn.event()))},
 	}}

@@ -141,8 +141,8 @@ const curlStub = "#!/usr/bin/env bash\necho \"CALL: $*\" >> \"$PWD/.curl-calls.l
 	"  *diff_url*) cat \"$PWD/canned/full.diff\"; exit 0;;\n" +
 	"  */pulls/*\\/files*) cat \"$PWD/canned/fj-files.json\" 2>/dev/null || printf '[]'; exit 0;;\n" +
 	"  */pulls/*\\/reviews\\/*\\/comments*) cat \"$PWD/canned/fj-comments.json\" 2>/dev/null || printf '%s' '[{\"id\":1}]'; exit 0;;\n" +
-	"  */pulls/*\\/reviews\\?*page=2*) printf '[]'; exit 0;;\n" +
-	"  */pulls/*\\/reviews*) cat \"$PWD/canned/fj-reviews.json\" 2>/dev/null || printf '%s' '[{\"id\":7}]'; exit 0;;\n" +
+	"  */pulls/*\\/reviews*) printf 'HTTP/2 200 \\r\\nx-total-count: 1\\r\\n\\r\\n'\n" +
+	"    cat \"$PWD/canned/fj-reviews.json\" 2>/dev/null || printf '%s' '[{\"id\":7}]'; exit 0;;\n" +
 	"  */pulls/*) cat \"$PWD/canned/fj-meta.json\"; exit 0;;\n" +
 	"  */diffstat*) case \"$*\" in *cursor2*) cat \"$PWD/canned/bb-page2.json\";; *) cat \"$PWD/canned/bb-page1.json\";; esac; exit 0;;\n" +
 	"  */comments*) cat \"$PWD/canned/bb-comments.json\" 2>/dev/null || printf '{\"values\":[]}'; exit 0;;\n" +

@@ -1,6 +1,7 @@
 package calibratecore
 
 import (
+	"strings"
 	"testing"
 
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
@@ -39,6 +40,20 @@ func TestStoredOutcomesMatchPostedComments(t *testing.T) {
 			if len(rows) != 1 || rows[0].Outcome != tc.want {
 				t.Errorf("%s/%s: rows = %+v, want %s", provider, name, rows, tc.want)
 			}
+		}
+	}
+}
+
+// TestFeedNodeClaimsAuthorshipOfTheRootOnly: the feed records no viewer, so
+// no reply may read as one verdict wrote.
+func TestFeedNodeClaimsAuthorshipOfTheRootOnly(t *testing.T) {
+	t.Parallel()
+	thread := markedThread("me", false)
+	thread.Comments = append(thread.Comments, threadscore.Comment{Author: "bo", Body: "reply"})
+	for _, provider := range []string{"github", "gitlab"} {
+		raw := jq.Compact(feedNode(provider, &thread))
+		if strings.Count(raw, keyViewerDidAuthor) != 1 || strings.Index(raw, keyViewerDidAuthor) > strings.Index(raw, "reply") {
+			t.Errorf("%s: node = %s, want only the root claimed", provider, raw)
 		}
 	}
 }

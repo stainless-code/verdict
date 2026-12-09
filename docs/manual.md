@@ -752,9 +752,11 @@ threads come from each host's native source — GitHub GraphQL `reviewThreads`
 (REST has no resolution), GitLab discussions (`resolved`/`resolvable`), Azure
 thread `status`, Forgejo review-comment `resolver`/position, Bitbucket
 `resolution` + `inline.outdated`, GitCafe's comment flags. A resolution that
-cannot be read stays open: a GitLab note with no `resolved` flag (only a note
-marked not resolvable is left out of `ready` and `post`'s recheck), and an Azure
-thread whose status is not `fixed`, `wontFix`, `closed`, or `byDesign`. Forgejo
+cannot be read stays open: a GitLab note with no `resolved` flag or a discussion
+with no notes, and an Azure thread whose status is not `fixed`, `wontFix`,
+`closed`, or `byDesign`. `ready` and `post`'s recheck leave out two kinds of
+GitLab discussion, which carry no resolution: one made only of system notes, and
+one whose first other note is marked not resolvable. Forgejo
 shows one review's comments on one line as one conversation, so they are one
 thread whose first comment carries the resolution. Each thread carries
 `id`, `path`/`line`/`start_line`/`side`, `resolved`/`outdated`, `url` when
@@ -8649,8 +8651,10 @@ comments to that draft and submit the whole thing under this review's body. An
 unreadable user read refuses before the write too, because the draft could not
 be ruled out.
 Forgejo drops other users' drafts from the review list after paging it, so a
-short page can have more behind it: the list is read until an empty page, and
-`post` refuses when 100 pages do not reach one.
+short or empty page can have more behind it. `post`, `fetch`, and `threads` read
+the list until its `X-Total-Count` header, which counts the drafts too, leaves
+no page unread, and refuse when the header is missing or unreadable or the list
+needs more than 100 pages.
 Nothing on the wire is atomic on the server, so a failed write is never
 replayed: the warnings say how many comments may have landed. One limit stays
 unverified: whether a left-side anchor on a deleted file resolves at all, so

@@ -26,8 +26,7 @@ const (
 	forgejoReadPrefix    = "curl\x00--config\x00-\x00-sf\x00"
 	forgejoPullRoute     = forgejoReadPrefix + forgejoAPI
 	forgejoUserRoute     = forgejoReadPrefix + "https://forgejo.invalid/api/v1/user"
-	forgejoReviewsRoute  = forgejoReadPrefix + forgejoAPI + "/reviews?limit=50&page=1"
-	forgejoLastPageRoute = forgejoReadPrefix + forgejoAPI + "/reviews?limit=50&page=2"
+	forgejoReviewsRoute  = forgejoReadPrefix + "-i\x00" + forgejoAPI + "/reviews?limit=50&page=1"
 	forgejoCommentsRoute = forgejoReadPrefix + forgejoAPI + "/reviews/301/comments"
 	forgejoWriteRoute    = "curl\x00--config\x00" + configPlaceholder + "\x00-sS\x00-i\x00" +
 		"-H\x00Content-Type: application/json\x00-X\x00POST\x00--data-binary\x00@-\x00" + forgejoAPI + "/reviews"
@@ -84,7 +83,7 @@ func forgejoCommander(t *testing.T, write string) *scriptCommander {
 	return &scriptCommander{t: t, out: map[string]scriptResult{
 		forgejoPullRoute:    {stdout: `{"head":{"sha":"` + forgejoHead + `"}}`},
 		forgejoUserRoute:    {stdout: `{"login":"rev"}`},
-		forgejoReviewsRoute: {stdout: `[]`},
+		forgejoReviewsRoute: forgejoReviewList(0, `[]`),
 		forgejoWriteRoute:   {stdout: write},
 	}}
 }
@@ -276,10 +275,7 @@ func TestForgejoDraftGateRefusesSelfDraft(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
 	cmdr := forgejoCommander(t, forgejoAnswer("200 OK", forgejoReviewBody("COMMENT")))
-	cmdr.out[forgejoReviewsRoute] = scriptResult{
-		stdout: `[{"id":301,"state":"PENDING","user":{"login":"rev"}}]`,
-	}
-	cmdr.out[forgejoLastPageRoute] = scriptResult{stdout: `[]`}
+	cmdr.out[forgejoReviewsRoute] = forgejoReviewList(1, `[{"id":301,"state":"PENDING","user":{"login":"rev"}}]`)
 	attempt := forgejoPost(t, cmdr, dir, forgejoPayload(eventComment, ""))
 	if !strings.Contains(attempt.message, "an unsubmitted review draft exists on this PR") ||
 		!strings.Contains(attempt.message, "submit or discard") {
@@ -297,10 +293,7 @@ func TestForgejoDraftGateAllowsStrangerDraft(t *testing.T) {
 	t.Parallel()
 	dir := forgejoPostDir(t)
 	cmdr := forgejoCommander(t, forgejoAnswer("200 OK", forgejoReviewBody("COMMENT")))
-	cmdr.out[forgejoReviewsRoute] = scriptResult{
-		stdout: `[{"id":301,"state":"PENDING","user":{"login":"mate"}}]`,
-	}
-	cmdr.out[forgejoLastPageRoute] = scriptResult{stdout: `[]`}
+	cmdr.out[forgejoReviewsRoute] = forgejoReviewList(1, `[{"id":301,"state":"PENDING","user":{"login":"mate"}}]`)
 	attempt := forgejoPost(t, cmdr, dir, forgejoPayload(eventComment, ""))
 	if !attempt.ok {
 		t.Fatalf("post refused on another user's draft: %s", attempt.message)
@@ -422,8 +415,7 @@ func TestForgejoReads(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
 		forgejoPullRoute:     {stdout: `{"head":{"sha":"` + forgejoHead + `"}}`},
 		forgejoUserRoute:     {stdout: `{"login":"rev"}`},
-		forgejoReviewsRoute:  {stdout: `[{"id":301,"state":"COMMENT"},{"id":302,"state":"PENDING"}]`},
-		forgejoLastPageRoute: {stdout: `[]`},
+		forgejoReviewsRoute:  forgejoReviewList(2, `[{"id":301,"state":"COMMENT"},{"id":302,"state":"PENDING"}]`),
 		forgejoCommentsRoute: {stdout: `[{"id":401},{"id":402,"resolver":{"login":"rev"}}]`},
 	}}
 	host := forgejoHost{}

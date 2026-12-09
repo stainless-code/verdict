@@ -997,23 +997,7 @@ func forgejoList(ctx context.Context, r *session, auth curlauth.Credential, base
 func forgejoListRead(
 	ctx context.Context, r *session, auth curlauth.Credential, base string,
 ) (body string, truncated bool, err error) {
-	return forgejoPages(ctx, r, auth, base, forgejoPageSize)
-}
-
-// forgejoReviewListRead pages the review list to its first empty page:
-// Forgejo drops other users' drafts after paging, so a short page can have
-// more reviews behind it.
-func forgejoReviewListRead(
-	ctx context.Context, r *session, auth curlauth.Credential, base string,
-) (body string, truncated bool, err error) {
-	return forgejoPages(ctx, r, auth, base, 1)
-}
-
-// forgejoPages walks base until a page holds fewer than stopBelow rows.
-func forgejoPages(
-	ctx context.Context, r *session, auth curlauth.Credential, base string, stopBelow int,
-) (body string, truncated bool, err error) {
-	return indexPageWalk(ctx, stopBelow,
+	return indexPageWalk(ctx, forgejoPageSize,
 		func(ctx context.Context, page int) (string, error) {
 			u := fmt.Sprintf("%s?limit=%d&page=%d", base, forgejoPageSize, page)
 			res, ferr := r.curlFetch(ctx, auth, flagCurlFail, u)
@@ -1024,11 +1008,48 @@ func forgejoPages(
 		})
 }
 
+// forgejoReviewListRead walks the review list, reading each page with its
+// headers because only they say where it ends. A single page keeps its bytes;
+// a failed walk hands back what arrived.
+func forgejoReviewListRead(
+	ctx context.Context, r *session, auth curlauth.Credential, api string,
+) (body string, uncountable bool, err error) {
+	pages, uncountable, werr := forgejo.WalkReviews(func(page int) (string, error) {
+		res, ferr := r.curlFetch(ctx, auth, flagCurlFail, flagCurlInclude, forgejo.ReviewPageURL(api, page))
+		if ferr != nil {
+			return "", ferr
+		}
+		return res.Stdout, nil
+	})
+	if werr != nil {
+		err = jq.Sealed("forgejo review list", werr)
+	}
+	if len(pages) == 1 && err == nil {
+		return pages[0], false, nil
+	}
+	merged, derr := mergeReviewPages(pages)
+	if derr != nil {
+		err = derr
+	}
+	return merged, uncountable, err
+}
+
+func mergeReviewPages(pages []string) (string, error) {
+	items := []any{}
+	for _, page := range pages {
+		list, err := jsonArray(page)
+		if err != nil {
+			return jq.Pretty(items), err
+		}
+		items = append(items, list...)
+	}
+	return jq.Pretty(items), nil
+}
+
 func forgejoThreads(ctx context.Context, r *session, dir string, auth curlauth.Credential, api, pr, meta string) error {
-	revs, revTruncated, revErr := forgejoReviewListRead(ctx, r, auth, api+"/reviews")
-	warnPaging(r, providerForgejo, "reviews", revErr, revTruncated)
-	if werr := atomic.WriteFile(dir+suffixReviewsJSON, []byte(revs)); werr != nil {
-		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(msgWriteReviews, dir, werr)}
+	revs, lost, err := writeForgejoReviews(ctx, r, dir, auth, api)
+	if err != nil {
+		return err
 	}
 	inline, complete := forgejoInline(ctx, r, api, auth, revs)
 	if !complete {
@@ -1040,12 +1061,30 @@ func forgejoThreads(ctx context.Context, r *session, dir string, auth curlauth.C
 	if werr := atomic.WriteFile(dir+suffixInlineJSON, []byte(inline)); werr != nil {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(msgWriteInline, dir, werr)}
 	}
-	truncated := revTruncated || revErr != nil || !complete
+	truncated := lost || !complete
 	feed := threadscore.FromForgejo(decodeThreadPayload(revs), decodeThreadPayload(inline), forgejoHeadSHA(meta))
 	if ref := writeThreadsJSON(dir, providerForgejo, pr, forgejoHeadSHA(meta), r.nowUTC(), truncated, feed); ref != nil {
 		return ref
 	}
 	return nil
+}
+
+// writeForgejoReviews writes reviews.json and reports a page lost on the way.
+// A list with no end to trust writes nothing.
+func writeForgejoReviews(
+	ctx context.Context, r *session, dir string, auth curlauth.Credential, api string,
+) (revs string, lost bool, err error) {
+	revs, uncountable, revErr := forgejoReviewListRead(ctx, r, auth, api)
+	if uncountable {
+		return "", false, &core.RefusalError{
+			Code: CodeFetchFailed, Message: core.Msgf("%v, so the review threads cannot be counted", revErr),
+		}
+	}
+	warnPaging(r, providerForgejo, "reviews", revErr, false)
+	if werr := atomic.WriteFile(dir+suffixReviewsJSON, []byte(revs)); werr != nil {
+		return "", false, &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(msgWriteReviews, dir, werr)}
+	}
+	return revs, revErr != nil, nil
 }
 
 func forgejoInline(ctx context.Context, r *session, api string, auth curlauth.Credential, revs string) (string, bool) {

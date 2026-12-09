@@ -22,13 +22,14 @@ func (host *approvalRetryHost) Run(ctx context.Context, cmd *core.Command) (core
 	case cmd.Argv[2] == "user":
 		return core.Result{Stdout: `{"username":"reviewer"}`}, nil
 	case strings.HasSuffix(cmd.Argv[2], "/discussions?per_page=100"):
-		notes := []any{}
+		// GitLab lists no discussion without a note, and marks a plain one as
+		// not resolvable.
+		discussions := []any{}
 		if host.summary != nil {
-			// GitLab marks a plain note as not resolvable.
 			host.summary["resolvable"] = false
-			notes = append(notes, host.summary)
+			discussions = append(discussions, map[string]any{"notes": []any{host.summary}})
 		}
-		raw, err := json.Marshal([]any{map[string]any{"notes": notes}})
+		raw, err := json.Marshal(discussions)
 		if err != nil {
 			return core.Result{}, err
 		}
