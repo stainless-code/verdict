@@ -194,8 +194,12 @@ store, or API changes too — v1 requires an explicit operator decision. From
 `1.0` onward, use `major` for breaking changes. Docs-only, eval-only, and
 comment-only merges ship none, and shipped work is never backfilled.
 
-Merging to `main` opens a `chore: version packages` PR. Merging that PR
-publishes to npm (OIDC trusted publishing, no tokens) and cuts the GitHub
+Merging to `main` opens a `chore: version packages` PR. The release workflow
+uses the `release` environment's GitHub App credentials for this PR only,
+scoped to repository contents and pull requests so the PR's CI starts. When
+there are no pending changesets, the publish branch keeps using the workflow's
+`GITHUB_TOKEN`; the release tag push uses that token too. Merging the Version PR
+publishes to npm (OIDC trusted publishing, no npm token) and cuts the GitHub
 Release with your notes. Tags (`vX.Y.Z`) follow the releases. Store changes
 within a major are additive only from `1.0` onward. The changelog is
 [`CHANGELOG.md`](CHANGELOG.md), written by `changeset version`.
@@ -262,6 +266,9 @@ environment, so a grant added there by mistake still could not sign a release.
 
 Registry setup lives outside the repository:
 
+- Set `RELEASE_APP_CLIENT_ID` (variable) and `RELEASE_APP_PRIVATE_KEY` (secret)
+  on the `release` environment. They are required only when the workflow opens
+  or updates a Version PR.
 - Add `VSCE_PAT` (VS Code Marketplace) and `OVSX_PAT` (Open VSX) as secrets of
   the `marketplace` environment. A registry without its token is skipped with a
   notice.

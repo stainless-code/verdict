@@ -69,17 +69,56 @@ var privilegedSteps = []string{
         with:
           name: vsix
           path: ${{ runner.temp }}/vsix`,
+	`      - name: Decide whether Changesets will create a version PR
+        id: release-mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun -e '
+          import { appendFileSync } from "node:fs"
+          import { readPreState } from "@changesets/pre"
+          import { readChangesets } from "@changesets/read"
+          const preState = await readPreState(process.cwd())
+          let changesets = await readChangesets(process.cwd())
+          if (preState?.mode === "pre") {
+            changesets = changesets.filter((changeset) => !changeset.id.startsWith("pre/"))
+          }
+          const hasChangesets = changesets.length !== 0
+          const hasNonEmptyChangesets = changesets.some((changeset) => changeset.releases.length > 0)
+          appendFileSync(process.env.GITHUB_OUTPUT, "version=" + (hasChangesets && hasNonEmptyChangesets) + "\n")
+          '`,
+	`      - name: Require Release GitHub App credentials
+        if: steps.release-mode.outputs.version == 'true'
+        shell: bash
+        env:
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$RELEASE_APP_CLIENT_ID" ] || [ -z "$RELEASE_APP_PRIVATE_KEY" ]; then
+            echo "::error::Missing vars.RELEASE_APP_CLIENT_ID (and secret RELEASE_APP_PRIVATE_KEY) on the release environment. See CONTRIBUTING.md § Releases."
+            exit 1
+          fi`,
+	`      - name: Create GitHub App token for version PR
+        id: app-token
+        if: steps.release-mode.outputs.version == 'true'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write`,
 	`      - name: Create Release Pull Request or Publish to npm
         id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51
         with:
+          github-token: ${{ steps.release-mode.outputs.version == 'true' && steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           version-script: bun run version
           publish-script: scripts/release.sh
           pr-title: "chore: version packages"
           commit-message: "chore: version packages"
           create-github-releases: false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.release-mode.outputs.version == 'true' && steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           TAP_PUSH: ${{ vars.TAP_PUSH }}
           VERDICT_CLIENT_DIR: ${{ runner.temp }}/client
@@ -110,6 +149,28 @@ var privilegedSteps = []string{
             --certificate-github-workflow-sha "$(cat "$dir/commit.txt")" \
             "$dir/checksums.txt"
           echo "release: checksums.txt signature verified against release.yml@refs/heads/main"`,
+}
+
+func TestVersionPRUsesScopedReleaseAppToken(t *testing.T) {
+	lines := uncommentedWorkflow(t, signingWorkflow)
+	workflow := strings.Join(lines, "\n")
+	for _, want := range []string{
+		"      - name: Create GitHub App token for version PR\n" +
+			"        id: app-token\n" +
+			"        if: steps.release-mode.outputs.version == 'true'\n" +
+			"        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0\n" +
+			"        with:\n" +
+			"          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}\n" +
+			"          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}\n" +
+			"          permission-contents: write\n" +
+			"          permission-pull-requests: write",
+		"GITHUB_TOKEN: ${{ steps.release-mode.outputs.version == 'true' && steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}",
+		"github-token: ${{ steps.release-mode.outputs.version == 'true' && steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}",
+	} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("release.yml does not pin the version-only App token and publish fallback; missing:\n%s", want)
+		}
+	}
 }
 
 var (
