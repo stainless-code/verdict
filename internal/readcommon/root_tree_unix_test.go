@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -115,7 +116,12 @@ printf '\n'`)
 // RepoRoot reads: a probe budget below what a git shim takes refuses it, one
 // the shipped five seconds would have let finish.
 func TestRepoRootBudgetForTestReplacesTheShippedBudget(t *testing.T) {
-	fakeGit(t, "sleep 2\npwd")
+	// fakeGit leaves only the shim on PATH, so the shim names its sleep.
+	sleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeGit(t, "'"+sleep+"' 2\npwd")
 	t.Chdir(t.TempDir())
 	t.Cleanup(readcommon.RepoRootBudgetForTest(50 * time.Millisecond))
 	if root, err := readcommon.RepoRoot(t.Context()); !errors.Is(err, readcommon.ErrRootUnresolved) {

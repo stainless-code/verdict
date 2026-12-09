@@ -40,10 +40,16 @@ func VanishedMount(output string) bool {
 // its look and its mount fails the whole launch ("Can't bind mount ... No such
 // file or directory", exit 1) even where the bind is `-try`: nothing ran, and
 // the entry is gone for the next look. Any other failure to build the sandbox
-// is the same on the next try, and stands. Each attempt is checked afresh. The
-// refusal is of a launch that ran nothing: it failed the gate's check or was
-// too long to start. Past the last attempt, or once ctx is over, spawn's last
-// result stands.
+// is the same on the next try, and stands. The plan is not made again: every
+// attempt launches l.Argv as it was planned, and is checked against l.Hidden
+// and l.Unmoved as they were captured. What each attempt does afresh is the
+// gate: it reads the mounts off the argv, takes its hold on every source, arms
+// a new filter and new pipes, and checks the mounts bubblewrap made. So a
+// relaunch succeeds where the entry the host removed is bound with `-try`,
+// which bubblewrap skips once its path is gone, and sees no entry the host
+// added since the plan. The refusal is of a launch that ran nothing: it failed
+// the gate's check or was too long to start. Past the last attempt, or once ctx
+// is over, spawn's last result stands.
 func Run[R any](ctx context.Context, l *Launch, spawn func(argv []string, files []*os.File) (R, error),
 	vanished func(R) bool,
 ) (res R, refused, err error) {

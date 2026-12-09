@@ -127,7 +127,9 @@ func TestBwrapDoesNotMakeALaunchAgainThatFailedForAnotherReason(t *testing.T) {
 }
 
 // TestBwrapDoesNotMakeACommandThatFailedAgain proves a command that started and
-// exited non-zero ran once: only a launch that ran nothing is repeated.
+// exited non-zero ran once: only a launch that ran nothing is repeated. The
+// command prints the very report a launch is made again for, so that it started
+// is all that stops the second launch.
 func TestBwrapDoesNotMakeACommandThatFailedAgain(t *testing.T) {
 	requireBwrap(t)
 	launches := relaunchBwrap(t, 0, bwrapMountRace)
@@ -135,9 +137,9 @@ func TestBwrapDoesNotMakeACommandThatFailedAgain(t *testing.T) {
 	s := prepareSwapSandbox(t, home)
 	ctx, cancel := probeContext()
 	defer cancel()
-	res, ref := runCommand(ctx, coreexec.Watchdog{}, `: `+relaunchMarker+`; exit 7`, 60, s.root, s.env, s.sb)
-	if ref != nil || res.ExitCode != 7 {
-		t.Errorf("run = %q (exit %d), ref = %v; want exit 7", res.Stdout, res.ExitCode, ref)
+	res, ref := runCommand(ctx, coreexec.Watchdog{}, `: `+relaunchMarker+`; echo "`+bwrapMountRace+`" >&2; exit 7`, 60, s.root, s.env, s.sb)
+	if ref != nil || res.ExitCode != 7 || !strings.Contains(res.Stdout, bwrapMountRace) {
+		t.Errorf("run = %q (exit %d), ref = %v; want exit 7 after the command's own report", res.Stdout, res.ExitCode, ref)
 	}
 	if got := launchCount(t, launches); got != 1 {
 		t.Errorf("launches = %d, want 1", got)
