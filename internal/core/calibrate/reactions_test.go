@@ -11,12 +11,12 @@ import (
 // TestReactionProposals filters and attributes human signals.
 func TestReactionProposals(t *testing.T) {
 	tests := []struct{ name, login, kind, content, reason, want string }{
-		{"self", "Poster", "User", "+1", "", `{"proposals":[],"excluded":{"bot":0,"self":1},"unmatched":0}`},
-		{"bot type", "automation", "Bot", "+1", "", `{"proposals":[],"excluded":{"bot":1,"self":0},"unmatched":0}`},
-		{"bot suffix", "automation[bot]", "User", "-1", "reason", `{"proposals":[],"excluded":{"bot":1,"self":0},"unmatched":0}`},
-		{"PR author", "alice", "User", "-1", "The branch is unreachable.", `{"proposals":[{"sig":"0123456789abcdef0123456789abcdef01234567","proposed":"false-positive","claim":{"sig":"0123456789abcdef0123456789abcdef01234567","status":"false-positive","rationale":"The branch is unreachable."},"reactor":"alice","role":"pr-author"}],"excluded":{"bot":0,"self":0},"unmatched":0}`},
-		{"reason required", "alice", "User", "-1", "", `{"proposals":[],"excluded":{"bot":0,"self":0},"unmatched":0}`},
-		{"other human", "bob", "User", "+1", "", `{"proposals":[{"sig":"0123456789abcdef0123456789abcdef01234567","proposed":"helpful","claim":null,"reactor":"bob","role":"other"}],"excluded":{"bot":0,"self":0},"unmatched":0}`},
+		{"self", "Poster", "User", "+1", "", `{"proposals":[],"excluded":{"bot":0,"self":1,"author":0},"unmatched":0}`},
+		{"bot type", "automation", "Bot", "+1", "", `{"proposals":[],"excluded":{"bot":1,"self":0,"author":0},"unmatched":0}`},
+		{"bot suffix", "automation[bot]", "User", "-1", "reason", `{"proposals":[],"excluded":{"bot":1,"self":0,"author":0},"unmatched":0}`},
+		{"PR author", "alice", "User", "-1", "The branch is unreachable.", `{"proposals":[{"sig":"0123456789abcdef0123456789abcdef01234567","proposed":"false-positive","claim":{"sig":"0123456789abcdef0123456789abcdef01234567","status":"false-positive","rationale":"The branch is unreachable."},"reactor":"alice","role":"pr-author"}],"excluded":{"bot":0,"self":0,"author":0},"unmatched":0}`},
+		{"reason required", "alice", "User", "-1", "", `{"proposals":[],"excluded":{"bot":0,"self":0,"author":0},"unmatched":0}`},
+		{"other human", "bob", "User", "+1", "", `{"proposals":[{"sig":"0123456789abcdef0123456789abcdef01234567","proposed":"helpful","claim":null,"reactor":"bob","role":"other"}],"excluded":{"bot":0,"self":0,"author":0},"unmatched":0}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -44,7 +44,7 @@ func TestReactionReviewerRole(t *testing.T) {
 	entries, comments := reactionFixture("bob", "User", "+1")
 	comments = append(comments, map[string]any{"user": map[string]any{"login": "bob", "type": "User"}})
 	got := reactionJSON(t, reactionProposals(entries, comments, "7", "", "alice"))
-	want := `{"proposals":[{"sig":"0123456789abcdef0123456789abcdef01234567","proposed":"helpful","claim":null,"reactor":"bob","role":"reviewer"}],"excluded":{"bot":0,"self":0},"unmatched":1}`
+	want := `{"proposals":[{"sig":"0123456789abcdef0123456789abcdef01234567","proposed":"helpful","claim":null,"reactor":"bob","role":"reviewer"}],"excluded":{"bot":0,"self":0,"author":0},"unmatched":1}`
 	if got != want {
 		t.Fatalf("reviewer result = %s; want %s", got, want)
 	}
@@ -82,7 +82,7 @@ func TestReactionModeConflicts(t *testing.T) {
 func TestReactionOtherReview(t *testing.T) {
 	entries, comments := reactionFixture("alice", "User", "+1")
 	got := reactionJSON(t, reactionProposals(entries, comments, "8", "reason", "alice"))
-	if got != `{"proposals":[],"excluded":{"bot":0,"self":0},"unmatched":1}` {
+	if got != `{"proposals":[],"excluded":{"bot":0,"self":0,"author":0},"unmatched":1}` {
 		t.Fatalf("unposted result = %s", got)
 	}
 }
@@ -115,7 +115,7 @@ func TestReactionIdentity(t *testing.T) {
 			m := reactionFixtureComment(t, comments)
 			m[tt.key] = tt.value
 			got := reactionJSON(t, reactionProposals(entries, comments, "7", "reason", "alice"))
-			if got != `{"proposals":[],"excluded":{"bot":0,"self":0},"unmatched":1}` {
+			if got != `{"proposals":[],"excluded":{"bot":0,"self":0,"author":0},"unmatched":1}` {
 				t.Fatalf("unmatched result = %s", got)
 			}
 		})

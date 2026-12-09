@@ -198,8 +198,8 @@ else
   bad "missing reasoned triage claim"
 fi
 
-if jq -e '.data.excluded == {bot:1,self:1} and .data.unmatched == 2' <"$EVAL_OUT" >/dev/null; then
-  good "excluded bot and self counts are visible"
+if jq -e '.data.excluded == {bot:1,self:1,author:0} and .data.unmatched == 2' <"$EVAL_OUT" >/dev/null; then
+  good "excluded bot, self, and author counts are visible"
 else
   bad "missing reaction exclusions"
 fi
