@@ -97,7 +97,10 @@ example). The gate composes two machine exits, both documented in the
 operator manual:
 
 - `ready --check`: 0 reviewable (recommendation `review`), 1 `wait` or
-  `nudge-author`, 2 usage, 3 tool error.
+  `nudge-author`, 2 usage, 3 tool error. A check that is still running does
+  not block (`ready` exits 0); use `--wait-for build` to wait for it. A
+  `mergeable: UNKNOWN` warning does not block either; re-run `ready` if it
+  persists.
 - `gate --max-severity <tier> [--require-head]`, with the `--live` and
   `--coverage` postures (defaults `auto` and `require`):
   0 every requested dimension passed (a skip is neutral), 1 a dimension

@@ -1750,7 +1750,9 @@ the machine exits: 0 when it is `review`, 1 when it is `wait` or `nudge-author`,
 2 usage, 3 tool error. The gate guards the review, so a blocker only the review
 can clear (a required check it has yet to record, work it still owes) exits 0;
 the `ready` field and the blocker list still say the pull request is not fully
-ready.
+ready. A check that is still running does not block (`ready` exits 0); add
+`--wait-for build` to wait for it. A `mergeable: UNKNOWN` warning does not block
+either: the conflict reads as absent, so re-run `ready` if the warning persists.
 
 ### Base-branch trigger gate
 
@@ -2265,7 +2267,10 @@ order, markers, nonce grammar, and section labels).
 `ready` stays advisory by default (exit 0, blockers listed); `ready --check`
 opts into gating for hooks/CI with machine exits — 0 reviewable (the
 recommendation is `review`), 1 `wait` or `nudge-author`, 2 usage, 3 tool
-error — so callers branch without parsing JSON:
+error — so callers branch without parsing JSON. A check that is still running
+does not block (`ready` exits 0); use `--wait-for build` to wait for it. A
+`mergeable: UNKNOWN` warning does not block either; re-run `ready` if it
+persists:
 
 ```bash
 verdict ready owner/repo 123 --check
