@@ -90,7 +90,11 @@ type parityWire struct {
 	// unsignalled are last pages that do not say they are the last one.
 	unsignalled map[string]string
 	// ids maps a story id onto the host's own, for a host whose ids are numbers.
-	ids         map[string]string
+	ids map[string]string
+	// readable rewrites the thread pages so the node whose resolution cannot be
+	// read reads as open. It is set on a host whose pr-wait refuses an
+	// unreadable resolution instead of carrying it through.
+	readable    func(stdout string) string
 	resolvedKey string
 	// ci names the route ready's CI read hits.
 	ci string
@@ -128,6 +132,10 @@ var parityWires = map[string]parityWire{
 		},
 		// Another account carries the same nickname; only the uuid tells them apart.
 		forge: func(stdout string) string { return strings.ReplaceAll(stdout, "{u-bot}", "{u-mallory}") },
+		// The fixture's one unreadable node writes its resolution as false.
+		readable: func(stdout string) string {
+			return strings.ReplaceAll(stdout, `"resolution": false`, `"resolution": null`)
+		},
 	},
 }
 
@@ -435,6 +443,13 @@ func assertWaitRows(t *testing.T, provider string, host *parityHost, story *pari
 	t.Helper()
 	req := parityRequest(host)
 	snapshot, err := (&readycore.WaitProbe{}).Read(t.Context(), &req, provider, "review-changed")
+	if wire.readable != nil {
+		if err == nil {
+			t.Fatalf("pr-wait read a story with an unreadable thread resolution: %+v", snapshot)
+		}
+		rewriteThreadPages(t, host, wire)
+		snapshot, err = (&readycore.WaitProbe{}).Read(t.Context(), &req, provider, "review-changed")
+	}
 	if err != nil {
 		t.Fatalf("pr-wait: %v", err)
 	}
@@ -626,6 +641,22 @@ func assertForeignMarker(t *testing.T, provider string, story *parityStory) {
 		if got[f.Sig] != "unknown" {
 			t.Errorf("calibrate %s = %q from another account's comment; want unknown", f.ID, got[f.Sig])
 		}
+	}
+}
+
+// rewriteThreadPages makes every thread page readable.
+func rewriteThreadPages(t *testing.T, host *parityHost, wire *parityWire) {
+	t.Helper()
+	changed := false
+	for _, line := range wire.threadPages() {
+		res := host.routes[line]
+		readable := wire.readable(res.Stdout)
+		changed = changed || readable != res.Stdout
+		res.Stdout = readable
+		host.routes[line] = res
+	}
+	if !changed {
+		t.Fatal("the rewrite made nothing readable")
 	}
 }
 
