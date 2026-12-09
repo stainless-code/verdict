@@ -18,7 +18,9 @@
 # `FILE`) and the staged `--body @file` of an `az rest` write (logged as
 # `@FILE`): their paths change every call and are not part of the contract, but
 # the credential file's mode is graded: only an owner-only (0600) file carries
-# a credential.
+# a credential. A staged body's mode and its content, whitespace stripped, are
+# logged on a `body-<tool>` line beside the call, which argv comparisons never
+# read.
 set -euo pipefail
 
 : "${EVAL_STUBBIN:?run via evals/run.sh}"
@@ -78,10 +80,16 @@ for arg in "\$@"; do
     fi
   fi
   # A request body staged for \`az rest\` sits in a private temp file whose
-  # path changes every call, so it is logged as a placeholder too.
+  # path changes every call, so it is logged as a placeholder too. Its mode and
+  # its content, whitespace stripped, go to a separate \`body-<tool>\` log line
+  # that argv comparisons never read, so a case can grade both.
   if [ "\$prev" = "--body" ]; then
     case "\$arg" in
-      @*) arg="@FILE" ;;
+      @*)
+        printf 'body-$tool %s %s\n' "\$(ls -ld "\${arg#@}" 2>/dev/null | cut -c1-10)" \
+          "\$(tr -d ' \n' <"\${arg#@}" 2>/dev/null)" >>"\$log"
+        arg="@FILE"
+        ;;
     esac
   fi
   match="\${match:+\$match }\$arg"

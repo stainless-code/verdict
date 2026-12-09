@@ -9,15 +9,18 @@ import (
 )
 
 const azureThreadsCall = "az\x00rest\x00--method\x00get\x00--resource\x00499b84ac-1321-427f-aa17-267ca6975798\x00--url\x00" +
-	"https://example.invalid/acme/_apis/git/repositories/app/pullRequests/7/threads?api-version=7.1\x00--query\x00value\x00-o\x00json"
+	"https://example.invalid/acme/_apis/git/repositories/app/pullRequests/7/threads?api-version=7.1\x00-o\x00json"
 
 var azureThreadsTarget = azure.Target{Org: "https://example.invalid", Project: "acme", Repo: "app", PR: 7}
 
 // azureUnreadableThreads are the answers an exit-0 `az rest` can give that are
 // not the thread list: none may read as a pull request with no threads.
 var azureUnreadableThreads = map[string]string{
-	"empty": ``, "null": `null`, "an object": `{"value":[]}`, "not json": `<html>`, "cut array": `[{"id":1},{"id":`,
-	"scalars": `[1,2]`, "a scalar among threads": `[{"id":1,"comments":[]},7]`, "a null row": `[null]`,
+	"empty": ``, "null": `null`, "not json": `<html>`, "cut document": `{"count":1,"value":[{"id":1},{"id":`,
+	"a bare array": `[{"id":1,"comments":[]}]`, "no list": `{"count":0}`, "a null list": `{"value":null}`,
+	"a list that is an object": `{"value":{"id":1}}`, "a count above the rows": `{"count":2,"value":[{"id":1,"comments":[]}]}`,
+	"a count below the rows": `{"count":0,"value":[{"id":1,"comments":[]}]}`,
+	"scalars":                `{"value":[1,2]}`, "a scalar among threads": `{"value":[{"id":1,"comments":[]},7]}`, "a null row": `{"value":[null]}`,
 }
 
 // TestAzureThreadsReadRefusesWhatIsNotAList: the threads verb reports a read
@@ -26,15 +29,30 @@ var azureUnreadableThreads = map[string]string{
 func TestAzureThreadsReadRefusesWhatIsNotAList(t *testing.T) {
 	t.Parallel()
 	for name, answer := range azureUnreadableThreads {
-		s, _ := newTestSession(&scriptCommander{t: t, out: map[string]scriptResult{azureThreadsCall: {stdout: answer}}})
-		if raw, truncated, err := azureThreadsRead(context.Background(), s, azureThreadsTarget); err == nil || !truncated {
+		if raw, truncated, err := readAzureThreadsAnswer(t, answer); err == nil || !truncated {
 			t.Errorf("%s: read %q, truncated %v, err %v", name, raw, truncated, err)
 		}
 	}
-	s, _ := newTestSession(&scriptCommander{t: t, out: map[string]scriptResult{azureThreadsCall: {stdout: `[]`}}})
-	if raw, truncated, err := azureThreadsRead(context.Background(), s, azureThreadsTarget); err != nil || truncated || raw != `[]` {
-		t.Errorf("an empty list read %q, truncated %v, err %v", raw, truncated, err)
+}
+
+// TestAzureThreadsReadAcceptsAWholeList: a document whose count matches its
+// rows reads as that list.
+func TestAzureThreadsReadAcceptsAWholeList(t *testing.T) {
+	t.Parallel()
+	for answer, want := range map[string]string{
+		`{"count":0,"value":[]}`:                       `[]`,
+		`{"count":1,"value":[{"id":1,"comments":[]}]}`: `[{"id":1,"comments":[]}]`,
+	} {
+		if raw, truncated, err := readAzureThreadsAnswer(t, answer); err != nil || truncated || raw != want {
+			t.Errorf("%s read %q, truncated %v, err %v", answer, raw, truncated, err)
+		}
 	}
+}
+
+func readAzureThreadsAnswer(t *testing.T, answer string) (string, bool, error) {
+	t.Helper()
+	s, _ := newTestSession(&scriptCommander{t: t, out: map[string]scriptResult{azureThreadsCall: {stdout: answer}}})
+	return azureThreadsRead(context.Background(), s, azureThreadsTarget)
 }
 
 // TestAzureFetchThreadsMarkAnUnreadableAnswerTruncated: the same answers
@@ -60,7 +78,7 @@ func TestAzureFetchThreadsMarkAnUnreadableAnswerTruncated(t *testing.T) {
 // a shorter list.
 func TestAzureThreadsReadRefusesATruncatedCapture(t *testing.T) {
 	t.Parallel()
-	cmdr := &truncatedCommander{stdout: `[{"id":1,"comments":[]}]`}
+	cmdr := &truncatedCommander{stdout: `{"count":1,"value":[{"id":1,"comments":[]}]}`}
 	s, _ := newTestSession(cmdr)
 	if raw, truncated, err := azureThreadsRead(context.Background(), s, azureThreadsTarget); err == nil || !truncated {
 		t.Fatalf("read %q, truncated %v, err %v", raw, truncated, err)

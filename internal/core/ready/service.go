@@ -159,6 +159,7 @@ const (
 	mergeConflicting = "CONFLICTING"
 	mergeClean       = "CLEAN"
 	keyResolved      = "resolved"
+	keyDeleted       = "deleted"
 )
 
 const newline = "\n"

@@ -13,4 +13,5 @@ Behaviour changes to check before upgrading:
 - `calibrate --reactions` on Azure counts a thread root's likes and nothing else.
 - Azure reads that are capped, truncated, or not in the expected shape now fail instead of reading as a smaller list. `threads` keeps the previous feed and `fetch` marks a capture truncated with a warning. A thread list whose `count` disagrees with its rows counts as unreadable.
 - An Azure pull request answer with no draft flag, a status with no positive id, and an iteration list that repeats an id are unreadable rather than read with a default. A whole answer of exactly 100 policy evaluations is accepted.
+- `pr-wait` on Azure now sees a reply that was deleted, and the `fetch` and `threads` thread reads check the host's own thread count the way the live reads do.
 - The review prompts' host lists are corrected for Forgejo and Azure together, so the prompt hash and run ids change once.

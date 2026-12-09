@@ -225,8 +225,36 @@ func TestWaitAzureReviewSignal(t *testing.T) {
 	if snap.Reviews != `[{"id":"r1","vote":"10"},{"id":"r2","vote":"-5"}]` {
 		t.Errorf("reviews = %s", snap.Reviews)
 	}
-	if snap.Threads != `[{"id":"1","notes":1,"resolved":false},{"id":"2","notes":1,"resolved":true}]` {
+	if snap.Threads != `[{"deleted":0,"id":"1","notes":1,"resolved":false},{"deleted":0,"id":"2","notes":1,"resolved":true}]` {
 		t.Errorf("threads = %s", snap.Threads)
+	}
+}
+
+// TestWaitAzureReviewSignalSeesADeletedReply: a soft-deleted reply stays in the
+// comment list, so the total does not move; the signal must, and a reply added
+// beside it must still be seen.
+func TestWaitAzureReviewSignalSeesADeletedReply(t *testing.T) {
+	t.Parallel()
+	reply := func(deleted string) string {
+		return waComment + `,{"id":2,"content":"y","isDeleted":` + deleted + `,"author":{"id":"v"}}`
+	}
+	threads := func(comments string) *azureWaitHost {
+		return waReviewBase().set(waThreadsRoute, waList(waThread("2", "fixed", waComment), waThread("1", "active", comments)))
+	}
+	signal := func(host *azureWaitHost) string {
+		snap, err := readAzureWait(host, untilReviewChanged)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return snap.Reviews + snap.Threads
+	}
+	live, deleted := signal(threads(reply("false"))), signal(threads(reply("true")))
+	if live == deleted {
+		t.Errorf("deleting a reply left the signal at %s", live)
+	}
+	added := signal(threads(reply("true") + `,{"id":3,"content":"z","author":{"id":"v"}}`))
+	if added == deleted {
+		t.Errorf("a reply added beside a deleted one left the signal at %s", added)
 	}
 }
 

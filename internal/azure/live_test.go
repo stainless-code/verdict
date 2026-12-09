@@ -2,6 +2,7 @@ package azure
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -166,7 +167,7 @@ func TestDecodeEvaluationsRefusesCutOrShapelessAnswers(t *testing.T) {
 	}
 	row := evalRow(testBuild, "approved", true, true, false)
 	for name, raw := range map[string]string{
-		"one past the cap": `{"value":[` + strings.Join(append(full, full[0]), ",") + `]}`,
+		"one past the cap": `{"value":[` + strings.Join(slices.Concat(full, full[:1]), ",") + `]}`,
 		"token":            `{"continuationToken":"abc","value":[` + row + `]}`,
 		"count short":      `{"count":4,"value":[` + row + `]}`,
 		"no list":          `{}`,

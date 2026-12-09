@@ -62,6 +62,7 @@ type PullDoc struct {
 // absent flag is never taken to mean false.
 func DecodePullDoc(raw string) (PullDoc, bool) {
 	var doc struct {
+		IsDraft               *bool  `json:"isDraft"`
 		Status                string `json:"status"`
 		MergeStatus           string `json:"mergeStatus"`
 		Description           string `json:"description"`
@@ -76,7 +77,6 @@ func DecodePullDoc(raw string) (PullDoc, bool) {
 		CreatedBy struct {
 			ID string `json:"id"`
 		} `json:"createdBy"`
-		IsDraft *bool `json:"isDraft"`
 	}
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return PullDoc{}, false
@@ -141,21 +141,24 @@ func (r *iterationRow) valid() bool { return r.ID > 0 && r.SourceRefCommit.Commi
 // or a count that disagrees with the rows is no answer.
 func DecodeLatestIteration(raw string) (Iteration, bool) {
 	list, ok := listRows[iterationRow](raw)
-	if !ok || len(list) == 0 {
+	if !ok || len(list) == 0 || !distinctValid(list) {
 		return Iteration{}, false
 	}
-	var latest Iteration
+	newest := slices.MaxFunc(list, func(a, b iterationRow) int { return cmp.Compare(a.ID, b.ID) })
+	return Iteration{ID: newest.ID, Source: newest.SourceRefCommit.CommitID}, true
+}
+
+// distinctValid reports rows that each carry an id and a commit, no id twice:
+// a repeated id would let list order pick the newest iteration.
+func distinctValid(list []iterationRow) bool {
 	seen := make(map[int]bool, len(list))
 	for i := range list {
 		if !list[i].valid() || seen[list[i].ID] {
-			return Iteration{}, false
+			return false
 		}
 		seen[list[i].ID] = true
-		if list[i].ID > latest.ID {
-			latest = Iteration{ID: list[i].ID, Source: list[i].SourceRefCommit.CommitID}
-		}
 	}
-	return latest, true
+	return true
 }
 
 // countMismatch reports a `count` the host gave that is not the number of rows
@@ -201,12 +204,12 @@ func (s CommitStatus) identity() statusIdentity { return statusIdentity{s.Genre,
 
 type statusRow struct {
 	IterationID *int   `json:"iterationId"`
+	ID          *int   `json:"id"`
 	State       string `json:"state"`
 	Context     struct {
 		Genre string `json:"genre"`
 		Name  string `json:"name"`
 	} `json:"context"`
-	ID *int `json:"id"`
 }
 
 // status reads one row. The id orders two posts of one name, so a row without a
@@ -250,11 +253,12 @@ type Evaluation struct {
 	Deleted  bool
 }
 
-// EvaluationsTop is the most evaluations one pull request is read with. `az rest`
-// hands back the body and never the response headers, so a continuation header
-// cannot be read: the read asks for one row more than this, and a page that
-// fills that extra row, or one that names a continuation token itself, is cut
-// short. A complete answer of exactly this many rows passes.
+// EvaluationsTop is the most evaluations one pull request is read with.
+// `az rest` hands back the body and never the response headers, so a
+// continuation header cannot be read: the read asks for one row more than
+// this, and a page that fills that extra row, or one that names a continuation
+// token itself, is cut short. A complete answer of exactly this many rows
+// passes.
 const EvaluationsTop = 100
 
 // The one preview version the policy evaluations read is pinned to. The API has
@@ -625,8 +629,25 @@ func Likers(comment map[string]any) ([]string, bool) {
 	return out, true
 }
 
+// DeletedCount is how many of one thread's comments the host has soft-deleted.
+// A deletion leaves the comment in the list, so the total does not move; this
+// count is what lets a waiter see the reply that went away.
+func DeletedCount(thread map[string]any) int {
+	list, ok := thread["comments"].([]any)
+	if !ok {
+		return 0
+	}
+	deleted := 0
+	for _, el := range list {
+		if c, ok := el.(map[string]any); ok && c["isDeleted"] == true {
+			deleted++
+		}
+	}
+	return deleted
+}
+
 // CommentCount is how many comments one thread carries, deleted ones included:
-// a deletion is a change a waiter must see.
+// an added reply moves it.
 func CommentCount(thread map[string]any) int {
 	if list, ok := thread["comments"].([]any); ok {
 		return len(list)

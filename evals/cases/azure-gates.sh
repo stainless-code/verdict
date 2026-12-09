@@ -79,6 +79,9 @@ hoststub_argv_log az "$EVAL_SANDBOX/argv.log"
 assert_file_eq "the self read and the one write are the literal argvs" \
   "$FIX/expected-resolve-argvs.txt" "$EVAL_SANDBOX/argv.log"
 assert_file_nogrep "no argv carries the token" "$EVAL_SANDBOX/argv.log" "eval-secret-pat" -F
+sed -n 's/^body-az //p' "$HOSTSTUB_LOG" >"$EVAL_SANDBOX/bodies.log"
+assert_file_eq "the one write body is {status: fixed} in an owner-only file" \
+  "$FIX/expected-resolve-bodies.txt" "$EVAL_SANDBOX/bodies.log"
 
 hoststub_assert_all_routed
 eval_end

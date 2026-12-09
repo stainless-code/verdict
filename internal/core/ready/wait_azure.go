@@ -99,6 +99,7 @@ func azureWaitReviews(ctx context.Context, st *state, pr *postcore.AzurePR) (rev
 		}
 		rows = append(rows, map[string]any{
 			keyID: azure.ThreadID(raw), keyNotes: azure.CommentCount(raw), keyResolved: live[i].Resolved,
+			keyDeleted: azure.DeletedCount(raw),
 		})
 	}
 	slices.SortStableFunc(rows, func(a, b map[string]any) int { return cmp.Compare(jq.R(a[keyID]), jq.R(b[keyID])) })
