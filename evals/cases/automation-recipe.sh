@@ -401,6 +401,104 @@ assert_eq "three topology legs launch four, four, then two processes" "10" "$(re
 assert_eq "the shipped agent step made zero host calls" "$gh_before" "$(gh_calls)"
 unset STUB_AGENT_MODE ANTHROPIC_API_KEY VERDICT_AGENT
 
+# --- the readiness pre-check, executed: a head-current repository reaches the agent
+# A fresh fetch carries no check outcome, so a repository that requires
+# head-current is held back only by a check the review itself supplies. The
+# pre-check guards the agent step, so it must let that pull request through and
+# still stop one the author or the host owns. The shipped steps run in order
+# against a stub gh that answers the three readiness reads.
+precheck_body() {
+  awk '
+    /^    - name: / { if (body) exit; want = (index($0, "Readiness pre-check") > 0); next }
+    want && /^      run: \|$/ { body = 1; next }
+    body { sub(/^        /, ""); print }
+  ' "$WORKFLOW"
+}
+PRECHECKSH="$EVAL_SANDBOX/precheck-step.run.sh"
+precheck_body >"$PRECHECKSH"
+if grep -q -F 'verdict ready' "$PRECHECKSH"; then
+  good "the Action has a runnable readiness pre-check body"
+else
+  bail "the Action lost its readiness pre-check body: nothing to grade"
+fi
+GH_SAVED="$EVAL_SANDBOX/gh-stub-precheck-orig"
+cp "$EVAL_STUBBIN/gh" "$GH_SAVED"
+cat >"$EVAL_STUBBIN/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "stub-gh $*" >> "${EVAL_STUBLOG:-/dev/null}"
+draft=false
+[ ! -e "${EVAL_DRAFT_FLAG:-}" ] || draft=true
+case "$*" in
+  *"isDraft,mergeable,mergeStateStatus,body,state,headRefOid"*)
+    printf '{"isDraft":%s,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","body":"A long enough description for the readiness check to pass without a blocker.","state":"OPEN","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}' "$draft" ;;
+  *"pr checks"*) printf '%s' '[]' ;;
+  *"graphql"*) printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' ;;
+  *) echo "unhandled gh call ($*)" >> "${EVAL_STUBLOG:-/dev/null}"
+     echo "recipe-eval: unhandled gh call ($*)" >&2
+     exit 1 ;;
+esac
+EOF
+chmod +x "$EVAL_STUBBIN/gh"
+export EVAL_DRAFT_FLAG="$EVAL_SANDBOX/draft.flag"
+rm -f "$EVAL_DRAFT_FLAG"
+
+PR_HC=4343
+mkdir -p "$EVAL_SANDBOX/.verdict"
+printf '%s\n' '{"schema_version":"1","requirements":{"require_checks":["head-current"]}}' \
+  >"$EVAL_SANDBOX/.verdict/config.json"
+eval_mk_bundle "$PR_HC"
+# The capture is pinned into the bundle: later cases must not inherit it.
+rm -f "$EVAL_SANDBOX/.verdict/config.json"
+printf '[]' >"$EVAL_SANDBOX/.verdict/state/$PR_HC/findings.json"
+
+run_review ready acme/app "$PR_HC" --check --json
+assert_exit "a head-current repository passes the pre-check on a clean pull request" 0
+assert_json_field "the readiness answer is not full readiness" false '.data.ready'
+assert_json_field "the only blocker is the check the review supplies" compliance-pending '.data.blockers | map(.kind) | join(",")'
+assert_json_field "the recommendation is review" review '.data.recommendation'
+
+# precheck_then_agent runs the Action's own pre-check body, then its agent step,
+# the way a failing step stops the job: the agent step only runs on a pass.
+precheck_then_agent() {
+  set +e
+  (
+    cd "$EVAL_SANDBOX" || exit 99
+    PATH="$AGENTBIN:$VERDICTBIN:$EVAL_STUBBIN:$PATH" GITHUB_REPOSITORY=acme/app \
+      VERDICT_REPOSITORY=acme/app VERDICT_PR="$PR_HC" VERDICT_AGENT=claude \
+      VERDICT_ALLOW_AGENT_SHELL=false VERDICT_ALLOW_AGENT_TOOLING=false \
+      bash -c 'bash -eo pipefail "$1" && bash -eo pipefail "$2"' _ "$PRECHECKSH" "$STEPSH" \
+      >"$EVAL_OUT" 2>"$EVAL_ERR"
+  )
+  # shellcheck disable=SC2034 # EVAL_STATUS is read by assert_exit in the caller
+  EVAL_STATUS=$?
+  set -e
+  return 0
+}
+
+spawns_before="$(recipe_spawns)"
+export STUB_AGENT_MODE=write
+precheck_then_agent
+assert_exit "the pre-check passes and the agent step runs on a head-current repository" 0
+assert_json_field "the agent step wrote the review the pre-check let through" "2" \
+  '.schema_version' "$EVAL_SANDBOX/.verdict/state/$PR_HC/review.json"
+if [ "$(recipe_spawns)" -gt "$spawns_before" ]; then
+  good "the agent was launched after the pre-check"
+else
+  bad "the pre-check stopped a head-current repository before the agent"
+fi
+
+# The other direction: a draft pull request still stops the job before the
+# agent, with the same head-current requirement beside it.
+touch "$EVAL_DRAFT_FLAG"
+spawns_before="$(recipe_spawns)"
+precheck_then_agent
+assert_exit "a draft pull request still fails the pre-check" 1
+assert_eq "no agent is launched past a failing pre-check" "$spawns_before" "$(recipe_spawns)"
+rm -f "$EVAL_DRAFT_FLAG"
+cp "$GH_SAVED" "$EVAL_STUBBIN/gh"
+unset STUB_AGENT_MODE EVAL_DRAFT_FLAG
+rm -rf "$EVAL_SANDBOX/.verdict/state/$PR_HC"
+
 # --- the promised mechanics still work in a scratch repo --------------------
 gate_body='{"schema_version":"1","summary":"Recipe gate review, one note.","findings":[{"path":"notes.txt","line":2,"side":"RIGHT","claim":"RECIPEBODY","quote":"another line","confidence":"high","rigor":"walked","severity":"RECIPESEV"}]}'
 run_review fetch-local acme/app gatecrit

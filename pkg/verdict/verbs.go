@@ -681,7 +681,10 @@ type ReadyRequest struct {
 	Check   bool
 }
 
-// ReadyResponse carries the merge-readiness advisory and gate outcome.
+// ReadyResponse carries the merge-readiness advisory and gate outcome. Ready
+// is full readiness; GateFailed (set only with Check) is true when the
+// recommendation is not review, so a blocker only the review can clear leaves
+// Ready false and GateFailed false.
 type ReadyResponse struct {
 	Result
 	Ready, GateFailed bool

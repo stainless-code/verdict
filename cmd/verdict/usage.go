@@ -382,8 +382,10 @@ func usageText() string {
 		"    description completeness. Prints blockers with actions + recommendation\n" +
 		"    (review/wait/nudge-author). GitHub, GitLab, Forgejo, Bitbucket, and Azure PR bundles; local bundles refuse\n" +
 		"    (no-pr-target) and other providers refuse typed (provider-unimplemented).\n" +
-		"    --check opts into gating (same output, machine exits): 0 ready, 1 blockers\n" +
-		"    or wait, 2 usage, 3 tool error. Without --check the run stays advisory:\n" +
+		"    --check opts into gating (same output, machine exits): 0 when the\n" +
+		"    recommendation is review (a blocker only the review can clear still\n" +
+		"    exits 0), 1 for wait or nudge-author, 2 usage, 3 tool error. Without\n" +
+		"    --check the run stays advisory:\n" +
 		"    exit 0 with blockers listed (typed errors exit 1, usage exits 2).\n" +
 		"    --filter applies the closed trigger in .verdict/config.json at the PR base\n" +
 		"    before any live read: a non-matching PR refuses filtered-out naming the\n" +
