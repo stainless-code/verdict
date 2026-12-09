@@ -58,8 +58,8 @@ const (
 	msgBitbucketNoHead      = "post failed: bitbucket could not read the PR head — nothing was written"
 	msgBitbucketHeadUnknown = "post failed: bitbucket abbreviates the PR head and it could not be resolved " +
 		"to a full commit hash, so an approval cannot be tied to the reviewed code — re-run, or approve on the host"
-	msgBitbucketBundleHead = "post failed: the bundle records the PR head abbreviated, but the host's head now resolves in " +
-		"full, so a retry could not tell which comments already landed — re-fetch and re-run"
+	msgBitbucketHeadSpelling = "post failed: the bundle and the host spell the PR head differently (one abbreviated, " +
+		"one in full), so a retry could not tell which comments already landed — re-fetch and re-run"
 	msgBitbucketStale = "post failed: the PR head moved since fetch (review covers %s, live HEAD is %s) — " +
 		"a Bitbucket approval carries no commit pin, so it would approve code this review never covered; " +
 		"re-fetch and re-run"
@@ -182,7 +182,8 @@ func bitbucketPostHead(
 // bitbucketCheckHead holds the live head to what the payload reviewed: an
 // approval needs a whole head equal to it, and any post needs the bundle and
 // the host to spell the head the same way, because the duplicate check
-// compares heads exactly.
+// compares heads exactly. The publication read is held to the same spelling by
+// [bitbucketHeadSpelling], so the two reads and the bundle name one head.
 func bitbucketCheckHead(part *bitbucketPostPayload, head, dir string) (postAttempt, bool) {
 	if part.event == eventApprove && !bitbucket.WholeHash(head) {
 		return postRefusal(dir, msgBitbucketHeadUnknown, part.warnings), false
@@ -191,10 +192,21 @@ func bitbucketCheckHead(part *bitbucketPostPayload, head, dir string) (postAttem
 		stale := fmt.Sprintf(msgBitbucketStale, shortOrUnknown(part.commitID), shortOrUnknown(head))
 		return postRefusal(dir, stale, part.warnings), false
 	}
-	if !bitbucket.WholeHash(part.commitID) && bitbucket.WholeHash(head) {
-		return postRefusal(dir, msgBitbucketBundleHead, part.warnings), false
+	if bitbucketHeadSpelling(part.commitID, head) != nil {
+		return postRefusal(dir, msgBitbucketHeadSpelling, part.warnings), false
 	}
 	return postAttempt{}, true
+}
+
+// bitbucketHeadSpelling refuses two heads spelled unlike each other, one
+// abbreviated and one whole: a hash prefix is never matched, so a duplicate
+// check could not tell whether a comment already landed. Two heads spelled the
+// same way compare exactly, and a moved head is the drift check's.
+func bitbucketHeadSpelling(bundle, live string) *core.RefusalError {
+	if bitbucket.WholeHash(bundle) == bitbucket.WholeHash(live) {
+		return nil
+	}
+	return &core.RefusalError{Code: codePostFailed, Message: msgBitbucketHeadSpelling}
 }
 
 // bitbucketPR is the slice of one PR read a post needs: the live head
@@ -597,7 +609,9 @@ func (bitbucketHost) publication(ctx context.Context, cmdr Commander, env map[st
 	if err != nil {
 		return remotePublication{}, err
 	}
-	return bitbucketPublication(items, head), nil
+	remote := bitbucketPublication(items, head)
+	remote.head = head
+	return remote, nil
 }
 
 // bitbucketPublication splits one comment list into reviews and remote

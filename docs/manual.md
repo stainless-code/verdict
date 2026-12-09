@@ -8750,8 +8750,12 @@ starts with the abbreviation, and anything else (a refused read, a different
 commit, an ambiguous answer) is an unknown head. An unknown head is recorded
 as the host wrote it with a warning, and `post` refuses an approval on it
 rather than approve code it cannot tie to the review. A comment post is not
-pinned to a head and still proceeds. `ready`, `pr-wait`, and `calibrate` read
-the live head the same way.
+pinned to a head and still proceeds on a moved one, but the bundle, the
+duplicate check's read, and the write must spell the head alike: when one
+reads it abbreviated and another in full (a lookup that answered once and then
+failed, or the other way round), `post` refuses before writing and says to
+re-fetch, because a retry could not tell which comments already landed.
+`ready`, `pr-wait`, and `calibrate` read the live head the same way.
 
 `ready` on Bitbucket reads the pull request (state, the draft flag, the
 description, the head), its merge checks, its commit statuses, and its comments.
