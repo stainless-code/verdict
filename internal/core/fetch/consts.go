@@ -81,6 +81,7 @@ const (
 	flagChunk          = "--chunk"
 	flagCurlDisable    = "--disable"
 	flagCurlFail       = "-sf"
+	flagCurlInclude    = "-i"
 	flagCurlFollowFail = "-sfL"
 	// flagCurlPublicFail is the anonymous read's flag set: -S keeps curl's own
 	// error line on stderr, which is the only text a 403, 404, or 429 leaves

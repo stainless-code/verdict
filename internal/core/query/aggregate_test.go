@@ -48,7 +48,7 @@ func precisionFeed(fetchedAt string, resolved bool) string {
 		`"line":1,"start_line":null,"side":"RIGHT","resolved":%t,"outdated":false,"url":null,`+
 		`"author":"reviewer","author_kind":"human","finding_sig":"f111111111111111111111111111111111111111",`+
 		`"kind":"review-comment","comments":[{"id":"C_1","author":"reviewer","author_kind":"human",`+
-		`"body":"Usable body here with enough substance.","truncated":false,"created_at":%q}]}]}`,
+		`"body":"Usable body here with enough substance.\n\n<!-- verdict-finding sig=f111111111111111111111111111111111111111 -->","truncated":false,"created_at":%q}]}]}`,
 		headA, fetchedAt, resolved, fetchedAt)
 }
 

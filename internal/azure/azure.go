@@ -368,26 +368,36 @@ var statusByNumber = map[int]string{
 // Status reads one thread's status in either spelling and reports the string
 // form; an unknown value reads as "unknown".
 func Status(m map[string]any) string {
-	switch v := m["status"].(type) {
-	case string:
-		return v
-	case float64:
-		if s, ok := statusByNumber[int(v)]; ok {
-			return s
-		}
+	if s, ok := m["status"].(string); ok {
+		return s
+	}
+	if n, ok := statusNumber(m["status"]); ok && statusByNumber[n] != "" {
+		return statusByNumber[n]
 	}
 	return "unknown"
 }
 
-// Open reports a thread still awaiting an answer: active or pending. Every
-// resolved status (fixed, wontFix, byDesign, closed) and an unknown reading
-// is not open.
+// statusNumber reads the numeric spelling, decoded as float64 or, by
+// jq.Decode for the feed, as [json.Number].
+func statusNumber(v any) (int, bool) {
+	switch v := v.(type) {
+	case float64:
+		return int(v), true
+	case json.Number:
+		n, err := v.Int64()
+		return int(n), err == nil
+	}
+	return 0, false
+}
+
+// Open reports a thread still awaiting an answer: every status but the four
+// Azure publishes as settled, so a missing or unrecognized one stays open.
 func Open(m map[string]any) bool {
-	switch Status(m) {
-	case StatusActive, StatusPending:
-		return true
-	default:
+	switch strings.ToLower(Status(m)) {
+	case "fixed", "wontfix", "closed", "bydesign":
 		return false
+	default:
+		return true
 	}
 }
 

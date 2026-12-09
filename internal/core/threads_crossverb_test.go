@@ -22,7 +22,7 @@ const threadCrossPR = `{"headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 	`"state":"OPEN","mergedAt":null}`
 
 // threadCrossFinding is the one open inline finding every verb reads. Its
-// body and path match the comments carried by matchable thread nodes.
+// sig and path match the comments carried by matchable thread nodes.
 const threadCrossFinding = `[{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 	`"anchored":true,"body":"Thread body here with enough substance.","suggestion":null,` +
 	`"inBounds":true,"rigor":"walked","severity":"critical",` +
@@ -32,7 +32,8 @@ const threadCrossFinding = `[{"kind":"inline","path":"notes.txt","side":"RIGHT",
 
 // threadCrossComment is the matchable comment block for calibrate's join.
 const threadCrossComment = `"comments":{"nodes":[` +
-	`{"body":"Thread body here with enough substance.","path":"notes.txt"}]}`
+	`{"body":"Thread body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->",` +
+	`"path":"notes.txt","viewerDidAuthor":true}]}`
 
 // threadStubCommander answers the three live reads the verbs issue and
 // fails loudly on any unscripted spawn.
@@ -223,9 +224,9 @@ type threadCountCase struct {
 // TestThreadCountVerbsAgree pins one fail-closed thread count across ready,
 // report --live, and calibrate. Ready and report must return the same count
 // for every payload shape, including malformed nodes. Calibrate joins
-// threads to findings by comment body, so a null or string node can never be
-// attributed to a finding; it must report that finding as unknown (never
-// resolved), while every matchable node uses the same predicate.
+// threads to findings by the posted comment, so a null or string node can
+// never be attributed to a finding; it must report that finding as unknown
+// (never resolved), while every matchable node uses the same predicate.
 func TestThreadCountVerbsAgree(t *testing.T) {
 	matchable := func(resolved string) string {
 		return `[{"isResolved":` + resolved + `,` + threadCrossComment + `}]`
@@ -235,8 +236,7 @@ func TestThreadCountVerbsAgree(t *testing.T) {
 		{"one unresolved", matchable("false"), "open", 1, 1},
 		{"null node", `[null]`, "unknown", 1, 0},
 		{"string node", `["open"]`, "unknown", 1, 0},
-		{"missing isResolved", `[{"comments":{"nodes":[` +
-			`{"body":"Thread body here with enough substance.","path":"notes.txt"}]}}]`, "open", 1, 1},
+		{"missing isResolved", `[{` + threadCrossComment + `}]`, "open", 1, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/atomic"
+	"github.com/stainless-code/verdict/internal/azure"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/threads"
@@ -1007,11 +1008,48 @@ func forgejoListRead(
 		})
 }
 
+// forgejoReviewListRead walks the review list, reading each page with its
+// headers because only they say where it ends. A single page keeps its bytes;
+// a failed walk hands back what arrived.
+func forgejoReviewListRead(
+	ctx context.Context, r *session, auth curlauth.Credential, api string,
+) (body string, uncountable bool, err error) {
+	pages, uncountable, werr := forgejo.WalkReviews(func(page int) (string, error) {
+		res, ferr := r.curlFetch(ctx, auth, flagCurlFail, flagCurlInclude, forgejo.ReviewPageURL(api, page))
+		if ferr != nil {
+			return "", ferr
+		}
+		return res.Stdout, nil
+	})
+	if werr != nil {
+		err = jq.Sealed("forgejo review list", werr)
+	}
+	if len(pages) == 1 && err == nil {
+		return pages[0], false, nil
+	}
+	merged, derr := mergeReviewPages(pages)
+	if derr != nil {
+		err = derr
+	}
+	return merged, uncountable, err
+}
+
+func mergeReviewPages(pages []string) (string, error) {
+	items := []any{}
+	for _, page := range pages {
+		list, err := jsonArray(page)
+		if err != nil {
+			return jq.Pretty(items), err
+		}
+		items = append(items, list...)
+	}
+	return jq.Pretty(items), nil
+}
+
 func forgejoThreads(ctx context.Context, r *session, dir string, auth curlauth.Credential, api, pr, meta string) error {
-	revs, revTruncated, revErr := forgejoListRead(ctx, r, auth, api+"/reviews")
-	warnPaging(r, providerForgejo, "reviews", revErr, revTruncated)
-	if werr := atomic.WriteFile(dir+suffixReviewsJSON, []byte(revs)); werr != nil {
-		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(msgWriteReviews, dir, werr)}
+	revs, lost, err := writeForgejoReviews(ctx, r, dir, auth, api)
+	if err != nil {
+		return err
 	}
 	inline, complete := forgejoInline(ctx, r, api, auth, revs)
 	if !complete {
@@ -1023,12 +1061,30 @@ func forgejoThreads(ctx context.Context, r *session, dir string, auth curlauth.C
 	if werr := atomic.WriteFile(dir+suffixInlineJSON, []byte(inline)); werr != nil {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(msgWriteInline, dir, werr)}
 	}
-	truncated := revTruncated || revErr != nil || !complete
+	truncated := lost || !complete
 	feed := threadscore.FromForgejo(decodeThreadPayload(revs), decodeThreadPayload(inline), forgejoHeadSHA(meta))
 	if ref := writeThreadsJSON(dir, providerForgejo, pr, forgejoHeadSHA(meta), r.nowUTC(), truncated, feed); ref != nil {
 		return ref
 	}
 	return nil
+}
+
+// writeForgejoReviews writes reviews.json and reports a page lost on the way.
+// A list with no end to trust writes nothing.
+func writeForgejoReviews(
+	ctx context.Context, r *session, dir string, auth curlauth.Credential, api string,
+) (revs string, lost bool, err error) {
+	revs, uncountable, revErr := forgejoReviewListRead(ctx, r, auth, api)
+	if uncountable {
+		return "", false, &core.RefusalError{
+			Code: CodeFetchFailed, Message: core.Msgf("%v, so the review threads cannot be counted", revErr),
+		}
+	}
+	warnPaging(r, providerForgejo, "reviews", revErr, false)
+	if werr := atomic.WriteFile(dir+suffixReviewsJSON, []byte(revs)); werr != nil {
+		return "", false, &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(msgWriteReviews, dir, werr)}
+	}
+	return revs, revErr != nil, nil
 }
 
 func forgejoInline(ctx context.Context, r *session, api string, auth curlauth.Credential, revs string) (string, bool) {
@@ -1403,14 +1459,12 @@ func bitbucketInline(e any) bool {
 	return present && m["inline"] != nil
 }
 
-// azureConn carries the resolved Azure connection: org, project,
-// repo name, token, and the PR metadata stdout.
+// azureConn carries the resolved Azure connection: the allowlisted target,
+// token, and the PR metadata stdout.
 type azureConn struct {
-	org     string
-	project string
-	rname   string
-	tok     string
-	meta    string
+	tok    string
+	meta   string
+	target azure.Target
 }
 
 func fetchAzure(ctx context.Context, ctx2 *fetchRunCtx, req *Request) error {
@@ -1433,29 +1487,31 @@ func fetchAzure(ctx context.Context, ctx2 *fetchRunCtx, req *Request) error {
 	if err := azureThreads(ctx, r, dir, &conn, pr); err != nil {
 		return err
 	}
-	changes := azureChanges(ctx, r, &conn, pr)
+	changes := azureChanges(ctx, r, &conn)
 	numstat := diffNumstatMap(ctx, r, dir+suffixFullDiff)
 	doc, normErr := normalizeAzure(conn.meta, changes, numstat)
 	return writePRJSON(dir, "Azure PR", pr, doc, normErr)
 }
 
+// azureTarget resolves the allowlisted organization, repository, and number
+// every Azure call is built from.
+func azureTarget(env map[string]string, repo, pr string) (azure.Target, error) {
+	target, ref := azure.Resolve(env, repo, pr)
+	if ref != nil {
+		return azure.Target{}, &core.RefusalError{Code: ref.Code, Message: core.Msgf("%s", core.Trusted(ref.Message))}
+	}
+	return target, nil
+}
+
 func azureSetup(ctx context.Context, ctx2 *fetchRunCtx, repo, pr string) (azureConn, error) {
 	r, dir := ctx2.runner, ctx2.dir
 	var conn azureConn
-	org, _ := ctx2.env["AZURE_DEVOPS_ORG"]
-	if org == "" {
-		return conn, &core.RefusalError{
-			Code:    codeAuthMissing,
-			Message: "azure needs AZURE_DEVOPS_ORG=https://dev.azure.com/{org} (and az login or AZURE_DEVOPS_EXT_PAT)",
-		}
+	target, err := azureTarget(ctx2.env, repo, pr)
+	if err != nil {
+		return conn, err
 	}
-	project, _, _ := strings.Cut(repo, pathSep)
-	rname := repo
-	if _, after, ok := strings.CutLast(repo, pathSep); ok {
-		rname = after
-	}
-	metaRes, err := r.cliFetch(ctx, binAz, "repos", ghCmdPR, "show", "--id", pr,
-		"--org", org, "--project", project, "--repository", rname, flagOut, keyJSON)
+	metaRes, err := r.cliFetch(ctx, binAz, "repos", ghCmdPR, "show", "--id", strconv.Itoa(target.PR),
+		"--org", target.Org, "--project", target.Project, "--repository", target.Repo, flagOut, keyJSON)
 	if werr := writeErrFile(dir+suffixMetaErr, metaRes.Stderr); werr != nil {
 		return conn, werr
 	}
@@ -1467,14 +1523,14 @@ func azureSetup(ctx context.Context, ctx2 *fetchRunCtx, repo, pr string) (azureC
 	if azureMergeMissing(remote, hs, bs) {
 		return conn, &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("azure PR %s carries no merge commits/remote", pr)}
 	}
-	if !sameOrigin(org, remote) {
+	if !sameOrigin(target.Org, remote) {
 		return conn, offOriginRefusal(providerAzure, remote)
 	}
 	tok, err := azureToken(ctx, r, ctx2)
 	if err != nil {
 		return conn, err
 	}
-	return azureConn{org: org, project: project, rname: rname, tok: tok, meta: metaRes.Stdout}, nil
+	return azureConn{target: target, tok: tok, meta: metaRes.Stdout}, nil
 }
 
 func azureMergeMissing(remote, hs, bs string) bool {
@@ -1566,11 +1622,11 @@ func azureDiffFail(dir, stderr string) error {
 // derive a resource from the URL and refuses to run without one stated.
 const azureResource = "499b84ac-1321-427f-aa17-267ca6975798"
 
-// azureAPI is one authenticated `az rest` read.
-func azureAPI(org, project, rname, pr, path, query, format string) []string {
+// azureAPI is one authenticated `az rest` read under the pull request.
+func azureAPI(target azure.Target, path, query, format string) []string {
 	return []string{
 		"rest", "--method", "get", flagResource, azureResource,
-		"--url", org + pathSep + project + "/_apis/git/repositories/" + rname + "/pullRequests/" + pr + path,
+		"--url", target.Base() + path,
 		flagQuery, query, flagOut, format,
 	}
 }
@@ -1578,7 +1634,7 @@ func azureAPI(org, project, rname, pr, path, query, format string) []string {
 func azureThreads(ctx context.Context, r *session, dir string, conn *azureConn, pr string) error {
 	raw := emptyJSONArray
 	truncated := false
-	args := azureAPI(conn.org, conn.project, conn.rname, pr, "/threads?api-version=7.1", "value", keyJSON)
+	args := azureAPI(conn.target, "/threads?api-version=7.1", "value", keyJSON)
 	if res, err := r.cliFetch(ctx, binAz, args...); err == nil {
 		raw = res.Stdout
 	} else {
@@ -1599,15 +1655,15 @@ func azureThreads(ctx context.Context, r *session, dir string, conn *azureConn, 
 	return nil
 }
 
-func azureChanges(ctx context.Context, r *session, conn *azureConn, pr string) string {
-	iid := azureIterationID(ctx, r, conn, pr)
+func azureChanges(ctx context.Context, r *session, conn *azureConn) string {
+	iid := azureIterationID(ctx, r, conn)
 	if iid == "" {
 		r.Warn("azure iteration read failed — PR.json carries no file list; the bundle may under-cover")
 		return emptyJSONArray
 	}
 	items, truncated, _, err := pageWalk(ctx, "0", providerMaxPages,
 		func(ctx context.Context, cursor string) ([]any, string, error) {
-			return azureChangePage(ctx, r, conn, pr, iid, cursor)
+			return azureChangePage(ctx, r, conn, iid, cursor)
 		})
 	warnPaging(r, providerAzure, "change entries", err, truncated)
 	r.observePaging(truncated || err != nil, len(items))
@@ -1618,8 +1674,8 @@ func azureChanges(ctx context.Context, r *session, conn *azureConn, pr string) s
 }
 
 // azureIterationID reads the PR's latest iteration id ("" on failure).
-func azureIterationID(ctx context.Context, r *session, conn *azureConn, pr string) string {
-	iterArgs := azureAPI(conn.org, conn.project, conn.rname, pr, "/iterations?api-version=7.1",
+func azureIterationID(ctx context.Context, r *session, conn *azureConn) string {
+	iterArgs := azureAPI(conn.target, "/iterations?api-version=7.1",
 		"max_by(value, &id).id", "tsv")
 	res, err := r.cliFetch(ctx, binAz, iterArgs...)
 	if err != nil {
@@ -1630,7 +1686,7 @@ func azureIterationID(ctx context.Context, r *session, conn *azureConn, pr strin
 
 // azureChangePage fetches and decodes one `$top`/`$skip` change-entry page.
 func azureChangePage(
-	ctx context.Context, r *session, conn *azureConn, pr, iid, cursor string,
+	ctx context.Context, r *session, conn *azureConn, iid, cursor string,
 ) ([]any, string, error) {
 	skip, ok := cursorPage(cursor)
 	if !ok {
@@ -1638,7 +1694,7 @@ func azureChangePage(
 	}
 	path := fmt.Sprintf("/iterations/%s/changes?api-version=7.1&$top=%d&$skip=%d",
 		iid, azureChangePageSize, skip)
-	args := azureAPI(conn.org, conn.project, conn.rname, pr, path, "changeEntries", keyJSON)
+	args := azureAPI(conn.target, path, "changeEntries", keyJSON)
 	res, ferr := r.cliFetch(ctx, binAz, args...)
 	if ferr != nil {
 		return nil, "", ferr

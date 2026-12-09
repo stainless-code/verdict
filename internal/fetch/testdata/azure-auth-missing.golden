@@ -11,7 +11,7 @@ exit: 1
   "data": null,
   "error": {
     "code": "auth-missing",
-    "message": "azure needs AZURE_DEVOPS_ORG=https://dev.azure.com/{org} (and az login or AZURE_DEVOPS_EXT_PAT)\ntry: export the credential named above, then re-run"
+    "message": "azure needs AZURE_DEVOPS_ORG=https://dev.azure.com/{org} (and an az login that reaches it)\ntry: export the credential named above, then re-run"
   }
 }
 --- stderr ---

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/azure"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/curlauth"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -176,7 +177,7 @@ func TestForgejoDiffRefusesOffOriginDiffURL(t *testing.T) {
 // another origin refuses before any git fetch can carry the PAT.
 func TestAzureSetupRefusesOffOriginRemote(t *testing.T) {
 	t.Parallel()
-	argv := "az\x00repos\x00pr\x00show\x00--id\x007\x00--org\x00https://example.invalid" +
+	argv := "az\x00repos\x00pr\x00show\x00--id\x007\x00--org\x00https://dev.azure.com/acme" +
 		"\x00--project\x00acme\x00--repository\x00app\x00-o\x00json"
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
 		argv: {stdout: `{"repository":{"remoteUrl":"https://evil.invalid/r.git"},` +
@@ -187,7 +188,7 @@ func TestAzureSetupRefusesOffOriginRemote(t *testing.T) {
 	ctx2 := &fetchRunCtx{
 		runner: s,
 		env: map[string]string{
-			"AZURE_DEVOPS_ORG":     "https://example.invalid",
+			"AZURE_DEVOPS_ORG":     "https://dev.azure.com/acme",
 			"AZURE_DEVOPS_EXT_PAT": "tok",
 		},
 		dir: t.TempDir(),
@@ -294,8 +295,8 @@ func TestForgejoCommentReadFailureWarns(t *testing.T) {
 	t.Parallel()
 	api := "https://example.invalid/api/v1/repos/o/r/pulls/7"
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
-		forgejoCall(api + "/reviews?limit=50&page=1"): {stdout: `[{"id":7}]`},
-		forgejoCall(api + "/reviews/7/comments"):      {stderr: "curl: (22)", fail: true},
+		forgejoReviewPage(1):                     forgejoReviewList(1, `[{"id":7}]`),
+		forgejoCall(api + "/reviews/7/comments"): {stderr: "curl: (22)", fail: true},
 	}}
 	s, warns := newTestSession(cmdr)
 	dir := t.TempDir()
@@ -355,7 +356,7 @@ func TestGitLabNotesFailureWarns(t *testing.T) {
 // concatenates every page.
 func TestAzureChangesPages(t *testing.T) {
 	t.Parallel()
-	conn := &azureConn{org: "https://example.invalid", project: "acme", rname: "app"}
+	conn := &azureConn{target: azure.Target{Org: "https://example.invalid", Project: "acme", Repo: "app", PR: 7}}
 	iter := "az\x00rest\x00--method\x00get\x00--resource\x00499b84ac-1321-427f-aa17-267ca6975798\x00--url\x00https://example.invalid/acme/_apis/git/repositories/app" +
 		"/pullRequests/7/iterations?api-version=7.1\x00--query\x00max_by(value, &id).id\x00-o\x00tsv"
 	changes := func(skip int) string {
@@ -369,7 +370,7 @@ func TestAzureChangesPages(t *testing.T) {
 		changes(1000): {stdout: `[{"item":{"path":"/last.txt"}}]`},
 	}}
 	s, warns := newTestSession(cmdr)
-	raw := azureChanges(context.Background(), s, conn, "7")
+	raw := azureChanges(context.Background(), s, conn)
 	items, err := jsonArray(raw)
 	if err != nil || len(items) != azureChangePageSize+1 {
 		t.Fatalf("changes = %d, %v; want %d", len(items), err, azureChangePageSize+1)

@@ -13,8 +13,8 @@ const calibrateStubScript = `#!/usr/bin/env bash
 echo "stub-gh $*" >> "${EVAL_STUBLOG:-/dev/null}"
 if [[ "$*" == *"api graphql"* ]]; then
   printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[
-    {"isResolved":true,"comments":{"nodes":[{"body":"Fixed body here with enough substance.","path":"notes.txt"}]}},
-    {"isResolved":false,"comments":{"nodes":[{"body":"Open body here with enough substance.","path":"notes.txt"}]}}
+    {"isResolved":true,"comments":{"nodes":[{"body":"Fixed body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->","path":"notes.txt","viewerDidAuthor":true}]}},
+    {"isResolved":false,"comments":{"nodes":[{"body":"Open body here with enough substance.\n\n<!-- verdict-finding sig=b222222222222222222222222222222222222222 -->","path":"notes.txt","viewerDidAuthor":true}]}}
   ]}}}}}'
   exit 0
 fi
@@ -39,11 +39,14 @@ exit 1
 const calibrateGitLabStubScript = `#!/usr/bin/env bash
 echo "stub-glab $*" >> "${EVAL_STUBLOG:-/dev/null}"
 case "$*" in
+  "api user")
+    printf '%s' '{"id":1,"username":"reviewer"}'
+    exit 0;;
   *"repository/compare"*)
     printf '%s' '{"diffs":[{"new_path":"notes.txt","old_path":"notes.txt","new_file":false,"renamed_file":false,"deleted_file":false}]}'
     exit 0;;
   *"merge_requests/5101/discussions"*)
-    printf '%s' '[{"id":"d1","notes":[{"id":101,"type":"DiffNote","body":"Fixed body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->","resolved":true,"system":false,"position":{"new_path":"notes.txt","new_line":2}}]},{"id":"d2","notes":[{"id":102,"type":"DiffNote","body":"Open body here with enough substance.\n\n<!-- verdict-finding sig=b222222222222222222222222222222222222222 -->","resolved":false,"system":false,"position":{"new_path":"notes.txt","new_line":2}}]}]'
+    printf '%s' '[{"id":"d1","notes":[{"id":101,"type":"DiffNote","body":"Fixed body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->","resolvable":true,"resolved":true,"system":false,"author":{"username":"reviewer"},"position":{"new_path":"notes.txt","new_line":2}}]},{"id":"d2","notes":[{"id":102,"type":"DiffNote","body":"Open body here with enough substance.\n\n<!-- verdict-finding sig=b222222222222222222222222222222222222222 -->","resolvable":true,"resolved":false,"system":false,"author":{"username":"reviewer"},"position":{"new_path":"notes.txt","new_line":2}}]}]'
     exit 0;;
   *"merge_requests/5101"*)
     printf '%s' "{\"id\":9001,\"iid\":5101,\"state\":\"opened\",\"sha\":\"${CAL_LIVE:-cccccccccccccccccccccccccccccccccccccccc}\",\"merged_at\":null}"

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/azure"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -387,34 +388,37 @@ func assertCafeKeepsFirstReview(t *testing.T, second scriptResult) {
 	}
 }
 
-// forgejoReviewCall renders the review page call for one page number.
-func forgejoReviewCall(page int) string {
-	return forgejoCall(fmt.Sprintf("%s/reviews?limit=50&page=%d", forgejoAPI, page))
-}
+const forgejoSummaryReview = `[{"id":1,"body":"summary","user":{"login":"rev"}}]`
 
-// forgejoFullReviews is a page-walk that ends on the provider cap: all
-// providerMaxPages pages are full.
-func forgejoFullReviews() map[string]scriptResult {
-	out := map[string]scriptResult{forgejoCall(forgejoAPI + "/reviews/1/comments"): {stdout: `[]`}}
-	for page := 1; page <= providerMaxPages; page++ {
-		out[forgejoReviewCall(page)] = scriptResult{stdout: jsonRows(50, func(int) string {
-			return `{"id":1,"body":"summary","user":{"login":"rev"}}`
-		})}
-	}
-	return out
-}
-
-// TestForgejoCappedReviewsTruncateFeed proves a capped review page walk reaches
-// threads.json, not just the envelope: the schema's truncated flag is exactly
-// the "a page walk stopped at the provider cap" signal.
-func TestForgejoCappedReviewsTruncateFeed(t *testing.T) {
+// TestForgejoLostReviewPageTruncatesFeed proves a review walk that lost a page
+// reaches threads.json, not just the envelope.
+func TestForgejoLostReviewPageTruncatesFeed(t *testing.T) {
 	t.Parallel()
-	oneShortPage := map[string]scriptResult{
-		forgejoReviewCall(1):                            {stdout: `[{"id":1,"body":"summary","user":{"login":"rev"}}]`},
-		forgejoCall(forgejoAPI + "/reviews/1/comments"): {stdout: `[]`},
+	comments := forgejoCall(forgejoAPI + "/reviews/1/comments")
+	assertForgejoFeed(t, "one page", map[string]scriptResult{
+		forgejoReviewPage(1): forgejoReviewList(1, forgejoSummaryReview),
+		comments:             {stdout: `[]`},
+	}, "null", false)
+	assertForgejoFeed(t, "failed second page", map[string]scriptResult{
+		forgejoReviewPage(1): forgejoReviewList(2, forgejoSummaryReview),
+		forgejoReviewPage(2): {stderr: "curl: (22)", fail: true},
+		comments:             {stdout: `[]`},
+	}, "true", true)
+}
+
+// TestForgejoFetchRefusesPastTheReviewPageCap: fetch writes no feed from a
+// review list it cannot reach the end of.
+func TestForgejoFetchRefusesPastTheReviewPageCap(t *testing.T) {
+	t.Parallel()
+	out := map[string]scriptResult{}
+	for page := 1; page <= 100; page++ {
+		out[forgejoReviewPage(page)] = forgejoReviewList(1000, forgejoSummaryReview)
 	}
-	assertForgejoFeed(t, "one short page", oneShortPage, "null", false)
-	assertForgejoFeed(t, "cap", forgejoFullReviews(), "true", true)
+	s, _ := newTestSession(&scriptCommander{t: t, out: out})
+	err := forgejoThreads(context.Background(), s, t.TempDir(), forgejoCred(t), forgejoAPI, hostPR, `{}`)
+	if err == nil || !strings.Contains(err.Error(), "100-page limit") {
+		t.Fatalf("forgejoThreads = %v, want the page-limit refusal", err)
+	}
 }
 
 // assertForgejoFeed reads the reviews feed and checks its truncated flag and
@@ -703,13 +707,13 @@ func TestBitbucketFailedCommentsMarkThreadsTruncated(t *testing.T) {
 // instead of leaving a PR.json that reads like a file-less pull request.
 func TestAzureIterationFailureWarns(t *testing.T) {
 	t.Parallel()
-	conn := &azureConn{org: "https://example.invalid", project: "acme", rname: "app"}
+	conn := &azureConn{target: azure.Target{Org: "https://example.invalid", Project: "acme", Repo: "app", PR: 7}}
 	iter := "az\x00rest\x00--method\x00get\x00--resource\x00499b84ac-1321-427f-aa17-267ca6975798\x00--url\x00https://example.invalid/acme/_apis/git/repositories/app" +
 		"/pullRequests/7/iterations?api-version=7.1\x00--query\x00max_by(value, &id).id\x00-o\x00tsv"
 	s, warns := newTestSession(&scriptCommander{t: t, out: map[string]scriptResult{
 		iter: {stderr: "az: 401 Unauthorized", fail: true},
 	}})
-	if raw := azureChanges(context.Background(), s, conn, "7"); raw != emptyJSONArray {
+	if raw := azureChanges(context.Background(), s, conn); raw != emptyJSONArray {
 		t.Errorf("changes = %q, want the empty array", raw)
 	}
 	assertWarning(t, *warns, "azure iteration read failed")

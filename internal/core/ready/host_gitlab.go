@@ -8,6 +8,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -219,9 +220,8 @@ func headPipelineFail(st *state) (string, bool) {
 	return "head pipeline " + jq.StrOf(m[keyPipelineStatus]), true
 }
 
-// gitlabThreads counts the live unresolved discussions: the first
-// non-system note's resolved flag decides, exactly like the fetch feed,
-// and a discussion without a readable flag counts unresolved fail-closed.
+// gitlabThreads counts the live unresolved discussions, under the same
+// rule post's recheck reads them by.
 func gitlabThreads(ctx context.Context, st *state) *core.RefusalError {
 	stdout, _, ok := gitlabReadDiscussions(ctx, st)
 	if !ok {
@@ -253,9 +253,13 @@ func gitlabThreadCounts(stdout string) (open, malformed int, err error) {
 		return 0, 0, err
 	}
 	for _, d := range discussions {
-		o, m := gitlabDiscussionState(d)
-		open += o
-		malformed += m
+		unresolved, unreadable := threadscore.GitLabState(d)
+		if unresolved {
+			open++
+		}
+		if unreadable {
+			malformed++
+		}
 	}
 	return open, malformed, nil
 }
@@ -275,25 +279,6 @@ func gitlabDiscussions(stdout string) ([]any, error) {
 		all = append(all, page...)
 	}
 	return all, nil
-}
-
-func gitlabDiscussionState(d any) (open, malformed int) {
-	m, ok := d.(map[string]any)
-	if !ok {
-		return 0, 1
-	}
-	root, ok := gitlabRootNote(m)
-	if !ok {
-		return 0, 1
-	}
-	resolved, ok := root["resolved"].(bool)
-	if !ok {
-		return 0, 1
-	}
-	if resolved {
-		return 0, 0
-	}
-	return 1, 0
 }
 
 // gitlabRootNote returns the first non-system note: the note carrying

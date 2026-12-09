@@ -49,6 +49,7 @@ const (
 	helpfulFalse = "false"
 	helpfulNull  = "null"
 
+	cmdAPI          = "api"
 	keySig          = "sig"
 	keyAgentVerdict = "agent_verdict"
 	keyAgentHelpful = "agent_helpful"

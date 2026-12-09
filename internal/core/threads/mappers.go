@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/stainless-code/verdict/internal/azure"
 	"github.com/stainless-code/verdict/internal/forgejo"
 	"github.com/stainless-code/verdict/internal/jq"
 )
@@ -182,6 +183,35 @@ func gitLabThread(dm map[string]any, headSHA string) (Thread, bool) {
 	return finishThread(&t)
 }
 
+// GitLabState reads one discussion's resolution for the verbs that gate on
+// it. Only what GitLab itself says carries no resolution is left out (a
+// discussion of system notes, a root marked not resolvable); anything that
+// cannot be read stays open, so a thinner payload never clears a gate.
+func GitLabState(discussion any) (open, unreadable bool) {
+	notes, listed := obj(discussion)["notes"].([]any)
+	if !listed || len(notes) == 0 {
+		return true, true
+	}
+	for _, n := range notes {
+		note := obj(n)
+		if note == nil {
+			return true, true
+		}
+		if note["system"] != true {
+			return gitLabRootState(note)
+		}
+	}
+	return false, false
+}
+
+func gitLabRootState(root map[string]any) (open, unreadable bool) {
+	if root["resolvable"] == false {
+		return false, false
+	}
+	resolved, ok := root["resolved"].(bool)
+	return !resolved, !ok
+}
+
 func gitLabNotes(dm map[string]any) []map[string]any {
 	var notes []map[string]any
 	for _, n := range list(dm["notes"]) {
@@ -237,66 +267,61 @@ func gitLabComment(m map[string]any) Comment {
 	}
 }
 
-// FromForgejo maps review summaries plus review comments. A review comment's
-// native resolved signal is the resolver object; position 0 with a non-zero
-// original_position is the anchor that no longer maps to the current diff
-// (Forgejo's stale-position signal), which reads outdated and keeps the
-// original line/side.
+// FromForgejo maps review summaries plus review conversations. A
+// conversation's first comment carries the native resolver signal. The line is
+// position on the new side or original_position on the old one; the API reports
+// no stale-anchor flag.
 func FromForgejo(reviews, comments []any, _ string) []Thread {
 	out := FromReviewBodies(reviews)
+	rows := make([]map[string]any, 0, len(comments))
 	for _, cn := range comments {
-		if th, ok := forgejoThread(obj(cn)); ok {
-			if done, usable := finishThread(&th); usable {
-				out = append(out, done)
-			}
+		if m := obj(cn); m != nil {
+			rows = append(rows, m)
+		}
+	}
+	for _, conversation := range forgejo.Conversations(rows) {
+		th := forgejoThread(conversation)
+		if done, usable := finishThread(&th); usable {
+			out = append(out, done)
 		}
 	}
 	return out
 }
 
-func forgejoThread(m map[string]any) (Thread, bool) {
-	if m == nil {
-		return Thread{}, false
-	}
-	author := obj(m["user"])
-	login := str(author, keyLogin)
-	body, truncated := CapBody(str(m, keyBody))
+func forgejoThread(conversation []map[string]any) Thread {
+	root := conversation[0]
 	t := Thread{
-		ID:       idStr(m[keyID]),
-		Path:     str(m, keyPath),
-		Resolved: forgejo.Resolved(m),
+		ID:       idStr(root[keyID]),
+		Path:     str(root, keyPath),
+		Resolved: forgejo.Resolved(root),
 		Kind:     KindReview,
-		Comments: []Comment{plainComment(m, login, body, truncated)},
+		Comments: make([]Comment, 0, len(conversation)),
 	}
-	forgejoAnchor(m, &t)
-	if url := str(m, "html_url"); url != "" {
+	for _, m := range conversation {
+		body, truncated := CapBody(str(m, keyBody))
+		t.Comments = append(t.Comments, plainComment(m, str(obj(m["user"]), keyLogin), body, truncated))
+	}
+	forgejoAnchor(root, &t)
+	if url := str(root, "html_url"); url != "" {
 		t.URL = &url
 	}
-	return t, true
+	return t
 }
 
-// forgejoAnchor reads the comment's current/original diff position: position
-// 0 against a non-zero original is the stale anchor, which reads outdated and
-// keeps the original line on the left side.
 func forgejoAnchor(m map[string]any, t *Thread) {
 	position, hasPosition := intOf(m["position"])
-	original, hasOriginal := intOf(m["original_position"])
-	leftSide := hasPosition && position == 0 && hasOriginal && original > 0
-	t.Outdated = leftSide
-	line := position
-	if leftSide {
-		line = original
-	}
-	if line > 0 {
-		t.Line = &line
+	if original, ok := intOf(m["original_position"]); position <= 0 && ok && original > 0 {
+		t.Line = &original
+		t.Side = sidePtr(SideLeft)
+		return
 	}
 	if !hasPosition {
 		return
 	}
-	t.Side = sidePtr(SideRight)
-	if leftSide {
-		t.Side = sidePtr(SideLeft)
+	if position > 0 {
+		t.Line = &position
 	}
+	t.Side = sidePtr(SideRight)
 }
 
 // FromBitbucket maps comments into threads: replies group under their root
@@ -424,8 +449,7 @@ func bitbucketComments(group []map[string]any) []Comment {
 }
 
 // FromAzure maps Azure comment threads. The thread status is the native
-// resolution state: active and pending are open, the settled statuses
-// (fixed, wontFix, closed, byDesign) are resolved. Deleted threads,
+// resolution state, read by azure.Open. Deleted threads,
 // system/deleted/unpublished comments, and empty bodies drop, and the
 // threadContext right/left start feeds path, line, and side (a context with
 // no line is Azure's stale anchor).
@@ -449,7 +473,7 @@ func azureThread(m map[string]any) (Thread, bool) {
 	}
 	t := Thread{
 		ID:       idStr(m[keyID]),
-		Resolved: azureResolved(str(m, "status")),
+		Resolved: !azure.Open(m),
 		Kind:     KindIssue,
 		Comments: comments,
 	}
@@ -524,18 +548,6 @@ func azureRightAnchor(ctx, right map[string]any, t *Thread) {
 	start := *t.Line
 	t.StartLine = &start
 	t.Line = &last
-}
-
-// azureResolved folds Azure's CommentThreadStatus: only the settled statuses
-// read resolved; active, pending, and a missing status stay open (fail-closed
-// for a re-review).
-func azureResolved(status string) bool {
-	switch strings.ToLower(status) {
-	case "fixed", "wontfix", "closed", "bydesign":
-		return true
-	default:
-		return false
-	}
 }
 
 // FromGitCafe maps GitCafe reviews and comments best-effort: the payload is

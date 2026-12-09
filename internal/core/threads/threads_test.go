@@ -195,7 +195,7 @@ func TestFromGitLab(t *testing.T) {
 }
 
 // TestFromForgejo pins resolver as resolution and a zero current position as
-// the stale-anchor signal.
+// the old side.
 func TestFromForgejo(t *testing.T) {
 	t.Parallel()
 	reviews := []any{map[string]any{"id": 7, "body": "summary", "user": map[string]any{"login": "rev"}}}
@@ -219,9 +219,9 @@ func TestFromForgejo(t *testing.T) {
 	if !threads[1].Resolved || threads[1].Outdated {
 		t.Errorf("resolved comment = %+v", threads[1])
 	}
-	if !threads[2].Outdated || threads[2].Side == nil || *threads[2].Side != SideLeft ||
+	if threads[2].Outdated || threads[2].Side == nil || *threads[2].Side != SideLeft ||
 		threads[2].Line == nil || *threads[2].Line != 3 {
-		t.Errorf("stale comment = %+v", threads[2])
+		t.Errorf("left-side comment = %+v", threads[2])
 	}
 }
 

@@ -89,9 +89,13 @@ func hostBaseCommander(t *testing.T, provider, listJSON, inlineJSON string) *scr
 		}
 		return &scriptCommander{t: t, out: out}
 	case providerForgejo:
-		var inlinePage1 []string
+		// The review-comments endpoint takes no page and answers every comment.
+		var inline []string
 		for i := range 50 {
-			inlinePage1 = append(inlinePage1, fmt.Sprintf(`{"id":%d,"path":"other.txt","position":%d,"body":"noise %d","html_url":"https://fj.example/acme/app/pulls/7#issuecomment-%d"}`, 200+i, i+1, i, 200+i))
+			inline = append(inline, fmt.Sprintf(`{"id":%d,"path":"other.txt","position":%d,"body":"noise %d","html_url":"https://fj.example/acme/app/pulls/7#issuecomment-%d"}`, 200+i, i+1, i, 200+i))
+		}
+		if rest := strings.Trim(inlineJSON, "[]"); rest != "" {
+			inline = append(inline, rest)
 		}
 		fjCreateRoute := "curl\x00--config\x00" + configPlaceholder + "\x00-sS\x00-i\x00" +
 			"-H\x00Content-Type: application/json\x00-X\x00POST\x00--data-binary\x00@-\x00" +
@@ -103,18 +107,13 @@ func hostBaseCommander(t *testing.T, provider, listJSON, inlineJSON string) *scr
 			forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/pulls/7": {
 				stdout: `{"head":{"sha":"` + summaryTestHead + `"}}`,
 			},
-			forgejoUserRoute: {stdout: `{"login":"someone-else"}`},
-			forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/pulls/7/reviews?limit=50&page=1": {
-				stdout: `[]`,
-			},
+			forgejoUserRoute:    {stdout: `{"login":"someone-else"}`},
+			forgejoReviewsRoute: forgejoReviewList(0, `[]`),
 			forgejoWriteRoute: {
 				stdout: forgejoAnswer("200 OK", `{"id":901,"state":"COMMENT","html_url":"https://fj.example/acme/app/pulls/7#pullrequestreview-901","submitted_at":"2026-01-01T00:00:00Z"}`),
 			},
-			forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/pulls/7/reviews/901/comments?limit=50&page=1": {
-				stdout: "[" + strings.Join(inlinePage1, ",") + "]",
-			},
-			forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/pulls/7/reviews/901/comments?limit=50&page=2": {
-				stdout: inlineJSON,
+			forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/pulls/7/reviews/901/comments": {
+				stdout: "[" + strings.Join(inline, ",") + "]",
 			},
 			forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/issues/7/comments?limit=50&page=1": {
 				stdout: listJSON,

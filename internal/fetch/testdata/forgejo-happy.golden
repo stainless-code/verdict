@@ -77,7 +77,7 @@ next: feed .verdict/state/4708/procedure.md + .verdict/state/4708/PR.json + .ver
 CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708
 CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708.diff
 CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708/files?limit=50&page=1
-CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708/reviews?limit=50&page=1
+CALL: --config - -sf -i https://example.invalid/api/v1/repos/acme/app/pulls/4708/reviews?limit=50&page=1
 CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708/reviews/7/comments
 --- file C/.verdict/.gitignore ---
 /state/
@@ -651,7 +651,7 @@ rather than becoming ground truth.
       "name": "threads.json",
       "status": "included",
       "sha256": "RUNTIME_SHA256",
-      "bytes": 1774
+      "bytes": 1775
     },
     {
       "kind": "bundle",
@@ -1153,7 +1153,7 @@ rather than becoming ground truth.
       "start_line": null,
       "side": "LEFT",
       "resolved": false,
-      "outdated": true,
+      "outdated": false,
       "url": "https://example.invalid/c/12",
       "author": "bo",
       "author_kind": "human",

@@ -43,7 +43,7 @@ func reactionsUnsupported(dir string) bool {
 }
 
 func (st *state) reactionRead(ctx context.Context, endpoint string) ([]any, bool) {
-	stdout, _, ok := coreexec.Gh(ctx, st.commander(), "api", endpoint, "--paginate", "--slurp")
+	stdout, _, ok := coreexec.Gh(ctx, st.commander(), cmdAPI, endpoint, "--paginate", "--slurp")
 	if !ok {
 		return nil, false
 	}

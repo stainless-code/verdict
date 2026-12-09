@@ -10,6 +10,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
@@ -250,28 +251,11 @@ func countGitLabOpen(stdout string) (int, error) {
 func countOpenInPage(page []any) int {
 	n := 0
 	for _, discussion := range page {
-		if gitlabDiscussionOpen(discussion) {
+		if open, _ := threadscore.GitLabState(discussion); open {
 			n++
 		}
 	}
 	return n
-}
-
-// gitlabDiscussionOpen reports whether one discussion is a resolvable thread
-// its root note leaves unresolved.
-func gitlabDiscussionOpen(discussion any) bool {
-	m, ok := discussion.(map[string]any)
-	if !ok {
-		return false
-	}
-	for _, note := range jq.Elements(m["notes"]) {
-		nm, ok := note.(map[string]any)
-		if !ok || !jq.Falsey(nm["system"]) {
-			continue
-		}
-		return !jq.Falsey(nm["resolvable"]) && jq.Falsey(nm["resolved"])
-	}
-	return false
 }
 
 // gitlabPost replays one hosted payload onto the merge request: a discussion

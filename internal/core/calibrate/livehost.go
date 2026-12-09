@@ -10,19 +10,22 @@ import (
 )
 
 // liveHost is one provider's live-join surface: the thread, PR-state, and
-// changed-file reads plus the thread match and resolution tests the join
+// changed-file reads plus the root-comment and resolution tests the join
 // applies. Provider selection stays one table lookup so a new host adds a
 // row, never a host-name branch at a call site.
 type liveHost struct {
 	threads  func(context.Context, *state) ([]any, *core.RefusalError)
 	pr       func(context.Context, *state) (map[string]any, *core.RefusalError)
 	changed  func(context.Context, *state, string, string) []any
-	posted   func(entry any) string
-	match    func(thread any, postedBody string, path any) bool
+	root     func(thread any) (rootComment, bool)
 	resolved func(thread any) bool
 }
 
 const providerGitHub = "github"
+
+// keyViewerDidAuthor marks a root comment the signed-in account wrote: GitHub
+// answers it per comment, and the GitLab read stamps it.
+const keyViewerDidAuthor = "viewerDidAuthor"
 
 // msgThreadsFailed is the shared threads-failed refusal message: every
 // host's thread read maps its failure onto it.
@@ -33,16 +36,14 @@ var liveHosts = map[string]liveHost{
 		threads:  githubLiveThreads,
 		pr:       githubLivePR,
 		changed:  githubLiveChanged,
-		posted:   postedBody,
-		match:    threadMatches,
+		root:     githubRoot,
 		resolved: readcommon.ThreadResolved,
 	},
 	providerGitLab: {
 		threads:  gitlabLiveThreads,
 		pr:       gitlabLivePR,
 		changed:  gitlabLiveChanged,
-		posted:   gitlabPostedBody,
-		match:    gitlabThreadMatches,
+		root:     gitlabRoot,
 		resolved: gitlabThreadResolved,
 	},
 }
@@ -101,7 +102,7 @@ func githubLiveChanged(ctx context.Context, st *state, head0, liveHead string) [
 		return []any{}
 	}
 	stdout, _, ok := coreexec.Gh(ctx, st.commander(),
-		"api", "repos/"+st.req.Repo+"/compare/"+head0+"..."+liveHead, "--jq", "[.files[].filename]")
+		cmdAPI, "repos/"+st.req.Repo+"/compare/"+head0+"..."+liveHead, "--jq", "[.files[].filename]")
 	if !ok {
 		st.warn("compare unavailable (rewritten history?) — changed-file evidence off, resolved reads as resolved-unfixed")
 		return []any{}

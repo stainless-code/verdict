@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 
+	"github.com/stainless-code/verdict/internal/azure"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -271,10 +271,10 @@ func forgejoThreadFeed(
 	if ref != nil {
 		return nil, true, ref
 	}
-	revs, revTrunc, revErr := forgejoListRead(ctx, s, auth, api+"/reviews")
+	revs, _, revErr := forgejoReviewListRead(ctx, s, auth, api)
 	inline, complete := forgejoInline(ctx, s, api, auth, revs)
 	feed := threadscore.FromForgejo(decodeThreadPayload(revs), decodeThreadPayload(inline), head)
-	return feed, revTrunc || !complete, revErr
+	return feed, revErr != nil || !complete, revErr
 }
 
 // bitbucketThreadFeed re-reads the comment pages.
@@ -293,38 +293,21 @@ func bitbucketThreadFeed(ctx context.Context, s *session, repo, pr string) ([]th
 
 // azureThreadFeed re-reads the Azure thread list.
 func azureThreadFeed(ctx context.Context, s *session, repo, pr string) ([]threadscore.Thread, bool, error) {
-	conn, err := azureThreadsConn(s.env, repo)
+	// A refresh reads the thread list alone, so it needs neither the PR clone
+	// nor a git credential.
+	target, err := azureTarget(s.env, repo, pr)
 	if err != nil {
 		return nil, true, err
 	}
-	raw, truncated, err := azureThreadsRead(ctx, s, conn, pr)
+	raw, truncated, err := azureThreadsRead(ctx, s, target)
 	if err != nil {
 		return nil, true, err
 	}
 	return threadscore.FromAzure(decodeThreadPayload(raw)), truncated, nil
 }
 
-// azureThreadsConn resolves the org/project/repo names the thread read needs.
-// It deliberately skips the merge-ref/token gate: a threads refresh reads the
-// REST thread list and needs neither the PR clone nor a git credential.
-func azureThreadsConn(env map[string]string, repo string) (*azureConn, error) {
-	org, _ := env["AZURE_DEVOPS_ORG"]
-	if org == "" {
-		return nil, &core.RefusalError{
-			Code:    codeAuthMissing,
-			Message: "azure needs AZURE_DEVOPS_ORG=https://dev.azure.com/{org} (and az login or AZURE_DEVOPS_EXT_PAT)",
-		}
-	}
-	project, _, _ := strings.Cut(repo, pathSep)
-	rname := repo
-	if _, after, ok := strings.CutLast(repo, pathSep); ok {
-		rname = after
-	}
-	return &azureConn{org: org, project: project, rname: rname}, nil
-}
-
-func azureThreadsRead(ctx context.Context, s *session, conn *azureConn, pr string) (string, bool, error) {
-	args := azureAPI(conn.org, conn.project, conn.rname, pr, "/threads?api-version=7.1", "value", keyJSON)
+func azureThreadsRead(ctx context.Context, s *session, target azure.Target) (string, bool, error) {
+	args := azureAPI(target, "/threads?api-version=7.1", "value", keyJSON)
 	res, err := s.cliFetch(ctx, binAz, args...)
 	if err != nil {
 		return emptyJSONArray, true, err

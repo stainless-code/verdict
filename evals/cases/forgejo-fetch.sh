@@ -18,13 +18,19 @@ TOKEN="eval-token"
 CONFIG="header = \"Authorization: token $TOKEN\""
 DIR="$EVAL_SANDBOX/.verdict/state/$PR"
 PULL="https://forgejo.invalid/api/v1/repos/acme/app/pulls/$PR"
+# The review walk reads headers: its total says where the list ends.
+REVIEWS_PAGE="$EVAL_SANDBOX/reviews-page.http"
+{
+  printf 'HTTP/2 200 \r\nx-total-count: 1\r\n\r\n'
+  cat "$FIX/reviews.json"
+} >"$REVIEWS_PAGE"
 
 hoststub_init curl
 hoststub_prove_dead curl
 hoststub_route curl "--config - -sf $PULL" "$FIX/PR.json" 0 "$CONFIG"
 hoststub_route curl "--config - -sf $PULL.diff" "$FIX/full.diff" 0 "$CONFIG"
 hoststub_route curl "--config - -sf $PULL/files?limit=50&page=1" "$FIX/files.json" 0 "$CONFIG"
-hoststub_route curl "--config - -sf $PULL/reviews?limit=50&page=1" "$FIX/reviews.json" 0 "$CONFIG"
+hoststub_route curl "--config - -sf -i $PULL/reviews?limit=50&page=1" "$REVIEWS_PAGE" 0 "$CONFIG"
 hoststub_route curl "--config - -sf $PULL/reviews/301/comments" "$FIX/comments.json" 0 "$CONFIG"
 
 export FORGEJO_HOST="https://forgejo.invalid"

@@ -8,9 +8,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
-	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
 // toolGlab is the CLI every GitLab live read goes through.
@@ -25,7 +23,7 @@ func gitlabAPIPath(repo, pr, suffix string) string {
 }
 
 func gitlabLiveThreads(ctx context.Context, st *state) ([]any, *core.RefusalError) {
-	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, "api",
+	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI,
 		gitlabAPIPath(st.req.Repo, st.req.Pr, "/discussions?per_page=100"), "--paginate")
 	if !ok {
 		return nil, st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: msgThreadsFailed})
@@ -33,6 +31,9 @@ func gitlabLiveThreads(ctx context.Context, st *state) ([]any, *core.RefusalErro
 	threads, err := gitlabDiscussionNodes(stdout)
 	if err != nil {
 		return nil, st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: msgThreadsFailed})
+	}
+	if ref := stampOwnNotes(ctx, st, threads); ref != nil {
+		return nil, ref
 	}
 	return threads, nil
 }
@@ -56,7 +57,7 @@ func gitlabDiscussionNodes(stdout string) ([]any, error) {
 var errGitLabDiscussionShape = errors.New("gitlab discussions read unreadable")
 
 func gitlabLivePR(ctx context.Context, st *state) (map[string]any, *core.RefusalError) {
-	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, "api", gitlabAPIPath(st.req.Repo, st.req.Pr, ""))
+	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI, gitlabAPIPath(st.req.Repo, st.req.Pr, ""))
 	if !ok {
 		return nil, st.withWarnings(&core.RefusalError{Code: codePRReadFailed, Message: "could not read live PR state"})
 	}
@@ -127,7 +128,7 @@ func gitlabLiveChanged(ctx context.Context, st *state, head0, live string) []any
 	if head0 == live {
 		return []any{}
 	}
-	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, "api",
+	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI,
 		"projects/"+url.PathEscape(st.req.Repo)+"/repository/compare?from="+head0+"&to="+live)
 	if !ok {
 		st.warn("compare unavailable (rewritten history?) — changed-file evidence off, resolved reads as resolved-unfixed")
@@ -173,68 +174,50 @@ func gitlabDiffPath(em map[string]any) string {
 	return ""
 }
 
-// gitlabPostedBody renders the exact discussion body post writes for one
-// finding: the body, the suggestion fence, and the hidden finding marker
-// the join matches live notes against.
-func gitlabPostedBody(entry any) string {
-	body, ok := readcommon.FieldOf(entry, "body").(string)
-	if !ok {
-		body = ""
-	}
-	suggestion, ok := readcommon.FieldOf(entry, "suggestion").(string)
-	if !ok {
-		suggestion = ""
-	}
-	body = threadscore.CommentBody(body, suggestion)
-	if sig := entrySigString(entry); sig != "" {
-		body += "\n\n" + threadscore.FindingMarker(sig)
-	}
-	return body
-}
-
-func entrySigString(entry any) string {
-	m, ok := entry.(*jq.Obj)
-	if !ok || m == nil {
-		return ""
-	}
-	sig, _ := m.Get("sig")
-	if s, ok := sig.(string); ok {
-		return s
-	}
-	return ""
-}
-
-// gitlabThreadMatches reports whether one live discussion holds the posted
-// comment: a non-system note whose body and diff path both match.
-func gitlabThreadMatches(thread any, postedBody string, path any) bool {
+func gitlabRoot(thread any) (rootComment, bool) {
 	m, ok := thread.(map[string]any)
 	if !ok {
-		return false
+		return rootComment{}, false
 	}
-	for _, n := range jq.Elements(m["notes"]) {
-		if gitlabNoteMatches(n, postedBody, path) {
-			return true
+	note, ok := gitlabRootNote(m)
+	if !ok {
+		return rootComment{}, false
+	}
+	return rootComment{path: notePath(note), body: jq.StrOf(note["body"]), own: note[keyViewerDidAuthor] == true}, true
+}
+
+// stampOwnNotes records which discussions the signed-in account opened,
+// overwriting anything the host sent under the key.
+func stampOwnNotes(ctx context.Context, st *state, threads []any) *core.RefusalError {
+	self := gitlabSelf(ctx, st)
+	if self == "" {
+		return st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: "could not read the signed-in GitLab account"})
+	}
+	for _, thread := range threads {
+		m, ok := thread.(map[string]any)
+		if !ok {
+			continue
+		}
+		if note, ok := gitlabRootNote(m); ok {
+			author, _ := jq.AsMap(note["author"])
+			note[keyViewerDidAuthor] = jq.StrOf(author["username"]) == self
 		}
 	}
-	return false
+	return nil
 }
 
-func gitlabNoteMatches(n any, postedBody string, path any) bool {
-	nm, ok := n.(map[string]any)
+// gitlabSelf is the signed-in username, empty when it cannot be read.
+func gitlabSelf(ctx context.Context, st *state) string {
+	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI, "user")
 	if !ok {
-		return false
+		return ""
 	}
-	if sys, ok := nm["system"].(bool); ok && sys {
-		return false
+	user, err := jq.Decode([]byte(stdout))
+	if err != nil {
+		return ""
 	}
-	return readcommon.Cmp(noteBody(nm), postedBody) == 0 && readcommon.Cmp(notePath(nm), path) == 0
-}
-
-func noteBody(nm map[string]any) string {
-	if s, ok := nm["body"].(string); ok {
-		return s
-	}
-	return ""
+	m, _ := jq.AsMap(user)
+	return jq.StrOf(m["username"])
 }
 
 func notePath(nm map[string]any) string {

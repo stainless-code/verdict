@@ -34,7 +34,7 @@ func TestCRForgejoDraftCommentsExcluded(t *testing.T) {
 	calls := 0
 	read := func(url string) ([]map[string]any, error) {
 		calls++
-		if url != "reviews/2/comments?limit=50&page=1" {
+		if url != "reviews/2/comments" {
 			t.Fatalf("draft comments read: %s", url)
 		}
 		return []map[string]any{{"path": "a.go", "position": 10, "body": body}}, nil

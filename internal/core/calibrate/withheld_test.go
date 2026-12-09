@@ -4,10 +4,13 @@ import (
 	"os"
 	"testing"
 
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
+	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-func TestWithheldCalibrationStaysUnknown(t *testing.T) {
+func withheldEntry(t *testing.T) any {
+	t.Helper()
 	raw, err := os.ReadFile("../report/testdata/withheld.json")
 	if err != nil {
 		t.Fatal(err)
@@ -20,8 +23,18 @@ func TestWithheldCalibrationStaysUnknown(t *testing.T) {
 	if !ok || len(entries) != 1 {
 		t.Fatal("fixture requires one finding")
 	}
-	host := liveHost{posted: func(any) string { return "finding" }, match: func(any, string, any) bool { return true }, resolved: func(any) bool { return true }}
-	out := joinOne(entries[0], []any{jq.NewObj()}, []any{jq.NewObj("filename", "notes.txt")}, host)
+	return entries[0]
+}
+
+func TestWithheldCalibrationStaysUnknown(t *testing.T) {
+	entry := withheldEntry(t)
+	// A thread that would match, so only the withheld check keeps it unknown.
+	root := rootComment{path: readcommon.FieldOf(entry, "path"), body: postedBody(entry), own: true}
+	if sig := jq.StrOf(entrySig(entry)); sig != "" {
+		root.body = threadscore.FindingMarker(sig)
+	}
+	host := liveHost{root: func(any) (rootComment, bool) { return root, true }, resolved: func(any) bool { return true }}
+	out := joinOne(entry, []any{jq.NewObj()}, []any{jq.NewObj("filename", "notes.txt")}, host)
 	if out.result != outcomeUnknown {
 		t.Fatalf("outcome = %q; want unknown", out.result)
 	}

@@ -751,7 +751,14 @@ files stay as-is, and the feed is the authoritative PR conversation. Review
 threads come from each host's native source — GitHub GraphQL `reviewThreads`
 (REST has no resolution), GitLab discussions (`resolved`/`resolvable`), Azure
 thread `status`, Forgejo review-comment `resolver`/position, Bitbucket
-`resolution` + `inline.outdated`, GitCafe's comment flags. Each thread carries
+`resolution` + `inline.outdated`, GitCafe's comment flags. A resolution that
+cannot be read stays open: a GitLab note with no `resolved` flag or a discussion
+with no notes, and an Azure thread whose status is not `fixed`, `wontFix`,
+`closed`, or `byDesign`. `ready` and `post`'s recheck leave out two kinds of
+GitLab discussion, which carry no resolution: one made only of system notes, and
+one whose first other note is marked not resolvable. Forgejo
+shows one review's comments on one line as one conversation, so they are one
+thread whose first comment carries the resolution. Each thread carries
 `id`, `path`/`line`/`start_line`/`side`, `resolved`/`outdated`, `url` when
 cheap, root `author`/`author_kind` (`human|bot|verdict`), optional
 `finding_sig`, `kind`, and `comments[]` (`id`, `author`, `author_kind`, body
@@ -3976,7 +3983,8 @@ records do not carry timestamps. Cost rows distinguish record `runs` from `model
 `est_usd: null`, because a record stores one run price rather than a price per
 model. Missing token measurements and unknown run prices remain `null` and
 mark the view partial. Precision accepts `by=category|tier` and joins findings with stored
-`threads.json` only. It reports `as_of` from `fetched_at`; `fixed` remains
+`threads.json` only. The feed records no viewer, so a thread opened with a finding's marker
+counts for it, and a finding two accounts opened threads for reads unknown. It reports `as_of` from `fetched_at`; `fixed` remains
 `null` without changed-file evidence, and no rate is printed. Unknown
 dimensions, extra query keys, and repeated `by` parameters return a typed
 `bad-by` refusal envelope at HTTP 200. An absent cost record or corrupt
@@ -7108,9 +7116,8 @@ are sanitized as a block when `post` or `drain` composes the request, so a
 agent's text. A fence in one moves to the left margin and gains its closing line
 when it has none, and a table's delimiter row is escaped, so a table posts as
 text. A `suggestion` keeps its bytes inside a fence longer than any backtick run
-in it. `calibrate` composes the same bytes when it looks for a posted comment,
-so a comment an earlier version posted with different bytes reads
-`comment not found live`.
+in it. `calibrate` finds a posted comment by its finding marker, not by these
+bytes; only a record with no signature is matched on the composed bytes.
 
 ## Permalink evidence links
 
@@ -8545,13 +8552,13 @@ the issue lands, or one warning names why it did not. A third-party tracker
 `--issue` shape — its issue text reaches a review through `--spec <file>` (see
 [Forge-native linked issues](adr-forge-native-issues.md)).
 
-| Provider    | Fetch reads                                                                                                                                                              | Auth                                                             | Gaps (v1)                                                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `gitlab`    | `glab mr view/diff/note list/discussions` + changes/compare API; `ready` adds the MR, pipelines, and discussions reads, `calibrate` the discussions + repository compare | `glab auth login` (or `GITLAB_TOKEN`)                            | experimental note commands; incremental via repository compare; `post` approves but cannot request changes                                                   |
-| `gitcafe`   | `cafe pr view/diff/reviews/comments`                                                                                                                                     | `cafe auth login` (or `CAFE_TOKEN`)                              | reads `.data.*` envelope; threads paged via `--cursor`; hunks render only when `.patch` text ships; no submit path — `post` refuses `provider-unimplemented` |
-| `forgejo`   | REST `curl` (`$FORGEJO_HOST/api/v1`, `$FORGEJO_TOKEN`) — neither `fj` nor `tea` exposes JSON review reads                                                                | token env                                                        | inline threads aggregated per review id; a review comment anchors on a file line number                                                                      |
-| `bitbucket` | REST `curl` (`$BITBUCKET_TOKEN` Bearer or user+password Basic)                                                                                                           | token env                                                        | diffstat/comments paginated server-side; approve-only (no request-changes event)                                                                             |
-| `azure`     | `az repos pr show` + `az rest` threads/iterations; diff via temp-clone `git fetch` of the two SHAs                                                                       | `az login` / `AZURE_DEVOPS_EXT_PAT`, `AZURE_DEVOPS_ORG` required | needs git reachability to the repo remote; no org/project auto-detect; `post` anchors threads but records no verdict (no vote write)                         |
+| Provider    | Fetch reads                                                                                                                                                                              | Auth                                                             | Gaps (v1)                                                                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gitlab`    | `glab mr view/diff/note list/discussions` + changes/compare API; `ready` adds the MR, pipelines, and discussions reads, `calibrate` the signed-in user, discussions + repository compare | `glab auth login` (or `GITLAB_TOKEN`)                            | experimental note commands; incremental via repository compare; `post` approves but cannot request changes                                                   |
+| `gitcafe`   | `cafe pr view/diff/reviews/comments`                                                                                                                                                     | `cafe auth login` (or `CAFE_TOKEN`)                              | reads `.data.*` envelope; threads paged via `--cursor`; hunks render only when `.patch` text ships; no submit path — `post` refuses `provider-unimplemented` |
+| `forgejo`   | REST `curl` (`$FORGEJO_HOST/api/v1`, `$FORGEJO_TOKEN`) — neither `fj` nor `tea` exposes JSON review reads                                                                                | token env                                                        | inline threads aggregated per review id; a review comment anchors on a file line number                                                                      |
+| `bitbucket` | REST `curl` (`$BITBUCKET_TOKEN` Bearer or user+password Basic)                                                                                                                           | token env                                                        | diffstat/comments paginated server-side; approve-only (no request-changes event)                                                                             |
+| `azure`     | `az repos pr show` + `az rest` threads/iterations; diff via temp-clone `git fetch` of the two SHAs                                                                                       | `az login` / `AZURE_DEVOPS_EXT_PAT`, `AZURE_DEVOPS_ORG` required | needs git reachability to the repo remote; no org/project auto-detect; `post` anchors threads but records no verdict (no vote write)                         |
 
 Neither `curl` host takes its credential on the command line, where `ps` and
 argv logs would show it: the client reads a one-directive config document from
@@ -8643,12 +8650,15 @@ user refuses with a submit-or-discard hint, because Forgejo would attach these
 comments to that draft and submit the whole thing under this review's body. An
 unreadable user read refuses before the write too, because the draft could not
 be ruled out.
+Forgejo drops other users' drafts from the review list after paging it, so a
+short or empty page can have more behind it. `post`, `fetch`, and `threads` read
+the list until its `X-Total-Count` header, which counts the drafts too, leaves
+no page unread, and refuse when the header is missing or unreadable or the list
+needs more than 100 pages.
 Nothing on the wire is atomic on the server, so a failed write is never
-replayed: the warnings say how many comments may have landed. Two limits stay
-unverified: whether a left-side anchor on a deleted file resolves at all — `post`
-withholds it — and whether the review list returns another user's draft. The
-draft check reads that list and refuses when the read breaks, but a host that
-filters other users' drafts out of the list would hide one.
+replayed: the warnings say how many comments may have landed. One limit stays
+unverified: whether a left-side anchor on a deleted file resolves at all, so
+`post` withholds it.
 
 Bitbucket Cloud has no CLI, so both directions are one `curl` call against
 `https://api.bitbucket.org/2.0`: the live head is `source.commit.hash`.
@@ -8676,7 +8686,8 @@ sentence, and every write stages its JSON body in a private `0600` file passed
 as `--body @file`. Because that token is spent on whatever host the
 organization names, `AZURE_DEVOPS_ORG` is held to `dev.azure.com` or
 `{org}.visualstudio.com`: any other host refuses `bad-target` before `az` runs,
-and the refusal never echoes the value. A RIGHT anchor becomes
+and the refusal never echoes the value. `fetch` and `threads` hold the
+organization, the `project/repository` pair, and the number to the same rule. A RIGHT anchor becomes
 `rightFileStart`/`rightFileEnd` and a LEFT anchor `leftFileStart`/`leftFileEnd`,
 both at offset 1 on the anchor line, with `filePath` carrying the leading slash
 the API requires. A finding with no placeable anchor is withheld, an anchor
@@ -8689,7 +8700,8 @@ anchor would otherwise land on code the review never covered.
 
 The head read is the only pre-write call; the duplicate guards stay in the
 shared path. Rechecking threads counts **anchored** threads that are still
-active or pending and skips the general threads Azure mixes into the same
+not `fixed`, `wontFix`, `closed`, or `byDesign` (a missing or unknown status
+included) and skips the general threads Azure mixes into the same
 list — a merge notice, a vote, and verdict's own summary thread are not review
 threads, so a second run is never blocked by the summary this tool wrote. The
 summary upsert patches the opening comment of the thread it wrote
@@ -8712,11 +8724,16 @@ Everything the store records is a prediction; `calibrate <owner/repo> <pr>` chec
 Read-only join (threads + one compare + PR state), keep-biased:
 
 - Sources: live review threads (GraphQL on GitHub, the discussions list on
-  GitLab, matched by the exact body we sent — robust, no
-  fuzzy matching) → per-finding outcome; `post.json:review.id` records which review posted them;
+  GitLab) → per-finding outcome; `post.json:review.id` records which review posted them;
   one `compare` of review head vs live head for changed-file evidence (the
   repository compare read on GitLab); PR merged state as context. Terminal findings are
   skipped, not judged.
+- Matching: a thread belongs to a finding when its first comment sits on the finding's
+  path, carries the finding's `<!-- verdict-finding sig=… -->` marker, and was posted by
+  the account `calibrate` reads as (on GitLab one `glab api user` read, which refuses
+  `threads-failed` when it fails). A record with no signature matches on the exact body
+  `post` sends. Replies and other accounts' comments never match, since anyone can copy
+  a marker, so run `calibrate` as the account that posted.
 - Outcomes: `fixed` (cited file changed + thread resolved), `resolved-unfixed` (resolved
   without touching the cited file — disagreement or fix-elsewhere), `open` (still open),
   `unknown` (comment not found, review deleted, or ambiguous — never judged).

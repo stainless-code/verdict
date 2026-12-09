@@ -63,8 +63,8 @@
         "root": "root-id",
         "bundle": "1234",
         "path": ".verdict/state/1234/threads.json",
-        "sha256": "fcd17c8e11ae9fd211ec95e04708e4f3d7c1881298abc978fa25b03f74e29719",
-        "bytes": 586
+        "sha256": "62545b5a89dbc43b8da9bc3ad20624e6e342dd1edecb44a42e0ce55e60090066",
+        "bytes": 659
       }
     ],
     "errors": []
