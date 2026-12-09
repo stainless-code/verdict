@@ -1,6 +1,7 @@
 package calibratecore
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -39,7 +40,7 @@ func (st *state) runReactions(ctx context.Context, dir string) (*Response, *core
 }
 
 func reactionsUnsupported(dir string) bool {
-	return isLocalDir(dir) || readcommon.ProviderOf(dir) != "" && readcommon.ProviderOf(dir) != providerGitHub
+	return isLocalDir(dir) || !core.CapabilitiesFor(cmp.Or(readcommon.ProviderOf(dir), providerGitHub)).Reactions
 }
 
 func (st *state) reactionRead(ctx context.Context, endpoint string) ([]any, bool) {

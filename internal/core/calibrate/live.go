@@ -24,7 +24,7 @@ func (st *state) runLive(ctx context.Context, dir string) *core.RefusalError {
 	if refusal != nil {
 		return refusal
 	}
-	threads, ref := host.threads(ctx, st)
+	threads, ref := st.liveThreads(ctx)
 	if ref != nil {
 		return ref
 	}
@@ -33,7 +33,7 @@ func (st *state) runLive(ctx context.Context, dir string) *core.RefusalError {
 		return ref
 	}
 	changed := host.changed(ctx, st, head0, liveHead(live))
-	outcomes := joinOutcomes(entries, threads, changed, host)
+	outcomes := joinOutcomes(entries, threads, changed)
 	st.emitLiveHuman(reviewID, head0, live, outcomes, dir)
 	st.live = &liveResult{
 		reviewID: reviewID,
@@ -136,19 +136,19 @@ type outcome struct {
 	hasKb   bool
 }
 
-func joinOutcomes(entries, threads, changed []any, host liveHost) []outcome {
+func joinOutcomes(entries []any, threads []threadscore.Live, changed []any) []outcome {
 	var out []outcome
 	for _, e := range entries {
 		status := readcommon.StatusOf(e)
 		if status != statusOpen && status != statusAddressed && status != statusDeferred {
 			continue
 		}
-		out = append(out, joinOne(e, threads, changed, host))
+		out = append(out, joinOne(e, threads, changed))
 	}
 	return out
 }
 
-func joinOne(entry any, threads, changed []any, host liveHost) outcome {
+func joinOne(entry any, threads []threadscore.Live, changed []any) outcome {
 	out := outcome{
 		entry:   entry,
 		sig:     sigHuman(entry),
@@ -167,7 +167,7 @@ func joinOne(entry any, threads, changed []any, host liveHost) outcome {
 		withKb(&out, entry)
 		return out
 	}
-	hit, foreign := findThread(threads, entry, host)
+	hit, foreign := findThread(threads, entry)
 	if hit == nil {
 		out.result = outcomeUnknown
 		out.detail = "comment not found live"
@@ -177,7 +177,7 @@ func joinOne(entry any, threads, changed []any, host liveHost) outcome {
 		withKb(&out, entry)
 		return out
 	}
-	if !host.resolved(hit) {
+	if !hit.Resolved {
 		out.result = statusOpen
 		out.detail = "thread still open"
 		withKb(&out, entry)
@@ -282,71 +282,32 @@ func isPostedComment(body string, entry any) bool {
 	return body == postedBody(entry)
 }
 
-// rootComment is what the join reads of a thread's opening comment. own marks
-// one the signed-in account wrote.
-type rootComment struct {
-	path any
-	body string
-	own  bool
-}
-
 // findThread returns the thread post opened for entry, preferring an
 // unresolved one so a resolved duplicate cannot settle the finding. Anyone can
 // copy a marker, so another account's comment only sets foreign.
-func findThread(threads []any, entry any, host liveHost) (hit any, foreign bool) {
-	own, others := matchingThreads(threads, entry, host)
+func findThread(threads []threadscore.Live, entry any) (hit *threadscore.Live, foreign bool) {
+	own, others := matchingThreads(threads, entry)
 	if len(own) == 0 {
 		return nil, len(others) > 0
 	}
-	open := slices.IndexFunc(own, func(t any) bool { return !host.resolved(t) })
-	return own[max(open, 0)], false
+	open := slices.IndexFunc(own, func(t threadscore.Live) bool { return !t.Resolved })
+	return &own[max(open, 0)], false
 }
 
 // matchingThreads splits the threads opened by entry's comment by who wrote it.
-func matchingThreads(threads []any, entry any, host liveHost) (own, others []any) {
+func matchingThreads(threads []threadscore.Live, entry any) (own, others []threadscore.Live) {
 	path := readcommon.FieldOf(entry, "path")
-	for _, t := range threads {
-		root, ok := host.root(t)
+	for i := range threads {
+		t := &threads[i]
 		switch {
-		case !ok || readcommon.Cmp(root.path, path) != 0 || !isPostedComment(root.body, entry):
-		case root.own:
-			own = append(own, t)
+		case readcommon.Cmp(any(t.Path), path) != 0 || !isPostedComment(t.Body, entry):
+		case t.Own:
+			own = append(own, *t)
 		default:
-			others = append(others, t)
+			others = append(others, *t)
 		}
 	}
 	return own, others
-}
-
-func githubRoot(thread any) (rootComment, bool) {
-	m, ok := thread.(map[string]any)
-	if !ok {
-		return rootComment{}, false
-	}
-	nodes := commentNodes(m["comments"])
-	if len(nodes) == 0 {
-		return rootComment{}, false
-	}
-	c, ok := nodes[0].(map[string]any)
-	if !ok {
-		return rootComment{}, false
-	}
-	return rootComment{path: c["path"], body: jq.StrOf(c["body"]), own: c[keyViewerDidAuthor] == true}, true
-}
-
-func commentNodes(comments any) []any {
-	switch t := comments.(type) {
-	case map[string]any:
-		nodes, ok := t["nodes"].([]any)
-		if !ok {
-			return nil
-		}
-		return nodes
-	case []any:
-		return t
-	default:
-		return nil
-	}
 }
 
 func pathChanged(changed []any, path any) bool {

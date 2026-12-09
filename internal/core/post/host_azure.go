@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/azure"
 	"github.com/stainless-code/verdict/internal/core"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/storepath"
@@ -683,20 +683,20 @@ func (azureHost) liveSHA(ctx context.Context, cmdr Commander, env map[string]str
 
 // selfLogin reads the authenticated account name, which the authorship gate
 // and the summary comment lookup compare against a thread author.
-func (azureHost) selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (string, error) {
+func (azureHost) selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (threadscore.Identity, error) {
 	org, ref := azure.Org(env)
 	if ref != nil {
-		return "", azureRefusalOf(ref)
+		return threadscore.Identity{}, azureRefusalOf(ref)
 	}
 	raw, _, err := azureRead(ctx, cmdr, azure.ConnectionDataURL(org))
 	if err != nil {
-		return "", err
+		return threadscore.Identity{}, err
 	}
 	me, ok := azure.DecodeIdentity(raw)
 	if !ok {
-		return "", shapeError("azure connection read carries no authenticated user")
+		return threadscore.Identity{}, shapeError("azure connection read carries no authenticated user")
 	}
-	return me.Name, nil
+	return threadscore.Identity{Login: me.Name, ID: me.ID, ByID: true}, nil
 }
 
 // azureThreadList reads every thread on the pull request. Azure answers one
@@ -712,66 +712,6 @@ func azureThreadList(ctx context.Context, cmdr Commander, target azure.Target) (
 		return nil, shapeError("azure thread list unreadable")
 	}
 	return items, nil
-}
-
-// recheck counts the open inline threads on the pull request: an anchored
-// thread that is still active or pending and whose author has not resolved
-// it. A general thread — verdict's own summary comment, a vote, a merge
-// notice — carries no threadContext and is never a thread, so a second run
-// is not blocked by the summary this tool wrote. A read that fails leaves
-// the count unknown instead of short, so an approval is never certified on
-// half a read.
-func (azureHost) recheck(ctx context.Context, cmdr Commander, env map[string]string,
-	repo, pr, dir string,
-) (int, string, error) {
-	target, ref := azure.Resolve(env, repo, pr)
-	var (
-		open   int
-		stderr string
-		err    error
-	)
-	switch {
-	case ref != nil:
-		err, stderr = azureRefusalOf(ref), ref.Message
-	case cmdr == nil:
-		err, stderr = errNoCommander, errNoCommander.Error()
-	default:
-		open, err = countAzureOpen(ctx, cmdr, target)
-		if err != nil {
-			stderr = err.Error()
-		}
-	}
-	if werr := atomic.WriteErrSidecar(dir+recheckErrSuffix, []byte(stderr)); werr != nil {
-		return 0, "", jq.Sealed("write .recheck.err", werr)
-	}
-	if err != nil {
-		return 0, firstReason(stderr), err
-	}
-	return open, "", nil
-}
-
-// countAzureOpen counts the open inline threads.
-func countAzureOpen(ctx context.Context, cmdr Commander, target azure.Target) (int, error) {
-	items, err := azureThreadList(ctx, cmdr, target)
-	if err != nil {
-		return 0, err
-	}
-	open := 0
-	for _, m := range items {
-		if azureOpenThread(m) {
-			open++
-		}
-	}
-	return open, nil
-}
-
-// azureOpenThread reports one thread a reviewer still has to answer:
-// anchored, not deleted, not a system message, and not settled.
-func azureOpenThread(m map[string]any) bool {
-	if azure.Deleted(m) || azure.System(m) || !azure.Inline(m) {
-		return false
-	}
-	return azure.Open(m)
 }
 
 // publication reads the live pull head and the whole thread list and splits

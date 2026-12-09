@@ -53,7 +53,7 @@ func TestPinHostArgvQualifiesEveryShippedShape(t *testing.T) {
 			[]string{"gh", "api", "user", "--jq", ".login"},
 			[]string{"gh", "api", "--hostname", "github.com", "user", "--jq", ".login"},
 		},
-		// threads, ready, calibrate, pr-wait: readcommon.ThreadsArgv and the
+		// every thread read: readcommon.ReviewThreadsArgv and the
 		// resolve mutation (internal/core/post/host_github.go).
 		{
 			"threads graphql", gh,

@@ -5,47 +5,30 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	postcore "github.com/stainless-code/verdict/internal/core/post"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// liveHost is one provider's live-join surface: the thread, PR-state, and
-// changed-file reads plus the root-comment and resolution tests the join
-// applies. Provider selection stays one table lookup so a new host adds a
-// row, never a host-name branch at a call site.
+// liveHost is one provider's live-join surface: the PR-state and changed-file
+// reads the join adds to the shared thread read. Provider selection stays one
+// table lookup so a new host adds a row, never a host-name branch at a call
+// site.
 type liveHost struct {
-	threads  func(context.Context, *state) ([]any, *core.RefusalError)
-	pr       func(context.Context, *state) (map[string]any, *core.RefusalError)
-	changed  func(context.Context, *state, string, string) []any
-	root     func(thread any) (rootComment, bool)
-	resolved func(thread any) bool
+	pr      func(context.Context, *state) (map[string]any, *core.RefusalError)
+	changed func(context.Context, *state, string, string) []any
 }
 
 const providerGitHub = "github"
-
-// keyViewerDidAuthor marks a root comment the signed-in account wrote: GitHub
-// answers it per comment, and the GitLab read stamps it.
-const keyViewerDidAuthor = "viewerDidAuthor"
 
 // msgThreadsFailed is the shared threads-failed refusal message: every
 // host's thread read maps its failure onto it.
 const msgThreadsFailed = "could not read live review threads"
 
 var liveHosts = map[string]liveHost{
-	providerGitHub: {
-		threads:  githubLiveThreads,
-		pr:       githubLivePR,
-		changed:  githubLiveChanged,
-		root:     githubRoot,
-		resolved: readcommon.ThreadResolved,
-	},
-	providerGitLab: {
-		threads:  gitlabLiveThreads,
-		pr:       gitlabLivePR,
-		changed:  gitlabLiveChanged,
-		root:     gitlabRoot,
-		resolved: gitlabThreadResolved,
-	},
+	providerGitHub: {pr: githubLivePR, changed: githubLiveChanged},
+	providerGitLab: {pr: gitlabLivePR, changed: gitlabLiveChanged},
 }
 
 // liveHostFor resolves the join surface for one provider: false names a
@@ -70,19 +53,31 @@ func (st *state) liveHost(dir string) (liveHost, *core.RefusalError) {
 		prov = providerGitHub
 	}
 	if host, ok := liveHostFor(prov); ok {
+		st.provider = prov
 		return host, nil
 	}
 	return liveHost{}, st.withWarnings(&core.RefusalError{Code: codeProviderUnimplemented, Message: core.Msgf(
 		"calibrate on %s is not implemented yet (no live thread join for it)", prov)})
 }
 
-func githubLiveThreads(ctx context.Context, st *state) ([]any, *core.RefusalError) {
-	owner, name := readcommon.SplitOwner(st.req.Repo)
-	nodes, _, err := readcommon.Threads(ctx, st.commander(), owner, name, st.req.Pr, true)
+// liveThreads reads the threads through the read every gate shares, stamped
+// with the ones the signed-in account opened.
+func (st *state) liveThreads(ctx context.Context) ([]threadscore.Live, *core.RefusalError) {
+	threads, _, err := postcore.HostThreads(ctx, st.commander(), st.env(), st.provider, st.req.Repo, st.req.Pr)
 	if err != nil {
 		return nil, st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: msgThreadsFailed})
 	}
-	return nodes, nil
+	if err := postcore.MarkOwn(ctx, st.commander(), st.env(), st.provider, threads); err != nil {
+		return nil, st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: "could not read the signed-in GitLab account"})
+	}
+	return threads, nil
+}
+
+func (st *state) env() map[string]string {
+	if st.req.Runtime != nil {
+		return st.req.Env
+	}
+	return nil
 }
 
 func githubLivePR(ctx context.Context, st *state) (map[string]any, *core.RefusalError) {

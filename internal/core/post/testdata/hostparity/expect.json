@@ -1,0 +1,30 @@
+{
+  "story": "A inline open; B inline resolved, file changed; C inline open with a reply; D inline resolved, file unchanged; E general comment; F system row; G inline with an unreadable resolution. E and F exist only on hosts that put such rows in the thread list. Every fixture spans two pages.",
+  "open": 3,
+  "unreadable": 1,
+  "open_ids": ["A", "C", "G"],
+  "resolved_ids": ["B", "D"],
+  "changed": ["b.go"],
+  "findings": [
+    {
+      "id": "A",
+      "sig": "a111111111111111111111111111111111111111",
+      "outcome": "open"
+    },
+    {
+      "id": "B",
+      "sig": "b111111111111111111111111111111111111111",
+      "outcome": "fixed"
+    },
+    {
+      "id": "C",
+      "sig": "c111111111111111111111111111111111111111",
+      "outcome": "open"
+    },
+    {
+      "id": "D",
+      "sig": "d111111111111111111111111111111111111111",
+      "outcome": "resolved-unfixed"
+    }
+  ]
+}

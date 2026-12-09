@@ -2,72 +2,29 @@ package readycore
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/stainless-code/verdict/internal/core"
-	coreexec "github.com/stainless-code/verdict/internal/core/exec"
-	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/readcommon"
+	postcore "github.com/stainless-code/verdict/internal/core/post"
 )
 
+// waitPageLimit is the most reviews or checks one detail read may answer with
+// before it counts as cut short.
 const waitPageLimit = 100
 
+// waitThreads is the thread half of a review-changed observation. A reply list
+// the host cut short could hide the change being waited for, so it fails the
+// read.
 func waitThreads(ctx context.Context, req *core.ReadRequest) ([]any, *core.RefusalError) {
-	owner, name := readcommon.SplitOwner(req.Repo)
-	cursor := ""
-	seen := map[string]bool{}
-	nodes := []any{}
-	for range waitPageLimit {
-		page, next, more, ref := waitThreadPage(ctx, req, readcommon.ReviewThreadsArgv(owner, name, req.Pr, cursor))
-		if ref != nil {
-			return nil, ref
-		}
-
-		nodes = append(nodes, page...)
-		if !more {
-			return nodes, nil
-		}
-		if !waitCursorValid(next, seen) {
+	threads, _, err := postcore.HostThreads(ctx, req.Commander, req.Env, providerGitHub, req.Repo, req.Pr)
+	if err != nil {
+		return nil, waitReadFailed()
+	}
+	nodes := make([]any, 0, len(threads))
+	for i := range threads {
+		if threads[i].Capped {
 			return nil, waitReadFailed()
 		}
-		seen[next] = true
-		cursor = next
+		nodes = append(nodes, threads[i].Raw)
 	}
-	return nil, waitReadFailed()
-}
-
-func waitThreadPage(ctx context.Context, req *core.ReadRequest, argv []string) ([]any, string, bool, *core.RefusalError) {
-	raw, _, ok := coreexec.Gh(ctx, req.Commander, argv...)
-	if !ok {
-		return nil, "", false, waitReadFailed()
-	}
-	page, next, more, err := readcommon.ThreadsPage(raw)
-	if err != nil || !waitCommentsComplete(page) {
-		return nil, "", false, waitReadFailed()
-	}
-	return page, next, more, nil
-}
-
-func waitCursorValid(next string, seen map[string]bool) bool { return next != "" && !seen[next] }
-
-func waitCommentsComplete(nodes []any) bool {
-	for _, node := range nodes {
-		if !waitThreadComplete(node) {
-			return false
-		}
-	}
-	return true
-}
-
-func waitThreadComplete(node any) bool {
-	thread, ok := node.(map[string]any)
-	if !ok {
-		return false
-	}
-	comments, ok := thread["comments"].(map[string]any)
-	if !ok {
-		return false
-	}
-	entries, ok := comments["nodes"].([]any)
-	return ok && jq.R(comments["totalCount"]) == strconv.Itoa(len(entries))
+	return nodes, nil
 }

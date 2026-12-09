@@ -1,0 +1,60 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "p2"
+          },
+          "nodes": [
+            {
+              "id": "A",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "a.go",
+              "line": 1,
+              "comments": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "id": "cA",
+                    "databaseId": 1,
+                    "body": "Finding A with enough substance to be posted.\n\n<!-- verdict-finding sig=a111111111111111111111111111111111111111 -->",
+                    "author": {
+                      "__typename": "User",
+                      "login": "verdict-bot"
+                    },
+                    "viewerDidAuthor": true
+                  }
+                ]
+              }
+            },
+            {
+              "id": "B",
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "b.go",
+              "line": 1,
+              "comments": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "id": "cB",
+                    "databaseId": 1,
+                    "body": "Finding B with enough substance to be posted.\n\n<!-- verdict-finding sig=b111111111111111111111111111111111111111 -->",
+                    "author": {
+                      "__typename": "User",
+                      "login": "verdict-bot"
+                    },
+                    "viewerDidAuthor": true
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

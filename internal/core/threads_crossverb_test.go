@@ -13,8 +13,8 @@ import (
 	calibratecore "github.com/stainless-code/verdict/internal/core/calibrate"
 	readycore "github.com/stainless-code/verdict/internal/core/ready"
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
-	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
 // threadCrossPR is the live PR payload the stub answers for every verb.
@@ -31,7 +31,7 @@ const threadCrossFinding = `[{"kind":"inline","path":"notes.txt","side":"RIGHT",
 	`"history":[]}]`
 
 // threadCrossComment is the matchable comment block for calibrate's join.
-const threadCrossComment = `"comments":{"nodes":[` +
+const threadCrossComment = `"path":"notes.txt","comments":{"nodes":[` +
 	`{"body":"Thread body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->",` +
 	`"path":"notes.txt","viewerDidAuthor":true}]}`
 
@@ -204,11 +204,12 @@ func calibrateThreadOutcome(t *testing.T, req core.ReadRequest) (int, string) {
 func assertThreadPredicate(t *testing.T, nodesJSON string, want int) {
 	t.Helper()
 	nodes := threadNodesOf(t, nodesJSON)
-	if got := readcommon.OpenThreadCount(nodes); got != want {
-		t.Errorf("OpenThreadCount(%s) = %d; want %d", nodesJSON, got, want)
+	live := threadscore.LiveGitHub(nodes)
+	if got, _ := threadscore.OpenCount(live); got != want {
+		t.Errorf("OpenCount(%s) = %d; want %d", nodesJSON, got, want)
 	}
-	if got := readcommon.ThreadResolved(nodes[0]); got != (want == 0) {
-		t.Errorf("ThreadResolved(first node) = %v; want %v", got, want == 0)
+	if got := live[0].Resolved; got != (want == 0) {
+		t.Errorf("first node resolved = %v; want %v", got, want == 0)
 	}
 }
 

@@ -2553,6 +2553,7 @@
         "outdated": { "type": "boolean" },
         "url": { "type": ["string", "null"] },
         "author": { "type": "string" },
+        "author_id": { "type": "string" },
         "author_kind": { "enum": ["human", "bot", "verdict"] },
         "finding_sig": { "type": ["string", "null"] },
         "kind": { "enum": ["issue-comment", "review-comment"] },
@@ -2584,6 +2585,7 @@
       "properties": {
         "id": { "type": "string" },
         "author": { "type": "string" },
+        "author_id": { "type": "string" },
         "author_kind": { "enum": ["human", "bot", "verdict"] },
         "body": { "type": "string" },
         "truncated": { "type": "boolean" },

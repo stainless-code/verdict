@@ -10,7 +10,7 @@ exit: 1
   "warnings": [
     "patch identity unavailable — completeness compares heads",
     "run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors",
-    "live thread recheck unreachable (evals-stub-gh: network disabled (api graphql --paginate -F owner=acme -F name=app -F pr=5102 -f query=       query($owne — gating on local dimensions only)",
+    "live thread recheck unreachable (evals-stub-gh: network disabled (api graphql -F owner=acme -F name=app -F pr=5102 -f query=       query($owner:String!,  — gating on local dimensions only)",
     "coverage: stored coverage absent for HEAD aaaaaaa — no completed post or record — coverage is advisory (--coverage warn)"
   ],
   "data": {
@@ -53,7 +53,7 @@ exit: 1
 --- stderr ---
 warn: patch identity unavailable — completeness compares heads
 warn: run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors
-warn: live thread recheck unreachable (evals-stub-gh: network disabled (api graphql --paginate -F owner=acme -F name=app -F pr=5102 -f query=       query($owne — gating on local dimensions only)
+warn: live thread recheck unreachable (evals-stub-gh: network disabled (api graphql -F owner=acme -F name=app -F pr=5102 -f query=       query($owner:String!,  — gating on local dimensions only)
 warn: coverage: stored coverage absent for HEAD aaaaaaa — no completed post or record — coverage is advisory (--coverage warn)
 gate: head         unknown  no completed post record for HEAD aaaaaaa (missing-post: run verdict fetch acme/app 5102, then review + post)
 gate: coverage     skip  stored coverage absent for HEAD aaaaaaa — no completed post or record — coverage is advisory (--coverage warn)

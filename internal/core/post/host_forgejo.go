@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/curlauth"
 	"github.com/stainless-code/verdict/internal/forgejo"
 	"github.com/stainless-code/verdict/internal/hunks"
@@ -563,83 +563,13 @@ func (forgejoHost) liveSHA(ctx context.Context, cmdr Commander, env map[string]s
 
 // selfLogin reads the token user's login, which the authorship gate compares
 // against the bundle author.
-func (forgejoHost) selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (string, error) {
+func (forgejoHost) selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (threadscore.Identity, error) {
 	auth, api, ref := forgejo.APIBase(env)
 	if ref != nil {
-		return "", forgejoRefusal(ref)
+		return threadscore.Identity{}, forgejoRefusal(ref)
 	}
-	return forgejoSelfLogin(ctx, cmdr, auth, api+"/user")
-}
-
-// recheck counts the unresolved conversations on every submitted review; a
-// pending review's comments are a draft that never counts. A read that fails
-// leaves the count unknown instead of short, so an approval is never certified
-// on half a read.
-func (forgejoHost) recheck(ctx context.Context, cmdr Commander, env map[string]string,
-	repo, pr, dir string,
-) (int, string, error) {
-	auth, base, ref := forgejo.Resolve(env, repo, pr)
-	var (
-		open   int
-		stderr string
-		err    error
-	)
-	switch {
-	case ref != nil:
-		err, stderr = forgejoRefusal(ref), ref.Message
-	case cmdr == nil:
-		err, stderr = errNoCommander, errNoCommander.Error()
-	default:
-		open, stderr, err = countForgejoOpen(ctx, cmdr, auth, base)
-	}
-	if werr := atomic.WriteErrSidecar(dir+recheckErrSuffix, []byte(stderr)); werr != nil {
-		return 0, "", jq.Sealed("write .recheck.err", werr)
-	}
-	if err != nil {
-		return 0, firstReason(stderr), err
-	}
-	return open, "", nil
-}
-
-// countForgejoOpen walks the review list and reads each submitted review's
-// comments, counting the conversations no resolver closed.
-func countForgejoOpen(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) (int, string, error) {
-	reviews, err := forgejoReviews(ctx, cmdr, auth, base)
-	if err != nil {
-		return 0, "", err
-	}
-	open := 0
-	for _, review := range reviews {
-		if review.State == forgejo.StatePending {
-			continue
-		}
-		count, stderr, err := forgejoOpenInReview(ctx, cmdr, auth, base, review.ID)
-		if err != nil {
-			return 0, stderr, err
-		}
-		open += count
-	}
-	return open, "", nil
-}
-
-// forgejoOpenInReview counts the conversations no resolver closed on one
-// submitted review.
-func forgejoOpenInReview(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string, id int) (int, string, error) {
-	raw, stderr, err := forgejoRead(ctx, cmdr, auth, forgejo.CommentsURL(base, strconv.Itoa(id)))
-	if err != nil {
-		return 0, stderr, err
-	}
-	comments, ok := forgejo.DecodeComments(raw)
-	if !ok {
-		return 0, stderr, shapeError("forgejo review comments unreadable")
-	}
-	open := 0
-	for _, conversation := range forgejo.Conversations(comments) {
-		if !forgejo.Resolved(conversation[0]) {
-			open++
-		}
-	}
-	return open, stderr, nil
+	login, err := forgejoSelfLogin(ctx, cmdr, auth, api+"/user")
+	return threadscore.Identity{Login: login}, err
 }
 
 func (forgejoHost) listSummaryComments(ctx context.Context, cmdr Commander, env map[string]string,

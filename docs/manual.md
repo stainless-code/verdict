@@ -752,17 +752,27 @@ threads come from each host's native source — GitHub GraphQL `reviewThreads`
 (REST has no resolution), GitLab discussions (`resolved`/`resolvable`), Azure
 thread `status`, Forgejo review-comment `resolver`/position, Bitbucket
 `resolution` + `inline.outdated`, GitCafe's comment flags. A resolution that
-cannot be read stays open: a GitLab note with no `resolved` flag or a discussion
-with no notes, and an Azure thread whose status is not `fixed`, `wontFix`,
-`closed`, or `byDesign`. `ready` and `post`'s recheck leave out two kinds of
-GitLab discussion, which carry no resolution: one made only of system notes, and
-one whose first other note is marked not resolvable. Forgejo
+cannot be read stays open: a GitHub thread with no `isResolved` flag, a GitLab
+note with no `resolved` flag or a discussion with no notes, and an Azure thread
+whose status is not `fixed`, `wontFix`, `closed`, or `byDesign`.
+
+`ready`, `post`'s approval recheck, `gate`'s live dimension, and `calibrate`
+read a host verdict posts to one way and count one way, and `pr-wait` watches the
+same read. An open thread is a review thread the host does not report resolved.
+General comments, review bodies, system notes, deleted rows, and pending reviews
+are not review threads. A read that fails, is cut short, or runs past the page
+limit fails the verb; it never counts the part that arrived. On GitLab the two
+kinds of discussion left out are one made only of system notes and one whose
+first other note is marked not resolvable. Forgejo
 shows one review's comments on one line as one conversation, so they are one
 thread whose first comment carries the resolution. Each thread carries
 `id`, `path`/`line`/`start_line`/`side`, `resolved`/`outdated`, `url` when
 cheap, root `author`/`author_kind` (`human|bot|verdict`), optional
 `finding_sig`, `kind`, and `comments[]` (`id`, `author`, `author_kind`, body
-capped at 8 KiB with a `truncated` flag, `created_at`). Top level: `provider`,
+capped at 8 KiB with a `truncated` flag, `created_at`). On Bitbucket and Azure,
+whose names are not unique, a thread and a comment also carry `author_id`, and
+verdict treats a comment as its own there only when that id is the signed-in
+account's. Top level: `provider`,
 `pr`, `head_sha`, `fetched_at`, `truncated`. `verdict threads owner/repo N
 [--provider …]` re-reads only the thread surface and rewrites only this file,
 so a re-review after pushing fixes sees current resolution state.
@@ -807,7 +817,10 @@ secret-shaped body refuses `post-secret-shaped` before any write. Each posted
 reply carries a hidden `<!-- verdict-reply thread=… to=… -->` marker, so the next
 threads refresh reads it as verdict-authored. Bodies have mentions neutralized.
 GitHub replies to the root comment and GitLab adds a discussion note; `withdraw`
-also resolves through the host's existing resolve call. One ledger entry is
+also resolves through the host's existing resolve call. Where a host takes a
+reply but has no resolve call, the withdrawal ends at the reply: its `posted[]`
+row carries `resolve_by_hand: true`, the run prints `replied; resolve by hand`,
+and a re-run leaves it alone. One ledger entry is
 appended under `storelock` after each successful write, so a re-run skips replies
 already posted. A failed write is recorded in `failed[]`, the remaining drafts
 are attempted, and the run refuses `drain-incomplete`. Forgejo and fetch-only
@@ -1683,6 +1696,7 @@ missing or stale receipt as required work without executing anything.
 | --------------------- | -------------------------------------------------------------------------------------- |
 | `wait-timeout`        | The bounded build wait expired; readiness remains false.                               |
 | `ci-failing`          | N failing checks (the failing names are listed).                                       |
+| `signal-unknown`      | The CI checks could not be read, so they are not known to pass.                        |
 | `threads-open`        | N unresolved review threads.                                                           |
 | `draft`               | The PR is still a draft.                                                               |
 | `conflict`            | `mergeable=CONFLICTING` or `mergeStateStatus=DIRTY`.                                   |
@@ -1702,8 +1716,9 @@ policy to hold the store against, so re-fetch it.
 The recommendation follows the blockers: `wait` for a draft, an expired build
 wait, or a PR that is not open; `review` when nothing blocks, or only the
 review side's own blockers do (`profile-work`, `compliance-pending`,
-`review-insufficient`, `compliance-unknown`, `compliance-conflict`); and
-`nudge-author` when any other blocker remains.
+`review-insufficient`, `compliance-unknown`, `compliance-conflict`);
+`nudge-author` when a blocker the author can clear remains; and otherwise `wait`,
+because `signal-unknown` is nobody's to fix by pushing.
 
 `ready` stays advisory (exit 0); `ready --check` turns the same list into the
 machine exits 0 ready, 1 blockers-or-wait, 2 usage, 3 tool error.
@@ -2412,9 +2427,9 @@ tier or the head (`--max-severity`, `--require-head`, or both): the script re-li
 and fails the gate when more are open live than the store holds open
 (`gate: live_threads fail  N live open thread(s) vs M local open finding(s)`):
 fetch the PR, triage the new threads, re-run `gate`. The probe reads the bundle's own host:
-GitHub through `gh api graphql`, every other provider through the adapter
-the `threads` refresh already uses — so a GitLab, GitCafe, Forgejo,
-Bitbucket, or Azure bundle gates on its threads too. A read that fails, and
+GitHub, GitLab, Forgejo, Bitbucket, and Azure through the read and count `ready`
+and `post`'s recheck use, GitCafe through the adapter the `threads` refresh uses
+— so every provider's bundle gates on its threads. A read that fails, and
 a read that stopped before the host's last page, both leave the surface
 unread rather than clean: each warns (`live thread recheck unreachable`)
 and, under the default `--live auto` posture, leaves the dimension neutral:

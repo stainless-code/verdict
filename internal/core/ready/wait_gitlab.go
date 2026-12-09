@@ -7,6 +7,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
+	postcore "github.com/stainless-code/verdict/internal/core/post"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -145,17 +146,13 @@ func gitlabWaitReviews(ctx context.Context, st *state) (reviews, threads string,
 }
 
 func gitlabReadThreadRows(ctx context.Context, st *state) ([]any, *core.RefusalError) {
-	stdout, stderr, ok := gitlabReadDiscussions(ctx, st)
-	if !ok {
+	discussions, stderr, err := postcore.HostThreads(ctx, st.commander(), st.env(), providerGitLab, st.repo, st.pr)
+	if err != nil {
 		return nil, gitlabWaitRead(st, "review threads", stderr)
 	}
-	discussions, err := gitlabDiscussions(stdout)
-	if err != nil {
-		return nil, waitReadFailed()
-	}
 	rows := make([]map[string]any, 0, len(discussions))
-	for _, d := range discussions {
-		m, ok := d.(map[string]any)
+	for i := range discussions {
+		m, ok := discussions[i].Raw.(map[string]any)
 		if !ok {
 			return nil, waitReadFailed()
 		}

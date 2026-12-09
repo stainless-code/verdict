@@ -6,6 +6,7 @@
           "nodes": [
             {
               "isResolved": true,
+              "path": "notes.txt",
               "comments": {
                 "nodes": [
                   {

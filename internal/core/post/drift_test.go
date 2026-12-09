@@ -273,7 +273,7 @@ func assertNoThreadRead(t *testing.T, cmdr *scriptCommander, who string) {
 //
 //nolint:gocognit,revive // legs assert the warning, body, and posted payload inline
 func TestRunApproveLiveThreadBoundary(t *testing.T) {
-	threadsArgvKey := "gh\x00api\x00graphql\x00--paginate\x00-F\x00owner=acme\x00-F\x00name=app\x00-F\x00pr=7\x00-f\x00query=" + queryLiveCount
+	threadsArgvKey := ghThreadsKey("7")
 	nodes := func(n int) string {
 		var b strings.Builder
 		b.WriteString(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[`)

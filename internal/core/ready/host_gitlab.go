@@ -2,13 +2,11 @@ package readycore
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
-	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -145,44 +143,29 @@ func gitlabHead(m map[string]any) string {
 }
 
 // gitlabChecks tallies the merge request's pipelines: a failed or canceled
-// pipeline is one failing check. An empty list falls back to the head
-// pipeline status, so a degraded list read still reports a failed head.
-func gitlabChecks(ctx context.Context, st *state) {
-	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, "api", gitlabAPIPath(st.repo, st.pr, "/pipelines?per_page=100"))
-	raw := "[]"
+// pipeline is one failing check. With no list, a failed head pipeline still
+// names the failure; anything else unread is an error.
+func gitlabChecks(ctx context.Context, st *state) error {
+	stdout, stderr, ok := coreexec.Host(ctx, st.commander(), toolGlab, "api",
+		gitlabAPIPath(st.repo, st.pr, "/pipelines?per_page=100"), "--paginate")
+	var list []map[string]any
 	if ok {
-		raw = stdout
+		list, ok = checkRows(stdout)
 	}
-	list := checkElements(raw)
-	failNames, anomaly := tallyPipelines(st, list)
-	if anomaly {
-		st.ciFail = 0
-		st.ciTotal = 0
-		return
-	}
-	st.ciTotal = len(list)
-	if st.ciTotal == 0 {
-		if name, ok := headPipelineFail(st); ok {
-			st.ciFail = 1
-			st.ciTotal = 1
-			failNames = append(failNames, name)
-		}
-	}
-	appendCIFailing(st, failNames)
-}
-
-// tallyPipelines folds one pipeline list into failing names: a non-object
-// element is an anomaly the caller zeroes out.
-func tallyPipelines(st *state, list []any) ([]string, bool) {
 	failNames := []string{}
-	for _, e := range list {
-		m, ok := e.(map[string]any)
-		if !ok {
-			return nil, true
-		}
+	for _, m := range list {
 		failNames = countFailPipeline(st, m, failNames)
 	}
-	return failNames, false
+	st.ciTotal = len(list)
+	if name, failed := headPipelineFail(st); failed && st.ciTotal == 0 {
+		st.ciFail, st.ciTotal, ok = 1, 1, true
+		failNames = append(failNames, name)
+	}
+	appendCIFailing(st, failNames)
+	if !ok {
+		return unreadChecks(stderr)
+	}
+	return nil
 }
 
 func countFailPipeline(st *state, m map[string]any, failNames []string) []string {
@@ -220,67 +203,6 @@ func headPipelineFail(st *state) (string, bool) {
 	return "head pipeline " + jq.StrOf(m[keyPipelineStatus]), true
 }
 
-// gitlabThreads counts the live unresolved discussions, under the same
-// rule post's recheck reads them by.
-func gitlabThreads(ctx context.Context, st *state) *core.RefusalError {
-	stdout, _, ok := gitlabReadDiscussions(ctx, st)
-	if !ok {
-		return st.withWarnings(&core.RefusalError{
-			Code:    codeThreadsFailed,
-			Message: core.Msgf("could not read live review threads for %s"+hashSep+"%s", st.repo, st.pr),
-		})
-	}
-	open, malformed, err := gitlabThreadCounts(stdout)
-	if err != nil {
-		return st.withWarnings(&core.RefusalError{
-			Code:    codeThreadsFailed,
-			Message: core.Msgf("could not read live review threads for %s"+hashSep+"%s", st.repo, st.pr),
-		})
-	}
-	applyThreadCounts(st, open, malformed)
-	return nil
-}
-
-// gitlabReadDiscussions is the fetch `ready` and `pr-wait` both read.
-func gitlabReadDiscussions(ctx context.Context, st *state) (stdout, stderr string, ok bool) {
-	return coreexec.Host(ctx, st.commander(), toolGlab, "api",
-		gitlabAPIPath(st.repo, st.pr, "/discussions?per_page=100"), "--paginate")
-}
-
-func gitlabThreadCounts(stdout string) (open, malformed int, err error) {
-	discussions, err := gitlabDiscussions(stdout)
-	if err != nil {
-		return 0, 0, err
-	}
-	for _, d := range discussions {
-		unresolved, unreadable := threadscore.GitLabState(d)
-		if unresolved {
-			open++
-		}
-		if unreadable {
-			malformed++
-		}
-	}
-	return open, malformed, nil
-}
-
-// gitlabDiscussions flattens the paginated discussions read into one list.
-func gitlabDiscussions(stdout string) ([]any, error) {
-	docs, derr := jq.DecodeSlurp(strings.NewReader(stdout))
-	if derr != nil {
-		return nil, jq.Sealed("gitlab discussions", derr)
-	}
-	var all []any
-	for _, doc := range docs {
-		page, ok := doc.([]any)
-		if !ok {
-			return nil, jq.Sealed("gitlab discussions", errGitLabThreadsShape)
-		}
-		all = append(all, page...)
-	}
-	return all, nil
-}
-
 // gitlabRootNote returns the first non-system note: the note carrying
 // the discussion's resolution state.
 func gitlabRootNote(m map[string]any) (map[string]any, bool) {
@@ -296,5 +218,3 @@ func gitlabRootNote(m map[string]any) (map[string]any, bool) {
 	}
 	return nil, false
 }
-
-var errGitLabThreadsShape = errors.New("gitlab discussions read unreadable")

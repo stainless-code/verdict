@@ -70,7 +70,7 @@ func (h matchHost) githubNodes() []any {
 		for _, c := range th.comments {
 			comments = append(comments, map[string]any{"body": c.body, "path": "notes.txt", "viewerDidAuthor": c.mine})
 		}
-		nodes = append(nodes, map[string]any{"isResolved": th.resolved, "comments": map[string]any{"nodes": comments}})
+		nodes = append(nodes, map[string]any{"isResolved": th.resolved, "path": "notes.txt", "comments": map[string]any{"nodes": comments}})
 	}
 	return nodes
 }

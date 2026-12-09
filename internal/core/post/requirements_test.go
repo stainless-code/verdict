@@ -123,7 +123,7 @@ func requirementCommander(t *testing.T, live *string, unresolved int, threadsFai
 	} else {
 		cmdr.out[liveSHAArgv] = scriptResult{stdout: *live + "\n"}
 	}
-	threads := "gh\x00api\x00graphql\x00--paginate\x00-F\x00owner=acme\x00-F\x00name=app\x00-F\x00pr=7\x00-f\x00query=" + queryLiveCount
+	threads := ghThreadsKey("7")
 	if threadsFail {
 		cmdr.out[threads] = scriptResult{stderr: "HTTP 502: Bad Gateway\n", fail: true}
 		return cmdr

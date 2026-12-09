@@ -18,10 +18,10 @@ func liveRequest(cmdr Commander, repo, pr string) core.ReadRequest {
 	}
 }
 
-// githubLiveCall is the script key for the resolution-only GraphQL read the
-// gate issues. The report goldens pin its exact argv; this key routes it.
+// githubLiveCall is the script key for the first page of the shared GraphQL
+// thread read.
 func githubLiveCall() string {
-	return "gh\x00" + strings.Join(readcommon.ThreadsArgv("acme", "app", "5101", readcommon.QueryThreads), "\x00")
+	return "gh\x00" + strings.Join(readcommon.ReviewThreadsArgv("acme", "app", "5101", ""), "\x00")
 }
 
 // TestReadLiveThreadsGitHubTallies pins the GitHub arm: no provider key means
@@ -40,19 +40,17 @@ func TestReadLiveThreadsGitHubTallies(t *testing.T) {
 		t.Errorf("read = %+v, want open 2, malformed 1, complete", read)
 	}
 	if len(cmdr.calls) != 1 {
-		t.Errorf("calls = %d, want one paginated GraphQL read", len(cmdr.calls))
+		t.Errorf("calls = %d, want one GraphQL page", len(cmdr.calls))
 	}
 }
 
-// TestReadLiveThreadsGitLabTallies pins the adapter arm: a GitLab read resolves
-// the project id, reads the discussions, and counts the two unresolved ones as
-// open while the resolved one counts nothing.
+// TestReadLiveThreadsGitLabTallies pins the shared read on GitLab: it counts
+// the two unresolved discussions as open while the resolved one counts nothing.
 func TestReadLiveThreadsGitLabTallies(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
-		"glab\x00api\x00projects/acme%2Fapp\x00--jq\x00.id": {stdout: "11\n"},
-		"glab\x00api\x00projects/11/merge_requests/5101/discussions?per_page=100&page=1": {stdout: `[` +
-			`{"id":"d1","notes":[{"id":1,"body":"open nit","author":{"username":"ana"}}]},` +
-			`{"id":"d2","notes":[{"id":2,"body":"still open","author":{"username":"ana"}}]},` +
+		"glab\x00api\x00projects/acme%2Fapp/merge_requests/5101/discussions?per_page=100\x00--paginate": {stdout: `[` +
+			`{"id":"d1","notes":[{"id":1,"body":"open nit","resolvable":true,"resolved":false,"author":{"username":"ana"}}]},` +
+			`{"id":"d2","notes":[{"id":2,"body":"still open","resolvable":true,"resolved":false,"author":{"username":"ana"}}]},` +
 			`{"id":"d3","notes":[{"id":3,"body":"done","resolved":true,"author":{"username":"ana"}}]}]`},
 	}}
 	read, err := ReadLiveThreads(context.Background(), liveRequest(cmdr, "acme/app", "5101"), "gitlab", "", nil)

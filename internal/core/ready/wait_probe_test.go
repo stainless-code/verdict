@@ -105,11 +105,27 @@ func TestWaitThreadsPages(t *testing.T) {
 	}
 }
 
+// A thread whose reply list the host cut short fails the observation.
 func TestWaitRejectsTruncatedComments(t *testing.T) {
-	nodes := []any{map[string]any{"comments": map[string]any{"totalCount": 2, "nodes": []any{map[string]any{"body": "first"}}}}}
-	if waitCommentsComplete(nodes) {
-		t.Fatal("truncated thread comments accepted")
+	cases := map[string]string{
+		"short list": `{"totalCount":2,"nodes":[{"body":"first"}]}`,
+		"no list":    `{"totalCount":0}`,
+		"no count":   `{"nodes":[]}`,
 	}
+	for name, comments := range cases {
+		host := staticHost(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[` +
+			`{"id":"one","isResolved":false,"comments":` + comments + `}]}}}}}`)
+		_, ref := waitThreads(t.Context(), &core.ReadRequest{Repo: "acme/app", Pr: "42", Runtime: &core.Runtime{Commander: host}})
+		if ref == nil {
+			t.Errorf("%s: truncated thread comments accepted", name)
+		}
+	}
+}
+
+type staticHost string
+
+func (h staticHost) Run(context.Context, *core.Command) (core.Result, error) {
+	return core.Result{Stdout: string(h)}, nil
 }
 
 func TestWaitRejectsHeadRace(t *testing.T) {

@@ -1,5 +1,5 @@
 // Package drain selects review threads that are waiting on a verdict reply.
-// Selection is pure: the feed, the authenticated login, and the reply ledger
+// Selection is pure: the feed, the authenticated account, and the reply ledger
 // are inputs, and the caller owns every write.
 package drain
 
@@ -70,7 +70,7 @@ type Skip struct {
 // Select applies the drain waiting rules to one refreshed feed. Pending is
 // oldest waiting comment first; beyond max, threads are deferred. Threads
 // verdict did not author are excluded from all three results.
-func Select(feed *threadscore.File, self string, ledger []LedgerEntry, limit int) ([]Pending, []Skip, []string) {
+func Select(feed *threadscore.File, self threadscore.Identity, ledger []LedgerEntry, limit int) ([]Pending, []Skip, []string) {
 	pending, skipped := classify(feed, self, ledger)
 	slices.SortFunc(pending, func(a, b Pending) int { return byWaitingAt(&a, &b) })
 	deferred := []string{}
@@ -84,7 +84,7 @@ func Select(feed *threadscore.File, self string, ledger []LedgerEntry, limit int
 	return pending, skipped, deferred
 }
 
-func classify(feed *threadscore.File, self string, ledger []LedgerEntry) ([]Pending, []Skip) {
+func classify(feed *threadscore.File, self threadscore.Identity, ledger []LedgerEntry) ([]Pending, []Skip) {
 	if feed == nil {
 		return []Pending{}, []Skip{}
 	}
@@ -107,7 +107,7 @@ func classify(feed *threadscore.File, self string, ledger []LedgerEntry) ([]Pend
 
 // OtherThreads counts threads verdict did not author. They are never listed
 // as skips: a reply to someone else's thread is not verdict's to make.
-func OtherThreads(feed *threadscore.File, self string) int {
+func OtherThreads(feed *threadscore.File, self threadscore.Identity) int {
 	if feed == nil {
 		return 0
 	}

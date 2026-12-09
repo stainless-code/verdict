@@ -56,6 +56,8 @@ type Posted struct {
 	ReplyID     string `json:"reply_id"`
 	Disposition string `json:"disposition"`
 	Resolved    bool   `json:"resolved"`
+	// ResolveByHand marks a withdrawal whose host has no resolve call.
+	ResolveByHand bool `json:"resolve_by_hand,omitempty"`
 }
 
 // Failed is one host write that did not land (PR B records these).
@@ -82,6 +84,19 @@ type File struct { //nolint:govet // field order is the published JSON contract
 	PostedAt      *string   `format:"date-time"                                   json:"posted_at"`
 }
 
+func postedWire(posted []Posted) []any {
+	out := make([]any, 0, len(posted))
+	for _, p := range posted {
+		entry := jq.NewObj(keyThreadID, p.ThreadID, "reply_id", p.ReplyID,
+			"disposition", p.Disposition, "resolved", p.Resolved)
+		if p.ResolveByHand {
+			entry.Set("resolve_by_hand", true)
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
 // Wire renders the plan in published key order, with empty lists as [].
 func (f *File) Wire() *jq.Obj {
 	pending := make([]any, 0, len(f.Pending))
@@ -91,11 +106,6 @@ func (f *File) Wire() *jq.Obj {
 	skipped := make([]any, 0, len(f.Skipped))
 	for _, s := range f.Skipped {
 		skipped = append(skipped, jq.NewObj(keyThreadID, s.ThreadID, "reason", s.Reason))
-	}
-	posted := make([]any, 0, len(f.Posted))
-	for _, p := range f.Posted {
-		posted = append(posted, jq.NewObj(keyThreadID, p.ThreadID, "reply_id", p.ReplyID,
-			"disposition", p.Disposition, "resolved", p.Resolved))
 	}
 	failed := make([]any, 0, len(f.Failed))
 	for _, x := range f.Failed {
@@ -123,7 +133,7 @@ func (f *File) Wire() *jq.Obj {
 		"skipped", skipped,
 		"other_threads", f.OtherThreads,
 		"drafts", drafts,
-		"posted", posted,
+		"posted", postedWire(f.Posted),
 		"failed", failed,
 		"posted_at", postedAt,
 	)
@@ -151,11 +161,14 @@ func toObj(p *Pending) *jq.Obj {
 }
 
 // NewPlan selects the work for one run and pins it with a digest.
-func NewPlan(provider string, pr int, head, at, self string, feed *threadscore.File, ledger []LedgerEntry, limit int) (*File, []string) {
+func NewPlan(
+	provider string, pr int, head, at string, self threadscore.Identity,
+	feed *threadscore.File, ledger []LedgerEntry, limit int,
+) (*File, []string) {
 	pending, skipped, deferred := Select(feed, self, ledger, limit)
 	return &File{
 		SchemaVersion: SchemaVersion, Provider: provider, PR: pr, HeadSHA: head,
-		PlannedAt: at, Self: self, PlanDigest: Digest(pending),
+		PlannedAt: at, Self: self.Login, PlanDigest: Digest(pending),
 		Pending: pending, Skipped: skipped, OtherThreads: OtherThreads(feed, self),
 		Posted: []Posted{}, Failed: []Failed{},
 	}, deferred

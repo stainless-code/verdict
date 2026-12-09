@@ -5,8 +5,8 @@ import (
 	"io"
 
 	"github.com/stainless-code/verdict/internal/core"
+	postcore "github.com/stainless-code/verdict/internal/core/post"
 	"github.com/stainless-code/verdict/internal/core/threads"
-	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
 // LiveThreadRead is one live-thread read for a gate's live dimension: the
@@ -24,40 +24,37 @@ type LiveThreadRead struct {
 // read covered every page. warn receives the adapter's own diagnostics (a host
 // that caps a page walk, an unreadable inline list); a nil warn drops them.
 //
-// GitHub keeps the resolution-only GraphQL read the ready and report probes
-// already publish: one paginated call whose stderr the gate goldens pin, and
-// whose malformed nodes count as unresolved. Every other host reuses the
-// threads refresh's adapter, so the gate reads the same surface `threads`
-// writes instead of skipping the dimension.
+// A host verdict posts to is read and counted exactly as every other gate does
+// it. A fetch-only host has no such read, so it reuses the threads refresh's
+// adapter instead of skipping the dimension.
 func ReadLiveThreads(
 	ctx context.Context, req core.ReadRequest, provider, head string, warn func(string),
 ) (LiveThreadRead, error) {
-	switch threadsProvider(provider) {
-	case providerGitHub:
-		return githubLiveThreads(ctx, req)
-	case "":
+	switch host := threadsProvider(provider); {
+	case host == "":
 		// threadsProvider answers "" only for a host the refresh cannot read,
 		// so the probe fails closed exactly as an unreachable read does.
 		return LiveThreadRead{}, internalErrorf("unknown provider %q", provider)
+	case core.CapabilitiesFor(host).Post:
+		return hostLiveThreads(ctx, req, host)
 	default:
 		return adapterLiveThreads(ctx, req, provider, head, warn)
 	}
 }
 
-// githubLiveThreads reads the paginated review threads through gh, the same
-// argv the report probe has always issued.
-func githubLiveThreads(ctx context.Context, req core.ReadRequest) (LiveThreadRead, error) {
+// hostLiveThreads counts through the shared thread read.
+func hostLiveThreads(ctx context.Context, req core.ReadRequest, provider string) (LiveThreadRead, error) {
 	var cmdr core.Commander
+	env := map[string]string{}
 	if req.Runtime != nil {
-		cmdr = req.Commander
+		cmdr, env = req.Commander, req.Env
 	}
-	owner, name := readcommon.SplitOwner(req.Repo)
-	nodes, res, err := readcommon.Threads(ctx, cmdr, owner, name, req.Pr, false)
-	read := LiveThreadRead{Stderr: res.Stderr, Malformed: readcommon.MalformedThreadCount(nodes)}
+	live, stderr, err := postcore.HostThreads(ctx, cmdr, env, provider, req.Repo, req.Pr)
+	read := LiveThreadRead{Stderr: stderr}
 	if err != nil {
 		return read, err //nolint:wrapcheck // the probe maps this to its warn-or-fail-closed posture
 	}
-	read.Open = readcommon.OpenThreadCount(nodes)
+	read.Open, read.Malformed = threadscore.OpenCount(live)
 	return read, nil
 }
 
@@ -93,8 +90,8 @@ func drainWarnings(warnings []string, warn func(string)) {
 	}
 }
 
-// openThreads counts unresolved threads. Only an exactly-resolved thread counts
-// resolved, the fail-closed posture the feed's adapters already apply.
+// openThreads counts a fetch-only host's unresolved feed threads. Only an
+// exactly-resolved thread counts resolved, as the feed's adapters apply.
 func openThreads(feed []threadscore.Thread) int {
 	open := 0
 	for i := range feed {

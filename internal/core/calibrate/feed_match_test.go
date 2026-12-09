@@ -1,7 +1,6 @@
 package calibratecore
 
 import (
-	"strings"
 	"testing"
 
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
@@ -44,16 +43,18 @@ func TestStoredOutcomesMatchPostedComments(t *testing.T) {
 	}
 }
 
-// TestFeedNodeClaimsAuthorshipOfTheRootOnly: the feed records no viewer, so
-// no reply may read as one verdict wrote.
-func TestFeedNodeClaimsAuthorshipOfTheRootOnly(t *testing.T) {
+// TestStoredOutcomesIgnoreAMarkedReply: the feed records no viewer, so only a
+// root may read as one verdict wrote.
+func TestStoredOutcomesIgnoreAMarkedReply(t *testing.T) {
 	t.Parallel()
+	entry := jq.NewObj("kind", "inline", "path", "notes.txt", "sig", matchSig,
+		"body", "Claim with enough substance.", "status", "open", "severity", "important")
 	thread := markedThread("me", false)
-	thread.Comments = append(thread.Comments, threadscore.Comment{Author: "bo", Body: "reply"})
+	thread.Comments = []threadscore.Comment{{Author: "bo", Body: "a question"}, {Author: "bo", Body: matchPosted}}
 	for _, provider := range []string{"github", "gitlab"} {
-		raw := jq.Compact(feedNode(provider, &thread))
-		if strings.Count(raw, keyViewerDidAuthor) != 1 || strings.Index(raw, keyViewerDidAuthor) > strings.Index(raw, "reply") {
-			t.Errorf("%s: node = %s, want only the root claimed", provider, raw)
+		rows := StoredOutcomes([]any{entry}, &threadscore.File{Provider: provider, Threads: []threadscore.Thread{thread}})
+		if len(rows) != 1 || rows[0].Outcome != "unknown" {
+			t.Errorf("%s: rows = %+v, want unknown", provider, rows)
 		}
 	}
 }

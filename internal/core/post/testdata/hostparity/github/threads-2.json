@@ -1,0 +1,92 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "nodes": [
+            {
+              "id": "C",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "c.go",
+              "line": 1,
+              "comments": {
+                "totalCount": 2,
+                "nodes": [
+                  {
+                    "id": "cC",
+                    "databaseId": 1,
+                    "body": "Finding C with enough substance to be posted.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->",
+                    "author": {
+                      "__typename": "User",
+                      "login": "verdict-bot"
+                    },
+                    "viewerDidAuthor": true
+                  },
+                  {
+                    "id": "rC",
+                    "databaseId": 2,
+                    "body": "Why?",
+                    "author": {
+                      "__typename": "User",
+                      "login": "carol"
+                    },
+                    "viewerDidAuthor": false
+                  }
+                ]
+              }
+            },
+            {
+              "id": "D",
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "d.go",
+              "line": 1,
+              "comments": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "id": "cD",
+                    "databaseId": 1,
+                    "body": "Finding D with enough substance to be posted.\n\n<!-- verdict-finding sig=d111111111111111111111111111111111111111 -->",
+                    "author": {
+                      "__typename": "User",
+                      "login": "verdict-bot"
+                    },
+                    "viewerDidAuthor": true
+                  }
+                ]
+              }
+            },
+            {
+              "id": "G",
+              "isResolved": "yes",
+              "isOutdated": false,
+              "path": "g.go",
+              "line": 1,
+              "comments": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "id": "cG",
+                    "databaseId": 1,
+                    "body": "Not one of ours.",
+                    "author": {
+                      "__typename": "User",
+                      "login": "verdict-bot"
+                    },
+                    "viewerDidAuthor": true
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -13,8 +13,8 @@ const calibrateStubScript = `#!/usr/bin/env bash
 echo "stub-gh $*" >> "${EVAL_STUBLOG:-/dev/null}"
 if [[ "$*" == *"api graphql"* ]]; then
   printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[
-    {"isResolved":true,"comments":{"nodes":[{"body":"Fixed body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->","path":"notes.txt","viewerDidAuthor":true}]}},
-    {"isResolved":false,"comments":{"nodes":[{"body":"Open body here with enough substance.\n\n<!-- verdict-finding sig=b222222222222222222222222222222222222222 -->","path":"notes.txt","viewerDidAuthor":true}]}}
+    {"isResolved":true,"path":"notes.txt","comments":{"nodes":[{"body":"Fixed body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->","path":"notes.txt","viewerDidAuthor":true}]}},
+    {"isResolved":false,"path":"notes.txt","comments":{"nodes":[{"body":"Open body here with enough substance.\n\n<!-- verdict-finding sig=b222222222222222222222222222222222222222 -->","path":"notes.txt","viewerDidAuthor":true}]}}
   ]}}}}}'
   exit 0
 fi

@@ -3,6 +3,7 @@ package calibratecore
 import (
 	"testing"
 
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -35,9 +36,9 @@ const sigJoin = "c111111111111111111111111111111111111111"
 const gitlabJoinPosted = "Fixed body here with enough substance.\n\n<!-- verdict-finding sig=" + sigJoin + " -->"
 
 // gitlabJoinThread builds the live discussion post wrote for the entry:
-// the marker-stamped body on the anchored path, resolved.
-func gitlabJoinThread(body string, resolved bool) map[string]any {
-	return map[string]any{
+// the marker-stamped body on the anchored path, as the shared read maps it.
+func gitlabJoinThread(body string, resolved bool) threadscore.Live {
+	live := threadscore.LiveGitLab([]any{map[string]any{
 		"id": "d1",
 		"notes": []any{map[string]any{
 			"id":       101,
@@ -45,14 +46,14 @@ func gitlabJoinThread(body string, resolved bool) map[string]any {
 			"body":     body,
 			"resolved": resolved,
 			"system":   false,
-
-			keyViewerDidAuthor: true,
 			"position": map[string]any{
 				"new_path": "notes.txt",
 				"new_line": 2,
 			},
 		}},
-	}
+	}})[0]
+	live.Own = true
+	return live
 }
 
 // TestGitLabJoinSettlesMarkerThread proves the GitLab join settles a
@@ -61,16 +62,11 @@ func gitlabJoinThread(body string, resolved bool) map[string]any {
 // fixed.
 func TestGitLabJoinSettlesMarkerThread(t *testing.T) {
 	t.Parallel()
-	host, ok := liveHostFor("gitlab")
-	if !ok {
-		t.Fatal("no gitlab live host in the table")
-	}
-	entry := gitlabJoinEntry()
 	thread := gitlabJoinThread(gitlabJoinPosted, true)
-	if !host.resolved(thread) {
+	if !thread.Resolved {
 		t.Fatal("resolved discussion reads unresolved")
 	}
-	got := joinOne(entry, []any{thread}, []any{"notes.txt"}, host)
+	got := joinOne(gitlabJoinEntry(), []threadscore.Live{thread}, []any{"notes.txt"})
 	if got.result != outcomeFixed {
 		t.Fatalf("outcome = %q, want fixed", got.result)
 	}
@@ -83,11 +79,7 @@ func TestGitLabJoinSettlesMarkerThread(t *testing.T) {
 // finding open.
 func TestGitLabJoinOpenThread(t *testing.T) {
 	t.Parallel()
-	host, ok := liveHostFor("gitlab")
-	if !ok {
-		t.Fatal("no gitlab live host in the table")
-	}
-	got := joinOne(gitlabJoinEntry(), []any{gitlabJoinThread(gitlabJoinPosted, false)}, []any{}, host)
+	got := joinOne(gitlabJoinEntry(), []threadscore.Live{gitlabJoinThread(gitlabJoinPosted, false)}, []any{})
 	if got.result != statusOpen {
 		t.Fatalf("outcome = %q, want open", got.result)
 	}

@@ -152,7 +152,8 @@
         "thread_id": { "type": "string" },
         "reply_id": { "type": "string" },
         "disposition": { "type": "string" },
-        "resolved": { "type": "boolean" }
+        "resolved": { "type": "boolean" },
+        "resolve_by_hand": { "type": "boolean" }
       },
       "required": ["thread_id", "reply_id", "disposition", "resolved"],
       "additionalProperties": false

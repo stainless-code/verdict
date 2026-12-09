@@ -113,6 +113,7 @@ type state struct { //nolint:govet // calibrate service state is allocated once 
 	live     *liveResult
 	corpus   *corpusResult
 	probe    *probeResult
+	provider string
 }
 
 // Run executes the live-ground-truth join or the offline self-grading

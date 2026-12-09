@@ -1,6 +1,10 @@
 package postcore
 
-import "testing"
+import (
+	"testing"
+
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
+)
 
 // TestAzureRecheckCountsAThreadWithoutAStatus keeps an anchored comment whose
 // state Azure does not report in the approval recheck.
@@ -10,7 +14,7 @@ func TestAzureRecheckCountsAThreadWithoutAStatus(t *testing.T) {
 		"threadContext": map[string]any{"filePath": "/a.go"},
 		"comments":      []any{map[string]any{"id": float64(1), "commentType": "text", "content": "x"}},
 	}
-	if !azureOpenThread(thread) {
+	if open, _ := threadscore.OpenCount(threadscore.LiveAzure([]map[string]any{thread})); open != 1 {
 		t.Error("an anchored thread with no status reads resolved")
 	}
 }

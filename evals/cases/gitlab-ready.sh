@@ -23,7 +23,7 @@ hoststub_route glab "mr diff 7 -R acme/app --raw" "$FIX/full.diff"
 hoststub_route glab "api projects/4242/merge_requests/7/notes?per_page=100&page=1" "$FIX/notes.json"
 hoststub_route glab "api projects/4242/merge_requests/7/discussions?per_page=100&page=1" "$FIX/discussions.json"
 hoststub_route glab "api projects/acme%2Fapp/merge_requests/7" "$FIX/MR-ready-blocked.json"
-hoststub_route glab "api projects/acme%2Fapp/merge_requests/7/pipelines?per_page=100" "$FIX/pipelines-blocked.json"
+hoststub_route glab "api projects/acme%2Fapp/merge_requests/7/pipelines?per_page=100 --paginate" "$FIX/pipelines-blocked.json"
 hoststub_route glab "api projects/acme%2Fapp/merge_requests/7/discussions?per_page=100 --paginate" "$FIX/discussions-resolved.json"
 # PR 8: clean.
 hoststub_route glab "mr view 8 -R acme/app -F json" "$FIX/MR8.json"
@@ -32,7 +32,7 @@ hoststub_route glab "mr diff 8 -R acme/app --raw" "$FIX/full.diff"
 hoststub_route glab "api projects/4242/merge_requests/8/notes?per_page=100&page=1" "$FIX/notes.json"
 hoststub_route glab "api projects/4242/merge_requests/8/discussions?per_page=100&page=1" "$FIX/discussions.json"
 hoststub_route glab "api projects/acme%2Fapp/merge_requests/8" "$FIX/MR-ready-clean.json"
-hoststub_route glab "api projects/acme%2Fapp/merge_requests/8/pipelines?per_page=100" "$FIX/pipelines-clean.json"
+hoststub_route glab "api projects/acme%2Fapp/merge_requests/8/pipelines?per_page=100 --paginate" "$FIX/pipelines-clean.json"
 hoststub_route glab "api projects/acme%2Fapp/merge_requests/8/discussions?per_page=100 --paginate" "$FIX/discussions-resolved.json"
 
 run_review fetch acme/app 7 --provider gitlab --json

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/stainless-code/verdict/internal/core"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 )
 
 // codeThreadsFailed is the refusal every resolve-path failure reports when
@@ -20,13 +21,13 @@ type hostWriter interface {
 }
 
 // hostReader is the read half: the live head the drift check compares, the
-// authenticated login the authorship gate compares, the open-thread recheck
-// the approval guard counts, and the local gate that runs before any call.
+// authenticated account the authorship gates compare, the review threads, and
+// the local gate that runs before any call.
 type hostReader interface {
 	publication(ctx context.Context, cmdr Commander, env map[string]string, repo, pr string) (remotePublication, error)
 	liveSHA(ctx context.Context, cmdr Commander, env map[string]string, repo, pr string) (string, error)
-	selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (string, error)
-	recheck(ctx context.Context, cmdr Commander, env map[string]string, repo, pr, dir string) (int, string, error)
+	selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (threadscore.Identity, error)
+	threads(ctx context.Context, cmdr Commander, env map[string]string, repo, pr string) ([]threadscore.Live, string, error)
 	auth(env map[string]string) *core.RefusalError
 }
 
@@ -104,11 +105,11 @@ func ReplyThread(
 	return id, nil
 }
 
-// SelfLogin reads the authenticated login the resolve identity gate compares
-// the thread root author against.
+// SelfLogin reads the authenticated account the identity gates compare a
+// thread root's author against.
 func SelfLogin(
 	ctx context.Context, cmdr Commander, provider string, env map[string]string,
-) (string, error) {
+) (threadscore.Identity, error) {
 	_, reader, _ := hostFor(provider)
 	return reader.selfLogin(ctx, cmdr, env)
 }

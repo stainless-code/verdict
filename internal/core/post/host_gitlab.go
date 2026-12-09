@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -36,12 +37,9 @@ func (gitlabHost) liveSHA(ctx context.Context, cmdr Commander, _ map[string]stri
 	return mr.headSHA(), nil
 }
 
-func (gitlabHost) selfLogin(ctx context.Context, cmdr Commander, _ map[string]string) (string, error) {
-	return gitlabSelfLogin(ctx, cmdr)
-}
-
-func (gitlabHost) recheck(ctx context.Context, cmdr Commander, _ map[string]string, repo, pr, dir string) (int, string, error) {
-	return gitlabRecheck(ctx, cmdr, repo, pr, dir)
+func (gitlabHost) selfLogin(ctx context.Context, cmdr Commander, _ map[string]string) (threadscore.Identity, error) {
+	login, err := gitlabSelfLogin(ctx, cmdr)
+	return threadscore.Identity{Login: login}, err
 }
 
 // resolveThread closes one discussion with GitLab's resolved flag and holds
