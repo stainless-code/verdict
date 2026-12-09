@@ -61,3 +61,16 @@ updates:
           - "*"
     commit-message:
       prefix: client
+
+  - package-ecosystem: cargo
+    directory: /clients/zed
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+    groups:
+      zed-extension:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: client

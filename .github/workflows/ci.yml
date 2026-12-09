@@ -871,6 +871,35 @@ jobs:
           cd clients/vscode
           xvfb-run -a bun run e2e
 
+  zed:
+    name: 🪁 Zed extension
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The runner's rustup installs exactly what rust-toolchain.toml pins: the
+      # channel, clippy, rustfmt, and the wasm32-wasip2 target Zed compiles
+      # extensions for.
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        working-directory: clients/zed
+        run: rustup toolchain install --no-self-update
+
+      - name: Format, lint, test, and build the wasm extension
+        shell: bash
+        working-directory: clients/zed
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets --target wasm32-wasip2 -- -D warnings
+          cargo test --locked --lib
+          cargo build --locked --release --target wasm32-wasip2
+
   audit:
     name: 🛡 Audit
     runs-on: ubuntu-latest
@@ -985,7 +1014,7 @@ jobs:
     # ADVISORY_JOBS are reported but never block: a schedule-only lane reports
     # `skipped` on a pull request, and a skip is not a pass.
     env:
-      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-macos go-windows cross evals evals-macos docs ts-client vscode audit release-dry-run
+      REQUIRED_JOBS: changes format lint installer installers installers-macos installers-windows go go-macos go-windows cross evals evals-macos docs ts-client vscode zed audit release-dry-run
       MACOS_JOBS: installers-macos go-macos evals-macos
       MACOS_ADVISORY_EVENTS: push workflow_dispatch
       ADVISORY_JOBS: fuzz bench
@@ -1007,6 +1036,7 @@ jobs:
         docs,
         ts-client,
         vscode,
+        zed,
         audit,
         release-dry-run,
         fuzz,

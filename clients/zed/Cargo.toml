@@ -1,0 +1,17 @@
+[package]
+name = "verdict-lsp"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Zed extension that runs `verdict lsp`"
+repository = "https://github.com/stainless-code/verdict"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+zed_extension_api = "0.7.0"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
