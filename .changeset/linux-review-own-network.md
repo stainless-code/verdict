@@ -8,7 +8,7 @@ Linux review agents now run in their own network. In verdict's `bubblewrap` sand
 
 - Only `claude`, `codex`, `opencode`, and `pi` review there. Every other shipped agent refuses `review-sandbox-unavailable`. An agent you define in settings needs `egress_hosts`, naming its provider hosts, once its client honors `HTTPS_PROXY`.
 - A model behind another host (a gateway or custom base URL, Bedrock, Vertex, another provider) must be listed: `{"sandbox": {"egress_hosts": ["llm.corp.example"]}}`. A remote endpoint that speaks only plain HTTP cannot be reached.
-- A model server or other service on your own machine now needs its port under `sandbox.loopback_ports`, as on macOS, and the port must be 1024 or higher.
+- A model server or other service on your own machine now needs its port under `sandbox.loopback_ports`, as on macOS. On Linux the port must be 1024 or higher: a lower one is accepted in settings but refuses `review-sandbox-unavailable` when the sandbox is built.
 - A `bubblewrap` that is installed but cannot build the sandbox (restricted user or network namespaces, or a check that does not finish) now refuses every agent verdict sandboxes, `claude` included, which ran unsandboxed there before. So does an `HTTPS_PROXY` or `ALL_PROXY` that is not an `http` or `https` proxy, or that names an unspecified, link-local, or metadata address.
 
-`codex` keeps its own sandbox, so this network boundary does not apply to it. `--allow-unsandboxed-review` still runs a pull request you trust without any sandbox.
+`codex` reviews in this sandbox too, so it gets the same network, and without `bubblewrap` it refuses. Passing `--allow-agent-shell --allow-unsandboxed-review` keeps codex's own sandbox instead, outside this one: no network namespace and no proxy, so it uses your network. `--allow-unsandboxed-review` runs every other agent without any sandbox, for a pull request you trust.
