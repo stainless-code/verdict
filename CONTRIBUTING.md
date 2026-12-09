@@ -8,13 +8,14 @@ in `scripts/`, and GitHub workflows (`ci.yml`, `release.yml`,
 ## Development setup
 
 Prerequisites: Go (see `go.mod`), `gh` (authed, `repo` scope), `git`,
-and `bun` (frozen-lockfile installs for the root and `apps/docs`, same
-as CI's `.github/actions/setup`). The eval harness also needs `jq`
+and `bun` (frozen-lockfile installs for the root, `apps/docs` and, to work
+on the TypeScript client, `clients/ts`). The eval harness also needs `jq`
 (>= 1.7) and `shasum`; `install.sh` needs `shasum` or `sha256sum`.
 
 ```bash
 bun install --frozen-lockfile
 (cd apps/docs && bun install --frozen-lockfile)
+bun install --cwd clients/ts --frozen-lockfile   # tsc, for make clients-ts
 make build          # writes bin/verdict, the CLI under test
 make hooks          # wires hooks/pre-commit and hooks/pre-push into git
 ```
@@ -217,6 +218,20 @@ shipping. Then `scripts/publish-npm.mjs` publishes six
 postinstall, so `--ignore-scripts` installs work). The same run renders
 `dist/verdict.rb` for the `stainless-code/tap` Homebrew tap.
 
+Whatever builds with third-party npm code runs in a job with a read-only token
+and no secret or OIDC identity, and hands its files to the release job. That
+job installs one npm package, `@changesets/cli`: the root `package.json` names
+nothing else. The `client` job compiles the TypeScript client, and
+`release.sh` accepts only the `.js` and `.d.ts` file of each source in
+`clients/ts/src`. The release job's checkout is the one that keeps its
+credential, because `release.sh` pushes the release tag with `git push`.
+
+The release job's steps are pinned in
+[`release_privilege_test.go`](internal/archtest/release_privilege_test.go),
+as are the root `package.json` scripts and the `release.sh` lines that run a
+file or an npm tool. Changing one, including an action bump from Dependabot,
+means updating the pin in the same PR.
+
 The VS Code extension's `verdict-<version>.vsix` passes through three jobs.
 `vsix` in [`release.yml`](.github/workflows/release.yml) installs the
 extension's npm dependencies and packages it, with a read-only token and no
@@ -261,9 +276,9 @@ parses every `.changeset/*.md` as a changeset, and outside `docs/` because every
 page there needs a line in `docs/README.md`.
 
 The wrapper also carries the TypeScript client as its `./client` subpath
-export, so one install brings both. `scripts/release.sh` builds and checks
-that client before it tags (a published version cannot gain it later) and
-publishes with `--require-client`, which refuses a wrapper without it.
+export, so one install brings both. `scripts/release.sh` checks the built
+client before it tags (a published version cannot gain it later) and publishes
+with `--require-client`, which refuses a wrapper without it.
 
 Artifact names are frozen in [`release/contract.json`](release/contract.json).
 `.goreleaser.yml`, the npm scripts, the formula generator, and the archive
@@ -302,8 +317,9 @@ identity and issuer as literals: a release nobody can verify this way fails the
 run instead of shipping.
 
 Dry-run (publishes nothing, pushes nothing, needs no secrets):
-`make release-dry-run`. It builds snapshot archives and the npm tree (a fake
-`npm` records argv), checks that a placeholder `.vsix` reaches `checksums.txt`,
+`make release-dry-run`. It builds snapshot archives, the client (the `client`
+job's own stage) and the npm tree (a fake `npm` records argv), checks that a
+placeholder `.vsix` reaches `checksums.txt`,
 renders the formula and grades it with `brew style` and
 `brew audit --strict` in a throwaway local tap (`make formula-audit`), checks
 the `npm pack` contents, and runs the contract tests. CI runs it on every PR.
