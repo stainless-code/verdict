@@ -512,7 +512,7 @@ func TestFetchGoldenLinkedIssues(t *testing.T) {
 		stubLinkedPR(t, dir, "Fixes #12 and Fixes #99")
 		stubLinkedIssues(t, dir, cannedIssueNode("12", "Add retry budget", "Retries stop at three per host."))
 		writeCanned(t, dir, "gh-issues.json",
-			strings.Replace(readCanned(t, dir, "gh-issues.json"), `"hasNextPage":false`, `"hasNextPage":true`, 1))
+			strings.Replace(readCanned(t, dir, "gh-issues.json"), `"hasNextPage":false`, `"hasNextPage":true,"endCursor":"Y3Vyc29yOjIw"`, 1))
 	}, map[string]string{"GH_ISSUES_FAIL": "1"}, "fetch", "acme/app", "4701", "--json")
 	// A bare reference resolves against the reviewed repository through the
 	// REST read, on a PR whose body links nothing.

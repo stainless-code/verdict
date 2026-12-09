@@ -10,6 +10,10 @@ import (
 )
 
 type remotePublication struct {
+	// head is the head a host that resolves one read its comments against, ""
+	// where a comment row carries its own. The duplicate check compares it to
+	// the bundle's head exactly, so refreshRemote holds the two to one spelling.
+	head     string
 	reviews  []liveReview
 	comments []map[string]any
 }
@@ -25,6 +29,11 @@ func (st *state) refreshRemote(ctx context.Context) *core.RefusalError {
 		return &core.RefusalError{
 			Code:    codePostFailed,
 			Message: core.Msgf("post failed: live publication read failed — nothing written: %v", err),
+		}
+	}
+	if st.provider() == providerBitbucket && st.commitID != "" {
+		if ref := bitbucketHeadSpelling(st.commitID, remote.head); ref != nil {
+			return ref
 		}
 	}
 	st.live = remote.reviews

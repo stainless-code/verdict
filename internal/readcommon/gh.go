@@ -49,7 +49,7 @@ const (
           pullRequest(number:$pr) {
             closingIssuesReferences(first:20) {
               totalCount
-              pageInfo { hasNextPage }
+              pageInfo { hasNextPage endCursor }
               nodes { number title body url state repository { nameWithOwner } }
             }
           }
@@ -89,14 +89,19 @@ func ReviewThreadsArgv(owner, name, pr, cursor string) []string {
 	return append(args, "-f", "query="+QueryThreadsFull)
 }
 
-// opSlurpThreads names the thread read in its errors.
-const opSlurpThreads = "slurp threads"
+// opSlurpThreads and opSlurpClosing name the two paged reads in their errors.
+const (
+	opSlurpThreads = "slurp threads"
+	opSlurpClosing = "slurp closing issues"
+)
 
 var (
-	errNoThreadData = errors.New("payload carries no reviewThreads data")
-	errNoThreadList = errors.New("payload carries no thread list")
-	errNoPageSignal = errors.New("payload does not say whether more threads follow")
-	errNoPageCursor = errors.New("payload names no cursor for the next threads")
+	errNoThreadData  = errors.New("payload carries no reviewThreads data")
+	errNoThreadList  = errors.New("payload carries no thread list")
+	errNoClosingData = errors.New("payload carries no closingIssuesReferences data")
+	errNoClosingList = errors.New("payload carries no linked-issue list")
+	errNoPageSignal  = errors.New("payload does not say whether more pages follow")
+	errNoPageCursor  = errors.New("payload names no cursor for the next page")
 )
 
 // ThreadsPage decodes one authoritative thread page: its reviewThreads
@@ -113,7 +118,7 @@ func ThreadsPage(stdout string) (nodes []any, next string, more bool, err error)
 	if threads == nil {
 		return nil, "", false, jq.Sealed(opSlurpThreads, errNoThreadData)
 	}
-	next, more, err = threadsPageEnd(threads["pageInfo"])
+	next, more, err = pageEnd(opSlurpThreads, threads["pageInfo"])
 	if err != nil {
 		return nil, "", false, err
 	}
@@ -134,23 +139,29 @@ func ClosingIssuesArgv(owner, name, pr string) []string {
 }
 
 // ClosingIssuesPage decodes the linked-issue payload into its node list and
-// whether the host held more than one page. A payload without the connection
-// is an error, never an empty list: reading a failed call as "this PR links
-// nothing" would drop the issue the review was asked to check against.
+// whether the host held more than one page. A payload without the connection,
+// its list, or a paging signal is an error, never an empty complete list:
+// reading a failed call as "this PR links nothing" would drop the issue the
+// review was asked to check against. Like [ThreadsPage], a page that says more
+// follow must name where.
 func ClosingIssuesPage(stdout string) (nodes []any, more bool, err error) {
 	doc, err := jq.Decode([]byte(stdout))
 	if err != nil {
-		return nil, false, jq.Sealed("slurp closing issues", err)
+		return nil, false, jq.Sealed(opSlurpClosing, err)
 	}
 	connection := closingIssuesNode(doc)
 	if connection == nil {
-		return nil, false, jq.Sealed("slurp closing issues", errors.New("payload carries no closingIssuesReferences data"))
+		return nil, false, jq.Sealed(opSlurpClosing, errNoClosingData)
 	}
-	pageInfo, _ := jq.AsMap(connection["pageInfo"])
-	if b, ok := pageInfo["hasNextPage"].(bool); ok {
-		more = b
+	_, more, err = pageEnd(opSlurpClosing, connection["pageInfo"])
+	if err != nil {
+		return nil, false, err
 	}
-	return jq.Elements(connection["nodes"]), more, nil
+	nodes, listed := connection["nodes"].([]any)
+	if !listed {
+		return nil, false, jq.Sealed(opSlurpClosing, errNoClosingList)
+	}
+	return nodes, more, nil
 }
 
 func closingIssuesNode(doc any) map[string]any {
@@ -177,20 +188,20 @@ func closingIssuesNode(doc any) map[string]any {
 	return issues
 }
 
-// threadsPageEnd reads whether another page follows and where it starts. A
-// page that does not say is never taken for the last one.
-func threadsPageEnd(pageInfo any) (next string, more bool, err error) {
+// pageEnd reads whether another page follows and where it starts. A page that
+// does not say is never taken for the last one.
+func pageEnd(op string, pageInfo any) (next string, more bool, err error) {
 	info, _ := jq.AsMap(pageInfo)
 	more, said := info["hasNextPage"].(bool)
 	switch {
 	case !said:
-		return "", false, jq.Sealed(opSlurpThreads, errNoPageSignal)
+		return "", false, jq.Sealed(op, errNoPageSignal)
 	case !more:
 		return "", false, nil
 	}
 	cursor, named := info["endCursor"].(string)
 	if !named || cursor == "" {
-		return "", false, jq.Sealed(opSlurpThreads, errNoPageCursor)
+		return "", false, jq.Sealed(op, errNoPageCursor)
 	}
 	return cursor, true, nil
 }

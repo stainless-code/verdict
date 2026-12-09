@@ -95,7 +95,7 @@ CALL: api graphql -F owner=acme -F name=app -F pr=4701 -f query=
           pullRequest(number:$pr) {
             closingIssuesReferences(first:20) {
               totalCount
-              pageInfo { hasNextPage }
+              pageInfo { hasNextPage endCursor }
               nodes { number title body url state repository { nameWithOwner } }
             }
           }

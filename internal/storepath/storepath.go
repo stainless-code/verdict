@@ -3,8 +3,8 @@
 // directory, never a link, so nothing verdict writes or removes lands outside
 // the repository it belongs to. Every mkdir, removal, lock and atomic write
 // asks here first. A path with no `.verdict` element is none of its business.
-// A ".." after `.verdict` is refused outright, and no path is cleaned before
-// the look.
+// A ".." after `.verdict`, or among the elements [CheckTail] looks at, is
+// refused outright, and no path is cleaned before the look.
 //
 // The look is by name, so it stops a link that is there when the writer
 // arrives, not one swapped in between the look and the write.
@@ -41,8 +41,9 @@ func Linked(path string) error {
 	return fmt.Errorf("%s %w; replace the link with a real file or directory, then re-run", path, ErrLinked)
 }
 
-// ErrClimbs marks a store path with a ".." at or below `.verdict`.
-var ErrClimbs = errors.New(`holds ".." below .verdict: refusing to follow it`)
+// ErrClimbs marks a store path with a ".." where the look would trust the
+// elements before it: below `.verdict`, or in the tail [CheckTail] checks.
+var ErrClimbs = errors.New(`holds "..": refusing to follow it`)
 
 // IsLink reports a mode that leads somewhere else: a symlink, or the Windows
 // junction Go reports as irregular and not a directory.
@@ -88,7 +89,15 @@ func walk(path string, parts []string, end int) error {
 // and one past a link leaves the directory the look would have passed.
 func refuseClimb(path string, parts []string) error {
 	i := slices.IndexFunc(parts, isHome)
-	if i < 0 || !slices.Contains(parts[i:], "..") {
+	if i < 0 {
+		return nil
+	}
+	return refuseDotDot(path, parts[i:])
+}
+
+// refuseDotDot refuses a ".." among parts.
+func refuseDotDot(path string, parts []string) error {
+	if !slices.Contains(parts, "..") {
 		return nil
 	}
 	//nolint:wrapcheck // the package's own sentinel
@@ -139,14 +148,19 @@ func CheckFile(path string) error {
 	return err
 }
 
-// CheckTail refuses a link among the last n elements of dir: the directories a
-// store outside any `.verdict`, the review journal, creates for itself.
+// CheckTail refuses a link, or a ".." wherever it sits, among the last n
+// elements of dir: the directories a store outside any `.verdict`, the review
+// journal, creates for itself.
 func CheckTail(dir string, n int) error {
 	parts := elements(strings.TrimRight(filepath.ToSlash(dir), slash))
 	if err := refuseClimb(dir, parts); err != nil {
 		return err
 	}
-	for i := max(len(parts)-n, 0); i < len(parts); i++ {
+	start := max(len(parts)-n, 0)
+	if err := refuseDotDot(dir, parts[start:]); err != nil {
+		return err
+	}
+	for i := start; i < len(parts); i++ {
 		if _, err := checkElement(strings.Join(parts[:i+1], slash)); err != nil {
 			return err
 		}

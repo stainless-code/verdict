@@ -132,11 +132,18 @@ func overCap(r *session, res *config.Resolved, fullDiff string, total int64, lim
 			"(split the range or narrow, or override the cap deliberately)\n",
 			optIn.source, blockedTail(blocked)))
 	}
-	refusal := &core.RefusalError{Code: "diff-too-large", Message: core.Msgf(
+	if withheldExcess(files, nil, lim.maxBytes) {
+		refusal := &core.RefusalError{
+			Code: codeDiffTooLarge, Message: core.Msgf(msgWithheldExcess, total, lim.maxBytes),
+			Candidates: []any{},
+		}
+		return false, refusal
+	}
+	refusal := &core.RefusalError{Code: codeDiffTooLarge, Message: core.Msgf(
 		"diff %d bytes exceeds cap %d bytes — split the range (fetch-local --range/--base, fetch --base-sha) "+
 			"or exclude files with --ignore <glob>, then re-fetch (override deliberate exceptions only: "+
 			"REVIEW_MAX_BYTES=<n> or the typed max_bytes default)\n"+diffFitNext, total, lim.maxBytes)}
-	refusal.Candidates = suggestSplits(fullDiff, total)
+	refusal.Candidates = suggestSplits(files.planned)
 	// An overridden cap turns chunking off, so only the built-in one can offer.
 	if !optIn.active && lim.source == "" {
 		offerSlices(refusal, files.planned, paths)
@@ -144,6 +151,46 @@ func overCap(r *session, res *config.Resolved, fullDiff string, total int64, lim
 	printSplitCandidates(r, refusal.Candidates)
 	return false, refusal
 }
+
+// codeDiffTooLarge is the refusal code of every over-cap refusal.
+const codeDiffTooLarge = "diff-too-large"
+
+// withheldExcess reports a diff that is over its cap only by files the privacy
+// exclusions withhold: the files of members (all of them when nil) that remain
+// fit, so ignoring or narrowing to any of them cannot bring the diff under.
+func withheldExcess(files capTable, members map[string]bool, maxBytes int64) bool {
+	all, _ := memberSizes(files.all, members)
+	kept, keptBytes := memberSizes(files.planned, members)
+	return all > kept && keptBytes <= maxBytes
+}
+
+// memberSizes counts the sections of members (all when nil) and their bytes.
+func memberSizes(table []fileSlice, members map[string]bool) (n int, bytes int64) {
+	for i := range table {
+		if members == nil || members[table[i].path] {
+			n++
+			bytes += table[i].size
+		}
+	}
+	return n, bytes
+}
+
+// withheldFitStep is what remains when no file left in the diff can be dropped.
+const withheldFitStep = "split the range (fetch-local --range/--base, fetch --base-sha/--since) so each fetch carries less"
+
+// msgWithheldExcess and msgWithheldGroupExcess are the refusals whose excess is
+// all in withheld files: they offer no --ignore, because every file the diff
+// still holds fits the cap.
+const (
+	msgWithheldExcess = "diff %d bytes exceeds cap %d bytes, but only because of files your privacy exclusions withhold — " +
+		"the files left in the diff fit the cap, so --ignore cannot bring it under; split the range " +
+		"(fetch-local --range/--base, fetch --base-sha) or override the cap deliberately " +
+		"(REVIEW_MAX_BYTES=<n> or the typed max_bytes default)\nnext: " + withheldFitStep
+	msgWithheldGroupExcess = "group %s diff %d bytes exceeds its cap %d bytes (from %s), but only because of files your " +
+		"privacy exclusions withhold — the files left in the group fit the cap, so --ignore cannot bring it under; " +
+		"split the range (fetch-local --range/--base, fetch --base-sha) or override the cap deliberately " +
+		"(REVIEW_MAX_BYTES=<n> or the typed max_bytes default)\nnext: " + withheldFitStep
+)
 
 // blockedTail says why chunking could not slice the file, when it tried.
 func blockedTail(blocked string) string {
@@ -240,25 +287,27 @@ func chunkPlanOK(files capTable, maxBytes int64) bool {
 	return len(files.all) > 0 && blocked == ""
 }
 
-// suggestSplits offers the largest file alone,
-// everything-but-largest (up to 10 files named), and a range half-split,
-// with byte estimates. Empty when the diff holds no parseable slices.
-func suggestSplits(fullDiff string, total int64) []any {
-	table := chunkFileTable(fullDiff)
-	if len(table) == 0 {
+// suggestSplits offers the largest file alone, everything-but-largest (up to
+// 10 files named), and a range half-split, with byte estimates. It reads the
+// table the chunk writer plans from, so a withheld file is neither named nor
+// counted, in the estimates or in the half. Empty when the diff holds no
+// parseable slices.
+func suggestSplits(planned []fileSlice) []any {
+	if len(planned) == 0 {
 		return []any{}
 	}
-	sorted := append([]fileSlice{}, table...)
+	sorted := append([]fileSlice{}, planned...)
 	// Largest first: numeric reverse on the size, whole-line comparison
 	// breaking ties — equal sizes order by path bytes ascending.
 	slices.SortFunc(sorted, compareFileSlices)
 	top := sorted[0]
-	restBytes := max(total-top.size, 0)
 	var rest []string
+	var restBytes int64
 	for _, s := range sorted[1:] {
 		rest = append(rest, s.path)
+		restBytes += s.size
 	}
-	half := (total + 1) / 2
+	half := (top.size + restBytes + 1) / 2
 	out := []any{
 		jq.NewObj(
 			keyKind, "paths", keyFiles, []any{top.path}, keyEstimated, top.size,
