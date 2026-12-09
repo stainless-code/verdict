@@ -151,6 +151,8 @@ var privilegedSteps = []string{
           echo "release: checksums.txt signature verified against release.yml@refs/heads/main"`,
 }
 
+// TestVersionPRUsesScopedReleaseAppToken alone pins # v3.2.0.
+// pinnedForm strips trailing comments.
 func TestVersionPRUsesScopedReleaseAppToken(t *testing.T) {
 	lines := uncommentedWorkflow(t, signingWorkflow)
 	workflow := strings.Join(lines, "\n")
@@ -170,6 +172,28 @@ func TestVersionPRUsesScopedReleaseAppToken(t *testing.T) {
 		if !strings.Contains(workflow, want) {
 			t.Errorf("release.yml does not pin the version-only App token and publish fallback; missing:\n%s", want)
 		}
+	}
+}
+
+// TestReleaseModeMatchesPinnedChangesetsAction pins the action bundle as the
+// other half of mode-rule equality; bumping either side means rechecking it.
+func TestReleaseModeMatchesPinnedChangesetsAction(t *testing.T) {
+	manifest := rootManifest(t)
+	var dev map[string]string
+	if err := json.Unmarshal(manifest["devDependencies"], &dev); err != nil {
+		t.Fatalf("package.json devDependencies: %v", err)
+	}
+	for name, want := range map[string]string{
+		"@changesets/pre":  "3.0.0",
+		"@changesets/read": "1.0.1",
+	} {
+		if got := dev[name]; got != want {
+			t.Errorf("package.json devDependencies[%q] = %q; want %q to match the mode probe's pinned Changesets packages", name, got, want)
+		}
+	}
+	workflow := strings.Join(uncommentedWorkflow(t, signingWorkflow), "\n")
+	if want := "uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2"; !strings.Contains(workflow, want) {
+		t.Errorf("release.yml no longer pins %q; its bundle is the other half of the mode-rule equality", want)
 	}
 }
 
@@ -377,9 +401,9 @@ func TestPublisherInstallBringsOnlyThePublisher(t *testing.T) {
 	if err := json.Unmarshal(manifest["devDependencies"], &dev); err != nil {
 		t.Fatalf("package.json devDependencies: %v", err)
 	}
-	if got := slices.Sorted(maps.Keys(dev)); !slices.Equal(got, []string{"@changesets/cli"}) {
-		t.Errorf("package.json devDependencies = %q; want only @changesets/cli (a build tool belongs "+
-			"in the package its read-only job installs)", got)
+	// The mode probe's imports are already in @changesets/cli's tree, so adding them directly installs nothing new.
+	if got := slices.Sorted(maps.Keys(dev)); !slices.Equal(got, []string{"@changesets/cli", "@changesets/pre", "@changesets/read"}) {
+		t.Errorf("package.json devDependencies = %q; want only the publisher and its existing mode-probe packages", got)
 	}
 }
 
