@@ -321,7 +321,17 @@ func TestRunnerCancelDoesNotWaitForPipeHolders(t *testing.T) {
 	testenv.Until(t, func() bool { return pidFileComplete(pidFile) })
 	canceledAt := time.Now()
 	cancel()
-	got := <-done
+	// Bounded like every other wait: a Run that never returns fails here,
+	// instead of holding the test until the package timeout.
+	var got outcome
+	testenv.Until(t, func() bool {
+		select {
+		case got = <-done:
+			return true
+		default:
+			return false
+		}
+	})
 	elapsed := time.Since(canceledAt)
 	if elapsed > returnBound {
 		t.Fatalf("Run took %v after the context ended; want it to return within %v of the kill", elapsed, returnBound)
