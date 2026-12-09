@@ -96,7 +96,7 @@ func overCap(sub string, cmd *core.Command) error {
 func (g Git) capture(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	out := &cappedBuffer{limit: cmd.OutputCap}
 	res, err := g.stream(ctx, cmd, out)
-	res.Stdout, res.StdoutTruncated = out.buf.String(), out.over
+	res.Stdout, res.StdoutTruncated = out.buf.String(), res.StdoutTruncated || out.over
 	return res, err
 }
 

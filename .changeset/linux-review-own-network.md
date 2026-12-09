@@ -1,5 +1,5 @@
 ---
-"@stainless-code/verdict": patch
+"@stainless-code/verdict": minor
 ---
 
 Linux review agents now run in their own network. In verdict's `bubblewrap` sandbox, a prompt-injected diff can no longer drive an agent to a service on your machine's loopback, to an abstract-namespace unix socket, or to a host that is not its model provider: the one way out is an HTTPS proxy verdict runs for each launch, and a warning names every destination it turned away. A listed name that resolves to your own machine, a link-local address, a cloud metadata address, or the shared `100.64.0.0/10` range is refused too. Your own HTTPS proxy, or `pi`'s `httpProxy` setting, is still used. `bubblewrap` stays the only requirement; without it installed `claude` still reviews, warned, in your network.

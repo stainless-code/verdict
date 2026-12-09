@@ -306,6 +306,119 @@ func assertKeptFileOffered(t *testing.T, listed string) {
 	}
 }
 
+// TestOverCapRefusalNeverNamesAWithheldFile proves every part of the refusal
+// reads the diff the privacy exclusions already filtered: the message, the
+// printed candidates, and the candidates the envelope carries never name a file
+// that is withheld, wherever it ranks by size.
+func TestOverCapRefusalNeverNamesAWithheldFile(t *testing.T) {
+	for _, tc := range []struct{ name, listed string }{
+		{name: "per-group", listed: "big.go\nprivate/blob.json\n"},
+		{name: "whole-diff", listed: "a.txt\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { requireNoWithheldName(t, tc.listed) })
+	}
+}
+
+func requireNoWithheldName(t *testing.T, listed string) {
+	t.Helper()
+	_, diag, err := runWithWithheldWideFile(t, listed, false)
+	ref := requireRefusal(t, err, "diff-too-large")
+	candidates := jq.PrettyOrdered(ref.Candidates)
+	for part, text := range map[string]string{"message": ref.Message, "printed candidates": diag, "envelope candidates": candidates} {
+		if strings.Contains(text, "blob.json") {
+			t.Errorf("%s names the withheld file:\n%s", part, text)
+		}
+	}
+	if !strings.Contains(candidates, "big.go") {
+		t.Errorf("candidates lost the kept file:\n%s", candidates)
+	}
+}
+
+// runWithOnlyWithheldWideFile runs RunLocal over one over-cap file a privacy
+// exclusion withholds and nothing else. listed is the changed-file list: naming
+// the file drives the per-group gate, naming another drives the whole-diff one.
+func runWithOnlyWithheldWideFile(t *testing.T, listed string) (string, error) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Chdir(dir)
+	settings := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"privacy":{"exclusions":["private/**"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	diff := fileHeader("private/blob.json") + "@@ -0,0 +1 @@\n+" + strings.Repeat("x", DefaultDiffCap) + "\n"
+	cmdr := stagedLocalCommander(t, diff)
+	cmdr.out["git\x00diff\x00--no-renames\x00--name-only"+stagedRange] = scriptResult{stdout: listed}
+	var human, diag bytes.Buffer
+	var streamed []string
+	req := localScriptReq(cmdr, &human, &diag, &streamed, nil, LocalFlags{Staged: true})
+	req.SettingsPath = settings
+	_, err := RunLocal(context.Background(), req)
+	return diag.String(), err
+}
+
+// TestOverCapRefusalWhenOnlyWithheldFilesAreOver proves a refusal whose excess
+// is all in withheld files says so, offers nothing, and never tells the
+// operator to ignore a file that is already excluded.
+func TestOverCapRefusalWhenOnlyWithheldFilesAreOver(t *testing.T) {
+	for _, tc := range []struct{ name, listed string }{
+		{name: "per-group", listed: "private/blob.json\n"},
+		{name: "whole-diff", listed: "a.txt\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			diag, err := runWithOnlyWithheldWideFile(t, tc.listed)
+			ref := requireRefusal(t, err, "diff-too-large")
+			requireNoneOf(t, ref.Message+"\n"+diag, "--ignore <glob>", "next: fit the diff", "blob.json")
+			requireAllOf(t, ref.Message, "only because of files your privacy exclusions withhold", "\nnext: split the range")
+			if len(ref.Candidates) != 0 || ref.SliceOffered {
+				t.Errorf("candidates = %v, slice offered = %v, want nothing offered", ref.Candidates, ref.SliceOffered)
+			}
+		})
+	}
+}
+
+// requireNoneOf fails for each of bad that text carries.
+func requireNoneOf(t *testing.T, text string, bad ...string) {
+	t.Helper()
+	for _, b := range bad {
+		if strings.Contains(text, b) {
+			t.Errorf("the text carries %q:\n%s", b, text)
+		}
+	}
+}
+
+// requireAllOf fails for each of want that text lacks.
+func requireAllOf(t *testing.T, text string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(text, w) {
+			t.Errorf("the text lacks %q:\n%s", w, text)
+		}
+	}
+}
+
+// TestRangeSplitCountsOnlyKeptBytes proves the half-split estimate leaves out
+// the bytes of a withheld file.
+func TestRangeSplitCountsOnlyKeptBytes(t *testing.T) {
+	kept := len(threeHunkDiff("big.go"))
+	for _, tc := range []struct{ name, listed string }{
+		{name: "per-group", listed: "big.go\nprivate/blob.json\n"},
+		{name: "whole-diff", listed: "a.txt\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := runWithWithheldWideFile(t, tc.listed, false)
+			ref := requireRefusal(t, err, "diff-too-large")
+			last := normalizeJSON(t, ref.Candidates[len(ref.Candidates)-1])
+			want := map[string]any{
+				"kind": "range", "files": []any{}, "estimated_bytes": float64((kept + 1) / 2),
+				"suggestion": fmt.Sprintf("split the range in half (~%d bytes each): fetch-local --range/--base, fetch --base-sha/--since", (kept+1)/2),
+			}
+			if !reflect.DeepEqual(last, want) {
+				t.Errorf("range candidate = %#v, want %#v", last, want)
+			}
+		})
+	}
+}
+
 // TestSliceWriteFailureNamesItsChunk proves a sliced plan that cannot be
 // written blames the chunk holding the unplaceable member.
 func TestSliceWriteFailureNamesItsChunk(t *testing.T) {
