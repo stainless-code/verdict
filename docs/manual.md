@@ -798,8 +798,10 @@ which is the state asked for, so it counts as done; it answers 403 for a comment
 that is not top level (a reply whose parent was deleted reads as a thread of its
 own), and the refusal says so. A comment id that is not a plain number, or a
 repository or pull request that does not name one pull request, refuses before
-any credential is used. A comment whose `resolution` is anything but an object
-counts as open and is reported as unreadable.
+any credential is used. A comment with no `resolution` (omitted or null) is
+open and readable. One whose `resolution` is an object naming its `type` is
+resolved. Anything else (a value that is not an object, or an object with no
+`type`, `{}` included) counts as open and is reported as unreadable.
 
 `verdict drain owner/repo N [--provider p] [--max-threads 1-100] [--agent name]
 [--timeout s] [--allow-agent-tooling] [--allow-agent-shell] [-- args...] [--post]
