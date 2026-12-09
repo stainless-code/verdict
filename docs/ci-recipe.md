@@ -98,7 +98,8 @@ operator manual:
 
 - `ready --check`: 0 reviewable (recommendation `review`), 1 `wait` or
   `nudge-author`, 2 usage, 3 tool error. A check that is still running does
-  not block (`ready` exits 0); use `--wait-for build` to wait for it. A
+  not block (`ready` exits 0); use `--wait-for build --timeout <duration>` to
+  wait for it. A
   `mergeable: UNKNOWN` warning does not block either; re-run `ready` if it
   persists.
 - `gate --max-severity <tier> [--require-head]`, with the `--live` and
