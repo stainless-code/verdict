@@ -22,7 +22,7 @@ func (*WaitProbe) gitlab(ctx context.Context, req *core.ReadRequest, until strin
 		return nil, ref
 	}
 	snapshot := &WaitSnapshot{
-		State: jq.StrOf(st.live["state"]), Head: jq.StrOf(st.live["headRefOid"]),
+		State: jq.StrOf(st.live["state"]), Head: jq.StrOf(st.live[keyHeadRefOid]),
 		Reviews: "[]", Threads: "[]",
 	}
 	checks, ref := gitlabWaitChecks(ctx, st, snapshot.Head)
@@ -167,7 +167,7 @@ func gitlabReadThreadRows(ctx context.Context, st *state) ([]any, *core.RefusalE
 }
 
 func gitlabThreadRow(m map[string]any) map[string]any {
-	row := map[string]any{keyID: m[keyID], "notes": len(jq.Elements(m["notes"]))}
+	row := map[string]any{keyID: m[keyID], keyNotes: len(jq.Elements(m[keyNotes]))}
 	if root, ok := gitlabRootNote(m); ok {
 		row["resolved"] = root["resolved"]
 	}

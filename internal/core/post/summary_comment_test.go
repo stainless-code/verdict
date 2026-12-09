@@ -115,7 +115,7 @@ func hostBaseCommander(t *testing.T, provider, listJSON, inlineJSON string) *scr
 			forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/pulls/7/reviews/901/comments": {
 				stdout: "[" + strings.Join(inline, ",") + "]",
 			},
-			forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/issues/7/comments?limit=50&page=1": {
+			forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/issues/7/comments": {
 				stdout: listJSON,
 			},
 			fjCreateRoute: {
@@ -188,9 +188,7 @@ type summaryHostCase struct {
 	wantReviewURL string
 	wantInlineURL string
 	inlineJSON    string
-	page2Route    string
 	page1Raw      string
-	page2Raw      string
 }
 
 func runSummaryPostCase(t *testing.T, provider string, cmdr *scriptCommander, flags Flags) *Response {
@@ -215,7 +213,8 @@ func TestSummaryCommentPerHostCreateUpdateOtherAuthorPagination(t *testing.T) {
 	for i := range 50 {
 		page50 = append(page50, fmt.Sprintf(`{"id":%d,"user":{"login":"someone-else"},"body":"noise %d"}`, 100+i, i))
 	}
-	forgejoPage1 := "[" + strings.Join(page50, ",") + "]"
+	// The host takes no page and answers the whole list in one read.
+	forgejoList := "[" + strings.Join(append(page50, markedOwn401), ",") + "]"
 
 	providers := []summaryHostCase{
 		{
@@ -236,9 +235,7 @@ func TestSummaryCommentPerHostCreateUpdateOtherAuthorPagination(t *testing.T) {
 			wantReviewURL: "https://fj.example/acme/app/pulls/7#pullrequestreview-901",
 			wantInlineURL: "https://fj.example/acme/app/pulls/7#issuecomment-77",
 			inlineJSON:    `[{"path":"notes.txt","position":1,"body":"Unrelated note.","html_url":"https://fj.example/acme/app/pulls/7#issuecomment-76"},{"path":"notes.txt","position":2,"body":"Consider clarifying this line.","html_url":"https://fj.example/acme/app/pulls/7#issuecomment-77"}]`,
-			page2Route:    forgejoReadPrefix + "https://forgejo.invalid/api/v1/repos/acme/app/issues/7/comments?limit=50&page=2",
-			page1Raw:      forgejoPage1,
-			page2Raw:      "[" + markedOwn401 + "]",
+			page1Raw:      forgejoList,
 		},
 	}
 
@@ -247,7 +244,7 @@ func TestSummaryCommentPerHostCreateUpdateOtherAuthorPagination(t *testing.T) {
 		t.Run(p.provider+"/create", func(t *testing.T) {
 			verifyHostSummaryCreate(t, p, marker, reviewMarkerComment)
 		})
-		t.Run(p.provider+"/update_in_place_and_pagination", func(t *testing.T) {
+		t.Run(p.provider+"/update_in_place", func(t *testing.T) {
 			verifyHostSummaryUpdate(t, p, marker)
 		})
 		t.Run(p.provider+"/ignores_other_author_marker", func(t *testing.T) {
@@ -320,9 +317,6 @@ func verifyHostSummaryUpdate(t *testing.T, p *summaryHostCase, marker string) {
 	t.Chdir(t.TempDir())
 	seedSummaryBundle(t, p.provider)
 	cmdr := hostBaseCommander(t, p.provider, p.page1Raw, p.inlineJSON)
-	if p.page2Route != "" {
-		cmdr.out[p.page2Route] = scriptResult{stdout: p.page2Raw}
-	}
 	resp := runSummaryPostCase(t, p.provider, cmdr, Flags{
 		Approve: "false", ReviewFile: ".verdict/state/7/review.json", Summary: "comment",
 	})

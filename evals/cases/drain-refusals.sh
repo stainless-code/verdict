@@ -126,15 +126,15 @@ else
   bad "R4 secret body: exit $EVAL_STATUS $(head -c 400 "$EVAL_OUT") log: $(cat "$EVAL_STUBLOG")"
 fi
 
-jq '.provider = "forgejo"' "$DIR/drain.json" >"$EVAL_SANDBOX/forgejo-plan.json"
-cp "$EVAL_SANDBOX/forgejo-plan.json" "$DIR/drain.json"
+jq '.provider = "gitcafe"' "$DIR/drain.json" >"$EVAL_SANDBOX/gitcafe-plan.json"
+cp "$EVAL_SANDBOX/gitcafe-plan.json" "$DIR/drain.json"
 STUBLOG_BEFORE="$(wc -c <"$EVAL_STUBLOG")"
-run_review drain acme/app 7 --provider forgejo --post --json
+run_review drain acme/app 7 --provider gitcafe --post --json
 if [ "$EVAL_STATUS" -eq 1 ] && jq -e '.error.code == "provider-unimplemented"' <"$EVAL_OUT" >/dev/null \
   && [ "$(wc -c <"$EVAL_STUBLOG")" = "$STUBLOG_BEFORE" ]; then
-  good "R5 Forgejo --post refuses provider-unimplemented before any read"
+  good "R5 a fetch-only host --post refuses provider-unimplemented before any read"
 else
-  bad "R5 Forgejo post: exit $EVAL_STATUS $(head -c 400 "$EVAL_OUT") log: $(cat "$EVAL_STUBLOG")"
+  bad "R5 fetch-only host post: exit $EVAL_STATUS $(head -c 400 "$EVAL_OUT") log: $(cat "$EVAL_STUBLOG")"
 fi
 awk '/^stub-gh /' "$EVAL_STUBLOG" >"$EVAL_SANDBOX/gh-log"
 if matches 'unhandled gh call' "$EVAL_STUBLOG" || matches -Eqi 'mutation|POST|PATCH|DELETE' "$EVAL_SANDBOX/gh-log"; then

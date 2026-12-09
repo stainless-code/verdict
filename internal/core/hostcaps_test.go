@@ -25,7 +25,8 @@ func TestCapabilityTable(t *testing.T) {
 		"gitcafe": {Provider: "gitcafe", Fetch: true},
 		"forgejo": {
 			Provider: "forgejo", Fetch: true, Post: true, InlineAnchors: true,
-			Approve: true, RequestChanges: true, ReviewVerdicts: true,
+			Approve: true, RequestChanges: true, ReviewVerdicts: true, ThreadReply: true, Ready: true, PRWait: true,
+			Calibrate: true, Reactions: true,
 		},
 		"bitbucket": {
 			Provider: "bitbucket", Fetch: true, Post: true, InlineAnchors: true,
@@ -56,8 +57,8 @@ func TestCapabilityTable(t *testing.T) {
 	}
 }
 
-// TestThreadReplyCapability pins the three hosts that carry drain's reply call.
-// A third host advertising it would let post mode aim a write at a host with
+// TestThreadReplyCapability pins the four hosts that carry drain's reply call.
+// Another host advertising it would let post mode aim a write at a host with
 // no endpoint for it.
 func TestThreadReplyCapability(t *testing.T) {
 	t.Parallel()
@@ -67,7 +68,7 @@ func TestThreadReplyCapability(t *testing.T) {
 	}{
 		{provider: "github", want: true},
 		{provider: "gitlab", want: true},
-		{provider: "forgejo", want: false},
+		{provider: "forgejo", want: true},
 		{provider: "gitcafe", want: false},
 		{provider: "bitbucket", want: true},
 		{provider: "azure", want: false},
@@ -174,13 +175,12 @@ func TestBranchLookupProviders(t *testing.T) {
 }
 
 // TestLiveReadProviders pins the advertised provider lists as literals: a host
-// joins `ready` or `pr-wait` only by flipping its row, and forgejo stays out
-// of both until its live reads exist.
+// joins `ready` or `pr-wait` only by flipping its row.
 func TestLiveReadProviders(t *testing.T) {
 	t.Parallel()
 	for name, got := range map[string][]string{"ready": ReadyProviders(), "pr-wait": PRWaitProviders()} {
-		if !slices.Equal(got, []string{"bitbucket", "github", "gitlab"}) {
-			t.Errorf("%s providers = %v, want [bitbucket github gitlab]", name, got)
+		if !slices.Equal(got, []string{"bitbucket", "forgejo", "github", "gitlab"}) {
+			t.Errorf("%s providers = %v, want [bitbucket forgejo github gitlab]", name, got)
 		}
 	}
 }

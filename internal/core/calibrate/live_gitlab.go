@@ -54,8 +54,8 @@ func decodeGitLabLivePR(stdout string) (map[string]any, bool) {
 // vocabulary the report shares.
 func gitlabLivePRMap(m map[string]any) map[string]any {
 	out := map[string]any{
-		"headRefOid": gitlabLiveHead(m),
-		"state":      gitlabLiveState(m),
+		liveHeadRefOid: gitlabLiveHead(m),
+		liveState:      gitlabLiveState(m),
 	}
 	if s, ok := m["merged_at"].(string); ok && s != "" {
 		out["mergedAt"] = s

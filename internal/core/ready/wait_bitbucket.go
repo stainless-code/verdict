@@ -106,7 +106,7 @@ func bitbucketWaitReviews(ctx context.Context, st *state, doc map[string]any) (r
 		if unreadable {
 			return "", "", waitReadFailed()
 		}
-		rows = append(rows, map[string]any{keyID: bitbucket.CommentID(root), "notes": live[i].Notes, "resolved": resolved})
+		rows = append(rows, map[string]any{keyID: bitbucket.CommentID(root), keyNotes: live[i].Notes, "resolved": resolved})
 	}
 	slices.SortStableFunc(rows, func(a, b map[string]any) int { return strings.Compare(jq.R(a[keyID]), jq.R(b[keyID])) })
 	return jq.Compact(participants), jq.Compact(rows), nil

@@ -20,6 +20,7 @@ func (st *state) runReactions(ctx context.Context, dir string) (*Response, *core
 	if reactionsUnsupported(dir) {
 		return nil, st.withWarnings(reactionsRefusal(dir))
 	}
+	st.provider = cmp.Or(readcommon.ProviderOf(dir), providerGitHub)
 	entries, reviewID, _, ref := st.liveBundle(dir)
 	if ref != nil {
 		return nil, ref
@@ -46,7 +47,7 @@ func bundleCapabilities(dir string) core.HostCapabilities {
 }
 
 func reactionsRefusal(dir string) *core.RefusalError {
-	const message = "calibrate --reactions supports posted GitHub reviews only"
+	const message = "calibrate --reactions supports posted GitHub and Forgejo reviews only"
 	if reason := bundleCapabilities(dir).ReactionsReason(); reason != "" && !isLocalDir(dir) {
 		return &core.RefusalError{Code: codeProviderUnimplemented, Message: core.Msgf("%s (%s)", message, reason)}
 	}
@@ -70,6 +71,9 @@ func (st *state) reactionReadFailed() *core.RefusalError {
 }
 
 func (st *state) readReactionComments(ctx context.Context, entries []any, reviewID string) ([]any, string, *core.RefusalError) {
+	if st.provider == providerForgejo {
+		return st.readForgejoReactions(ctx, entries, reviewID)
+	}
 	base := "repos/" + st.req.Repo
 	comments, ok := threadscore.ReviewComments(ctx, st.reactionRead, st.req.Repo, st.req.Pr)
 	if !ok {

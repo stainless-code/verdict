@@ -30,6 +30,7 @@ var liveHosts = map[string]liveHost{
 	providerGitHub:    {pr: githubLivePR, changed: githubLiveChanged},
 	providerGitLab:    {pr: gitlabLivePR, changed: gitlabLiveChanged},
 	providerBitbucket: {pr: bitbucketLivePR, changed: bitbucketLiveChanged},
+	providerForgejo:   {pr: forgejoLivePR, changed: forgejoLiveChanged},
 }
 
 // liveHostFor resolves the join surface for one provider: false names a

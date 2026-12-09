@@ -94,13 +94,32 @@ type parityWire struct {
 	// readable rewrites the thread pages so the node whose resolution cannot be
 	// read reads as open. It is set on a host whose pr-wait refuses an
 	// unreadable resolution instead of carrying it through.
-	readable    func(stdout string) string
+	readable func(stdout string) string
+	// signalPage names the route whose answer carries the paging signal, when
+	// that is not the last thread page.
+	signalPage  func() string
 	resolvedKey string
 	// ci names the route ready's CI read hits.
 	ci string
 }
 
 var parityWires = map[string]parityWire{
+	"forgejo": {
+		routes: forgejoParity, resolvedKey: "resolved", threadPages: forgejoThreadPages, signalPage: forgejoSignalPage,
+		ci:  forgejoRead + "-i " + forgejoRepo + "/commits/" + parityNewHead + "/status?limit=50&page=1",
+		ids: map[string]string{"A": "101", "B": "102", "C": "103", "D": "105", "G": "108"},
+		// Every comment of the story is on one of these two reviews. Forgejo
+		// logins are unique, so the forgery is another account's comment.
+		forge: func(stdout string) string {
+			return strings.ReplaceAll(stdout, `"login": "verdict-bot"`, `"login": "mallory"`)
+		},
+		unsignalled: map[string]string{
+			"no paging signal":         "HTTP/2 200 \r\n\r\n[]",
+			"unreadable paging signal": "HTTP/2 200 \r\nX-Total-Count: many\r\n\r\n[]",
+			"a refusal behind a proxy": "HTTP/1.1 200 Connection established\r\n\r\nHTTP/2 403 \r\nX-Total-Count: 2\r\n\r\n[]",
+		},
+		readable: func(stdout string) string { return strings.ReplaceAll(stdout, `"resolver": "yes"`, `"resolver": null`) },
+	},
 	"github": {
 		routes: githubParity, resolvedKey: "isResolved", threadPages: githubThreadPages,
 		ci: "gh pr checks 7 --repo acme/app --json bucket,name,state", endless: endlessGitHub(),
@@ -192,6 +211,49 @@ func bitbucketParity(t *testing.T, story *parityStory) parityRoutes {
 		bitbucketFollow + bitbucketAPI + "/statuses?pagelen=100": {Stdout: `{"values":[]}`},
 		bitbucketFollow + bitbucketRepo + "/diffstat/" + parityNewHead + ".." + parityHead + "?topic=false&pagelen=100": marshal(t,
 			map[string]any{"values": rows}),
+	}
+}
+
+const (
+	forgejoRead = "curl --config - -sf "
+	forgejoRepo = "https://forgejo.invalid/api/v1/repos/acme/app"
+	forgejoPull = forgejoRepo + "/pulls/7"
+)
+
+// forgejoReviewsPage is one page of the review list, which `-i` reads for the
+// total in its header.
+func forgejoReviewsPage(page int) string {
+	return forgejoRead + "-i " + forgejoPull + "/reviews?limit=50&page=" + strconv.Itoa(page)
+}
+
+func forgejoThreadPages() []string {
+	return []string{forgejoRead + forgejoPull + "/reviews/301/comments", forgejoRead + forgejoPull + "/reviews/302/comments"}
+}
+
+// forgejoSignalPage is the review list's last page, the one that says whether
+// the walk is over.
+func forgejoSignalPage() string { return forgejoReviewsPage(2) }
+
+func forgejoParity(t *testing.T, story *parityStory) parityRoutes {
+	t.Helper()
+	pages := forgejoThreadPages()
+	files := make([]any, 0, len(story.Changed))
+	for _, path := range story.Changed {
+		files = append(files, map[string]any{"filename": path})
+	}
+	pull := map[string]any{
+		"state": "open", "merged": false, "draft": false, "mergeable": true, "body": parityBody,
+		"head": map[string]any{"sha": parityNewHead}, "user": map[string]any{"login": "mate"},
+	}
+	return parityRoutes{
+		forgejoReviewsPage(1):     {Stdout: "HTTP/2 200 \r\nX-Total-Count: 2\r\n\r\n" + fixture(t, "forgejo/reviews-1.json")},
+		forgejoReviewsPage(2):     {Stdout: "HTTP/2 200 \r\nX-Total-Count: 2\r\n\r\n" + fixture(t, "forgejo/reviews-2.json")},
+		pages[0]:                  {Stdout: fixture(t, "forgejo/comments-301.json")},
+		pages[1]:                  {Stdout: fixture(t, "forgejo/comments-302.json")},
+		forgejoRead + forgejoPull: marshal(t, pull),
+		forgejoRead + "https://forgejo.invalid/api/v1/user":                                         {Stdout: `{"login":"verdict-bot"}`},
+		forgejoRead + "-i " + forgejoRepo + "/commits/" + parityNewHead + "/status?limit=50&page=1": {Stdout: "HTTP/2 200 \r\n\r\n{}"},
+		forgejoRead + forgejoRepo + "/compare/" + parityHead + "..." + parityNewHead:                marshal(t, map[string]any{"files": files}),
 	}
 }
 
@@ -339,7 +401,11 @@ func writeParityBundle(t *testing.T, provider string, story *parityStory) {
 	}
 }
 
-func parityEnv() map[string]string { return map[string]string{"BITBUCKET_TOKEN": "parity-token"} }
+func parityEnv() map[string]string {
+	return map[string]string{
+		"BITBUCKET_TOKEN": "parity-token", "FORGEJO_HOST": "https://forgejo.invalid", "FORGEJO_TOKEN": "parity-token",
+	}
+}
 
 func parityRequest(host *parityHost) core.ReadRequest {
 	return core.ReadRequest{
@@ -524,12 +590,27 @@ func assertCalibrate(t *testing.T, host *parityHost, story *parityStory) {
 	}
 }
 
+// signalLine is the route whose answer carries the paging signal: the host's
+// own page when it names one, else the last thread page.
+func (w *parityWire) signalLine(last string) string {
+	if w.signalPage != nil {
+		return w.signalPage()
+	}
+	return last
+}
+
 // shortReads are the ways a thread read can come back short.
 func shortReads(wire *parityWire) map[string]func(*parityHost) {
 	last := func(h *parityHost) (string, core.Result) {
 		pages := wire.threadPages()
 		line := pages[len(pages)-1]
 		return line, h.routes[line]
+	}
+	signal := func(stdout string) func(*parityHost) {
+		return func(h *parityHost) {
+			line, _ := last(h)
+			h.routes[wire.signalLine(line)] = core.Result{Stdout: stdout}
+		}
 	}
 	answers := func(stdout string) func(*parityHost) {
 		return func(h *parityHost) {
@@ -552,7 +633,7 @@ func shortReads(wire *parityWire) map[string]func(*parityHost) {
 		"not a thread list": answers(`{"message":"nope"}`),
 	}
 	for name, stdout := range wire.unsignalled {
-		cases[name] = answers(stdout)
+		cases[name] = signal(stdout)
 	}
 	if wire.endless != nil {
 		cases["pages past the limit"] = func(h *parityHost) { h.endless = wire.endless }

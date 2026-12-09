@@ -169,7 +169,7 @@ func TestCalibrateLiveGolden(t *testing.T) {
 		t.Helper()
 		mkPRBundle(t, dir, "5101")
 		writeFiles(t, dir, map[string]string{
-			".verdict/state/5101/PR.json": `{"provider":"forgejo","number":5101,` +
+			".verdict/state/5101/PR.json": `{"provider":"gitcafe","number":5101,` +
 				`"head_sha":"` + headA + `"}`,
 			".verdict/state/5101/findings.json": mixedFindings(),
 			".verdict/state/5101/post.json":     postDoc(headA, 99),

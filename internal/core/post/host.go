@@ -74,6 +74,8 @@ func replierFor(provider string) hostReplier {
 		return gitlabHost{}
 	case providerBitbucket:
 		return bitbucketHost{}
+	case providerForgejo:
+		return forgejoHost{}
 	default:
 		return nil
 	}

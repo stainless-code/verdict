@@ -93,8 +93,8 @@ assert_json_field "one-shot without timeout outcome" condition-unmet '.data.outc
 assert_json_field "one-shot without timeout observations" 1 '.data.observations'
 assert_json_field "one-shot counts no inconsistency" 0 '.data.inconsistent_observations'
 
-run_review pr-wait acme/app 42 --until merged --timeout 5s --provider forgejo --json
-assert_exit "Forgejo refuses explicitly" 1
+run_review pr-wait acme/app 42 --until merged --timeout 5s --provider gitcafe --json
+assert_exit "a fetch-only host refuses explicitly" 1
 assert_refusal "unsupported host" provider-unimplemented
 hoststub_assert_all_routed
 

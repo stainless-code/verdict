@@ -51,11 +51,11 @@ func TestWaitProbeConditionalAndFailedChecks(t *testing.T) {
 }
 
 func TestWaitProbeUnsupported(t *testing.T) {
-	for _, provider := range []string{"forgejo", "gitcafe", "azure", "bogus"} {
+	for _, provider := range []string{"gitcafe", "azure", "bogus"} {
 		host := &waitHost{}
 		_, err := (&WaitProbe{}).Read(t.Context(), &core.ReadRequest{Runtime: &core.Runtime{Commander: host}}, provider, "merged")
 		ref, ok := errors.AsType[*core.RefusalError](err)
-		want := "pr-wait has no live reads for " + provider + " — supported hosts: bitbucket, github, gitlab"
+		want := "pr-wait has no live reads for " + provider + " — supported hosts: bitbucket, forgejo, github, gitlab"
 		if !ok || ref.Code != "provider-unimplemented" || ref.Message != want || len(host.calls) != 0 {
 			t.Fatalf("provider %s: ref=%v calls=%v", provider, err, host.calls)
 		}
@@ -138,6 +138,9 @@ func TestWaitRejectsHeadRace(t *testing.T) {
 	}
 }
 
+// waitTunnel is the answer an HTTPS proxy prints before the host's own.
+const waitTunnel = "HTTP/1.1 200 Connection established\r\n\r\n"
+
 func TestWaitParsePullStatusLines(t *testing.T) {
 	body := `{"state":"open","head":{"sha":"abc"}}`
 	cached := map[string]any{"state": "open", "head": map[string]any{"sha": "cached"}}
@@ -156,6 +159,9 @@ func TestWaitParsePullStatusLines(t *testing.T) {
 		{name: "304 without cache fails", status: "HTTP/1.1 304 Not Modified", wantErr: true},
 		{name: "500 fails", status: "HTTP/2 500", body: body, wantErr: true},
 		{name: "missing http prefix fails", status: "200 OK", body: body, wantErr: true},
+		{name: "proxied 200", status: waitTunnel + "HTTP/2 200", body: body, wantSHA: "abc"},
+		{name: "proxied 403 fails", status: waitTunnel + "HTTP/2 403", body: body, wantErr: true},
+		{name: "proxied 304", status: waitTunnel + "HTTP/2 304", cached: cached, wantSHA: "cached"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

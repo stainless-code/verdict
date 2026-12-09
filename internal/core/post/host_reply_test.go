@@ -67,16 +67,16 @@ func assertReplyStdin(t *testing.T, stdin string) {
 	}
 }
 
-// TestReplyThreadRefusesUnsupportedHost pins the capability gate: Forgejo gets
+// TestReplyThreadRefusesUnsupportedHost pins the capability gate: GitCafe gets
 // a typed refusal and the host is never called.
 func TestReplyThreadRefusesUnsupportedHost(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{}}
-	_, ref := ReplyThread(context.Background(), cmdr, "forgejo", nil,
+	_, ref := ReplyThread(context.Background(), cmdr, "gitcafe", nil,
 		"acme/app", "7", "101", "PRRT_1", "answer")
 	if ref == nil || ref.Code != "provider-unimplemented" {
 		t.Fatalf("refusal = %+v, want provider-unimplemented", ref)
 	}
-	reason := core.CapabilitiesFor("forgejo").ThreadReplyReason()
+	reason := core.CapabilitiesFor("gitcafe").ThreadReplyReason()
 	if !strings.Contains(ref.Message, reason) {
 		t.Errorf("message %q did not name the reason %q", ref.Message, reason)
 	}

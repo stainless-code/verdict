@@ -1,0 +1,24 @@
+[
+  {
+    "id": 101,
+    "pull_request_review_id": 301,
+    "path": "a.go",
+    "position": 1,
+    "original_position": 0,
+    "body": "Finding A with enough substance to be posted.\n\n<!-- verdict-finding sig=a111111111111111111111111111111111111111 -->",
+    "user": { "login": "verdict-bot" },
+    "resolver": null,
+    "created_at": "2026-01-01T00:00:01Z"
+  },
+  {
+    "id": 102,
+    "pull_request_review_id": 301,
+    "path": "b.go",
+    "position": 1,
+    "original_position": 0,
+    "body": "Finding B with enough substance to be posted.\n\n<!-- verdict-finding sig=b111111111111111111111111111111111111111 -->",
+    "user": { "login": "verdict-bot" },
+    "resolver": { "login": "mate" },
+    "created_at": "2026-01-01T00:00:02Z"
+  }
+]

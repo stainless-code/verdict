@@ -223,8 +223,8 @@ func forgejoProvider() *ciProvider {
 				"          GITHUB_TOKEN: \"\"\n" +
 				"          FORGEJO_TOKEN: \"\"\n",
 			fetchFlag: " --provider forgejo",
-			// ready --check refuses provider-unimplemented on a Forgejo bundle,
-			// so the step would fail every pull request. The gate still blocks.
+			// The workflow carries no readiness step for Forgejo yet; the gate
+			// step still blocks on the review itself.
 			readyStep: "",
 		},
 	}

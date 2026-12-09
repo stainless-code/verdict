@@ -1,0 +1,46 @@
+[
+  {
+    "id": 103,
+    "pull_request_review_id": 302,
+    "path": "c.go",
+    "position": 1,
+    "original_position": 0,
+    "body": "Finding C with enough substance to be posted.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->",
+    "user": { "login": "verdict-bot" },
+    "resolver": null,
+    "created_at": "2026-01-02T00:00:01Z"
+  },
+  {
+    "id": 104,
+    "pull_request_review_id": 302,
+    "path": "c.go",
+    "position": 1,
+    "original_position": 0,
+    "body": "Why is this a problem?",
+    "user": { "login": "mate" },
+    "resolver": null,
+    "created_at": "2026-01-02T00:00:02Z"
+  },
+  {
+    "id": 105,
+    "pull_request_review_id": 302,
+    "path": "d.go",
+    "position": 1,
+    "original_position": 0,
+    "body": "Finding D with enough substance to be posted.\n\n<!-- verdict-finding sig=d111111111111111111111111111111111111111 -->",
+    "user": { "login": "verdict-bot" },
+    "resolver": { "login": "mate" },
+    "created_at": "2026-01-02T00:00:03Z"
+  },
+  {
+    "id": 108,
+    "pull_request_review_id": 302,
+    "path": "g.go",
+    "position": 1,
+    "original_position": 0,
+    "body": "A comment whose resolver the host wrote in no shape it defines.",
+    "user": { "login": "mate" },
+    "resolver": "yes",
+    "created_at": "2026-01-02T00:00:04Z"
+  }
+]

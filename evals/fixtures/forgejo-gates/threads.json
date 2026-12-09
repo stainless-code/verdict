@@ -1,0 +1,36 @@
+{
+  "schema_version": "1",
+  "provider": "forgejo",
+  "pr": 7,
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "fetched_at": "2026-11-01T00:00:00Z",
+  "truncated": false,
+  "threads": [
+    {
+      "id": "401",
+      "path": "notes.txt",
+      "line": 2,
+      "start_line": null,
+      "side": "RIGHT",
+      "resolved": false,
+      "outdated": false,
+      "url": null,
+      "author": "rev",
+      "author_id": "rev",
+      "author_kind": "verdict",
+      "finding_sig": "cccccccccccccccccccccccccccccccccccccccc",
+      "kind": "review-comment",
+      "comments": [
+        {
+          "id": "401",
+          "author": "rev",
+          "author_id": "rev",
+          "author_kind": "verdict",
+          "body": "Fixed body here with enough substance.\n\n<!-- verdict-finding sig=cccccccccccccccccccccccccccccccccccccccc -->",
+          "truncated": false,
+          "created_at": "2026-11-01T10:00:00Z"
+        }
+      ]
+    }
+  ]
+}

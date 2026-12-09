@@ -258,9 +258,9 @@ func TestWaitGitLabEndToEnd(t *testing.T) {
 // the table at request time, not from deep inside a poll.
 func TestWaitRefusesUnsupportedProviderBeforeAnyRead(t *testing.T) {
 	req, host, _ := waitTestRequest(t, "merged")
-	req.Provider = "forgejo"
+	req.Provider = "gitcafe"
 	_, ref := Wait(t.Context(), req)
-	want := "pr-wait has no live reads for forgejo — supported hosts: bitbucket, github, gitlab"
+	want := "pr-wait has no live reads for gitcafe — supported hosts: bitbucket, forgejo, github, gitlab"
 	if ref == nil || ref.Code != "provider-unimplemented" || ref.Message != want || host.polls != 0 {
 		t.Fatalf("ref=%v polls=%d", ref, host.polls)
 	}

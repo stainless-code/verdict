@@ -53,3 +53,31 @@ func TestForgejoReviewListWithNoTotalRefuses(t *testing.T) {
 		}
 	}
 }
+
+// TestForgejoReviewListReadsTheHostsStatusBehindAProxy: a tunnel's 200 never
+// stands for the host's answer. A proxied 403 refuses on both fetch paths, and
+// a direct or a proxied 200 reads.
+func TestForgejoReviewListReadsTheHostsStatusBehindAProxy(t *testing.T) {
+	t.Parallel()
+	tunnel := "HTTP/1.1 200 Connection established\r\n\r\n"
+	ok := "HTTP/2 200 \r\nx-total-count: 0\r\n\r\n[]"
+	denied := "HTTP/2 403 \r\nx-total-count: 0\r\n\r\n{\"message\":\"no\"}"
+	for _, tc := range []struct {
+		name, answer string
+		refused      bool
+	}{
+		{name: "direct 200", answer: ok},
+		{name: "proxied 200", answer: tunnel + ok},
+		{name: "proxied 403", answer: tunnel + denied, refused: true},
+		{name: "direct 403", answer: denied, refused: true},
+	} {
+		out := map[string]scriptResult{forgejoReviewPage(1): {stdout: tc.answer}}
+		_, _, feedErr := forgejoThreadFeed(context.Background(), forgejoFeedSession(t, out), "o/r", "7", "")
+		fetchErr := forgejoThreads(context.Background(), forgejoFeedSession(t, out), t.TempDir(), forgejoCred(t), forgejoAPI, "7", `{}`)
+		for name, err := range map[string]error{"threads": feedErr, "fetch": fetchErr} {
+			if (err != nil) != tc.refused {
+				t.Errorf("%s %s: err = %v, want refused=%v", tc.name, name, err, tc.refused)
+			}
+		}
+	}
+}

@@ -15,6 +15,12 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
+// The canonical keys every host's live read folds onto.
+const (
+	liveHeadRefOid = "headRefOid"
+	liveState      = "state"
+)
+
 func (st *state) runLive(ctx context.Context, dir string) *core.RefusalError {
 	host, refusal := st.liveHost(dir)
 	if refusal != nil {
@@ -120,7 +126,7 @@ func decodeLivePR(stdout string) (map[string]any, bool) {
 }
 
 func liveHead(live map[string]any) string {
-	return jq.StrOf(live["headRefOid"])
+	return jq.StrOf(live[liveHeadRefOid])
 }
 
 type outcome struct {

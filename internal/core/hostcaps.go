@@ -138,6 +138,7 @@ var hostCapabilities = map[string]HostCapabilities{
 	providerForgejo: {
 		Provider: providerForgejo, Fetch: true, Post: true,
 		InlineAnchors: true, Approve: true, RequestChanges: true,
+		ThreadReply: true, Ready: true, PRWait: true, Calibrate: true, Reactions: true,
 	},
 	providerBitbucket: {
 		Provider: providerBitbucket, Fetch: true, Post: true, InlineAnchors: true,

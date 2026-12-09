@@ -23,6 +23,14 @@ const (
 	keyStatusKey        = "key"
 	keyStatusState      = "state"
 	keyUser             = "user"
+	// The canonical keys every host's live read folds onto, shared by the tail.
+	keyHeadRefOid = "headRefOid"
+	keyIsDraft    = "isDraft"
+	keyState      = keyStatusState
+	keyMergeable  = "mergeable"
+	keyMergeState = "mergeStateStatus"
+	keyBody       = "body"
+	keyNotes      = "notes"
 	// bitbucketStateFailed is a status or a git check that did not pass.
 	bitbucketStateFailed = "FAILED"
 	// bitbucketStateStopped is a status that was stopped before it finished.
@@ -97,8 +105,8 @@ func bitbucketLiveMap(pull *postcore.BitbucketPull) (map[string]any, bool) {
 		body = jq.StrOf(summary["raw"])
 	}
 	return map[string]any{
-		"isDraft": draft, "state": state, "body": body, "headRefOid": pull.Head,
-		"mergeable": mergeUnknown, "mergeStateStatus": mergeUnknown,
+		keyIsDraft: draft, keyState: state, keyBody: body, keyHeadRefOid: pull.Head,
+		keyMergeable: mergeUnknown, keyMergeState: mergeUnknown,
 	}, true
 }
 
@@ -112,12 +120,12 @@ func bitbucketMergeability(ctx context.Context, st *state, bb *postcore.Bitbucke
 		return
 	}
 	mergeable, blocked, why := bitbucketMergeChecks(rows)
-	st.live["mergeable"] = mergeable
+	st.live[keyMergeable] = mergeable
 	switch {
 	case blocked:
-		st.live["mergeStateStatus"] = "BLOCKED"
+		st.live[keyMergeState] = "BLOCKED"
 	case mergeable == mergeMergeable:
-		st.live["mergeStateStatus"] = "CLEAN"
+		st.live[keyMergeState] = "CLEAN"
 	}
 	if why != "" {
 		bitbucketMergeUnknown(st, why)
@@ -224,7 +232,7 @@ func bitbucketHeadStatuses(ctx context.Context, st *state) ([]map[string]any, er
 	if ref != nil {
 		return nil, unreadChecks(ref.Message)
 	}
-	pull := postcore.BitbucketPull{Head: liveString(st.live, "headRefOid")}
+	pull := postcore.BitbucketPull{Head: liveString(st.live, keyHeadRefOid)}
 	return bitbucketStatusesOf(ctx, bb, &pull)
 }
 

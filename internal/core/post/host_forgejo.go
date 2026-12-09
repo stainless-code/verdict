@@ -231,13 +231,12 @@ func forgejoMessage(body string) string {
 	return jq.StrOf(m["message"])
 }
 
-// parseForgejoResponse splits one `curl -i` document at its first blank line
-// and reads the status code out of the status line. A line feed and a CRLF
-// document parse the same, and a response with headers but no body is a valid
-// answer.
+// parseForgejoResponse reads the status code out of the last status line of one
+// `curl -i` document, so a proxy's tunnel answer never stands for the host's. A
+// line feed and a CRLF document parse the same, and a response with headers but
+// no body is a valid answer.
 func parseForgejoResponse(raw string) (forgejoHTTP, bool) {
-	text := strings.ReplaceAll(raw, "\r\n", "\n")
-	head, body, _ := strings.Cut(text, "\n\n")
+	head, body := curlauth.FinalResponse(strings.ReplaceAll(raw, "\r\n", "\n"))
 	fields := strings.Fields(strings.SplitN(head, "\n", 2)[0])
 	if len(fields) < 2 || !strings.HasPrefix(fields[0], "HTTP/") {
 		return forgejoHTTP{}, false
@@ -298,6 +297,9 @@ func forgejoRead(ctx context.Context, cmdr Commander, auth curlauth.Credential, 
 	res, err := runReadRetry(ctx, cmdr, &core.Command{Argv: argv, Stdin: strings.NewReader(stdin)})
 	if err != nil {
 		return "", res.Stderr, err
+	}
+	if res.StdoutTruncated {
+		return "", errThreadsTooLarge.Error(), errThreadsTooLarge
 	}
 	return res.Stdout, res.Stderr, nil
 }
@@ -575,19 +577,18 @@ func (forgejoHost) selfLogin(ctx context.Context, cmdr Commander, env map[string
 func (forgejoHost) listSummaryComments(ctx context.Context, cmdr Commander, env map[string]string,
 	repo, pr string,
 ) ([]summaryRemoteComment, error) {
-	auth, api, ref := forgejo.APIBase(env)
+	auth, base, ref := forgejo.Resolve(env, repo, pr)
 	if ref != nil {
 		return nil, forgejoRefusal(ref)
 	}
-	endpoint := api + "/repos/" + repo + "/issues/" + pr + "/comments"
-	read := func(url string) ([]map[string]any, error) {
-		raw, _, err := forgejoRead(ctx, cmdr, auth, url)
-		if err != nil {
-			return nil, err
-		}
-		return publicationList(raw)
+	// The list takes no page or limit and answers every comment, so one read is
+	// the whole list; a paged walk would only ask the host for a window it
+	// ignores.
+	raw, _, err := forgejoRead(ctx, cmdr, auth, forgejo.IssueCommentsURL(base))
+	if err != nil {
+		return nil, err
 	}
-	items, err := readPages(endpoint, read)
+	items, err := publicationList(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -597,21 +598,27 @@ func (forgejoHost) listSummaryComments(ctx context.Context, cmdr Commander, env 
 func (forgejoHost) createSummaryComment(ctx context.Context, cmdr Commander, env map[string]string,
 	repo, pr, body string,
 ) (summaryRemoteComment, error) {
-	auth, api, ref := forgejo.APIBase(env)
+	auth, base, ref := forgejo.Resolve(env, repo, pr)
 	if ref != nil {
 		return summaryRemoteComment{}, forgejoRefusal(ref)
 	}
-	return forgejoSummaryWrite(ctx, cmdr, auth, methodPost, api+"/repos/"+repo+"/issues/"+pr+"/comments", body)
+	return forgejoSummaryWrite(ctx, cmdr, auth, methodPost, forgejo.IssueCommentsURL(base), body)
 }
 
 func (forgejoHost) updateSummaryComment(ctx context.Context, cmdr Commander, env map[string]string,
-	repo, _, commentID, body string,
+	repo, pr, commentID, body string,
 ) (summaryRemoteComment, error) {
-	auth, api, ref := forgejo.APIBase(env)
+	auth, base, ref := forgejo.Resolve(env, repo, pr)
 	if ref != nil {
 		return summaryRemoteComment{}, forgejoRefusal(ref)
 	}
-	return forgejoSummaryWrite(ctx, cmdr, auth, methodPatch, api+"/repos/"+repo+"/issues/comments/"+commentID, body)
+	url, ok := forgejo.CommentURL(base, commentID)
+	if !ok {
+		return summaryRemoteComment{}, forgejoRefusal(&core.RefusalError{
+			Code: forgejo.CodeBadTarget, Message: core.Msgf("forgejo needs a numeric comment id, got %q", commentID),
+		})
+	}
+	return forgejoSummaryWrite(ctx, cmdr, auth, methodPatch, url, body)
 }
 
 func forgejoSummaryWrite(ctx context.Context, cmdr Commander, auth curlauth.Credential,

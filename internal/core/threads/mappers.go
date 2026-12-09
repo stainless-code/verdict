@@ -294,7 +294,6 @@ func forgejoThread(conversation []map[string]any) Thread {
 	t := Thread{
 		ID:       idStr(root[keyID]),
 		Path:     str(root, keyPath),
-		Resolved: forgejo.Resolved(root),
 		Kind:     KindReview,
 		Comments: make([]Comment, 0, len(conversation)),
 	}
@@ -302,6 +301,7 @@ func forgejoThread(conversation []map[string]any) Thread {
 		body, truncated := CapBody(str(m, keyBody))
 		t.Comments = append(t.Comments, plainComment(m, str(obj(m["user"]), keyLogin), body, truncated))
 	}
+	t.Resolved, _ = forgejo.Resolution(root)
 	forgejoAnchor(root, &t)
 	if url := str(root, "html_url"); url != "" {
 		t.URL = &url

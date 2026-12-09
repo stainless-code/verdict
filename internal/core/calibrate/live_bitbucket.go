@@ -28,7 +28,7 @@ func bitbucketLivePR(ctx context.Context, st *state) (map[string]any, *core.Refu
 	if err != nil || !ok || pull.Head == "" {
 		return nil, refusal
 	}
-	return map[string]any{"headRefOid": pull.Head, "state": state}, nil
+	return map[string]any{liveHeadRefOid: pull.Head, liveState: state}, nil
 }
 
 // bitbucketLiveChanged lists the files changed between the reviewed head and

@@ -38,11 +38,11 @@ func usageText() string {
 		"    directory is written and no agent runs. Built-in secret paths stay withheld whatever\n" +
 		"    --ignore and --no-default-excludes say.\n" +
 		"    Provider scope: record/report/triage/show/next run on any provider bundle; post submits to GitHub,\n" +
-		"    GitLab, and Forgejo (GitLab takes an approval but has no request-changes event — a bound\n" +
+		"    GitLab, Forgejo, Bitbucket, and Azure (GitLab takes an approval but has no request-changes event — a bound\n" +
 		"    request-changes posts as a comment; post.json records the withheld capability in withheld[]); live\n" +
-		"    calibrate and ready run on GitHub, GitLab, and Bitbucket; adopt needs one verdict can post to (forgejo, github,\n" +
-		"    gitlab); the rest refuse typed (provider-unimplemented; a local bundle has its own code — post/ready\n" +
-		"    no-pr-target, calibrate no-threads, adopt bad-target). calibrate --probe is offline and runs on any\n" +
+		"    calibrate and ready run on GitHub, GitLab, Forgejo, and Bitbucket; adopt needs one verdict can post to (azure,\n" +
+		"    bitbucket, forgejo, github, gitlab); the rest refuse typed (provider-unimplemented; a local bundle has its\n" +
+		"    own code — post/ready no-pr-target, calibrate no-threads, adopt bad-target). calibrate --probe is offline and runs on any\n" +
 		"    bundle. Incremental re-review (--base-sha/--since) runs on GitHub and GitLab; other providers write\n" +
 		"    incremental.diff.note.\n" +
 		"    diffs over 512000 bytes refuse with a split, narrow, or exclude hint, then the two exclusions that\n" +
@@ -195,7 +195,7 @@ func usageText() string {
 		"    changes no count; bare, it reads the panel pinned in the bundle and refuses without one.\n" +
 		"  adopt <owner/repo> <pr> --from <local-slug> [--json]\n" +
 		"    carry a local bundle's findings into a fresh PR fetch for posting (re-anchors, stamps handoff).\n" +
-		"    Adopt-into needs a bundle verdict can post to (forgejo, github, gitlab): other hosts refuse\n" +
+		"    Adopt-into needs a bundle verdict can post to (azure, bitbucket, forgejo, github, gitlab): other hosts refuse\n" +
 		"    typed (provider-unimplemented, naming the host).\n" +
 		"  ingest <owner/repo> <pr> --from sarif <file|-> [--json]\n" +
 		"    import OASIS SARIF 2.1.0 results from any static analyzer into the target bundle's\n" +
@@ -259,7 +259,7 @@ func usageText() string {
 		"    A secret-shaped value in the review text refuses post-secret-shaped before any host\n" +
 		"    call (--dry-run warns instead); --allow-secret-values publishes it and post.json\n" +
 		"    records the shapes it let through.\n" +
-		"    GitHub, GitLab, and Forgejo PR bundles submit; local bundles refuse typed (no-pr-target) and\n" +
+		"    GitHub, GitLab, Forgejo, Bitbucket, and Azure PR bundles submit; local bundles refuse typed (no-pr-target) and\n" +
 		"    the other providers refuse typed (provider-unimplemented).\n" +
 		"  triage <owner/repo> <pr> --sig <sig> --status <open|addressed|wont-fix|false-positive|deferred>\n" +
 		"        --rationale \"...\" [--force] [--dry-run]\n" +
@@ -380,7 +380,7 @@ func usageText() string {
 		"  ready <owner/repo> <pr> [--json] [--check] [--filter] [--wait-for build --timeout D]\n" +
 		"    advisory by default (exit 0): CI state, open threads, draft/conflict,\n" +
 		"    description completeness. Prints blockers with actions + recommendation\n" +
-		"    (review/wait/nudge-author). GitHub, GitLab, and Bitbucket PR bundles; local bundles refuse\n" +
+		"    (review/wait/nudge-author). GitHub, GitLab, Forgejo, and Bitbucket PR bundles; local bundles refuse\n" +
 		"    (no-pr-target) and other providers refuse typed (provider-unimplemented).\n" +
 		"    --check opts into gating (same output, machine exits): 0 ready, 1 blockers\n" +
 		"    or wait, 2 usage, 3 tool error. Without --check the run stays advisory:\n" +
@@ -452,8 +452,8 @@ func usageText() string {
 		"    whose finding the local store marks addressed; with --thread, only the named\n" +
 		"    ids, and each must still be verdict-authored (a human thread refuses).\n" +
 		"    --dry-run lists what would be resolved and makes zero writes; a real run\n" +
-		"    makes one host write per thread and writes threads-resolve.json. GitHub and\n" +
-		"    GitLab carry it; Forgejo refuses typed (no documented resolve endpoint).\n" +
+		"    makes one host write per thread and writes threads-resolve.json. GitHub,\n" +
+		"    GitLab, and Bitbucket carry it; Forgejo and Azure refuse typed (no documented resolve endpoint).\n" +
 		"  drain <owner/repo> <pr> [--provider <p>] [--max-threads <1-100>] [--json]\n" +
 		"        [--agent <name> [--timeout <secs>] [--allow-agent-tooling] [--allow-agent-shell]\n" +
 		"        [-- <agent args>...]]\n" +

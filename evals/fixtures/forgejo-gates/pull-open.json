@@ -1,0 +1,14 @@
+{
+  "number": 7,
+  "state": "open",
+  "merged": false,
+  "draft": false,
+  "mergeable": true,
+  "body": "Fixes the retry count so the third attempt runs.",
+  "user": {
+    "login": "mate"
+  },
+  "head": {
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

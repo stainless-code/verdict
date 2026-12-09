@@ -1,0 +1,11 @@
+{
+  "state": "success",
+  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "total_count": 1,
+  "statuses": [
+    {
+      "context": "build",
+      "status": "success"
+    }
+  ]
+}
