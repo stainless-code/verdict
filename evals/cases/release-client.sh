@@ -45,7 +45,7 @@ stub "$COPY/bin/gh" gh "case \"\$*\" in
       if [ \"\$1\" = --notes-file ]; then cp \"\$2\" '$COPY/body'; fi
       shift
     done ;;
-  'release download '*) ;;
+  'release download v9.9.9 --repo stainless-code/verdict --dir dist --clobber') ;;
   *) exit 64 ;;
 esac"
 stub "$COPY/bin/goreleaser" goreleaser
