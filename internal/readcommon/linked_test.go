@@ -63,7 +63,7 @@ func TestClosingIssueRefs(t *testing.T) {
 func TestClosingIssuesSearchReturnsOnePage(t *testing.T) {
 	t.Parallel()
 	page := `{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{` +
-		`"totalCount":2,"pageInfo":{"hasNextPage":true},` +
+		`"totalCount":2,"pageInfo":{"hasNextPage":true,"endCursor":"Y3Vyc29yOjIw"},` +
 		`"nodes":[{"number":12,"title":"A","body":null,"url":"https://github.com/acme/app/issues/12",` +
 		`"state":"OPEN","repository":{"nameWithOwner":"acme/app"}},null]}}}}}`
 	nodes, more, err := ClosingIssuesPage(page)
@@ -98,6 +98,33 @@ func TestClosingIssuesSearchRefusesPayloadWithoutData(t *testing.T) {
 		if _, _, err := ClosingIssuesPage(payload); err == nil {
 			t.Errorf("ClosingIssuesPage(%q) = nil error, want a refused payload", payload)
 		}
+	}
+}
+
+// TestClosingIssuesPageRefusesAnUnreadablePageEnd proves a page that does not
+// carry a list, or does not say whether it was the last, is refused rather than
+// read as a complete empty list: the issue it would drop never reaches the
+// review.
+func TestClosingIssuesPageRefusesAnUnreadablePageEnd(t *testing.T) {
+	t.Parallel()
+	const head = `{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{`
+	const tail = `}}}}}`
+	for name, connection := range map[string]string{
+		"no list":                `"pageInfo":{"hasNextPage":false,"endCursor":null}`,
+		"list is not a list":     `"nodes":{},"pageInfo":{"hasNextPage":false,"endCursor":null}`,
+		"no page info":           `"nodes":[]`,
+		"page info without flag": `"nodes":[],"pageInfo":{"endCursor":null}`,
+		"flag is not a boolean":  `"nodes":[],"pageInfo":{"hasNextPage":"false"}`,
+		"more but no cursor":     `"nodes":[],"pageInfo":{"hasNextPage":true}`,
+		"more but empty cursor":  `"nodes":[],"pageInfo":{"hasNextPage":true,"endCursor":""}`,
+	} {
+		if _, _, err := ClosingIssuesPage(head + connection + tail); err == nil {
+			t.Errorf("%s: ClosingIssuesPage = nil error, want a refused page", name)
+		}
+	}
+	nodes, more, err := ClosingIssuesPage(head + `"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}` + tail)
+	if err != nil || more || len(nodes) != 0 {
+		t.Errorf("a complete empty page = %v, %v, %v, want no nodes, not more, no error", nodes, more, err)
 	}
 }
 
