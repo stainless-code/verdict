@@ -135,9 +135,9 @@ jq -n --arg sec "Security boundary bug here with enough substance." \
   --arg secsig "$SEC_SIG" \
   --arg sty "Style nit here with enough substance to keep." \
   --arg stysig "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" \
-  'def root($body; $sig; $resolved): {isResolved:$resolved,comments:{nodes:[
+  'def root($body; $sig; $resolved): {isResolved:$resolved,path:"notes.txt",comments:{nodes:[
      {body:($body + "\n\n<!-- verdict-finding sig=" + $sig + " -->"),path:"notes.txt",viewerDidAuthor:true}]}};
-   {data:{repository:{pullRequest:{reviewThreads:{nodes:[
+   {data:{repository:{pullRequest:{reviewThreads:{pageInfo:{hasNextPage:false},nodes:[
      root($sec; $secsig; true), root($sty; $stysig; false)
    ]}}}}}' > "$EVAL_SANDBOX/cat-threads.json"
 jq -n --arg sig "$SEC_SIG" \

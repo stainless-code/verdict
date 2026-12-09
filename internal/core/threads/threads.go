@@ -73,15 +73,17 @@ type File struct { //nolint:govet // field order is the published property order
 // ID is the host's thread identity (the key a resolution call takes);
 // Comments[0].ID is the root comment id (the key a reply call takes).
 type Thread struct { //nolint:govet // field order is the published property order
-	ID         string    `json:"id"`
-	Path       string    `json:"path"`
-	Line       *int      `json:"line"`
-	StartLine  *int      `json:"start_line"`
-	Side       *string   `json:"side"`
-	Resolved   bool      `json:"resolved"`
-	Outdated   bool      `json:"outdated"`
-	URL        *string   `json:"url"`
-	Author     string    `json:"author"`
+	ID        string  `json:"id"`
+	Path      string  `json:"path"`
+	Line      *int    `json:"line"`
+	StartLine *int    `json:"start_line"`
+	Side      *string `json:"side"`
+	Resolved  bool    `json:"resolved"`
+	Outdated  bool    `json:"outdated"`
+	URL       *string `json:"url"`
+	Author    string  `json:"author"`
+	// AuthorID is set on hosts whose names are not unique.
+	AuthorID   string    `json:"author_id,omitempty"`
 	AuthorKind string    `enum:"human|bot|verdict"            json:"author_kind"`
 	FindingSig *string   `json:"finding_sig"`
 	Kind       string    `enum:"issue-comment|review-comment" json:"kind"`
@@ -92,6 +94,7 @@ type Thread struct { //nolint:govet // field order is the published property ord
 type Comment struct { //nolint:govet // field order is the published property order
 	ID         string `json:"id"`
 	Author     string `json:"author"`
+	AuthorID   string `json:"author_id,omitempty"`
 	AuthorKind string `enum:"human|bot|verdict"   json:"author_kind"`
 	Body       string `json:"body"`
 	Truncated  bool   `json:"truncated,omitempty" receipt:"true"`
@@ -138,7 +141,7 @@ func (t *Thread) wire() *jq.Obj {
 	if t.FindingSig != nil {
 		sig = *t.FindingSig
 	}
-	return jq.NewObj(
+	o := jq.NewObj(
 		"id", t.ID,
 		"path", t.Path,
 		"line", line,
@@ -148,22 +151,28 @@ func (t *Thread) wire() *jq.Obj {
 		"outdated", t.Outdated,
 		"url", url,
 		"author", t.Author,
-		"author_kind", t.AuthorKind,
-		"finding_sig", sig,
-		"kind", t.Kind,
-		"comments", comments,
 	)
+	setAuthorID(o, t.AuthorID)
+	o.Set("author_kind", t.AuthorKind)
+	o.Set("finding_sig", sig)
+	o.Set("kind", t.Kind)
+	o.Set("comments", comments)
+	return o
+}
+
+func setAuthorID(o *jq.Obj, id string) {
+	if id != "" {
+		o.Set("author_id", id)
+	}
 }
 
 // Wire renders one comment in published key order.
 func (c *Comment) Wire() *jq.Obj {
-	o := jq.NewObj(
-		"id", c.ID,
-		"author", c.Author,
-		"author_kind", c.AuthorKind,
-		"body", c.Body,
-		"created_at", c.CreatedAt,
-	)
+	o := jq.NewObj("id", c.ID, "author", c.Author)
+	setAuthorID(o, c.AuthorID)
+	o.Set("author_kind", c.AuthorKind)
+	o.Set("body", c.Body)
+	o.Set("created_at", c.CreatedAt)
 	var receipt *core.Truncation
 	if c.Truncated {
 		receipt = core.ResultCut("response_cap", len(c.Body), nil, nil)

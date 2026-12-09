@@ -532,7 +532,7 @@ func mustGet(m *jq.Obj) any {
 //nolint:revive // malformed legs assert the reason and sidecar inline
 func TestPostRecheckMalformed(t *testing.T) {
 	t.Parallel()
-	graphql := "gh\x00api\x00graphql\x00--paginate\x00-F\x00owner=acme\x00-F\x00name=app\x00-F\x00pr=1\x00-f\x00query=" + queryLiveCount
+	graphql := ghThreadsKey("1")
 	for _, tc := range []struct {
 		name   string
 		stdout string
@@ -547,7 +547,7 @@ func TestPostRecheckMalformed(t *testing.T) {
 				out: map[string]scriptResult{graphql: {stdout: tc.stdout, stderr: "boom-gh-stderr\n"}},
 			}
 			dir := t.TempDir()
-			_, reason, err := postRecheck(context.Background(), cmdr, "acme/app", "1", dir)
+			_, reason, err := recheckThreads(context.Background(), cmdr, nil, providerGitHub, "acme/app", "1", dir)
 			if err == nil {
 				t.Fatalf("%s: malformed threads proceeded", tc.name)
 			}
@@ -653,13 +653,13 @@ func decodeFindingsStore(t *testing.T, path string) []map[string]any {
 // authorship read, the empty thread recheck, and the reviews POST.
 func postCommander(t *testing.T) *scriptCommander {
 	t.Helper()
-	threads := "gh\x00api\x00graphql\x00--paginate\x00-F\x00owner=acme\x00-F\x00name=app\x00-F\x00pr=7\x00-f\x00query=" + queryLiveCount
+	threads := ghThreadsKey("7")
 	out := map[string]scriptResult{
 		"gh\x00api\x00repos/acme/app/pulls/7/reviews\x00--paginate":  {stdout: "[]"},
 		"gh\x00api\x00repos/acme/app/pulls/7/comments\x00--paginate": {stdout: "[]"},
 		"gh\x00api\x00repos/acme/app/pulls/7\x00--jq\x00.head.sha":   {stdout: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"},
 		"gh\x00api\x00user\x00--jq\x00.login":                        {stdout: "someone-else\n"},
-		threads:                                                      {stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`},
+		threads:                                                      {stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`},
 		"gh\x00api\x00repos/acme/app/pulls/7/reviews\x00--method\x00POST\x00--input\x00-\x00--jq\x00" + postJQFilter: {
 			stdout: `{"id":101,"state":"commented","html_url":"https://example.invalid/r/101","submitted_at":"2026-01-01T00:00:00Z"}`,
 		},

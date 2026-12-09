@@ -1,0 +1,62 @@
+[
+  {
+    "id": "A",
+    "individual_note": false,
+    "notes": [
+      {
+        "id": 1,
+        "type": "DiffNote",
+        "body": "Finding A with enough substance to be posted.\n\n<!-- verdict-finding sig=a111111111111111111111111111111111111111 -->",
+        "system": false,
+        "resolvable": true,
+        "resolved": false,
+        "author": {
+          "username": "verdict-bot",
+          "name": "Verdict"
+        },
+        "position": {
+          "new_path": "a.go",
+          "new_line": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "B",
+    "individual_note": false,
+    "notes": [
+      {
+        "id": 1,
+        "type": "DiffNote",
+        "body": "Finding B with enough substance to be posted.\n\n<!-- verdict-finding sig=b111111111111111111111111111111111111111 -->",
+        "system": false,
+        "resolvable": true,
+        "resolved": true,
+        "author": {
+          "username": "verdict-bot",
+          "name": "Verdict"
+        },
+        "position": {
+          "new_path": "b.go",
+          "new_line": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "E",
+    "individual_note": true,
+    "notes": [
+      {
+        "id": 5,
+        "type": null,
+        "body": "A general comment.",
+        "system": false,
+        "resolvable": false,
+        "author": {
+          "username": "carol"
+        }
+      }
+    ]
+  }
+]

@@ -29,7 +29,7 @@ const forgejoOpenComment = `[{"id":9,"path":"a.go","position":3}]`
 func forgejoRecheck(t *testing.T, out map[string]scriptResult) (int, []string, error) {
 	t.Helper()
 	cmdr := &scriptCommander{t: t, out: out}
-	open, _, err := forgejoHost{}.recheck(context.Background(), cmdr, forgejoEnv(), "acme/app", "7", forgejoPostDir(t))
+	open, _, err := recheckThreads(context.Background(), cmdr, forgejoEnv(), providerForgejo, "acme/app", "7", forgejoPostDir(t))
 	calls := make([]string, 0, len(cmdr.calls))
 	for _, call := range cmdr.calls {
 		calls = append(calls, call[len(call)-1])

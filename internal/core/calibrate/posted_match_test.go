@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,7 +33,9 @@ type matchThread struct {
 
 type matchHost struct {
 	provider string
-	threads  []matchThread
+	// compare overrides the GitLab compare answer.
+	compare string
+	threads []matchThread
 }
 
 func (h matchHost) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
@@ -40,7 +43,7 @@ func (h matchHost) Run(_ context.Context, cmd *core.Command) (core.Result, error
 	switch {
 	case strings.HasPrefix(line, "gh api graphql"):
 		return reply(map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequest": map[string]any{
-			"reviewThreads": map[string]any{"nodes": h.githubNodes()},
+			"reviewThreads": map[string]any{"pageInfo": map[string]any{"hasNextPage": false}, "nodes": h.githubNodes()},
 		}}}})
 	case strings.HasPrefix(line, "gh pr view"):
 		return reply(map[string]any{"headRefOid": matchHeadNew, "state": "OPEN"})
@@ -50,6 +53,8 @@ func (h matchHost) Run(_ context.Context, cmd *core.Command) (core.Result, error
 		return reply(map[string]any{"username": "me"})
 	case strings.Contains(line, "/discussions"):
 		return reply(h.gitlabDiscussions())
+	case strings.Contains(line, "/repository/compare") && h.compare != "":
+		return core.Result{Stdout: h.compare}, nil
 	case strings.Contains(line, "/repository/compare"):
 		return reply(map[string]any{"diffs": []any{map[string]any{"new_path": "notes.txt"}}})
 	case strings.HasPrefix(line, "glab api projects/"):
@@ -70,7 +75,7 @@ func (h matchHost) githubNodes() []any {
 		for _, c := range th.comments {
 			comments = append(comments, map[string]any{"body": c.body, "path": "notes.txt", "viewerDidAuthor": c.mine})
 		}
-		nodes = append(nodes, map[string]any{"isResolved": th.resolved, "comments": map[string]any{"nodes": comments}})
+		nodes = append(nodes, map[string]any{"isResolved": th.resolved, "path": "notes.txt", "comments": map[string]any{"nodes": comments}})
 	}
 	return nodes
 }
@@ -219,5 +224,22 @@ func assertMatch(t *testing.T, provider string, tt *matchCase) {
 	result, detail := calibrateOne(t, matchHost{provider: provider, threads: tt.threads}, tt.sig)
 	if result != tt.result || detail != tt.detail {
 		t.Errorf("outcome = %s (%s), want %s (%s)", result, detail, tt.result, tt.detail)
+	}
+}
+
+// TestCalibrateWarnsOnACompareWithNoDiffList: an answer that lists no diffs is
+// not a change that touched no file.
+func TestCalibrateWarnsOnACompareWithNoDiffList(t *testing.T) {
+	t.Parallel()
+	root := writeMatchBundle(t, "gitlab", matchSig)
+	resp, ref := Run(t.Context(), &Request{
+		Runtime: &core.Runtime{Commander: matchHost{provider: "gitlab", compare: `{"message":"nope"}`}},
+		Repo:    "acme/app", Pr: "7", RepoRoot: root,
+	})
+	if ref != nil {
+		t.Fatalf("calibrate refused: %s %s", ref.Code, ref.Message)
+	}
+	if !slices.ContainsFunc(resp.Warnings, func(w string) bool { return strings.HasPrefix(w, "compare unavailable") }) {
+		t.Errorf("warnings = %q; want the compare named as unavailable", resp.Warnings)
 	}
 }

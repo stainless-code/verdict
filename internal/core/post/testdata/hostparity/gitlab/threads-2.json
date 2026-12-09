@@ -1,0 +1,100 @@
+[
+  {
+    "id": "C",
+    "individual_note": false,
+    "notes": [
+      {
+        "id": 1,
+        "type": "DiffNote",
+        "body": "Finding C with enough substance to be posted.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->",
+        "system": false,
+        "resolvable": true,
+        "resolved": false,
+        "author": {
+          "username": "verdict-bot",
+          "name": "Verdict"
+        },
+        "position": {
+          "new_path": "c.go",
+          "new_line": 1
+        }
+      },
+      {
+        "id": 2,
+        "type": "DiffNote",
+        "body": "Why?",
+        "system": false,
+        "resolvable": true,
+        "resolved": false,
+        "author": {
+          "username": "carol",
+          "name": "Carol"
+        },
+        "position": {
+          "new_path": "c.go",
+          "new_line": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "D",
+    "individual_note": false,
+    "notes": [
+      {
+        "id": 1,
+        "type": "DiffNote",
+        "body": "Finding D with enough substance to be posted.\n\n<!-- verdict-finding sig=d111111111111111111111111111111111111111 -->",
+        "system": false,
+        "resolvable": true,
+        "resolved": true,
+        "author": {
+          "username": "verdict-bot",
+          "name": "Verdict"
+        },
+        "position": {
+          "new_path": "d.go",
+          "new_line": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "F",
+    "individual_note": true,
+    "notes": [
+      {
+        "id": 6,
+        "type": null,
+        "body": "added 1 commit",
+        "system": true,
+        "resolvable": false,
+        "author": {
+          "username": "carol"
+        }
+      }
+    ]
+  },
+  {
+    "id": "G",
+    "individual_note": false,
+    "notes": [
+      {
+        "id": 1,
+        "type": "DiffNote",
+        "body": "Not one of ours.",
+        "system": false,
+        "resolvable": true,
+        "resolved": "yes",
+        "author": {
+          "username": "verdict-bot",
+          "name": "Verdict"
+        },
+        "position": {
+          "new_path": "g.go",
+          "new_line": 1
+        }
+      }
+    ]
+  }
+]

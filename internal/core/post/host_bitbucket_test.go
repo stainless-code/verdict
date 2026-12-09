@@ -448,8 +448,7 @@ func TestBitbucketCommentPagination(t *testing.T) {
 			`{"id":2,"content":{"raw":"open two"},"inline":{"path":"a.go","to":5}}` +
 			`],"next":null}`},
 	}}
-	host := bitbucketHost{}
-	open, _, err := host.recheck(context.Background(), cmdr, bitbucketEnv(), "acme/app", "7", dir)
+	open, _, err := recheckThreads(context.Background(), cmdr, bitbucketEnv(), providerBitbucket, "acme/app", "7", dir)
 	if err != nil {
 		t.Fatalf("recheck: %v", err)
 	}
@@ -465,7 +464,7 @@ func TestBitbucketCommentPagination(t *testing.T) {
 			`{"id":1,"content":{"raw":"open one"},"inline":{"path":"a.go","to":4}}` +
 			`],"next":"https://evil.invalid/comments"}`},
 	}}
-	_, _, offErr := host.recheck(context.Background(), off, bitbucketEnv(), "acme/app", "7", dir)
+	_, _, offErr := recheckThreads(context.Background(), off, bitbucketEnv(), providerBitbucket, "acme/app", "7", dir)
 	if offErr == nil || !strings.Contains(offErr.Error(), "off origin") {
 		t.Errorf("off-origin next error = %v, want the off-origin refusal", offErr)
 	}
@@ -481,7 +480,7 @@ func TestBitbucketReads(t *testing.T) {
 	dir := bitbucketPostDir(t)
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
 		bitbucketPRRoute:   {stdout: bitbucketPRJSON(bitbucketHead)},
-		bitbucketUserRoute: {stdout: `{"nickname":"rev"}`},
+		bitbucketUserRoute: {stdout: `{"nickname":"rev","uuid":"{0d0f6a1e-5c1b-4f55-9c2a-7b1f3d9e8a42}"}`},
 		bitbucketListRoute: {stdout: `{"values":[` +
 			`{"id":1,"content":{"raw":"open"},"inline":{"path":"a.go","to":4}},` +
 			`{"id":2,"content":{"raw":"done"},"inline":{"path":"a.go","to":5},"resolution":{"user":{"nickname":"rev"}}},` +
@@ -495,10 +494,10 @@ func TestBitbucketReads(t *testing.T) {
 		t.Errorf("liveSHA = %q, %v; want the fixture head", sha, err)
 	}
 	me, err := host.selfLogin(context.Background(), cmdr, bitbucketEnv())
-	if err != nil || me != "rev" {
-		t.Errorf("selfLogin = %q, %v; want rev", me, err)
+	if err != nil || me.Login != "rev" || me.ID != "{0d0f6a1e-5c1b-4f55-9c2a-7b1f3d9e8a42}" || !me.ByID {
+		t.Errorf("selfLogin = %+v, %v; want rev, matched by its uuid", me, err)
 	}
-	open, reason, err := host.recheck(context.Background(), cmdr, bitbucketEnv(), "acme/app", "7", dir)
+	open, reason, err := recheckThreads(context.Background(), cmdr, bitbucketEnv(), providerBitbucket, "acme/app", "7", dir)
 	if err != nil || reason != "" {
 		t.Fatalf("recheck = %d, %q, %v", open, reason, err)
 	}

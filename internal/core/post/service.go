@@ -562,14 +562,14 @@ func (st *state) readLiveSHA(ctx context.Context) (string, error) {
 // bundle author against.
 func (st *state) selfLogin(ctx context.Context) (string, error) {
 	_, reader, _ := hostFor(st.provider())
-	return reader.selfLogin(ctx, st.commanderOrNil(), st.env())
+	self, err := reader.selfLogin(ctx, st.commanderOrNil(), st.env())
+	return self.Login, err
 }
 
 // recheck counts the live unresolved threads the approval guard compares
 // against the store.
 func (st *state) recheck(ctx context.Context) (int, string, error) {
-	_, reader, _ := hostFor(st.provider())
-	return reader.recheck(ctx, st.commanderOrNil(), st.env(), st.req.Repo, st.req.Pr, st.dir)
+	return recheckThreads(ctx, st.commanderOrNil(), st.env(), st.provider(), st.req.Repo, st.req.Pr, st.dir)
 }
 
 // hostAuthGate runs the host's local prerequisite gate, which fires before the

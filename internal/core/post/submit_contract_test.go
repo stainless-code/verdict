@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/diagram"
 	"github.com/stainless-code/verdict/internal/jq"
 )
@@ -190,26 +191,20 @@ func TestPostRetryWarningNumbering(t *testing.T) {
 	}
 }
 
-// TestCountRecheckOpenOnlyExplicitFalse proves the live-thread count follows
-// jq's `select(.isResolved == false)`: resolved nodes and nodes without the
-// key never count, and a non-object node errors the read.
-func TestCountRecheckOpenOnlyExplicitFalse(t *testing.T) {
+// TestRecheckCountsEveryThreadNotReportedResolved proves the approval recheck
+// follows the shared rule: only an explicit true is resolved, so a node with no
+// flag, or no shape at all, counts open.
+func TestRecheckCountsEveryThreadNotReportedResolved(t *testing.T) {
 	t.Parallel()
 	nodes := []any{
 		map[string]any{"isResolved": false},
 		map[string]any{"isResolved": false},
 		map[string]any{"isResolved": true},
 		map[string]any{"id": 7},
+		"not an object",
 	}
-	n, err := countRecheckOpen(nodes)
-	if err != nil {
-		t.Fatalf("countRecheckOpen: %v", err)
-	}
-	if n != 2 {
-		t.Errorf("open = %d, want 2 (only the explicit falses)", n)
-	}
-	if _, err := countRecheckOpen([]any{map[string]any{"isResolved": false}, "not an object"}); err == nil {
-		t.Error("a non-object node counted instead of erroring the read")
+	if open, _ := threadscore.OpenCount(threadscore.LiveGitHub(nodes)); open != 4 {
+		t.Errorf("open = %d, want 4 (everything but the explicit true)", open)
 	}
 }
 

@@ -98,6 +98,7 @@
           "description": "Root comment author handle or display name, empty when absent.",
           "type": "string"
         },
+        "author_id": { "type": "string" },
         "author_kind": {
           "description": "verdict when the root comment's final line is verdict's own hidden marker, bot when the host marks the author as a bot (or the login carries GitHub's [bot] suffix), else human.",
           "enum": ["human", "bot", "verdict"]
@@ -145,6 +146,7 @@
           "description": "Author handle or display name, empty when absent.",
           "type": "string"
         },
+        "author_id": { "type": "string" },
         "author_kind": {
           "description": "verdict when the comment's final line is verdict's own hidden marker, bot when the host marks the author as a bot (or the login carries GitHub's [bot] suffix), else human.",
           "enum": ["human", "bot", "verdict"]

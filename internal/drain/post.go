@@ -186,9 +186,11 @@ func postWrites(ctx context.Context, req Request, dir string, plan *draincore.Fi
 		Provider: provider, Repo: req.Repo, PR: req.Pr, At: req.TimeUTC(),
 		DryRun:   dryRun,
 		Reply:    replyWriter(ctx, cmdr, req, provider),
-		Resolve:  resolveWriter(ctx, cmdr, req, provider),
 		Append:   appendLedgerWriter(dir),
 		SaveFeed: saveFeedWriter(dir),
+	}
+	if core.CapabilitiesFor(provider).ThreadResolution {
+		draftsReq.Resolve = resolveWriter(ctx, cmdr, req, provider)
 	}
 	if dryRun {
 		blockDryRunWrites(draftsReq)
@@ -354,6 +356,15 @@ func postDryRunFinish(r *cli.Runner, req Request, dir string, plan *draincore.Fi
 	return cli.ExitOK
 }
 
+// printByHand names each withdrawn thread the operator still has to close.
+func printByHand(r *cli.Runner, posted []draincore.Posted) {
+	for _, p := range posted {
+		if p.ResolveByHand {
+			fmt.Fprint(r.Human, core.Msgf("» %s: replied; resolve by hand\n", p.ThreadID))
+		}
+	}
+}
+
 func postFinish(r *cli.Runner, req Request, dir string, plan *draincore.File,
 	result *draincore.PostResult,
 ) int {
@@ -363,6 +374,7 @@ func postFinish(r *cli.Runner, req Request, dir string, plan *draincore.File,
 	}
 	fmt.Fprint(r.Human, core.Msgf("» %d posted, %d failed -> %s/%s\n",
 		len(result.Posted), len(plan.Failed), dir, draincore.KeyPlanJSON))
+	printByHand(r, result.Posted)
 	if result.Incomplete {
 		ref := &core.RefusalError{Code: "drain-incomplete", Message: core.Msgf(
 			"%d thread(s) could not be posted; the ledger makes a re-run idempotent", len(plan.Failed))}

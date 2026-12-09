@@ -707,10 +707,10 @@ func TestAzureReads(t *testing.T) {
 		t.Errorf("liveSHA = %q, %v; want the fixture head", sha, err)
 	}
 	me, err := host.selfLogin(context.Background(), cmdr, azureEnv())
-	if err != nil || me != "rev@example.com" {
-		t.Errorf("selfLogin = %q, %v; want the account name", me, err)
+	if err != nil || me.Login != "rev@example.com" || me.ID == "" || !me.ByID {
+		t.Errorf("selfLogin = %+v, %v; want the account name, matched by id", me, err)
 	}
-	open, reason, err := host.recheck(context.Background(), cmdr, azureEnv(), "acme/app", "7", dir)
+	open, reason, err := recheckThreads(context.Background(), cmdr, azureEnv(), providerAzure, "acme/app", "7", dir)
 	if err != nil || reason != "" {
 		t.Fatalf("recheck = %d, %q, %v", open, reason, err)
 	}
@@ -727,7 +727,7 @@ func TestAzureRecheckUnreadable(t *testing.T) {
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
 		azureThreadsRoute: {stdout: "not a thread list"},
 	}}
-	open, reason, err := azureHost{}.recheck(context.Background(), cmdr, azureEnv(), "acme/app", "7", dir)
+	open, reason, err := recheckThreads(context.Background(), cmdr, azureEnv(), providerAzure, "acme/app", "7", dir)
 	if err == nil || open != 0 {
 		t.Fatalf("recheck = %d, %v; want an unreadable read", open, err)
 	}

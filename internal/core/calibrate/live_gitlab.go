@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
@@ -22,39 +21,7 @@ func gitlabAPIPath(repo, pr, suffix string) string {
 	return "projects/" + url.PathEscape(repo) + "/merge_requests/" + pr + suffix
 }
 
-func gitlabLiveThreads(ctx context.Context, st *state) ([]any, *core.RefusalError) {
-	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI,
-		gitlabAPIPath(st.req.Repo, st.req.Pr, "/discussions?per_page=100"), "--paginate")
-	if !ok {
-		return nil, st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: msgThreadsFailed})
-	}
-	threads, err := gitlabDiscussionNodes(stdout)
-	if err != nil {
-		return nil, st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: msgThreadsFailed})
-	}
-	if ref := stampOwnNotes(ctx, st, threads); ref != nil {
-		return nil, ref
-	}
-	return threads, nil
-}
-
-func gitlabDiscussionNodes(stdout string) ([]any, error) {
-	docs, err := jq.DecodeSlurp(strings.NewReader(stdout))
-	if err != nil {
-		return nil, jq.Sealed("gitlab discussions", err)
-	}
-	var out []any
-	for _, doc := range docs {
-		page, ok := doc.([]any)
-		if !ok {
-			return nil, jq.Sealed("gitlab discussions", errGitLabDiscussionShape)
-		}
-		out = append(out, page...)
-	}
-	return out, nil
-}
-
-var errGitLabDiscussionShape = errors.New("gitlab discussions read unreadable")
+var errGitLabCompareShape = errors.New("gitlab compare read unreadable")
 
 func gitlabLivePR(ctx context.Context, st *state) (map[string]any, *core.RefusalError) {
 	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI, gitlabAPIPath(st.req.Repo, st.req.Pr, ""))
@@ -147,12 +114,13 @@ func gitlabCompareFiles(stdout string) ([]any, error) {
 	if err != nil {
 		return nil, jq.Sealed("gitlab compare", err)
 	}
-	m, ok := jq.AsMap(doc)
-	if !ok {
-		return nil, jq.Sealed("gitlab compare", errGitLabDiscussionShape)
+	m, _ := jq.AsMap(doc)
+	diffs, listed := m["diffs"].([]any)
+	if !listed {
+		return nil, jq.Sealed("gitlab compare", errGitLabCompareShape)
 	}
 	var out []any
-	for _, e := range jq.Elements(m["diffs"]) {
+	for _, e := range diffs {
 		em, ok := e.(map[string]any)
 		if !ok {
 			continue
@@ -172,99 +140,4 @@ func gitlabDiffPath(em map[string]any) string {
 		return s
 	}
 	return ""
-}
-
-func gitlabRoot(thread any) (rootComment, bool) {
-	m, ok := thread.(map[string]any)
-	if !ok {
-		return rootComment{}, false
-	}
-	note, ok := gitlabRootNote(m)
-	if !ok {
-		return rootComment{}, false
-	}
-	return rootComment{path: notePath(note), body: jq.StrOf(note["body"]), own: note[keyViewerDidAuthor] == true}, true
-}
-
-// stampOwnNotes records which discussions the signed-in account opened,
-// overwriting anything the host sent under the key.
-func stampOwnNotes(ctx context.Context, st *state, threads []any) *core.RefusalError {
-	self := gitlabSelf(ctx, st)
-	if self == "" {
-		return st.withWarnings(&core.RefusalError{Code: codeThreadsFailed, Message: "could not read the signed-in GitLab account"})
-	}
-	for _, thread := range threads {
-		m, ok := thread.(map[string]any)
-		if !ok {
-			continue
-		}
-		if note, ok := gitlabRootNote(m); ok {
-			author, _ := jq.AsMap(note["author"])
-			note[keyViewerDidAuthor] = jq.StrOf(author["username"]) == self
-		}
-	}
-	return nil
-}
-
-// gitlabSelf is the signed-in username, empty when it cannot be read.
-func gitlabSelf(ctx context.Context, st *state) string {
-	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI, "user")
-	if !ok {
-		return ""
-	}
-	user, err := jq.Decode([]byte(stdout))
-	if err != nil {
-		return ""
-	}
-	m, _ := jq.AsMap(user)
-	return jq.StrOf(m["username"])
-}
-
-func notePath(nm map[string]any) string {
-	pos, ok := nm["position"].(map[string]any)
-	if !ok || pos == nil {
-		return ""
-	}
-	if s, ok := pos["new_path"].(string); ok && s != "" {
-		return s
-	}
-	if s, ok := pos["old_path"].(string); ok {
-		return s
-	}
-	return ""
-}
-
-// gitlabThreadResolved reports whether one live discussion is resolved:
-// the first non-system note's resolved flag, fail-closed like the fetch
-// feed the bundle stores.
-func gitlabThreadResolved(thread any) bool {
-	m, ok := thread.(map[string]any)
-	if !ok {
-		return false
-	}
-	root, ok := gitlabRootNote(m)
-	if !ok {
-		return false
-	}
-	resolved, ok := root["resolved"].(bool)
-	if !ok {
-		return false
-	}
-	return resolved
-}
-
-// gitlabRootNote returns the first non-system note: the note carrying
-// the discussion's resolution state.
-func gitlabRootNote(m map[string]any) (map[string]any, bool) {
-	for _, n := range jq.Elements(m["notes"]) {
-		nm, ok := n.(map[string]any)
-		if !ok {
-			continue
-		}
-		if sys, ok := nm["system"].(bool); ok && sys {
-			continue
-		}
-		return nm, true
-	}
-	return nil, false
 }

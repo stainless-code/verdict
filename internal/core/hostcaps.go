@@ -32,6 +32,11 @@ type HostCapabilities struct {
 	// implementations to it, so a host cannot be advertised before it is built.
 	Ready  bool
 	PRWait bool
+	// Calibrate says the host has the reads behind calibrate's live join, and
+	// Reactions that it also reads the reactions --reactions proposes from.
+	// Internal like Ready and PRWait; a test pins the implementations to them.
+	Calibrate bool
+	Reactions bool
 	// BranchLookup says the host CLI can list the open pull request whose head
 	// is a branch (`gh pr list --head`, `glab mr list --source-branch`), which
 	// target inference asks only for verbs that already talk to the host.
@@ -118,10 +123,12 @@ var hostCapabilities = map[string]HostCapabilities{
 		Provider: providerGitHub, Fetch: true, Post: true,
 		InlineAnchors: true, Approve: true, RequestChanges: true,
 		ThreadResolution: true, ThreadReply: true, Ready: true, PRWait: true, BranchLookup: true,
+		Calibrate: true, Reactions: true,
 	},
 	providerGitLab: {
 		Provider: providerGitLab, Fetch: true, Post: true, InlineAnchors: true,
 		Approve: true, ThreadResolution: true, ThreadReply: true, Ready: true, PRWait: true, BranchLookup: true,
+		Calibrate: true,
 	},
 	providerGitCafe: {Provider: providerGitCafe, Fetch: true},
 	providerForgejo: {
@@ -159,6 +166,11 @@ func ReadyProviders() []string {
 // surface that advertises the verb's providers reads this list.
 func PRWaitProviders() []string {
 	return providersWith(func(c HostCapabilities) bool { return c.PRWait })
+}
+
+// CalibrateProviders lists the hosts calibrate can join live, sorted.
+func CalibrateProviders() []string {
+	return providersWith(func(c HostCapabilities) bool { return c.Calibrate })
 }
 
 // BranchLookupProviders lists the hosts whose CLI can name the open pull

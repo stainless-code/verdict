@@ -3,9 +3,11 @@
     "repository": {
       "pullRequest": {
         "reviewThreads": {
+          "pageInfo": { "hasNextPage": false },
           "nodes": [
             {
               "isResolved": true,
+              "path": "notes.txt",
               "comments": {
                 "nodes": [
                   {

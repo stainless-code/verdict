@@ -654,18 +654,13 @@ func assertPositionFields(t *testing.T, pos map[string]any, tc *gitlabPositionCa
 // unreadable one errors instead of counting zero.
 func assertOpenCount(t *testing.T, raw string, want int, bad bool) {
 	t.Helper()
-	got, err := countGitLabOpen(raw)
-	if bad {
-		if err == nil {
-			t.Fatalf("countGitLabOpen(%s) = %d, want an unreadable-page error", raw, got)
-		}
-		return
+	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{gitlabRecheckArgv: {stdout: raw}}}
+	got, _, err := recheckThreads(context.Background(), cmdr, nil, providerGitLab, "acme/app", "7", t.TempDir())
+	if (err != nil) != bad {
+		t.Fatalf("recheck(%s) = %d, %v; want an error: %v", raw, got, err, bad)
 	}
-	if err != nil {
-		t.Fatalf("countGitLabOpen(%s): %v", raw, err)
-	}
-	if got != want {
-		t.Errorf("countGitLabOpen(%s) = %d, want %d", raw, got, want)
+	if got != want && !bad {
+		t.Errorf("recheck(%s) = %d, want %d", raw, got, want)
 	}
 }
 

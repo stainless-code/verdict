@@ -7,6 +7,9 @@ import (
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 )
 
+// botSelf is the signed-in account these feeds are read as.
+var botSelf = threadscore.Identity{Login: "verdict-bot"}
+
 func thread(id, kind, author, authorKind string, resolved, outdated bool, comments ...threadscore.Comment) threadscore.Thread {
 	line := 10
 	finding := "abc"
@@ -58,9 +61,9 @@ func TestSelectWaitingRules(t *testing.T) {
 	ledger := []LedgerEntry{
 		{Thread: "answered", ReplyID: "9", InReplyTo: "w4", At: "2026-11-03T00:00:00Z", By: ReplyBy},
 	}
-	pending, skipped, deferred := Select(feed, "verdict-bot", ledger, 20)
+	pending, skipped, deferred := Select(feed, botSelf, ledger, 20)
 	assertWaitingSelection(t, pending, skipped, deferred)
-	if got := OtherThreads(feed, "verdict-bot"); got != 1 {
+	if got := OtherThreads(feed, botSelf); got != 1 {
 		t.Errorf("other_threads = %d, want 1", got)
 	}
 }
@@ -110,7 +113,7 @@ func TestSelectOrderingCapAndDeferred(t *testing.T) {
 			comment("rm", "verdict-bot", threadscore.AuthorVerdict, "2026-11-02T00:00:00Z"),
 			comment("wm", "alice", threadscore.AuthorHuman, "2026-11-02T00:00:00Z")),
 	}}
-	pending, skipped, deferred := Select(feed, "verdict-bot", nil, 2)
+	pending, skipped, deferred := Select(feed, botSelf, nil, 2)
 	if got, want := ids(pending), []string{"old", "middle"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("pending = %v, want %v", got, want)
 	}
@@ -133,7 +136,7 @@ func TestSelectOrdersParsedTimestamps(t *testing.T) {
 			comment("r2", "verdict-bot", threadscore.AuthorVerdict, "2026-11-01T00:00:00Z"),
 			comment("w2", "alice", threadscore.AuthorHuman, "2026-11-02T02:00:00+00:00")),
 	}}
-	pending, _, deferred := Select(feed, "verdict-bot", nil, 1)
+	pending, _, deferred := Select(feed, botSelf, nil, 1)
 	if got, want := ids(pending), []string{"utc"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("pending = %v, want %v", got, want)
 	}
@@ -156,7 +159,7 @@ func TestSelectLegacyLedgerCoversEarlierComments(t *testing.T) {
 		{Thread: "t1", ReplyID: "100", At: "2026-11-03T00:00:00Z"},
 		{Thread: "t2", ReplyID: "101", At: "2026-11-03T00:00:00Z"},
 	}
-	pending, skipped, _ := Select(feed, "verdict-bot", ledger, 20)
+	pending, skipped, _ := Select(feed, botSelf, ledger, 20)
 	if got, want := ids(pending), []string{"t2"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("pending = %v, want %v", got, want)
 	}

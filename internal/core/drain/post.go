@@ -20,9 +20,11 @@ const feedSaveFailure = "could not update threads.json: "
 
 // PostRequest carries one post run.
 type PostRequest struct {
-	Plan      *File
-	Feed      *threadscore.File
-	Reply     func(rootID, threadID, body string) (string, error)
+	Plan  *File
+	Feed  *threadscore.File
+	Reply func(rootID, threadID, body string) (string, error)
+	// Resolve is nil on a host with no resolve call; a withdrawal then ends
+	// at the reply.
 	Resolve   func(threadID string) error
 	Append    func(*LedgerEntry) error
 	SaveFeed  func(*threadscore.File) error
@@ -284,13 +286,23 @@ func recordPost(req *PostRequest, thread *threadscore.Thread, reply Reply, id st
 	if reply.Disposition != DispositionWithdraw {
 		return posted, true
 	}
-	if err := req.Resolve(reply.ThreadID); err != nil {
-		res.Failed = append(res.Failed, Failed{ThreadID: reply.ThreadID, Reason: resolveFailure + err.Error()})
-		return posted, true
+	return withdraw(req, thread, posted, res), true
+}
+
+// withdraw closes the thread after its reply landed. A host with no resolve
+// call is a finished state, not a failure: a re-run could never complete it.
+func withdraw(req *PostRequest, thread *threadscore.Thread, posted Posted, res *PostResult) Posted {
+	if req.Resolve == nil {
+		posted.ResolveByHand = true
+		return posted
+	}
+	if err := req.Resolve(posted.ThreadID); err != nil {
+		res.Failed = append(res.Failed, Failed{ThreadID: posted.ThreadID, Reason: resolveFailure + err.Error()})
+		return posted
 	}
 	thread.Resolved = true
 	posted.Resolved = true
-	return posted, true
+	return posted
 }
 
 func postSkipReason(req *PostRequest, reply Reply, thread *threadscore.Thread, last *threadscore.Comment) string {

@@ -26,7 +26,7 @@ func planFeed() *threadscore.File {
 func TestNewPlanPinsDigestAndSkips(t *testing.T) {
 	t.Parallel()
 	feed := planFeed()
-	plan, deferred := NewPlan("github", 7, "head", "2026-11-03T00:00:00Z", "verdict-bot", feed, nil, 20)
+	plan, deferred := NewPlan("github", 7, "head", "2026-11-03T00:00:00Z", botSelf, feed, nil, 20)
 	if len(deferred) != 0 || len(plan.Pending) != 1 || plan.Pending[0].ThreadID != "t1" {
 		t.Fatalf("plan pending = %+v, deferred = %v", plan.Pending, deferred)
 	}
@@ -45,9 +45,9 @@ func TestNewPlanPinsDigestAndSkips(t *testing.T) {
 func TestNewPlanDigestPinsWaitingComment(t *testing.T) {
 	t.Parallel()
 	feed := planFeed()
-	first, _ := NewPlan("github", 7, "head", "2026-11-03T00:00:00Z", "verdict-bot", feed, nil, 20)
+	first, _ := NewPlan("github", 7, "head", "2026-11-03T00:00:00Z", botSelf, feed, nil, 20)
 	feed.Threads[0].Comments[1].ID = "w9"
-	changed, _ := NewPlan("github", 7, "head", "2026-11-03T00:00:00Z", "verdict-bot", feed, nil, 20)
+	changed, _ := NewPlan("github", 7, "head", "2026-11-03T00:00:00Z", botSelf, feed, nil, 20)
 	if changed.PlanDigest == first.PlanDigest {
 		t.Error("a new waiting comment kept the same plan_digest")
 	}

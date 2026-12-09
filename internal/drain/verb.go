@@ -248,7 +248,7 @@ func finishPlan(r *cli.Runner, req Request, fl *flags, dir string, plan *drainco
 type planInputs struct {
 	dir    string
 	feed   *threadscore.File
-	self   string
+	self   threadscore.Identity
 	ledger []draincore.LedgerEntry
 }
 
@@ -305,14 +305,14 @@ func parseLimit(r *cli.Runner, text string) (int, int, bool) {
 	return limit, 0, false
 }
 
-func selfLogin(ctx context.Context, req Request, provider string) (string, *core.RefusalError) {
+func selfLogin(ctx context.Context, req Request, provider string) (threadscore.Identity, *core.RefusalError) {
 	var cmdr core.Commander = coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}
 	if req.Commander != nil {
 		cmdr = req.Commander
 	}
 	self, err := postcore.SelfLogin(ctx, cmdr, provider, req.Env)
-	if err != nil || self == "" {
-		return "", drainFailed(fmt.Sprintf("could not read authenticated login for %s: %v", provider, err))
+	if err != nil || !self.Is(self.Login, self.ID) {
+		return threadscore.Identity{}, drainFailed(fmt.Sprintf("could not read authenticated login for %s: %v", provider, err))
 	}
 	return self, nil
 }

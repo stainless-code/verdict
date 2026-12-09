@@ -23,7 +23,7 @@ case " \$* " in *" --hostname"*) echo "evals-stub-gh: call pinned to another hos
 set -euo pipefail
 echo "stub-gh \$*" >> "\${EVAL_STUBLOG:-/dev/null}"
 if [ "\${1:-}" = "api" ] && [ "\${2:-}" = "graphql" ]; then
-  printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}'; exit 0
+  printf '%s' '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}'; exit 0
 fi
 case "\$*" in
   'api repos/'*'/issues/'*'/comments --paginate')

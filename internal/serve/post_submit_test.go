@@ -454,7 +454,7 @@ func (s *stubPostCommander) Run(ctx context.Context, cmd *core.Command) (core.Re
 	case strings.Contains(joined, "api user") || strings.Contains(joined, "api\x00user"):
 		return core.Result{Stdout: "someone-else\n"}, nil
 	case strings.Contains(joined, "reviewThreads"):
-		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`}, nil
+		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`}, nil
 	case strings.Contains(joined, "--method POST") && strings.Contains(joined, "reviews"):
 		if s.stall != nil {
 			close(s.stall)

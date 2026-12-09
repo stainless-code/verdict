@@ -166,6 +166,7 @@ func DecodePull(raw string) Pull {
 
 // User is the login a comment attributes to its author.
 type User struct {
+	UUID        string `json:"uuid"`
 	Nickname    string `json:"nickname"`
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`

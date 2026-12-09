@@ -7,9 +7,9 @@
 package readycore
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -21,6 +21,8 @@ import (
 	"github.com/stainless-code/verdict/internal/core/approval"
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 	panelcore "github.com/stainless-code/verdict/internal/core/panel"
+	postcore "github.com/stainless-code/verdict/internal/core/post"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/readcommon"
@@ -123,6 +125,7 @@ type state struct {
 	mergeState   string
 	prState      string
 	repo         string
+	provider     string
 	blockers     []Blocker
 	threadsOpen  int
 	bodyLen      int
@@ -206,6 +209,13 @@ func (st *state) commander() core.Commander {
 	return commander
 }
 
+func (st *state) env() map[string]string {
+	if rt := st.runtime(); rt != nil {
+		return rt.Env
+	}
+	return nil
+}
+
 func (st *state) runtime() *core.Runtime {
 	return st.req.Runtime
 }
@@ -270,8 +280,10 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	if ref := host.live(ctx, st, dir); ref != nil {
 		return ref
 	}
-	host.checks(ctx, st)
-	if ref := host.threads(ctx, st); ref != nil {
+	if err := host.checks(ctx, st); err != nil {
+		st.blockers = append(st.blockers, unknownChecksBlocker(err))
+	}
+	if ref := liveThreads(ctx, st); ref != nil {
 		return ref
 	}
 	loadPolicyCompliance(st, dir)
@@ -442,31 +454,49 @@ func isSpaceByte(c byte) bool {
 	}
 }
 
-func githubChecks(ctx context.Context, st *state) {
-	stdout, _, ok := coreexec.Gh(ctx, st.commander(), "pr", "checks", st.pr, "--repo", st.repo,
+// githubChecks tallies the head's checks. A read that did not answer is an
+// error: it must never count as a head with no checks.
+func githubChecks(ctx context.Context, st *state) error {
+	stdout, stderr, ok := coreexec.Gh(ctx, st.commander(), "pr", "checks", st.pr, "--repo", st.repo,
 		"--json", "bucket,name,state")
-	raw := "[]"
-	if ok {
-		raw = stdout
+	if !ok && githubNoChecks(stderr) {
+		return nil
 	}
-	list := checkElements(raw)
+	list, read := checkRows(stdout)
+	// gh exits non-zero over a failing or pending check, with the list written.
+	if !read || !ok && len(list) == 0 {
+		return unreadChecks(stderr)
+	}
 	failNames := []string{}
-	anomaly := false
-	for _, e := range list {
-		m, ok := e.(map[string]any)
-		if !ok {
-			anomaly = true
-			break
-		}
+	for _, m := range list {
 		failNames = countFailBucket(st, m, failNames)
-	}
-	if anomaly {
-		st.ciFail = 0
-		st.ciTotal = 0
-		return
 	}
 	st.ciTotal = len(list)
 	appendCIFailing(st, failNames)
+	return nil
+}
+
+// githubNoChecks is how gh says a head has no check at all, which it exits
+// non-zero for.
+func githubNoChecks(stderr string) bool {
+	return strings.Contains(stderr, "no checks reported") || strings.Contains(stderr, "no required checks reported")
+}
+
+// ciReadError is a CI read the advisory cannot trust.
+type ciReadError string
+
+func (e ciReadError) Error() string { return string(e) }
+
+func unreadChecks(stderr string) error {
+	return ciReadError(cmp.Or(firstLine(stderr), "the host's answer is unreadable"))
+}
+
+func unknownChecksBlocker(err error) Blocker {
+	return Blocker{
+		Kind:   kindSignalUnknown,
+		Detail: "could not read CI checks: " + err.Error(),
+		Action: "restore the CI read (sign-in, permissions, rate limit), then re-run ready",
+	}
 }
 
 // appendCIFailing records the failing-check blocker once the tally is
@@ -490,25 +520,36 @@ func countFailBucket(st *state, m map[string]any, failNames []string) []string {
 	return append(failNames, checkName(m))
 }
 
-func checkElements(raw string) []any {
-	doc, err := jq.Decode([]byte(raw))
-	if err != nil {
-		return []any{}
+// checkRows reads one or more pages of check objects. Anything else is not a
+// short list, it is no answer.
+func checkRows(raw string) ([]map[string]any, bool) {
+	docs, err := jq.DecodeSlurp(strings.NewReader(raw))
+	if err != nil || len(docs) == 0 {
+		return nil, false
 	}
-	switch t := doc.(type) {
-	case []any:
-		return t
-	case map[string]any:
-		vals := make([]any, 0, len(t))
-		for _, k := range sortedKeys(t) {
-			vals = append(vals, t[k])
+	var rows []map[string]any
+	for _, doc := range docs {
+		var ok bool
+		if rows, ok = appendCheckPage(rows, doc); !ok {
+			return nil, false
 		}
-		return vals
-	case nil:
-		return []any{}
-	default:
-		return []any{}
 	}
+	return rows, true
+}
+
+func appendCheckPage(rows []map[string]any, doc any) ([]map[string]any, bool) {
+	page, ok := doc.([]any)
+	if !ok {
+		return nil, false
+	}
+	for _, e := range page {
+		m, ok := e.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		rows = append(rows, m)
+	}
+	return rows, true
 }
 
 func checkName(m map[string]any) string {
@@ -519,16 +560,18 @@ func checkName(m map[string]any) string {
 	return jq.R(v)
 }
 
-func githubThreads(ctx context.Context, st *state) *core.RefusalError {
-	owner, name := readcommon.SplitOwner(st.repo)
-	nodes, _, err := readcommon.Threads(ctx, st.commander(), owner, name, st.pr, false)
+// liveThreads counts the review threads through the read and the rule every
+// gate shares.
+func liveThreads(ctx context.Context, st *state) *core.RefusalError {
+	threads, _, err := postcore.HostThreads(ctx, st.commander(), st.env(), st.provider, st.repo, st.pr)
 	if err != nil {
 		return st.withWarnings(&core.RefusalError{
 			Code:    codeThreadsFailed,
 			Message: core.Msgf("could not read live review threads for %s"+hashSep+"%s", st.repo, st.pr),
 		})
 	}
-	applyThreadCounts(st, readcommon.OpenThreadCount(nodes), readcommon.MalformedThreadCount(nodes))
+	open, unreadable := threadscore.OpenCount(threads)
+	applyThreadCounts(st, open, unreadable)
 	return nil
 }
 
@@ -695,8 +738,10 @@ func computeReadiness(st *state) {
 		switch {
 		case st.draft:
 			st.rec = recWait
-		case !reviewerOwned(st.blockers):
+		case authorOwned(st.blockers):
 			st.rec = "nudge-author"
+		case slices.ContainsFunc(st.blockers, signalUnknown):
+			st.rec = recWait
 		}
 	}
 }
@@ -708,12 +753,15 @@ var reviewerKinds = []string{
 	kindProfileWork, kindCompliancePending, kindReviewInsufficient, kindComplianceUnknown, kindComplianceConflict,
 }
 
-// reviewerOwned reports whether every blocker is one the review side clears.
-func reviewerOwned(blockers []Blocker) bool {
-	return !slices.ContainsFunc(blockers, func(b Blocker) bool {
-		return !slices.Contains(reviewerKinds, b.Kind)
+// authorOwned reports whether any blocker is the author's to clear. A signal
+// nobody could read is not.
+func authorOwned(blockers []Blocker) bool {
+	return slices.ContainsFunc(blockers, func(b Blocker) bool {
+		return !signalUnknown(b) && !slices.Contains(reviewerKinds, b.Kind)
 	})
 }
+
+func signalUnknown(b Blocker) bool { return b.Kind == kindSignalUnknown }
 
 // appendComplianceBlocker makes the captured policy part of readiness: a
 // blocking finding, pending required check, or unverified capture is a
@@ -815,8 +863,4 @@ func (st *state) emitHuman() {
 	default:
 		st.human("recommendation: nudge-author — nudge the author instead of reviewing")
 	}
-}
-
-func sortedKeys(m map[string]any) []string {
-	return slices.Sorted(maps.Keys(m))
 }

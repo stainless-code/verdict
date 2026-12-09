@@ -75,11 +75,6 @@ func TestThreadsPage(t *testing.T) {
 		page := threadPageJSON(`[{"id":"t3"}]`, `{"hasNextPage":false,"endCursor":"cur2"}`)
 		assertThreadsPage(t, page, []string{"t3"}, "", false)
 	})
-	t.Run("more pages without a cursor", func(t *testing.T) {
-		t.Parallel()
-		page := threadPageJSON(`[{"id":"t4"}]`, `{"hasNextPage":true}`)
-		assertThreadsPage(t, page, []string{"t4"}, "", true)
-	})
 	t.Run("empty page", func(t *testing.T) {
 		t.Parallel()
 		page := threadPageJSON(`[]`, `{"hasNextPage":false,"endCursor":null}`)
@@ -99,6 +94,10 @@ func TestThreadsPageRefusals(t *testing.T) {
 	t.Run("errors payload is not an empty page", func(t *testing.T) {
 		t.Parallel()
 		assertThreadsPageRefuses(t, `{"errors":[{"message":"nope"}]}`)
+	})
+	t.Run("more pages without a cursor", func(t *testing.T) {
+		t.Parallel()
+		assertThreadsPageRefuses(t, threadPageJSON(`[{"id":"t4"}]`, `{"hasNextPage":true}`))
 	})
 }
 

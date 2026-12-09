@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/bitbucket"
 	"github.com/stainless-code/verdict/internal/core"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/curlauth"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -490,16 +490,16 @@ func bitbucketFollowRead(ctx context.Context, cmdr Commander, auth curlauth.Cred
 
 // bitbucketSelfLogin reads the login the authorship gate compares
 // against.
-func bitbucketSelfLogin(ctx context.Context, cmdr Commander, auth curlauth.Credential) (string, error) {
+func bitbucketSelfLogin(ctx context.Context, cmdr Commander, auth curlauth.Credential) (threadscore.Identity, error) {
 	raw, _, err := bitbucketRead(ctx, cmdr, auth, bitbucket.UserURL())
 	if err != nil {
-		return "", err
+		return threadscore.Identity{}, err
 	}
 	user, ok := bitbucket.DecodeUser(raw)
 	if !ok || user.Login() == "" {
-		return "", shapeError("bitbucket user read unreadable")
+		return threadscore.Identity{}, shapeError("bitbucket user read unreadable")
 	}
-	return user.Login(), nil
+	return threadscore.Identity{Login: user.Login(), ID: user.UUID, ByID: true}, nil
 }
 
 // bitbucketCommentList reads every comments page, following the
@@ -551,18 +551,23 @@ func decodeBitbucketPage(raw string) ([]map[string]any, string, error) {
 	if !ok {
 		return nil, "", shapeError("bitbucket comments page unreadable")
 	}
-	return values, bitbucketPageNext(raw), nil
+	next, ok := bitbucketPageNext(raw)
+	if !ok {
+		return nil, "", shapeError("bitbucket comments next url unreadable")
+	}
+	return values, next, nil
 }
 
-// bitbucketPageNext reads the next URL of one comments page.
-func bitbucketPageNext(raw string) string {
+// bitbucketPageNext reads the next URL of one comments page. The last page
+// names none, which is not the same as naming one that cannot be read.
+func bitbucketPageNext(raw string) (string, bool) {
 	var page struct {
 		Next string `json:"next"`
 	}
 	if err := json.Unmarshal([]byte(raw), &page); err != nil {
-		return ""
+		return "", false
 	}
-	return page.Next
+	return page.Next, true
 }
 
 // liveSHA reads the PR's current head from the same payload fetch
@@ -581,85 +586,12 @@ func (bitbucketHost) liveSHA(ctx context.Context, cmdr Commander, env map[string
 
 // selfLogin reads the token user's login, which the authorship gate
 // compares against the bundle author.
-func (bitbucketHost) selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (string, error) {
+func (bitbucketHost) selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (threadscore.Identity, error) {
 	auth, _, ref := bitbucket.APIBase(env)
 	if ref != nil {
-		return "", bitbucketRefusalOf(ref)
+		return threadscore.Identity{}, bitbucketRefusalOf(ref)
 	}
 	return bitbucketSelfLogin(ctx, cmdr, auth)
-}
-
-// recheck counts the unresolved inline threads on the pull request: an
-// inline comment whose root carries no resolution is one open thread. A
-// read that fails leaves the count unknown instead of short, so an
-// approval is never certified on half a read.
-func (bitbucketHost) recheck(ctx context.Context, cmdr Commander, env map[string]string,
-	repo, pr, dir string,
-) (int, string, error) {
-	auth, base, ref := bitbucket.Resolve(env, repo, pr)
-	var (
-		open   int
-		stderr string
-		err    error
-	)
-	switch {
-	case ref != nil:
-		err, stderr = bitbucketRefusalOf(ref), ref.Message
-	case cmdr == nil:
-		err, stderr = errNoCommander, errNoCommander.Error()
-	default:
-		open, err = countBitbucketOpen(ctx, cmdr, auth, base)
-		if err != nil {
-			stderr = err.Error()
-		}
-	}
-	if werr := atomic.WriteErrSidecar(dir+recheckErrSuffix, []byte(stderr)); werr != nil {
-		return 0, "", jq.Sealed("write .recheck.err", werr)
-	}
-	if err != nil {
-		return 0, firstReason(stderr), err
-	}
-	return open, "", nil
-}
-
-// countBitbucketOpen counts the unresolved inline threads. A general
-// comment carries no anchor and is never a thread: verdict's own summary
-// comment must not read as an unresolved thread and block an approval.
-func countBitbucketOpen(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) (int, error) {
-	items, err := bitbucketCommentList(ctx, cmdr, auth, base)
-	if err != nil {
-		return 0, err
-	}
-	open := 0
-	for _, root := range bitbucketThreadRoots(items) {
-		if !bitbucket.IsInline(root) {
-			continue
-		}
-		if !bitbucketCommentResolved(root) {
-			open++
-		}
-	}
-	return open, nil
-}
-
-// bitbucketThreadRoots returns the root comment of every thread.
-func bitbucketThreadRoots(items []map[string]any) []map[string]any {
-	byID := make(map[string]map[string]any, len(items))
-	kept := make([]map[string]any, 0, len(items))
-	for _, m := range items {
-		if bitbucketCommentSkipped(m) {
-			continue
-		}
-		kept = append(kept, m)
-		byID[bitbucket.CommentID(m)] = m
-	}
-	var roots []map[string]any
-	for _, m := range kept {
-		if bitbucket.CommentID(bitbucketRootOf(m, byID)) == bitbucket.CommentID(m) {
-			roots = append(roots, m)
-		}
-	}
-	return roots
 }
 
 // bitbucketCommentSkipped reports a deleted or unsubmitted comment: a
@@ -670,41 +602,6 @@ func bitbucketCommentSkipped(m map[string]any) bool {
 	}
 	pending, ok := m["pending"].(bool)
 	return ok && pending
-}
-
-// bitbucketRootOf walks a comment's parent chain to its root.
-func bitbucketRootOf(m map[string]any, byID map[string]map[string]any) map[string]any {
-	current := m
-	for range len(byID) + 1 {
-		next, ok := bitbucketParentOf(current, byID)
-		if !ok {
-			return current
-		}
-		current = next
-	}
-	return current
-}
-
-// bitbucketParentOf reads one comment's parent row, reporting false when
-// the comment has none or its parent never appeared in the list.
-func bitbucketParentOf(m map[string]any, byID map[string]map[string]any) (map[string]any, bool) {
-	parent, ok := m["parent"].(map[string]any)
-	if !ok || parent == nil {
-		return nil, false
-	}
-	id, ok := parent[fieldID].(float64)
-	if !ok {
-		return nil, false
-	}
-	next, ok := byID[strconv.Itoa(int(id))]
-	return next, ok
-}
-
-// bitbucketCommentResolved reports whether a root comment carries a
-// resolution: resolution lives on the root, so a missing or null
-// resolution is an open thread.
-func bitbucketCommentResolved(m map[string]any) bool {
-	return m["resolution"] != nil
 }
 
 // publication reads one paged comment list and splits it into the

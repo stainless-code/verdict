@@ -11,6 +11,6 @@ gate: skipped coverage, live_threads
 --- stderr ---
 warn: patch identity unavailable — completeness compares heads
 warn: run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors
-warn: live thread recheck unreachable (evals-stub-gh: network disabled (api graphql --paginate -F owner=acme -F name=app -F pr=5102 -f query=       query($owne — gating on local dimensions only)
+warn: live thread recheck unreachable (evals-stub-gh: network disabled (api graphql -F owner=acme -F name=app -F pr=5102 -f query=       query($owner:String!,  — gating on local dimensions only)
 warn: coverage: stored coverage absent for HEAD aaaaaaa — the receipt carries no coverage[] attestation — coverage is advisory (--coverage warn)
 --- files ---

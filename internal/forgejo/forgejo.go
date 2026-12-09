@@ -188,7 +188,7 @@ func DecodeUser(raw string) (User, bool) {
 // maps and Resolved reads.
 func DecodeComments(raw string) ([]map[string]any, bool) {
 	var comments []map[string]any
-	if err := json.Unmarshal([]byte(raw), &comments); err != nil {
+	if err := json.Unmarshal([]byte(raw), &comments); err != nil || comments == nil {
 		return nil, false
 	}
 	return comments, true

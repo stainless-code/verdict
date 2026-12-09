@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/core"
+	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
@@ -39,12 +40,9 @@ func (githubHost) liveSHA(ctx context.Context, cmdr Commander, _ map[string]stri
 	return ghLiveSHA(ctx, cmdr, repo, pr)
 }
 
-func (githubHost) selfLogin(ctx context.Context, cmdr Commander, _ map[string]string) (string, error) {
-	return ghSelfLogin(ctx, cmdr)
-}
-
-func (githubHost) recheck(ctx context.Context, cmdr Commander, _ map[string]string, repo, pr, dir string) (int, string, error) {
-	return postRecheck(ctx, cmdr, repo, pr, dir)
+func (githubHost) selfLogin(ctx context.Context, cmdr Commander, _ map[string]string) (threadscore.Identity, error) {
+	login, err := ghSelfLogin(ctx, cmdr)
+	return threadscore.Identity{Login: login}, err
 }
 
 // resolveThread closes one review thread with GitHub's GraphQL mutation and

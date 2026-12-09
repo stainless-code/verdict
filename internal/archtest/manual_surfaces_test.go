@@ -71,7 +71,7 @@ var manualSurfaces = []manualSurface{
 	{
 		section: "readiness blockers",
 		heading: "### Readiness blockers",
-		terms:   []string{"ci-failing", "profile-work", "compliance-pending"},
+		terms:   []string{"ci-failing", "signal-unknown", "profile-work", "compliance-pending"},
 	},
 	{
 		section: "severity floors",

@@ -302,7 +302,9 @@ var publishedSemantics = map[string]string{
 	// preview --post --dry-run writes: planned marked bodies and typed skips.
 	"drain-dryrun.schema.json":  "1718a109cbe9f1e1f6401810ba90886655f8842194c496986d34fb6973a28032",
 	"drain-replies.schema.json": "601cfd36687dab68e858aed5484fa2f654c5d2265da944fc1428753029eb8362",
-	"drain.schema.json":         "1fcf8437ef91b1b130923e3600f489559be29ce9f3a5b1d2de52641db945af80",
+	// reply-only withdrawal: additive optional posted[].resolve_by_hand.
+	// Nothing existing changed.
+	"drain.schema.json": "4d6c53ff894bacb29bb07a0e7d79f209b398aa3e70f36d15547f40437d530295",
 	// findings-only review contract: additive $defs approvalReceipt, specCheck,
 	// specEvidence and receipt, plus approval/spec_checks/receipts on the
 	// record data. No existing envelope property, required key, enum, or type
@@ -417,7 +419,9 @@ var publishedSemantics = map[string]string{
 	// lsp fix patches and pack tests: additive optional lspData.sha256, ready,
 	// and patch (new $defs/lspPatchFile), and optional packTestCase.file.
 	// Nothing existing changed.
-	"envelope.schema.json": "38c15f2a519be1fd3b219a0bfa7a6f162e21fff6c56c31deddb048483aafc29b",
+	// author ids: additive optional author_id on a thread and a comment, and
+	// optional drain posted[].resolve_by_hand. Nothing existing changed.
+	"envelope.schema.json": "8e1aa9d0ee0e93bb6afb6ccd8711aa10945c13d9e9bd9ac578c35faff0e44548",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).
@@ -677,7 +681,9 @@ var publishedSemantics = map[string]string{
 	// contract extends the first cut with the thread's host id, PR/head/time
 	// envelope, root author kind, finding_sig, and the comments[] array: all
 	// additions to the new document, no previously published shape changed.
-	"threads.schema.json": "bf08d8d1d0d0445dab86134f7128bd990a5d399c56155b664ca01289b20212a4",
+	// author ids: additive optional author_id on a thread and a comment, set
+	// on hosts whose names are not unique. Nothing existing changed.
+	"threads.schema.json": "d3c87f0c1b55c8568ff7750f5cffedecf4f8346210572795e69cc955448d0357",
 	// additive threads-resolve.schema.json (new bundle document; no existing
 	// schema property, required key, or type changed). The receipt proves the
 	// resolve mutation: provider, repo, pr, head, timestamp, dry_run, the

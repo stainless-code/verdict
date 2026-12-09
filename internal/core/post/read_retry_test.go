@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
+	"github.com/stainless-code/verdict/internal/readcommon"
 	"github.com/stainless-code/verdict/internal/retry"
 )
 
@@ -86,17 +87,17 @@ func TestReadRetryRecheck(t *testing.T) {
 	t.Parallel()
 	cmdr := &retryCommander{t: t, results: []retryResult{
 		{stderr: "HTTP 403: You have exceeded a secondary rate limit. Please retry after 0 seconds.", fail: true},
-		{stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":false},{"isResolved":true}]}}}}}`},
+		{stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":false},{"isResolved":true}]}}}}}`},
 	}}
 	dir := t.TempDir()
-	open, reason, err := postRecheck(context.Background(), cmdr, "acme/app", "7", dir)
+	open, reason, err := recheckThreads(context.Background(), cmdr, nil, providerGitHub, "acme/app", "7", dir)
 	if err != nil {
 		t.Fatalf("recheck retry failed: %v", err)
 	}
 	if open != 1 || reason != "" {
 		t.Errorf("open=%d reason=%q, want 1 and no downgrade reason", open, reason)
 	}
-	assertRetryCalls(t, cmdr, 2, append([]string{"gh"}, threadsArgv("acme", "app", "7")...))
+	assertRetryCalls(t, cmdr, 2, append([]string{"gh"}, readcommon.ReviewThreadsArgv("acme", "app", "7", "")...))
 	if got := readRetrySidecar(t, dir+"/.recheck.err"); got != "" {
 		t.Errorf(".recheck.err = %q, want empty after the successful attempt", got)
 	}

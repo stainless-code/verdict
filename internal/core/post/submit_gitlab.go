@@ -8,9 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/core"
-	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 	"github.com/stainless-code/verdict/internal/hunks"
 	"github.com/stainless-code/verdict/internal/jq"
 	"github.com/stainless-code/verdict/internal/noblock"
@@ -200,62 +198,6 @@ func gitlabSelfLogin(ctx context.Context, cmdr Commander) (string, error) {
 		return "", jq.Sealed("gitlab self login", uerr)
 	}
 	return user.Username, nil
-}
-
-// gitlabRecheck counts the live unresolved discussions on the merge request.
-// GitLab keeps the resolution pair on a discussion's root note, so a
-// resolvable root note that is not resolved is one open thread; a plain MR
-// comment is not resolvable and never counts.
-func gitlabRecheck(ctx context.Context, cmdr Commander, repo, pr, dir string) (int, string, error) {
-	var res core.Result
-	var err error
-	if cmdr == nil {
-		err = errNoCommander
-	} else {
-		argv := append(gitlabReadArgv(repo, pr, gitlabDiscussionsPath+gitlabPageQuery), flagPaginate)
-		res, err = runReadRetry(ctx, cmdr, &core.Command{Argv: argv})
-	}
-	if werr := atomic.WriteErrSidecar(dir+recheckErrSuffix, []byte(res.Stderr)); werr != nil {
-		return 0, "", jq.Sealed("write .recheck.err", werr)
-	}
-	if err != nil {
-		return 0, firstReason(res.Stderr), err
-	}
-	n, cerr := countGitLabOpen(res.Stdout)
-	if cerr != nil {
-		return 0, firstReason(res.Stderr), cerr
-	}
-	return n, "", nil
-}
-
-// countGitLabOpen counts the open discussions across the paged payload
-// `glab api --paginate` emits: one adjacent JSON array per page.
-func countGitLabOpen(stdout string) (int, error) {
-	docs, err := jq.DecodeSlurp(strings.NewReader(stdout))
-	if err != nil {
-		return 0, jq.Sealed("slurp gitlab discussions", err)
-	}
-	n := 0
-	for _, doc := range docs {
-		page, ok := doc.([]any)
-		if !ok {
-			return 0, errRecheckShape
-		}
-		n += countOpenInPage(page)
-	}
-	return n, nil
-}
-
-// countOpenInPage counts the open discussions in one page of the slurped
-// payload.
-func countOpenInPage(page []any) int {
-	n := 0
-	for _, discussion := range page {
-		if open, _ := threadscore.GitLabState(discussion); open {
-			n++
-		}
-	}
-	return n
 }
 
 // gitlabPost replays one hosted payload onto the merge request: a discussion

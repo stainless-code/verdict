@@ -301,7 +301,7 @@ func threadsPage(open, resolved int) string {
 	for range resolved {
 		nodes = append(nodes, `{"isResolved":true}`)
 	}
-	return `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[` +
+	return `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[` +
 		strings.Join(nodes, ",") + `]}}}}}`
 }
 
@@ -347,7 +347,7 @@ func TestRunReportLiveGate(t *testing.T) {
 		},
 		{
 			name: "malformed-thread-counts-open", findings: oneOpen, gate: true,
-			page:      `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"isResolved":"yes"}]}}}}}`,
+			page:      `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":"yes"}]}}}}}`,
 			wantCalls: 1, wantFail: false,
 			wantDims:  []wantDim{{"live_threads", "pass", "1 live open thread(s) vs 1 local open finding(s)"}},
 			wantWarns: []string{"live thread recheck: 1 malformed thread node(s) counted as unresolved (fail-closed)"},
@@ -594,11 +594,8 @@ func (c *liveThreadCommander) Run(_ context.Context, cmd *core.Command) (core.Re
 	return c.script[key], nil
 }
 
-// The two glab reads a GitLab live probe issues, in call order.
-const (
-	gitlabProjectIDCall = "api projects/acme%2Fapp --jq .id"
-	gitlabDiscussions   = "api projects/11/merge_requests/5101/discussions?per_page=100&page=1"
-)
+// gitlabDiscussions is the one glab read a GitLab live probe issues.
+const gitlabDiscussions = "api projects/acme%2Fapp/merge_requests/5101/discussions?per_page=100 --paginate"
 
 // The GitCafe reads a partial page walk issues: a full first page naming a
 // second cursor, then a comments page, then the failing second page.
@@ -630,15 +627,14 @@ func writeHostBundle(t *testing.T, provider string) {
 }
 
 // TestRunReportLiveProviderRead pins the host read: a GitLab bundle's live
-// dimension reads that host's discussions through its own adapter instead of
+// dimension reads that host's discussions through the shared read instead of
 // skipping the dimension, and the completeness recovery command still names
 // the provider rather than the GitHub default.
 func TestRunReportLiveProviderRead(t *testing.T) {
 	req := fixture(t, "["+entryJSON("1111111111111111111111111111111111111111", "inline", "open", `"important"`, "true")+"]")
 	writeHostBundle(t, "gitlab")
 	cmd := &liveThreadCommander{script: map[string]core.Result{
-		gitlabProjectIDCall: {Stdout: "11\n"},
-		gitlabDiscussions:   {Stdout: "[" + gitlabDiscussion("d1", false) + "]"},
+		gitlabDiscussions: {Stdout: "[" + gitlabDiscussion("d1", false) + "]"},
 	}}
 	req.Commander = cmd
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{
@@ -648,7 +644,7 @@ func TestRunReportLiveProviderRead(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("Run refusal: %v", ref)
 	}
-	if got, want := strings.Join(cmd.calls, "\n"), gitlabProjectIDCall+"\n"+gitlabDiscussions; got != want {
+	if got, want := strings.Join(cmd.calls, "\n"), gitlabDiscussions; got != want {
 		t.Errorf("commander calls = %q, want %q", got, want)
 	}
 	for _, w := range resp.Warnings {
@@ -671,8 +667,7 @@ func TestRunReportLiveProviderRead(t *testing.T) {
 //nolint:revive // the matrix asserts calls, dimensions, warns, and the exit inline
 func TestRunReportLiveOtherProviderGate(t *testing.T) {
 	failGitLab := map[string]core.Result{
-		gitlabProjectIDCall: {Stdout: "11\n"},
-		gitlabDiscussions:   {ExitCode: 1, Stderr: "glab: 500 down"},
+		gitlabDiscussions: {ExitCode: 1, Stderr: "glab: 500 down"},
 	}
 	tests := []struct { //nolint:govet // table grouping keeps the case fields readable
 		name      string
@@ -687,31 +682,29 @@ func TestRunReportLiveOtherProviderGate(t *testing.T) {
 		{
 			name: "open-discussion-fails", provider: "gitlab", live: "strict",
 			script: map[string]core.Result{
-				gitlabProjectIDCall: {Stdout: "11\n"},
-				gitlabDiscussions:   {Stdout: "[" + gitlabDiscussion("d1", false) + "]"},
+				gitlabDiscussions: {Stdout: "[" + gitlabDiscussion("d1", false) + "]"},
 			},
-			wantCalls: []string{gitlabProjectIDCall, gitlabDiscussions}, wantFail: true,
+			wantCalls: []string{gitlabDiscussions}, wantFail: true,
 			wantDim: wantDim{"live_threads", "fail", "1 live open thread(s) vs 0 local open finding(s)"},
 		},
 		{
 			name: "resolved-discussion-passes", provider: "gitlab", live: "strict",
 			script: map[string]core.Result{
-				gitlabProjectIDCall: {Stdout: "11\n"},
-				gitlabDiscussions:   {Stdout: "[" + gitlabDiscussion("d1", true) + "]"},
+				gitlabDiscussions: {Stdout: "[" + gitlabDiscussion("d1", true) + "]"},
 			},
-			wantCalls: []string{gitlabProjectIDCall, gitlabDiscussions}, wantFail: false,
+			wantCalls: []string{gitlabDiscussions}, wantFail: false,
 			wantDim: wantDim{"live_threads", "pass", "0 live open thread(s) vs 0 local open finding(s)"},
 		},
 		{
 			name: "read-failure-strict-fails-closed", provider: "gitlab", live: "strict",
 			script:    failGitLab,
-			wantCalls: []string{gitlabProjectIDCall, gitlabDiscussions}, wantFail: true,
+			wantCalls: []string{gitlabDiscussions}, wantFail: true,
 			wantDim: wantDim{"live_threads", "unknown", "live thread recheck unreachable (glab: 500 down) — offline posture is strict"},
 		},
 		{
 			name: "read-failure-auto-warns", provider: "gitlab",
 			script:    failGitLab,
-			wantCalls: []string{gitlabProjectIDCall, gitlabDiscussions}, wantFail: false,
+			wantCalls: []string{gitlabDiscussions}, wantFail: false,
 			wantWarn: "live thread recheck unreachable (glab: 500 down — " +
 				"gating on local dimensions only)",
 			wantDim: wantDim{"live_threads", "skip", "live thread recheck unreachable — gating on local dimensions only"},
@@ -726,6 +719,15 @@ func TestRunReportLiveOtherProviderGate(t *testing.T) {
 			},
 			wantCalls: []string{gitcafeReviews, gitcafeReviewsNext, gitcafeComments}, wantFail: true,
 			wantDim: wantDim{"live_threads", "unknown", "live thread recheck unreachable (gitcafe thread read incomplete) — offline posture is strict"},
+		},
+		{
+			name: "page-with-no-item-list-strict-fails-closed", provider: "gitcafe", live: "strict",
+			script: map[string]core.Result{
+				gitcafeReviews:  {Stdout: `{"message":"nope"}`},
+				gitcafeComments: {Stdout: `{"data":{"items":[]}}`},
+			},
+			wantCalls: []string{gitcafeReviews, gitcafeComments}, wantFail: true,
+			wantDim: wantDim{"live_threads", "unknown", "live thread recheck unreachable (gitcafe thread read failed: cafe page 1 unreadable) — offline posture is strict"},
 		},
 	}
 	for _, tc := range tests {

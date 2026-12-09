@@ -481,7 +481,7 @@ func readyStub(cmd *core.Command) (core.Result, error) {
 		return core.Result{Stdout: `[{"bucket":"pass","name":"ci / test","state":"SUCCESS"}]`}, nil
 	case strings.Contains(argv, "graphql"):
 		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{` +
-			`"reviewThreads":{"nodes":[{"isResolved":true}]}}}}}`}, nil
+			`"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"isResolved":true}]}}}}}`}, nil
 	}
 	return core.Result{}, errUnexpectedCall(cmd.Argv)
 }
@@ -701,8 +701,8 @@ func calibrateLiveStub(cmd *core.Command) (core.Result, error) {
 	argv := strings.Join(cmd.Argv, " ")
 	switch {
 	case strings.Contains(argv, "graphql"):
-		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":` +
-			`[{"isResolved":true,"comments":{"nodes":[` +
+		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":` +
+			`[{"isResolved":true,"path":"notes.txt","comments":{"nodes":[` +
 			`{"body":"Fixed body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->",` +
 			`"path":"notes.txt","viewerDidAuthor":true}]}}]}}}}}`}, nil
 	case strings.Contains(argv, "pr view"):

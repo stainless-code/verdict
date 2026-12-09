@@ -11,15 +11,28 @@ PR=7
 eval_mk_bundle "$PR"
 DIR="$EVAL_SANDBOX/.verdict/state/$PR"
 QUERY='
-    query($owner:String!, $name:String!, $pr:Int!, $endCursor:String) {
-      repository(owner:$owner, name:$name) {
-        pullRequest(number:$pr) {
-          reviewThreads(first:100, after:$endCursor) {
-            nodes { isResolved comments(first:30) { nodes { body path viewerDidAuthor } } }
+      query($owner:String!, $name:String!, $pr:Int!, $endCursor:String) {
+        repository(owner:$owner, name:$name) {
+          pullRequest(number:$pr) {
+            reviewThreads(first:100, after:$endCursor) {
+              pageInfo { hasNextPage endCursor }
+              nodes {
+                id
+                isResolved
+                isOutdated
+                path
+                line
+                startLine
+                diffSide
+                comments(first:100) {
+                  totalCount
+                  nodes { id databaseId author { __typename login } body createdAt url viewerDidAuthor }
+                }
+              }
+            }
           }
         }
-      }
-    }'
+      }'
 
 jq -n '[range(0;6) | {
  kind:"inline",path:(if .==3 then "unchanged.txt" else "notes.txt" end),
@@ -33,8 +46,8 @@ jq -n '{headRefOid:"cccccccccccccccccccccccccccccccccccccccc",state:"OPEN",merge
 jq -n '["notes.txt"]' > "$EVAL_SANDBOX/changed.json"
 # The bodies post writes: the claim, then the hidden marker naming the finding.
 # Thread 5 copies finding 5's marker under another account, so it settles nothing.
-jq -n '{data:{repository:{pullRequest:{reviewThreads:{nodes:[
- range(0;6) | {isResolved:(.!=4),comments:{nodes:[{
+jq -n '{data:{repository:{pullRequest:{reviewThreads:{pageInfo:{hasNextPage:false},nodes:[
+ range(0;6) | {isResolved:(.!=4),path:(if .==3 then "unchanged.txt" else "notes.txt" end),comments:{nodes:[{
    body:("Finding "+tostring+" with enough substance.\n\n<!-- verdict-finding sig="+((tostring)*40)+" -->"),
    path:(if .==3 then "unchanged.txt" else "notes.txt" end),
    viewerDidAuthor:(.!=5)}]}}
@@ -44,7 +57,7 @@ awk '/^printf .*stub-gh/ { print "match=\"$(printf \"%s\" \"$match\" | tr \"\\n\
 mv "$EVAL_STUBBIN/gh-lines" "$EVAL_STUBBIN/gh"
 chmod +x "$EVAL_STUBBIN/gh"
 QUERY="$(printf '%s' "$QUERY" | tr '\n' '~')"
-hoststub_route gh "api graphql --paginate -F owner=acme -F name=app -F pr=7 -f query=$QUERY" "$EVAL_SANDBOX/threads.json"
+hoststub_route gh "api graphql -F owner=acme -F name=app -F pr=7 -f query=$QUERY" "$EVAL_SANDBOX/threads.json"
 hoststub_route gh "pr view 7 --repo acme/app --json headRefOid,state,mergedAt" "$EVAL_SANDBOX/live.json"
 hoststub_route gh "api repos/acme/app/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc --jq [.files[].filename]" "$EVAL_SANDBOX/changed.json"
 run_review calibrate acme/app 7 --json

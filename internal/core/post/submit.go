@@ -38,25 +38,6 @@ const (
 	recheckErrSuffix = "/.recheck.err"
 )
 
-const queryLiveCount = `
-      query($owner:String!, $name:String!, $pr:Int!, $endCursor:String) {
-        repository(owner:$owner, name:$name) {
-          pullRequest(number:$pr) {
-            reviewThreads(first:100, after:$endCursor) {
-              nodes { isResolved }
-            }
-          }
-        }
-      }`
-
-func threadsArgv(owner, name, pr string) []string {
-	return []string{
-		cmdAPI, "graphql", "--paginate",
-		"-F", "owner=" + owner, "-F", "name=" + name, "-F", "pr=" + pr,
-		"-f", "query=" + queryLiveCount,
-	}
-}
-
 func splitOwner(repo string) (owner, name string) {
 	if before, after, ok := strings.Cut(repo, "/"); ok {
 		return before, after
@@ -157,32 +138,6 @@ type shapeError string
 
 func (e shapeError) Error() string { return string(e) }
 
-func postRecheck(ctx context.Context, cmdr Commander, repo, pr, dir string) (int, string, error) {
-	owner, name := splitOwner(repo)
-	var res core.Result
-	var err error
-	if cmdr == nil {
-		err = errNoCommander
-	} else {
-		res, err = runReadRetry(ctx, cmdr, &core.Command{Argv: append([]string{toolGH}, threadsArgv(owner, name, pr)...)})
-	}
-	if werr := atomic.WriteErrSidecar(dir+recheckErrSuffix, []byte(res.Stderr)); werr != nil {
-		return 0, "", jq.Sealed("write .recheck.err", werr)
-	}
-	if err != nil {
-		return 0, firstReason(res.Stderr), err
-	}
-	nodes, serr := slurpRecheckNodes(res.Stdout)
-	if serr != nil {
-		return 0, firstReason(res.Stderr), serr
-	}
-	count, cerr := countRecheckOpen(nodes)
-	if cerr != nil {
-		return 0, firstReason(res.Stderr), cerr
-	}
-	return count, "", nil
-}
-
 func firstReason(stderr string) string {
 	b := []byte(stderr)
 	if len(b) > recheckReasonBytes {
@@ -202,46 +157,6 @@ func bytesReplaceNewline(b []byte) []byte {
 	return out
 }
 
-func slurpRecheckNodes(stdout string) ([]any, error) {
-	docs, err := jq.DecodeSlurp(strings.NewReader(stdout))
-	if err != nil {
-		return nil, jq.Sealed("slurp recheck", err)
-	}
-	var out []any
-	for _, doc := range docs {
-		nodes, ok := recheckPageNodes(doc)
-		if !ok {
-			return nil, errRecheckShape
-		}
-		out = append(out, nodes...)
-	}
-	return out, nil
-}
-
-func recheckPageNodes(doc any) ([]any, bool) {
-	v, ok := navField(doc, "data")
-	if !ok {
-		return nil, false
-	}
-	if v, ok = navField(v, "repository"); !ok {
-		return nil, false
-	}
-	if v, ok = navField(v, "pullRequest"); !ok {
-		return nil, false
-	}
-	if v, ok = navField(v, "reviewThreads"); !ok {
-		return nil, false
-	}
-	if v, ok = navField(v, "nodes"); !ok {
-		return nil, false
-	}
-	nodes, ok := v.([]any)
-	if !ok {
-		return nil, false
-	}
-	return nodes, true
-}
-
 func navField(v any, key string) (any, bool) {
 	if v == nil {
 		return nil, true
@@ -251,20 +166,6 @@ func navField(v any, key string) (any, bool) {
 		return nil, false
 	}
 	return m[key], true
-}
-
-func countRecheckOpen(nodes []any) (int, error) {
-	n := 0
-	for _, node := range nodes {
-		m, ok := node.(map[string]any)
-		if !ok {
-			return 0, errRecheckShape
-		}
-		if v, has := m["isResolved"]; has && v == false {
-			n++
-		}
-	}
-	return n, nil
 }
 
 const recheckReasonBytes = 120

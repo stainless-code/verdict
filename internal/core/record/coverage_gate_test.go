@@ -380,7 +380,7 @@ func (c *postCommanderStub) Run(_ context.Context, cmd *core.Command) (core.Resu
 		return core.Result{Stdout: `{"id":101,"state":"commented","html_url":"https://example.invalid/r/101",` +
 			`"submitted_at":"2026-01-01T00:00:00Z"}`}, nil
 	case strings.Contains(argv, "graphql"):
-		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`}, nil
+		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`}, nil
 	case strings.Contains(argv, ".head.sha"):
 		return core.Result{Stdout: coverageHead + "\n"}, nil
 	case strings.Contains(argv, "user"):

@@ -165,14 +165,14 @@ func (st *threadsRun) resolveProvider(ctx context.Context, dir string) (string, 
 
 // resolveSelfLogin reads the authenticated login once per run. An unreadable
 // or empty login refuses before any write.
-func (st *threadsRun) resolveSelfLogin(ctx context.Context, provider string) (string, *core.RefusalError) {
+func (st *threadsRun) resolveSelfLogin(ctx context.Context, provider string) (threadscore.Identity, *core.RefusalError) {
 	s, ref := st.session()
 	if ref != nil {
-		return "", ref
+		return threadscore.Identity{}, ref
 	}
 	self, err := postcore.SelfLogin(ctx, s.commander, provider, s.env)
-	if err != nil || self == "" {
-		return "", st.withWarnings(&core.RefusalError{
+	if err != nil || !self.Is(self.Login, self.ID) {
+		return threadscore.Identity{}, st.withWarnings(&core.RefusalError{
 			Code:    codeThreadsFailed,
 			Message: core.Msgf("could not read authenticated login for %s: %v", provider, err),
 		})
@@ -225,7 +225,7 @@ func storeEntry(entry any) (sig, status string, ok bool) {
 // selectThreads applies the two selection rules: named ids must be
 // self-authored, and the default closes only open self-authored threads
 // whose linked finding the store marks addressed.
-func (st *threadsRun) selectThreads(feed *threadscore.File, dir, self string) (resolveSelection, *core.RefusalError) {
+func (st *threadsRun) selectThreads(feed *threadscore.File, dir string, self threadscore.Identity) (resolveSelection, *core.RefusalError) {
 	if len(st.req.Threads) > 0 {
 		return st.selectNamed(feed, self)
 	}
@@ -236,17 +236,17 @@ func (st *threadsRun) selectThreads(feed *threadscore.File, dir, self string) (r
 	return defaultSelection(feed, store, self), nil
 }
 
-// SelfAuthored reports whether one thread's root was written by verdict's
-// own login. Resolve and drain share this test so the two verbs agree on what
-// verdict authored.
-func SelfAuthored(thread *threadscore.Thread, self string) bool {
-	return thread.AuthorKind == threadscore.AuthorVerdict && thread.Author == self
+// SelfAuthored reports whether verdict's own account wrote one thread's root.
+// Resolve and drain share this test so the two verbs agree on what verdict
+// authored.
+func SelfAuthored(thread *threadscore.Thread, self threadscore.Identity) bool {
+	return thread.AuthorKind == threadscore.AuthorVerdict && self.Is(thread.Author, thread.AuthorID)
 }
 
 // defaultSelection walks the feed in order, recording why each self-authored
 // candidate stayed open. Human and bot threads are not candidates, so they
 // never appear in the receipt.
-func defaultSelection(feed *threadscore.File, store map[string]string, self string) resolveSelection {
+func defaultSelection(feed *threadscore.File, store map[string]string, self threadscore.Identity) resolveSelection {
 	var sel resolveSelection
 	for i := range feed.Threads {
 		thread := &feed.Threads[i]
@@ -275,7 +275,7 @@ func defaultSelection(feed *threadscore.File, store map[string]string, self stri
 // thread verdict did not write refuses the whole run.
 //
 //nolint:revive // the named-id loop reads as one selection pass
-func (st *threadsRun) selectNamed(feed *threadscore.File, self string) (resolveSelection, *core.RefusalError) {
+func (st *threadsRun) selectNamed(feed *threadscore.File, self threadscore.Identity) (resolveSelection, *core.RefusalError) {
 	byID := make(map[string]*threadscore.Thread, len(feed.Threads))
 	for i := range feed.Threads {
 		byID[feed.Threads[i].ID] = &feed.Threads[i]
@@ -301,7 +301,9 @@ func (st *threadsRun) selectNamed(feed *threadscore.File, self string) (resolveS
 }
 
 // namedID resolves one named id and validates the thread it names.
-func (st *threadsRun) namedID(byID map[string]*threadscore.Thread, id, self string) (bool, *core.RefusalError) {
+func (st *threadsRun) namedID(
+	byID map[string]*threadscore.Thread, id string, self threadscore.Identity,
+) (bool, *core.RefusalError) {
 	thread, ok := byID[id]
 	if !ok {
 		return false, st.withWarnings(&core.RefusalError{Code: "unknown-thread", Message: core.Msgf(
@@ -312,12 +314,14 @@ func (st *threadsRun) namedID(byID map[string]*threadscore.Thread, id, self stri
 
 // namedSelection validates one named thread: a thread verdict did not author
 // refuses the whole run, and an already-resolved thread is a skip.
-func (st *threadsRun) namedSelection(thread *threadscore.Thread, id, self string) (bool, *core.RefusalError) {
+func (st *threadsRun) namedSelection(
+	thread *threadscore.Thread, id string, self threadscore.Identity,
+) (bool, *core.RefusalError) {
 	if thread.AuthorKind != threadscore.AuthorVerdict {
 		return false, st.withWarnings(&core.RefusalError{Code: "not-verdict-authored", Message: core.Msgf(
 			"thread %q is %s-authored, not verdict-authored — refusing to resolve it", id, thread.AuthorKind)})
 	}
-	if thread.Author != self {
+	if !self.Is(thread.Author, thread.AuthorID) {
 		return false, st.withWarnings(&core.RefusalError{Code: "not-verdict-authored", Message: core.Msgf(
 			"thread %q is not self-authored (root author %q) — refusing to resolve it", id, thread.Author)})
 	}

@@ -439,6 +439,7 @@ func bitbucketComments(group []map[string]any) []Comment {
 		comments = append(comments, Comment{
 			ID:         idStr(m[keyID]),
 			Author:     login,
+			AuthorID:   str(author, "uuid"),
 			AuthorKind: AuthorKind(login, str(author, "type") == "bot", body),
 			Body:       body,
 			Truncated:  truncated,
@@ -501,6 +502,7 @@ func azureComments(m map[string]any) []Comment {
 		comments = append(comments, Comment{
 			ID:         idStr(cm[keyID]),
 			Author:     login,
+			AuthorID:   str(author, keyID),
 			AuthorKind: AuthorKind(login, false, body),
 			Body:       body,
 			Truncated:  truncated,
@@ -631,6 +633,7 @@ func (t *Thread) foldRoot() {
 	}
 	root := t.Comments[0]
 	t.Author = root.Author
+	t.AuthorID = root.AuthorID
 	t.AuthorKind = root.AuthorKind
 	if root.AuthorKind != AuthorVerdict {
 		return

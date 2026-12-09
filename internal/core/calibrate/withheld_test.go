@@ -29,12 +29,11 @@ func withheldEntry(t *testing.T) any {
 func TestWithheldCalibrationStaysUnknown(t *testing.T) {
 	entry := withheldEntry(t)
 	// A thread that would match, so only the withheld check keeps it unknown.
-	root := rootComment{path: readcommon.FieldOf(entry, "path"), body: postedBody(entry), own: true}
+	root := threadscore.Live{Path: jq.StrOf(readcommon.FieldOf(entry, "path")), Body: postedBody(entry), Own: true, Resolved: true}
 	if sig := jq.StrOf(entrySig(entry)); sig != "" {
-		root.body = threadscore.FindingMarker(sig)
+		root.Body = threadscore.FindingMarker(sig)
 	}
-	host := liveHost{root: func(any) (rootComment, bool) { return root, true }, resolved: func(any) bool { return true }}
-	out := joinOne(entry, []any{jq.NewObj()}, []any{jq.NewObj("filename", "notes.txt")}, host)
+	out := joinOne(entry, []threadscore.Live{root}, []any{jq.NewObj("filename", "notes.txt")})
 	if out.result != outcomeUnknown {
 		t.Fatalf("outcome = %q; want unknown", out.result)
 	}

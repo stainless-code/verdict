@@ -1324,6 +1324,7 @@ export interface Thread {
   outdated: boolean;
   url: string | null;
   author: string;
+  author_id?: string;
   author_kind: "human" | "bot" | "verdict";
   finding_sig: string | null;
   kind: "issue-comment" | "review-comment";
@@ -1335,6 +1336,7 @@ export interface Thread {
 export interface Comment {
   id: string;
   author: string;
+  author_id?: string;
   author_kind: "human" | "bot" | "verdict";
   body: string;
   truncated?: boolean;

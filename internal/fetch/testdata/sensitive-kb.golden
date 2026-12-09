@@ -98,7 +98,7 @@ CALL: api graphql -F owner=acme -F name=app -F pr=4715 -f query=
                 diffSide
                 comments(first:100) {
                   totalCount
-                  nodes { id databaseId author { __typename login } body createdAt url }
+                  nodes { id databaseId author { __typename login } body createdAt url viewerDidAuthor }
                 }
               }
             }

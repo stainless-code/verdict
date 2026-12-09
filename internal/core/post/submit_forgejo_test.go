@@ -424,10 +424,10 @@ func TestForgejoReads(t *testing.T) {
 		t.Errorf("liveSHA = %q, %v; want the fixture head", sha, err)
 	}
 	me, err := host.selfLogin(context.Background(), cmdr, forgejoEnv())
-	if err != nil || me != "rev" {
-		t.Errorf("selfLogin = %q, %v; want rev", me, err)
+	if err != nil || me.Login != "rev" {
+		t.Errorf("selfLogin = %+v, %v; want rev", me, err)
 	}
-	assertForgejoRecheck(t, host, cmdr, dir)
+	assertForgejoRecheck(t, cmdr, dir)
 	wantConfig := "header = \"Authorization: token eval-token\"\n"
 	for i, call := range cmdr.calls {
 		assertForgejoNoCredential(t, call, "eval-token", "Authorization")
@@ -439,9 +439,9 @@ func TestForgejoReads(t *testing.T) {
 
 // assertForgejoRecheck checks the open-thread count and the pending review the
 // recheck must never read.
-func assertForgejoRecheck(t *testing.T, host forgejoHost, cmdr *scriptCommander, dir string) {
+func assertForgejoRecheck(t *testing.T, cmdr *scriptCommander, dir string) {
 	t.Helper()
-	open, reason, err := host.recheck(context.Background(), cmdr, forgejoEnv(), "acme/app", "7", dir)
+	open, reason, err := recheckThreads(context.Background(), cmdr, forgejoEnv(), providerForgejo, "acme/app", "7", dir)
 	if err != nil || reason != "" {
 		t.Fatalf("recheck = %d, %q, %v", open, reason, err)
 	}
