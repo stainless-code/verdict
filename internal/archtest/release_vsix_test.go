@@ -217,16 +217,69 @@ func jobPermissions(job []string) []string {
 	return permissionsAt(job, "    ")
 }
 
-// jobSteps splits a job's lines at each step marker.
+// jobSteps splits a job's step sequence at each item.
 func jobSteps(job []string) [][]string {
 	var steps [][]string
-	for _, line := range job {
-		switch {
-		case strings.HasPrefix(line, "      - "):
-			steps = append(steps, []string{line})
-		case len(steps) > 0:
-			steps[len(steps)-1] = append(steps[len(steps)-1], line)
-		}
+	for _, span := range stepSpans(job) {
+		steps = append(steps, job[span[0]:span[1]])
 	}
 	return steps
+}
+
+// stepSpans returns each step of a job as a [start, end) range of its lines.
+// The sequence follows the job's own `steps:` key and takes its indent from its
+// first item, so a sequence at the key's indent or deeper reads the same. A
+// line after the sequence lands in its last step, so nothing goes ungraded.
+func stepSpans(job []string) [][2]int {
+	at := stepsKey(job)
+	if at < 0 || !isSequenceItem(firstFilledLine(job[at+1:])) {
+		return nil
+	}
+	seq := indentOf(firstFilledLine(job[at+1:]))
+	var spans [][2]int
+	for i := at + 1; i < len(job); i++ {
+		if indentOf(job[i]) == seq && isSequenceItem(job[i]) {
+			spans = append(spans, [2]int{i, len(job)})
+		}
+	}
+	for k := 1; k < len(spans); k++ {
+		spans[k-1][1] = spans[k][0]
+	}
+	return spans
+}
+
+// stepsKey returns the index of the job's `steps:` key, at the indent of the
+// job's first key, or -1.
+func stepsKey(job []string) int {
+	indent := indentOf(firstFilledLine(job))
+	for i, line := range job {
+		if indentOf(line) == indent && bareLine(line) == "steps:" {
+			return i
+		}
+	}
+	return -1
+}
+
+// firstFilledLine returns the first line that holds anything, or "".
+func firstFilledLine(lines []string) string {
+	for _, line := range lines {
+		if strings.TrimSpace(line) != "" {
+			return line
+		}
+	}
+	return ""
+}
+
+// bareLine drops a line's trailing comment and surrounding space.
+func bareLine(line string) string {
+	return strings.TrimSpace(trailingComment.ReplaceAllString(line, ""))
+}
+
+func isSequenceItem(line string) bool {
+	item := strings.TrimLeft(line, " ")
+	return item == "-" || strings.HasPrefix(item, "- ")
+}
+
+func indentOf(line string) int {
+	return len(line) - len(strings.TrimLeft(line, " "))
 }
