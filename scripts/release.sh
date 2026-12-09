@@ -72,6 +72,28 @@ remote_tag_commit() {
   printf '%s' "$sha"
 }
 
+# push_tag pushes $TAG to origin. The release job's checkout persists no
+# credential, so with GITHUB_TOKEN set the push carries a one-shot helper that
+# answers git's credential request from the environment. The config rides two
+# more GIT_CONFIG_* entries on this one command, after any already set: the
+# token is in no argv, URL or file, and the helper text holds the variable's
+# name, never its value. The trailing `:` takes the operation word git appends.
+# The empty first helper clears any inherited one.
+# Without GITHUB_TOKEN, as in a local run, git uses the credentials it has.
+push_tag() {
+  if [ -z "${GITHUB_TOKEN:-}" ]; then
+    git push origin "refs/tags/$TAG"
+    return
+  fi
+  local n="${GIT_CONFIG_COUNT:-0}"
+  env GIT_TERMINAL_PROMPT=0 \
+    "GIT_CONFIG_COUNT=$((n + 2))" \
+    "GIT_CONFIG_KEY_$n=credential.helper" "GIT_CONFIG_VALUE_$n=" \
+    "GIT_CONFIG_KEY_$((n + 1))=credential.helper" \
+    "GIT_CONFIG_VALUE_$((n + 1))=!echo username=x-access-token; echo \"password=\$GITHUB_TOKEN\"; :" \
+    git push origin "refs/tags/$TAG"
+}
+
 stage_tag() {
   # The tag is the point of no return: render the release body first, so a
   # body GitHub would refuse (scripts/release-notes.mjs checks the
@@ -107,7 +129,7 @@ stage_tag() {
   # npm wrapper the client.
   require_vsix
   require_client
-  git push origin "refs/tags/$TAG"
+  push_tag
 }
 
 # require_vsix hands GoReleaser the file the vsix job packaged, to list in
