@@ -3,6 +3,8 @@ package mcp
 import (
 	"strings"
 	"testing"
+
+	"github.com/stainless-code/verdict/internal/core"
 )
 
 // tierStore is one open informational inline finding: below every published
@@ -31,5 +33,22 @@ func TestReportToolRefusesRemovedGateFlags(t *testing.T) {
 				t.Fatalf("report flags.%s was not refused as unknown: %+v / %s", flag, f.Error, f.Result)
 			}
 		})
+	}
+}
+
+// TestReadyToolRefusesTheCheckGate proves the ready tool is an advisory read
+// too: --check is the CLI's exit gate, and the tool answer carries no gate, so
+// a client sending check is refused as an unknown argument rather than handed
+// an answer it would read as a passed gate. The spawnless runner keeps the
+// call off the host if the argument is ever admitted.
+func TestReadyToolRefusesTheCheckGate(t *testing.T) {
+	fixture(t)
+	cfg := testConfig()
+	cfg.Commanders = map[string]core.Commander{"ready": spawnlessCommander{}}
+	frames := serve(t, &cfg, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ready",`+
+		`"arguments":{"repo":"acme/app","pr":"5101","check":true}}}`)
+	f := frames["1"]
+	if f.Error == nil || !strings.Contains(f.Error.Message, `unknown argument "check"`) {
+		t.Fatalf("ready check was not refused as unknown: %+v / %s", f.Error, f.Result)
 	}
 }

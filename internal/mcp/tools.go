@@ -337,8 +337,9 @@ func allTools(rule posture.Rule) []*tool {
 		}, toolDeps{}, decodeQueryHealth, wireQueryHealth, invokeQueryHealth),
 		dataTool(&toolSpec{
 			name: "ready",
-			description: "Report merge readiness (checks, threads, draft, conflict) or gate on " +
-				"it. Call before merging. Reads " + strings.Join(core.ReadyProviders(), " and ") + " live; writes nothing.",
+			description: "Report merge readiness (checks, threads, draft, conflict) and who should act next " +
+				"(review, wait, nudge-author). Call before reviewing or merging; advisory, never a gate. Reads " +
+				strings.Join(core.ReadyProviders(), " and ") + " live; writes nothing.",
 			required: requiredRepoPr,
 			meta:     toolMeta{title: "Merge readiness", mutates: noLocalWrites, readOnly: true, idempotent: true, openWorld: true},
 		}, toolDeps{commander: coreexec.Runner{}}, decodeReady, wireReady, readycore.Run,

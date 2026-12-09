@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,6 +23,11 @@ import (
 type readyCommander struct {
 	head      string
 	mergeable string
+	state     string
+	body      string
+	checks    string
+	draft     bool
+	checksErr bool
 }
 
 func (c *readyCommander) LookPath(string) error { return nil }
@@ -30,12 +36,16 @@ func (c *readyCommander) Run(_ context.Context, cmd *core.Command) (core.Result,
 	joined := strings.Join(cmd.Argv, " ")
 	switch {
 	case strings.Contains(joined, "pr checks"):
-		return core.Result{Stdout: `[]`}, nil
+		if c.checksErr {
+			return core.Result{Stderr: "HTTP 502: bad gateway", ExitCode: 1}, nil
+		}
+		return core.Result{Stdout: cmp.Or(c.checks, `[]`)}, nil
 	case strings.Contains(joined, "pr view"):
-		return core.Result{Stdout: `{"isDraft":false,"mergeable":"` + cmp.Or(c.mergeable, "MERGEABLE") +
+		return core.Result{Stdout: `{"isDraft":` + strconv.FormatBool(c.draft) +
+			`,"mergeable":"` + cmp.Or(c.mergeable, "MERGEABLE") +
 			`","mergeStateStatus":"CLEAN",` +
-			`"body":"A description that is long enough to pass the thin check easily here.",` +
-			`"state":"OPEN","headRefOid":"` + c.head + `"}`}, nil
+			`"body":"` + cmp.Or(c.body, "A description that is long enough to pass the thin check easily here.") + `",` +
+			`"state":"` + cmp.Or(c.state, "OPEN") + `","headRefOid":"` + c.head + `"}`}, nil
 	case strings.Contains(joined, "graphql"):
 		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}`}, nil
 	}
@@ -334,14 +344,16 @@ func seedOutdatedStore(t *testing.T, path string) {
 }
 
 // assertStoreBlocks holds resp to one blocker that carries the store's own
-// refusal.
+// refusal, and to a failed gate: record and post refuse the same store, so a
+// review spent on it could never be recorded.
 func assertStoreBlocks(t *testing.T, resp *readycore.Response, detail string) {
 	t.Helper()
 	if resp.Ready || !resp.GateFailed {
-		t.Fatalf("ready = %v gateFailed = %v, want blocked", resp.Ready, resp.GateFailed)
+		t.Fatalf("ready = %v gateFailed = %v, want blocked with the gate failed: the review cannot clear the store",
+			resp.Ready, resp.GateFailed)
 	}
 	want := []readycore.Blocker{{
-		Kind: "compliance-unknown", Detail: detail,
+		Kind: "store-unreadable", Detail: detail,
 		Action: "restore or rebuild the findings store, then re-run ready",
 	}}
 	if !slices.Equal(resp.Data.Blockers, want) {
@@ -350,8 +362,34 @@ func assertStoreBlocks(t *testing.T, resp *readycore.Response, detail string) {
 	if warn := []string{"compliance unknown: " + detail}; !slices.Equal(resp.Warnings, warn) {
 		t.Errorf("warnings = %q, want %q", resp.Warnings, warn)
 	}
+	if resp.Data.Recommendation != "wait" {
+		t.Errorf("recommendation = %q, want wait: neither the author nor the review can restore the store",
+			resp.Data.Recommendation)
+	}
+}
+
+// TestReadyUnverifiedCaptureLeavesTheGateOpen proves the other half of the
+// unknown: a capture that no longer verifies (here, run.json deleted from its
+// snapshot) is compliance-unknown, which the fetch before the review redoes,
+// so --check passes and the recommendation stays review.
+func TestReadyUnverifiedCaptureLeavesTheGateOpen(t *testing.T) {
+	resp := readyOverStore(t, func(path string) {
+		if err := os.Remove(filepath.Join(filepath.Dir(path), "run.json")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if resp.Ready || resp.GateFailed {
+		t.Fatalf("ready = %v gateFailed = %v, want blocked with the gate open", resp.Ready, resp.GateFailed)
+	}
+	want := []readycore.Blocker{{
+		Kind: "compliance-unknown", Detail: "captured provenance unavailable",
+		Action: "re-fetch the bundle so captured requirements verify",
+	}}
+	if !slices.Equal(resp.Data.Blockers, want) {
+		t.Errorf("blockers = %+v, want %+v", resp.Data.Blockers, want)
+	}
 	if resp.Data.Recommendation != "review" {
-		t.Errorf("recommendation = %q, want review: a store to rebuild is not the author's work", resp.Data.Recommendation)
+		t.Errorf("recommendation = %q, want review", resp.Data.Recommendation)
 	}
 }
 
@@ -365,8 +403,9 @@ func TestReadyDeepGroupWithoutReceiptBlocks(t *testing.T) {
 		Scopes:        []core.ConfigScope{{Name: "deep", Include: []string{"notes.txt"}, Profile: &deep}},
 	}, nil)
 	resp := readyWithCapture(t, resolved)
-	if resp.Ready || !resp.GateFailed {
-		t.Fatalf("deep gap passed: ready=%v gateFailed=%v blockers=%+v", resp.Ready, resp.GateFailed, resp.Data.Blockers)
+	if resp.Ready || resp.GateFailed {
+		t.Fatalf("deep gap: ready=%v gateFailed=%v blockers=%+v, want blocked with the gate open",
+			resp.Ready, resp.GateFailed, resp.Data.Blockers)
 	}
 	if !hasBlocker(resp.Data.Blockers, "profile-work") {
 		t.Fatalf("blockers = %+v, want profile-work", resp.Data.Blockers)
@@ -423,8 +462,9 @@ func assertRecommendation(t *testing.T, repo *core.Config, mergeable string, kin
 	for _, blocker := range resp.Data.Blockers {
 		got = append(got, blocker.Kind)
 	}
-	if resp.Ready || !resp.GateFailed || !slices.Equal(got, kinds) {
-		t.Fatalf("ready = %v gateFailed = %v blockers = %v, want %v blocking", resp.Ready, resp.GateFailed, got, kinds)
+	if resp.Ready || resp.GateFailed != (rec != "review") || !slices.Equal(got, kinds) {
+		t.Fatalf("ready = %v gateFailed = %v blockers = %v, want %v blocking and the gate failed only off review",
+			resp.Ready, resp.GateFailed, got, kinds)
 	}
 	if resp.Data.Recommendation != rec || resp.Next != next {
 		t.Errorf("recommendation = %q next = %q, want %q and %q", resp.Data.Recommendation, resp.Next, rec, next)
@@ -493,10 +533,108 @@ func TestReadyWithholdsOnPriorPanelRefutation(t *testing.T) {
 	if ref != nil {
 		t.Fatal(ref)
 	}
-	if !resp.GateFailed || !slices.ContainsFunc(resp.Data.Blockers, func(b readycore.Blocker) bool { return b.Kind == "review-insufficient" }) {
-		t.Fatalf("prior refutation readiness = %v, blockers = %+v", resp.Ready, resp.Data.Blockers)
+	if resp.Ready || resp.GateFailed || !slices.ContainsFunc(resp.Data.Blockers, func(b readycore.Blocker) bool { return b.Kind == "review-insufficient" }) {
+		t.Fatalf("prior refutation ready = %v gateFailed = %v, blockers = %+v", resp.Ready, resp.GateFailed, resp.Data.Blockers)
 	}
 	if resp.Data.Recommendation != "review" {
 		t.Errorf("recommendation = %q, want review: the cross checks are the review's own work", resp.Data.Recommendation)
+	}
+}
+
+// checkGateCommanders are the live states an author, or nobody, can clear:
+// each must fail the --check gate whether or not the review owes work.
+var checkGateCommanders = map[string]struct {
+	cmdr *readyCommander
+	rec  string
+}{
+	"draft":          {&readyCommander{draft: true}, "wait"},
+	"failing CI":     {&readyCommander{checks: `[{"bucket":"fail","name":"ci","state":"FAILURE"}]`}, "nudge-author"},
+	"unreadable CI":  {&readyCommander{checksErr: true}, "wait"},
+	"conflict":       {&readyCommander{mergeable: "CONFLICTING"}, "nudge-author"},
+	"thin body":      {&readyCommander{body: "thin"}, "nudge-author"},
+	"closed request": {&readyCommander{state: "CLOSED"}, "wait"},
+}
+
+// runReadyCheck runs ready --check over a fresh bundle captured under repo.
+func runReadyCheck(t *testing.T, repo *core.Config, cmdr *readyCommander) *readycore.Response {
+	t.Helper()
+	return runReady(t, repo, cmdr, true)
+}
+
+// runReady runs ready, gated or advisory, over a fresh bundle captured
+// under repo.
+func runReady(t *testing.T, repo *core.Config, cmdr *readyCommander, check bool) *readycore.Response {
+	t.Helper()
+	writeReadyBundle(t, &config.RunState{
+		BaseSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Trusted: true,
+		Resolved: resolveReadyCapture(t, repo, nil),
+	})
+	live := *cmdr
+	live.head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	req := &readycore.Request{Check: check}
+	req.ReadRequest = core.ReadRequest{Runtime: &core.Runtime{Commander: &live}, Repo: "acme/app", Pr: "5201"}
+	resp, ref := readycore.Run(t.Context(), req)
+	if ref != nil {
+		t.Fatalf("ready refusal: %v", ref)
+	}
+	return resp
+}
+
+// TestReadyCheckPassesWhenOnlyTheReviewIsOwed proves the gate follows the
+// recommendation: a fresh bundle that requires head-current has no check
+// outcome yet, which only the review can supply, so it must reach the review
+// rather than fail the step that guards it. The full answer stays in `ready`.
+func TestReadyCheckPassesWhenOnlyTheReviewIsOwed(t *testing.T) {
+	repo := &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
+		RequireChecks: []string{"head-current"},
+	}}
+	resp := runReadyCheck(t, repo, &readyCommander{})
+	if resp.GateFailed {
+		t.Fatalf("gateFailed with blockers %+v: the review that clears them never runs", resp.Data.Blockers)
+	}
+	if resp.Ready || !hasBlocker(resp.Data.Blockers, "compliance-pending") {
+		t.Errorf("ready = %v blockers = %+v, want not ready with compliance-pending", resp.Ready, resp.Data.Blockers)
+	}
+	if resp.Data.Recommendation != "review" {
+		t.Errorf("recommendation = %q, want review", resp.Data.Recommendation)
+	}
+}
+
+// TestReadyCheckStillFailsWhatTheAuthorOrTheHostOwns proves the other
+// direction: each of these keeps the gate failed, alone and beside the pending
+// check the review owes.
+func TestReadyCheckStillFailsWhatTheAuthorOrTheHostOwns(t *testing.T) {
+	for name, tc := range checkGateCommanders {
+		t.Run(name+"/alone", func(t *testing.T) {
+			assertCheckGateFails(t, &core.Config{SchemaVersion: "1"}, tc.cmdr, tc.rec)
+		})
+		t.Run(name+"/beside compliance-pending", func(t *testing.T) {
+			assertCheckGateFails(t, &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
+				RequireChecks: []string{"head-current"},
+			}}, tc.cmdr, tc.rec)
+		})
+	}
+}
+
+// assertCheckGateFails holds one --check run to a failed gate and the
+// recommendation that explains it.
+func assertCheckGateFails(t *testing.T, repo *core.Config, cmdr *readyCommander, rec string) {
+	t.Helper()
+	resp := runReadyCheck(t, repo, cmdr)
+	if !resp.GateFailed || resp.Ready {
+		t.Fatalf("gateFailed = %v ready = %v blockers = %+v, want a failed gate",
+			resp.GateFailed, resp.Ready, resp.Data.Blockers)
+	}
+	if resp.Data.Recommendation != rec {
+		t.Errorf("recommendation = %q, want %q", resp.Data.Recommendation, rec)
+	}
+}
+
+// TestReadyAdvisoryNeverFailsTheGate proves the gate belongs to --check: a
+// draft pull request is not ready, and the plain run still reports success.
+func TestReadyAdvisoryNeverFailsTheGate(t *testing.T) {
+	resp := runReady(t, &core.Config{SchemaVersion: "1"}, &readyCommander{draft: true}, false)
+	if resp.GateFailed || resp.Ready {
+		t.Fatalf("gateFailed = %v ready = %v, want an advisory answer that is not ready", resp.GateFailed, resp.Ready)
 	}
 }

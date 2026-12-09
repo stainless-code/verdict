@@ -1725,25 +1725,34 @@ missing or stale receipt as required work without executing anything.
 | `description-thin`    | The description is under ~50 chars.                                                    |
 | `compliance`          | A stored finding violates an applicable block clause.                                  |
 | `compliance-conflict` | A required review withholds a reviewed path by an exclusion rule.                      |
-| `compliance-unknown`  | Captured provenance or the findings store cannot be read, so compliance is unproven.   |
+| `compliance-unknown`  | Captured provenance does not verify, so compliance is unproven.                        |
+| `store-unreadable`    | The findings store exists but cannot be read, so compliance is unproven.               |
 | `profile-work`        | A deep group lacks a current receipt, or a capped group lacks usable lens attestation. |
 | `compliance-pending`  | A required check has no passing observation for the saved head.                        |
 
 A bundle with no `findings.json` yet has not been reviewed: that is no stored
 finding, not a blocker. A store that exists but is corrupt, oversized, or
-written by an older verdict blocks `compliance-unknown` and names its own
-refusal. That check needs captured run state: a bundle without it carries no
-policy to hold the store against, so re-fetch it.
+written by an older verdict blocks `store-unreadable` and names its own
+refusal. `record` and `post` refuse the same store, so a review cannot clear it:
+restore or remove the file. That check needs captured run state: a bundle
+without it carries no policy to hold the store against, so re-fetch it.
 
 The recommendation follows the blockers: `wait` for a draft, an expired build
 wait, or a PR that is not open; `review` when nothing blocks, or only the
 review side's own blockers do (`profile-work`, `compliance-pending`,
 `review-insufficient`, `compliance-unknown`, `compliance-conflict`);
 `nudge-author` when a blocker the author can clear remains; and otherwise `wait`,
-because `signal-unknown` is nobody's to fix by pushing.
+because `signal-unknown` and `store-unreadable` are nobody's to fix by pushing
+or by reviewing.
 
-`ready` stays advisory (exit 0); `ready --check` turns the same list into the
-machine exits 0 ready, 1 blockers-or-wait, 2 usage, 3 tool error.
+`ready` stays advisory (exit 0); `ready --check` turns the recommendation into
+the machine exits: 0 when it is `review`, 1 when it is `wait` or `nudge-author`,
+2 usage, 3 tool error. The gate guards the review, so a blocker only the review
+can clear (a required check it has yet to record, work it still owes) exits 0;
+the `ready` field and the blocker list still say the pull request is not fully
+ready. A check that is still running does not block (`ready` exits 0); add
+`--wait-for build --timeout <duration>` to wait for it. A `mergeable: UNKNOWN` warning does not block
+either: the conflict reads as absent, so re-run `ready` if the warning persists.
 
 ### Base-branch trigger gate
 
@@ -2256,8 +2265,13 @@ section is the format contract: the binary reproduces it exactly (same
 order, markers, nonce grammar, and section labels).
 
 `ready` stays advisory by default (exit 0, blockers listed); `ready --check`
-opts into gating for hooks/CI with machine exits — 0 ready, 1 blockers-or-wait,
-2 usage, 3 tool error — so callers branch without parsing JSON:
+opts into gating for hooks/CI with machine exits — 0 reviewable (the
+recommendation is `review`), 1 `wait` or `nudge-author`, 2 usage, 3 tool
+error — so callers branch without parsing JSON. A check that is still running
+does not block (`ready` exits 0); use `--wait-for build --timeout <duration>`
+to wait for it. A
+`mergeable: UNKNOWN` warning does not block either; re-run `ready` if it
+persists:
 
 ```bash
 verdict ready owner/repo 123 --check
