@@ -52,11 +52,11 @@ func TestWaitProbeConditionalAndFailedChecks(t *testing.T) {
 }
 
 func TestWaitProbeUnsupported(t *testing.T) {
-	for _, provider := range []string{"gitcafe", "azure", "bogus"} {
+	for _, provider := range []string{"gitcafe", "bogus"} {
 		host := &waitHost{}
 		_, err := (&WaitProbe{}).Read(t.Context(), &core.ReadRequest{Runtime: &core.Runtime{Commander: host}}, provider, "merged")
 		ref, ok := errors.AsType[*core.RefusalError](err)
-		want := "pr-wait has no live reads for " + provider + " — supported hosts: bitbucket, forgejo, github, gitlab"
+		want := "pr-wait has no live reads for " + provider + " — supported hosts: azure, bitbucket, forgejo, github, gitlab"
 		if !ok || ref.Code != "provider-unimplemented" || ref.Message != want || len(host.calls) != 0 {
 			t.Fatalf("provider %s: ref=%v calls=%v", provider, err, host.calls)
 		}

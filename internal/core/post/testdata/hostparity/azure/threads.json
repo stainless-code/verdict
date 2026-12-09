@@ -1,0 +1,212 @@
+{
+  "count": 7,
+  "value": [
+    {
+      "id": 101,
+      "status": "active",
+      "threadContext": {
+        "filePath": "/a.go",
+        "rightFileStart": {
+          "line": 1,
+          "offset": 1
+        },
+        "rightFileEnd": {
+          "line": 1,
+          "offset": 1
+        }
+      },
+      "isDeleted": false,
+      "comments": [
+        {
+          "id": 1,
+          "parentCommentId": 0,
+          "content": "Finding A with enough substance to be posted.\n\n<!-- verdict-finding sig=a111111111111111111111111111111111111111 -->",
+          "commentType": "text",
+          "author": {
+            "id": "u-bot",
+            "displayName": "Verdict",
+            "uniqueName": "verdict-bot@example.invalid"
+          },
+          "isDeleted": false,
+          "usersLiked": [
+            {
+              "id": "u-carol"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "status": "fixed",
+      "threadContext": {
+        "filePath": "/b.go",
+        "rightFileStart": {
+          "line": 1,
+          "offset": 1
+        },
+        "rightFileEnd": {
+          "line": 1,
+          "offset": 1
+        }
+      },
+      "isDeleted": false,
+      "comments": [
+        {
+          "id": 1,
+          "parentCommentId": 0,
+          "content": "Finding B with enough substance to be posted.\n\n<!-- verdict-finding sig=b111111111111111111111111111111111111111 -->",
+          "commentType": "text",
+          "author": {
+            "id": "u-bot",
+            "displayName": "Verdict",
+            "uniqueName": "verdict-bot@example.invalid"
+          },
+          "isDeleted": false
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "status": "active",
+      "threadContext": {
+        "filePath": "/c.go",
+        "rightFileStart": {
+          "line": 1,
+          "offset": 1
+        },
+        "rightFileEnd": {
+          "line": 1,
+          "offset": 1
+        }
+      },
+      "isDeleted": false,
+      "comments": [
+        {
+          "id": 1,
+          "parentCommentId": 0,
+          "content": "Finding C with enough substance to be posted.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->",
+          "commentType": "text",
+          "author": {
+            "id": "u-bot",
+            "displayName": "Verdict",
+            "uniqueName": "verdict-bot@example.invalid"
+          },
+          "isDeleted": false
+        },
+        {
+          "id": 2,
+          "parentCommentId": 1,
+          "content": "Why?",
+          "commentType": "text",
+          "author": {
+            "id": "u-carol",
+            "displayName": "Carol",
+            "uniqueName": "carol@example.invalid"
+          },
+          "isDeleted": false
+        }
+      ]
+    },
+    {
+      "id": 104,
+      "status": "closed",
+      "threadContext": {
+        "filePath": "/d.go",
+        "rightFileStart": {
+          "line": 1,
+          "offset": 1
+        },
+        "rightFileEnd": {
+          "line": 1,
+          "offset": 1
+        }
+      },
+      "isDeleted": false,
+      "comments": [
+        {
+          "id": 1,
+          "parentCommentId": 0,
+          "content": "Finding D with enough substance to be posted.\n\n<!-- verdict-finding sig=d111111111111111111111111111111111111111 -->",
+          "commentType": "text",
+          "author": {
+            "id": "u-bot",
+            "displayName": "Verdict",
+            "uniqueName": "verdict-bot@example.invalid"
+          },
+          "isDeleted": false
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "status": "active",
+      "threadContext": null,
+      "isDeleted": false,
+      "comments": [
+        {
+          "id": 1,
+          "parentCommentId": 0,
+          "content": "A general comment.",
+          "commentType": "text",
+          "author": {
+            "id": "u-carol",
+            "displayName": "Carol",
+            "uniqueName": "carol@example.invalid"
+          },
+          "isDeleted": false
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "status": "unknown",
+      "threadContext": null,
+      "isDeleted": false,
+      "comments": [
+        {
+          "id": 1,
+          "parentCommentId": 0,
+          "content": "carol voted 10",
+          "commentType": "system",
+          "author": {
+            "id": "u-carol",
+            "displayName": "Carol",
+            "uniqueName": "carol@example.invalid"
+          },
+          "isDeleted": false
+        }
+      ]
+    },
+    {
+      "id": 107,
+      "status": "weird",
+      "threadContext": {
+        "filePath": "/g.go",
+        "rightFileStart": {
+          "line": 1,
+          "offset": 1
+        },
+        "rightFileEnd": {
+          "line": 1,
+          "offset": 1
+        }
+      },
+      "isDeleted": false,
+      "comments": [
+        {
+          "id": 1,
+          "parentCommentId": 0,
+          "content": "Inline with an unreadable resolution.",
+          "commentType": "text",
+          "author": {
+            "id": "u-carol",
+            "displayName": "Carol",
+            "uniqueName": "carol@example.invalid"
+          },
+          "isDeleted": false
+        }
+      ]
+    }
+  ]
+}

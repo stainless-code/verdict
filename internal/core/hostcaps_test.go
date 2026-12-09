@@ -35,6 +35,7 @@ func TestCapabilityTable(t *testing.T) {
 		},
 		"azure": {
 			Provider: "azure", Fetch: true, Post: true, InlineAnchors: true,
+			ThreadResolution: true, ThreadReply: true, Ready: true, PRWait: true, Calibrate: true, Reactions: true,
 		},
 	}
 	got := make([]string, 0, len(hostCapabilities))
@@ -57,7 +58,7 @@ func TestCapabilityTable(t *testing.T) {
 	}
 }
 
-// TestThreadReplyCapability pins the four hosts that carry drain's reply call.
+// TestThreadReplyCapability pins the five hosts that carry drain's reply call.
 // Another host advertising it would let post mode aim a write at a host with
 // no endpoint for it.
 func TestThreadReplyCapability(t *testing.T) {
@@ -71,7 +72,7 @@ func TestThreadReplyCapability(t *testing.T) {
 		{provider: "forgejo", want: true},
 		{provider: "gitcafe", want: false},
 		{provider: "bitbucket", want: true},
-		{provider: "azure", want: false},
+		{provider: "azure", want: true},
 		{provider: "codeberg", want: false},
 	} {
 		if got := CapabilitiesFor(tc.provider).ThreadReply; got != tc.want {
@@ -179,8 +180,8 @@ func TestBranchLookupProviders(t *testing.T) {
 func TestLiveReadProviders(t *testing.T) {
 	t.Parallel()
 	for name, got := range map[string][]string{"ready": ReadyProviders(), "pr-wait": PRWaitProviders()} {
-		if !slices.Equal(got, []string{"bitbucket", "forgejo", "github", "gitlab"}) {
-			t.Errorf("%s providers = %v, want [bitbucket forgejo github gitlab]", name, got)
+		if !slices.Equal(got, []string{"azure", "bitbucket", "forgejo", "github", "gitlab"}) {
+			t.Errorf("%s providers = %v, want [azure bitbucket forgejo github gitlab]", name, got)
 		}
 	}
 }

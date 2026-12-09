@@ -13,7 +13,7 @@ Verdict splits code review into steps your agent runs on your machine: fetch, re
 - **Guarded posting.** Anchors are validated before posting. One bad anchor never fails a post. Stale-SHA and duplicate-post guards refuse to post over a moved head or a repeat.
 - **Any model, any agent.** The agent you run is the review model; verdict pins no models. `verdict run --agent <name>` launches two isolated whole-diff finders with opposite-finder cross-checks across 46 built-in agent CLIs — `--finders 1` restores the single-finder workflow, `--rounds N` caps repairs per finder, `--budget auto` sizes the depth from the diff — and `settings.json` adds your own. No daemon, queue, scheduler, webhook, or model selection.
 - **Try it with no setup.** `verdict demo` reviews a public pull request URL or your own working tree with zero configuration, writes nothing in your repository, and cannot post; `fetch-local` bundles your working tree and never posts either.
-- **CI in one command.** `verdict init --ci github|forgejo|gitlab` writes the every-PR workflow: `fetch`, `run --agent`, `post`, advisory `report`, composed `gate` — with `ready --check` first on GitHub and GitLab.
+- **CI in one command.** `verdict init --ci github|forgejo|gitlab` writes the every-PR workflow: `fetch`, `run --agent`, `post`, advisory `report`, composed `gate` — with `ready --check` first on GitHub, Forgejo, and GitLab.
 - **Machine-readable.** Review verbs print one `--json` envelope. `report` also exports SARIF for scanners and CI.
 
 ## Who it's for
@@ -170,7 +170,9 @@ A GitLab post is not a GitHub post: GitLab has no `REQUEST_CHANGES` review event
 
 Forgejo takes one atomic review over its REST API through `curl`, so it carries both binding verdicts like GitHub. Its comments anchor on file line numbers, the approval event is spelled `APPROVED`, and a comment the host cannot place — no numeric line, a deleted file — is withheld with a warning rather than sent as an unanchored comment. Forgejo also runs `ready`, `pr-wait`, and live `calibrate` (with reactions) and replies to threads; it has no resolve call, so `threads resolve` refuses typed and a reply is left for you to resolve by hand.
 
-On every host, `record`, `report`, `show`, `next`, `triage`, and `threads` work on the fetched bundle. `ready` and live `calibrate` run on GitHub, GitLab, Forgejo, and Bitbucket and refuse with a typed error elsewhere; `calibrate --probe` runs offline on any bundle. `adopt` reaches any host verdict can post to (every host except GitCafe). Details and per-host gaps are in the [manual](docs/manual.md#providers-non-github-hosts).
+Azure DevOps takes one `az rest` call per thread, and has no review event, so a bound verdict posts its threads and body with a warning. Azure also runs `ready`, `pr-wait`, and live `calibrate` (likes are its only reaction), resolves a thread by setting it `fixed`, and replies to threads.
+
+On every host, `record`, `report`, `show`, `next`, `triage`, and `threads` work on the fetched bundle. `ready` and live `calibrate` run on GitHub, GitLab, Forgejo, Bitbucket, and Azure and refuse with a typed error elsewhere; `calibrate --probe` runs offline on any bundle. `adopt` reaches any host verdict can post to (every host except GitCafe). Details and per-host gaps are in the [manual](docs/manual.md#providers-non-github-hosts).
 
 ## Security
 
@@ -197,8 +199,8 @@ verdict init --ci gitlab            # .gitlab/ci/verdict-review.yml
 ```
 
 Every file runs the same review pipeline — `fetch`, `run --agent`, `post`, the
-advisory `report`, then `gate` — and the GitHub and GitLab files put `ready --check`
-first; the Forgejo file has no readiness step yet. Post runs before the gate because
+advisory `report`, then `gate` — and the GitHub, Forgejo, and GitLab files put `ready --check`
+first. Post runs before the gate because
 the gate's freshness and coverage dimensions read the receipt post writes. `--agent` takes any of
 the 46 built-in launchable agents — `init --ci` resolves against the catalog, not your
 `settings.json` — `--key-secret` names the repository secret, and `--print` prints

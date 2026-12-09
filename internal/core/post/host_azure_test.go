@@ -908,9 +908,8 @@ func TestAzurePublicationSplits(t *testing.T) {
 	}
 }
 
-// TestAzureHostSeam proves the provider switch returns the az writer, no
-// resolver, and the summary seam: a host with no resolve call must not
-// advertise one.
+// TestAzureHostSeam proves the provider switch returns the az writer, the
+// resolver and replier the thread writes go through, and the summary seam.
 func TestAzureHostSeam(t *testing.T) {
 	t.Parallel()
 	writer, reader, resolver := hostFor(providerAzure)
@@ -920,8 +919,8 @@ func TestAzureHostSeam(t *testing.T) {
 	if _, ok := reader.(azureHost); !ok {
 		t.Errorf("reader = %T, want azureHost", reader)
 	}
-	if resolver != nil {
-		t.Errorf("resolver = %T, want none", resolver)
+	if _, ok := resolver.(azureHost); !ok {
+		t.Errorf("resolver = %T, want azureHost", resolver)
 	}
 	host, err := summaryHostFor(providerAzure)
 	if err != nil {
@@ -930,7 +929,7 @@ func TestAzureHostSeam(t *testing.T) {
 	if _, ok := host.(azureHost); !ok {
 		t.Errorf("summary host = %T, want azureHost", host)
 	}
-	if replier := replierFor(providerAzure); replier != nil {
-		t.Errorf("replier = %T, want none", replier)
+	if _, ok := replierFor(providerAzure).(azureHost); !ok {
+		t.Errorf("replier = %T, want azureHost", replierFor(providerAzure))
 	}
 }

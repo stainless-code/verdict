@@ -13,13 +13,13 @@
    and do not nudge.
    Non-GitHub host: add `--provider gitlab|gitcafe|forgejo|bitbucket|azure`
    (same bundle shape, `PR.json` normalized; `record`, `report`, `triage`,
-   `show` and `next` work on provider bundles, and `post` submits to GitLab and
-   Forgejo too — GitLab takes one discussion per finding, then the summary note,
+   `show` and `next` work on provider bundles, and `post` submits to every host
+   but GitCafe — GitLab takes one discussion per finding, then the summary note,
    then `approve` when the review is an approval; Forgejo takes one atomic
    review over its REST API. GitLab has no `REQUEST_CHANGES` event, so a bound
    request-changes posts as a comment and `post.json` records the withheld
-   capability in `withheld[]`. `post` refuses the other three hosts; live
-   `calibrate` and `ready` run on GitHub, GitLab, and Bitbucket, and `adopt` reaches any host
+   capability in `withheld[]`. `post` refuses GitCafe; live
+   `calibrate` and `ready` run on GitHub, GitLab, Forgejo, Bitbucket, and Azure, and `adopt` reaches any host
    verdict can post to; elsewhere they refuse (`provider-unimplemented`)).
    Local variant: `fetch-local owner/repo <name>` writes `.verdict/state/local-<name>/`
    with `source.json` instead of `PR.json` — no `reviews.json`/`inline.json`

@@ -54,6 +54,7 @@ var waitHosts = map[string]func(*WaitProbe, context.Context, *core.ReadRequest, 
 	providerGitLab:    (*WaitProbe).gitlab,
 	providerBitbucket: (*WaitProbe).bitbucket,
 	providerForgejo:   (*WaitProbe).forgejo,
+	providerAzure:     (*WaitProbe).azure,
 }
 
 // waitUnsupported refuses a host with no live reads, naming the ones that have

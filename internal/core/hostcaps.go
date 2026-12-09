@@ -119,9 +119,10 @@ type CapabilityGap struct {
 // does not resolve, so approve and request_changes both read false and the
 // submit path comments instead. review_verdicts is derived from that pair by
 // CapabilitiesFor, never declared here. Thread resolution reads true on GitHub
-// (resolveReviewThread), GitLab (the discussion resolved flag), and Bitbucket
-// (the comment resolve call); Forgejo and Azure have no wired resolve endpoint,
-// so it reads false there and on every fetch-only host.
+// (resolveReviewThread), GitLab (the discussion resolved flag), Bitbucket
+// (the comment resolve call) and Azure (the thread status set to fixed);
+// Forgejo has no wired resolve endpoint, so it reads false there and on every
+// fetch-only host.
 var hostCapabilities = map[string]HostCapabilities{
 	providerGitHub: {
 		Provider: providerGitHub, Fetch: true, Post: true,
@@ -147,6 +148,7 @@ var hostCapabilities = map[string]HostCapabilities{
 	},
 	providerAzure: {
 		Provider: providerAzure, Fetch: true, Post: true, InlineAnchors: true,
+		ThreadResolution: true, ThreadReply: true, Ready: true, PRWait: true, Calibrate: true, Reactions: true,
 	},
 }
 

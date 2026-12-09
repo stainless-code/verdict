@@ -2,8 +2,10 @@ package fetchcore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/stainless-code/verdict/internal/azure"
 	"github.com/stainless-code/verdict/internal/bitbucket"
@@ -311,13 +313,61 @@ func azureThreadFeed(ctx context.Context, s *session, repo, pr string) ([]thread
 	return threadscore.FromAzure(decodeThreadPayload(raw)), truncated, nil
 }
 
+// azureThreadsRead reads the thread document and returns its list as one JSON
+// array. The whole `{count, value}` document is read, not just the list, so a
+// `count` that disagrees with the rows is seen. A read that exited zero but
+// did not answer with a whole list (a null body, a bare array, a cut capture,
+// or text) is an error, never a pull request with no threads.
 func azureThreadsRead(ctx context.Context, s *session, target azure.Target) (string, bool, error) {
-	args := azureAPI(target, "/threads?api-version=7.1", "value", keyJSON)
+	args := []string{
+		"rest", "--method", "get", flagResource, azureResource,
+		"--url", target.Base() + "/threads?api-version=7.1", flagOut, keyJSON,
+	}
 	res, err := s.cliFetch(ctx, binAz, args...)
 	if err != nil {
 		return emptyJSONArray, true, err
 	}
-	return res.Stdout, false, nil
+	if res.StdoutTruncated {
+		return emptyJSONArray, true, internalErrorf("azure thread list is larger than the capture limit")
+	}
+	list, aerr := azureThreadList(res.Stdout)
+	if aerr != nil {
+		return emptyJSONArray, true, internalErrorf("azure thread list unreadable: %v", aerr)
+	}
+	return list, false, nil
+}
+
+// azureThreadList reads the list out of the thread document: a list of
+// objects whose length is the document's own `count`, when it gives one.
+func azureThreadList(stdout string) (string, error) {
+	var doc struct {
+		Count *int            `json:"count"`
+		Value json.RawMessage `json:"value"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		return "", internalErrorf("the thread document is not JSON: %v", err)
+	}
+	rows, err := jsonArray(string(doc.Value))
+	if err != nil {
+		return "", err
+	}
+	if !allObjects(rows) {
+		return "", internalErrorf("a row is not an object")
+	}
+	if doc.Count != nil && *doc.Count != len(rows) {
+		return "", internalErrorf("the host counts %d threads and sent %d", *doc.Count, len(rows))
+	}
+	return string(doc.Value), nil
+}
+
+// allObjects reports a list whose every element is a JSON object. A scalar
+// among the threads would be dropped by the feed, leaving a short list that
+// still reads as complete.
+func allObjects(rows []any) bool {
+	return !slices.ContainsFunc(rows, func(row any) bool {
+		_, ok := row.(map[string]any)
+		return !ok
+	})
 }
 
 // session builds the refresh session: the injected commander, clock, env, and

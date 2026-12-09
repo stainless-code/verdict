@@ -139,6 +139,23 @@ var parityWires = map[string]parityWire{
 			return strings.ReplaceAll(stdout, `"username": "verdict-bot"`, `"username": "mallory"`)
 		},
 	},
+	"azure": {
+		routes: azureParity, resolvedKey: "resolved", threadPages: azureThreadPages, ci: azureEvaluationsLine(),
+		ids: map[string]string{"A": "101", "B": "102", "C": "103", "D": "104", "G": "107"},
+		unsignalled: map[string]string{
+			"count that is not the rows": `{"count":9,"value":[{"id":109,"status":"active","threadContext":{"filePath":"/a.go"},` +
+				`"comments":[{"id":1,"content":"x"}]}]}`,
+			"no list": `{"count":0}`,
+		},
+		// Another account carries the same display name; only the id tells them apart.
+		forge: func(stdout string) string {
+			return strings.ReplaceAll(stdout, `"id": "u-bot"`, `"id": "u-mallory"`)
+		},
+		// The fixture's one unreadable node carries a status Azure does not define.
+		readable: func(stdout string) string {
+			return strings.ReplaceAll(stdout, `"status": "weird"`, `"status": "active"`)
+		},
+	},
 	"bitbucket": {
 		routes: bitbucketParity, resolvedKey: "resolved", threadPages: bitbucketThreadPages,
 		ci: bitbucketFollow + bitbucketAPI + "/statuses?pagelen=100", endless: endlessBitbucket(),
@@ -156,6 +173,53 @@ var parityWires = map[string]parityWire{
 			return strings.ReplaceAll(stdout, `"resolution": false`, `"resolution": null`)
 		},
 	},
+}
+
+const (
+	azureRead    = "az rest --method get --resource 499b84ac-1321-427f-aa17-267ca6975798 --url "
+	azureOrg     = "https://dev.azure.com/acme"
+	azureBase    = azureOrg + "/acme/_apis/git/repositories/app/pullRequests/7"
+	azureProject = "8d5b0f1e-3a77-4c0e-9d3b-0a1b2c3d4e5f"
+)
+
+func azureThreadPages() []string { return []string{azureRead + azureBase + "/threads?api-version=7.1"} }
+
+// azureEvaluationsLine is the policy read ready's CI answer comes from.
+func azureEvaluationsLine() string {
+	return azureRead + azureOrg + "/acme/_apis/policy/evaluations?artifactId=vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" +
+		azureProject + "%2F7&$top=101&api-version=7.1-preview.1"
+}
+
+func azureParity(t *testing.T, story *parityStory) parityRoutes {
+	t.Helper()
+	changes := make([]any, 0, len(story.Changed))
+	for _, path := range story.Changed {
+		changes = append(changes, map[string]any{"item": map[string]any{"path": "/" + path}})
+	}
+	pull := map[string]any{
+		"status": "active", "mergeStatus": "succeeded", "isDraft": false, "description": parityBody,
+		"lastMergeSourceCommit": map[string]any{"commitId": parityNewHead},
+		"repository":            map[string]any{"project": map[string]any{"id": azureProject}},
+		"createdBy":             map[string]any{"id": "u-author"},
+	}
+	iteration := map[string]any{"id": 2, "sourceRefCommit": map[string]any{"commitId": parityNewHead}}
+	return parityRoutes{
+		azureThreadPages()[0]:                      {Stdout: fixture(t, "azure/threads.json")},
+		azureRead + azureBase + "?api-version=7.1": marshal(t, pull),
+		azureRead + azureBase + "/iterations?api-version=7.1": marshal(t, map[string]any{
+			"count": 1, "value": []any{iteration},
+		}),
+		azureRead + azureBase + "/statuses?api-version=7.1":  {Stdout: `{"count":0,"value":[]}`},
+		azureRead + azureBase + "/reviewers?api-version=7.1": {Stdout: `{"count":0,"value":[]}`},
+		azureEvaluationsLine():                               {Stdout: `{"count":0,"value":[]}`},
+		azureRead + azureOrg + "/_apis/connectionData?api-version=7.1-preview.1": {
+			Stdout: `{"authenticatedUser":{"id":"u-bot","providerDisplayName":"Verdict",` +
+				`"properties":{"Account":{"$value":"verdict-bot@example.invalid"}}}}`,
+		},
+		azureRead + azureOrg + "/acme/_apis/git/repositories/app/diffs/commits?baseVersion=" + parityHead +
+			"&baseVersionType=commit&targetVersion=" + parityNewHead + "&targetVersionType=commit&$top=1000&api-version=7.1": marshal(t,
+			map[string]any{"allChangesIncluded": true, "changes": changes}),
+	}
 }
 
 const (
@@ -403,7 +467,7 @@ func writeParityBundle(t *testing.T, provider string, story *parityStory) {
 
 func parityEnv() map[string]string {
 	return map[string]string{
-		"BITBUCKET_TOKEN": "parity-token", "FORGEJO_HOST": "https://forgejo.invalid", "FORGEJO_TOKEN": "parity-token",
+		"AZURE_DEVOPS_ORG": azureOrg, "BITBUCKET_TOKEN": "parity-token", "FORGEJO_HOST": "https://forgejo.invalid", "FORGEJO_TOKEN": "parity-token",
 	}
 }
 

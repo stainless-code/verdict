@@ -30,6 +30,7 @@ var readyHosts = map[string]readyHost{
 	providerGitLab:    {live: gitlabLive, checks: gitlabChecks},
 	providerBitbucket: {live: bitbucketLive, checks: bitbucketChecks},
 	providerForgejo:   {live: forgejoLive, checks: forgejoChecks},
+	providerAzure:     {live: azureLive, checks: azureChecks},
 }
 
 // readyHostFor resolves the live-read surface for one provider: false

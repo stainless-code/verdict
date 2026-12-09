@@ -35,8 +35,8 @@ one-shot call only returns that baseline. No state is saved between calls.
 to finish, including failure, then reports readiness. Timeout returns not-ready
 with a `wait-timeout` blocker and `data.wait.outcome`; advisory exit 0 becomes
 exit 1 with `--check`. MCP `ready` accepts `wait_for: "build"` and a timeout
-up to 50s. GitHub, GitLab, and Bitbucket waits are supported; other hosts (Forgejo,
-Azure) refuse with `provider-unimplemented` before any host command.
+up to 50s. GitHub, GitLab, Forgejo, Bitbucket, and Azure waits are supported; other hosts
+refuse with `provider-unimplemented` before any host command.
 Saved provider metadata is honored, or select
 `pr-wait --provider` explicitly; the default without a bundle is GitHub.
 
@@ -56,7 +56,7 @@ drafts, re-reads threads and the login, skips threads that resolved or changed,
 scans for secret-shaped bodies, neutralizes mentions, and appends a hidden
 `verdict-reply` marker so the next refresh labels the answer `verdict`. Each
 successful write appends `replies.json` under a lock; `withdraw` also resolves.
-GitHub, GitLab, and Bitbucket only; a write failure records `failed[]` and refuses
+GitHub, GitLab, Forgejo, Bitbucket, and Azure only; a write failure records `failed[]` and refuses
 `drain-incomplete`, after which the same `--post` command retries only the
 threads without a ledger entry.
 

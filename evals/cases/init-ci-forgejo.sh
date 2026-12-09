@@ -69,7 +69,9 @@ assert_file_nogrep "never runs on pull_request_target" "$WF" 'pull_request_targe
 assert_file_nogrep "never traces the shell" "$WF" 'set -x'
 
 assert_file_nogrep "the forgejo render carries no permissions block" "$WF" 'permissions:'
-assert_file_nogrep "the forgejo render omits the readiness step" "$WF" 'Readiness pre-check'
+assert_file_grep "the forgejo render carries the readiness step" "$WF" 'Readiness pre-check' -F
+assert_file_grep "the readiness step gates on the fetched bundle" "$WF" \
+  '          verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check$'
 assert_file_nogrep "the forgejo render never names the GitHub secret alias" "$WF" 'secrets.GITHUB_TOKEN'
 
 assert_file_grep "the host comes from the runner context" "$WF" \
@@ -104,11 +106,11 @@ leaked="$(grep -n 'secrets\.' "$WF" \
   | grep -v -E '^[0-9]+:          [A-Z_][A-Z0-9_]*: \$\{\{ secrets\.[A-Z_][A-Z0-9_]* \}\}$' || true)"
 assert_eq "every secret stays an env assignment" "" "$leaked"
 
-assert_eq "the workflow carries eight inline steps" "8" "$(grep -c '^      - name: ' "$WF")"
+assert_eq "the workflow carries nine inline steps" "9" "$(grep -c '^      - name: ' "$WF")"
 assert_eq "the steps run in the reviewed order" \
-  "Checkout|Install verdict|Install the review skill|Fetch the PR bundle|Agent review (verdict run --agent, your agent + your key)|Post the review|Review summary (advisory, never gates)|Merge gate (findings + freshness + coverage + live threads)" \
+  "Checkout|Install verdict|Install the review skill|Fetch the PR bundle|Readiness pre-check (saves agent spend)|Agent review (verdict run --agent, your agent + your key)|Post the review|Review summary (advisory, never gates)|Merge gate (findings + freshness + coverage + live threads)" \
   "$(grep '^      - name: ' "$WF" | sed 's/^      - name: //' | paste -sd'|' -)"
-assert_eq "the pipeline posts before it gates" "skill install|fetch|run|post|report|gate" \
+assert_eq "the pipeline posts before it gates" "skill install|fetch|ready|run|post|report|gate" \
   "$(grep -oE '^          verdict [a-z]+( install)?' "$WF" | sed 's/^          verdict //' | paste -sd'|' -)"
 
 BLOCKS="$EVAL_SANDBOX/ci-forgejo-runs"
@@ -127,7 +129,7 @@ for block in "$BLOCKS"/run-*.sh; do
   if grep -q 'secrets\.' "$block"; then problems="$problems secret:$(basename "$block")"; fi
   if grep -qF '${{' "$block"; then problems="$problems expression:$(basename "$block")"; fi
 done
-assert_eq "six run blocks were extracted" "6" "$blocks"
+assert_eq "seven run blocks were extracted" "7" "$blocks"
 assert_eq "every run block parses, checks, and interpolates nothing" "" "$problems"
 if [ -s "$SC_LOG" ]; then
   bad "shellcheck reported on the generated run blocks: $(head -20 "$SC_LOG" | tr '\n' ' ')"

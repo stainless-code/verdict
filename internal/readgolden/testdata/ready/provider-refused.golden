@@ -11,7 +11,7 @@ exit: 1
   "data": null,
   "error": {
     "code": "provider-unimplemented",
-    "message": "ready on gitcafe is not implemented yet (no live reads for it — supported hosts: bitbucket, forgejo, github, gitlab)\ntry: use the verb named above for this bundle kind"
+    "message": "ready on gitcafe is not implemented yet (no live reads for it — supported hosts: azure, bitbucket, forgejo, github, gitlab)\ntry: use the verb named above for this bundle kind"
   }
 }
 --- stderr ---

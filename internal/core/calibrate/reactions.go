@@ -14,7 +14,10 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-const reactionUserKey = "user"
+const (
+	reactionUserKey  = "user"
+	reactionLoginKey = "login"
+)
 
 func (st *state) runReactions(ctx context.Context, dir string) (*Response, *core.RefusalError) {
 	if reactionsUnsupported(dir) {
@@ -47,7 +50,7 @@ func bundleCapabilities(dir string) core.HostCapabilities {
 }
 
 func reactionsRefusal(dir string) *core.RefusalError {
-	const message = "calibrate --reactions supports posted GitHub and Forgejo reviews only"
+	const message = "calibrate --reactions supports posted GitHub, Forgejo and Azure DevOps reviews only"
 	if reason := bundleCapabilities(dir).ReactionsReason(); reason != "" && !isLocalDir(dir) {
 		return &core.RefusalError{Code: codeProviderUnimplemented, Message: core.Msgf("%s (%s)", message, reason)}
 	}
@@ -71,8 +74,11 @@ func (st *state) reactionReadFailed() *core.RefusalError {
 }
 
 func (st *state) readReactionComments(ctx context.Context, entries []any, reviewID string) ([]any, string, *core.RefusalError) {
-	if st.provider == providerForgejo {
+	switch st.provider {
+	case providerForgejo:
 		return st.readForgejoReactions(ctx, entries, reviewID)
+	case providerAzure:
+		return st.readAzureReactions(ctx, entries, reviewID)
 	}
 	base := "repos/" + st.req.Repo
 	comments, ok := threadscore.ReviewComments(ctx, st.reactionRead, st.req.Repo, st.req.Pr)

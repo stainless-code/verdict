@@ -690,7 +690,7 @@ var publishedSemantics = map[string]string{
 	// closed ids, and the skipped candidates with their reasons.
 	// description-only: the mutation text now names Bitbucket beside GitHub and
 	// GitLab. No property, required key, or type changed.
-	"threads-resolve.schema.json": "4753407b3680838680d08261b57842b251fd51bf53dc5c1c8a2669f8a49d62ab",
+	"threads-resolve.schema.json": "1ad4b592998d368dbf90a291846018c3e6928ba236e540951f202eabf531cab5",
 	// additive usage.schema.json (new handoff document; no existing schema
 	// property, required key, or type changed — the envelope fetchEstimate entry
 	// from f3a22047 is untouched).

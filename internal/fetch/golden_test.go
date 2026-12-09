@@ -157,7 +157,7 @@ const azStub = "#!/usr/bin/env bash\necho \"CALL: $*\" >> \"$PWD/.az-calls.log\"
 	"case \"$*\" in\n" +
 	"  *pr\\ show*) cat \"$PWD/canned/az-meta.json\"; exit 0;;\n" +
 	"  *get-access-token*) printf '%s\\n' \"${AZ_TOKEN:-canned-token}\"; exit 0;;\n" +
-	"  *threads*) cat \"$PWD/canned/az-threads.json\" 2>/dev/null || printf '[]'; exit 0;;\n" +
+	"  *threads*) cat \"$PWD/canned/az-threads.json\" 2>/dev/null || printf '{\"count\":0,\"value\":[]}'; exit 0;;\n" +
 	"  *iterations*changes*) cat \"$PWD/canned/az-changes.json\" 2>/dev/null || printf '[]'; exit 0;;\n" +
 	"  *iterations*) printf '%s' '3'; exit 0;;\n" +
 	"esac\necho \"az-stub: unexpected ($*)\" >&2\nexit 1\n"
@@ -1095,13 +1095,13 @@ func TestFetchGoldenProviders(t *testing.T) {
 			`"lastMergeTargetCommit":{"commitId":"`+headB+`"},"lastMergeSourceCommit":{"commitId":"`+headA+`"},`+
 			`"createdBy":{"uniqueName":"mate"},"url":"https://example.invalid/13","status":"active","isDraft":false,`+
 			`"repository":{"remoteUrl":"https://example.invalid/r.git"}}`)
-		writeCanned(t, dir, "az-threads.json", `[`+
+		writeCanned(t, dir, "az-threads.json", `{"count":3,"value":[`+
 			`{"id":9,"status":"fixed","threadContext":{"filePath":"/a.txt","rightFileStart":{"line":1},"rightFileEnd":{"line":1}},`+
 			`"comments":[{"id":1,"content":"system","commentType":"system","publishedDate":"2026-01-01T00:00:00Z"},`+
 			`{"id":2,"content":"Nit","author":{"displayName":"ana"},"publishedDate":"2026-11-01T00:00:00Z"}]},`+
 			`{"id":10,"status":"active","comments":[{"id":3,"content":"Question","author":{"displayName":"bo"},`+
 			`"publishedDate":"2026-11-01T00:00:00Z"}]},`+
-			`{"id":11,"isDeleted":true,"comments":[{"id":4,"content":"gone","publishedDate":"2026-11-01T00:00:00Z"}]}]`)
+			`{"id":11,"isDeleted":true,"comments":[{"id":4,"content":"gone","publishedDate":"2026-11-01T00:00:00Z"}]}]}`)
 		writeCanned(t, dir, "az-changes.json", `[]`)
 	}
 	golden.Pin(t, harness, "azure-auth-missing", azure, nil,
@@ -1437,12 +1437,12 @@ func TestFetchGoldenAzureHappy(t *testing.T) {
 			`"lastMergeTargetCommit":{"commitId":"`+baseSHA+`"},"lastMergeSourceCommit":{"commitId":"`+headSHA+`"},`+
 			`"createdBy":{"uniqueName":"mate"},"url":"https://example.invalid/16","status":"active","isDraft":false,`+
 			`"repository":{"remoteUrl":"`+azureRemote+`"}}`)
-		writeCanned(t, dir, "az-threads.json", `[`+
+		writeCanned(t, dir, "az-threads.json", `{"count":2,"value":[`+
 			`{"id":9,"status":"fixed","threadContext":{"filePath":"/a.txt","rightFileStart":{"line":1},"rightFileEnd":{"line":1}},`+
 			`"comments":[{"id":1,"content":"system","commentType":"system","publishedDate":"2026-01-01T00:00:00Z"},`+
 			`{"id":2,"content":"Nit","author":{"displayName":"ana"},"publishedDate":"2026-11-01T00:00:00Z"}]},`+
 			`{"id":10,"status":"active","comments":[{"id":3,"content":"Question","author":{"displayName":"bo"},`+
-			`"publishedDate":"2026-11-01T00:00:00Z"}]}]`)
+			`"publishedDate":"2026-11-01T00:00:00Z"}]}]}`)
 		writeCanned(t, dir, "az-changes.json", `[{"item":{"path":"/a.txt"},"changeType":"edit"}]`)
 	}
 	golden.Pin(t, harness, "azure-happy", setup, env,

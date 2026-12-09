@@ -156,11 +156,12 @@ func LiveAzure(threads []map[string]any) []Live {
 	out := make([]Live, 0, len(threads))
 	for _, m := range threads {
 		root, _ := azure.Root(m)
+		resolvable := azure.Inline(m) && !azure.Deleted(m) && !azure.System(m)
 		out = append(out, Live{
 			Raw: m, Path: strings.TrimPrefix(str(obj(m["threadContext"]), "filePath"), "/"),
 			Body: azure.Body(m), AuthorID: str(obj(root[keyAuthor]), keyID),
-			Resolvable: azure.Inline(m) && !azure.Deleted(m) && !azure.System(m),
-			Resolved:   !azure.Open(m),
+			Resolvable: resolvable, Resolved: !azure.Open(m),
+			Unreadable: resolvable && !azure.StatusKnown(m),
 		})
 	}
 	return out

@@ -487,6 +487,7 @@ func TestForgejoWorkflowCarriesTheProviderContract(t *testing.T) {
 		"Install verdict",
 		"Install the review skill",
 		"Fetch the PR bundle",
+		"Readiness pre-check (saves agent spend)",
 		"Agent review (verdict run --agent, your agent + your key)",
 		"Post the review",
 		"Review summary (advisory, never gates)",
@@ -516,6 +517,7 @@ func assertForgejoLines(t *testing.T, workflow string) {
 		"          GITHUB_TOKEN: \"\"",
 		"          GH_TOKEN: \"\"",
 		`          verdict fetch "$VERDICT_REPOSITORY" "$VERDICT_PR" --provider forgejo`,
+		`          verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check`,
 		"        uses: https://github.com/stainless-code/verdict/setup-verdict@" +
 			SetupVerdictPin + " # " + SetupVerdictVersion,
 	} {
@@ -526,7 +528,7 @@ func assertForgejoLines(t *testing.T, workflow string) {
 // assertForgejoAbsences pins what the Forgejo render must not carry.
 func assertForgejoAbsences(t *testing.T, workflow string) {
 	t.Helper()
-	for _, forbidden := range []string{"permissions:", "Readiness pre-check", "secrets.GITHUB_TOKEN"} {
+	for _, forbidden := range []string{"permissions:", "secrets.GITHUB_TOKEN"} {
 		if strings.Contains(workflow, forbidden) {
 			t.Fatalf("the Forgejo render carries %q", forbidden)
 		}

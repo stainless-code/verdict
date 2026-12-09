@@ -59,11 +59,9 @@ func TestCommentTriggerWorkflowKeepsTheSecurityLenses(t *testing.T) {
 	}
 }
 
-// generatedStepNames is each generated job's step order, literally. Forgejo
-// omits the readiness step because `ready --check` refuses
-// provider-unimplemented on a Forgejo bundle (STA-472 D2). GitLab has no steps
-// at all — one job, one shell — so its order is graded over script blocks in
-// TestGeneratedWorkflowStepOrder.
+// generatedStepNames is each generated job's step order, literally. GitLab has
+// no steps at all — one job, one shell — so its order is graded over script
+// blocks in TestGeneratedWorkflowStepOrder.
 var generatedStepNames = map[string][]string{
 	"github": {
 		"Checkout",
@@ -81,6 +79,7 @@ var generatedStepNames = map[string][]string{
 		"Install verdict",
 		"Install the review skill",
 		"Fetch the PR bundle",
+		"Readiness pre-check (saves agent spend)",
 		"Agent review (verdict run --agent, your agent + your key)",
 		"Post the review",
 		"Review summary (advisory, never gates)",
@@ -105,6 +104,7 @@ var generatedPipeline = map[string][]string{
 	"forgejo": {
 		`verdict skill install --agent "$VERDICT_AGENT"`,
 		`verdict fetch "$VERDICT_REPOSITORY" "$VERDICT_PR" --provider forgejo`,
+		`verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check`,
 		`verdict run "$VERDICT_REPOSITORY" "$VERDICT_PR" --agent "$VERDICT_AGENT" "${agent_args[@]}"`,
 		`verdict post "$VERDICT_REPOSITORY" "$VERDICT_PR"`,
 		`verdict report "$VERDICT_REPOSITORY" "$VERDICT_PR"`,
@@ -380,7 +380,7 @@ func assertGithubPermissions(t *testing.T, workflow string) {
 // assertForgejoShape pins what the Forgejo render must and must not carry.
 func assertForgejoShape(t *testing.T, workflow string) {
 	t.Helper()
-	for _, forbidden := range []string{"permissions:", "Readiness pre-check"} {
+	for _, forbidden := range []string{"permissions:"} {
 		if strings.Contains(workflow, forbidden) {
 			t.Fatalf("the Forgejo render carries %q", forbidden)
 		}

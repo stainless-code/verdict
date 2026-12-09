@@ -741,7 +741,7 @@
   },
   "threads-resolve": {
     "descriptions": {
-      "": "The receipt `threads resolve` writes beside threads.json: the host, head, and timestamp of the mutation, the ids it closed, and the candidates it skipped with a machine-readable reason. A real run writes one host resolve call per id in resolved[]; a dry run writes no receipt and carries the plan in the envelope only. GitHub, GitLab, and Bitbucket carry the mutation; a host without a resolve endpoint refuses before this document is written.",
+      "": "The receipt `threads resolve` writes beside threads.json: the host, head, and timestamp of the mutation, the ids it closed, and the candidates it skipped with a machine-readable reason. A real run writes one host resolve call per id in resolved[]; a dry run writes no receipt and carries the plan in the envelope only. GitHub, GitLab, Bitbucket, and Azure carry the mutation; a host without a resolve endpoint refuses before this document is written.",
       "/properties/schema_version": "Receipt format version; only \"1\" is read.",
       "/properties/provider": "The host whose resolve call closed the threads.",
       "/properties/repo": "Repository the bundle belongs to.",

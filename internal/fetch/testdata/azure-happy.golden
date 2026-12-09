@@ -30,12 +30,11 @@ exit: 0
       "inline_anchors": true,
       "approve": false,
       "request_changes": false,
-      "thread_resolution": false,
+      "thread_resolution": true,
       "review_verdicts": false,
       "unsupported": {
         "approve": "no-approve-verdict",
-        "request_changes": "no-request-changes-event",
-        "thread_resolution": "no-resolve-mutation"
+        "request_changes": "no-request-changes-event"
       }
     },
     "controls": {
@@ -76,7 +75,7 @@ next: feed .verdict/state/4716/procedure.md + .verdict/state/4716/PR.json + .ver
 --- files ---
 --- file C/.az-calls.log ---
 CALL: repos pr show --id 4716 --org https://dev.azure.com/acme --project acme --repository app -o json
-CALL: rest --method get --resource 499b84ac-1321-427f-aa17-267ca6975798 --url https://dev.azure.com/acme/acme/_apis/git/repositories/app/pullRequests/4716/threads?api-version=7.1 --query value -o json
+CALL: rest --method get --resource 499b84ac-1321-427f-aa17-267ca6975798 --url https://dev.azure.com/acme/acme/_apis/git/repositories/app/pullRequests/4716/threads?api-version=7.1 -o json
 CALL: rest --method get --resource 499b84ac-1321-427f-aa17-267ca6975798 --url https://dev.azure.com/acme/acme/_apis/git/repositories/app/pullRequests/4716/iterations?api-version=7.1 --query max_by(value, &id).id -o tsv
 CALL: rest --method get --resource 499b84ac-1321-427f-aa17-267ca6975798 --url https://dev.azure.com/acme/acme/_apis/git/repositories/app/pullRequests/4716/iterations/3/changes?api-version=7.1&$top=1000&$skip=0 --query changeEntries -o json
 --- file C/.verdict/.gitignore ---
@@ -347,15 +346,15 @@ rather than becoming ground truth.
 --- file C/.verdict/state/4716/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "bf652f79313fe94250893f64d9a7357e5718d33569da8e07423c4c19cb6dea39",
-  "prompts_hash": "c7e5f9148c8234c2edff4492fc55409a64c110c9532464a6195cb1d79f802293",
+  "run_id": "5efadd611e4ab06559f2f9d5f3456d519a1b6fc36ba69cd5fabcef3737252948",
+  "prompts_hash": "ab3effe8071c9005ba1cb9a26bdb450b962351ec11692607c2529540a88c3efb",
   "inputs": [
     {
       "kind": "prompt",
       "name": "PROCEDURE.md",
       "status": "included",
-      "sha256": "49fdeaf275bc5c071ef325befffa2e043806a63e6ec8a0f1aa9a258a8b12b3ae",
-      "bytes": 13837
+      "sha256": "0d280a9eb0cd2b1fab837425bf2538ad7d1ad1ad6e9e0789657f8fa7e5660185",
+      "bytes": 13844
     },
     {
       "kind": "prompt",
@@ -452,8 +451,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "prompts/review.md",
       "status": "included",
-      "sha256": "e40121b3bf30b2683167d6266027915fb86b1ff413211e67c6289fd37cdcc954",
-      "bytes": 21281
+      "sha256": "768a4af815954de1ee7806c5c0322e36818dc6b9b3adb2cb521e4f53eb4393c9",
+      "bytes": 21283
     },
     {
       "kind": "prompt",
@@ -487,8 +486,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "references/commands.md",
       "status": "included",
-      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
-      "bytes": 7715
+      "sha256": "ec23960b8fba27c9ee51dc4e124ffdfef54a3f169f3e7fb649be98d3864ce81b",
+      "bytes": 7730
     },
     {
       "kind": "prompt",
@@ -576,8 +575,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/commands.md",
       "status": "included",
-      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
-      "bytes": 7715
+      "sha256": "ec23960b8fba27c9ee51dc4e124ffdfef54a3f169f3e7fb649be98d3864ce81b",
+      "bytes": 7730
     },
     {
       "kind": "bundle",
@@ -604,8 +603,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/review-checklist.md",
       "status": "included",
-      "sha256": "0665d87fa422cfabddd44705a7d64c7b4b980e36249e23d133b3d8d39099e7d4",
-      "bytes": 20073
+      "sha256": "cea0d8b5605c198226aab3fac6c2c72238c119526076802adc069ced49c648e5",
+      "bytes": 20075
     },
     {
       "kind": "bundle",
