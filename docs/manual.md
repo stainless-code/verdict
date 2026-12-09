@@ -5855,9 +5855,12 @@ uses an allowance warns. Nothing on the command line or in a repository sets
 one, and a value that is not a boolean refuses `bad-settings`.
 
 **What the rule does not cover.** `codex` kept in its own sandbox with
-`--allow-agent-shell --allow-unsandboxed-review` is bounded by that sandbox: it refuses the
-commands codex runs a connection to a unix socket, but leaves the kernel
-keyring readable to them.
+`--allow-agent-shell --allow-unsandboxed-review` runs outside verdict's sandbox,
+so verdict loads no filter for it: the commands codex runs can reach the kernel
+keyrings and unix sockets unless codex's own sandbox blocks them. verdict does
+not rely on that: the codex docs state its unix-socket block only for its
+managed proxy mode, which a review launch does not use
+([codex-rs/linux-sandbox](https://github.com/openai/codex/blob/main/codex-rs/linux-sandbox/README.md)).
 [`--sandbox-network-only`](#network-only-linux-fallback---sandbox-network-only)
 and `--allow-unsandboxed-review` load no filter.
 
