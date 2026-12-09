@@ -162,7 +162,7 @@ func overGroupCap(
 			fmt.Fprint(r.Diag, core.Msgf("» chunking opted in for group %s — single file over cap%s, keeping the advisory "+
 				"refusal (split the range or narrow, or override the cap deliberately)\n", limit.ID, blockedTail(blocked)))
 		}
-		ref := groupCapRefusal(limit, total, files.planned)
+		ref := groupCapRefusal(limit, total, files)
 		if offersSlices(limit) && retryClears() {
 			offerSlices(ref, files.planned, paths)
 		}
@@ -206,8 +206,12 @@ func hasMember(table []fileSlice, files map[string]bool) bool {
 }
 
 // groupCapRefusal names the group and its own cap, with split candidates.
-func groupCapRefusal(limit *groupLimit, total int64, table []fileSlice) *core.RefusalError {
-	cands := splitCandidatesFor(table, limit.Files, total)
+func groupCapRefusal(limit *groupLimit, total int64, files capTable) *core.RefusalError {
+	if withheldExcess(files, limit.Files, limit.MaxBytes) {
+		return &core.RefusalError{Code: "diff-too-large", Candidates: []any{}, Message: core.Msgf(
+			msgWithheldGroupExcess, limit.ID, total, limit.MaxBytes, orEmptyCapSource(limit.Source))}
+	}
+	cands := splitCandidatesFor(files.planned, limit.Files)
 	refusal := &core.RefusalError{Code: "diff-too-large", Message: core.Msgf(
 		"group %s diff %d bytes exceeds its cap %d bytes (from %s) — split the range "+
 			"(fetch-local --range/--base, fetch --base-sha) or exclude files with --ignore <glob>, then re-fetch "+
@@ -228,14 +232,14 @@ func orEmptyCapSource(source string) string {
 // splitCandidatesFor offers the largest member file, everything but the
 // largest, and a range half-split for one group, with byte estimates. It reads
 // the planned table, so a withheld member is neither named nor counted.
-func splitCandidatesFor(planned []fileSlice, files map[string]bool, total int64) []any {
+func splitCandidatesFor(planned []fileSlice, files map[string]bool) []any {
 	members := make([]fileSlice, 0, len(planned))
 	for i := range planned {
 		if files[planned[i].path] {
 			members = append(members, planned[i])
 		}
 	}
-	return suggestSplits(members, total)
+	return suggestSplits(members)
 }
 
 // capSummarySource joins the distinct group cap origins for the chunk

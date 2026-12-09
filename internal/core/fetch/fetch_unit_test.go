@@ -96,7 +96,7 @@ func sameChunk(a, b chunkEntry) bool {
 func TestSuggestSplits(t *testing.T) {
 	t.Parallel()
 	fixture := diffFixture()
-	cands := suggestSplits(chunkFileTable(writeTemp(t, "full.diff", fixture)), int64(len(fixture)))
+	cands := suggestSplits(chunkFileTable(writeTemp(t, "full.diff", fixture)))
 	if len(cands) != 3 {
 		t.Fatalf("candidates = %d, want 3", len(cands))
 	}
@@ -117,7 +117,7 @@ func TestSuggestSplits(t *testing.T) {
 	if lkind != "range" {
 		t.Fatalf("last = %s", last.MarshalCompact())
 	}
-	if got := suggestSplits(chunkFileTable(writeTemp(t, "empty.diff", "")), 0); len(got) != 0 {
+	if got := suggestSplits(chunkFileTable(writeTemp(t, "empty.diff", ""))); len(got) != 0 {
 		t.Fatalf("empty diff candidates = %v", got)
 	}
 }
