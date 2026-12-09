@@ -60,12 +60,15 @@ type Config struct { //nolint:govet // the grouping documents the injection surf
 	Layer      Layer
 }
 
-// Server is one stdio ACP session. A process serves exactly one session:
-// stdin EOF ends it. It never daemonizes and has no listener.
+// Server is one stdio ACP connection: stdin EOF ends it, and it hosts up to
+// [maxSessions] in-memory chat sessions. It never daemonizes and has no
+// listener.
 type Server struct { //nolint:govet // the grouping separates config, the layer, and protocol state
-	cfg    Config
-	layer  Layer
-	rootID string
+	cfg      Config
+	layer    Layer
+	rootID   string
+	root     string
+	sessions map[string]*session
 
 	out      io.Writer
 	writeMu  sync.Mutex
@@ -94,12 +97,14 @@ func New(cfg *Config) *Server {
 	if layer == nil {
 		layer = productionLayer(cfg)
 	}
-	rootID := query.RootID(absRoot(cfg.Root))
+	root := absRoot(cfg.Root)
 	return &Server{
-		cfg:    *cfg,
-		layer:  layer,
-		rootID: rootID,
-		calls:  map[string]context.CancelFunc{},
+		cfg:      *cfg,
+		layer:    layer,
+		rootID:   query.RootID(root),
+		root:     root,
+		sessions: map[string]*session{},
+		calls:    map[string]context.CancelFunc{},
 	}
 }
 
@@ -235,6 +240,23 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) {
 	case methodBundlesList, methodFindingsList, methodFindingsGet, methodFindingsCopy:
 		s.handleQuery(ctx, req)
 	default:
+		s.dispatchBaseline(ctx, req)
+	}
+}
+
+// dispatchBaseline routes the ACP v1 agent methods beyond initialize, and
+// answers anything else -32601.
+func (s *Server) dispatchBaseline(ctx context.Context, req *rpcRequest) {
+	switch req.Method {
+	case methodAuthenticate:
+		s.handleAuthenticate(req)
+	case methodSessionNew:
+		s.handleSessionNew(req)
+	case methodSessionPrompt:
+		s.handlePrompt(ctx, req)
+	case methodSessionCancel:
+		s.handleSessionCancel(req)
+	default:
 		if len(req.ID) > 0 {
 			s.writeError(req.ID, codeNoMethod, "method not found: "+req.Method)
 		}
@@ -301,12 +323,12 @@ func (s *Server) writeErrorData(id json.RawMessage, code int, message string, da
 // writeFrame serializes one frame under the write lock. A failed write is
 // remembered and returned from Serve. HTML escaping stays off so query text
 // (findings carry `>` and markdown) keeps the same bytes on every surface.
-func (s *Server) writeFrame(resp rpcResponse) {
+func (s *Server) writeFrame(frame any) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(resp); err != nil {
-		s.logf("marshal response: %v", err)
+	if err := enc.Encode(frame); err != nil {
+		s.logf("marshal frame: %v", err)
 		return
 	}
 	raw := bytes.TrimSuffix(jq.EscapeControls(buf.Bytes()), []byte(lineBreak))
@@ -353,6 +375,13 @@ type rpcRequest struct {
 	ID      json.RawMessage `json:"id"`
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params"`
+}
+
+// rpcNotification is one agent-to-client notification: no id, no reply.
+type rpcNotification struct { //nolint:govet // field order mirrors the wire frame
+	JSONRPC string `json:"jsonrpc"`
+	Method  string `json:"method"`
+	Params  any    `json:"params"`
 }
 
 type rpcResponse struct { //nolint:govet // field order mirrors the wire frame

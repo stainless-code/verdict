@@ -21,7 +21,7 @@ import (
 // TestInitializeNegotiatesVersionOne proves the handshake answers protocol 1
 // with the verdict identity and honest read-only capabilities.
 //
-//nolint:revive,gocognit // the handshake matrix reads as one assertion block
+//nolint:revive,gocognit,cyclop // the handshake matrix reads as one assertion block
 func TestInitializeNegotiatesVersionOne(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -47,9 +47,21 @@ func TestInitializeNegotiatesVersionOne(t *testing.T) {
 		if server["name"] != "verdict" || server["version"] != "1.2.3" {
 			t.Errorf("initialize %s serverInfo = %v, want name verdict version 1.2.3", id, server)
 		}
-		capabilities := asMap(t, result["capabilities"])
+		if _, old := result["capabilities"]; old {
+			t.Errorf("initialize %s carries capabilities; the ACP v1 key is agentCapabilities", id)
+		}
+		capabilities := asMap(t, result["agentCapabilities"])
 		if capabilities["loadSession"] != false {
-			t.Errorf("initialize %s loadSession = %v, want false (read-only, no session resume)", id, capabilities["loadSession"])
+			t.Errorf("initialize %s loadSession = %v, want false (no session resume)", id, capabilities["loadSession"])
+		}
+		for key, want := range map[string]string{
+			"promptCapabilities": `{"audio":false,"embeddedContext":false,"image":false}`,
+			"mcpCapabilities":    `{"http":false,"sse":false}`,
+		} {
+			got, err := json.Marshal(capabilities[key])
+			if err != nil || string(got) != want {
+				t.Errorf("initialize %s %s = %s, want %s (text only, no MCP)", id, key, got, want)
+			}
 		}
 		if methods, ok := result["authMethods"].([]any); !ok || len(methods) != 0 {
 			t.Errorf("initialize %s authMethods = %v, want [] (no auth)", id, result["authMethods"])

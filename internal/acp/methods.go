@@ -9,20 +9,27 @@ import (
 	"github.com/stainless-code/verdict/internal/core/query"
 )
 
-// Method names the transport speaks. The query methods are ACP extension
-// methods namespaced under verdict so they cannot collide with the protocol
-// surface an editor already names.
+// Method names the transport speaks: the ACP v1 baseline (initialize,
+// authenticate, session/new, session/prompt, session/cancel) plus four query
+// methods that are ACP extension methods namespaced under verdict so they
+// cannot collide with the protocol surface an editor already names.
 const (
 	methodInitialize        = "initialize"
 	methodPing              = "ping"
 	methodInitializedNotice = "notifications/initialized"
 	methodCancelACP         = "$/cancel_request"
 	methodCancelMCP         = "notifications/cancelled" //nolint:misspell // MCP spells the method "cancelled"
+	methodAuthenticate      = "authenticate"
+	methodSessionNew        = "session/new"
+	methodSessionPrompt     = "session/prompt"
+	methodSessionCancel     = "session/cancel"
+	methodSessionUpdate     = "session/update"
 	methodBundlesList       = "verdict/bundles/list"
 	methodFindingsList      = "verdict/findings/list"
 	methodFindingsGet       = "verdict/findings/get"
 	methodFindingsCopy      = "verdict/findings/copy"
 	jsonNull                = "null"
+	notFoundMessage         = "no such bundle in this served root"
 )
 
 // negotiationVersion answers one initialize request: only protocol 1 is
@@ -47,8 +54,9 @@ func (s *Server) handleInitialize(req *rpcRequest) {
 	})
 }
 
-// capabilities advertises only reads backed by the query layer: no session
-// resume, no prompt turn, no filesystem or terminal tools, no MCP servers.
+// capabilities advertises only what the transport does: sessions and text
+// prompts over the query layer, no session resume, no image, audio or embedded
+// context, no MCP servers. Text and resource links are baseline in ACP v1.
 func (s *Server) capabilities() map[string]any {
 	return map[string]any{
 		"loadSession": false,
@@ -197,8 +205,8 @@ func (s *Server) writeLayerError(id json.RawMessage, err error) {
 		return
 	}
 	if errors.Is(err, query.ErrNotFound) {
-		s.writeErrorData(id, codeBadParams, "not-found: no such bundle in this served root",
-			map[string]any{"code": "not-found", "message": "no such bundle in this served root"})
+		s.writeErrorData(id, codeBadParams, "not-found: "+notFoundMessage,
+			map[string]any{"code": "not-found", "message": notFoundMessage})
 		return
 	}
 	s.logf("query: %v", err)
@@ -270,7 +278,7 @@ func decodeBundleSig(raw json.RawMessage) (bundle, sig string, ok bool) {
 
 type initializeResult struct { //nolint:govet // field order mirrors the wire frame
 	ProtocolVersion int            `json:"protocolVersion"`
-	Capabilities    map[string]any `json:"capabilities"`
+	Capabilities    map[string]any `json:"agentCapabilities"`
 	AgentInfo       serverInfo     `json:"agentInfo"`
 	ServerInfo      serverInfo     `json:"serverInfo"`
 	AuthMethods     []any          `json:"authMethods"`

@@ -27,8 +27,10 @@ func TestACPUsageNamesEveryMethod(t *testing.T) {
 	t.Parallel()
 	text := acpUsageText()
 	for _, method := range []string{
-		"initialize", "ping", "verdict/bundles/list", "verdict/findings/list",
+		"initialize", "authenticate", "session/new", "session/prompt", "session/cancel", "ping",
+		"verdict/bundles/list", "verdict/findings/list",
 		"verdict/findings/get", "verdict/findings/copy", "$/cancel_request",
+		"/bundles [pattern]", "/findings [bundle]", "/finding <bundle> <sig>", "/copy <bundle> <sig>",
 		"--root <dir>", "--check <tier>", "--max-bundles <n>",
 	} {
 		if !strings.Contains(text, method) {

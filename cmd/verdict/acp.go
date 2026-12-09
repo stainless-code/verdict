@@ -27,23 +27,29 @@ const (
 // flags, and the ACP method surface an editor counts on.
 func acpUsageText() string {
 	return "usage: verdict acp [--root <dir>] [--check <tier>] [--max-bundles <n>] [--json]\n" +
-		"  Serve the read-only verdict queries as ACP v1 over stdio (JSON-RPC 2.0, one frame per line).\n" +
+		"  Serve a read-only ACP v1 agent over stdio (JSON-RPC 2.0, one frame per line), for ACP chat clients.\n" +
 		"  stdout is the protocol channel; progress and warnings go to stderr.\n" +
-		"  Protocol: initialize (protocolVersion 1), ping, verdict/bundles/list,\n" +
-		"  verdict/findings/list, verdict/findings/get, verdict/findings/copy,\n" +
-		"  $/cancel_request. The process exits when stdin closes: no daemon, no HTTP,\n" +
-		"  no model calls, no writes.\n" +
+		"  Protocol: initialize (protocolVersion 1), authenticate, session/new, session/prompt,\n" +
+		"  session/cancel, ping, verdict/bundles/list, verdict/findings/list, verdict/findings/get,\n" +
+		"  verdict/findings/copy, $/cancel_request. The process exits when stdin closes: no daemon,\n" +
+		"  no HTTP, no model calls, no writes.\n" +
 		"  --root <dir>  serve the bundles under <dir> (default: the current repository)\n" +
 		"  --check <tier>  gate tier a findings detail composes (critical|important|informational)\n" +
 		"  --max-bundles <n>  listing cap (default 500)\n" +
 		"  --json  accepted for CLI-convention parity; stdio is JSON-RPC either way\n" +
-		"  Methods: initialize negotiates protocolVersion 1 and advertises read-only\n" +
-		"  capabilities; verdict/bundles/list {pattern?} lists bundles; findings/list\n" +
-		"  {bundle} lists findings with evidence rungs through Detail; findings/get\n" +
-		"  {bundle, sig} reads one finding through Show; findings/copy {bundle, sig}\n" +
-		"  returns the deterministic Prompt for AI agent plus the runnable\n" +
-		"  verdict triage command through Copy. Missing bundles, unknown sigs, and\n" +
-		"  traversal names refuse as JSON-RPC errors naming the refusal code."
+		"  Sessions: session/new {cwd, mcpServers} opens an in-memory session (at most 32) served from\n" +
+		"  --root; cwd must be absolute and inside the root, mcpServers is ignored. The reply is\n" +
+		"  followed by an available_commands_update. session/prompt answers the slash commands\n" +
+		"  /bundles [pattern], /findings [bundle], /finding <bundle> <sig> and /copy <bundle> <sig> as\n" +
+		"  Markdown chunks, then stopReason end_turn; other text gets the command list. session/cancel\n" +
+		"  ends a running prompt with stopReason cancelled.\n" + //nolint:misspell // the ACP stopReason spells it "cancelled"
+		"  Methods: initialize negotiates protocolVersion 1 and advertises text-only prompts, no\n" +
+		"  session load, no MCP; verdict/bundles/list {pattern?} lists bundles; findings/list\n" +
+		"  {bundle} lists findings with evidence rungs through Detail; findings/get {bundle, sig}\n" +
+		"  reads one finding through Show; findings/copy {bundle, sig} returns the deterministic\n" +
+		"  Prompt for AI agent plus the runnable verdict triage command through Copy. Missing\n" +
+		"  bundles, unknown sigs, unknown sessions, and traversal names refuse as JSON-RPC errors\n" +
+		"  naming the refusal code."
 }
 
 // runACP executes `verdict acp [flags]`: parse the transport flags, resolve

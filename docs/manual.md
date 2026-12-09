@@ -2920,25 +2920,99 @@ docs before trusting it.
 
 ### ACP server (stdio)
 
-`verdict acp` serves read-only verdict queries as ACP v1 over stdio:
-newline-delimited JSON-RPC 2.0 on stdin/stdout, one frame per line, mirroring
-the MCP transport framing. There is no daemon, listener, HTTP mode, or remote
-auth: the process shares the host's credentials and exits when stdin closes.
-`verdict acp --help` documents it. Like `verdict mcp`, every answer is
-backed exclusively by the typed core query layer (`internal/core/query`): no
-duplicate counting or finding logic, no model calls, no disk writes, and no
-bundle history is touched beyond the composed reads.
+`verdict acp` is a read-only ACP v1 agent over stdio: newline-delimited
+JSON-RPC 2.0 on stdin/stdout, one frame per line, mirroring the MCP transport
+framing. An ACP chat client (the Zed agent panel, JetBrains AI Assistant, a
+Neovim ACP plugin) opens a session, sees four slash commands, and reads
+findings in the chat; a client that wants the raw query views can also call the
+`verdict/` [extension methods](#acp-extension-methods). There is no daemon,
+listener, HTTP mode, or remote auth: the process shares the host's credentials
+and exits when stdin closes. `verdict acp --help` documents it. Like
+`verdict mcp`, every answer is backed exclusively by the typed core query layer
+(`internal/core/query`): no duplicate counting or finding logic, no model calls
+(the agent has no model to call), no disk writes, and no bundle history is
+touched beyond the composed reads.
 
-The handshake is the ACP v1 one: `initialize` carries `protocolVersion: 1`
-(only version 1 is spoken, so any requested integer answers 1), and the
-response advertises `capabilities` holding `loadSession: false` plus
-disabled `promptCapabilities` and `mcpCapabilities`, the identity under both
-`agentInfo` and `serverInfo` (`name: verdict`, `version: <build>`), and an
-empty `authMethods`. `ping` answers with an empty result, `$/cancel_request`
-and `notifications/cancelled` cancel an in-flight query by request id, and
-unknown methods answer `-32601`.
+The agent speaks the baseline ACP v1 methods
+([initialization](https://agentclientprotocol.com/protocol/v1/initialization),
+[session setup](https://agentclientprotocol.com/protocol/v1/session-setup),
+[prompt turn](https://agentclientprotocol.com/protocol/v1/prompt-turn)):
 
-Four `verdict/`-namespaced extension methods carry the reads, and each result
+- `initialize` carries `protocolVersion: 1` (only version 1 is spoken, so any
+  requested integer answers 1) and answers `agentCapabilities` holding
+  `loadSession: false`, `promptCapabilities` of `image`, `audio`, and
+  `embeddedContext` all `false` (text and resource links, the baseline), and
+  `mcpCapabilities` of `http` and `sse` both `false`; the identity under both
+  `agentInfo` and `serverInfo` (`name: verdict`, `version: <build>`); and an
+  empty `authMethods`. Nothing here resumes, lists, or closes a session.
+- `authenticate` refuses `-32602` with code `no-auth-methods`: there is no
+  method to authenticate with.
+- `session/new` (`{cwd, mcpServers}`) creates a session and answers
+  `{sessionId}`, then sends an `available_commands_update` for that session
+  naming the commands below.
+- `session/prompt` (`{sessionId, prompt}`) answers one turn: the answer
+  streams as `session/update` notifications of `agent_message_chunk` text
+  (Markdown), then the reply carries `stopReason: "end_turn"`.
+- `session/cancel` (`{sessionId}`, a notification) cancels that session's
+  running prompt; the prompt's reply is then `stopReason: "cancelled"`, never
+  an error. `$/cancel_request` and `notifications/cancelled` name a request id
+  and cancel a prompt (or an extension-method query) the same way; `ping`
+  answers an empty result, and unknown methods answer `-32601`.
+
+**Sessions** live in memory only: a session is an id and the cancel hook of its
+running prompt, nothing is written, and nothing survives the process. A process
+hosts at most 32 sessions; the 33rd `session/new` refuses `-32001` with code
+`session-limit` (restart `verdict acp` to start over). A session runs one
+prompt at a time: a second `session/prompt` on a busy session refuses
+`-32600` with code `prompt-active`. An unknown `sessionId` and malformed params
+answer `-32602`, with the refusal `code` (`unknown-session`, `bad-params`) in
+`error.data`, as the extension methods do.
+
+**`cwd` and `--root`.** `--root` stays authoritative: it picks what a session
+serves (default: the current repository, through the same probe the read verbs
+share), and `cwd` does not move it. `cwd` must be an absolute path (ACP
+requires it) and must be the served root or sit inside it, compared after
+symlinks resolve; anything else refuses `-32602` with code `bad-cwd` before
+anything reads there, the way a traversal bundle name is refused. So a client
+that opens the checkout, or a folder in it, works, and a client opened on an
+unrelated folder says so instead of reading the wrong store. `mcpServers` must
+be an array (or absent) and is otherwise ignored: `mcpCapabilities` are false
+and there is no model that could call a tool.
+
+**Slash commands.** The `available_commands_update` lists:
+
+- `/bundles [pattern]` lists the bundles under the served root (via
+  `query.Layer.Bundles`), one line each with its counts.
+- `/findings [bundle]` lists one bundle's ranked findings (via
+  `query.Layer.Detail`): severity, location, a one-line summary, the short
+  sig, rigor, and status. With no bundle it uses the served root's only
+  bundle; with several it lists them and asks for one. The query layer has no
+  "latest" bundle and a bundle row carries no timestamp, so none is guessed.
+- `/finding <bundle> <sig>` shows one finding in full (via `query.Layer.Show`),
+  with its brief when it has one. A short sig prefix works, as in `show`.
+- `/copy <bundle> <sig>` prints the deterministic `Prompt for AI agent` and
+  the runnable `verdict triage` command (via `query.Layer.Copy`), each in a
+  code fence.
+
+They make the same reads as the four extension methods below, so the same
+guards hold: a policy-withheld finding never appears in `/findings`, and
+`/copy` and `/finding` answer it as `not-found` (`/finding` is stricter than
+`verdict/findings/get`, which answers a named withheld sig). Any other text,
+an empty prompt, and a known command with the wrong arguments get a short
+answer (the command list, or the usage line) and still end the turn with
+`end_turn`. A refusal, such as a bundle that is missing, a traversal name, or
+an unknown sig, is an answer too (`**Refused** — <code>: …`) and also ends with
+`end_turn`; only a failed read is a JSON-RPC error (`-32603`). Stored text
+(finding bodies, paths, repo names, warnings) reaches the chat through the same
+Markdown sanitizers as the hover and the posted body, so a finding cannot
+inject links, images, HTML, or mentions into the chat. Only the first
+non-blank `text` block of a prompt is read, so a client can attach other
+content beside a command.
+
+#### ACP extension methods
+
+Four `verdict/`-namespaced extension methods carry the same reads for a client
+that calls them directly, and each result
 is the query view's data fields plus `at`, `repo`, `pr`, `next`, and
 `warnings` (naming `acp:`, the surface that composed them; a warning the
 read service composed itself — `reproduced finding … has no runnable
@@ -2962,44 +3036,102 @@ Malformed JSON answers `-32700` (`parse error`), a missing `jsonrpc` or
 `method` answers `-32600`, unknown methods answer `-32601`, and invalid
 params, missing bundles, unknown sigs, corrupt stores, and traversal bundle
 names answer `-32602` with the refusal `code` in `error.data` (for example
-`not-found`, `unknown-sig`, `bad-bundle`, `bundle-ambiguous`). A bundle name
+`not-found`, `unknown-sig`, `bad-flags`, `bundle-ambiguous`). A bundle name
 is always resolved inside the served root first, so a path that leaves the
-root is refused before anything reads there. `--root` picks the served root
-(default: the current repository, through the same probe the read verbs
-share); `--check` picks the gate tier a detail composes and `--max-bundles`
-the listing cap. `--json` is accepted for CLI-convention parity — stdio is
+root is refused before anything reads there. `--root` picks the served root;
+`--check` picks the gate tier a detail composes and `--max-bundles` the
+listing cap. `--json` is accepted for CLI-convention parity — stdio is
 JSON-RPC either way. Exit 0 on clean EOF, 3 on a caught signal, 1 on a start
 refusal.
 
 #### Editor setup
 
-Any ACP client launches the same argv. The generic stdio shape is one
-command with `--root` beside it:
+Any ACP client launches the same argv: `verdict acp --root /path/to/checkout`.
+Pass the checkout the editor has open as `--root`, so the session's `cwd`
+falls inside it. The agent owns no credentials, so there is nothing to sign
+in to. Open a chat with the agent and type `/` to see the four commands; a
+free-text message is answered with the command list.
+
+**Neovim — [agentic.nvim](https://github.com/carlos-algms/agentic.nvim)
+(tested).** Run headless against a real `verdict` build in a network-less Linux
+container (Neovim 0.11.7, agentic.nvim at commit `4750d6c`, no credentials and
+no model): the plugin initialized, opened a session, received the commands, and
+`/findings` returned a recorded bundle's findings. The provider entry is
+agentic.nvim's `acp_providers` table ([README, Customizing ACP
+Providers](https://github.com/carlos-algms/agentic.nvim#customizing-acp-providers)):
+
+```lua
+require("agentic").setup({
+  provider = "verdict",
+  acp_providers = {
+    verdict = {
+      name = "verdict",
+      command = "verdict",
+      args = { "acp", "--root", "/path/to/checkout" },
+    },
+  },
+})
+```
+
+**Zed agent panel (checked against the docs, not run).** Zed registers an agent
+that is not in the ACP registry under `agent_servers` in `settings.json`
+(Agent Settings, External Agents, Add Agent, Add Custom Agent), per
+[External Agents, Custom Agents](https://zed.dev/docs/ai/external-agents#custom-agents)
+(docs read on 2026-12-09, when Zed 1.32.0 was the newest release):
 
 ```json
 {
-  "agentServers": {
+  "agent_servers": {
     "verdict": {
+      "type": "custom",
       "command": "verdict",
-      "args": ["acp", "--root", "/path/to/checkout"]
+      "args": ["acp", "--root", "/path/to/checkout"],
+      "env": {}
     }
   }
 }
 ```
 
-`verdict acp` serves the four `verdict/` read methods over ACP framing, for a
-client that calls them directly: send `initialize` with `protocolVersion: 1`
-before any `verdict/` query. ACP chat clients (the Zed agent panel, JetBrains AI
-Assistant, Neovim ACP plugins) open a session with `session/new` and send
-`session/prompt`, which `verdict acp` does not implement yet, so they launch it
-and then fail to open a session; no editor setup is given for them. For
-findings in an editor use the [language server](#other-editors). The wire is
-newline-delimited JSON-RPC, so a manual smoke test is one line per request:
+The command palette's `dev: open acp logs` shows the messages between Zed and
+the agent. The snippet is the docs' shape with this agent's argv; Zed itself
+was never launched for it.
+
+**JetBrains AI Assistant (checked against the docs, not run).** A custom agent
+goes in `~/.jetbrains/acp.json`, which the AI Chat tool window's Add Custom
+Agent action creates and opens, per
+[Agent Client Protocol in AI Assistant](https://www.jetbrains.com/help/ai-assistant/acp.html)
+(docs for AI Assistant 2026.3, read on 2026-12-09):
+
+```json
+{
+  "agent_servers": {
+    "verdict": {
+      "command": "/path/to/verdict",
+      "args": ["acp", "--root", "/path/to/checkout"],
+      "env": {}
+    }
+  }
+}
+```
+
+JetBrains documents `command` as the path to the executable, so give the
+absolute path (`command -v verdict`). The chat's Get ACP Logs action collects
+the agent's logs. No JetBrains IDE was launched for this snippet either.
+
+Other ACP chat clients use the same argv in their own agent-server table. The
+wire is newline-delimited JSON-RPC, so a manual smoke test is one frame per
+line. The reply to `session/new` carries the session id:
 
 ```sh
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}' |
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/path/to/checkout","mcpServers":[]}}' |
   verdict acp --root /path/to/checkout
 ```
+
+Run `verdict acp --root /path/to/checkout` on a terminal and paste the same
+frames to go on: a prompt names that id,
+`{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"<id>","prompt":[{"type":"text","text":"/bundles"}]}}`.
 
 ### LSP server (stdio)
 
