@@ -377,7 +377,7 @@ var (
 		`\b(?:make|tsc|vsce|ovsx|npx|bunx|bun|pnpm|yarn|corepack|deno|node|child_process)\b` +
 			`|\bnpm\s+[-a-z]|\bgo\s+(?:run|install|generate|tool)\b` +
 			`|node_modules|scripts/|release\.sh|\$0\b|BASH_SOURCE|\bstage_(?:\$|client\b|vsix\b|registries\b)` +
-			`|(?:^|[\s;&|(])(?:\.|source|eval|sh|bash)\s`)
+			`|(?:^|[\s;&|(])(?:(?:\.|source|eval)\s|(?:sh|bash)(?:[\s;&|)<]|$))`)
 	// node reading a release manifest, or running a script written out below it.
 	inlineNode = regexp.MustCompile(
 		`\bnode -p "require\('\./(?:package|release/contract)\.json'\)(?:\.[A-Za-z]+)*"|\bnode - <<'EOF'`)
