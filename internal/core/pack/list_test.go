@@ -572,3 +572,21 @@ func writeJSON(t *testing.T, path, body string) {
 		t.Fatal(err)
 	}
 }
+
+// TestListRefusesLockRowInReservedVerdictNamespace proves a hand-written lock
+// row cannot carry a verdict/ name past pack list.
+func TestListRefusesLockRowInReservedVerdictNamespace(t *testing.T) {
+	t.Parallel()
+	root, settings := listFixtures(t, `"replace":["acme/org"],`)
+	writeJSON(t, filepath.Join(root, LockFile),
+		`{"schema_version":"1","packs":[{"name":"verdict/go","source":"dir:x","version":"1.0.0","hash":"`+
+			lockHash+`","sig":"`+lockSigDir+`"}]}`)
+	_, ref := RunList(t.Context(), &Request{
+		Runtime: &core.Runtime{PackFS: listBuiltin()}, RepoRoot: root,
+		SettingsPath: settings, List: true,
+	})
+	if ref == nil || ref.Code != CodeBadPack || !ref.ReservedNamespace {
+		t.Fatalf("lock row verdict/go = %v, want bad-pack with the reserved-namespace marker", ref)
+	}
+	requireMessageHas(t, ref, "verdict/go", LockFile, "rename it into your own namespace")
+}

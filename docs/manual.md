@@ -1009,8 +1009,10 @@ pack the PR base shipped even when the head edits it, and `post`/`record`
 re-hash the snapshot: an edited pack file refuses `controls-stale`.
 
 The `verdict/` namespace is reserved for built-in packs; org and repo packs
-must use their own namespace (for example, `acme/go`). Rename any pack named
-`verdict/<slug>` before loading it or adding it.
+must use their own namespace (for example, `acme/go`). Review, `pack list`,
+`pack check`, `pack test`, `pack add` and `pack sync` refuse `bad-pack` for any
+org or repo pack named `verdict/<slug>`, and a `verdict.lock` row cannot carry
+one, so rename the pack in its `pack.json` before loading, adding or syncing it.
 
 Two packs in one layer may not declare the same lens or rule id (nor the same
 pack name): the result would be order-dependent, so it refuses `bad-pack`. A

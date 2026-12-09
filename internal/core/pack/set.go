@@ -130,16 +130,27 @@ func checkLayerDuplicates(packs []Origin) *core.RefusalError {
 	return nil
 }
 
+// reservedPrefix is the namespace verdict ships its own packs under. The
+// manifest grammar already forces lowercase names, so no case folding is due.
+const reservedPrefix = "verdict/"
+
 // checkReservedNamespace refuses a non-builtin pack claiming the namespace
 // shipped by verdict itself.
 func checkReservedNamespace(origin Origin) *core.RefusalError {
 	if origin.Pack == nil || origin.Layer == LayerBuiltin ||
-		!strings.HasPrefix(strings.ToLower(origin.Pack.Name), "verdict/") {
+		!strings.HasPrefix(origin.Pack.Name, reservedPrefix) {
 		return nil
 	}
-	return badPack(fmt.Sprintf(
+	return reservedNamespace(fmt.Sprintf(
 		"%s pack %q uses the reserved verdict/ namespace — rename it into your own namespace",
 		origin.Layer, origin.Pack.Name))
+}
+
+// reservedNamespace builds the bad-pack refusal whose hint says to rename.
+func reservedNamespace(reason string) *core.RefusalError {
+	ref := badPack(reason)
+	ref.ReservedNamespace = true
+	return ref
 }
 
 // checkSameLayerIDs records one pack's ids in its layer, refusing a repeat.

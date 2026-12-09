@@ -140,7 +140,7 @@ func TestMergeDuplicatePackNameRefuses(t *testing.T) {
 }
 
 // TestMergeReservesVerdictNamespaceRefusesOperatorPacks proves org and repo
-// packs cannot claim verdict's namespace, including names with mixed case.
+// packs cannot claim verdict's namespace.
 func TestMergeReservesVerdictNamespaceRefusesOperatorPacks(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -150,7 +150,6 @@ func TestMergeReservesVerdictNamespaceRefusesOperatorPacks(t *testing.T) {
 	}{
 		{name: "org", layer: LayerOrg, pack: "verdict/go"},
 		{name: "repo", layer: LayerRepo, pack: "verdict/go"},
-		{name: "mixed case", layer: LayerOrg, pack: "VerDict/go"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

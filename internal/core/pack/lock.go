@@ -300,6 +300,11 @@ func validateLockEntry(entry *LockEntry) *core.RefusalError {
 	if !nameRE.MatchString(entry.Name) {
 		return badLock(fmt.Sprintf("%s pack name %q is not <namespace>/<slug>", LockFile, entry.Name))
 	}
+	if strings.HasPrefix(entry.Name, reservedPrefix) {
+		return reservedNamespace(fmt.Sprintf(
+			"%s pack %q uses the reserved verdict/ namespace — rename it into your own namespace",
+			LockFile, entry.Name))
+	}
 	if !validLockSource(entry.Source) {
 		return badLockSource(fmt.Sprintf(
 			"%s pack %q source %q is not dir:<path> or an allowlisted git remote pinned to a 40-hex sha",
