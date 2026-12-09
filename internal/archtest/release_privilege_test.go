@@ -192,7 +192,7 @@ func pinnableSteps(t *testing.T, where string, job []string) []string {
 	}
 	checkPrivilegedJobKeys(t, where, job[:at])
 	var steps []string
-	for _, step := range jobSteps(job[at+1:]) {
+	for _, step := range jobSteps(job[at:]) {
 		steps = append(steps, pinnedForm(step))
 	}
 	return steps

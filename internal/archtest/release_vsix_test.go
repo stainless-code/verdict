@@ -217,16 +217,69 @@ func jobPermissions(job []string) []string {
 	return permissionsAt(job, "    ")
 }
 
-// jobSteps splits a job's lines at each step marker.
+// jobSteps splits a job's step sequence at each item.
 func jobSteps(job []string) [][]string {
 	var steps [][]string
-	for _, line := range job {
-		switch {
-		case strings.HasPrefix(line, "      - "):
-			steps = append(steps, []string{line})
-		case len(steps) > 0:
-			steps[len(steps)-1] = append(steps[len(steps)-1], line)
-		}
+	for _, span := range stepSpans(job) {
+		steps = append(steps, job[span[0]:span[1]])
 	}
 	return steps
+}
+
+// stepSpans returns each step of a job as a [start, end) range of its lines.
+// The sequence follows the job's own `steps:` key and takes its indent from its
+// first item, so a sequence at the key's indent or deeper reads the same. A
+// line after the sequence lands in its last step, so nothing goes ungraded.
+func stepSpans(job []string) [][2]int {
+	at := stepsKey(job)
+	if at < 0 {
+		return nil
+	}
+	var spans [][2]int
+	seq := -1
+	for i := at + 1; i < len(job); i++ {
+		if strings.TrimSpace(job[i]) == "" {
+			continue
+		}
+		if seq < 0 {
+			if !isSequenceItem(job[i]) {
+				return nil
+			}
+			seq = indentOf(job[i])
+		}
+		if indentOf(job[i]) == seq && isSequenceItem(job[i]) {
+			if n := len(spans); n > 0 {
+				spans[n-1][1] = i
+			}
+			spans = append(spans, [2]int{i, len(job)})
+		}
+	}
+	return spans
+}
+
+// stepsKey returns the index of the job's `steps:` key, at the indent of the
+// job's first key, or -1.
+func stepsKey(job []string) int {
+	indent := -1
+	for i, line := range job {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if indent < 0 {
+			indent = indentOf(line)
+		}
+		if indentOf(line) == indent && strings.TrimSpace(trailingComment.ReplaceAllString(line, "")) == "steps:" {
+			return i
+		}
+	}
+	return -1
+}
+
+func isSequenceItem(line string) bool {
+	item := strings.TrimLeft(line, " ")
+	return item == "-" || strings.HasPrefix(item, "- ")
+}
+
+func indentOf(line string) int {
+	return len(line) - len(strings.TrimLeft(line, " "))
 }
