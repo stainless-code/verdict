@@ -368,24 +368,26 @@ var statusByNumber = map[int]string{
 // Status reads one thread's status in either spelling and reports the string
 // form; an unknown value reads as "unknown".
 func Status(m map[string]any) string {
-	switch v := m["status"].(type) {
-	case string:
-		return v
-	case float64:
-		return statusNamed(int(v))
-	case json.Number: // the jq.Decode form the feed is read with
-		if n, err := v.Int64(); err == nil {
-			return statusNamed(int(n))
-		}
+	if s, ok := m["status"].(string); ok {
+		return s
+	}
+	if n, ok := statusNumber(m["status"]); ok && statusByNumber[n] != "" {
+		return statusByNumber[n]
 	}
 	return "unknown"
 }
 
-func statusNamed(n int) string {
-	if s, ok := statusByNumber[n]; ok {
-		return s
+// statusNumber reads the numeric spelling, decoded as float64 or, by
+// jq.Decode for the feed, as [json.Number].
+func statusNumber(v any) (int, bool) {
+	switch v := v.(type) {
+	case float64:
+		return int(v), true
+	case json.Number:
+		n, err := v.Int64()
+		return int(n), err == nil
 	}
-	return "unknown"
+	return 0, false
 }
 
 // Open reports a thread still awaiting an answer: every status but the four
