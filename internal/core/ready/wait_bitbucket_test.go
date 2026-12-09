@@ -127,6 +127,11 @@ func TestWaitBitbucketUnreadChecks(t *testing.T) {
 		{Stdout: `{"values":[{"state":"SUCCESSFUL"}]}`},
 		{Stdout: `{"values":[],"next":7}`},
 		{Stdout: ``},
+		// A state the host does not define is no reading, so a new one can
+		// never read as finished or as a pass.
+		wbRows(wbStatus("a", "PAUSED", wbHead)),
+		wbRows(`{"key":"a","links":{"commit":{"href":"` + wbAPI + `/commit/` + wbHead + `"}}}`),
+		wbRows(`{"key":"a","state":null,"links":{"commit":{"href":"` + wbAPI + `/commit/` + wbHead + `"}}}`),
 	} {
 		checkUnreadChecks(t, answer)
 	}
