@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/stainless-code/verdict/internal/atomic"
+	"github.com/stainless-code/verdict/internal/azure"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/approval"
@@ -118,6 +119,7 @@ type state struct {
 	warnings     []string
 	requiredGaps []string
 	live         map[string]any
+	azureLatest  azure.Iteration
 	storeProblem string
 	pr           string
 	rec          string

@@ -2,6 +2,7 @@ package readycore
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,6 +85,20 @@ func readAzureWait(host *azureWaitHost, until string) (*WaitSnapshot, error) {
 		Runtime: &core.Runtime{Commander: host, Env: map[string]string{"AZURE_DEVOPS_ORG": waOrg}},
 	}
 	return (&WaitProbe{}).Read(context.Background(), req, "azure", until)
+}
+
+// TestWaitAzureReadsTheIterationsOnce: one observation reads the newest
+// iteration once for both the head and the checks tied to it.
+func TestWaitAzureReadsTheIterationsOnce(t *testing.T) {
+	t.Parallel()
+	host := waHost()
+	if _, err := readAzureWait(host, untilChecksGreen); err != nil {
+		t.Fatal(err)
+	}
+	first := slices.Index(host.calls, waIterRoute)
+	if first < 0 || slices.Index(host.calls[first+1:], waIterRoute) >= 0 {
+		t.Fatalf("iterations read in %q, want exactly once", host.calls)
+	}
 }
 
 func TestWaitAzureStates(t *testing.T) {

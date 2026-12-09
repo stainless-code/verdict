@@ -74,6 +74,13 @@ func (a *AzurePR) CI(ctx context.Context, doc *azure.PullDoc) (checks []azure.Ch
 	if err != nil {
 		return nil, "", err
 	}
+	return a.CIAt(ctx, doc, latest)
+}
+
+// CIAt is CI for a caller that already read the newest iteration, which is
+// what Head returns. The head is still tied here: the document's head must be
+// that iteration's source, or nothing is read.
+func (a *AzurePR) CIAt(ctx context.Context, doc *azure.PullDoc, latest azure.Iteration) (checks []azure.Check, unknown string, err error) {
 	if why := azure.CIUnknown(doc, latest); why != "" {
 		return nil, why, nil
 	}

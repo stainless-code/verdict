@@ -3,6 +3,7 @@ package readycore_test
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -224,6 +225,16 @@ func TestReadyAzureNamesNoHeadWhileItMoves(t *testing.T) {
 		if strings.Contains(strings.Join(cmdr.calls, "\n"), route) {
 			t.Errorf("read %q for a head that could not be named", route)
 		}
+	}
+}
+
+// TestReadyAzureReadsTheIterationsOnce: the head and its CI tie share one
+// iteration read.
+func TestReadyAzureReadsTheIterationsOnce(t *testing.T) {
+	cmdr := azHealthy()
+	mustAzureReady(t, cmdr)
+	if got := slices.Index(cmdr.calls, azIterRoute); got < 0 || slices.Index(cmdr.calls[got+1:], azIterRoute) >= 0 {
+		t.Fatalf("iterations read in %q, want exactly once", cmdr.calls)
 	}
 }
 

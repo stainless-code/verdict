@@ -52,7 +52,8 @@ func azureReadPull(ctx context.Context, st *state) (azureRead, string, *core.Ref
 	if err != nil {
 		return azureRead{}, stderr, azureReadRefusal(st, cmpFirst(stderr, err.Error()))
 	}
-	head, _, err := pr.Head(ctx, &doc)
+	head, latest, err := pr.Head(ctx, &doc)
+	st.azureLatest = latest
 	if err != nil {
 		st.warn("the azure iteration list could not be read, so the head cannot be named and CI cannot be tied to it: " +
 			firstLine(err.Error()))
@@ -143,7 +144,11 @@ func azureHeadChecks(ctx context.Context, st *state) (checks []azure.Check, unkn
 		return nil, "", unreadChecks(ref.Message)
 	}
 	doc := azureLiveDoc(st.live)
-	checks, unknown, err = pr.CI(ctx, &doc)
+	if st.azureLatest.ID > 0 {
+		checks, unknown, err = pr.CIAt(ctx, &doc, st.azureLatest)
+	} else {
+		checks, unknown, err = pr.CI(ctx, &doc)
+	}
 	if err != nil {
 		return nil, "", unreadChecks(err.Error())
 	}
