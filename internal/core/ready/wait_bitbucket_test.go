@@ -274,9 +274,12 @@ func TestWaitBitbucketUnreadReviewSignal(t *testing.T) {
 			`[{"user":{"uuid":"{a}"},"state":null}]`)}),
 		"a participant state of a kind": wbHost().set(wbPullRoute, core.Result{Stdout: wbPullDoc("OPEN", wbHead,
 			`[{"user":{"uuid":"{a}"},"approved":true,"state":7}]`)}),
-		"a failed comment page":    wbHost().set(wbCommentsRoute, core.Result{Stderr: "HTTP 502", ExitCode: 1}),
-		"an unreadable next":       wbHost().set(wbCommentsRoute, core.Result{Stdout: `{"values":[],"next":7}`}),
-		"a comment that is no row": wbHost().set(wbCommentsRoute, core.Result{Stdout: `{"values":[null]}`}),
+		"a failed comment page":          wbHost().set(wbCommentsRoute, core.Result{Stderr: "HTTP 502", ExitCode: 1}),
+		"an unreadable next":             wbHost().set(wbCommentsRoute, core.Result{Stdout: `{"values":[],"next":7}`}),
+		"a comment that is no row":       wbHost().set(wbCommentsRoute, core.Result{Stdout: `{"values":[null]}`}),
+		"a resolution that is no object": wbHost().set(wbCommentsRoute, wbRows(wbComment(1, `,"resolution":7`))),
+		"an empty resolution":            wbHost().set(wbCommentsRoute, wbRows(wbComment(1, `,"resolution":{}`))),
+		"a resolution with no type":      wbHost().set(wbCommentsRoute, wbRows(wbComment(1, `,"resolution":{"user":{}}`))),
 	} {
 		if snap, err := readBitbucketWait(host, untilReviewChanged); err == nil {
 			t.Errorf("%s observed %+v", name, snap)
