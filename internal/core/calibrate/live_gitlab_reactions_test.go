@@ -93,18 +93,43 @@ func TestGitLabDiscussionPagesAreFollowedAndMalformedPagesRefuse(t *testing.T) {
 	}
 }
 
-func TestGitLabFullFinalPageWithoutNextPageRefuses(t *testing.T) {
+func TestGitLabFullFinalPageIsCheckedAgainstTheNextPage(t *testing.T) {
 	t.Parallel()
+	for name, tc := range map[string]struct {
+		probe  *core.Result
+		refuse bool
+	}{
+		"empty next page completes the set": {probe: &core.Result{Stdout: `[]`}},
+		"rows on the next page refuse":      {probe: &core.Result{Stdout: `[{"notes":[]}]`}, refuse: true},
+		"unreadable next page refuses":      {probe: &core.Result{Stdout: `{}`}, refuse: true},
+		"unanswered next page refuses":      {refuse: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			comments, ref := gitlabFullPageRead(t, tc.probe)
+			if refused := ref != nil && ref.Code == codeThreadsFailed && len(comments) == 0; refused != tc.refuse {
+				t.Fatalf("comments %d, ref %v; want refused=%v", len(comments), ref, tc.refuse)
+			}
+		})
+	}
+}
+
+// gitlabFullPageRead reads a single full discussions page whose next page
+// answers probe (nil leaves it unrouted).
+func gitlabFullPageRead(t *testing.T, probe *core.Result) ([]any, *core.RefusalError) {
+	t.Helper()
 	row := `{"notes":[]}`
-	page := `[` + strings.TrimSuffix(strings.Repeat(row+`,`, gitlabPageSize), `,`) + `]`
 	host := gitlabReactionHost(`[]`)
-	host.routes[glReactionDiscussions] = core.Result{Stdout: page}
+	host.routes[glReactionDiscussions] = core.Result{
+		Stdout: `[` + strings.TrimSuffix(strings.Repeat(row+`,`, gitlabPageSize), `,`) + `]`,
+	}
+	if probe != nil {
+		host.routes["glab api "+glReactionBase+"/discussions?per_page=100&page=2"] = *probe
+	}
 	st := bbState(host)
 	st.provider = providerGitLab
 	comments, _, ref := st.readGitLabReactions(t.Context(), gitlabReactionEntries(), "7")
-	if len(comments) != 0 || ref == nil || ref.Code != codeThreadsFailed {
-		t.Fatalf("comments %d, ref %v; want threads-failed for a full final page", len(comments), ref)
-	}
+	return comments, ref
 }
 
 func TestGitLabReactionIdentityIsMemoizedAcrossNotes(t *testing.T) {

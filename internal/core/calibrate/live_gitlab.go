@@ -304,11 +304,34 @@ func gitlabPagedRows(ctx context.Context, st *state, endpoint string) ([]any, bo
 	if err != nil || len(docs) == 0 {
 		return nil, false
 	}
-	// A full final page with no emitted next page may be a short read if the Link header is missing.
-	if last, ok := docs[len(docs)-1].([]any); !ok || len(last) == gitlabPageSize {
+	if !gitlabPagesComplete(ctx, st, endpoint, docs) {
 		return nil, false
 	}
 	return gitlabFlattenPages(docs)
+}
+
+// gitlabPagesComplete reports whether --paginate's pages are the whole set.
+// --paginate follows the Link header alone, so a full final page may mean the
+// header was missing: read the next page directly, and only an empty page
+// proves the set is complete (an exact multiple of the page size).
+func gitlabPagesComplete(ctx context.Context, st *state, endpoint string, docs []any) bool {
+	last, ok := docs[len(docs)-1].([]any)
+	if !ok {
+		return false
+	}
+	if len(last) < gitlabPageSize {
+		return true
+	}
+	stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI, endpoint+"&page="+strconv.Itoa(len(docs)+1))
+	if !ok {
+		return false
+	}
+	doc, err := jq.Decode([]byte(stdout))
+	if err != nil {
+		return false
+	}
+	rows, ok := doc.([]any)
+	return ok && len(rows) == 0
 }
 
 func gitlabFlattenPages(docs []any) ([]any, bool) {
