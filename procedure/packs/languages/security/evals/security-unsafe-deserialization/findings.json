@@ -1,0 +1,9 @@
+[
+  {
+    "path": "worker/consume.py",
+    "line": 2,
+    "body": "The queue message is now unpickled, so anyone who can publish to the queue runs code in the worker.",
+    "rigor": "walked",
+    "kb": ["sec-unsafe-deserialization"]
+  }
+]

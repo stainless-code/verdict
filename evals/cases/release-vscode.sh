@@ -169,11 +169,16 @@ assert_exit "an incomplete release is rebuilt" 0
 called_before "the incomplete release is deleted, then rebuilt" '^gh release delete v9\.9\.9 ' '^goreleaser release '
 
 # Leg 5 — the tag cannot be taken back, so it is not pushed without the file.
+# The built client it also needs is graded by release-client.
+mkdir -p "$COPY/clients/ts/src" "$COPY/client"
+: >"$COPY/clients/ts/src/index.ts"
+: >"$COPY/client/index.js"
+: >"$COPY/client/index.d.ts"
 : >"$COPY/tagged"
 run_stage tag VERDICT_VSIX_DIR="$COPY/empty"
 assert_exit "the tag stage refuses without the file" 1
 assert_file_nogrep "no tag was pushed" "$LOG" '^git push' -E
-run_stage tag VERDICT_VSIX_DIR="$GOOD"
+run_stage tag VERDICT_VSIX_DIR="$GOOD" VERDICT_CLIENT_DIR="$COPY/client"
 assert_exit "the tag stage pushes with the file" 0
 assert_file_grep "the tag was pushed" "$LOG" '^git push origin refs/tags/v9\.9\.9 ' -E
 

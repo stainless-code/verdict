@@ -1,0 +1,9 @@
+[
+  {
+    "path": "app/users.py",
+    "line": 2,
+    "body": "The query now formats the caller's email into the SQL text, so a quote in it rewrites the statement.",
+    "rigor": "walked",
+    "kb": ["sec-injection"]
+  }
+]

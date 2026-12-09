@@ -158,6 +158,10 @@ func permissionsAt(lines []string, indent string) []string {
 	}
 	permissions := []string{}
 	for _, entry := range lines[at+1:] {
+		// A blank line does not end a YAML block.
+		if strings.TrimSpace(entry) == "" {
+			continue
+		}
 		if !strings.HasPrefix(entry, indent+"  ") {
 			break
 		}
@@ -201,6 +205,7 @@ func TestPermissionsAtReadsPastTrailingComments(t *testing.T) {
 		{"entry", []string{"permissions:", "  id-token: write # signs"}, []string{"id-token: write"}},
 		{"single value", []string{"permissions: write-all\t# all"}, []string{"write-all"}},
 		{"block key", []string{"permissions: # why", "  contents: read"}, []string{"contents: read"}},
+		{"blank line in a block", []string{"permissions:", "  contents: read", "", "  contents: write"}, []string{"contents: read", "contents: write"}},
 		{"no space is not a comment", []string{"permissions:", "  id-token: write#x"}, []string{"id-token: write#x"}},
 	} {
 		if got := permissionsAt(tc.lines, ""); !slices.Equal(got, tc.want) {

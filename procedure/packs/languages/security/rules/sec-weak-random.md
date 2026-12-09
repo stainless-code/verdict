@@ -1,6 +1,6 @@
 # Non-cryptographic randomness for security values
 
-A general-purpose RNG is predictable from a few outputs. Tokens, keys,
+A general-purpose RNG makes no unpredictability promise. Tokens, keys,
 nonces, session ids, CSRF values, and one-time codes need a CSPRNG.
 
 ## When to flag
@@ -8,9 +8,11 @@ nonces, session ids, CSRF values, and one-time codes need a CSPRNG.
 - JavaScript/TypeScript `Math.random()` for a token, nonce, id used in
   auth, or key.
 - Python `random.random`/`randint`/`choice` (Mersenne Twister) for the same.
-- Go `math/rand`/`rand.Intn` (automatic seeding since Go 1.20 changes the
-  seed source, not the algorithm's predictability) or `math/rand/v2`
-  (Go 1.22+) for a security value.
+- Go `math/rand`/`rand.Intn` or `math/rand/v2` (Go 1.22+) for a security
+  value: both package docs rule that use out. From Go 1.22 the unseeded
+  top-level functions draw from ChaCha8, so rest the finding on that
+  contract, not on guessable output; a guessable seed or a PCG source is
+  worse.
 - Java `java.util.Random`/`Math.random` (48-bit LCG), or `new Random(seed)`
   with a time/PID seed.
 - PHP `rand`/`mt_rand`, Ruby `rand`/`Random.new`, .NET `Random`, or

@@ -6,11 +6,12 @@ into that string. Bind values; never build syntax from data.
 
 ## When to flag
 
-- String-built SQL (`"... WHERE id = " + id`, `format`, f-string, `%`)
-  reaching `execute`/`query`/`raw`.
+- String-built SQL or ORM query language such as HQL/JPQL
+  (`"... WHERE id = " + id`, `format`, f-string, `%`) reaching
+  `execute`/`query`/`raw`.
 - A shell command built from input: `exec.Command("sh", "-c", input)`,
   `os.system`, `subprocess(..., shell=True)`, `child_process.exec(input)`,
-  backticks.
+  PHP or Ruby backticks.
 - A template rendered from request data with autoescaping disabled, or a
   template source built from input (SSTI).
 - A NoSQL query with an operator or `$where` taken from the request
@@ -22,15 +23,17 @@ into that string. Bind values; never build syntax from data.
 
 ## Do NOT flag
 
-- Parameterized SQL, an ORM query DSL, or a prepared statement with bound
+- Parameterized SQL, a prepared statement, or an ORM query with bound
   values.
-- `exec`/`spawn` with an argv array and no shell string, even when an argv
-  element comes from input.
-- A static template with context-aware escaping, or a template whose source
-  is a repository constant.
+- A process started from an argv array with no shell (Go `exec.Command`,
+  Node `execFile`/`spawn` without `shell`, Python `subprocess` without
+  `shell=True`), unless the program is itself an interpreter or an input
+  argument can be read as one of its options (argument injection).
+- A static template with context-aware escaping.
 - A command built from a closed enum/allowlist with no user-supplied syntax.
-- `JSON.parse`/`json.loads` (data parsers, not code interpreters) and
-  `ast.literal_eval`.
+- `JSON.parse`/`json.loads` and `ast.literal_eval` as code injection: they
+  do not execute the input, although hostile input to `literal_eval` can
+  still exhaust memory or crash the process.
 - A test fixture that asserts the injection is rejected.
 
 ## Evidence

@@ -8,6 +8,7 @@
 # against it (CI runs this on macOS and Ubuntu).
 GO := go
 BIN := bin/verdict
+TSC := clients/ts/node_modules/.bin/tsc
 GOVULNCHECK_VERSION ?= v1.9.0
 # Pinned deadcode for the unreachable-function ratchet (make deadcode).
 DEADCODE_VERSION ?= v0.52.0
@@ -174,13 +175,12 @@ formula-audit:
 # anything: snapshot archives, the TS client build the wrapper bundles, the
 # npm tree, the tap formula (rendered and brew-audited), `npm pack` content
 # checks per package, and the contract tests (shim resolution included). No
-# tag, no cosign, no attestation, no registry, no tap push. Needs `bun
-# install` (the client build) and node for the npm scripts. It also extracts
+# tag, no cosign, no attestation, no registry, no tap push. Needs bun (the
+# client build) and node for the npm scripts. It also extracts
 # the release notes GoReleaser will publish, so an unreadable CHANGELOG, or a
 # section over GitHub's release-body limit, fails here rather than mid-release.
 .PHONY: release-dry-run
 release-dry-run:
-	@[ -x node_modules/.bin/tsc ] || { echo "release-dry-run: node_modules/.bin/tsc missing: run bun install first" >&2; exit 1; }
 	$(GORELEASER) check
 	node scripts/release-notes.mjs "$$(node -p "require('./package.json').version")" > /dev/null
 	rm -rf dist
@@ -192,9 +192,8 @@ release-dry-run:
 	mkdir -p dist/fakebin
 	cp scripts/fake-npm.sh dist/fakebin/npm
 	chmod +x dist/fakebin/npm
-	node clients/ts/scripts/gen-ts-types.mjs --check
-	node_modules/.bin/tsc -p clients/ts/tsconfig.json
-	PATH="$(CURDIR)/dist/fakebin:$(PATH)" node scripts/publish-npm.mjs --dry-run --require-client
+	VERDICT_CLIENT_DIR="$(CURDIR)/dist/client" bash scripts/release.sh client
+	PATH="$(CURDIR)/dist/fakebin:$(PATH)" node scripts/publish-npm.mjs --dry-run --require-client --client-dist="$(CURDIR)/dist/client"
 	node scripts/generate-formula.mjs --dist dist --out dist/verdict.rb
 	sh scripts/brew-audit.sh dist/verdict.rb
 	for d in dist/npm/*/; do (cd "$$d" && npm pack --dry-run > /dev/null); done
@@ -212,13 +211,14 @@ release-dry-run:
 # clients/ts/test/examples.test.mjs executes all three against this binary.
 .PHONY: clients-ts
 clients-ts: build
+	@[ -x $(TSC) ] || { echo "clients-ts: $(TSC) missing: run bun install --cwd clients/ts first" >&2; exit 1; }
 	go run ./cmd/tsgen
 	node clients/ts/scripts/gen-ts-types.mjs --check
-	node_modules/.bin/tsc -p clients/ts/tsconfig.json
+	$(TSC) -p clients/ts/tsconfig.json
 	node --test internal/webui/test/*.test.mjs
 	VERDICT_BIN="$(CURDIR)/$(BIN)" node --test clients/ts/test/*.test.mjs
-	node_modules/.bin/tsc --noEmit -p clients/ts/tsconfig.types.json
-	node_modules/.bin/tsc --noEmit -p examples/typescript-client
+	$(TSC) --noEmit -p clients/ts/tsconfig.types.json
+	$(TSC) --noEmit -p examples/typescript-client
 
 # clients-python runs the dependency-free Python example against the built
 # binary: one success, one typed refusal, one exit-2 usage error, and the demo

@@ -1,5 +1,5 @@
 exit: 0
---- stdout (size=1005488 sha256=8c54220f7d0bf0e60a99c1381176666768458733b4d3c7845e39975d5e011b44) ---
+--- stdout (size=1005488 sha256=76baeb7e30c4e132074aea2b5a9119f63fc9aea795caf3e0c174c7835330ace3) ---
 --- stderr ---
 » estimate: no comparable past runs — cost unknown (no usable .verdict/state/*/cost.json records yet)
 » chunking opted in for group ec11a9b04f31a575e049e290eed08a392af88a7521e423b524bc85baea6f5220 — slicing that group's over-cap diff (999309 bytes, cap 512000)

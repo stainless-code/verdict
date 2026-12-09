@@ -15,24 +15,32 @@ import (
 // vsixGlob is the GoReleaser entry that names the packaged extension.
 const vsixGlob = `    - glob: "{{ .Env.VERDICT_VSIX }}"`
 
-// TestReleaseVSIXBuildHoldsNothing fails when the job that packages the
-// extension gains a write scope, a secret, an environment or a kept credential.
-func TestReleaseVSIXBuildHoldsNothing(t *testing.T) {
-	job := releaseJobs(t)["vsix"]
-	if !slices.Contains(job, "        run: scripts/release.sh vsix") {
-		t.Fatal("release.yml job vsix no longer runs `scripts/release.sh vsix`: this guard would grade nothing")
+// TestReleaseBuildJobsHoldNothing fails when a job that runs a third-party
+// build tool gains a write scope, a secret, an environment or a kept
+// credential.
+func TestReleaseBuildJobsHoldNothing(t *testing.T) {
+	jobs := releaseJobs(t)
+	for _, id := range []string{"client", "vsix"} {
+		checkBuildJobHoldsNothing(t, id, jobs[id])
+	}
+}
+
+func checkBuildJobHoldsNothing(t *testing.T, id string, job []string) {
+	t.Helper()
+	if !slices.Contains(job, "        run: scripts/release.sh "+id) {
+		t.Fatalf("release.yml job %s no longer runs `scripts/release.sh %s`: this guard would grade nothing", id, id)
 	}
 	if got := jobPermissions(job); !slices.Equal(got, []string{"contents: read"}) {
-		t.Errorf("job vsix permissions = %q; want exactly contents: read", got)
+		t.Errorf("job %s permissions = %q; want exactly contents: read", id, got)
 	}
 	joined := strings.Join(job, "\n")
 	for _, banned := range []string{"secrets.", "github.token", "environment:", "id-token"} {
 		if strings.Contains(joined, banned) {
-			t.Errorf("job vsix mentions %q: it runs third-party code and must hold nothing", banned)
+			t.Errorf("job %s mentions %q: it runs third-party code and must hold nothing", id, banned)
 		}
 	}
 	if !strings.Contains(joined, "persist-credentials: false") {
-		t.Error("job vsix keeps the checkout credential on disk beside third-party code")
+		t.Errorf("job %s keeps the checkout credential on disk beside third-party code", id)
 	}
 }
 
@@ -40,7 +48,7 @@ func TestReleaseVSIXBuildHoldsNothing(t *testing.T) {
 // repository installs the extension's packages, or any set it does not need.
 func TestReleaseWriteJobsInstallNoExtension(t *testing.T) {
 	jobs := releaseJobs(t)
-	writers := writingJobs(t, jobs)
+	writers := writingJobs(t)
 	if !slices.Equal(writers, []string{"release"}) {
 		t.Errorf("release.yml jobs holding contents: write = %q; want only release", writers)
 	}
@@ -81,19 +89,12 @@ func checkPublisherJob(t *testing.T, id string, job []string, wants ...string) {
 	}
 }
 
-// writingJobs names the jobs that can write the repository, by their own
-// permissions or, declaring none, the workflow's.
-func writingJobs(t *testing.T, jobs map[string][]string) []string {
+// writingJobs names release.yml's jobs that can write the repository.
+func writingJobs(t *testing.T) []string {
 	t.Helper()
-	workflow := readRepoFile(t, moduleRoot(t), ".github/workflows/release.yml")
-	inherited := permissionsAt(strings.Split(workflow, "\n"), "")
 	var writers []string
-	for id, job := range jobs {
-		permissions := jobPermissions(job)
-		if permissions == nil {
-			permissions = inherited
-		}
-		if slices.Contains(permissions, "contents: write") {
+	for id, permissions := range grantedJobs(t, signingWorkflow) {
+		if slices.Contains(permissions, "contents: write") || slices.Contains(permissions, "write-all") {
 			writers = append(writers, id)
 		}
 	}
@@ -175,7 +176,7 @@ func TestReleaseSignsVSIX(t *testing.T) {
 func checkReleaseJobTakesVSIX(t *testing.T, release []string) {
 	t.Helper()
 	for _, want := range []string{
-		"    needs: vsix",
+		"    needs: [client, vsix]",
 		"          path: ${{ runner.temp }}/vsix",
 		"          VERDICT_VSIX_DIR: ${{ runner.temp }}/vsix",
 	} {
