@@ -113,5 +113,5 @@ func attachForgejoReactions(ctx context.Context, pr *postcore.ForgejoPR, comment
 }
 
 func forgejoReactionRow(reaction forgejo.Reaction) map[string]any {
-	return map[string]any{"user": map[string]any{reactionLoginKey: reaction.Login}, "content": reaction.Content}
+	return map[string]any{"user": map[string]any{reactionLoginKey: reaction.Login}, reactionContentKey: reaction.Content}
 }
