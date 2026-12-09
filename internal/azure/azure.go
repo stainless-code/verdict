@@ -372,9 +372,18 @@ func Status(m map[string]any) string {
 	case string:
 		return v
 	case float64:
-		if s, ok := statusByNumber[int(v)]; ok {
-			return s
+		return statusNamed(int(v))
+	case json.Number: // the jq.Decode form the feed is read with
+		if n, err := v.Int64(); err == nil {
+			return statusNamed(int(n))
 		}
+	}
+	return "unknown"
+}
+
+func statusNamed(n int) string {
+	if s, ok := statusByNumber[n]; ok {
+		return s
 	}
 	return "unknown"
 }
