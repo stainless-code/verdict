@@ -2987,10 +2987,13 @@ command with `--root` beside it:
 }
 ```
 
-Zed's ACP config is the same `command` + `args` pair under its agent server
-table — point `args[2]` at the checked-out repository and send `initialize`
-with `protocolVersion: 1` before any `verdict/` query. In Neovim, register a
-stdio client that spawns `verdict acp` with the same argv; the wire is
+`verdict acp` serves the four `verdict/` read methods over ACP framing, for a
+client that calls them directly: send `initialize` with `protocolVersion: 1`
+before any `verdict/` query. ACP chat clients (the Zed agent panel, JetBrains AI
+Assistant, Neovim ACP plugins) open a session with `session/new` and send
+`session/prompt`, which `verdict acp` does not implement yet, so they launch it
+and then fail to open a session; no editor setup is given for them. For
+findings in an editor use the [language server](#other-editors). The wire is
 newline-delimited JSON-RPC, so a manual smoke test is one line per request:
 
 ```sh
@@ -3408,6 +3411,156 @@ frame() { printf 'Content-Length: %d\r\n\r\n%s' "${#1}" "$1"; }
 ```
 
 A diagnostic says only what the query layer composes.
+
+##### Other editors
+
+These snippets start the same `verdict lsp` as the Neovim one: the checkout's
+git root is the workspace, every file type is attached where the editor allows
+it, and nothing starts a review. The server only publishes what `fetch-local`
+and `record` already stored, so an editor with no bundle shows no diagnostics
+and logs `no review bundle under …`. Cursor, Windsurf, and VSCodium install the
+[VS Code extension](#vs-code-extension) from Open VSX, so they need no snippet
+here. Each editor's own docs are linked beside its snippet; a version is the
+release the snippet was run or read against.
+
+**Helix** ([Helix languages](https://docs.helix-editor.com/languages.html);
+run on 25.07.1). Put it in `languages.toml` in the config directory. Helix has
+no all-languages switch, and a `language-servers` list replaces the language's
+built-in one, so repeat that language's own servers and add `verdict` last.
+Helix sends the workspace root (the nearest directory with `.git`, `.jj`, `.svn`, or
+`.helix`) unless the language declares `roots` that match lower down, as Rust's
+`Cargo.toml` does: then it sends that subdirectory, and `verdict lsp` serves
+that one. In such a repository pin the checkout in a project-local
+`.helix/languages.toml` with `args = ["lsp", "--root", "/path/to/checkout"]`.
+
+```toml
+[language-server.verdict]
+command = "verdict"
+args = ["lsp"]
+
+[[language]]
+name = "rust"
+language-servers = ["rust-analyzer", "verdict"]
+```
+
+**Vim, with vim-lsp**
+([vim-lsp docs](https://github.com/prabirshrestha/vim-lsp/blob/master/doc/vim-lsp.txt);
+run on Vim 9.1). In `vimrc`:
+
+```vim
+if executable('verdict')
+  au User lsp_setup call lsp#register_server({
+    \ 'name': 'verdict',
+    \ 'cmd': {server_info->['verdict', 'lsp']},
+    \ 'root_uri': {server_info->lsp#utils#path_to_uri(
+    \   lsp#utils#find_nearest_parent_file_directory(lsp#utils#get_buffer_path(), '.git'))},
+    \ 'allowlist': ['*'],
+    \ })
+endif
+```
+
+**Vim, with coc.nvim**
+([coc.nvim configuration](https://github.com/neoclide/coc.nvim/blob/master/doc/coc-config.txt);
+run on Vim 9.1, coc.nvim 0.0.82). In `coc-settings.json` (`:CocConfig`):
+
+```json
+{
+  "languageserver": {
+    "verdict": {
+      "command": "verdict",
+      "args": ["lsp"],
+      "filetypes": ["*"],
+      "rootPatterns": [".git"],
+      "requireRootPattern": true
+    }
+  }
+}
+```
+
+**Emacs, with the built-in Eglot**
+([Eglot manual](https://www.gnu.org/software/emacs/manual/html_node/eglot/Setting-Up-LSP-Servers.html);
+run on Emacs 30.1, Eglot 1.17). Eglot runs one server per project and major
+mode, so an entry for a mode replaces that mode's own server: `prog-mode` would
+shadow every programming mode's (checked with `python-mode`). Name the modes
+verdict should own, then `M-x eglot` in a buffer of that mode. The project root
+is the checkout's git root.
+
+```elisp
+(with-eval-after-load 'eglot
+  (add-to-list 'eglot-server-programs
+               '(text-mode . ("verdict" "lsp"))))
+```
+
+**Kakoune, with kakoune-lsp**
+([kakoune-lsp configuration](https://github.com/kakoune-lsp/kakoune-lsp#configuration);
+run on Kakoune 2024.05.18, kakoune-lsp 22.0.0). In `kakrc`, after
+`eval %sh{kak-lsp}`. kakoune-lsp fires `LSPDefaultConfig` only while a buffer
+has no servers yet, after its built-in per-filetype defaults, so `verdict` joins
+a filetype's own server instead of replacing it. A `BufSetOption filetype` hook
+fires twice per buffer and writes `[verdict]` twice, which is a TOML error.
+kakoune-lsp routes by `filetype`, so a buffer with none is not served.
+
+```kak
+eval %sh{kak-lsp}
+hook global User LSPDefaultConfig=.* %{
+    set-option -add buffer lsp_servers %{
+        [verdict]
+        root_globs = [".git"]
+        args = ["lsp"]
+    }
+}
+lsp-enable
+```
+
+**Sublime Text, with the LSP package**
+([LSP client configuration](https://lsp.sublimetext.io/client_configuration/);
+read against LSP 2.16.0 for Sublime Text 4). Open the checkout as a project
+folder, then `Preferences: LSP Server Configurations`
+(`Packages/User/LanguageServers.sublime-settings`):
+
+```json
+{
+  "verdict": {
+    "enabled": true,
+    "command": ["verdict", "lsp"],
+    "selector": "source | text"
+  }
+}
+```
+
+**JetBrains IDEs, with LSP4IJ**
+([user-defined language server](https://github.com/redhat-developer/lsp4ij/blob/main/docs/UserDefinedLanguageServer.md);
+read against the LSP4IJ 0.30 docs). In `Settings | Languages & Frameworks |
+Language Servers`, press `+` for `New Language Server`: on the `Server` tab
+name it `verdict` and set the command to `verdict lsp`; on `Mappings`, add the
+file name pattern `*` (or narrower patterns such as `*.go`); on `Workspace
+Folders`, use the marker setting below so the root is the git root, not the
+project's content roots.
+
+```json
+{ "markers": [".git"] }
+```
+
+**Eclipse, with LSP4E**
+([LSP4E without code](https://github.com/eclipse-lsp4e/lsp4e/blob/main/documentation/using-language-server-via-configuration-no-code.md);
+read against LSP4E 0.31.1). LSP4E's own docs call this route a way to try a
+server, not for production use. Open the checkout as one project, then:
+
+1. In `Preferences | General | Content Types`, pick a content type under
+   `Text` that covers the files you review, or add one.
+2. In `Run | Run Configurations`, add an `External Program` named `verdict`
+   with the absolute path of `verdict` as its location and the argument `lsp`.
+3. In `Preferences | Language Servers`, `Add…` the content type with that launch
+   configuration.
+4. Reopen the file with `Open With | Generic Editor`.
+
+Where a client offers initialization options, `bundle` and `showDeferred` (the
+two keys above) go there: `init_options` in Neovim, `initialization_options` in
+vim-lsp, `config` in Helix, `:initializationOptions` in Eglot, and
+`settings_section = "_"` with a `[verdict.settings._]` table in kakoune-lsp.
+Those five were run with `showDeferred = true` and the key reached the server's
+`initialize`; Sublime's `initialization_options` and LSP4IJ's
+`Initialization Options` field are from their docs.
 
 #### VS Code extension
 
