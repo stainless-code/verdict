@@ -480,7 +480,7 @@ func TestBitbucketReads(t *testing.T) {
 	dir := bitbucketPostDir(t)
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
 		bitbucketPRRoute:   {stdout: bitbucketPRJSON(bitbucketHead)},
-		bitbucketUserRoute: {stdout: `{"nickname":"rev"}`},
+		bitbucketUserRoute: {stdout: `{"nickname":"rev","uuid":"{0d0f6a1e-5c1b-4f55-9c2a-7b1f3d9e8a42}"}`},
 		bitbucketListRoute: {stdout: `{"values":[` +
 			`{"id":1,"content":{"raw":"open"},"inline":{"path":"a.go","to":4}},` +
 			`{"id":2,"content":{"raw":"done"},"inline":{"path":"a.go","to":5},"resolution":{"user":{"nickname":"rev"}}},` +
@@ -494,8 +494,8 @@ func TestBitbucketReads(t *testing.T) {
 		t.Errorf("liveSHA = %q, %v; want the fixture head", sha, err)
 	}
 	me, err := host.selfLogin(context.Background(), cmdr, bitbucketEnv())
-	if err != nil || me.Login != "rev" || !me.ByID {
-		t.Errorf("selfLogin = %+v, %v; want rev, matched by id", me, err)
+	if err != nil || me.Login != "rev" || me.ID != "{0d0f6a1e-5c1b-4f55-9c2a-7b1f3d9e8a42}" || !me.ByID {
+		t.Errorf("selfLogin = %+v, %v; want rev, matched by its uuid", me, err)
 	}
 	open, reason, err := recheckThreads(context.Background(), cmdr, bitbucketEnv(), providerBitbucket, "acme/app", "7", dir)
 	if err != nil || reason != "" {
