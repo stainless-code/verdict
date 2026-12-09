@@ -367,20 +367,32 @@ func TestOverCapRefusalWhenOnlyWithheldFilesAreOver(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			diag, err := runWithOnlyWithheldWideFile(t, tc.listed)
 			ref := requireRefusal(t, err, "diff-too-large")
-			for _, bad := range []string{"--ignore <glob>", "next: fit the diff", "blob.json"} {
-				if strings.Contains(ref.Message, bad) || strings.Contains(diag, bad) {
-					t.Errorf("the refusal carries %q:\n%s\n%s", bad, ref.Message, diag)
-				}
-			}
-			for _, want := range []string{"only because of files your privacy exclusions withhold", "\nnext: split the range"} {
-				if !strings.Contains(ref.Message, want) {
-					t.Errorf("the refusal lacks %q:\n%s", want, ref.Message)
-				}
-			}
+			requireNoneOf(t, ref.Message+"\n"+diag, "--ignore <glob>", "next: fit the diff", "blob.json")
+			requireAllOf(t, ref.Message, "only because of files your privacy exclusions withhold", "\nnext: split the range")
 			if len(ref.Candidates) != 0 || ref.SliceOffered {
 				t.Errorf("candidates = %v, slice offered = %v, want nothing offered", ref.Candidates, ref.SliceOffered)
 			}
 		})
+	}
+}
+
+// requireNoneOf fails for each of bad that text carries.
+func requireNoneOf(t *testing.T, text string, bad ...string) {
+	t.Helper()
+	for _, b := range bad {
+		if strings.Contains(text, b) {
+			t.Errorf("the text carries %q:\n%s", b, text)
+		}
+	}
+}
+
+// requireAllOf fails for each of want that text lacks.
+func requireAllOf(t *testing.T, text string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(text, w) {
+			t.Errorf("the text lacks %q:\n%s", w, text)
+		}
 	}
 }
 

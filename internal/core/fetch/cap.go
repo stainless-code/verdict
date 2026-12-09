@@ -133,11 +133,13 @@ func overCap(r *session, res *config.Resolved, fullDiff string, total int64, lim
 			optIn.source, blockedTail(blocked)))
 	}
 	if withheldExcess(files, nil, lim.maxBytes) {
-		refusal := &core.RefusalError{Code: "diff-too-large", Message: core.Msgf(msgWithheldExcess, total, lim.maxBytes),
-			Candidates: []any{}}
+		refusal := &core.RefusalError{
+			Code: codeDiffTooLarge, Message: core.Msgf(msgWithheldExcess, total, lim.maxBytes),
+			Candidates: []any{},
+		}
 		return false, refusal
 	}
-	refusal := &core.RefusalError{Code: "diff-too-large", Message: core.Msgf(
+	refusal := &core.RefusalError{Code: codeDiffTooLarge, Message: core.Msgf(
 		"diff %d bytes exceeds cap %d bytes — split the range (fetch-local --range/--base, fetch --base-sha) "+
 			"or exclude files with --ignore <glob>, then re-fetch (override deliberate exceptions only: "+
 			"REVIEW_MAX_BYTES=<n> or the typed max_bytes default)\n"+diffFitNext, total, lim.maxBytes)}
@@ -149,6 +151,9 @@ func overCap(r *session, res *config.Resolved, fullDiff string, total int64, lim
 	printSplitCandidates(r, refusal.Candidates)
 	return false, refusal
 }
+
+// codeDiffTooLarge is the refusal code of every over-cap refusal.
+const codeDiffTooLarge = "diff-too-large"
 
 // withheldExcess reports a diff that is over its cap only by files the privacy
 // exclusions withhold: the files of members (all of them when nil) that remain

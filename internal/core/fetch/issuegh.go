@@ -37,7 +37,7 @@ func closingIssues(ctx context.Context, ctx2 *fetchRunCtx) (nodes []any, more bo
 	if derr != nil {
 		// The refusal names its own class: a payload the host sent is never
 		// the text a reason is read from.
-		return nil, false, "", fmt.Errorf("closing issues: %w: %v", errUnreadableLinkedPage, derr)
+		return nil, false, "", jq.NewErrf("closing issues: %w (%s)", errUnreadableLinkedPage, derr.Error())
 	}
 	return nodes, more, text, nil
 }

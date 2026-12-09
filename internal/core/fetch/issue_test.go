@@ -326,22 +326,30 @@ func TestUnreadableLinkedPageWarnsHostErrorWhateverItsText(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			page := `{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{` + connection + `}}}}}`
-			f := newIssueFixture(t, map[string]scriptResult{
-				closingArgv(): {stdout: page},
-				"gh\x00api\x00repos/acme/app/issues/12": {stdout: `{"number":12,"title":"Add retry budget",` +
-					`"body":"Retries stop at three.","html_url":"https://github.com/acme/app/issues/12"}`},
-			}, `{"title":"Harden the retry budget","body":"Fixes #12"}`)
-
-			collectLinkedIssues(t.Context(), f.ctx2)
-
-			if len(*f.warns) != 1 || !strings.HasPrefix((*f.warns)[0], "issue-unavailable (host-error): ") {
-				t.Fatalf("warnings = %q, want one issue-unavailable (host-error)", *f.warns)
-			}
-			if len(f.ctx2.contextFiles) != 1 {
-				t.Errorf("contextFiles = %d, want the keyword-named issue read through the issue API", len(f.ctx2.contextFiles))
-			}
+			requireHostErrorForPage(t, connection)
 		})
+	}
+}
+
+// requireHostErrorForPage runs one linked-issue read over a page whose
+// connection object is connection and requires the one host-error warning, with
+// the keyword-named issue still read through the issue API.
+func requireHostErrorForPage(t *testing.T, connection string) {
+	t.Helper()
+	page := `{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{` + connection + `}}}}}`
+	f := newIssueFixture(t, map[string]scriptResult{
+		closingArgv(): {stdout: page},
+		"gh\x00api\x00repos/acme/app/issues/12": {stdout: `{"number":12,"title":"Add retry budget",` +
+			`"body":"Retries stop at three.","html_url":"https://github.com/acme/app/issues/12"}`},
+	}, `{"title":"Harden the retry budget","body":"Fixes #12"}`)
+
+	collectLinkedIssues(t.Context(), f.ctx2)
+
+	if len(*f.warns) != 1 || !strings.HasPrefix((*f.warns)[0], "issue-unavailable (host-error): ") {
+		t.Fatalf("warnings = %q, want one issue-unavailable (host-error)", *f.warns)
+	}
+	if len(f.ctx2.contextFiles) != 1 {
+		t.Errorf("contextFiles = %d, want the keyword-named issue read through the issue API", len(f.ctx2.contextFiles))
 	}
 }
 

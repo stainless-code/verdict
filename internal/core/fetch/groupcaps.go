@@ -208,11 +208,11 @@ func hasMember(table []fileSlice, files map[string]bool) bool {
 // groupCapRefusal names the group and its own cap, with split candidates.
 func groupCapRefusal(limit *groupLimit, total int64, files capTable) *core.RefusalError {
 	if withheldExcess(files, limit.Files, limit.MaxBytes) {
-		return &core.RefusalError{Code: "diff-too-large", Candidates: []any{}, Message: core.Msgf(
+		return &core.RefusalError{Code: codeDiffTooLarge, Candidates: []any{}, Message: core.Msgf(
 			msgWithheldGroupExcess, limit.ID, total, limit.MaxBytes, orEmptyCapSource(limit.Source))}
 	}
 	cands := splitCandidatesFor(files.planned, limit.Files)
-	refusal := &core.RefusalError{Code: "diff-too-large", Message: core.Msgf(
+	refusal := &core.RefusalError{Code: codeDiffTooLarge, Message: core.Msgf(
 		"group %s diff %d bytes exceeds its cap %d bytes (from %s) — split the range "+
 			"(fetch-local --range/--base, fetch --base-sha) or exclude files with --ignore <glob>, then re-fetch "+
 			"(override deliberate exceptions only: REVIEW_MAX_BYTES=<n> or the typed max_bytes default)\n"+diffFitNext,

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -463,7 +464,9 @@ func freezeClock(t *testing.T) (thaw func()) {
 	go func() {
 		defer close(parked)
 		var b [1]byte
-		_, _ = r.Read(b[:])
+		if _, err := r.Read(b[:]); !errors.Is(err, io.EOF) {
+			t.Errorf("freezeClock read = %v, want EOF when thawed", err)
+		}
 	}()
 	thaw = sync.OnceFunc(func() {
 		_ = w.Close()
