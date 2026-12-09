@@ -35,7 +35,9 @@ func closingIssues(ctx context.Context, ctx2 *fetchRunCtx) (nodes []any, more bo
 	}
 	nodes, more, derr := readcommon.ClosingIssuesPage(res.Stdout)
 	if derr != nil {
-		return nil, false, text, jq.Sealed("closing issues", derr)
+		// The refusal names its own class: a payload the host sent is never
+		// the text a reason is read from.
+		return nil, false, "", fmt.Errorf("closing issues: %w: %v", errUnreadableLinkedPage, derr)
 	}
 	return nodes, more, text, nil
 }
@@ -58,6 +60,12 @@ func readGitHubIssue(ctx context.Context, s *session, ref issueRef) issueRead {
 // errUnreadableIssue marks a payload that carries no issue: the reason
 // mapping reads it as a host error, never as a missing issue.
 var errUnreadableIssue = errors.New("unreadable issue payload")
+
+// errUnreadableLinkedPage marks a linked-issue answer the host sent that is not
+// a usable page (no list, no paging signal, or more with no cursor).
+// [issueReason] maps it to a host error by identity, before it reads any text,
+// so a payload title like "Fix 404 page" cannot turn it into a missing issue.
+var errUnreadableLinkedPage = errors.New("unreadable linked-issue page")
 
 // decodeGitHubIssue reads one REST issue payload. A null body reads "" so the
 // composed document is the title line alone.
@@ -197,6 +205,9 @@ func issueReasonText(res core.Result) string {
 func issueReason(text string, err error) string {
 	if _, ok := errors.AsType[*core.MissingToolError](err); ok {
 		return reasonMissingTool
+	}
+	if errors.Is(err, errUnreadableLinkedPage) {
+		return reasonHostError
 	}
 	lowered := strings.ToLower(text)
 	switch {

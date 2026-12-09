@@ -10559,7 +10559,8 @@ The failure posture splits by cause, so nothing is ever silently skipped:
   A `closingIssuesReferences` page that reports more warns
   `issue-truncated (list)` and keeps the first page. A page with no issue
   list, no paging flag, or more pages but no cursor is an unreadable answer: it
-  warns `issue-unavailable (host-error)`, never an empty list.
+  warns `issue-unavailable (host-error)`, never an empty list, whatever text
+  the page itself carries.
 - Caps count the whole set, not the flag that brought each source. An explicit
   `--issue` keeps `--spec`'s strict posture: past 150 enumerated items the fetch
   refuses `spec-too-large` before writing anything, and past 64 files or 1 MiB
