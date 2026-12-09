@@ -11,4 +11,4 @@ On Linux, a sandboxed review agent and a `verify --sandbox` command can no longe
 - 32-bit programs and `io_uring` are unavailable inside it.
 - `--sandbox` and sandboxed reviews need `seccomp` filtering, and amd64 or arm64.
 
-`codex` reviews in this sandbox too, so the filter applies to the commands it runs. Only `--allow-agent-shell --allow-unsandboxed-review`, which keeps codex's own sandbox outside verdict's, loads no filter: its commands can then read your kernel keyrings.
+`codex` reviews in this sandbox too, so the filter applies to the commands it runs. Only `--allow-agent-shell --allow-unsandboxed-review`, which keeps codex's own sandbox outside verdict's, loads no filter: its commands can then read your kernel keyrings. If your arguments after `--` also set codex's sandbox or approvals, it runs with no sandbox of verdict's choosing.

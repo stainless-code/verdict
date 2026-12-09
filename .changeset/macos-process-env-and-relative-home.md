@@ -8,4 +8,4 @@
 
 - With a relative or unset `HOME` (and no absolute `XDG_CONFIG_HOME`), `verdict` reads no personal settings, spend limits and privacy exclusions included, warns, and keeps nothing under it. On Windows an unset `HOME` now means `USERPROFILE`. _Migrate:_ set `HOME` to an absolute path.
 - A relative `XDG_CONFIG_HOME` is now ignored, as the XDG specification says, and `verdict` reads `~/.config` instead. _Migrate:_ make it an absolute path.
-- When `HOME` is unset or relative and the user database names no home directory for your account, `verdict` starts no program and says to set `HOME`.
+- When `HOME` is unset or relative and the user database names no home directory for your account, `verdict` starts no program and says to set `HOME`. On Windows, an unset `HOME` with an absolute `USERPROFILE` is not refused.

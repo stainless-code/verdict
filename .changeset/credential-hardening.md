@@ -2,7 +2,7 @@
 "@stainless-code/verdict": minor
 ---
 
-On Linux, a credential created or replaced while a review or `verify --sandbox` runs now stays out of the sandbox, as it already did on macOS: a login you do in another terminal, a token a tool writes, a key file saved over. verdict no longer creates empty `opencode` directories in your home to get there.
+On Linux, a credential created or replaced while a review or `verify --sandbox` runs now stays out of the sandbox when it is written to a credential path verdict hides, as it already did on macOS: a login you do in another terminal, a token a tool writes, a key file saved over. Any other file the sandbox shows stays live, so a token a host process writes into one of those in place is seen. verdict no longer creates empty `opencode` directories in your home to get there.
 
 Three cases are still seen inside the sandbox:
 
