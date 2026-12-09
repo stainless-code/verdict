@@ -1013,6 +1013,10 @@ must use their own namespace (for example, `acme/go`). Review, `pack list`,
 `pack check`, `pack test`, `pack add` and `pack sync` refuse `bad-pack` for any
 org or repo pack named `verdict/<slug>`, and a `verdict.lock` row cannot carry
 one, so rename the pack in its `pack.json` before loading, adding or syncing it.
+A pack vendored under a `verdict/` name before this rule existed needs one
+manual cleanup first: delete its `verdict.lock` entry and its
+`.verdict/packs/<slug>/` tree (leave the other entries alone), rename the pack,
+then `pack add` or `pack sync` it again.
 
 Two packs in one layer may not declare the same lens or rule id (nor the same
 pack name): the result would be order-dependent, so it refuses `bad-pack`. A

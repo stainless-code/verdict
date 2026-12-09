@@ -626,7 +626,8 @@ const hintJobObject = "try: Windows would not set up the job object that ends th
 const hintPatchApplied = "try: nothing to apply: every file in fix.patch already holds the patched content"
 
 const hintReservedNamespace = "try: rename the pack in pack.json into your own namespace " +
-	"(for example acme/go), because verdict/ is reserved for built-in packs, then re-run"
+	"(for example acme/go), because verdict/ is reserved for built-in packs; if it is already vendored, " +
+	"first delete its verdict.lock entry and its .verdict/packs/<slug> tree, then add or sync it again"
 
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
 

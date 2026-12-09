@@ -58,7 +58,7 @@ func TestHintForPackSources(t *testing.T) {
 func TestRefusalHintForReservedNamespaceSaysRename(t *testing.T) {
 	reserved := RefusalHint(&RefusalError{Code: "bad-pack", ReservedNamespace: true})
 	assertHintFragments(t, reserved, "reserved bad-pack",
-		[]string{"rename the pack", "own namespace", "verdict/ is reserved"},
+		[]string{"rename the pack", "own namespace", "verdict/ is reserved", "verdict.lock entry", ".verdict/packs/<slug>"},
 		[]string{"schemas/pack.schema.json"})
 	assertHintFragments(t, VerbRefusalHint("pack", &RefusalError{Code: "bad-pack", ReservedNamespace: true}),
 		"pack verb reserved bad-pack", []string{"rename the pack"}, []string{"schemas/pack.schema.json"})

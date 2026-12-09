@@ -588,5 +588,5 @@ func TestListRefusesLockRowInReservedVerdictNamespace(t *testing.T) {
 	if ref == nil || ref.Code != CodeBadPack || !ref.ReservedNamespace {
 		t.Fatalf("lock row verdict/go = %v, want bad-pack with the reserved-namespace marker", ref)
 	}
-	requireMessageHas(t, ref, "verdict/go", LockFile, "rename it into your own namespace")
+	requireMessageHas(t, ref, "verdict/go", LockFile, "delete this entry and .verdict/packs/go", "rename the pack into your own namespace")
 }

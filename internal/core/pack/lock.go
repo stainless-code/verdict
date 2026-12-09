@@ -302,8 +302,9 @@ func validateLockEntry(entry *LockEntry) *core.RefusalError {
 	}
 	if strings.HasPrefix(entry.Name, reservedPrefix) {
 		return reservedNamespace(fmt.Sprintf(
-			"%s pack %q uses the reserved verdict/ namespace — rename it into your own namespace",
-			LockFile, entry.Name))
+			"%s pack %q uses the reserved verdict/ namespace — delete this entry and %s/%s, "+
+				"rename the pack into your own namespace, then add or sync it again",
+			LockFile, entry.Name, RepoPacksDir, packSlug(entry.Name)))
 	}
 	if !validLockSource(entry.Source) {
 		return badLockSource(fmt.Sprintf(
