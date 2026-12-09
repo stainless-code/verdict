@@ -2977,62 +2977,19 @@ command with `--root` beside it:
 }
 ```
 
-Zed's ACP config is the same `command` + `args` pair under its agent server
-table — point `args[2]` at the checked-out repository and send `initialize`
-with `protocolVersion: 1` before any `verdict/` query. In Neovim, register a
-stdio client that spawns `verdict acp` with the same argv; the wire is
+`verdict acp` serves the four `verdict/` read methods over ACP framing, for a
+client that calls them directly: send `initialize` with `protocolVersion: 1`
+before any `verdict/` query. ACP chat clients (the Zed agent panel, JetBrains AI
+Assistant, Neovim ACP plugins) open a session with `session/new` and send
+`session/prompt`, which `verdict acp` does not implement yet, so they launch it
+and then fail to open a session; no editor setup is given for them. For
+findings in an editor use the [language server](#other-editors). The wire is
 newline-delimited JSON-RPC, so a manual smoke test is one line per request:
 
 ```sh
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}' |
   verdict acp --root /path/to/checkout
 ```
-
-##### Editor ACP clients
-
-JetBrains IDEs and Neovim have ACP clients today, and both are chat
-front-ends: after `initialize` a client opens a session with `session/new` and
-sends `session/prompt`, and `verdict acp` serves neither, so it answers
-`-32601`. A client starts the process and completes the handshake, then fails
-to open a session (agentic.nvim, the one run here, reports `Failed to create
-session: method not found: session/new`), and a chat UI has no place to send
-the `verdict/` methods. Use these configurations to check the launch only; for findings in an
-editor use the [language server](#other-editors), and for an agent that needs
-them over a chat protocol use [`verdict mcp`](#host-config).
-
-**JetBrains IDEs, with AI Assistant**
-([ACP in AI Assistant](https://www.jetbrains.com/help/ai-assistant/acp.html);
-read against AI Assistant 2026.3). Open the AI Chat tool window, choose `Add
-Custom Agent`, and edit `~/.jetbrains/acp.json`. The page says to give the full
-path of the executable:
-
-```json
-{
-  "agent_servers": {
-    "verdict": {
-      "command": "/path/to/verdict",
-      "args": ["acp", "--root", "/path/to/checkout"]
-    }
-  }
-}
-```
-
-**Neovim, with agentic.nvim**
-([custom providers](https://github.com/carlos-algms/agentic.nvim#customizing-acp-providers);
-run on Neovim 0.12.7). Start Neovim in the checkout; `require("agentic").toggle()`
-opens the chat that starts the process:
-
-```lua
-require("agentic").setup({
-  provider = "verdict",
-  acp_providers = {
-    verdict = { name = "verdict", command = "verdict", args = { "acp" } },
-  },
-})
-```
-
-CodeCompanion and avante.nvim are current ACP clients for Neovim as well, and
-open a session first like the others; they were not run here.
 
 ### LSP server (stdio)
 
