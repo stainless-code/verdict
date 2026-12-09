@@ -157,10 +157,10 @@ exit: 0
       },
       {
         "name": "verdict/security",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "layer": "builtin",
         "source": "builtin:security",
-        "hash": "2457816adbfdbea87873ad9067ae3a0e886cd72110899d217c0d2294afdab123",
+        "hash": "9d77e25a1afbb48930108a47e9d3c3078d3c984dc1ee3e42a8c03bfa790d429c",
         "lenses": [
           "security"
         ],

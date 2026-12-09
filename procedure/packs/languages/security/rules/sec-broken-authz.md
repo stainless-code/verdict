@@ -19,8 +19,8 @@ checks only "is logged in", lets one tenant read or write another's object.
   `role`/`tenant_id`/`is_admin`).
 - A GraphQL resolver or RPC method that fetches by id without the same
   authorization as its REST counterpart.
-- A batch/list endpoint that applies the ownership filter to the first
-  object but not to the rest.
+- A batch or list endpoint that does not check each object it returns or
+  changes.
 
 ## Do NOT flag
 
@@ -31,8 +31,8 @@ checks only "is logged in", lets one tenant read or write another's object.
   published article) with no per-object secret.
 - An admin route whose server-side role check exists in the same file or a
   clearly named guard.
-- A request id mapped to a fixed resource the caller owns through a signed
-  token or a server-side session store.
+- A resource resolved from the authenticated identity (a verified JWT or a
+  server-side session), not from an id the client chooses.
 - An authorization library/policy call whose result is checked, even if the
   check is one line.
 - Test code that constructs a caller and asserts a 403.
