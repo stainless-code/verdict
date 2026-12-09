@@ -143,18 +143,18 @@ for dir in empty short extra nested linked folder whole-link never-made; do
     run_stage "$stage" VERDICT_CLIENT_DIR="$COPY/$dir"
     assert_exit "$dir: the $stage stage refuses" 1
     assert_file_grep "$dir: the $stage refusal names the file or directory" "$EVAL_ERR" "$COPY/$dir"
-    assert_file_nogrep "$dir: the $stage stage pushed and published nothing" "$LOG" '^(git push|publish-npm) ' -E
+    assert_file_nogrep "$dir: the $stage stage pushed and published nothing" "$LOG" '^(git( -c [^ ]+)* push|publish-npm) ' -E
   done
 done
 : >"$COPY/tagged"
 run_stage tag
 assert_exit "no directory: the tag stage refuses" 1
 assert_file_grep "the refusal names the variable" "$EVAL_ERR" 'VERDICT_CLIENT_DIR is not set'
-assert_file_nogrep "no directory: no tag was pushed" "$LOG" '^git push' -E
+assert_file_nogrep "no directory: no tag was pushed" "$LOG" '^git( -c [^ ]+)* push' -E
 run_stage all VERDICT_CLIENT_DIR="$COPY/extra"
 assert_exit "the whole release refuses a bad client first" 1
 assert_file_nogrep "nothing was tagged, released or published" "$LOG" \
-  '^(changeset|git push|gh|publish-npm|goreleaser release) ' -E
+  '^(changeset|git( -c [^ ]+)* push|gh|publish-npm|goreleaser release) ' -E
 
 # Leg 4 — the whole release run, as the release job starts it, publishes the
 # handed-over client and runs no package manager or compiler.

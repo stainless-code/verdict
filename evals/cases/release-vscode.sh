@@ -177,10 +177,12 @@ mkdir -p "$COPY/clients/ts/src" "$COPY/client"
 : >"$COPY/tagged"
 run_stage tag VERDICT_VSIX_DIR="$COPY/empty"
 assert_exit "the tag stage refuses without the file" 1
-assert_file_nogrep "no tag was pushed" "$LOG" '^git push' -E
-run_stage tag VERDICT_VSIX_DIR="$GOOD" VERDICT_CLIENT_DIR="$COPY/client"
+assert_file_nogrep "no tag was pushed" "$LOG" '^git( -c [^ ]+)* push' -E
+run_stage tag VERDICT_VSIX_DIR="$GOOD" VERDICT_CLIENT_DIR="$COPY/client" \
+  GITHUB_REPOSITORY=stainless-code/verdict
 assert_exit "the tag stage pushes with the file" 0
-assert_file_grep "the tag was pushed" "$LOG" '^git push origin refs/tags/v9\.9\.9 ' -E
+assert_file_grep "the tag was pushed" "$LOG" \
+  '^git -c core\.hooksPath=/dev/null push https://github\.com/stainless-code/verdict\.git refs/tags/v9\.9\.9 ' -E
 
 # The release as published: the signed checksums list the .vsix.
 tagged_at "$HEAD_SHA"
