@@ -69,17 +69,56 @@ var privilegedSteps = []string{
         with:
           name: vsix
           path: ${{ runner.temp }}/vsix`,
+	`      - name: Decide whether Changesets will create a version PR
+        id: release-mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun -e '
+          import { appendFileSync } from "node:fs"
+          import { readPreState } from "@changesets/pre"
+          import { readChangesets } from "@changesets/read"
+          const preState = await readPreState(process.cwd())
+          let changesets = await readChangesets(process.cwd())
+          if (preState?.mode === "pre") {
+            changesets = changesets.filter((changeset) => !changeset.id.startsWith("pre/"))
+          }
+          const hasChangesets = changesets.length !== 0
+          const hasNonEmptyChangesets = changesets.some((changeset) => changeset.releases.length > 0)
+          appendFileSync(process.env.GITHUB_OUTPUT, "version=" + (hasChangesets && hasNonEmptyChangesets) + "\n")
+          '`,
+	`      - name: Require Release GitHub App credentials
+        if: steps.release-mode.outputs.version == 'true'
+        shell: bash
+        env:
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$RELEASE_APP_CLIENT_ID" ] || [ -z "$RELEASE_APP_PRIVATE_KEY" ]; then
+            echo "::error::Missing vars.RELEASE_APP_CLIENT_ID (and secret RELEASE_APP_PRIVATE_KEY) on the release environment. See CONTRIBUTING.md § Releases."
+            exit 1
+          fi`,
+	`      - name: Create GitHub App token for version PR
+        id: app-token
+        if: steps.release-mode.outputs.version == 'true'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write`,
 	`      - name: Create Release Pull Request or Publish to npm
         id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51
         with:
+          github-token: ${{ steps.release-mode.outputs.version == 'true' && steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           version-script: bun run version
           publish-script: scripts/release.sh
           pr-title: "chore: version packages"
           commit-message: "chore: version packages"
           create-github-releases: false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.release-mode.outputs.version == 'true' && steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           TAP_PUSH: ${{ vars.TAP_PUSH }}
           VERDICT_CLIENT_DIR: ${{ runner.temp }}/client
@@ -110,6 +149,52 @@ var privilegedSteps = []string{
             --certificate-github-workflow-sha "$(cat "$dir/commit.txt")" \
             "$dir/checksums.txt"
           echo "release: checksums.txt signature verified against release.yml@refs/heads/main"`,
+}
+
+// TestVersionPRUsesScopedReleaseAppToken alone pins # v3.2.0.
+// pinnedForm strips trailing comments.
+func TestVersionPRUsesScopedReleaseAppToken(t *testing.T) {
+	lines := uncommentedWorkflow(t, signingWorkflow)
+	workflow := strings.Join(lines, "\n")
+	for _, want := range []string{
+		"      - name: Create GitHub App token for version PR\n" +
+			"        id: app-token\n" +
+			"        if: steps.release-mode.outputs.version == 'true'\n" +
+			"        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0\n" +
+			"        with:\n" +
+			"          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}\n" +
+			"          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}\n" +
+			"          permission-contents: write\n" +
+			"          permission-pull-requests: write",
+		"GITHUB_TOKEN: ${{ steps.release-mode.outputs.version == 'true' && steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}",
+		"github-token: ${{ steps.release-mode.outputs.version == 'true' && steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}",
+	} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("release.yml does not pin the version-only App token and publish fallback; missing:\n%s", want)
+		}
+	}
+}
+
+// TestReleaseModeMatchesPinnedChangesetsAction pins the action bundle as the
+// other half of mode-rule equality; bumping either side means rechecking it.
+func TestReleaseModeMatchesPinnedChangesetsAction(t *testing.T) {
+	manifest := rootManifest(t)
+	var dev map[string]string
+	if err := json.Unmarshal(manifest["devDependencies"], &dev); err != nil {
+		t.Fatalf("package.json devDependencies: %v", err)
+	}
+	for name, want := range map[string]string{
+		"@changesets/pre":  "3.0.0",
+		"@changesets/read": "1.0.1",
+	} {
+		if got := dev[name]; got != want {
+			t.Errorf("package.json devDependencies[%q] = %q; want %q to match the mode probe's pinned Changesets packages", name, got, want)
+		}
+	}
+	workflow := strings.Join(uncommentedWorkflow(t, signingWorkflow), "\n")
+	if want := "uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2"; !strings.Contains(workflow, want) {
+		t.Errorf("release.yml no longer pins %q; its bundle is the other half of the mode-rule equality", want)
+	}
 }
 
 var (
@@ -316,9 +401,9 @@ func TestPublisherInstallBringsOnlyThePublisher(t *testing.T) {
 	if err := json.Unmarshal(manifest["devDependencies"], &dev); err != nil {
 		t.Fatalf("package.json devDependencies: %v", err)
 	}
-	if got := slices.Sorted(maps.Keys(dev)); !slices.Equal(got, []string{"@changesets/cli"}) {
-		t.Errorf("package.json devDependencies = %q; want only @changesets/cli (a build tool belongs "+
-			"in the package its read-only job installs)", got)
+	// The mode probe's imports are already in @changesets/cli's tree, so adding them directly installs nothing new.
+	if got := slices.Sorted(maps.Keys(dev)); !slices.Equal(got, []string{"@changesets/cli", "@changesets/pre", "@changesets/read"}) {
+		t.Errorf("package.json devDependencies = %q; want only the publisher and its existing mode-probe packages", got)
 	}
 }
 

@@ -6,6 +6,8 @@
       "name": "@stainless-code/verdict",
       "devDependencies": {
         "@changesets/cli": "3.0.3",
+        "@changesets/pre": "3.0.0",
+        "@changesets/read": "1.0.1",
       },
     },
   },
