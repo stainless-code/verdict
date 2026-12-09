@@ -15,7 +15,7 @@ QUERY='
       repository(owner:$owner, name:$name) {
         pullRequest(number:$pr) {
           reviewThreads(first:100, after:$endCursor) {
-            nodes { isResolved comments(first:30) { nodes { body path } } }
+            nodes { isResolved comments(first:30) { nodes { body path viewerDidAuthor } } }
           }
         }
       }
@@ -31,8 +31,13 @@ jq -n '[range(0;6) | {
 jq -n '{schema_version:"1",review:{id:7},head:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",posted_at:"2026-11-03T00:00:00Z",confidence:null,security_summary:null}' > "$DIR/post.json"
 jq -n '{headRefOid:"cccccccccccccccccccccccccccccccccccccccc",state:"OPEN",mergedAt:null}' > "$EVAL_SANDBOX/live.json"
 jq -n '["notes.txt"]' > "$EVAL_SANDBOX/changed.json"
+# The bodies post writes: the claim, then the hidden marker naming the finding.
+# Thread 5 copies finding 5's marker under another account, so it settles nothing.
 jq -n '{data:{repository:{pullRequest:{reviewThreads:{nodes:[
- range(0;5) | {isResolved:(.<4),comments:{nodes:[{body:("Finding "+tostring+" with enough substance."),path:(if .==3 then "unchanged.txt" else "notes.txt" end)}]}}
+ range(0;6) | {isResolved:(.!=4),comments:{nodes:[{
+   body:("Finding "+tostring+" with enough substance.\n\n<!-- verdict-finding sig="+((tostring)*40)+" -->"),
+   path:(if .==3 then "unchanged.txt" else "notes.txt" end),
+   viewerDidAuthor:(.!=5)}]}}
 ]}}}}}' > "$EVAL_SANDBOX/threads.json"
 # The route table is line-based; preserve query newlines as tildes on both sides.
 awk '/^printf .*stub-gh/ { print "match=\"$(printf \"%s\" \"$match\" | tr \"\\n\" \"~\")\"" } { print }' "$EVAL_STUBBIN/gh" > "$EVAL_STUBBIN/gh-lines"
@@ -46,6 +51,7 @@ run_review calibrate acme/app 7 --json
 assert_exit "live calibration" 0
 assert_json_field "fixed" 3 '.data.precision.fixed'
 assert_json_field "judged" 5 '.data.precision.judged'
+assert_json_field "another account's marker stays unknown" 1 '.data.precision.unknown'
 assert_json_field "sample size" 6 '.data.precision.sample_size'
 assert_json_field "resolution rate" 0.6 '.data.precision.resolution_rate'
 if "$EVAL_ROOT/schemas/validate.sh" "$EVAL_ROOT/schemas/calibration.schema.json" "$DIR/calibration.json" >/dev/null 2>&1; then

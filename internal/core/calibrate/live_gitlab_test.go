@@ -32,6 +32,8 @@ func gitlabJoinEntry() *jq.Obj {
 
 const sigJoin = "c111111111111111111111111111111111111111"
 
+const gitlabJoinPosted = "Fixed body here with enough substance.\n\n<!-- verdict-finding sig=" + sigJoin + " -->"
+
 // gitlabJoinThread builds the live discussion post wrote for the entry:
 // the marker-stamped body on the anchored path, resolved.
 func gitlabJoinThread(body string, resolved bool) map[string]any {
@@ -43,6 +45,8 @@ func gitlabJoinThread(body string, resolved bool) map[string]any {
 			"body":     body,
 			"resolved": resolved,
 			"system":   false,
+
+			keyViewerDidAuthor: true,
 			"position": map[string]any{
 				"new_path": "notes.txt",
 				"new_line": 2,
@@ -62,15 +66,7 @@ func TestGitLabJoinSettlesMarkerThread(t *testing.T) {
 		t.Fatal("no gitlab live host in the table")
 	}
 	entry := gitlabJoinEntry()
-	posted := host.posted(entry)
-	want := "Fixed body here with enough substance.\n\n<!-- verdict-finding sig=" + sigJoin + " -->"
-	if posted != want {
-		t.Fatalf("posted body = %q, want the marker-stamped discussion body", posted)
-	}
-	thread := gitlabJoinThread(posted, true)
-	if !host.match(thread, posted, "notes.txt") {
-		t.Fatal("live discussion does not match the posted finding")
-	}
+	thread := gitlabJoinThread(gitlabJoinPosted, true)
 	if !host.resolved(thread) {
 		t.Fatal("resolved discussion reads unresolved")
 	}
@@ -91,9 +87,7 @@ func TestGitLabJoinOpenThread(t *testing.T) {
 	if !ok {
 		t.Fatal("no gitlab live host in the table")
 	}
-	entry := gitlabJoinEntry()
-	posted := host.posted(entry)
-	got := joinOne(entry, []any{gitlabJoinThread(posted, false)}, []any{}, host)
+	got := joinOne(gitlabJoinEntry(), []any{gitlabJoinThread(gitlabJoinPosted, false)}, []any{}, host)
 	if got.result != statusOpen {
 		t.Fatalf("outcome = %q, want open", got.result)
 	}

@@ -470,6 +470,11 @@ func TestGitLabRecheckCountsResolvableOpen(t *testing.T) {
 			raw:  `[{"notes":[{"resolvable":true}]}]` + `[{"notes":[{"resolvable":true}]}]`, want: 2,
 		},
 		{name: "object page is unreadable", raw: `{"message":"404 Not found"}`, bad: true},
+		{name: "resolved flag missing without resolvable", raw: `[{"notes":[{}]}]`, want: 1},
+		{name: "resolved false without resolvable", raw: `[{"notes":[{"resolved":false}]}]`, want: 1},
+		{name: "discussion without notes", raw: `[{"id":"d1"}]`, want: 1},
+		{name: "discussion is not an object", raw: `["d1"]`, want: 1},
+		{name: "only system notes", raw: `[{"notes":[{"system":true}]}]`, want: 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

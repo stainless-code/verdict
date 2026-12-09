@@ -78,6 +78,7 @@ CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708
 CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708.diff
 CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708/files?limit=50&page=1
 CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708/reviews?limit=50&page=1
+CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708/reviews?limit=50&page=2
 CALL: --config - -sf https://example.invalid/api/v1/repos/acme/app/pulls/4708/reviews/7/comments
 --- file C/.verdict/.gitignore ---
 /state/
@@ -622,8 +623,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "reviews.json",
       "status": "included",
-      "sha256": "5e676ab4de297915b66a09dfb5e75a6871164a9d45a9b7ac15d13aab4892d84c",
-      "bytes": 134
+      "sha256": "a08cc71a4a24805472c5bbcba63f7febdf5807c32024c6ecdfc7fc6fd5ab921b",
+      "bytes": 185
     },
     {
       "kind": "bundle",
@@ -651,7 +652,7 @@ rather than becoming ground truth.
       "name": "threads.json",
       "status": "included",
       "sha256": "RUNTIME_SHA256",
-      "bytes": 1774
+      "bytes": 1775
     },
     {
       "kind": "bundle",
@@ -774,7 +775,17 @@ rather than becoming ground truth.
 --- file C/.verdict/state/4708/refs/system-boundaries.md ---
 <embedded ref refs/system-boundaries.md>
 --- file C/.verdict/state/4708/reviews.json ---
-[{"id":7,"user":{"login":"rev"},"body":"Summary note","submitted_at":"0000-00-00T00:00:00Z","html_url":"https://example.invalid/r/7"}]
+[
+  {
+    "body": "Summary note",
+    "html_url": "https://example.invalid/r/7",
+    "id": 7,
+    "submitted_at": "0000-00-00T00:00:00Z",
+    "user": {
+      "login": "rev"
+    }
+  }
+]
 --- file C/.verdict/state/4708/roles.txt ---
 ## docs
 - a.txt
@@ -1153,7 +1164,7 @@ rather than becoming ground truth.
       "start_line": null,
       "side": "LEFT",
       "resolved": false,
-      "outdated": true,
+      "outdated": false,
       "url": "https://example.invalid/c/12",
       "author": "bo",
       "author_kind": "human",

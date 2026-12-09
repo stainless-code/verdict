@@ -25,6 +25,7 @@ hoststub_route curl "--config - -sf $PULL" "$FIX/PR.json" 0 "$CONFIG"
 hoststub_route curl "--config - -sf $PULL.diff" "$FIX/full.diff" 0 "$CONFIG"
 hoststub_route curl "--config - -sf $PULL/files?limit=50&page=1" "$FIX/files.json" 0 "$CONFIG"
 hoststub_route curl "--config - -sf $PULL/reviews?limit=50&page=1" "$FIX/reviews.json" 0 "$CONFIG"
+hoststub_route curl "--config - -sf $PULL/reviews?limit=50&page=2" "$FIX/reviews-end.json" 0 "$CONFIG"
 hoststub_route curl "--config - -sf $PULL/reviews/301/comments" "$FIX/comments.json" 0 "$CONFIG"
 
 export FORGEJO_HOST="https://forgejo.invalid"
@@ -68,7 +69,7 @@ assert_eq "the case makes zero gh calls" 0 "$(wc -l <"$EVAL_STUBLOG" | tr -d ' '
 hoststub_argv_log curl "$EVAL_SANDBOX/curl-calls.txt"
 assert_file_eq "every curl call is a registered argv in order" "$FIX/expected-argvs.txt" "$EVAL_SANDBOX/curl-calls.txt"
 assert_file_nogrep "no curl argv carries the fixture token" "$EVAL_SANDBOX/curl-calls.txt" "$TOKEN" -F
-assert_eq "fetch spends five curl reads" 5 "$(hoststub_count curl)"
+assert_eq "fetch spends six curl reads" 6 "$(hoststub_count curl)"
 hoststub_assert_all_routed
 
 eval_end

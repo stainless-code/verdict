@@ -379,15 +379,14 @@ func Status(m map[string]any) string {
 	return "unknown"
 }
 
-// Open reports a thread still awaiting an answer: active or pending. Every
-// resolved status (fixed, wontFix, byDesign, closed) and an unknown reading
-// is not open.
+// Open reports a thread still awaiting an answer: every status but the four
+// Azure publishes as settled, so a missing or unrecognized one stays open.
 func Open(m map[string]any) bool {
-	switch Status(m) {
-	case StatusActive, StatusPending:
-		return true
-	default:
+	switch strings.ToLower(Status(m)) {
+	case "fixed", "wontfix", "closed", "bydesign":
 		return false
+	default:
+		return true
 	}
 }
 

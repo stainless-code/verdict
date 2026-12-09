@@ -130,12 +130,16 @@ assert_exit "report --category nope exits 2" 2
 assert_file_grep "filter typo is bad-category" "$EVAL_ERR" "bad-category"
 
 # 5. calibrate joins per-category precision; a zero denominator reads null.
+# The thread bodies end in the finding marker, as post sends them.
 jq -n --arg sec "Security boundary bug here with enough substance." \
+  --arg secsig "$SEC_SIG" \
   --arg sty "Style nit here with enough substance to keep." \
-  '{data:{repository:{pullRequest:{reviewThreads:{nodes:[
-    {isResolved:true,comments:{nodes:[{body:$sec,path:"notes.txt"}]}},
-    {isResolved:false,comments:{nodes:[{body:$sty,path:"notes.txt"}]}}
-  ]}}}}}' > "$EVAL_SANDBOX/cat-threads.json"
+  --arg stysig "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" \
+  'def root($body; $sig; $resolved): {isResolved:$resolved,comments:{nodes:[
+     {body:($body + "\n\n<!-- verdict-finding sig=" + $sig + " -->"),path:"notes.txt",viewerDidAuthor:true}]}};
+   {data:{repository:{pullRequest:{reviewThreads:{nodes:[
+     root($sec; $secsig; true), root($sty; $stysig; false)
+   ]}}}}}' > "$EVAL_SANDBOX/cat-threads.json"
 jq -n --arg sig "$SEC_SIG" \
   '{schema_version:"1",review:{id:7},head:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",posted_at:"2026-11-02T00:00:00Z",confidence:null,security_summary:null}' \
   > "$EVAL_SANDBOX/.verdict/state/$PR/post.json"

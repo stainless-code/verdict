@@ -27,6 +27,7 @@ fetch_routes() {
   hoststub_route curl "--config - -sf $PULL.diff" "$FIX/full.diff" 0 "$CONFIG"
   hoststub_route curl "--config - -sf $PULL/files?limit=50&page=1" "$FIX/files.json" 0 "$CONFIG"
   hoststub_route curl "--config - -sf $PULL/reviews?limit=50&page=1" "$FIX/reviews.json" 0 "$CONFIG"
+  hoststub_route curl "--config - -sf $PULL/reviews?limit=50&page=2" "$FIX/reviews-end.json" 0 "$CONFIG"
   hoststub_route curl "--config - -sf $PULL/reviews/301/comments" "$FIX/comments.json" 0 "$CONFIG"
   hoststub_route curl "--config - -sf $PULL/reviews/301/comments?limit=50&page=1" "$FIX/comments.json" 0 "$CONFIG"
 }
@@ -38,6 +39,7 @@ post_routes() {
   hoststub_init curl
   hoststub_route curl "--config - -sf $PULL" "$FIX/PR.json" 0 "$CONFIG"
   hoststub_route curl "--config - -sf $PULL/reviews?limit=50&page=1" "$FIX/reviews.json" 0 "$CONFIG"
+  hoststub_route curl "--config - -sf $PULL/reviews?limit=50&page=2" "$FIX/reviews-end.json" 0 "$CONFIG"
   hoststub_route curl "--config - -sf $PULL/reviews/301/comments" "$FIX/comments.json" 0 "$CONFIG"
   hoststub_route curl "--config - -sf $PULL/reviews/301/comments?limit=50&page=1" "$FIX/comments.json" 0 "$CONFIG"
   hoststub_route curl "--config - -sf https://forgejo.invalid/api/v1/user" "$FIX/user.json" 0 "$CONFIG"
@@ -78,7 +80,7 @@ assert_eq "the fetch case makes zero gh calls" 0 "$(wc -l <"$EVAL_STUBLOG" | tr 
 hoststub_argv_log curl "$EVAL_SANDBOX/curl-calls.txt"
 assert_file_eq "every fetch call is a registered argv in order" "$FIX/expected-argvs.txt" "$EVAL_SANDBOX/curl-calls.txt"
 assert_file_nogrep "no fetch curl argv carries the fixture token" "$EVAL_SANDBOX/curl-calls.txt" "$TOKEN" -F
-assert_eq "fetch spends five curl reads" 5 "$(hoststub_count curl)"
+assert_eq "fetch spends six curl reads" 6 "$(hoststub_count curl)"
 
 eval_write_review "$PR" <<'EOF'
 {"schema_version":"1","body":"> ✅ Looks good — one note below.\n> Confidence: 4/5 · Safety: not assessed\n> Basis: 0 0 0 1 0 0 0","approved":false,"comments":[{"path":"notes.txt","line":2,"body":"Name the retry boundary so the third attempt is visible here.","rigor":"pointed","severity":"informational"}]}
@@ -130,7 +132,7 @@ assert_file_nogrep "no post curl argv carries the fixture token" "$EVAL_SANDBOX/
 run_review post acme/app "$PR" --json
 assert_exit "empty remote permits publication despite local receipt" 0
 assert_json_field "second post still records accepted review" 901 '.data.review.id'
-assert_eq "second post makes its reads and write" 12 "$(hoststub_count curl)"
+assert_eq "second post makes its reads and write" 16 "$(hoststub_count curl)"
 assert_eq "second post adds one write" 2 "$(write_calls)"
 
 eval_write_review "$PR" <<'EOF'
@@ -142,7 +144,7 @@ assert_exit "a bound forgejo approval posts" 0
 assert_json_field "the approval reaches the host" APPROVED '.review.state' "$DIR/post.json"
 assert_json_field "the approval receipt is the created review" 902 '.review.id' "$DIR/post.json"
 assert_eq "the approval makes one write" 1 "$(write_calls)"
-assert_eq "the approval includes live publication reads" 9 "$(hoststub_count curl)"
+assert_eq "the approval includes live publication reads" 12 "$(hoststub_count curl)"
 
 cp "$DIR/post.json" "$EVAL_SANDBOX/post-before-pending.json"
 eval_write_review "$PR" <<'EOF'

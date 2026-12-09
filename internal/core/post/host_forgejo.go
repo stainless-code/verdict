@@ -316,17 +316,38 @@ func forgejoSelfLogin(ctx context.Context, cmdr Commander, auth curlauth.Credent
 	return user.Login, nil
 }
 
-// forgejoReviews reads the reviews page the draft check scans.
+// forgejoReviews reads every review for the draft check and the recheck.
 func forgejoReviews(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) ([]forgejo.Review, error) {
-	raw, _, err := forgejoRead(ctx, cmdr, auth, forgejo.ReviewListURL(base))
-	if err != nil {
-		return nil, err
+	return walkForgejoReviews(func(page int) ([]forgejo.Review, error) {
+		raw, _, err := forgejoRead(ctx, cmdr, auth, forgejo.ReviewPageURL(base, page))
+		if err != nil {
+			return nil, err
+		}
+		reviews, ok := forgejo.DecodeReviews(raw)
+		if !ok {
+			return nil, shapeError("forgejo review list unreadable")
+		}
+		return reviews, nil
+	})
+}
+
+const forgejoReviewPageLimit = 100
+
+// walkForgejoReviews ends only on an empty page: Forgejo drops other users'
+// drafts after paging, so a short page can have more reviews behind it.
+func walkForgejoReviews[T any](read func(page int) ([]T, error)) ([]T, error) {
+	var out []T
+	for page := 1; page <= forgejoReviewPageLimit; page++ {
+		rows, err := read(page)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			return out, nil
+		}
+		out = append(out, rows...)
 	}
-	reviews, ok := forgejo.DecodeReviews(raw)
-	if !ok {
-		return nil, shapeError("forgejo review list unreadable")
-	}
-	return reviews, nil
+	return nil, shapeError("forgejo review list exceeded the page limit")
 }
 
 // forgejoPostPayload renders CreatePullReviewOptions: one comment per finding,
@@ -554,10 +575,10 @@ func (forgejoHost) selfLogin(ctx context.Context, cmdr Commander, env map[string
 	return forgejoSelfLogin(ctx, cmdr, auth, api+"/user")
 }
 
-// recheck counts the unresolved inline comments on every submitted review: a
-// review comment with no resolver is one open thread, and a pending review's
-// comments are a draft that never counts. A read that fails leaves the count
-// unknown instead of short, so an approval is never certified on half a read.
+// recheck counts the unresolved conversations on every submitted review; a
+// pending review's comments are a draft that never counts. A read that fails
+// leaves the count unknown instead of short, so an approval is never certified
+// on half a read.
 func (forgejoHost) recheck(ctx context.Context, cmdr Commander, env map[string]string,
 	repo, pr, dir string,
 ) (int, string, error) {
@@ -584,8 +605,8 @@ func (forgejoHost) recheck(ctx context.Context, cmdr Commander, env map[string]s
 	return open, "", nil
 }
 
-// countForgejoOpen walks the review list and one comment page per submitted
-// review, counting the comments no resolver closed.
+// countForgejoOpen walks the review list and reads each submitted review's
+// comments, counting the conversations no resolver closed.
 func countForgejoOpen(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) (int, string, error) {
 	reviews, err := forgejoReviews(ctx, cmdr, auth, base)
 	if err != nil {
@@ -605,8 +626,8 @@ func countForgejoOpen(ctx context.Context, cmdr Commander, auth curlauth.Credent
 	return open, "", nil
 }
 
-// forgejoOpenInReview counts the comments no resolver closed on one submitted
-// review.
+// forgejoOpenInReview counts the conversations no resolver closed on one
+// submitted review.
 func forgejoOpenInReview(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string, id int) (int, string, error) {
 	raw, stderr, err := forgejoRead(ctx, cmdr, auth, forgejo.CommentsURL(base, strconv.Itoa(id)))
 	if err != nil {
@@ -617,8 +638,8 @@ func forgejoOpenInReview(ctx context.Context, cmdr Commander, auth curlauth.Cred
 		return 0, stderr, shapeError("forgejo review comments unreadable")
 	}
 	open := 0
-	for _, comment := range comments {
-		if !forgejo.Resolved(comment) {
+	for _, conversation := range forgejo.Conversations(comments) {
+		if !forgejo.Resolved(conversation[0]) {
 			open++
 		}
 	}

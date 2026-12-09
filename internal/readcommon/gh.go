@@ -64,7 +64,7 @@ const (
       repository(owner:$owner, name:$name) {
         pullRequest(number:$pr) {
           reviewThreads(first:100, after:$endCursor) {
-            nodes { isResolved comments(first:30) { nodes { body path } } }
+            nodes { isResolved comments(first:30) { nodes { body path viewerDidAuthor } } }
           }
         }
       }

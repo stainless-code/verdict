@@ -766,7 +766,7 @@ func countAzureOpen(ctx context.Context, cmdr Commander, target azure.Target) (i
 }
 
 // azureOpenThread reports one thread a reviewer still has to answer:
-// anchored, not deleted, not a system message, and still active or pending.
+// anchored, not deleted, not a system message, and not settled.
 func azureOpenThread(m map[string]any) bool {
 	if azure.Deleted(m) || azure.System(m) || !azure.Inline(m) {
 		return false

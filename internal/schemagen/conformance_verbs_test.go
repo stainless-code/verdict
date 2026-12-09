@@ -703,7 +703,8 @@ func calibrateLiveStub(cmd *core.Command) (core.Result, error) {
 	case strings.Contains(argv, "graphql"):
 		return core.Result{Stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":` +
 			`[{"isResolved":true,"comments":{"nodes":[` +
-			`{"body":"Fixed body here with enough substance.","path":"notes.txt"}]}}]}}}}}`}, nil
+			`{"body":"Fixed body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->",` +
+			`"path":"notes.txt","viewerDidAuthor":true}]}}]}}}}}`}, nil
 	case strings.Contains(argv, "pr view"):
 		return core.Result{Stdout: `{"headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",` +
 			`"state":"OPEN","mergedAt":null}`}, nil

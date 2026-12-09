@@ -110,7 +110,9 @@ func (forgejoHost) publication(ctx context.Context, cmdr Commander, env map[stri
 		}
 		return publicationList(raw)
 	}
-	reviews, err := readPages(base, read)
+	reviews, err := walkForgejoReviews(func(page int) ([]map[string]any, error) {
+		return read(base + "?limit=50&page=" + strconv.Itoa(page))
+	})
 	if err != nil {
 		return remotePublication{}, err
 	}

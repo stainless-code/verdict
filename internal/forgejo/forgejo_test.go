@@ -106,7 +106,7 @@ func TestEndpoints(t *testing.T) {
 		got  string
 		want string
 	}{
-		{name: "review list", got: forgejo.ReviewListURL(base), want: base + "/reviews?limit=50&page=1"},
+		{name: "review list", got: forgejo.ReviewPageURL(base, 1), want: base + "/reviews?limit=50&page=1"},
 		{name: "comments", got: forgejo.CommentsURL(base, "301"), want: base + "/reviews/301/comments"},
 		{name: "user", got: forgejo.UserURL(base), want: "https://forgejo.invalid/api/v1/user"},
 	}

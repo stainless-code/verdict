@@ -28,7 +28,7 @@ func TestAggregateGoldens(t *testing.T) {
 			`"line":1,"start_line":null,"side":"RIGHT","resolved":true,"outdated":false,"url":null,` +
 			`"author":"reviewer","author_kind":"human","finding_sig":"f111111111111111111111111111111111111111",` +
 			`"kind":"review-comment","comments":[{"id":"C_1","author":"reviewer","author_kind":"human",` +
-			`"body":"Usable body here with enough substance.","truncated":false,"created_at":"2026-11-13T12:00:00Z"}]}]}`,
+			`"body":"Usable body here with enough substance.\n\n<!-- verdict-finding sig=f111111111111111111111111111111111111111 -->","truncated":false,"created_at":"2026-11-13T12:00:00Z"}]}]}`,
 	})
 	layer := testLayer(root, nil)
 	rootID := query.RootID(mustAbs(t, root))

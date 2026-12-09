@@ -9,8 +9,9 @@
               "comments": {
                 "nodes": [
                   {
-                    "body": "Fixed body here with enough substance.",
-                    "path": "notes.txt"
+                    "body": "Fixed body here with enough substance.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->",
+                    "path": "notes.txt",
+                    "viewerDidAuthor": true
                   }
                 ]
               }

@@ -167,11 +167,13 @@ func joinOne(entry any, threads, changed []any, host liveHost) outcome {
 		withKb(&out, entry)
 		return out
 	}
-	pb := host.posted(entry)
-	hit := findThread(threads, pb, readcommon.FieldOf(entry, "path"), host.match)
+	hit, foreign := findThread(threads, entry, host)
 	if hit == nil {
 		out.result = outcomeUnknown
 		out.detail = "comment not found live"
+		if foreign {
+			out.detail = "only another account's comment matches"
+		}
 		withKb(&out, entry)
 		return out
 	}
@@ -254,6 +256,8 @@ func severityOf(entry any) string {
 	return outcomeUntagged
 }
 
+// postedBody is the comment post writes for a finding that has no sig, and so
+// no marker to find it by.
 func postedBody(entry any) string {
 	body, ok := readcommon.FieldOf(entry, "body").(string)
 	if !ok {
@@ -263,33 +267,71 @@ func postedBody(entry any) string {
 	if !ok {
 		suggestion = ""
 	}
-	return threadscore.CommentBody(body, suggestion)
+	posted := threadscore.CommentBody(body, suggestion)
+	if line := readcommon.SourcesLine(entry); line != "" {
+		posted += "\n\n" + line
+	}
+	return posted
 }
 
-func findThread(threads []any, pb string, path any, match func(any, string, any) bool) any {
+func isPostedComment(body string, entry any) bool {
+	if sig := jq.StrOf(entrySig(entry)); sig != "" {
+		got, ok := threadscore.FindingSig(body)
+		return ok && got == sig
+	}
+	return body == postedBody(entry)
+}
+
+// rootComment is what the join reads of a thread's opening comment. own marks
+// one the signed-in account wrote.
+type rootComment struct {
+	path any
+	body string
+	own  bool
+}
+
+// findThread returns the thread post opened for entry, preferring an
+// unresolved one so a resolved duplicate cannot settle the finding. Anyone can
+// copy a marker, so another account's comment only sets foreign.
+func findThread(threads []any, entry any, host liveHost) (hit any, foreign bool) {
+	own, others := matchingThreads(threads, entry, host)
+	if len(own) == 0 {
+		return nil, len(others) > 0
+	}
+	open := slices.IndexFunc(own, func(t any) bool { return !host.resolved(t) })
+	return own[max(open, 0)], false
+}
+
+// matchingThreads splits the threads opened by entry's comment by who wrote it.
+func matchingThreads(threads []any, entry any, host liveHost) (own, others []any) {
+	path := readcommon.FieldOf(entry, "path")
 	for _, t := range threads {
-		if match(t, pb, path) {
-			return t
+		root, ok := host.root(t)
+		switch {
+		case !ok || readcommon.Cmp(root.path, path) != 0 || !isPostedComment(root.body, entry):
+		case root.own:
+			own = append(own, t)
+		default:
+			others = append(others, t)
 		}
 	}
-	return nil
+	return own, others
 }
 
-func threadMatches(t any, pb string, path any) bool {
-	m, ok := t.(map[string]any)
+func githubRoot(thread any) (rootComment, bool) {
+	m, ok := thread.(map[string]any)
 	if !ok {
-		return false
+		return rootComment{}, false
 	}
-	for _, c := range commentNodes(m["comments"]) {
-		cm, ok := c.(map[string]any)
-		if !ok {
-			continue
-		}
-		if readcommon.Cmp(cm["body"], pb) == 0 && readcommon.Cmp(cm["path"], path) == 0 {
-			return true
-		}
+	nodes := commentNodes(m["comments"])
+	if len(nodes) == 0 {
+		return rootComment{}, false
 	}
-	return false
+	c, ok := nodes[0].(map[string]any)
+	if !ok {
+		return rootComment{}, false
+	}
+	return rootComment{path: c["path"], body: jq.StrOf(c["body"]), own: c[keyViewerDidAuthor] == true}, true
 }
 
 func commentNodes(comments any) []any {

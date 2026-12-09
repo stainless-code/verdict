@@ -6,12 +6,16 @@
 package forgejo
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/curlauth"
+	"github.com/stainless-code/verdict/internal/jq"
 )
 
 // Environment names the two variables every Forgejo call needs.
@@ -100,11 +104,9 @@ func Auth(env map[string]string) *core.RefusalError {
 	return ref
 }
 
-// ReviewListURL is the first reviews page: the URL fetch pages into
-// reviews.json, and the one post reads back for the draft check and the
-// open-thread recheck.
-func ReviewListURL(base string) string {
-	return fmt.Sprintf("%s%s?limit=%d&page=1", base, ReviewsPath, PageSize)
+// ReviewPageURL is one page of the review list, counted from 1.
+func ReviewPageURL(base string, page int) string {
+	return fmt.Sprintf("%s%s?limit=%d&page=%d", base, ReviewsPath, PageSize, page)
 }
 
 // CommentsURL is the comment list of one review.
@@ -192,9 +194,56 @@ func DecodeComments(raw string) ([]map[string]any, bool) {
 	return comments, true
 }
 
-// Resolved reports whether one review comment carries a resolver: resolution
-// lives on the comment itself, so a missing or null resolver is an open
-// thread. threads.FromForgejo and the post recheck read this one rule.
+// Resolved reports whether a comment carries a resolver. Forgejo sets it on a
+// conversation's first comment only, so ask it of that comment: a missing or
+// null resolver is an open thread.
 func Resolved(comment map[string]any) bool {
 	return comment["resolver"] != nil
+}
+
+type conversationKey struct {
+	review, path   string
+	line, original int
+}
+
+// Conversations groups review comments as Forgejo shows them: one review's
+// comments on one line, oldest first. A comment naming no review, path, or
+// line stands alone, so it is never hidden under another's resolution.
+func Conversations(comments []map[string]any) [][]map[string]any {
+	index := map[conversationKey]int{}
+	var out [][]map[string]any
+	for _, comment := range comments {
+		key, placed := conversationOf(comment)
+		if i, seen := index[key]; placed && seen {
+			out[i] = append(out[i], comment)
+			continue
+		}
+		if placed {
+			index[key] = len(out)
+		}
+		out = append(out, []map[string]any{comment})
+	}
+	for _, conversation := range out {
+		slices.SortStableFunc(conversation, olderComment)
+	}
+	return out
+}
+
+// conversationOf reads the place a comment hangs on, reporting whether it
+// names enough of one to be grouped.
+func conversationOf(comment map[string]any) (conversationKey, bool) {
+	review := comment["pull_request_review_id"]
+	key := conversationKey{review: jq.Interp(review), path: jq.StrOf(comment["path"])}
+	key.line, _ = jq.IntOf(comment["position"])
+	key.original, _ = jq.IntOf(comment["original_position"])
+	return key, review != nil && key.path != "" && max(key.line, key.original) > 0
+}
+
+func olderComment(a, b map[string]any) int {
+	// An unreadable time compares as the zero time, which leaves the id to order.
+	at, _ := time.Parse(time.RFC3339, jq.StrOf(a["created_at"])) //nolint:errcheck // see above
+	bt, _ := time.Parse(time.RFC3339, jq.StrOf(b["created_at"])) //nolint:errcheck // see above
+	aid, _ := jq.IntOf(a["id"])
+	bid, _ := jq.IntOf(b["id"])
+	return cmp.Or(at.Compare(bt), cmp.Compare(aid, bid))
 }

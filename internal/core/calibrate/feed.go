@@ -2,15 +2,38 @@ package calibratecore
 
 import threadscore "github.com/stainless-code/verdict/internal/core/threads"
 
+// feedNodes reshapes the stored feed into live threads. The feed records no
+// viewer, so offline a marked root counts as verdict's unless two accounts
+// opened a thread for the same finding.
 func feedNodes(feed *threadscore.File) []any {
 	if feed == nil {
 		return nil
 	}
+	contested := contestedSigs(feed.Threads)
 	nodes := make([]any, 0, len(feed.Threads))
 	for i := range feed.Threads {
+		if sig := feed.Threads[i].FindingSig; sig != nil && contested[*sig] {
+			continue
+		}
 		nodes = append(nodes, feedNode(feed.Provider, &feed.Threads[i]))
 	}
 	return nodes
+}
+
+func contestedSigs(threads []threadscore.Thread) map[string]bool {
+	opener := map[string]string{}
+	contested := map[string]bool{}
+	for i := range threads {
+		sig := threads[i].FindingSig
+		if sig == nil {
+			continue
+		}
+		if first, seen := opener[*sig]; seen && first != threads[i].Author {
+			contested[*sig] = true
+		}
+		opener[*sig] = threads[i].Author
+	}
+	return contested
 }
 
 func feedNode(provider string, thread *threadscore.Thread) any {
@@ -19,14 +42,15 @@ func feedNode(provider string, thread *threadscore.Thread) any {
 		comment := &thread.Comments[i]
 		if provider == providerGitLab {
 			comments = append(comments, map[string]any{
-				"body":     comment.Body,
-				"position": map[string]any{"new_path": thread.Path},
-				"resolved": thread.Resolved,
-				"system":   false,
+				"body":             comment.Body,
+				"position":         map[string]any{"new_path": thread.Path},
+				"resolved":         thread.Resolved,
+				"system":           false,
+				keyViewerDidAuthor: true,
 			})
 			continue
 		}
-		comments = append(comments, map[string]any{"body": comment.Body, "path": thread.Path})
+		comments = append(comments, map[string]any{"body": comment.Body, "path": thread.Path, keyViewerDidAuthor: true})
 	}
 	if provider == providerGitLab {
 		return map[string]any{"notes": comments}

@@ -24,6 +24,8 @@ func (host *approvalRetryHost) Run(ctx context.Context, cmd *core.Command) (core
 	case strings.HasSuffix(cmd.Argv[2], "/discussions?per_page=100"):
 		notes := []any{}
 		if host.summary != nil {
+			// GitLab marks a plain note as not resolvable.
+			host.summary["resolvable"] = false
 			notes = append(notes, host.summary)
 		}
 		raw, err := json.Marshal([]any{map[string]any{"notes": notes}})

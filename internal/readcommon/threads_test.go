@@ -114,7 +114,7 @@ func TestThreadsRoutesThroughCommander(t *testing.T) {
 	t.Parallel()
 	cases := []threadReadCase{
 		{"resolution only", "nodes { isResolved }", "comments(first:30)", literalThreadsQuery, false},
-		{"with comments", "comments(first:30) { nodes { body path } }", "", literalCommentsQuery, true},
+		{"with comments", "comments(first:30) { nodes { body path viewerDidAuthor } }", "", literalCommentsQuery, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -161,7 +161,7 @@ const literalCommentsQuery = `
       repository(owner:$owner, name:$name) {
         pullRequest(number:$pr) {
           reviewThreads(first:100, after:$endCursor) {
-            nodes { isResolved comments(first:30) { nodes { body path } } }
+            nodes { isResolved comments(first:30) { nodes { body path viewerDidAuthor } } }
           }
         }
       }

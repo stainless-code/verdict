@@ -26,6 +26,7 @@ hoststub_route glab "api projects/4242/merge_requests/7/discussions?per_page=100
 hoststub_route glab "api projects/acme%2Fapp/merge_requests/7" "$FIX/MR-calibrate.json"
 hoststub_route glab "api projects/acme%2Fapp/merge_requests/7/discussions?per_page=100 --paginate" "$FIX/discussions-calibrate.json"
 hoststub_route glab "api projects/acme%2Fapp/repository/compare?from=$HEAD_A&to=$HEAD_C" "$FIX/compare.json"
+hoststub_route glab "api user" "$FIX/glab-user.json"
 
 run_review fetch acme/app 7 --provider gitlab --json
 assert_exit "gitlab fetch" 0
