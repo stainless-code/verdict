@@ -47,12 +47,28 @@ means a human reviewer is the only gate.
   so the shipped 5 s constant stays the product's and never decides the test.
   The signal tests in `cmd/verdict` re-execute the front door, whose child must
   start `git` inside that same probe; they raise it through
-  `readcommon.RepoRootBudgetForTest`, because a child that outlasts it exits
-  before the call the parent waits for.
+  `readcommon.RepoRootBudgetForTest` (the MCP one included: a probe that
+  outlasts it refuses the in-flight call with `not-a-repo`, so the verify
+  command never runs and the parent's wait ends at 15 s), because a child that
+  outlasts it exits before the call the parent waits for.
   The store-lock seam is the same shape: `internal/core/learn`'s eighteen-writer
   test raises `kb.LockWaitForTest` because that queue needs about half a second
   of wait on an idle machine, so the operator's five seconds decided it under
   load. — review-only: nothing detects a fixture that races a constant.
+- **A context deadline that runs from the call races the child's start.** A
+  context that has ended when `exec.Cmd.Start` runs refuses the spawn with
+  `context deadline exceeded` and exit code 0, it does not kill a running
+  child, so a 300 ms deadline is spent by any machine that starts `sh` late.
+  `TestRunnerCancelDoesNotWaitForPipeHolders` cancels once the child has
+  reported its helper instead. — review-only: a short `WithTimeout` around a
+  spawn compiles and passes on an idle machine.
+- **A fake clock turns a lock budget into a count of polls.** Inside a
+  `synctest` bubble the store lock's 5 s wait is 1000 five-millisecond sleeps
+  that all run in a few real milliseconds, so a release that lands a few
+  milliseconds late spends it. A `Close` alone does that while a fork in the
+  same process holds a copy of the descriptor until it execs, which is why
+  `storelock` unlocks before it closes. — review-only: nothing detects a
+  bubble that waits on a release the kernel delivers late.
 
 ## Agent launch (`run --agent`)
 
