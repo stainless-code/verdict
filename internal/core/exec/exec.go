@@ -77,7 +77,7 @@ func (d Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, erro
 		TimedOut:        timedOut,
 		Decoy:           decoy,
 		StdoutTruncated: out.Truncated(),
-		StdoutTapped:    cmd.StdoutTap != nil,
+		StdoutTapped:    tapped(cmd),
 		Stopped:         owner.stopped.Load(),
 
 		MemoryExceeded:   memory.exceeded,
@@ -98,6 +98,10 @@ func (d Watchdog) Run(ctx context.Context, cmd *core.Command) (core.Result, erro
 	}
 	return res, nil
 }
+
+// tapped reports that the tap was fed: a sink takes the child's stdout in place
+// of it.
+func tapped(cmd *core.Command) bool { return cmd.StdoutTap != nil && cmd.StdoutSink == nil }
 
 // ready refuses what cannot be run or watched, and returns cmd with its
 // sandbox marked.

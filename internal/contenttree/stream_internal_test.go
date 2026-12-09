@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/core"
@@ -121,5 +122,29 @@ func TestWriteCleanedRefusesAMalformedStream(t *testing.T) {
 				t.Errorf("writeCleaned accepted %q", stdout)
 			}
 		})
+	}
+}
+
+// truncated is a commander that cannot stream: it answers with the whole of
+// its stdout and the flag its own capture set.
+type truncated struct{}
+
+// Run implements [core.Commander].
+func (truncated) Run(context.Context, *core.Command) (core.Result, error) {
+	return core.Result{Stdout: "partial\n", StdoutTruncated: true}, nil
+}
+
+// TestCaptureKeepsATruncationTheCommanderReported pins that the capture adds
+// its own cap's overflow to the commander's flag and never replaces it: a
+// commander that cut stdout short has still cut it short, however small the
+// bytes that reached the capture.
+//
+// Break killed: assigning the capture's flag drops the commander's, and git's
+// cut-off answer is read as the whole one.
+func TestCaptureKeepsATruncationTheCommanderReported(t *testing.T) {
+	t.Parallel()
+	g := Git{Root: t.TempDir(), Cmdr: truncated{}}
+	if _, err := g.run(t.Context(), "", "rev-parse", "HEAD"); err == nil || !strings.Contains(err.Error(), "printed more than") {
+		t.Errorf("run = %v, want the over-cap refusal", err)
 	}
 }

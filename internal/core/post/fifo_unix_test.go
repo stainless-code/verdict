@@ -104,6 +104,74 @@ func releaseFIFO[T any](t *testing.T, fifo string, done <-chan T) {
 	}
 }
 
+// startFIFOWriter sends body into fifo once a reader opens it, and reports how
+// that ended. A Run that fails before it opens the FIFO leaves the writer
+// parked in open(2), so the cleanup opens the read end until the writer is
+// done.
+func startFIFOWriter(t *testing.T, fifo, body string) <-chan error {
+	t.Helper()
+	written, finished := make(chan error, 1), make(chan struct{})
+	go func() {
+		defer close(finished)
+		written <- sendThroughFIFO(fifo, body)
+	}()
+	t.Cleanup(func() { releaseFIFOWriter(t, fifo, finished) })
+	return written
+}
+
+// sendThroughFIFO waits for a reader, then writes body.
+func sendThroughFIFO(fifo, body string) error {
+	w, err := os.OpenFile(fifo, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_, err = w.WriteString(body)
+	return errors.Join(err, w.Close())
+}
+
+// releaseFIFOWriter opens the read end until the writer is done: it may not
+// have reached open(2) yet, so one open could come too early.
+func releaseFIFOWriter(t *testing.T, fifo string, finished <-chan struct{}) {
+	t.Helper()
+	deadline := time.After(fifoDeadline)
+	for {
+		if r, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
+			_ = r.Close()
+		}
+		select {
+		case <-finished:
+			return
+		case <-deadline:
+			t.Error("the FIFO writer stays parked in open and is leaked")
+			return
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+// TestFIFOWriterIsReleasedWhenNoReaderComes pins the helper the FIFO tests
+// share: a test whose Run fails before it opens the FIFO still ends with its
+// writer done.
+//
+// Break killed: without the cleanup the writer stays parked in open(2) past the
+// end of its test and the deadline fires.
+func TestFIFOWriterIsReleasedWhenNoReaderComes(t *testing.T) {
+	var written <-chan error
+	t.Run("a test that never reads", func(t *testing.T) {
+		fifo := filepath.Join(t.TempDir(), "never-read.fifo")
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatalf("mkfifo: %v", err)
+		}
+		written = startFIFOWriter(t, fifo, "unread")
+	})
+	select {
+	case err := <-written:
+		t.Logf("the released writer ended with: %v", err)
+	case <-time.After(fifoDeadline):
+		t.Fatal("the writer is still parked after its test ended")
+	}
+}
+
 // TestRunReadsAnOperatorReviewFileFromAFIFO pins the other half of the rule: a
 // path the operator names with --review-file keeps normal read semantics, so a
 // pipe with a writer (the shape of /dev/stdin and <(cmd)) is read, not refused
@@ -119,16 +187,7 @@ func TestRunReadsAnOperatorReviewFileFromAFIFO(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatalf("mkfifo: %v", err)
 	}
-	writeErr := make(chan error, 1)
-	go func() {
-		w, err := os.OpenFile(fifo, os.O_WRONLY, 0)
-		if err != nil {
-			writeErr <- err
-			return
-		}
-		_, err = w.WriteString(testenv.MaybeFindingsReview("review.json", postReview))
-		writeErr <- errors.Join(err, w.Close())
-	}()
+	writeErr := startFIFOWriter(t, fifo, testenv.MaybeFindingsReview("review.json", postReview))
 	done := make(chan *core.RefusalError, 1)
 	go func() {
 		var warnings, human []string
@@ -183,16 +242,7 @@ func TestRunReadsAPipedReviewFileOnce(t *testing.T) { //nolint:revive // fixture
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatalf("mkfifo: %v", err)
 	}
-	writeErr := make(chan error, 1)
-	go func() {
-		w, err := os.OpenFile(fifo, os.O_WRONLY, 0)
-		if err != nil {
-			writeErr <- err
-			return
-		}
-		_, err = w.WriteString(piped)
-		writeErr <- errors.Join(err, w.Close())
-	}()
+	writeErr := startFIFOWriter(t, fifo, piped)
 	type outcome struct {
 		resp *Response
 		ref  *core.RefusalError
