@@ -112,6 +112,9 @@ func checkLayerDuplicates(packs []Origin) *core.RefusalError {
 		if origin.Pack == nil {
 			continue
 		}
+		if ref := checkReservedNamespace(origin); ref != nil {
+			return ref
+		}
 		if earlier, ok := names[origin.Pack.Name]; ok {
 			return badPack(fmt.Sprintf("pack name %q appears at both the %s and %s layers",
 				origin.Pack.Name, earlier, origin.Layer))
@@ -125,6 +128,18 @@ func checkLayerDuplicates(packs []Origin) *core.RefusalError {
 		}
 	}
 	return nil
+}
+
+// checkReservedNamespace refuses a non-builtin pack claiming the namespace
+// shipped by verdict itself.
+func checkReservedNamespace(origin Origin) *core.RefusalError {
+	if origin.Pack == nil || origin.Layer == LayerBuiltin ||
+		!strings.HasPrefix(strings.ToLower(origin.Pack.Name), "verdict/") {
+		return nil
+	}
+	return badPack(fmt.Sprintf(
+		"%s pack %q uses the reserved verdict/ namespace — rename it into your own namespace",
+		origin.Layer, origin.Pack.Name))
 }
 
 // checkSameLayerIDs records one pack's ids in its layer, refusing a repeat.

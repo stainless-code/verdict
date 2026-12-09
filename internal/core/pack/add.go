@@ -160,6 +160,9 @@ func loadAdd(root string, src *packSource) (*Lock, *Pack, *LockEntry, *core.Refu
 	if p == nil {
 		return nil, nil, nil, badPack(fmt.Sprintf("pack source %q carries no %s", displaySource(src.label), ManifestFile))
 	}
+	if ref := checkReservedNamespace(Origin{Layer: LayerRepo, Pack: p}); ref != nil {
+		return nil, nil, nil, ref
+	}
 	lock, ref := loadLock(root)
 	if ref != nil {
 		return nil, nil, nil, ref

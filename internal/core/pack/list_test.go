@@ -299,6 +299,33 @@ func TestListRefusesOrgEntryInsideRepoPacks(t *testing.T) {
 	}
 }
 
+// TestListRefusesReservedVerdictNamespaceFromLoadedLayers proves the loader
+// path (org settings entry and repo pack tree) refuses a pack that names
+// itself into verdict/, so pack list, check and review share the refusal.
+func TestListRefusesReservedVerdictNamespaceFromLoadedLayers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ layer, dir, name string }{
+		{layer: "org", dir: "org-packs", name: "verdict/go"},
+		{layer: "repo", dir: filepath.Join(".verdict", "packs", "repo"), name: "verdict/repo"},
+	} {
+		t.Run(tc.layer, func(t *testing.T) {
+			t.Parallel()
+			root, settings := listFixtures(t, "")
+			writeJSON(t, filepath.Join(root, tc.dir, "pack.json"),
+				`{"schema_version":"1","name":"`+tc.name+`","version":"1.0.0","lenses":[{"id":"zz"}]}`)
+			writeFixture(t, filepath.Join(root, tc.dir), map[string]string{"lenses/zz.md": "zz body\n"})
+			_, ref := RunList(t.Context(), &Request{
+				Runtime: &core.Runtime{PackFS: listBuiltin()}, RepoRoot: root,
+				SettingsPath: settings, List: true,
+			})
+			if ref == nil || ref.Code != CodeBadPack {
+				t.Fatalf("%s pack %q = %v, want bad-pack", tc.layer, tc.name, ref)
+			}
+			requireMessageHas(t, ref, tc.name, tc.layer+" pack", "rename it into your own namespace")
+		})
+	}
+}
+
 // TestListUndeclaredOverrideRefuses proves pack list surfaces the same
 // pack-conflict fetch does.
 func TestListUndeclaredOverrideRefuses(t *testing.T) {

@@ -80,6 +80,24 @@ func TestAddDirVendorsAndLocks(t *testing.T) {
 	assertFile(t, LockFile, fmt.Sprintf(addLockFmt, "dir:src-packs/lenses", lockHash, lockSigDir))
 }
 
+// TestAddReservedVerdictNamespaceRefusesBeforeWriting proves pack add rejects
+// a verdict-owned name before creating the repo's pack tree or lock.
+func TestAddReservedVerdictNamespaceRefusesBeforeWriting(t *testing.T) {
+	repo := t.TempDir()
+	t.Chdir(repo)
+	sourcePack(t, repo, "src-packs/go",
+		`{"schema_version":"1","name":"verdict/go","version":"1.0.0","lenses":[{"id":"perf"}]}`,
+		map[string]string{"lenses/perf.md": "perf body\n"})
+	_, ref := RunAdd(context.Background(), &AddRequest{Source: "src-packs/go"})
+	if ref == nil || ref.Code != CodeBadPack {
+		t.Fatalf("RunAdd = %v, want bad-pack", ref)
+	}
+	requireMessageHas(t, ref, "verdict/go", "repo", "rename it into your own namespace")
+	if _, err := os.Lstat(filepath.Join(repo, ".verdict")); err == nil {
+		t.Fatal("pack add created .verdict before refusing the reserved name")
+	}
+}
+
 // TestAddDirReplacesAndReportsOldToNew proves re-adding the same name replaces
 // the vendored tree and lock entry, reporting the old -> new hash.
 func TestAddDirReplacesAndReportsOldToNew(t *testing.T) {

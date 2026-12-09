@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/stainless-code/verdict/internal/core"
 )
 
 // mergePack loads one MapFS fixture at its root.
@@ -137,6 +139,44 @@ func TestMergeDuplicatePackNameRefuses(t *testing.T) {
 	}
 }
 
+// TestMergeReservesVerdictNamespaceRefusesOperatorPacks proves org and repo
+// packs cannot claim verdict's namespace, including names with mixed case.
+func TestMergeReservesVerdictNamespaceRefusesOperatorPacks(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		layer Layer
+		pack  string
+	}{
+		{name: "org", layer: LayerOrg, pack: "verdict/go"},
+		{name: "repo", layer: LayerRepo, pack: "verdict/go"},
+		{name: "mixed case", layer: LayerOrg, pack: "VerDict/go"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, ref := Merge([]Origin{{Layer: tc.layer, Pack: &Pack{Name: tc.pack}}})
+			if ref == nil || ref.Code != CodeBadPack {
+				t.Fatalf("Merge(%s pack %q) = %v, want bad-pack", tc.layer, tc.pack, ref)
+			}
+			requireMessageHas(t, ref, tc.pack, string(tc.layer), "rename it into your own namespace")
+		})
+	}
+}
+
+// TestMergeAllowsBuiltinAndOperatorNamespaces proves builtins keep the
+// reserved namespace and operators keep every other one.
+func TestMergeAllowsBuiltinAndOperatorNamespaces(t *testing.T) {
+	t.Parallel()
+	_, ref := Merge([]Origin{
+		{Layer: LayerBuiltin, Pack: &Pack{Name: "verdict/go"}},
+		{Layer: LayerOrg, Pack: &Pack{Name: "acme/go"}},
+	})
+	if ref != nil {
+		t.Fatalf("Merge builtin and acme packs: %s: %s", ref.Code, ref.Message)
+	}
+}
+
 // TestMergeUnknownReplaceRefuses proves a replace entry naming no loaded pack
 // refuses pack-conflict rather than being ignored.
 func TestMergeUnknownReplaceRefuses(t *testing.T) {
@@ -203,5 +243,15 @@ func TestRulesForFiltersByGlobs(t *testing.T) {
 	got := set.RulesFor([]string{"src/main.go"})
 	if len(got) != 1 || got[0].ID != "r1" || got[0].Level != "critical" {
 		t.Fatalf("go-file rules = %+v, want r1 critical", got)
+	}
+}
+
+// requireMessageHas fails the test unless the refusal message holds every part.
+func requireMessageHas(t *testing.T, ref *core.RefusalError, parts ...string) {
+	t.Helper()
+	for _, want := range parts {
+		if !strings.Contains(ref.Message, want) {
+			t.Errorf("message = %q, want %q", ref.Message, want)
+		}
 	}
 }
