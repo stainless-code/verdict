@@ -268,6 +268,7 @@ a.txt	NEW	1	1
       }
     },
     "resolution": {
+      "type": "comment_resolution",
       "user": {
         "nickname": "ana"
       }
@@ -342,15 +343,15 @@ rather than becoming ground truth.
 --- file C/.verdict/state/4709/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "5bf6a53c489d6a4ebdb7ba92c55a0ef07e6ff0e05134860f8826a159f893097f",
-  "prompts_hash": "843f169007aab3fc8cd48308b48dd780ecc7aa15ddf6f75a981a1c32c3897c7d",
+  "run_id": "750c68a95b0f20acdf1a4b4f716cbb394efac7f5babc1f4e6f661cc0acc6be59",
+  "prompts_hash": "c7e5f9148c8234c2edff4492fc55409a64c110c9532464a6195cb1d79f802293",
   "inputs": [
     {
       "kind": "prompt",
       "name": "PROCEDURE.md",
       "status": "included",
-      "sha256": "1f1ea71aeda9229c727aa40f748308a37cd3634b12c8ce58617616754b35da06",
-      "bytes": 13825
+      "sha256": "49fdeaf275bc5c071ef325befffa2e043806a63e6ec8a0f1aa9a258a8b12b3ae",
+      "bytes": 13837
     },
     {
       "kind": "prompt",
@@ -482,8 +483,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "references/commands.md",
       "status": "included",
-      "sha256": "be7159b326a77253ab211f33cfed8c29bddef9b86a1db6c1c2fa789d1e1e5814",
-      "bytes": 7703
+      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
+      "bytes": 7715
     },
     {
       "kind": "prompt",
@@ -550,8 +551,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "inline.json",
       "status": "included",
-      "sha256": "c2e0e234d6cafc2bd566eac7f1c58d67b8afeb02b8482fd851911c648e442730",
-      "bytes": 415
+      "sha256": "090d6b8ea9379e28d6af7ca6c1e08c9ee7124ccb44a585818831ea46d9667ac3",
+      "bytes": 451
     },
     {
       "kind": "bundle",
@@ -571,8 +572,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/commands.md",
       "status": "included",
-      "sha256": "be7159b326a77253ab211f33cfed8c29bddef9b86a1db6c1c2fa789d1e1e5814",
-      "bytes": 7703
+      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
+      "bytes": 7715
     },
     {
       "kind": "bundle",

@@ -19,11 +19,9 @@ const (
 	bitbucketStatusPage = "/statuses?pagelen=100"
 	// bitbucketMaxCommits bounds the commit reads one statuses list may cost.
 	bitbucketMaxCommits = 10
-	// keyHeadAbbrev carries the head as the host wrote it, beside the full one.
-	keyHeadAbbrev  = "headAbbrev"
-	keyStatusKey   = "key"
-	keyStatusState = "state"
-	keyUser        = "user"
+	keyStatusKey        = "key"
+	keyStatusState      = "state"
+	keyUser             = "user"
 	// bitbucketStateFailed is a status or a git check that did not pass.
 	bitbucketStateFailed = "FAILED"
 )
@@ -96,7 +94,7 @@ func bitbucketLiveMap(pull *postcore.BitbucketPull) (map[string]any, bool) {
 		body = jq.StrOf(summary["raw"])
 	}
 	return map[string]any{
-		"isDraft": draft, "state": state, "body": body, "headRefOid": pull.Head, keyHeadAbbrev: pull.Abbrev,
+		"isDraft": draft, "state": state, "body": body, "headRefOid": pull.Head,
 		"mergeable": mergeUnknown, "mergeStateStatus": mergeUnknown,
 	}, true
 }
@@ -223,15 +221,15 @@ func bitbucketHeadStatuses(ctx context.Context, st *state) ([]map[string]any, er
 	if ref != nil {
 		return nil, unreadChecks(ref.Message)
 	}
-	pull := postcore.BitbucketPull{Head: liveString(st.live, "headRefOid"), Abbrev: liveString(st.live, keyHeadAbbrev)}
+	pull := postcore.BitbucketPull{Head: liveString(st.live, "headRefOid")}
 	return bitbucketStatusesOf(ctx, bb, &pull)
 }
 
 // bitbucketStatusesOf lists the statuses the pull request carries for its
 // head. The list covers every commit pushed to it, so each row is tied to the
-// head by the commit its link names: whole, it must equal the head; as the
-// host abbreviated the head itself, it is the head; another abbreviation that
-// could still be the head's is resolved, never matched by prefix.
+// head by the commit its link names: a whole hash must equal the head, and an
+// abbreviation is resolved to a whole one, never compared as written. A status
+// that cannot be bound makes the read unknown rather than a smaller list.
 func bitbucketStatusesOf(ctx context.Context, bb *postcore.BitbucketPR, pull *postcore.BitbucketPull) ([]map[string]any, error) {
 	if pull.Head == "" {
 		return nil, unreadChecks("the head commit hash could not be resolved")
@@ -271,8 +269,6 @@ func bitbucketIsHead(
 	switch {
 	case bitbucket.WholeHash(hash):
 		return hash == pull.Head, nil
-	case hash == pull.Abbrev:
-		return true, nil
 	case !strings.HasPrefix(pull.Head, hash):
 		// A commit whose own prefix is not the head's is another commit.
 		return false, nil

@@ -3,6 +3,7 @@ package readycore
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,14 +21,20 @@ const (
 // recorded, so a stray call is visible.
 type bitbucketWaitHost struct {
 	routes map[string]core.Result
-	calls  []string
+	// once names routes that answer a single time; a repeat is a failed read.
+	once  map[string]bool
+	calls []string
 }
 
 func (*bitbucketWaitHost) LookPath(string) error { return nil }
 
 func (h *bitbucketWaitHost) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	line := strings.Join(cmd.Argv, " ")
+	repeat := h.once[line] && slices.Contains(h.calls, line)
 	h.calls = append(h.calls, line)
+	if repeat {
+		return core.Result{Stderr: "HTTP 404", ExitCode: 1}, nil
+	}
 	if res, ok := h.routes[line]; ok {
 		return res, nil
 	}
@@ -140,6 +147,22 @@ func checkUnreadChecks(t *testing.T, answer core.Result) {
 	snap, err := readBitbucketWait(host, untilMerged)
 	if err != nil || snap.ChecksKnown || snap.ChecksGreen || snap.ChecksDone {
 		t.Errorf("%+v under merged: %+v, %v", answer, snap, err)
+	}
+}
+
+// TestWaitBitbucketStatusNamesTheHeadsAbbreviation: a status that writes the
+// head's abbreviation is bound by resolving it, so one that does not resolve
+// can never read as the head's green.
+func TestWaitBitbucketStatusNamesTheHeadsAbbreviation(t *testing.T) {
+	t.Parallel()
+	commit := "curl --config - -sf " + wbAPI + "/commit/" + wbShort
+	host := wbHost().
+		set(wbPullRoute, core.Result{Stdout: wbPullDoc("OPEN", wbShort, `[]`)}).
+		set(wbStatusesRoute, wbRows(wbStatus("a", "SUCCESSFUL", wbShort))).
+		set(commit, core.Result{Stdout: `{"hash":"` + wbHead + `"}`})
+	host.once = map[string]bool{commit: true}
+	if snap, err := readBitbucketWait(host, untilChecksGreen); err == nil {
+		t.Errorf("an unresolvable status read as %+v", snap)
 	}
 }
 

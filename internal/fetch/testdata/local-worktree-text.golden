@@ -216,15 +216,15 @@ rather than becoming ground truth.
 --- file C/.verdict/state/local-demo/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "29a0a96e1485b4b542050ff9599040d03291af8c407ab80dbe3be74d92caeb69",
-  "prompts_hash": "843f169007aab3fc8cd48308b48dd780ecc7aa15ddf6f75a981a1c32c3897c7d",
+  "run_id": "2182a24a88e2167257cd55676ef4185168fd283bca2b83df06c78d366b03239f",
+  "prompts_hash": "c7e5f9148c8234c2edff4492fc55409a64c110c9532464a6195cb1d79f802293",
   "inputs": [
     {
       "kind": "prompt",
       "name": "PROCEDURE.md",
       "status": "included",
-      "sha256": "1f1ea71aeda9229c727aa40f748308a37cd3634b12c8ce58617616754b35da06",
-      "bytes": 13825
+      "sha256": "49fdeaf275bc5c071ef325befffa2e043806a63e6ec8a0f1aa9a258a8b12b3ae",
+      "bytes": 13837
     },
     {
       "kind": "prompt",
@@ -356,8 +356,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "references/commands.md",
       "status": "included",
-      "sha256": "be7159b326a77253ab211f33cfed8c29bddef9b86a1db6c1c2fa789d1e1e5814",
-      "bytes": 7703
+      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
+      "bytes": 7715
     },
     {
       "kind": "prompt",
@@ -431,8 +431,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/commands.md",
       "status": "included",
-      "sha256": "be7159b326a77253ab211f33cfed8c29bddef9b86a1db6c1c2fa789d1e1e5814",
-      "bytes": 7703
+      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
+      "bytes": 7715
     },
     {
       "kind": "bundle",

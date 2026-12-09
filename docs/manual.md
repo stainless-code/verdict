@@ -2075,7 +2075,7 @@ same 50-second cap.
 | Host      | `pr-wait` and `ready --wait-for build`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GitHub    | Supported through `gh`; PR REST reads send `If-None-Match` when an ETag is returned. GraphQL view/thread reads do not support conditional GET.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Bitbucket | Supported through `curl`, on the same reads `ready` uses: the pull request (state, draft flag, `participants`) and its commit statuses, which cover every commit pushed to it and so count only when their link names the head. Bitbucket abbreviates the head, and an abbreviation is never compared: it is resolved through the commit read and accepted only as a full 40-digit hash that starts with it, so a head that cannot be resolved reads as no observation and the wait retries. A statuses read that fails refuses under `checks-green` and `checks-done` and reads as unknown under the other conditions. `review-changed` compares each participant's approval and review state and each comment thread's resolution and comment count, ignoring the API's order.                                                                                                       |
+| Bitbucket | Supported through `curl`, on the same reads `ready` uses: the pull request (state, draft flag, `participants`) and its commit statuses, which cover every commit pushed to it and so count only when their link names the head. Bitbucket abbreviates the head, and an abbreviation is never compared: it is resolved through the commit read and accepted only as a full 40-hex hash that starts with it, so a head that cannot be resolved reads as no observation and the wait retries. A statuses read that fails refuses under `checks-green` and `checks-done` and reads as unknown under the other conditions. `review-changed` compares each participant's approval and review state and each comment thread's resolution and comment count, ignoring the API's order.                                                                                                         |
 | GitLab    | Supported through `glab`, on the same reads `ready` uses. The check rollup is the merge request's head pipeline, counted only when it ran for the current source head: a branch or detached pipeline must be on that head, and a merged-results or merge-train pipeline (a synthetic merge commit) must list it as a parent, so one for an older push reads as no check yet. The parent test does not check the target side: after the target branch moves, a green merged-results pipeline for the same head still reads as current until GitLab publishes the next one (GitLab itself re-gates the merge on that new pipeline). A `locked` MR (merge in progress) reads as open, never closed. `review-changed` compares approvals and each discussion's resolution and note count, ignoring the API's order. A refusal carries the start of `glab`'s own error. Other hosts refuse. |
 
 One per-host capability table drives `ready` and `pr-wait` alike: it is the
@@ -8704,7 +8704,7 @@ warns that the verdict did not bind, and records `withheld` in `post.json`.
 
 Bitbucket answers the head of a pull request abbreviated, and an abbreviation
 can be ground to collide with another commit, so no verb compares one. Fetch
-resolves it through `GET .../commit/<hash>` and records the full 40-digit hash
+resolves it through `GET .../commit/<hash>` and records the full 40-hex hash
 as `head_sha`; a resolution counts only when the answer is a full hash that
 starts with the abbreviation, and anything else (a refused read, a different
 commit, an ambiguous answer) is an unknown head. An unknown head is recorded
@@ -8719,12 +8719,14 @@ description, the head), its merge checks, its commit statuses, and its comments.
 `CONFLICTING` when it failed with `conflicts`; a git check the host could not
 evaluate, one that said `merge_impossible`, one missing, or a merge-check read
 that fails is not a pass: it blocks as `signal-unknown` and the advice waits.
-`mergeStateStatus` reads `BLOCKED` while any merge check marks itself blocking
-and `CLEAN` otherwise. The statuses list covers every commit pushed to the pull
-request, so a status counts only when its link names the head (a full hash
-equal to it, or the head as the host abbreviated it); one that names no commit
-makes the CI read unknown, and a failed read is a `signal-unknown` blocker, never
-a head with no checks. A pull request with no statuses has no CI blocker.
+`mergeStateStatus` reads `BLOCKED` while any merge check marks itself blocking,
+`CLEAN` when the git check passed clean, and `UNKNOWN` otherwise. The statuses
+list covers every commit pushed to the pull request, so a status counts only
+when its link names the head: a full hash must equal it, and an abbreviation is
+resolved to a full hash like the head, never compared as written. A status that
+names no commit, or an abbreviation that cannot be resolved, makes the CI read
+unknown, and a failed read is a `signal-unknown` blocker, never a head with no
+checks. A pull request with no statuses has no CI blocker.
 `calibrate` joins live threads and the files changed between the reviewed head
 and the live head (`GET .../diffstat/<live>..<reviewed>?topic=false`); it reads
 no reactions (`no-reactions-api`), and `calibrate --reactions` refuses naming it.

@@ -238,7 +238,7 @@ func TestFromBitbucket(t *testing.T) {
 		map[string]any{
 			"id": 1, "content": map[string]any{"raw": "root"},
 			"user":       map[string]any{"nickname": "ana"},
-			"resolution": map[string]any{"user": map[string]any{"nickname": "ana"}},
+			"resolution": map[string]any{"type": "comment_resolution", "user": map[string]any{"nickname": "ana"}},
 			"inline":     map[string]any{"path": "a.go", "to": 4, "outdated": true},
 			"links":      map[string]any{"html": map[string]any{"href": "https://example.invalid/c/1"}},
 		},

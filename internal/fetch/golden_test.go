@@ -1075,7 +1075,7 @@ func TestFetchGoldenProviders(t *testing.T) {
 			`{"id":1,"content":{"raw":"General note"},"user":{"nickname":"rev"},"created_on":"2026-11-01T00:00:00Z",`+
 			`"links":{"html":{"href":"https://example.invalid/c/1"}}},`+
 			`{"id":2,"content":{"raw":"Inline nit"},"user":{"nickname":"ana"},"created_on":"2026-11-01T00:00:00Z",`+
-			`"inline":{"path":"a.txt","to":1,"outdated":false},"resolution":{"user":{"nickname":"ana"}},`+
+			`"inline":{"path":"a.txt","to":1,"outdated":false},"resolution":{"type":"comment_resolution","user":{"nickname":"ana"}},`+
 			`"links":{"html":{"href":"https://example.invalid/c/2"}}},`+
 			`{"id":3,"parent":{"id":2},"content":{"raw":"Reply"},"user":{"nickname":"bo"},"created_on":"2026-11-01T01:00:00Z"},`+
 			`{"id":4,"deleted":true,"content":{"raw":"gone"}},`+

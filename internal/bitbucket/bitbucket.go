@@ -122,11 +122,15 @@ func Resolve(env map[string]string, repo, pr string) (auth curlauth.Credential, 
 // segments.
 func splitRepo(repo string) (string, string, bool) {
 	ws, slug, ok := strings.Cut(repo, slash)
-	if !ok || ws == "" || slug == "" || strings.Contains(slug, slash) {
+	if !ok || !plainSegment(ws) || !plainSegment(slug) || strings.Contains(slug, slash) {
 		return "", "", false
 	}
 	return ws, slug, true
 }
+
+// plainSegment is a path segment that names something: empty and dot segments
+// are not, because a client resolves them off the path they sit in.
+func plainSegment(s string) bool { return s != "" && s != "." && s != ".." }
 
 // Auth gates the environment alone, for a caller that has not resolved a
 // position yet.

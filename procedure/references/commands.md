@@ -56,7 +56,7 @@ drafts, re-reads threads and the login, skips threads that resolved or changed,
 scans for secret-shaped bodies, neutralizes mentions, and appends a hidden
 `verdict-reply` marker so the next refresh labels the answer `verdict`. Each
 successful write appends `replies.json` under a lock; `withdraw` also resolves.
-GitHub and GitLab only; a write failure records `failed[]` and refuses
+GitHub, GitLab, and Bitbucket only; a write failure records `failed[]` and refuses
 `drain-incomplete`, after which the same `--post` command retries only the
 threads without a ledger entry.
 

@@ -48,6 +48,10 @@ func TestResolveRefusesTraversal(t *testing.T) {
 		{"acme/", "7", `bitbucket needs a workspace/repo slug, got "acme/"`},
 		{"", "7", `bitbucket needs a workspace/repo slug, got ""`},
 		{"acme/../app", "7", `bitbucket needs a workspace/repo slug, got "acme/../app"`},
+		{"acme/..", "7", `bitbucket needs a workspace/repo slug, got "acme/.."`},
+		{"acme/.", "7", `bitbucket needs a workspace/repo slug, got "acme/."`},
+		{"../user", "7", `bitbucket needs a workspace/repo slug, got "../user"`},
+		{"./app", "7", `bitbucket needs a workspace/repo slug, got "./app"`},
 	} {
 		assertBadTarget(t, tc.repo, tc.pr, tc.want)
 	}
@@ -228,6 +232,10 @@ func TestResolution(t *testing.T) {
 	}{
 		{value: nil},
 		{value: map[string]any{"type": "comment_resolution"}, resolved: true},
+		{value: map[string]any{}, unreadable: true},
+		{value: map[string]any{"user": map[string]any{}}, unreadable: true},
+		{value: map[string]any{"type": ""}, unreadable: true},
+		{value: map[string]any{"type": 7.0}, unreadable: true},
 		{value: false, unreadable: true},
 		{value: "resolved", unreadable: true},
 		{value: []any{}, unreadable: true},
@@ -289,6 +297,24 @@ func checkHeadHash(t *testing.T, short string, tc headHashCase) {
 	for _, url := range asked {
 		if url != "https://api.bitbucket.org/2.0/repositories/o/r/commit/"+short {
 			t.Errorf("%s: asked %s", tc.name, url)
+		}
+	}
+}
+
+// TestRepoBase pins that the pull segment is the last one, so a repository
+// that is itself named pullrequests keeps its own path.
+func TestRepoBase(t *testing.T) {
+	t.Parallel()
+	const root = "https://api.bitbucket.org/2.0/repositories/"
+	for base, want := range map[string]string{
+		root + "acme/app/pullrequests/7":                                root + "acme/app",
+		root + "pullrequests/pullrequests/pullrequests/7":               root + "pullrequests/pullrequests",
+		root + "acme/pullrequests/pullrequests/7":                       root + "acme/pullrequests",
+		root + "pullrequests/app/pullrequests/7":                        root + "pullrequests/app",
+		"https://api.bitbucket.org/2.0/repositories/acme/app/no/pulls/": "https://api.bitbucket.org/2.0/repositories/acme/app/no/pulls/",
+	} {
+		if got := bitbucket.RepoBase(base); got != want {
+			t.Errorf("RepoBase(%q) = %q, want %q", base, got, want)
 		}
 	}
 }

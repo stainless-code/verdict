@@ -112,7 +112,7 @@ func TestLegacyRunIDIsBitIdenticalWithoutAnOrgPack(t *testing.T) {
 	r := BuildReceipt(baseBuildInput(dir, ctrlV1))
 	// The digest folds prompts_hash, so a deliberate prompt edit moves this pin
 	// with it: the org binding still adds nothing when no pin is active.
-	if got, want := r.RunID, "fbd0d4f3ca7c6a3c432ad4e0a4bed2b0121ccc056707ba0845ed8212d3ca8811"; got != want {
+	if got, want := r.RunID, "3d2233021fedf4758e96aab885aa547e3317b92d8a88a69c8bd7ce7f07b6a9d3"; got != want {
 		t.Fatalf("run_id = %s, want the legacy digest %s", got, want)
 	}
 }

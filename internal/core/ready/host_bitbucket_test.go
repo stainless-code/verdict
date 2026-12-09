@@ -29,13 +29,19 @@ const (
 // bbCommander answers exact argv lines; anything else is a failed read.
 type bbCommander struct {
 	routes map[string]core.Result
-	calls  []string
+	// once names routes that answer a single time; a repeat is a failed read.
+	once  map[string]bool
+	calls []string
 }
 
 func (*bbCommander) LookPath(string) error { return nil }
 
 func (c *bbCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	line := strings.Join(cmd.Argv, " ")
+	if c.once[line] && c.called(line) {
+		c.calls = append(c.calls, line)
+		return core.Result{Stderr: "HTTP 404", ExitCode: 1}, nil
+	}
 	c.calls = append(c.calls, line)
 	if res, ok := c.routes[line]; ok {
 		return res, nil
@@ -44,6 +50,10 @@ func (c *bbCommander) Run(_ context.Context, cmd *core.Command) (core.Result, er
 }
 
 func (c *bbCommander) called(route string) bool { return slices.Contains(c.calls, route) }
+
+func (c *bbCommander) count(route string) int {
+	return len(slices.DeleteFunc(slices.Clone(c.calls), func(call string) bool { return call != route }))
+}
 
 func bbPullJSON(state string, draft bool, head string) string {
 	d := "false"
@@ -282,6 +292,37 @@ func TestReadyBitbucketCI(t *testing.T) {
 		if blockerKinds(resp.Data.Blockers) != tc.kinds || resp.Data.CI.Failing != tc.failing || resp.Data.CI.Total != tc.total {
 			t.Errorf("%s: blockers %q, ci %+v", tc.name, blockerKinds(resp.Data.Blockers), resp.Data.CI)
 		}
+	}
+}
+
+// TestReadyBitbucketStatusNamesTheHeadsAbbreviation: a status binds to the
+// head by resolution, never by writing the same abbreviation. The head's own
+// read resolved; the status's read does not, so the status is not the head's
+// and the CI read is unknown, never a head that passed.
+func TestReadyBitbucketStatusNamesTheHeadsAbbreviation(t *testing.T) {
+	commit := bbRead + bbAPI + "/commit/" + bbShort
+	cmdr := bbHealthy()
+	cmdr.routes[bbPullRoute] = core.Result{Stdout: bbPullJSON("OPEN", false, bbShort)}
+	cmdr.routes[bbStatusesRoute] = bbValues(bbStatus("build", "SUCCESSFUL", bbShort))
+	cmdr.routes[commit] = core.Result{Stdout: `{"hash":"` + bbHead + `"}`}
+	cmdr.once = map[string]bool{commit: true}
+	resp := mustReady(t, cmdr)
+	if resp.Ready || blockerKinds(resp.Data.Blockers) != "signal-unknown" || resp.Data.CI.Total != 0 {
+		t.Fatalf("ready %v, blockers %q, ci %+v", resp.Ready, blockerKinds(resp.Data.Blockers), resp.Data.CI)
+	}
+}
+
+// TestReadyBitbucketResolvesAnAbbreviationOnce: statuses that name one
+// abbreviation cost one commit read, beside the one that named the head.
+func TestReadyBitbucketResolvesAnAbbreviationOnce(t *testing.T) {
+	commit := bbRead + bbAPI + "/commit/" + bbShort
+	cmdr := bbHealthy()
+	cmdr.routes[bbPullRoute] = core.Result{Stdout: bbPullJSON("OPEN", false, bbShort)}
+	cmdr.routes[bbStatusesRoute] = bbValues(bbStatus("a", "SUCCESSFUL", bbShort), bbStatus("b", "SUCCESSFUL", bbShort))
+	cmdr.routes[commit] = core.Result{Stdout: `{"hash":"` + bbHead + `"}`}
+	resp := mustReady(t, cmdr)
+	if resp.Data.CI.Total != 2 || cmdr.count(commit) != 2 {
+		t.Errorf("ci %+v, commit reads %d, want 2 statuses and 2 reads", resp.Data.CI, cmdr.count(commit))
 	}
 }
 

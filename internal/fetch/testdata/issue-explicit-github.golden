@@ -388,15 +388,15 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
 --- file C/.verdict/state/4701/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "a4ec5bd3e06b6bf9cf7daea0e9756f453aed30dadb63244f744bbda0b1efc206",
-  "prompts_hash": "843f169007aab3fc8cd48308b48dd780ecc7aa15ddf6f75a981a1c32c3897c7d",
+  "run_id": "0ea1f4ef3b459c076c5044a00e79b7b4a46ca5b94717e1acccbcd136bc7ab92b",
+  "prompts_hash": "c7e5f9148c8234c2edff4492fc55409a64c110c9532464a6195cb1d79f802293",
   "inputs": [
     {
       "kind": "prompt",
       "name": "PROCEDURE.md",
       "status": "included",
-      "sha256": "1f1ea71aeda9229c727aa40f748308a37cd3634b12c8ce58617616754b35da06",
-      "bytes": 13825
+      "sha256": "49fdeaf275bc5c071ef325befffa2e043806a63e6ec8a0f1aa9a258a8b12b3ae",
+      "bytes": 13837
     },
     {
       "kind": "prompt",
@@ -528,8 +528,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "prompt",
       "name": "references/commands.md",
       "status": "included",
-      "sha256": "be7159b326a77253ab211f33cfed8c29bddef9b86a1db6c1c2fa789d1e1e5814",
-      "bytes": 7703
+      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
+      "bytes": 7715
     },
     {
       "kind": "prompt",
@@ -638,8 +638,8 @@ A change the goal does not ask for is a finding with `category: "accidental-comm
       "kind": "bundle",
       "name": "refs/commands.md",
       "status": "included",
-      "sha256": "be7159b326a77253ab211f33cfed8c29bddef9b86a1db6c1c2fa789d1e1e5814",
-      "bytes": 7703
+      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
+      "bytes": 7715
     },
     {
       "kind": "bundle",

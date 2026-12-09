@@ -34,9 +34,6 @@ type BitbucketPull struct {
 	Doc map[string]any
 	// Head is the head commit in full, or empty when it could not be resolved.
 	Head string
-	// Abbrev is the head as the host wrote it. It names the head only by
-	// string equality with the same text, never by prefix.
-	Abbrev string
 }
 
 // Pull reads the pull request and names its head in full. err is the pull
@@ -51,7 +48,7 @@ func (b *BitbucketPR) Pull(ctx context.Context) (pull BitbucketPull, stderr stri
 	if derr != nil || !ok {
 		return BitbucketPull{}, stderr, shapeError("bitbucket pull request unreadable")
 	}
-	pull = BitbucketPull{Doc: doc, Abbrev: bitbucket.DecodePull(raw).Source.Commit.Hash}
+	pull = BitbucketPull{Doc: doc}
 	if head, herr := bitbucketHeadRead(ctx, b.cmdr, b.auth, b.base, raw); herr == nil {
 		pull.Head = head
 	}
@@ -80,6 +77,7 @@ func bitbucketList(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base, url string,
 ) ([]map[string]any, string, error) {
 	out := []map[string]any{}
+	seen := map[string]bool{url: true}
 	for range bitbucketMaxCommentPages {
 		page, next, stderr, err := bitbucketReadPage(ctx, cmdr, auth, base, url)
 		if err != nil {
@@ -89,6 +87,10 @@ func bitbucketList(
 		if next == "" {
 			return out, stderr, nil
 		}
+		if seen[next] {
+			return nil, stderr, shapeError("bitbucket pagination repeated a page")
+		}
+		seen[next] = true
 		url = next
 	}
 	return nil, "", shapeError("bitbucket pagination exceeded limit")

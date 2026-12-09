@@ -63,16 +63,30 @@ func DecodePage(raw string) (rows []map[string]any, next string, ok bool) {
 	return rows, next, true
 }
 
-// Resolution reads a comment's thread state. An object says resolved and no
-// member says open; anything else says neither, which must never read as
-// resolved.
+// Resolution reads a comment's thread state. An object that names its type
+// says resolved and no member says open; anything else, an empty object
+// included, says neither, which must never read as resolved.
 func Resolution(m map[string]any) (resolved, unreadable bool) {
 	value := m["resolution"]
 	if value == nil {
 		return false, false
 	}
-	resolved = isObject(value)
+	resolved = namesItsType(value)
 	return resolved, !resolved
+}
+
+// namesItsType reports an object carrying the `type` every Bitbucket object
+// states.
+func namesItsType(v any) bool {
+	var kind any
+	switch object := v.(type) {
+	case map[string]any:
+		kind = object["type"]
+	case *jq.Obj:
+		kind, _ = object.Get("type")
+	}
+	text, ok := kind.(string)
+	return ok && text != ""
 }
 
 func isObject(v any) bool {
@@ -97,10 +111,14 @@ func hexDigits(s string) bool {
 	return strings.Trim(s, "0123456789abcdef") == ""
 }
 
-// RepoBase is the repository root of a pull base.
+// RepoBase is the repository root of a pull base. The pull segment is the last
+// one: Resolve ends every base with it, and a workspace or repository may be
+// named `pullrequests` itself.
 func RepoBase(base string) string {
-	repo, _, _ := strings.Cut(base, pullsSegment)
-	return repo
+	if i := strings.LastIndex(base, pullsSegment); i >= 0 {
+		return base[:i]
+	}
+	return base
 }
 
 // HeadHash names a pull request's head in full. Bitbucket abbreviates it, and
