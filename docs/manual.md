@@ -760,8 +760,12 @@ whose status is not `fixed`, `wontFix`, `closed`, or `byDesign`.
 read a host verdict posts to one way and count one way, and `pr-wait` watches the
 same read. An open thread is a review thread the host does not report resolved.
 General comments, review bodies, system notes, deleted rows, and pending reviews
-are not review threads. A read that fails, is cut short, or runs past the page
-limit fails the verb; it never counts the part that arrived. On GitLab the two
+are not review threads. A read that fails, answers nothing readable, is cut
+short, or runs past the page limit is a failed read; no verb counts the part
+that arrived. `ready`, `calibrate`, and `pr-wait` refuse. `post`'s approval
+recheck posts a COMMENT instead of the approval, and refuses a binding approval
+when the policy requires `no-live-threads`. `gate` keeps its `--live` policy:
+`auto` leaves the live dimension neutral and `strict` fails it. On GitLab the two
 kinds of discussion left out are one made only of system notes and one whose
 first other note is marked not resolvable. Forgejo
 shows one review's comments on one line as one conversation, so they are one
