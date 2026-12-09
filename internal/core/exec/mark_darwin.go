@@ -22,7 +22,12 @@ import (
 // at the end of its profile, one allowing the first and one denying the
 // second. Every child inherits the profile and can neither drop nor change it,
 // and no other profile tells the two files apart.
-type launchMark struct{ dir, allowed, denied string }
+type launchMark struct {
+	// check is the kernel's answer for one process and path ([sandboxCheck]); a
+	// test replaces it.
+	check                func(pid int, path string) uintptr
+	dir, allowed, denied string
+}
 
 const (
 	markPrefix = "verdict-mark-"
@@ -134,8 +139,23 @@ func markLiteral(path string) (string, error) {
 }
 
 // holds reports whether the process pid runs under this launch's profile.
+//
+// The two answers are two calls, and a process can be given a profile between
+// them: another launch's sandbox-exec, forked from the same parent, reads as
+// unrestricted and then as denied everywhere under the temp directory, which
+// is "allowed, then denied" — this profile's own pair. A profile is only ever
+// added to a process, never taken away, so the denial is asked first: a change
+// between the two calls can then only turn an allowance into a denial, which
+// the second call refuses, and never a denial into the allowance it needs.
 func (m *launchMark) holds(pid int) bool {
-	return m != nil && sandboxCheck(pid, m.allowed) == sandboxAllowed && sandboxCheck(pid, m.denied) == sandboxDenied
+	return m != nil && m.answer(pid, m.denied) == sandboxDenied && m.answer(pid, m.allowed) == sandboxAllowed
+}
+
+func (m *launchMark) answer(pid int, path string) uintptr {
+	if m.check != nil {
+		return m.check(pid, path)
+	}
+	return sandboxCheck(pid, path)
 }
 
 // sandboxCheck asks the kernel whether pid may read path: [sandboxAllowed],
