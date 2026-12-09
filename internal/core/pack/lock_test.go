@@ -305,6 +305,12 @@ func TestLockStrictJSONRefuses(t *testing.T) {
 			want: `source "<invalid source>"`,
 			code: CodeBadLockSource,
 		},
+		{
+			name: "reserved verdict namespace",
+			body: `{"schema_version":"1","packs":[{"name":"verdict/go","source":"dir:x",` +
+				`"version":"1.0.0","hash":"` + lockHash + `","sig":"` + lockSigDir + `"}]}`,
+			want: "uses the reserved verdict/ namespace",
+		},
 		{name: "dir leading dash", body: lockSourceBody("dir:-src"), want: `source "<invalid source>"`, code: CodeBadLockSource},
 		{name: "dir newline", body: lockSourceBody("dir:src\npacks"), want: "source", code: CodeBadLockSource},
 		{name: "dir backslash", body: lockSourceBody(`dir:src\packs`), want: "source", code: CodeBadLockSource},
