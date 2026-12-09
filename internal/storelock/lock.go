@@ -55,10 +55,14 @@ func LockPath(store string) string { return store + LockSuffix }
 // process exits, however it exits, so a crashed writer leaves no stale lock to
 // break and a paused one keeps the bytes it is writing.
 func Acquire(store string, wait time.Duration) (func(), error) {
-	return acquire(store, wait, func() error {
+	lk, err := acquire(store, wait, func() error {
 		time.Sleep(pollInterval)
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return lk.release, nil
 }
 
 // AcquireContext takes the same lock and stops waiting when ctx is canceled.
@@ -66,16 +70,23 @@ func AcquireContext(ctx context.Context, store string, wait time.Duration) (func
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return acquire(store, wait, func() error {
+	lk, err := acquire(store, wait, func() error {
 		select {
 		case <-ctx.Done():
 		case <-time.After(pollInterval):
 		}
 		return ctx.Err()
 	})
+	if err != nil {
+		return nil, err
+	}
+	return lk.release, nil
 }
 
-func acquire(store string, wait time.Duration, pause func() error) (func(), error) {
+// held is a lock this process owns: the descriptor the kernel's claim sits on.
+type held struct{ f *os.File }
+
+func acquire(store string, wait time.Duration, pause func() error) (*held, error) {
 	if err := storepath.Check(LockPath(store)); err != nil {
 		return nil, fmt.Errorf("store lock %s: %w", LockPath(store), err) //nolint:wrapcheck // the file names the lock
 	}
@@ -87,7 +98,17 @@ func acquire(store string, wait time.Duration, pause func() error) (func(), erro
 		_ = f.Close()
 		return nil, err
 	}
-	return func() { _ = f.Close() }, nil
+	return &held{f: f}, nil
+}
+
+// release gives the lock up before the descriptor goes: closing alone leaves
+// it held for as long as another process keeps a copy of the descriptor, and a
+// concurrent fork in this process hands one to its child until that child
+// execs. A writer waiting on the lock would then read the store as busy while
+// no writer holds it.
+func (h *held) release() {
+	unlock(h.f)
+	_ = h.f.Close()
 }
 
 // openLock opens the lock file, creating it when there is none. openFlags keeps
