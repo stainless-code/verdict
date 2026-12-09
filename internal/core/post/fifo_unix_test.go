@@ -153,15 +153,21 @@ func releaseFIFOWriter(t *testing.T, fifo string, finished <-chan struct{}) {
 // share: a test whose Run fails before it opens the FIFO still ends with its
 // writer done.
 //
+// The FIFO lives in the outer test's directory, so it outlives the subtest:
+// removing it at the subtest's end would end a writer that had not reached
+// open(2) yet with ENOENT, and the guard would pass without the cleanup
+// whenever the writer lost that race. With the FIFO still in place, a writer
+// that nothing releases parks in open(2) for good.
+//
 // Break killed: without the cleanup the writer stays parked in open(2) past the
 // end of its test and the deadline fires.
 func TestFIFOWriterIsReleasedWhenNoReaderComes(t *testing.T) {
+	fifo := filepath.Join(t.TempDir(), "never-read.fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
 	var written <-chan error
 	t.Run("a test that never reads", func(t *testing.T) {
-		fifo := filepath.Join(t.TempDir(), "never-read.fifo")
-		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-			t.Fatalf("mkfifo: %v", err)
-		}
 		written = startFIFOWriter(t, fifo, "unread")
 	})
 	select {
