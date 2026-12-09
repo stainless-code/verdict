@@ -16,6 +16,10 @@ dev extension: run `zed: install dev extension` (or press Install Dev Extension
 on the Extensions page) and select this directory. Zed compiles it to
 `wasm32-wasip2`, so Rust must come from [rustup](https://rustup.rs).
 
+Zed opens every worktree in Restricted Mode, which starts no language server,
+so verdict starts only after you trust the worktree
+([Zed and trusted worktrees](https://zed.dev/docs/worktree-trust)).
+
 ## The binary
 
 The extension resolves it in this order:
@@ -40,15 +44,24 @@ The extension resolves it in this order:
 }
 ```
 
-Without `arguments` the server starts as `verdict lsp`. `arguments` you set
-replace that argv, so keep `lsp` first.
+Without `arguments`, or with an empty list, the server starts as `verdict lsp`.
+`arguments` you set replace that argv, so keep `lsp` first. A path left blank
+counts as unset. If Zed cannot read the `lsp.verdict` settings, the error says
+so instead of reporting a missing install.
 
 ## Languages
 
-Zed attaches a server per language, so `extension.toml` lists the common
-languages Zed ships, each by its `name` in that language's `config.toml`.
-A language not on the list gets no verdict server; add its name to
-`extension.toml` to cover it.
+One `verdict lsp` process per worktree serves every language, but Zed only
+attaches it to the languages `extension.toml` lists, each by its `name` in that
+language's `config.toml`. C, C++, CSS, Go, JavaScript, JSON, JSONC, Markdown,
+Python, Rust, Shell Script, TSX, TypeScript and YAML are built into Zed. The
+rest (C#, Dart, Elixir, HTML, Java, Kotlin, Lua, PHP, Ruby, SQL, Svelte, Swift,
+TOML, Vue.js, Zig) exist only once you have installed that language's
+extension; a listed name for a language you do not have is harmless.
+
+Findings show in the listed languages you have. A file in any other language
+gets no diagnostics from this extension, and nothing says why; add the
+language's name to `extension.toml` to cover it.
 
 ## Development
 

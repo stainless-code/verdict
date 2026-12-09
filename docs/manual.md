@@ -3379,9 +3379,11 @@ rustup. The same `binary` key carries the optional `arguments` and `env`, set in
 }
 ```
 
-Every key is optional. Without `arguments` the server starts as `verdict lsp`;
+Every key is optional. Without `arguments`, or with an empty list, the server starts as `verdict lsp`;
 `arguments` you set replace that argv outright, so keep `lsp` first (add
-`--read-only` or `--root` after it). `env` adds variables to the server process.
+`--read-only` or `--root` after it). `env` adds variables to the server process. Zed opens every worktree in
+Restricted Mode, which starts no language server, so verdict starts only after
+you trust the worktree ([Zed and trusted worktrees](https://zed.dev/docs/worktree-trust)).
 
 A manual smoke test frames each message by hand:
 

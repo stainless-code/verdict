@@ -39,9 +39,11 @@ struct Launch {
 /// Picks the binary: the configured path, else `verdict` on `PATH`, else an
 /// error naming the install docs. `on_path` is only asked when no path is
 /// configured. A blank path counts as unset, so an empty setting falls through
-/// to `PATH` instead of launching nothing. Given `arguments`, they replace the
-/// default `lsp` outright; the user owns the argv then. The environment is
-/// sorted so the same settings always give the same command.
+/// to `PATH` instead of launching nothing. Given a non-empty `arguments`, they
+/// replace the default `lsp` outright; the user owns the argv then. An empty
+/// list counts as unset the same way, because `verdict` with no argv only
+/// prints usage and exits. The environment is sorted so the same settings
+/// always give the same command.
 fn resolve(
     configured: Configured,
     on_path: impl FnOnce() -> Option<String>,
@@ -60,7 +62,9 @@ fn resolve(
             )
         })?,
     };
-    let args = arguments.unwrap_or_else(|| DEFAULT_ARGS.map(String::from).to_vec());
+    let args = arguments
+        .filter(|args| !args.is_empty())
+        .unwrap_or_else(|| DEFAULT_ARGS.map(String::from).to_vec());
     let mut env: Vec<(String, String)> = env.unwrap_or_default().into_iter().collect();
     env.sort();
     Ok(Launch { command, args, env })
@@ -78,9 +82,12 @@ impl zed::Extension for VerdictExtension {
         _language_server_id: &LanguageServerId,
         worktree: &zed::Worktree,
     ) -> Result<zed::Command> {
+        // Zed answers a server with no settings as the defaults, so an error here
+        // is a real failure to read them. Say so, instead of letting it read as
+        // a missing install.
         let binary = LspSettings::for_worktree(SERVER_NAME, worktree)
-            .ok()
-            .and_then(|settings| settings.binary);
+            .map_err(|err| format!("could not read the `lsp.verdict` settings: {err}"))?
+            .binary;
         let configured = binary
             .map(|b| Configured {
                 path: b.path,
@@ -161,19 +168,29 @@ mod tests {
     }
 
     #[test]
+    fn empty_arguments_fall_back_to_the_default() {
+        let configured = Configured {
+            arguments: Some(vec![]),
+            ..Configured::default()
+        };
+        let launch = resolve(configured, || Some("verdict".into())).unwrap();
+        assert_eq!(launch.args, lsp());
+    }
+
+    #[test]
     fn configured_env_is_passed_sorted() {
+        let env: HashMap<String, String> = ["E", "B", "D", "A", "F", "C", "H", "G"]
+            .iter()
+            .map(|k| (k.to_string(), k.to_lowercase()))
+            .collect();
         let configured = Configured {
             path: Some("verdict".into()),
-            env: Some(HashMap::from([
-                ("B".to_string(), "2".to_string()),
-                ("A".to_string(), "1".to_string()),
-            ])),
+            env: Some(env),
             ..Configured::default()
         };
         let launch = resolve(configured, || None).unwrap();
-        assert_eq!(
-            launch.env,
-            vec![("A".into(), "1".into()), ("B".into(), "2".into())]
-        );
+        assert_eq!(launch.env.len(), 8);
+        assert!(launch.env.windows(2).all(|w| w[0].0 < w[1].0));
+        assert_eq!(launch.env[0], ("A".to_string(), "a".to_string()));
     }
 }
