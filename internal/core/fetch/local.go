@@ -398,8 +398,9 @@ func readLocalDiff(ctx context.Context, r *session, mode *localMode, paths []str
 	return r.git(ctx, diffArgs...)
 }
 
-// captureWorktreeIdentity records worktree_diff_sha256, the live `git diff
-// HEAD` record's freshness check compares later. It is the working tree's
+// captureWorktreeIdentity records worktree_diff_sha256, the live worktree
+// diff record's freshness check compares later (against HEAD, or the empty
+// tree before the first commit). It is the working tree's
 // identity, not the content binding, so a bundle whose diff was read some
 // other way (a path filter, a checkout, a named tree) reads it on its own.
 func captureWorktreeIdentity(ctx context.Context, r *session, mode *localMode, paths []string, live core.Result) error {

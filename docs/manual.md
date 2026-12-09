@@ -7415,19 +7415,19 @@ fragments.
 Same review machinery, no GitHub object. `fetch-local owner/repo <name>` builds a
 bundle from the worktree instead of the API:
 
-| Invocation                                           | Diff source                                  | Head anchor          |
-| ---------------------------------------------------- | -------------------------------------------- | -------------------- |
-| `fetch-local owner/repo work`                        | `git diff HEAD` (unstaged + staged)          | `HEAD`, marked dirty |
-| `fetch-local owner/repo x --staged`                  | `git diff --cached`                          | `git write-tree`     |
-| `fetch-local owner/repo x --range A..B` (or `A...B`) | endpoints (two-dot) / merge-base (three-dot) | `B^{commit}`         |
-| `fetch-local owner/repo x --base R`                  | `git diff $(merge-base R HEAD) HEAD`         | `HEAD`               |
-| `fetch-local owner/repo x --stash [n]`               | `git diff stash@{n}^ stash@{n}`              | stash commit         |
-| `fetch-local owner/repo x -- <paths>`                | any of the above, pathspec-filtered          | as above             |
-| `fetch-local owner/repo x --scan <path>`             | synthesized added-file diff from the files   | none, marked dirty   |
+| Invocation                                           | Diff source                                                                         | Head anchor                                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `fetch-local owner/repo work`                        | `git diff HEAD` (unstaged + staged); against the empty tree before the first commit | `HEAD` (the empty tree before the first commit), marked dirty |
+| `fetch-local owner/repo x --staged`                  | `git diff --cached`                                                                 | `git write-tree`                                              |
+| `fetch-local owner/repo x --range A..B` (or `A...B`) | endpoints (two-dot) / merge-base (three-dot)                                        | `B^{commit}`                                                  |
+| `fetch-local owner/repo x --base R`                  | `git diff $(merge-base R HEAD) HEAD`                                                | `HEAD`                                                        |
+| `fetch-local owner/repo x --stash [n]`               | `git diff stash@{n}^ stash@{n}`                                                     | stash commit                                                  |
+| `fetch-local owner/repo x -- <paths>`                | any of the above, pathspec-filtered                                                 | as above                                                      |
+| `fetch-local owner/repo x --scan <path>`             | synthesized added-file diff from the files                                          | none, marked dirty                                            |
 
 Flags are mutually exclusive (one diff source per bundle); an empty diff,
 including a paths filter that matches nothing, exits 0 with an `empty diff (0 bytes)` warning and the bundle kept: the review proceeds on the empty diff.
-Default `git diff HEAD` omits untracked files and warns to stage or commit;
+The default worktree diff (`git diff HEAD`, or the same diff against the empty tree in a repository with no commit yet, where the anchor is the empty tree's id) omits untracked files and warns to stage or commit;
 `--staged` includes them after `git add`; binary or mode-only changes are
 skipped with a warning and anchors stay unchecked. Writes `.verdict/state/local-<name>/` (`source.json`, `full.diff`,
 `toc.txt`, `roles.txt`) — `source.json` stands in for `PR.json` (kind, base/head

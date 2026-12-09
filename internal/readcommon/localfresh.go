@@ -35,9 +35,10 @@ func localDiffMatches(ctx context.Context, runner core.Commander, root, expected
 	if runner == nil || expected == "" {
 		return false
 	}
-	// The same hook-free `git diff HEAD` fetch-local hashed: no external diff
-	// or textconv driver, clean and process filters on so a file reads as git
-	// sees it.
+	// The same hook-free worktree diff fetch-local hashed (against HEAD, or the
+	// empty tree on an unborn repo): no external diff or
+	// textconv driver, clean and process filters on so a file reads as git sees
+	// it.
 	result, ok := gitOut(ctx, runner, root, nil, "diff", "HEAD")
 	if !ok {
 		// A repository with no commit was read against the empty tree instead.
