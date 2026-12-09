@@ -6,8 +6,9 @@ Terms of each source are in [`ATTRIBUTION.md`](ATTRIBUTION.md).
 
 Fact-check: SubQ Savant 1.4, a model from another family than the drafter's,
 2026-12-09. `supported` is its verdict. A note after the colon says where a
-claim's check differs; `drafter only` means the claim was added or reworded
-after that check and only the drafter has read it against its source.
+claim's check differs; `round 2` means the claim was added or reworded after
+that check and DeepSeek V4.1 Flash, also from another family, checked it
+against its source on the same day.
 
 Short sources expand as follows. A page with no anchor and no parenthesized
 locator is cited at its opening description (a CWE entry's Description).
@@ -33,13 +34,13 @@ locator is cited at its opening description (a CWE entry's Description).
 - Each object accessed needs its own check; checking most requests is not enough. — `owasp:Authorization#validate-the-permissions-on-every-request` — supported
 - A server-side check, in middleware, a policy call or a role guard, is the right place to enforce access. — `owasp:Authorization#verify-that-authorization-checks-are-performed-in-the-right-location` `API5` — supported
 - Some resources are legitimately public. — `owasp:Authorization#enforce-authorization-checks-on-static-resources` — supported
-- A resource can be resolved from the authenticated identity, held in a securely implemented JWT or a server-side session, with no id exposed to the client. — `owasp:Authorization#ensure-lookup-ids-are-not-accessible-even-when-guessed-or-cannot-be-tampered-with` — supported: drafter only
+- A resource can be resolved from the authenticated identity, held in a securely implemented JWT or a server-side session, with no id exposed to the client. — `owasp:Authorization#ensure-lookup-ids-are-not-accessible-even-when-guessed-or-cannot-be-tampered-with` — supported: round 2
 
 ## sec-injection
 
 - Input concatenated into SQL, or into HQL, can change the statement. — `CWE-89` `owasp:SQL_Injection_Prevention#sql-injection-in-orm-query-languages` — supported
 - In a shell command string (os.system, shell=True, Node exec), input metacharacters can run other commands. — `CWE-78` `py:subprocess#security-considerations` `node:child_process#child_processexeccommand-options-callback` — supported
-- PHP's backtick operator and Ruby's backtick method run their string in a shell. — `https://www.php.net/manual/en/language.operators.execution.php` `https://docs.ruby-lang.org/en/master/Kernel.html#method-i-60` — supported: drafter only
+- PHP's backtick operator and Ruby's backtick method run their string in a shell. — `https://www.php.net/manual/en/language.operators.execution.php` `https://docs.ruby-lang.org/en/master/Kernel.html#method-i-60` — supported: round 2
 - Disabled autoescaping puts request data into the page unneutralized. — `CWE-79` — supported
 - Template source built from input is evaluated by the template engine. — `CWE-1336` — supported
 - A client-supplied MongoDB operator changes query logic, and a client-controlled $where runs JavaScript. — `owasp:NoSQL_Security#prevent-nosql-injection` `owasp:NoSQL_Security#examples-of-dangerous-patterns-brief` — supported
@@ -83,7 +84,7 @@ locator is cited at its opening description (a CWE entry's Description).
 - Archive entry names, symlinks and hard links can send writes outside the destination. — `owasp:Path_Traversal_Prevention#archive-extraction` — supported
 - Extraction needs a size limit against decompression bombs. — `CWE-409` — supported
 - The base name of .. is .., so taking the base name alone can still step up. — `go:path/filepath#Base` — supported
-- filepath.Base returns only the last element: . for an empty path, and a separator for one made only of separators. — `go:path/filepath#Base` — supported: drafter only
+- filepath.Base returns only the last element: . for an empty path, and a separator for one made only of separators. — `go:path/filepath#Base` — supported: round 2
 - A checked path must not be decoded again or rebuilt from the raw input. — `owasp:Path_Traversal_Prevention#validate-the-resolved-path` — supported
 - An upload's filename should be replaced or validated before writing. — `owasp:File_Upload#filename-safety` — supported
 - Express res.sendFile takes a relative path only with the root option. — `https://expressjs.com/en/5x/api/response/#ressendfile` — supported
@@ -91,7 +92,7 @@ locator is cited at its opening description (a CWE entry's Description).
 - filepath.IsLocal, added in Go 1.20, is lexical and ignores symlinks. — `go:path/filepath#IsLocal` `godev:go1.20#pathfilepathpkgpathfilepath` — supported
 - os.Root, added in Go 1.24, refuses escapes, including through symlinks. — `go:os#Root` `godev:go1.24#directory-limited-filesystem-access` — supported
 - Resolving, then checking containment by components or a separator-terminated prefix, rejects .. and absolute escapes. — `owasp:Path_Traversal_Prevention#validate-the-resolved-path` `py:pathlib#pathlib.PurePath.is_relative_to` — supported
-- Java's normalize with Path.startsWith, which compares name elements, and Node's path.resolve with a path.relative check are lexical containment checks. — `owasp:Path_Traversal_Prevention#validate-the-resolved-path` — supported: drafter only
+- Java's normalize with Path.startsWith, which compares name elements, and Node's path.resolve with a path.relative check are lexical containment checks. — `owasp:Path_Traversal_Prevention#validate-the-resolved-path` — supported: round 2
 - A lexical check in Java or Node misses a symlink under the base directory. — `owasp:Path_Traversal_Prevention#symbolic-links-and-race-conditions` — supported
 
 ## sec-ssrf
@@ -128,7 +129,7 @@ locator is cited at its opening description (a CWE entry's Description).
 
 - Deserializing untrusted data without ensuring the result is valid is a weakness. — `CWE-502` — supported
 - Loading a pickle or a shelf can execute arbitrary code. — `py:pickle#module-pickle` `py:shelve#module-shelve` — supported
-- Data that could be untrusted or could have been tampered with must never be unpickled. — `py:pickle#module-pickle` — supported: drafter only
+- Data that could be untrusted or could have been tampered with must never be unpickled. — `py:pickle#module-pickle` — supported: round 2
 - marshal is not secure against malicious data. — `py:marshal#module-marshal` — supported
 - Java deserialization of untrusted data is inherently dangerous. — `java:io/ObjectInputStream` — supported
 - Custom readObject and readResolve methods run during deserialization and are attack surface. — `owasp:Deserialization#clear-box-review_2` — supported
@@ -139,7 +140,7 @@ locator is cited at its opening description (a CWE entry's Description).
 - yaml.unsafe_load and Loader=yaml.UnsafeLoader are unsafe loaders, like Loader=yaml.Loader. — `owasp:Deserialization#clear-box-review_1` `gh:yaml/pyyaml/wiki/PyYAML-yaml.load(input)-Deprecation` (UnsafeLoader) — supported: passage quoted by the checker
 - From PyYAML 6.0 yaml.load requires a Loader, and safe_load builds no arbitrary objects. — `gh:yaml/pyyaml/blob/main/CHANGES` (6.0) `https://pyyaml.org/wiki/PyYAMLDocumentation` (Loading YAML) — supported
 - Ruby's Marshal.load and PHP's unserialize can execute code on untrusted input. — `https://docs.ruby-lang.org/en/master/Marshal.html` (Security considerations) `https://www.php.net/manual/en/function.unserialize.php` (Warning) — supported
-- node-serialize's unserialize can execute code from untrusted input, and so can an eval-based decoder. — `https://github.com/advisories/GHSA-q4v7-4rhw-9hqm` `CWE-95` — supported: advisory read by the drafter, the checker could not load the CVE record
+- node-serialize's unserialize can execute code from untrusted input, and so can an eval-based decoder. — `https://github.com/advisories/GHSA-q4v7-4rhw-9hqm` `CWE-95` — supported: round 2, against the advisory
 - BinaryFormatter and LosFormatter deserialize unrestricted types, and BinaryFormatter throws from .NET 9. — `https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-security-guide` (opening warning, Dangerous alternatives) — supported
 - Data-only formats decoded into fixed types greatly reduce the risk. — `owasp:Deserialization#using-alternative-data-formats` — supported
 - ObjectInputFilter restricts which classes deserialize. — `java:io/ObjectInputFilter` — supported
