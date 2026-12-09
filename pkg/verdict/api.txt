@@ -574,6 +574,9 @@ type ReadyResponse struct {
 	Ready, GateFailed bool
 }
     ReadyResponse carries the merge-readiness advisory and gate outcome.
+    Ready is full readiness; GateFailed (set only with Check) is true when the
+    recommendation is not review, so a blocker only the review can clear leaves
+    Ready false and GateFailed false.
 
 type RecordRequest struct {
 	Invocation

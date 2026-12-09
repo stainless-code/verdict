@@ -1,9 +1,10 @@
 // Package readycore is the ready verb's domain service: the readiness
 // advisory over live PR state (checks, threads, draft/conflict,
-// description). Advisory runs exit 0; --check gates for hooks and CI. All
-// gh reads go through the injected commander; the probe stderr stages
-// beside the bundle as an owner-only sidecar. internal/ready owns argv
-// parsing, progress routing, envelope rendering, and exit mapping.
+// description). Advisory runs exit 0; --check exits 0 when the
+// recommendation is review. All gh reads go through the injected
+// commander; the probe stderr stages beside the bundle as an owner-only
+// sidecar. internal/ready owns argv parsing, progress routing, envelope
+// rendering, and exit mapping.
 package readycore
 
 import (
@@ -31,14 +32,16 @@ import (
 )
 
 // Request carries the resolved ready invocation: the shared read runtime
-// plus the --check gate flag.
+// plus the --check gate flag. Check is the CLI's exit gate alone, so it stays
+// out of the MCP tool schema (`json:"-"`): the MCP tool is the advisory read,
+// like report, and cannot fail an exit.
 type Request struct { //nolint:govet // field grouping documents the request surface
 	core.ReadRequest
 	WaitFor     string `enum:"build" json:"wait_for"`
 	Timeout     string
 	PollRuntime PollRuntime `json:"-"`
-	Check       bool
-	Filter      bool `json:"-"`
+	Check       bool        `json:"-"`
+	Filter      bool        `json:"-"`
 	Warnings    []string
 }
 
@@ -53,7 +56,7 @@ type Response struct { //nolint:govet // field grouping documents the response s
 	Warnings   []string
 	Data       *Data
 	Ready      bool
-	GateFailed bool
+	GateFailed bool // --check failed: the recommendation is not review
 }
 
 // Data is the ready verb's --json data profile. Field order is the published
@@ -151,6 +154,11 @@ const (
 	kindComplianceConflict = "compliance-conflict"
 )
 
+// kindStoreUnreadable is a findings store that exists but cannot be read.
+// record and post refuse the same store, so neither the author nor the review
+// can clear it: an operator restores or removes the file.
+const kindStoreUnreadable = "store-unreadable"
+
 const hashSep = "#"
 
 const (
@@ -229,6 +237,11 @@ func (st *state) runtime() *core.Runtime {
 	return st.req.Runtime
 }
 
+// finish builds the response. The --check gate follows the recommendation, not
+// the blocker list: it guards the review, so a blocker only the review can
+// clear (its own pending check, owed work) must not stop the review from
+// running. Ready keeps its full meaning; a recommendation not set fails the
+// gate.
 func (st *state) finish() *Response {
 	st.emitHuman()
 	next := "nudge the author instead of reviewing"
@@ -246,7 +259,7 @@ func (st *state) finish() *Response {
 		Warnings:   st.warnings,
 		Data:       st.data(),
 		Ready:      st.ready,
-		GateFailed: st.req.Check && !st.ready,
+		GateFailed: st.req.Check && st.rec != recReview,
 	}
 }
 
@@ -715,19 +728,23 @@ func policyFindings(entries []any) []config.FindingView {
 	return out
 }
 
-// unknownComplianceBlocker names what could not be read: a refused findings
-// store carries its own refusal, because re-fetching does not rebuild it.
+// unknownComplianceBlocker names what could not be read. A refused findings
+// store carries its own refusal under its own kind, because neither re-fetching
+// nor reviewing rebuilds it; a capture that does not verify is the fetch's to
+// redo.
 func unknownComplianceBlocker(storeProblem string) Blocker {
-	blocker := Blocker{
+	if storeProblem != "" {
+		return Blocker{
+			Kind:   kindStoreUnreadable,
+			Detail: storeProblem,
+			Action: "restore or rebuild the findings store, then re-run ready",
+		}
+	}
+	return Blocker{
 		Kind:   kindComplianceUnknown,
 		Detail: "captured provenance unavailable",
 		Action: "re-fetch the bundle so captured requirements verify",
 	}
-	if storeProblem != "" {
-		blocker.Detail = storeProblem
-		blocker.Action = "restore or rebuild the findings store, then re-run ready"
-	}
-	return blocker
 }
 
 func computeReadiness(st *state) {
@@ -749,32 +766,38 @@ func computeReadiness(st *state) {
 			st.rec = recWait
 		case authorOwned(st.blockers):
 			st.rec = "nudge-author"
-		case slices.ContainsFunc(st.blockers, signalUnknown):
+		case slices.ContainsFunc(st.blockers, nobodyOwned):
 			st.rec = recWait
 		}
 	}
 }
 
 // reviewerKinds are the blockers only the review side can clear: owed review
-// work, a store or capture to rebuild, an exclusion to settle. Nudging the
-// author over them points at the wrong person.
+// work, a capture to re-fetch, an exclusion to settle. Nudging the author over
+// them points at the wrong person.
 var reviewerKinds = []string{
 	kindProfileWork, kindCompliancePending, kindReviewInsufficient, kindComplianceUnknown, kindComplianceConflict,
 }
 
-// authorOwned reports whether any blocker is the author's to clear. A signal
-// nobody could read is not.
+// nobodyKinds are the blockers neither the author nor the review can clear: a
+// signal nobody could read, a findings store record and post refuse. The
+// advice is to wait, so the --check gate fails before the review is spent.
+var nobodyKinds = []string{kindSignalUnknown, kindStoreUnreadable}
+
+// authorOwned reports whether any blocker is the author's to clear.
 func authorOwned(blockers []Blocker) bool {
 	return slices.ContainsFunc(blockers, func(b Blocker) bool {
-		return !signalUnknown(b) && !slices.Contains(reviewerKinds, b.Kind)
+		return !nobodyOwned(b) && !slices.Contains(reviewerKinds, b.Kind)
 	})
 }
+
+func nobodyOwned(b Blocker) bool { return slices.Contains(nobodyKinds, b.Kind) }
 
 func signalUnknown(b Blocker) bool { return b.Kind == kindSignalUnknown }
 
 // appendComplianceBlocker makes the captured policy part of readiness: a
-// blocking finding, pending required check, or unverified capture is a
-// blocker, never a pass.
+// blocking finding, pending required check, unverified capture, or unreadable
+// store is a blocker, never a pass.
 func appendComplianceBlocker(st *state) {
 	comp := st.policy
 	if comp == nil || !comp.HasPolicy {

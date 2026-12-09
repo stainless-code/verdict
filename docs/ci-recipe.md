@@ -48,7 +48,9 @@ head, so no fork code runs beside your secrets (see the manual's _Every PR_).
    `full.diff`, `toc.txt`, `roles.txt`).
 4. **Readiness pre-check** — `verdict ready <repo> <pr> --check` fails fast
    when the PR is not reviewable (failing CI, open threads, draft), saving
-   agent spend before the expensive steps.
+   agent spend before the expensive steps. A requirement only the review can
+   meet (such as `head-current`) does not stop it: the exit follows the
+   recommendation, and `review` exits 0.
 5. **Agent review** — `verdict run <repo> <pr> --agent "$VERDICT_AGENT"`
    spawns your agent once against the fetched bundle. The Action's `agent` input chooses the
    agent: it sets `VERDICT_AGENT` in the step's `env:` (one of `claude`, `codex`,
@@ -94,7 +96,12 @@ Branch protection should require the recipe's job name (`review + merge gate` in
 example). The gate composes two machine exits, both documented in the
 operator manual:
 
-- `ready --check`: 0 reviewable, 1 blockers-or-wait, 2 usage, 3 tool error.
+- `ready --check`: 0 reviewable (recommendation `review`), 1 `wait` or
+  `nudge-author`, 2 usage, 3 tool error. A check that is still running does
+  not block (`ready` exits 0); use `--wait-for build --timeout <duration>` to
+  wait for it. A
+  `mergeable: UNKNOWN` warning does not block either; re-run `ready` if it
+  persists.
 - `gate --max-severity <tier> [--require-head]`, with the `--live` and
   `--coverage` postures (defaults `auto` and `require`):
   0 every requested dimension passed (a skip is neutral), 1 a dimension
