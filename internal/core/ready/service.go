@@ -32,14 +32,16 @@ import (
 )
 
 // Request carries the resolved ready invocation: the shared read runtime
-// plus the --check gate flag.
+// plus the --check gate flag. Check is the CLI's exit gate alone, so it stays
+// out of the MCP tool schema (`json:"-"`): the MCP tool is the advisory read,
+// like report, and cannot fail an exit.
 type Request struct { //nolint:govet // field grouping documents the request surface
 	core.ReadRequest
 	WaitFor     string `enum:"build" json:"wait_for"`
 	Timeout     string
 	PollRuntime PollRuntime `json:"-"`
-	Check       bool
-	Filter      bool `json:"-"`
+	Check       bool        `json:"-"`
+	Filter      bool        `json:"-"`
 	Warnings    []string
 }
 

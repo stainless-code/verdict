@@ -388,7 +388,6 @@ func wirePost(ctx context.Context, b *bindings, req *postcore.Request) error {
 func decodeReady(req *readycore.Request, a *args) {
 	a.str(argRepo, &req.Repo)
 	a.str(argPr, &req.Pr)
-	a.boolean("check", &req.Check)
 	a.str("wait_for", &req.WaitFor)
 	a.str("timeout", &req.Timeout)
 }
