@@ -407,7 +407,7 @@ stage_tap() {
 stage_client() {
   [ -n "${VERDICT_CLIENT_DIR:-}" ] || die "VERDICT_CLIENT_DIR is not set; it names where the client goes"
   node clients/ts/scripts/gen-ts-types.mjs --check
-  without_secrets bun install --cwd clients/ts --frozen-lockfile
+  without_secrets bun install --cwd clients/ts --frozen-lockfile --ignore-scripts
   without_secrets clients/ts/node_modules/.bin/tsc -p clients/ts/tsconfig.json --outDir "$VERDICT_CLIENT_DIR"
   # Graded here too, so a source layout the release would refuse fails first.
   require_client

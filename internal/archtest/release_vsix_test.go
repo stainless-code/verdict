@@ -48,7 +48,7 @@ func checkBuildJobHoldsNothing(t *testing.T, id string, job []string) {
 // repository installs the extension's packages, or any set it does not need.
 func TestReleaseWriteJobsInstallNoExtension(t *testing.T) {
 	jobs := releaseJobs(t)
-	writers := writingJobs(t, jobs)
+	writers := writingJobs(t)
 	if !slices.Equal(writers, []string{"release"}) {
 		t.Errorf("release.yml jobs holding contents: write = %q; want only release", writers)
 	}
@@ -89,19 +89,12 @@ func checkPublisherJob(t *testing.T, id string, job []string, wants ...string) {
 	}
 }
 
-// writingJobs names the jobs that can write the repository, by their own
-// permissions or, declaring none, the workflow's.
-func writingJobs(t *testing.T, jobs map[string][]string) []string {
+// writingJobs names release.yml's jobs that can write the repository.
+func writingJobs(t *testing.T) []string {
 	t.Helper()
-	workflow := readRepoFile(t, moduleRoot(t), ".github/workflows/release.yml")
-	inherited := permissionsAt(strings.Split(workflow, "\n"), "")
 	var writers []string
-	for id, job := range jobs {
-		permissions := jobPermissions(job)
-		if permissions == nil {
-			permissions = inherited
-		}
-		if slices.Contains(permissions, "contents: write") {
+	for id, permissions := range grantedJobs(t, signingWorkflow) {
+		if slices.Contains(permissions, "contents: write") || slices.Contains(permissions, "write-all") {
 			writers = append(writers, id)
 		}
 	}

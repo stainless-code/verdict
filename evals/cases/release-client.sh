@@ -106,7 +106,7 @@ assert_eq "it leaves the files of both sources" "index.d.ts index.js types.gen.d
   "$(cd "$BUILT" && echo *)"
 assert_file_grep "the generated types were checked" "$LOG" '^gen-check$' -E
 assert_file_grep "the compiler install held no credential" "$LOG" \
-  '^bun install --cwd clients/ts --frozen-lockfile \[\]$' -E
+  '^bun install --cwd clients/ts --frozen-lockfile --ignore-scripts \[\]$' -E
 assert_file_grep "the compiler held no credential" "$LOG" "^tsc -p clients/ts/tsconfig\.json --outDir $BUILT \[\]\$" -E
 assert_file_nogrep "the client stage writes and publishes nowhere" "$LOG" '^(gh|git|npm|publish-npm) ' -E
 
