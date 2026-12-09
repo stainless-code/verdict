@@ -14,6 +14,7 @@ import (
 
 	"github.com/stainless-code/verdict/internal/atomic"
 	"github.com/stainless-code/verdict/internal/azure"
+	"github.com/stainless-code/verdict/internal/bitbucket"
 	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/core/threads"
@@ -1229,62 +1230,63 @@ func fetchBitbucket(ctx context.Context, ctx2 *fetchRunCtx, req *Request) error 
 	if err := r.needTool("curl"); err != nil {
 		return err
 	}
-	auth, ref := bitbucketAuth(ctx2)
+	auth, base, ref := bitbucket.Resolve(ctx2.env, repo, pr)
+	if ref != nil {
+		return refusalErr(ref)
+	}
+	meta, ref := bitbucketMeta(ctx, r, dir, auth, base)
 	if ref != nil {
 		return ref
 	}
-	base := "https://api.bitbucket.org/2.0/repositories/" + repo + "/pullrequests/" + pr
-	meta, ref := bitbucketMeta(ctx, r, dir, auth, base)
+	head, ref := bitbucketCapturedHead(ctx, r, auth, base, meta)
 	if ref != nil {
 		return ref
 	}
 	if ref := bitbucketDiff(ctx, r, dir, auth, base); ref != nil {
 		return ref
 	}
-	ds, ref := bitbucketThreads(ctx, r, dir, auth, base, pr, bitbucketHead(meta))
+	ds, ref := bitbucketThreads(ctx, r, dir, auth, base, pr, head)
 	if ref != nil {
 		return ref
 	}
 	doc, normErr := normalizeBitbucket(meta, ds)
+	if normErr == nil {
+		doc.Set(keyHeadSHA, head)
+	}
 	return writePRJSON(dir, "Bitbucket PR", pr, doc, normErr)
 }
 
-// bitbucketAuth owns the token/user-password gate.
-func bitbucketAuth(ctx2 *fetchRunCtx) (curlauth.Credential, *core.RefusalError) {
-	return bitbucketAuthFor(ctx2.env)
+// bitbucketCapturedHead names the head the bundle records. An answer with no
+// state or head commit is not a pull request. A head that cannot be resolved
+// is recorded as the host abbreviated it, which no approval accepts.
+func bitbucketCapturedHead(
+	ctx context.Context, r *session, auth curlauth.Credential, base, meta string,
+) (string, *core.RefusalError) {
+	short := bitbucketHead(meta)
+	if short == "" || jq.StrOf(decodedMap(meta)[keyState]) == "" {
+		return "", &core.RefusalError{Code: CodeFetchFailed, Message: "bitbucket PR answer names no state or head commit"}
+	}
+	head, err := bitbucket.HeadHash(base, short, func(url string) (string, error) {
+		res, err := r.curlFetch(ctx, auth, flagCurlFail, url)
+		return res.Stdout, err
+	})
+	if err != nil {
+		r.Warn("bitbucket: " + err.Error() + " — the bundle records the abbreviated hash, and an approval on it is refused")
+		//nolint:nilerr // an unresolved head degrades to the abbreviated hash with a warning; no approval accepts it
+		return short, nil
+	}
+	return head, nil
 }
 
-// bitbucketAuthFor is bitbucketAuth over an explicit environment: the threads
-// refresh has no fetchRunCtx but needs the same credential gate.
+// refusalErr hands a refusal on as an error with its published code intact; a
+// wrap would bury the code the operator reads.
+func refusalErr(ref *core.RefusalError) error { return ref }
+
+// bitbucketAuthFor is the token/user-password gate alone, for a caller that
+// holds no pull position.
 func bitbucketAuthFor(env map[string]string) (curlauth.Credential, *core.RefusalError) {
-	token, _ := env["BITBUCKET_TOKEN"]
-	user, _ := env["BITBUCKET_USERNAME"]
-	pass, _ := env["BITBUCKET_PASSWORD"]
-	switch {
-	case token != "":
-		auth, err := curlauth.Header("Authorization", "Bearer "+token)
-		if err != nil {
-			return curlauth.Credential{}, &core.RefusalError{
-				Code:    codeAuthMissing,
-				Message: "BITBUCKET_TOKEN carries a line break — refusing to build a curl config",
-			}
-		}
-		return auth, nil
-	case user != "" && pass != "":
-		auth, err := curlauth.Basic(user, pass)
-		if err != nil {
-			return curlauth.Credential{}, &core.RefusalError{
-				Code:    codeAuthMissing,
-				Message: "BITBUCKET_USERNAME/BITBUCKET_PASSWORD carry a line break — refusing to build a curl config",
-			}
-		}
-		return auth, nil
-	default:
-		return curlauth.Credential{}, &core.RefusalError{
-			Code:    codeAuthMissing,
-			Message: "bitbucket needs BITBUCKET_TOKEN (Bearer) or BITBUCKET_USERNAME+BITBUCKET_PASSWORD",
-		}
-	}
+	auth, _, ref := bitbucket.APIBase(env)
+	return auth, ref
 }
 
 // bitbucketMeta owns the PR read with its stderr sidecar.
@@ -1346,6 +1348,18 @@ func bitbucketThreads(
 }
 
 func bitbucketPages(ctx context.Context, r *session, auth curlauth.Credential, first string) ([]any, bool, *core.RefusalError) {
+	out, truncated, err := bitbucketWalk(ctx, r, auth, first)
+	if ref, ok := errors.AsType[*core.RefusalError](err); ok {
+		return nil, true, ref
+	}
+	bitbucketWarnPaging(r, err, truncated)
+	//nolint:nilerr // a failed page is a warning path: the partial list and its truncated flag still return
+	return out, err != nil || truncated, nil
+}
+
+// bitbucketWalk follows one list. truncated is a page cap or a repeated
+// cursor; err is a page that was refused or could not be read.
+func bitbucketWalk(ctx context.Context, r *session, auth curlauth.Credential, first string) ([]any, bool, error) {
 	out, truncated, _, err := pageWalk(ctx, first, providerMaxPages,
 		func(ctx context.Context, u string) ([]any, string, error) {
 			target, ok := resolveOnOrigin(first, u)
@@ -1356,17 +1370,16 @@ func bitbucketPages(ctx context.Context, r *session, auth curlauth.Credential, f
 			if perr != nil {
 				return nil, "", internalErrorf("bitbucket page unreadable: %v", perr)
 			}
-			return jq.Elements(m["values"]), bitbucketNext(m), nil
+			rows, next, ok := bitbucket.PageRows(m)
+			if !ok {
+				return nil, "", internalErrorf("bitbucket page unreadable: no row list, or an unreadable next URL")
+			}
+			return rows, next, nil
 		})
-	if ref, ok := errors.AsType[*core.RefusalError](err); ok {
-		return nil, true, ref
-	}
-	bitbucketWarnPaging(r, err, truncated)
 	if out == nil {
 		out = []any{}
 	}
-	//nolint:nilerr // a failed page is a warning path: the partial list and its truncated flag still return
-	return out, err != nil || truncated, nil
+	return out, truncated, err
 }
 
 // bitbucketWarnPaging surfaces a partial or early-stopped page walk.
@@ -1400,20 +1413,7 @@ func bitbucketPage(ctx context.Context, r *session, auth curlauth.Credential, u 
 	return m, nil
 }
 
-// bitbucketNext reads `.next // empty` from a decoded page.
-func bitbucketNext(m map[string]any) string {
-	if next, has := m["next"]; has && next != nil {
-		if s := jq.R(next); s != nullStr {
-			return s
-		}
-	}
-	return ""
-}
-
 func splitBitbucketComments(cm []any) (inline, reviews []any) {
-	if !noteObjectsValid(cm) {
-		return []any{}, []any{}
-	}
 	var in, rev []any
 	for _, e := range cm {
 		if bitbucketInline(e) {

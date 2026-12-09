@@ -89,6 +89,8 @@ type parityWire struct {
 	endless func(line string) (core.Result, bool)
 	// unsignalled are last pages that do not say they are the last one.
 	unsignalled map[string]string
+	// ids maps a story id onto the host's own, for a host whose ids are numbers.
+	ids         map[string]string
 	resolvedKey string
 	// ci names the route ready's CI read hits.
 	ci string
@@ -114,6 +116,75 @@ var parityWires = map[string]parityWire{
 			return strings.ReplaceAll(stdout, `"username": "verdict-bot"`, `"username": "mallory"`)
 		},
 	},
+	"bitbucket": {
+		routes: bitbucketParity, resolvedKey: "resolved", threadPages: bitbucketThreadPages,
+		ci: bitbucketFollow + bitbucketAPI + "/statuses?pagelen=100", endless: endlessBitbucket(),
+		ids: map[string]string{"A": "101", "B": "102", "C": "103", "D": "105", "G": "108"},
+		unsignalled: map[string]string{
+			"unreadable paging signal": bitbucketLastPage(`"next":7`),
+			"empty paging signal":      bitbucketLastPage(`"next":""`),
+			"rows that are no comment": `{"values":[null]}`,
+			"no rows":                  `{"pagelen":100}`,
+		},
+		// Another account carries the same nickname; only the uuid tells them apart.
+		forge: func(stdout string) string { return strings.ReplaceAll(stdout, "{u-bot}", "{u-mallory}") },
+	},
+}
+
+const (
+	bitbucketRead   = "curl --config - -sf "
+	bitbucketFollow = "curl --config - -sfL "
+	bitbucketRepo   = "https://api.bitbucket.org/2.0/repositories/acme/app"
+	bitbucketAPI    = bitbucketRepo + "/pullrequests/7"
+)
+
+// bitbucketLastPage is a last page of one comment with the given paging.
+func bitbucketLastPage(paging string) string {
+	return `{"values":[{"id":109,"content":{"raw":"x"},"inline":{"path":"a.go","to":1}}],` + paging + `}`
+}
+
+func bitbucketThreadPages() []string {
+	return []string{
+		bitbucketFollow + bitbucketAPI + "/comments?pagelen=100",
+		bitbucketFollow + bitbucketAPI + "/comments?page=2",
+	}
+}
+
+// endlessBitbucket hands out a fresh next URL on every page.
+func endlessBitbucket() func(string) (core.Result, bool) {
+	pages := 0
+	return func(line string) (core.Result, bool) {
+		if !strings.HasPrefix(line, bitbucketFollow+bitbucketAPI+"/comments") {
+			return core.Result{}, false
+		}
+		pages++
+		return core.Result{Stdout: `{"values":[],"next":"` + bitbucketAPI + `/comments?page=x` + strconv.Itoa(pages) + `"}`}, true
+	}
+}
+
+func bitbucketParity(t *testing.T, story *parityStory) parityRoutes {
+	t.Helper()
+	pages := bitbucketThreadPages()
+	rows := make([]any, 0, len(story.Changed))
+	for _, path := range story.Changed {
+		rows = append(rows, map[string]any{"new": map[string]any{"path": path}, "status": "modified"})
+	}
+	pull := map[string]any{
+		"state": "OPEN", "draft": false, "summary": map[string]any{"raw": parityBody},
+		"source":       map[string]any{"commit": map[string]any{"hash": parityNewHead}},
+		"participants": []any{},
+	}
+	check := map[string]any{"type": "git_mergeability_check", "status": "PASSED", "reason": "clean", "required": true, "blocking": false}
+	return parityRoutes{
+		pages[0]:                     {Stdout: fixture(t, "bitbucket/threads-1.json")},
+		pages[1]:                     {Stdout: fixture(t, "bitbucket/threads-2.json")},
+		bitbucketRead + bitbucketAPI: marshal(t, pull),
+		bitbucketRead + "https://api.bitbucket.org/2.0/user":     {Stdout: `{"uuid":"{u-bot}","nickname":"verdict-bot"}`},
+		bitbucketFollow + bitbucketAPI + "/mergeability/checks":  marshal(t, map[string]any{"values": []any{check}}),
+		bitbucketFollow + bitbucketAPI + "/statuses?pagelen=100": {Stdout: `{"values":[]}`},
+		bitbucketFollow + bitbucketRepo + "/diffstat/" + parityNewHead + ".." + parityHead + "?topic=false&pagelen=100": marshal(t,
+			map[string]any{"values": rows}),
+	}
 }
 
 // githubLastPage is one page holding one thread, with the given paging signal.
@@ -260,10 +331,12 @@ func writeParityBundle(t *testing.T, provider string, story *parityStory) {
 	}
 }
 
+func parityEnv() map[string]string { return map[string]string{"BITBUCKET_TOKEN": "parity-token"} }
+
 func parityRequest(host *parityHost) core.ReadRequest {
 	return core.ReadRequest{
 		Runtime: &core.Runtime{
-			Env:       map[string]string{},
+			Env:       parityEnv(),
 			Now:       func() time.Time { return time.Time{} },
 			Commander: host,
 		},
@@ -300,7 +373,7 @@ func TestHostParity(t *testing.T) {
 			writeParityBundle(t, provider, story)
 			host := &parityHost{t: t, routes: wire.routes(t, story)}
 			assertCounts(t, provider, host, story)
-			assertWaitRows(t, provider, host, story, wire.resolvedKey)
+			assertWaitRows(t, provider, host, story, &wire)
 			assertCalibrate(t, host, story)
 		})
 	}
@@ -310,7 +383,7 @@ func TestHostParity(t *testing.T) {
 func assertCounts(t *testing.T, provider string, host *parityHost, story *parityStory) {
 	t.Helper()
 	assertReady(t, host, story)
-	recheck, reason, err := postcore.RecheckThreads(t.Context(), host, nil, provider, parityRepo, parityPR, t.TempDir())
+	recheck, reason, err := postcore.RecheckThreads(t.Context(), host, parityEnv(), provider, parityRepo, parityPR, t.TempDir())
 	if err != nil || recheck != story.Open {
 		t.Errorf("approval recheck = %d, %q, %v; want %d open", recheck, reason, err, story.Open)
 	}
@@ -358,7 +431,7 @@ func reportCount(t *testing.T, host *parityHost) int {
 
 // assertWaitRows reads the pr-wait observation and checks it carries the same
 // resolution for every inline thread.
-func assertWaitRows(t *testing.T, provider string, host *parityHost, story *parityStory, key string) {
+func assertWaitRows(t *testing.T, provider string, host *parityHost, story *parityStory, wire *parityWire) {
 	t.Helper()
 	req := parityRequest(host)
 	snapshot, err := (&readycore.WaitProbe{}).Read(t.Context(), &req, provider, "review-changed")
@@ -371,10 +444,22 @@ func assertWaitRows(t *testing.T, provider string, host *parityHost, story *pari
 	}
 	resolved := map[string]bool{}
 	for _, row := range rows {
-		resolved[jq.StrOf(row["id"])] = row[key] == true
+		resolved[jq.StrOf(row["id"])] = row[wire.resolvedKey] == true
 	}
-	assertRows(t, resolved, story.OpenIDs, false)
-	assertRows(t, resolved, story.ResolvedIDs, true)
+	assertRows(t, resolved, wire.hostIDs(story.OpenIDs), false)
+	assertRows(t, resolved, wire.hostIDs(story.ResolvedIDs), true)
+}
+
+// hostIDs renders story ids as the host spells them.
+func (w *parityWire) hostIDs(ids []string) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if own, ok := w.ids[id]; ok {
+			id = own
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 func assertRows(t *testing.T, resolved map[string]bool, ids []string, want bool) {
@@ -481,7 +566,7 @@ func assertEveryGateRefuses(t *testing.T, provider string, host *parityHost) {
 	if _, ref := readycore.Run(t.Context(), &readycore.Request{ReadRequest: parityRequest(host)}); ref == nil {
 		t.Error("ready advised over a short thread read")
 	}
-	if open, _, err := postcore.RecheckThreads(t.Context(), host, nil, provider, parityRepo, parityPR, t.TempDir()); err == nil {
+	if open, _, err := postcore.RecheckThreads(t.Context(), host, parityEnv(), provider, parityRepo, parityPR, t.TempDir()); err == nil {
 		t.Errorf("approval recheck counted %d over a short thread read", open)
 	}
 	if got := reportCount(t, host); got != -1 {

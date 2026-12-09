@@ -58,7 +58,7 @@ func hostFor(provider string) (hostWriter, hostReader, hostResolver) {
 	case providerForgejo:
 		return forgejoHost{}, forgejoHost{}, nil
 	case providerBitbucket:
-		return bitbucketHost{}, bitbucketHost{}, nil
+		return bitbucketHost{}, bitbucketHost{}, bitbucketHost{}
 	case providerAzure:
 		return azureHost{}, azureHost{}, nil
 	default:
@@ -72,6 +72,8 @@ func replierFor(provider string) hostReplier {
 		return githubHost{}
 	case providerGitLab:
 		return gitlabHost{}
+	case providerBitbucket:
+		return bitbucketHost{}
 	default:
 		return nil
 	}

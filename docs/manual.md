@@ -791,8 +791,15 @@ self-authored (a human or forged thread refuses `not-verdict-authored`).
 `--dry-run` lists the plan and makes zero writes; a real run makes one host
 write per thread, marks them resolved in `threads.json`, and writes
 `threads-resolve.json` (provider, repo, PR, head, timestamp, `resolved[]`,
-`skipped[]` with reasons). GitHub and GitLab carry the mutation; Forgejo
-refuses typed because its API has no documented resolve endpoint.
+`skipped[]` with reasons). GitHub, GitLab, and Bitbucket carry the mutation;
+Forgejo refuses typed because its API has no documented resolve endpoint. On
+Bitbucket the resolve call answers 409 for a comment that is already resolved,
+which is the state asked for, so it counts as done; it answers 403 for a comment
+that is not top level (a reply whose parent was deleted reads as a thread of its
+own), and the refusal says so. A comment id that is not a plain number, or a
+repository or pull request that does not name one pull request, refuses before
+any credential is used. A comment whose `resolution` is anything but an object
+counts as open and is reported as unreadable.
 
 `verdict drain owner/repo N [--provider p] [--max-threads 1-100] [--agent name]
 [--timeout s] [--allow-agent-tooling] [--allow-agent-shell] [-- args...] [--post]
@@ -820,7 +827,9 @@ refreshes threads and the login. A thread now resolved, answered in the
 secret-shaped body refuses `post-secret-shaped` before any write. Each posted
 reply carries a hidden `<!-- verdict-reply thread=… to=… -->` marker, so the next
 threads refresh reads it as verdict-authored. Bodies have mentions neutralized.
-GitHub replies to the root comment and GitLab adds a discussion note; `withdraw`
+GitHub replies to the root comment, GitLab adds a discussion note, and Bitbucket
+posts a comment under the root (a 403 from a parent that is not top level
+refuses by name); `withdraw`
 also resolves through the host's existing resolve call. Where a host takes a
 reply but has no resolve call, the withdrawal ends at the reply: its `posted[]`
 row carries `resolve_by_hand: true`, the run prints `replied; resolve by hand`,
@@ -2063,15 +2072,16 @@ read-only with mutation class `noLocalWrites` and is available in read-only
 mode. `ready` accepts `wait_for: "build"` and `timeout` through MCP with the
 same 50-second cap.
 
-| Host   | `pr-wait` and `ready --wait-for build`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub | Supported through `gh`; PR REST reads send `If-None-Match` when an ETag is returned. GraphQL view/thread reads do not support conditional GET.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| GitLab | Supported through `glab`, on the same reads `ready` uses. The check rollup is the merge request's head pipeline, counted only when it ran for the current source head: a branch or detached pipeline must be on that head, and a merged-results or merge-train pipeline (a synthetic merge commit) must list it as a parent, so one for an older push reads as no check yet. The parent test does not check the target side: after the target branch moves, a green merged-results pipeline for the same head still reads as current until GitLab publishes the next one (GitLab itself re-gates the merge on that new pipeline). A `locked` MR (merge in progress) reads as open, never closed. `review-changed` compares approvals and each discussion's resolution and note count, ignoring the API's order. A refusal carries the start of `glab`'s own error. Other hosts refuse. |
+| Host      | `pr-wait` and `ready --wait-for build`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub    | Supported through `gh`; PR REST reads send `If-None-Match` when an ETag is returned. GraphQL view/thread reads do not support conditional GET.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Bitbucket | Supported through `curl`, on the same reads `ready` uses: the pull request (state, draft flag, `participants`) and its commit statuses, which cover every commit pushed to it and so count only when their link names the head. Bitbucket abbreviates the head, and an abbreviation is never compared: it is resolved through the commit read and accepted only as a full 40-digit hash that starts with it, so a head that cannot be resolved reads as no observation and the wait retries. A statuses read that fails refuses under `checks-green` and `checks-done` and reads as unknown under the other conditions. `review-changed` compares each participant's approval and review state and each comment thread's resolution and comment count, ignoring the API's order.                                                                                                       |
+| GitLab    | Supported through `glab`, on the same reads `ready` uses. The check rollup is the merge request's head pipeline, counted only when it ran for the current source head: a branch or detached pipeline must be on that head, and a merged-results or merge-train pipeline (a synthetic merge commit) must list it as a parent, so one for an older push reads as no check yet. The parent test does not check the target side: after the target branch moves, a green merged-results pipeline for the same head still reads as current until GitLab publishes the next one (GitLab itself re-gates the merge on that new pipeline). A `locked` MR (merge in progress) reads as open, never closed. `review-changed` compares approvals and each discussion's resolution and note count, ignoring the API's order. A refusal carries the start of `glab`'s own error. Other hosts refuse. |
 
 One per-host capability table drives `ready` and `pr-wait` alike: it is the
 single source of the providers `--provider` accepts, the MCP `pr_wait` schema
 enum, and the refusal, so no host is advertised before its live reads exist. A
-host outside it — Forgejo, Bitbucket, Azure — refuses `provider-unimplemented`
+host outside it — Forgejo, Azure — refuses `provider-unimplemented`
 before any host command runs, listing the supported hosts.
 
 The saved bundle's provider is used when present; otherwise `pr-wait` defaults
@@ -8517,12 +8527,12 @@ shape from another host (`PR.json` normalized to one schema: `provider`,
 `write_toc_roles` and the whole validate+merge path run unchanged — anchors
 validate against `full.diff` hunks regardless of host. `record`, `report`,
 `triage`, `show`, `next` work on provider bundles as-is. `post` submits to
-GitHub, GitLab, Forgejo, Bitbucket, and Azure DevOps; `ready` advises on GitHub
-and GitLab (the same capability table that gates `pr-wait`), plain
-`calibrate` joins live threads on both, and `adopt` merges into any bundle
+GitHub, GitLab, Forgejo, Bitbucket, and Azure DevOps; `ready` advises on GitHub,
+GitLab, and Bitbucket (the same capability table that gates `pr-wait`), plain
+`calibrate` joins live threads on all three, and `adopt` merges into any bundle
 verdict can post to (its re-anchor reads the stored hunks and never shells a
 host CLI). `post` on `gitcafe`, and `ready` and plain
-`calibrate` on any host but GitHub and GitLab, refuse typed, while `adopt` into
+`calibrate` on any other host, refuse typed, while `adopt` into
 a host without a submit path refuses `provider-unimplemented` naming the host,
 and `calibrate --probe` grades any bundle offline. The refusal names the gap
 rather than an impossibility: each remaining host still needs its own submit
@@ -8540,15 +8550,13 @@ a reviewer vote keyed by an identity verdict does not resolve, so `approve` and
 threads plus the body thread, with a warning. `review_verdicts` stays as the
 compatibility sum `approve && request_changes` for consumers written before the
 split, and carries no reason of its own — the two flags explain it; new readers
-branch on those two flags. `thread_resolution` is true on GitHub and GitLab:
-`threads resolve` closes a verdict-authored thread through `resolveReviewThread`
-or GitLab's discussion resolved flag.
+branch on those two flags. `thread_resolution` is true on GitHub, GitLab, and
+Bitbucket: `threads resolve` closes a verdict-authored thread through
+`resolveReviewThread`, GitLab's discussion resolved flag, or Bitbucket's
+`/2.0/repositories/{workspace}/{repo_slug}/pullrequests/{id}/comments/{comment_id}/resolve`.
 Forgejo has no documented resolve endpoint and Azure DevOps's thread-status
 write is not wired yet, so `thread_resolution` reads false there and on every
-fetch-only host. Bitbucket does publish a resolve endpoint —
-`/2.0/repositories/{workspace}/{repo_slug}/pullrequests/{id}/comments/{comment_id}/resolve` —
-but verdict has not wired thread resolution for it yet, so it reads false there
-too; resolution stays a host-CLI step the prompts hand back to the agent. `unsupported` carries
+fetch-only host. `unsupported` carries
 one machine-readable code per absent capability, keyed by capability name:
 
 | Code                       | Meaning                                                                                           |
@@ -8558,6 +8566,7 @@ one machine-readable code per absent capability, keyed by capability name:
 | `no-approve-verdict`       | the host posts but cannot record an approval (no approve review event); the post comments instead |
 | `no-inline-anchors`        | the host takes a body but no anchored comment                                                     |
 | `no-resolve-mutation`      | verdict has no thread-resolve call for this host                                                  |
+| `no-reactions-api`         | the host publishes no reactions, so `calibrate --reactions` has nothing to read                   |
 | `unknown-host`             | the provider is not one verdict reads                                                             |
 
 **Linked issues are GitHub-only in this build.** A GitLab, GitCafe, Forgejo,
@@ -8576,7 +8585,7 @@ the issue lands, or one warning names why it did not. A third-party tracker
 | `gitlab`    | `glab mr view/diff/note list/discussions` + changes/compare API; `ready` adds the MR, pipelines, and discussions reads, `calibrate` the signed-in user, discussions + repository compare | `glab auth login` (or `GITLAB_TOKEN`)                            | experimental note commands; incremental via repository compare; `post` approves but cannot request changes                                                   |
 | `gitcafe`   | `cafe pr view/diff/reviews/comments`                                                                                                                                                     | `cafe auth login` (or `CAFE_TOKEN`)                              | reads `.data.*` envelope; threads paged via `--cursor`; hunks render only when `.patch` text ships; no submit path — `post` refuses `provider-unimplemented` |
 | `forgejo`   | REST `curl` (`$FORGEJO_HOST/api/v1`, `$FORGEJO_TOKEN`) — neither `fj` nor `tea` exposes JSON review reads                                                                                | token env                                                        | inline threads aggregated per review id; a review comment anchors on a file line number                                                                      |
-| `bitbucket` | REST `curl` (`$BITBUCKET_TOKEN` Bearer or user+password Basic)                                                                                                                           | token env                                                        | diffstat/comments paginated server-side; approve-only (no request-changes event)                                                                             |
+| `bitbucket` | REST `curl` (`$BITBUCKET_TOKEN` Bearer or user+password Basic); `ready` adds the merge checks and commit statuses, `calibrate` the signed-in user, comments + diffstat                   | token env                                                        | diffstat/comments paginated server-side; approve-only (no request-changes event); no reactions                                                               |
 | `azure`     | `az repos pr show` + `az rest` threads/iterations; diff via temp-clone `git fetch` of the two SHAs                                                                                       | `az login` / `AZURE_DEVOPS_EXT_PAT`, `AZURE_DEVOPS_ORG` required | needs git reachability to the repo remote; no org/project auto-detect; `post` anchors threads but records no verdict (no vote write)                         |
 
 Neither `curl` host takes its credential on the command line, where `ps` and
@@ -8692,6 +8701,37 @@ the review — a comment post on a moved head still proceeds with the drift
 warning. Like GitLab, Bitbucket has no request-changes review event, so a
 bound request-changes posts the inline comments plus the summary comment,
 warns that the verdict did not bind, and records `withheld` in `post.json`.
+
+Bitbucket answers the head of a pull request abbreviated, and an abbreviation
+can be ground to collide with another commit, so no verb compares one. Fetch
+resolves it through `GET .../commit/<hash>` and records the full 40-digit hash
+as `head_sha`; a resolution counts only when the answer is a full hash that
+starts with the abbreviation, and anything else (a refused read, a different
+commit, an ambiguous answer) is an unknown head. An unknown head is recorded
+as the host wrote it with a warning, and `post` refuses an approval on it
+rather than approve code it cannot tie to the review. A comment post is not
+pinned to a head and still proceeds. `ready`, `pr-wait`, and `calibrate` read
+the live head the same way.
+
+`ready` on Bitbucket reads the pull request (state, the draft flag, the
+description, the head), its merge checks, its commit statuses, and its comments.
+`mergeable` is `MERGEABLE` only when the git check passed and says `clean`, and
+`CONFLICTING` when it failed with `conflicts`; a git check the host could not
+evaluate, one that said `merge_impossible`, one missing, or a merge-check read
+that fails is not a pass: it blocks as `signal-unknown` and the advice waits.
+`mergeStateStatus` reads `BLOCKED` while any merge check marks itself blocking
+and `CLEAN` otherwise. The statuses list covers every commit pushed to the pull
+request, so a status counts only when its link names the head (a full hash
+equal to it, or the head as the host abbreviated it); one that names no commit
+makes the CI read unknown, and a failed read is a `signal-unknown` blocker, never
+a head with no checks. A pull request with no statuses has no CI blocker.
+`calibrate` joins live threads and the files changed between the reviewed head
+and the live head (`GET .../diffstat/<live>..<reviewed>?topic=false`); it reads
+no reactions (`no-reactions-api`), and `calibrate --reactions` refuses naming it.
+A list read that fails, answers a page with no row list, a row that is not an
+object, or a `next` that is present but not a URL, or runs past the page limit,
+is a failed read on every one of those verbs, `threads`, and `fetch`: `threads`
+keeps the previous feed, and `fetch` marks its capture truncated and warns.
 
 Azure DevOps has no review CLI, so both directions are one `az rest` call
 against `https://dev.azure.com/{org}/{project}/_apis/git/repositories/{repo}`:

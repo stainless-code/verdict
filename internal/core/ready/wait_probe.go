@@ -49,8 +49,9 @@ func incompleteRead() *waitIncompleteError { return &waitIncompleteError{refusal
 // waitHosts is the implementation side of the pr-wait host table; a test pins
 // its keys to core.PRWaitProviders so the two cannot drift.
 var waitHosts = map[string]func(*WaitProbe, context.Context, *core.ReadRequest, string) (*WaitSnapshot, error){
-	providerGitHub: (*WaitProbe).github,
-	providerGitLab: (*WaitProbe).gitlab,
+	providerGitHub:    (*WaitProbe).github,
+	providerGitLab:    (*WaitProbe).gitlab,
+	providerBitbucket: (*WaitProbe).bitbucket,
 }
 
 // waitUnsupported refuses a host with no live reads, naming the ones that have

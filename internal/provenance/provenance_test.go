@@ -195,7 +195,7 @@ func TestPromptsHashIgnoresDiskLayouts(t *testing.T) {
 		"procedure/prompts/validate.md": "nested validate decoy",
 	})
 	t.Chdir(dir)
-	const want = "394551f8944e8745cd4f6e9164bef3c2b91ec84f0dbaf1139de1e6847ecd2f19"
+	const want = "843f169007aab3fc8cd48308b48dd780ecc7aa15ddf6f75a981a1c32c3897c7d"
 	if got := provenance.PromptsHash(); got != want {
 		t.Errorf("PromptsHash = %s, want the embedded set %s", got, want)
 	}

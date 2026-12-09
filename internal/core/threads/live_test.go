@@ -72,3 +72,19 @@ func TestIdentityNeverMatchesAnEmptyKey(t *testing.T) {
 		}
 	}
 }
+
+// TestBitbucketMalformedResolutionStaysOpen pins that only a resolution object
+// says resolved, on the gates and on the captured feed alike.
+func TestBitbucketMalformedResolutionStaysOpen(t *testing.T) {
+	t.Parallel()
+	for _, value := range []any{false, true, "resolved", []any{}, 1.0} {
+		row := map[string]any{"id": 1.0, "inline": map[string]any{"path": "a.go"}, "resolution": value}
+		live := threadscore.LiveBitbucket([]map[string]any{row})
+		if open, unreadable := threadscore.OpenCount(live); open != 1 || unreadable != 1 {
+			t.Errorf("resolution %v: open %d, unreadable %d, want 1 and 1", value, open, unreadable)
+		}
+		if feed := threadscore.FromBitbucket([]any{row}); len(feed) != 1 || feed[0].Resolved {
+			t.Errorf("resolution %v: the feed reads %+v", value, feed)
+		}
+	}
+}

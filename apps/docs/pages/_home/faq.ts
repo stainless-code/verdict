@@ -32,7 +32,7 @@ export const faq: Qa[] = [
     a: [
       "`fetch` reads GitHub, GitLab, GitCafe, Forgejo, Bitbucket and Azure DevOps. On all six, `record`, `report`, `triage`, `show` and `next` work on the fetched bundle.",
       "`post` submits to GitHub, GitLab, and Forgejo: GitLab takes the approval but has no request-changes event, so a bound request-changes posts as a comment and `post.json` records `withheld[]`.",
-      "`adopt` reaches any host verdict can post to, while `ready` and the live `calibrate` join run on GitHub and GitLab. Elsewhere they refuse with a typed error; `calibrate --probe` is offline and works on any bundle.",
+      "`adopt` reaches any host verdict can post to, while `ready` and the live `calibrate` join run on GitHub, GitLab, and Bitbucket. Elsewhere they refuse with a typed error; `calibrate --probe` is offline and works on any bundle.",
     ],
   },
   {

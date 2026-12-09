@@ -29,6 +29,9 @@ type Live struct {
 	Own bool
 	// Capped marks a reply list the host cut short.
 	Capped bool
+	// Notes counts the thread's comments, replies included, on a host whose
+	// roots do not carry them. Zero where the raw row does.
+	Notes int
 }
 
 // OpenCount is the one open-thread rule every gate counts by. unreadable is
@@ -128,15 +131,18 @@ func LiveBitbucket(comments []map[string]any) []Live {
 		rows = append(rows, comment)
 	}
 	kept, byID := bitbucketKept(rows)
+	groups, _ := bitbucketGroups(kept, byID)
 	var out []Live
 	for _, m := range kept {
 		if idStr(bitbucketRoot(m, byID)[keyID]) != idStr(m[keyID]) {
 			continue
 		}
+		resolved, unreadable := bitbucket.Resolution(m)
 		out = append(out, Live{
 			Raw: m, Path: str(obj(m["inline"]), keyPath), Body: bitbucket.CommentBody(m),
 			AuthorID: str(obj(m["user"]), "uuid"), Resolvable: bitbucket.IsInline(m),
-			Resolved: m["resolution"] != nil,
+			Resolved: resolved, Unreadable: unreadable && bitbucket.IsInline(m),
+			Notes: len(groups[idStr(m[keyID])]),
 		})
 	}
 	return out

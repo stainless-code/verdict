@@ -688,7 +688,9 @@ var publishedSemantics = map[string]string{
 	// schema property, required key, or type changed). The receipt proves the
 	// resolve mutation: provider, repo, pr, head, timestamp, dry_run, the
 	// closed ids, and the skipped candidates with their reasons.
-	"threads-resolve.schema.json": "fa2df4b546008c43a251c6eb480b2b6cf6b80d10785920286398426ad7343521",
+	// description-only: the mutation text now names Bitbucket beside GitHub and
+	// GitLab. No property, required key, or type changed.
+	"threads-resolve.schema.json": "4753407b3680838680d08261b57842b251fd51bf53dc5c1c8a2669f8a49d62ab",
 	// additive usage.schema.json (new handoff document; no existing schema
 	// property, required key, or type changed — the envelope fetchEstimate entry
 	// from f3a22047 is untouched).

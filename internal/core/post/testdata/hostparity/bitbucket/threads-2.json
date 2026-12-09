@@ -1,0 +1,126 @@
+{
+  "pagelen": 100,
+  "values": [
+    {
+      "id": 103,
+      "content": {
+        "raw": "Finding C with enough substance to be posted.\n\n<!-- verdict-finding sig=c111111111111111111111111111111111111111 -->"
+      },
+      "user": {
+        "uuid": "{u-bot}",
+        "nickname": "verdict-bot",
+        "display_name": "Verdict"
+      },
+      "created_on": "2026-01-01T00:00:03Z",
+      "deleted": false,
+      "pending": false,
+      "resolution": null,
+      "inline": {
+        "path": "c.go",
+        "to": 1
+      }
+    },
+    {
+      "id": 104,
+      "content": {
+        "raw": "Why?"
+      },
+      "user": {
+        "uuid": "{u-carol}",
+        "nickname": "carol",
+        "display_name": "Carol"
+      },
+      "created_on": "2026-01-01T00:00:04Z",
+      "deleted": false,
+      "pending": false,
+      "resolution": null,
+      "inline": {
+        "path": "c.go",
+        "to": 1
+      },
+      "parent": {
+        "id": 103
+      }
+    },
+    {
+      "id": 105,
+      "content": {
+        "raw": "Finding D with enough substance to be posted.\n\n<!-- verdict-finding sig=d111111111111111111111111111111111111111 -->"
+      },
+      "user": {
+        "uuid": "{u-bot}",
+        "nickname": "verdict-bot",
+        "display_name": "Verdict"
+      },
+      "created_on": "2026-01-01T00:00:05Z",
+      "deleted": false,
+      "pending": false,
+      "resolution": {
+        "type": "comment_resolution",
+        "user": {
+          "uuid": "{u-bot}",
+          "nickname": "verdict-bot",
+          "display_name": "Verdict"
+        },
+        "created_on": "2026-01-02T00:00:00Z"
+      },
+      "inline": {
+        "path": "d.go",
+        "to": 1
+      }
+    },
+    {
+      "id": 106,
+      "content": {
+        "raw": "A general comment."
+      },
+      "user": {
+        "uuid": "{u-carol}",
+        "nickname": "carol",
+        "display_name": "Carol"
+      },
+      "created_on": "2026-01-01T00:00:06Z",
+      "deleted": false,
+      "pending": false,
+      "resolution": null
+    },
+    {
+      "id": 107,
+      "content": {
+        "raw": "gone"
+      },
+      "user": {
+        "uuid": "{u-carol}",
+        "nickname": "carol",
+        "display_name": "Carol"
+      },
+      "created_on": "2026-01-01T00:00:07Z",
+      "deleted": true,
+      "pending": false,
+      "resolution": null,
+      "inline": {
+        "path": "f.go",
+        "to": 1
+      }
+    },
+    {
+      "id": 108,
+      "content": {
+        "raw": "Inline with an unreadable resolution."
+      },
+      "user": {
+        "uuid": "{u-carol}",
+        "nickname": "carol",
+        "display_name": "Carol"
+      },
+      "created_on": "2026-01-01T00:00:08Z",
+      "deleted": false,
+      "pending": false,
+      "resolution": false,
+      "inline": {
+        "path": "g.go",
+        "to": 1
+      }
+    }
+  ]
+}

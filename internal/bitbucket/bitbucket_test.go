@@ -1,6 +1,7 @@
 package bitbucket_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -193,19 +194,114 @@ func TestDecodeUser(t *testing.T) {
 	}
 }
 
-// TestDecodeComments pins the page shape: values carries the rows, and a
-// page without values is unreadable rather than empty.
-func TestDecodeComments(t *testing.T) {
+// TestDecodePage pins the page shape: values carries the rows, and a page
+// without them, or one naming an unreadable next, is not a page.
+func TestDecodePage(t *testing.T) {
 	t.Parallel()
-	rows, ok := bitbucket.DecodeComments(`{"values":[{"id":1,"content":{"raw":"first"}}],"next":null}`)
-	if !ok || len(rows) != 1 || bitbucket.CommentBody(rows[0]) != "first" {
-		t.Fatalf("rows = %v, ok = %v", rows, ok)
+	rows, next, ok := bitbucket.DecodePage(`{"values":[{"id":1,"content":{"raw":"first"}}],"next":null}`)
+	if !ok || next != "" || len(rows) != 1 || bitbucket.CommentBody(rows[0]) != "first" {
+		t.Fatalf("rows = %v, next = %q, ok = %v", rows, next, ok)
 	}
-	if _, ok := bitbucket.DecodeComments(`[]`); ok {
-		t.Error("a bare array decoded as a page")
+	if _, next, ok := bitbucket.DecodePage(`{"values":[],"next":"https://x/2"}`); !ok || next != "https://x/2" {
+		t.Errorf("next = %q, ok = %v", next, ok)
 	}
-	if _, ok := bitbucket.DecodeComments(`{}`); ok {
-		t.Error("a page without values decoded")
+}
+
+func TestDecodePageRefuses(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{
+		``, `[]`, `{}`, `{"values":null}`, `{"values":{}}`, `{"values":[null]}`, `{"values":[{"id":1},7]}`,
+		`{"values":[],"next":7}`, `{"values":[],"next":""}`, `{"values":[],"next":false}`, `{"values":[],"next":{}}`,
+	} {
+		if rows, _, ok := bitbucket.DecodePage(raw); ok {
+			t.Errorf("%q decoded as the page %v", raw, rows)
+		}
+	}
+}
+
+func TestResolution(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		value      any
+		resolved   bool
+		unreadable bool
+	}{
+		{value: nil},
+		{value: map[string]any{"type": "comment_resolution"}, resolved: true},
+		{value: false, unreadable: true},
+		{value: "resolved", unreadable: true},
+		{value: []any{}, unreadable: true},
+		{value: 1.0, unreadable: true},
+	} {
+		resolved, unreadable := bitbucket.Resolution(map[string]any{"resolution": tc.value})
+		if resolved != tc.resolved || unreadable != tc.unreadable {
+			t.Errorf("Resolution(%v) = %v, %v", tc.value, resolved, unreadable)
+		}
+	}
+}
+
+// headHashCase is one abbreviated-head read: what the host answered and the
+// full hash that may come out of it.
+type headHashCase struct {
+	name, hash, answer, want string
+	fail                     bool
+}
+
+// TestHeadHash pins that an abbreviated head is resolved or unknown, and never
+// matched by prefix against anything the commit read did not answer whole.
+func TestHeadHash(t *testing.T) {
+	t.Parallel()
+	const short = "0123456789ab"
+	whole := short + strings.Repeat("c", 28)
+	for _, tc := range []headHashCase{
+		{name: "already whole", hash: whole, want: whole},
+		{name: "resolved", hash: short, answer: `{"hash":"` + whole + `"}`, want: whole},
+		{name: "another commit", hash: short, answer: `{"hash":"` + strings.Repeat("d", 40) + `"}`},
+		{name: "still short", hash: short, answer: `{"hash":"` + short + `"}`},
+		{name: "not hex", hash: short, answer: `{"hash":"` + short + strings.Repeat("z", 28) + `"}`},
+		{name: "no hash", hash: short, answer: `{}`},
+		{name: "not json", hash: short, answer: `nope`},
+		{name: "failed read", hash: short, answer: `{"hash":"` + whole + `"}`, fail: true},
+		{name: "no head", hash: "", answer: `{"hash":"` + whole + `"}`},
+		{name: "too short", hash: "012345", answer: `{"hash":"` + whole + `"}`},
+		{name: "path in head", hash: "../../user", answer: `{"hash":"` + whole + `"}`},
+	} {
+		checkHeadHash(t, short, tc)
+	}
+}
+
+// checkHeadHash runs one case and holds every commit read to the one URL the
+// short hash may reach.
+func checkHeadHash(t *testing.T, short string, tc headHashCase) {
+	t.Helper()
+	const base = "https://api.bitbucket.org/2.0/repositories/o/r/pullrequests/7"
+	var asked []string
+	got, err := bitbucket.HeadHash(base, tc.hash, func(url string) (string, error) {
+		asked = append(asked, url)
+		if tc.fail {
+			return tc.answer, errors.New("curl: (22) 404")
+		}
+		return tc.answer, nil
+	})
+	if got != tc.want || (err == nil) != (tc.want != "") {
+		t.Errorf("%s: %q, %v", tc.name, got, err)
+	}
+	for _, url := range asked {
+		if url != "https://api.bitbucket.org/2.0/repositories/o/r/commit/"+short {
+			t.Errorf("%s: asked %s", tc.name, url)
+		}
+	}
+}
+
+func TestThreadID(t *testing.T) {
+	t.Parallel()
+	if n, ok := bitbucket.ThreadID("42"); !ok || n != 42 {
+		t.Errorf("ThreadID(42) = %d, %v", n, ok)
+	}
+	for _, id := range []string{"", "0", "-1", "+1", "007", "1/resolve", "../1", "1?x=1", "abc", "1.0"} {
+		if _, ok := bitbucket.ThreadID(id); ok {
+			t.Errorf("ThreadID(%q) accepted", id)
+		}
 	}
 }
 

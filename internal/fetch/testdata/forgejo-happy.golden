@@ -344,8 +344,8 @@ rather than becoming ground truth.
 --- file C/.verdict/state/4708/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "60813b9d65874beaf4e184e4438568d59330b9bdd9c11e717be26487397d1917",
-  "prompts_hash": "394551f8944e8745cd4f6e9164bef3c2b91ec84f0dbaf1139de1e6847ecd2f19",
+  "run_id": "5bf6a53c489d6a4ebdb7ba92c55a0ef07e6ff0e05134860f8826a159f893097f",
+  "prompts_hash": "843f169007aab3fc8cd48308b48dd780ecc7aa15ddf6f75a981a1c32c3897c7d",
   "inputs": [
     {
       "kind": "prompt",
@@ -449,8 +449,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "prompts/review.md",
       "status": "included",
-      "sha256": "ab87845152becce126b5dbbd9acdeea1e45a0cef49eecb6c879a3ba9ca760ee7",
-      "bytes": 21269
+      "sha256": "e40121b3bf30b2683167d6266027915fb86b1ff413211e67c6289fd37cdcc954",
+      "bytes": 21281
     },
     {
       "kind": "prompt",
@@ -484,8 +484,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "references/commands.md",
       "status": "included",
-      "sha256": "9afe21fef9e966e02cc85a9ec222ece16f686fbff05d12de5b9a7e018be53b11",
-      "bytes": 7702
+      "sha256": "be7159b326a77253ab211f33cfed8c29bddef9b86a1db6c1c2fa789d1e1e5814",
+      "bytes": 7703
     },
     {
       "kind": "prompt",
@@ -573,8 +573,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/commands.md",
       "status": "included",
-      "sha256": "9afe21fef9e966e02cc85a9ec222ece16f686fbff05d12de5b9a7e018be53b11",
-      "bytes": 7702
+      "sha256": "be7159b326a77253ab211f33cfed8c29bddef9b86a1db6c1c2fa789d1e1e5814",
+      "bytes": 7703
     },
     {
       "kind": "bundle",
@@ -601,8 +601,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/review-checklist.md",
       "status": "included",
-      "sha256": "e08c38c40eb13a86d3687f74f6ccdc81c211a4d3a699ac1a41727c92e933fa64",
-      "bytes": 20061
+      "sha256": "0665d87fa422cfabddd44705a7d64c7b4b980e36249e23d133b3d8d39099e7d4",
+      "bytes": 20073
     },
     {
       "kind": "bundle",

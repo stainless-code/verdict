@@ -35,8 +35,8 @@ one-shot call only returns that baseline. No state is saved between calls.
 to finish, including failure, then reports readiness. Timeout returns not-ready
 with a `wait-timeout` blocker and `data.wait.outcome`; advisory exit 0 becomes
 exit 1 with `--check`. MCP `ready` accepts `wait_for: "build"` and a timeout
-up to 50s. GitHub and GitLab waits are supported; other hosts (Forgejo,
-Bitbucket, Azure) refuse with `provider-unimplemented` before any host command.
+up to 50s. GitHub, GitLab, and Bitbucket waits are supported; other hosts (Forgejo,
+Azure) refuse with `provider-unimplemented` before any host command.
 Saved provider metadata is honored, or select
 `pr-wait --provider` explicitly; the default without a bundle is GitHub.
 

@@ -151,7 +151,11 @@ const (
 
 const hashSep = "#"
 
-const mergeUnknown = "UNKNOWN"
+const (
+	mergeUnknown     = "UNKNOWN"
+	mergeMergeable   = "MERGEABLE"
+	mergeConflicting = "CONFLICTING"
+)
 
 const newline = "\n"
 
@@ -340,7 +344,7 @@ func applyLive(st *state, dir string) {
 	st.mergeState = liveOr(st.live, "mergeStateStatus", mergeUnknown)
 	st.prState = liveOr(st.live, "state", mergeUnknown)
 	st.bodyLen = bodyLength(liveBody(st.live))
-	if st.mergeable == mergeUnknown && st.mergeState == mergeUnknown {
+	if st.mergeable == mergeUnknown && st.mergeState == mergeUnknown && !slices.ContainsFunc(st.blockers, signalUnknown) {
 		st.warn("mergeability UNKNOWN (host still computing?) — conflict treated as absent, re-run ready if this persists")
 	}
 }
@@ -815,7 +819,7 @@ func appendDraftBlocker(st *state) {
 }
 
 func appendConflictBlocker(st *state) {
-	if st.mergeable == "CONFLICTING" || st.mergeState == "DIRTY" {
+	if st.mergeable == mergeConflicting || st.mergeState == "DIRTY" {
 		st.blockers = append(st.blockers, Blocker{
 			Kind:   "conflict",
 			Detail: "mergeable=" + st.mergeable + " mergeStateStatus=" + st.mergeState,

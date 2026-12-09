@@ -213,21 +213,6 @@ type Comment struct {
 	RemoteID int    `json:"id"`
 }
 
-// DecodeComments decodes one comments page as maps, the shape the
-// duplicate and recheck reads consume.
-func DecodeComments(raw string) ([]map[string]any, bool) {
-	var page struct {
-		Values []map[string]any `json:"values"`
-	}
-	if err := json.Unmarshal([]byte(raw), &page); err != nil {
-		return nil, false
-	}
-	if page.Values == nil {
-		return nil, false
-	}
-	return page.Values, true
-}
-
 // DecodeComment decodes one created comment.
 func DecodeComment(raw string) (Comment, bool) {
 	var comment Comment

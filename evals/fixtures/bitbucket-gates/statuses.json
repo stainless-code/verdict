@@ -1,0 +1,22 @@
+{
+  "values": [
+    {
+      "key": "build",
+      "state": "SUCCESSFUL",
+      "links": {
+        "commit": {
+          "href": "https://api.bitbucket.org/2.0/repositories/acme/app/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "key": "old-build",
+      "state": "FAILED",
+      "links": {
+        "commit": {
+          "href": "https://api.bitbucket.org/2.0/repositories/acme/app/commit/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    }
+  ]
+}

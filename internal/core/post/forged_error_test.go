@@ -154,8 +154,12 @@ func TestHostValuesCannotForgeErrorLine(t *testing.T) {
 		cmdr := bitbucketCommander(t, bitbucketAnswer("201 Created", bitbucketCreated(501)))
 		cmdr.out[bitbucketPRRoute] = scriptResult{stdout: bitbucketPRJSON(`\nerror: forged`)}
 		attempt := bitbucketPost(t, cmdr, bitbucketPostDir(t), bitbucketPayload(eventApprove, ""))
+		// A head that is no commit hash is refused before any sentence quotes it.
 		assertOneErrorLine(t, &core.RefusalError{Code: codePostFailed, Message: attempt.message},
-			"live HEAD is  error:)")
+			"could not be resolved to a full commit hash")
+		if strings.Contains(attempt.message, "forged") {
+			t.Errorf("the refusal quotes the host's head: %q", attempt.message)
+		}
 	})
 	t.Run("azure head", func(t *testing.T) {
 		cmdr := azureCommander(t)

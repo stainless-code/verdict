@@ -101,9 +101,9 @@ func gitlabDraft(m map[string]any) bool {
 func gitlabMergeable(m map[string]any) string {
 	if conflicts, ok := m["has_conflicts"].(bool); ok {
 		if conflicts || strings.EqualFold(gitlabStr(m, "detailed_merge_status"), "conflict") {
-			return "CONFLICTING"
+			return mergeConflicting
 		}
-		return "MERGEABLE"
+		return mergeMergeable
 	}
 	return mergeUnknown
 }

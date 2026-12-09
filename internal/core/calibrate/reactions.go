@@ -18,9 +18,7 @@ const reactionUserKey = "user"
 
 func (st *state) runReactions(ctx context.Context, dir string) (*Response, *core.RefusalError) {
 	if reactionsUnsupported(dir) {
-		return nil, st.withWarnings(&core.RefusalError{
-			Code: codeProviderUnimplemented, Message: "calibrate --reactions supports posted GitHub reviews only",
-		})
+		return nil, st.withWarnings(reactionsRefusal(dir))
 	}
 	entries, reviewID, _, ref := st.liveBundle(dir)
 	if ref != nil {
@@ -40,7 +38,19 @@ func (st *state) runReactions(ctx context.Context, dir string) (*Response, *core
 }
 
 func reactionsUnsupported(dir string) bool {
-	return isLocalDir(dir) || !core.CapabilitiesFor(cmp.Or(readcommon.ProviderOf(dir), providerGitHub)).Reactions
+	return isLocalDir(dir) || !bundleCapabilities(dir).Reactions
+}
+
+func bundleCapabilities(dir string) core.HostCapabilities {
+	return core.CapabilitiesFor(cmp.Or(readcommon.ProviderOf(dir), providerGitHub))
+}
+
+func reactionsRefusal(dir string) *core.RefusalError {
+	const message = "calibrate --reactions supports posted GitHub reviews only"
+	if reason := bundleCapabilities(dir).ReactionsReason(); reason != "" && !isLocalDir(dir) {
+		return &core.RefusalError{Code: codeProviderUnimplemented, Message: core.Msgf("%s (%s)", message, reason)}
+	}
+	return &core.RefusalError{Code: codeProviderUnimplemented, Message: message}
 }
 
 func (st *state) reactionRead(ctx context.Context, endpoint string) ([]any, bool) {

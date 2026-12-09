@@ -19,7 +19,7 @@
    review over its REST API. GitLab has no `REQUEST_CHANGES` event, so a bound
    request-changes posts as a comment and `post.json` records the withheld
    capability in `withheld[]`. `post` refuses the other three hosts; live
-   `calibrate` and `ready` run on GitHub and GitLab, and `adopt` reaches any host
+   `calibrate` and `ready` run on GitHub, GitLab, and Bitbucket, and `adopt` reaches any host
    verdict can post to; elsewhere they refuse (`provider-unimplemented`)).
    Local variant: `fetch-local owner/repo <name>` writes `.verdict/state/local-<name>/`
    with `source.json` instead of `PR.json` — no `reviews.json`/`inline.json`

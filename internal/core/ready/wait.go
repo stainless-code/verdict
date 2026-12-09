@@ -18,7 +18,7 @@ type WaitRequest struct {
 	Until    string `enum:"merged|closed|checks-green|checks-done|review-changed"`
 	Timeout  string
 	Interval string
-	Provider string `enum:"github|gitlab"`
+	Provider string `enum:"bitbucket|github|gitlab"`
 	Warnings []string
 	Once     bool
 }
@@ -144,13 +144,14 @@ const (
 	untilMerged        = "merged"
 	untilClosed        = "closed"
 	untilReviewChanged = "review-changed"
+	untilChecksGreen   = "checks-green"
 	stateClosed        = "CLOSED"
 	codeCanceled       = "canceled"
 )
 
 func validUntil(until string) bool {
 	switch until {
-	case untilMerged, untilClosed, "checks-green", untilChecksDone, untilReviewChanged:
+	case untilMerged, untilClosed, untilChecksGreen, untilChecksDone, untilReviewChanged:
 		return true
 	}
 	return false
@@ -162,7 +163,7 @@ func waitMatches(until string, baseline, snapshot *WaitSnapshot) bool {
 		return snapshot.State == waitMerged
 	case untilClosed:
 		return snapshot.State == stateClosed || snapshot.State == waitMerged
-	case "checks-green":
+	case untilChecksGreen:
 		return snapshot.ChecksKnown && snapshot.ChecksGreen
 	case untilChecksDone:
 		return snapshot.ChecksKnown && snapshot.ChecksDone
