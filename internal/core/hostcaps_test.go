@@ -20,7 +20,7 @@ func TestCapabilityTable(t *testing.T) {
 		"gitlab": {
 			Provider: "gitlab", Fetch: true, Post: true, InlineAnchors: true,
 			Approve: true, ThreadResolution: true, ThreadReply: true, Ready: true, PRWait: true, BranchLookup: true,
-			Calibrate: true,
+			Calibrate: true, Reactions: true,
 		},
 		"gitcafe": {Provider: "gitcafe", Fetch: true},
 		"forgejo": {

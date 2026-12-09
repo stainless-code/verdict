@@ -133,7 +133,7 @@ var hostCapabilities = map[string]HostCapabilities{
 	providerGitLab: {
 		Provider: providerGitLab, Fetch: true, Post: true, InlineAnchors: true,
 		Approve: true, ThreadResolution: true, ThreadReply: true, Ready: true, PRWait: true, BranchLookup: true,
-		Calibrate: true,
+		Calibrate: true, Reactions: true,
 	},
 	providerGitCafe: {Provider: providerGitCafe, Fetch: true},
 	providerForgejo: {

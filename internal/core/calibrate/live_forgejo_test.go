@@ -156,7 +156,7 @@ func TestForgejoReactionsNormaliseIntoProposals(t *testing.T) {
 	want := `{"proposals":[` +
 		`{"sig":"` + fjSig + `","proposed":"false-positive","claim":{"sig":"` + fjSig + `","status":"false-positive","rationale":"not a defect"},"reactor":"alice","role":"pr-author"},` +
 		`{"sig":"` + fjSig + `","proposed":"helpful","claim":null,"reactor":"bob","role":"other"}],` +
-		`"excluded":{"bot":1,"self":1},"unmatched":1}`
+		`"excluded":{"bot":1,"self":1,"author":0},"unmatched":1}`
 	if got != want {
 		t.Fatalf("proposals = %s\nwant       %s", got, want)
 	}
@@ -204,7 +204,7 @@ func TestForgejoNoReactionsIsAnEmptyList(t *testing.T) {
 		t.Fatalf("comments %d, ref %v", len(comments), ref)
 	}
 	got := reactionJSON(t, reactionProposals(fjEntries(), comments, "301", "", "alice"))
-	if got != `{"proposals":[],"excluded":{"bot":0,"self":0},"unmatched":1}` {
+	if got != `{"proposals":[],"excluded":{"bot":0,"self":0,"author":0},"unmatched":1}` {
 		t.Errorf("proposals = %s", got)
 	}
 }

@@ -8610,7 +8610,7 @@ the issue lands, or one warning names why it did not. A third-party tracker
 
 | Provider    | Fetch reads                                                                                                                                                                                                           | Auth                                                             | Gaps (v1)                                                                                                                                                                                       |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gitlab`    | `glab mr view/diff/note list/discussions` + changes/compare API; `ready` adds the MR, pipelines, and discussions reads, `calibrate` the signed-in user, discussions + repository compare                              | `glab auth login` (or `GITLAB_TOKEN`)                            | experimental note commands; incremental via repository compare; `post` approves but cannot request changes                                                                                      |
+| `gitlab`    | `glab mr view/diff/note list/discussions` + changes/compare API; `ready` adds the MR, pipelines, and discussions reads, `calibrate` the signed-in user, discussions, award emoji + repository compare                 | `glab auth login` (or `GITLAB_TOKEN`)                            | experimental note commands; incremental via repository compare; `post` approves but cannot request changes                                                                                      |
 | `gitcafe`   | `cafe pr view/diff/reviews/comments`                                                                                                                                                                                  | `cafe auth login` (or `CAFE_TOKEN`)                              | reads `.data.*` envelope; threads paged via `--cursor`; hunks render only when `.patch` text ships; no submit path — `post` refuses `provider-unimplemented`                                    |
 | `forgejo`   | REST `curl` (`$FORGEJO_HOST/api/v1`, `$FORGEJO_TOKEN`) — neither `fj` nor `tea` exposes JSON review reads                                                                                                             | token env                                                        | inline threads aggregated per review id; a review comment anchors on a file line number; `ready` adds the commit statuses; no resolve call (replies stay for a human to resolve)                |
 | `bitbucket` | REST `curl` (`$BITBUCKET_TOKEN` Bearer or user+password Basic); `ready` adds the merge checks and commit statuses, `calibrate` the signed-in user, comments + diffstat                                                | token env                                                        | diffstat/comments paginated server-side; approve-only (no request-changes event); no reactions                                                                                                  |
@@ -10603,13 +10603,21 @@ report also lists `Context used` when context was handed over.
 ### Reaction proposals and rule rates
 
 `calibrate <owner/repo> <pr> --reactions [--reaction-reason TEXT] --json`
-reads GitHub reactions on comments matching the posted review ID, parsed finding-marker sig, and
-path. It returns helpful proposals for `+1`. A `-1` produces a false-positive
-proposal only with a nonblank operator reason. Conflicting votes produce both
-signals. Nothing changes finding status or KB counters. Review each `claim`
-and submit its `sig`, `status`, and `rationale` through `triage` (or the existing
-review triage claims). GitLab and local bundles return `provider-unimplemented`;
-missing post receipts return `missing-post`; failed reads return `threads-failed`.
+reads GitHub reactions, GitLab award emoji on discussion notes, Forgejo reactions,
+or Azure thread likes on verdict-authored comments matching the posted review ID,
+parsed finding-marker sig, and path. GitLab sets `pull_request_review_id` to the
+current review ID on each note, and Azure threads do not belong to a review, so
+the review-ID match is not meaningful on either host. GitLab instead relies on
+the note author, finding-marker sig, and path. GitLab `thumbsup` and
+`thumbsdown` count as `+1` and `-1`. Other emoji names do not count. The command
+returns a helpful proposal for `+1`. A `-1` produces a false-positive proposal
+only with a nonblank operator reason. Conflicting votes produce both signals. Nothing
+changes finding status or KB counters. Review each proposal; only proposals with
+a non-null `claim` (false-positive proposals) have `sig`, `status`, and
+`rationale` to submit through `triage` (or the existing review triage claims).
+Helpful proposals have `claim: null`. Local bundles return
+`provider-unimplemented`; missing post receipts return `missing-post`; failed
+reads return `threads-failed`.
 `--probe` and `--reactions` are mutually exclusive.
 
 `trend <owner/repo> --rules --json` adds sorted `rules` buckets from reviewed
@@ -10624,12 +10632,19 @@ learned rule or change its activation status.
 
 Reaction proposals exclude accounts with GitHub `user.type == "Bot"`, logins
 ending in `[bot]` (case insensitive), and the account that authored the posted
-review comment. Bot classification takes precedence over self classification.
-`excluded.bot` and `excluded.self` report the dropped reaction counts. PR-author
-reactions remain eligible. Every proposal records `reactor` (the login) and
-`role`: `pr-author`, `reviewer` for a known review-comment author, or `other`.
-Roles describe the available evidence — they do not grant approval. Identity
-reads are paginated; failed reads refuse instead of falling back to totals.
+review comment. Forgejo uses the same bot markers and comment-poster self check.
+GitLab uses its user `bot` field and user IDs to exclude bot, self, and
+merge-request-author reactions; it never infers GitLab identity from a name.
+Azure excludes likes by the comment's own poster and has no bot marker. Bot
+classification takes precedence over self classification where both apply.
+`excluded.bot`, `excluded.self`, and `excluded.author` report the dropped
+reaction counts. Other supported hosts leave PR-author reactions eligible.
+Every proposal records `reactor` (the login) and `role`: `pr-author`, `reviewer`
+for a known review-comment author, or `other`. GitLab counts only authors of
+notes with a diff position as reviewers; general-note authors do not count.
+Roles describe the available evidence — they do not grant approval.
+Identity reads are paginated; failed reads refuse instead of falling back to
+totals.
 
 ### Reaction-scoped selection (`selected.json`)
 

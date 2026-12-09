@@ -15,8 +15,14 @@ import (
 )
 
 const (
-	reactionUserKey  = "user"
-	reactionLoginKey = "login"
+	reactionUserKey    = "user"
+	reactionLoginKey   = "login"
+	reactionIDKey      = "id"
+	reactionContentKey = "content"
+	reactionBotKey     = "bot"
+	excludedBot        = "bot"
+	excludedSelf       = "self"
+	excludedAuthor     = "author"
 )
 
 func (st *state) runReactions(ctx context.Context, dir string) (*Response, *core.RefusalError) {
@@ -50,7 +56,7 @@ func bundleCapabilities(dir string) core.HostCapabilities {
 }
 
 func reactionsRefusal(dir string) *core.RefusalError {
-	const message = "calibrate --reactions supports posted GitHub, Forgejo and Azure DevOps reviews only"
+	const message = "calibrate --reactions supports posted GitHub, GitLab, Forgejo and Azure DevOps reviews only"
 	if reason := bundleCapabilities(dir).ReactionsReason(); reason != "" && !isLocalDir(dir) {
 		return &core.RefusalError{Code: codeProviderUnimplemented, Message: core.Msgf("%s (%s)", message, reason)}
 	}
@@ -75,6 +81,8 @@ func (st *state) reactionReadFailed() *core.RefusalError {
 
 func (st *state) readReactionComments(ctx context.Context, entries []any, reviewID string) ([]any, string, *core.RefusalError) {
 	switch st.provider {
+	case providerGitLab:
+		return st.readGitLabReactions(ctx, entries, reviewID)
 	case providerForgejo:
 		return st.readForgejoReactions(ctx, entries, reviewID)
 	case providerAzure:
@@ -143,9 +151,9 @@ func reactionCommentMatches(m map[string]any, entry any, reviewID string) bool {
 }
 
 type reactionSignals struct {
-	proposals []any
-	bot, self int
-	unmatched int
+	proposals         []any
+	bot, self, author int
+	unmatched         int
 }
 
 func reactionProposals(entries, comments []any, reviewID, reason, author string) *jq.Obj {
@@ -156,7 +164,7 @@ func reactionProposals(entries, comments []any, reviewID, reason, author string)
 	}
 
 	slices.SortStableFunc(result.proposals, func(a, b any) int { return strings.Compare(jq.PrettyOrdered(a), jq.PrettyOrdered(b)) })
-	return jq.NewObj("proposals", result.proposals, "excluded", jq.NewObj("bot", result.bot, "self", result.self),
+	return jq.NewObj("proposals", result.proposals, "excluded", jq.NewObj("bot", result.bot, "self", result.self, "author", result.author),
 		"unmatched", result.unmatched)
 }
 
@@ -164,6 +172,10 @@ func reactionReviewers(comments []any) map[string]bool {
 	reviewers := map[string]bool{}
 	for _, comment := range comments {
 		if m, ok := jq.AsMap(comment); ok {
+			user, _ := jq.AsMap(m[reactionUserKey])
+			if user[gitlabIdentityKey] == true && jq.StrOf(m["path"]) == "" {
+				continue
+			}
 			login, _ := threadscore.ReactionUser(m[reactionUserKey])
 			reviewers[strings.ToLower(login)] = true
 		}
@@ -173,37 +185,78 @@ func reactionReviewers(comments []any) map[string]bool {
 
 func (r *reactionSignals) addComment(m map[string]any, entry any, reason, author string, reviewers map[string]bool) {
 	poster, _ := threadscore.ReactionUser(m[reactionUserKey])
+	posterID := ""
+	authorID := ""
+	if user, ok := jq.AsMap(m[reactionUserKey]); ok && user[gitlabIdentityKey] == true {
+		posterID = jq.StrOf(user[reactionIDKey])
+		authorID = jq.StrOf(m[gitlabAuthorKey])
+	}
 	users, ok := m["reaction_users"].([]any)
 	if !ok {
 		return
 	}
 	for _, raw := range users {
 		if reaction, ok := raw.(map[string]any); ok {
-			r.addReaction(reaction, entry, poster, reason, author, reviewers)
+			r.addReaction(reaction, entry, poster, posterID, authorID, reason, author, reviewers)
 		}
 	}
 }
 
-func (r *reactionSignals) addReaction(reaction map[string]any, entry any, poster, reason, author string, reviewers map[string]bool) {
-	login, bot := threadscore.ReactionUser(reaction[reactionUserKey])
-	if bot {
+func (r *reactionSignals) addReaction(
+	reaction map[string]any, entry any, poster, posterID, authorID, reason, author string, reviewers map[string]bool,
+) {
+	login, excluded := reactionReactor(reaction[reactionUserKey], poster, posterID, authorID)
+	switch excluded {
+	case excludedBot:
 		r.bot++
 		return
-	}
-	if strings.EqualFold(login, poster) {
+	case excludedSelf:
 		r.self++
+		return
+	case excludedAuthor:
+		r.author++
 		return
 	}
 	if login == "" {
 		return
 	}
-	proposed, claim := reactionClaim(reaction["content"], entry, reason)
+	proposed, claim := reactionClaim(reaction[reactionContentKey], entry, reason)
 	if proposed == "" {
 		return
 	}
 	role := reactionRole(login, author, reviewers)
 	r.proposals = append(r.proposals, jq.NewObj(keySig, readcommon.FieldOf(entry, keySig), "proposed", proposed,
 		"claim", claim, "reactor", login, "role", role))
+}
+
+func reactionReactor(raw any, poster, posterID, authorID string) (string, string) {
+	user, ok := jq.AsMap(raw)
+	if ok && user[gitlabIdentityKey] == true {
+		return gitLabReactionReactor(user, posterID, authorID)
+	}
+	login, bot := threadscore.ReactionUser(raw)
+	if bot {
+		return login, excludedBot
+	}
+	if strings.EqualFold(login, poster) {
+		return login, excludedSelf
+	}
+	return login, ""
+}
+
+func gitLabReactionReactor(user map[string]any, posterID, authorID string) (string, string) {
+	login := jq.StrOf(user[reactionLoginKey])
+	if user[reactionBotKey] == true {
+		return login, excludedBot
+	}
+	id := jq.StrOf(user[reactionIDKey])
+	if id == posterID {
+		return login, excludedSelf
+	}
+	if id == authorID {
+		return login, excludedAuthor
+	}
+	return login, ""
 }
 
 func reactionRole(login, author string, reviewers map[string]bool) string {

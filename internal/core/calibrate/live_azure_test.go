@@ -167,7 +167,7 @@ func TestAzureReactionsNormaliseIntoProposals(t *testing.T) {
 	want := `{"proposals":[` +
 		`{"sig":"` + azSig + `","proposed":"helpful","claim":null,"reactor":"alice","role":"pr-author"},` +
 		`{"sig":"` + azSig + `","proposed":"helpful","claim":null,"reactor":"bob","role":"other"}],` +
-		`"excluded":{"bot":0,"self":1},"unmatched":0}`
+		`"excluded":{"bot":0,"self":1,"author":0},"unmatched":0}`
 	if got != want {
 		t.Fatalf("proposals = %s\nwant       %s", got, want)
 	}
