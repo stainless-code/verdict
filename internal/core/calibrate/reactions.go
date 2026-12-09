@@ -151,9 +151,9 @@ func reactionCommentMatches(m map[string]any, entry any, reviewID string) bool {
 }
 
 type reactionSignals struct {
-	proposals []any
-	bot, self int
-	unmatched int
+	proposals         []any
+	bot, self, author int
+	unmatched         int
 }
 
 func reactionProposals(entries, comments []any, reviewID, reason, author string) *jq.Obj {
@@ -164,7 +164,7 @@ func reactionProposals(entries, comments []any, reviewID, reason, author string)
 	}
 
 	slices.SortStableFunc(result.proposals, func(a, b any) int { return strings.Compare(jq.PrettyOrdered(a), jq.PrettyOrdered(b)) })
-	return jq.NewObj("proposals", result.proposals, "excluded", jq.NewObj("bot", result.bot, "self", result.self),
+	return jq.NewObj("proposals", result.proposals, "excluded", jq.NewObj("bot", result.bot, "self", result.self, "author", result.author),
 		"unmatched", result.unmatched)
 }
 
@@ -172,6 +172,10 @@ func reactionReviewers(comments []any) map[string]bool {
 	reviewers := map[string]bool{}
 	for _, comment := range comments {
 		if m, ok := jq.AsMap(comment); ok {
+			user, _ := jq.AsMap(m[reactionUserKey])
+			if user[gitlabIdentityKey] == true && jq.StrOf(m["path"]) == "" {
+				continue
+			}
 			login, _ := threadscore.ReactionUser(m[reactionUserKey])
 			reviewers[strings.ToLower(login)] = true
 		}
@@ -210,6 +214,7 @@ func (r *reactionSignals) addReaction(
 		r.self++
 		return
 	case excludedAuthor:
+		r.author++
 		return
 	}
 	if login == "" {

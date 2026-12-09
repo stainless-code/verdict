@@ -18,28 +18,30 @@ const (
 	glReactionBody        = "finding\n\n<!-- verdict-finding sig=" + glReactionSig + " -->"
 )
 
-func gitLabReactionHost(awards string) *bbHost {
+func gitlabReactionHost(awards string) *bbHost {
 	return &bbHost{routes: map[string]core.Result{
 		glReactionSelf:        {Stdout: `{"id":10,"username":"verdict","bot":false}`},
 		glReactionMR:          {Stdout: `{"author":{"id":44,"username":"alice","bot":false}}`},
-		glReactionDiscussions: {Stdout: gitLabReactionDiscussions()},
+		glReactionDiscussions: {Stdout: gitlabReactionDiscussions()},
 		glReactionAward:       {Stdout: awards},
 		"glab api users/10":   {Stdout: `{"id":10,"username":"renamed-poster","bot":false}`},
 		"glab api users/22":   {Stdout: `{"id":22,"username":"reviewer","bot":false}`},
+		"glab api users/23":   {Stdout: `{"id":23,"username":"general-only","bot":false}`},
 		"glab api users/33":   {Stdout: `{"id":33,"username":"automation","bot":true}`},
 		"glab api users/44":   {Stdout: `{"id":44,"username":"alice","bot":false}`},
 	}}
 }
 
-func gitLabReactionDiscussions() string {
+func gitlabReactionDiscussions() string {
 	return `[{"notes":[` +
 		`{"id":101,"body":"` + strings.ReplaceAll(glReactionBody, "\n", `\n`) + `","author":{"id":10,"username":"poster"},"position":{"new_path":"notes.txt"}},` +
+		`{"id":105,"system":true},` +
 		`{"id":102,"body":"reviewer comment","author":{"id":22,"username":"reviewer"},"position":null},` +
 		`{"id":103,"body":"` + strings.ReplaceAll(glReactionBody, "\n", `\n`) + `","author":{"id":22,"username":"reviewer"},"position":{"new_path":"notes.txt"}}` +
 		`]}]`
 }
 
-func gitLabReactionEntries() []any {
+func gitlabReactionEntries() []any {
 	return []any{jq.NewObj("kind", "inline", "sig", glReactionSig, "path", "notes.txt")}
 }
 
@@ -52,17 +54,17 @@ func TestGitLabReactionsCountReviewerThumbsAndExcludeByID(t *testing.T) {
 		`{"name":"thumbsdown","user":{"id":33,"username":"not-a-bot-name"}},` +
 		`{"name":"thumbsup","user":{"id":44,"username":"alice"}},` +
 		`{"name":"heart","user":{"id":22,"username":"reviewer"}}` + `]`
-	host := gitLabReactionHost(awards)
+	host := gitlabReactionHost(awards)
 	st := bbState(host)
 	st.provider = providerGitLab
-	comments, author, ref := st.readGitLabReactions(t.Context(), gitLabReactionEntries(), "7")
+	comments, author, ref := st.readGitLabReactions(t.Context(), gitlabReactionEntries(), "7")
 	if ref != nil || author != "alice" {
 		t.Fatalf("author %q, ref %v, calls %q", author, ref, host.calls)
 	}
-	got := reactionJSON(t, reactionProposals(gitLabReactionEntries(), comments, "7", "reason", author))
+	got := reactionJSON(t, reactionProposals(gitlabReactionEntries(), comments, "7", "reason", author))
 	want := `{"proposals":[` +
 		`{"sig":"` + glReactionSig + `","proposed":"false-positive","claim":{"sig":"` + glReactionSig + `","status":"false-positive","rationale":"reason"},"reactor":"reviewer","role":"reviewer"},` +
-		`{"sig":"` + glReactionSig + `","proposed":"helpful","claim":null,"reactor":"reviewer","role":"reviewer"}],"excluded":{"bot":1,"self":1},"unmatched":1}`
+		`{"sig":"` + glReactionSig + `","proposed":"helpful","claim":null,"reactor":"reviewer","role":"reviewer"}],"excluded":{"bot":1,"self":1,"author":1},"unmatched":1}`
 	if got != want {
 		t.Fatalf("proposals = %s\nwant       %s", got, want)
 	}
@@ -76,17 +78,99 @@ func TestGitLabReactionsCountReviewerThumbsAndExcludeByID(t *testing.T) {
 func TestGitLabDiscussionPagesAreFollowedAndMalformedPagesRefuse(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]core.Result{
-		"second page": {Stdout: `[]` + "\n" + gitLabReactionDiscussions()},
+		"second page": {Stdout: `[]` + "\n" + gitlabReactionDiscussions()},
 		"malformed":   {Stdout: `{}`},
 		"truncated":   {Stdout: `[]`, StdoutTruncated: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			host := gitLabReactionHost(`[]`)
+			host := gitlabReactionHost(`[]`)
 			host.routes[glReactionDiscussions] = answer
 			st := bbState(host)
 			st.provider = providerGitLab
-			comments, _, ref := st.readGitLabReactions(t.Context(), gitLabReactionEntries(), "7")
+			comments, _, ref := st.readGitLabReactions(t.Context(), gitlabReactionEntries(), "7")
 			assertGitLabPageOutcome(t, name == "second page", comments, ref, 3)
+		})
+	}
+}
+
+func TestGitLabFullFinalPageWithoutNextPageRefuses(t *testing.T) {
+	t.Parallel()
+	row := `{"notes":[]}`
+	page := `[` + strings.TrimSuffix(strings.Repeat(row+`,`, gitlabPageSize), `,`) + `]`
+	host := gitlabReactionHost(`[]`)
+	host.routes[glReactionDiscussions] = core.Result{Stdout: page}
+	st := bbState(host)
+	st.provider = providerGitLab
+	comments, _, ref := st.readGitLabReactions(t.Context(), gitlabReactionEntries(), "7")
+	if len(comments) != 0 || ref == nil || ref.Code != codeThreadsFailed {
+		t.Fatalf("comments %d, ref %v; want threads-failed for a full final page", len(comments), ref)
+	}
+}
+
+func TestGitLabReactionIdentityIsMemoizedAcrossNotes(t *testing.T) {
+	t.Parallel()
+	secondNote := `{"id":104,"body":"` + strings.ReplaceAll(glReactionBody, "\n", `\n`) + `","author":{"id":10,"username":"poster"},"position":{"new_path":"notes.txt"}}`
+	host := gitlabReactionHost(`[{"name":"thumbsup","user":{"id":22,"username":"reviewer"}}]`)
+	host.routes[glReactionDiscussions] = core.Result{Stdout: strings.Replace(gitlabReactionDiscussions(), `]}]`, `,`+secondNote+`]}]`, 1)}
+	host.routes["glab api "+glReactionBase+"/notes/104/award_emoji?per_page=100 --paginate"] = host.routes[glReactionAward]
+	st := bbState(host)
+	st.provider = providerGitLab
+	_, _, ref := st.readGitLabReactions(t.Context(), gitlabReactionEntries(), "7")
+	if ref != nil {
+		t.Fatalf("read reactions: %s %s", ref.Code, ref.Message)
+	}
+	reads := 0
+	for _, call := range host.calls {
+		if call == "glab api users/22" {
+			reads++
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("users/22 reads = %d; want 1 across both notes", reads)
+	}
+}
+
+func TestGitLabGeneralNoteAuthorIsNotReviewer(t *testing.T) {
+	t.Parallel()
+	generalNote := `{"id":106,"body":"general note","author":{"id":23,"username":"general-only"},"position":null}`
+	host := gitlabReactionHost(`[{"name":"thumbsup","user":{"id":23,"username":"general-only"}}]`)
+	host.routes[glReactionDiscussions] = core.Result{Stdout: `[{"notes":[` +
+		`{"id":101,"body":"` + strings.ReplaceAll(glReactionBody, "\n", `\n`) + `","author":{"id":10,"username":"poster"},"position":{"new_path":"notes.txt"}},` +
+		generalNote + `]}]`}
+	st := bbState(host)
+	st.provider = providerGitLab
+	comments, author, ref := st.readGitLabReactions(t.Context(), gitlabReactionEntries(), "7")
+	if ref != nil {
+		t.Fatalf("read reactions: %s %s", ref.Code, ref.Message)
+	}
+	got := reactionJSON(t, reactionProposals(gitlabReactionEntries(), comments, "7", "", author))
+	if !strings.Contains(got, `"reactor":"general-only","role":"other"`) {
+		t.Fatalf("general-note-only author result = %s; want role other", got)
+	}
+}
+
+func TestGitLabIdentityGuardsRefuse(t *testing.T) {
+	t.Parallel()
+	for name, mutate := range map[string]func(*bbHost){
+		"user missing bot field": func(host *bbHost) {
+			host.routes["glab api users/22"] = core.Result{Stdout: `{"id":22,"username":"reviewer"}`}
+		},
+		"user id mismatch": func(host *bbHost) {
+			host.routes["glab api users/22"] = core.Result{Stdout: `{"id":23,"username":"reviewer","bot":false}`}
+		},
+		"MR author missing id": func(host *bbHost) {
+			host.routes[glReactionMR] = core.Result{Stdout: `{"author":{"username":"alice"}}`}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			host := gitlabReactionHost(`[{"name":"thumbsup","user":{"id":22,"username":"reviewer"}}]`)
+			mutate(host)
+			st := bbState(host)
+			st.provider = providerGitLab
+			_, _, ref := st.readGitLabReactions(t.Context(), gitlabReactionEntries(), "7")
+			if ref == nil || ref.Code != codeThreadsFailed {
+				t.Fatalf("refusal = %v; want threads-failed", ref)
+			}
 		})
 	}
 }
@@ -94,18 +178,33 @@ func TestGitLabDiscussionPagesAreFollowedAndMalformedPagesRefuse(t *testing.T) {
 func TestGitLabAwardPagesAreFollowedAndMalformedPagesRefuse(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]core.Result{
-		"reaction second page": {Stdout: `[]` + "\n" + `[{"name":"thumbsup","user":{"id":22,"username":"reviewer"}}]`},
-		"reaction malformed":   {Stdout: `{}`},
-		"reaction truncated":   {Stdout: `[]`, StdoutTruncated: true},
+		"reaction malformed": {Stdout: `{}`},
+		"reaction truncated": {Stdout: `[]`, StdoutTruncated: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			host := gitLabReactionHost(answer.Stdout)
+			host := gitlabReactionHost(answer.Stdout)
 			host.routes[glReactionAward] = answer
 			st := bbState(host)
 			st.provider = providerGitLab
-			comments, _, ref := st.readGitLabReactions(t.Context(), gitLabReactionEntries(), "7")
-			assertGitLabPageOutcome(t, name == "reaction second page", comments, ref, 3)
+			comments, _, ref := st.readGitLabReactions(t.Context(), gitlabReactionEntries(), "7")
+			assertGitLabPageOutcome(t, false, comments, ref, 3)
 		})
+	}
+}
+
+func TestGitLabAwardSecondPageVotesSurvive(t *testing.T) {
+	t.Parallel()
+	host := gitlabReactionHost(`[{"name":"thumbsup","user":{"id":22,"username":"reviewer"}}]` + "\n" +
+		`[{"name":"thumbsdown","user":{"id":22,"username":"reviewer"}}]`)
+	st := bbState(host)
+	st.provider = providerGitLab
+	comments, _, ref := st.readGitLabReactions(t.Context(), gitlabReactionEntries(), "7")
+	if ref != nil {
+		t.Fatalf("read reactions: %s %s", ref.Code, ref.Message)
+	}
+	got := reactionJSON(t, reactionProposals(gitlabReactionEntries(), comments, "7", "reason", "alice"))
+	if !strings.Contains(got, `"proposed":"helpful"`) || !strings.Contains(got, `"proposed":"false-positive"`) {
+		t.Fatalf("page votes = %s; want both page votes", got)
 	}
 }
 
@@ -125,7 +224,7 @@ func assertGitLabPageOutcome(t *testing.T, followed bool, comments []any, ref *c
 func TestGitLabCalibrateReactionsUsesAwardEmoji(t *testing.T) {
 	t.Parallel()
 	root := writeMatchBundle(t, providerGitLab, glReactionSig)
-	host := gitLabReactionHost(`[{"name":"thumbsup","user":{"id":22,"username":"reviewer"}}]`)
+	host := gitlabReactionHost(`[{"name":"thumbsup","user":{"id":22,"username":"reviewer"}}]`)
 	resp, ref := Run(t.Context(), &Request{
 		Runtime: &core.Runtime{Commander: host}, Repo: "acme/app", Pr: "7", RepoRoot: root, Reactions: true,
 	})

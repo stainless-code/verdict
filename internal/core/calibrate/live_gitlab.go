@@ -29,8 +29,9 @@ var errGitLabCompareShape = errors.New("gitlab compare read unreadable")
 const (
 	gitlabIdentityKey = "gitlab_identity"
 	gitlabAuthorKey   = "gitlab_author_id"
-	gitLabIDBase      = 10
-	gitLabIDBits      = 64
+	gitlabIDBase      = 10
+	gitlabIDBits      = 64
+	gitlabPageSize    = 100
 )
 
 func gitlabLivePR(ctx context.Context, st *state) (map[string]any, *core.RefusalError) {
@@ -159,63 +160,74 @@ func (st *state) readGitLabReactions(ctx context.Context, entries []any, reviewI
 		stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI, endpoint)
 		return stdout, ok
 	}
-	self, author, ok := st.gitLabReactionPeople(read)
+	self, author, ok := st.gitlabReactionPeople(read)
 	if !ok {
 		return nil, "", st.reactionReadFailed()
 	}
 	base := gitlabAPIPath(st.req.Repo, st.req.Pr, "")
-	notes, ok := gitLabDiscussionNotes(ctx, st, base+"/discussions?per_page=100")
+	notes, ok := gitlabDiscussionNotes(ctx, st, base+"/discussions?per_page="+strconv.Itoa(gitlabPageSize))
 	if !ok {
 		return nil, "", st.reactionReadFailed()
 	}
-	comments, ok := st.gitLabReactionComments(ctx, read, notes, entries, reviewID, self.id, author.id)
+	identities := make(map[string]gitlabIdentity)
+	userIdentity := func(userID string) (gitlabIdentity, bool) {
+		if identity, ok := identities[userID]; ok {
+			return identity, true
+		}
+		identity, ok := gitlabReactionIdentity(read, userID)
+		if ok {
+			identities[userID] = identity
+		}
+		return identity, ok
+	}
+	comments, ok := st.gitlabReactionComments(ctx, userIdentity, notes, entries, reviewID, self.id, author.id)
 	if !ok {
 		return nil, "", st.reactionReadFailed()
 	}
 	return comments, author.username, nil
 }
 
-func (st *state) gitLabReactionPeople(read func(string) (string, bool)) (gitLabIdentity, gitLabIdentity, bool) {
+func (st *state) gitlabReactionPeople(read func(string) (string, bool)) (gitlabIdentity, gitlabIdentity, bool) {
 	selfRaw, ok := read("user")
 	if !ok {
-		return gitLabIdentity{}, gitLabIdentity{}, false
+		return gitlabIdentity{}, gitlabIdentity{}, false
 	}
 	selfDoc, err := jq.Decode([]byte(selfRaw))
 	if err != nil {
-		return gitLabIdentity{}, gitLabIdentity{}, false
+		return gitlabIdentity{}, gitlabIdentity{}, false
 	}
-	self, ok := gitLabUser(selfDoc)
+	self, ok := gitlabUser(selfDoc)
 	if !ok {
-		return gitLabIdentity{}, gitLabIdentity{}, false
+		return gitlabIdentity{}, gitlabIdentity{}, false
 	}
 	base := gitlabAPIPath(st.req.Repo, st.req.Pr, "")
 	prRaw, ok := read(base)
 	if !ok {
-		return gitLabIdentity{}, gitLabIdentity{}, false
+		return gitlabIdentity{}, gitlabIdentity{}, false
 	}
 	prDoc, err := jq.Decode([]byte(prRaw))
 	if err != nil {
-		return gitLabIdentity{}, gitLabIdentity{}, false
+		return gitlabIdentity{}, gitlabIdentity{}, false
 	}
 	pr, ok := jq.AsMap(prDoc)
 	if !ok {
-		return gitLabIdentity{}, gitLabIdentity{}, false
+		return gitlabIdentity{}, gitlabIdentity{}, false
 	}
-	author, ok := gitLabNameID(pr["author"])
+	author, ok := gitlabNameID(pr["author"])
 	if !ok {
-		return gitLabIdentity{}, gitLabIdentity{}, false
+		return gitlabIdentity{}, gitlabIdentity{}, false
 	}
 	return self, author, true
 }
 
-func gitLabDiscussionNotes(ctx context.Context, st *state, endpoint string) ([]map[string]any, bool) {
-	discussions, ok := gitLabPagedRows(ctx, st, endpoint)
+func gitlabDiscussionNotes(ctx context.Context, st *state, endpoint string) ([]map[string]any, bool) {
+	discussions, ok := gitlabPagedRows(ctx, st, endpoint)
 	if !ok {
 		return nil, false
 	}
 	var notes []map[string]any
 	for _, raw := range discussions {
-		discussionNotes, ok := gitLabDiscussionNoteRows(raw)
+		discussionNotes, ok := gitlabDiscussionNoteRows(raw)
 		if !ok {
 			return nil, false
 		}
@@ -224,7 +236,7 @@ func gitLabDiscussionNotes(ctx context.Context, st *state, endpoint string) ([]m
 	return notes, true
 }
 
-func gitLabDiscussionNoteRows(raw any) ([]map[string]any, bool) {
+func gitlabDiscussionNoteRows(raw any) ([]map[string]any, bool) {
 	discussion, ok := jq.AsMap(raw)
 	if !ok {
 		return nil, false
@@ -244,17 +256,20 @@ func gitLabDiscussionNoteRows(raw any) ([]map[string]any, bool) {
 	return notes, true
 }
 
-func (st *state) gitLabReactionComments(
-	ctx context.Context, read func(string) (string, bool), notes []map[string]any,
+func (st *state) gitlabReactionComments(
+	ctx context.Context, identity func(string) (gitlabIdentity, bool), notes []map[string]any,
 	entries []any, reviewID, selfID, authorID string,
 ) ([]any, bool) {
 	comments := make([]any, 0, len(notes))
 	for _, note := range notes {
-		row, poster, ok := gitLabReactionComment(note, reviewID)
+		if note["system"] == true {
+			continue
+		}
+		row, poster, ok := gitlabReactionComment(note, reviewID)
 		if !ok {
 			return nil, false
 		}
-		if !st.attachMatchedGitLabReaction(ctx, read, row, poster.id, selfID, authorID, entries, reviewID) {
+		if !st.attachMatchedGitLabReaction(ctx, identity, row, poster.id, selfID, authorID, entries, reviewID) {
 			return nil, false
 		}
 		comments = append(comments, row)
@@ -263,20 +278,21 @@ func (st *state) gitLabReactionComments(
 }
 
 func (st *state) attachMatchedGitLabReaction(
-	ctx context.Context, read func(string) (string, bool), row map[string]any, posterID, selfID, authorID string,
+	ctx context.Context, identity func(string) (gitlabIdentity, bool),
+	row map[string]any, posterID, selfID, authorID string,
 	entries []any, reviewID string,
 ) bool {
 	if posterID != selfID || !matchedReactionComment(row, entries, reviewID) {
 		return true
 	}
 	row[gitlabAuthorKey] = authorID
-	return st.attachGitLabReactions(ctx, read, row)
+	return st.attachGitLabReactions(ctx, identity, row)
 }
 
 // GitLab's --paginate emits one JSON array per page. Match the discussion
 // reader's bounded-capture and strict-page guard so a cut or shapeless answer
 // cannot become an empty reaction set.
-func gitLabPagedRows(ctx context.Context, st *state, endpoint string) ([]any, bool) {
+func gitlabPagedRows(ctx context.Context, st *state, endpoint string) ([]any, bool) {
 	if st.commander() == nil {
 		return nil, false
 	}
@@ -288,10 +304,14 @@ func gitLabPagedRows(ctx context.Context, st *state, endpoint string) ([]any, bo
 	if err != nil || len(docs) == 0 {
 		return nil, false
 	}
-	return gitLabFlattenPages(docs)
+	// A full final page with no emitted next page may be a short read if the Link header is missing.
+	if last, ok := docs[len(docs)-1].([]any); !ok || len(last) == gitlabPageSize {
+		return nil, false
+	}
+	return gitlabFlattenPages(docs)
 }
 
-func gitLabFlattenPages(docs []any) ([]any, bool) {
+func gitlabFlattenPages(docs []any) ([]any, bool) {
 	var rows []any
 	for _, doc := range docs {
 		page, ok := doc.([]any)
@@ -303,92 +323,82 @@ func gitLabFlattenPages(docs []any) ([]any, bool) {
 	return rows, true
 }
 
-type gitLabIdentity struct {
+type gitlabIdentity struct {
 	id       string
 	username string
 	bot      bool
 }
 
-func gitLabUser(raw any) (gitLabIdentity, bool) {
+func gitlabUser(raw any) (gitlabIdentity, bool) {
 	user, ok := jq.AsMap(raw)
 	if !ok {
-		return gitLabIdentity{}, false
+		return gitlabIdentity{}, false
 	}
-	identity, ok := gitLabNameID(user)
+	identity, ok := gitlabNameID(user)
 	if !ok {
-		return gitLabIdentity{}, false
+		return gitlabIdentity{}, false
 	}
 	bot, botOK := user["bot"].(bool)
 	identity.bot = bot
 	return identity, botOK
 }
 
-func gitLabNameID(raw any) (gitLabIdentity, bool) {
+func gitlabNameID(raw any) (gitlabIdentity, bool) {
 	user, ok := jq.AsMap(raw)
 	if !ok {
-		return gitLabIdentity{}, false
+		return gitlabIdentity{}, false
 	}
-	id := gitLabID(user[reactionIDKey])
+	id := gitlabID(user[reactionIDKey])
 	username, userOK := user["username"].(string)
-	return gitLabIdentity{id: id, username: username}, id != "" && userOK && username != ""
+	return gitlabIdentity{id: id, username: username}, id != "" && userOK && username != ""
 }
 
-func gitLabID(raw any) string {
+func gitlabID(raw any) string {
 	switch id := raw.(type) {
 	case string:
-		n, err := strconv.ParseInt(id, gitLabIDBase, gitLabIDBits)
+		n, err := strconv.ParseInt(id, gitlabIDBase, gitlabIDBits)
 		if err == nil && n > 0 {
-			return strconv.FormatInt(n, gitLabIDBase)
+			return strconv.FormatInt(n, gitlabIDBase)
 		}
 	case json.Number:
 		n, err := id.Int64()
 		if err == nil && n > 0 {
-			return strconv.FormatInt(n, gitLabIDBase)
+			return strconv.FormatInt(n, gitlabIDBase)
 		}
 	}
 	return ""
 }
 
-func gitLabReactionComment(note map[string]any, reviewID string) (map[string]any, gitLabIdentity, bool) {
-	id := gitLabID(note[reactionIDKey])
+func gitlabReactionComment(note map[string]any, reviewID string) (map[string]any, gitlabIdentity, bool) {
+	id := gitlabID(note[reactionIDKey])
 	body, bodyOK := note["body"].(string)
-	author, ok := gitLabNameID(note["author"])
+	author, ok := gitlabNameID(note["author"])
 	if id == "" || !bodyOK || !ok {
-		return nil, gitLabIdentity{}, false
+		return nil, gitlabIdentity{}, false
 	}
+	position, _ := jq.AsMap(note["position"])
+	// GitLab has no review ID for discussion notes, so the current review ID makes this match vacuous.
 	return map[string]any{
-		reactionIDKey: id, "body": body, "path": gitLabNotePath(note["position"]), "pull_request_review_id": json.Number(reviewID),
+		reactionIDKey: id, "body": body, "path": gitlabDiffPath(position), "pull_request_review_id": json.Number(reviewID),
 		reactionUserKey: map[string]any{reactionLoginKey: author.username, reactionIDKey: author.id, gitlabIdentityKey: true},
 	}, author, true
 }
 
-func gitLabNotePath(raw any) string {
-	position, ok := jq.AsMap(raw)
-	if !ok {
-		return ""
-	}
-	if path, ok := position["new_path"].(string); ok && path != "" {
-		return path
-	}
-	if path, ok := position["old_path"].(string); ok {
-		return path
-	}
-	return ""
-}
-
-func (st *state) attachGitLabReactions(ctx context.Context, read func(string) (string, bool), comment map[string]any) bool {
+func (st *state) attachGitLabReactions(
+	ctx context.Context, identity func(string) (gitlabIdentity, bool), comment map[string]any,
+) bool {
 	id, ok := comment[reactionIDKey].(string)
 	if !ok {
 		return false
 	}
 	// GitLab documents GET /projects/:id/merge_requests/:iid/notes/:note_id/award_emoji,
 	// returning emoji name and user id: https://docs.gitlab.com/api/emoji_reactions/#list-all-emoji-reactions-for-a-comment
-	endpoint := gitlabAPIPath(st.req.Repo, st.req.Pr, "/notes/"+id+"/award_emoji?per_page=100")
-	rows, ok := gitLabPagedRows(ctx, st, endpoint)
+	endpoint := gitlabAPIPath(st.req.Repo, st.req.Pr, "/notes/"+id+"/award_emoji?per_page="+strconv.Itoa(gitlabPageSize))
+	rows, ok := gitlabPagedRows(ctx, st, endpoint)
 	if !ok {
 		return false
 	}
-	users, ok := gitLabReactionRows(read, rows)
+	users, ok := gitlabReactionRows(identity, rows)
 	if !ok {
 		return false
 	}
@@ -396,10 +406,10 @@ func (st *state) attachGitLabReactions(ctx context.Context, read func(string) (s
 	return true
 }
 
-func gitLabReactionRows(read func(string) (string, bool), rows []any) ([]any, bool) {
+func gitlabReactionRows(identity func(string) (gitlabIdentity, bool), rows []any) ([]any, bool) {
 	users := make([]any, 0, len(rows))
 	for _, raw := range rows {
-		user, ok := gitLabReactionRow(read, raw)
+		user, ok := gitlabReactionRow(identity, raw)
 		if !ok {
 			return nil, false
 		}
@@ -408,7 +418,7 @@ func gitLabReactionRows(read func(string) (string, bool), rows []any) ([]any, bo
 	return users, true
 }
 
-func gitLabReactionRow(read func(string) (string, bool), raw any) (map[string]any, bool) {
+func gitlabReactionRow(identityForID func(string) (gitlabIdentity, bool), raw any) (map[string]any, bool) {
 	reaction, ok := jq.AsMap(raw)
 	if !ok {
 		return nil, false
@@ -418,11 +428,11 @@ func gitLabReactionRow(read func(string) (string, bool), raw any) (map[string]an
 	if !nameOK || name == "" || !ok {
 		return nil, false
 	}
-	userID := gitLabID(user[reactionIDKey])
+	userID := gitlabID(user[reactionIDKey])
 	if userID == "" {
 		return nil, false
 	}
-	identity, ok := gitLabReactionIdentity(read, userID)
+	identity, ok := identityForID(userID)
 	if !ok {
 		return nil, false
 	}
@@ -431,27 +441,27 @@ func gitLabReactionRow(read func(string) (string, bool), raw any) (map[string]an
 			reactionLoginKey: identity.username, reactionIDKey: userID,
 			gitlabIdentityKey: true, reactionBotKey: identity.bot,
 		},
-		reactionContentKey: gitLabReactionContent(name),
+		reactionContentKey: gitlabReactionContent(name),
 	}, true
 }
 
-func gitLabReactionIdentity(read func(string) (string, bool), userID string) (gitLabIdentity, bool) {
+func gitlabReactionIdentity(read func(string) (string, bool), userID string) (gitlabIdentity, bool) {
 	userRaw, ok := read("users/" + userID)
 	if !ok {
-		return gitLabIdentity{}, false
+		return gitlabIdentity{}, false
 	}
 	userDoc, err := jq.Decode([]byte(userRaw))
 	if err != nil {
-		return gitLabIdentity{}, false
+		return gitlabIdentity{}, false
 	}
-	identity, ok := gitLabUser(userDoc)
+	identity, ok := gitlabUser(userDoc)
 	if !ok || identity.id != userID {
-		return gitLabIdentity{}, false
+		return gitlabIdentity{}, false
 	}
 	return identity, true
 }
 
-func gitLabReactionContent(name string) string {
+func gitlabReactionContent(name string) string {
 	switch name {
 	case "thumbsup":
 		return "+1"
