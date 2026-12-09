@@ -1,0 +1,17 @@
+{
+  "status": "active",
+  "mergeStatus": "succeeded",
+  "isDraft": false,
+  "description": "A description that is long enough to pass the thin check easily here.",
+  "lastMergeSourceCommit": {
+    "commitId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "repository": {
+    "project": {
+      "id": "8d5b0f1e-3a77-4c0e-9d3b-0a1b2c3d4e5f"
+    }
+  },
+  "createdBy": {
+    "id": "u-mate"
+  }
+}

@@ -80,6 +80,16 @@ jobs:
         run: |
           verdict fetch "$VERDICT_REPOSITORY" "$VERDICT_PR" --provider forgejo
 
+      - name: Readiness pre-check (saves agent spend)
+        env:
+          VERDICT_REPOSITORY: ${{ github.repository }}
+          VERDICT_PR: ${{ github.event.pull_request.number }}
+          FORGEJO_HOST: ${{ github.server_url }}
+          FORGEJO_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check
+
       - name: Agent review (verdict run --agent, your agent + your key)
         env:
           VERDICT_REPOSITORY: ${{ github.repository }}
@@ -200,6 +210,16 @@ jobs:
         shell: bash
         run: |
           verdict fetch "$VERDICT_REPOSITORY" "$VERDICT_PR" --provider forgejo
+
+      - name: Readiness pre-check (saves agent spend)
+        env:
+          VERDICT_REPOSITORY: ${{ github.repository }}
+          VERDICT_PR: ${{ github.event.pull_request.number }}
+          FORGEJO_HOST: ${{ github.server_url }}
+          FORGEJO_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          verdict ready "$VERDICT_REPOSITORY" "$VERDICT_PR" --check
 
       - name: Agent review (verdict run --agent, your agent + your key)
         env:

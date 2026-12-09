@@ -80,7 +80,7 @@ verdict fetch owner/repo 123
 #    state, anchors, authors, and `finding_sig` links. `verdict threads owner/repo N`
 #    refreshes it alone — no diff refetch — so run it after pushing fixes and before
 #    a re-review or merge gate. `verdict threads resolve owner/repo N [--thread <id>]...
-#    [--dry-run]` closes verdict-authored threads (GitHub, GitLab, and Bitbucket).
+#    [--dry-run]` closes verdict-authored threads (GitHub, GitLab, Bitbucket, and Azure).
 
 # 3. Post: validates anchors, merges the findings store, submits. Done when
 #    exactly one review lands — one review.json, one post call.

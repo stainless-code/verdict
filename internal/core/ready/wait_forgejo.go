@@ -87,7 +87,9 @@ func forgejoWaitReviews(ctx context.Context, st *state, pr *postcore.ForgejoPR) 
 		if !ok || len(conversation) == 0 || live[i].Unreadable {
 			return "", "", waitReadFailed()
 		}
-		rows = append(rows, map[string]any{keyID: jq.Interp(conversation[0][keyID]), keyNotes: live[i].Notes, "resolved": live[i].Resolved})
+		rows = append(rows, map[string]any{
+			keyID: jq.Interp(conversation[0][keyID]), keyNotes: live[i].Notes, keyResolved: live[i].Resolved,
+		})
 	}
 	slices.SortStableFunc(rows, func(a, b map[string]any) int { return cmp.Compare(jq.R(a[keyID]), jq.R(b[keyID])) })
 	return jq.Compact(forgejoReviewRows(list)), jq.Compact(rows), nil

@@ -2018,8 +2018,8 @@ exiting 0 unless `--check` requests exit 1.
 
 Fix: inspect the last snapshot and CI state, then make another bounded call if
 needed. Use MCP `pr_wait` instead of an agent sleep loop. A missing or unreadable
-check rollup never counts as complete. Hosts other than GitHub and GitLab
-(Forgejo, Bitbucket, Azure) refuse `provider-unimplemented` before any host
+check rollup never counts as complete. A host outside the capability table
+(GitCafe) refuses `provider-unimplemented` before any host
 command; hard read failures, and a state still inconsistent when the budget
 expires, refuse `pr-read-failed`. CLI timeouts
 accept 1s–30m; MCP timeouts cannot exceed 50s.

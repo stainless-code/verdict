@@ -1,0 +1,11 @@
+{
+  "authenticatedUser": {
+    "id": "u-rev",
+    "providerDisplayName": "rev",
+    "properties": {
+      "Account": {
+        "$value": "rev@example.invalid"
+      }
+    }
+  }
+}

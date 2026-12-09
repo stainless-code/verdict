@@ -18,7 +18,7 @@ type WaitRequest struct {
 	Until    string `enum:"merged|closed|checks-green|checks-done|review-changed"`
 	Timeout  string
 	Interval string
-	Provider string `enum:"bitbucket|forgejo|github|gitlab"`
+	Provider string `enum:"azure|bitbucket|forgejo|github|gitlab"`
 	Warnings []string
 	Once     bool
 }

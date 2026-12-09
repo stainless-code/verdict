@@ -57,7 +57,7 @@ func forgejoReadRefusal(st *state, why string) *core.RefusalError {
 // rather than letting a conflicted pull request read as ready.
 func forgejoMergeability(st *state, doc *forgejo.PullDoc) {
 	if doc.Mergeable != nil && *doc.Mergeable {
-		st.live[keyMergeable], st.live[keyMergeState] = mergeMergeable, "CLEAN"
+		st.live[keyMergeable], st.live[keyMergeState] = mergeMergeable, mergeClean
 		return
 	}
 	if doc.State != stateOpen || doc.Draft {

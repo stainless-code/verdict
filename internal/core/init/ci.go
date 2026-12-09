@@ -193,6 +193,33 @@ func githubProvider() *ciProvider {
 // forgejoProvider is the Forgejo Actions target: the same pipeline, wired to
 // verdict's native Forgejo provider.
 func forgejoProvider() *ciProvider {
+	vars := &ciVars{
+		repository:       "${{ github.repository }}",
+		pr:               "${{ github.event.pull_request.number }}",
+		forkGuard:        "github.event.pull_request.head.repo.full_name == github.repository",
+		concurrencyGroup: "verdict-${{ github.event.pull_request.number }}",
+		// Forgejo has no granular permission model, so both blocks would be
+		// inert YAML.
+		permissions:    "",
+		jobPermissions: "",
+		// A short-form action reference resolves through DEFAULT_ACTIONS_URL,
+		// which does not mirror this repository. The URL form is explicit.
+		install: "      - name: Install verdict\n" +
+			"        uses: https://github.com/stainless-code/verdict/setup-verdict@" +
+			SetupVerdictPin + " # " + SetupVerdictVersion + "\n" +
+			"        with:\n" +
+			"          version: ${{ vars.VERDICT_VERSION }}\n",
+		hostEnv: "          FORGEJO_HOST: ${{ github.server_url }}\n" +
+			"          FORGEJO_TOKEN: ${{ github.token }}\n",
+		// Forgejo injects FORGEJO_TOKEN and GITHUB_TOKEN into every step.
+		agentClear: "          GH_TOKEN: \"\"\n" +
+			"          GITHUB_TOKEN: \"\"\n" +
+			"          FORGEJO_TOKEN: \"\"\n",
+		fetchFlag: " --provider forgejo",
+	}
+	// The step reads the provider from the bundle fetch just wrote, so it
+	// carries no flag of its own: `ready` takes none.
+	vars.readyStep = readinessStep(vars)
 	return &ciProvider{
 		name:         "forgejo",
 		dirs:         []string{".forgejo", ".forgejo/workflows"},
@@ -200,33 +227,7 @@ func forgejoProvider() *ciProvider {
 		subject:      "pull request",
 		versionStore: "repository variable",
 		render:       renderWorkflow,
-		vars: &ciVars{
-			repository:       "${{ github.repository }}",
-			pr:               "${{ github.event.pull_request.number }}",
-			forkGuard:        "github.event.pull_request.head.repo.full_name == github.repository",
-			concurrencyGroup: "verdict-${{ github.event.pull_request.number }}",
-			// Forgejo has no granular permission model, so both blocks would be
-			// inert YAML.
-			permissions:    "",
-			jobPermissions: "",
-			// A short-form action reference resolves through DEFAULT_ACTIONS_URL,
-			// which does not mirror this repository. The URL form is explicit.
-			install: "      - name: Install verdict\n" +
-				"        uses: https://github.com/stainless-code/verdict/setup-verdict@" +
-				SetupVerdictPin + " # " + SetupVerdictVersion + "\n" +
-				"        with:\n" +
-				"          version: ${{ vars.VERDICT_VERSION }}\n",
-			hostEnv: "          FORGEJO_HOST: ${{ github.server_url }}\n" +
-				"          FORGEJO_TOKEN: ${{ github.token }}\n",
-			// Forgejo injects FORGEJO_TOKEN and GITHUB_TOKEN into every step.
-			agentClear: "          GH_TOKEN: \"\"\n" +
-				"          GITHUB_TOKEN: \"\"\n" +
-				"          FORGEJO_TOKEN: \"\"\n",
-			fetchFlag: " --provider forgejo",
-			// The workflow carries no readiness step for Forgejo yet; the gate
-			// step still blocks on the review itself.
-			readyStep: "",
-		},
+		vars:         vars,
 	}
 }
 

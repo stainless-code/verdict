@@ -311,11 +311,20 @@ func azureThreadFeed(ctx context.Context, s *session, repo, pr string) ([]thread
 	return threadscore.FromAzure(decodeThreadPayload(raw)), truncated, nil
 }
 
+// azureThreadsRead reads the thread list as one JSON array. A read that exited
+// zero but did not answer with a whole list (a null body, an object, a cut
+// capture, or text) is an error, never a pull request with no threads.
 func azureThreadsRead(ctx context.Context, s *session, target azure.Target) (string, bool, error) {
 	args := azureAPI(target, "/threads?api-version=7.1", "value", keyJSON)
 	res, err := s.cliFetch(ctx, binAz, args...)
 	if err != nil {
 		return emptyJSONArray, true, err
+	}
+	if res.StdoutTruncated {
+		return emptyJSONArray, true, internalErrorf("azure thread list is larger than the capture limit")
+	}
+	if _, aerr := jsonArray(res.Stdout); aerr != nil {
+		return emptyJSONArray, true, internalErrorf("azure thread list unreadable: %v", aerr)
 	}
 	return res.Stdout, false, nil
 }

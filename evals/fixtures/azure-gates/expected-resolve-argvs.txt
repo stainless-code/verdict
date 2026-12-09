@@ -1,0 +1,2 @@
+rest --method get --resource 499b84ac-1321-427f-aa17-267ca6975798 --url https://dev.azure.com/acme/_apis/connectionData?api-version=7.1-preview.1
+rest --method patch --resource 499b84ac-1321-427f-aa17-267ca6975798 --url https://dev.azure.com/acme/acme/_apis/git/repositories/app/pullRequests/7/threads/101?api-version=7.1 --headers Content-Type=application/json --body @FILE

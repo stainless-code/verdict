@@ -1,0 +1,36 @@
+{
+  "count": 1,
+  "value": [
+    {
+      "id": 101,
+      "status": "active",
+      "isDeleted": false,
+      "threadContext": {
+        "filePath": "/notes.txt",
+        "rightFileStart": {
+          "line": 2,
+          "offset": 1
+        },
+        "rightFileEnd": {
+          "line": 2,
+          "offset": 1
+        }
+      },
+      "comments": [
+        {
+          "id": 1,
+          "parentCommentId": 0,
+          "commentType": "text",
+          "isDeleted": false,
+          "publishedDate": "2026-11-01T10:00:00Z",
+          "content": "Fixed body here with enough substance.\n\n<!-- verdict-finding sig=cccccccccccccccccccccccccccccccccccccccc -->",
+          "author": {
+            "id": "u-rev",
+            "displayName": "rev",
+            "uniqueName": "rev@example.invalid"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -281,6 +281,11 @@ func azureRead(ctx context.Context, cmdr Commander, url string) (body, stderr st
 	if err != nil {
 		return "", res.Stderr, err
 	}
+	// A capture cut at its cap is refused outright rather than left to whether
+	// the remainder still parses as a shorter list.
+	if res.StdoutTruncated {
+		return "", errThreadsTooLarge.Error(), errThreadsTooLarge
+	}
 	return res.Stdout, res.Stderr, nil
 }
 

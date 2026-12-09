@@ -1632,13 +1632,8 @@ func azureAPI(target azure.Target, path, query, format string) []string {
 }
 
 func azureThreads(ctx context.Context, r *session, dir string, conn *azureConn, pr string) error {
-	raw := emptyJSONArray
-	truncated := false
-	args := azureAPI(conn.target, "/threads?api-version=7.1", "value", keyJSON)
-	if res, err := r.cliFetch(ctx, binAz, args...); err == nil {
-		raw = res.Stdout
-	} else {
-		truncated = true
+	raw, truncated, err := azureThreadsRead(ctx, r, conn.target)
+	if err != nil {
 		r.Warn("azure review-thread read failed — inline.json and reviews.json are empty; the bundle may under-cover threads")
 	}
 	inline, reviews := splitAzureThreads(raw)

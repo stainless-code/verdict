@@ -155,6 +155,8 @@ const (
 	mergeUnknown     = "UNKNOWN"
 	mergeMergeable   = "MERGEABLE"
 	mergeConflicting = "CONFLICTING"
+	mergeClean       = "CLEAN"
+	keyResolved      = "resolved"
 )
 
 const newline = "\n"

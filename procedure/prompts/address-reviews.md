@@ -55,15 +55,15 @@
    once at the end); on push failure report exact error and STOP (don't
    claim fix or resolve threads). Reply ONCE per relevant thread: on GitHub the reply takes
    the root comment id (`comments[0].id`, numeric); GitLab replies through `glab api` on the
-   discussion; Bitbucket has no CLI, so its replies go through `verdict drain ... --post`. Resolve through `verdict threads resolve owner/repo N [--thread <id>]...
-   [--dry-run]` (GitHub, GitLab, and Bitbucket; `--thread` takes the host thread `id` — GraphQL on GitHub,
-   not the numeric comment id; the root comment's numeric id on Bitbucket), which closes only verdict-authored threads and writes
+   discussion; Forgejo, Bitbucket, and Azure have no CLI, so their replies go through `verdict drain ... --post`. Resolve through `verdict threads resolve owner/repo N [--thread <id>]...
+   [--dry-run]` (GitHub, GitLab, Bitbucket, and Azure; Forgejo has no resolve call; `--thread` takes the host thread `id` — GraphQL on GitHub,
+   not the numeric comment id; the root comment's numeric id on Bitbucket; the numeric thread id on Azure), which closes only verdict-authored threads and writes
    `threads-resolve.json`. Log every posted reply `{thread, reply_id, at}` into
    `.verdict/state/N/replies.json` (creating it) and skip threads already logged — a crashed-and-rerun
    pass must never double-reply. `verdict drain ... --post` writes the same file with two extra
    fields (`in_reply_to`, `by: "drain"`) and skips entries it already recorded; a legacy entry
-   without `in_reply_to` answers comments at or before its `at`. Reading works on all six hosts; on GitCafe and
-   Azure record the disposition in `replies.json` and the summary.
+   without `in_reply_to` answers comments at or before its `at`. Reading works on all six hosts; on GitCafe
+   record the disposition in `replies.json` and the summary.
    Resolve only after the revalidator confirms fixed,
    user asked, or you withdraw your own bot finding. Leave discussion/partial/disagreement open.
 8. Summary once: open with a 1–2 sentence intent restatement (what you understood the goal

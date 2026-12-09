@@ -334,15 +334,15 @@ rather than becoming ground truth.
 --- file C/.verdict/state/4717/provenance.json ---
 {
   "schema_version": "1",
-  "run_id": "91da6444dced0ec6d79795a194d6e2cb002ba2764ac87eaf54bd825c4ac84dcc",
-  "prompts_hash": "c7e5f9148c8234c2edff4492fc55409a64c110c9532464a6195cb1d79f802293",
+  "run_id": "e5b598813f40d25521293769bb2d678457f1d577d75d5273f1cf0f415ffdb463",
+  "prompts_hash": "ab3effe8071c9005ba1cb9a26bdb450b962351ec11692607c2529540a88c3efb",
   "inputs": [
     {
       "kind": "prompt",
       "name": "PROCEDURE.md",
       "status": "included",
-      "sha256": "49fdeaf275bc5c071ef325befffa2e043806a63e6ec8a0f1aa9a258a8b12b3ae",
-      "bytes": 13837
+      "sha256": "0d280a9eb0cd2b1fab837425bf2538ad7d1ad1ad6e9e0789657f8fa7e5660185",
+      "bytes": 13844
     },
     {
       "kind": "prompt",
@@ -439,8 +439,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "prompts/review.md",
       "status": "included",
-      "sha256": "e40121b3bf30b2683167d6266027915fb86b1ff413211e67c6289fd37cdcc954",
-      "bytes": 21281
+      "sha256": "768a4af815954de1ee7806c5c0322e36818dc6b9b3adb2cb521e4f53eb4393c9",
+      "bytes": 21283
     },
     {
       "kind": "prompt",
@@ -474,8 +474,8 @@ rather than becoming ground truth.
       "kind": "prompt",
       "name": "references/commands.md",
       "status": "included",
-      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
-      "bytes": 7715
+      "sha256": "ec23960b8fba27c9ee51dc4e124ffdfef54a3f169f3e7fb649be98d3864ce81b",
+      "bytes": 7730
     },
     {
       "kind": "prompt",
@@ -563,8 +563,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/commands.md",
       "status": "included",
-      "sha256": "2bb85bf6e80c15da89e3f017a7af8cf6bb8ce7f8e0246516ea7514f5ef7dd8ab",
-      "bytes": 7715
+      "sha256": "ec23960b8fba27c9ee51dc4e124ffdfef54a3f169f3e7fb649be98d3864ce81b",
+      "bytes": 7730
     },
     {
       "kind": "bundle",
@@ -591,8 +591,8 @@ rather than becoming ground truth.
       "kind": "bundle",
       "name": "refs/review-checklist.md",
       "status": "included",
-      "sha256": "0665d87fa422cfabddd44705a7d64c7b4b980e36249e23d133b3d8d39099e7d4",
-      "bytes": 20073
+      "sha256": "cea0d8b5605c198226aab3fac6c2c72238c119526076802adc069ced49c648e5",
+      "bytes": 20075
     },
     {
       "kind": "bundle",

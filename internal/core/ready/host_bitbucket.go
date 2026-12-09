@@ -125,7 +125,7 @@ func bitbucketMergeability(ctx context.Context, st *state, bb *postcore.Bitbucke
 	case blocked:
 		st.live[keyMergeState] = "BLOCKED"
 	case mergeable == mergeMergeable:
-		st.live[keyMergeState] = "CLEAN"
+		st.live[keyMergeState] = mergeClean
 	}
 	if why != "" {
 		bitbucketMergeUnknown(st, why)

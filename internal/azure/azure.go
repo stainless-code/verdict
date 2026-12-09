@@ -297,12 +297,14 @@ func DecodePull(raw string) Pull {
 // callers that walk threads.
 func DecodeThreads(raw string) ([]map[string]any, bool) {
 	var page struct {
+		Count *int             `json:"count"`
 		Value []map[string]any `json:"value"`
 	}
 	if err := json.Unmarshal([]byte(raw), &page); err != nil {
 		return nil, false
 	}
-	if page.Value == nil {
+	// A count the host gave that is not the rows it sent is a list cut short.
+	if page.Value == nil || countMismatch(page.Count, len(page.Value)) {
 		return nil, false
 	}
 	return page.Value, true
@@ -356,12 +358,14 @@ func DecodeCreated(raw string) (Created, bool) {
 const (
 	StatusActive  = "active"
 	StatusPending = "pending"
+	StatusClosed  = "closed"
+	StatusFixed   = "fixed"
 )
 
 // statusByNumber maps the numeric spelling a request uses onto the string
 // spelling a response carries, in the enumeration's own order.
 var statusByNumber = map[int]string{
-	0: "unknown", 1: StatusActive, 2: "fixed", 3: "wontFix", 4: "closed",
+	0: "unknown", 1: StatusActive, 2: StatusFixed, 3: "wontFix", 4: StatusClosed,
 	5: "byDesign", 6: StatusPending,
 }
 
@@ -394,10 +398,23 @@ func statusNumber(v any) (int, bool) {
 // Azure publishes as settled, so a missing or unrecognized one stays open.
 func Open(m map[string]any) bool {
 	switch strings.ToLower(Status(m)) {
-	case "fixed", "wontfix", "closed", "bydesign":
+	case StatusFixed, "wontfix", StatusClosed, "bydesign":
 		return false
 	default:
 		return true
+	}
+}
+
+// StatusKnown reports a thread status Azure defines and that says whether the
+// thread is settled. A missing, "unknown", or unrecognized one is a resolution
+// nobody can read, which a count carries beside the open threads and a wait
+// refuses.
+func StatusKnown(m map[string]any) bool {
+	switch strings.ToLower(Status(m)) {
+	case StatusActive, StatusPending, StatusFixed, "wontfix", StatusClosed, "bydesign":
+		return true
+	default:
+		return false
 	}
 }
 

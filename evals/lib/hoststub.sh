@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Network-dead host stubs for provider eval cases: one script per host tool
-# (`glab`, `curl`), installed first on the case PATH. A stub answers the exact
+# (`glab`, `curl`, `az`), installed first on the case PATH. A stub answers the exact
 # argv a case registered, logs every call, and refuses anything else with exit
 # 64 plus an UNRECOGNISED line in the log, so a case cannot pass against a call
 # nobody registered and no stub body ever reaches a host.
@@ -13,10 +13,12 @@
 #   hoststub_route glab 'mr view 7 -R acme/app -F json' "$FIX/MR.json"
 #
 # Route keys are the argv joined by single spaces, which is exactly what the
-# stub logs and what `hoststub_argv_log` writes out for comparison. The one
-# operand a stub rewrites is the private file behind `--config` (logged as
-# `FILE`): its path changes every call and is not part of the contract, but
-# its mode is graded: only an owner-only (0600) file carries a credential.
+# stub logs and what `hoststub_argv_log` writes out for comparison. The
+# operands a stub rewrites are the private file behind `--config` (logged as
+# `FILE`) and the staged `--body @file` of an `az rest` write (logged as
+# `@FILE`): their paths change every call and are not part of the contract, but
+# the credential file's mode is graded: only an owner-only (0600) file carries
+# a credential.
 set -euo pipefail
 
 : "${EVAL_STUBBIN:?run via evals/run.sh}"
@@ -74,6 +76,13 @@ for arg in "\$@"; do
       esac
       arg="FILE"
     fi
+  fi
+  # A request body staged for \`az rest\` sits in a private temp file whose
+  # path changes every call, so it is logged as a placeholder too.
+  if [ "\$prev" = "--body" ]; then
+    case "\$arg" in
+      @*) arg="@FILE" ;;
+    esac
   fi
   match="\${match:+\$match }\$arg"
   prev="\$arg"
