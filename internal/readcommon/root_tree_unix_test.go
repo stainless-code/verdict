@@ -110,3 +110,15 @@ printf '\n'`)
 		t.Fatalf("RepoRoot with capped stdout = (%q, %v), want ErrRootUnresolved", root, err)
 	}
 }
+
+// TestRepoRootBudgetForTestReplacesTheShippedBudget proves the seam is what
+// RepoRoot reads: a probe budget below what a git shim takes refuses it, one
+// the shipped five seconds would have let finish.
+func TestRepoRootBudgetForTestReplacesTheShippedBudget(t *testing.T) {
+	fakeGit(t, "sleep 2\npwd")
+	t.Chdir(t.TempDir())
+	t.Cleanup(readcommon.RepoRootBudgetForTest(50 * time.Millisecond))
+	if root, err := readcommon.RepoRoot(t.Context()); !errors.Is(err, readcommon.ErrRootUnresolved) {
+		t.Fatalf("RepoRoot under a 50 ms budget = (%q, %v), want ErrRootUnresolved", root, err)
+	}
+}
