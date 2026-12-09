@@ -200,6 +200,36 @@ func TestBitbucketCommentPostsOnAnUnresolvedHead(t *testing.T) {
 	}
 }
 
+// TestBitbucketPostKeepsOneSpellingOfTheHead: a bundle that recorded the head
+// abbreviated cannot be posted once the host's head resolves in full, because
+// a retry would compare two spellings of one head; both abbreviated still
+// posts, and so does a bundle that recorded the head whole.
+func TestBitbucketPostKeepsOneSpellingOfTheHead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, commitID string
+		commit         scriptResult
+		posted         bool
+	}{
+		{
+			name: "bundle abbreviated, host resolves", commitID: bitbucketShortHead,
+			commit: scriptResult{stdout: `{"hash":"` + bitbucketHead + `"}`},
+		},
+		{name: "both abbreviated", commitID: bitbucketShortHead, commit: scriptResult{fail: true}, posted: true},
+		{
+			name: "bundle whole, host resolves", commitID: bitbucketHead,
+			commit: scriptResult{stdout: `{"hash":"` + bitbucketHead + `"}`}, posted: true,
+		},
+	} {
+		cmdr := bitbucketShortCommander(t, tc.commit)
+		payload := strings.ReplaceAll(bitbucketPayload("COMMENT", ""), bitbucketHead, tc.commitID)
+		attempt := bitbucketPost(t, cmdr, bitbucketPostDir(t), payload)
+		if attempt.ok != tc.posted || (!tc.posted && (countCalls(cmdr, bitbucketWriteRoute) != 0 || !strings.Contains(attempt.message, "re-fetch"))) {
+			t.Errorf("%s: ok %v, writes %d, %q", tc.name, attempt.ok, countCalls(cmdr, bitbucketWriteRoute), attempt.message)
+		}
+	}
+}
+
 func TestBitbucketLiveHeadIsWholeOrUnknown(t *testing.T) {
 	t.Parallel()
 	cmdr := bitbucketShortCommander(t, scriptResult{stdout: `{"hash":"` + bitbucketHead + `"}`})

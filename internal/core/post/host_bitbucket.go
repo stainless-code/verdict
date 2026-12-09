@@ -58,6 +58,8 @@ const (
 	msgBitbucketNoHead      = "post failed: bitbucket could not read the PR head — nothing was written"
 	msgBitbucketHeadUnknown = "post failed: bitbucket abbreviates the PR head and it could not be resolved " +
 		"to a full commit hash, so an approval cannot be tied to the reviewed code — re-run, or approve on the host"
+	msgBitbucketBundleHead = "post failed: the bundle records the PR head abbreviated, but the host's head now resolves in " +
+		"full, so a retry could not tell which comments already landed — re-fetch and re-run"
 	msgBitbucketStale = "post failed: the PR head moved since fetch (review covers %s, live HEAD is %s) — " +
 		"a Bitbucket approval carries no commit pin, so it would approve code this review never covered; " +
 		"re-fetch and re-run"
@@ -177,6 +179,11 @@ func bitbucketPostHead(
 	if part.event == eventApprove && live.head != part.commitID {
 		stale := fmt.Sprintf(msgBitbucketStale, shortOrUnknown(part.commitID), shortOrUnknown(live.head))
 		return bitbucketPR{}, postRefusal(dir, stale, warnings), false
+	}
+	// The duplicate check compares heads exactly, so one run must not name the
+	// head in a form the bundle did not.
+	if !bitbucket.WholeHash(part.commitID) && bitbucket.WholeHash(live.head) {
+		return bitbucketPR{}, postRefusal(dir, msgBitbucketBundleHead, warnings), false
 	}
 	return live, postAttempt{}, true
 }
