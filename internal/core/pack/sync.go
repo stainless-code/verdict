@@ -171,6 +171,9 @@ func loadSyncConfined(root string, src *packSource, pinPath string) (*Pack, *Loc
 		return nil, nil, badPack(fmt.Sprintf("org pack source %q carries no %s at path %q",
 			pinLabel(src), ManifestFile, pinPath))
 	}
+	if ref := checkReservedNamespace(Origin{Layer: LayerOrg, Pack: p}); ref != nil {
+		return nil, nil, ref
+	}
 	lock, ref := loadLock(root)
 	if ref != nil {
 		return nil, nil, ref

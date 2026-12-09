@@ -360,3 +360,24 @@ func TestSyncSubdirPinRefusesOversizedPackSubtree(t *testing.T) {
 		t.Fatalf("RunSync = %v, want %s", ref, CodePackTooLarge)
 	}
 }
+
+// TestSyncReservedVerdictNamespaceRefusesBeforeWriting proves pack sync refuses
+// an org pin whose pack is named into verdict/ before it vendors a tree or
+// touches the lock, so a refused sync leaves the lock byte-identical.
+func TestSyncReservedVerdictNamespaceRefusesBeforeWriting(t *testing.T) {
+	repo := t.TempDir()
+	t.Chdir(repo)
+	writeFixture(t, repo, map[string]string{LockFile: `{"schema_version":"1","packs":[]}` + "\n"})
+	sourcePack(t, repo, "central/packs/org",
+		`{"schema_version":"1","name":"verdict/go","version":"1.0.0","lenses":[{"id":"perf"}]}`,
+		map[string]string{"lenses/perf.md": "perf body\n"})
+	_, ref := RunSync(context.Background(), &SyncRequest{OrgPin: &OrgPin{Repo: "central", Ref: orgSha, Path: "packs/org"}})
+	if ref == nil || ref.Code != CodeBadPack || !ref.ReservedNamespace {
+		t.Fatalf("RunSync = %v, want bad-pack with the reserved-namespace marker", ref)
+	}
+	requireMessageHas(t, ref, "verdict/go", "org", "rename it into your own namespace")
+	if _, err := os.Lstat(filepath.Join(repo, ".verdict", "packs")); err == nil {
+		t.Fatal("pack sync vendored a tree before refusing the reserved name")
+	}
+	assertFile(t, LockFile, `{"schema_version":"1","packs":[]}`+"\n")
+}

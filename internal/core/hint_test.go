@@ -52,6 +52,20 @@ func TestHintForPackSources(t *testing.T) {
 		[]string{"pack.json"})
 }
 
+// TestRefusalHintForReservedNamespaceSaysRename proves a reserved-namespace
+// bad-pack refusal tells the operator to rename the pack, while a plain
+// bad-pack keeps the schema line.
+func TestRefusalHintForReservedNamespaceSaysRename(t *testing.T) {
+	reserved := RefusalHint(&RefusalError{Code: "bad-pack", ReservedNamespace: true})
+	assertHintFragments(t, reserved, "reserved bad-pack",
+		[]string{"rename the pack", "own namespace", "verdict/ is reserved", "verdict.lock entry", ".verdict/packs/<slug>"},
+		[]string{"schemas/pack.schema.json"})
+	assertHintFragments(t, VerbRefusalHint("pack", &RefusalError{Code: "bad-pack", ReservedNamespace: true}),
+		"pack verb reserved bad-pack", []string{"rename the pack"}, []string{"schemas/pack.schema.json"})
+	plain := RefusalHint(&RefusalError{Code: "bad-pack"})
+	assertHintFragments(t, plain, "plain bad-pack", []string{"schemas/pack.schema.json"}, []string{"rename"})
+}
+
 // TestHintForDrainIncomplete names the command that retries only the replies
 // that did not land: the ledger makes the already posted ones no-ops.
 func TestHintForDrainIncomplete(t *testing.T) {

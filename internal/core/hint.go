@@ -625,6 +625,10 @@ const hintJobObject = "try: Windows would not set up the job object that ends th
 
 const hintPatchApplied = "try: nothing to apply: every file in fix.patch already holds the patched content"
 
+const hintReservedNamespace = "try: rename the pack in pack.json into your own namespace " +
+	"(for example acme/go), because verdict/ is reserved for built-in packs; if it is already vendored, " +
+	"first delete its verdict.lock entry and its .verdict/packs/<slug> tree, then add or sync it again"
+
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
 
 // RefusalHint returns the remediation hint for one refusal: [HintFor] its
@@ -646,6 +650,8 @@ func RefusalHint(ref *RefusalError) string {
 		return hintSliceOffered
 	case ref.PatchApplied:
 		return hintPatchApplied
+	case ref.ReservedNamespace:
+		return hintReservedNamespace
 	case ref.Code == CodeReviewInsufficient && len(ref.Problems) == 0:
 		return hintGapUnlisted
 	}

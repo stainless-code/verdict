@@ -299,6 +299,33 @@ func TestListRefusesOrgEntryInsideRepoPacks(t *testing.T) {
 	}
 }
 
+// TestListRefusesReservedVerdictNamespaceFromLoadedLayers proves the loader
+// path (org settings entry and repo pack tree) refuses a pack that names
+// itself into verdict/, so pack list, check and review share the refusal.
+func TestListRefusesReservedVerdictNamespaceFromLoadedLayers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ layer, dir, name string }{
+		{layer: "org", dir: "org-packs", name: "verdict/go"},
+		{layer: "repo", dir: filepath.Join(".verdict", "packs", "repo"), name: "verdict/repo"},
+	} {
+		t.Run(tc.layer, func(t *testing.T) {
+			t.Parallel()
+			root, settings := listFixtures(t, "")
+			writeJSON(t, filepath.Join(root, tc.dir, "pack.json"),
+				`{"schema_version":"1","name":"`+tc.name+`","version":"1.0.0","lenses":[{"id":"zz"}]}`)
+			writeFixture(t, filepath.Join(root, tc.dir), map[string]string{"lenses/zz.md": "zz body\n"})
+			_, ref := RunList(t.Context(), &Request{
+				Runtime: &core.Runtime{PackFS: listBuiltin()}, RepoRoot: root,
+				SettingsPath: settings, List: true,
+			})
+			if ref == nil || ref.Code != CodeBadPack {
+				t.Fatalf("%s pack %q = %v, want bad-pack", tc.layer, tc.name, ref)
+			}
+			requireMessageHas(t, ref, tc.name, tc.layer+" pack", "rename it into your own namespace")
+		})
+	}
+}
+
 // TestListUndeclaredOverrideRefuses proves pack list surfaces the same
 // pack-conflict fetch does.
 func TestListUndeclaredOverrideRefuses(t *testing.T) {
@@ -544,4 +571,22 @@ func writeJSON(t *testing.T, path, body string) {
 	if err := os.WriteFile(path, []byte(testenv.MaybeFindingsReview(path, body)), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// TestListRefusesLockRowInReservedVerdictNamespace proves a hand-written lock
+// row cannot carry a verdict/ name past pack list.
+func TestListRefusesLockRowInReservedVerdictNamespace(t *testing.T) {
+	t.Parallel()
+	root, settings := listFixtures(t, `"replace":["acme/org"],`)
+	writeJSON(t, filepath.Join(root, LockFile),
+		`{"schema_version":"1","packs":[{"name":"verdict/go","source":"dir:x","version":"1.0.0","hash":"`+
+			lockHash+`","sig":"`+lockSigDir+`"}]}`)
+	_, ref := RunList(t.Context(), &Request{
+		Runtime: &core.Runtime{PackFS: listBuiltin()}, RepoRoot: root,
+		SettingsPath: settings, List: true,
+	})
+	if ref == nil || ref.Code != CodeBadPack || !ref.ReservedNamespace {
+		t.Fatalf("lock row verdict/go = %v, want bad-pack with the reserved-namespace marker", ref)
+	}
+	requireMessageHas(t, ref, "verdict/go", LockFile, "delete this entry and .verdict/packs/go", "rename the pack into your own namespace")
 }
