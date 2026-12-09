@@ -223,8 +223,15 @@ and no secret or OIDC identity, and hands its files to the release job. That
 job installs one npm package, `@changesets/cli`: the root `package.json` names
 nothing else. The `client` job compiles the TypeScript client, and
 `release.sh` accepts only the `.js` and `.d.ts` file of each source in
-`clients/ts/src`. The release job's checkout is the one that keeps its
-credential, because `release.sh` pushes the release tag with `git push`.
+`clients/ts/src`. No checkout keeps its credential:
+[`checkout_credential_test.go`](internal/archtest/checkout_credential_test.go)
+fails any job whose checkout lacks `persist-credentials: false`, and its
+`persistedCheckouts` allowlist is empty. `release.sh` pushes the release tag
+with a one-shot credential helper that answers only for `github.com`, from the
+`GITHUB_TOKEN` of that one command's environment. The push names
+`https://github.com/$GITHUB_REPOSITORY.git` rather than `origin`, runs no hook,
+reads no system config, and is refused if any `url.*.insteadOf` or
+`pushInsteadOf` would rewrite it.
 
 The release job's steps are pinned in
 [`release_privilege_test.go`](internal/archtest/release_privilege_test.go),

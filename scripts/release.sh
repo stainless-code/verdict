@@ -72,26 +72,42 @@ remote_tag_commit() {
   printf '%s' "$sha"
 }
 
-# push_tag pushes $TAG to origin. The release job's checkout persists no
-# credential, so with GITHUB_TOKEN set the push carries a one-shot helper that
-# answers git's credential request from the environment. The config rides two
-# more GIT_CONFIG_* entries on this one command, after any already set: the
-# token is in no argv, URL or file, and the helper text holds the variable's
-# name, never its value. The trailing `:` takes the operation word git appends.
-# The empty first helper clears any inherited one.
-# Without GITHUB_TOKEN, as in a local run, git uses the credentials it has.
+# push_tag pushes $TAG to the repository the workflow runs for, by URL: the
+# release job's earlier steps run third-party code in this checkout, and
+# origin's push URL is theirs to rewrite. So is the config, and a
+# url.*.insteadOf or pushInsteadOf entry rewrites even an explicit URL: any is
+# refused. actions/checkout writes none to the repository with
+# persist-credentials: false (at the SHA release.yml pins,
+# src/git-auth-helper.ts configureGlobalAuth puts its insteadOf in a temporary
+# HOME it removes, and configureSubmoduleAuth writes one only under
+# persistCredentials). The push runs no hook and reads no system config.
+# The release job's checkout persists no credential, so with GITHUB_TOKEN set
+# the push carries a one-shot helper that answers git's `get` for github.com
+# alone, from the environment. The config rides two more GIT_CONFIG_* entries
+# on this one command, after any already set: the token is in no argv, URL or
+# file, and the helper text holds the variable's name, never its value. The
+# empty first helper clears any inherited one; git appends the operation, which
+# the helper's `sh -c` reads as $1. Without GITHUB_TOKEN, git uses
+# the credentials it has.
 push_tag() {
+  [ -n "${GITHUB_REPOSITORY:-}" ] || die "GITHUB_REPOSITORY is not set; the tag push names the repository it pushes to"
+  [ "$GITHUB_REPOSITORY" = "$REPO" ] ||
+    die "GITHUB_REPOSITORY is $GITHUB_REPOSITORY, but release/contract.json names $REPO; refusing to push $TAG there"
+  local url="https://github.com/$GITHUB_REPOSITORY.git" rewrites
+  rewrites="$(GIT_CONFIG_NOSYSTEM=1 git config --get-regexp '^url\..*\.(insteadof|pushinsteadof)$' || true)"
+  [ -z "$rewrites" ] ||
+    die "git config rewrites URLs, which would send the tag push and its credential elsewhere; refusing: $rewrites"
   if [ -z "${GITHUB_TOKEN:-}" ]; then
-    git push origin "refs/tags/$TAG"
+    GIT_CONFIG_NOSYSTEM=1 git -c core.hooksPath=/dev/null push "$url" "refs/tags/$TAG"
     return
   fi
   local n="${GIT_CONFIG_COUNT:-0}"
-  env GIT_TERMINAL_PROMPT=0 \
+  env GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 \
     "GIT_CONFIG_COUNT=$((n + 2))" \
     "GIT_CONFIG_KEY_$n=credential.helper" "GIT_CONFIG_VALUE_$n=" \
     "GIT_CONFIG_KEY_$((n + 1))=credential.helper" \
-    "GIT_CONFIG_VALUE_$((n + 1))=!echo username=x-access-token; echo \"password=\$GITHUB_TOKEN\"; :" \
-    git push origin "refs/tags/$TAG"
+    "GIT_CONFIG_VALUE_$((n + 1))=!sh -c 'grep -xF host=github.com >/dev/null && test \"\$1\" = get && echo username=x-access-token && echo \"password=\$GITHUB_TOKEN\"' token-helper" \
+    git -c core.hooksPath=/dev/null push "$url" "refs/tags/$TAG"
 }
 
 stage_tag() {
