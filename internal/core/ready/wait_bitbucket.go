@@ -77,7 +77,7 @@ func bitbucketWaitStatus(check map[string]any) (bool, bool, bool) {
 		return false, false, true
 	case "SUCCESSFUL":
 		return true, true, true
-	case bitbucketStateFailed, "STOPPED":
+	case bitbucketStateFailed, bitbucketStateStopped:
 		return true, false, true
 	}
 	return false, false, false

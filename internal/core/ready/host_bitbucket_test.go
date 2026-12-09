@@ -84,7 +84,7 @@ func bbStatus(key, state, commit string) string {
 	return `{"key":"` + key + `","state":"` + state + `","links":{"commit":{"href":"` + bbAPI + `/commit/` + commit + `"}}}`
 }
 
-// bbStatusWith is one status whose own members are given, beside its commit link.
+// bbStatusWith is one status with the given members beside its commit link.
 func bbStatusWith(members, commit string) string {
 	return `{"links":{"commit":{"href":"` + bbAPI + `/commit/` + commit + `"}}` + members + `}`
 }

@@ -115,8 +115,8 @@ func hexDigits(s string) bool {
 // one: Resolve ends every base with it, and a workspace or repository may be
 // named `pullrequests` itself.
 func RepoBase(base string) string {
-	if i := strings.LastIndex(base, pullsSegment); i >= 0 {
-		return base[:i]
+	if repo, _, found := strings.CutLast(base, pullsSegment); found {
+		return repo
 	}
 	return base
 }

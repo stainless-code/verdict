@@ -25,6 +25,8 @@ const (
 	keyUser             = "user"
 	// bitbucketStateFailed is a status or a git check that did not pass.
 	bitbucketStateFailed = "FAILED"
+	// bitbucketStateStopped is a status that was stopped before it finished.
+	bitbucketStateStopped = "STOPPED"
 )
 
 // bitbucketLive reads the live pull request and folds it onto the canonical
@@ -214,7 +216,7 @@ func bitbucketChecks(ctx context.Context, st *state) error {
 
 func bitbucketFailed(row map[string]any) bool {
 	state := jq.StrOf(row[keyStatusState])
-	return state == bitbucketStateFailed || state == "STOPPED"
+	return state == bitbucketStateFailed || state == bitbucketStateStopped
 }
 
 func bitbucketHeadStatuses(ctx context.Context, st *state) ([]map[string]any, error) {
@@ -261,7 +263,7 @@ func bitbucketKeepHead(
 }
 
 // bitbucketStatusStates is the host's whole state vocabulary for a status.
-var bitbucketStatusStates = []string{"INPROGRESS", "SUCCESSFUL", bitbucketStateFailed, "STOPPED"}
+var bitbucketStatusStates = []string{"INPROGRESS", "SUCCESSFUL", bitbucketStateFailed, bitbucketStateStopped}
 
 // bitbucketBindStatus ties one status to the head. A status that names no
 // commit, or a head status whose state is not one the host defines, is no

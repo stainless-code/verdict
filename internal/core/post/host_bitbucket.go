@@ -173,19 +173,28 @@ func bitbucketPostHead(
 	if !ok {
 		return bitbucketPR{}, attempt, false
 	}
-	if part.event == eventApprove && !bitbucket.WholeHash(live.head) {
-		return bitbucketPR{}, postRefusal(dir, msgBitbucketHeadUnknown, warnings), false
-	}
-	if part.event == eventApprove && live.head != part.commitID {
-		stale := fmt.Sprintf(msgBitbucketStale, shortOrUnknown(part.commitID), shortOrUnknown(live.head))
-		return bitbucketPR{}, postRefusal(dir, stale, warnings), false
-	}
-	// The duplicate check compares heads exactly, so one run must not name the
-	// head in a form the bundle did not.
-	if !bitbucket.WholeHash(part.commitID) && bitbucket.WholeHash(live.head) {
-		return bitbucketPR{}, postRefusal(dir, msgBitbucketBundleHead, warnings), false
+	if attempt, ok := bitbucketCheckHead(part, live.head, dir); !ok {
+		return bitbucketPR{}, attempt, false
 	}
 	return live, postAttempt{}, true
+}
+
+// bitbucketCheckHead holds the live head to what the payload reviewed: an
+// approval needs a whole head equal to it, and any post needs the bundle and
+// the host to spell the head the same way, because the duplicate check
+// compares heads exactly.
+func bitbucketCheckHead(part *bitbucketPostPayload, head, dir string) (postAttempt, bool) {
+	if part.event == eventApprove && !bitbucket.WholeHash(head) {
+		return postRefusal(dir, msgBitbucketHeadUnknown, part.warnings), false
+	}
+	if part.event == eventApprove && head != part.commitID {
+		stale := fmt.Sprintf(msgBitbucketStale, shortOrUnknown(part.commitID), shortOrUnknown(head))
+		return postRefusal(dir, stale, part.warnings), false
+	}
+	if !bitbucket.WholeHash(part.commitID) && bitbucket.WholeHash(head) {
+		return postRefusal(dir, msgBitbucketBundleHead, part.warnings), false
+	}
+	return postAttempt{}, true
 }
 
 // bitbucketPR is the slice of one PR read a post needs: the live head
