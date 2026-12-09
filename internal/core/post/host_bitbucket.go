@@ -410,11 +410,11 @@ func bitbucketMessage(body string) string {
 	return jq.StrOf(m["error"])
 }
 
-// parseBitbucketResponse splits one `curl -i` document at its first
-// blank line and reads the status code out of the status line.
+// parseBitbucketResponse reads the status code out of the last status line of
+// one `curl -i` document, so a proxy's tunnel answer never stands for the
+// host's.
 func parseBitbucketResponse(raw string) (bitbucketHTTP, bool) {
-	text := strings.ReplaceAll(raw, "\r\n", "\n")
-	head, body, _ := strings.Cut(text, "\n\n")
+	head, body := curlauth.FinalResponse(strings.ReplaceAll(raw, "\r\n", "\n"))
 	fields := strings.Fields(strings.SplitN(head, "\n", 2)[0])
 	if len(fields) < 2 || !strings.HasPrefix(fields[0], "HTTP/") {
 		return bitbucketHTTP{}, false

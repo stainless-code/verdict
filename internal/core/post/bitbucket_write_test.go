@@ -52,6 +52,39 @@ func TestBitbucketResolve(t *testing.T) {
 	}
 }
 
+// bitbucketTunnel is what curl prints first when it reaches the host through
+// an HTTPS proxy: the proxy's own answer, before the host's.
+const bitbucketTunnel = "HTTP/1.1 200 Connection established\r\n\r\n"
+
+// TestBitbucketWritesReadTheHostsStatusBehindAProxy pins that a tunnel answer
+// is never taken for the host's: a proxied 403 refuses, a proxied 200 and a
+// direct 200 succeed.
+func TestBitbucketWritesReadTheHostsStatusBehindAProxy(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, answer string
+		refused      bool
+	}{
+		{name: "direct 200", answer: bitbucketAnswer("200 OK", `{}`)},
+		{name: "proxied 200", answer: bitbucketTunnel + bitbucketAnswer("200 OK", `{}`)},
+		{name: "proxied 403", answer: bitbucketTunnel + bitbucketAnswer("403 Forbidden", `{}`), refused: true},
+		{name: "proxied 404", answer: bitbucketTunnel + bitbucketAnswer("404 Not Found", `{}`), refused: true},
+		{name: "proxied 100 then 403", answer: bitbucketTunnel + "HTTP/1.1 100 Continue\r\n\r\n" +
+			bitbucketAnswer("403 Forbidden", `{}`), refused: true},
+	} {
+		cmdr := &scriptCommander{t: t, out: map[string]scriptResult{bitbucketResolveRoute: {stdout: tc.answer}}}
+		if got := bitbucketResolve(cmdr, "acme/app", "7", "5"); (got != "") != tc.refused {
+			t.Errorf("%s: resolve %q, want refused=%v", tc.name, got, tc.refused)
+		}
+	}
+	reply := &scriptCommander{t: t, out: map[string]scriptResult{
+		bitbucketWriteRoute: {stdout: bitbucketTunnel + bitbucketAnswer("403 Forbidden", `{}`)},
+	}}
+	if _, got := bitbucketReply(reply, "acme/app", "7", "5"); !strings.Contains(got, "not a top-level comment") {
+		t.Errorf("a proxied 403 reply read as %q", got)
+	}
+}
+
 func TestBitbucketResolveWithNoAnswerRefuses(t *testing.T) {
 	t.Parallel()
 	for _, answer := range []scriptResult{{}, {stdout: "garbage"}, {stderr: "curl: (7) refused", fail: true}} {

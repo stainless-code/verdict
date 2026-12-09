@@ -144,3 +144,23 @@ func configPath(t *testing.T, argv []string) string {
 	t.Fatalf("argv = %q, want --config", argv)
 	return ""
 }
+
+// TestFinalResponseSkipsProxyAndInterimBlocks pins that the header block read
+// is the one that ends the document, whatever answered first.
+func TestFinalResponseSkipsProxyAndInterimBlocks(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ raw, head, body string }{
+		"direct":       {"HTTP/1.1 200 OK\r\nA: b\r\n\r\nbody", "HTTP/1.1 200 OK\r\nA: b", "body"},
+		"bare newline": {"HTTP/1.1 200 OK\n\nbody", "HTTP/1.1 200 OK", "body"},
+		"tunnel":       {"HTTP/1.1 200 Connection established\r\n\r\nHTTP/2 403\r\nA: b\r\n\r\n{}", "HTTP/2 403\r\nA: b", "{}"},
+		"tunnel and interim": {
+			"HTTP/1.1 200 Connection established\r\n\r\nHTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 201 Created\r\n\r\nx",
+			"HTTP/1.1 201 Created", "x",
+		},
+		"no headers": {"{}", "", "{}"},
+	} {
+		if head, body := curlauth.FinalResponse(tc.raw); head != tc.head || body != tc.body {
+			t.Errorf("%s: head %q body %q, want %q %q", name, head, body, tc.head, tc.body)
+		}
+	}
+}

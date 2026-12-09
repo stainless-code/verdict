@@ -107,3 +107,25 @@ type failure struct {
 func (f failure) Error() string { return f.step + ": " + f.err.Error() }
 
 func (f failure) Unwrap() error { return f.err }
+
+// FinalResponse splits one `curl -i` document into the header block and the
+// body of the answer that ends it. A proxy tunnel (`200 Connection
+// established`) or an interim response (`100 Continue`) comes first when curl
+// went through a proxy, and its status must never stand for the origin's, so
+// every leading header block is skipped.
+func FinalResponse(raw string) (head, body string) {
+	body = raw
+	for strings.HasPrefix(body, "HTTP/") {
+		head, body = cutHead(body)
+	}
+	return head, body
+}
+
+// cutHead splits at the first blank line, CRLF or bare.
+func cutHead(text string) (head, rest string) {
+	head, rest, _ = strings.Cut(text, "\r\n\r\n")
+	if bare, after, found := strings.Cut(text, "\n\n"); found && len(bare) < len(head) {
+		return bare, after
+	}
+	return head, rest
+}
