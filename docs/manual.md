@@ -1742,8 +1742,12 @@ review side's own blockers do (`profile-work`, `compliance-pending`,
 `nudge-author` when a blocker the author can clear remains; and otherwise `wait`,
 because `signal-unknown` is nobody's to fix by pushing.
 
-`ready` stays advisory (exit 0); `ready --check` turns the same list into the
-machine exits 0 ready, 1 blockers-or-wait, 2 usage, 3 tool error.
+`ready` stays advisory (exit 0); `ready --check` turns the recommendation into
+the machine exits: 0 when it is `review`, 1 when it is `wait` or `nudge-author`,
+2 usage, 3 tool error. The gate guards the review, so a blocker only the review
+can clear (a required check it has yet to record, work it still owes) exits 0;
+the `ready` field and the blocker list still say the pull request is not fully
+ready.
 
 ### Base-branch trigger gate
 
@@ -2256,8 +2260,9 @@ section is the format contract: the binary reproduces it exactly (same
 order, markers, nonce grammar, and section labels).
 
 `ready` stays advisory by default (exit 0, blockers listed); `ready --check`
-opts into gating for hooks/CI with machine exits — 0 ready, 1 blockers-or-wait,
-2 usage, 3 tool error — so callers branch without parsing JSON:
+opts into gating for hooks/CI with machine exits — 0 reviewable (the
+recommendation is `review`), 1 `wait` or `nudge-author`, 2 usage, 3 tool
+error — so callers branch without parsing JSON:
 
 ```bash
 verdict ready owner/repo 123 --check

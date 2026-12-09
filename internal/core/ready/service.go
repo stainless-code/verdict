@@ -1,9 +1,10 @@
 // Package readycore is the ready verb's domain service: the readiness
 // advisory over live PR state (checks, threads, draft/conflict,
-// description). Advisory runs exit 0; --check gates for hooks and CI. All
-// gh reads go through the injected commander; the probe stderr stages
-// beside the bundle as an owner-only sidecar. internal/ready owns argv
-// parsing, progress routing, envelope rendering, and exit mapping.
+// description). Advisory runs exit 0; --check exits 0 when the
+// recommendation is review. All gh reads go through the injected
+// commander; the probe stderr stages beside the bundle as an owner-only
+// sidecar. internal/ready owns argv parsing, progress routing, envelope
+// rendering, and exit mapping.
 package readycore
 
 import (
@@ -53,7 +54,7 @@ type Response struct { //nolint:govet // field grouping documents the response s
 	Warnings   []string
 	Data       *Data
 	Ready      bool
-	GateFailed bool
+	GateFailed bool // --check failed: the recommendation is not review
 }
 
 // Data is the ready verb's --json data profile. Field order is the published
@@ -229,6 +230,11 @@ func (st *state) runtime() *core.Runtime {
 	return st.req.Runtime
 }
 
+// finish builds the response. The --check gate follows the recommendation, not
+// the blocker list: it guards the review, so a blocker only the review can
+// clear (its own pending check, owed work) must not stop the review from
+// running. Ready keeps its full meaning; a recommendation not set fails the
+// gate.
 func (st *state) finish() *Response {
 	st.emitHuman()
 	next := "nudge the author instead of reviewing"
@@ -246,7 +252,7 @@ func (st *state) finish() *Response {
 		Warnings:   st.warnings,
 		Data:       st.data(),
 		Ready:      st.ready,
-		GateFailed: st.req.Check && !st.ready,
+		GateFailed: st.req.Check && st.rec != recReview,
 	}
 }
 
