@@ -232,27 +232,18 @@ func jobSteps(job []string) [][]string {
 // line after the sequence lands in its last step, so nothing goes ungraded.
 func stepSpans(job []string) [][2]int {
 	at := stepsKey(job)
-	if at < 0 {
+	if at < 0 || !isSequenceItem(firstFilledLine(job[at+1:])) {
 		return nil
 	}
+	seq := indentOf(firstFilledLine(job[at+1:]))
 	var spans [][2]int
-	seq := -1
 	for i := at + 1; i < len(job); i++ {
-		if strings.TrimSpace(job[i]) == "" {
-			continue
-		}
-		if seq < 0 {
-			if !isSequenceItem(job[i]) {
-				return nil
-			}
-			seq = indentOf(job[i])
-		}
 		if indentOf(job[i]) == seq && isSequenceItem(job[i]) {
-			if n := len(spans); n > 0 {
-				spans[n-1][1] = i
-			}
 			spans = append(spans, [2]int{i, len(job)})
 		}
+	}
+	for k := 1; k < len(spans); k++ {
+		spans[k-1][1] = spans[k][0]
 	}
 	return spans
 }
@@ -260,19 +251,28 @@ func stepSpans(job []string) [][2]int {
 // stepsKey returns the index of the job's `steps:` key, at the indent of the
 // job's first key, or -1.
 func stepsKey(job []string) int {
-	indent := -1
+	indent := indentOf(firstFilledLine(job))
 	for i, line := range job {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if indent < 0 {
-			indent = indentOf(line)
-		}
-		if indentOf(line) == indent && strings.TrimSpace(trailingComment.ReplaceAllString(line, "")) == "steps:" {
+		if indentOf(line) == indent && bareLine(line) == "steps:" {
 			return i
 		}
 	}
 	return -1
+}
+
+// firstFilledLine returns the first line that holds anything, or "".
+func firstFilledLine(lines []string) string {
+	for _, line := range lines {
+		if strings.TrimSpace(line) != "" {
+			return line
+		}
+	}
+	return ""
+}
+
+// bareLine drops a line's trailing comment and surrounding space.
+func bareLine(line string) string {
+	return strings.TrimSpace(trailingComment.ReplaceAllString(line, ""))
 }
 
 func isSequenceItem(line string) bool {
