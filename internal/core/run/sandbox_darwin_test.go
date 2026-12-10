@@ -22,6 +22,7 @@ import (
 	"unsafe"
 
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // serviceScript is a prompt-injected agent with a shell reaching past the
@@ -323,6 +324,57 @@ func assertUnansweredButLive(t *testing.T, stubs []loopbackStub) {
 	}
 }
 
+// TestReviewSandboxOpenCodeServerRuleIsIPv4Only proves the rule that opens the
+// server's port does not open the same port on ::1: another process listening
+// on [::1]:port, where port is the one the launch's server binds on 127.0.0.1,
+// stays unreachable to the agent. Seatbelt's `ip "localhost:N"` admits both
+// families; `tcp4` admits one. This test swaps the port chooser, so it runs
+// alone.
+func TestReviewSandboxOpenCodeServerRuleIsIPv4Only(t *testing.T) {
+	requireReviewSandbox(t)
+	v6, ok := newLoopbackStub(t, "tcp6", "[::1]:0", "other6=reached")
+	if !ok {
+		testenv.SkipMechanismf(t, "this host has no IPv6 loopback")
+	}
+	port, err := strconv.Atoi(v6.port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choosePort(t, port)
+	v4, ok := newLoopbackStub(t, "tcp4", "127.0.0.1:0", "other4=reached")
+	if !ok {
+		t.Fatal("cannot listen on the IPv4 loopback")
+	}
+	_, ref, log := sandboxedRunAs(t, "opencode", confinedRoot(t), t.TempDir(), openCodeClientScript, "1",
+		"OTHER4="+v4.port, "OTHER6="+v6.port)
+	if ref != nil {
+		t.Fatalf("review refused: %v\n%s", ref, log)
+	}
+	assertOpenCodeLog(t, log, "own=204", "other6=denied")
+	if answered(v6.hit) {
+		t.Error("a listener on [::1] at the server's port answered the agent")
+	}
+	reachLoopback(t, "[::1]:"+v6.port)
+}
+
+// assertOpenCodeLog fails for each of wants the log lacks.
+func assertOpenCodeLog(t *testing.T, log string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(log, want) {
+			t.Errorf("opencode log lacks %q:\n%s", want, log)
+		}
+	}
+}
+
+// choosePort makes port the launch's server port for the rest of the test.
+func choosePort(t *testing.T, port int) {
+	t.Helper()
+	was := pickLoopbackPort
+	pickLoopbackPort = func(context.Context) (int, error) { return port, nil }
+	t.Cleanup(func() { pickLoopbackPort = was })
+}
+
 // serverPortIn reads the port the launch's server was started on, from the
 // stand-in's url= line.
 func serverPortIn(t *testing.T, log string) string {
@@ -351,9 +403,7 @@ func TestReviewSandboxOpenCodeServerPortTakenFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	was := pickLoopbackPort
-	pickLoopbackPort = func(context.Context) (int, error) { return taken, nil }
-	t.Cleanup(func() { pickLoopbackPort = was })
+	choosePort(t, taken)
 	_, ref, log := sandboxedRunAs(t, "opencode", confinedRoot(t), t.TempDir(), openCodeClientScript, "1",
 		"OTHER4="+holder.port)
 	if ref == nil {

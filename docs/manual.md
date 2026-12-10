@@ -5614,13 +5614,21 @@ and services").
   127.0.0.0/8 stay outside what the profile can spell. **`opencode` keeps
   the denial** and reaches only its own server: its `run` needs a loopback
   server, and its private one binds a kernel-assigned port nothing can set, so
-  a review launch starts `serve --stdio` itself on a port verdict picked, tied
-  to the launch by a pipe that ends it, points `run --server` at it, and the
-  profile allows that one port. A port someone else holds when the server
-  starts fails the server and the launch, never moving to another port, and
-  the credential for the server lives only in the launch. A `--server` or
-  `--standalone` of your own after `--` (with `--allow-shell`) is left to the
-  denial and your listed ports. `codex` runs its own `--sandbox` instead of
+  a review launch starts `serve --stdio` itself on a port verdict picked,
+  points `run --server` at it, and the profile allows that one port over IPv4
+  (`127.0.0.1` alone: another process on `[::1]` at the same port stays
+  closed). The launch ends the server with `SIGTERM` when the client exits,
+  after a short grace, and a killed or timed-out launch takes it down with the
+  rest of its process group. A port another process holds on `127.0.0.1` when
+  the server starts fails the server and the launch, and nothing moves to
+  another port; a holder on the wildcard address does not stop the server from
+  binding `127.0.0.1` beside it, and the server still answers only the
+  credential it was started with, which exists only in the launch. A `--server`
+  of your own after `--` needs `--allow-shell` (`--allow-agent-shell` does not
+  release it; without `--allow-shell` verdict refuses it `bad-flags`), and a
+  `--standalone` is not refused but its private server dials a port the denial
+  stops: either way verdict starts no server, and the denial and your listed
+  ports apply. `codex` runs its own `--sandbox` instead of
   this profile, so no rule here
   applies to it. On
   Linux no unix socket of the host answers a launch in verdict's sandbox

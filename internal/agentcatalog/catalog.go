@@ -49,9 +49,11 @@ type MCP struct {
 }
 
 // ServerAttach is how verdict runs a row's loopback server itself. Serve
-// then the port starts it bound to that port alone (a port already taken fails
-// the server rather than moving it), and it exits when its standard input
-// closes. The server prints the Ready line once it listens, and the client
+// then the port starts it bound to that port alone (a port another process
+// holds on the same address fails the server rather than moving it), and its
+// standard input stays open for as long as the launch runs it: `--stdio` ends
+// a server that reads EOF at startup. The launch ends the server itself, with
+// SIGTERM. The server prints the Ready line once it listens, and the client
 // reaches it at URL through Flag. Each pattern's %d is the port.
 type ServerAttach struct {
 	// Ready is the whole line the server prints once it listens.
@@ -1847,14 +1849,17 @@ var catalog = []Agent{
 			// launch under macOS's profile therefore starts the server itself,
 			// bound to a port verdict chose, and `run --server` attaches to it:
 			// the profile allows that port alone. An explicit port that is
-			// taken fails the server (it never moves to another), it prints
-			// its readiness line only once it listens, and `--stdio` ends it
-			// when the stream it reads closes, whatever happens to its
-			// parent. Measured on 2.5.1 under the loopback denial: `run
+			// taken on 127.0.0.1 fails the server (it never moves to another),
+			// and it prints its readiness line only once it listens. Measured
+			// on 2.5.1 in an offline sandbox under the loopback denial: `run
 			// --standalone` fails `Transport: EPERM`, while `serve --stdio
 			// --hostname 127.0.0.1 --port N` and `run --server
 			// http://127.0.0.1:N` reach each other when the profile allows
-			// `localhost:N`.
+			// `localhost:N`; the server answers 401 without its credential and
+			// 200 with it, from its first request after the readiness line; it
+			// keeps running after its stdin writer closes (`--stdio` reads EOF
+			// only at startup), so a launch ends it with SIGTERM, which takes
+			// about 70 ms.
 			Server: &ServerAttach{
 				Serve:      []string{"serve", "--stdio", "--hostname", "127.0.0.1", "--port"},
 				Ready:      `{"url":"http://127.0.0.1:%d"}`,
@@ -2273,6 +2278,17 @@ func cloneProject(in *ProjectState) *ProjectState {
 	return &p
 }
 
+// clone is the server contract with its own slices, nil for none.
+func (s *ServerAttach) clone() *ServerAttach {
+	if s == nil {
+		return nil
+	}
+	v := *s
+	v.Serve = slices.Clone(v.Serve)
+	v.OwnedFlags = slices.Clone(v.OwnedFlags)
+	return &v
+}
+
 // All returns independent data to prevent mutation of the catalog.
 func All() []Agent {
 	out := slices.Clone(catalog)
@@ -2311,6 +2327,7 @@ func All() []Agent {
 			v.ReviewArgs = slices.Clone(v.ReviewArgs)
 			v.ReviewEnv = slices.Clone(v.ReviewEnv)
 			v.ReviewOwnedFlags = slices.Clone(v.ReviewOwnedFlags)
+			v.Server = v.Server.clone()
 			a.Launch = &v
 		}
 		if a.Skills != nil {

@@ -261,10 +261,13 @@ In scope (highest priority first):
   runs code, a Docker TCP API or a debugger port among them, needs no
   credential file to be an escape route) except a loopback port the operator
   lists under `sandbox.loopback_ports` in settings, and, for opencode, the one
-  port of the server verdict starts for that launch (opencode's own private
-  server binds a port nothing can set, so verdict binds the server's port
-  itself: a port someone else holds fails the launch rather than moving, and
-  the server ends with the launch) — a listed port is trusted,
+  IPv4 port of the server verdict starts for that launch (opencode's own
+  private server binds a port nothing can set, so verdict binds the server's
+  port itself: a port another process holds on 127.0.0.1 fails the launch
+  rather than moving, a holder on the wildcard address does not stop the
+  server and gains nothing, since only the launch's credential is answered,
+  and the launch ends the server with the client, its process group's kill
+  covering a crash) — a listed port is trusted,
   so anything listening on it is reachable by the agent; only a JSON integer
   from 1 to 65535 is accepted, at most 64 of them, and anything else refuses
   `bad-settings` before any launch — and cannot look up a Mach service beyond

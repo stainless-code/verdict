@@ -153,7 +153,8 @@ const seatbeltLoopbackDenial = `(deny network-outbound (remote ip "localhost:*")
 // reachable by the launch, which is what the setting trusts.
 //
 // A row that runs its own server (opencode's) adds one more allow: the port
-// verdict chose for it, which its server binds alone (see serverattach.go).
+// verdict chose for it, which its server binds alone, over IPv4 only (see
+// serverattach.go).
 func seatbeltLoopbackRules(box *reviewBox) string {
 	allows := make([]string, 0, len(box.loopbackPorts)+1)
 	for _, port := range box.loopbackPorts {

@@ -586,7 +586,7 @@ func TestSeatbeltProfileAllowsOnlyTheLaunchsServerPort(t *testing.T) {
 	}
 	_, tail, _ := strings.Cut(profile, `(deny network-outbound (remote ip "localhost:*"))`)
 	want := `(allow network-outbound (remote ip "localhost:11434"))` +
-		`(allow network-outbound (remote ip "localhost:50123"))`
+		`(allow network-outbound (remote tcp4 "localhost:50123"))`
 	if !strings.HasPrefix(tail, want) {
 		t.Errorf("the rules after the loopback denial are %q, want %q first:\n%s", tail, want, profile)
 	}
@@ -595,6 +595,9 @@ func TestSeatbeltProfileAllowsOnlyTheLaunchsServerPort(t *testing.T) {
 	}
 	if strings.Contains(profile, `(allow network-outbound (remote ip "localhost:*")`) {
 		t.Errorf("an allow names every loopback port:\n%s", profile)
+	}
+	if strings.Contains(profile, `(remote ip "localhost:50123")`) {
+		t.Errorf("the server's port is allowed over both address families, ::1 included:\n%s", profile)
 	}
 }
 

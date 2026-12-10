@@ -44,7 +44,8 @@ func TestAttachArgvStartsTheServerThenTheClient(t *testing.T) {
 func assertAttachScript(t *testing.T, script string) {
 	t.Helper()
 	for _, want := range []string{
-		`"$bin" 'serve' '--stdio' '--hostname' '127.0.0.1' '--port' 50123 <"$dir/lease" 3>&- &`,
+		`"$bin" 'serve' '--stdio' '--hostname' '127.0.0.1' '--port' 50123 <"$dir/stdin" 3>&- &`,
+		`[ -e "$dir/exited" ] || kill "$(/bin/cat "$dir/pid" 2>/dev/null)" 2>/dev/null`,
 		`/usr/bin/grep -qxF '{"url":"http://127.0.0.1:50123"}' "$dir/log"`,
 		`"$bin" "$sub" '--server' 'http://127.0.0.1:50123' "$@" 3>&-`,
 		`OPENCODE_PASSWORD="$pw"; export OPENCODE_PASSWORD`,
