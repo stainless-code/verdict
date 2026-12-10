@@ -19,6 +19,7 @@ const (
 	envXDGData      = "XDG_DATA_HOME"
 	envXDGConfig    = "XDG_CONFIG_HOME"
 	flagAgentName   = "--agent"
+	flagServer      = "--server"
 	envClaudeConfig = "CLAUDE_CONFIG_DIR"
 	envPiAgentDir   = "PI_CODING_AGENT_DIR"
 )
@@ -45,6 +46,32 @@ type Skills struct {
 type MCP struct {
 	Scope, Path, Format, Citation string
 	PrintOnly                     bool
+}
+
+// ServerAttach is how verdict runs a row's loopback server itself. Serve
+// then the port starts it bound to that port alone (a port another process
+// holds on the same address fails the server rather than moving it), and its
+// standard input stays open for as long as the launch runs it: `--stdio` ends
+// a server that reads EOF at startup. The launch ends the server itself, with
+// SIGTERM. The server prints the Ready line once it listens, and the client
+// reaches it at URL through Flag. Each pattern's %d is the port.
+type ServerAttach struct {
+	// Ready is the whole line the server prints once it listens.
+	Ready string
+	// URL is where the client reaches the server, and Flag the client's flag
+	// that takes it.
+	URL, Flag string
+	// Password is the variable the server and the client read the credential from.
+	Password string
+	// Citation is the source that states the rest.
+	Citation string
+	// Serve is the argv after the binary that starts the server, ending where
+	// the port goes.
+	Serve []string
+	// OwnedFlags are the client spellings that choose another server or start
+	// a private one: an operator's `--` argument spelling one leaves the
+	// launch to its own transport, behind the profile's loopback denial.
+	OwnedFlags []string
 }
 
 // Launch describes one non-interactive invocation.
@@ -105,15 +132,12 @@ type Launch struct {
 	ReviewWriteCitation string
 	// SnapshotWriteCitation is the doc that states SnapshotWriteArgs.
 	SnapshotWriteCitation string
-	// LoopbackTransport, when non-empty, is why this row's own
-	// non-interactive run needs a loopback connection no listed port can
-	// name: its client drives a server it starts on a kernel-assigned port
-	// (opencode's `run --standalone` spawns `serve --port 0`). A macOS review
-	// launch of such a row carries no loopback denial — the rule would break
-	// the agent's own transport rather than bound anything — and SECURITY.md
-	// names what that leaves reachable. The value is the reviewed reason a
-	// reader can check against the row's Citation.
-	LoopbackTransport string
+	// Server, when set, is a row whose non-interactive run talks to a server
+	// over loopback and would start a private one on a kernel-assigned port
+	// (opencode's `run` without --server): no profile rule can name that port,
+	// so a macOS review launch starts the server itself, on a port verdict
+	// chose and the profile allows alone, and points the client at it.
+	Server *ServerAttach
 	// EgressHosts are the provider hosts, as `host:port`, a Linux review
 	// launch may reach through verdict's proxy, the only way out of its
 	// network namespace. A non-empty list also states that the CLI was run
@@ -1784,7 +1808,7 @@ var catalog = []Agent{
 				"OPENCODE_CONFIG_CONTENT", `{"bash":"deny","task":"deny"}`),
 			// The denial is an agent's in this process, so choosing another agent,
 			// or another server, is verdict's.
-			DiscoveryOwnedFlags: []string{flagAgentName, "--server"},
+			DiscoveryOwnedFlags: []string{flagAgentName, flagServer},
 			Tooling: Tooling{
 				Citation: "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config.ts" +
 					" ; https://github.com/anomalyco/opencode/blob/v2.4.5/packages/core/src/config/plugin/formatter.ts" +
@@ -1817,15 +1841,37 @@ var catalog = []Agent{
 			ReviewEnvCitation: "https://github.com/anomalyco/opencode/blob/v2.4.5/" +
 				"packages/cli/src/server-process.ts",
 			// `run` resolves a server before it sends the prompt: the shared
-			// background service, or with --standalone a private child started
-			// as `serve --stdio --port 0`, whose URL it learns from the child's
-			// readiness line. The port is kernel-assigned per launch, so no
-			// settings port can name it, and the client's first request is a
-			// loopback connection. Measured on 2.4.5: `run --standalone` under
-			// the deny fails `Transport: EPERM`, and lsof shows the client's
-			// connections to 127.0.0.1:<server port>.
-			LoopbackTransport: "run dials a private server over 127.0.0.1 " +
-				"(serve --stdio --port 0) on a kernel-assigned port no listed port can name",
+			// background service, or a private child it starts as
+			// `serve --stdio --port 0`, whose URL it learns from the child's
+			// readiness line. The port is kernel-assigned and nothing sets it
+			// (no flag, variable or setting), so no profile rule can name it
+			// and the client's first request is a loopback connection. A review
+			// launch under macOS's profile therefore starts the server itself,
+			// bound to a port verdict chose, and `run --server` attaches to it:
+			// the profile allows that port alone. An explicit port that is
+			// taken on 127.0.0.1 fails the server (it never moves to another),
+			// and it prints its readiness line only once it listens. Measured
+			// on 2.5.1 in an offline sandbox under the loopback denial: `run
+			// --standalone` fails `Transport: EPERM`, while `serve --stdio
+			// --hostname 127.0.0.1 --port N` and `run --server
+			// http://127.0.0.1:N` reach each other when the profile allows
+			// `localhost:N`; the server answers 401 without its credential and
+			// 200 with it, from its first request after the readiness line; it
+			// keeps running after its stdin writer closes (`--stdio` reads EOF
+			// only at startup), so a launch ends it with SIGTERM, which takes
+			// about 70 ms.
+			Server: &ServerAttach{
+				Serve:      []string{"serve", "--stdio", "--hostname", "127.0.0.1", "--port"},
+				Ready:      `{"url":"http://127.0.0.1:%d"}`,
+				URL:        "http://127.0.0.1:%d",
+				Flag:       flagServer,
+				Password:   "OPENCODE_PASSWORD",
+				OwnedFlags: []string{flagServer, "--standalone"},
+				Citation: "https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/services/standalone.ts" +
+					" ; https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/services/server-connection.ts" +
+					" ; https://github.com/anomalyco/opencode/blob/v2.4.5/packages/cli/src/server-process.ts" +
+					" ; https://github.com/anomalyco/opencode/blob/v2.4.5/packages/server/src/process.ts",
+			},
 			ResumeCitation: docOpenCodeCLI,
 			Usage: &Usage{
 				Format: UsageOpenCodeJSONL, Citation: docOpenCodeRun,
@@ -2232,6 +2278,17 @@ func cloneProject(in *ProjectState) *ProjectState {
 	return &p
 }
 
+// clone is the server contract with its own slices, nil for none.
+func (s *ServerAttach) clone() *ServerAttach {
+	if s == nil {
+		return nil
+	}
+	v := *s
+	v.Serve = slices.Clone(v.Serve)
+	v.OwnedFlags = slices.Clone(v.OwnedFlags)
+	return &v
+}
+
 // All returns independent data to prevent mutation of the catalog.
 func All() []Agent {
 	out := slices.Clone(catalog)
@@ -2270,6 +2327,7 @@ func All() []Agent {
 			v.ReviewArgs = slices.Clone(v.ReviewArgs)
 			v.ReviewEnv = slices.Clone(v.ReviewEnv)
 			v.ReviewOwnedFlags = slices.Clone(v.ReviewOwnedFlags)
+			v.Server = v.Server.clone()
 			a.Launch = &v
 		}
 		if a.Skills != nil {

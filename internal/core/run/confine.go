@@ -1498,8 +1498,19 @@ func (st *state) spawnHeld(ctx context.Context, args *launchArgs, argv []string,
 	if err != nil {
 		return nil, unbuiltSandbox(err)
 	}
-	launch, err := st.wrapLaunch(ctx, box, env,
-		func(box *reviewBox) ([]string, error) { return box.wrap(v.wrapper, args.bin, resolvedArgv(args, argv)) })
+	attach := st.attachesServer(box, &args.def)
+	launch, err := st.wrapLaunch(ctx, box, env, func(own *reviewBox) ([]string, error) {
+		inner := resolvedArgv(args, argv)
+		if attach {
+			port, perr := pickLoopbackPort(ctx)
+			if perr != nil {
+				return nil, jq.Sealed("choose the private server's port", perr)
+			}
+			own.serverPort = port
+			inner = attachArgv(&args.def, inner, port)
+		}
+		return own.wrap(v.wrapper, args.bin, inner)
+	})
 	if err != nil {
 		return nil, unbuiltSandbox(err)
 	}

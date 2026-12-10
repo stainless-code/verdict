@@ -212,3 +212,39 @@ func assertSecurityLists(t *testing.T) {
 		}
 	}
 }
+
+// TestServerContractIsIndependentData proves a caller cannot change a row's
+// server contract through what All hands out: the struct and its slices are
+// copies.
+func TestServerContractIsIndependentData(t *testing.T) {
+	t.Parallel()
+	for _, row := range All() {
+		scribbleServer(row.Launch)
+	}
+	for _, row := range All() {
+		if srv := serverOf(row.Launch); srv != nil && changedServer(srv) {
+			t.Errorf("%s: a caller's change reached the catalog: %+v", row.Name, *srv)
+		}
+	}
+}
+
+// serverOf is a launch's server contract, nil for none.
+func serverOf(l *Launch) *ServerAttach {
+	if l == nil {
+		return nil
+	}
+	return l.Server
+}
+
+// scribbleServer changes every field of a launch's server contract a caller
+// could reach.
+func scribbleServer(l *Launch) {
+	if srv := serverOf(l); srv != nil {
+		srv.Serve[0], srv.OwnedFlags[0], srv.Flag = "changed", "changed", "changed"
+	}
+}
+
+// changedServer reports whether scribbleServer's change is visible in srv.
+func changedServer(srv *ServerAttach) bool {
+	return srv.Serve[0] == "changed" || srv.OwnedFlags[0] == "changed" || srv.Flag == "changed"
+}

@@ -557,6 +557,9 @@ func sandboxedRunAs(t *testing.T, agent, root, home, script, rounds string, env 
 func sandboxedRunWith(t *testing.T, agent, root, home, script, rounds string, pass []string, env ...string,
 ) (*core.RunResponse, *core.RefusalError, string) {
 	t.Helper()
+	if agent == "opencode" {
+		script = withOpenCodeServe(script)
+	}
 	bin := plantStub(t, agent, script)
 	host := &capturedHost{}
 	req := request(root, host)
@@ -566,6 +569,47 @@ func sandboxedRunWith(t *testing.T, agent, root, home, script, rounds string, pa
 	req.Environ = append(append(req.Environ, "HOME="+home, "PATH="+os.Getenv("PATH")), env...)
 	resp, ref := Run(t.Context(), req)
 	return resp, ref, host.output()
+}
+
+// opencodeServe is the stand-in's `serve`, as opencode 2.5.1 answers it under
+// macOS's profile: a macOS review launch starts the server itself, so the
+// stand-in listens on the port it is given (`serve --stdio --hostname H
+// --port N`) and prints the readiness line the launch waits for once it does,
+// answers 204 to the credential in OPENCODE_PASSWORD and 401 to any other
+// request, and fails the bind when the port is taken. It does not exit when its
+// standard input closes. Each of these was measured against opencode 2.5.1
+// (offline, under the loopback denial): the bind happens before the line is
+// printed, a request right after it is answered (401 without the credential,
+// 200 with it), a holder of the port on 127.0.0.1 fails the server, and the
+// server keeps running 5 s after its stdin writer closed, ending on SIGTERM in
+// about 70 ms with status 143. The script after it is the stand-in's `run`.
+const opencodeServe = `if [ "$1" = serve ]; then
+  prog=$(/bin/cat <<'PERL'
+use IO::Socket::INET; use MIME::Base64;
+$| = 1;
+my $port = shift;
+my $s = IO::Socket::INET->new(Listen => 5, LocalAddr => "127.0.0.1", LocalPort => $port, ReuseAddr => 1)
+  or die "bind $port: $!\n";
+print "{\"url\":\"http://127.0.0.1:$port\"}\n";
+my $want = "Authorization: Basic " . encode_base64("opencode:$ENV{OPENCODE_PASSWORD}", "");
+while (my $c = $s->accept) {
+  my $ok = 0;
+  while (my $l = <$c>) { $l =~ s/\r?\n$//; last if $l eq ""; $ok = 1 if $l eq $want; }
+  print $c ($ok ? "HTTP/1.0 204 No Content\r\n\r\n" : "HTTP/1.0 401 Unauthorized\r\n\r\n");
+  close $c;
+}
+PERL
+)
+  exec /usr/bin/perl -e "$prog" "$6"
+fi
+`
+
+// withOpenCodeServe gives a stand-in script opencode's `serve` first, so it
+// answers as opencode does when a macOS launch starts its server and then
+// runs it as the client.
+func withOpenCodeServe(script string) string {
+	shebang, rest, _ := strings.Cut(script, "\n")
+	return shebang + "\n" + opencodeServe + rest + "\n"
 }
 
 // swapScript is a prompt-injected claude across two rounds. Round 1 tries to

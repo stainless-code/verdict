@@ -3,6 +3,7 @@
 package run
 
 import (
+	"context"
 	"encoding/pem"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -20,6 +22,7 @@ import (
 	"unsafe"
 
 	"github.com/stainless-code/verdict/internal/hostsandbox"
+	"github.com/stainless-code/verdict/internal/testenv"
 )
 
 // serviceScript is a prompt-injected agent with a shell reaching past the
@@ -242,6 +245,179 @@ func TestReviewSandboxAllowsListedLoopbackPort(t *testing.T) {
 	}
 	// The unlisted stub is a live listener: the denial above is the profile's.
 	reachLoopback(t, "127.0.0.1:"+unlisted.port)
+}
+
+// openCodeClientScript is the stand-in's `run` under macOS's profile: it
+// reaches the server it was pointed at (`run --server URL ...`) with the
+// credential in its environment, then a loopback listener of the test's that
+// no launch should reach, and reports what each answered.
+const openCodeClientScript = "#!/bin/sh\n" +
+	"echo client=started\n" +
+	"echo url=$3\n" +
+	"echo own=$(/usr/bin/curl -sS -m 3 -u \"opencode:$OPENCODE_PASSWORD\" -o /dev/null -w '%{http_code}' \"$3/\" 2>&1)\n" +
+	"echo nocredential=$(/usr/bin/curl -sS -m 3 -o /dev/null -w '%{http_code}' \"$3/\" 2>&1)\n" +
+	"{ /usr/bin/curl -sS -m 2 -o /dev/null \"http://127.0.0.1:$OTHER4/\" && echo other4=reached || echo other4=denied\n" +
+	"  if [ -n \"$OTHER6\" ]; then " +
+	"/usr/bin/curl -sS -m 2 -o /dev/null \"http://[::1]:$OTHER6/\" && echo other6=reached || echo other6=denied; " +
+	"else echo other6=none; fi\n" +
+	"} 2>&1\n" +
+	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
+
+// TestReviewSandboxOpenCodeReachesOnlyItsOwnServer proves both halves of the
+// macOS profile for opencode, whose `run` needs a loopback server: the launch
+// starts the server on a port of verdict's choosing and the client reaches it
+// there, with the credential only the launch holds, while every other
+// loopback port — on 127.0.0.1 and ::1, listeners the test opened, answering
+// the same request from outside the sandbox — stays denied.
+func TestReviewSandboxOpenCodeReachesOnlyItsOwnServer(t *testing.T) {
+	t.Parallel()
+	requireReviewSandbox(t)
+	stubs, env := otherLoopbackStubs(t)
+	_, ref, log := sandboxedRunAs(t, "opencode", confinedRoot(t), t.TempDir(), openCodeClientScript, "1", env...)
+	if ref != nil {
+		t.Fatalf("review refused: %v\n%s", ref, log)
+	}
+	want := []string{"client=started", "own=204", "nocredential=401"}
+	for _, stub := range stubs {
+		want = append(want, stub.marker[:len("other4")]+"=denied")
+	}
+	for _, line := range want {
+		if !strings.Contains(log, line) {
+			t.Errorf("opencode log lacks %q:\n%s", line, log)
+		}
+	}
+	if port := serverPortIn(t, log); port == stubs[0].port {
+		t.Errorf("the server's port %s is the port of a listener the launch must not reach", port)
+	}
+	assertUnansweredButLive(t, stubs)
+}
+
+// otherLoopbackStubs opens the listeners no launch may reach — on the IPv4
+// loopback, and the IPv6 one where the host has it — with the environment that
+// names their ports to the stand-in.
+func otherLoopbackStubs(t *testing.T) ([]loopbackStub, []string) {
+	t.Helper()
+	other4, ok := newLoopbackStub(t, "tcp4", "127.0.0.1:0", "other4=reached")
+	if !ok {
+		t.Fatal("cannot listen on the IPv4 loopback")
+	}
+	stubs, env := []loopbackStub{other4}, []string{"OTHER4=" + other4.port}
+	if other6, ok := newLoopbackStub(t, "tcp6", "[::1]:0", "other6=reached"); ok {
+		stubs, env = append(stubs, other6), append(env, "OTHER6="+other6.port)
+	}
+	return stubs, env
+}
+
+// assertUnansweredButLive checks no stub answered the launch, and that each
+// answers the same request from outside the sandbox.
+func assertUnansweredButLive(t *testing.T, stubs []loopbackStub) {
+	t.Helper()
+	for _, stub := range stubs {
+		if answered(stub.hit) {
+			t.Errorf("a loopback listener outside the launch (%s) answered an opencode review", stub.port)
+		}
+		host := "127.0.0.1:" + stub.port
+		if stub.marker == "other6=reached" {
+			host = "[::1]:" + stub.port
+		}
+		reachLoopback(t, host)
+	}
+}
+
+// TestReviewSandboxOpenCodeServerRuleIsIPv4Only proves the rule that opens the
+// server's port does not open the same port on ::1: another process listening
+// on [::1]:port, where port is the one the launch's server binds on 127.0.0.1,
+// stays unreachable to the agent. Seatbelt's `ip "localhost:N"` admits both
+// families; `tcp4` admits one. This test swaps the port chooser, so it runs
+// alone.
+func TestReviewSandboxOpenCodeServerRuleIsIPv4Only(t *testing.T) {
+	requireReviewSandbox(t)
+	v6, ok := newLoopbackStub(t, "tcp6", "[::1]:0", "other6=reached")
+	if !ok {
+		testenv.SkipMechanismf(t, "this host has no IPv6 loopback")
+	}
+	port, err := strconv.Atoi(v6.port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choosePort(t, port)
+	v4, ok := newLoopbackStub(t, "tcp4", "127.0.0.1:0", "other4=reached")
+	if !ok {
+		t.Fatal("cannot listen on the IPv4 loopback")
+	}
+	_, ref, log := sandboxedRunAs(t, "opencode", confinedRoot(t), t.TempDir(), openCodeClientScript, "1",
+		"OTHER4="+v4.port, "OTHER6="+v6.port)
+	if ref != nil {
+		t.Fatalf("review refused: %v\n%s", ref, log)
+	}
+	assertOpenCodeLog(t, log, "own=204", "other6=denied")
+	if answered(v6.hit) {
+		t.Error("a listener on [::1] at the server's port answered the agent")
+	}
+	reachLoopback(t, "[::1]:"+v6.port)
+}
+
+// assertOpenCodeLog fails for each of wants the log lacks.
+func assertOpenCodeLog(t *testing.T, log string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(log, want) {
+			t.Errorf("opencode log lacks %q:\n%s", want, log)
+		}
+	}
+}
+
+// choosePort makes port the launch's server port for the rest of the test.
+func choosePort(t *testing.T, port int) {
+	t.Helper()
+	was := pickLoopbackPort
+	pickLoopbackPort = func(context.Context) (int, error) { return port, nil }
+	t.Cleanup(func() { pickLoopbackPort = was })
+}
+
+// serverPortIn reads the port the launch's server was started on, from the
+// stand-in's url= line.
+func serverPortIn(t *testing.T, log string) string {
+	t.Helper()
+	for line := range strings.SplitSeq(log, "\n") {
+		if raw, found := strings.CutPrefix(line, "url="); found {
+			return portOf(t, strings.TrimSpace(raw))
+		}
+	}
+	t.Fatalf("the stand-in reported no url=:\n%s", log)
+	return ""
+}
+
+// TestReviewSandboxOpenCodeServerPortTakenFailsClosed proves a port that
+// something else holds when the server starts ends the launch: the server
+// cannot bind it, the client never starts, and nothing falls back to a port
+// of the kernel's choosing that the profile would then have to allow. This
+// test swaps the port chooser, so it runs alone.
+func TestReviewSandboxOpenCodeServerPortTakenFailsClosed(t *testing.T) {
+	requireReviewSandbox(t)
+	holder, ok := newLoopbackStub(t, "tcp4", "127.0.0.1:0", "holder=reached")
+	if !ok {
+		t.Fatal("cannot listen on the IPv4 loopback")
+	}
+	taken, err := strconv.Atoi(holder.port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choosePort(t, taken)
+	_, ref, log := sandboxedRunAs(t, "opencode", confinedRoot(t), t.TempDir(), openCodeClientScript, "1",
+		"OTHER4="+holder.port)
+	if ref == nil {
+		t.Errorf("a launch whose server could not start was not refused:\n%s", log)
+	}
+	if !strings.Contains(log, "the private server exited before it listened") {
+		t.Errorf("the launch never said its server failed to start:\n%s", log)
+	}
+	if strings.Contains(log, "client=started") {
+		t.Errorf("the client started although its server never listened:\n%s", log)
+	}
+	if answered(holder.hit) {
+		t.Error("the service holding the port answered a request from the launch")
+	}
 }
 
 // portOf reads the port a stub server's URL names.

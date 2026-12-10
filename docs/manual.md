@@ -5549,11 +5549,9 @@ of reach too unless you list its port in settings (below): point the agent at
 a remote endpoint, list the port, or review with
 `--allow-unsandboxed-review`. On Linux the launch gets a network namespace
 of its own, whose one way out is a proxy verdict runs for it (see "Network
-(Linux)" below). On macOS two rows are outside the bound as stated: `codex`
-runs its own sandbox instead of verdict's, so the loopback rule is not applied
-to it, and `opencode` drives a private server
-over loopback on a kernel-assigned port, so its launches carry no loopback
-rule at all (see "Sockets and services").
+(Linux)" below). On macOS `codex` is outside the bound as stated: it runs its own sandbox
+instead of verdict's, so the loopback rule is not applied to it (see "Sockets
+and services").
 
 - **Writes** reach only the launch's snapshot directory — its working copy
   and the private `TMPDIR` beside it, both removed after the launch — the
@@ -5613,12 +5611,25 @@ rule at all (see "Sockets and services").
   non-loopback address stays reachable, and so does one bound to a loopback
   alias: the profile's host can only be `*` or `localhost`, and `localhost`
   is what resolves to `127.0.0.1` and `::1`, so `127.0.0.2` and the rest of
-  127.0.0.0/8 stay outside what the profile can spell. **Two rows are
-  exempt:** `opencode` starts a private server on a kernel-assigned port for
-  its own `run` (`serve --stdio --port 0`, learned from the child's readiness
-  line) and dials it, which no listed port can name, so its launches carry
-  neither the denial nor the allows and reach every loopback service;
-  `codex` runs its own `--sandbox` instead of this profile, so no rule here
+  127.0.0.0/8 stay outside what the profile can spell. **`opencode` keeps
+  the denial** and reaches only its own server: its `run` needs a loopback
+  server, and its private one binds a kernel-assigned port nothing can set, so
+  a review launch starts `serve --stdio` itself on a port verdict picked,
+  points `run --server` at it, and the profile allows that one port over IPv4
+  (`127.0.0.1` alone: another process on `[::1]` at the same port stays
+  closed unless you list that port, which opens both). The launch ends the
+  server with `SIGTERM` when the client exits, after a short grace, and a
+  killed or timed-out launch takes it down with the rest of its process group. A port another process holds on `127.0.0.1` when
+  the server starts fails the server and the launch, and nothing moves to
+  another port; a holder on the wildcard address does not stop the server from
+  binding `127.0.0.1` beside it, and the server still answers only the
+  credential it was started with, which exists only in the launch. A `--server`
+  of your own after `--` needs `--allow-shell` (`--allow-agent-shell` does not
+  release it; without `--allow-shell` verdict refuses it `bad-flags`), and a
+  `--standalone` is not refused but its private server dials a port the denial
+  stops: either way verdict starts no server, and the denial and your listed
+  ports apply. `codex` runs its own `--sandbox` instead of
+  this profile, so no rule here
   applies to it. On
   Linux no unix socket of the host answers a launch in verdict's sandbox
   ([the rule and its one opt-in](#unix-sockets-and-kernel-keyrings-linux)).
