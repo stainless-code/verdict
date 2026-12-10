@@ -57,7 +57,7 @@ func assertBuildStep(t *testing.T, shell, want bool) {
 	host := &capturedHost{}
 	req := request(root, host)
 	req.Agent, req.AllowShell = "opencode", shell
-	req.LookPath = hostLook(plantStub(t, "opencode", languageServerAgent))
+	req.LookPath = hostLook(plantStub(t, "opencode", withOpenCodeServe(languageServerAgent)))
 	req.Environ = append(req.Environ, "HOME="+t.TempDir(), "PATH="+os.Getenv("PATH"),
 		`OPENCODE_CONFIG_CONTENT={"lsp":true}`)
 	resp, ref := Run(t.Context(), req)

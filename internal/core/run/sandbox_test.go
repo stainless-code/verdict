@@ -540,43 +540,61 @@ func TestSeatbeltReviewProfileAllowsListedLoopbackPorts(t *testing.T) {
 	}
 }
 
-// TestSeatbeltProfileExemptsSelfLoopbackRows proves the exemption is per row
-// and data-driven: every catalog row whose own transport is loopback renders a
-// profile with no loopback rule at all (the denial would break its client, and
-// no listed port can name a kernel-assigned port), and every other row keeps
-// the denial. The exempt set is pinned by name, so adding a row to it is a
-// reviewed decision rather than a silent widening.
-func TestSeatbeltProfileExemptsSelfLoopbackRows(t *testing.T) {
+// TestSeatbeltProfileDeniesLoopbackForEveryRow proves no shipped row is
+// exempt from the loopback denial: every row's profile carries it with no
+// allow after it until a launch adds its own server's port (opencode's), so a
+// row whose client dials a server of its own cannot silently widen the rule
+// back to the whole loopback.
+func TestSeatbeltProfileDeniesLoopbackForEveryRow(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
-	exempt := []string{"opencode"}
-	seen := make(map[string]bool, len(exempt))
+	seen := 0
 	for _, row := range agentcatalog.All() {
 		if row.Launch != nil {
-			assertRowLoopback(t, row.Name, row.Launch, exempt, seen)
+			seen++
+			assertRowDeniesLoopback(t, row.Name, shippedRowProfile(t, row.Launch))
 		}
 	}
-	for _, name := range exempt {
-		if !seen[name] {
-			t.Errorf("%s was expected to be exempt, but no shipped row by that name rendered a profile", name)
-		}
+	if seen == 0 {
+		t.Fatal("the catalog has no launch row to check")
 	}
 }
 
-// assertRowLoopback checks one shipped row's loopback rule: an exempt row
-// renders no network rule at all, and every other row keeps the denial.
-func assertRowLoopback(t *testing.T, name string, def *agentcatalog.Launch, exempt []string, seen map[string]bool) {
+// assertRowDeniesLoopback checks one row's profile: the denial once, and no
+// address rule after it.
+func assertRowDeniesLoopback(t *testing.T, name, profile string) {
 	t.Helper()
-	profile := shippedRowProfile(t, def)
-	if !slices.Contains(exempt, name) {
-		if !strings.Contains(profile, seatbeltLoopbackDenial) {
-			t.Errorf("%s carries no loopback denial and declares no loopback transport:\n%s", name, profile)
-		}
-		return
+	if got := strings.Count(profile, seatbeltLoopbackDenial); got != 1 {
+		t.Errorf("%s: the profile carries the loopback denial %d times, want once:\n%s", name, got, profile)
 	}
-	seen[name] = true
-	if strings.Contains(profile, "(remote ip") {
-		t.Errorf("%s declares a loopback transport but its profile carries a network rule:\n%s", name, profile)
+	if _, tail, _ := strings.Cut(profile, seatbeltLoopbackDenial); strings.Contains(tail, "(remote ip") {
+		t.Errorf("%s: an address rule follows the loopback denial before any launch chose a port:\n%s", name, profile)
+	}
+}
+
+// TestSeatbeltProfileAllowsOnlyTheLaunchsServerPort proves the one allow a
+// row's own server adds: after the denial and the operator's listed ports, the
+// port verdict chose for this launch, as one `localhost:<port>` rule and
+// nothing wider (no `*`, no address of its own), with no rule after it.
+func TestSeatbeltProfileAllowsOnlyTheLaunchsServerPort(t *testing.T) {
+	t.Parallel()
+	posixOnly(t)
+	box := &reviewBox{home: t.TempDir(), loopbackPorts: []int{11434}, serverPort: 50123}
+	profile, err := seatbeltReviewProfile([]string{"/w/verdict-snapshot-1-2"}, "", box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, tail, _ := strings.Cut(profile, `(deny network-outbound (remote ip "localhost:*"))`)
+	want := `(allow network-outbound (remote ip "localhost:11434"))` +
+		`(allow network-outbound (remote ip "localhost:50123"))`
+	if !strings.HasPrefix(tail, want) {
+		t.Errorf("the rules after the loopback denial are %q, want %q first:\n%s", tail, want, profile)
+	}
+	if rest := strings.TrimPrefix(tail, want); strings.Contains(rest, "network") {
+		t.Errorf("a network rule follows the server's port, and the last matching rule wins:\n%s", profile)
+	}
+	if strings.Contains(profile, `(allow network-outbound (remote ip "localhost:*")`) {
+		t.Errorf("an allow names every loopback port:\n%s", profile)
 	}
 }
 

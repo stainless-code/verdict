@@ -144,10 +144,6 @@ const seatbeltKeychainAllow = `(allow mach-lookup (global-name "com.apple.Securi
 // address. The rule also sits after the header's allows, since Seatbelt applies
 // the last matching rule. A service bound to the machine's own non-loopback
 // address stays reachable.
-//
-// A row whose own transport is loopback (opencode's private server) omits the
-// rule for its own launches: see Launch.LoopbackTransport, and SECURITY.md for
-// the residual that leaves.
 const seatbeltLoopbackDenial = `(deny network-outbound (remote ip "localhost:*"))`
 
 // seatbeltLoopbackRules renders the launch's loopback rules: the denial, then
@@ -156,18 +152,14 @@ const seatbeltLoopbackDenial = `(deny network-outbound (remote ip "localhost:*")
 // nobody listed stays closed. Anything listening on a listed port is therefore
 // reachable by the launch, which is what the setting trusts.
 //
-// A row whose own transport is loopback gets neither rule: its client dials a
-// server it started on a kernel-assigned port, which no listed port can name,
-// so the denial would break the launch rather than bound it.
+// A row that runs its own server (opencode's) adds one more allow: the port
+// verdict chose for it, which its server binds alone (see serverattach.go).
 func seatbeltLoopbackRules(box *reviewBox) string {
-	if box.loopbackTransport {
-		return ""
-	}
-	allows := make([]string, 0, len(box.loopbackPorts))
+	allows := make([]string, 0, len(box.loopbackPorts)+1)
 	for _, port := range box.loopbackPorts {
 		allows = append(allows, `(allow network-outbound (remote ip "localhost:`+strconv.Itoa(port)+`"))`)
 	}
-	return seatbeltLoopbackDenial + strings.Join(allows, "")
+	return seatbeltLoopbackDenial + strings.Join(allows, "") + serverRules(box.serverPort)
 }
 
 // systemCABundle is macOS's PEM bundle of the system roots. A TLS client that
@@ -261,16 +253,15 @@ type reviewBox struct {
 	homes   []string
 	// abridged names the rebuilt directories by one placeholder (a render).
 	abridged bool
-	// loopbackTransport marks a row whose own non-interactive transport is a
-	// loopback connection on a kernel-assigned port, which no listed port can
-	// name (opencode's private server): the profile carries no loopback rule
-	// for its launches, and SECURITY.md names the residual.
-	loopbackTransport bool
-	operator          bool
+	operator bool
 	// shellKeychain marks a keychain login dropped for a launch's shell.
 	shellKeychain bool
 	// rules are what a Linux launch's system call filter allows.
 	rules hostsandbox.Rules
+	// serverPort is the loopback port one launch's own server binds, chosen
+	// per launch for a row that runs one (serverattach.go): the one port the
+	// profile allows beside the operator's listed ones. Zero everywhere else.
+	serverPort int
 }
 
 // statePath is one resolved state path below its base (HOME or the
@@ -713,7 +704,6 @@ func (st *state) decidedBox(def *agentcatalog.Launch, env, credentials []string,
 		return nil, err
 	}
 	box.mechanism, box.runner, box.posture = mechanism, runner, postureSandboxed
-	box.loopbackTransport = def.LoopbackTransport != ""
 	// Verdict's own environment, not env: that one anchors a relative
 	// XDG_CONFIG_HOME where verdict runs, which the settings read ignores.
 	allowance, err := sandboxAllowance(st.req.Environ)

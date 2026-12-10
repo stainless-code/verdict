@@ -260,7 +260,11 @@ In scope (highest priority first):
   syslog's, cannot open a connection to `127.0.0.1` or `::1` (a service that
   runs code, a Docker TCP API or a debugger port among them, needs no
   credential file to be an escape route) except a loopback port the operator
-  lists under `sandbox.loopback_ports` in settings — a listed port is trusted,
+  lists under `sandbox.loopback_ports` in settings, and, for opencode, the one
+  port of the server verdict starts for that launch (opencode's own private
+  server binds a port nothing can set, so verdict binds the server's port
+  itself: a port someone else holds fails the launch rather than moving, and
+  the server ends with the launch) — a listed port is trusted,
   so anything listening on it is reachable by the agent; only a JSON integer
   from 1 to 65535 is accepted, at most 64 of them, and anything else refuses
   `bad-settings` before any launch — and cannot look up a Mach service beyond
@@ -312,11 +316,7 @@ In scope (highest priority first):
   a loopback alias — the profile's `remote ip` host can only be `*` or
   `localhost`, and `localhost` is the name resolution of `127.0.0.1` and
   `::1`, so `127.0.0.2` and the rest of 127.0.0.0/8 are outside what Seatbelt
-  can spell; a row whose own non-interactive transport is loopback
-  (`opencode`: its run starts a private server on a kernel-assigned port and
-  dials it, which no listed port can name) carries no loopback denial for its
-  own launches, so every loopback service is reachable from an opencode
-  review; and a debugger attach
+  can spell; and a debugger attach
   is what macOS itself refuses, not what the profile closes — while Developer
   Mode is off, the default, `task_for_pid` and `lldb -p` fail against a
   same-user process with the same error inside and outside the sandbox, so
