@@ -5617,9 +5617,9 @@ and services").
   a review launch starts `serve --stdio` itself on a port verdict picked,
   points `run --server` at it, and the profile allows that one port over IPv4
   (`127.0.0.1` alone: another process on `[::1]` at the same port stays
-  closed). The launch ends the server with `SIGTERM` when the client exits,
-  after a short grace, and a killed or timed-out launch takes it down with the
-  rest of its process group. A port another process holds on `127.0.0.1` when
+  closed unless you list that port, which opens both). The launch ends the
+  server with `SIGTERM` when the client exits, after a short grace, and a
+  killed or timed-out launch takes it down with the rest of its process group. A port another process holds on `127.0.0.1` when
   the server starts fails the server and the launch, and nothing moves to
   another port; a holder on the wildcard address does not stop the server from
   binding `127.0.0.1` beside it, and the server still answers only the

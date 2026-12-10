@@ -44,12 +44,16 @@ import (
 // `killed` marker. A crash or a timeout of the script itself is left to the
 // launch's process-group kill, which reaches the server in the same group.
 //
+// The log is created before the server's job starts: the job opens the pipe's
+// read end only after its own redirection succeeds, and a write end opened
+// without a reader would block the script before its readiness clock starts.
+//
 // The server's exit is read from a marker file its job writes, not from the
 // server's pid: an exited child stays signalable until it is waited for, and
 // the sandbox forbids listing processes.
 const attachScript = `bin=$1; shift
 dir=${TMPDIR:?}/attach
-/bin/mkdir "$dir" && /usr/bin/mkfifo "$dir/stdin" || exit 70
+/bin/mkdir "$dir" && /usr/bin/mkfifo "$dir/stdin" && : >"$dir/log" || exit 70
 pw=$(/usr/bin/head -c 24 /dev/urandom | /usr/bin/base64 | /usr/bin/tr -d '=+/\n')
 [ -n "$pw" ] || { echo 'verdict: no credential for the private server' >&2; exit 70; }
 %[1]s="$pw"; export %[1]s

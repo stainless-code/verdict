@@ -19,8 +19,8 @@ import (
 // STUB_IGNORE_TERM set, keeps running; its `run` exits 7.
 const attachServerStandIn = "#!/bin/sh\n" +
 	"if [ \"$1\" = serve ]; then\n" +
-	"  echo \"{\\\"url\\\":\\\"http://127.0.0.1:$6\\\"}\"\n" +
 	"  if [ -n \"$STUB_IGNORE_TERM\" ]; then trap '' TERM; else trap 'exit 0' TERM; fi\n" +
+	"  echo \"{\\\"url\\\":\\\"http://127.0.0.1:$6\\\"}\"\n" +
 	"  while :; do /bin/sleep 0.05; done\n" +
 	"fi\n" +
 	"exit 7\n"
