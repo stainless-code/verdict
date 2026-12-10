@@ -24,6 +24,13 @@
 #
 # LOOP_LOG receives one "<name> review|fix" line per spawn it can write.
 set -euo pipefail
+# On macOS an opencode review starts the server it attaches to first
+# (`serve --stdio --hostname 127.0.0.1 --port N`): announce it the way opencode
+# does once it listens, then wait for the launch to stop it.
+if [ "$(basename "$0")" = opencode ] && [ "${1:-}" = serve ]; then
+  printf '{"url":"http://127.0.0.1:%s"}\n' "${!#}"
+  exec sleep 600
+fi
 prompt="${!#}"
 name="$(basename "$0")"
 mode="${LOOP_MODE:-fix}"
