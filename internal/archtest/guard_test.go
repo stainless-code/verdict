@@ -2,9 +2,6 @@ package archtest
 
 import "testing"
 
-// TestForbiddenDep pins the deny predicate's matching forms, so a boundary row
-// cannot silently stop matching when an import path moves: the exact path, the
-// historical suffix form, and the module-prefix subpackage form all deny.
 func TestForbiddenDep(t *testing.T) {
 	t.Parallel()
 	deny := []string{"internal/readcommon"}
@@ -30,8 +27,6 @@ func TestForbiddenDep(t *testing.T) {
 	}
 }
 
-// TestMatchPattern pins the row granularity: "./internal/core" is the root
-// package only, while "./internal/core/..." is the subtree.
 func TestMatchPattern(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

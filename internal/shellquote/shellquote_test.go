@@ -2,8 +2,6 @@ package shellquote
 
 import "testing"
 
-// TestArg pins the quoting rule: a plain path stays bare so today's hints read
-// the same, and every other rune gets POSIX single quotes.
 func TestArg(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

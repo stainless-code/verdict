@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// maxCodexConfigBytes bounds the config.toml read: a settings file, small.
 const maxCodexConfigBytes = 1 << 20
 
 // CodexModel is the model a `codex exec` launch runs, and whether verdict can
@@ -62,16 +61,11 @@ func CodexModelWhy(home string, args []string) (model, why string) {
 	return model, ""
 }
 
-// codexArgs is what a launch's own arguments say about model selection: the
-// -m and -p flags apart from their `-c` overrides, which Codex layers
-// differently.
 type codexArgs struct {
 	model, cfgModel, profile, cfgProfile, provider string
 	local, unclear                                 bool
 }
 
-// scanCodexArgs reads the model-selection options in the spaced and inline
-// spellings.
 func scanCodexArgs(args []string) codexArgs {
 	var out codexArgs
 	for i, arg := range args {
@@ -114,22 +108,17 @@ func applyOverride(out *codexArgs, override string) {
 	}
 }
 
-// The config keys that choose what a launch is priced as.
 const (
 	codexKeyModel    = "model"
 	codexKeyProvider = "model_provider"
 	codexKeyProfile  = "profile"
 )
 
-// relevantKey reports a key, dotted or not, that names one of the keys that
-// choose the model.
 func relevantKey(key string) bool {
 	last := unquote(key[strings.LastIndex(key, ".")+1:])
 	return last == codexKeyModel || last == codexKeyProvider || last == codexKeyProfile
 }
 
-// agreed is the one value two sources name: either alone, or both when they
-// match. false when they disagree.
 func agreed(a, b string) (string, bool) {
 	if a != "" && b != "" && a != b {
 		return "", false
@@ -137,23 +126,16 @@ func agreed(a, b string) (string, bool) {
 	return firstNonEmpty(a, b), true
 }
 
-// codexConfig is the string keys of one Codex config file: the top level and
-// each [profiles.<name>] table. unclear marks a model, provider, or profile
-// key it could not read.
 type codexConfig struct {
 	top      map[string]string
 	profiles map[string]map[string]string
 	unclear  bool
 }
 
-// profileSelection is the selected profile's model and provider.
 type profileSelection struct {
 	model, provider string
 }
 
-// selection resolves the profile the launch selects and reads its model
-// from both places Codex keeps a profile. false when anything that decides
-// the price is unreadable or contradicts itself.
 func (c *codexConfig) selection(home string, flags *codexArgs) (profileSelection, bool) {
 	name, ok := agreed(flags.profile, flags.cfgProfile)
 	if c.unclear || !ok {
@@ -173,14 +155,10 @@ func (c *codexConfig) selection(home string, flags *codexArgs) (profileSelection
 	return profileSelection{model: model, provider: provider}, !file.unclear && modelOK && providerOK
 }
 
-// safeProfileName reports a profile name that names a file in CODEX_HOME and
-// nothing outside it.
 func safeProfileName(name string) bool {
 	return name != "." && name != ".." && !strings.ContainsAny(name, `/\`)
 }
 
-// readCodexFile reads the string keys verdict needs from one config file. An
-// absent or unreadable file is an empty config.
 func readCodexFile(path string, read bool) codexConfig {
 	cfg := codexConfig{top: map[string]string{}, profiles: map[string]map[string]string{}}
 	if !read {
@@ -193,7 +171,6 @@ func readCodexFile(path string, read bool) codexConfig {
 	return cfg
 }
 
-// parse reads the string keys of each table in order, comments stripped.
 func (c *codexConfig) parse(raw []byte) {
 	table := c.top
 	scan := bufio.NewScanner(bytes.NewReader(raw))
@@ -210,9 +187,6 @@ func (c *codexConfig) parse(raw []byte) {
 	}
 }
 
-// setKey reads one `key = "value"` line of a table verdict reads. A model,
-// provider, or profile key whose value is not one plain string — or that
-// reaches into another table by a dotted path — makes the config unclear.
 func (c *codexConfig) setKey(table map[string]string, line string) {
 	key, value, ok := strings.Cut(line, "=")
 	if !ok {
@@ -220,8 +194,6 @@ func (c *codexConfig) setKey(table map[string]string, line string) {
 	}
 	key = strings.TrimSpace(key)
 	if !relevantKey(key) {
-		// A profile written as an inline table hides its model from the
-		// line reader.
 		c.unclear = c.unclear || inlineModel(value)
 		return
 	}
@@ -233,8 +205,6 @@ func (c *codexConfig) setKey(table map[string]string, line string) {
 	table[unquote(key)] = str
 }
 
-// table is the map a [header] line selects: a profile's, or nil for any
-// table verdict does not read.
 func (c *codexConfig) table(header string) map[string]string {
 	if strings.Trim(header, "[] ") == "profiles" {
 		return map[string]string{}
@@ -250,14 +220,11 @@ func (c *codexConfig) table(header string) map[string]string {
 	return c.profiles[name]
 }
 
-// inlineModel reports an inline table that sets a model key.
 func inlineModel(value string) bool {
 	value = strings.TrimSpace(value)
 	return strings.HasPrefix(value, "{") && strings.Contains(value, codexKeyModel)
 }
 
-// stripComment cuts a trailing `# comment` that sits outside any quoted
-// string.
 func stripComment(line string) string {
 	var quote byte
 	for i := 0; i < len(line); i++ {
@@ -269,8 +236,6 @@ func stripComment(line string) string {
 	return line
 }
 
-// advanceQuote moves the quoted-string state past line[i], skipping an
-// escaped character inside a basic string.
 func advanceQuote(line string, i int, quote byte) (byte, int) {
 	switch ch := line[i]; {
 	case quote == '"' && ch == '\\':
@@ -283,7 +248,6 @@ func advanceQuote(line string, i int, quote byte) (byte, int) {
 	return quote, i
 }
 
-// tomlString reads a value that is one plain quoted string, without escapes.
 func tomlString(value string) (string, bool) {
 	value = strings.TrimSpace(value)
 	if len(value) < 2 || (value[0] != '"' && value[0] != '\'') || value[len(value)-1] != value[0] {
@@ -296,7 +260,6 @@ func tomlString(value string) (string, bool) {
 	return inner, true
 }
 
-// unquote strips one pair of matching quotes.
 func unquote(s string) string {
 	s = strings.TrimSpace(s)
 	if len(s) >= 2 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {

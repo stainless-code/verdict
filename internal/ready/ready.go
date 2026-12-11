@@ -39,8 +39,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return 0
 }
 
-// readyRequest injects the runner's clock, progress observer, and command
-// runner into the typed service request.
 func readyRequest(r *cli.Runner, req Request) *readycore.Request {
 	var cmdr core.Commander
 	if req.Runtime != nil {

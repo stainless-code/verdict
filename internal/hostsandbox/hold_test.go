@@ -14,8 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestNoHoldFollowsALink proves a link is never held as what it leads to: by
-// path it is held itself, and below a root, which would follow it, refused.
 func TestNoHoldFollowsALink(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "target", "dir/")
@@ -39,15 +37,12 @@ func TestNoHoldFollowsALink(t *testing.T) {
 	}
 }
 
-// TestGateKnowsItsHeldSourceFromAFileMadeSince proves the source a gate listed
-// is not matched by one made after it was removed.
 func TestGateKnowsItsHeldSourceFromAFileMadeSince(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "entry")
 	entry, moved := filepath.Join(home, "entry"), filepath.Join(home, "moved")
 	bind := planned(t, "--ro-bind-try", entry, entry)[0]
 	testenv.Recreate(t, entry)
-	// The new file is what the mount shows, and the path names yet another.
 	must(t, os.Rename(entry, moved))
 	must(t, os.WriteFile(entry, nil, 0o600))
 	got, err := os.Lstat(moved)
@@ -57,10 +52,6 @@ func TestGateKnowsItsHeldSourceFromAFileMadeSince(t *testing.T) {
 	}
 }
 
-// TestGateRefusesALinkWithTheListedNumber proves a link that has the inode
-// number of the listed file, as one made after its removal can, is not it. The
-// number is written into the listed stat, so this holds on any filesystem, and
-// nothing else refuses: the path itself names nothing.
 func TestGateRefusesALinkWithTheListedNumber(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "entry")
@@ -84,13 +75,10 @@ func TestGateRefusesALinkWithTheListedNumber(t *testing.T) {
 	}
 }
 
-// TestGateRefusesASourceItCannotHold proves a launch whose source cannot be
-// held does not start, a -try one included, while a -try source that is only
-// gone still does.
 func TestGateRefusesASourceItCannotHold(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "file")
-	under := filepath.Join(home, "file", "x") // below a file: no open reaches it
+	under := filepath.Join(home, "file", "x")
 	for _, option := range []string{ROBind, Bind, roBindTryOption} {
 		gate, err := NewGate([]string{"bwrap", option, under, under, "--", "true"}, nil, nil, nil, Rules{})
 		if err == nil {

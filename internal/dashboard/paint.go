@@ -6,14 +6,8 @@ import (
 	"strconv"
 )
 
-// escClear erases the whole screen; a full repaint starts with it.
 const escClear = "\x1b[2J"
 
-// painter turns composed grids into terminal bytes. It keeps the frame the
-// terminal already shows and writes only the cells that changed: a frame
-// identical to the last one writes zero bytes, which is the whole flicker and
-// idle-cost contract. Each frame that does change goes out in one Write,
-// wrapped in a synchronized update, so the terminal never shows half of it.
 type painter struct {
 	out   io.Writer
 	pal   *palette
@@ -21,11 +15,8 @@ type painter struct {
 	buf   bytes.Buffer
 }
 
-// invalidate forces the next paint to repaint the whole screen (a resize, or
-// a write that failed partway).
 func (p *painter) invalidate() { p.front = nil }
 
-// paint brings the terminal from the shown frame to back.
 func (p *painter) paint(back *grid) error {
 	p.buf.Reset()
 	front := p.front
@@ -47,14 +38,12 @@ func (p *painter) paint(back *grid) error {
 	return p.flush(back, cur)
 }
 
-// emitRow moves the cursor to the span's start and writes its cells, with an
-// SGR only where the role changes; it returns the role left in effect.
 func (p *painter) emitRow(back *grid, y, first, last int, cur role) role {
 	p.buf.WriteString("\x1b[" + strconv.Itoa(y+1) + ";" + strconv.Itoa(first+1) + "H")
 	for x := first; x <= last; x++ {
 		c := back.at(x, y)
 		if c.r == 0 {
-			continue // the second half of a wide rune the leader already drew
+			continue
 		}
 		if c.role != cur {
 			p.buf.WriteString(p.pal[c.role])
@@ -66,7 +55,6 @@ func (p *painter) emitRow(back *grid, y, first, last int, cur role) role {
 	return cur
 }
 
-// flush writes the frame in one call, or nothing at all when no cell moved.
 func (p *painter) flush(back *grid, cur role) error {
 	if p.buf.Len() == 0 {
 		return nil
@@ -83,9 +71,6 @@ func (p *painter) flush(back *grid, cur role) error {
 	return nil
 }
 
-// rowSpan is the first and last column of row y that differ between the two
-// frames. A span never starts on the second half of a wide rune: grid.text
-// writes both halves together, so the leader differs whenever its half does.
 func rowSpan(front, back *grid, y int) (first, last int, ok bool) {
 	first, last = -1, -1
 	for x := range back.w {

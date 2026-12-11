@@ -12,9 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestRunWarnsAboutStrayFileUnderRepoPacks proves the CLI surfaces the pack
-// list warning on the diagnostic stream and still exits 0 with the built-in
-// row on stdout.
 func TestRunWarnsAboutStrayFileUnderRepoPacks(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -43,9 +40,6 @@ func TestRunWarnsAboutStrayFileUnderRepoPacks(t *testing.T) {
 	}
 }
 
-// TestRunRefusalCarriesTheStrayFileWarning proves a refusal after the repo scan
-// keeps the warning it collected: the envelope reports both the stray file and
-// the layering conflict instead of dropping the warning when the run refused.
 func TestRunRefusalCarriesTheStrayFileWarning(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -85,7 +79,6 @@ func TestRunRefusalCarriesTheStrayFileWarning(t *testing.T) {
 	}
 }
 
-// TestRunPackTestSkipExitsNonzero pins the skip exit code and JSON summary.
 func TestRunPackTestSkipExitsNonzero(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	root := t.TempDir()
@@ -111,7 +104,6 @@ func TestRunPackTestSkipExitsNonzero(t *testing.T) {
 	}
 }
 
-// writePackFile writes one fixture file under root, creating parents.
 func writePackFile(t *testing.T, root, rel, body string) {
 	t.Helper()
 	path := filepath.Join(root, filepath.FromSlash(rel))

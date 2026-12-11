@@ -19,7 +19,6 @@ import (
 // had at launch, less the hidden ones. What the host creates there during the run
 // is not in it, which is what a Seatbelt path denial gives macOS.
 
-// The mount options a rebuilt directory takes.
 const (
 	dirOption       = "--dir"
 	symlinkOption   = "--symlink"
@@ -39,16 +38,16 @@ const (
 
 // View is one launch's plan of the directories to rebuild.
 type View struct {
-	planned  map[string]string // real directory to rebuild -> a location it holds
-	hidden   map[string]bool   // resolved locations a rebuilt directory leaves out
-	counts   map[string]int    // entries bound back, per directory
-	linked   []hiddenFile      // hidden files with a second name, once looked for
-	aliases  []fs.FileInfo     // the hidden locations there are, by identity
-	dirs     []fs.FileInfo     // the planned directories, by identity
-	replaced []string          // roots the sandbox mounts over itself
-	mounted  []string          // tmpfs mounts made, to turn read-only
-	bytes    int               // what the arguments made so far weigh
-	looked   bool              // linked is filled
+	planned  map[string]string
+	hidden   map[string]bool
+	counts   map[string]int
+	linked   []hiddenFile
+	aliases  []fs.FileInfo
+	dirs     []fs.FileInfo
+	replaced []string
+	mounted  []string
+	bytes    int
+	looked   bool
 }
 
 // NewView plans the view that keeps locations, as written and as resolved,
@@ -61,8 +60,6 @@ func NewView(locations, homes, replaced []string, own func(string) bool) (*View,
 	return newView(locations, homes, replaced, own, replaceable)
 }
 
-// newView is [NewView] with the answer to whether this user can replace an
-// entry of a directory.
 func newView(locations, homes, replaced []string, own, writable func(string) bool) (*View, error) {
 	homes, err := ResolvePaths(homes, true)
 	if err != nil {
@@ -74,7 +71,6 @@ func newView(locations, homes, replaced []string, own, writable func(string) boo
 			return nil, err
 		}
 	}
-	// A hidden directory is covered whole: rebuilding it would show the rest.
 	maps.DeleteFunc(v.planned, func(dir, _ string) bool {
 		return within(dir, slices.Collect(maps.Keys(v.hidden)))
 	})
@@ -82,7 +78,6 @@ func newView(locations, homes, replaced []string, own, writable func(string) boo
 	return v, nil
 }
 
-// identities is what each of paths names now, a missing one left out.
 func identities[V any](paths map[string]V) []fs.FileInfo {
 	var infos []fs.FileInfo
 	for path := range paths {
@@ -93,11 +88,6 @@ func identities[V any](paths map[string]V) []fs.FileInfo {
 	return infos
 }
 
-// One directory can be named in more than one way (a bind mount, a
-// case-insensitive filesystem), so a view matches by name and by identity.
-
-// atOrBelow reports whether path is dir or below it, however either is spelled.
-// Nothing is held here: a match only hides or rebuilds more.
 func atOrBelow(path, dir string) bool {
 	if Within(path, dir) {
 		return true
@@ -109,7 +99,6 @@ func atOrBelow(path, dir string) bool {
 	})
 }
 
-// ancestry is path and every directory above it.
 func ancestry(path string) []string {
 	all := []string{path}
 	for up := filepath.Dir(path); up != path; path, up = up, filepath.Dir(up) {
@@ -118,13 +107,10 @@ func ancestry(path string) []string {
 	return all
 }
 
-// among reports whether info is one of infos, which are not held: a match only
-// hides an entry or rebuilds it.
 func among(info fs.FileInfo, infos []fs.FileInfo) bool {
 	return slices.ContainsFunc(infos, func(other fs.FileInfo) bool { return os.SameFile(info, other) })
 }
 
-// plan hides one location and marks the directories to rebuild for it.
 func (v *View) plan(location string, homes []string, own, writable func(string) bool) error {
 	resolved, walked, err := walk(location)
 	if err != nil || own != nil && own(resolved) {
@@ -168,13 +154,11 @@ func (v *View) Covering(path string) (string, bool) {
 	return "", false
 }
 
-// rebuilds reports whether dir is a planned directory.
 func (v *View) rebuilds(dir string) bool {
 	_, ok := v.planned[dir]
 	return ok
 }
 
-// within reports whether path is one of dirs or below one.
 func within(path string, dirs []string) bool {
 	return slices.ContainsFunc(dirs, func(dir string) bool { return Within(path, dir) })
 }
@@ -212,8 +196,6 @@ func (v *View) ReadOnly(path string) ([]string, error) {
 	return argv, err
 }
 
-// restore shows a directory of a replaced root again, rebuilding what is
-// planned in it.
 func (v *View) restore(dir string) ([]string, error) {
 	var argv []string
 	if !v.rebuilds(dir) {
@@ -223,7 +205,6 @@ func (v *View) restore(dir string) ([]string, error) {
 	return append(argv, below...), err
 }
 
-// plansWithin reports whether a planned directory is dir or below it.
 func (v *View) plansWithin(dir string) bool {
 	return slices.ContainsFunc(slices.Collect(maps.Keys(v.planned)), func(planned string) bool {
 		return atOrBelow(planned, dir)
@@ -243,8 +224,6 @@ func (v *View) Remounts(writable []string) []string {
 	return argv
 }
 
-// rebuild mounts, parents first, each planned directory [View.below] under that
-// skip lets through and its parent's rebuild does not already make.
 func (v *View) rebuild(under string, skip func(string) bool) ([]string, error) {
 	var argv []string
 	for _, dir := range v.below(under) {
@@ -263,22 +242,18 @@ func (v *View) rebuild(under string, skip func(string) bool) ([]string, error) {
 	return argv, v.bounded()
 }
 
-// below is the planned directories at or below under, every one for "", parents
-// first.
 func (v *View) below(under string) []string {
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(v.planned)), func(dir string) bool {
 		return under != "" && !Within(dir, under)
 	})
 }
 
-// weigh adds what argv costs the command line.
 func (v *View) weigh(argv []string) {
 	for _, arg := range argv {
 		v.bytes += len(arg) + 1
 	}
 }
 
-// entries binds back what dir holds now.
 func (v *View) entries(dir string) ([]string, error) {
 	listed, err := os.ReadDir(dir)
 	if err != nil {
@@ -297,10 +272,6 @@ func (v *View) entries(dir string) ([]string, error) {
 	return argv, nil
 }
 
-// entry is one entry's arguments: a planned directory rebuilt in turn, a link
-// recreated, anything else bound read-only. A hidden location and a replaced
-// root get none, nor does one that is gone or cannot be inspected (a broken
-// mount). Another name of a hidden file refuses.
 func (v *View) entry(path string) ([]string, error) {
 	if v.hidden[path] || slices.Contains(v.replaced, path) {
 		return nil, nil
@@ -320,14 +291,10 @@ func (v *View) entry(path string) ([]string, error) {
 	return v.boundBack(path, info)
 }
 
-// otherSpelling reports whether an entry is a hidden location, named another
-// way.
-// A file with a second name is left for [View.otherName], which refuses it.
 func (v *View) otherSpelling(info fs.FileInfo) bool {
 	return (info.IsDir() || !hardLinked(info)) && among(info, v.aliases)
 }
 
-// linkEntry recreates the link at path, or nothing once it cannot be read.
 func linkEntry(path string) []string {
 	target, err := os.Readlink(path)
 	if err != nil {
@@ -336,7 +303,6 @@ func linkEntry(path string) []string {
 	return []string{symlinkOption, target, path}
 }
 
-// boundBack binds one entry read-only.
 func (v *View) boundBack(path string, info fs.FileInfo) ([]string, error) {
 	if !info.IsDir() && hardLinked(info) {
 		if err := v.otherName(path, info); err != nil {
@@ -347,9 +313,6 @@ func (v *View) boundBack(path string, info fs.FileInfo) ([]string, error) {
 	return []string{roBindTryOption, path, path}, nil
 }
 
-// otherName refuses path when it is a second name of a hidden file: binding it
-// would show the credential under a name nothing hides. The hidden files are
-// not held: a match only refuses.
 func (v *View) otherName(path string, info fs.FileInfo) error {
 	if err := v.findLinked(); err != nil {
 		return jq.NewErrf("%s has more than one name, and the sandbox cannot check that none of them is a "+
@@ -364,8 +327,6 @@ func (v *View) otherName(path string, info fs.FileInfo) error {
 	return nil
 }
 
-// findLinked collects, once, the files under the hidden locations that have a
-// second name.
 func (v *View) findLinked() error {
 	if v.looked {
 		return nil
@@ -379,7 +340,6 @@ func (v *View) findLinked() error {
 	return nil
 }
 
-// collect keeps one walked file if it has a second name.
 func (v *View) collect(path string, d fs.DirEntry, err error) error {
 	switch {
 	case errors.Is(err, fs.ErrNotExist) || err == nil && d.IsDir():
@@ -391,7 +351,6 @@ func (v *View) collect(path string, d fs.DirEntry, err error) error {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
-		// A directory that lists but cannot be searched: the file is unknown.
 		return err //nolint:wrapcheck // names the unreadable path
 	case hardLinked(info):
 		v.linked = append(v.linked, hiddenFile{info: info, path: path})
@@ -410,8 +369,6 @@ func TooLong(err error, remedy string) error {
 		"with the environment they pass what the kernel takes; nothing ran: %s", err, remedy)
 }
 
-// bounded refuses a view bwrap could not be started with or could not mount in
-// time, naming the directory that holds the most.
 func (v *View) bounded() error {
 	total, most := 0, ""
 	for _, dir := range slices.Sorted(maps.Keys(v.counts)) {

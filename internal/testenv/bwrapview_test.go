@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestOwnViewKeepsOnlyWhatLiesAtOrBelowBase proves the rest of a rebuilt
-// temporary directory is dropped, and nothing under base: an entry bound back
-// there still fails an exact comparison.
 func TestOwnViewKeepsOnlyWhatLiesAtOrBelowBase(t *testing.T) {
 	t.Parallel()
 	base := filepath.FromSlash("/t/x/home")

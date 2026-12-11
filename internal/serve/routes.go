@@ -8,24 +8,18 @@ import (
 	"github.com/stainless-code/verdict/internal/core/query"
 )
 
-// The two verbs a route renders.
 const (
 	verbServe  = "serve"
 	verbShow   = "show"
 	verbReport = "report"
 )
 
-// route is one table row. The table registers GET only under --read-only; a
-// writable server adds POST rows. ServeMux adds HEAD and answers
-// every other method with 405 and an Allow header.
 type route struct { //nolint:govet // method/pattern/handler reads as the table row
 	Method  string
 	Pattern string
 	Handler http.Handler
 }
 
-// routes is the only registration point in the package: a handler outside
-// this table cannot exist.
 func (s *Server) routes() []route {
 	routes := []route{
 		{Method: http.MethodGet, Pattern: "/{$}", Handler: http.HandlerFunc(s.handleRoot)},
@@ -70,13 +64,6 @@ func (s *Server) routes() []route {
 			Method: http.MethodGet, Pattern: "/v1/events", Handler: s.guard(s.handleEvents),
 		})
 	}
-	// The write and job paths exist as GET placeholders so the mux
-	// answers a non-GET method with 405 and an Allow header instead of
-	// a port-scan 404: under --read-only the writes are refused,
-	// never silently absent. A writable server registers POST only, so the
-	// mux answers every other method with 405 and Allow: POST. The
-	// job status read is GET on a writable server under the session
-	// guard; under --read-only it too fails closed.
 	if !s.rule.LocalWrites() {
 		routes = append(routes,
 			route{Method: http.MethodGet, Pattern: "/v1/triage", Handler: http.HandlerFunc(s.handleWriteGone)},
@@ -102,11 +89,6 @@ func (s *Server) routes() []route {
 	return routes
 }
 
-// handleWriteGone is the placeholder behind the write paths on a
-// --read-only server: the writes stay refused with the default 405 and an
-// Allow header, and a GET there gets the same refusal. The copy names the
-// flag to drop; it never promises that dropping it enables host posting,
-// which also needs --allow-post.
 func (s *Server) handleWriteGone(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Allow", "GET, HEAD")
 	s.problem(w, http.StatusMethodNotAllowed, "method-not-allowed",
@@ -160,10 +142,6 @@ func (s *Server) Handler() http.Handler {
 	return s.middleware(s.jobPostOnly(mux))
 }
 
-// jobPostOnly keeps the two POST job literals POST-only despite the GET
-// job-status wildcard that shares their prefix: without it
-// GET /v1/jobs/verify would read as a status lookup for id "verify"
-// and PUT would advertise GET beside POST in Allow.
 func (s *Server) jobPostOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.rule.LocalWrites() && r.Method != http.MethodPost &&
@@ -177,7 +155,6 @@ func (s *Server) jobPostOnly(next http.Handler) http.Handler {
 	})
 }
 
-// guard refuses a URL token and then requires the cookie or bearer token.
 func (s *Server) guard(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if tokenInQuery(r) {
@@ -194,8 +171,6 @@ func (s *Server) guard(next http.HandlerFunc) http.Handler {
 	})
 }
 
-// handleRoot runs the token exchange at GET /?token=, or serves the
-// token-free index page.
 func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 	if tokenInQuery(r) {
 		if !s.tokenEqual(queryToken(r)) {
@@ -210,11 +185,6 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 	s.serveIndex(w)
 }
 
-// handleHealth publishes the process posture. On a writable server it also
-// advertises the mode, the per-session CSRF token the UI writes with,
-// and the Tier B job actions the running server can start. The token
-// never rides a URL or the static data.json export, which reads no
-// health view.
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	view := s.layer.Health(r.Context())
 	view.Data.Set("read_only", !s.rule.LocalWrites())
@@ -228,12 +198,10 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, verbServe, view)
 }
 
-// handleRoots publishes the served roots.
 func (s *Server) handleRoots(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, verbServe, s.layer.Roots(r.Context()))
 }
 
-// handleBundles publishes the inbox, with the optional portable path glob.
 func (s *Server) handleBundles(w http.ResponseWriter, r *http.Request) {
 	pattern := r.URL.Query().Get("path")
 	if pattern != "" && !query.ValidBundleGlob(pattern) {
@@ -249,10 +217,6 @@ func (s *Server) handleBundles(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, verbServe, view)
 }
 
-// handleCompare serves one bundle's comparison against a baseline bundle: the
-// report service's data under the compare flags, at
-// GET /v1/roots/{root}/bundles/{bundle}/compare?baseline=<bundle>. Both
-// bundles are resolved inside the route's own served root.
 func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
 	baseline, ok := s.baselineParam(w, r)
 	if !ok {
@@ -267,11 +231,6 @@ func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, verbServe, view)
 }
 
-// baselineParam reads the compare endpoint's one query parameter. The route
-// accepts exactly one, `baseline`, and nothing beside it: an unrelated second
-// parameter refuses like a second baseline, so one comparison has one
-// spelling. The query layer resolves the value and confines it to a bundle in
-// the same served root; this function checks the parameter's shape only.
 func (s *Server) baselineParam(
 	w http.ResponseWriter, r *http.Request,
 ) (string, bool) {
@@ -286,9 +245,6 @@ func (s *Server) baselineParam(
 	return values.Get("baseline"), true
 }
 
-// handleCopy publishes one finding's copy payloads: the deterministic
-// `Prompt for AI agent` block and the ready-to-run `verdict triage` command.
-// A finding the store does not hold, and a policy-withheld one, have no copy.
 func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {
 	bundle := r.PathValue(bundlePathKey)
 	sig := r.PathValue("sig")
@@ -304,7 +260,6 @@ func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, verbServe, view)
 }
 
-// handleDetail publishes one bundle's report, gate, threads, and ledger.
 func (s *Server) handleDetail(w http.ResponseWriter, r *http.Request) {
 	bundle := r.PathValue(bundlePathKey)
 	view, err := s.layer.Detail(r.Context(), r.PathValue(rootPathKey), bundle)
@@ -315,9 +270,6 @@ func (s *Server) handleDetail(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, verbServe, view)
 }
 
-// handleDiff publishes one bundle's review diff: parsed hunks with
-// word-level spans, collapsed gaps, anchored findings, and lanes grouped
-// in risk order. Read-only GET, available under --read-only.
 func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 	bundle := r.PathValue(bundlePathKey)
 	view, err := s.layer.Diff(r.Context(), r.PathValue(rootPathKey), bundle)
@@ -328,7 +280,6 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, verbServe, view)
 }
 
-// handleShow publishes one finding through the show service.
 func (s *Server) handleShow(w http.ResponseWriter, r *http.Request) {
 	bundle := r.PathValue(bundlePathKey)
 	sig := r.PathValue("sig")

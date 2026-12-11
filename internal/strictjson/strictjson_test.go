@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestDecodeTree pins the generic tree the callers walk: objects, arrays,
-// strings, booleans, and null.
-//
 //nolint:revive // the decoded tree's assertions read as one block
 func TestDecodeTree(t *testing.T) {
 	tree, err := Decode([]byte(`{"a":[1,{"b":"c"},true],"d":null}`))
@@ -35,8 +32,6 @@ func TestDecodeTree(t *testing.T) {
 	}
 }
 
-// TestDecodeKeepsNumbersExact proves a JSON number survives as its literal
-// text, so a reader decides whether a value is an integer.
 func TestDecodeKeepsNumbersExact(t *testing.T) {
 	items := numbersOf(t, []byte(`{"n":[1,1.50]}`), "n")
 	want := []string{"1", "1.50"}
@@ -47,7 +42,6 @@ func TestDecodeKeepsNumbersExact(t *testing.T) {
 	}
 }
 
-// numbersOf decodes one document and returns the numbers of one array key.
 func numbersOf(t *testing.T, raw []byte, key string) []json.Number {
 	t.Helper()
 	tree, err := Decode(raw)
@@ -73,10 +67,6 @@ func numbersOf(t *testing.T, raw []byte, key string) []json.Number {
 	return nums
 }
 
-// TestDecodeRefusals pins each positioned fault: a duplicate key names its
-// path and the repeated key, trailing data and malformed input name the
-// offset, and an array element carries its index in the path.
-//
 //nolint:revive // the refusal matrix is one table
 func TestDecodeRefusals(t *testing.T) {
 	for _, tc := range []struct {
@@ -103,17 +93,10 @@ func TestDecodeRefusals(t *testing.T) {
 	}
 }
 
-// nested renders a document nesting count arrays, closed innermost first.
 func nested(count int) string {
 	return strings.Repeat("[", count) + strings.Repeat("]", count)
 }
 
-// TestDecodeBoundsNesting proves the decoder refuses nesting past MaxDepth
-// instead of walking it. A base-owned control is capped in bytes, but bytes of
-// `[` nest deeply, and the fault path is built one segment per level — so an
-// uncapped reader answers a 200 KB document with a diagnostic the same size
-// as its nesting. The fault names the root and the offset instead, and the
-// message stays short however deep the document is.
 func TestDecodeBoundsNesting(t *testing.T) {
 	if _, err := Decode([]byte(nested(MaxDepth))); err != nil {
 		t.Errorf("Decode(nesting %d levels) = %v, want it accepted at the cap", MaxDepth, err)
@@ -135,8 +118,6 @@ func TestDecodeBoundsNesting(t *testing.T) {
 	}
 }
 
-// TestDecodeAcceptsScalar proves a top-level scalar is one document, not a
-// fault: only the typed readers refuse it.
 func TestDecodeAcceptsScalar(t *testing.T) {
 	tree, err := Decode([]byte(`7`))
 	if err != nil {

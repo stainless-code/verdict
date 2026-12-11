@@ -6,11 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// Check identifiers are the requirements-contract strings owned by
-// resolve.go (`CheckNoOpenAboveBlock`, `CheckHeadCurrent`,
-// `CheckNoLiveThreads`). A group lists the checks it must evaluate; the
-// plan carries them pending until a verb appends an observation.
-
 // SeverityRank orders severities for threshold comparison: critical 3,
 // important 2, informational 1, anything else 0 (never blocks, never
 // withholds).
@@ -18,15 +13,12 @@ func SeverityRank(severity string) int {
 	return severityRank(severity)
 }
 
-// severity ranks order findings against clause thresholds.
 const (
 	rankInformational = 1
 	rankImportant     = 2
 	rankCritical      = 3
 )
 
-// severityRank orders severities for threshold comparison: a finding at
-// or above the clause threshold blocks.
 func severityRank(severity string) int {
 	switch severity {
 	case severityCritical:
@@ -100,7 +92,6 @@ func CheckCompliance(res *Resolved, root []ClauseProvenance, findings []FindingV
 	return blocked
 }
 
-// findingBlockers names every applicable clause one open finding violates.
 func findingBlockers(res *Resolved, root []ClauseProvenance, finding *FindingView) []BlockingFinding {
 	clauses, group := applicableClauses(res, root, finding.Path)
 	var blocked []BlockingFinding
@@ -114,8 +105,6 @@ func findingBlockers(res *Resolved, root []ClauseProvenance, finding *FindingVie
 	return blocked
 }
 
-// blockingFinding builds one blocker, carrying the group identity when the
-// finding's file resolved into a plan group.
 func blockingFinding(finding *FindingView, provenance *ClauseProvenance, group *PlanGroup) BlockingFinding {
 	blocker := BlockingFinding{
 		Finding: *finding,
@@ -128,11 +117,6 @@ func blockingFinding(finding *FindingView, provenance *ClauseProvenance, group *
 	return blocker
 }
 
-// applicableClauses returns the clauses for the file resolution matching
-// path (old paths match too, so renames never evade) plus the plan group
-// holding that file's NEW path, so a pre-rename finding still resolves to
-// the group the renamed file lives in. Findings matching no resolution
-// fall back to the root clauses with no group.
 func applicableClauses(res *Resolved, root []ClauseProvenance, path string) ([]ClauseProvenance, *PlanGroup) {
 	for i := range res.Files {
 		file := &res.Files[i]
@@ -143,8 +127,6 @@ func applicableClauses(res *Resolved, root []ClauseProvenance, path string) ([]C
 	return root, nil
 }
 
-// groupForPath returns the plan group holding path, nil when the file
-// resolved outside every group.
 func groupForPath(plan Plan, path string) *PlanGroup {
 	for i := range plan.Groups {
 		if slices.Contains(plan.Groups[i].Files, path) {
@@ -154,10 +136,6 @@ func groupForPath(plan Plan, path string) *PlanGroup {
 	return nil
 }
 
-// clauseMatches reports whether one clause blocks on one finding: the
-// finding path must fall under a clause path (or the clause names no
-// paths), the category must match (or the clause names none), and the
-// severity must meet the threshold rank.
 func clauseMatches(clause *core.BlockClause, finding *FindingView) bool {
 	if len(clause.Paths) > 0 && !pathCovered(clause.Paths, finding.Path) {
 		return false
@@ -168,10 +146,6 @@ func clauseMatches(clause *core.BlockClause, finding *FindingView) bool {
 	return AtOrAboveThreshold(finding.Severity, clause.Threshold)
 }
 
-// pathCovered reports whether any configured clause glob selects the
-// finding path. Only the configured glob is a pattern: the finding path is
-// data, so a path that happens to carry `*` bytes never matches a glob it
-// would not otherwise match.
 func pathCovered(globs []string, path string) bool {
 	for _, glob := range globs {
 		if Match(glob, path) {
@@ -226,8 +200,6 @@ func CheckScopes(plan Plan, root *RequirementSet) []CheckScope {
 	return scopes
 }
 
-// uncoveredChecks returns the root checks no scope selects, in their
-// declared order and without duplicates.
 func uncoveredChecks(scopes []CheckScope, rootChecks []string) []string {
 	var out []string
 	for _, check := range rootChecks {
@@ -238,7 +210,6 @@ func uncoveredChecks(scopes []CheckScope, rootChecks []string) []string {
 	return out
 }
 
-// scopeSelects reports whether any scope selects check.
 func scopeSelects(scopes []CheckScope, check string) bool {
 	for i := range scopes {
 		if slices.Contains(scopes[i].Checks, check) {
@@ -279,8 +250,6 @@ func ObserveScopes(scopes []CheckScope, observations []CheckObservation, head st
 	return out
 }
 
-// scopeStatus folds one scope: a scope carrying no identity is unevaluable,
-// so no observation, not even one recorded with an empty group, satisfies it.
 func scopeStatus(scope *CheckScope, observations []CheckObservation, head string) ScopeStatus {
 	status := ScopeStatus{ID: scope.ID, Label: scope.Label, Checks: map[string]bool{}}
 	for _, check := range scope.Checks {
@@ -289,7 +258,6 @@ func scopeStatus(scope *CheckScope, observations []CheckObservation, head string
 	return status
 }
 
-// observedPass reports the newest verdict for one scope, check, and head.
 func observedPass(observations []CheckObservation, group, check, head string) bool {
 	passed := false
 	for i := range observations {
@@ -331,7 +299,6 @@ func PendingChecks(scopes []CheckScope, observations []CheckObservation, head st
 	return out
 }
 
-// pendingOf lists one scope's unpassed checks in sorted order.
 func pendingOf(status ScopeStatus, head string) []CheckObservation {
 	checks := make([]string, 0, len(status.Checks))
 	for check := range status.Checks {

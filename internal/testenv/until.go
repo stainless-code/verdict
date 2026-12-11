@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// pollTimeout bounds every [Until] wait and pollInterval is the gap between
-// attempts. A condition that outlives the bound is a race in the code under
-// test, not a bound to raise (docs/ci-and-tests.md).
 const (
 	pollTimeout  = 15 * time.Second
 	pollInterval = 5 * time.Millisecond

@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMain scrubs the git environment the launcher exported.
 func TestMain(m *testing.M) {
 	os.Exit(testenv.Main(m))
 }
@@ -35,8 +34,6 @@ func gitRun(t *testing.T, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// baseRepo commits files (force-added) in a fresh repo, chdirs into it, and
-// returns the base commit.
 func baseRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -56,8 +53,6 @@ func baseRepo(t *testing.T, files map[string]string) string {
 
 var cmdr = coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}
 
-// TestReadBaseReadsBaseNotHead pins the trusted read: a head edit to the
-// configuration leaves the snapshot at the base bytes.
 func TestReadBaseReadsBaseNotHead(t *testing.T) {
 	base := baseRepo(t, map[string]string{".verdict/config.json": "{\"schema_version\":\"1\"}\n"})
 	if err := os.WriteFile(".verdict/config.json", []byte("{\"schema_version\":\"2\"}\n"), 0o644); err != nil {
@@ -79,8 +74,6 @@ func TestReadBaseReadsBaseNotHead(t *testing.T) {
 	}
 }
 
-// TestReadBaseAbsent pins safe no-policy handling: a repository without
-// base configuration reads as absent, never as an error.
 func TestReadBaseAbsent(t *testing.T) {
 	base := baseRepo(t, map[string]string{"README.md": "hi\n"})
 	found, ref := ReadBase(t.Context(), cmdr, "", "", base)
@@ -99,8 +92,6 @@ func TestReadBaseAbsent(t *testing.T) {
 	}
 }
 
-// TestReadBaseBadBase pins the trusted-base gate: a non-SHA refuses
-// without touching the network or the worktree.
 func TestReadBaseBadBase(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if _, ref := ReadBase(t.Context(), cmdr, "", "", "not-a-sha"); ref == nil {

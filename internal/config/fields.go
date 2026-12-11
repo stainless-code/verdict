@@ -6,17 +6,10 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// Fixed-shape field inventories. User-defined map keys are exempt by
-// construction: profile names under `profiles`, and `name` values (never
-// keys) on scopes and clauses. Absent optional keys take defaults; presence
-// is never repaired or rewritten.
-// defaultsKey addresses the shared defaults object.
 const defaultsKey = "defaults"
 
-// requirementsKey addresses the shared requirements object.
 const requirementsKey = "requirements"
 
-// scopeOnlyNote is the shared tail of the global-only scope refusals.
 const scopeOnlyNote = "not inside a scope"
 
 var (
@@ -29,22 +22,18 @@ var (
 		keyDisplayFloor, keyPostFloor, keySpecCoverageMin, keyFinders, keyBudget,
 		keySensitivePaths,
 	}
-	kbPolicyFields     = []string{"min_judged", "max_fp_rate", "max_chars"}
-	rigorPolicyFields  = append([]string{"mode"}, severityEnum...)
-	testsFields        = []string{"draft"}
-	verifyFields       = []string{"share"}
-	requirementsFields = []string{"block_clauses", "require_checks", "require_bind"}
-	triggerFields      = []string{"authors", "paths_include", "paths_exclude", "labels", "title_matches", "base_branches", "draft"}
-	clauseFields       = []string{"name", "threshold", "categories", "paths"}
-	scopeFields        = []string{"name", "include", "exclude", "profile", "defaults", "requirements"}
-	profileFields      = []string{"depth", "checks", "max_lenses"}
-	indexFields        = []string{"files", "file_bytes", "tree_bytes", "shards_bytes", "keep_trees", "refs_per_file"}
-	packsFields        = []string{"merge_builtin", "disable_packs", "disable_lenses", "disable_rules", "org_pack"}
-	orgPackFields      = []string{"repo", "ref", "path"}
-	// personalTopFields lists the recognized operator-settings keys: the
-	// typed personal sections plus the CLI prefs keys the prefs layer
-	// owns (output, layout, color, publish), which parse but never feed
-	// the resolver.
+	kbPolicyFields        = []string{"min_judged", "max_fp_rate", "max_chars"}
+	rigorPolicyFields     = append([]string{"mode"}, severityEnum...)
+	testsFields           = []string{"draft"}
+	verifyFields          = []string{"share"}
+	requirementsFields    = []string{"block_clauses", "require_checks", "require_bind"}
+	triggerFields         = []string{"authors", "paths_include", "paths_exclude", "labels", "title_matches", "base_branches", "draft"}
+	clauseFields          = []string{"name", "threshold", "categories", "paths"}
+	scopeFields           = []string{"name", "include", "exclude", "profile", "defaults", "requirements"}
+	profileFields         = []string{"depth", "checks", "max_lenses"}
+	indexFields           = []string{"files", "file_bytes", "tree_bytes", "shards_bytes", "keep_trees", "refs_per_file"}
+	packsFields           = []string{"merge_builtin", "disable_packs", "disable_lenses", "disable_rules", "org_pack"}
+	orgPackFields         = []string{"repo", "ref", "path"}
 	personalTopFields     = core.SettingsTopKeys()
 	personalSpendFields   = []string{"budget_usd", "monthly_budget_usd", "require_known_estimate", "enforce_cap", "prices"}
 	personalPriceFields   = []string{"input", "cached_input", "output"}
@@ -56,8 +45,6 @@ var (
 	}
 )
 
-// The typed operator-settings sections: named once so the field contract,
-// the section walker, and the parser cannot drift apart.
 const (
 	personalSectionReview  = "review"
 	personalSectionSpend   = "spend"
@@ -69,9 +56,6 @@ const (
 	personalSectionExtensions = "extensions"
 )
 
-// checkUnknownFields refuses any key outside the contract on fixed-shape
-// objects, naming the exact field path. The `$schema` key is recognized
-// metadata: present but non-string refuses bad-config here.
 func checkUnknownFields(root map[string]any) *core.RefusalError {
 	if raw, ok := root["$schema"]; ok {
 		if _, isStr := raw.(string); !isStr {
@@ -104,9 +88,6 @@ func checkUnknownFields(root map[string]any) *core.RefusalError {
 	return nil
 }
 
-// checkSectionUnknown runs one section's key check when present. Absent
-// reads clean; present but misshapen defers to the semantic pass, which
-// names the misplaced null or wrong type.
 func checkSectionUnknown(root map[string]any, key string, check func(any, string) *core.RefusalError) *core.RefusalError {
 	raw, ok := root[key]
 	if !ok {
@@ -115,7 +96,6 @@ func checkSectionUnknown(root map[string]any, key string, check func(any, string
 	return check(raw, "$."+key)
 }
 
-// checkPacksKeys walks the packs object and its nested org_pack pin.
 func checkPacksKeys(raw any, path string) *core.RefusalError {
 	obj, ok := raw.(map[string]any)
 	if !ok {
@@ -130,12 +110,11 @@ func checkPacksKeys(raw any, path string) *core.RefusalError {
 	}
 	pinObj, ok := pin.(map[string]any)
 	if !ok {
-		return nil // semantic pass names the misplaced null or wrong type
+		return nil
 	}
 	return checkKeys(path+".org_pack", pinObj, orgPackFields)
 }
 
-// checkKeysSection returns a section walker over a fixed field list.
 func checkKeysSection(fields []string) func(any, string) *core.RefusalError {
 	return func(raw any, path string) *core.RefusalError {
 		obj, ok := raw.(map[string]any)
@@ -146,11 +125,10 @@ func checkKeysSection(fields []string) func(any, string) *core.RefusalError {
 	}
 }
 
-// checkDefaultsKeys walks the defaults object and its nested kb_policy.
 func checkDefaultsKeys(raw any, path string) *core.RefusalError {
 	obj, ok := raw.(map[string]any)
 	if !ok {
-		return nil // semantic pass names the misplaced null or wrong type
+		return nil
 	}
 	if ref := checkKeys(path, obj, defaultsFields); ref != nil {
 		return ref
@@ -165,7 +143,6 @@ func checkDefaultsKeys(raw any, path string) *core.RefusalError {
 	return nil
 }
 
-// checkRequirementsKeys walks requirements and every clause object.
 func checkRequirementsKeys(raw any, path string) *core.RefusalError {
 	obj, ok := raw.(map[string]any)
 	if !ok {
@@ -186,7 +163,6 @@ func checkRequirementsKeys(raw any, path string) *core.RefusalError {
 	return nil
 }
 
-// checkClauseUnknown walks one clause object when it is one.
 func checkClauseUnknown(raw any, path string) *core.RefusalError {
 	clause, isObj := raw.(map[string]any)
 	if !isObj {
@@ -195,8 +171,6 @@ func checkClauseUnknown(raw any, path string) *core.RefusalError {
 	return checkKeys(path, clause, clauseFields)
 }
 
-// checkScopeListKeys walks every scope entry, including inline defaults,
-// inline kb_policy, and inline requirements with their clauses.
 func checkScopeListKeys(raw any, path string) *core.RefusalError {
 	scopes, ok := raw.([]any)
 	if !ok {
@@ -210,7 +184,6 @@ func checkScopeListKeys(raw any, path string) *core.RefusalError {
 	return nil
 }
 
-// checkScopeUnknown walks one scope entry and its inline objects.
 func checkScopeUnknown(raw any, path string) *core.RefusalError {
 	scope, isObj := raw.(map[string]any)
 	if !isObj {
@@ -225,10 +198,6 @@ func checkScopeUnknown(raw any, path string) *core.RefusalError {
 	return checkPresentSection(scope, requirementsKey, path, checkRequirementsKeys)
 }
 
-// scopeGlobalOnly pairs one global-only default key with its refusal:
-// the message carries the scope defaults path and the refusal code.
-// scopeGlobalOnly is one key a scope may not carry; msg follows the scope's
-// path and a dot in the refusal.
 type scopeGlobalOnly struct {
 	key  string
 	code string
@@ -271,9 +240,6 @@ var scopeGlobalOnlyKeys = []scopeGlobalOnly{
 	},
 }
 
-// checkScopeDefaults walks one scope's inline defaults and refuses the KB
-// policy there: knowledge-base thresholds are global-only, so a scope may carry
-// a budget, a chunk size or an effort tier but never its own kb_policy.
 func checkScopeDefaults(raw any, path string) *core.RefusalError {
 	if raw == nil {
 		return nil
@@ -290,8 +256,6 @@ func checkScopeDefaults(raw any, path string) *core.RefusalError {
 	return checkDefaultsKeys(raw, path)
 }
 
-// checkPresentSection runs one inline section check when present. Absent
-// reads clean; present but misshapen defers to the semantic pass.
 func checkPresentSection(obj map[string]any, key, path string, check func(any, string) *core.RefusalError) *core.RefusalError {
 	raw, ok := obj[key]
 	if !ok {
@@ -300,8 +264,6 @@ func checkPresentSection(obj map[string]any, key, path string, check func(any, s
 	return check(raw, path+"."+key)
 }
 
-// checkProfilesKeys walks every named profile. Member keys are profile
-// names and exempt; their values are fixed-shape and checked.
 func checkProfilesKeys(raw any, path string) *core.RefusalError {
 	profiles, ok := raw.(map[string]any)
 	if !ok {
@@ -315,7 +277,6 @@ func checkProfilesKeys(raw any, path string) *core.RefusalError {
 	return nil
 }
 
-// checkProfileUnknown walks one named profile value when it is an object.
 func checkProfileUnknown(raw any, path string) *core.RefusalError {
 	prof, isObj := raw.(map[string]any)
 	if !isObj {
@@ -333,7 +294,6 @@ func IsUnknownField(ref *core.RefusalError) bool {
 	return ref != nil && ref.Code == CodeBadConfig && strings.HasSuffix(ref.Message, unknownFieldSuffix)
 }
 
-// checkKeys refuses the first key outside the allowed set, naming its path.
 func checkKeys(path string, obj map[string]any, allowed []string) *core.RefusalError {
 	keep := make(map[string]bool, len(allowed))
 	for _, k := range allowed {
@@ -347,12 +307,10 @@ func checkKeys(path string, obj map[string]any, allowed []string) *core.RefusalE
 	return nil
 }
 
-// clausePath renders the canonical clause path inside requirements.
 func clausePath(base string, i int) string {
 	return base + ".block_clauses[" + itoa(i) + "]"
 }
 
-// scopePath renders the canonical scope path.
 func scopePath(i int) string {
 	return "$.scopes[" + itoa(i) + "]"
 }

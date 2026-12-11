@@ -18,18 +18,13 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// storePrimitives are the packages that implement the store rule: every other
-// package changes the filesystem through them.
 var storePrimitives = []string{"internal/atomic", "internal/storelock", "internal/storepath"}
 
-// unshippedTrees hold no code a verb runs against a repository.
 var unshippedTrees = []string{
 	"cmd/crossplatforms", "cmd/schemagen", "cmd/tsgen", "internal/archtest", "internal/core/corpus/corpustest",
 	"internal/golden", "internal/readgolden", "internal/testenv", "internal/testkit",
 }
 
-// readOnly are the primitives' exported calls that change no file. Every other
-// one needs a sweep row, whatever its name.
 var readOnly = map[string]bool{
 	"internal/atomic.ReadFileRetry": true, "internal/atomic.Transient": true,
 	"internal/storelock.LockPath": true, "internal/storepath.Check": true,
@@ -38,7 +33,6 @@ var readOnly = map[string]bool{
 	"internal/storepath.Linked": true,
 }
 
-// mutators name the calls that create, change, or remove a file.
 var mutators = map[string]bool{
 	"Chmod": true, "Chown": true, "Chtimes": true, "Lchown": true,
 	"Create": true, "CreateTemp": true, "Link": true, "Mkdir": true, "MkdirAll": true, "MkdirTemp": true,
@@ -46,39 +40,25 @@ var mutators = map[string]bool{
 	"WriteFile": true,
 }
 
-// directMutations counts, per file, the mutating calls and `os` function values
-// that do not go through a primitive, plus, in such a file, each [os.OpenRoot]:
-// a root opened that way never asked the rule. Each row says why that is safe.
-// A new one fails the guard: route it through internal/storepath or
-// internal/atomic, or say here why its path cannot pass a linked store
-// directory.
 var directMutations = map[string]int{
-	// Writes through an [os.Root] that storepath.OpenRoot opened, or that sits
-	// on a directory the caller already asked the rule about.
-	"internal/config/state.go":         2, // the state root, after the link walk
+	"internal/config/state.go":         2,
 	"internal/core/fetch/context.go":   6,
-	"internal/core/fix/promote.go":     4, // checks both components itself
+	"internal/core/fix/promote.go":     4,
 	"internal/core/learn/lifecycle.go": 3,
 	"internal/core/learn/propose.go":   2,
 	"internal/core/pack/add.go":        12,
 	"internal/core/run/supersede.go":   4,
 	"internal/core/verify/receipt.go":  1,
 	"internal/core/verify/share.go":    4,
-	"internal/repro/repro.go":          3, // two only read
+	"internal/repro/repro.go":          3,
 
-	// The journal and the joins log append in place, after a look at the file
-	// and the directories above it.
 	"internal/core/journal/journal.go": 1,
 	"internal/kb/credit.go":            1,
 
-	// Files inside a tree this process just made in a temp or snapshot
-	// directory, whose parents storepath.MkdirAll created.
-	// Writes into a run's own private temporary directory: a content view,
-	// the verified copy of a listed program, the conformance kit's samples.
 	"internal/contenttree/export.go":         1,
 	"internal/core/extension/conformance.go": 1,
-	"internal/core/extension/pin.go":         2, // one is the read-only open of a listed file
-	"internal/core/exec/mark_darwin.go":      1, // two empty files in a temp directory it just made
+	"internal/core/extension/pin.go":         2,
+	"internal/core/exec/mark_darwin.go":      1,
 	"internal/contenttree/files.go":          6,
 	"internal/contenttree/normalize.go":      1,
 	"internal/contenttree/stage.go":          1,
@@ -90,12 +70,10 @@ var directMutations = map[string]int{
 	"internal/core/run/sandbox.go":           2,
 	"internal/curlauth/curlauth.go":          1,
 	"internal/drain/post.go":                 1,
-	"internal/hostsandbox/hostsandbox.go":    1, // opens up its own private directory to remove it
+	"internal/hostsandbox/hostsandbox.go":    1,
 
-	// No repository store: the repository's CI files, and the operator's own
-	// skill, export, shell profile, and install directories.
 	"internal/core/init/service.go":          5,
-	"internal/core/run/service.go":           1, // closes the operator's own probe directory to others
+	"internal/core/run/service.go":           1,
 	"internal/core/skill/service.go":         2,
 	"internal/core/skill/uninstall.go":       6,
 	"internal/core/upgrade/handoff.go":       2,
@@ -105,7 +83,6 @@ var directMutations = map[string]int{
 	"internal/serve/exportfs.go":             5,
 	"internal/serve/exportmanifest.go":       3,
 
-	// Read-only opens.
 	"internal/hostsandbox/hold.go":        1,
 	"internal/hostsandbox/hold_darwin.go": 1,
 	"internal/hostsandbox/hold_linux.go":  1,
@@ -119,7 +96,7 @@ var directMutations = map[string]int{
 
 type sourceFile struct {
 	tree *ast.File
-	name string // slash form, relative to the repository root
+	name string
 }
 
 func goSources(t *testing.T, tests bool) []sourceFile {
@@ -147,8 +124,6 @@ func parseSource(t *testing.T, root, path string) sourceFile {
 	return sourceFile{tree: tree, name: filepath.ToSlash(rel)}
 }
 
-// goFiles lists the Go files below dir outside testdata: the test files, or
-// the rest.
 func goFiles(t *testing.T, dir string, tests bool) []string {
 	t.Helper()
 	var out []string
@@ -169,15 +144,12 @@ func goFiles(t *testing.T, dir string, tests bool) []string {
 	return out
 }
 
-// packageDir is the directory part of a source file's name.
 func packageDir(name string) string { return name[:strings.LastIndex(name, "/")] }
 
 func within(name string, trees []string) bool {
 	return slices.ContainsFunc(trees, func(tree string) bool { return strings.HasPrefix(name, tree+"/") })
 }
 
-// selector reports a `x.Name` expression, x being "" when it is not a plain
-// identifier.
 func selector(expr ast.Expr) (x, name string, ok bool) {
 	sel, ok := expr.(*ast.SelectorExpr)
 	if !ok {
@@ -189,7 +161,6 @@ func selector(expr ast.Expr) (x, name string, ok bool) {
 	return x, sel.Sel.Name, true
 }
 
-// packageNames maps each repository directory to the package it declares.
 func packageNames(files []sourceFile) map[string]string {
 	out := map[string]string{}
 	for _, file := range files {
@@ -198,8 +169,6 @@ func packageNames(files []sourceFile) map[string]string {
 	return out
 }
 
-// repoImports are the local names a file gives repository packages: a call
-// into one is counted where that package makes its own.
 func repoImports(file *ast.File, names map[string]string) map[string]bool {
 	out := map[string]bool{}
 	for _, spec := range file.Imports {
@@ -216,10 +185,6 @@ func repoImports(file *ast.File, names map[string]string) map[string]bool {
 	return out
 }
 
-// mutations is what node adds to its file's count of changes that never asked
-// the store rule: a call through a handle, or an `os` function whether it is
-// called or passed on as a value. A temp file in the system temp directory is
-// in no store.
 func mutations(node ast.Node, routed map[string]bool) int {
 	if call, ok := node.(*ast.CallExpr); ok {
 		return callMutations(call, routed)
@@ -232,8 +197,6 @@ func mutations(node ast.Node, routed map[string]bool) int {
 	return 0
 }
 
-// callMutations counts a call through a handle, and takes back the `os` temp
-// call [mutations] counts at its selector.
 func callMutations(call *ast.CallExpr, routed map[string]bool) int {
 	x, name, ok := selector(call.Fun)
 	switch {
@@ -255,7 +218,6 @@ func inSystemTemp(name string, args []ast.Expr) bool {
 	return literal && lit.Value == `""`
 }
 
-// uncheckedRoots counts the file's uses of [os.OpenRoot].
 func uncheckedRoots(file *ast.File) int {
 	n := 0
 	ast.Inspect(file, func(node ast.Node) bool {
@@ -269,14 +231,12 @@ func uncheckedRoots(file *ast.File) int {
 	return n
 }
 
-// serviceSources are the shipped files outside the primitives.
 func serviceSources(files []sourceFile) []sourceFile {
 	return slices.DeleteFunc(slices.Clone(files), func(file sourceFile) bool {
 		return within(file.name, storePrimitives) || within(file.name, unshippedTrees)
 	})
 }
 
-// countMutations counts each service file's direct mutations.
 func countMutations(files []sourceFile) map[string]int {
 	got := map[string]int{}
 	names := packageNames(files)
@@ -311,8 +271,6 @@ func TestStoreMutationsGoThroughTheRule(t *testing.T) {
 	}
 }
 
-// lockTakers lists, as "<package directory>.<function>", every declaration that
-// reaches for a store lock, under whatever name its file imports the package.
 func lockTakers(files []sourceFile) []string {
 	var out []string
 	for _, file := range serviceSources(files) {
@@ -326,8 +284,6 @@ func lockTakers(files []sourceFile) []string {
 	return out
 }
 
-// importName is the name file gives the repository package at dir, or "" when
-// it does not import it.
 func importName(file *ast.File, dir, declared string) string {
 	for _, spec := range file.Imports {
 		if spec.Path.Value != `"`+modulePath+dir+`"` {
@@ -366,8 +322,6 @@ func declName(decl ast.Decl) string {
 	return fmt.Sprintf("%T", decl)
 }
 
-// primitiveWrites lists the primitives' exported calls that may change a file,
-// so a new one needs a sweep row like any writer.
 func primitiveWrites(files []sourceFile) []string {
 	var out []string
 	for _, file := range files {
@@ -392,7 +346,6 @@ func exportedWrites(file sourceFile) []string {
 	return out
 }
 
-// methodName keeps a method apart from a function of the same name.
 func methodName(fn *ast.FuncDecl) string {
 	if fn.Recv == nil {
 		return fn.Name.Name
@@ -400,9 +353,6 @@ func methodName(fn *ast.FuncDecl) string {
 	return types.ExprString(fn.Recv.List[0].Type) + "_" + fn.Name.Name
 }
 
-// sweptNames collects the rows the test files hand to the link sweep: the name
-// given to `Run`, or the keys of the map written out in a `RunAll` call. A name
-// anywhere else runs nothing.
 func sweptNames(files []sourceFile) map[string]bool {
 	out := map[string]bool{}
 	for _, file := range files {
@@ -464,7 +414,6 @@ func TestEveryStoreWriterIsSwept(t *testing.T) {
 	}
 }
 
-// checkRowRuns fails a row no test names, or one naming no package.
 func checkRowRuns(t *testing.T, id string, swept map[string]bool) {
 	t.Helper()
 	if !swept[id] {

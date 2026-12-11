@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/storelock"
 )
 
-// TestAcquireRefusesAFIFOLock proves a FIFO is refused, and that the open does
-// not wait for the other end.
 func TestAcquireRefusesAFIFOLock(t *testing.T) {
 	t.Parallel()
 	store := filepath.Join(t.TempDir(), "budget.json")

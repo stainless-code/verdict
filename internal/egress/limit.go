@@ -9,8 +9,6 @@ import (
 
 const overCapacity = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
 
-// capped turns away the connections past its slots, so one launch cannot spend
-// verdict's descriptors. A tunnel is a connection and holds its slot.
 type capped struct {
 	net.Listener
 	slots chan struct{}
@@ -42,7 +40,6 @@ func turnAway(conn net.Conn) {
 	_, _ = io.WriteString(conn, overCapacity) //nolint:errcheck // the caller may already be gone
 }
 
-// slot is one accepted connection, giving its place back when it ends.
 type slot struct {
 	net.Conn
 	free func()

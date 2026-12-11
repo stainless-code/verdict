@@ -43,10 +43,6 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// excluded is verdict's own runtime state, never reviewed content: bundle
-// state, `verdict loop` round receipts, and the generated .gitignore. The
-// tree keeps their index version and ignores working-tree changes, so a
-// committed .verdict/.gitignore still matches the commit's tree.
 var excluded = []string{
 	config.VerdictDir + "/" + config.StateDirName,
 	config.VerdictDir + "/loop",
@@ -59,45 +55,24 @@ var ErrUnresolved = jq.NewErr("revision not in the local repository")
 // Git runs the reads against one checkout root through an injected commander.
 // Env is the base child environment (nil inherits the process environment).
 type Git struct {
-	Cmdr core.Commander
-	// recheck, set on a snapshot's re-check, names the bytes on disk as
-	// they are, with no clean step: the snapshot already holds cleaned
-	// blobs, and its re-check must name exactly those, not clean them again.
+	Cmdr    core.Commander
 	recheck *recheck
 	Root    string
 	Env     []string
 }
 
-// recheck is a snapshot's re-check: every path named byte for byte except
-// reclean, the paths the snapshot holds as git's checkout expands them,
-// which are cleaned back to their blob.
 type recheck struct {
-	// gitDir, set once the snapshot's content moved in, is its admin
-	// directory: every git call there names it itself (GIT_DIR), never
-	// through the .git pointer in the content's directory.
 	gitDir  string
 	reclean []string
 }
 
 // Content is what a snapshot holds and what it left out.
 type Content struct {
-	// Tree is the tree id of exactly the snapshot's bytes.
-	Tree string
-	// Untracked are untracked, unignored paths: outside the bundle's diff
-	// and outside the tree (`git add -N` brings one in).
+	Tree      string
 	Untracked []string
-	// Ignored are the top-level entries .gitignore excludes that exist in
-	// the checkout: dependencies, build output, local config.
-	Ignored []string
-	// Gitlinks are submodules: recorded by their commit, left empty.
-	Gitlinks []string
-	// Filtered are the paths whose attributes select a configured filter
-	// driver and whose cleaned blob is neither the index's nor HEAD's, by
-	// driver: verdict ran none, so the tree holds their working-tree bytes,
-	// which may differ from what the configured filter would produce (a
-	// git-lfs pointer), and matches only a commit that stores those same
-	// bytes.
-	Filtered []Filtered
+	Ignored   []string
+	Gitlinks  []string
+	Filtered  []Filtered
 }
 
 // Worktree returns the tree id of the checkout's content: every index path's
@@ -128,8 +103,6 @@ func (g Git) Snapshot(ctx context.Context, dest string) (content Content, err er
 	if err != nil {
 		return Content{}, err
 	}
-	// The staging directory is named after dest, so whatever sweeps a
-	// stranded dest sweeps its staging directory too.
 	staging, err := storepath.MkdirTemp(filepath.Dir(dest), filepath.Base(dest)+".staging-")
 	if err != nil {
 		return Content{}, jq.Sealed("create the staging directory", err)
@@ -152,9 +125,6 @@ func (g Git) Snapshot(ctx context.Context, dest string) (content Content, err er
 	return content, nil
 }
 
-// materialize makes dest a linked worktree at a commit of tree holding the
-// staged bytes, then re-names them as they are — the expanded paths cleaned
-// back — : what the command will see must be the tree.
 func (g Git) materialize(ctx context.Context, tree, staging, dest string, expanded []string) error {
 	commit, err := g.commitTree(ctx, tree)
 	if err != nil {
@@ -180,7 +150,6 @@ func (g Git) materialize(ctx context.Context, tree, staging, dest string, expand
 	return nil
 }
 
-// commitTree makes the unreferenced commit a snapshot checks out.
 func (g Git) commitTree(ctx context.Context, tree string) (string, error) {
 	res, err := g.runEnv(ctx, identity, "commit-tree", tree, "-m", "verdict verify snapshot")
 	if err != nil {
@@ -189,13 +158,6 @@ func (g Git) commitTree(ctx context.Context, tree string) (string, error) {
 	return objectID("commit-tree", res.Stdout)
 }
 
-// fill moves the staged bytes into a fresh linked worktree at g.Root and reads
-// its index from HEAD (no working-tree write, so no filter or hook). The
-// content must never replace the worktree's .git pointer, which git follows:
-// no staged entry may name it (gitAlias), the pointer must be byte-identical
-// after the move, and every git call from then on names the admin directory
-// the pointer named before the move (the returned Git), never the pointer.
-// goos decides which names alias .git.
 func (g Git) fill(ctx context.Context, staging, goos string) (Git, error) {
 	pointer, err := linkedCheckout(g.Root)
 	if err != nil {
@@ -236,7 +198,6 @@ func aliasingEntry(staging, goos string) string {
 	return ""
 }
 
-// gitAlias reports whether name may name a directory's .git on goos.
 func gitAlias(name, goos string) bool {
 	if strings.EqualFold(name, ".git") {
 		return true
@@ -246,8 +207,6 @@ func gitAlias(name, goos string) bool {
 		strings.Trim(upper[len("GIT~"):], "0123456789") == ""
 }
 
-// adminDir is the admin directory a linked worktree's .git pointer names,
-// made absolute against the worktree.
 func adminDir(root string, pointer []byte) string {
 	dir := strings.TrimSpace(strings.TrimPrefix(string(pointer), "gitdir: "))
 	if !filepath.IsAbs(dir) {
@@ -278,9 +237,6 @@ func (g Git) Commit(ctx context.Context, rev string) (string, error) {
 	return objectID("rev-parse", res.Stdout)
 }
 
-// objectID returns git's output as an object id (SHA-1 or SHA-256 hex), or
-// an error when it is anything else: a receipt names content only by an id
-// git produced, never by whatever a commander printed.
 func objectID(op, out string) (string, error) {
 	id := strings.TrimSpace(out)
 	if (len(id) == sha1Hex || len(id) == sha256Hex) && strings.Trim(id, "0123456789abcdef") == "" {
@@ -296,23 +252,16 @@ func truncate(s string) string {
 	return s
 }
 
-// sha1Hex and sha256Hex are the hex lengths of git's two object formats.
 const (
 	sha1Hex   = 40
 	sha256Hex = 64
 )
 
-// identity is the fixed author of a snapshot commit, so making one never
-// depends on (or prompts for) the user's git identity.
 var identity = []string{
 	"GIT_AUTHOR_NAME=verdict", "GIT_AUTHOR_EMAIL=verdict@localhost",
 	"GIT_COMMITTER_NAME=verdict", "GIT_COMMITTER_EMAIL=verdict@localhost",
 }
 
-// linkedCheckout checks dest holds the `.git` file of a linked worktree: a
-// `gitdir:` file naming its admin directory. Anything else is not the
-// checkout git makes, and not one the sandbox can protect, since it pins the
-// root's git pointer.
 func linkedCheckout(dest string) ([]byte, error) {
 	dotgit := filepath.Join(dest, ".git")
 	info, err := os.Lstat(dotgit)
@@ -333,7 +282,6 @@ func linkedCheckout(dest string) ([]byte, error) {
 // While ctx is live, it also asks Git to remove the registration.
 func (g Git) RemoveCheckout(ctx context.Context, dest string) error {
 	if err := ctx.Err(); err != nil {
-		// Local cleanup still works after the Git budget expires.
 		return errors.Join(err, RemoveTree(dest)) //nolint:wrapcheck // preserve cancellation and any cleanup failure
 	}
 	_, err := g.runEnv(ctx, nil, cmdWorktree, "remove", "--force", dest)

@@ -17,22 +17,18 @@ const (
 	// contentsCap bounds one contents response: GitHub inlines files up to
 	// 1 MiB as base64 (~1.4 MiB) plus metadata, so the size field — not a
 	// truncated stream — decides an over-cap refusal.
-	contentsCap  = 2 << 20
-	typeFile     = "file"
-	typeDir      = "dir"
-	encodingB64  = "base64"
-	httpNotFound = "HTTP 404"
-	binGH        = "gh"
-	// maxTreeEntries and maxTreeDepth bound one recursive pack walk, not one
-	// listing, so a hostile or runaway tree cannot allocate without limit.
+	contentsCap    = 2 << 20
+	typeFile       = "file"
+	typeDir        = "dir"
+	encodingB64    = "base64"
+	httpNotFound   = "HTTP 404"
+	binGH          = "gh"
 	maxTreeEntries = 1024
 	maxTreeDepth   = 8
 )
 
-// repoSlug gates the repository before it reaches a gh argv.
 var repoSlug = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
-// contentsDoc is the subset of the GitHub contents response the reader trusts.
 type contentsDoc struct {
 	Type     string `json:"type"`
 	Encoding string `json:"encoding"`
@@ -40,12 +36,6 @@ type contentsDoc struct {
 	Size     int    `json:"size"`
 }
 
-// readContents reads every path at the base commit through the GitHub
-// contents API (`gh api`, the same seam as the git reads): the
-// fallback for a checkout that cannot supply the base (not a repository, or
-// the base object missing). A 404 is an absent control; any other failure
-// refuses. The per-file and total caps apply to the reported size, before
-// any byte is decoded.
 func readContents(ctx context.Context, cmd core.Commander, repo, base string, paths []string) (map[string][]byte, *core.RefusalError) {
 	if !repoSlug.MatchString(repo) {
 		return nil, refuse(CodeUnavailable, "the repository is not an owner/repo slug — cannot read controls through the contents API")
@@ -65,15 +55,11 @@ func readContents(ctx context.Context, cmd core.Commander, repo, base string, pa
 	return reader.contents, nil
 }
 
-// contentsEntry is one directory listing row the tree reader trusts.
 type contentsEntry struct {
 	Type string `json:"type"`
 	Name string `json:"name"`
 }
 
-// readTree lists one pack directory recursively: directories descend, files
-// join the ordinary capped read, and any other shape refuses. The shared tree
-// budget spans the whole walk; depth starts at zero for the pack root.
 func (r *contentsReader) readTree(
 	ctx context.Context, cmd core.Commander, repo, base, path string, depth int,
 ) *core.RefusalError {
@@ -95,8 +81,6 @@ func (r *contentsReader) readTree(
 	return nil
 }
 
-// readTreeEntry dispatches one listed directory entry: descend, read, or
-// refuse a shape that is neither.
 func (r *contentsReader) readTreeEntry(
 	ctx context.Context, cmd core.Commander, repo, base, dir string, depth int, entry contentsEntry,
 ) *core.RefusalError {
@@ -111,15 +95,11 @@ func (r *contentsReader) readTreeEntry(
 	}
 }
 
-// treeBudget bounds one recursive pack walk — the contents fallback's or the
-// head opt-out's: every listing's entries spend one running total, and
-// descent stops at the depth cap.
 type treeBudget struct {
 	root    string
 	entries int
 }
 
-// checkDepth refuses a listing deeper than the walk may descend.
 func (b *treeBudget) checkDepth(depth int) *core.RefusalError {
 	if depth <= maxTreeDepth {
 		return nil
@@ -128,7 +108,6 @@ func (b *treeBudget) checkDepth(depth int) *core.RefusalError {
 		"control %s nests deeper than %d directories — trim it", b.root, maxTreeDepth))
 }
 
-// spend charges one listing's entries against the shared total.
 func (b *treeBudget) spend(listed int) *core.RefusalError {
 	b.entries += listed
 	if b.entries <= maxTreeEntries {
@@ -138,9 +117,6 @@ func (b *treeBudget) spend(listed int) *core.RefusalError {
 		"control %s lists more than %d entries across its tree — trim it", b.root, maxTreeEntries))
 }
 
-// charge spends one walked entry: its depth against the depth cap and then one
-// place in the entry total. The depth counts a directory one level deeper than
-// the files it lists, the same count a listed directory spends.
 func (b *treeBudget) charge(tail string, isDir bool) *core.RefusalError {
 	depth := strings.Count(tail, packSep)
 	if isDir {
@@ -152,10 +128,6 @@ func (b *treeBudget) charge(tail string, isDir bool) *core.RefusalError {
 	return b.spend(1)
 }
 
-// escapePath percent-escapes each slash-separated segment of a repository
-// path, so a name holding '#', '?', or '%' reaches the contents API as that
-// name instead of being parsed as a fragment, a query, or already-escaped
-// bytes. The caller keeps the stored key and every message on the raw path.
 func escapePath(p string) string {
 	segments := strings.Split(p, packSep)
 	for i, segment := range segments {
@@ -164,7 +136,6 @@ func escapePath(p string) string {
 	return strings.Join(segments, packSep)
 }
 
-// listContents asks the contents API for one directory: nil, nil is a 404.
 func listContents(ctx context.Context, cmd core.Commander, repo, base, path string) ([]contentsEntry, *core.RefusalError) {
 	endpoint := "repos/" + repo + "/contents/" + escapePath(path) + "?ref=" + base
 	res, err := cmd.Run(ctx, &core.Command{Argv: []string{binGH, "api", endpoint}, OutputCap: contentsCap})
@@ -188,16 +159,12 @@ func listContents(ctx context.Context, cmd core.Commander, repo, base, path stri
 	return entries, nil
 }
 
-// contentsReader accumulates the controls, their reported sizes, and the pack
-// walk's shared budget.
 type contentsReader struct {
 	contents map[string][]byte
 	tree     treeBudget
 	total    int
 }
 
-// read records one inventory path: a 404 is absence, and the total cap
-// applies before the bytes are kept.
 func (r *contentsReader) read(ctx context.Context, cmd core.Commander, repo, base, path string) *core.RefusalError {
 	raw, size, ref := contentAt(ctx, cmd, repo, base, path)
 	if ref != nil {
@@ -214,7 +181,6 @@ func (r *contentsReader) read(ctx context.Context, cmd core.Commander, repo, bas
 	return nil
 }
 
-// contentAt fetches and decodes one inventory path: nil bytes is a 404.
 func contentAt(ctx context.Context, cmd core.Commander, repo, base, path string) ([]byte, int, *core.RefusalError) {
 	doc, ref := fetchContent(ctx, cmd, repo, base, path)
 	if ref != nil || doc == nil {
@@ -224,7 +190,6 @@ func contentAt(ctx context.Context, cmd core.Commander, repo, base, path string)
 	return raw, doc.Size, ref
 }
 
-// fetchContent asks the contents API for one path: nil, nil is a 404.
 func fetchContent(ctx context.Context, cmd core.Commander, repo, base, path string) (*contentsDoc, *core.RefusalError) {
 	endpoint := "repos/" + repo + "/contents/" + escapePath(path) + "?ref=" + base
 	res, err := cmd.Run(ctx, &core.Command{Argv: []string{binGH, "api", endpoint}, OutputCap: contentsCap})
@@ -247,8 +212,6 @@ func fetchContent(ctx context.Context, cmd core.Commander, repo, base, path stri
 	return doc, nil
 }
 
-// contentsFailure maps one failed gh call: a 404 is absence, any other
-// failure refuses.
 func contentsFailure(path, base string, res core.Result, err error) *core.RefusalError {
 	stderr := strings.TrimSpace(res.Stderr)
 	if strings.Contains(stderr, httpNotFound) {
@@ -258,19 +221,14 @@ func contentsFailure(path, base string, res core.Result, err error) *core.Refusa
 		path, base[:shortLen], jq.Sealed(stderr[:min(len(stderr), stderrCap)], err)))
 }
 
-// parseContents decodes one API body and rejects non-file shapes.
 func parseContents(path, stdout string) (*contentsDoc, *core.RefusalError) {
 	var doc contentsDoc
 	if json.Unmarshal([]byte(stdout), &doc) != nil || doc.Type != typeFile {
-		// A directory answers with an array, a symlink or submodule with
-		// another type: none is a regular file.
 		return nil, refuse(CodeUnavailable, fmt.Sprintf("control %s is not a regular file — replace it with one", path))
 	}
 	return &doc, nil
 }
 
-// decodeContent decodes one response body and checks it against the
-// reported size.
 func decodeContent(path string, doc *contentsDoc) ([]byte, *core.RefusalError) {
 	if doc.Encoding != encodingB64 {
 		return nil, refuse(CodeUnavailable, fmt.Sprintf("control %s came back with encoding %q, not base64", path, doc.Encoding))

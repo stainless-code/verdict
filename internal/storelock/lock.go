@@ -23,13 +23,10 @@ const (
 	// unlinking would let the next claimant lock a fresh file beside the one
 	// the waiter is polling.
 	LockSuffix = ".lock"
-	// lockMode is the lock file's owner-only mode. It carries no state of its
-	// own: the kernel holds the lock, not the bytes.
-	lockMode = 0o600
+	lockMode   = 0o600
 	// DefaultWait bounds the wait for a concurrent write: longer than any
 	// store write takes, shorter than an operator's patience.
-	DefaultWait = 5 * time.Second
-	// pollInterval is the retry interval while another writer holds the lock.
+	DefaultWait  = 5 * time.Second
 	pollInterval = 5 * time.Millisecond
 )
 
@@ -41,7 +38,6 @@ var ErrBusy = errors.New("store lock busy")
 // names the remedy, so a caller adds none.
 var ErrUnsafe = errors.New("is not a plain lock file")
 
-// Why a lock path is refused.
 const (
 	whySymlink    = "a symlink"
 	whyNotRegular = "not a regular file"
@@ -83,7 +79,6 @@ func AcquireContext(ctx context.Context, store string, wait time.Duration) (func
 	return lk.release, nil
 }
 
-// held is a lock this process owns: the descriptor the kernel's claim sits on.
 type held struct{ f *os.File }
 
 func acquire(store string, wait time.Duration, pause func() error) (*held, error) {
@@ -101,19 +96,11 @@ func acquire(store string, wait time.Duration, pause func() error) (*held, error
 	return &held{f: f}, nil
 }
 
-// release gives the lock up before the descriptor goes: closing alone leaves
-// it held for as long as another process keeps a copy of the descriptor, and a
-// concurrent fork in this process hands one to its child until that child
-// execs. A writer waiting on the lock would then read the store as busy while
-// no writer holds it.
 func (h *held) release() {
 	unlock(h.f)
 	_ = h.f.Close()
 }
 
-// openLock opens the lock file, creating it when there is none. openFlags keeps
-// the open from following a link, and [unsafeFile] answers for the descriptor
-// that would be locked, so a name swapped under the open cannot answer for it.
 func openLock(file string) (*os.File, error) {
 	f, err := os.OpenFile(file, os.O_CREATE|os.O_RDWR|openFlags, lockMode)
 	if err != nil {
@@ -129,8 +116,6 @@ func openLock(file string) (*os.File, error) {
 	return f, nil
 }
 
-// unsafeName says why the open of file refused what is there, "" when it failed
-// for another reason.
 func unsafeName(file string) string {
 	info, err := os.Lstat(file)
 	switch {
@@ -150,8 +135,6 @@ func unsafeLock(file, why string) error {
 		file, ErrUnsafe, why)
 }
 
-// awaitLock polls the kernel for the lock until deadline, refusing [ErrBusy]
-// while another writer holds it.
 func awaitLock(f *os.File, deadline time.Time, pause func() error) error {
 	var waitErr error
 	for ; waitErr == nil; waitErr = pause() {

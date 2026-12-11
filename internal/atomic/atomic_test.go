@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 )
 
-// TestWriteFileRoundTrip checks the atomic path writes exact bytes with the
-// umask-022 default mode and no temp leftovers.
 func TestWriteFileRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "store.json")
@@ -42,8 +40,6 @@ func TestWriteFileRoundTrip(t *testing.T) {
 	}
 }
 
-// TestWriteErrSidecar checks stderr sidecars land exact bytes with the
-// owner-only mode and no temp leftovers.
 func TestWriteErrSidecar(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".post.err")
@@ -72,8 +68,6 @@ func TestWriteErrSidecar(t *testing.T) {
 	}
 }
 
-// TestWriteFileOverwrite checks an overwrite replaces bytes (rename, never a
-// torn middle: readers see old or new, never partial).
 func TestWriteFileOverwrite(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "findings.json")
@@ -92,8 +86,6 @@ func TestWriteFileOverwrite(t *testing.T) {
 	}
 }
 
-// TestWriteFileFailureKeepsOriginal checks a failed write leaves the original
-// intact and reports an error.
 func TestWriteFileFailureKeepsOriginal(t *testing.T) {
 	path := seedWriteFailure(t)
 	if err := atomic.WriteFile(path, []byte("replacement\n")); err == nil {
@@ -108,7 +100,6 @@ func TestWriteFileFailureKeepsOriginal(t *testing.T) {
 	}
 }
 
-// TestWriteFileMissingDir checks a write below a missing directory errors.
 func TestWriteFileMissingDir(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "no-such-dir", "store.json")
 	if err := atomic.WriteFile(path, []byte("x\n")); err == nil {
@@ -116,7 +107,6 @@ func TestWriteFileMissingDir(t *testing.T) {
 	}
 }
 
-// TestWriteFileNoTempOnFailure checks a failed write leaves no temp files.
 func TestWriteFileNoTempOnFailure(t *testing.T) {
 	dir := t.TempDir()
 	if err := atomic.WriteFile(filepath.Join(dir, "no-such-dir", "f"), []byte("x\n")); err == nil {
@@ -125,10 +115,6 @@ func TestWriteFileNoTempOnFailure(t *testing.T) {
 	assertNoTempFiles(t, dir)
 }
 
-// TestWriteFileRenameFailureLeavesNoTemp covers a failure after the temp
-// file exists: the target is a non-empty directory, so the rename fails and
-// the deferred cleanup must remove the staged temp (the earlier failure leg
-// dies in CreateTemp, before any temp exists).
 func TestWriteFileRenameFailureLeavesNoTemp(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target")
@@ -148,8 +134,6 @@ func TestWriteFileRenameFailureLeavesNoTemp(t *testing.T) {
 	}
 }
 
-// TestWriteFileModeInRoundTrip checks a rooted write lands exact bytes with
-// the caller's mode and no temp leftovers.
 func TestWriteFileModeInRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)
@@ -180,8 +164,6 @@ func TestWriteFileModeInRoundTrip(t *testing.T) {
 	assertNoTempFiles(t, filepath.Join(dir, "scripts"))
 }
 
-// TestWriteFileModeInRefusesEscapingParent checks a parent that links outside
-// the root cannot receive the write or a staged temp file.
 func TestWriteFileModeInRefusesEscapingParent(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target")
@@ -212,9 +194,6 @@ func TestWriteFileModeInRefusesEscapingParent(t *testing.T) {
 	}
 }
 
-// TestWriteFileModeInRenameFailureLeavesNoTemp covers a failure after the temp
-// file exists: the target is a non-empty directory, so the rename fails and
-// the deferred cleanup must remove the staged temp.
 func TestWriteFileModeInRenameFailureLeavesNoTemp(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "target", "keep"), 0o755); err != nil {
@@ -234,7 +213,6 @@ func TestWriteFileModeInRenameFailureLeavesNoTemp(t *testing.T) {
 	assertNoTempFiles(t, dir)
 }
 
-// assertNoTempFiles fails on any staged atomic temp left in dir.
 func assertNoTempFiles(t *testing.T, dir string) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -248,10 +226,6 @@ func assertNoTempFiles(t *testing.T, dir string) {
 	}
 }
 
-// TestReadFileRetryReportsAPermanentFailure proves the read retry is only for a
-// transient lock: a missing file comes back with its own error, unreplaced and
-// unwrapped, so the caller can still tell an absent store from an unreadable
-// one. Retrying that would both delay the report and hide it.
 func TestReadFileRetryReportsAPermanentFailure(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "absent.json")
 	raw, err := atomic.ReadFileRetry(missing)
@@ -260,8 +234,6 @@ func TestReadFileRetryReportsAPermanentFailure(t *testing.T) {
 	}
 }
 
-// TestReadFileRetryReturnsTheBytes proves the retry loop's one pass returns the
-// file's exact bytes, not a copy the caller has to decode again.
 func TestReadFileRetryReturnsTheBytes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "store.json")
 	if err := os.WriteFile(path, []byte("kept\n"), 0o600); err != nil {

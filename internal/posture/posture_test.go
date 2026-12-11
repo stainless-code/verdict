@@ -2,10 +2,6 @@ package posture
 
 import "testing"
 
-// TestRule pins the rule's whole truth table against literals: local writes
-// follow --read-only alone, and a host post needs the surface's opt-in on top
-// while --read-only always wins.
-//
 //nolint:revive // the truth table reads as one assertion block
 func TestRule(t *testing.T) {
 	t.Parallel()

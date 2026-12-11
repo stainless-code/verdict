@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestJobQueueBoundsAndOrder pins the dispatcher: at most limit jobs run,
-// capacity more wait, a job past both is refused, and waiting jobs start in
-// submission order as slots free.
 func TestJobQueueBoundsAndOrder(t *testing.T) {
 	t.Parallel()
 	q := jobQueue{limit: 16, capacity: 3}
@@ -23,8 +20,6 @@ func TestJobQueueBoundsAndOrder(t *testing.T) {
 	if running, waiting := q.counts(); running != 16 || waiting != 3 {
 		t.Fatalf("running %d waiting %d, want 16 and 3", running, waiting)
 	}
-	// Free one slot at a time: each release starts exactly the oldest
-	// waiting job.
 	rec.releaseOne(t)
 	rec.releaseOne(t)
 	rec.releaseOne(t)
@@ -38,7 +33,6 @@ func TestJobQueueBoundsAndOrder(t *testing.T) {
 	})
 }
 
-// startLog records the order jobs start in; each job then blocks on gate.
 type startLog struct {
 	gate    chan struct{}
 	started []int
@@ -54,7 +48,6 @@ func (l *startLog) job(n int) func() {
 	}
 }
 
-// releaseOne unblocks one running job and waits for the next to start.
 func (l *startLog) releaseOne(t *testing.T) {
 	t.Helper()
 	n := l.count()
@@ -68,7 +61,6 @@ func (l *startLog) count() int {
 	return len(l.started)
 }
 
-// tail renders the last n started job numbers.
 func (l *startLog) tail(n int) string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -79,7 +71,6 @@ func (l *startLog) tail(n int) string {
 	return strings.Join(parts, ",")
 }
 
-// submitAll submits jobs 0..n-1 and counts the accepted ones.
 func (l *startLog) submitAll(q *jobQueue, n int) int {
 	accepted := 0
 	for i := range n {
@@ -90,9 +81,6 @@ func (l *startLog) submitAll(q *jobQueue, n int) int {
 	return accepted
 }
 
-// TestRequestPastTheQueueIsRefused pins the protocol edge of the same
-// bound: with one slot and no queue, a second request answers
-// ServerCancelled at once while the first is still running.
 func TestRequestPastTheQueueIsRefused(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -125,9 +113,6 @@ func TestRequestPastTheQueueIsRefused(t *testing.T) {
 	}
 }
 
-// TestMaxDocsRefusesTheNextDocument pins the open-document bound: past it a
-// new document is refused with a log line and gets no diagnostics, and a
-// close frees the slot.
 func TestMaxDocsRefusesTheNextDocument(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -155,9 +140,6 @@ func TestMaxDocsRefusesTheNextDocument(t *testing.T) {
 	}
 }
 
-// TestFindingsCapTruncatesByRank pins the per-bundle findings bound: past it
-// only the highest-ranked findings publish, each marked truncated, with one
-// warning, and refresh reports the cut.
 func TestFindingsCapTruncatesByRank(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -183,9 +165,6 @@ func TestFindingsCapTruncatesByRank(t *testing.T) {
 	}
 }
 
-// TestPublishFitsTheFrameCap pins the frame bound: a set whose frame would
-// exceed the cap is cut to the longest prefix that fits, every kept
-// diagnostic marked truncated, with one warning.
 func TestPublishFitsTheFrameCap(t *testing.T) {
 	t.Parallel()
 	root := bigBundle(t, 30)
@@ -213,7 +192,6 @@ func TestPublishFitsTheFrameCap(t *testing.T) {
 	}
 }
 
-// bigBundle is a checkout whose bundle carries n findings on one file.
 func bigBundle(t *testing.T, n int) string {
 	t.Helper()
 	root := checkout(t)
@@ -225,8 +203,6 @@ func bigBundle(t *testing.T, n int) string {
 	return root
 }
 
-// refreshFrames runs verdict.refresh as request id and counts every frame it
-// wrote before its answer.
 func refreshFrames(s *session, id int) int {
 	s.t.Helper()
 	mark := len(s.snapshot())
@@ -245,8 +221,6 @@ func largestPublish(frames []wireFrame) int {
 	return n
 }
 
-// TestDidSaveRecordsVersion pins item 6: a didSave that carries a version
-// updates the document's, so the republish names it.
 func TestDidSaveRecordsVersion(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -265,9 +239,6 @@ func TestDidSaveRecordsVersion(t *testing.T) {
 	}
 }
 
-// TestDocBytesRunningTotal pins item 10: the session text total is a running
-// sum that open, change, and close keep exact, and a buffer past the
-// session bound is tracked by version only.
 func TestDocBytesRunningTotal(t *testing.T) {
 	t.Parallel()
 	s := New(newConfig("/r"))
@@ -290,7 +261,6 @@ func TestDocBytesRunningTotal(t *testing.T) {
 	}
 }
 
-// TestPlainLineDropsInvisibleRunes pins item 7 literal by literal.
 func TestPlainLineDropsInvisibleRunes(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{

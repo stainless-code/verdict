@@ -14,16 +14,11 @@ import (
 // run. The entry is the whole allowlist: verdict runs no program it does not
 // name here, looks nothing up on PATH, and reads no entry from a repository.
 type PersonalExtension struct {
-	Name string
-	Kind string
-	// Path is the program's absolute path, and SHA256 the digest the operator
-	// recorded for it.
-	Path   string
-	SHA256 string
-	// Tools are the other programs the extension runs, each pinned the same
-	// way, in name order.
-	Tools []PersonalExtensionTool
-	// The launch limits, defaulted when the entry names none.
+	Name           string
+	Kind           string
+	Path           string
+	SHA256         string
+	Tools          []PersonalExtensionTool
 	TimeoutSeconds int
 	CPUSeconds     int
 	MemoryMiB      int
@@ -55,7 +50,6 @@ const (
 	maxExtensionName  = 64
 )
 
-// extensionsPath addresses the extension allowlist.
 const extensionsPath = "$.extensions"
 
 const (
@@ -72,8 +66,6 @@ var (
 	sha256Pattern       = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-// checkExtensionKeys refuses unknown keys and wrong shapes inside the
-// allowlist before the semantic pass reads any field.
 func checkExtensionKeys(raw any) *core.RefusalError {
 	obj, ok := raw.(map[string]any)
 	if !ok {
@@ -95,8 +87,6 @@ func checkExtensionEntryKeys(path string, raw any) *core.RefusalError {
 	return checkExtensionToolKeys(entry, path)
 }
 
-// extensionObject reads one object of the allowlist, which holds no key
-// outside fields.
 func extensionObject(path string, raw any, fields []string) (map[string]any, *core.RefusalError) {
 	obj, ok := raw.(map[string]any)
 	if !ok {
@@ -130,7 +120,6 @@ func extensionRefuse(path, format string, args ...any) *core.RefusalError {
 	return refuse(CodeBadSettings, "%s: %s", path, fmt.Sprintf(format, args...))
 }
 
-// buildPersonalExtensions validates the allowlist, in name order.
 func buildPersonalExtensions(raw any) ([]PersonalExtension, *core.RefusalError) {
 	obj, ref := asObject(raw, extensionsPath)
 	if ref != nil {
@@ -207,9 +196,6 @@ func extensionString(entry map[string]any, key, path string) (string, *core.Refu
 	return value, nil
 }
 
-// extensionPin reads one program's path and digest. A relative path would
-// resolve against whatever directory a review runs in, and a program without
-// a digest could be replaced without the operator saying so.
 func extensionPin(entry map[string]any, path string) (program, digest string, ref *core.RefusalError) {
 	if program, ref = extensionString(entry, extensionPathKey, path); ref != nil {
 		return "", "", ref

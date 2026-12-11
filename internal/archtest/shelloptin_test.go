@@ -10,11 +10,6 @@ import (
 	"testing"
 )
 
-// shellOptInSources are the only places each opt-in to an agent's shell or its
-// tooling is set, each from the flag the operator typed or from the request
-// that carried it.
-// AllowShell is --allow-shell, which accepts the shell as well: the gate
-// returns on it, so it is held to the same rule.
 var shellOptInSources = map[string]map[string]string{
 	"AllowAgentShell": {
 		"internal/backtest/backtest.go":          "f.agentShell",
@@ -41,10 +36,6 @@ var shellOptInSources = map[string]map[string]string{
 	"AllowShell": {"internal/run/run.go": "flags.allowShell"},
 }
 
-// TestOnlyTheOperatorsFlagSetsTheShellOptIn fails when anything but a verb's
-// own --allow-agent-shell or --allow-agent-tooling, or run's --allow-shell, can
-// set an opt-in: a
-// repository's configuration, the environment, settings, MCP, or pkg/verdict.
 func TestOnlyTheOperatorsFlagSetsTheShellOptIn(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -56,7 +47,6 @@ func TestOnlyTheOperatorsFlagSetsTheShellOptIn(t *testing.T) {
 	}
 }
 
-// shellOptInSetters is every source that sets field, with what it sets it from.
 func shellOptInSetters(t *testing.T, root string, sources []string, field string) map[string]string {
 	t.Helper()
 	got := map[string]string{}
@@ -72,8 +62,6 @@ func shellOptInSetters(t *testing.T, root string, sources []string, field string
 	return got
 }
 
-// shellOptInsIn is every expression the file sets field from, run together, ""
-// when it sets none.
 func shellOptInsIn(t *testing.T, path, field string) string {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
@@ -88,7 +76,6 @@ func shellOptInsIn(t *testing.T, path, field string) string {
 	return from
 }
 
-// shellOptInSet is the expression n sets field from, "" when it does not.
 func shellOptInSet(n ast.Node, field string) string {
 	switch node := n.(type) {
 	case *ast.KeyValueExpr:

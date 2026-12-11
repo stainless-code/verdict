@@ -23,8 +23,6 @@ type Credential struct {
 	line string
 }
 
-// credFileMode is the one permission a credential file is allowed: the owner
-// reads it, nobody else does.
 const credFileMode = 0o600
 
 // Header returns a credential that sends one `name: value` request header.
@@ -80,8 +78,6 @@ func (c Credential) FileArgv(flags ...string) (argv []string, cleanup func(), er
 	return append([]string{"--config", path}, flags...), cleanup, nil
 }
 
-// quote wraps one config value in double quotes, escaping the two bytes curl's
-// config parser reads as escapes. ok=false refuses a CR or LF.
 func quote(s string) (quoted string, ok bool) {
 	if strings.ContainsAny(s, "\r\n") {
 		return "", false
@@ -98,7 +94,6 @@ func quote(s string) (quoted string, ok bool) {
 	return b.String(), true
 }
 
-// failure names the step that could not build a credential document.
 type failure struct {
 	err  error
 	step string
@@ -121,7 +116,6 @@ func FinalResponse(raw string) (head, body string) {
 	return head, body
 }
 
-// cutHead splits at the first blank line, CRLF or bare.
 func cutHead(text string) (head, rest string) {
 	head, rest, _ = strings.Cut(text, "\r\n\r\n")
 	if bare, after, found := strings.Cut(text, "\n\n"); found && len(bare) < len(head) {

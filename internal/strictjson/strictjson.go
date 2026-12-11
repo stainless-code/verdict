@@ -15,15 +15,9 @@ import (
 // Fault is the kind of decode failure.
 type Fault int
 
-// The zero Fault is a syntax error at the decoder's offset: the case a caller
-// reports most often needs no name.
 const (
-	// duplicateKey is a key a JSON object spells twice.
 	duplicateKey Fault = iota + 1
-	// trailingData is a second value after the top-level one.
 	trailingData
-	// tooDeep is nesting past MaxDepth, which the reader refuses instead of
-	// walking: the path a fault reports would grow with the nesting.
 	tooDeep
 )
 
@@ -33,7 +27,6 @@ const (
 // unbounded nesting turns one diagnostic into kilobytes of path text.
 const MaxDepth = 64
 
-// rootPath addresses the whole document in a fault.
 const rootPath = "$"
 
 // Error is one positioned decode fault: the JSON path of the fault ("$",
@@ -80,10 +73,6 @@ func Decode(raw []byte) (any, error) {
 	return val, nil
 }
 
-// readTokenValue converts one already-read token into the generic tree. depth
-// counts the objects and arrays already open; past MaxDepth the fault names the
-// root and the offset rather than the path, which is what keeps one deeply
-// nested document from reporting a diagnostic as long as itself.
 func readTokenValue(dec *json.Decoder, tok json.Token, path string, depth int) (any, *Error) {
 	delim, ok := tok.(json.Delim)
 	if !ok {
@@ -102,7 +91,6 @@ func readTokenValue(dec *json.Decoder, tok json.Token, path string, depth int) (
 	}
 }
 
-// readObject reads one JSON object, refusing a key it already holds.
 func readObject(dec *json.Decoder, path string, depth int) (any, *Error) {
 	obj := map[string]any{}
 	for dec.More() {
@@ -116,8 +104,6 @@ func readObject(dec *json.Decoder, path string, depth int) (any, *Error) {
 	return obj, nil
 }
 
-// readObjectEntry reads one key and its value, refusing a key the object
-// already spells.
 func readObjectEntry(dec *json.Decoder, obj map[string]any, path string, depth int) *Error {
 	key, fault := readObjectKey(dec, path)
 	if fault != nil {
@@ -134,7 +120,6 @@ func readObjectEntry(dec *json.Decoder, obj map[string]any, path string, depth i
 	return nil
 }
 
-// readObjectKey reads one object key.
 func readObjectKey(dec *json.Decoder, path string) (string, *Error) {
 	keyTok, err := dec.Token()
 	if err != nil {
@@ -147,7 +132,6 @@ func readObjectKey(dec *json.Decoder, path string) (string, *Error) {
 	return key, nil
 }
 
-// readObjectValue reads one value under path.key.
 func readObjectValue(dec *json.Decoder, path, key string, depth int) (any, *Error) {
 	valTok, err := dec.Token()
 	if err != nil {
@@ -156,7 +140,6 @@ func readObjectValue(dec *json.Decoder, path, key string, depth int) (any, *Erro
 	return readTokenValue(dec, valTok, path+"."+key, depth)
 }
 
-// readArray reads one JSON array, threading the index into child paths.
 func readArray(dec *json.Decoder, path string, depth int) (any, *Error) {
 	var out []any
 	for i := 0; dec.More(); i++ {

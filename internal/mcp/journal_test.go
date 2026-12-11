@@ -133,10 +133,6 @@ func TestReqArgvFormatsFlagsDeterministically(t *testing.T) {
 	}
 }
 
-// TestReqArgvFlattensNestedFlagsForRedaction proves a value placed in the
-// nested `flags` object reaches the shared redactor as its own operand: an
-// environment credential in flags.summary is hidden, and a plain summary
-// survives.
 func TestReqArgvFlattensNestedFlagsForRedaction(t *testing.T) {
 	t.Parallel()
 	const secret = "env-secret-12345"
@@ -159,9 +155,6 @@ func TestReqArgvFlattensNestedFlagsForRedaction(t *testing.T) {
 	}
 }
 
-// TestCappedJournalResultKeepsTruncationAndTruncatedFlag proves the response
-// cap leaves the journal summary's own truncation object alone: an oversized
-// journal result carries both `truncation` and the cap's `truncated: true`.
 func TestCappedJournalResultKeepsTruncationAndTruncatedFlag(t *testing.T) {
 	t.Parallel()
 	summary := &journalcore.Summary{
@@ -193,9 +186,6 @@ func TestCappedJournalResultKeepsTruncationAndTruncatedFlag(t *testing.T) {
 	}
 }
 
-// TestMCPJournalToolIsReadOnly proves the `journal` MCP tool is exposed under
-// --read-only with ReadOnlyHint=true, reads the external journal cleanly, and
-// writes no journal lines of its own.
 func TestMCPJournalToolIsReadOnly(t *testing.T) {
 	fixture(t)
 	list := readOnlyList(t)
@@ -218,9 +208,6 @@ func TestMCPJournalToolIsReadOnly(t *testing.T) {
 	assertNoFilesUnder(t, stateDir)
 }
 
-// TestMCPReadOnlyRefusedCallWritesNoJournal pins Amendment J4: a --read-only
-// MCP server refuses a non-dry record (and hidden tools) before journaling,
-// writing no journal anywhere in stateDir or the repository.
 func TestMCPReadOnlyRefusedCallWritesNoJournal(t *testing.T) {
 	fixture(t)
 	cfg, stateDir := journalTestConfig(t)

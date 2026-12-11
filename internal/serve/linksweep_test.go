@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestServerLocksRefuseALinkedStoreDirectory sweeps the server's two ways to a
-// bundle lock.
 func TestServerLocksRefuseALinkedStoreDirectory(t *testing.T) {
 	bundle := func(root string) string { return filepath.Join(root, ".verdict", "state", "42") }
 	linksweep.Run(t, "internal/serve.takeBundleLock", linksweep.Writer{

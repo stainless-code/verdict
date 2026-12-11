@@ -10,10 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/reviewflow"
 )
 
-// TestRuntimeLoopEnvelopeValidates proves the loop envelope validates against
-// the generated schema twice: the --print render the service produces (no
-// agent, no spawn), and a finished loop's data with every nullable observation
-// both present and absent, so a field the schema forgot to widen fails here.
 func TestRuntimeLoopEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	req := &loopcore.Request{

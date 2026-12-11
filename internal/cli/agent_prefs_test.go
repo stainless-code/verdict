@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// TestPrefsAgentNamesAreNotCredentialKeys pins the same boundary as the
-// personal parser: an agent name is data, but a field inside its definition
-// still refuses a credential key.
 func TestPrefsAgentNamesAreNotCredentialKeys(t *testing.T) {
 	for _, name := range []string{"token", "patchbot"} {
 		t.Run(name, func(t *testing.T) { assertPrefsAgentNameAccepted(t, name) })
@@ -52,8 +49,6 @@ func TestPrefsCredentialFieldInsideAgentStillRefuses(t *testing.T) {
 	}
 }
 
-// TestPrefsSectionRefusalNamesSettingsFile proves a typed section violation
-// names the settings file it read, like every other settings refusal.
 func TestPrefsSectionRefusalNamesSettingsFile(t *testing.T) {
 	home := t.TempDir()
 	_, err := cli.ResolvePrefs(&cli.Runner{}, map[string]string{"HOME": home},

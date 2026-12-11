@@ -26,8 +26,7 @@ var (
 	// network's own, so nothing there can be read.
 	nat64      = netip.MustParsePrefix("64:ff9b::/96")
 	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
-	// Cloud metadata services that answer outside link-local.
-	metadata = []netip.Addr{
+	metadata   = []netip.Addr{
 		netip.AddrFrom4([net.IPv4len]byte{100, 100, 100, 200}),
 		netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("fd20:ce::254"),
 	}
@@ -89,7 +88,6 @@ func EgressHost(entry string) (address, why string) {
 	return net.JoinHostPort(host, port), ""
 }
 
-// unreachable says why the proxy would never connect to host, or "".
 func unreachable(host string) string {
 	const ownLoopback = "names the host's own loopback: list its port under sandbox.loopback_ports instead"
 	addr, err := netip.ParseAddr(host)
@@ -112,11 +110,9 @@ func unreachable(host string) string {
 	}
 }
 
-// splitEgressEntry separates an entry's host and port, 443 when it names none.
 func splitEgressEntry(entry string) (host, port, why string) {
 	host, port, err := net.SplitHostPort(entry)
 	if err != nil {
-		// Without a port: a name, or an IPv6 address bare or bracketed.
 		host, port = unbracket(entry), httpsPort
 	}
 	if !spelledAsIPv6(entry, host) {
@@ -128,7 +124,6 @@ func splitEgressEntry(entry string) (host, port, why string) {
 	return host, port, ""
 }
 
-// spelledAsIPv6 holds brackets and colons to an IPv6 address.
 func spelledAsIPv6(entry, host string) bool {
 	if !strings.HasPrefix(entry, "[") && !strings.Contains(host, ":") {
 		return true
@@ -137,7 +132,6 @@ func spelledAsIPv6(entry, host string) bool {
 	return err == nil && addr.Is6()
 }
 
-// unbracket drops a matched pair of brackets.
 func unbracket(entry string) string {
 	inner, opened := strings.CutPrefix(entry, "[")
 	if inner, closed := strings.CutSuffix(inner, "]"); opened && closed {
@@ -146,8 +140,6 @@ func unbracket(entry string) string {
 	return entry
 }
 
-// dnsName also requires a letter in the last label, so a resolver's numeric
-// shorthand for an address (`127.1`) is not read as a name.
 func dnsName(host string) bool {
 	if host == "" || len(host) > maxDNSName {
 		return false
@@ -164,7 +156,6 @@ func dnsName(host string) bool {
 	return strings.ContainsFunc(last, func(r rune) bool { return r >= 'a' && r <= 'z' }) && !hexNumber(last)
 }
 
-// hexNumber reports a label a resolver reads as part of an address.
 func hexNumber(label string) bool {
 	digits, prefixed := strings.CutPrefix(label, "0x")
 	return prefixed && strings.Trim(digits, "0123456789abcdef") == ""

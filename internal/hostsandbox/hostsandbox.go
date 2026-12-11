@@ -100,12 +100,9 @@ const (
 )
 
 const (
-	// seatbeltFirstPrintable and seatbeltDelete bound the characters a
-	// Seatbelt string literal can represent; anything below or DEL refuses.
 	seatbeltFirstPrintable = ' '
 	seatbeltDelete         = 0x7f
 
-	// envSeparator splits one environment entry into its name and value.
 	envSeparator = "="
 
 	msgHomeUnset = "HOME is unset in the child environment, so the credential paths under it cannot be hidden"
@@ -146,49 +143,28 @@ var CredentialPaths = []string{
 	filepath.Join(".gemini", "oauth_creds.json"),
 	filepath.FromSlash(".config/git/credentials"),
 	filepath.Join(".local", "share", "opencode", "mcp-auth.json"),
-	// The X11 cookie: without it the display's socket, which a shared
-	// network namespace leaves reachable on Linux, refuses the connection.
 	".Xauthority",
-	// Password-manager and hardware-key ssh agents keep their sockets under
-	// HOME, outside every hidden temp root.
 	".1password",
 	".bitwarden-ssh-agent.sock",
 	filepath.Join("Library", "Group Containers", "2BUA8C4S2C.com.1password"),
 	filepath.Join("Library", "Containers", "com.maxgoedjen.Secretive.SecretAgent"),
-	// opencode's whole data directory: its database keeps the logins in a
-	// credential table, the same tokens auth.json held, and SQLite makes and
-	// removes the database's journal and write-ahead log as connections come
-	// and go — a file that does not exist when bwrap starts gets no mount of
-	// its own — under a name a release channel may change.
 	filepath.Join(".local", "share", "opencode"),
 }
 
-// credentialVar is one environment variable that relocates a credential
-// store away from its home-relative default: the path it names (joined with
-// suffix), or every entry of a path list.
 type credentialVar struct {
-	name   string
-	suffix string
-	list   bool
-	// database hides the directory of the database file the value names.
+	name     string
+	suffix   string
+	list     bool
 	database bool
 }
 
-// xdgConfigHome relocates the XDG config directory several stores live in.
 const xdgConfigHome = "XDG_CONFIG_HOME"
 
-// xdgDataHome relocates the XDG data directory opencode keeps its logins
-// in, and envOpenCodeDB opencode's database alone.
 const (
 	xdgDataHome   = "XDG_DATA_HOME"
 	envOpenCodeDB = "OPENCODE_DB"
 )
 
-// credentialEnv is the relocation half of the table, read from both the
-// child environment and the verdict process environment, so a store moved by
-// the operator's shell is hidden even when the child never sees the
-// variable. Relative values are skipped: they resolve against the reviewed
-// root the command may already read.
 var credentialEnv = []credentialVar{
 	{name: xdgConfigHome, suffix: "gh"},
 	{name: "GH_CONFIG_DIR"},
@@ -295,14 +271,10 @@ func (in Inputs) NamedLocations(reviewer, root string) (written, resolved []stri
 	}
 	written = uniquePaths(slices.Concat(table, copies))
 	resolved = uniquePaths(slices.Concat(targets, led))
-	// A link beside a credential could name a whole home.
 	return written, resolved, coversAHome(resolved, homes)
 }
 
-// tableLocations is the table's entries as written and where each leads.
 func (in Inputs) tableLocations(reviewer string, homes []string) (written, resolved []string, err error) {
-	// Every home is checked before the filesystem is touched for it, so an
-	// unrepresentable one refuses typed, on every OS, before any Lstat.
 	if err := allRepresentable(homes); err != nil {
 		return nil, nil, err
 	}
@@ -319,8 +291,6 @@ func (in Inputs) tableLocations(reviewer string, homes []string) (written, resol
 	return uniquePaths(written), resolved, err
 }
 
-// copiesBeside is the copies beside paths and where each leads. A link to a
-// device holds no copy, and denying /dev/null would break every command.
 func copiesBeside(paths []string) (written, resolved []string, err error) {
 	copies, err := PrefixSiblings(paths)
 	if err != nil {
@@ -339,8 +309,6 @@ func copiesBeside(paths []string) (written, resolved []string, err error) {
 	return written, uniquePaths(resolved), nil
 }
 
-// envLocations is the credential stores one environment's relocation
-// variables move, opencode's database directories among them.
 func envLocations(env, homes []string, vars []credentialVar) ([]string, error) {
 	var locations []string
 	for _, v := range vars {
@@ -358,8 +326,6 @@ func envLocations(env, homes []string, vars []credentialVar) ([]string, error) {
 	return slices.Concat(locations, data, dirs), err
 }
 
-// locations is what the variable moves, as written and as resolved: the paths
-// it names, or the directories holding the database it names.
 func (v credentialVar) locations(env []string) ([]string, error) {
 	if v.database {
 		return dbDirs(v.name, v.paths(env))
@@ -433,13 +399,8 @@ func OpenCodeDataDirs(env, homes []string) []string {
 	return dirs
 }
 
-// openCodeDir is opencode's directory under a data root.
 const openCodeDir = "opencode"
 
-// dbDirs is the directory of each database path as written and the one
-// the database's file actually lives in (ResolveDBDir): SQLite resolves a
-// link to the database and keeps its journal and log beside the target,
-// in a directory the path's own does not cover.
 func dbDirs(name string, paths []string) ([]string, error) {
 	var dirs []string
 	for _, path := range paths {
@@ -481,8 +442,6 @@ func ResolvePath(path string) (string, error) {
 	return resolved, err
 }
 
-// walk is ResolvePath, also returning the walk, which records the directories
-// whose entries decided where the path leads.
 func walk(path string) (string, *realWalk, error) {
 	if err := Representable(path); err != nil {
 		return "", nil, err
@@ -500,19 +459,13 @@ func walk(path string) (string, *realWalk, error) {
 	return w.prefix, w, nil
 }
 
-// realWalk is one ResolvePath walk: the real prefix, the components left,
-// and the links followed.
 type realWalk struct {
 	path, prefix, result string
 	queue                []string
-	// looked is every directory a name was looked up in; holding the ones
-	// where the path's own last name, or its first missing one, was.
-	looked, holding []string
-	hops            int
+	looked, holding      []string
+	hops                 int
 }
 
-// step takes the queue's first component; true once the walk ends early
-// (a missing tail, or a file as the last component) with w.result set.
 func (w *realWalk) step() (bool, error) {
 	comp := w.queue[0]
 	w.queue = w.queue[1:]
@@ -549,10 +502,8 @@ func (w *realWalk) step() (bool, error) {
 		w.path, next)
 }
 
-// isName reports a path component that names an entry.
 func isName(comp string) bool { return comp != "" && comp != "." }
 
-// follow puts a link's target at the front of the queue.
 func (w *realWalk) follow(link string) error {
 	if w.hops++; w.hops > maxLinkHops {
 		return jq.NewErrf("the path %s runs through more than %d links, so the review sandbox cannot pin down "+
@@ -575,8 +526,6 @@ func (w *realWalk) follow(link string) error {
 	return nil
 }
 
-// A future directory could be replaced by a link before a later component
-// appears, so reducing any ".." in a missing tail would guess its target.
 func missingTail(path, prefix string, tail []string) (string, error) {
 	if slices.Contains(tail, "..") {
 		return "", jq.NewErrf("the path %s steps out of a directory that does not exist yet, "+
@@ -585,18 +534,14 @@ func missingTail(path, prefix string, tail []string) (string, error) {
 	return filepath.Join(append([]string{prefix}, tail...)...), nil
 }
 
-// pathRoot is an absolute path's root: its volume and separator.
 func pathRoot(path string) string {
 	return filepath.VolumeName(path) + string(filepath.Separator)
 }
 
-// components splits a path below its root, unreduced: ".." must be applied
-// to the real prefix, never cleaned away lexically.
 func components(path string) []string {
 	return strings.Split(filepath.ToSlash(path[len(filepath.VolumeName(path)):]), "/")
 }
 
-// memoryDB is the OPENCODE_DB value that keeps the database in memory.
 const memoryDB = ":memory:"
 
 // ResolvePaths preserves optional spellings because Seatbelt must deny both
@@ -616,10 +561,6 @@ func ResolvePaths(paths []string, spellings bool) ([]string, error) {
 	return uniquePaths(out), nil
 }
 
-// coversAHome refuses a credential location that is the filesystem root, a
-// home, or an ancestor of one, under every spelling either resolves to:
-// hiding it would hide every home below it (an OPENCODE_DB directly in HOME,
-// an opencode data directory linked to HOME).
 func coversAHome(locations, homes []string) error {
 	resolvedHomes, err := ResolvePaths(homes, true)
 	if err != nil {
@@ -638,8 +579,6 @@ func coversAHome(locations, homes []string) error {
 	return nil
 }
 
-// coversOne reports whether one location, as written or resolved, is the
-// filesystem root or at or above one of homes.
 func coversOne(location string, homes []string) (bool, error) {
 	if _, root := FilesystemRoot(location); root {
 		return true, nil
@@ -650,7 +589,6 @@ func coversOne(location string, homes []string) (bool, error) {
 	}), err
 }
 
-// homeCredentials joins the home-relative table under every home.
 func homeCredentials(homes, paths []string) []string {
 	locations := make([]string, 0, len(homes)*len(paths))
 	for _, home := range homes {
@@ -681,8 +619,6 @@ func Within(path, dir string) bool {
 	return path == dir || strings.HasPrefix(path, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
 }
 
-// paths returns the absolute credential paths one environment's value of the
-// variable names; an unset, empty, or relative value names nothing.
 func (v credentialVar) paths(env []string) []string {
 	value := EnvLookup(env, v.name)
 	values := []string{value}
@@ -771,8 +707,6 @@ func AccountHome() string {
 // carries one, else the process home an inherited child environment
 // resolves to. An explicit snapshot without HOME cannot be hidden.
 func Home(env []string) (string, bool) {
-	// os/exec keeps the last of duplicate entries, so the child's HOME is the
-	// last one; hiding credentials under an earlier one would miss them.
 	home, found := "", false
 	for _, kv := range env {
 		if name, value, ok := strings.Cut(kv, envSeparator); ok && name == "HOME" {
@@ -822,7 +756,6 @@ func CredentialMounts(locations []string) []Mount {
 	return outermost(mounts)
 }
 
-// outermost leaves out each mount inside a directory another one covers.
 func outermost(mounts []Mount) []Mount {
 	var covered []string
 	for _, mount := range mounts {
@@ -835,8 +768,6 @@ func outermost(mounts []Mount) []Mount {
 	})
 }
 
-// CredentialLocations has already resolved every destination. A missing target
-// gets no mount: the [View] it can appear in never holds it.
 func credentialMount(dest string) (Mount, bool) {
 	dest, err := ResolvePath(dest)
 	if err != nil {
@@ -919,7 +850,6 @@ func SeatbeltLiteral(path string) (string, error) {
 	return `"` + quoted + `"`, nil
 }
 
-// allRepresentable is Representable over every path.
 func allRepresentable(paths []string) error {
 	for _, path := range paths {
 		if err := Representable(path); err != nil {
@@ -1005,9 +935,6 @@ func PrefixSiblings(paths []string) ([]string, error) {
 	return uniquePaths(out), nil
 }
 
-// appendNamedAfter adds the files, directories and links of dir whose name
-// starts with name and is longer. dir ends in a separator and is not cleaned:
-// a ".." in it applies after the links before it.
 func appendNamedAfter(out []string, dir, name string, entries []os.DirEntry) []string {
 	for _, e := range entries {
 		shows := e.Type().IsRegular() || e.IsDir() || e.Type()&fs.ModeSymlink != 0
@@ -1042,8 +969,6 @@ func WriteRules(b *strings.Builder, action string, paths []string) error {
 	return subpathRules(b, "("+action+" file-read* file-write* (subpath %s))", paths)
 }
 
-// subpathRules renders format once per path, refusing a path whose control
-// characters have no safe Seatbelt literal.
 func subpathRules(b *strings.Builder, format string, paths []string) error {
 	for _, path := range paths {
 		literal, err := SeatbeltLiteral(path)
@@ -1150,8 +1075,6 @@ func RemovePrivateDir(private string) error {
 	return nil
 }
 
-// restoreOwnerDir gives one walked directory back its owner access; a walk
-// error or a non-directory (a symlink included) is left as found.
 func restoreOwnerDir(path string, d fs.DirEntry, walkErr error) error {
 	if walkErr != nil {
 		return walkErr

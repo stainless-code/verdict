@@ -38,7 +38,6 @@ type Violation struct {
 // String renders the violation without the CLI's "FAIL" prefix.
 func (v Violation) String() string { return v.Path + ": " + v.Msg }
 
-// rootPath addresses the validated value in failure messages.
 const rootPath = "$"
 
 // Checker validates values against one loaded schema document, resolving
@@ -127,14 +126,11 @@ func Decode(raw []byte) (any, error) {
 	return value, nil
 }
 
-// walk carries one validation pass: the failure list and the schema-file
-// cache that sibling $refs fill.
 type walk struct {
 	files map[string]any
 	fails []Violation
 }
 
-// check validates one value against one schema node.
 func (w *walk) check(d document, schema, value any, path string) {
 	if allowed, ok := schema.(bool); ok {
 		if !allowed {
@@ -152,8 +148,6 @@ func (w *walk) check(d document, schema, value any, path string) {
 	w.applyKeywords(d, s, value, path)
 }
 
-// followRef validates value against the node a $ref names, keeping siblings of
-// the reference in force.
 func (w *walk) followRef(d document, s map[string]any, value any, path string) {
 	ref, ok := s[keyRef].(string)
 	if !ok {
@@ -167,7 +161,6 @@ func (w *walk) followRef(d document, s map[string]any, value any, path string) {
 	w.check(next, target, value, path)
 }
 
-// fail records one failure at path.
 func (w *walk) fail(path, msg string) {
 	w.fails = append(w.fails, Violation{Path: path, Msg: msg})
 }

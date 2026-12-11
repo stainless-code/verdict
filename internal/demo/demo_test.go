@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// newRunner builds the runner a call renders through, with the JSON mode the
-// test asked for.
 func newRunner(t *testing.T, jsonMode bool) (*cli.Runner, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
 	out, diag := &bytes.Buffer{}, &bytes.Buffer{}
@@ -24,9 +22,6 @@ func newRunner(t *testing.T, jsonMode bool) (*cli.Runner, *bytes.Buffer, *bytes.
 	return r, out, diag
 }
 
-// TestParseFlagsSurface proves the flag surface: one optional positional
-// anywhere before `--`, --agent in both spellings, --keep, and a separator that
-// ends flag parsing.
 func TestParseFlagsSurface(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -75,7 +70,6 @@ func TestParseFlagsSurface(t *testing.T) {
 	}
 }
 
-// assertParsedFlags proves one argument list parses to the expected surface.
 func assertParsedFlags(t *testing.T, args []string, want flags) {
 	t.Helper()
 	r, _, _ := newRunner(t, false)
@@ -88,8 +82,6 @@ func assertParsedFlags(t *testing.T, args []string, want flags) {
 	}
 }
 
-// TestParseFlagsUsage proves the usage refusals: an unknown flag, a flag
-// missing its operand, and a second positional all exit 2.
 func TestParseFlagsUsage(t *testing.T) {
 	t.Parallel()
 	for _, tc := range usageRefusals() {
@@ -100,15 +92,12 @@ func TestParseFlagsUsage(t *testing.T) {
 	}
 }
 
-// usageRefusal is one argument list that must exit 2, with the text the usage
-// error has to carry.
 type usageRefusal struct {
 	name string
 	want string
 	args []string
 }
 
-// usageRefusals are the usage refusals the surface owns.
 func usageRefusals() []usageRefusal {
 	return []usageRefusal{
 		{name: "unknown flag", args: []string{"--bogus"}, want: "unknown flag '--bogus' for demo"},
@@ -156,8 +145,6 @@ func usageRefusals() []usageRefusal {
 	}
 }
 
-// assertUsageRefusal proves one argument list exits 2 with the expected usage
-// text on the diagnostic stream.
 func assertUsageRefusal(t *testing.T, args []string, want string) {
 	t.Helper()
 	r, _, diag := newRunner(t, false)
@@ -170,10 +157,6 @@ func assertUsageRefusal(t *testing.T, args []string, want string) {
 	}
 }
 
-// TestRunRefusesBadTargetAsOneEnvelope proves the adapter wiring end to end: a
-// non-GitHub positional reaches the service, which refuses typed, and --json
-// prints exactly one envelope carrying that code on stdout with the message on
-// stdout too (machine mode keeps the human line out of stderr).
 func TestRunRefusesBadTargetAsOneEnvelope(t *testing.T) {
 	t.Parallel()
 	r, out, _ := newRunner(t, true)
@@ -194,8 +177,6 @@ func TestRunRefusesBadTargetAsOneEnvelope(t *testing.T) {
 	}
 }
 
-// TestRunRefusesBadTargetHuman proves the human rendering of the same refusal:
-// one `error:` line on stderr and nothing on stdout.
 func TestRunRefusesBadTargetHuman(t *testing.T) {
 	t.Parallel()
 	r, out, diag := newRunner(t, false)
@@ -211,8 +192,6 @@ func TestRunRefusesBadTargetHuman(t *testing.T) {
 	}
 }
 
-// TestRefuseMissingToolLine proves the frozen missing-binary line: the message
-// is printed alone (no hint, no envelope) and the run exits 1.
 func TestRefuseMissingToolLine(t *testing.T) {
 	t.Parallel()
 	r, out, diag := newRunner(t, false)
@@ -228,9 +207,6 @@ func TestRefuseMissingToolLine(t *testing.T) {
 	}
 }
 
-// TestRefuseMissingToolJSONEnvelope proves machine mode renders the same
-// failure through the envelope on stdout: a script parsing --json output must
-// not lose the one refusal that has no human hint line.
 func TestRefuseMissingToolJSONEnvelope(t *testing.T) {
 	t.Parallel()
 	r, out, diag := newRunner(t, true)
@@ -261,8 +237,6 @@ func TestRefuseMissingToolJSONEnvelope(t *testing.T) {
 	}
 }
 
-// TestRentry proves the re-entry line names the invocation: the URL when there
-// is one, the agent, and a placeholder when the agent was auto-detected.
 func TestRentry(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -284,9 +258,6 @@ func TestRentry(t *testing.T) {
 	}
 }
 
-// TestDemoRequestCarriesTheTimeout proves the parsed --timeout reaches the
-// service request the launcher reads: parsing it and dropping it would leave
-// the watchdog at the default while the operator believes it moved.
 func TestDemoRequestCarriesTheTimeout(t *testing.T) {
 	t.Parallel()
 	r, _, _ := newRunner(t, false)

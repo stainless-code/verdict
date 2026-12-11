@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// TestPastSystemTempCoversWhatIsAbove pins that a TMPDIR of your own inside a
-// shared one leaves the fixtures usable, and what a test makes still judged.
 func TestPastSystemTempCoversWhatIsAbove(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("TMPDIR does not name the temp directory here")

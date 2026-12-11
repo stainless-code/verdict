@@ -42,7 +42,6 @@ func WithoutExcludedSections(diffText string, exclusions []string) string {
 	return preamble + strings.Join(kept, "")
 }
 
-// diffHeaderLine returns one section's first line, its `diff --git` header.
 func diffHeaderLine(section string) string {
 	header, _, _ := strings.Cut(section, "\n")
 	return header

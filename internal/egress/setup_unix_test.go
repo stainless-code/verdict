@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/egress"
 )
 
-// openingOperator opens the tunnel, reads all the client sends, and answers.
 func openingOperator(conn net.Conn) {
 	reader := bufio.NewReader(conn)
 	if _, err := http.ReadRequest(reader); err != nil {
@@ -28,8 +27,6 @@ func openingOperator(conn net.Conn) {
 	_, _ = io.WriteString(conn, lateReply) //nolint:errcheck // the client asserts what arrives
 }
 
-// afterTheHalfClose holds each request until the server has seen the client
-// finish sending, which it reports by canceling the request's context.
 func afterTheHalfClose(t *testing.T) func(http.Handler) http.Handler {
 	t.Helper()
 	return func(next http.Handler) http.Handler {
@@ -44,13 +41,6 @@ func afterTheHalfClose(t *testing.T) func(http.Handler) http.Handler {
 	}
 }
 
-// TestProxyOpensATunnelForAClientThatAlreadyHalfClosed: it has nothing more
-// to say and is still waiting to hear. The three steps are ordered by
-// handshake: the client half closes, the proxy sees it, and only then is the
-// tunnel set up and answered.
-//
-// Break killed: setting the tunnel up under the request's context, which is
-// canceled by then, answers 502.
 func TestProxyOpensATunnelForAClientThatAlreadyHalfClosed(t *testing.T) {
 	t.Parallel()
 	operator := accepting(t, openingOperator).Addr().String()
@@ -81,7 +71,6 @@ func TestProxyOpensATunnelForAClientThatAlreadyHalfClosed(t *testing.T) {
 	}
 }
 
-// stallingRefusal refuses the tunnel and promises a body it never sends.
 func stallingRefusal(conn net.Conn) {
 	reader := bufio.NewReader(conn)
 	if _, err := http.ReadRequest(reader); err != nil {
@@ -91,7 +80,6 @@ func stallingRefusal(conn net.Conn) {
 	_, _ = io.Copy(io.Discard, reader)                                                       //nolint:errcheck // held until the proxy hangs up
 }
 
-// TestProxyDoesNotReadAnUpstreamRefusal: the status is the answer.
 func TestProxyDoesNotReadAnUpstreamRefusal(t *testing.T) {
 	t.Parallel()
 	operator := accepting(t, stallingRefusal).Addr().String()

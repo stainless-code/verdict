@@ -12,10 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// serviceFixture writes a run bundle with hand-authored policy: the
-// trusted base carries panel base-panel and a max-bytes override, the
-// personal layer carries nothing, and the environment supplies the
-// budget. The oracle is the resolution contract, not the service.
 func serviceFixture(t *testing.T) {
 	t.Helper()
 	root := t.TempDir()
@@ -59,8 +55,6 @@ func serviceFixture(t *testing.T) {
 
 //go:fix inline
 
-// TestExplainRequiresBundle pins the required-bundle rule: explaining a
-// never-fetched run refuses config-no-bundle naming the path.
 func TestExplainRequiresBundle(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -70,10 +64,6 @@ func TestExplainRequiresBundle(t *testing.T) {
 	}
 }
 
-// TestExplainRendersStoredEvidence pins the read contract: explain
-// replays the stored evidence byte-for-byte, names the trusted base,
-// and carries the outcomes — with no environment input at all, so
-// later environment changes cannot move it.
 func TestExplainRendersStoredEvidence(t *testing.T) {
 	serviceFixture(t)
 	first, _, ref := Explain(".", "7")
@@ -96,7 +86,6 @@ func TestExplainRendersStoredEvidence(t *testing.T) {
 	}
 }
 
-// mustValue fails when the key is missing from the resolved values.
 func mustValue(t *testing.T, values []core.ConfigValue, key string) *core.ConfigValue {
 	t.Helper()
 	value := valueFor(values, key)
@@ -106,7 +95,6 @@ func mustValue(t *testing.T, values []core.ConfigValue, key string) *core.Config
 	return value
 }
 
-// assertBudget pins one *float64 budget against its literal.
 func assertBudget(t *testing.T, values []core.ConfigValue, want float64) {
 	t.Helper()
 	budget := mustValue(t, values, "budget_usd")
@@ -116,7 +104,6 @@ func assertBudget(t *testing.T, values []core.ConfigValue, want float64) {
 	}
 }
 
-// assertPanel pins one single-entry panel list against its literal.
 func assertPanel(t *testing.T, values []core.ConfigValue, want string) {
 	t.Helper()
 	panel := mustValue(t, values, "panel")
@@ -126,8 +113,6 @@ func assertPanel(t *testing.T, values []core.ConfigValue, want string) {
 	}
 }
 
-// assertStoredPanel pins the stored explain layer: the captured panel keeps
-// its file origin and the captured budget is replayed.
 func assertStoredPanel(t *testing.T, values []core.ConfigValue) {
 	t.Helper()
 	if panel := mustValue(t, values, "panel"); panel.Source != ".verdict/config.json" {
@@ -136,9 +121,6 @@ func assertStoredPanel(t *testing.T, values []core.ConfigValue) {
 	assertReplayedBudget(t, values, 9.5)
 }
 
-// assertReplayedBudget pins an evidence-replayed budget: the stored layer
-// reports a plain number, while a live preview reports the pointer the
-// layer resolved, so each shape keeps its own oracle.
 func assertReplayedBudget(t *testing.T, values []core.ConfigValue, want float64) {
 	t.Helper()
 	budget := mustValue(t, values, "budget_usd")
@@ -147,8 +129,6 @@ func assertReplayedBudget(t *testing.T, values []core.ConfigValue, want float64)
 	}
 }
 
-// valueFor returns the reported value for one key, nil when the key is
-// absent: a lookup, not an assertion, so each case states its own literal.
 func valueFor(values []core.ConfigValue, key string) *core.ConfigValue {
 	for i := range values {
 		if values[i].Key == key {
@@ -158,9 +138,6 @@ func valueFor(values []core.ConfigValue, key string) *core.ConfigValue {
 	return nil
 }
 
-// TestPreviewProposedFile pins the proposed path: a hand-authored file
-// with an unknown-to-the-bundle panel resolves untrusted, names the
-// file, and merges the current environment budget over it.
 func TestPreviewProposedFile(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -183,9 +160,6 @@ func TestPreviewProposedFile(t *testing.T) {
 	assertProposedOrigins(t, data.Values, proposed)
 }
 
-// assertProposedOrigins pins the proposed relabeling: the repository value
-// names the file that supplied it, and a value another layer supplied keeps
-// that layer's own label.
 func assertProposedOrigins(t *testing.T, values []core.ConfigValue, proposed string) {
 	t.Helper()
 	if panel := mustValue(t, values, "panel"); panel.Layer != LayerRepo || panel.Source != "proposed file "+proposed {
@@ -196,12 +170,6 @@ func assertProposedOrigins(t *testing.T, values []core.ConfigValue, proposed str
 	}
 }
 
-// TestPreviewNoBundleReportsUnavailableBase pins the honest no-bundle
-// preview: without a run bundle nothing read the base configuration, so the
-// preview labels the repository layer unavailable with its remedy instead of
-// claiming the repository configures no policy — even when the checkout does
-// carry a tracked configuration. The personal, environment, and built-in
-// layers still resolve, so the preview stays a read that needs no fetch.
 func TestPreviewNoBundleReportsUnavailableBase(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -226,9 +194,6 @@ func TestPreviewNoBundleReportsUnavailableBase(t *testing.T) {
 	}
 }
 
-// assertUnavailableBase pins the no-bundle report: the label and its warning
-// say the base was never read, no requirement is invented, and the claim is
-// never the unproven "no repository policy".
 func assertUnavailableBase(t *testing.T, data *core.ConfigData, warns []string) {
 	t.Helper()
 	if data.Trusted || data.Source != noBaseLabel {
@@ -245,10 +210,6 @@ func assertUnavailableBase(t *testing.T, data *core.ConfigData, warns []string) 
 	}
 }
 
-// TestPreviewUnreadableBundleFailsClosed pins the fail-closed posture: a
-// bundle path that exists but cannot be traversed (a file where the bundle
-// directory belongs, so every child stat is ENOTDIR) is not "no bundle" —
-// the recorded-controls refusal stands instead of previewing no policy.
 func TestPreviewUnreadableBundleFailsClosed(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -271,8 +232,6 @@ func TestPreviewUnreadableBundleFailsClosed(t *testing.T) {
 	}
 }
 
-// TestPreviewHeadInventoryIsUntrusted keeps a recorded worktree opt-out
-// distinct from trusted base policy.
 func TestPreviewHeadInventoryIsUntrusted(t *testing.T) {
 	serviceFixture(t)
 	data, _, ref := Preview(".", "7", "", "", map[string]string{})
@@ -287,11 +246,6 @@ func TestPreviewHeadInventoryIsUntrusted(t *testing.T) {
 	}
 }
 
-// TestPreviewRefusesBundleWithoutRunState pins the removed flat-list
-// fallback: a bundle directory beside its controls snapshot but without
-// run.json is the shape an older verdict wrote, so preview refuses
-// bundle-outdated naming the re-fetch instead of guessing the file list from
-// .difffiles.
 func TestPreviewRefusesBundleWithoutRunState(t *testing.T) {
 	serviceFixture(t)
 	dir := filepath.Join(".verdict", "state", "7")
@@ -312,8 +266,6 @@ func TestPreviewRefusesBundleWithoutRunState(t *testing.T) {
 	}
 }
 
-// TestPreviewProposedGarbage pins the strict path: a malformed proposed
-// file refuses with the parser diagnostic, never a resolved preview.
 func TestPreviewProposedGarbage(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -327,8 +279,6 @@ func TestPreviewProposedGarbage(t *testing.T) {
 	}
 }
 
-// TestWireRoundTrip pins the envelope shape: wire output carries every
-// data key the schema pins, with origins beside values.
 func TestWireRoundTrip(t *testing.T) {
 	serviceFixture(t)
 	data, _, ref := Explain(".", "7")
@@ -347,8 +297,6 @@ func TestWireRoundTrip(t *testing.T) {
 	_ = core.ConfigData{}
 }
 
-// TestRunResolvesLocalForm pins the service mapping: the positional
-// resolves to the fetch-local bundle name, and the envelope carries it.
 func TestRunResolvesLocalForm(t *testing.T) {
 	serviceFixture(t)
 	if err := os.Rename(
@@ -368,8 +316,6 @@ func TestRunResolvesLocalForm(t *testing.T) {
 	}
 }
 
-// TestRunPreviewWritesNothing pins the read-only contract: a preview
-// over a proposed file creates no bundle, state, or inventory files.
 func TestRunPreviewWritesNothing(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -393,7 +339,6 @@ func TestRunPreviewWritesNothing(t *testing.T) {
 	}
 }
 
-// walkNames lists every file under root for the read-only assertion.
 func walkNames(t *testing.T, root string) []string {
 	t.Helper()
 	var names []string
@@ -412,9 +357,6 @@ func walkNames(t *testing.T, root string) []string {
 	return names
 }
 
-// explainEvidence writes a capture produced by the real resolver: a repository
-// default plus a scope whose defaults contradict it over vendor/**, resolved
-// over two files. It returns the persisted bundle directory.
 func explainEvidence(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -457,10 +399,6 @@ func explainEvidence(t *testing.T) string {
 	return filepath.Join(".", ".verdict", "state", "7")
 }
 
-// TestExplainReportsCapturedShadowsAndFileScopes pins the closure of D7 rows 3,
-// 10, 12, and 26: explain reports the losing layer per field and each file's
-// own effective configuration from the capture, and keeps reporting it after
-// the working configuration and environment change underneath.
 func TestExplainReportsCapturedShadowsAndFileScopes(t *testing.T) {
 	dir := explainEvidence(t)
 	const explainArgs = `{"schema_version":"1","defaults":{"effort":"standard"},
@@ -488,8 +426,6 @@ func TestExplainReportsCapturedShadowsAndFileScopes(t *testing.T) {
 	assertCapturedExplanation(t, after.Data)
 }
 
-// assertCapturedExplanation checks the reported values, shadows, and per-file
-// configuration against independently written literals.
 func assertCapturedExplanation(t *testing.T, data *core.ConfigData) {
 	t.Helper()
 	if data == nil || len(data.Files) != 2 {
@@ -510,7 +446,6 @@ func assertCapturedExplanation(t *testing.T, data *core.ConfigData) {
 	}
 }
 
-// assertFileEffort checks one file reports the wanted effort value and layer.
 func assertFileEffort(t *testing.T, file *core.ConfigFile, want, layer string) {
 	t.Helper()
 	got := fileValue(t, file, "effort")
@@ -519,8 +454,6 @@ func assertFileEffort(t *testing.T, file *core.ConfigFile, want, layer string) {
 	}
 }
 
-// assertShadowedEffort checks the scoped file reports the repo value it
-// overrode, so the override never hides silently.
 func assertShadowedEffort(t *testing.T, file *core.ConfigFile) {
 	t.Helper()
 	if len(file.Shadowed) == 0 {
@@ -532,7 +465,6 @@ func assertShadowedEffort(t *testing.T, file *core.ConfigFile) {
 	}
 }
 
-// fileValue returns one key's reported value from a per-file configuration.
 func fileValue(t *testing.T, file *core.ConfigFile, key string) core.ConfigValue {
 	t.Helper()
 	for _, value := range file.Values {
@@ -544,10 +476,6 @@ func fileValue(t *testing.T, file *core.ConfigFile, key string) core.ConfigValue
 	return core.ConfigValue{}
 }
 
-// TestPreviewReportsProspectiveFileScopes pins the preview half: a proposed
-// configuration reports its own per-file effective values and shadows, labeled
-// prospective (untrusted), without writing anything or mutating the captured
-// bundle.
 func TestPreviewReportsProspectiveFileScopes(t *testing.T) {
 	explainEvidence(t)
 	proposed := filepath.Join(t.TempDir(), "proposed.json")
@@ -573,7 +501,6 @@ func TestPreviewReportsProspectiveFileScopes(t *testing.T) {
 	assertPreviewWroteNothing(t)
 }
 
-// assertPreviewEffort checks the prospective values carry the proposed effort.
 func assertPreviewEffort(t *testing.T, values []core.ConfigValue) {
 	t.Helper()
 	for _, value := range values {
@@ -587,8 +514,6 @@ func assertPreviewEffort(t *testing.T, values []core.ConfigValue) {
 	t.Fatal("preview reports no effort value")
 }
 
-// assertPreviewWroteNothing checks a preview leaves no bundle state and does
-// not rewrite the working configuration.
 func assertPreviewWroteNothing(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(".", ".verdict", "state", "8")); !os.IsNotExist(err) {
@@ -603,10 +528,6 @@ func assertPreviewWroteNothing(t *testing.T) {
 	}
 }
 
-// previewPolicy is the preview fixture policy: a root clause, a root required
-// check, the bind requirement, and a scope that adds its own clause, check,
-// and defaults. Every expectation below is a literal, so the assertions check
-// the contract instead of a second call to the same helper.
 const previewPolicy = `{"schema_version":"1",
 	"defaults":{"panel":["base-panel"],"effort":"standard","budget_usd":2.5},
 	"requirements":{"block_clauses":[{"name":"root-security","threshold":"important","categories":["security"]}],
@@ -616,10 +537,6 @@ const previewPolicy = `{"schema_version":"1",
 			"require_checks":["head-current"]},
 		"defaults":{"effort":"deep"}}]}`
 
-// previewBundle commits previewPolicy at the base, resolves and captures it
-// with the shipped resolver, persists the run state, and snapshots the trusted
-// base through controls.Resolve: a preview then reads exactly the verified
-// inputs a fetch would have recorded.
 func previewBundle(t *testing.T, files []string) string {
 	t.Helper()
 	base := baseRepo(t, map[string]string{".verdict/config.json": previewPolicy})
@@ -656,8 +573,6 @@ func previewBundle(t *testing.T, files []string) string {
 	return base
 }
 
-// requirementRows renders one requirement list as comparable rows, so a test
-// compares whole entries — key, threshold, status, and sources — as literals.
 func requirementRows(reqs []core.ConfigRequirement) []string {
 	out := make([]string, 0, len(reqs))
 	for _, req := range reqs {
@@ -670,8 +585,6 @@ func requirementRows(reqs []core.ConfigRequirement) []string {
 	return out
 }
 
-// assertBundleRequirements pins the prospective requirement rows of
-// previewPolicy for the trusted-base bundle.
 func assertBundleRequirements(t *testing.T, reqs []core.ConfigRequirement, base string) {
 	t.Helper()
 	want := []string{
@@ -686,9 +599,6 @@ func assertBundleRequirements(t *testing.T, reqs []core.ConfigRequirement, base 
 	}
 }
 
-// assertVendoredChecks pins the plan checks the requirements add: the required
-// root check reaches every group, and the scope's own check reaches only the
-// group that carries the vendored path.
 func assertVendoredChecks(t *testing.T, data *core.ConfigData) {
 	t.Helper()
 	vendored := false
@@ -707,11 +617,6 @@ func assertVendoredChecks(t *testing.T, data *core.ConfigData) {
 	}
 }
 
-// TestPreviewBundleMatchesProspectivePolicy pins the preview defect closure: a
-// captured trusted base carrying a block clause and required checks previews
-// those requirements instead of an empty list, from the same resolution the
-// capture stores, and the explanation of the same bundle names them
-// identically. Reads stay reads: nothing executes and no check is certified.
 func TestPreviewBundleMatchesProspectivePolicy(t *testing.T) {
 	base := previewBundle(t, []string{"vendor/lib.go", "internal/app.go"})
 	before := walkNames(t, ".")
@@ -724,8 +629,6 @@ func TestPreviewBundleMatchesProspectivePolicy(t *testing.T) {
 	assertPreviewDriftSafe(t, data, base)
 }
 
-// configData runs one config request through the service and returns its data,
-// so each assertion below reads a real invocation instead of a shortcut.
 func configData(t *testing.T, flags core.ConfigFlags) *core.ConfigData {
 	t.Helper()
 	resp, ref := Run(context.Background(), &core.ConfigRequest{
@@ -737,9 +640,6 @@ func configData(t *testing.T, flags core.ConfigFlags) *core.ConfigData {
 	return resp.Data
 }
 
-// assertTrustedPreview pins the trusted inventory preview: the prospective
-// requirements and the plan checks the run would enforce, with no observation
-// invented.
 func assertTrustedPreview(t *testing.T, data *core.ConfigData, base string) {
 	t.Helper()
 	if data == nil || data.Mode != "preview" || !data.Trusted || data.Source != "trusted base inventory" {
@@ -753,9 +653,6 @@ func assertTrustedPreview(t *testing.T, data *core.ConfigData, base string) {
 	assertWireRequirements(t, data)
 }
 
-// assertWireRequirements pins the rendered surface the CLI, the MCP tool, and
-// the TypeScript client read: the envelope data profile prints the prospective
-// requirements instead of an empty array.
 func assertWireRequirements(t *testing.T, data *core.ConfigData) {
 	t.Helper()
 	raw, ok := data.Wire().Get("requirements")
@@ -765,8 +662,6 @@ func assertWireRequirements(t *testing.T, data *core.ConfigData) {
 	}
 }
 
-// assertRequirementsMatchExplain pins that explaining the same bundle names the
-// policy the preview promised: the two surfaces cannot disagree again.
 func assertRequirementsMatchExplain(t *testing.T, preview *core.ConfigData) {
 	t.Helper()
 	explain := configData(t, core.ConfigFlags{Explain: true})
@@ -775,9 +670,6 @@ func assertRequirementsMatchExplain(t *testing.T, preview *core.ConfigData) {
 	}
 }
 
-// assertPreviewDriftSafe pins that the preview reads the recorded snapshot: a
-// later working-config edit and a later environment value move neither the
-// preview nor the explanation of the existing review.
 func assertPreviewDriftSafe(t *testing.T, before *core.ConfigData, base string) {
 	t.Helper()
 	drift := `{"schema_version":"1","defaults":{"panel":["drifted"]}}`
@@ -794,10 +686,6 @@ func assertPreviewDriftSafe(t *testing.T, before *core.ConfigData, base string) 
 	}
 }
 
-// TestPreviewProposedLabelsProvenance pins the proposed labeling: the same
-// policy read from an unmerged file previews its requirements, names that file
-// as the source of every repository-layer value and requirement, and stays
-// untrusted — no value claims the tracked base and no requirement is certified.
 func TestPreviewProposedLabelsProvenance(t *testing.T) {
 	proposed := writeProposed(t, previewPolicy)
 	data, _, ref := Preview(".", "7", proposed, "", nil)
@@ -808,8 +696,6 @@ func TestPreviewProposedLabelsProvenance(t *testing.T) {
 	assertProposedRequirements(t, data, proposed)
 }
 
-// writeProposed writes one proposed configuration in a fresh checkout and
-// returns its path.
 func writeProposed(t *testing.T, body string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -821,7 +707,6 @@ func writeProposed(t *testing.T, body string) string {
 	return proposed
 }
 
-// assertProposedPreview pins the untrusted label and the per-value relabeling.
 func assertProposedPreview(t *testing.T, data *core.ConfigData, proposed string) {
 	t.Helper()
 	source := "proposed file " + proposed
@@ -839,8 +724,6 @@ func assertProposedPreview(t *testing.T, data *core.ConfigData, proposed string)
 	}
 }
 
-// assertProposedRequirements pins that the prospective requirements name the
-// proposed file as their source, never the tracked path or a base commit.
 func assertProposedRequirements(t *testing.T, data *core.ConfigData, proposed string) {
 	t.Helper()
 	source := "proposed file " + proposed
@@ -854,8 +737,6 @@ func assertProposedRequirements(t *testing.T, data *core.ConfigData, proposed st
 	}
 }
 
-// TestPreviewPreservesCapturedRename checks both preview modes retain old-path
-// identity and the old scope's clause instead of reconstructing new paths only.
 func TestPreviewPreservesCapturedRename(t *testing.T) {
 	base := previewRenamedBundle(t)
 	data := configData(t, core.ConfigFlags{Preview: true})
@@ -908,8 +789,6 @@ func assertRenamedPreview(t *testing.T, data *core.ConfigData, rootSource string
 	}
 }
 
-// TestPreviewRefusesEditedCapturedFiles prevents a renamed file's identity
-// being changed independently of the verified capture's input digest.
 func TestPreviewRefusesEditedCapturedFiles(t *testing.T) {
 	previewRenamedBundle(t)
 	path := filepath.Join(VerdictDir, StateDirName, "7", runStateFileName)

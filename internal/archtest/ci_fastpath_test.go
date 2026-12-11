@@ -1,11 +1,5 @@
 package archtest
 
-// Repository guard for the docs-only fast path: `changes` decides which lanes a
-// PR buys, so a lane that dropped its dependency on it, a fast lane that picked
-// one up, or a gate that accepted a skip on a full run would all widen the bar
-// in silence. The decision table runs the real classifier script; the wiring is
-// pinned in the workflow text.
-
 import (
 	"os"
 	"os/exec"
@@ -15,28 +9,22 @@ import (
 	"testing"
 )
 
-// fastPathCondition is the one gate the fast path is allowed to use.
 const fastPathCondition = "    if: needs.changes.outputs.full == 'true'"
 
-// fastPathGated lanes never run for a docs-only change.
 var fastPathGated = []string{
 	"lint", "installer", "installers", "installers-macos", "installers-windows",
 	"go", "go-macos", "go-windows", "cross", "evals", "evals-macos",
 	"release-dry-run", "ts-client", "vscode", "zed", "fuzz", "bench",
 }
 
-// fastPathFree lanes run for every change, docs-only included.
 var fastPathFree = []string{"format", "docs", "audit"}
 
-// changesCase is one classifier input and the verdict it must produce.
 type changesCase struct {
 	name  string
 	want  string
 	paths []string
 }
 
-// TestCIChangesDecision drives scripts/ci-changes.sh, the program ci.yml pipes
-// the PR diff into.
 func TestCIChangesDecision(t *testing.T) {
 	t.Parallel()
 	script := filepath.Join(moduleRoot(t), "scripts", "ci-changes.sh")
@@ -51,8 +39,6 @@ func TestCIChangesDecision(t *testing.T) {
 	}
 }
 
-// changesCases is the decision table: what the fast path may skip, and the
-// markdown it may never skip because a test or a golden reads it.
 func changesCases() []changesCase {
 	return []changesCase{
 		{
@@ -84,8 +70,6 @@ func changesCases() []changesCase {
 	}
 }
 
-// posixShell returns the shell that runs the classifier, skipping where the
-// script cannot run.
 func posixShell(t *testing.T) string {
 	t.Helper()
 	sh, err := exec.LookPath("sh")
@@ -95,7 +79,6 @@ func posixShell(t *testing.T) string {
 	return sh
 }
 
-// classify pipes one path list through the classifier and returns its verdict.
 func classify(t *testing.T, sh, script string, paths []string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), sh, script)
@@ -107,8 +90,6 @@ func classify(t *testing.T, sh, script string, paths []string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// changesInput renders classifier stdin: one path per line, nothing for an
-// empty diff.
 func changesInput(paths []string) string {
 	if len(paths) == 0 {
 		return ""
@@ -116,7 +97,6 @@ func changesInput(paths []string) string {
 	return strings.Join(paths, "\n") + "\n"
 }
 
-// TestCIFastPathGating pins the `changes` contract and each lane's side of it.
 func TestCIFastPathGating(t *testing.T) {
 	workflow := readCIWorkflow(t)
 	jobs := workflowJobs(t, "ci.yml", workflow)
@@ -127,7 +107,6 @@ func TestCIFastPathGating(t *testing.T) {
 	checkGateAcceptsDocsOnlySkip(t, workflow)
 }
 
-// readCIWorkflow returns ci.yml as text.
 func readCIWorkflow(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(moduleRoot(t), ".github", "workflows", "ci.yml")
@@ -138,8 +117,6 @@ func readCIWorkflow(t *testing.T) string {
 	return string(raw)
 }
 
-// checkFastPathCoverage fails when a lane is in neither list, so a new job
-// forces the fast-path decision instead of defaulting into it.
 func checkFastPathCoverage(t *testing.T, jobs map[string][]string) {
 	t.Helper()
 	declared := append(slices.Clone(fastPathGated), fastPathFree...)
@@ -156,8 +133,6 @@ func checkFastPathCoverage(t *testing.T, jobs map[string][]string) {
 	}
 }
 
-// checkChangesJob pins the deciding job: it must publish `full` from the
-// script's verdict.
 func checkChangesJob(t *testing.T, jobs map[string][]string) {
 	t.Helper()
 	block := jobs["changes"]
@@ -175,7 +150,6 @@ func checkChangesJob(t *testing.T, jobs map[string][]string) {
 	}
 }
 
-// checkGatedLanes pins the lanes that a docs-only change must not buy.
 func checkGatedLanes(t *testing.T, jobs map[string][]string) {
 	t.Helper()
 	for _, lane := range fastPathGated {
@@ -189,7 +163,6 @@ func checkGatedLanes(t *testing.T, jobs map[string][]string) {
 	}
 }
 
-// checkFreeLanes pins the lanes that must still run for every change.
 func checkFreeLanes(t *testing.T, jobs map[string][]string) {
 	t.Helper()
 	for _, lane := range fastPathFree {
@@ -199,8 +172,6 @@ func checkFreeLanes(t *testing.T, jobs map[string][]string) {
 	}
 }
 
-// checkGateAcceptsDocsOnlySkip pins the single tolerated skip: a required lane
-// skipped when `changes` proved the diff docs-only, never `changes` itself.
 func checkGateAcceptsDocsOnlySkip(t *testing.T, workflow string) {
 	t.Helper()
 	for _, want := range []string{

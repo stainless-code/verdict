@@ -29,7 +29,6 @@ const (
 	LaneWhitespace Lane = "whitespace"
 )
 
-// laneOrder is the risk-ordered reading order, highest risk first.
 var laneOrder = []Lane{
 	LaneSchema, LaneSource, LaneConfig, LaneTests, LaneDocs, LaneGenerated, LaneLockfiles, LaneRenamed, LaneWhitespace,
 }
@@ -85,7 +84,6 @@ func classifyPath(f *FileDiff) Lane {
 		return LaneGenerated
 	}
 	raw := effectivePath(f)
-	// Normalize Windows separators so path lanes classify identically.
 	norm := strings.ReplaceAll(raw, `\`, "/")
 	lower := strings.ToLower(norm)
 	if lockfiles[strings.ToLower(path.Base(lower))] {
@@ -195,7 +193,6 @@ func hasSchemaSuffix(p string) bool {
 	return false
 }
 
-// testDirs are the directory markers that classify a path as a test.
 var testDirs = []string{"test/", "tests/", "__tests__/", "testdata/"}
 
 func isTestPath(p string) bool {
@@ -221,7 +218,6 @@ func hasTestInfix(p string) bool {
 	return strings.Contains(p, ".test.") || strings.Contains(p, ".spec.")
 }
 
-// docPrefixes are the filename prefixes that classify a path as docs.
 var docPrefixes = []string{"readme", "changelog", "license", "contributing", "code_of_conduct"}
 
 func isDocPath(p string) bool {

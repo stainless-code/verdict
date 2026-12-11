@@ -8,14 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// TestSectionsRoundTrip pins the one property chunked bundles rely on: the
-// preamble plus every section, in order, is the input byte for byte — including
-// a last line with no trailing newline and a preamble before the first header.
-// A splitter that drops the newline separator or the leading bytes loses hunks
-// silently, and the record-time drift check would then blame the fetch.
-//
-// Kill: sections.go `strings.SplitAfterSeq(diffText, newline)` -> `Split`, or
-// the `if !open` preamble branch removed (leading bytes vanish).
 func TestSectionsRoundTrip(t *testing.T) {
 	t.Parallel()
 	diff := "warning: something\n" +
@@ -49,8 +41,6 @@ func TestSectionsRoundTrip(t *testing.T) {
 	}
 }
 
-// assertDiffSections checks one split against its literal expectation and
-// proves the split reassembles the input.
 func assertDiffSections(t *testing.T, diff, wantPreamble string, wantSections []string) {
 	t.Helper()
 	preamble, sections := hunks.Sections(diff)

@@ -155,9 +155,6 @@ func selects(entry any, paths []string, wanted map[string]bool, floor int, wante
 	return ok && slices.ContainsFunc(paths, func(glob string) bool { return config.Match(glob, path) })
 }
 
-// lensSelected reports whether one entry carries the provenance a lens
-// filter demands: an empty filter passes every entry, and a finding without a
-// `lens` never matches one.
 func lensSelected(entry any, wantedLenses map[string]bool) bool {
 	if len(wantedLenses) == 0 {
 		return true
@@ -204,15 +201,11 @@ func decorateEntries(entries []any, statusF, kindF string) []decoratedEntry {
 	return out
 }
 
-//
 //nolint:gocritic // value params keep the sort allocation-free; a pointer key table would allocate per entry.
 func compareDecorated(a, b decoratedEntry) int {
 	return compareRankKeys(a.keys, b.keys)
 }
 
-// key precedence is the published contract: changing it changes report,
-// next, and fix together.
-//
 //nolint:gocritic // value params keep the sort allocation-free; a pointer key table would allocate per entry.
 func compareRankKeys(a, b rankKeys) int {
 	if c := cmpInt(a.status, b.status); c != 0 {
@@ -275,7 +268,6 @@ func Locator(entry any) string {
 	return locator
 }
 
-// entryHeading reads the heading fallback (nil or false read "?").
 func entryHeading(entry any) any {
 	heading := FieldOf(entry, "heading")
 	if heading == nil || heading == false {

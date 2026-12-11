@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// TestEnsureStateIgnore pins the ignore-first rule: the ignore file gains the
-// `/state/`, `/backtest/`, `/index/`, and lock-file lines before any generated
-// file is written, and a second call never duplicates them.
 func TestEnsureStateIgnore(t *testing.T) {
 	root := t.TempDir()
 	layout := NewLayout(root)
@@ -33,8 +30,6 @@ func TestEnsureStateIgnore(t *testing.T) {
 	}
 }
 
-// stateFixture builds a worktree with a tracked config and an existing
-// ignore file, returning the layout and the shared config bytes.
 func stateFixture(t *testing.T) (Layout, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -52,7 +47,6 @@ func stateFixture(t *testing.T) (Layout, string) {
 	return NewLayout(root), shared
 }
 
-// readIgnore reads back the nested ignore file.
 func readIgnore(t *testing.T, layout Layout) string {
 	t.Helper()
 	raw, err := os.ReadFile(layout.GitignoreFile())
@@ -62,9 +56,6 @@ func readIgnore(t *testing.T, layout Layout) string {
 	return string(raw)
 }
 
-// TestEnsureStateIgnoreRepairs pins non-destructive repair: an existing
-// ignore file keeps its lines and gains `/state/`, `/backtest/`, `/index/`,
-// and the lock line once.
 func TestEnsureStateIgnoreRepairs(t *testing.T) {
 	layout, _ := stateFixture(t)
 	if err := layout.EnsureStateIgnore(); err != nil {
@@ -75,8 +66,6 @@ func TestEnsureStateIgnoreRepairs(t *testing.T) {
 	}
 }
 
-// TestEnsureStateIgnorePreserves pins the shared-config contract:
-// ensuring the ignore never mutates the tracked configuration beside it.
 func TestEnsureStateIgnorePreserves(t *testing.T) {
 	layout, shared := stateFixture(t)
 	if err := layout.EnsureStateIgnore(); err != nil {
@@ -88,8 +77,6 @@ func TestEnsureStateIgnorePreserves(t *testing.T) {
 	}
 }
 
-// TestIsStateNegation pins which `!` lines can re-admit the state directory,
-// including the `**/` depth form.
 func TestIsStateNegation(t *testing.T) {
 	for _, tc := range []struct {
 		line string
@@ -117,8 +104,6 @@ func TestIsStateNegation(t *testing.T) {
 	}
 }
 
-// TestEnsureStateIgnoreRefusesDeepStateNegation pins the operator path: a
-// `!**/state` line refuses naming the line instead of being preserved.
 func TestEnsureStateIgnoreRefusesDeepStateNegation(t *testing.T) {
 	root := t.TempDir()
 	verdictDir := filepath.Join(root, ".verdict")
@@ -142,15 +127,8 @@ func TestEnsureStateIgnoreRefusesDeepStateNegation(t *testing.T) {
 	}
 }
 
-// TestLayoutPaths pins the state inventory: the configuration, knowledge
-// corpus, learnings, and overrides live beside the ignored state dir.
 func TestLayoutPaths(t *testing.T) {
-	// Literal segments, not filepath.Join over the constants the getters use:
-	// an expectation rebuilt from those constants moves with them, so a renamed
-	// ConfigPath would ship while this test stayed green. Joining the literals
-	// keeps the expectation native on Windows, where the getters return
-	// backslashes.
-	root := filepath.Join("/repo", "") // native separator without a second segment
+	root := filepath.Join("/repo", "")
 	layout := NewLayout(root)
 	for _, tc := range []struct {
 		name string

@@ -30,7 +30,6 @@ func resolveMust(t *testing.T, in *Inputs) *Resolved {
 	return res
 }
 
-// precedenceFixture builds the flag/env/repo/personal cascade input.
 func precedenceFixture(t *testing.T) *Inputs {
 	t.Helper()
 	cfg := mustParse(t, `{"schema_version":"1","defaults":{"panel":["repo-model"],"max_bytes":100}}`)
@@ -45,7 +44,6 @@ func precedenceFixture(t *testing.T) *Inputs {
 	return &Inputs{Flags: flagPanel("flag-model"), Env: env, Repo: cfg, Personal: personal}
 }
 
-// panelShadowed collects the losing panel sources in sorted order.
 func panelShadowed(res *Resolved) []string {
 	var shadowed []string
 	for _, s := range res.Defaults.Shadowed {
@@ -57,8 +55,6 @@ func panelShadowed(res *Resolved) []string {
 	return shadowed
 }
 
-// TestResolveDefaultsPrecedence pins the cascade: flags beat environment,
-// which beats repository, personal, and built-ins.
 func TestResolveDefaultsPrecedence(t *testing.T) {
 	res := resolveMust(t, precedenceFixture(t))
 	if got := res.Defaults.Values.Panel; !slices.Equal(got, []string{"flag-model"}) {
@@ -75,8 +71,6 @@ func TestResolveDefaultsPrecedence(t *testing.T) {
 	}
 }
 
-// TestResolveShadowed pins the shadowing record: every losing panel value
-// is reported with its layer and source.
 func TestResolveShadowed(t *testing.T) {
 	res := resolveMust(t, precedenceFixture(t))
 	want := []string{"env/REVIEW_PANEL", "personal/operator settings", "repo/.verdict/config.json"}
@@ -85,8 +79,6 @@ func TestResolveShadowed(t *testing.T) {
 	}
 }
 
-// TestResolveNestedMerge pins per-field merging of nested objects:
-// repository and personal each supply one kb_policy sub-field.
 func TestResolveNestedMerge(t *testing.T) {
 	cfg := mustParse(t, `{"schema_version":"1","defaults":{"kb_policy":{"min_judged":3}}}`)
 	rate := 0.7
@@ -109,8 +101,6 @@ func TestResolveNestedMerge(t *testing.T) {
 	}
 }
 
-// TestResolveArraysReplace pins whole-array replacement: the winning
-// panel replaces instead of merging.
 func TestResolveArraysReplace(t *testing.T) {
 	cfg := mustParse(t, `{"schema_version":"1","defaults":{"panel":["a","b"]}}`)
 	personal := &PersonalSettings{Review: Partial{Panel: []string{"c"}, PanelSet: true}}
@@ -123,8 +113,6 @@ func TestResolveArraysReplace(t *testing.T) {
 	}
 }
 
-// TestResolveNoInit pins the no-init rule: without base configuration the
-// run follows built-in defaults with pending status and never refuses.
 func TestResolveNoInit(t *testing.T) {
 	res, ref := Resolve(&Inputs{})
 	if ref != nil {
@@ -138,9 +126,6 @@ func TestResolveNoInit(t *testing.T) {
 	}
 }
 
-// TestResolveRequirementOnlyScope pins the friction derivation: a
-// requirement-only scope adds another check, and requirements union it
-// into the planned checks instead of refusing.
 func TestResolveRequirementOnlyScope(t *testing.T) {
 	cfg := mustParse(t, `{"schema_version":"1",
 		"requirements":{"block_clauses":[{"name":"root-security","threshold":"important","categories":["security"],"paths":["**"]}],
@@ -166,9 +151,6 @@ func TestResolveRequirementOnlyScope(t *testing.T) {
 	}
 }
 
-// TestResolvePerGroupValidation pins the clause half of the rule: a group
-// with the findings check but no applicable clause refuses
-// bad-requirement naming the group.
 func TestResolvePerGroupValidation(t *testing.T) {
 	cfg := mustParse(t, `{"schema_version":"1",
 		"requirements":{"block_clauses":[{"name":"elsewhere","threshold":"critical","paths":["b/**"]}],
@@ -179,10 +161,6 @@ func TestResolvePerGroupValidation(t *testing.T) {
 	requireRefusal(t, ref, CodeBadRequirement, "plan group 1")
 }
 
-// TestResolvePerSourceClauses pins conjunction across sources with
-// categories intact: the root security clause and the scope logic clause
-// stay separate predicates on their own paths, and files outside the
-// scope see only the root clause.
 func TestResolvePerSourceClauses(t *testing.T) {
 	cfg := mustParse(t, `{"schema_version":"1",
 		"requirements":{"block_clauses":[{"name":"root-security","threshold":"important","categories":["security"],"paths":["**"]}]},
@@ -206,8 +184,6 @@ func TestResolvePerSourceClauses(t *testing.T) {
 	}
 }
 
-// TestResolveRename pins old-path matching: a rename applies the clauses
-// of both the old and the new path, with provenance retained.
 func TestResolveRename(t *testing.T) {
 	cfg := mustParse(t, `{"schema_version":"1",
 		"requirements":{"block_clauses":[{"name":"root-any","threshold":"informational","paths":["**"]}]},
@@ -229,8 +205,6 @@ func TestResolveRename(t *testing.T) {
 	}
 }
 
-// TestResolveBindOR pins require_bind accumulation: any applicable true
-// requires binding, while false adds nothing and never contradicts true.
 func TestResolveBindOR(t *testing.T) {
 	cfg := mustParse(t, `{"schema_version":"1",
 		"requirements":{"require_bind":false},
@@ -250,7 +224,6 @@ func TestResolveBindOR(t *testing.T) {
 	}
 }
 
-// spendFixture builds the repo-guard plus personal-limit input.
 func spendFixture(t *testing.T) *Inputs {
 	t.Helper()
 	cfg := mustParse(t, `{"schema_version":"1","defaults":{"budget_usd":5.0}}`)
@@ -262,9 +235,6 @@ func spendFixture(t *testing.T) *Inputs {
 	return &Inputs{Repo: cfg, Personal: personal}
 }
 
-// TestResolveSpend pins the constraint split: the repository budget feeds
-// the estimate guard while the personal limit constrains beside it, and
-// the repository can never raise that limit.
 func TestResolveSpend(t *testing.T) {
 	res := resolveMust(t, spendFixture(t))
 	if res.Spend.GuardUSD == nil || *res.Spend.GuardUSD != 5.0 {
@@ -278,8 +248,6 @@ func TestResolveSpend(t *testing.T) {
 	}
 }
 
-// TestResolvePrivacy pins the exclusion constraint: matching paths are
-// withheld from model-facing exports without touching raw identity.
 func TestResolvePrivacy(t *testing.T) {
 	res := resolveMust(t, spendFixture(t))
 	if !res.Privacy.Excluded("hr/salaries.md") || res.Privacy.Excluded("api/server.go") {
@@ -290,7 +258,6 @@ func TestResolvePrivacy(t *testing.T) {
 	}
 }
 
-// scopeDefaultsFixture builds the vendored plus requirement-only input.
 func scopeDefaultsFixture(t *testing.T) *Resolved {
 	t.Helper()
 	cfg := mustParse(t, `{"schema_version":"1",
@@ -301,9 +268,6 @@ func scopeDefaultsFixture(t *testing.T) *Resolved {
 	return resolveMust(t, &Inputs{Repo: cfg, Files: []FileInput{{Path: "vendor/lib.go"}, {Path: "api.go"}}})
 }
 
-// TestResolveScopeDefaults pins per-path refinement: the last matching
-// scope wins the fields it provides while inherited per-field defaults
-// survive, with origins naming the winning scope.
 func TestResolveScopeDefaults(t *testing.T) {
 	res := scopeDefaultsFixture(t)
 	vendored := res.Files[0].Defaults
@@ -321,8 +285,6 @@ func TestResolveScopeDefaults(t *testing.T) {
 	}
 }
 
-// TestResolveRequirementOnlyScopeDefaults pins that requirement-only
-// scopes leave defaults alone while still accumulating requirements.
 func TestResolveRequirementOnlyScopeDefaults(t *testing.T) {
 	res := scopeDefaultsFixture(t)
 	if !res.Files[0].Requirements.RequireBind || res.Files[1].Requirements.RequireBind {

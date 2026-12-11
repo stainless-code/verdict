@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// fakeWindowsFS resolves a fixed set of existing paths (keyed by their slash
-// spelling, matched case-insensitively as Windows does) to OS-native long
-// spellings, as [filepath.EvalSymlinks] would there. Anything else does not
-// exist.
 func fakeWindowsFS(known map[string]string) func(string) (string, error) {
 	folded := map[string]string{}
 	for k, v := range known {
@@ -24,8 +20,6 @@ func fakeWindowsFS(known map[string]string) func(string) (string, error) {
 	}
 }
 
-// windowsFS models a runner whose temp directory is reachable through the
-// 8.3 short name RUNNER~1 and the long name runneradmin.
 var windowsFS = fakeWindowsFS(map[string]string{
 	"C:/Users/RUNNER~1/Temp/repo":             `C:\Users\runneradmin\Temp\repo`,
 	"C:/Users/runneradmin/Temp/repo":          `C:\Users\runneradmin\Temp\repo`,
@@ -37,10 +31,6 @@ var windowsFS = fakeWindowsFS(map[string]string{
 	"C:/Users/runneradmin/Temp/repo/sub/x.go": `C:\Users\runneradmin\Temp\repo\sub\x.go`,
 })
 
-// TestPhysicalPathWindowsShapes pins the resolver on Windows-shaped input on
-// every OS: a short name expands, backslashes and the drive letter
-// normalize, and a file that does not exist yet resolves through its
-// deepest existing ancestor.
 func TestPhysicalPathWindowsShapes(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
@@ -56,8 +46,6 @@ func TestPhysicalPathWindowsShapes(t *testing.T) {
 	}
 }
 
-// windowsServer is a server forced into Windows mode over one root spelled
-// with the short name, as a runner's temp directory is.
 func windowsServer(t *testing.T) (*Server, *servedRoot) {
 	t.Helper()
 	s := New(newConfig())
@@ -73,15 +61,9 @@ func windowsServer(t *testing.T) (*Server, *servedRoot) {
 	return s, &s.roots[0]
 }
 
-// TestResolveURIAcrossSpellings pins document confinement on Windows-shaped
-// spellings: the long name, a lower-cased drive and path, the short name, and
-// an encoded colon all reach the same file under the short-named root and
-// share its key; a sibling directory and a remote authority do not.
 func TestResolveURIAcrossSpellings(t *testing.T) {
 	t.Parallel()
 	s, _ := windowsServer(t)
-	// The key is the root's own spelling of the file, case-folded: written
-	// out literally, never derived through fileKey (the helper under test).
 	const want = "c:/users/runner~1/temp/repo/a.go"
 	for _, uri := range []string{
 		"file:///C:/Users/RUNNER~1/Temp/repo/a.go",
@@ -106,9 +88,6 @@ func TestResolveURIAcrossSpellings(t *testing.T) {
 	}
 }
 
-// TestLongNameDocumentGetsShortRootFindings pins the diagnostics side: a
-// document the client spells with the long name receives the findings the
-// short-named root holds for it.
 func TestLongNameDocumentGetsShortRootFindings(t *testing.T) {
 	t.Parallel()
 	s, root := windowsServer(t)
@@ -124,11 +103,6 @@ func TestLongNameDocumentGetsShortRootFindings(t *testing.T) {
 	}
 }
 
-// TestDocumentThroughSymlinkedSpelling reproduces the same bug class on the
-// host OS: the root is served through a symlinked spelling (as /var is for
-// /private/var on macOS), the client opens the file through the physical
-// spelling, and it still receives its findings under its own URI, with the
-// root's spelling of the file cleared, in both directions.
 func TestDocumentThroughSymlinkedSpelling(t *testing.T) {
 	t.Parallel()
 	target := fixtureRoot(t)
@@ -146,9 +120,6 @@ func TestDocumentThroughSymlinkedSpelling(t *testing.T) {
 	}
 }
 
-// checkSpelling serves one spelling of a root and opens notes.txt through
-// another: the document gets its findings under its own URI, and the root's
-// spelling (when different) is cleared.
 func checkSpelling(t *testing.T, served, openedRoot string) {
 	t.Helper()
 	s := startSession(t, newConfig(served))

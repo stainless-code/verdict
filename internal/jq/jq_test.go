@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestAltFalsey checks Alt treats null and false as absent.
 func TestAltFalsey(t *testing.T) {
 	if got := jq.Alt(nil, "b"); got != "b" {
 		t.Errorf("Alt(nil) = %v; want b", got)
@@ -24,7 +23,6 @@ func TestAltFalsey(t *testing.T) {
 	}
 }
 
-// TestStr checks the jq string rendering across JSON types.
 func TestStr(t *testing.T) {
 	tests := []struct {
 		name string
@@ -50,7 +48,6 @@ func TestStr(t *testing.T) {
 	}
 }
 
-// TestInterpNull checks interpolation renders null as empty.
 func TestInterpNull(t *testing.T) {
 	if got := jq.Interp(nil); got != "" {
 		t.Errorf("Interp(nil) = %q; want empty (interpolation stringifies null to nothing)", got)
@@ -60,11 +57,6 @@ func TestInterpNull(t *testing.T) {
 	}
 }
 
-// TestCanonNumber checks CanonNumber reproduces the bytes jq prints for the
-// same literal. Every want below is jq's literal output, recorded with
-// `printf '%s\n' <lit> | jq -c '.'` on jq 1.8.2 (decNumber build); jq keeps a
-// literal's significant digits and only moves the decimal point, so nothing
-// here is a float64 or int64 round trip.
 func TestCanonNumber(t *testing.T) {
 	tests := []struct{ give, want string }{
 		{"2", "2"},
@@ -77,8 +69,6 @@ func TestCanonNumber(t *testing.T) {
 		{"1e7", "1E+7"},
 		{"-1e7", "-1E+7"},
 		{"abc", "abc"},
-		// At and around 2^63: verdict used to convert to int64 here, which
-		// saturates to MaxInt64 on arm64 and wraps to MinInt64 on amd64.
 		{"9.2e18", "9.2E+18"},
 		{"9.223372036854775807e18", "9223372036854775807"},
 		{"9.223372036854775808e18", "9223372036854775808"},
@@ -87,8 +77,6 @@ func TestCanonNumber(t *testing.T) {
 		{"-9.223372036854775807e18", "-9223372036854775807"},
 		{"-9.223372036854775808e18", "-9223372036854775808"},
 		{"-1e19", "-1E+19"},
-		// The plain/exponential boundary (adjusted exponent -6) and the two
-		// zero spellings jq keeps.
 		{"1e-6", "0.000001"},
 		{"1e-7", "1E-7"},
 		{"0.0000010", "0.0000010"},
@@ -104,10 +92,6 @@ func TestCanonNumber(t *testing.T) {
 	}
 }
 
-// TestFloat checks a Go float64 renders the way jq prints a computed double.
-// Every want is jq's literal output, recorded with `jq -n '<give>+0*1'` on jq
-// 1.8.2 and identical on jq 1.7.1; routing the 'g' form through the literal
-// canonicalizer instead prints 1E+6 and 0.00001 here.
 func TestFloat(t *testing.T) {
 	tests := []struct{ give, want string }{
 		{"0.5", "0.5"},
@@ -141,7 +125,6 @@ func TestFloat(t *testing.T) {
 	}
 }
 
-// checkFloat fails unless every float renderer prints want for f.
 func checkFloat(t *testing.T, give string, f float64, want string) {
 	t.Helper()
 	renders := map[string]string{
@@ -154,7 +137,6 @@ func checkFloat(t *testing.T, give string, f float64, want string) {
 	}
 }
 
-// TestNumberRaw checks jq.Number encodes as a raw JSON number everywhere.
 func TestNumberRaw(t *testing.T) {
 	o := jq.NewObj("pr", jq.Number("47"), "nested", jq.NewObj("n", jq.Number("3")))
 	if got := o.MarshalCompact(); got != `{"pr":47,"nested":{"n":3}}` {
@@ -168,7 +150,6 @@ func TestNumberRaw(t *testing.T) {
 	}
 }
 
-// TestR checks the jq -r rendering: raw strings, pretty containers.
 func TestR(t *testing.T) {
 	if got := jq.R(map[string]any{"a": 1}); got != "{\n  \"a\": 1\n}" {
 		t.Errorf("R(object) = %q; want pretty", got)
@@ -187,7 +168,6 @@ func TestR(t *testing.T) {
 	}
 }
 
-// TestElementsObjectOrder checks Elements preserves object order.
 func TestElementsObjectOrder(t *testing.T) {
 	o := jq.NewObj("b", 1, "a", 2)
 	got := jq.Elements(o)
@@ -199,7 +179,6 @@ func TestElementsObjectOrder(t *testing.T) {
 	}
 }
 
-// TestOrderedRoundTrip checks ordered decode/encode round-trips.
 func TestOrderedRoundTrip(t *testing.T) {
 	doc, err := jq.DecodeOrdered([]byte(`{"b":1,"a":[1,{"z":null}],"c":"x"}`))
 	if err != nil {
@@ -218,7 +197,6 @@ func TestOrderedRoundTrip(t *testing.T) {
 	}
 }
 
-// intParsingCase is one strict digit-parsing leg.
 type intParsingCase struct {
 	name string
 	lit  string
@@ -226,9 +204,6 @@ type intParsingCase struct {
 	ok   bool
 }
 
-// intParsingCases pins the strict digit contract shared by every anchor
-// parser: leading zeros parse, signs/fractions/exponents/trailing junk
-// refuse, and a value past the int range refuses instead of wrapping.
 func intParsingCases() []intParsingCase {
 	maxInt := int(^uint(0) >> 1)
 	return []intParsingCase{
@@ -246,7 +221,6 @@ func intParsingCases() []intParsingCase {
 	}
 }
 
-// TestDigits pins the shared non-empty digit-run gate.
 func TestDigits(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -273,8 +247,6 @@ func TestDigits(t *testing.T) {
 	}
 }
 
-// TestIntOf pins the JSON number accessor: it accepts the digit form only and
-// refuses an overflowing literal rather than returning a wrapped int.
 func TestIntOf(t *testing.T) {
 	t.Parallel()
 	for _, tc := range intParsingCases() {
@@ -285,7 +257,6 @@ func TestIntOf(t *testing.T) {
 	}
 }
 
-// checkIntOf asserts one literal through both decoder spellings.
 func checkIntOf(t *testing.T, tc intParsingCase) {
 	t.Helper()
 	for _, v := range []any{jq.Number(tc.lit), json.Number(tc.lit)} {
@@ -296,8 +267,6 @@ func checkIntOf(t *testing.T, tc intParsingCase) {
 	}
 }
 
-// TestPrefixInt pins awk's no-sign prefix coercion: leading digits parse,
-// everything else follows awk, and an overflow refuses.
 func TestPrefixInt(t *testing.T) {
 	t.Parallel()
 	maxInt := int(^uint(0) >> 1)
@@ -329,8 +298,6 @@ func TestPrefixInt(t *testing.T) {
 	}
 }
 
-// TestSignedPrefixInt pins the KB counter's optional-minus variant, including
-// the minimum int (which fits) and the refusing overflow.
 func TestSignedPrefixInt(t *testing.T) {
 	t.Parallel()
 	minInt := -int(^uint(0)>>1) - 1
@@ -368,14 +335,6 @@ func TestSignedPrefixInt(t *testing.T) {
 	}
 }
 
-// TestDecodeOrderedRefusesStrayCloser pins that a closing bracket with no
-// opener after (or between) values is a refusal, not silently-dropped
-// garbage. Found by FuzzDecodeOrdered: `{"a":1}}` decoded as `{"a":1}`
-// because [json.Decoder.More] reports false in front of a closer and the old
-// tail check treated the resulting Token error as end-of-input.
-//
-// Break killed: restoring the old tail check (`if _, err := dec.Token();
-// err == nil { refuse }`) makes every row below succeed.
 func TestDecodeOrderedRefusesStrayCloser(t *testing.T) {
 	for _, in := range []string{`{"a":1}}`, `[1]]`, `{"a":1}` + "\n" + `]`, `}`, `{"a":1} {"b":2}}`} {
 		if v, err := jq.DecodeOrdered([]byte(in)); err == nil {
@@ -387,11 +346,6 @@ func TestDecodeOrderedRefusesStrayCloser(t *testing.T) {
 	}
 }
 
-// TestObjSetDeleteOrder pins the ordered-object editing contract: Set appends
-// a new key but never moves an existing one (jq's `+`), and Delete drops the
-// key from both the map and the order slice, leaving the rest in place
-// (jq's `del`). Break killed: inverting the `k != key` guard in Delete keeps
-// the deleted key in order (or drops the wrong one), failing both assertions.
 func TestObjSetDeleteOrder(t *testing.T) {
 	o := jq.NewObj("a", 1, "b", 2, "c", 3)
 	o.Set("a", 10)
@@ -408,10 +362,6 @@ func TestObjSetDeleteOrder(t *testing.T) {
 	}
 }
 
-// TestNewObjOddPairs pins the tolerant constructor: a trailing key with no
-// value is ignored rather than panicking on a short slice. Break killed:
-// relaxing the `i+1 < len(pairs)` guard to `i < len(pairs)` indexes past the
-// end and panics on the trailing key.
 func TestNewObjOddPairs(t *testing.T) {
 	o := jq.NewObj("a", 1, "dangling")
 	if got := o.MarshalCompact(); got != `{"a":1}` {
@@ -422,13 +372,6 @@ func TestNewObjOddPairs(t *testing.T) {
 	}
 }
 
-// TestPrettySortedKeys pins the pretty printer the findings stores are frozen
-// with (plain maps are key-sorted there): two-space indent, one trailing
-// newline, and no HTML escaping, so a diff hunk containing "<&>" round-trips
-// verbatim instead of an escaped \u003c sequence.
-//
-// Break killed: turning SetEscapeHTML back on or emptying the indent string
-// changes every byte of the expectation.
 func TestPrettySortedKeys(t *testing.T) {
 	want := "{\n  \"a\": \"<&>\",\n  \"b\": 2,\n  \"c\": [\n    1,\n    null\n  ]\n}\n"
 	got := jq.Pretty(map[string]any{"c": []any{1, nil}, "b": json.Number("2"), "a": "<&>"})

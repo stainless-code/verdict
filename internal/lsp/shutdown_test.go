@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// blockedRefresh starts a session whose next refresh blocks in the read
-// model until its context ends, and returns once that refresh is in flight.
 func blockedRefresh(t *testing.T, grace time.Duration) (*session, *blockingModel) {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -38,9 +36,6 @@ func blockedRefresh(t *testing.T, grace time.Duration) (*session, *blockingModel
 	return s, blocking
 }
 
-// TestShutdownDrainKeepsReading pins item 4: while shutdown drains, the read
-// loop still reads, so a $/cancelRequest for the blocked call is honored and
-// the shutdown answer follows the call's RequestCancelled.
 func TestShutdownDrainKeepsReading(t *testing.T) {
 	t.Parallel()
 	s, _ := blockedRefresh(t, time.Hour)
@@ -61,8 +56,6 @@ func TestShutdownDrainKeepsReading(t *testing.T) {
 	}
 }
 
-// TestShutdownGraceCancelsStragglers pins the grace period: a call still
-// running when it ends is canceled without any client message.
 func TestShutdownGraceCancelsStragglers(t *testing.T) {
 	t.Parallel()
 	s, _ := blockedRefresh(t, 10*time.Millisecond)
@@ -79,10 +72,6 @@ func TestShutdownGraceCancelsStragglers(t *testing.T) {
 	}
 }
 
-// TestExitDuringDrainIsClean pins that `exit` is read while shutdown still
-// drains: the read loop ends at once, the drain still answers the call the
-// client sent before shutdown (here canceled at the grace period), and the
-// session ends cleanly.
 func TestExitDuringDrainIsClean(t *testing.T) {
 	t.Parallel()
 	s, _ := blockedRefresh(t, 20*time.Millisecond)
@@ -98,9 +87,6 @@ func TestExitDuringDrainIsClean(t *testing.T) {
 	}
 }
 
-// TestExitDuringDrainDeliversAnswers pins the transcript case: a client that
-// pipelines a request, shutdown, and exit without waiting still receives the
-// request's real answer and the shutdown answer.
 func TestExitDuringDrainDeliversAnswers(t *testing.T) {
 	t.Parallel()
 	s, blocking := blockedRefresh(t, time.Hour)
@@ -120,9 +106,6 @@ func TestExitDuringDrainDeliversAnswers(t *testing.T) {
 	}
 }
 
-// TestShutdownDrainsInFlightRequests pins the drain itself: a request the
-// client sent before shutdown gets its real answer, never a cancellation,
-// and the shutdown answer follows it.
 func TestShutdownDrainsInFlightRequests(t *testing.T) {
 	t.Parallel()
 	s, blocking := blockedRefresh(t, time.Hour)
@@ -150,19 +133,12 @@ func TestShutdownDrainsInFlightRequests(t *testing.T) {
 	}
 }
 
-// TestSlowComposeNeverStallsTheReadLoop pins that a composition in flight
-// (a refresh blocked in the read model) does not stall the read loop: a
-// didOpen still publishes from the current state, a didSave queues its
-// recompose instead of waiting, and the $/cancelRequest behind them is read
-// and answered at once.
 func TestSlowComposeNeverStallsTheReadLoop(t *testing.T) {
 	t.Parallel()
 	s, _ := blockedRefresh(t, time.Hour)
 	root := s.server.cfg.Roots[0]
 	uri := fileURI(root, "notes.txt")
 	openDoc(s, uri, 2, notesText)
-	// The save's re-read must happen: the bundle moved under it, so the
-	// queued recompose is observable as notes.txt clearing.
 	writeBundle(t, root, "local-1",
 		findingJSON(sigCrit, "false-positive", "critical", "notes.txt", 2),
 		findingJSON(sigImp, "open", "important", "other.go", 4),

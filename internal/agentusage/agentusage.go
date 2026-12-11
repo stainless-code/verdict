@@ -19,12 +19,7 @@ import (
 )
 
 const (
-	// maxLineBytes bounds one structured-output line. A result object can
-	// carry the whole final message, so the bound is generous; a longer line
-	// marks the stream unmeasurable rather than half-read.
 	maxLineBytes = 4 << 20
-	// maxKeptBytes bounds every line one tap keeps; past it the stream is
-	// unmeasurable, never measured from the lines that fit.
 	maxKeptBytes = 32 << 20
 )
 
@@ -41,15 +36,10 @@ type Measurement struct {
 // is an [io.Writer] that never fails, safe for the one writer goroutine a
 // process's stdout has.
 type Tap struct { //nolint:govet // the stream fields read in lifecycle order, not by size
-	lines   [][]byte
-	last    []byte
-	pending []byte
-	// prices is the operator's price table a token-only format is priced
-	// from; the zero table prices nothing.
-	prices agentcatalog.Prices
-	// failure and detail are the stream's verdict over its own run, from the
-	// last record that stated one; "" while that was a clean stop. They are
-	// set as each line arrives, so a stream too large to price keeps them.
+	lines    [][]byte
+	last     []byte
+	pending  []byte
+	prices   agentcatalog.Prices
 	failure  string
 	detail   string
 	mu       sync.Mutex
@@ -129,7 +119,6 @@ func (t *Tap) feed(p []byte) {
 	}
 }
 
-// buffer appends to the current line, giving up on a line past the bound.
 func (t *Tap) buffer(p []byte) {
 	if t.skipping {
 		return
@@ -144,7 +133,6 @@ func (t *Tap) buffer(p []byte) {
 	t.pending = append(t.pending, p...)
 }
 
-// endLine settles one complete line.
 func (t *Tap) endLine() {
 	line := bytes.TrimSpace(t.pending)
 	skipped := t.skipping
@@ -153,8 +141,6 @@ func (t *Tap) endLine() {
 		return
 	}
 	t.last = append(t.last[:0], line...)
-	// A half-written object anywhere — not only at the end — means the
-	// stream lost bytes, so nothing read from it can be trusted.
 	cut := line[0] == '{' && !json.Valid(line)
 	t.judge(line, !cut)
 	if cut {
@@ -172,11 +158,6 @@ func (t *Tap) endLine() {
 	t.lines = append(t.lines, bytes.Clone(line))
 }
 
-// settled is the tap's view once the stream ended: the kept lines and the
-// final non-empty line, a trailing unterminated line included, with the price
-// table the measurement reads. ok is false when the stream cannot be
-// measured: an over-long line, an overflow, or an object line anywhere that
-// never finished.
 func (t *Tap) settled() (kept [][]byte, last []byte, prices agentcatalog.Prices, ok bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -184,15 +165,12 @@ func (t *Tap) settled() (kept [][]byte, last []byte, prices agentcatalog.Prices,
 	return t.lines, t.last, t.prices, !t.overflow
 }
 
-// flush settles a final line the stream never terminated.
 func (t *Tap) flush() {
 	if len(bytes.TrimSpace(t.pending)) > 0 || t.skipping {
 		t.endLine()
 	}
 }
 
-// keeps reports whether one line is one the format reads. The check is a
-// cheap substring screen; the parser validates every kept line in full.
 func keeps(format string, line []byte) bool {
 	if line[0] != '{' {
 		return false
@@ -206,7 +184,6 @@ func keeps(format string, line []byte) bool {
 		return bytes.Contains(line, []byte(piMessageEnd)) || bytes.Contains(line, []byte(piCompactionEnd)) ||
 			bytes.Contains(line, []byte(piAgentSettled))
 	}
-	// Claude's result is read from the final line alone.
 	return false
 }
 
@@ -270,7 +247,6 @@ func Sum(parts []Measurement) (usd, pricedBy string, ok bool) {
 	return spend.FormatRat(total), pricedBy, len(parts) > 0
 }
 
-// objects decodes kept lines that are each one JSON object, in order.
 func objects(lines [][]byte) []map[string]json.RawMessage {
 	objs := make([]map[string]json.RawMessage, 0, len(lines))
 	for _, line := range lines {
@@ -281,7 +257,6 @@ func objects(lines [][]byte) []map[string]json.RawMessage {
 	return objs
 }
 
-// object decodes one line as a JSON object.
 func object(line []byte) (map[string]json.RawMessage, bool) {
 	var obj map[string]json.RawMessage
 	if json.Unmarshal(line, &obj) != nil || obj == nil {
@@ -290,7 +265,6 @@ func object(line []byte) (map[string]json.RawMessage, bool) {
 	return obj, true
 }
 
-// str reads one string field.
 func str(obj map[string]json.RawMessage, key string) (string, bool) {
 	raw, ok := obj[key]
 	if !ok {
@@ -303,7 +277,6 @@ func str(obj map[string]json.RawMessage, key string) (string, bool) {
 	return s, true
 }
 
-// child reads one object field.
 func child(obj map[string]json.RawMessage, key string) (map[string]json.RawMessage, bool) {
 	raw, ok := obj[key]
 	if !ok {
@@ -312,9 +285,6 @@ func child(obj map[string]json.RawMessage, key string) (map[string]json.RawMessa
 	return object(raw)
 }
 
-// amount reads one field as a JSON number — never a quoted string — under
-// the cost scan's own literal bounds: finite, nonnegative, at most 64
-// characters, an exponent of at most 12 in magnitude.
 func amount(obj map[string]json.RawMessage, key string) (*big.Rat, bool) {
 	raw, ok := obj[key]
 	if !ok {
@@ -333,7 +303,6 @@ func amount(obj map[string]json.RawMessage, key string) (*big.Rat, bool) {
 	return spend.ParseAmount(num.String())
 }
 
-// count reads one field as a nonnegative whole number of tokens.
 func count(obj map[string]json.RawMessage, key string) (*big.Rat, bool) {
 	rat, ok := amount(obj, key)
 	if !ok || !rat.IsInt() {

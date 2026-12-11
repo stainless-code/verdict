@@ -55,9 +55,6 @@ const (
 // human contract. Filesystem probes inside stay native, and every caller
 // opens the returned path through the OS, which accepts the slash form on
 // Windows exactly like the native one.
-//
-// It refuses a name that is not exactly one path element, so no verb reads or
-// writes outside the bundle home however its positional was spelled.
 func ResolveBundleDir(root, pr string) (string, *core.RefusalError) {
 	local, ref := bundleDir(root, localPrefix+pr)
 	if ref != nil {
@@ -89,8 +86,6 @@ func ResolveWritableBundleDir(root, pr string) (string, *core.RefusalError) {
 	return dir, nil
 }
 
-// bundleDir resolves one already-chosen bundle name, in the slash form every
-// bundle path publishes.
 func bundleDir(root, name string) (string, *core.RefusalError) {
 	dir, ref := config.BundleDir(root, name)
 	if ref != nil {
@@ -99,12 +94,8 @@ func bundleDir(root, name string) (string, *core.RefusalError) {
 	return filepath.ToSlash(dir), nil
 }
 
-// repoRootTimeout bounds the git top-level probe: a hung git must not hang
-// the verb.
 const repoRootTimeout = 5 * time.Second
 
-// repoRootBudget is the budget, in nanoseconds, a test of another package gave
-// [RepoRoot]; zero keeps [repoRootTimeout].
 var repoRootBudget atomic.Int64
 
 // RepoRootBudgetForTest sets the budget [RepoRoot] gives its git probe for the
@@ -119,16 +110,12 @@ func RepoRootBudgetForTest(budget time.Duration) (restore func()) {
 	return func() { repoRootBudget.Store(prev) }
 }
 
-// absentCheckoutError marks a probe that ran and answered "no repository here";
-// every other probe failure (spawn, cap, cancellation) proves nothing.
 type absentCheckoutError struct{}
 
 func (absentCheckoutError) Error() string { return "no checkout" }
 
 var errNoCheckout error = absentCheckoutError{}
 
-// repoRootOutputCap bounds the probe's captured streams: a top-level path is
-// far shorter, so a capped stdout is never parsed as a legitimate root.
 const repoRootOutputCap = 4096
 
 // ErrRootUnresolved reports a root probe that could not answer: a failing git,
@@ -137,9 +124,6 @@ const repoRootOutputCap = 4096
 // broken probe cannot be mistaken for a verified absence of policy.
 var ErrRootUnresolved = errors.New("repository root unresolved")
 
-// rootUnresolvedError seals a failed probe behind ErrRootUnresolved: callers
-// match that sentinel, and [errors.Is] still answers for the underlying cause
-// (cancellation, a capability error), so neither is lost in the diagnostic.
 type rootUnresolvedError struct{ cause error }
 
 func (e rootUnresolvedError) Error() string {
@@ -149,22 +133,16 @@ func (e rootUnresolvedError) Error() string {
 // Unwrap exposes the sentinel and the cause, in that order.
 func (e rootUnresolvedError) Unwrap() []error { return []error{ErrRootUnresolved, e.cause} }
 
-// rootUnresolved seals a probe failure behind ErrRootUnresolved.
 func rootUnresolved(cause error) error { return rootUnresolvedError{cause: cause} }
 
-// noCheckoutError seals a probe that ran and answered "no repository here".
-// Only this answer may be read as an absent checkout, and the detail git
-// printed stays in the diagnostic.
 type noCheckoutError struct{ detail string }
 
 func (e noCheckoutError) Error() string { return errNoCheckout.Error() + ": " + e.detail }
 
 func (e noCheckoutError) Unwrap() error { return errNoCheckout }
 
-// noCheckout seals the observed "no repository" answer behind errNoCheckout.
 func noCheckout(detail string) error { return noCheckoutError{detail: detail} }
 
-// probeFailureError labels one failed probe step, keeping the cause matchable.
 type probeFailureError struct {
 	cause error
 	label string
@@ -174,7 +152,6 @@ func (e probeFailureError) Error() string { return e.label + ": " + e.cause.Erro
 
 func (e probeFailureError) Unwrap() error { return e.cause }
 
-// probeFailure labels one probe step, keeping the cause matchable.
 func probeFailure(label string, cause error) error {
 	return probeFailureError{cause: cause, label: label}
 }
@@ -191,8 +168,6 @@ func RepoRoot(ctx context.Context) (string, error) {
 	return repoRoot(ctx, cmp.Or(time.Duration(repoRootBudget.Load()), repoRootTimeout))
 }
 
-// repoRoot is RepoRoot under a caller-chosen probe budget, so a test whose
-// fixture process is slow to start measures the probe, not the budget.
 func repoRoot(ctx context.Context, budget time.Duration) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", rootUnresolved(err)
@@ -231,9 +206,6 @@ func canonicalTop(top string) string {
 	return cleaned
 }
 
-// probeFailed reports whether a probe error must surface as ErrRootUnresolved
-// instead of standing as proof that there is no checkout here: only a probe
-// that actually answered "no repository" may be read as absence.
 func probeFailed(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return true
@@ -241,7 +213,6 @@ func probeFailed(err error) bool {
 	return !errors.Is(err, errNoCheckout)
 }
 
-// gitTopLevel probes the git top level under the caller's context.
 func gitTopLevel(ctx context.Context, budget time.Duration) (string, error) {
 	probe, stop := context.WithTimeout(ctx, budget)
 	defer stop()
@@ -266,10 +237,6 @@ func gitTopLevel(ctx context.Context, budget time.Duration) (string, error) {
 	return strings.TrimSpace(res.Stdout), nil
 }
 
-// checkoutEvidence reports whether anything positively identifies a checkout
-// whose probe failed: a .git entry (directory or linked-worktree file) between
-// the working directory and the filesystem root, or an explicit Git root
-// override. An unreadable directory is an error, never absence.
 func checkoutEvidence() (bool, error) {
 	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_CEILING_DIRECTORIES"} {
 		if os.Getenv(key) != "" {
@@ -294,8 +261,6 @@ func InsideCheckout(dir string) (bool, error) {
 	return gitEntryAbove(dir)
 }
 
-// gitEntryAbove walks dir and its ancestors for a .git entry: a directory for a
-// normal checkout, a file for a linked worktree.
 func gitEntryAbove(dir string) (bool, error) {
 	for {
 		found, err := gitEntryAt(dir)
@@ -310,8 +275,6 @@ func gitEntryAbove(dir string) (bool, error) {
 	}
 }
 
-// gitEntryAt reports whether dir itself carries a .git entry. An unreadable
-// entry is an error, never absence.
 func gitEntryAt(dir string) (bool, error) {
 	entry := filepath.Join(dir, ".git")
 	switch _, err := os.Lstat(entry); {
@@ -324,8 +287,6 @@ func gitEntryAt(dir string) (bool, error) {
 	}
 }
 
-// sameDir reports whether the repository top level is the process working
-// directory, so the repo-relative spelling needs no directory prefix.
 func sameDir(top string) bool {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -402,9 +363,6 @@ func RepoKey(dir string) string {
 	return ""
 }
 
-// repoPrefix folds a review URL to its repository collection: the URL
-// without its trailing segment and slash (github .../pull/7 and gitlab
-// .../-/merge_requests/7 both shed the review number).
 func repoPrefix(url string) string {
 	trimmed := strings.TrimSuffix(url, "/")
 	if i := strings.LastIndex(trimmed, "/"); i > 0 {
@@ -600,13 +558,8 @@ func ReceiptIdentity(m map[string]any) string {
 	return head
 }
 
-// readStoreFile is [jq.CappedFile] behind a seam so tests can count the
-// store reads a [Bundle] performs.
 var readStoreFile = jq.CappedFile
 
-// decodeStore reads one capped bundle record and decodes it, reporting
-// whether a document was read. The cap is PRE-01's, so an oversized record is
-// unreadable here exactly as it is for every other store read.
 func decodeStore(path string, maxBytes int64) (any, bool) {
 	raw, err := readStoreFile(path, maxBytes)
 	if err != nil {
@@ -667,8 +620,6 @@ func neutralField(m map[string]any, field string) string {
 	}
 }
 
-// scalarOrEmpty renders a `jq -r '... // empty'` value: null, false, and
-// missing read "", everything else renders -r style.
 func scalarOrEmpty(v any) string {
 	if jq.Falsey(v) {
 		return ""
@@ -733,8 +684,6 @@ func RefuseUnsafeArtifacts(root, dir string, names ...string) *core.RefusalError
 	return nil
 }
 
-// bundlePath is path as a bundle refusal names it: relative to root, the
-// repository, in slash form on every platform.
 func bundlePath(root, path string) string {
 	return filepath.ToSlash(DisplayPath(root, path))
 }
@@ -750,7 +699,6 @@ func bundlePath(root, path string) string {
 // the repository, in slash form.
 func RefuseUnsafeBundle(root, dir string) *core.RefusalError {
 	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
-		// Nothing there yet: the launch creates its own files.
 		return nil
 	}
 	var ref *core.RefusalError
@@ -770,8 +718,6 @@ func RefuseUnsafeBundle(root, dir string) *core.RefusalError {
 	return ref
 }
 
-// walkCause is a walk failure without the OS path its error carries: the
-// refusal already names the bundle.
 func walkCause(err error) error {
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 		return pathErr.Err
@@ -779,8 +725,6 @@ func walkCause(err error) error {
 	return err
 }
 
-// unsafeBundleEntry is the refusal one walked entry earns, nil when it is
-// the bundle itself or safe.
 func unsafeBundleEntry(root, dir, path string, entry fs.DirEntry) *core.RefusalError {
 	why := unsafeEntry(path, entry)
 	if why == "" || path == dir {
@@ -791,8 +735,6 @@ func unsafeBundleEntry(root, dir, path string, entry fs.DirEntry) *core.RefusalE
 		"remove it, then re-run", bundlePath(root, path), why)}
 }
 
-// unsafeEntry names what makes one bundle entry unsafe, "" when it is a
-// plain directory or a singly linked regular file.
 func unsafeEntry(path string, entry fs.DirEntry) string {
 	mode := entry.Type()
 	switch {

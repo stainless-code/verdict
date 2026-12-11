@@ -8,12 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 )
 
-// credentialTable is the whole table one launch hides: [CredentialPaths] and
-// the relocation variables beside it, then every catalog row's login files
-// and their variables ([agentcatalog.Logins]), appended so the order of what
-// came before never moves. The reviewer's own row adds nothing, so its launch
-// reads its logins as it would outside — except those [CredentialPaths]
-// already lists, and all of them for a row that signs in from a copy.
 func credentialTable(reviewer string) ([]string, []credentialVar) {
 	rows := agentcatalog.All()
 	own := ownDeclaration(rows, reviewer)
@@ -30,7 +24,6 @@ func credentialTable(reviewer string) ([]string, []credentialVar) {
 	return paths, append(append([]credentialVar(nil), credentialEnv...), declared...)
 }
 
-// hiddenPaths is files, less those the reviewer reads, as host paths.
 func hiddenPaths(files, own []string) []string {
 	out := make([]string, 0, len(files))
 	for _, file := range files {
@@ -41,8 +34,6 @@ func hiddenPaths(files, own []string) []string {
 	return out
 }
 
-// ownDeclaration is what reviewer reads as it would outside: its row's
-// declaration, and nothing for a row that signs in from a copy.
 func ownDeclaration(rows []agentcatalog.Agent, reviewer string) *agentcatalog.Logins {
 	for i := range rows {
 		row := &rows[i]
@@ -53,7 +44,6 @@ func ownDeclaration(rows []agentcatalog.Agent, reviewer string) *agentcatalog.Lo
 	return new(agentcatalog.Logins)
 }
 
-// movedLogins is the entries a row's variables relocate.
 func movedLogins(logins *agentcatalog.Logins) []credentialVar {
 	var out []credentialVar
 	for _, moved := range logins.Moved {
@@ -66,7 +56,6 @@ func movedLogins(logins *agentcatalog.Logins) []credentialVar {
 	return out
 }
 
-// movedFiles is one entry for each login file the variable relocates.
 func movedFiles(files []string, moved agentcatalog.LoginVar) []credentialVar {
 	var out []credentialVar
 	for _, file := range files {
@@ -78,8 +67,6 @@ func movedFiles(files []string, moved agentcatalog.LoginVar) []credentialVar {
 	return out
 }
 
-// belowRoot is what of file is below root: all of it for HOME, nothing when
-// root is the file itself.
 func belowRoot(file, root string) (string, bool) {
 	switch root {
 	case "":

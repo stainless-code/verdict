@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// writeStore writes one fixture file into dir.
 func writeStore(t *testing.T, dir, name, content string) {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -17,7 +16,6 @@ func writeStore(t *testing.T, dir, name, content string) {
 	}
 }
 
-// checkBundleViews reads every accessor once and checks the fixture values.
 func checkBundleViews(t *testing.T, b *Bundle) {
 	t.Helper()
 	checkPrFields(t, b, prFields{head: "aaaa", base: "bbbb", state: "open", auth: "me"})
@@ -27,9 +25,6 @@ func checkBundleViews(t *testing.T, b *Bundle) {
 	checkReceipt(t, b, receipt{head: "aaaa", at: "2026-01-01T00:00:00Z", headOK: true, atOK: true})
 }
 
-// TestBundleReadsEachRecordOnce proves a Bundle decodes PR.json and
-// post.json at most once however many fields a run reads: the seam every
-// verb now shares, so post/record no longer pay one decode per field.
 func TestBundleReadsEachRecordOnce(t *testing.T) {
 	dir := t.TempDir()
 	writeStore(t, dir, "PR.json", `{"headRefOid":"aaaa","baseRefOid":"bbbb","state":"OPEN",`+
@@ -59,7 +54,6 @@ func TestBundleReadsEachRecordOnce(t *testing.T) {
 	}
 }
 
-// prFields is one expected provider-aware PR record view.
 type prFields struct {
 	head  string
 	base  string
@@ -67,7 +61,6 @@ type prFields struct {
 	auth  string
 }
 
-// checkPrFields compares one bundle view against want.
 func checkPrFields(t *testing.T, b *Bundle, want prFields) {
 	t.Helper()
 	if got := b.Head(); got != want.head {
@@ -84,9 +77,6 @@ func checkPrFields(t *testing.T, b *Bundle, want prFields) {
 	}
 }
 
-// TestBundleProviderAwareFields proves the provider switch: GitHub records
-// read the gh field names, normalized records read the neutral ones, missing
-// records read empty, and only the GitHub state is lowercased.
 func TestBundleProviderAwareFields(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -120,9 +110,6 @@ func TestBundleProviderAwareFields(t *testing.T) {
 	}
 }
 
-// TestPrFieldNonStringReadsEmpty pins the coercion every bundle reader now
-// shares: only a string field reads a value. A missing or non-string head
-// reads empty rather than rendering "null" or the raw number.
 func TestPrFieldNonStringReadsEmpty(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -148,7 +135,6 @@ func TestPrFieldNonStringReadsEmpty(t *testing.T) {
 	}
 }
 
-// receipt is one expected post-receipt view.
 type receipt struct {
 	head   string
 	at     string
@@ -156,7 +142,6 @@ type receipt struct {
 	atOK   bool
 }
 
-// checkReceipt compares one bundle's post receipt against want.
 func checkReceipt(t *testing.T, b *Bundle, want receipt) {
 	t.Helper()
 	head, headOK := b.PostedHead()
@@ -169,10 +154,6 @@ func checkReceipt(t *testing.T, b *Bundle, want receipt) {
 	}
 }
 
-// TestBundlePostedReceipt proves the post receipt accessors keep the frozen
-// `// empty` and `// "unknown time"` shapes: a JSON null record is readable
-// with no head, a non-object or garbage record is unreadable, and an explicit
-// (even empty) posted_at is present so the caller keeps its own default.
 func TestBundlePostedReceipt(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -210,14 +191,12 @@ func TestBundlePostedReceipt(t *testing.T) {
 	}
 }
 
-// marker is one expected provider-marker view.
 type marker struct {
 	value   string
 	str     string
 	present bool
 }
 
-// checkMarker compares one bundle's provider reads against want.
 func checkMarker(t *testing.T, b *Bundle, want marker) {
 	t.Helper()
 	got, present := b.ProviderMarker()
@@ -229,9 +208,6 @@ func checkMarker(t *testing.T, b *Bundle, want marker) {
 	}
 }
 
-// TestBundleProviderMarker proves the routing marker distinguishes absent
-// from present-but-not-a-string: post and adopt default only a missing marker
-// to github, while record's string-only read refuses anything exotic.
 func TestBundleProviderMarker(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -256,10 +232,7 @@ func TestBundleProviderMarker(t *testing.T) {
 	}
 }
 
-// TestBundleOverCapReadsEmpty proves PRE-01's cap still applies through the
-// shared Bundle: an over-cap PR record is unreadable, not allocated.
 func TestBundleOverCapReadsEmpty(t *testing.T) {
-	// A sparse file keeps the >8 MiB fixture cheap on disk.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "PR.json")
 	f, err := os.Create(path)

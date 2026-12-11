@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// TestInvalidParamsContract pins the exact JSON-RPC error code and message for
-// every usage-shaped failure on the argument surface: bad envelope params,
-// unknown tools, missing required values, wrong JSON types, hidden adapter
-// fields, and unknown keys. These strings are part of the agent contract.
-//
 //nolint:revive // the table reads as one assertion block
 func TestInvalidParamsContract(t *testing.T) {
 	t.Parallel()
@@ -79,8 +74,6 @@ func TestInvalidParamsContract(t *testing.T) {
 			want: `missing required argument "pr"`,
 		},
 		{
-			// ingest names its source format; the removed `--sarif` spelling
-			// had no MCP form beyond leaving `from` out, which now refuses.
 			name: "ingest without from",
 			line: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ingest","arguments":{"repo":"a/b","pr":"1","sarif":"scan.sarif"}}}`,
 			want: `missing required argument "from"`,
@@ -222,8 +215,6 @@ func TestHiddenToolErrorContract(t *testing.T) {
 	}
 }
 
-// TestUnknownToolErrorUnchanged proves a name the registry never mentions
-// keeps the old -32602 answer with no error data.
 func TestUnknownToolErrorUnchanged(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig()

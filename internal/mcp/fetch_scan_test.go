@@ -9,9 +9,6 @@ import (
 	fetchcore "github.com/stainless-code/verdict/internal/core/fetch"
 )
 
-// TestFetchLocalScanRejectsNull proves an explicit `"scan": null` refuses at
-// decode time while an omitted key keeps the default diff selector, and the
-// neighboring array flags decode unchanged.
 func TestFetchLocalScanRejectsNull(t *testing.T) {
 	cases := []struct {
 		name string
@@ -35,8 +32,6 @@ func TestFetchLocalScanRejectsNull(t *testing.T) {
 	}
 }
 
-// assertScanDecode pins one decode outcome: an error carrying deny, or the
-// expected scan operands.
 func assertScanDecode(t *testing.T, raw, deny string, scan []string) {
 	t.Helper()
 	req, err := decodeScanArgs(t, raw)
@@ -54,8 +49,6 @@ func assertScanDecode(t *testing.T, raw, deny string, scan []string) {
 	}
 }
 
-// decodeScanArgs decodes one fetch-local argument object, returning the request
-// and the decode error.
 func decodeScanArgs(t *testing.T, raw string) (*fetchcore.LocalRequest, error) {
 	t.Helper()
 	a, err := newArgs(json.RawMessage(raw))

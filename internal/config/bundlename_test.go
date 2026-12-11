@@ -5,15 +5,8 @@ import (
 	"testing"
 )
 
-// bundleNameMsg is the one line every bundle verb renders for a positional
-// that is not a single path element.
 const bundleNameMsg = "bundle name must be one path element (a PR number or fetch-local name), not a path"
 
-// TestBundleDirRefusesNonElementNames proves the shared guard admits exactly
-// one path element that keeps its own spelling on every host: every spelling
-// that would leave the bundle home, land on the home itself, or break a path
-// round-trip refuses with the one refusal the bundle verbs render, as does
-// every name Windows re-reads as another path or as a device.
 func TestBundleDirRefusesNonElementNames(t *testing.T) {
 	for _, name := range []string{
 		"",
@@ -48,7 +41,6 @@ func TestBundleDirRefusesNonElementNames(t *testing.T) {
 	}
 }
 
-// assertBundleDirRefused pins the refusal for one non-element name.
 func assertBundleDirRefused(t *testing.T, name string) {
 	t.Helper()
 	dir, ref := BundleDir("", name)
@@ -64,8 +56,6 @@ func assertBundleDirRefused(t *testing.T, name string) {
 	}
 }
 
-// TestBundleDirResolvesElementNames proves the names a bundle really carries
-// resolve to the bundle home, anchored at the given root.
 func TestBundleDirResolvesElementNames(t *testing.T) {
 	for _, tc := range []struct{ name, bundle, root, want string }{
 		{name: "pr number", bundle: "7", want: ".verdict/state/7"},
@@ -79,8 +69,6 @@ func TestBundleDirResolvesElementNames(t *testing.T) {
 	}
 }
 
-// assertBundleDirResolves pins the path one element name resolves to, in slash
-// form so the expectation reads the same on every platform.
 func assertBundleDirResolves(t *testing.T, root, bundle, want string) {
 	t.Helper()
 	dir, ref := BundleDir(root, bundle)

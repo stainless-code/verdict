@@ -6,14 +6,10 @@ import (
 	"os"
 )
 
-// A remembered device and inode number prove nothing about a file nobody holds:
-// ext4 gives the number of a removed one to the next made. So an identity that
-// is compared later comes from a [Held] file, closed only after the comparison.
-
 // Held is a file or directory kept open, so that no other has its device and
 // inode number until [Held.Close].
 type Held struct {
-	Info fs.FileInfo // taken from the open descriptor
+	Info fs.FileInfo
 	file *os.File
 }
 

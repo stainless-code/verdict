@@ -28,14 +28,12 @@ func InReplacedRoot(dir string) bool {
 // outermost directory rebuilt: a tmpfs, turned read-only before the closing
 // flags.
 func OwnView(argv []string, base string) []string {
-	// The rebuilt directories go between `--ro-bind / /` and /dev.
 	start := slices.Index(argv, "--ro-bind") + len([]string{"--ro-bind", "/", "/"})
 	end := slices.Index(argv, "--dev")
 	closing := slices.Index(argv, "--unshare-net")
 	if start > end || end > closing {
 		return argv
 	}
-	// Their read-only remounts are the last mounts.
 	remounts := closing
 	for remounts-remountArgs >= end && argv[remounts-remountArgs] == remountOption {
 		remounts -= remountArgs
@@ -51,10 +49,9 @@ const (
 	tmpfsOption   = "--tmpfs"
 	dirOption     = "--dir"
 	remountOption = "--remount-ro"
-	remountArgs   = 2 // the option and its path
+	remountArgs   = 2
 )
 
-// mountsUnder is the mounts of view at or below base.
 func mountsUnder(view []string, base string) []string {
 	var out []string
 	for len(view) > 0 {
@@ -65,7 +62,6 @@ func mountsUnder(view []string, base string) []string {
 	return out
 }
 
-// mountArgs is how many arguments a mount of a view takes, option included.
 func mountArgs(option string) int {
 	if option == tmpfsOption || option == dirOption {
 		return len([]string{option, "destination"})
@@ -73,8 +69,6 @@ func mountArgs(option string) int {
 	return len([]string{option, "source", "destination"})
 }
 
-// ownMount is mount when it is at or below base, its `--dir` of base read as a
-// tmpfs, and nothing otherwise.
 func ownMount(mount []string, base string) []string {
 	at := mount[len(mount)-1]
 	switch {
@@ -86,7 +80,6 @@ func ownMount(mount []string, base string) []string {
 	return mount
 }
 
-// remounted reports whether one of the remounts covers base.
 func remounted(remounts []string, base string) bool {
 	return base != "" && slices.ContainsFunc(remounts, func(dir string) bool {
 		return dir != remountOption && atOrBelow(base, dir)

@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// The attributes a snapshot reads for each file, and what their values mean.
 const (
 	attrFilter   = "filter"
 	attrIdent    = "ident"
@@ -21,21 +20,14 @@ const (
 	attrSet      = "set"
 	attrUnset    = "unset"
 	attrNone     = "unspecified"
-	// attrFields is the field count of one `check-attr -z` record.
-	attrFields = 3
+	attrFields   = 3
 )
 
-// pathAttrs is what a path's attributes select: the filter driver it names
-// and whether git's checkout expands its blob — `ident` writes `$Id: <id> $`
-// and `working-tree-encoding` re-encodes it — so its committed form is not
-// what any checkout holds.
 type pathAttrs struct {
 	filter  string
 	expands bool
 }
 
-// attributes reads the filter, ident, and working-tree-encoding attributes
-// of paths from the checkout, as `git add` reads them.
 func (g Git) attributes(ctx context.Context, paths []string) (map[string]pathAttrs, error) {
 	if len(paths) == 0 {
 		return map[string]pathAttrs{}, nil
@@ -58,7 +50,6 @@ func (g Git) attributes(ctx context.Context, paths []string) (map[string]pathAtt
 	return attrs, nil
 }
 
-// withAttr adds one attribute's value to a.
 func withAttr(a pathAttrs, name, value string) pathAttrs {
 	switch name {
 	case attrFilter:
@@ -71,7 +62,6 @@ func withAttr(a pathAttrs, name, value string) pathAttrs {
 	return a
 }
 
-// expanding lists, sorted, the paths whose checkout expands their blob.
 func expanding(attrs map[string]pathAttrs) []string {
 	var out []string
 	for _, path := range slices.Sorted(maps.Keys(attrs)) {
@@ -82,13 +72,6 @@ func expanding(attrs map[string]pathAttrs) []string {
 	return out
 }
 
-// expand writes each expanded path's cleaned blob (clean, by path) into
-// copyTo as git's checkout writes it, so a command sees `$Id: <id> $` or the
-// working-tree encoding where a checkout would, not the committed form. It
-// is git's own built-in conversion: `checkout-index` from a throwaway index
-// holding those blobs, with every configured filter driver switched off
-// ([gitcmd.FilterOptions]) and no hook (checkout-index runs none). Line
-// endings on those paths follow the checkout's own settings too.
 func (g Git) expand(ctx context.Context, b *hashBatch, clean map[string]string, expanded []string, copyTo string) error {
 	if len(expanded) == 0 {
 		return nil
@@ -120,9 +103,6 @@ func (g Git) expand(ctx context.Context, b *hashBatch, clean map[string]string, 
 	return err
 }
 
-// headBlobs returns, by path, the blob HEAD records for each of paths; a
-// path HEAD lacks (or an unborn HEAD) is absent. A path holding a newline
-// cannot be asked by name and is absent too.
 func (g Git) headBlobs(ctx context.Context, paths []string) (map[string]string, error) {
 	asked := slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return strings.ContainsAny(p, "\n\r") })
 	if len(asked) == 0 {

@@ -163,8 +163,6 @@ func TestDiffLinesHistogramMatchesGit(t *testing.T) { //nolint:gocognit,revive,c
 			writeGitFixtures(t, dir, tc.a, tc.b)
 			gitText := runGitHistogramDiff(t, dir)
 			if gitText == "" {
-				// Empty diff means identical; skip hunk comparison but ensure
-				// our DiffLines also reports no changes.
 				if len(tc.a) == len(tc.b) && strings.Join(tc.a, "\n") == strings.Join(tc.b, "\n") {
 					if countChanges(DiffLines(tc.a, tc.b)) != 0 {
 						t.Fatal("identical inputs should have no changes")
@@ -178,10 +176,6 @@ func TestDiffLinesHistogramMatchesGit(t *testing.T) { //nolint:gocognit,revive,c
 			if len(files) == 0 {
 				t.Fatal("git diff parse empty")
 			}
-			// Real hunk-boundary parity: deleted/added text per hunk must
-			// match our line diff. A delete-all/insert-all replacement
-			// (one huge del + one huge add) would produce many more changed
-			// lines than git and fail this comparison.
 			edits := DiffLines(tc.a, tc.b)
 			if strings.Join(reconstruct(edits), "\n") != strings.Join(tc.b, "\n") {
 				t.Fatalf("reconstruction want %q", tc.b)
@@ -194,8 +188,6 @@ func TestDiffLinesHistogramMatchesGit(t *testing.T) { //nolint:gocognit,revive,c
 			if !reflect.DeepEqual(gitDeletes, ourDeletes) || !reflect.DeepEqual(gitAdds, ourAdds) {
 				t.Fatalf("hunk parity mismatch:\ngit del %v add %v\nour del %v add %v", gitDeletes, gitAdds, ourDeletes, ourAdds)
 			}
-			// Mutation proof: delete-all/insert-all must fail the parity
-			// check (it would claim whole-file changes).
 			trivial := []Edit{
 				{Kind: EditDelete, Lines: tc.a},
 				{Kind: EditInsert, Lines: tc.b},
@@ -204,7 +196,6 @@ func TestDiffLinesHistogramMatchesGit(t *testing.T) { //nolint:gocognit,revive,c
 			if reflect.DeepEqual(trivialDel, gitDeletes) && reflect.DeepEqual(trivialAdd, gitAdds) {
 				t.Fatalf("trivial delete-all matched git for %q; test would not prove minimality", tc.name)
 			}
-			// Also prove our count is strictly minimal for cases with edits.
 			if len(tc.a) > 0 && len(tc.b) > 0 && (len(gitDeletes) < len(tc.a) || len(gitAdds) < len(tc.b)) {
 				if countChanges(trivial) <= countChanges(edits) {
 					t.Fatalf("trivial count %d <= our %d", countChanges(trivial), countChanges(edits))
@@ -262,10 +253,6 @@ func mustWrite(t *testing.T, path, body string) {
 }
 
 func TestParseHunkContentNotMetadata(t *testing.T) { //nolint:revive // metadata fixtures need exhaustive branch checks
-	// Inside an active hunk, lines that look like metadata must be hunk
-	// content: "-- ..." starts with '-' so it is a deletion, "+++ x"
-	// starts with '+' so it is an addition, "--- a/fake" is also a
-	// deletion. They must not be consumed as ---/+++ headers or index.
 	text := "diff --git a/a.txt b/a.txt\n" +
 		"index 1..2 100644\n" +
 		"--- a/a.txt\n" +
@@ -281,7 +268,6 @@ func TestParseHunkContentNotMetadata(t *testing.T) { //nolint:revive // metadata
 	if len(files) != 2 {
 		t.Fatalf("files = %d, want 2 (metadata inside hunk must not open a file)", len(files))
 	}
-	// First file: hunk must have consumed the three prefix lines as content.
 	f0 := files[0]
 	if len(f0.Hunks) != 1 {
 		t.Fatalf("hunks = %d, want 1", len(f0.Hunks))
@@ -289,7 +275,6 @@ func TestParseHunkContentNotMetadata(t *testing.T) { //nolint:revive // metadata
 	if len(f0.Hunks[0].Lines) != 3 {
 		t.Fatalf("hunk lines = %d, want 3 got %v", len(f0.Hunks[0].Lines), f0.Hunks[0].Lines)
 	}
-	// "--- a/fake" is a deletion (line starting with '-'), "+++ x" an addition.
 	if f0.Hunks[0].Lines[0].Kind != KindDel || f0.Hunks[0].Lines[0].Text != "-- a/fake" {
 		t.Fatalf("line0 = %+v, want del -- a/fake", f0.Hunks[0].Lines[0])
 	}
@@ -299,15 +284,12 @@ func TestParseHunkContentNotMetadata(t *testing.T) { //nolint:revive // metadata
 	if f0.Hunks[0].Lines[2].Kind != KindDel || f0.Hunks[0].Lines[2].Text != "- sql comment" {
 		t.Fatalf("line2 = %+v, want del - sql comment", f0.Hunks[0].Lines[2])
 	}
-	// After the hunk is exhausted, the next diff --git must still open a file.
 	if files[1].OldPath != "old.txt" || files[1].NewPath != "new.txt" {
 		t.Fatalf("second file paths = %q/%q", files[1].OldPath, files[1].NewPath)
 	}
 }
 
 func TestParseHunkIndexInsideHunk(t *testing.T) {
-	// A line "index ..." inside a hunk starting with space is context, not
-	// an outer index header. We emulate by a context line " index 1..2".
 	text := "diff --git a/a.txt b/a.txt\n" +
 		"index 1..2 100644\n" +
 		"--- a/a.txt\n" +
@@ -323,7 +305,6 @@ func TestParseHunkIndexInsideHunk(t *testing.T) {
 	if len(files) != 2 {
 		t.Fatalf("files = %d, want 2", len(files))
 	}
-	// The context line must be in the first file's hunk, not an index.
 	if files[0].Index != "1..2 100644" {
 		t.Fatalf("index = %q, want outer index", files[0].Index)
 	}
@@ -336,9 +317,6 @@ func TestParseHunkIndexInsideHunk(t *testing.T) {
 }
 
 func TestParseDiffOfDiff(t *testing.T) {
-	// A diff whose payload is itself a diff: inner "diff --git" lines are
-	// prefixed by the outer hunk marker (context/add) and must not open
-	// new files.
 	text := "diff --git a/outer b/outer\n" +
 		"index 1..2 100644\n" +
 		"--- a/outer\n" +
@@ -354,8 +332,6 @@ func TestParseDiffOfDiff(t *testing.T) {
 	if len(files) != 2 {
 		t.Fatalf("files = %d, want 2, got %+v", len(files), files)
 	}
-	// The outer file's hunk must hold the three lines, including the inner
-	// diff headers as content.
 	if len(files[0].Hunks[0].Lines) != 3 {
 		t.Fatalf("outer hunk lines = %d", len(files[0].Hunks[0].Lines))
 	}
@@ -369,8 +345,6 @@ func TestParseDiffOfDiff(t *testing.T) {
 }
 
 func TestParseNoNewlineMarkerSingleBackslash(t *testing.T) {
-	// Style/parser pin: the marker line is a single backslash
-	// "\ No newline at end of file" and must never become a content line.
 	text := "diff --git a/nl.txt b/nl.txt\n" +
 		"--- a/nl.txt\n" +
 		"+++ b/nl.txt\n" +
@@ -388,8 +362,6 @@ func TestParseNoNewlineMarkerSingleBackslash(t *testing.T) {
 }
 
 func TestParseHunkRemainTracksCounts(t *testing.T) {
-	// While oldRem/newRem are still >0, "--- " and "+++ " are content;
-	// after they expire the next hunk header is a header again.
 	text := "diff --git a/f b/f\n" +
 		"--- a/f\n" +
 		"+++ b/f\n" +
@@ -413,10 +385,6 @@ func TestParseHunkRemainTracksCounts(t *testing.T) {
 }
 
 func TestHistogramDeterminism(t *testing.T) {
-	// histogramAnchor used to iterate a Go map with strict '<', giving
-	// randomized tie-breaks (min=2 max=4 across runs). The fix scans a in
-	// index order with earliest-position tie-break. Run 64 times to prove
-	// one exact script.
 	a := []string{"a", "b", "a", "b", "x", "a", "b"}
 	b := []string{"a", "b", "a", "b", "y", "a", "b"}
 	const runs = 64
@@ -428,8 +396,6 @@ func TestHistogramDeterminism(t *testing.T) {
 			t.Fatalf("nondeterministic run %d: got %s want %s", i, editsString(got), firstStr)
 		}
 	}
-	// Pin the exact literal: the deterministic anchor is the earliest
-	// lowest-frequency line. For this tied input the anchor coalesces.
 	if got := reconstruct(first); !reflect.DeepEqual(got, b) {
 		t.Fatalf("reconstruct = %v want %v", got, b)
 	}
@@ -438,10 +404,6 @@ func TestHistogramDeterminism(t *testing.T) {
 	}
 }
 
-// TestHistogramDeterminismAnchorSensitive is the falsifiable tie-break pin: a
-// and b tie on total occurrences (a=6, b=6), so only the earliest-position
-// rule picks the anchor. Under the old map-iteration scan the anchor was
-// random; here it must be "a" every run and the script its exact literal.
 func TestHistogramDeterminismAnchorSensitive(t *testing.T) {
 	a := []string{"a", "a", "a", "a", "a", "b"}
 	b := []string{"b", "a", "b", "b", "b", "b"}

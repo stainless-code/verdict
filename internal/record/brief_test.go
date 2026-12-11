@@ -7,10 +7,8 @@ import (
 	"testing"
 )
 
-// briefSlug is the local bundle the brief merge tests record into.
 const briefSlug = "local-bm"
 
-// Stored brief fragments: one with a site, one outcome-only.
 const (
 	briefFirst = `,"brief":{"sites":[{"path":"notes.txt","line":3}],` +
 		`"outcome":"Reject duplicate deliveries before anything is enqueued."}`
@@ -19,8 +17,6 @@ const (
 	outcomeTwo  = "Drop the duplicate instead of merging it into the queue."
 )
 
-// briefBundle writes a local bundle whose one inline comment carries the given
-// brief fragment (empty means no brief key at all).
 func briefBundle(t *testing.T, dir, slug, brief string) {
 	t.Helper()
 	review := `{"schema_version":"1","body":"> ✅ Brief merge check with enough length to pass.","approved":false,` +
@@ -34,7 +30,6 @@ func briefBundle(t *testing.T, dir, slug, brief string) {
 	})
 }
 
-// recordBrief records one pass over the bundle and fails on a refusal.
 func recordBrief(t *testing.T, dir, brief string) {
 	t.Helper()
 	briefBundle(t, dir, briefSlug, brief)
@@ -43,7 +38,6 @@ func recordBrief(t *testing.T, dir, brief string) {
 	}
 }
 
-// storedEntry reads the bundle's one stored finding.
 func storedEntry(t *testing.T, dir, slug string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, ".verdict", "state", slug, "findings.json"))
@@ -60,7 +54,6 @@ func storedEntry(t *testing.T, dir, slug string) map[string]any {
 	return entries[0]
 }
 
-// storedBrief reads the stored finding's brief, nil when the key is absent.
 func storedBrief(t *testing.T, entry map[string]any) map[string]any {
 	t.Helper()
 	brief, ok := entry["brief"].(map[string]any)
@@ -70,7 +63,6 @@ func storedBrief(t *testing.T, entry map[string]any) map[string]any {
 	return brief
 }
 
-// briefOutcome reads a stored brief's outcome.
 func briefOutcome(t *testing.T, brief map[string]any) string {
 	t.Helper()
 	outcome, ok := brief["outcome"].(string)
@@ -80,8 +72,6 @@ func briefOutcome(t *testing.T, brief map[string]any) string {
 	return outcome
 }
 
-// TestBriefPreservedWithoutFresh proves a re-record whose comment carries no
-// brief keeps the stored one, under the same sig (one entry, not two).
 func TestBriefPreservedWithoutFresh(t *testing.T) {
 	dir := t.TempDir()
 	recordBrief(t, dir, briefFirst)
@@ -95,7 +85,6 @@ func TestBriefPreservedWithoutFresh(t *testing.T) {
 	}
 }
 
-// TestBriefReplacedByFresh proves a fresh brief replaces the stored one.
 func TestBriefReplacedByFresh(t *testing.T) {
 	dir := t.TempDir()
 	recordBrief(t, dir, briefFirst)

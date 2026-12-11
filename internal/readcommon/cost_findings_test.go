@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// writeStore writes relpath->content fixtures under dir.
 func writeStore(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	for rel, content := range files {
@@ -26,8 +25,6 @@ func writeStore(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-// costNum renders one cost number from the rollup object. The rollup
-// stores whole counts as Go ints and tokens as floats, so both read.
 func costNum(t *testing.T, cost *jq.Obj, key string) float64 {
 	t.Helper()
 	v, ok := cost.Get(key)
@@ -47,7 +44,6 @@ func costNum(t *testing.T, cost *jq.Obj, key string) float64 {
 	return 0
 }
 
-// TestCostRollupZeros checks the absent store reads zeros with null est.
 func TestCostRollupZeros(t *testing.T) {
 	t.Parallel()
 	res := readcommon.CostRollup(t.TempDir())
@@ -70,9 +66,6 @@ func TestCostRollupZeros(t *testing.T) {
 	}
 }
 
-// TestCostRollupMath checks the cache-split rollup: cached tokens are a
-// subset of input, totals hold input+output, and the estimate rounds to
-// four places.
 func TestCostRollupMath(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -99,7 +92,6 @@ func TestCostRollupMath(t *testing.T) {
 	}
 }
 
-// costTier renders one by_tier cell.
 func costTier(t *testing.T, cost *jq.Obj, tier, key string) float64 {
 	t.Helper()
 	byTier, ok := cost.Get("by_tier")
@@ -135,9 +127,6 @@ func costTier(t *testing.T, cost *jq.Obj, tier, key string) float64 {
 	return f
 }
 
-// TestCostRollupChunks checks the chunk merge: manifest names plus the
-// on-disk glob roll together, an unreadable chunk warns and skips, and
-// the budget receipts join preserves file key order.
 func TestCostRollupChunks(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -164,8 +153,6 @@ func TestCostRollupChunks(t *testing.T) {
 	checkReceiptOrder(t, res)
 }
 
-// checkReceiptOrder checks the single receipt kept the budget file's key
-// order (the passthrough contract).
 func checkReceiptOrder(t *testing.T, res readcommon.CostResult) {
 	t.Helper()
 	if len(res.Receipts) != 1 {
@@ -187,8 +174,6 @@ func checkReceiptOrder(t *testing.T, res readcommon.CostResult) {
 	}
 }
 
-// TestCostRollupUnreadable checks the unreadable top store warns and reads
-// zeros without failing.
 func TestCostRollupUnreadable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -202,7 +187,6 @@ func TestCostRollupUnreadable(t *testing.T) {
 	}
 }
 
-// refuseCode loads findings and returns the typed refusal code.
 func refuseCode(t *testing.T, dir, doc string) string {
 	t.Helper()
 	if doc != "" {
@@ -219,8 +203,6 @@ func refuseCode(t *testing.T, dir, doc string) string {
 	return ref.Code
 }
 
-// TestLoadFindings checks the store guard: missing reads missing-findings,
-// corrupt shapes read corrupt-store, and clean stores load.
 func TestLoadFindings(t *testing.T) {
 	t.Parallel()
 	entry := `{"kind":"inline","path":"notes.txt","sig":"s","status":"open"}`
@@ -251,8 +233,6 @@ func TestLoadFindings(t *testing.T) {
 	}
 }
 
-// TestLoadFindingsPresentButUnopenableIsCorrupt proves only a store that is
-// not there reads missing-findings: a reader may treat that one as empty.
 func TestLoadFindingsPresentButUnopenableIsCorrupt(t *testing.T) {
 	t.Parallel()
 	for name, seed := range map[string]func(t *testing.T, path string){
@@ -284,11 +264,6 @@ func seedDanglingLink(t *testing.T, path string) {
 	}
 }
 
-// TestCostRollupChunkShapeLossIsScopedToTheChunk pins whose loss a shape the
-// reader cannot price is: a chunk carrying an object-valued models field warns
-// under its own name and the chunks beside it still price. Folding the invalid
-// record into the merged set would drop every chunk's spend and blame
-// cost.json, a file the bad bytes never came from.
 func TestCostRollupChunkShapeLossIsScopedToTheChunk(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

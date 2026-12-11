@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestVerifiedEgressRows pins, literally, the rows a Linux review runs and the
-// hosts each may reach. A row or host added here without having been seen
-// through the proxy opens a way out for whatever that agent is talked into.
 func TestVerifiedEgressRows(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
@@ -27,8 +24,6 @@ func TestVerifiedEgressRows(t *testing.T) {
 	}
 }
 
-// egressRows is every row that carries egress settings, each checked for a
-// citation and canonical hosts.
 func egressRows(t *testing.T) map[string][]string {
 	t.Helper()
 	rows := map[string][]string{}
@@ -54,8 +49,6 @@ func checkEgressRow(t *testing.T, name string, row *Launch) {
 	}
 }
 
-// TestEgressHost: an entry opens exactly one destination, never a pattern and
-// never the host's own loopback.
 func TestEgressHost(t *testing.T) {
 	t.Parallel()
 	for entry, want := range map[string]string{
@@ -80,7 +73,6 @@ func TestEgressHost(t *testing.T) {
 	}
 }
 
-// TestEgressHostRefusals: what is not one destination opens nothing.
 func TestEgressHostRefusals(t *testing.T) {
 	t.Parallel()
 	const shape, port, loopback = "is not a host", "needs a port", "sandbox.loopback_ports"

@@ -2,16 +2,6 @@ package agentcatalog
 
 import "slices"
 
-// Nothing in a reviewed tree may change how the review agent runs (STA-583):
-// no plugin, hook, MCP server, command, agent, tool, skill, or setting. A
-// review launch's copy of the tree therefore holds none of the paths below,
-// at any depth. Every launch drops the whole union, whatever its row: CLIs
-// read one another's directories, and an agent defined in settings declares
-// no paths of its own.
-//
-// Instruction files (AGENTS.md, CLAUDE.md, GEMINI.md and the like) are text
-// the model reads and start nothing, so they stay in the copy.
-
 // ProjectConfig is what one CLI loads from the directory it starts in and its
 // parents: Paths are slash-form and relative to that directory, a `*` in the
 // last name standing for any run of characters, and Citation names the doc or
@@ -21,7 +11,6 @@ type ProjectConfig struct {
 	Paths    []string
 }
 
-// The names several rows read.
 const (
 	configAgents  = ".agents"
 	configAgent   = ".agent"

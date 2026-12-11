@@ -14,8 +14,6 @@ import (
 
 const otherBytes = "somebody else's file\n"
 
-// refusesLock asserts both entry points refuse the store's planted lock, naming
-// why and the remedy, and hand back no release.
 func refusesLock(t *testing.T, store, why string) {
 	t.Helper()
 	release, err := storelock.Acquire(store, storelock.DefaultWait)
@@ -38,7 +36,6 @@ func assertUnsafe(t *testing.T, release func(), err error, why string) {
 	}
 }
 
-// plantOther writes the file a link would reach.
 func plantOther(t *testing.T) (store, other string) {
 	t.Helper()
 	dir := t.TempDir()

@@ -10,9 +10,6 @@ import (
 )
 
 const (
-	// maxSessions caps the in-memory sessions one process hosts. A session is
-	// a few words of state and there is no session/close, so the cap is what
-	// keeps a looping client from growing the map without bound.
 	maxSessions   = 32
 	sessionPrefix = "sess_"
 	typeText      = "text"
@@ -34,8 +31,6 @@ const (
 	refNoAuth      = "no-auth-methods"
 )
 
-// unknownSession is the data of a -32002 answer: the requested id the spec
-// asks for, beside the same code, message, and hint every refusal carries.
 type unknownSession struct {
 	SessionID string `json:"sessionId"`
 	Code      string `json:"code"`
@@ -43,26 +38,18 @@ type unknownSession struct {
 	Hint      string `json:"hint"`
 }
 
-// sessionRefusal builds the -32002 data: the same code, message, and hint a
-// refusal carries, with the requested sessionId beside them.
 func sessionRefusal(sessionID, code, message, hint string) unknownSession {
 	return unknownSession{SessionID: sessionID, Code: code, Message: message, Hint: hint}
 }
 
-// session is one in-memory chat. It keeps no history: the only state is the
-// cancel hook of the prompt turn that is running, guarded by Server.callMu.
 type session struct {
 	cancel context.CancelFunc
 }
 
-// writeRefusal answers one request with an error whose data carries the same
-// code, message, and hint shape the extension methods' refusals do.
 func (s *Server) writeRefusal(id json.RawMessage, rpc int, code, message, hint string) {
 	s.writeErrorData(id, rpc, code+": "+message, refusalPayload{Code: code, Message: message, Hint: hint})
 }
 
-// handleAuthenticate answers the baseline method truthfully: initialize
-// advertises no auth methods, so no methodId can name one.
 func (s *Server) handleAuthenticate(req *rpcRequest) {
 	if len(req.ID) == 0 {
 		return
@@ -116,13 +103,6 @@ func decodeNewSession(raw json.RawMessage) (string, bool) {
 	return params.Cwd, servers == "" || servers == jsonNull || strings.HasPrefix(servers, "[")
 }
 
-// cwdRefusal is empty when cwd may open a session: --root stays authoritative,
-// so cwd must be absolute and be the served root or sit inside it, compared
-// after symlinks resolve. A cwd outside the root is refused the way a
-// traversal bundle is: before anything reads there. It fails closed: a path
-// that cannot be resolved (it does not exist, or a link on the way points
-// nowhere) is never judged by its spelling, because a lexical check would let
-// root/link/missing through when link leaves the root.
 func (s *Server) cwdRefusal(cwd string) string {
 	if !filepath.IsAbs(cwd) {
 		return "cwd must be an absolute path"
@@ -142,7 +122,6 @@ func (s *Server) cwdRefusal(cwd string) string {
 	return ""
 }
 
-// addSession registers one session, or reports that the cap is reached.
 func (s *Server) addSession() (string, bool) {
 	s.callMu.Lock()
 	defer s.callMu.Unlock()
@@ -154,7 +133,6 @@ func (s *Server) addSession() (string, bool) {
 	return id, true
 }
 
-// notify sends one session/update notification.
 func (s *Server) notify(sessionID string, update map[string]any) {
 	s.writeFrame(rpcNotification{
 		JSONRPC: jsonRPCVersion,
@@ -168,9 +146,6 @@ type promptBlock struct {
 	Text string `json:"text"`
 }
 
-// decodePrompt reads the session/prompt params: sessionId and the prompt
-// content-block array are both required. It returns the first non-blank text
-// block, the one a slash command arrives in; other block types are ignored.
 func decodePrompt(raw json.RawMessage) (sessionID, text string, ok bool) {
 	var params struct {
 		Prompt    *[]promptBlock `json:"prompt"`
@@ -187,9 +162,6 @@ func decodePrompt(raw json.RawMessage) (sessionID, text string, ok bool) {
 	return params.SessionID, "", true
 }
 
-// handlePrompt admits one prompt turn on the read loop, so the turn is
-// registered before the next frame is read: a session/cancel can never
-// overtake the prompt it names.
 func (s *Server) handlePrompt(ctx context.Context, req *rpcRequest) {
 	if len(req.ID) == 0 {
 		return
@@ -212,9 +184,6 @@ func (s *Server) handlePrompt(ctx context.Context, req *rpcRequest) {
 	}
 }
 
-// admitTurn registers and starts one turn under callMu, the lock Serve takes
-// to stop admitting before it waits, and returns the refusal code that kept
-// it out (empty when the turn started or the server is stopping).
 func (s *Server) admitTurn(ctx context.Context, req *rpcRequest, sessionID, text string) string {
 	s.callMu.Lock()
 	defer s.callMu.Unlock()
@@ -235,11 +204,6 @@ func (s *Server) admitTurn(ctx context.Context, req *rpcRequest, sessionID, text
 	return ""
 }
 
-// runPrompt answers one turn: stream the answer as agent_message_chunk
-// updates, then reply. A cancel before the reply, from session/cancel or
-// $/cancel_request, ends the turn with [stopCancelled], never an error.
-// The turn is released before the reply is written, so a client that sends
-// its next prompt the moment it reads the reply never meets a busy session.
 func (s *Server) runPrompt(ctx context.Context, id json.RawMessage, sessionID string, sess *session, text string) {
 	chunks, err := s.compose(ctx, text)
 	if err == nil {
@@ -275,8 +239,6 @@ func (s *Server) endTurn(key string, sess *session) {
 	cancel()
 }
 
-// handleSessionCancel is the session/cancel notification: it cancels the
-// named session's running turn, and does nothing for an idle or unknown one.
 func (s *Server) handleSessionCancel(req *rpcRequest) {
 	var params struct {
 		SessionID string `json:"sessionId"`

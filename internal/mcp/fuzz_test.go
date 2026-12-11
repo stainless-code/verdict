@@ -16,13 +16,6 @@ func (inertCommander) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{}, context.Canceled
 }
 
-// FuzzServeFrames drives the whole stdio loop with hostile frames and holds it
-// to the transport contract, using encoding/json and the input itself as the
-// oracle: stdout carries only JSON-RPC 2.0 response objects; each carries
-// exactly one of result and error; a response id is null or an id some input
-// frame carried; and no input line yields more than one response. Tool calls
-// run in a scratch cwd with an empty PATH and inert commanders, so nothing
-// the fuzzer builds can reach the host.
 func FuzzServeFrames(f *testing.F) {
 	for _, s := range []string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`,

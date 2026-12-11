@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestRuntimeBacktestScoreEnvelopeValidates proves the score envelope's data
-// block validates against the published backtest profile, and that
-// report.json is that same object: one shape, one schema.
 func TestRuntimeBacktestScoreEnvelopeValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	artifact := loadSchemaDocument(t, "backtest.schema.json")
@@ -59,9 +56,6 @@ func TestRuntimeBacktestScoreEnvelopeValidates(t *testing.T) {
 	}
 }
 
-// scoreRunDiff is the exact `git diff` bytes fetch-local's localDiff writes
-// into a replay bundle. It carries no built-in phrase for the mined kind, so
-// the finding must still name the defect.
 const scoreRunDiff = `diff --git a/main.go b/main.go
 index de4fcb3..e45f54f 100644
 --- a/main.go
@@ -73,7 +67,6 @@ index de4fcb3..e45f54f 100644
  }
 `
 
-// writeScoreRun plants one replayed PR whose review names the mined bug.
 func writeScoreRun(t *testing.T, root string) {
 	t.Helper()
 	writeFixture(t, filepath.Join(root, ".verdict", "backtest", "s1", "mine.json"),

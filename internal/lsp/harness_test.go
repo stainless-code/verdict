@@ -23,11 +23,10 @@ import (
 var fixedNow = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 
 const (
-	sigCrit = "c111111111111111111111111111111111111111"
-	sigImp  = "b222222222222222222222222222222222222222"
-	sigInfo = "d333333333333333333333333333333333333333"
-	headB   = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	// notesText is the working tree the fixture diff reviewed.
+	sigCrit   = "c111111111111111111111111111111111111111"
+	sigImp    = "b222222222222222222222222222222222222222"
+	sigInfo   = "d333333333333333333333333333333333333333"
+	headB     = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	notesText = "top\nnew line\nbottom\n"
 )
 
@@ -46,7 +45,6 @@ func writeFile(t *testing.T, base, rel, content string) {
 	}
 }
 
-// findingJSON renders one inline store record.
 func findingJSON(sig, status, severity, path string, line int) string {
 	return fmt.Sprintf(`{"kind":"inline","path":%q,"side":"RIGHT","line":%d,"anchored":true,`+
 		`"body":"Finding %s body with enough substance.","suggestion":null,"inBounds":true,`+
@@ -55,8 +53,6 @@ func findingJSON(sig, status, severity, path string, line int) string {
 		path, line, sig[:8], severity, sig, status)
 }
 
-// writeBundle writes one local bundle with the fixture diff and the given
-// findings.
 func writeBundle(t *testing.T, root, name string, findings ...string) {
 	t.Helper()
 	dir := ".verdict/state/" + name + "/"
@@ -67,8 +63,6 @@ func writeBundle(t *testing.T, root, name string, findings ...string) {
 	writeFile(t, root, dir+"findings.json", "["+strings.Join(findings, ",")+"]")
 }
 
-// fixtureRoot is a repository with one local bundle: a critical finding on
-// notes.txt:2 and an important one on other.go:4.
 func fixtureRoot(t *testing.T) string {
 	t.Helper()
 	root := checkout(t)
@@ -89,7 +83,6 @@ func checkout(t *testing.T) string {
 	return dir
 }
 
-// gitInit makes dir an empty git checkout.
 func gitInit(t *testing.T, dir string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", "init", "-q")
@@ -99,7 +92,6 @@ func gitInit(t *testing.T, dir string) {
 	}
 }
 
-// gitAdd stages files of a checkout: verify runs on a snapshot of the index.
 func gitAdd(t *testing.T, dir string, files ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", append([]string{"add", "--"}, files...)...)
@@ -109,7 +101,6 @@ func gitAdd(t *testing.T, dir string, files ...string) {
 	}
 }
 
-// logs returns the window/logMessage texts among frames.
 func logs(t *testing.T, frames []wireFrame) []string {
 	t.Helper()
 	var out []string
@@ -126,7 +117,6 @@ func logs(t *testing.T, frames []wireFrame) []string {
 	return out
 }
 
-// wireFrame is one decoded server frame.
 type wireFrame struct {
 	Error  *rpcError `json:"error"`
 	Method string    `json:"method"`
@@ -136,7 +126,6 @@ type wireFrame struct {
 	Result json.RawMessage `json:"result"`
 }
 
-// session drives one Serve over pipes and collects every frame it writes.
 type session struct {
 	readErr error
 	writes  chan []byte
@@ -149,9 +138,6 @@ type session struct {
 	mu      sync.Mutex
 }
 
-// newConfig is a session config whose path walks never run out of budget:
-// a walk the test needs resolved resolves however slow the machine is, and
-// a test that needs a timeout makes one with a gatedEval.
 func newConfig(roots ...string) *Config {
 	return &Config{
 		Version: "1.2.3",
@@ -168,8 +154,6 @@ func startSession(t *testing.T, cfg *Config) *session {
 	return startSessionCtx(context.Background(), t, cfg)
 }
 
-// startSessionCtx is startSession with the session's own context, so a test
-// can cancel it the way a client that dies does.
 func startSessionCtx(ctx context.Context, t *testing.T, cfg *Config) *session {
 	t.Helper()
 	inR, inW := io.Pipe()
@@ -192,9 +176,6 @@ func startSessionCtx(ctx context.Context, t *testing.T, cfg *Config) *session {
 	return s
 }
 
-// collect decodes every stdout frame into the log. It returns at stdout EOF,
-// which Serve's closing of the pipe guarantees comes after the last frame,
-// and closes drained so a wait can be sure the log is complete.
 func (s *session) collect(r io.Reader) {
 	defer close(s.drained)
 	br := bufio.NewReader(r)
@@ -213,7 +194,6 @@ func (s *session) collect(r io.Reader) {
 	}
 }
 
-// append decodes one stdout body into the frame log.
 func (s *session) append(body []byte) error {
 	f := wireFrame{raw: string(body)}
 	if err := json.Unmarshal(body, &f); err != nil {
@@ -225,14 +205,12 @@ func (s *session) append(body []byte) error {
 	return nil
 }
 
-// fail records a stdout that is not pure frames; snapshot reports it.
 func (s *session) fail(err error) {
 	s.mu.Lock()
 	s.readErr = err
 	s.mu.Unlock()
 }
 
-// wantError fails unless f is an error response with code.
 func wantError(t *testing.T, what string, f *wireFrame, code int) {
 	t.Helper()
 	if f.Error == nil || f.Error.Code != code {
@@ -244,19 +222,14 @@ func (s *session) sendRaw(body string) {
 	s.sendBytes(encodeFrame([]byte(body)))
 }
 
-// sendBytes queues raw stdin bytes. A writer goroutine owns the pipe, so a
-// server that stops reading (the bug a test hunts) fails the test's wait
-// instead of blocking the test goroutine on the write.
 func (s *session) sendBytes(raw []byte) {
 	s.writes <- raw
 }
 
-// closeInput queues stdin EOF after every pending write.
 func (s *session) closeInput() {
 	s.writes <- nil
 }
 
-// pump writes queued stdin bytes in order; nil closes stdin.
 func (s *session) pump() {
 	for raw := range s.writes {
 		if raw == nil {
@@ -288,7 +261,6 @@ func mustJSON(t *testing.T, v any) string {
 	return string(raw)
 }
 
-// snapshot returns a copy of every frame read so far.
 func (s *session) snapshot() []wireFrame {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -298,8 +270,6 @@ func (s *session) snapshot() []wireFrame {
 	return append([]wireFrame(nil), s.frames...)
 }
 
-// awaitResponse waits for the response to id and returns every frame read
-// before it (in order) and the response itself.
 func (s *session) awaitResponse(id int) ([]wireFrame, wireFrame) {
 	s.t.Helper()
 	want := strconv.Itoa(id)
@@ -318,10 +288,6 @@ func (s *session) awaitResponse(id int) ([]wireFrame, wireFrame) {
 	return before, resp
 }
 
-// barrier sends a request the server answers inline (an unknown method)
-// and returns the frames written since mark, before that answer. Because
-// notifications run inline in arrival order, a notification that published
-// nothing leaves this slice empty: the proof is a frame count, not a timer.
 func (s *session) barrier(id, mark int) []wireFrame {
 	s.t.Helper()
 	s.request(id, "verdict/barrier", nil)
@@ -332,8 +298,6 @@ func (s *session) barrier(id, mark int) []wireFrame {
 	return before[mark:]
 }
 
-// literalClient is the capabilities of an editor with code action literal
-// support that names no hover format.
 func literalClient() map[string]any {
 	return map[string]any{"textDocument": map[string]any{"codeAction": map[string]any{
 		"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}},
@@ -356,7 +320,6 @@ func (s *session) initializeAs(id int, capabilities, initOptions any) wireFrame 
 	return resp
 }
 
-// finish sends shutdown and exit and returns Serve's result.
 func (s *session) finish(id int) error {
 	s.t.Helper()
 	s.request(id, methodShutdown, nil)
@@ -368,10 +331,6 @@ func (s *session) finish(id int) error {
 	return s.wait()
 }
 
-// wait returns Serve's result once Serve has returned and the collector has
-// read every frame it wrote, so a snapshot taken afterwards is complete.
-// Serve returning alone is not enough: the collector may still be decoding
-// the last body.
 func (s *session) wait() error {
 	s.t.Helper()
 	var err error
@@ -394,9 +353,6 @@ func (s *session) wait() error {
 	return err
 }
 
-// fileURI is the one way a test spells a file URI: the server's own
-// rendering for this OS (`file:///C:/...` on Windows, forward slashes,
-// percent-escaped), so a test URI and a published one compare as strings.
 func fileURI(root, rel string) string {
 	r := newServedRoot(root, runtime.GOOS == "windows")
 	return r.uriFor(rel)
@@ -408,7 +364,6 @@ func openDoc(s *session, uri string, version int, text string) {
 	}})
 }
 
-// publishes decodes every publishDiagnostics frame in frames.
 func publishes(t *testing.T, frames []wireFrame) []publishParams {
 	t.Helper()
 	var out []publishParams
@@ -443,8 +398,6 @@ func countMethod(frames []wireFrame, method string) int {
 	return n
 }
 
-// summarize renders each publish as one `uri v<version> sig,sig` line, so a
-// test compares a whole sequence against one literal.
 func summarize(ps []publishParams) string {
 	lines := make([]string, 0, len(ps))
 	for i := range ps {

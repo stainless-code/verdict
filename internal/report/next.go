@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// next envelope one-liners and the complete-coverage percentage, named so the
-// two render paths cannot drift from the prose a caller reads.
 const (
 	nextVerb        = "next"
 	nextNone        = "none — nothing to act on"
@@ -40,8 +38,6 @@ func RunNext(ctx context.Context, r *cli.Runner, args []string, req Request) int
 	if resp.StoreUnreadable {
 		return nextStoreError(r, resp)
 	}
-	// resp.Human is one line, or the coverage block whose builder folds each
-	// value it quotes into its own line.
 	fmt.Fprintln(r.Human, resp.Human)
 	if !r.JSONMode {
 		return cli.ExitOK
@@ -49,8 +45,6 @@ func RunNext(ctx context.Context, r *cli.Runner, args []string, req Request) int
 	return renderNextJSON(r, req, resp, covMode)
 }
 
-// callNext dispatches to the finding or the coverage mode. Coverage has its own
-// entry point, so the two modes never share a path that could drift.
 func callNext(ctx context.Context, r *cli.Runner, req Request, statusF string, covMode bool) (*core.NextResponse, *core.RefusalError) {
 	call := &core.NextRequest{
 		ReadRequest: readRequest(r, req),
@@ -65,7 +59,6 @@ func callNext(ctx context.Context, r *cli.Runner, req Request, statusF string, c
 	return reportcore.RunNext(ctx, call)
 }
 
-// renderNextJSON writes the machine envelope for either mode.
 func renderNextJSON(r *cli.Runner, req Request, resp *core.NextResponse, covMode bool) int {
 	if covMode {
 		r.Emit(nextVerb, req.Repo, req.Pr, resp.At, coverageNextLine(resp.Coverage),
@@ -86,19 +79,12 @@ func renderNextJSON(r *cli.Runner, req Request, resp *core.NextResponse, covMode
 	return cli.ExitOK
 }
 
-// nextFlags is one parse of the next arguments: the status filter, whether the
-// caller set it, and whether coverage mode was selected.
 type nextFlags struct {
 	status    string
 	statusSet bool
 	coverage  bool
 }
 
-// parseNextFlags parses the next flags: --status takes any value (report
-// validates it), --coverage selects the read mode, --json flips machine mode.
-// --coverage and --status are mutually exclusive: one picks a finding mode, the
-// other a coverage mode, so combining them is a usage error rather than a
-// silent precedence rule.
 func parseNextFlags(r *cli.Runner, args []string) (string, bool, int, bool) {
 	flags, code, done := parseNextArgs(r, args)
 	if done {
@@ -110,7 +96,6 @@ func parseNextFlags(r *cli.Runner, args []string) (string, bool, int, bool) {
 	return flags.status, flags.coverage, 0, false
 }
 
-// parseNextArgs walks the arguments once and reports the flags it understood.
 func parseNextArgs(r *cli.Runner, args []string) (nextFlags, int, bool) {
 	flags := nextFlags{status: statusOpen}
 	for i := 0; i < len(args); {
@@ -132,8 +117,6 @@ func parseNextArgs(r *cli.Runner, args []string) (nextFlags, int, bool) {
 	return flags, 0, false
 }
 
-// coverageNextLine is the envelope's one-line next action for the coverage
-// mode: a nudge, never a gate.
 func coverageNextLine(rep *core.CoverageReport) string {
 	switch {
 	case rep == nil:
@@ -147,9 +130,6 @@ func coverageNextLine(rep *core.CoverageReport) string {
 	}
 }
 
-// nextStoreError owns the unreadable-store path: in machine mode the
-// report envelope renders from the classified refusal (nil means the
-// invalid-status path produced no report), else the fixed human line.
 func nextStoreError(r *cli.Runner, resp *core.NextResponse) int {
 	ref := resp.ReportRefusal
 	code := cli.ExitRefused

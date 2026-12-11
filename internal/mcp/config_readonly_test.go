@@ -13,9 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/controls"
 )
 
-// configCapture writes the run bundle the config tool explains: a genuine
-// resolution of a repository default and a contradicting vendored scope over
-// two reviewed paths, persisted with the controls the explain path requires.
 func configCapture(t *testing.T) {
 	t.Helper()
 	repo, ref := config.Parse([]byte(`{"schema_version":"1",
@@ -53,8 +50,6 @@ func configCapture(t *testing.T) {
 	}
 }
 
-// configCall drives one real tools/call frame through the server and returns
-// the call result's structuredContent.
 func configCall(t *testing.T, args string) map[string]any {
 	t.Helper()
 	cfg := testConfig()
@@ -79,8 +74,6 @@ func configCall(t *testing.T, args string) map[string]any {
 	return data
 }
 
-// treeDigest fingerprints every file under root, so a read-only assertion can
-// prove the call wrote nothing at all.
 func treeDigest(t *testing.T) string {
 	t.Helper()
 	var paths []string
@@ -110,10 +103,6 @@ func treeDigest(t *testing.T) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-// TestConfigExplainReportsCaptureAndWritesNothing drives the actual binder: the
-// explained files and shadowed values come from the saved capture, survive a
-// changed environment and working configuration, and the call leaves the tree
-// byte-identical.
 func TestConfigExplainReportsCaptureAndWritesNothing(t *testing.T) {
 	fixture(t)
 	configCapture(t)
@@ -134,8 +123,6 @@ func TestConfigExplainReportsCaptureAndWritesNothing(t *testing.T) {
 	}
 }
 
-// assertCapturedFiles checks the reported values, layers, and shadows against
-// independent literals: the vendored file's scope beats the repository default.
 func assertCapturedFiles(t *testing.T, data map[string]any) {
 	t.Helper()
 	vendored, ordinary := configFiles(t, data)
@@ -145,7 +132,6 @@ func assertCapturedFiles(t *testing.T, data map[string]any) {
 	assertRootShadow(t, data)
 }
 
-// configFiles returns the two reported files in captured review order.
 func configFiles(t *testing.T, data map[string]any) (map[string]any, map[string]any) {
 	t.Helper()
 	files, ok := data["files"].([]any)
@@ -163,8 +149,6 @@ func configFiles(t *testing.T, data map[string]any) (map[string]any, map[string]
 	return vendored, ordinary
 }
 
-// assertVendoredShadow checks the scoped file reports the repository value its
-// scope overrode.
 func assertVendoredShadow(t *testing.T, vendored map[string]any) {
 	t.Helper()
 	shadowed, ok := vendored["shadowed"].([]any)
@@ -177,7 +161,6 @@ func assertVendoredShadow(t *testing.T, vendored map[string]any) {
 	}
 }
 
-// assertRootShadow checks the root defaults report their captured losers.
 func assertRootShadow(t *testing.T, data map[string]any) {
 	t.Helper()
 	root, ok := data["shadowed"].([]any)
@@ -186,7 +169,6 @@ func assertRootShadow(t *testing.T, data map[string]any) {
 	}
 }
 
-// assertFileEffort checks one file reports the wanted key value and layer.
 func assertFileEffort(t *testing.T, file map[string]any, want, layer string) {
 	t.Helper()
 	value, ok := fileValue(t, file, "effort")
@@ -198,7 +180,6 @@ func assertFileEffort(t *testing.T, file map[string]any, want, layer string) {
 	}
 }
 
-// fileValue finds one reported key in a file's values.
 func fileValue(t *testing.T, file map[string]any, key string) (map[string]any, bool) {
 	t.Helper()
 	values, ok := file["values"].([]any)
@@ -213,9 +194,6 @@ func fileValue(t *testing.T, file map[string]any, key string) (map[string]any, b
 	return nil, false
 }
 
-// TestConfigPreviewReportsProposedFileAndWritesNothing drives the binder's
-// preview path: the proposed values appear as a prospective untrusted read and
-// nothing on disk changes.
 func TestConfigPreviewReportsProposedFileAndWritesNothing(t *testing.T) {
 	fixture(t)
 	configCapture(t)
@@ -236,7 +214,6 @@ func TestConfigPreviewReportsProposedFileAndWritesNothing(t *testing.T) {
 	}
 }
 
-// assertPreviewEffort checks the prospective values carry the proposed effort.
 func assertPreviewEffort(t *testing.T, data map[string]any) {
 	t.Helper()
 	values, ok := data["values"].([]any)
@@ -252,7 +229,6 @@ func assertPreviewEffort(t *testing.T, data map[string]any) {
 	}
 }
 
-// previewValue finds one reported key in the preview's flat values.
 func previewValue(values []any, key string) (map[string]any, bool) {
 	for _, v := range values {
 		if value, ok := v.(map[string]any); ok && value["key"] == key {
@@ -262,7 +238,6 @@ func previewValue(values []any, key string) (map[string]any, bool) {
 	return nil, false
 }
 
-// quoteJSON renders one string as a JSON literal for an arguments payload.
 func quoteJSON(t *testing.T, s string) string {
 	t.Helper()
 	raw, err := json.Marshal(s)

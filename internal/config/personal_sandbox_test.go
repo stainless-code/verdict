@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// TestPersonalSandboxLoopbackPorts pins the review sandbox allowance shape:
-// every listed port reads back in order, and an absent section lists nothing.
 func TestPersonalSandboxLoopbackPorts(t *testing.T) {
 	got, ref := ParsePersonal([]byte(`{"sandbox":{"loopback_ports":[11434,1234]}}`))
 	if ref != nil {
@@ -26,8 +24,6 @@ func TestPersonalSandboxLoopbackPorts(t *testing.T) {
 	}
 }
 
-// TestPersonalSandboxUnixSockets: each verb's allowance is its own, and
-// neither is on unless written.
 func TestPersonalSandboxUnixSockets(t *testing.T) {
 	for give, want := range map[string][2]bool{
 		`{}`:             {},
@@ -45,7 +41,6 @@ func TestPersonalSandboxUnixSockets(t *testing.T) {
 	}
 }
 
-// cappedPorts renders a loopback_ports list of n distinct ports.
 func cappedPorts(n int) string {
 	ports := make([]string, 0, n)
 	for i := range n {
@@ -54,8 +49,6 @@ func cappedPorts(n int) string {
 	return `{"sandbox":{"loopback_ports":[` + strings.Join(ports, ",") + `]}}`
 }
 
-// TestPersonalSandboxAcceptsAListAtTheCap pins the cap as inclusive: the
-// refusal table only proves one entry past it.
 func TestPersonalSandboxAcceptsAListAtTheCap(t *testing.T) {
 	got, ref := ParsePersonal([]byte(cappedPorts(64)))
 	if ref != nil {
@@ -66,9 +59,6 @@ func TestPersonalSandboxAcceptsAListAtTheCap(t *testing.T) {
 	}
 }
 
-// TestPersonalSandboxRefusals proves the allowance fails closed: a value that
-// is not a port refuses bad-settings naming the key, so a typo narrows the
-// allowance instead of widening it.
 func TestPersonalSandboxRefusals(t *testing.T) {
 	tests := []struct {
 		name string
@@ -104,8 +94,6 @@ func TestPersonalSandboxRefusals(t *testing.T) {
 			name: "not an object", give: `{"sandbox":11434}`,
 			want: "$.sandbox: want an object, got number",
 		},
-		// A nested unknown key keeps the typed sections' bad-config family, as
-		// spend and privacy do.
 		{
 			name: "a misspelled key", give: `{"sandbox":{"loopback_port":[11434]}}`,
 			want: "$.sandbox.loopback_port: unknown field", code: CodeBadConfig,

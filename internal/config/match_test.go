@@ -4,9 +4,6 @@ import (
 	"testing"
 )
 
-// TestMatch pins the portable glob semantics: `*` stays inside one
-// segment, `**` spans directories, and matching is case-sensitive on the
-// Git path spelling.
 func TestMatch(t *testing.T) {
 	tests := []struct {
 		pattern string
@@ -39,8 +36,6 @@ func TestMatch(t *testing.T) {
 	}
 }
 
-// TestValidGlob pins portability: relative only, no `..` escape, no
-// empty segments, no backslashes.
 func TestValidGlob(t *testing.T) {
 	valid := []string{"**", "a/**", "*.go", "db/migrations/**", "vendor/keep/**", "a/**/b"}
 	for _, pattern := range valid {

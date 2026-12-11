@@ -18,14 +18,10 @@ import (
 )
 
 const (
-	// lockHolderEnv names the ledger the helper process locks.
 	lockHolderEnv = "VERDICT_INCIDENT_LOCK_ROOT"
-	// lockHeldLine is the helper's signal that the lock is taken.
-	lockHeldLine = "held"
+	lockHeldLine  = "held"
 )
 
-// TestLockHolderProcess is the helper the lock tests start: it takes the
-// ledger's lock, says so on stdout, and holds it until it is killed.
 func TestLockHolderProcess(t *testing.T) {
 	root := os.Getenv(lockHolderEnv)
 	if root == "" {
@@ -40,8 +36,6 @@ func TestLockHolderProcess(t *testing.T) {
 	time.Sleep(time.Hour)
 }
 
-// holdLock starts the helper against root and returns it once the helper holds
-// the lock.
 func holdLock(t *testing.T, root string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestLockHolderProcess$")
@@ -60,10 +54,6 @@ func holdLock(t *testing.T, root string) *exec.Cmd {
 	return cmd
 }
 
-// TestStoppedHolderKeepsTheLock proves the lock is the kernel's, not a file's:
-// a SIGSTOPped holder keeps the ledger however old its lock file looks, and the
-// refused attach leaves the rows alone. The old check-then-remove protocol
-// judged such a file abandoned and handed the holder's row away.
 func TestStoppedHolderKeepsTheLock(t *testing.T) {
 	root := t.TempDir()
 	seeded := ledgerLine(shaA, "src/a.ts", "2026-11-14T00:00:00Z") + "\n"
@@ -93,8 +83,6 @@ func TestStoppedHolderKeepsTheLock(t *testing.T) {
 	}
 }
 
-// TestKilledHolderReleasesTheLock proves the kernel releases the lock when the
-// holder dies: a SIGKILLed attach blocks nobody, and nothing is left to break.
 func TestKilledHolderReleasesTheLock(t *testing.T) {
 	root := t.TempDir()
 	mkdirStore(t, root)

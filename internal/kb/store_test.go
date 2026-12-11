@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 )
 
-// TestLockKeepsTheLayoutSentence proves kb.Lock hands a layout refusal back
-// untouched: one path, one sentence, and the refusal the caller maps. Wrapping
-// it here ("lock .verdict/kb.jsonl: …") named the path twice and buried the
-// bad-config code the operator needs.
 func TestLockKeepsTheLayoutSentence(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()
@@ -34,15 +30,10 @@ func TestLockKeepsTheLayoutSentence(t *testing.T) {
 	}
 }
 
-// fixtureKB is a store with agent-chosen key order and a history array: the
-// stored byte contract is "what was written", never a map re-encode.
 const fixtureKB = `{"id":"rec-rule","rule":"Prefer table tests","scope":"internal","provenance":"manual","rigor":"walked","hits":1,"false_hits":0,"judged":1,"status":"active","history":[{"at":"2026-01-01T00:00:00Z","event":"learned","actor":"human"}]}
 {"id":"rec-rule-2","rule":"Pin the corpus slug","scope":"internal","provenance":"manual","rigor":"ran","hits":0,"false_hits":0,"judged":0,"status":"retired"}
 `
 
-// TestWriteRowsRoundTripsStoreBytes proves the one writer reproduces the
-// stored bytes exactly: every verb reads through kb.ReadRows and the rewrite
-// path through kb.WriteRows, so key order and the jsonl framing survive.
 func TestWriteRowsRoundTripsStoreBytes(t *testing.T) {
 	path := seedFixtureStore(t)
 	rows := readFixtureRows(t, filepath.Dir(filepath.Dir(path)))
@@ -59,8 +50,6 @@ func TestWriteRowsRoundTripsStoreBytes(t *testing.T) {
 	}
 }
 
-// seedFixtureStore writes the fixture into a fresh worktree store and
-// returns its path.
 func seedFixtureStore(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -74,7 +63,6 @@ func seedFixtureStore(t *testing.T) string {
 	return path
 }
 
-// readFixtureRows reads the store and checks it parses into two rows.
 func readFixtureRows(t *testing.T, root string) []*jq.Obj {
 	t.Helper()
 	rows, err := kb.ReadRows(root)
@@ -87,7 +75,6 @@ func readFixtureRows(t *testing.T, root string) []*jq.Obj {
 	return rows
 }
 
-// checkStoredKeyOrder pins the agent-written key order the fixture carries.
 func checkStoredKeyOrder(t *testing.T, got string) {
 	t.Helper()
 	want := `{"id":"rec-rule","rule":"Prefer table tests","scope":"internal","provenance":"manual",` +
@@ -98,10 +85,6 @@ func checkStoredKeyOrder(t *testing.T, got string) {
 	}
 }
 
-// TestStoreReadSentinels proves the single reader reports why a store did not
-// load, so each caller keeps its own posture: an absent store is ErrMissing
-// (learn names the missing store), a malformed line is ErrCorrupt (learn
-// refuses corrupt-store, record warns and drops credit).
 func TestStoreReadSentinels(t *testing.T) {
 	root := t.TempDir()
 	if _, err := kb.ReadRows(root); !errors.Is(err, kb.ErrMissing) {
@@ -121,8 +104,6 @@ func TestStoreReadSentinels(t *testing.T) {
 	}
 }
 
-// TestAppendRowKeepsPriorBytes proves the --rule append path never rewrites
-// the rows it did not touch.
 func TestAppendRowKeepsPriorBytes(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, ".verdict"), 0o755); err != nil {

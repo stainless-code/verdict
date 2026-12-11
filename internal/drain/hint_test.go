@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestDrainRendersEveryHintInItsOwnFlags holds each refusal whose shared hint
-// drain cannot follow against drain's surface: it reads no personal agents,
-// offers no sandbox opt-out, drafts drain.replies.json, and posts it itself.
 func TestDrainRendersEveryHintInItsOwnFlags(t *testing.T) {
 	t.Parallel()
 	for code, names := range map[string][]string{

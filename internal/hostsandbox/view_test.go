@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// must fails the test on a setup error.
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -18,8 +17,6 @@ func must(t *testing.T, err error) {
 	}
 }
 
-// viewHome is a resolved home holding files, each named relative to it; a name
-// ending in a slash is a directory.
 func viewHome(t *testing.T, files ...string) string {
 	t.Helper()
 	home, err := filepath.EvalSymlinks(t.TempDir())
@@ -38,12 +35,8 @@ func viewHome(t *testing.T, files ...string) string {
 	return home
 }
 
-// fixed stands for a host where no directory outside a home can be replaced,
-// so what a view rebuilds does not depend on where the test's temp files are.
 func fixed(string) bool { return false }
 
-// mountsOf is the view of locations, named relative to home, and its mounts
-// as one line, with home written as ~.
 func mountsOf(t *testing.T, home string, own func(string) bool, locations ...string) (*View, string) {
 	t.Helper()
 	for i, location := range locations {
@@ -64,10 +57,6 @@ func short(home string, argv []string) string {
 	return strings.ReplaceAll(strings.Join(argv, " "), home, "~")
 }
 
-// TestViewRebuildsWhereAHiddenLocationCanAppear proves a directory holding a
-// hidden location, present or not, is rebuilt from what it holds: the hidden
-// entry left out, a directory on the way to another location rebuilt in turn,
-// a link recreated, everything else bound back.
 func TestViewRebuildsWhereAHiddenLocationCanAppear(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, ".netrc", ".config/git/config", "projects/", "notes")
@@ -91,9 +80,6 @@ func TestViewRebuildsWhereAHiddenLocationCanAppear(t *testing.T) {
 	}
 }
 
-// TestViewFollowsALinkedLocation proves a location reached through a link
-// rebuilds both where the link sits, so it cannot be repointed in the
-// sandbox's view, and where it lands.
 func TestViewFollowsALinkedLocation(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "dotfiles/", "store/keep")
@@ -111,9 +97,6 @@ func TestViewFollowsALinkedLocation(t *testing.T) {
 	}
 }
 
-// TestViewLeavesAHiddenDirectoryWhole proves a location inside another hidden
-// one does not rebuild it, which would show the rest of it, and that the
-// agent's own login hides and rebuilds nothing.
 func TestViewLeavesAHiddenDirectoryWhole(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, ".ssh/id", ".ssh/config", "login")
@@ -127,9 +110,6 @@ func TestViewLeavesAHiddenDirectoryWhole(t *testing.T) {
 	}
 }
 
-// TestViewNeverBindsAPlannedDirectoryInAReplacedRoot proves that in a root the
-// sandbox mounts over itself, a directory shown again is rebuilt rather than
-// bound from the host, and so is one below a directory that is bound.
 func TestViewNeverBindsAPlannedDirectoryInAReplacedRoot(t *testing.T) {
 	t.Parallel()
 	root := viewHome(t, "data/auth.json", "data/other", "plain/file")
@@ -154,7 +134,6 @@ func TestViewNeverBindsAPlannedDirectoryInAReplacedRoot(t *testing.T) {
 	}
 }
 
-// refusal is why home's view cannot be mounted, "" when it can.
 func refusal(t *testing.T, home string) string {
 	t.Helper()
 	view, err := newView([]string{filepath.Join(home, ".netrc")}, []string{home}, nil, nil, fixed)
@@ -165,8 +144,6 @@ func refusal(t *testing.T, home string) string {
 	return ""
 }
 
-// TestViewRefusesTooManyEntries proves a directory too full for bubblewrap
-// refuses, naming it.
 func TestViewRefusesTooManyEntries(t *testing.T) {
 	t.Parallel()
 	full := viewHome(t)
@@ -183,8 +160,6 @@ func TestViewRefusesTooManyEntries(t *testing.T) {
 	}
 }
 
-// TestViewRefusesAnUnlistableDirectory proves a directory that cannot be listed
-// refuses rather than being bound from the host.
 func TestViewRefusesAnUnlistableDirectory(t *testing.T) {
 	t.Parallel()
 	if os.Geteuid() == 0 {
@@ -199,9 +174,6 @@ func TestViewRefusesAnUnlistableDirectory(t *testing.T) {
 	}
 }
 
-// TestViewRefusesAnotherNameOfAHiddenFile proves a rebuilt directory never
-// shows a hidden file under a second name, while a file linked to nothing
-// hidden is bound like any other.
 func TestViewRefusesAnotherNameOfAHiddenFile(t *testing.T) {
 	t.Parallel()
 	for _, hidden := range []string{".netrc", ".ssh/id"} {
@@ -225,9 +197,6 @@ func TestViewRefusesAnotherNameOfAHiddenFile(t *testing.T) {
 	}
 }
 
-// TestViewMatchesALocationSpelledAnotherWay proves a location written in
-// another letter case than the disk's is still left out, held, and covering,
-// where the filesystem takes both for one.
 func TestViewMatchesALocationSpelledAnotherWay(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, ".ssh/id", ".netrc", "notes")
@@ -249,9 +218,6 @@ func TestViewMatchesALocationSpelledAnotherWay(t *testing.T) {
 	}
 }
 
-// TestViewReadOnlyNeverBindsALinkIntoARebuiltDirectory proves a read-only path
-// that is a link is judged by where it leads: a bind of it would show the live
-// directory the view rebuilt, or a hidden file under the link's name.
 func TestViewReadOnlyNeverBindsALinkIntoARebuiltDirectory(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "store/keep", ".ssh/id")
@@ -265,8 +231,6 @@ func TestViewReadOnlyNeverBindsALinkIntoARebuiltDirectory(t *testing.T) {
 	}
 }
 
-// TestViewCountsADirectoryOnce proves a directory above a rebuilt one is not
-// bound and rebuilt again, which would count the same entries twice.
 func TestViewCountsADirectoryOnce(t *testing.T) {
 	t.Parallel()
 	root := viewHome(t, "meta/state/keep")
@@ -282,8 +246,6 @@ func TestViewCountsADirectoryOnce(t *testing.T) {
 	}
 }
 
-// TestViewRefusesTooManyArgumentBytes proves long paths are refused by their
-// weight, below the entry limit, before the kernel refuses to start bwrap.
 func TestViewRefusesTooManyArgumentBytes(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("d", 200)
@@ -300,9 +262,6 @@ func TestViewRefusesTooManyArgumentBytes(t *testing.T) {
 	}
 }
 
-// TestViewNamesWhatABindWouldShow proves a directory a hidden location is
-// below, or could appear below through a link, is reported, and a sibling is
-// not.
 func TestViewNamesWhatABindWouldShow(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "work/", "other/", "store/gh/")

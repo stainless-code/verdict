@@ -26,8 +26,6 @@ func findingsFixture() []any {
 	return []any{jq.NewObj("sig", sigA), jq.NewObj("sig", sigB)}
 }
 
-// TestParseRefusesBadValidation pins every malformed artifact: the reader
-// names one cause per file and never half-applies a bad result.
 func TestParseRefusesBadValidation(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -100,9 +98,6 @@ func TestParseRefusesBadValidation(t *testing.T) {
 	}
 }
 
-// TestParseResolvesPrefixAndDropsUnknownChecks pins the two tolerant rules:
-// an unambiguous sig prefix stores the full sig, and a check name outside the
-// published five is dropped with a warning instead of refusing the file.
 func TestParseResolvesPrefixAndDropsUnknownChecks(t *testing.T) {
 	t.Parallel()
 	body := `{"schema_version":"1","head_sha":"` + headSHA + `","results":[{"sig":"` + sigA[:8] +
@@ -119,8 +114,6 @@ func TestParseResolvesPrefixAndDropsUnknownChecks(t *testing.T) {
 	}
 }
 
-// TestLoadHashesExactBytes pins criterion 7: the recorded hash is the SHA-256
-// of the file's exact bytes, so a whitespace edit moves it.
 func TestLoadHashesExactBytes(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -150,8 +143,6 @@ func loadHash(t *testing.T, dir string) string {
 	return hash
 }
 
-// TestLoadAbsent pins the absent artifact: no file reads as no validation and
-// no hash, never a refusal.
 func TestLoadAbsent(t *testing.T) {
 	t.Parallel()
 	file, hash, ref := validation.Load(t.TempDir(), headSHA, nil)
@@ -160,8 +151,6 @@ func TestLoadAbsent(t *testing.T) {
 	}
 }
 
-// TestPolicyDefaultsAndConfig pins the precedence the gate reads: the typed
-// base configuration over the built-in floors, and mode advisory by default.
 func TestPolicyDefaultsAndConfig(t *testing.T) {
 	t.Parallel()
 	defaults := validation.PolicyFromConfig(nil)
@@ -177,8 +166,6 @@ func TestPolicyDefaultsAndConfig(t *testing.T) {
 	}
 }
 
-// TestRequireRigorFlag pins the flag's precedence: it names tiers, implies
-// gate mode for them, and refuses a tier or rung it does not know.
 func TestRequireRigorFlag(t *testing.T) {
 	t.Parallel()
 	policy := validation.PolicyFromConfig(nil)
@@ -196,8 +183,6 @@ func TestRequireRigorFlag(t *testing.T) {
 	}
 }
 
-// TestFloors pins the three floor outcomes: a violation, the critical
-// downgrade to important, and the tier whose rung already clears the floor.
 func TestFloors(t *testing.T) {
 	t.Parallel()
 	policy := validation.PolicyFromConfig(nil)

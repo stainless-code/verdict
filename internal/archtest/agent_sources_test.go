@@ -41,9 +41,6 @@ func checkCatalogCitations(t *testing.T, row agentcatalog.Agent) {
 	}
 }
 
-// TestAgentNamesMatchTheirSurfaces pins the two human lists of --agent names
-// against the shipped table. A row that exists in code but not in usage or the
-// docs is undiscoverable; a name in the docs that no row answers is a lie.
 func TestAgentNamesMatchTheirSurfaces(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)

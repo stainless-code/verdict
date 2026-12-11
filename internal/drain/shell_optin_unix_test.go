@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestDrainDraftsWithAShellAgentOnlyOnTheOptIn proves drain refuses an agent
-// whose model has a shell, and runs it, saying so, with --allow-agent-shell.
 func TestDrainDraftsWithAShellAgentOnlyOnTheOptIn(t *testing.T) {
 	t.Run("default", func(t *testing.T) {
 		out, _, _ := drainWithCodex(t)
@@ -31,8 +29,6 @@ func TestDrainDraftsWithAShellAgentOnlyOnTheOptIn(t *testing.T) {
 	})
 }
 
-// TestDrainDraftsWithCursorOnlyOnBothOptIns proves drain takes the tooling
-// opt-in too: cursor needs it and the shell one, and either alone refuses.
 func TestDrainDraftsWithCursorOnlyOnBothOptIns(t *testing.T) {
 	for name, tc := range map[string]cursorRefusal{
 		"neither":      {code: "agent-runs-code", names: "--allow-agent-shell"},
@@ -44,7 +40,6 @@ func TestDrainDraftsWithCursorOnlyOnBothOptIns(t *testing.T) {
 	t.Run("both", assertDrainDraftsWithCursor)
 }
 
-// cursorRefusal is one set of flags that must not start cursor.
 type cursorRefusal struct {
 	code, names string
 	args        []string
@@ -61,8 +56,6 @@ func assertDrainRefusesCursor(t *testing.T, tc cursorRefusal) {
 func assertDrainDraftsWithCursor(t *testing.T) {
 	t.Helper()
 	out, diag, code := drainWith(t, "cursor", "cursor-agent", "--allow-agent-tooling", "--allow-agent-shell")
-	// Linux refuses cursor further on: it is not verified behind the review
-	// sandbox's proxy there. Both opt-ins still have to clear their gates.
 	if runtime.GOOS == "linux" {
 		assertPastBothGates(t, out)
 		return
@@ -76,8 +69,6 @@ func assertDrainDraftsWithCursor(t *testing.T) {
 	}
 }
 
-// assertPastBothGates holds out to both opt-ins having been taken, and to any
-// refusal after them being neither of the two they answer.
 func assertPastBothGates(t *testing.T, out string) {
 	t.Helper()
 	var env struct {
@@ -103,8 +94,6 @@ func drainWithCodex(t *testing.T, args ...string) (string, string, int) {
 	return drainWith(t, "codex", "codex", args...)
 }
 
-// drainWith drafts with agent, whose binary a script that answers stands in
-// for.
 func drainWith(t *testing.T, agent, binary string, args ...string) (string, string, int) {
 	t.Helper()
 	root, _ := setupDrainBundle(t)

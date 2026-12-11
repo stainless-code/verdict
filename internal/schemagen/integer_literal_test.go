@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/schemacheck"
 )
 
-// generatedSchema returns one generated schema decoded for the in-memory
-// checker, so the contract under test is the published document.
 func generatedSchema(t *testing.T, name string) any {
 	t.Helper()
 	files, err := Generate()
@@ -34,12 +32,6 @@ func generatedSchema(t *testing.T, name string) any {
 	return nil
 }
 
-// TestIntegerFieldsTakeLiteralSpellingsOnly pins the repository's one integer
-// rule where it used to split: an integer is written as an integer literal, so
-// 8.0 and 1e1 are not integers in any published schema. The config reader and
-// the pack manifest decode into Go integers and refuse those spellings; the
-// schema check must refuse them too, or `validate.sh` passes a document the
-// binary then rejects with bad-config or bad-pack.
 func TestIntegerFieldsTakeLiteralSpellingsOnly(t *testing.T) {
 	t.Run("config index.files", func(t *testing.T) {
 		assertSpelledInteger(t, generatedSchema(t, "config.schema.json"),
@@ -53,10 +45,6 @@ func TestIntegerFieldsTakeLiteralSpellingsOnly(t *testing.T) {
 	})
 }
 
-// assertSpelledInteger proves one integer field takes the literal spelling and
-// refuses the zero-fraction and exponent spellings, on both sides: the schema
-// check and the runtime parser. The literal row is the control — it shows the
-// refusals are about the spelling and not about the field.
 func assertSpelledInteger(t *testing.T, schema any, format string, parse func(string) *core.RefusalError) {
 	t.Helper()
 	for _, tc := range []struct {
@@ -83,9 +71,6 @@ func assertSpelledInteger(t *testing.T, schema any, format string, parse func(st
 	}
 }
 
-// loadPackRefusal writes one pack manifest into a throwaway pack directory and
-// returns what the real loader answers, so the runtime side is the loader a
-// user's `pack list` runs.
 func loadPackRefusal(doc string) *core.RefusalError {
 	dir, err := os.MkdirTemp("", "pack-int-")
 	if err != nil {

@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// TestSecretSetWithholdsEveryDocumentedShape walks the built-in set itself:
-// the names, extensions, Terraform states, and environment documents it
-// publishes are each withheld at the root and at depth, while their
-// documentation twins stay reviewable. A rule dropped from the set fails here,
-// not in a fixture that happens not to name it.
 func TestSecretSetWithholdsEveryDocumentedShape(t *testing.T) {
 	tests := []struct {
 		name, path string
@@ -56,8 +51,6 @@ func TestSecretSetWithholdsEveryDocumentedShape(t *testing.T) {
 	}
 }
 
-// assertSecretMatch proves one path's standing under the built-in set alone,
-// with a fresh copy and with no policy layer in reach.
 func assertSecretMatch(t *testing.T, path string, withheld bool) {
 	t.Helper()
 	rule, dropped := SecretRule(Secrets(), path, "")
@@ -69,9 +62,6 @@ func assertSecretMatch(t *testing.T, path string, withheld bool) {
 	}
 }
 
-// TestSecretRuleFoldsCaseAndCleansThePath proves the floor is not a naming
-// convention: a rename that only changes letter case, or a path reaching the
-// matcher through `.` and doubled separators, still finds its rule.
 func TestSecretRuleFoldsCaseAndCleansThePath(t *testing.T) {
 	for _, path := range []string{
 		".ENV", ".Env.local", "App/.ENV.PRODUCTION", "ID_RSA", "Keys/Id_Rsa",
@@ -88,10 +78,6 @@ func TestSecretRuleFoldsCaseAndCleansThePath(t *testing.T) {
 	}
 }
 
-// TestSecretRuleProbesBothSidesOfARename proves neither side of a rename can
-// carry a secret past the floor: renaming a secret to a harmless name and
-// renaming a harmless name onto a secret path are both withheld, and the row
-// keeps the path the rule matched.
 func TestSecretRuleProbesBothSidesOfARename(t *testing.T) {
 	tests := []struct{ name, path, old string }{
 		{"out of a secret", "notes.txt", ".env"},
@@ -111,9 +97,6 @@ func TestSecretRuleProbesBothSidesOfARename(t *testing.T) {
 	}
 }
 
-// TestSecretsHandsOutACopy proves the caller owns what it gets: mutating the
-// returned slice must not reach the next pass, or one filtered run would
-// silently rewrite the built-in floor for every later run in the process.
 func TestSecretsHandsOutACopy(t *testing.T) {
 	first := Secrets()
 	if len(first) == 0 {
@@ -130,9 +113,6 @@ func TestSecretsHandsOutACopy(t *testing.T) {
 	}
 }
 
-// TestSecretsOrderPutsNegationsLast proves the set relies on last-match-wins:
-// every excluded pattern precedes every template negation, so a template is
-// re-included after the value-spelling rule removed it.
 func TestSecretsOrderPutsNegationsLast(t *testing.T) {
 	rules := Secrets()
 	firstNegation := slices.IndexFunc(rules, func(r Rule) bool { return r.Negate })

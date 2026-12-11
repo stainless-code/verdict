@@ -11,11 +11,6 @@ import (
 	verdict "github.com/stainless-code/verdict/pkg/verdict"
 )
 
-// TestClientPackList proves the positionals-free pack read through the SDK:
-// the thirteen embedded built-in packs (the core pack plus the twelve curated
-// language packs) ahead of a repo pack, and the ListPacks convenience
-// returning the same profile.
-//
 //nolint:revive // the fixture/wire/convenience sequence reads as one scenario
 func TestClientPackList(t *testing.T) {
 	dir := t.TempDir()
@@ -57,10 +52,6 @@ func TestClientPackList(t *testing.T) {
 	}
 }
 
-// TestClientCheckPack proves the SDK resolves one path through the shipped
-// layers: the Go lens and its rules for a Go file, the TypeScript lens and
-// none of the Go rules for a TypeScript file, and a refusal for a path that
-// escapes the repository.
 func TestClientCheckPack(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -96,7 +87,6 @@ func TestClientCheckPack(t *testing.T) {
 	}
 }
 
-// ids joins the id field of one wire row list.
 func ids(value any) string {
 	rows, ok := value.([]any)
 	if !ok {
@@ -113,7 +103,6 @@ func ids(value any) string {
 	return strings.Join(out, ",")
 }
 
-// writeSDKFile writes one fixture file, creating parents.
 func writeSDKFile(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

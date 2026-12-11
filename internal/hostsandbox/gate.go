@@ -17,39 +17,19 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// bwrap takes paths and opens them when it gets to each mount, so a rename or
-// a link put along one since the argv was written changes what is mounted, or
-// where. A [Gate] holds the command after the last mount (--block-fd) and lets
-// it start only once the finished sandbox is the one that was planned: every
-// mount at the path it was written for, showing what that path names and
-// nothing the launch hides.
-
 const (
-	// gateMark is made after the last mount: once the process holds it, its
-	// root is the finished one. /dev is the sandbox's own, so no host entry
-	// stands in for it.
-	gateMark = "/dev/.verdict-gate"
-	// gateWait bounds the retries while the sandbox may not be inspected.
-	gateWait = 10 * time.Second
-	// gatePoll is the longest pause between two looks.
-	gatePoll = 10 * time.Millisecond
-	// gateReportCap bounds bwrap's report of the sandbox's process.
-	gateReportCap = 4 << 10
-	// mountFields is how many fields a mountinfo line has up to its mount point.
-	mountFields = 5
-	// firstExtraFD is the descriptor a child sees its first extra file as.
-	firstExtraFD = 3
-	// tmpfsType is the filesystem --tmpfs mounts.
-	tmpfsType = "tmpfs"
-	// roBindFDOption binds an open directory.
+	gateMark       = "/dev/.verdict-gate"
+	gateWait       = 10 * time.Second
+	gatePoll       = 10 * time.Millisecond
+	gateReportCap  = 4 << 10
+	mountFields    = 5
+	firstExtraFD   = 3
+	tmpfsType      = "tmpfs"
 	roBindFDOption = "--ro-bind-fd"
 )
 
-// seccompOption names the descriptor of a [SeccompFilter]. Only the gate
-// writes it: a launch that names its own is refused as unreadable.
 const seccompOption = "--seccomp"
 
-// everyCapability is [CapDrop]'s operand for all of them.
 const everyCapability = "ALL"
 
 // The mounts a launch that bounds its memory adds.
@@ -60,7 +40,6 @@ const (
 	devicesRoot = "/dev"
 )
 
-// bwrapOperands is how many arguments each option a gated argv holds takes.
 var bwrapOperands = map[string]int{
 	ROBind: 2, Bind: 2, roBindTryOption: 2, roBindFDOption: 2, symlinkOption: 2,
 	Tmpfs: 1, dirOption: 1, remountOption: 1, "--dev": 1, "--proc": 1,
@@ -68,7 +47,6 @@ var bwrapOperands = map[string]int{
 	DevBind: 2, CapDrop: 1, UnshareIPC: 0,
 }
 
-// systemRoots are the roots a sandbox replaces, which only root can relink.
 var systemRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run", "/dev", "/proc"}
 
 // Gate is one held bwrap launch.
@@ -78,27 +56,23 @@ type Gate struct {
 	unmoved func() error
 	hidden  *Hidden
 	refused error
-	filter  *os.File // the system call filter bwrap loads
-	report  *os.File // bwrap names the sandbox's process here
-	release *os.File // a byte here starts the command
-	wait    *os.File // the end bwrap reads it from
-	// Argv and Files are the launch to spawn: the argv given, held and
-	// filtered, and the extra files with the gate's three after them.
-	Argv   []string
-	Files  []*os.File
-	mounts []mount
-	// started is set once the command was let start; read it after [Gate.Finish].
+	filter  *os.File
+	report  *os.File
+	release *os.File
+	wait    *os.File
+	Argv    []string
+	Files   []*os.File
+	mounts  []mount
 	started bool
 }
 
-// mount is one mount nothing mounts over later.
 type mount struct {
-	held    *Held // the source as it was before bwrap ran, nil for none
+	held    *Held
 	option  string
-	source  string // the host path bound, "" for none
-	led     string // where the source led before bwrap ran
-	at      string // the destination as written
-	through string // where the destination leads, for a bind that follows links
+	source  string
+	led     string
+	at      string
+	through string
 }
 
 // NewGate holds argv, a bwrap launch with its runner first, whose extra files
@@ -115,7 +89,6 @@ func NewGate(argv []string, extra []*os.File, hidden *Hidden, unmoved func() err
 	if err := holdSources(g.mounts); err != nil {
 		return nil, err
 	}
-	// No filter, no launch: nothing here runs one without it.
 	if g.filter, err = SeccompFilter(runtime.GOARCH, rules); err != nil {
 		releaseSources(g.mounts)
 		return nil, err
@@ -125,8 +98,6 @@ func NewGate(argv []string, extra []*os.File, hidden *Hidden, unmoved func() err
 		_ = g.filter.Close()
 		return nil, jq.Sealed("open the sandbox's gate", err)
 	}
-	// The mark is a directory in /dev, so it goes ahead of the remount that
-	// turns /dev read-only; both are done before the command can start.
 	if at := remountOfDevices(argv[:end]); at > 0 {
 		end = at
 	}
@@ -135,8 +106,6 @@ func NewGate(argv []string, extra []*os.File, hidden *Hidden, unmoved func() err
 	held := []string{
 		seccompOption, strconv.Itoa(fd), "--info-fd", strconv.Itoa(fd + 1), "--block-fd", strconv.Itoa(fd + 2),
 	}
-	// A verdict run as root would hand the command what it takes to undo the
-	// mounts, so no builder may leave that out.
 	if !dropsEveryCapability(argv[:end]) {
 		held = append(held, CapDrop, everyCapability)
 	}
@@ -154,7 +123,6 @@ func dropsEveryCapability(options []string) bool {
 	return false
 }
 
-// remountOfDevices is where options turn /dev read-only, 0 for nowhere.
 func remountOfDevices(options []string) int {
 	for i := 1; i+1 < len(options); i++ {
 		if options[i] == remountOption && options[i+1] == devicesRoot {
@@ -164,14 +132,11 @@ func remountOfDevices(options []string) int {
 	return 0
 }
 
-// open makes the report file and the release pipe. The report is a file, not a
-// pipe, so waiting for it blocks no goroutine on a read.
 func (g *Gate) open() error {
 	report, err := os.CreateTemp("", "verdict-gate-*")
 	if err != nil {
 		return err //nolint:wrapcheck // sealed by the caller
 	}
-	// Unlinked while open; where that fails, Finish removes it.
 	_ = storepath.Remove(report.Name())
 	g.report = report
 	g.wait, g.release, err = os.Pipe()
@@ -198,10 +163,6 @@ func (g *Gate) Finish() error {
 // whatever its exit code says. Read it after [Gate.Finish].
 func (g *Gate) Started() bool { return g.started }
 
-// holdSources holds every bound source until [releaseSources], refusing the
-// launch when one cannot be: without it, a file swapped in there could not be
-// told from it. A -try source that is already gone has nothing to hold, and
-// only what its path names when the gate checks can match.
 func holdSources(mounts []mount) error {
 	for i := range mounts {
 		m := &mounts[i]
@@ -222,15 +183,12 @@ func holdSources(mounts []mount) error {
 	return nil
 }
 
-// releaseSources closes what [holdSources] opened.
 func releaseSources(mounts []mount) {
 	for _, m := range mounts {
 		m.held.Close()
 	}
 }
 
-// watch waits for the finished sandbox, checks it, and starts the command or
-// kills it. A bwrap that ends before that has run nothing.
 func (g *Gate) watch() {
 	defer close(g.stopped)
 	child, err := g.await()
@@ -246,12 +204,10 @@ func (g *Gate) watch() {
 	g.started = err == nil
 	if err != nil {
 		g.refused = err
-		// Before the release end closes, which would start the command.
 		g.kill(child)
 	}
 }
 
-// kill stops the sandbox's process, adding a failure to the refusal.
 func (g *Gate) kill(child int) {
 	process, err := os.FindProcess(child)
 	if err == nil {
@@ -262,8 +218,6 @@ func (g *Gate) kill(child int) {
 	}
 }
 
-// await waits for the sandbox's process to hold the mark, returning 0 once the
-// launch is over without it.
 func (g *Gate) await() (int, error) {
 	deadline := time.Now().Add(gateWait)
 	child := 0
@@ -280,8 +234,6 @@ func (g *Gate) await() (int, error) {
 	}
 }
 
-// marked reports whether the wait for child is over: its root holds the mark,
-// or past the deadline it still may not be looked at.
 func marked(child int, deadline time.Time) (bool, error) {
 	if child == 0 {
 		return false, nil
@@ -297,7 +249,6 @@ func marked(child int, deadline time.Time) (bool, error) {
 	return false, nil
 }
 
-// child is the sandbox's process, 0 until bwrap has reported it.
 func (g *Gate) child() int {
 	var report struct {
 		Child int `json:"child-pid"`
@@ -308,7 +259,6 @@ func (g *Gate) child() int {
 	return report.Child
 }
 
-// check compares the finished sandbox of the process under proc with the plan.
 func (g *Gate) check(proc string) error {
 	table, err := mountTable(proc + "/mountinfo")
 	if err != nil {
@@ -325,8 +275,6 @@ func (g *Gate) check(proc string) error {
 	return nil
 }
 
-// checkMount refuses a mount that is not the one planned, or that shows what
-// the launch hides.
 func (g *Gate) checkMount(m *mount, root string, table map[string][]string) error {
 	if !m.holds(root, table) {
 		return jq.NewErrf("%s changed while the sandbox was being built, and bubblewrap did not mount it as "+
@@ -344,8 +292,6 @@ func (g *Gate) checkMount(m *mount, root string, table map[string][]string) erro
 	return err
 }
 
-// shown is the host file or directory the mount shows in the sandbox under
-// root, nil for a mount that shows none.
 func (m *mount) shown(root string, table map[string][]string) (fs.FileInfo, error) {
 	if m.source == "" && m.option != roBindFDOption {
 		return nil, nil //nolint:nilnil // a tmpfs, /dev or /proc shows no host file
@@ -361,7 +307,6 @@ func (m *mount) shown(root string, table map[string][]string) (fs.FileInfo, erro
 	return got, nil
 }
 
-// landed is where the mount is in table: as written, or where it leads.
 func (m *mount) landed(table map[string][]string) string {
 	if _, ok := table[m.at]; ok {
 		return m.at
@@ -369,7 +314,6 @@ func (m *mount) landed(table map[string][]string) string {
 	return m.through
 }
 
-// mountTable is the filesystem types mounted at each mount point.
 func mountTable(path string) (map[string][]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -390,14 +334,11 @@ func mountTable(path string) (map[string][]string, error) {
 	return table, nil
 }
 
-// holds reports whether the sandbox under root, with the mounts in table, has
-// this mount as planned.
 func (m *mount) holds(root string, table map[string][]string) bool {
 	at := m.landed(table)
 	kinds, mounted := table[at]
 	switch {
 	case !mounted:
-		// A source gone before bwrap reached it leaves nothing to see.
 		return m.option == roBindTryOption
 	case m.option == Tmpfs:
 		return slices.Contains(kinds, tmpfsType)
@@ -408,9 +349,6 @@ func (m *mount) holds(root string, table map[string][]string) bool {
 	return err == nil && m.bound(got)
 }
 
-// bound reports whether got is what the source named before bwrap ran, which is
-// held, or names now, the source still leading where it did. Either one may be
-// a file the host has since renamed another onto.
 func (m *mount) bound(got fs.FileInfo) bool {
 	if leads(m.option, m.source) != m.led {
 		return false
@@ -419,14 +357,9 @@ func (m *mount) bound(got fs.FileInfo) bool {
 		return true
 	}
 	now, err := os.Lstat(m.led)
-	// got is what is mounted, which the mount keeps in use, so a file now has
-	// its number only by being it.
 	return err == nil && SameFile(got, now)
 }
 
-// leads is where bwrap's bind of source reads from. An entry listed for a
-// rebuilt directory has no link anywhere in it. A writable bind is never a
-// link itself; a read-only one of a policy's own path may be.
 func leads(option, source string) string {
 	if option == roBindTryOption {
 		return source
@@ -445,8 +378,6 @@ func leads(option, source string) string {
 	return resolved
 }
 
-// mountsOfArgv reads the mounts argv makes that nothing mounts over later, and
-// where its options end.
 func mountsOfArgv(argv []string) ([]mount, int, error) {
 	var mounts []mount
 	i := 1
@@ -462,7 +393,6 @@ func mountsOfArgv(argv []string) ([]mount, int, error) {
 	return mounts, i, nil
 }
 
-// mounted drops the mounts this one covers and adds it.
 func mounted(mounts []mount, option string, operands []string) []mount {
 	if !covers(option, operands) {
 		return mounts
@@ -472,7 +402,6 @@ func mounted(mounts []mount, option string, operands []string) []mount {
 	return append(mounts, newMount(option, at, operands[0]))
 }
 
-// covers reports whether the option mounts something over a path below "/".
 func covers(option string, operands []string) bool {
 	switch option {
 	case symlinkOption, dirOption, remountOption, CapDrop:
@@ -481,8 +410,6 @@ func covers(option string, operands []string) bool {
 	return len(operands) > 0 && operands[len(operands)-1] != string(filepath.Separator)
 }
 
-// newMount records what one mount at a path should show; first is its first
-// operand, the source of a bind.
 func newMount(option, at, first string) mount {
 	m := mount{option: option, at: at, through: at}
 	if option == ROBind || option == Bind || option == roBindTryOption {
@@ -492,8 +419,6 @@ func newMount(option, at, first string) mount {
 	return m
 }
 
-// destination is where a mount may land besides the path as written: a bind of
-// a policy's own path follows a link there, and so do the system roots.
 func destination(m *mount) string {
 	follows := m.source != "" && m.source != os.DevNull && m.option != roBindTryOption ||
 		m.option == roBindFDOption || slices.Contains(systemRoots, m.at)

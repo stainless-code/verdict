@@ -15,9 +15,6 @@ import (
 
 const depHead = testRiskHeadSHA
 
-// TestGatingFlagsAreNotReportFlags pins that report is the advisory read: each
-// flag that used to fail its exit is now an ordinary unknown flag (usage exit
-// 2, no envelope), because gate is the only gating verb.
 func TestGatingFlagsAreNotReportFlags(t *testing.T) {
 	for _, args := range [][]string{
 		{"--check", "high"},
@@ -46,7 +43,6 @@ func assertUnknownReportFlag(t *testing.T, args []string) {
 	}
 }
 
-// depFinding is one open inline finding at severity and category.
 func depFinding(severity, category string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,"anchored":true,` +
 		`"body":"Alias fixture body.","suggestion":null,"inBounds":true,"rigor":"walked",` +
@@ -54,11 +50,6 @@ func depFinding(severity, category string) string {
 		`"sig_version":"1","firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}`
 }
 
-// TestRemovedFlagsGateEquivalents proves gate reproduces what each removed
-// report gating flag decided: each row is a pre-removal `report`
-// invocation, the gate argv that replaces it, and the exit and gate result the
-// report produced over that fixture (read off the last release, kept literal).
-// `--coverage warn` and `--live skip` pin the two postures report never graded.
 func TestRemovedFlagsGateEquivalents(t *testing.T) {
 	post := `{"head":"` + depHead + `","coverage":{"gaps":0},"risk":{"level":"low","rationale":"Isolated.","assessed_head":"` + depHead + `"}}`
 	postHigh := strings.Replace(post, `"level":"low"`, `"level":"high"`, 1)
@@ -118,8 +109,6 @@ func TestRemovedFlagsGateEquivalents(t *testing.T) {
 	}
 }
 
-// equivCase is one pre-removal report invocation, the gate argv that replaces
-// it, and what the report produced over that fixture.
 type equivCase struct {
 	wantStatus map[string]string
 	name       string
@@ -130,7 +119,6 @@ type equivCase struct {
 	wantExit   int
 }
 
-// gateEnvelope is the slice of gate's --json data this test reads.
 type gateEnvelope struct {
 	Data struct {
 		Dimensions []struct {

@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestAnOwnedDirectoryCanBeReplacedWhateverItsMode proves a directory this user
-// owns counts as one whose entries can be replaced: the user can make it
-// writable during a run.
 func TestAnOwnedDirectoryCanBeReplacedWhateverItsMode(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

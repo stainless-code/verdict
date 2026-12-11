@@ -40,9 +40,6 @@ func TestEnvAllowlistFlagReachesTheRequest(t *testing.T) {
 	}
 }
 
-// TestSandboxNetworkOnlyFlagReachesTheRequest proves the Linux-only opt-in
-// parses on its own and reaches the core request, where the mutual-exclusion
-// refusal lives.
 func TestSandboxNetworkOnlyFlagReachesTheRequest(t *testing.T) {
 	flags, code, done := parseFlags(&cli.Runner{}, []string{"--sandbox-network-only", "--timeout", "10"})
 	if done {

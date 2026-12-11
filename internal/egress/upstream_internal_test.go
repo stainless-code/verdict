@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 )
 
-// TestOperatorNoProxy pins which destinations skip the operator's proxy.
 func TestOperatorNoProxy(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -42,8 +41,6 @@ func TestOperatorNoProxy(t *testing.T) {
 	}
 }
 
-// TestOperatorProxyAddress: their proxy may be on loopback, which they named,
-// and nowhere else a listed host could not be.
 func TestOperatorProxyAddress(t *testing.T) {
 	t.Parallel()
 	for value, refused := range map[string]bool{
@@ -57,7 +54,6 @@ func TestOperatorProxyAddress(t *testing.T) {
 	}
 }
 
-// TestDialControl: the dialer's own hook, which sees each resolved address.
 func TestDialControl(t *testing.T) {
 	t.Parallel()
 	check := control(agentcatalog.HostLocal)
@@ -72,7 +68,6 @@ func TestDialControl(t *testing.T) {
 	}
 }
 
-// globalAddresses are this machine's, loopback and link-local aside.
 func globalAddresses(t *testing.T) []netip.Addr {
 	t.Helper()
 	addrs, err := net.InterfaceAddrs()
@@ -88,8 +83,6 @@ func globalAddresses(t *testing.T) []netip.Addr {
 	return out
 }
 
-// TestOffLimits: an entry that spells one of this machine's addresses is the
-// operator's choice, and a name that leads there is not.
 func TestOffLimits(t *testing.T) {
 	t.Parallel()
 	for _, own := range globalAddresses(t) {
@@ -99,8 +92,6 @@ func TestOffLimits(t *testing.T) {
 	}
 }
 
-// TestOwnAddressReadsThroughNAT64: a translator hands the wrapped address back
-// to the interface that holds it.
 func TestOwnAddressReadsThroughNAT64(t *testing.T) {
 	t.Parallel()
 	own := []net.Addr{&net.IPNet{IP: net.ParseIP("203.0.113.7")}}
@@ -114,8 +105,6 @@ func TestOwnAddressReadsThroughNAT64(t *testing.T) {
 	}
 }
 
-// TestOffLimitsAsksForTheAddressesAsItDials: one this machine gains while a
-// name is looked up still counts, and not knowing them refuses.
 func TestOffLimitsAsksForTheAddressesAsItDials(t *testing.T) {
 	t.Parallel()
 	gained := netip.MustParseAddr("203.0.113.9")
@@ -135,8 +124,6 @@ func TestOffLimitsAsksForTheAddressesAsItDials(t *testing.T) {
 	}
 }
 
-// TestOffLimitsSharedSpace: a name may not lead there; spelling the address is
-// the operator's choice, and the metadata service inside it stays closed.
 func TestOffLimitsSharedSpace(t *testing.T) {
 	t.Parallel()
 	none := func() ([]net.Addr, error) { return nil, nil }

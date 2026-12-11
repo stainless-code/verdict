@@ -16,8 +16,6 @@ func (r *recordingCommander) Run(_ context.Context, cmd *Command) (CommandResult
 	return CommandResult{}, nil
 }
 
-// An injected runner starts the process itself, so it is handed the same
-// absolute home the built-in runners give.
 func TestAnInjectedRunnerIsHandedAnAbsoluteHome(t *testing.T) {
 	account, err := user.Current()
 	if err != nil {

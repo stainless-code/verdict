@@ -13,19 +13,15 @@ import (
 	"testing"
 )
 
-// fuzzMembers is the contract allowlist for a linux archive.
 var fuzzMembers = []string{"verdict", "LICENSE", "README.md"}
 
-// fuzzEntry is one archive member the fuzzer describes.
 type fuzzEntry struct {
 	name string
 	link string
 	body []byte
-	kind byte // 0 regular, 1 symlink, 2 directory, 3 hardlink
+	kind byte
 }
 
-// entriesFrom builds two entries; names come from the fuzzer, so traversal
-// spellings, absolute paths and allowlisted names all appear.
 func entriesFrom(nameA, nameB, link string, kindA, kindB byte, bodyA, bodyB []byte) []fuzzEntry {
 	return []fuzzEntry{
 		{name: nameA, link: link, body: bodyA, kind: kindA % 4},
@@ -33,7 +29,6 @@ func entriesFrom(nameA, nameB, link string, kindA, kindB byte, bodyA, bodyB []by
 	}
 }
 
-// tarHeader builds the tar header for one fuzz entry.
 func tarHeader(e fuzzEntry) *tar.Header {
 	hdr := &tar.Header{Name: e.name, Mode: 0o755, Size: int64(len(e.body)), Typeflag: tar.TypeReg}
 	switch e.kind {
@@ -47,9 +42,6 @@ func tarHeader(e fuzzEntry) *tar.Header {
 	return hdr
 }
 
-// tarGz renders entries as a tar.gz byte stream (nil when the tar writer
-// refuses a header, which is the writer's own validation, not the code under
-// test).
 func tarGz(t *testing.T, entries []fuzzEntry) []byte {
 	t.Helper()
 	var raw bytes.Buffer
@@ -70,7 +62,6 @@ func tarGz(t *testing.T, entries []fuzzEntry) []byte {
 	return raw.Bytes()
 }
 
-// zipMode is the file mode a fuzz entry carries in a zip header.
 func zipMode(kind byte) fs.FileMode {
 	switch kind {
 	case 1:
@@ -81,7 +72,6 @@ func zipMode(kind byte) fs.FileMode {
 	return 0o755
 }
 
-// zipOf renders entries as a zip archive.
 func zipOf(t *testing.T, entries []fuzzEntry) []byte {
 	t.Helper()
 	var raw bytes.Buffer
@@ -97,7 +87,6 @@ func zipOf(t *testing.T, entries []fuzzEntry) []byte {
 	return raw.Bytes()
 }
 
-// addZipEntry writes one entry; false when the zip writer refuses its header.
 func addZipEntry(t *testing.T, zw *zip.Writer, e fuzzEntry) bool {
 	t.Helper()
 	hdr := &zip.FileHeader{Name: e.name, Method: zip.Store}
@@ -107,7 +96,7 @@ func addZipEntry(t *testing.T, zw *zip.Writer, e fuzzEntry) bool {
 		return false
 	}
 	if e.kind == 2 || strings.HasSuffix(e.name, "/") {
-		return true // a directory entry has no body
+		return true
 	}
 	if _, err := w.Write(e.body); err != nil {
 		t.Fatal(err)
@@ -115,15 +104,10 @@ func addZipEntry(t *testing.T, zw *zip.Writer, e fuzzEntry) bool {
 	return true
 }
 
-// allowlisted reports whether name is in the contract allowlist.
 func allowlisted(name string) bool {
 	return slices.Contains(fuzzMembers, name)
 }
 
-// wantExtraction is the independent verdict on a described archive: the
-// extraction may succeed only if every member is allowlisted and regular and
-// a regular "verdict" member exists; then the staged bytes are the last such
-// member's body.
 func wantExtraction(entries []fuzzEntry) (ok bool, body []byte) {
 	found := false
 	for _, e := range entries {
@@ -137,7 +121,6 @@ func wantExtraction(entries []fuzzEntry) (ok bool, body []byte) {
 	return found, body
 }
 
-// sandboxPaths are the only paths that may exist under the test root.
 func sandboxPaths(archive string) map[string]bool {
 	return map[string]bool{
 		".": true, filepath.Base(archive): true, "outside": true, filepath.Join("outside", "keep"): true,
@@ -145,9 +128,6 @@ func sandboxPaths(archive string) map[string]bool {
 	}
 }
 
-// assertSandboxed checks the extraction touched nothing but stage/verdict:
-// the tree under root holds exactly the files the test created, and the
-// sentinel outside the stage dir is intact.
 func assertSandboxed(t *testing.T, root, archive string) {
 	t.Helper()
 	allowed := sandboxPaths(archive)
@@ -166,7 +146,6 @@ func assertSandboxed(t *testing.T, root, archive string) {
 	}
 }
 
-// checkSandboxEntry flags one path the extraction should not have made.
 func checkSandboxEntry(t *testing.T, root, p string, d fs.DirEntry, allowed map[string]bool) {
 	t.Helper()
 	rel, err := filepath.Rel(root, p)
@@ -178,8 +157,6 @@ func checkSandboxEntry(t *testing.T, root, p string, d fs.DirEntry, allowed map[
 	}
 }
 
-// newSandbox lays out root/outside/keep, root/stage and root/<name> (the
-// archive) and returns the root, stage dir and archive path.
 func newSandbox(t *testing.T, name string, archive []byte) (root, stage, path string) {
 	t.Helper()
 	root = t.TempDir()
@@ -198,7 +175,6 @@ func newSandbox(t *testing.T, name string, archive []byte) (root, stage, path st
 	return root, stage, path
 }
 
-// runExtraction stages one archive and runs extractBinary against it.
 func runExtraction(t *testing.T, name string, archive []byte, entries []fuzzEntry) {
 	t.Helper()
 	root, stage, path := newSandbox(t, name, archive)
@@ -219,7 +195,6 @@ func runExtraction(t *testing.T, name string, archive []byte, entries []fuzzEntr
 	}
 }
 
-// seedArchives adds the shapes a tampered release archive takes.
 func seedArchives(f *testing.F) {
 	f.Helper()
 	for _, s := range []struct {
@@ -243,12 +218,6 @@ func seedArchives(f *testing.F) {
 	}
 }
 
-// FuzzExtractTarGz holds release tar extraction to the zip-slip invariants,
-// each checked against the test's own description of the archive rather than
-// the extractor: nothing is written outside stage/verdict (traversal,
-// absolute and symlink names included), the archive is accepted exactly when
-// every member is allowlisted and regular and a regular verdict member
-// exists, and the staged bytes are that member's.
 func FuzzExtractTarGz(f *testing.F) {
 	seedArchives(f)
 	f.Fuzz(func(t *testing.T, nameA, nameB, link string, kindA, kindB byte, bodyA, bodyB []byte) {
@@ -261,13 +230,12 @@ func FuzzExtractTarGz(f *testing.F) {
 	})
 }
 
-// FuzzExtractZip is the same contract for the Windows zip archives.
 func FuzzExtractZip(f *testing.F) {
 	seedArchives(f)
 	f.Fuzz(func(t *testing.T, nameA, nameB, link string, kindA, kindB byte, bodyA, bodyB []byte) {
 		entries := entriesFrom(nameA, nameB, link, kindA, kindB, bodyA, bodyB)
 		for i := range entries {
-			if entries[i].kind == 3 { // zip has no hardlink type
+			if entries[i].kind == 3 {
 				entries[i].kind = 0
 			}
 		}

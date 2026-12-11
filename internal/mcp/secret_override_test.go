@@ -7,10 +7,6 @@ import (
 	postcore "github.com/stainless-code/verdict/internal/core/post"
 )
 
-// TestDecodePostCarriesTheSecretOverride proves the MCP surface reaches the
-// service flag. The schema documents `allowSecretValues` as the way an agent
-// publishes a review whose text carries a secret-shaped value; a decoder that
-// dropped it would leave that agent no override and no error saying so.
 func TestDecodePostCarriesTheSecretOverride(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -31,8 +27,6 @@ func TestDecodePostCarriesTheSecretOverride(t *testing.T) {
 	}
 }
 
-// decodePostOverride decodes one post argument object and returns the override
-// flag it produced, failing on an argument the decoder refuses.
 func decodePostOverride(t *testing.T, args string) bool {
 	t.Helper()
 	a, err := newArgs(json.RawMessage(args))

@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// seedControls snapshots the sandbox's root controls into each fixture
-// bundle through the head opt-out, standing in for fetch's base resolution.
-// The golden walk omits the seeded artifacts: they are deterministic test
-// setup, and the controls tests pin their content.
 func seedControls(t *testing.T, dir string) {
 	t.Helper()
 	bundles, err := filepath.Glob(filepath.Join(dir, ".verdict", "state", "*"))
@@ -26,9 +22,6 @@ func seedControls(t *testing.T, dir string) {
 	}
 }
 
-// seedBundle gives one fixture bundle the controls snapshot and typed capture
-// the fetch producer would have written, skipping anything that is not a
-// bundle directory with a stated base.
 func seedBundle(t *testing.T, dir, bundle string) {
 	t.Helper()
 	base := readcommon.BundleBase(bundle, nil)
@@ -45,11 +38,6 @@ func seedBundle(t *testing.T, dir, bundle string) {
 	}
 }
 
-// captureRunState builds the fixture's typed capture with the shared resolver
-// and capture producer instead of fabricated effective values. The fixtures
-// state no policy config or environment at capture time, so the resolved
-// defaults are the documented defaults and the capture is honestly untrusted:
-// the head opt-out stands in for a fetch, it does not make a trusted base.
 func captureRunState(t *testing.T, base string, snap *controls.Snapshot) *config.RunState {
 	t.Helper()
 	inputs := &config.Inputs{BaseSHA: base}
@@ -71,8 +59,6 @@ func captureRunState(t *testing.T, base string, snap *controls.Snapshot) *config
 	}
 }
 
-// isControlsArtifact reports the seeded snapshot files the golden walker
-// omits (bundle controls.json and bundle controls/**).
 func isControlsArtifact(rel string) bool {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	return len(parts) >= 4 && parts[0] == ".verdict" && parts[1] == "state" &&

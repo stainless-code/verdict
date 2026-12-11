@@ -18,8 +18,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// wire is one decoded frame in arrival order: a response (id plus result or
-// error) or a notification (method plus params).
 type wire struct { //nolint:govet // field order mirrors the decoded frame
 	ID     json.RawMessage `json:"id"`
 	Method string          `json:"method"`
@@ -28,7 +26,6 @@ type wire struct { //nolint:govet // field order mirrors the decoded frame
 	Error  *rpcError       `json:"error"`
 }
 
-// syncBuf is a stdout a test can read while Serve is still writing it.
 type syncBuf struct {
 	onWrite func([]byte)
 	buf     bytes.Buffer
@@ -47,7 +44,6 @@ func (b *syncBuf) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
-// observe makes hook see every frame before it is written.
 func (b *syncBuf) observe(hook func([]byte)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -60,7 +56,6 @@ func (b *syncBuf) bytes() []byte {
 	return bytes.Clone(b.buf.Bytes())
 }
 
-// conn is one stdio ACP connection a test drives frame by frame.
 type conn struct {
 	in     *io.PipeWriter
 	out    *syncBuf
@@ -68,7 +63,6 @@ type conn struct {
 	t      *testing.T
 	done   chan error
 	root   string
-	// mark is how many frames earlier turns already consumed.
 	mark   int
 	nextID int
 }
@@ -108,7 +102,6 @@ func (c *conn) frames() []wire {
 	return out
 }
 
-// await blocks until the response to request id has arrived.
 func (c *conn) await(id string) *wire {
 	c.t.Helper()
 	var got *wire
@@ -125,7 +118,6 @@ func (c *conn) await(id string) *wire {
 	return got
 }
 
-// request sends one request under a fresh id and returns its response.
 func (c *conn) request(method, params string) *wire {
 	c.t.Helper()
 	c.nextID++
@@ -147,8 +139,6 @@ func (c *conn) newSession(cwd string) string {
 	return id
 }
 
-// prompt runs one turn and returns the streamed markdown and the stopReason.
-// It also proves the framing: every chunk of the turn arrives before the reply.
 func (c *conn) prompt(sessionID, text string) (string, string) {
 	c.t.Helper()
 	body, err := json.Marshal(map[string]any{
@@ -161,8 +151,6 @@ func (c *conn) prompt(sessionID, text string) (string, string) {
 	return c.finish(c.request("session/prompt", string(body)), sessionID)
 }
 
-// finish reads the chunks that preceded a prompt's reply.
-//
 //nolint:revive // the framing check reads as one block
 func (c *conn) finish(reply *wire, sessionID string) (string, string) {
 	c.t.Helper()
@@ -187,8 +175,6 @@ func (c *conn) finish(reply *wire, sessionID string) (string, string) {
 	return text.String(), stop
 }
 
-// messageChunk is the text of an agent_message_chunk notification for the
-// session, and whether w is one.
 func messageChunk(t *testing.T, w *wire, sessionID string) (string, bool) {
 	t.Helper()
 	if w.Method != "session/update" {
@@ -213,10 +199,6 @@ func messageChunk(t *testing.T, w *wire, sessionID string) (string, bool) {
 	return text, true
 }
 
-// TestSessionNewReplyThenCommands proves session/new answers with a fresh
-// sessionId first and only then advertises the four commands, in the shape the
-// slash-commands page defines.
-//
 //nolint:revive // the matrix reads as one assertion block
 func TestSessionNewReplyThenCommands(t *testing.T) {
 	t.Parallel()
@@ -230,11 +212,9 @@ func TestSessionNewReplyThenCommands(t *testing.T) {
 	if s, ok := id1.(string); !ok || !strings.HasPrefix(s, "sess_") || id1 == id2 {
 		t.Fatalf("sessionIds = %v, %v, want two distinct sess_ ids", id1, id2)
 	}
-	// The reply and its update are two writes, so the response a request
-	// returns on can precede the update: wait for both before reading the order.
 	testenv.Until(t, func() bool { return len(c.frames()) >= 5 })
 	var seen []string
-	frames := c.frames()[1:] // the first frame answers the handshake
+	frames := c.frames()[1:]
 	for _, w := range frames {
 		if w.Method == "" {
 			seen = append(seen, "reply")
@@ -267,9 +247,6 @@ func TestSessionNewReplyThenCommands(t *testing.T) {
 	}
 }
 
-// TestSessionNewAcceptsASubdirectoryAndIgnoresMcpServers proves --root stays
-// authoritative while a cwd inside it opens a session, and that a requested
-// MCP server is accepted and ignored.
 func TestSessionNewAcceptsASubdirectoryAndIgnoresMcpServers(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -288,15 +265,12 @@ func TestSessionNewAcceptsASubdirectoryAndIgnoresMcpServers(t *testing.T) {
 	}
 }
 
-// TestSessionNewRefusals proves the refusals: a relative cwd, a cwd outside
-// the served root, a missing or mistyped field, and no method params at all.
-//
 //nolint:revive // the matrix reads as one assertion block
 func TestSessionNewRefusals(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
 	outside := t.TempDir()
-	if err := os.Mkdir(dir+"-sibling", 0o755); err != nil { // it exists, so only its place is wrong
+	if err := os.Mkdir(dir+"-sibling", 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(dir + "-sibling") })
@@ -337,11 +311,6 @@ func TestSessionNewRefusals(t *testing.T) {
 	}
 }
 
-// TestSessionNewFailsClosedOnUnresolvablePaths proves a cwd that cannot be
-// resolved is refused, never judged by its spelling: root/link/missing, with
-// link pointing outside the root, reads as inside the root lexically, and a
-// path that does not exist cannot name a workspace.
-//
 //nolint:revive // the assertions read as one block
 func TestSessionNewFailsClosedOnUnresolvablePaths(t *testing.T) {
 	t.Parallel()
@@ -372,9 +341,6 @@ func TestSessionNewFailsClosedOnUnresolvablePaths(t *testing.T) {
 	}
 }
 
-// TestSessionCapRefusesTheNext proves the 32nd session opens and the 33rd is
-// refused with a server error that names the cap, and that the refusal leaves
-// the open sessions working.
 func TestSessionCapRefusesTheNext(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -385,8 +351,6 @@ func TestSessionCapRefusesTheNext(t *testing.T) {
 		last = c.newSession(dir)
 	}
 	resp := c.request("session/new", fmt.Sprintf(`{"cwd":%q,"mcpServers":[]}`, dir))
-	// ACP reserves -32768..-32000 and -32899..-32800 and asks an
-	// implementation-specific code to sit outside both.
 	if resp.Error == nil || resp.Error.Code != codeLimit || inReservedRange(resp.Error.Code) {
 		t.Fatalf("33rd session = %+v, want %d, outside the ACP-reserved ranges", resp.Error, codeLimit)
 	}
@@ -402,8 +366,6 @@ func TestSessionCapRefusesTheNext(t *testing.T) {
 }
 
 const (
-	// wantWarnings is what the hand-written fixture bundle 1234 composes: it
-	// has no typed evidence, and the detail skips the live recheck.
 	wantWarnings = "\n**Warnings**\n\n" +
 		"- run bundle has no typed evidence (pre-typed bundle?) — rendering without policy floors\n" +
 		"- live recheck skipped (--live skip requested — gating on local dimensions only)\n"
@@ -413,8 +375,6 @@ const (
 	wantFindings = "**Findings in `1234` (acme/app)** — 2\n\n"
 )
 
-// TestPromptCommandsAnswerFromTheQueryLayer proves each slash command streams
-// its literal markdown and ends the turn with end_turn.
 func TestPromptCommandsAnswerFromTheQueryLayer(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -466,11 +426,6 @@ func TestPromptCommandsAnswerFromTheQueryLayer(t *testing.T) {
 	}
 }
 
-// TestPromptNeverShowsAWithheldFinding proves a policy-withheld finding stays
-// hidden from the listing, the single read, and the copy, as it does through
-// the extension methods. Its body and brief carry text no visible finding
-// shares, so the canary appearing anywhere on the wire is a leak.
-//
 //nolint:revive // the assertions read as one block
 func TestPromptNeverShowsAWithheldFinding(t *testing.T) {
 	t.Parallel()
@@ -496,10 +451,6 @@ func TestPromptNeverShowsAWithheldFinding(t *testing.T) {
 	}
 }
 
-// TestSectionFindingsShowTheirHeading proves /findings and /finding use the
-// locator the view publishes: a section finding reads as its heading, and one
-// with no heading as "?", never as an empty code span.
-//
 //nolint:revive // the assertions read as one block
 func TestSectionFindingsShowTheirHeading(t *testing.T) {
 	t.Parallel()
@@ -532,9 +483,6 @@ func TestSectionFindingsShowTheirHeading(t *testing.T) {
 	}
 }
 
-// TestMissingFindingIsNotAMissingBundle proves /finding and /copy tell an
-// unknown or withheld sig in a bundle that exists apart from a bundle that does
-// not: the first names the finding, the second keeps the bundle answer.
 func TestMissingFindingIsNotAMissingBundle(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -562,11 +510,6 @@ func TestMissingFindingIsNotAMissingBundle(t *testing.T) {
 	}
 }
 
-// TestRequestsBeforeInitializeAreRefused proves ACP's rule that a request other
-// than initialize before initialization is -32600, that a notification gets no
-// reply, that a failed initialize does not open the gate, and that the same
-// requests are answered once initialize succeeds.
-//
 //nolint:revive // the assertions read as one block
 func TestRequestsBeforeInitializeAreRefused(t *testing.T) {
 	t.Parallel()
@@ -599,14 +542,12 @@ func TestRequestsBeforeInitializeAreRefused(t *testing.T) {
 			t.Errorf("id %s after initialize = %+v, want a result", id, f.Error)
 		}
 	}
-	delete(frames, "") // the one session/update after the post-initialize session/new, which has no id
+	delete(frames, "")
 	if got := len(frames); got != 10 {
 		t.Errorf("frames = %d (%v), want one per request (10), none for the notification", got, slices.Sorted(maps.Keys(frames)))
 	}
 }
 
-// TestFindingsWithoutABundle proves /findings with no bundle uses the only
-// bundle, and lists the choices when there are several.
 func TestFindingsWithoutABundle(t *testing.T) {
 	t.Parallel()
 	many := fixture(t)
@@ -635,10 +576,6 @@ func TestFindingsWithoutABundle(t *testing.T) {
 	}
 }
 
-// TestFindingsDoesNotPickFromATruncatedListing proves /findings names the only
-// bundle only when the listing is complete: with two bundles and a cap of one,
-// the listing shows one row and its truncation warning, and the user is asked
-// to choose, not handed a bundle the cap happened to keep.
 func TestFindingsDoesNotPickFromATruncatedListing(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -656,9 +593,6 @@ func TestFindingsDoesNotPickFromATruncatedListing(t *testing.T) {
 	}
 }
 
-// TestFreeTextGetsHelp proves anything that is not a command is answered with
-// the command list and end_turn, never an error and never a model call.
-//
 //nolint:revive // the matrix reads as one assertion block
 func TestFreeTextGetsHelp(t *testing.T) {
 	t.Parallel()
@@ -687,8 +621,6 @@ func TestFreeTextGetsHelp(t *testing.T) {
 	}
 }
 
-// TestWrongArityGetsUsage proves a known command with the wrong arguments
-// answers its usage line.
 func TestWrongArityGetsUsage(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -710,9 +642,6 @@ func TestWrongArityGetsUsage(t *testing.T) {
 	}
 }
 
-// TestPromptRefusalsAreAnswers proves a command that names a bundle or sig
-// outside the served root is answered in the chat with the refusal code, and
-// the turn still ends with end_turn.
 func TestPromptRefusalsAreAnswers(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -733,9 +662,6 @@ func TestPromptRefusalsAreAnswers(t *testing.T) {
 	}
 }
 
-// TestPromptParamRefusals proves an unknown session, a missing or mistyped
-// field, and a non-array prompt are -32602 errors that carry a code.
-//
 //nolint:revive // the matrix reads as one assertion block
 func TestPromptParamRefusals(t *testing.T) {
 	t.Parallel()
@@ -771,10 +697,6 @@ func inReservedRange(code int) bool {
 	return code >= -32768 && code <= -32000 || code >= -32899 && code <= -32800
 }
 
-// TestUnknownSessionIsResourceNotFound proves a prompt to a session the
-// connection does not have answers ACP's -32002 with data.sessionId set to the
-// requested id, beside verdict's own refusal code, message, and hint.
-//
 //nolint:revive // the assertions read as one block
 func TestUnknownSessionIsResourceNotFound(t *testing.T) {
 	t.Parallel()
@@ -799,8 +721,6 @@ func TestUnknownSessionIsResourceNotFound(t *testing.T) {
 	}
 }
 
-// waitEntered blocks until the prompt's read has reached the layer, and fails
-// the test at testenv's bound when it never does, rather than hanging.
 func waitEntered(t *testing.T, layer *blockingLayer) {
 	t.Helper()
 	testenv.Until(t, func() bool {
@@ -813,8 +733,6 @@ func waitEntered(t *testing.T, layer *blockingLayer) {
 	})
 }
 
-// startBlocked opens a connection whose bundle reads wait for cancellation,
-// opens a session, and starts a /bundles prompt that is therefore in flight.
 func startBlocked(t *testing.T) (c *conn, sessionID, promptID string) {
 	t.Helper()
 	layer := &blockingLayer{entered: make(chan struct{}, 1)}
@@ -830,9 +748,6 @@ func startBlocked(t *testing.T) (c *conn, sessionID, promptID string) {
 	return c, sessionID, promptID
 }
 
-// TestSessionCancelEndsThePromptCancelled proves a session/cancel notification
-// mid-prompt makes the prompt reply a canceled stopReason, not an error, and
-// that the session takes the next prompt as soon as that reply is read.
 func TestSessionCancelEndsThePromptCancelled(t *testing.T) {
 	t.Parallel()
 	c, sid, promptID := startBlocked(t)
@@ -847,8 +762,6 @@ func TestSessionCancelEndsThePromptCancelled(t *testing.T) {
 	}
 }
 
-// TestCancelRequestOnAPromptEndsItCancelled proves $/cancel_request naming the
-// prompt's request id also ends it with a canceled stopReason.
 func TestCancelRequestOnAPromptEndsItCancelled(t *testing.T) {
 	t.Parallel()
 	c, sid, promptID := startBlocked(t)
@@ -858,9 +771,6 @@ func TestCancelRequestOnAPromptEndsItCancelled(t *testing.T) {
 	}
 }
 
-// TestCancelIsScopedToItsSession proves a cancel for one session leaves
-// another session's turn alone, an idle or unknown session ignores it, and a
-// second prompt on a busy session is refused until the first ends.
 func TestCancelIsScopedToItsSession(t *testing.T) {
 	t.Parallel()
 	c, sid, promptID := startBlocked(t)
@@ -883,9 +793,6 @@ func TestCancelIsScopedToItsSession(t *testing.T) {
 	}
 }
 
-// TestTurnIsReleasedBeforeItsReplyIsWritten proves the session is idle by the
-// time a prompt's reply reaches the wire, so a client that sends its next
-// prompt on reading the reply never meets a busy session.
 func TestTurnIsReleasedBeforeItsReplyIsWritten(t *testing.T) {
 	t.Parallel()
 	layer := &blockingLayer{entered: make(chan struct{}, 1)}
@@ -912,9 +819,6 @@ func TestTurnIsReleasedBeforeItsReplyIsWritten(t *testing.T) {
 	}
 }
 
-// TestPromptCancelStopsStreaming proves a session/cancel that lands after the
-// first chunk stops the rest of the answer: one chunk, then the cancel
-// stopReason.
 func TestPromptCancelStopsStreaming(t *testing.T) {
 	t.Parallel()
 	dir := fixture(t)
@@ -927,7 +831,6 @@ func TestPromptCancelStopsStreaming(t *testing.T) {
 			return
 		}
 		once.Do(func() {
-			// The ping is read only after the cancel before it was handled.
 			c.send(fmt.Sprintf(`{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":%q}}`, sid))
 			c.send(`{"jsonrpc":"2.0","id":91,"method":"ping"}`)
 		})

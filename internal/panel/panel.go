@@ -96,9 +96,6 @@ func completePlan(dir, head string, plan *jq.Obj, dispatch string, warnings []st
 	return &planned{dir: dir, plan: plan, dispatch: dispatch, warnings: append(warnings, more...), second: second}, nil
 }
 
-// readPrompt serves the verifier prompt from the embedded Procedure, the one
-// source of truth every other verb reads. A checkout-relative read breaks on
-// an installed binary, where no procedure/ folder exists beside it.
 func readPrompt() ([]byte, error) {
 	raw, err := skillfs.Read("prompts/verifier.md")
 	if err != nil {

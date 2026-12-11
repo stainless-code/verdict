@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// newline ends a rendered line.
 const newline = "\n"
 
 // Value carries every break a stranger could use: a newline, a CRLF, the
@@ -69,8 +68,6 @@ func assertJSONMessage(tb testing.TB, err error, named string) {
 	}
 }
 
-// forgesLine reports a line after the first that starts as verdict's own
-// `error:` or `warn:` line does.
 func forgesLine(msg string) bool {
 	_, rest, _ := strings.Cut(msg, newline)
 	for line := range strings.SplitSeq(rest, newline) {

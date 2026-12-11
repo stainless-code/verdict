@@ -14,9 +14,6 @@ func frame(src source, tb tab, w, h int, cs charset) string {
 	return compose(&frameState{snap: mustLoad(src), tab: tb}, w, h, look{pal: &paletteMono, cs: cs}).lines()
 }
 
-// TestViewGoldens pins every shipped tab at the 80×24 minimum, plus the
-// complete-totals Overview at 100×30 with a wide-rune path and the ASCII
-// glyph set TERM=dumb selects.
 func TestViewGoldens(t *testing.T) {
 	t.Parallel()
 	golden.Check(t, "overview-80x24", frame(partialFixture(), tabOverview, minCols, minRows, charsetUnicode))
@@ -25,9 +22,6 @@ func TestViewGoldens(t *testing.T) {
 	golden.Check(t, "queue-ascii-80x24", frame(completeFixture(), tabQueue, minCols, minRows, charsetASCII))
 }
 
-// TestFrameCarriesNoStrangerEscape proves a repo name or refusal message
-// holding ESC sequences reaches the frame as plain spaces and text: the
-// forged clear-screen and the OSC 52 clipboard write are both inert.
 func TestFrameCarriesNoStrangerEscape(t *testing.T) {
 	t.Parallel()
 	for tb := range tabCount {
@@ -40,24 +34,14 @@ func TestFrameCarriesNoStrangerEscape(t *testing.T) {
 	}
 }
 
-// hostile is what a stranger can put in any field: an OSC 52 clipboard
-// write, a C1 CSI, a clear screen, a carriage return, a tab, a line
-// separator, and the bidi override and isolate that reorder a line.
 const hostile = "\x1b]52;c;eA==\x07\u009b2J\x1b[2J\r\t\u2028\u202e\u2066end"
 
-// bidiControls are the directional controls a frame must never carry, by
-// literal code point.
 const bidiControls = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
 
-// hostileState points every bundle tab at one bundle and gives Compare a
-// baseline, so each tab has a decoded view for poison to write into.
 func hostileState(st *frameState) {
 	st.target, st.baseline = target{root: "a1b2c3d4e5f6", bundle: "4232"}, "4301"
 }
 
-// poison writes the hostile string into every decoded field the active tab
-// draws. It dereferences that tab's view unconditionally, so a tab whose view
-// failed to load fails the test instead of passing with nothing poisoned.
 func poison(st *frameState) {
 	st.snap.roots[0].path += hostile
 	for i := range st.snap.rows {
@@ -91,9 +75,6 @@ func poisonTable(tbl *tableData) {
 	tbl.rows[0][0] += hostile
 }
 
-// checkFrameInert fails unless a frame holds no control, separator, or bidi
-// rune but the newline that ends each row: the rule a stranger's text must not
-// break on any tab.
 func checkFrameInert(t *testing.T, tb tab, frame string) {
 	t.Helper()
 	for _, r := range frame {
@@ -103,8 +84,6 @@ func checkFrameInert(t *testing.T, tb tab, frame string) {
 	}
 }
 
-// TestQueueOverflowCountsTheRest proves rows past the body end in one
-// "… N more" line rather than running into the footer.
 func TestQueueOverflowCountsTheRest(t *testing.T) {
 	t.Parallel()
 	snap := mustLoad(partialFixture())
@@ -122,7 +101,6 @@ func TestQueueOverflowCountsTheRest(t *testing.T) {
 	}
 }
 
-// TestComposingFrame pins the frame drawn before the first compose returns.
 func TestComposingFrame(t *testing.T) {
 	t.Parallel()
 	lines := strings.Split(compose(&frameState{live: true}, minCols, minRows,
@@ -135,24 +113,18 @@ func TestComposingFrame(t *testing.T) {
 	}
 }
 
-// TestTextOverAWideRuneMendsBothHalves proves a write that lands on half of a
-// wide rune blanks the other half: a row never keeps a leader without its
-// second cell, which would shift every cell after it on a real terminal.
 func TestTextOverAWideRuneMendsBothHalves(t *testing.T) {
 	t.Parallel()
 	g := newGrid(minCols, 2)
 	g.text(0, 0, 10, "日本語", rolePlain, charsetUnicode)
-	g.text(1, 0, 10, "x", rolePlain, charsetUnicode) // into 日's second half
+	g.text(1, 0, 10, "x", rolePlain, charsetUnicode)
 	g.text(0, 1, 10, "日本語", rolePlain, charsetUnicode)
-	g.text(0, 1, 10, "abc", rolePlain, charsetUnicode) // over 日 and 本's first half
+	g.text(0, 1, 10, "abc", rolePlain, charsetUnicode)
 	if got, want := g.lines(), " x本語\nabc 語\n"; got != want {
 		t.Fatalf("lines = %q, want %q", got, want)
 	}
 }
 
-// TestTextKeepsCombiningMarks proves a decomposed accent survives the cell
-// grid: "cafe" + U+0301 reads "café" in the plain frame and on the replayed
-// screen, while a mark with no base in its write is dropped.
 func TestTextKeepsCombiningMarks(t *testing.T) {
 	t.Parallel()
 	g := newGrid(minCols, minRows)
@@ -171,9 +143,6 @@ func TestTextKeepsCombiningMarks(t *testing.T) {
 	scr.matches(t, g, &paletteMono)
 }
 
-// TestOverviewLabelsStoreErrors proves a store-level failure (no bundle: the
-// root's store could not be listed) is named by its root and counted apart
-// from refused bundles.
 func TestOverviewLabelsStoreErrors(t *testing.T) {
 	t.Parallel()
 	src := partialFixture()
@@ -192,9 +161,6 @@ func TestOverviewLabelsStoreErrors(t *testing.T) {
 	}
 }
 
-// TestTextCapsCombiningMarksAtTwo pins the per-cell bound: two marks on one
-// base are kept, a third is dropped, so a stacked "Zalgo" string cannot grow a
-// cell (or a repaint) without limit.
 func TestTextCapsCombiningMarksAtTwo(t *testing.T) {
 	t.Parallel()
 	g := newGrid(minCols, minRows)
@@ -206,10 +172,6 @@ func TestTextCapsCombiningMarksAtTwo(t *testing.T) {
 	}
 }
 
-// TestFrameTextFoldsBidiControls proves a diff line or title carrying a bidi
-// override cannot reach the frame: U+202E would reorder the text after it on
-// a bidi-capable terminal (Trojan Source), so every directional control
-// becomes a space, in the painted frame and the plain --once text alike.
 func TestFrameTextFoldsBidiControls(t *testing.T) {
 	t.Parallel()
 	g := newGrid(minCols, 2)
@@ -219,8 +181,6 @@ func TestFrameTextFoldsBidiControls(t *testing.T) {
 	}
 }
 
-// tabState composes one tab through the same job --once runs, so a golden
-// shows exactly what the layer's view decodes to.
 func tabState(t *testing.T, tb tab, mutate func(st *frameState)) *frameState {
 	t.Helper()
 	src := partialFixture()
@@ -242,8 +202,6 @@ func tabFrame(t *testing.T, tb tab, w, h int, mutate func(st *frameState)) strin
 	return compose(tabState(t, tb, mutate), w, h, look{pal: &paletteMono, cs: charsetUnicode}).lines()
 }
 
-// TestTabGoldens pins every PR B tab at the 80×24 minimum, the split diff at
-// 100 columns, the help overlay, and the baseline picker.
 func TestTabGoldens(t *testing.T) {
 	t.Parallel()
 	golden.Check(t, "detail-80x24", tabFrame(t, tabDetail, minCols, minRows, nil))
@@ -262,8 +220,6 @@ func TestTabGoldens(t *testing.T) {
 	}))
 }
 
-// TestDetailRefusalShowsInTheTab opens the refused bundle: its Detail body
-// is the refusal, and the rest of the frame still draws.
 func TestDetailRefusalShowsInTheTab(t *testing.T) {
 	t.Parallel()
 	got := tabFrame(t, tabDetail, minCols, minRows, func(st *frameState) {
@@ -274,9 +230,6 @@ func TestDetailRefusalShowsInTheTab(t *testing.T) {
 	}
 }
 
-// FuzzDecode feeds arbitrary JSON to every view decoder and draws the
-// result: a payload of any shape decodes to rows or to nothing, never a
-// panic, and the frame still holds no control byte.
 func FuzzDecode(f *testing.F) {
 	for _, seed := range []string{
 		`{}`, `{"rows":[{"open":1}],"counts":null}`, `{"report":{"items":[{"body":"\u001b[2J"}]}}`,
@@ -304,8 +257,6 @@ func checkDecodeAny(t *testing.T, raw []byte) {
 	}
 }
 
-// TestOnceFramesNameNoKeys proves a --once frame never tells its reader to
-// press a key it cannot press, while the live frame keeps the hint.
 func TestOnceFramesNameNoKeys(t *testing.T) {
 	t.Parallel()
 	for _, live := range []bool{false, true} {
@@ -321,8 +272,6 @@ func TestOnceFramesNameNoKeys(t *testing.T) {
 	}
 }
 
-// hintFrames composes the two frames that carry a key hint in the live
-// view: Compare with no baseline, and Detail with no readable bundle.
 func hintFrames(t *testing.T, live bool) string {
 	t.Helper()
 	cmp := tabState(t, tabCompare, nil)

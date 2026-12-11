@@ -10,13 +10,8 @@ import (
 	packcore "github.com/stainless-code/verdict/internal/core/pack"
 )
 
-// claimSource is one citation of an examples/SOURCES.md claim line, in a form
-// docs/kb-pipeline.md publishes: a URL or a short source the file expands.
 var claimSource = regexp.MustCompile("`(https://|CWE-|RFC[0-9]+#|API[0-9]|(owasp|go|godev|py|node|java|gh):)[^` ]*`")
 
-// TestSourcedPacksCiteAndGradeEveryRule holds the pipeline's promise for the
-// packs that went through it: pack test grades whatever rules and cases are
-// left, so a rule added without a claim or a case of its own would pass it.
 func TestSourcedPacksCiteAndGradeEveryRule(t *testing.T) {
 	t.Parallel()
 	origins, ref := packcore.BuiltinOrigins(skillfs.FS)
@@ -69,7 +64,6 @@ func requireClaims(t *testing.T, id string, lines []string) {
 	}
 }
 
-// claimSections returns the non-blank lines under each "## <rule-id>" heading.
 func claimSections(records string) map[string][]string {
 	sections := map[string][]string{}
 	id := ""

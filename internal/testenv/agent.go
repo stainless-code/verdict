@@ -10,19 +10,12 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// agentRelocation are the variables that move an agent's state, config,
-// cache, or login database out of HOME. Inherited, they point a fake agent's
-// launch at the caller's own directories: the result then depends on who ran
-// the suite, and the review sandbox denies the writes a fixture expects below
-// its HOME.
 var agentRelocation = []string{
 	"CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR",
 	"XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
 	"OPENCODE_DB",
 }
 
-// agentKeys are the API keys whose mere presence changes what a launch warns
-// about. [Base] needs no entry for them: it drops every secret-shaped name.
 var agentKeys = []string{"ANTHROPIC_API_KEY", "GEMINI_API_KEY"}
 
 // ClearAgentEnv unsets the agent relocation variables and API keys until tb
@@ -32,8 +25,6 @@ var agentKeys = []string{"ANTHROPIC_API_KEY", "GEMINI_API_KEY"}
 func ClearAgentEnv(tb testing.TB) {
 	tb.Helper()
 	for _, name := range slices.Concat(agentRelocation, agentKeys) {
-		// Setenv is here to restore the caller's value; the variable must
-		// then be absent, because empty and unset are different inputs.
 		tb.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			tb.Fatal(err)
@@ -41,8 +32,6 @@ func ClearAgentEnv(tb testing.TB) {
 	}
 }
 
-// homeVars are the variables a home and the state below it resolve through,
-// each with its directory under an isolated home. All but HOME are Windows's.
 var homeVars = [][2]string{
 	{"HOME", "."},
 	{"USERPROFILE", "."},
@@ -68,8 +57,6 @@ func IsolateHome() (remove func(), err error) {
 	if err != nil {
 		return remove, jq.Sealed("make the isolated home", err)
 	}
-	// A directory that will not go is the temp cleaner's: no test result
-	// depends on it.
 	remove = func() { _ = os.RemoveAll(home) }
 	for _, v := range homeVars {
 		if err := os.Setenv(v[0], filepath.Join(home, filepath.FromSlash(v[1]))); err != nil {

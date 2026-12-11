@@ -9,10 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/query"
 )
 
-// Method names the transport speaks: the ACP v1 baseline (initialize,
-// authenticate, session/new, session/prompt, session/cancel) plus four query
-// methods that are ACP extension methods namespaced under verdict so they
-// cannot collide with the protocol surface an editor already names.
 const (
 	methodInitialize        = "initialize"
 	methodPing              = "ping"
@@ -33,8 +29,6 @@ const (
 	canceledMessage         = "Request cancelled" //nolint:misspell // ACP names the -32800 error "Request cancelled"
 )
 
-// negotiationVersion answers one initialize request: only protocol 1 is
-// spoken, so any requested integer answers 1 (the latest the agent supports).
 func negotiationVersion(_ int) int { return latestProtocol }
 
 func (s *Server) handleInitialize(req *rpcRequest) {
@@ -56,9 +50,6 @@ func (s *Server) handleInitialize(req *rpcRequest) {
 	})
 }
 
-// capabilities advertises only what the transport does: sessions and text
-// prompts over the query layer, no session resume, no image, audio or embedded
-// context, no MCP servers. Text and resource links are baseline in ACP v1.
 func (s *Server) capabilities() map[string]any {
 	return map[string]any{
 		"loadSession": false,
@@ -99,8 +90,6 @@ func decodeInitialize(raw json.RawMessage) (initializeParams, bool) {
 	return params, true
 }
 
-// decodeCancel reads one ACP/MCP cancellation params object and returns the
-// request id it cancels. An absent id cancels nothing.
 func decodeCancel(raw json.RawMessage) (string, bool) {
 	if len(raw) == 0 || string(raw) == jsonNull {
 		return "", false
@@ -183,10 +172,6 @@ func (s *Server) handleFindingsCopy(ctx context.Context, req *rpcRequest) {
 	s.writeResult(req.ID, viewResult(view))
 }
 
-// viewResult merges one composed view into the ACP result: the view's data
-// fields verbatim, plus the envelope clock, repo, pr, next step, and warnings
-// the transport renders. The result is pre-marshaled: a *jq.Obj marshals as
-// its Fields/Keys struct, never as the object itself.
 func viewResult(view *query.View) json.RawMessage {
 	result := view.Data.Clone()
 	result.Set("at", view.At)
@@ -197,11 +182,6 @@ func viewResult(view *query.View) json.RawMessage {
 	return json.RawMessage(result.MarshalCompact())
 }
 
-// writeLayerError maps one layer failure onto a JSON-RPC error: a request the
-// client canceled is -32800 (ACP's request-canceled code), a typed
-// refusal and a missing root or bundle are invalid params (the client named
-// something outside the served root), anything else is internal. A client
-// matches on the refusal code in data.
 func (s *Server) writeLayerError(ctx context.Context, id json.RawMessage, err error) {
 	if ctx.Err() != nil {
 		s.writeError(id, codeCanceled, canceledMessage)
@@ -238,8 +218,6 @@ func refusalData(ref *core.RefusalError) refusalPayload {
 	}
 }
 
-// decodePattern reads the bundles/list params: an absent pattern lists every
-// bundle; a non-string pattern is invalid.
 func decodePattern(raw json.RawMessage) (string, bool) {
 	if len(raw) == 0 || string(raw) == jsonNull {
 		return "", true
@@ -253,7 +231,6 @@ func decodePattern(raw json.RawMessage) (string, bool) {
 	return params.Pattern, true
 }
 
-// decodeBundle reads the findings/list params: bundle is required.
 func decodeBundle(raw json.RawMessage) (string, bool) {
 	if len(raw) == 0 || string(raw) == jsonNull {
 		return "", false
@@ -267,8 +244,6 @@ func decodeBundle(raw json.RawMessage) (string, bool) {
 	return params.Bundle, true
 }
 
-// decodeBundleSig reads the findings/get and findings/copy params: bundle and
-// sig are both required strings.
 func decodeBundleSig(raw json.RawMessage) (bundle, sig string, ok bool) {
 	if len(raw) == 0 || string(raw) == jsonNull {
 		return "", "", false
@@ -291,8 +266,6 @@ type initializeResult struct { //nolint:govet // field order mirrors the wire fr
 	AuthMethods     []any          `json:"authMethods"`
 }
 
-// serverInfo carries the agent identity the initialize response publishes,
-// with both the ACP (`agentInfo`) and MCP-adjacent (`serverInfo`) spellings.
 type serverInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`

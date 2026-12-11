@@ -17,18 +17,14 @@ import (
 	"github.com/stainless-code/verdict/pkg/verdict"
 )
 
-// TestMain scrubs the git environment the launcher exported.
 func TestMain(m *testing.M) {
 	os.Exit(testenv.Main(m))
 }
 
-// sdkNow is the deterministic clock every SDK test injects.
 var sdkNow = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 
-// sdkAt is sdkNow rendered in the envelope's UTC form.
 const sdkAt = "2026-11-02T12:00:00Z"
 
-// Heads and sigs shared by the SDK fixtures (40-hex findings sigs).
 const (
 	sdkHeadA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	sdkBaseB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -38,7 +34,6 @@ const (
 	sdkSigAddr = "d444444444444444444444444444444444444444"
 )
 
-// sdkFinding renders one inline findings entry on notes.txt line 2.
 func sdkFinding(sig, status, severity, rigor string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Usable body here with enough substance.","suggestion":null,` +
@@ -47,14 +42,12 @@ func sdkFinding(sig, status, severity, rigor string) string {
 		`"status":"` + status + `","rationale":"","history":[]}`
 }
 
-// sdkStore is the canonical mixed findings store.
 func sdkStore() string {
 	return "[" + sdkFinding(sdkSigCrit, "open", "critical", "walked") + "," +
 		sdkFinding(sdkSigImp, "open", "important", "pointed") + "," +
 		sdkFinding(sdkSigAddr, "addressed", "important", "walked") + "]"
 }
 
-// sdkDiff is the one-hunk fixture diff every bundle carries.
 const sdkDiff = `diff --git a/notes.txt b/notes.txt
 index 1111111..2222222 100644
 --- a/notes.txt
@@ -66,8 +59,6 @@ index 1111111..2222222 100644
  bottom
 `
 
-// writePRBundle writes a GitHub-shaped bundle shell
-// (.verdict/state/<pr>/PR.json plus the one-hunk diff).
 func writePRBundle(t *testing.T, pr string) {
 	t.Helper()
 	writeFile(".verdict/state/"+pr+"/PR.json",
@@ -76,19 +67,15 @@ func writePRBundle(t *testing.T, pr string) {
 	writeFile(".verdict/state/"+pr+"/full.diff", sdkDiff)
 }
 
-// writeFindings writes a findings store into a bundle.
 func writeFindings(t *testing.T, pr, store string) {
 	t.Helper()
 	writeFile(".verdict/state/"+pr+"/findings.json", store)
 }
 
-// sdkInvocation builds the repo/PR positionals every SDK fixture uses.
 func sdkInvocation(pr string) verdict.Invocation {
 	return verdict.Invocation{Repo: "acme/app", PR: pr}
 }
 
-// newSDKClient builds a client on the deterministic clock with the given
-// stream observer and command runner.
 func newSDKClient(progress verdict.Progress, cmdr verdict.Commander) *verdict.Client {
 	c := verdict.New(verdict.Options{
 		Now:       func() time.Time { return sdkNow },
@@ -100,44 +87,33 @@ func newSDKClient(progress verdict.Progress, cmdr verdict.Commander) *verdict.Cl
 	return c
 }
 
-// recordedProgress keeps every observed line so tests can assert what the
-// SDK streamed instead of only what it returned.
 type recordedProgress struct {
 	human []string
 	warn  []string
 	diag  []string
 }
 
-// Human implements verdict.Progress.
 func (p *recordedProgress) Human(line string) { p.human = append(p.human, line) }
 
-// Warn implements verdict.Progress.
 func (p *recordedProgress) Warn(msg string) { p.warn = append(p.warn, msg) }
 
-// Diag implements verdict.Progress.
 func (p *recordedProgress) Diag(line string) { p.diag = append(p.diag, line) }
 
-// joinedHuman renders the recorded human lines for substring assertions.
 func (p *recordedProgress) joinedHuman() string { return strings.Join(p.human, "\n") }
 
-// cannedRule answers one spawned command whose argv contains every token.
 type cannedRule struct {
 	tokens []string
 	result verdict.CommandResult
 }
 
-// fakeCommander scripts the public Commander seam: the first rule that
-// matches every token answers, and an unmatched spawn fails the test.
 type fakeCommander struct {
 	t     *testing.T
 	rules []cannedRule
 	calls [][]string
 }
 
-// Run implements verdict.Commander.
 func (f *fakeCommander) Run(_ context.Context, cmd *verdict.Command) (verdict.CommandResult, error) {
 	f.t.Helper()
-	// fetch-local's content-tree reads are not what these tests script.
 	if isContentRead(cmd) {
 		if res, ok := sdkGitAnswer(cmd); ok {
 			return res, nil
@@ -158,10 +134,6 @@ func (f *fakeCommander) Run(_ context.Context, cmd *verdict.Command) (verdict.Co
 	return verdict.CommandResult{}, nil
 }
 
-// liveDiffArgv maps a named working-tree bundle's tree-to-tree read (`git
-// diff [flags] <base> <scriptTree> [-- paths]`) onto the live `git diff
-// [flags] HEAD [-- paths]` a test scripts: the named tree stands for the
-// working tree's content. Other argv pass unchanged.
 func liveDiffArgv(argv []string) []string {
 	tree := slices.Index(argv, scriptTree)
 	if len(argv) < 3 || argv[1] != "diff" || tree < 1 {
@@ -170,7 +142,6 @@ func liveDiffArgv(argv []string) []string {
 	return slices.Concat(argv[:tree-1], []string{"HEAD"}, argv[tree+1:])
 }
 
-// containsAll reports whether s contains every token.
 func containsAll(s string, tokens []string) bool {
 	for _, token := range tokens {
 		if !strings.Contains(s, token) {
@@ -180,7 +151,6 @@ func containsAll(s string, tokens []string) bool {
 	return true
 }
 
-// spawned reports whether any recorded argv contains token.
 func (f *fakeCommander) spawned(token string) bool {
 	for _, argv := range f.calls {
 		if strings.Contains(strings.Join(argv, " "), token) {
@@ -190,7 +160,6 @@ func (f *fakeCommander) spawned(token string) bool {
 	return false
 }
 
-// decodeData decodes a response's raw data profile into a generic map.
 func decodeData(t *testing.T, data json.RawMessage) map[string]any {
 	t.Helper()
 	var doc map[string]any
@@ -200,7 +169,6 @@ func decodeData(t *testing.T, data json.RawMessage) map[string]any {
 	return doc
 }
 
-// asMap reads one object out of a decoded profile.
 func asMap(t *testing.T, v any, what string) map[string]any {
 	t.Helper()
 	m, ok := v.(map[string]any)
@@ -210,7 +178,6 @@ func asMap(t *testing.T, v any, what string) map[string]any {
 	return m
 }
 
-// asSlice reads one array out of a decoded profile.
 func asSlice(t *testing.T, v any, what string) []any {
 	t.Helper()
 	a, ok := v.([]any)
@@ -220,8 +187,6 @@ func asSlice(t *testing.T, v any, what string) []any {
 	return a
 }
 
-// assertNumbers asserts decoded numeric fields, so a dropped or renamed
-// profile key reads red.
 func assertNumbers(t *testing.T, doc map[string]any, want map[string]float64) {
 	t.Helper()
 	for key, value := range want {
@@ -232,7 +197,6 @@ func assertNumbers(t *testing.T, doc map[string]any, want map[string]float64) {
 	}
 }
 
-// assertFields asserts decoded fields of any type.
 func assertFields(t *testing.T, doc map[string]any, want map[string]any) {
 	t.Helper()
 	for key, value := range want {
@@ -242,7 +206,6 @@ func assertFields(t *testing.T, doc map[string]any, want map[string]any) {
 	}
 }
 
-// requireNoError fails the test when a call returned an error.
 func requireNoError(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -250,8 +213,6 @@ func requireNoError(t *testing.T, err error) {
 	}
 }
 
-// requireRefusal fails unless err is the typed public refusal carrying code
-// and hint.
 func requireRefusal(t *testing.T, err error, code, hint string) {
 	t.Helper()
 	ref, ok := errors.AsType[*verdict.RefusalError](err)
@@ -269,7 +230,6 @@ func requireRefusal(t *testing.T, err error, code, hint string) {
 	}
 }
 
-// readText reads one fixture file as a string.
 func readText(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -279,7 +239,6 @@ func readText(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// splitLines returns the non-empty lines of a store file.
 func splitLines(s string) []string {
 	var out []string
 	for line := range strings.SplitSeq(s, "\n") {
@@ -290,9 +249,6 @@ func splitLines(s string) []string {
 	return out
 }
 
-// gitRun runs one git command in dir with the harness's pinned config. The
-// subprocess carries a finite timeout and a WaitDelay (GO-CONC-06), mirroring
-// the git example bound in example_test.go.
 func gitRun(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -311,7 +267,6 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	}
 }
 
-// gitHead reads dir's checked-out commit.
 func gitHead(t *testing.T, dir string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", "rev-parse", "HEAD")
@@ -324,8 +279,6 @@ func gitHead(t *testing.T, dir string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// sdkGitRepo initializes dir as a git checkout holding the named files in
-// one seed commit with the working tree clean.
 func sdkGitRepo(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	gitRun(t, dir, "init", "-q")
@@ -342,12 +295,8 @@ func sdkGitRepo(t *testing.T, dir string, files map[string]string) {
 	gitRun(t, dir, "commit", "-qm", "seed")
 }
 
-// contains reports whether s contains sub, read as prose at the call sites.
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
 
-// calibrateStore renders the probe fixture: one cited addressed finding
-// (real), one uncited open finding (unknown), and one cited
-// false-positive (false).
 func calibrateStore() string {
 	return "[" + calibrateFinding(sdkSigCrit, "addressed", "critical",
 		"Fixed body here with enough substance.", `["r-a1"]`) + "," +
@@ -357,7 +306,6 @@ func calibrateStore() string {
 			"Unseen body here with enough substance.", `["r-a2"]`) + "]"
 }
 
-// calibrateFinding renders one inline entry with a body and kb cites.
 func calibrateFinding(sig, status, severity, body, kb string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"` + body + `","suggestion":null,` +

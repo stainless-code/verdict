@@ -16,8 +16,6 @@ import (
 
 const lspRationale = "The quoted code does not behave as the finding describes."
 
-// lspCommand runs one executeCommand through a whole stdio session over root
-// and returns the command's response frame.
 func lspCommand(t *testing.T, root, command string, argument map[string]any) string {
 	t.Helper()
 	call, err := json.Marshal(map[string]any{
@@ -49,10 +47,6 @@ func lspCommand(t *testing.T, root, command string, argument map[string]any) str
 	return ""
 }
 
-// TestLSPTriageReadsTheSameInReportAndServe triages one finding through the
-// language server and its twin through POST /v1/triage, then reads both: the
-// store bytes, `report --json`, `show --json`, and the served finding are the
-// same.
 func TestLSPTriageReadsTheSameInReportAndServe(t *testing.T) {
 	t.Parallel()
 	viaLSP, viaServe := writeFixture(t, fixtureFiles()), writeFixture(t, fixtureFiles())
@@ -91,7 +85,6 @@ func TestLSPTriageReadsTheSameInReportAndServe(t *testing.T) {
 	sameJSON(t, "served finding after an lsp dismiss", shown, servedFinding(t, viaLSP, sigCrit))
 }
 
-// storeBytes is bundle 1234's findings store.
 func storeBytes(t *testing.T, root string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(root, ".verdict", "state", "1234", "findings.json"))
@@ -101,7 +94,6 @@ func storeBytes(t *testing.T, root string) string {
 	return string(raw)
 }
 
-// servedFinding is the data `serve` answers for one finding of bundle 1234.
 func servedFinding(t *testing.T, root, sig string) any {
 	t.Helper()
 	read := testServer(t, testLayer(root, nil))

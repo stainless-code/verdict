@@ -101,11 +101,6 @@ func applyFlag(r *cli.Runner, args []string, i int, opts *options) (int, int, bo
 	}
 }
 
-// formatPrecedence settles an explicit --format md against the JSON mode the
-// prefs phase derived: the flag beats REVIEW_OUTPUT_FORMAT and the compact
-// prefs file, the repo-wide order of flags over env over prefs. --json and
-// --format md on one command line are a contradiction, so the pair refuses
-// rather than letting one silently win.
 func formatPrecedence(r *cli.Runner, opts options) (int, bool) {
 	if !opts.formatSet {
 		return 0, false

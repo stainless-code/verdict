@@ -21,8 +21,6 @@ func TestSpendUnreadableNamesThreeAndCountsTheRest(t *testing.T) {
 	}
 }
 
-// TestCostRollupWarnsOnALedgerLinkedToNothing proves the report says so when
-// the receipts it would list cannot be read.
 func TestCostRollupWarnsOnALedgerLinkedToNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

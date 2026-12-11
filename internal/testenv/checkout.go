@@ -10,14 +10,11 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// excludeMode and excludeDirMode are the fixture's .git/info/exclude bits.
 const (
 	excludeDirMode = 0o755
 	excludeMode    = 0o600
 )
 
-// gitWaitDelay bounds the wait for a git child's captured pipes, so a
-// descendant holding one open cannot hold the helper.
 const gitWaitDelay = 10 * time.Second
 
 // Checkout makes root a git checkout with everything already in it
@@ -38,7 +35,6 @@ func Checkout(tb testing.TB, root string) {
 	gitIn(tb, root, "commit", "-q", "--allow-empty", "-m", "fixture")
 }
 
-// gitIn runs one hermetic git command in dir.
 func gitIn(tb testing.TB, dir string, args ...string) {
 	tb.Helper()
 	argv := gitcmd.Argv(dir, args...)

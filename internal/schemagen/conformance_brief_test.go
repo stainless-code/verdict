@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// fixtureBrief is the shared machine brief used by the brief conformance
-// checks.
 func fixtureBrief() map[string]any {
 	return map[string]any{
 		"sites": []any{
@@ -23,7 +21,6 @@ func fixtureBrief() map[string]any {
 	}
 }
 
-// fixtureReviewDoc renders one review document carrying the fixture brief.
 func fixtureReviewDoc(brief any) map[string]any {
 	return map[string]any{
 		"schema_version": "1",
@@ -36,10 +33,6 @@ func fixtureReviewDoc(brief any) map[string]any {
 	}
 }
 
-// TestReviewBriefSchema pins the published review contract: a valid brief
-// validates, and every documented shape failure is refused. Every fixture goes
-// through decodeWire, so the checker reads the literal the wire would carry
-// rather than the Go type the map literal happens to hold.
 func TestReviewBriefSchema(t *testing.T) {
 	doc := loadSchemaDocument(t, "review.schema.json")
 	if err := validationError(doc, doc, decodeWire(t, fixtureReviewDoc(fixtureBrief()))); err != nil {
@@ -64,9 +57,6 @@ func TestReviewBriefSchema(t *testing.T) {
 	}
 }
 
-// TestFindingsBriefConformance proves a stored brief validates against the
-// findings schema, round-trips through the modeled shape, and that a
-// non-object brief is refused.
 func TestFindingsBriefConformance(t *testing.T) {
 	doc := loadSchemaDocument(t, "findings.schema.json")
 	entry := `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
@@ -103,8 +93,6 @@ func TestFindingsBriefConformance(t *testing.T) {
 	}
 }
 
-// TestShowFixBriefConformance proves show --json carries the stored brief in
-// data.fix and validates against the envelope schema.
 func TestShowFixBriefConformance(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	t.Chdir(t.TempDir())
@@ -126,7 +114,6 @@ func TestShowFixBriefConformance(t *testing.T) {
 	assertModeledBrief(t, modeled.Fix.Brief)
 }
 
-// fixtureFindingWithBrief is fixtureFinding plus the shared machine brief.
 func fixtureFindingWithBrief() string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Usable body.","suggestion":null,` +
@@ -140,7 +127,6 @@ func fixtureFindingWithBrief() string {
 		`"rationale":"","history":[]}`
 }
 
-// assertModeledBrief checks the modeled brief field for field.
 func assertModeledBrief(t *testing.T, b *Brief) {
 	t.Helper()
 	if b == nil {

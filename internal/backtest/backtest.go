@@ -24,11 +24,6 @@ import (
 	"github.com/stainless-code/verdict/internal/shellquote"
 )
 
-// The shipped modes. `mine` is free and local; `reverts` records what git
-// already says was reverted; `replay` spawns the operator's own agent, one
-// review per candidate; `score` is a pure read over a replay's bundles;
-// `composed` is the bare `--since` form that runs mine, replay, and score in
-// order.
 const (
 	modeMine     = "mine"
 	modeReverts  = "reverts"
@@ -38,22 +33,15 @@ const (
 	modeComposed = "composed"
 )
 
-// Defaults the replay mode hands the core service: the same 300-second
-// watchdog `run` gives one launch, the same two repair rounds, and a
-// ten-review cap.
 const (
 	defaultTimeoutS   = "300"
 	defaultRounds     = "2"
 	defaultMaxReviews = "10"
-	// defaultUntil is the miner's window end when --until is absent.
-	defaultUntil = "HEAD"
-	// toolingFlag accepts an agent's own tooling and shellFlag its model's
-	// shell, as run's do.
-	toolingFlag = "--allow-agent-tooling"
-	shellFlag   = "--allow-agent-shell"
+	defaultUntil      = "HEAD"
+	toolingFlag       = "--allow-agent-tooling"
+	shellFlag         = "--allow-agent-shell"
 )
 
-// wanted names the flag list a per-mode usage error publishes.
 var wanted = map[string]string{
 	modeMine:    "--since <90d|12w|18mo|2y|ref>, --until <ref>, --run <slug>, --json",
 	modeReverts: "--since <90d|12w|18mo|2y|ref>, --until <ref>, --json",
@@ -92,7 +80,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	}
 }
 
-// runMine executes `backtest mine`: the SZZ candidate miner.
 func runMine(ctx context.Context, r *cli.Runner, req readcommon.Request, f *flags) int {
 	resp, ref := corebacktest.Run(ctx, mineRequest(r, req, f))
 	if ref != nil {
@@ -103,7 +90,6 @@ func runMine(ctx context.Context, r *cli.Runner, req readcommon.Request, f *flag
 	return cli.ExitOK
 }
 
-// runReverts executes `backtest reverts`: the revert memory scan.
 func runReverts(ctx context.Context, r *cli.Runner, req readcommon.Request, f *flags) int {
 	resp, ref := corebacktest.RunReverts(ctx, revertsRequest(r, req, f))
 	if ref != nil {
@@ -114,7 +100,6 @@ func runReverts(ctx context.Context, r *cli.Runner, req readcommon.Request, f *f
 	return cli.ExitOK
 }
 
-// runReplay executes `backtest replay`: the candidate-by-candidate agent run.
 func runReplay(ctx context.Context, r *cli.Runner, req readcommon.Request, f *flags) int {
 	resp, ref := corebacktest.RunReplay(ctx, replayRequest(r, req, f, f.run))
 	if ref != nil {
@@ -125,7 +110,6 @@ func runReplay(ctx context.Context, r *cli.Runner, req readcommon.Request, f *fl
 	return cli.ExitOK
 }
 
-// runScore executes `backtest score`: the pure read over a replay's bundles.
 func runScore(ctx context.Context, r *cli.Runner, req readcommon.Request, f *flags) int {
 	resp, ref := corebacktest.RunScore(ctx, scoreRequest(r, req, f.run))
 	if ref != nil {
@@ -136,9 +120,6 @@ func runScore(ctx context.Context, r *cli.Runner, req readcommon.Request, f *fla
 	return cli.ExitOK
 }
 
-// runComposed executes the bare `--since` form: mine, replay, then score, all
-// through the same services the single-mode verbs call. The run id the miner
-// resolved is the one replay and score read, so `--run` is optional here too.
 func runComposed(ctx context.Context, r *cli.Runner, req readcommon.Request, f *flags) int {
 	if f.agent == "" {
 		return r.RefuseTyped(&core.RefusalError{
@@ -167,7 +148,6 @@ func runComposed(ctx context.Context, r *cli.Runner, req readcommon.Request, f *
 	return cli.ExitOK
 }
 
-// mineRequest is one miner invocation.
 func mineRequest(r *cli.Runner, req readcommon.Request, f *flags) *corebacktest.Request {
 	return &corebacktest.Request{
 		Runtime:  r.Read(req, coreexec.Runner{MissingTool: true}).Runtime,
@@ -176,8 +156,6 @@ func mineRequest(r *cli.Runner, req readcommon.Request, f *flags) *corebacktest.
 	}
 }
 
-// revertsRequest is one revert scan. Its window defaults live in the service,
-// so an invocation with no --since scans the last 12 months.
 func revertsRequest(r *cli.Runner, req readcommon.Request, f *flags) *corebacktest.Request {
 	return &corebacktest.Request{
 		Runtime:  r.Read(req, coreexec.Runner{MissingTool: true}).Runtime,
@@ -186,9 +164,6 @@ func revertsRequest(r *cli.Runner, req readcommon.Request, f *flags) *corebackte
 	}
 }
 
-// replayRequest is one replay invocation for the run it is given. The
-// commander is the same split-stream runner fetch-local uses, because the
-// bundle build inside the service is a fetch-local build.
 func replayRequest(r *cli.Runner, req readcommon.Request, f *flags, run string) *corebacktest.ReplayRequest {
 	return &corebacktest.ReplayRequest{
 		Runtime:       r.Read(withPack(req), coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}).Runtime,
@@ -213,7 +188,6 @@ func replayRequest(r *cli.Runner, req readcommon.Request, f *flags, run string) 
 	}
 }
 
-// withPack adds the embedded pack payload the replay's bundle build reads.
 func withPack(req readcommon.Request) readcommon.Request {
 	rt := *req.Runtime
 	rt.PackFS = skillfs.FS
@@ -221,7 +195,6 @@ func withPack(req readcommon.Request) readcommon.Request {
 	return req
 }
 
-// scoreRequest is one scoring invocation for the run it is given.
 func scoreRequest(r *cli.Runner, req readcommon.Request, run string) *corebacktest.ScoreRequest {
 	return &corebacktest.ScoreRequest{
 		Runtime:  r.Read(req, nil).Runtime,
@@ -229,7 +202,6 @@ func scoreRequest(r *cli.Runner, req readcommon.Request, run string) *corebackte
 	}
 }
 
-// renderJSON writes the --json envelope a mode's data object belongs to.
 func renderJSON(r *cli.Runner, at, next string, warnings []string, data *jq.Obj) {
 	if !r.JSONMode {
 		return
@@ -237,30 +209,23 @@ func renderJSON(r *cli.Runner, at, next string, warnings []string, data *jq.Obj)
 	fmt.Fprint(r.Out, jq.PrettyOrdered(core.RenderEnvelope("backtest", "", "", at, next, warnings, data, nil)))
 }
 
-// flags is the parsed surface of every mode. pass is everything after `--`,
-// verbatim, and only the replay and composed modes accept one.
 type flags struct {
-	mode       string
-	since      string
-	until      string
-	run        string
-	agent      string
-	timeout    string
-	rounds     string
-	maxReviews string
-	budgetUSD  string
-	fixture    string
-	recordings string
-	pass       []string
-	// agentTooling and agentShell are --allow-agent-tooling and
-	// --allow-agent-shell, run's flags, for every replayed review.
+	mode         string
+	since        string
+	until        string
+	run          string
+	agent        string
+	timeout      string
+	rounds       string
+	maxReviews   string
+	budgetUSD    string
+	fixture      string
+	recordings   string
+	pass         []string
 	agentTooling bool
 	agentShell   bool
 }
 
-// parseFlags reads the positional mode and the flags that mode accepts. A
-// leading token that is not a flag is the mode; omitting it is the composed
-// invocation, which is resolved once --since is known.
 func parseFlags(args []string) (*flags, *cli.UsageError) {
 	f := &flags{until: defaultUntil, timeout: defaultTimeoutS, rounds: defaultRounds, maxReviews: defaultMaxReviews}
 	i := 0
@@ -284,7 +249,6 @@ func parseFlags(args []string) (*flags, *cli.UsageError) {
 	return f, nil
 }
 
-// checkMode accepts the shipped modes and the undecided no-mode form.
 func checkMode(mode string) *cli.UsageError {
 	switch mode {
 	case "", modeMine, modeReverts, modeReplay, modeScore, modeFixtures:
@@ -294,8 +258,6 @@ func checkMode(mode string) *cli.UsageError {
 	}
 }
 
-// resolveMode names the bare `--since` invocation; without it a mode is
-// required.
 func resolveMode(f *flags) *cli.UsageError {
 	if f.mode != "" {
 		return nil
@@ -314,8 +276,6 @@ func resolveMode(f *flags) *cli.UsageError {
 	return nil
 }
 
-// parseToken consumes one flag and its operand, returning the next index. A
-// bare `--` ends the mode's own flags; everything after it is the operator's.
 func parseToken(f *flags, args []string, i int) (int, *cli.UsageError) {
 	a := args[i]
 	if a == "--" {
@@ -337,8 +297,6 @@ func parseToken(f *flags, args []string, i int) (int, *cli.UsageError) {
 	return i, f.launchSwitch(a)
 }
 
-// launchSwitch takes one flag without an operand on an invocation that runs an
-// agent.
 func (f *flags) launchSwitch(a string) *cli.UsageError {
 	switch a {
 	case toolingFlag:
@@ -353,14 +311,10 @@ func (f *flags) launchSwitch(a string) *cli.UsageError {
 	return f.unknown(a)
 }
 
-// launches reports whether the invocation runs an agent: the agent arguments
-// after `--` are accepted, and --print is run's escape hatch rather than a
-// silently accepted no-op.
 func (f *flags) launches() bool {
 	return f.mode == "" || f.mode == modeReplay || f.mode == modeComposed
 }
 
-// label names the invocation in a usage error.
 func (f *flags) label() string {
 	if f.mode == "" {
 		return "backtest"
@@ -368,8 +322,6 @@ func (f *flags) label() string {
 	return "backtest " + f.mode
 }
 
-// valueFlag is one flag that takes an operand, with the modes that accept it
-// (empty for every mode).
 type valueFlag struct {
 	field       *string
 	name        string
@@ -377,7 +329,6 @@ type valueFlag struct {
 	modes       []string
 }
 
-// valueFlags lists every mode's operand flags.
 func (f *flags) valueFlags() []valueFlag {
 	return []valueFlag{
 		{&f.since, "--since", "<duration|ref>", []string{modeMine, modeComposed, modeReverts}},
@@ -393,7 +344,6 @@ func (f *flags) valueFlags() []valueFlag {
 	}
 }
 
-// parseValueFlag consumes one known operand flag for the active mode.
 func parseValueFlag(f *flags, args []string, i int) (int, bool, *cli.UsageError) {
 	for _, vf := range f.valueFlags() {
 		if vf.name != args[i] || !f.accepts(vf) {
@@ -409,8 +359,6 @@ func parseValueFlag(f *flags, args []string, i int) (int, bool, *cli.UsageError)
 	return i, false, nil
 }
 
-// accepts reports whether the active mode takes one operand flag. The
-// undecided no-mode form accepts the union: its flags are what decide it.
 func (f *flags) accepts(vf valueFlag) bool {
 	if f.mode == "" || len(vf.modes) == 0 {
 		return true
@@ -418,12 +366,10 @@ func (f *flags) accepts(vf valueFlag) bool {
 	return slices.Contains(vf.modes, f.mode)
 }
 
-// unknown builds the per-mode unknown-flag usage error.
 func (f *flags) unknown(flag string) *cli.UsageError {
 	return usage("unknown flag '" + flag + "' for " + f.label() + " (want " + f.wanted() + ")")
 }
 
-// wanted names the flag list a usage error publishes for the active mode.
 func (f *flags) wanted() string {
 	if f.mode == "" {
 		return wanted[modeComposed]
@@ -431,13 +377,10 @@ func (f *flags) wanted() string {
 	return wanted[f.mode]
 }
 
-// usage builds the exit-2 flag error.
 func usage(msg string) *cli.UsageError {
 	return &cli.UsageError{Message: core.Msgf("%s", msg)}
 }
 
-// rentry rebuilds the re-run command after flag parsing: the flags the operator
-// changed, json mode, and the pass-through tail after a bare `--`.
 func rentry(f *flags, jsonMode bool) string {
 	s := "verdict backtest"
 	if f.mode != modeComposed {
@@ -453,7 +396,6 @@ func rentry(f *flags, jsonMode bool) string {
 	return s
 }
 
-// modeRentry renders the flags the active mode accepted.
 func modeRentry(f *flags) string {
 	switch f.mode {
 	case modeMine:
@@ -471,7 +413,6 @@ func modeRentry(f *flags) string {
 	}
 }
 
-// fixturesRentry renders the fixture selector and the opt-in recordings root.
 func fixturesRentry(f *flags) string {
 	s := ""
 	if f.fixture != "" {
@@ -483,13 +424,10 @@ func fixturesRentry(f *flags) string {
 	return s
 }
 
-// mineRentry renders the mining flags, skipping the ones left at their
-// defaults.
 func mineRentry(f *flags) string {
 	return windowRentry(f) + runRentry(f)
 }
 
-// windowRentry renders the flags that resolve a git window.
 func windowRentry(f *flags) string {
 	s := ""
 	if f.since != "" {
@@ -501,7 +439,6 @@ func windowRentry(f *flags) string {
 	return s
 }
 
-// runRentry renders the run id a miner reads or writes.
 func runRentry(f *flags) string {
 	if f.run == "" {
 		return ""
@@ -509,8 +446,6 @@ func runRentry(f *flags) string {
 	return " --run " + f.run
 }
 
-// replayRentry renders the replay flags, skipping the ones left at their
-// defaults.
 func replayRentry(f *flags) string {
 	s := ""
 	if f.run != "" {
@@ -534,7 +469,6 @@ func replayRentry(f *flags) string {
 	return s + optInRentry(f)
 }
 
-// optInRentry renders the opt-ins the operator typed.
 func optInRentry(f *flags) string {
 	s := ""
 	if f.agentTooling {
@@ -546,7 +480,6 @@ func optInRentry(f *flags) string {
 	return s
 }
 
-// scoreRentry renders the scoring flags: the run it grades.
 func scoreRentry(f *flags) string {
 	if f.run == "" {
 		return ""
@@ -554,8 +487,6 @@ func scoreRentry(f *flags) string {
 	return " --run " + f.run
 }
 
-// composedRentry renders the window, then the replay plan the composed run
-// applies to every candidate.
 func composedRentry(f *flags) string {
 	s := ""
 	if f.since != "" {

@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestRetainedReproductionRefusesALinkedStoreDirectory sweeps a retained
-// reproduction.
 func TestRetainedReproductionRefusesALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/repro.capture", linksweep.Writer{
 		Write: func(_ context.Context, root string) string {

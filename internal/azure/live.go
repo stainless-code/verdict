@@ -11,11 +11,6 @@ import (
 	"strings"
 )
 
-// The live reads `ready`, `pr-wait`, `calibrate` and the resolve and reply
-// writes share. Every decoder here answers false for a document that is not
-// the documented shape, and a caller turns that into an error: an Azure answer
-// verdict cannot read is never a shorter list and never a default.
-
 // Pull-request states as the gates spell them, folded from Azure's own.
 const (
 	StateOpen   = "OPEN"
@@ -23,7 +18,6 @@ const (
 	StateClosed = "CLOSED"
 )
 
-// stateByStatus folds `status` onto the canonical state words.
 var stateByStatus = map[string]string{
 	"active": StateOpen, "completed": StateMerged, "abandoned": StateClosed,
 }
@@ -36,8 +30,6 @@ const (
 	MergeUnknown     = "UNKNOWN"
 )
 
-// The `mergeStatus` values that are not an answer yet: the merge has not been
-// computed for the current source, so CI cannot be tied to it either.
 const (
 	mergeQueued = "queued"
 	mergeNotSet = "notSet"
@@ -45,14 +37,12 @@ const (
 
 // PullDoc is one pull request as the live gates read it.
 type PullDoc struct {
-	State     string
-	Merge     string
-	Head      string
-	Body      string
-	ProjectID string
-	AuthorID  string
-	// MergeStatus is the host's own word, kept for the CI rule that waits on a
-	// merge still being computed.
+	State       string
+	Merge       string
+	Head        string
+	Body        string
+	ProjectID   string
+	AuthorID    string
 	MergeStatus string
 	Draft       bool
 }
@@ -92,8 +82,6 @@ func DecodePullDoc(raw string) (PullDoc, bool) {
 	}, true
 }
 
-// mergeOf folds `mergeStatus`: only a clean merge and a conflict are answers,
-// a policy rejection blocks, and anything else cannot be told.
 func mergeOf(status string) string {
 	switch status {
 	case "succeeded":
@@ -108,14 +96,10 @@ func mergeOf(status string) string {
 
 // Iteration is one pushed state of the pull request.
 type Iteration struct {
-	// Source is the commit the iteration was pushed at.
 	Source string
 	ID     int
 }
 
-// listRows reads one list answer: a body that parses, carries its list, and
-// whose `count`, when it gives one, is the number of rows it sent. Anything
-// else is a list cut short, and none of it may stand for the whole.
 func listRows[T any](raw string) ([]T, bool) {
 	var doc struct {
 		Count *int `json:"count"`
@@ -148,8 +132,6 @@ func DecodeLatestIteration(raw string) (Iteration, bool) {
 	return Iteration{ID: newest.ID, Source: newest.SourceRefCommit.CommitID}, true
 }
 
-// distinctValid reports rows that each carry an id and a commit, no id twice:
-// a repeated id would let list order pick the newest iteration.
 func distinctValid(list []iterationRow) bool {
 	seen := make(map[int]bool, len(list))
 	for i := range list {
@@ -161,8 +143,6 @@ func distinctValid(list []iterationRow) bool {
 	return true
 }
 
-// countMismatch reports a `count` the host gave that is not the number of rows
-// it sent, which is how a list cut short announces itself.
 func countMismatch(count *int, rows int) bool {
 	return count != nil && *count != rows
 }
@@ -179,11 +159,9 @@ func TiedHead(doc *PullDoc, latest Iteration) string {
 
 // CommitStatus is one status posted on the pull request.
 type CommitStatus struct {
-	Genre string
-	Name  string
-	State string
-	// Iteration is the iteration the status was posted for, 0 when it was
-	// posted for the pull request as a whole.
+	Genre     string
+	Name      string
+	State     string
 	Iteration int
 	ID        int
 }
@@ -196,8 +174,6 @@ func (s CommitStatus) Key() string {
 	return s.Genre + "/" + s.Name
 }
 
-// statusIdentity is what a newer post replaces: the pair itself, since two
-// different pairs can spell the same display name.
 type statusIdentity struct{ genre, name string }
 
 func (s CommitStatus) identity() statusIdentity { return statusIdentity{s.Genre, s.Name} }
@@ -212,8 +188,6 @@ type statusRow struct {
 	} `json:"context"`
 }
 
-// status reads one row. The id orders two posts of one name, so a row without a
-// positive one cannot be placed against its twin and is no answer.
 func (r *statusRow) status() (CommitStatus, bool) {
 	if r.Context.Name == "" || r.State == "" || r.ID == nil || *r.ID <= 0 {
 		return CommitStatus{}, false
@@ -278,7 +252,6 @@ func (t Target) EvaluationsURL(projectID string) (string, bool) {
 		url.QueryEscape(artifact) + "&$top=" + strconv.Itoa(EvaluationsTop+1) + "&" + evaluationsQuery, true
 }
 
-// The evaluation statuses Azure defines.
 const (
 	evalApproved      = "approved"
 	evalRejected      = "rejected"
@@ -304,8 +277,6 @@ type evaluationRow struct {
 	Status string `json:"status"`
 }
 
-// evaluation reads one row. Every field a verdict leans on must be present: a
-// flag left out is not a default.
 func (r *evaluationRow) evaluation() (Evaluation, bool) {
 	cfg := r.Configuration
 	if cfg == nil || cfg.IsEnabled == nil || cfg.IsBlocking == nil || cfg.IsDeleted == nil || cfg.Type.ID == "" || r.Status == "" {
@@ -318,8 +289,6 @@ func (r *evaluationRow) evaluation() (Evaluation, bool) {
 	}, true
 }
 
-// continues reports a continuation token the body names: the list goes on past
-// this page, and nothing here may stand for it.
 func continues(token json.RawMessage) bool {
 	t := strings.TrimSpace(string(token))
 	return t != "" && t != "null" && t != `""`
@@ -351,9 +320,6 @@ func DecodeEvaluations(raw string) ([]Evaluation, bool) {
 	return out, true
 }
 
-// The policy type ids a CI verdict reads. The four review-style ones never
-// count as CI; every other id does, so a policy verdict has never heard of can
-// hold a pull request that is not ready rather than let it through.
 const (
 	policyBuild         = "0609b952-1397-4640-95ec-e00a01b2c241"
 	policyMinApprovals  = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd"
@@ -422,9 +388,6 @@ func CI(in *CIInput) (checks []Check, unknown string) {
 	return checks, ""
 }
 
-// headStatuses keeps the newest status of each name among those that can speak
-// for the head: the ones posted for the newest iteration or for the pull
-// request as a whole. A status for an older iteration says nothing about it.
 func headStatuses(all []CommitStatus, latest int) []CommitStatus {
 	newest := map[statusIdentity]CommitStatus{}
 	for _, status := range all {
@@ -439,23 +402,18 @@ func headStatuses(all []CommitStatus, latest int) []CommitStatus {
 	return out
 }
 
-// keepNewer stores a status unless a newer one of the same name is held.
 func keepNewer(held map[statusIdentity]CommitStatus, status CommitStatus) {
 	if prior, seen := held[status.identity()]; !seen || status.ID > prior.ID {
 		held[status.identity()] = status
 	}
 }
 
-// speaksForHead reports a status posted for the newest iteration or for the
-// pull request as a whole.
 func speaksForHead(status CommitStatus, latest int) bool {
 	return status.Iteration == 0 || status.Iteration == latest
 }
 
 const statusSucceeded = "succeeded"
 
-// statusState folds one status state. A success posted for the pull request
-// and not for an iteration is not tied to the head, so it is unknown.
 func statusState(status CommitStatus) string {
 	switch status.State {
 	case statusSucceeded:
@@ -473,10 +431,6 @@ func statusState(status CommitStatus) string {
 	return CheckUnknown
 }
 
-// evaluationCheck folds one policy evaluation. Only an enabled, blocking,
-// undeleted one that is not a known review policy is a CI row. An approved
-// build says nothing about which commit it built, so it passes only when a
-// status posted for the newest iteration vouches for the head.
 func evaluationCheck(eval *Evaluation, tied bool) (Check, bool) {
 	if !eval.Enabled || !eval.Blocking || eval.Deleted || slices.Contains(nonCIPolicies, eval.TypeID) {
 		return Check{}, false
@@ -561,7 +515,6 @@ func positiveInt(s string) bool {
 	return err == nil && n > 0 && strconv.Itoa(n) == s
 }
 
-// changedTop is how many changed files one compare read asks for.
 const changedTop = 1000
 
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)

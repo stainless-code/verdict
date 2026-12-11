@@ -41,19 +41,10 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// dropPrefixes are harness/CI knobs that never belong in a hermetic child.
-// GH_ and GITHUB_ cover the runner's gh auth and host selection (GH_TOKEN,
-// GITHUB_TOKEN, GH_HOST), AWS_ covers cloud credentials, and GIT_CONFIG_* is
-// re-emitted by GitConfig so the caller's values cannot shadow the pinned ones.
 var dropPrefixes = []string{"REVIEW_", "GH_", "GITHUB_", "GIT_CONFIG_", "AWS_"}
 
-// dropNames are exact variables a child never inherits: those the harness
-// always sets itself, and the ones that would move an agent out of that HOME.
 var dropNames = slices.Concat([]string{"HOME", "TMPDIR", "NO_COLOR"}, agentRelocation)
 
-// gitLocation is git's escape hatch set: each one overrides the repository,
-// index, or object store that -C and the working directory would select, and
-// git exports them to hooks.
 var gitLocation = []string{
 	"GIT_DIR",
 	"GIT_WORK_TREE",
@@ -64,12 +55,8 @@ var gitLocation = []string{
 	"GIT_COMMON_DIR",
 }
 
-// gitClock is the pair git would otherwise inherit from the launcher, which
-// would make commit hashes depend on the host.
 var gitClock = []string{"GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"}
 
-// gitIdentity is the fixed author and committer pinned through the environment,
-// so no fixture writes user.* into a repository config.
 var gitIdentity = [][2]string{
 	{"GIT_AUTHOR_NAME", "verdict-test"},
 	{"GIT_AUTHOR_EMAIL", "test@verdict.invalid"},
@@ -77,15 +64,12 @@ var gitIdentity = [][2]string{
 	{"GIT_COMMITTER_EMAIL", "test@verdict.invalid"},
 }
 
-// Fixed values and separators shared by the emitted environment.
 const (
 	envSep     = "="
 	configPerm = 0o600
 	falseValue = "false"
 )
 
-// gitConfig is the fixed repository behavior every fixture assumes. The order
-// is stable so the emitted GIT_CONFIG_KEY_*/VALUE_* pairs are reproducible.
 var gitConfig = [][2]string{
 	{"core.autocrlf", falseValue},
 	{"commit.gpgsign", falseValue},
@@ -149,8 +133,6 @@ func Isolate() error {
 	return pinGitEnv()
 }
 
-// scrubGitEnv removes every inherited variable that would retarget git or
-// re-pin its configuration.
 func scrubGitEnv() error {
 	for _, kv := range os.Environ() {
 		name, _, ok := strings.Cut(kv, envSep)
@@ -164,7 +146,6 @@ func scrubGitEnv() error {
 	return nil
 }
 
-// pinGitEnv exports the fixed configuration and identity.
 func pinGitEnv() error {
 	for _, kv := range GitConfig() {
 		name, value, ok := strings.Cut(kv, envSep)
@@ -178,8 +159,6 @@ func pinGitEnv() error {
 	return nil
 }
 
-// gitLeak reports whether an inherited variable would retarget git away from
-// the fixture or re-pin its configuration.
 func gitLeak(name string) bool {
 	return strings.HasPrefix(name, "GIT_CONFIG_") ||
 		slices.Contains(gitLocation, name) ||
@@ -213,7 +192,6 @@ func Base(extra map[string]string) []string {
 	return env
 }
 
-// keep returns the parent entry when it survives into the child.
 func keep(kv string, extra map[string]string) (string, bool) {
 	name, _, ok := strings.Cut(kv, envSep)
 	if !ok {
@@ -228,16 +206,12 @@ func keep(kv string, extra map[string]string) (string, bool) {
 	return kv, true
 }
 
-// dropName reports whether a parent variable is a harness leak or one the
-// pinned environment re-emits.
 func dropName(name string) bool {
 	return slices.Contains(dropNames, name) ||
 		gitPinned(name) ||
 		slices.ContainsFunc(dropPrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) })
 }
 
-// gitPinned reports whether name belongs to the environment the harness always
-// sets itself.
 func gitPinned(name string) bool {
 	return gitLeak(name) || slices.ContainsFunc(gitIdentity, func(kv [2]string) bool { return kv[0] == name })
 }

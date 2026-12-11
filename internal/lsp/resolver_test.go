@@ -12,11 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// gatedEval is a resolver that, while armed, blocks forever on paths
-// containing needle (a hung volume) until the test releases it at cleanup.
-// Its expire is the session's budget: the wait for a gated walk runs out
-// once the walk is hung, and no other walk ever runs out, so which walks
-// miss is decided by the test, never by how loaded the machine is.
 type gatedEval struct {
 	release  chan struct{}
 	hung     chan struct{}
@@ -34,7 +29,6 @@ func newGatedEval(t *testing.T, needle string) *gatedEval {
 	return g
 }
 
-// unblock lets every blocked walk finish (the volume answers).
 func (g *gatedEval) unblock() {
 	g.once.Do(func() { close(g.release) })
 }
@@ -48,8 +42,6 @@ func (g *gatedEval) eval(p string) (string, error) {
 	return evalOS(p)
 }
 
-// expire runs a walk's budget out once a gated walk is hung; every other
-// walk waits for its result.
 func (g *gatedEval) expire(key string) <-chan struct{} {
 	if g.armed.Load() && strings.Contains(key, g.needle) {
 		return g.hung
@@ -57,9 +49,6 @@ func (g *gatedEval) expire(key string) <-chan struct{} {
 	return nil
 }
 
-// TestResolverBudgetRunsOut pins the wall-clock budget the session tests
-// replace: a walk that never answers times out after the budget, and with
-// every walk slot held a new walk is not started and times out at once.
 func TestResolverBudgetRunsOut(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
@@ -89,10 +78,6 @@ func TestResolverBudgetRunsOut(t *testing.T) {
 	}
 }
 
-// TestHungVolumeNeverStallsKeystrokes pins item 1's keystroke property: with
-// a path walk blocked forever, a didOpen of that file waits at most the
-// resolve budget, and the didChange, $/cancelRequest, request, shutdown, and
-// exit behind it are all handled; the slow path is logged once.
 func TestHungVolumeNeverStallsKeystrokes(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -121,9 +106,6 @@ func TestHungVolumeNeverStallsKeystrokes(t *testing.T) {
 	}
 }
 
-// TestMissedResolutionKeepsTheGoodOne pins item 5: a later didOpen whose
-// path walk misses (here, times out) keeps the spelling an earlier open
-// resolved.
 func TestMissedResolutionKeepsTheGoodOne(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -150,10 +132,6 @@ func TestMissedResolutionKeepsTheGoodOne(t *testing.T) {
 	}
 }
 
-// TestSaveResolvesAMissedSpelling pins item 6: a document whose spelling did
-// not resolve at open (its walk hung) is resolved again on save and, on a
-// hit, joins its root: the root is served through a link, the client opens
-// the file by its real path, and only the save brings its findings.
 func TestSaveResolvesAMissedSpelling(t *testing.T) {
 	t.Parallel()
 	target := fixtureRoot(t)
@@ -189,16 +167,12 @@ func TestSaveResolvesAMissedSpelling(t *testing.T) {
 	}
 }
 
-// resolverIdle reports no walk in flight (the hung one has been released).
 func resolverIdle(s *Server) bool {
 	s.resolver.mu.Lock()
 	defer s.resolver.mu.Unlock()
 	return s.resolver.running == 0
 }
 
-// TestRootChangeRestartsTheWatcher pins item 9: after a folder change the
-// watcher runs over the rebuilt read model, so an out-of-band change to the
-// added root's bundle republishes without any client message.
 func TestRootChangeRestartsTheWatcher(t *testing.T) {
 	t.Parallel()
 	first, later := fixtureRoot(t), fixtureRoot(t)
@@ -211,9 +185,6 @@ func TestRootChangeRestartsTheWatcher(t *testing.T) {
 	s.notify(methodDidChangeRoots, map[string]any{"event": map[string]any{"added": []any{folder(later)}}})
 	notes := fileURI(later, "notes.txt")
 	testenv.Until(t, func() bool { return hasLine(summarize(publishes(t, s.snapshot())), notes+" v- "+sigCrit) })
-	// The watcher takes its baseline asynchronously, so each poll writes a
-	// fresh store (a new rationale each time) until the watcher reports one:
-	// the test asserts that it does, not which write it catches first.
 	writes := 0
 	testenv.Until(t, func() bool {
 		writes++
@@ -226,8 +197,6 @@ func TestRootChangeRestartsTheWatcher(t *testing.T) {
 	}
 }
 
-// rewriteTriaged rewrites root's bundle with notes.txt's finding triaged
-// won't-fix, varying the rationale by n so every write is a content change.
 func rewriteTriaged(t *testing.T, root string, n int) {
 	t.Helper()
 	triaged := strings.Replace(findingJSON(sigCrit, "wont-fix", "critical", "notes.txt", 2),

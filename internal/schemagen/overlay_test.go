@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// overlayRoot builds the smallest document the pointer walker descends into: a
-// $defs property that already carries a description and a Go type.
 func overlayRoot() *node {
 	return object(true,
 		member{keyDefs, object(true,
@@ -24,9 +22,6 @@ func overlayRoot() *node {
 	)
 }
 
-// TestEnumOverlayReplacesTheTagForm proves an overlay enum prints the way the
-// equivalent struct tag does: the closed list, null for the null type, and no
-// separate Go type beside it.
 func TestEnumOverlayReplacesTheTagForm(t *testing.T) {
 	t.Parallel()
 	root := overlayRoot()
@@ -48,8 +43,6 @@ func TestEnumOverlayReplacesTheTagForm(t *testing.T) {
 	}
 }
 
-// TestEnumOverlayRefusesCollisions proves an unusable overlay entry fails
-// generation instead of printing an empty or doubly-declared list.
 func TestEnumOverlayRefusesCollisions(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -75,8 +68,6 @@ func TestEnumOverlayRefusesCollisions(t *testing.T) {
 	}
 }
 
-// TestEnumOverlayRefusesASecondList proves a tagged enum and an overlay enum
-// cannot both land on one property.
 func TestEnumOverlayRefusesASecondList(t *testing.T) {
 	t.Parallel()
 	root := overlayRoot()

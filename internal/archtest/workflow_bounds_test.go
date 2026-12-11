@@ -10,8 +10,6 @@ import (
 
 const maxJobMinutes = 60
 
-// TestWorkflowJobBudgets fails when a job declares no timeout, or one outside
-// [1, maxJobMinutes].
 func TestWorkflowJobBudgets(t *testing.T) {
 	dir := filepath.Join(moduleRoot(t), ".github", "workflows")
 	entries, err := os.ReadDir(dir)
@@ -71,8 +69,6 @@ func checkJobBudget(t *testing.T, workflow, job string, block []string) {
 		workflow, job)
 }
 
-// TestCICancelsSupersededRuns pins cancel-in-progress and the main/tag
-// exemption.
 func TestCICancelsSupersededRuns(t *testing.T) {
 	path := filepath.Join(moduleRoot(t), ".github", "workflows", "ci.yml")
 	raw, err := os.ReadFile(path)
@@ -97,7 +93,6 @@ func TestCICancelsSupersededRuns(t *testing.T) {
 	}
 }
 
-// TestCICrossLane fails when ci.yml stops running `make cross`.
 func TestCICrossLane(t *testing.T) {
 	path := filepath.Join(moduleRoot(t), ".github", "workflows", "ci.yml")
 	raw, err := os.ReadFile(path)

@@ -2,9 +2,6 @@ package mcp
 
 import "testing"
 
-// TestNextToolRefusesUnreadableStore proves the next tool answers a findings
-// store it cannot decode with the report's typed refusal, not the empty item a
-// caller reads as "nothing to act on".
 func TestNextToolRefusesUnreadableStore(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeFile(t, ".verdict/state/5101/findings.json", "[42]")

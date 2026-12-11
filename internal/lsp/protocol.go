@@ -2,7 +2,6 @@ package lsp
 
 import "encoding/json"
 
-// LSP 3.17 method names this server answers.
 const (
 	methodInitialize     = "initialize"
 	methodInitialized    = "initialized"
@@ -43,7 +42,6 @@ const (
 	CommandPackTest = "verdict.packTest"
 )
 
-// JSON-RPC and LSP error codes.
 const (
 	rpcParseError       = -32700
 	rpcInvalidRequest   = -32600
@@ -52,22 +50,16 @@ const (
 	rpcInternalError    = -32603
 	rpcNotInitialized   = -32002
 	rpcRequestCancelled = -32800
-	// rpcServerCancelled is LSP's ServerCancelled: the server dropped a
-	// request it could not queue.
-	rpcServerCancelled = -32802
-	// rpcRequestFailed is LSP's RequestFailed: a well-formed request the
-	// product refused; error.data carries the refusal.
-	rpcRequestFailed = -32803
+	rpcServerCancelled  = -32802
+	rpcRequestFailed    = -32803
 )
 
-// MessageType values for window/logMessage.
 const (
 	msgError   = 1
 	msgWarning = 2
 	msgInfo    = 3
 )
 
-// DiagnosticSeverity values.
 const (
 	severityError       = 1
 	severityWarning     = 2
@@ -75,17 +67,13 @@ const (
 	severityHint        = 4
 )
 
-// kindQuickFix is the one CodeActionKind the server offers.
 const kindQuickFix = "quickfix"
 
-// The MarkupKinds a hover answers in.
 const (
 	markupMarkdown  = "markdown"
 	markupPlaintext = "plaintext"
 )
 
-// textDocumentSyncFull is TextDocumentSyncKind.Full: a didChange carries the
-// whole buffer.
 const textDocumentSyncFull = 1
 
 type rpcMessage struct {
@@ -136,25 +124,17 @@ type initializeParams struct {
 	WorkspaceFolders      []workspaceFolder `json:"workspaceFolders"`
 }
 
-// clientSupport is what the client said it can read, of what this server can
-// answer in more than one shape.
 type clientSupport struct {
 	// literals is `textDocument.codeAction.codeActionLiteralSupport`: without
 	// it a code action answer is a list of commands.
-	literals bool
-	// plainHover is a `textDocument.hover.contentFormat` that omits markdown.
-	plainHover bool
-	// applyEdit is `workspace.applyEdit`: only then is a patch applied.
-	applyEdit bool
-	// documentChanges and the two resource operations are
-	// `workspace.workspaceEdit`.
+	literals        bool
+	plainHover      bool
+	applyEdit       bool
 	documentChanges bool
 	createFiles     bool
 	deleteFiles     bool
 }
 
-// appliesPatches reports a client that takes a versioned workspace edit: only
-// the version stops a patch landing on text typed after it was checked.
 func (c clientSupport) appliesPatches() bool { return c.applyEdit && c.documentChanges }
 
 type workspaceFolder struct {
@@ -169,8 +149,6 @@ type didChangeRootsParams struct {
 	} `json:"event"`
 }
 
-// initOptions are the optional, non-security-relevant session preferences a
-// client may send. The CLI flag wins over each.
 type initOptions struct {
 	Bundle       string `json:"bundle"`
 	ShowDeferred bool   `json:"showDeferred"`
@@ -186,20 +164,15 @@ type serverInfo struct {
 	Version string `json:"version"`
 }
 
-// serverCapabilities advertises exactly what this session implements: push
-// diagnostics fed by open/save, hover, and the commands; code actions only
-// when the session may write. No completion or pull diagnostics.
 type serverCapabilities struct { //nolint:govet // field order mirrors the wire frame
 	PositionEncoding       string                `json:"positionEncoding"`
 	TextDocumentSync       textDocumentSync      `json:"textDocumentSync"`
 	HoverProvider          bool                  `json:"hoverProvider"`
-	CodeActionProvider     any                   `json:"codeActionProvider,omitempty"` // true or codeActionOptions
+	CodeActionProvider     any                   `json:"codeActionProvider,omitempty"`
 	ExecuteCommandProvider executeCommandOptions `json:"executeCommandProvider"`
 	Workspace              *workspaceOptions     `json:"workspace,omitempty"`
 }
 
-// workspaceOptions is advertised only when the client's folders are the
-// served roots (no --root).
 type workspaceOptions struct {
 	WorkspaceFolders workspaceFoldersOptions `json:"workspaceFolders"`
 }
@@ -267,8 +240,6 @@ type command struct {
 	Arguments []actionArgument `json:"arguments"`
 }
 
-// actionArgument is the argument a code action hands its command; each command
-// reads only the members it names.
 type actionArgument struct {
 	Root      string `json:"root,omitempty"`
 	Bundle    string `json:"bundle,omitempty"`
@@ -277,9 +248,6 @@ type actionArgument struct {
 	URI       string `json:"uri,omitempty"`
 }
 
-// findingArgument is the one argument of verdict.accept, verdict.dismiss, and
-// verdict.verify: the finding a diagnostic's data names, plus the rationale
-// the two triage commands record.
 type findingArgument struct {
 	Root      string `json:"root"`
 	Bundle    string `json:"bundle"`
@@ -353,7 +321,6 @@ type Diagnostic struct { //nolint:govet // field order mirrors the wire frame
 	Data     diagnosticData `json:"data,omitzero"`
 }
 
-// diagnosticData is the verdict-specific payload a client round-trips.
 type diagnosticData struct { //nolint:govet // field order mirrors the wire frame
 	Sig         string `json:"sig"`
 	Bundle      string `json:"bundle"`
@@ -391,8 +358,6 @@ type logMessageParams struct {
 	Type    int    `json:"type"`
 }
 
-// refreshResult answers verdict.refresh: one row per served root and the
-// number of publishDiagnostics frames the refresh sent.
 type refreshResult struct {
 	At        string       `json:"at"`
 	Roots     []refreshRow `json:"roots"`
@@ -406,8 +371,6 @@ type refreshRow struct {
 	Truncated bool   `json:"truncated"`
 }
 
-// errorData is the typed payload a refused request carries: the refusal code
-// and the hint the CLI would print for it.
 type errorData struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`

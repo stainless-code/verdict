@@ -10,14 +10,12 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// Codex's `exec --json` event names.
 const (
 	codexTurnCompleted = "turn.completed"
 	codexItemCompleted = "item.completed"
 	codexAgentMessage  = "agent_message"
 )
 
-// tokensPerPrice is the token count a catalog price is quoted for.
 const tokensPerPrice = 1_000_000
 
 // codexCost prices the last turn.completed event's usage from the operator's
@@ -47,12 +45,8 @@ func codexCost(kept [][]byte, model string, prices agentcatalog.Prices) (Measure
 	return Measurement{USD: spend.FormatRat(usd), PricedBy: spend.PricedTokens, Model: model}, true
 }
 
-// codexUsage is one validated usage object's token counts.
 type codexUsage struct{ input, cached, output *big.Rat }
 
-// codexTokens validates a usage object the table can price: whole,
-// nonnegative counts, cached within input, no prompt-cache writes, and not
-// the all-zero report Codex emits when no token update arrived.
 func codexTokens(usage map[string]json.RawMessage) (codexUsage, bool) {
 	input, okIn := count(usage, "input_tokens")
 	cached, okCached := count(usage, "cached_input_tokens")
@@ -69,7 +63,6 @@ func codexTokens(usage map[string]json.RawMessage) (codexUsage, bool) {
 	return codexUsage{input: input, cached: cached, output: output}, true
 }
 
-// perMillion is tokens times a per-million-token price literal.
 func perMillion(tokens *big.Rat, priceUSD string) *big.Rat {
 	rate, ok := new(big.Rat).SetString(priceUSD)
 	if !ok {
@@ -79,7 +72,6 @@ func perMillion(tokens *big.Rat, priceUSD string) *big.Rat {
 	return cost.Quo(cost, big.NewRat(tokensPerPrice, 1))
 }
 
-// lastCodexUsage is the usage object of the stream's last turn.completed.
 func lastCodexUsage(objs []map[string]json.RawMessage) (map[string]json.RawMessage, bool) {
 	for _, obj := range slices.Backward(objs) {
 		if kind, ok := str(obj, "type"); ok && kind == codexTurnCompleted {
@@ -89,8 +81,6 @@ func lastCodexUsage(objs []map[string]json.RawMessage) (map[string]json.RawMessa
 	return nil, false
 }
 
-// codexText joins every agent_message item's text in order: a review the
-// agent printed in an earlier message than its last is still found.
 func codexText(kept [][]byte) (string, bool) {
 	var texts []string
 	for _, obj := range objects(kept) {
@@ -104,7 +94,6 @@ func codexText(kept [][]byte) (string, bool) {
 	return strings.Join(texts, "\n"), true
 }
 
-// agentMessage reads one item.completed event's agent_message text.
 func agentMessage(obj map[string]json.RawMessage) (string, bool) {
 	if kind, ok := str(obj, "type"); !ok || kind != codexItemCompleted {
 		return "", false

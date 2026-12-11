@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// seedOrgBundle writes a controls snapshot carrying an org pin and its lock
-// row, the way fetch leaves it beside the bundle.
 func seedOrgBundle(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -33,7 +31,6 @@ func seedOrgBundle(t *testing.T) string {
 	return dir
 }
 
-// findOrgPack returns the receipt's org_pack row, failing when absent.
 func findOrgPack(t *testing.T, r *core.ProvenanceReceipt) core.ProvenanceInput {
 	t.Helper()
 	for i := range r.Inputs {
@@ -45,8 +42,6 @@ func findOrgPack(t *testing.T, r *core.ProvenanceReceipt) core.ProvenanceInput {
 	return core.ProvenanceInput{}
 }
 
-// TestBuildReceiptRecordsOrgPackFromSnapshot proves the governing central
-// pack lands in provenance: the pin beside the locked content hash.
 func TestBuildReceiptRecordsOrgPackFromSnapshot(t *testing.T) {
 	dir := seedOrgBundle(t)
 	r := BuildReceipt(&ReceiptBuildInput{Dir: dir})
@@ -67,8 +62,6 @@ func TestBuildReceiptRecordsOrgPackFromSnapshot(t *testing.T) {
 	}
 }
 
-// TestBuildReceiptExplicitOrgPack proves an explicit input wins over the
-// snapshot: callers that resolved the pin carry it verbatim.
 func TestBuildReceiptExplicitOrgPack(t *testing.T) {
 	dir := seedOrgBundle(t)
 	r := BuildReceipt(&ReceiptBuildInput{
@@ -84,8 +77,6 @@ func TestBuildReceiptExplicitOrgPack(t *testing.T) {
 	}
 }
 
-// TestBuildReceiptWithoutPinKeepsLegacyShape proves a bundle with no pin
-// carries no org_pack row, so legacy receipts stay byte-identical.
 func TestBuildReceiptWithoutPinKeepsLegacyShape(t *testing.T) {
 	r := BuildReceipt(&ReceiptBuildInput{Dir: t.TempDir()})
 	for i := range r.Inputs {
@@ -95,31 +86,21 @@ func TestBuildReceiptWithoutPinKeepsLegacyShape(t *testing.T) {
 	}
 }
 
-// TestOrgPackFromBundleWithoutSnapshot proves a missing snapshot degrades to
-// no pin rather than refusing.
 func TestOrgPackFromBundleWithoutSnapshot(t *testing.T) {
 	if pin := OrgPackFromBundle(t.TempDir()); pin.Repo != "" {
 		t.Errorf("pin = %+v, want empty", pin)
 	}
 }
 
-// TestLegacyRunIDIsBitIdenticalWithoutAnOrgPack pins the run id a bundle with
-// no governing org pack produces: the org binding must add nothing when no pin
-// is active, so run ids written before org packs existed still match.
 func TestLegacyRunIDIsBitIdenticalWithoutAnOrgPack(t *testing.T) {
 	const ctrlV1 = `{"defaults":{"kb_policy":{"max_chars":120}}}`
 	_, dir := seedReceiptFixture(t, ctrlV1)
 	r := BuildReceipt(baseBuildInput(dir, ctrlV1))
-	// The digest folds prompts_hash, so a deliberate prompt edit moves this pin
-	// with it: the org binding still adds nothing when no pin is active.
 	if got, want := r.RunID, "8354bfe90096f59c0c3a0f0a6027e16e948dede89b16f2a8408a768708da73e1"; got != want {
 		t.Fatalf("run_id = %s, want the legacy digest %s", got, want)
 	}
 }
 
-// TestReadBundleLockRowFoldsHostCase proves the repo match folds the URL
-// scheme and host, so an upper-case HOST in the pin still finds the canonical
-// row, while the repository path stays case-sensitive.
 func TestReadBundleLockRowFoldsHostCase(t *testing.T) {
 	dir := seedOrgBundle(t)
 	path := filepath.Join(dir, "controls", "verdict.lock")
@@ -137,10 +118,6 @@ func TestReadBundleLockRowFoldsHostCase(t *testing.T) {
 	}
 }
 
-// TestReadBundleLockRowMatchesPathAndRef proves one central repository's rows
-// are told apart: the row must carry the pin's own org_path and org_ref, so a
-// pin at another path or another tag never reports a sibling row's locked
-// hash as its own.
 func TestReadBundleLockRowMatchesPathAndRef(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "verdict.lock")
@@ -176,16 +153,11 @@ func TestReadBundleLockRowMatchesPathAndRef(t *testing.T) {
 	}
 }
 
-// TestOrgPackFromBundleCapsTheSnapshotReads proves the snapshot reads are
-// capped like the controls they mirror (GO-JSON-01): an oversized config.json
-// or verdict.lock degrades to no pin instead of being read whole.
 func TestOrgPackFromBundleCapsTheSnapshotReads(t *testing.T) {
 	t.Run("config", assertOversizedConfigReadsAsNoPin)
 	t.Run("lock", assertOversizedLockReadsAsNoRow)
 }
 
-// assertOversizedConfigReadsAsNoPin proves an oversized captured config.json
-// degrades like any other unreadable one: the receipt carries no pin.
 func assertOversizedConfigReadsAsNoPin(t *testing.T) {
 	dir := seedOrgBundle(t)
 	writeOversize(t, filepath.Join(dir, "controls", "config.json"))
@@ -194,8 +166,6 @@ func assertOversizedConfigReadsAsNoPin(t *testing.T) {
 	}
 }
 
-// assertOversizedLockReadsAsNoRow proves an oversized captured verdict.lock
-// leaves the pin intact with no locked content beside it.
 func assertOversizedLockReadsAsNoRow(t *testing.T) {
 	dir := seedOrgBundle(t)
 	writeOversize(t, filepath.Join(dir, "controls", "verdict.lock"))
@@ -205,7 +175,6 @@ func assertOversizedLockReadsAsNoRow(t *testing.T) {
 	}
 }
 
-// writeOversize replaces path with a document one byte over the control cap.
 func writeOversize(t *testing.T, path string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(strings.Repeat(" ", controls.MaxFileBytes+1)), 0o644); err != nil {

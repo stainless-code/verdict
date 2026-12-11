@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestAuthorReadsThroughTheCap proves the fingerprint reader honors the
-// artifact cap instead of slurping whatever size a bundle carries, and that an
-// unreadable claim is no claim at all.
 func TestAuthorReadsThroughTheCap(t *testing.T) {
 	dir := t.TempDir()
 	if _, ok := Author(dir); ok {
@@ -26,9 +23,6 @@ func TestAuthorReadsThroughTheCap(t *testing.T) {
 	}
 }
 
-// TestAuthorRejectsAnUnknownClaim proves a document naming an agent or a
-// confidence the schema does not publish reads as no claim, so no reader grows
-// a fourth agent or a third confidence from a hand-edited file.
 func TestAuthorRejectsAnUnknownClaim(t *testing.T) {
 	cases := []struct{ name, body string }{
 		{

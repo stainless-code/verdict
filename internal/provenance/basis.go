@@ -51,9 +51,6 @@ func computeBasisCounts(review *jq.Obj, entries []any, now string) (counts map[s
 	return counts, len(runCited(entries, now)), runVerified(entries, now)
 }
 
-// runCited collects the distinct kb ids stored on this run's fresh entries:
-// an entry counts when its history reports it at now, so carried-over
-// findings from earlier runs stay silent.
 func runCited(entries []any, now string) map[string]bool {
 	cited := map[string]bool{}
 	for _, e := range entries {
@@ -68,7 +65,6 @@ func runCited(entries []any, now string) map[string]bool {
 	return cited
 }
 
-// reportedAtNow reports whether the entry was first reported at now.
 func reportedAtNow(m *jq.Obj, now string) bool {
 	histRaw, _ := m.Get("history")
 	hist, ok := histRaw.([]any)
@@ -83,15 +79,12 @@ func reportedAtNow(m *jq.Obj, now string) bool {
 	return false
 }
 
-// reportedNow reports one history entry recording a report at now.
 func reportedNow(hm *jq.Obj, now string) bool {
 	at, _ := hm.Get("at")
 	ev, _ := hm.Get("event")
 	return at == now && ev == "reported"
 }
 
-// entryKB lists the stored kb ids on one entry: the normalized cites the
-// merge kept, never the review's raw claims.
 func entryKB(m *jq.Obj) []string {
 	raw, ok := m.Get("kb")
 	if !ok || raw == nil {
@@ -120,8 +113,6 @@ func reviewComments(review *jq.Obj) []any {
 	return nil
 }
 
-// commentRigor normalizes one comment's rigor rung: null/false/missing read
-// said, the rung the checker fills; unknown strings read pointed.
 func commentRigor(m *jq.Obj) string {
 	rigorRaw, _ := m.Get("rigor")
 	if rigorRaw == nil || rigorRaw == false {
@@ -210,10 +201,6 @@ func ApplyBasisLine(expected, body string) string {
 	return insertBasisLine(lines, computed)
 }
 
-// basisLineIndex finds the first "> Basis:" line in the leading quote block,
-// skipping fenced regions. The search stops at the first non-blank line that
-// is not a quote, so a Basis-looking line inside a fence or a quoted prior
-// review is never rewritten.
 func basisLineIndex(lines []string) (int, bool) {
 	s := &basisScan{}
 	for i, line := range lines {
@@ -229,11 +216,8 @@ func basisLineIndex(lines []string) (int, bool) {
 	return 0, false
 }
 
-// basisScan walks the leading quote block tracking fence state.
 type basisScan struct{ inFence bool }
 
-// visit folds one body line: the Basis index when the line matches, stop at
-// the block end, else continue.
 func (s *basisScan) visit(line string, i int) (idx int, found, stop bool) {
 	trimmed := strings.TrimSpace(line)
 	switch {
@@ -251,8 +235,6 @@ func (s *basisScan) visit(line string, i int) (idx int, found, stop bool) {
 	}
 }
 
-// leadEnd returns the index after the last leading quote line: blanks pass,
-// and the block ends at the first non-blank line that is not a quote.
 func leadEnd(lines []string) int {
 	at := 0
 	for i, line := range lines {
@@ -268,15 +250,11 @@ func leadEnd(lines []string) int {
 	return at
 }
 
-// basisFenceLine reports a markdown fence marker, bare or quoted, so a fenced
-// example inside the leading quote block never reads as a Basis line.
 func basisFenceLine(trimmed string) bool {
 	s := strings.TrimSpace(strings.TrimPrefix(trimmed, ">"))
 	return s == fencePrefix || fenceOpenLine(s)
 }
 
-// replaceBasisLine swaps a disagreeing Basis line for the computed counts;
-// a matching line leaves the body untouched.
 func replaceBasisLine(body string, lines []string, i int, computed, expected string) string {
 	nums := strings.Join(digitRunRe.FindAllString(lines[i], -1), " ")
 	if nums == expected {
@@ -286,7 +264,6 @@ func replaceBasisLine(body string, lines []string, i int, computed, expected str
 	return strings.Join(lines, newline)
 }
 
-// insertBasisLine inserts the computed line under the leading quote block.
 func insertBasisLine(lines []string, computed string) string {
 	at := leadEnd(lines)
 	if at == 0 {
@@ -383,7 +360,6 @@ func ValidateEvidenceLinks(body, sha, linkable string) []string {
 	return warns
 }
 
-// mismatchedSHAs lists blob SHAs that do not prefix-match the reviewed SHA.
 func mismatchedSHAs(shas []string, sha, linkable string) []string {
 	if len(shas) == 0 || linkable != core.FlagOn || sha == "" {
 		return nil
@@ -397,7 +373,6 @@ func mismatchedSHAs(shas []string, sha, linkable string) []string {
 	return out
 }
 
-// checkBlobSHAs warns when blob links cannot resolve to the reviewed commit.
 func checkBlobSHAs(shas []string, sha, linkable string) string {
 	if len(shas) == 0 {
 		return ""
@@ -413,7 +388,6 @@ func checkBlobSHAs(shas []string, sha, linkable string) string {
 	}
 }
 
-// bodySHAs lists the distinct blob SHAs in the body, byte-sorted.
 func bodySHAs(body string) []string {
 	seen := map[string]bool{}
 	var shas []string
@@ -424,21 +398,14 @@ func bodySHAs(body string) []string {
 			shas = append(shas, s)
 		}
 	}
-	// LC_ALL=C sort -u: byte order. shas are hex; insertion order is close
-	// but not guaranteed — sort for fidelity.
 	sortHex(shas)
 	return shas
 }
 
-// sortHex sorts hex strings in byte order (LC_ALL=C sort -u).
 func sortHex(s []string) {
 	slices.Sort(s)
 }
 
-// longQuoteOutsideDetails owns the evidence-link awk verbatim: <details>
-// depth tracks by substring anywhere in the line (even inside fences), ```
-// fences toggle only on exact ``` or ^```[^`] lines, and content lines count
-// only outside details.
 func longQuoteOutsideDetails(body string) bool {
 	st := &quoteScan{}
 	for line := range strings.SplitSeq(body, "\n") {
@@ -448,7 +415,6 @@ func longQuoteOutsideDetails(body string) bool {
 	return st.bad
 }
 
-// quoteScan tracks details depth and fence state for the quote check.
 type quoteScan struct {
 	detail  int
 	n       int
@@ -456,7 +422,6 @@ type quoteScan struct {
 	bad     bool
 }
 
-// feed consumes one body line.
 func (st *quoteScan) feed(line string) {
 	switch {
 	case strings.Contains(line, "<details"):
@@ -474,7 +439,6 @@ func (st *quoteScan) feed(line string) {
 	}
 }
 
-// toggleFence opens or closes a fence, flagging long outside quotes.
 func (st *quoteScan) toggleFence() {
 	if st.inFence {
 		if st.detail == 0 && st.n > minQuoteLines {
@@ -488,19 +452,14 @@ func (st *quoteScan) toggleFence() {
 	st.n = 0
 }
 
-// finish flags a trailing unterminated long quote. Called after the last
-// line: the awk counts only closed fences, and an unterminated fence reads
-// as still-open (swallow-to-EOF).
 func (st *quoteScan) finish() {
 	if st.inFence && st.detail == 0 && st.n > minQuoteLines {
 		st.bad = true
 	}
 }
 
-// fencePrefix is the markdown fence marker.
 const fencePrefix = "```"
 
-// fenceOpenLine is the opening-fence test ($0 == "```" || $0 ~ /^```[^`]/).
 func fenceOpenLine(line string) bool {
 	if line == fencePrefix {
 		return true
@@ -508,21 +467,14 @@ func fenceOpenLine(line string) bool {
 	return len(line) > len(fencePrefix) && line[:len(fencePrefix)] == fencePrefix && line[len(fencePrefix)] != '`'
 }
 
-// Basis-line parsing and rendering constants.
 const (
-	// validationFalse is the provider-validation failure rendering.
-	validationFalse = "false"
-	// Rigor bucket names for the seven-count basis line.
-	rigorReproduced = "reproduced"
-	rigorRan        = "ran"
-	rigorWalked     = "walked"
-	rigorSaid       = "said"
-	// outcomeAddressed is the verified status.
+	validationFalse  = "false"
+	rigorReproduced  = "reproduced"
+	rigorRan         = "ran"
+	rigorWalked      = "walked"
+	rigorSaid        = "said"
 	outcomeAddressed = "addressed"
-	// rigorPointed names the pointed rigor bucket.
-	rigorPointed = "pointed"
-	// providerGitHub is the hosted provider that skips validation.
-	providerGitHub = "github"
-	// minQuoteLines is the outside-details quote length that warns.
-	minQuoteLines = 3
+	rigorPointed     = "pointed"
+	providerGitHub   = "github"
+	minQuoteLines    = 3
 )

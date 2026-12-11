@@ -9,13 +9,8 @@ import (
 	"testing"
 )
 
-// optInSource is a place something other than the flag might opt in from, and
-// the refusal a run still gets with it there.
 type optInSource struct{ name, settings, repo, code string }
 
-// TestNothingButTheFlagOptsIntoAnAgentShell proves an environment variable,
-// your settings, and the repository's configuration cannot start an agent
-// whose model keeps a shell.
 func TestNothingButTheFlagOptsIntoAnAgentShell(t *testing.T) {
 	for _, tc := range []optInSource{
 		{name: "the environment", code: "agent-has-shell"},
@@ -32,7 +27,6 @@ func TestNothingButTheFlagOptsIntoAnAgentShell(t *testing.T) {
 	}
 }
 
-// assertNoOptInFrom runs codex with the source planted, and fails if it starts.
 func assertNoOptInFrom(t *testing.T, source *optInSource) {
 	t.Helper()
 	f := newFixture(t)
@@ -54,7 +48,6 @@ func assertNoOptInFrom(t *testing.T, source *optInSource) {
 	}
 }
 
-// writeSettings writes the operator's settings file for this test.
 func writeSettings(t *testing.T, body string) {
 	t.Helper()
 	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "verdict")

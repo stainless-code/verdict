@@ -2,9 +2,6 @@ package dashboard
 
 import "github.com/stainless-code/verdict/internal/core/query"
 
-// handle applies one keystroke. The help overlay, the baseline picker, and
-// `/` search each own the keyboard while open, so Esc closes them instead of
-// leaving the dashboard.
 func (st *frameState) handle(ev keyEvent) action {
 	st.note = ""
 	switch {
@@ -86,7 +83,6 @@ func arrowDelta(k key) int {
 	return 1
 }
 
-// normalKey is the main keymap.
 func (st *frameState) normalKey(ev keyEvent) action {
 	switch ev.k {
 	case keyRune:
@@ -112,10 +108,8 @@ func (st *frameState) normalKey(ev keyEvent) action {
 	return actNone
 }
 
-// toEnd moves the cursor past any list's last row; move clamps it there.
 const toEnd = 1 << 30
 
-// runeKeys are the single-rune bindings that only move or toggle state.
 var runeKeys = map[rune]func(st *frameState) action{
 	'j': func(st *frameState) action { st.move(1); return actNone },
 	'k': func(st *frameState) action { st.move(-1); return actNone },
@@ -148,8 +142,6 @@ func (st *frameState) switchTab(t tab) action {
 	return actReload
 }
 
-// open is Enter: a Queue row opens that bundle's Detail, a Detail row its
-// Diff, and the Overview opens the Queue.
 func (st *frameState) open() action {
 	switch st.tab {
 	case tabOverview:
@@ -166,8 +158,6 @@ func (st *frameState) open() action {
 	return actNone
 }
 
-// back is Esc: clear a filter, else step back to the Queue from a bundle
-// tab, else quit (the PR A behavior on Overview and Queue).
 func (st *frameState) back() action {
 	switch {
 	case st.search != "":
@@ -180,8 +170,6 @@ func (st *frameState) back() action {
 	}
 }
 
-// nextPane is Tab: the next file on the Diff, the next grouping on Cost
-// and Precision.
 func (st *frameState) nextPane() action {
 	switch st.tab {
 	case tabDiff:
@@ -199,7 +187,6 @@ func (st *frameState) nextPane() action {
 	return actNone
 }
 
-// nextFileRow is the index of the first file header after from, wrapping.
 func nextFileRow(rows []row, from int) int {
 	for i := 1; i <= len(rows); i++ {
 		j := (from + i) % len(rows)
@@ -250,8 +237,6 @@ func (st *frameState) copy() action {
 	return actNone
 }
 
-// retarget points the bundle tabs at another bundle: its views, cursors, and
-// baseline belong to the old one and are dropped until the new ones arrive.
 func (st *frameState) retarget(t target) {
 	if st.target == t {
 		return

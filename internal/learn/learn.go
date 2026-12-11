@@ -37,8 +37,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	return cli.ExitOK
 }
 
-// learnRequest injects the runner's clock and progress observer into the
-// typed service request.
 func learnRequest(r *cli.Runner, f *flags, req *readcommon.Request) *learncore.Request {
 	out := &learncore.Request{
 		Pack:    f.pack,
@@ -66,7 +64,6 @@ func learnRequest(r *cli.Runner, f *flags, req *readcommon.Request) *learncore.R
 	return out
 }
 
-// flags carries the parsed learn options.
 type flags struct {
 	fromBundle string
 	pr         string
@@ -92,7 +89,6 @@ type flags struct {
 	status     bool
 }
 
-// parseFlags strips learn's flags, reporting unknown ones.
 func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	f := flags{provenance: defaultProvenance, rigor: rigorPointed}
 	for i := 0; i < len(args); i++ {
@@ -105,8 +101,6 @@ func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	return f, 0, false
 }
 
-// parseToken consumes one learn argument, returning the next index plus a
-// usage refusal when the token is unknown or a value flag lost its operand.
 func parseToken(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	a := args[i]
 	if a == "--from-bundle" {
@@ -131,27 +125,21 @@ func parseToken(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) 
 	return next, 0, false
 }
 
-// learnToggles are the flags that take no operand.
 var learnToggles = map[string]func(*flags){
 	"--propose": func(f *flags) { f.propose = true },
 	"--dry-run": func(f *flags) { f.dryRun = true },
 	"--status":  func(f *flags) { f.status = true },
 }
 
-// unknownFlag reports one unknown learn flag.
 func unknownFlag(a string) *cli.UsageError {
 	return &cli.UsageError{Message: core.Msgf("unknown flag '%s' for learn (want %s)", a, usageFlags)}
 }
 
-// learnIDWant is the operand hint shared by the id-taking learn flags, and
-// learnTextWant the one the free-text flags print.
 const (
 	learnIDWant   = "<id>"
 	learnTextWant = "<text>"
 )
 
-// learnWants names each value flag's accepted operand for the missing-value
-// usage error.
 var learnWants = map[string]string{
 	"--accept": learnIDWant, "--reject": learnIDWant,
 	"--pack":       "<directory>",
@@ -170,7 +158,6 @@ var learnWants = map[string]string{
 	"--at":         "<RFC3339>",
 }
 
-// parsePath collects one repeatable --path operand.
 func parsePath(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, "--path", "<path>")
 	if u != nil {
@@ -180,7 +167,6 @@ func parsePath(r *cli.Runner, f *flags, args []string, i int) (int, int, bool) {
 	return next, 0, false
 }
 
-// flagSetters stores one value-taking flag in the field it owns.
 var flagSetters = map[string]func(*flags, string){
 	"--accept":     func(f *flags, v string) { f.accept = v },
 	"--reject":     func(f *flags, v string) { f.reject = v },
@@ -200,14 +186,12 @@ var flagSetters = map[string]func(*flags, string){
 	"--at":         func(f *flags, v string) { f.at = v },
 }
 
-// setFlag stores one value-taking flag.
 func setFlag(f *flags, name, val string) {
 	if set, ok := flagSetters[name]; ok {
 		set(f, val)
 	}
 }
 
-// appendRentry owns the rentry_cmd build (flag order fixed, values elided).
 func appendRentry(r *cli.Runner, f *flags) {
 	appendLearningRentry(r, f)
 	for _, part := range []struct {
@@ -231,14 +215,10 @@ func appendRentry(r *cli.Runner, f *flags) {
 	}
 }
 
-// Adapter-only constants shared with the service's frozen contract.
 const (
-	// defaultProvenance is the --provenance default.
 	defaultProvenance = "manual"
-	// rigorPointed is the --rigor default.
-	rigorPointed = "pointed"
-	// usageFlags lists the accepted flags for the unknown-flag message.
-	usageFlags = "--propose, --from-bundle, --accept, --reject, --dry-run, " +
+	rigorPointed      = "pointed"
+	usageFlags        = "--propose, --from-bundle, --accept, --reject, --dry-run, " +
 		"--pack, --rule, --scope, --id, --provenance, --rigor, --status, --retire, --restore, --reason, " +
 		"--incident, --sha, --path, --note, --url, --at, --json"
 )

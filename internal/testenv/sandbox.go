@@ -12,11 +12,8 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox/sandboxmsg"
 )
 
-// bwrapRefusal is what verdict says when an installed bubblewrap fails to build
-// the review sandbox.
 const bwrapRefusal = "bwrap could not create the sandbox"
 
-// probeWait bounds the wait for the probe's output once it has ended.
 const probeWait = 10 * time.Second
 
 // BwrapProbe reports why this host's bubblewrap cannot create the namespaces a

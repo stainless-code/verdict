@@ -51,8 +51,6 @@ func reqEnv(req Request, key string) string {
 	return req.Env[key]
 }
 
-// renderConfig renders a config success: JSON mode prints exactly one
-// envelope to stdout, human mode prints the policy lines.
 func renderConfig(r *cli.Runner, resp *core.ConfigResponse) int {
 	r.Warnings = resp.Warnings
 	if r.JSONMode {
@@ -66,9 +64,6 @@ func renderConfig(r *cli.Runner, resp *core.ConfigResponse) int {
 	return cli.ExitOK
 }
 
-// humanLines renders the policy in the fixed order: trust and source,
-// values with origins, requirements, plan, spend, privacy, and the
-// observed checks on explain.
 func humanLines(data *core.ConfigData) []string {
 	lines := []string{fmt.Sprintf("config %s (trusted=%v): %s", data.Mode, data.Trusted, data.Source)}
 	for _, value := range data.Values {
@@ -93,8 +88,6 @@ func humanLines(data *core.ConfigData) []string {
 	return lines
 }
 
-// exclusions renders the personal privacy exclusions, or the explicit
-// none marker so an empty set never reads as unreported.
 func exclusions(list []string) string {
 	if len(list) == 0 {
 		return "(none)"
@@ -102,7 +95,6 @@ func exclusions(list []string) string {
 	return strings.Join(list, ", ")
 }
 
-// orDash renders an empty profile or depth as the unset marker.
 func orDash(s string) string {
 	if s == "" {
 		return "-"
@@ -117,9 +109,6 @@ func usd(v *float64) string {
 	return fmt.Sprintf("$%v", *v)
 }
 
-// parseFlags strips config's flags: exactly one of --explain or
-// --preview, with --file only on preview. Anything else is a usage
-// error.
 func parseFlags(r *cli.Runner, args []string) (core.ConfigFlags, int, bool) {
 	flags := core.ConfigFlags{}
 	for i := 0; i < len(args); i++ {
@@ -135,8 +124,6 @@ func parseFlags(r *cli.Runner, args []string) (core.ConfigFlags, int, bool) {
 	return flags, 0, false
 }
 
-// parseFlag reads args[i], returning the index of its last consumed
-// argument and the usage error for anything config does not accept.
 func parseFlag(flags *core.ConfigFlags, args []string, i int) (int, *cli.UsageError) {
 	switch arg := args[i]; arg {
 	case "--explain":
@@ -157,13 +144,10 @@ func parseFlag(flags *core.ConfigFlags, args []string, i int) (int, *cli.UsageEr
 	}
 }
 
-// unknownFlagMessage names the rejected flag next to the accepted set.
 func unknownFlagMessage(arg string) string {
 	return fmt.Sprintf("unknown flag '%s' for config (want --explain | --preview [--file <path>], --json)", arg)
 }
 
-// validateModes enforces config's mode gate once the flags are read:
-// exactly one of --explain or --preview, with --file only on preview.
 func validateModes(flags core.ConfigFlags) *cli.UsageError {
 	if flags.Explain == flags.Preview {
 		return &cli.UsageError{Message: "config wants exactly one of --explain or --preview"}

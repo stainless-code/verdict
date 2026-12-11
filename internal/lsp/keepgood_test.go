@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/query"
 )
 
-// failingModel fails Detail or Diff with a non-cancellation error while armed.
 type failingModel struct {
 	ReadModel
 	mu      sync.Mutex
@@ -65,9 +64,6 @@ func (f *failingModel) Diff(ctx context.Context, r, b string) (*query.View, erro
 	return f.ReadModel.Diff(ctx, r, b)
 }
 
-// TestTransientFailureKeepsLastGood pins item 2: a Detail or Diff read that
-// fails for any reason but cancellation or a vanished bundle keeps the last
-// good diagnostics, logs one Warning, and publishes nothing.
 func TestTransientFailureKeepsLastGood(t *testing.T) {
 	t.Parallel()
 	t.Run("detail fails", func(t *testing.T) { t.Parallel(); checkKeepsLastGood(t, true, false) })
@@ -84,7 +80,6 @@ func checkKeepsLastGood(t *testing.T, detail, diff bool) {
 	s.initialize(1, nil)
 	s.notify(methodInitialized, map[string]any{})
 	mark := len(s.barrier(2, 0)) + 1
-	// A rewrite moves the digest, so the diff is re-read too.
 	writeBundle(t, root, "local-1", findingJSON(sigImp, "open", "important", "other.go", 4))
 	failing.set(detail, diff)
 	s.request(3, methodExecuteCommand, map[string]any{"command": CommandRefresh})
@@ -107,8 +102,6 @@ func checkKeepsLastGood(t *testing.T, detail, diff bool) {
 	}
 }
 
-// refreshPublishes runs verdict.refresh as request id and summarizes the
-// publishes it sent.
 func refreshPublishes(t *testing.T, s *session, id int) string {
 	t.Helper()
 	mark := len(s.snapshot())
@@ -117,9 +110,6 @@ func refreshPublishes(t *testing.T, s *session, id int) string {
 	return summarize(publishes(t, before[mark:]))
 }
 
-// TestCorruptStoreKeepsLastGood pins the same guarantee through the real
-// read model: a findings.json caught mid-write (unparseable) refuses
-// corrupt-store, and the published set stays.
 func TestCorruptStoreKeepsLastGood(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -142,9 +132,6 @@ func TestCorruptStoreKeepsLastGood(t *testing.T) {
 	}
 }
 
-// TestGoneBundleClears pins the one failure that does clear: the bundle
-// directory is gone, so reselection finds nothing and every set it
-// published is cleared once.
 func TestGoneBundleClears(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -166,8 +153,6 @@ func TestGoneBundleClears(t *testing.T) {
 	}
 }
 
-// TestGonePinnedBundleClears pins the explicit-bundle path of the same rule:
-// with --bundle the vanished bundle answers not-found and clears.
 func TestGonePinnedBundleClears(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -191,9 +176,6 @@ func TestGonePinnedBundleClears(t *testing.T) {
 	}
 }
 
-// TestFailedListingKeepsSelection pins the selection side of item 2: a
-// bundle listing that fails keeps the current bundle and its diagnostics
-// instead of reading as "no bundle".
 func TestFailedListingKeepsSelection(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -219,9 +201,6 @@ func TestFailedListingKeepsSelection(t *testing.T) {
 	}
 }
 
-// TestPinnedBundleAbsentWarnsOnce pins that a --bundle present in only one
-// root is reported once for the other root, on the first compose, and never
-// again while it stays absent.
 func TestPinnedBundleAbsentWarnsOnce(t *testing.T) {
 	t.Parallel()
 	with, without := fixtureRoot(t), checkout(t)

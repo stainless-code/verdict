@@ -41,9 +41,6 @@ func (c *scriptCommander) Run(_ context.Context, cmd *core.Command) (core.Result
 const testDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
-// TestBuildGitPrimary proves the commander path wins: the exact
-// `git patch-id --stable` argv with the raw diff on stdin, kind git-patch-id,
-// and the head/base SHAs rode through.
 func TestBuildGitPrimary(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{stdout: "9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d 0000000000000000000000000000000000000000\n"}
@@ -51,8 +48,6 @@ func TestBuildGitPrimary(t *testing.T) {
 	assertPrimaryIdentity(t, cmdr, id)
 }
 
-// assertPrimaryIdentity proves one git-built identity: one spawn, the
-// parsed id and kind, equal non-empty sha fields, and the head/base SHAs.
 func assertPrimaryIdentity(t *testing.T, cmdr *scriptCommander, id *Identity) {
 	t.Helper()
 	if cmdr.calls != 1 {
@@ -67,8 +62,6 @@ func assertPrimaryIdentity(t *testing.T, cmdr *scriptCommander, id *Identity) {
 	assertIdentitySHAs(t, id)
 }
 
-// assertIdentitySHAs proves both sha fields hash their inputs and the
-// head/base SHAs rode through.
 func assertIdentitySHAs(t *testing.T, id *Identity) {
 	t.Helper()
 	if id.DiffSHA256 == "" || id.DiffSHA256 != id.RawDiffSHA256 {
@@ -79,9 +72,6 @@ func assertIdentitySHAs(t *testing.T, id *Identity) {
 	}
 }
 
-// TestBuildSplitsFilteredAndRaw proves the two hashes stay independent:
-// full.diff feeds DiffSHA256 while the patch identity tracks
-// full.raw.diff, so a future exclusion pass cannot silently collapse them.
 func TestBuildSplitsFilteredAndRaw(t *testing.T) {
 	t.Parallel()
 	filtered := []byte("filtered\n")
@@ -100,8 +90,6 @@ func TestBuildSplitsFilteredAndRaw(t *testing.T) {
 	}
 }
 
-// TestBuildFallback proves a failed spawn falls back to the labeled local
-// hash, and that the fallback never reads as a git id.
 func TestBuildFallback(t *testing.T) {
 	t.Parallel()
 	id := Build(context.Background(), &scriptCommander{fail: true}, []byte(testDiff), []byte(testDiff), "aaaa", "bbbb")
@@ -121,8 +109,6 @@ func TestBuildFallback(t *testing.T) {
 	}
 }
 
-// TestBuildEmptyDiff proves an empty raw diff carries a null patch id of
-// kind none, which no guard matches.
 func TestBuildEmptyDiff(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{}
@@ -146,8 +132,6 @@ func TestBuildEmptyDiff(t *testing.T) {
 	}
 }
 
-// TestFallbackIgnoresIndexLines proves a diff whose index lines change but
-// whose hunks do not keeps the fallback id.
 func TestFallbackIgnoresIndexLines(t *testing.T) {
 	t.Parallel()
 	other := strings.Replace(testDiff, "index 1111111..2222222 100644", "index 3333333..4444444 100644", 1)
@@ -163,7 +147,6 @@ func TestFallbackIgnoresIndexLines(t *testing.T) {
 	}
 }
 
-// TestParsePatchID pins the first-field read against patch-id output shapes.
 func TestParsePatchID(t *testing.T) {
 	t.Parallel()
 	if got := ParsePatchID("abc123 0000000000000000000000000000000000000000\n"); got != "abc123" {
@@ -174,8 +157,6 @@ func TestParsePatchID(t *testing.T) {
 	}
 }
 
-// TestLoadRoundTrip proves the written artifact reloads, and that missing,
-// undecodable, and malformed identities read false (warn-and-proceed).
 func TestLoadRoundTrip(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -197,8 +178,6 @@ func TestLoadRoundTrip(t *testing.T) {
 	assertLoadRejects(t)
 }
 
-// assertLoadRejects proves missing, undecodable, and malformed identities
-// read false, so the caller warns and proceeds.
 func assertLoadRejects(t *testing.T) {
 	t.Helper()
 	for name, content := range map[string]string{
@@ -227,9 +206,6 @@ func assertLoadRejects(t *testing.T) {
 	}
 }
 
-// TestValidPatchID pins the algorithm-specific shapes: 40 lowercase hex for
-// git-patch-id, 64 lowercase hex for diff-sha256, empty for none, and
-// nothing else.
 func TestValidPatchID(t *testing.T) {
 	t.Parallel()
 	git := "9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d"
@@ -258,8 +234,6 @@ func TestValidPatchID(t *testing.T) {
 	}
 }
 
-// verifyBundle writes a coherent bundle — full.diff bytes plus a matching
-// identity — and returns the diff bytes.
 func verifyBundle(t *testing.T, diff, head, base string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -273,8 +247,6 @@ func verifyBundle(t *testing.T, diff, head, base string) string {
 	return dir
 }
 
-// TestVerifyBindsBytes proves a coherent identity verifies, while stale
-// diff bytes, a moved head, or a missing diff read false.
 func TestVerifyBindsBytes(t *testing.T) {
 	t.Parallel()
 	dir := verifyBundle(t, testDiff, "aaaa", "bbbb")
@@ -293,8 +265,6 @@ func TestVerifyBindsBytes(t *testing.T) {
 	}
 }
 
-// assertVerifyRejectsStaleBytes proves an identity copied beside replaced
-// bytes no longer verifies.
 func assertVerifyRejectsStaleBytes(t *testing.T, dir string) {
 	t.Helper()
 	stale := t.TempDir()
@@ -313,11 +283,6 @@ func assertVerifyRejectsStaleBytes(t *testing.T, dir string) {
 	}
 }
 
-// TestCompletedPatch pins the completed-publication contract: a full
-// receipt with a valid patch proves publication, while two-field,
-// incomplete, pending, dry-run, failed, and invalid-id receipts do not.
-// completedReceipt builds a valid completed-publication receipt with the
-// given review object, head, and posted_at.
 func completedReceipt(review map[string]any, head, postedAt string) map[string]any {
 	return map[string]any{
 		"schema_version": "1",
@@ -333,9 +298,6 @@ const completedHead = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 const completedAt = "2026-01-01T00:00:00Z"
 
-// TestCompletedPatchValidControls proves legitimate completed receipts
-// prove publication: the recorded completed states, numeric and string
-// review identifiers, and producer-shaped head/time metadata.
 func TestCompletedPatchValidControls(t *testing.T) {
 	t.Parallel()
 	valid := map[string]map[string]any{
@@ -355,10 +317,6 @@ func TestCompletedPatchValidControls(t *testing.T) {
 	}
 }
 
-// TestCompletedPatchInvalidMatrix proves fabricated, partial, and malformed
-// receipts prove no publication: empty reviews, missing or unknown review
-// identifiers and states, non-head/non-time metadata, and the previously
-// covered stub/pending/dry-run/invalid-id shapes.
 func TestCompletedPatchInvalidMatrix(t *testing.T) {
 	t.Parallel()
 	git := "9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d"
@@ -403,13 +361,8 @@ func TestCompletedPatchInvalidMatrix(t *testing.T) {
 	}
 }
 
-// gitTestPatch is the canned stable id the map commander returns for
-// testDiff.
 const gitTestPatch = "9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d"
 
-// mapCommander answers `git patch-id --stable` from a canned diff-to-id
-// map, failing anything else exactly like an unavailable git: unknown input
-// cannot be recomputed, so it stays unverified.
 type mapCommander struct {
 	ids map[string]string
 }
@@ -426,8 +379,6 @@ func (c *mapCommander) Run(_ context.Context, cmd *core.Command) (core.Result, e
 	return core.Result{ExitCode: 1}, errors.New("cannot compute patch id")
 }
 
-// gitBundle writes a coherent git-kind bundle — real byte hashes with the
-// given patch claim — and returns the dir.
 func gitBundle(t *testing.T, diff, head, base, patch string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -448,10 +399,6 @@ func sha256Of(diff string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// TestVerifyRecomputesGitClaim proves a hex-valid id over the wrong bytes
-// does not verify even with coherent hashes and head: the claim must
-// reproduce `git patch-id --stable` over the raw input. Without a runner
-// the claim cannot be recomputed and stays unverified.
 func TestVerifyRecomputesGitClaim(t *testing.T) {
 	t.Parallel()
 	cmdr := &mapCommander{ids: map[string]string{testDiff: gitTestPatch}}
@@ -480,9 +427,6 @@ func TestVerifyRecomputesGitClaim(t *testing.T) {
 	}
 }
 
-// TestVerifyFallbackRecompute proves the fallback claim recomputes locally
-// without a spawn: a coherent fallback verifies, a swapped valid-length
-// hash does not.
 func TestVerifyFallbackRecompute(t *testing.T) {
 	t.Parallel()
 	dir := verifyBundle(t, testDiff, "aaaa", "bbbb")
@@ -519,9 +463,6 @@ func bytesReplace(t *testing.T, raw []byte, old, replacement string) []byte {
 	return []byte(out)
 }
 
-// TestVerifyRawUnreadable proves only a genuinely absent raw diff falls
-// back to the filtered bytes: a present-but-unreadable raw artifact
-// invalidates verification instead of certifying the wrong input.
 func TestVerifyRawUnreadable(t *testing.T) {
 	t.Parallel()
 	dir := verifyBundle(t, testDiff, "aaaa", "bbbb")
@@ -533,9 +474,6 @@ func TestVerifyRawUnreadable(t *testing.T) {
 	}
 }
 
-// TestLoadRequiresPatchID proves a none-kind document without the required
-// patch_id field does not load, matching the published schema; an explicit
-// null still loads and never matches.
 func TestLoadRequiresPatchID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

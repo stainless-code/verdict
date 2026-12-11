@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/atomic"
 )
 
-// checkStoreMode pins the umask-022 store mode on platforms that
-// model one.
 func checkStoreMode(t *testing.T, fi os.FileInfo) {
 	t.Helper()
 	if fi.Mode().Perm() != 0o644 {
@@ -19,7 +17,6 @@ func checkStoreMode(t *testing.T, fi os.FileInfo) {
 	}
 }
 
-// checkSidecarMode pins the owner-only stderr sidecar mode.
 func checkSidecarMode(t *testing.T, fi os.FileInfo) {
 	t.Helper()
 	if fi.Mode().Perm() != 0o600 {
@@ -27,7 +24,6 @@ func checkSidecarMode(t *testing.T, fi os.FileInfo) {
 	}
 }
 
-// checkPayloadMode pins the explicit payload mode.
 func checkPayloadMode(t *testing.T, fi os.FileInfo) {
 	t.Helper()
 	if fi.Mode().Perm() != 0o755 {
@@ -35,9 +31,6 @@ func checkPayloadMode(t *testing.T, fi os.FileInfo) {
 	}
 }
 
-// seedWriteFailure seeds a store that the write path cannot replace: POSIX
-// rename is gated by the directory, so a read-only parent dir fails the
-// temp-file creation and leaves the original intact.
 func seedWriteFailure(t *testing.T) (path string) {
 	t.Helper()
 	if os.Geteuid() == 0 {

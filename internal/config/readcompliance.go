@@ -5,14 +5,10 @@ package config
 // and whether the capture carries verified provenance. A read never appends an
 // outcome and never executes a validation command.
 type ReadCompliance struct {
-	Blockers  []BlockingFinding
-	Conflicts []PrivacyConflict
-	Pending   []CheckObservation
-	// HasPolicy is true when the capture states a repository requirement;
-	// an absent policy invents nothing.
-	HasPolicy bool
-	// Unverified marks a capture whose integrity check refused; its unmet
-	// checks stay unknown, never passing.
+	Blockers   []BlockingFinding
+	Conflicts  []PrivacyConflict
+	Pending    []CheckObservation
+	HasPolicy  bool
 	Unverified bool
 }
 
@@ -33,8 +29,6 @@ func EvaluateReadCompliance(rs *RunState, head string, findings []FindingView) R
 	return out
 }
 
-// hasCapturedPolicy reports whether the capture states anything a read must
-// evaluate: root or per-file clauses, or any selected check.
 func hasCapturedPolicy(rs *RunState) bool {
 	if setHasPolicy(&rs.Root) {
 		return true
@@ -52,21 +46,14 @@ func hasCapturedPolicy(rs *RunState) bool {
 	return false
 }
 
-// groupHasPolicy reports whether one plan group states required work: a
-// selected check, a deep validation pass, or a lens cap needing attestation.
 func groupHasPolicy(group *PlanGroup) bool {
 	return len(group.Checks) > 0 || group.Depth == depthDeep || group.MaxLenses != nil
 }
 
-// setHasPolicy reports whether one requirement set states anything evaluable.
 func setHasPolicy(set *RequirementSet) bool {
 	return len(set.Clauses) > 0 || len(set.Checks) > 0
 }
 
-// pendingUnknown lists required checks without a current verdict. A
-// no-open-above-block check is decided ephemerally from the full findings and
-// the privacy conflicts, so it is never pending and never needs a prior post;
-// head-current and no-live-threads still require fresh matching evidence.
 func pendingUnknown(scopes []CheckScope, rs *RunState, head string) []CheckObservation {
 	pending := PendingChecks(scopes, rs.Outcomes, head)
 	out := make([]CheckObservation, 0, len(pending))

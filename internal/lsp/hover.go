@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-// Bounds on what one hover or code action request renders.
 const (
 	maxFindingsPerRequest = 8
 	maxHoverBodyRunes     = 2000
@@ -23,16 +22,12 @@ const (
 	paragraphBreak        = "\n\n"
 )
 
-// shownFinding is one diagnostic a request touches, with its stored finding.
 type shownFinding struct {
 	finding *query.Finding
 	diag    Diagnostic
 	root    servedRoot
 }
 
-// findingsAt reads the findings behind the diagnostics of one file that match
-// keeps: what is on screen, then the store's current record of each. It reports
-// the diagnostics left out by the per-request bound.
 func (s *Server) findingsAt(ctx context.Context, uri string, keep func(lspRange) bool) ([]shownFinding, int) {
 	s.stateMu.Lock()
 	key := s.uriKeys[uri]
@@ -46,7 +41,7 @@ func (s *Server) findingsAt(ctx context.Context, uri string, keep func(lspRange)
 		switch {
 		case ctx.Err() != nil:
 			return nil, 0
-		case diags[i].Data.Sig == "": // a pack diagnostic names no finding
+		case diags[i].Data.Sig == "":
 		case !keep(diags[i].Range):
 		case len(out) == maxFindingsPerRequest:
 			left++
@@ -59,8 +54,6 @@ func (s *Server) findingsAt(ctx context.Context, uri string, keep func(lspRange)
 	return out, left
 }
 
-// readFinding is the stored finding behind one diagnostic. A finding the store
-// no longer holds is skipped; one that cannot be read is logged and skipped.
 func (s *Server) readFinding(ctx context.Context, layer ReadModel, diag *Diagnostic) *query.Finding {
 	data := &diag.Data
 	found, err := layer.Finding(ctx, data.Root, data.Bundle, data.Sig)
@@ -73,8 +66,6 @@ func (s *Server) readFinding(ctx context.Context, layer ReadModel, diag *Diagnos
 	return nil
 }
 
-// rootIn is the root a diagnostic names, which the snapshot it came from
-// holds.
 func rootIn(roots []servedRoot, id string) servedRoot {
 	for i := range roots {
 		if roots[i].ID == id {
@@ -84,7 +75,6 @@ func rootIn(roots []servedRoot, id string) servedRoot {
 	return servedRoot{}
 }
 
-// handleHover answers the findings under the cursor, or null.
 func (s *Server) handleHover(ctx context.Context, msg *rpcMessage) {
 	var params hoverParams
 	if err := json.Unmarshal(msg.Params, &params); err != nil {
@@ -116,8 +106,6 @@ func (s *Server) handleHover(ctx context.Context, msg *rpcMessage) {
 	})
 }
 
-// covers reports whether a position sits in a range. A whole-line range ends
-// at the next line's start, which it does not cover.
 func covers(r lspRange, p position) bool {
 	if p.Line < r.Start.Line || (p.Line == r.Start.Line && p.Character < r.Start.Character) {
 		return false
@@ -128,7 +116,6 @@ func covers(r lspRange, p position) bool {
 	return p.Line == r.End.Line && p.Character <= r.End.Character && p.Line <= lastLine(r)
 }
 
-// lastLine is the last line a range covers.
 func lastLine(r lspRange) int {
 	if r.End.Character == 0 && r.End.Line > r.Start.Line {
 		return r.End.Line - 1
@@ -136,11 +123,6 @@ func lastLine(r lspRange) int {
 	return r.End.Line
 }
 
-// hoverView renders findings in the markup the client reads. Both shapes cap
-// each value alike and drop control and bidi runes. Everything from the store
-// is untrusted: in Markdown, prose is neutralized, the quote sits in a fence
-// it cannot close, and every other value is a code span; in plain text, the
-// body and quote are indented, so neither can pass for one of verdict's lines.
 type hoverView struct{ plain bool }
 
 const plainIndent = "  "
@@ -152,7 +134,6 @@ func (v hoverView) kind() string {
 	return markupMarkdown
 }
 
-// section renders one finding.
 func (v hoverView) section(shown *shownFinding) string {
 	rec := shown.finding.Record
 	severity := label(textOf(rec, "severity"), "untagged")
@@ -179,7 +160,6 @@ func (v hoverView) section(shown *shownFinding) string {
 	return strings.Join(append(parts, v.facts(shown)), paragraphBreak)
 }
 
-// facts is the finding's list: lens, rule, KB-IDs, proof, and identity.
 func (v hoverView) facts(shown *shownFinding) string {
 	rec := shown.finding.Record
 	var facts []string
@@ -197,7 +177,6 @@ func (v hoverView) facts(shown *shownFinding) string {
 	return strings.Join(facts, newline)
 }
 
-// rule names the tool and rule that raised a finding, "" for neither.
 func (v hoverView) rule(rec *jq.Obj) string {
 	var rule []string
 	for _, key := range []string{"tool", "rule_id"} {
@@ -208,7 +187,6 @@ func (v hoverView) rule(rec *jq.Obj) string {
 	return strings.Join(rule, " ")
 }
 
-// kb lists the KB-IDs, each with its row when the root has one.
 func (v hoverView) kb(root *servedRoot, rules []query.RuleRef) string {
 	ids := make([]string, 0, len(rules))
 	for _, ref := range rules {
@@ -226,7 +204,6 @@ func (v hoverView) kb(root *servedRoot, rules []query.RuleRef) string {
 	return strings.Join(ids, ", ")
 }
 
-// proof is the check's verify status and command.
 func (v hoverView) proof(check *query.FindingCheck) string {
 	switch {
 	case check == nil:
@@ -238,7 +215,6 @@ func (v hoverView) proof(check *query.FindingCheck) string {
 	}
 }
 
-// prose renders a finding body, one paragraph or indented line per line.
 func (v hoverView) prose(body string) string {
 	var out []string
 	for line := range strings.SplitSeq(untrusted.CapRunes(body, maxHoverBodyRunes), newline) {
@@ -257,7 +233,6 @@ func (v hoverView) prose(body string) string {
 	return strings.Join(out, paragraphBreak)
 }
 
-// quote renders the evidence quote, indentation kept, tabs included.
 func (v hoverView) quote(quote string) string {
 	lines := strings.Split(untrusted.CapRunes(quote, maxHoverQuoteRunes), newline)
 	for i := range lines {
@@ -275,8 +250,6 @@ func (v hoverView) quote(quote string) string {
 	return fence + newline + body + newline + fence
 }
 
-// value renders one stored value on one line, capped, as a code span in
-// Markdown.
 func (v hoverView) value(stored string) string {
 	text := untrusted.CapRunes(plainLine(stored), maxHoverFieldRunes)
 	if v.plain {
@@ -285,8 +258,6 @@ func (v hoverView) value(stored string) string {
 	return untrusted.CodeSpan(text)
 }
 
-// quoteWord is a stored quote status for prose: one of the schema's words as
-// is, anything else as a value, so the store cannot inject Markdown.
 func (v hoverView) quoteWord(status string) string {
 	switch status {
 	case "unchecked", "verified", "unverified":
@@ -295,8 +266,6 @@ func (v hoverView) quoteWord(status string) string {
 	return v.value(status)
 }
 
-// label is a stored word for bold text, or fallback when it is empty or not a
-// plain word.
 func label(v, fallback string) string {
 	if severityFor(v) == severityHint {
 		return fallback

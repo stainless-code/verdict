@@ -1,12 +1,5 @@
 package archtest
 
-// Repository guard for the changeset frontmatter. The release tooling only
-// sees a `.changeset/*.md` file whose YAML frontmatter parses: a file born
-// without the opening `---` is silently dropped from the release notes, and a
-// bump naming a package that no `package.json` declares would fail the release
-// run long after the change landed. This test fails, naming the file, when a
-// changeset stops matching the documented shape.
-
 import (
 	"encoding/json"
 	"fmt"
@@ -18,10 +11,8 @@ import (
 	"testing"
 )
 
-// changesetBump is the only shape a frontmatter row may take.
 var changesetBump = regexp.MustCompile(`^"([^"]+)": (?:patch|minor|major)$`)
 
-// changesetSkipDirs are trees that carry no package identity of their own.
 var changesetSkipDirs = map[string]bool{
 	".git":         true,
 	".pi":          true,
@@ -30,7 +21,6 @@ var changesetSkipDirs = map[string]bool{
 	"node_modules": true,
 }
 
-// TestChangesetFrontmatter checks every pending changeset in the repo.
 func TestChangesetFrontmatter(t *testing.T) {
 	root := moduleRoot(t)
 	packages := repoPackageNames(t, root)
@@ -50,8 +40,6 @@ func TestChangesetFrontmatter(t *testing.T) {
 	}
 }
 
-// checkChangesetFile reports every way one changeset drifts from the shape,
-// naming the file each time.
 func checkChangesetFile(t *testing.T, dir, name string, packages map[string]bool) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, name))
@@ -63,7 +51,6 @@ func checkChangesetFile(t *testing.T, dir, name string, packages map[string]bool
 	}
 }
 
-// changesetFile reports whether a directory entry is a pending changeset.
 func changesetFile(entry os.DirEntry) (string, bool) {
 	name := entry.Name()
 	if entry.IsDir() || !strings.HasSuffix(name, ".md") || name == "README.md" {
@@ -72,8 +59,6 @@ func changesetFile(entry os.DirEntry) (string, bool) {
 	return name, true
 }
 
-// TestChangesetProblems pins the checker itself: a guard nobody has seen fail
-// is a guard nobody can trust.
 func TestChangesetProblems(t *testing.T) {
 	t.Parallel()
 	const pkg = `"@stainless-code/verdict"`
@@ -143,8 +128,6 @@ func TestChangesetProblems(t *testing.T) {
 	}
 }
 
-// assertChangesetProblems compares the checker's findings with the expected
-// ones, matching on substrings so the tests pin causes rather than wording.
 func assertChangesetProblems(t *testing.T, got, want []string) {
 	t.Helper()
 	switch {
@@ -160,16 +143,12 @@ func assertChangesetProblems(t *testing.T, got, want []string) {
 	}
 }
 
-// containsProblem reports whether any finding names the expected cause.
 func containsProblem(problems []string, expected string) bool {
 	return slices.ContainsFunc(problems, func(problem string) bool {
 		return strings.Contains(problem, expected)
 	})
 }
 
-// changesetProblems reports every reason a changeset would be mis-parsed or
-// dropped. The shape is fixed: an opening `---`, one or more
-// `"<package>": patch|minor|major` rows, a closing `---`, then prose.
 func changesetProblems(src string, packages map[string]bool) []string {
 	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
 	rows, body, problems := splitFrontmatter(lines)
@@ -183,8 +162,6 @@ func changesetProblems(src string, packages map[string]bool) []string {
 	return problems
 }
 
-// splitFrontmatter cuts the file into frontmatter rows and body, refusing a
-// file whose delimiters cannot be found at all.
 func splitFrontmatter(lines []string) (rows, body, problems []string) {
 	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
 		return nil, nil, []string{"missing opening '---' frontmatter delimiter"}
@@ -196,8 +173,6 @@ func splitFrontmatter(lines []string) (rows, body, problems []string) {
 	return lines[1 : end+1], lines[end+2:], nil
 }
 
-// indexDelimiter returns the offset of the closing delimiter, or -1 when the
-// frontmatter never closes.
 func indexDelimiter(lines []string) int {
 	for i, line := range lines {
 		if strings.TrimSpace(line) == "---" {
@@ -207,8 +182,6 @@ func indexDelimiter(lines []string) int {
 	return -1
 }
 
-// rowProblems checks each frontmatter row against the bump grammar and the
-// repository's package names.
 func rowProblems(rows []string, packages map[string]bool) []string {
 	if len(rows) == 0 {
 		return []string{"frontmatter declares no package"}
@@ -229,8 +202,6 @@ func rowProblems(rows []string, packages map[string]bool) []string {
 	return problems
 }
 
-// repoPackageNames collects every name the repository's package.json files
-// declare, so a changeset can only name a package that ships.
 func repoPackageNames(t *testing.T, root string) map[string]bool {
 	t.Helper()
 	names := map[string]bool{}
@@ -246,7 +217,6 @@ func repoPackageNames(t *testing.T, root string) map[string]bool {
 	return names
 }
 
-// collectPackageName records one package.json name on the walk.
 func collectPackageName(t *testing.T, path string, entry os.DirEntry, err error, names map[string]bool) error {
 	t.Helper()
 	if err != nil {
@@ -261,23 +231,16 @@ func collectPackageName(t *testing.T, path string, entry os.DirEntry, err error,
 	if entry.Name() != "package.json" {
 		return nil
 	}
-	// A nameless manifest (a private workspace root, say) declares nothing a
-	// changeset could name, so it adds no package rather than failing.
 	if name, ok := packageName(path); ok {
 		names[name] = true
 	}
 	return nil
 }
 
-// skipManifestDir reports a directory that cannot hold a shipped package:
-// the named build and dependency trees, and every hidden directory (tool
-// caches and local state, such as a docs builder's dependency cache that
-// writes nameless package.json files).
 func skipManifestDir(name string) bool {
 	return changesetSkipDirs[name] || (strings.HasPrefix(name, ".") && name != ".")
 }
 
-// packageName reads the name field of one package.json.
 func packageName(path string) (string, bool) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

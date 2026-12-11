@@ -16,12 +16,10 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// verbExtension is the verb name every envelope carries.
 const verbExtension = "extension"
 
 const subTest = "test"
 
-// testArgs is `test <name>`.
 const testArgs = 2
 
 const usage = "usage: verdict extension test <name> [--json]"
@@ -47,7 +45,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	if err != nil {
 		return refuse(r, err)
 	}
-	// In JSON mode the case lines go to stderr, so a failed run still says why.
 	for _, c := range result.Cases {
 		render(r, c)
 	}

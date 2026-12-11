@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/schemacheck"
 )
 
-// decode decodes one JSON literal with number fidelity.
 func decode(t *testing.T, raw string) any {
 	t.Helper()
 	value, err := schemacheck.Decode([]byte(raw))
@@ -21,8 +20,6 @@ func decode(t *testing.T, raw string) any {
 	return value
 }
 
-// wantFailure asserts the failures name one substring; an empty want requires
-// a valid document.
 func wantFailure(t *testing.T, failures []schemacheck.Violation, want string) {
 	t.Helper()
 	if want == "" {
@@ -43,9 +40,6 @@ func wantFailure(t *testing.T, failures []schemacheck.Violation, want string) {
 	}
 }
 
-// TestKeywordsEnforcesSubset pins every keyword this checker owns, so a
-// document that breaks the contract cannot pass the conformance path and the
-// shipped script at the same time.
 func TestKeywordsEnforcesSubset(t *testing.T) {
 	doc := decode(t, `{"$defs": {"scalar": {"type": "string"}}}`)
 	cases := []struct {
@@ -77,9 +71,6 @@ func TestKeywordsEnforcesSubset(t *testing.T) {
 		{name: "type violated", schema: `{"type":"integer"}`, value: `"1"`, want: `want type "integer"`},
 		{name: "integer rejects a fraction", schema: `{"type":"integer"}`, value: `1.5`, want: "want type"},
 		{name: "integer accepted", schema: `{"type":"integer"}`, value: `1`},
-		// An integer is an integer literal here, the rule every runtime parser
-		// follows: a zero fraction and an exponent refuse too, so a schema can
-		// never pass a document the binary then refuses.
 		{name: "integer rejects a zero fraction", schema: `{"type":"integer"}`, value: `24.0`, want: "want type"},
 		{name: "integer rejects an exponent", schema: `{"type":"integer"}`, value: `1e2`, want: "want type"},
 		{name: "integer rejects an exponent fraction", schema: `{"type":"integer"}`, value: `1e-1`, want: "want type"},
@@ -157,15 +148,11 @@ func TestKeywordsEnforcesSubset(t *testing.T) {
 	}
 }
 
-// TestFalseSchemaRejects proves a boolean false schema is a rejection, not an
-// accept.
 func TestFalseSchemaRejects(t *testing.T) {
 	failures := schemacheck.Validate(nil, false, decode(t, `1`))
 	wantFailure(t, failures, "false schema rejects every value")
 }
 
-// TestLoadFragmentSelectsRoot proves the #/pointer fragment selects a named
-// subschema, the shape the eval uses for each verb's data profile.
 func TestLoadFragmentSelectsRoot(t *testing.T) {
 	dir := t.TempDir()
 	writeSchema(t, dir, "envelope.json", `{
@@ -185,8 +172,6 @@ func TestLoadFragmentSelectsRoot(t *testing.T) {
 	}
 }
 
-// TestCrossFileRef proves a sibling-file $ref resolves against the file that
-// carries it, and that a nested ref inside that file stays relative to it.
 func TestCrossFileRef(t *testing.T) {
 	dir := t.TempDir()
 	writeSchema(t, dir, "common/defs.json", `{
@@ -209,18 +194,12 @@ func TestCrossFileRef(t *testing.T) {
 	wantFailure(t, checker.Check(decode(t, `{"b":2}`)), "want type")
 }
 
-// TestPointerEscapes proves the ~0/~1 pointer escapes resolve, so a schema
-// definition whose name contains a slash is reachable.
 func TestPointerEscapes(t *testing.T) {
 	doc := decode(t, `{"$defs": {"a/b": {"type": "string"}}}`)
 	failures := schemacheck.Validate(doc, decode(t, `{"$ref":"#/$defs/a~1b"}`), decode(t, `1`))
 	wantFailure(t, failures, `want type "string"`)
 }
 
-// TestIntegerTypeReadsTheSpelling proves the integer rule is about the JSON
-// literal, never the Go type: Validate accepts any decoded value, and a
-// float64 or int can only come from a decode that dropped the literal, so
-// neither may pass `type: integer`.
 func TestIntegerTypeReadsTheSpelling(t *testing.T) {
 	schema := decode(t, `{"type":"integer"}`)
 	for _, value := range []any{24.0, 24} {
@@ -229,8 +208,6 @@ func TestIntegerTypeReadsTheSpelling(t *testing.T) {
 	}
 }
 
-// TestDecodeKeepsNumbers proves the checker sees integers as integers and
-// keeps big values exact.
 func TestDecodeKeepsNumbers(t *testing.T) {
 	value, err := schemacheck.Decode([]byte(`{"n": 9007199254740993}`))
 	if err != nil {
@@ -251,14 +228,11 @@ func TestDecodeKeepsNumbers(t *testing.T) {
 	}
 }
 
-// TestUnsupportedKeywordFailsLoudly proves the subset is a contract: a schema
-// that outgrows it breaks instead of passing silently.
 func TestUnsupportedKeywordFailsLoudly(t *testing.T) {
 	failures := schemacheck.Validate(nil, decode(t, `{"allOf":[{"type":"string"}]}`), decode(t, `"x"`))
 	wantFailure(t, failures, "unsupported keyword(s) for this checker: allOf")
 }
 
-// writeSchema writes one schema file under dir.
 func writeSchema(t *testing.T, dir, name, body string) {
 	t.Helper()
 	path := filepath.Join(dir, filepath.FromSlash(name))
@@ -270,11 +244,6 @@ func writeSchema(t *testing.T, dir, name, body string) {
 	}
 }
 
-// TestShippedShimListsTheSubset keeps the shipped script's keyword list honest:
-// the header's #KEYWORDS: lines must name exactly the keywords this package
-// accepts — no more (a keyword the checker lacks would be a promise it breaks)
-// and no fewer (a missing keyword reads as unsupported). One list, in
-// Subset(); the shim only spells it.
 func TestShippedShimListsTheSubset(t *testing.T) {
 	const shimPath = "../../schemas/validate.sh"
 	raw, err := os.ReadFile(shimPath)

@@ -6,22 +6,19 @@ import (
 	"strconv"
 )
 
-// UTF-8 shapes of the runes [EscapeControls] rewrites. A lead byte (>= 0xC0)
-// never appears as a continuation byte, so a lead byte followed by the right
-// continuation bytes cannot match inside another rune, valid or not.
 const (
-	c1Lead       = 0xC2 // U+0080–U+009F are C2 80–C2 9F
+	c1Lead       = 0xC2
 	c1First      = 0x80
 	c1Last       = 0x9F
-	threeLead    = 0xE2 // U+2000–U+2FFF
+	threeLead    = 0xE2
 	threeBase    = 0x2000
 	contMask     = 0xC0
 	contTag      = 0x80
 	contBits     = 0x3F
 	contShift    = 6
-	bidiEmbedLo  = 0x202A // LRE, RLE, PDF, LRO, RLO
+	bidiEmbedLo  = 0x202A
 	bidiEmbedHi  = 0x202E
-	bidiIsolateL = 0x2066 // LRI, RLI, FSI, PDI
+	bidiIsolateL = 0x2066
 	bidiIsolateH = 0x2069
 	twoBytes     = 2
 	threeBytes   = 3
@@ -61,8 +58,6 @@ func EscapeControls(b []byte) []byte {
 	return append(out, b[prev:]...)
 }
 
-// controlAt decodes a rune [EscapeControls] rewrites at i, returning its byte
-// width, or 0 when the bytes there are anything else.
 func controlAt(b []byte, i int) (rune, int) {
 	switch b[i] {
 	case c1Lead:
@@ -77,9 +72,6 @@ func controlAt(b []byte, i int) (rune, int) {
 	return 0, 0
 }
 
-// bidiAt decodes the three-byte rune at i and reports whether it is a bidi
-// control. Both trailing bytes must be continuation bytes, so a malformed
-// sequence never decodes to one.
 func bidiAt(b []byte, i int) (rune, bool) {
 	if i+twoBytes >= len(b) || b[i+1]&contMask != contTag || b[i+twoBytes]&contMask != contTag {
 		return 0, false
@@ -90,7 +82,6 @@ func bidiAt(b []byte, i int) (rune, bool) {
 	return r, embed || isolate
 }
 
-// appendEscape appends r as lowercase `\uXXXX`.
 func appendEscape(out []byte, r rune) []byte {
 	digits := strconv.FormatInt(int64(r), hexBase)
 	out = append(out, '\\', 'u')

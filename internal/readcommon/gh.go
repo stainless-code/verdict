@@ -57,14 +57,11 @@ const (
       }`
 )
 
-// ghCmdAPI and ghSubGraphQL are the gh subcommand pair every graphql read
-// spells.
 const (
 	ghCmdAPI     = "api"
 	ghSubGraphQL = "graphql"
 )
 
-// flagF is gh's typed field flag.
 const flagF = "-F"
 
 // SplitOwner splits owner/repo into its two halves.
@@ -89,7 +86,6 @@ func ReviewThreadsArgv(owner, name, pr, cursor string) []string {
 	return append(args, "-f", "query="+QueryThreadsFull)
 }
 
-// opSlurpThreads and opSlurpClosing name the two paged reads in their errors.
 const (
 	opSlurpThreads = "slurp threads"
 	opSlurpClosing = "slurp closing issues"
@@ -188,8 +184,6 @@ func closingIssuesNode(doc any) map[string]any {
 	return issues
 }
 
-// pageEnd reads whether another page follows and where it starts. A page that
-// does not say is never taken for the last one.
 func pageEnd(op string, pageInfo any) (next string, more bool, err error) {
 	info, _ := jq.AsMap(pageInfo)
 	more, said := info["hasNextPage"].(bool)

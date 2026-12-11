@@ -34,34 +34,24 @@ const (
 )
 
 var internalFieldNames = map[string]bool{
-	"Runtime":     true,
-	"Root":        true,
-	"RepoRoot":    true,
-	"Forces":      true,
-	"Effective":   true,
-	"Warnings":    true,
-	"Human":       true,
-	"Diag":        true,
-	"ReadAnswer":  true,
-	"Environ":     true,
-	"JSONMode":    true,
-	"Interactive": true,
-	"Machine":     true,
-	// TestSet is the adapter's present-versus-empty witness for --test, never
-	// an argument: a caller sets test, and an empty value refuses.
-	"TestSet": true,
-	// RecipeSet is the adapter's present-versus-empty witness for --recipe,
-	// never an argument: a caller sets recipe, and an empty value refuses.
-	"RecipeSet": true,
-	// RefuseWithheld is the interactive surface's withholding posture, never
-	// an argument: the serve transport sets it, MCP/CLI callers leave it false.
-	"RefuseWithheld": true,
-	// PinnedContentHash is the serve transport's pin of a confirmed post to its
-	// previewed digest, never an argument: MCP/CLI callers leave it empty.
+	"Runtime":           true,
+	"Root":              true,
+	"RepoRoot":          true,
+	"Forces":            true,
+	"Effective":         true,
+	"Warnings":          true,
+	"Human":             true,
+	"Diag":              true,
+	"ReadAnswer":        true,
+	"Environ":           true,
+	"JSONMode":          true,
+	"Interactive":       true,
+	"Machine":           true,
+	"TestSet":           true,
+	"RecipeSet":         true,
+	"RefuseWithheld":    true,
 	"PinnedContentHash": true,
-	// NoPersist makes the confirmed submit's re-render stage nothing, never an
-	// argument: the serve transport sets it.
-	"NoPersist": true,
+	"NoPersist":         true,
 }
 
 type schemaSource = reflect.Type
@@ -78,7 +68,6 @@ type visibleField struct { //nolint:govet // field grouping documents the walk; 
 	nested bool
 }
 
-//
 //nolint:revive // the field-policy walk is one flat loop
 func visibleFields(t reflect.Type, omit map[string]bool) []visibleField {
 	fields := make([]visibleField, 0, t.NumField())
@@ -166,17 +155,12 @@ func fieldSchema(toolName string, sf *reflect.StructField, omit map[string]bool)
 	return node, true
 }
 
-// fieldEnums publishes a tool-specific value list for a field whose Go type
-// carries none, so the transport advertises exactly what it serves.
 var fieldEnums = map[string][]string{
-	"index.Query":   indexcore.MCPQueries,
-	"query-cost.By": query.CostDimensions(),
-	// One list with the CLI help and pr-wait's own refusal, so the schema
-	// advertises only hosts the verb has live reads for.
+	"index.Query":      indexcore.MCPQueries,
+	"query-cost.By":    query.CostDimensions(),
 	"pr_wait.Provider": core.PRWaitProviders(),
 }
 
-// applyFieldEnum overrides a struct-tag enum with the tool's own list.
 func applyFieldEnum(node map[string]any, toolName, field string) {
 	values, ok := fieldEnums[toolName+"."+field]
 	if !ok {
@@ -263,7 +247,6 @@ func objectSchema(t reflect.Type, omit map[string]bool) map[string]any {
 	}
 }
 
-//
 //nolint:revive // schema assembly is one flat field loop
 func inputSchema(t *tool) map[string]any {
 	props := make(map[string]any)

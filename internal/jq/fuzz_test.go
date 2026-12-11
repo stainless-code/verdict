@@ -13,8 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// seedFixtures adds every readable file matching the repo-relative globs to
-// the fuzz corpus, so the mutator starts from real agent/host JSON.
 func seedFixtures(f *testing.F, globs ...string) {
 	f.Helper()
 	for _, g := range globs {
@@ -28,7 +26,6 @@ func seedFixtures(f *testing.F, globs ...string) {
 	}
 }
 
-// addFixture seeds one small readable file.
 func addFixture(f *testing.F, path string) {
 	f.Helper()
 	if b, err := os.ReadFile(path); err == nil && len(b) < 1<<16 {
@@ -36,9 +33,6 @@ func addFixture(f *testing.F, path string) {
 	}
 }
 
-// stdlibDecode decodes data with encoding/json (numbers as [json.Number]): the
-// independent oracle for what the document means. ok is false when data is
-// not exactly one valid JSON value.
 func stdlibDecode(data []byte) (any, bool) {
 	if !json.Valid(data) {
 		return nil, false
@@ -52,9 +46,6 @@ func stdlibDecode(data []byte) (any, bool) {
 	return v, true
 }
 
-// plain converts the ordered representation to the stdlib one through its
-// compact rendering, then back through encoding/json — so the comparison
-// uses only the renderer's bytes and the stdlib's parser.
 func plain(t *testing.T, v any) (any, string) {
 	t.Helper()
 	rendered := renderOrdered(v)
@@ -65,7 +56,6 @@ func plain(t *testing.T, v any) (any, string) {
 	return got, rendered
 }
 
-// renderOrdered renders any DecodeOrdered result compactly.
 func renderOrdered(v any) string {
 	if o, ok := v.(*jq.Obj); ok {
 		return o.MarshalCompact()
@@ -73,11 +63,6 @@ func renderOrdered(v any) string {
 	return jq.PrettyOrdered(v)
 }
 
-// FuzzDecodeOrdered holds the ordered decoder to three facts that do not
-// depend on its own code: it accepts exactly the documents encoding/json
-// accepts (no partial acceptance of malformed input), an accepted document
-// means the same thing under encoding/json as its re-rendering does, and
-// re-rendering is stable.
 func FuzzDecodeOrdered(f *testing.F) {
 	for _, s := range []string{
 		`{}`, `[]`, `null`, `"x"`, `1e999`, `{"b":1,"a":[1,2,{"z":null}],"b":2}`,
@@ -91,7 +76,6 @@ func FuzzDecodeOrdered(f *testing.F) {
 	f.Fuzz(checkDecodeOrdered)
 }
 
-// checkDecodeOrdered is the FuzzDecodeOrdered property.
 func checkDecodeOrdered(t *testing.T, data []byte) {
 	want, valid := stdlibDecode(data)
 	got, err := jq.DecodeOrdered(data)
@@ -118,8 +102,6 @@ func checkDecodeOrdered(t *testing.T, data []byte) {
 	assertObjShape(t, got)
 }
 
-// assertObjShape checks the Obj bookkeeping invariant: Keys lists each field
-// exactly once.
 func assertObjShape(t *testing.T, v any) {
 	t.Helper()
 	switch x := v.(type) {
@@ -132,7 +114,6 @@ func assertObjShape(t *testing.T, v any) {
 	}
 }
 
-// assertObjKeys checks one object and recurses into its values.
 func assertObjKeys(t *testing.T, x *jq.Obj) {
 	t.Helper()
 	seen := map[string]bool{}
@@ -148,9 +129,6 @@ func assertObjKeys(t *testing.T, x *jq.Obj) {
 	}
 }
 
-// FuzzDecodeJSONLOrdered holds the sequence decoder to the same oracle: a
-// stream of objects decodes to exactly the objects encoding/json finds, and
-// any malformed or non-object stream refuses without partial results.
 func FuzzDecodeJSONLOrdered(f *testing.F) {
 	for _, s := range []string{
 		"{\"a\":1}\n{\"b\":2}\n", `{"a":1}`, "", "[1]", "{\"a\":1}\n3", "{\"a\":", "{}{}{}", "\n\n",
@@ -162,7 +140,6 @@ func FuzzDecodeJSONLOrdered(f *testing.F) {
 	f.Fuzz(checkDecodeJSONL)
 }
 
-// checkDecodeJSONL is the FuzzDecodeJSONLOrdered property.
 func checkDecodeJSONL(t *testing.T, data []byte) {
 	wantN, wantOK := stdlibObjectStream(data)
 	got, err := jq.DecodeJSONLOrdered(data)
@@ -181,7 +158,6 @@ func checkDecodeJSONL(t *testing.T, data []byte) {
 	assertRendersValid(t, got)
 }
 
-// assertRendersValid checks every object renders as valid JSON.
 func assertRendersValid(t *testing.T, objs []*jq.Obj) {
 	t.Helper()
 	for _, o := range objs {
@@ -191,10 +167,6 @@ func assertRendersValid(t *testing.T, objs []*jq.Obj) {
 	}
 }
 
-// stdlibObjectStream counts the values in a JSON stream, decoding until
-// encoding/json reports a clean EOF — no sharing with the implementation's
-// More()/Token() bookkeeping. ok is false for malformed streams and for any
-// non-object value.
 func stdlibObjectStream(data []byte) (int, bool) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	n := 0
@@ -210,8 +182,6 @@ func stdlibObjectStream(data []byte) (int, bool) {
 	}
 }
 
-// nextObject decodes one value and reports whether it is an object; done
-// reports the stream ended, cleanly when ok is true.
 func nextObject(dec *json.Decoder) (ok, done bool) {
 	var raw json.RawMessage
 	err := dec.Decode(&raw)

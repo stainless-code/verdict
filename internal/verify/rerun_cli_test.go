@@ -2,10 +2,6 @@
 
 package verify_test
 
-// End-to-end proof of `verify --rerun`: the real watchdog and real git, no
-// host. A recorded command reproduces, fails, or reads stale, and never runs
-// with a broader posture than the run that recorded it.
-
 import (
 	"context"
 	"encoding/json"
@@ -32,7 +28,6 @@ type verifyEnvelope struct {
 	Warnings []string        `json:"warnings"`
 }
 
-// jsonVerify runs the CLI in JSON mode at root and decodes its envelope.
 func jsonVerify(t *testing.T, root string, env map[string]string, args ...string) *verifyEnvelope {
 	t.Helper()
 	_, out := edgeRun(t, root, t.TempDir(), env, true, args...)
@@ -43,7 +38,6 @@ func jsonVerify(t *testing.T, root string, env map[string]string, args ...string
 	return &got
 }
 
-// requireRefusal checks the envelope refused with code, naming want.
 func requireRefusal(t *testing.T, got *verifyEnvelope, code, want string) {
 	t.Helper()
 	if got.Error == nil || got.Error.Code != code || !strings.Contains(got.Error.Message, want) {
@@ -51,7 +45,6 @@ func requireRefusal(t *testing.T, got *verifyEnvelope, code, want string) {
 	}
 }
 
-// rewriteHistory applies edit to every recorded run.
 func rewriteHistory(t *testing.T, root string, edit func(*core.VerifyRun)) {
 	t.Helper()
 	history := readHistory(t, root)
@@ -65,7 +58,6 @@ func rewriteHistory(t *testing.T, root string, edit func(*core.VerifyRun)) {
 	writeTreeFile(t, root, bundleRel+"verify-history.json", string(raw))
 }
 
-// sandboxMissing skips a leg on a host with no enforced sandbox.
 func sandboxMissing(t *testing.T, got *verifyEnvelope) {
 	t.Helper()
 	if got.Error != nil && got.Error.Code == "sandbox-unavailable" {
@@ -82,7 +74,6 @@ func readHistory(t *testing.T, root string) core.VerifyHistory {
 	return h
 }
 
-// statuses is the history's status column, with a rerun row marked.
 func statuses(t *testing.T, root string) []string {
 	t.Helper()
 	var out []string
@@ -108,10 +99,6 @@ func requireStatus(t *testing.T, got *verifyEnvelope, status string, exit int) {
 	}
 }
 
-// TestRerunFreshPassThenStaleAfterEdit pins the transitions: a recorded pass
-// reproduces; after an edit the same re-run reads stale, runs nothing, leaves
-// the receipt of the run that did, and stays stale; verify proves the new
-// content, and only then does a re-run pass again.
 func TestRerunFreshPassThenStaleAfterEdit(t *testing.T) {
 	root := committedRepo(t)
 	requireStatus(t, jsonVerify(t, root, nil), "fresh-pass", 0)
@@ -139,8 +126,6 @@ func TestRerunFreshPassThenStaleAfterEdit(t *testing.T) {
 	}
 }
 
-// TestRerunStaleWhenTheBundleGradesOtherContent: the checkout still holds what
-// the run tested, but the bundle was refreshed to other content.
 func TestRerunStaleWhenTheBundleGradesOtherContent(t *testing.T) {
 	root := committedRepo(t)
 	requireStatus(t, jsonVerify(t, root, nil), "fresh-pass", 0)
@@ -153,10 +138,6 @@ func TestRerunStaleWhenTheBundleGradesOtherContent(t *testing.T) {
 	}
 }
 
-// TestRerunFail: the same content, a command that no longer holds. The
-// failure is recorded and replaces the passing receipt. The run replays the
-// recorded command, not what patch.json now proposes, and leaves patch.json's
-// own outcome alone then.
 func TestRerunFail(t *testing.T) {
 	root := committedRepo(t)
 	writeTreeFile(t, root, bundleRel+"patch.json", `{"verifyCmd":"test \"$PROOF\" = on"}`)
@@ -181,8 +162,6 @@ func TestRerunFail(t *testing.T) {
 	}
 }
 
-// TestRerunPostureNarrowerSaysItDiffers: without the recorded env allowance
-// the re-run withholds the variable and says the posture differs.
 func TestRerunPostureNarrowerSaysItDiffers(t *testing.T) {
 	root := committedRepo(t)
 	writeTreeFile(t, root, bundleRel+"patch.json", `{"verifyCmd":"test \"$PROOF\" = on"}`)
@@ -195,14 +174,11 @@ func TestRerunPostureNarrowerSaysItDiffers(t *testing.T) {
 	if !slices.Equal(got.Data.Checks[0].PostureDiffers, want) {
 		t.Errorf("postureDiffers = %q, want %q", got.Data.Checks[0].PostureDiffers, want)
 	}
-	// The narrower re-run is now the record, so only that advice restores it.
 	requireRefusal(t, jsonVerify(t, root, env, "--rerun", "--env-allowlist", "PROOF"), "posture-broader", "PROOF")
 	requireStatus(t, jsonVerify(t, root, env, "--env-allowlist", "PROOF"), "fresh-pass", 0)
 	requireStatus(t, jsonVerify(t, root, env, "--rerun", "--env-allowlist", "PROOF"), "fresh-pass", 0)
 }
 
-// TestRerunRefusesABroaderPosture: flags that isolate less than the recorded
-// run, or pass a variable it did not, refuse before anything runs.
 func TestRerunRefusesABroaderPosture(t *testing.T) {
 	for _, tc := range []struct {
 		name, mechanism, want string
@@ -233,8 +209,6 @@ func TestRerunRefusesABroaderPosture(t *testing.T) {
 	}
 }
 
-// TestRerunHoldsARecordedCommandToTheGate: the history is a file in the
-// bundle, so what it names passes the same refusals as patch.json's command.
 func TestRerunHoldsARecordedCommandToTheGate(t *testing.T) {
 	root := committedRepo(t)
 	writeTreeFile(t, root, bundleRel+"verify-history.json", `{"schema_version":"1","dropped":0,"runs":[`+
@@ -245,8 +219,6 @@ func TestRerunHoldsARecordedCommandToTheGate(t *testing.T) {
 	}
 }
 
-// TestRerunRefusals: nothing recorded, a --group beside --rerun, and a
-// damaged history, which refuses a plain verify too before its command runs.
 func TestRerunRefusals(t *testing.T) {
 	root := committedRepo(t)
 	requireRefusal(t, jsonVerify(t, root, nil, "--rerun"), "no-verify-history", "records no verify run to replay")
@@ -263,9 +235,6 @@ func TestRerunRefusals(t *testing.T) {
 	}
 }
 
-// TestRerunGroup: a deep group's recorded validation reproduces, reads stale
-// after an edit instead of refusing head-mismatch, and a group the plan no
-// longer has stays visible as stale.
 func TestRerunGroup(t *testing.T) {
 	root, _, dir := setupCLIGroupRepo(t)
 	requireStatus(t, jsonVerify(t, root, nil, "--group", "group-a1", "--command", "grep -q root marker.txt"), "fresh-pass", 0)
@@ -285,7 +254,6 @@ func TestRerunGroup(t *testing.T) {
 	}
 }
 
-// TestVerifySaysWhatTheHistoryDrops: a run past the cap warns with the count.
 func TestVerifySaysWhatTheHistoryDrops(t *testing.T) {
 	root := committedRepo(t)
 	row := `{"at":"2026-12-01T00:00:00Z","command":"true","tree":"abc","status":"fresh-pass","exit":0}`
@@ -301,9 +269,6 @@ func TestVerifySaysWhatTheHistoryDrops(t *testing.T) {
 	}
 }
 
-// TestRerunRecordsAndMatchesTheRealSandbox: a sandboxed run records its
-// mechanism in the receipt and the history; a re-run without the flag
-// refuses, and one with it matches the record.
 func TestRerunRecordsAndMatchesTheRealSandbox(t *testing.T) {
 	root := committedRepo(t)
 	first := jsonVerify(t, root, nil, "--sandbox")
@@ -332,8 +297,6 @@ func requireRecordedMechanism(t *testing.T, root, mechanism string) {
 	}
 }
 
-// TestRerunNarrowerSandboxSaysItDiffers: sandboxing a run recorded without
-// one is allowed, and said.
 func TestRerunNarrowerSandboxSaysItDiffers(t *testing.T) {
 	root := committedRepo(t)
 	requireStatus(t, jsonVerify(t, root, nil), "fresh-pass", 0)
@@ -346,7 +309,6 @@ func TestRerunNarrowerSandboxSaysItDiffers(t *testing.T) {
 	}
 }
 
-// spawnCounter is the real watchdog, counting the shells it starts.
 type spawnCounter struct{ shells int }
 
 func (c *spawnCounter) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -356,8 +318,6 @@ func (c *spawnCounter) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	return coreexec.Watchdog{}.Run(ctx, cmd)
 }
 
-// TestADamagedHistoryRunsNothing: neither path starts the command when the
-// run could not be added to the history.
 func TestADamagedHistoryRunsNothing(t *testing.T) {
 	root, head, _ := setupCLIGroupRepo(t)
 	writeTreeFile(t, root, bundleRel+"PR.json", `{"headRefOid":"`+head+`","baseRefOid":"`+head+`","state":"OPEN"}`)
@@ -379,8 +339,6 @@ func TestADamagedHistoryRunsNothing(t *testing.T) {
 	}
 }
 
-// historyBreaker damages the history while the command runs, so the run that
-// just finished cannot be added to it.
 type historyBreaker struct{ path string }
 
 func (b historyBreaker) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -392,9 +350,6 @@ func (b historyBreaker) Run(ctx context.Context, cmd *core.Command) (core.Result
 	return coreexec.Watchdog{}.Run(ctx, cmd)
 }
 
-// TestAGroupRunThatCannotRecordLeavesNoEarlierPass: the group's previous
-// receipt goes before the command starts, so a failing run refused at the
-// history leaves nothing post could still accept.
 func TestAGroupRunThatCannotRecordLeavesNoEarlierPass(t *testing.T) {
 	root, _, dir := setupCLIGroupRepo(t)
 	requireStatus(t, jsonVerify(t, root, nil, "--group", "group-a1", "--command", "true"), "fresh-pass", 0)

@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestProgressRoutesLate pins the late binding the adapters depend on: a
-// Progress value built before RouteHuman still writes to the stream the
-// runner carries at call time, so JSON mode keeps stdout for one envelope.
 func TestProgressRoutesLate(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -51,9 +48,6 @@ type refusalCase struct {
 	wantCode int
 }
 
-// TestRefuseTypedAdoptsWarnings pins the adapter-side refusal contract: the
-// refusal's warnings replace the runner's when it carries them, a nil list
-// keeps the accumulated ones, and a cancel exits 3 rather than 1.
 func TestRefuseTypedAdoptsWarnings(t *testing.T) {
 	for _, tc := range []refusalCase{
 		{
@@ -81,10 +75,6 @@ func TestRefuseTypedAdoptsWarnings(t *testing.T) {
 	}
 }
 
-// TestRefuseRendersCarriedWarnings pins the human error path: a refusal that
-// carries the warnings its verb already collected writes each one as a warn:
-// line before the error line, and a warning Warn already wrote is not written
-// twice.
 func TestRefuseRendersCarriedWarnings(t *testing.T) {
 	t.Parallel()
 	var out, diag bytes.Buffer
@@ -128,8 +118,6 @@ func checkRefuseTyped(t *testing.T, tc refusalCase) {
 	}
 }
 
-// TestCanceled pins the shared cancel guard: a live context continues, a
-// done one renders the frozen message and exits 3.
 func TestCanceled(t *testing.T) {
 	diag := &bytes.Buffer{}
 	r := &cli.Runner{Out: &bytes.Buffer{}, Human: &bytes.Buffer{}, Diag: diag}
@@ -154,9 +142,6 @@ type refuseRenderCase struct {
 	want   int
 }
 
-// TestRefuseMapsCancelToBroke pins GO-CLI-05 at the one renderer every
-// adapter shares: a `canceled` refusal exits 3 however it is rendered and
-// whichever code the caller picked, and a plain refusal keeps its code.
 func TestRefuseMapsCancelToBroke(t *testing.T) {
 	for _, tc := range []refuseRenderCase{
 		{

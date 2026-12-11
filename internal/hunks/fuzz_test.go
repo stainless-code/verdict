@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// seedDiffs adds the repo's real diff fixtures and the odd-path shapes git
-// emits (C-quoted, spaced, renamed) to the fuzz corpus.
 func seedDiffs(f *testing.F) {
 	f.Helper()
 	paths, err := filepath.Glob("../../bench/corpus/*/full.diff")
@@ -38,11 +36,6 @@ func seedDiffs(f *testing.F) {
 	}
 }
 
-// FuzzParse holds the diff indexer to invariants that do not call its own
-// helpers: hunks never wrap into negative or inverted spans (an anchor test
-// against one would accept lines outside the diff), and the hunks.tsv text
-// it feeds to the review gates reads back, field for field, with plain
-// string splitting — so a hostile path cannot forge or shift a row.
 func FuzzParse(f *testing.F) {
 	seedDiffs(f)
 	f.Fuzz(func(t *testing.T, diff string) {
@@ -54,7 +47,6 @@ func FuzzParse(f *testing.F) {
 	})
 }
 
-// assertSaneSpan checks one hunk's side and span.
 func assertSaneSpan(t *testing.T, h hunks.Hunk, diff string) {
 	t.Helper()
 	if h.Side != "OLD" && h.Side != "NEW" {
@@ -65,8 +57,6 @@ func assertSaneSpan(t *testing.T, h hunks.Hunk, diff string) {
 	}
 }
 
-// assertTSVReadsBack splits the rendered hunks.tsv with plain string
-// functions and compares each row with the hunk it came from.
 func assertTSVReadsBack(t *testing.T, parsed []hunks.Hunk, diff string) {
 	t.Helper()
 	tsv := hunks.Format(parsed)
@@ -85,15 +75,11 @@ func assertTSVReadsBack(t *testing.T, parsed []hunks.Hunk, diff string) {
 	}
 }
 
-// grepCounts is what a line-by-line scan of a diff finds: the independent
-// oracle for the section scanner.
 type grepCounts struct {
 	headers, added, removed int
-	firstOffset             int // byte offset of the first header line, -1 if none
+	firstOffset             int
 }
 
-// grepDiff counts header lines and +/- content lines inside sections, the way
-// `grep -c` would, over the diff minus its final newline.
 func grepDiff(body string) grepCounts {
 	c := grepCounts{firstOffset: -1}
 	offset := 0
@@ -113,16 +99,11 @@ func grepDiff(body string) grepCounts {
 	return c
 }
 
-// contentLine classifies a diff line: 1,0 added, 0,1 removed (the +++ and ---
-// file headers excluded).
 func contentLine(line string) (added, removed int) {
 	return b2i(strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++")),
 		b2i(strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"))
 }
 
-// FuzzFiles holds the section scanner to counts a line-by-line grep gives:
-// one File per `diff --git ` line, sections tile the diff in order, and the
-// byte sizes add up to the diff text from the first header on.
 func FuzzFiles(f *testing.F) {
 	seedDiffs(f)
 	f.Fuzz(func(t *testing.T, diff string) {
@@ -136,7 +117,6 @@ func FuzzFiles(f *testing.F) {
 	})
 }
 
-// assertSections checks section ordering, sizes and +/- totals.
 func assertSections(t *testing.T, files []hunks.File, want grepCounts, body string) {
 	t.Helper()
 	var size int64
@@ -157,8 +137,6 @@ func assertSections(t *testing.T, files []hunks.File, want grepCounts, body stri
 	}
 }
 
-// assertSectionOrder checks one section starts after the previous ends and
-// carries as many added lines as it counts.
 func assertSectionOrder(t *testing.T, fl *hunks.File, prevEnd int) {
 	t.Helper()
 	if fl.StartLine <= prevEnd || fl.EndLine < fl.StartLine || len(fl.AddedLines) != fl.Additions {
@@ -166,7 +144,6 @@ func assertSectionOrder(t *testing.T, fl *hunks.File, prevEnd int) {
 	}
 }
 
-// b2i is 1 for true.
 func b2i(b bool) int {
 	if b {
 		return 1
@@ -174,9 +151,6 @@ func b2i(b bool) int {
 	return 0
 }
 
-// FuzzHeaderPaths holds the header path decoder to the shapes it must never
-// invent: a non-header line yields no paths, and a header built from clean
-// names decodes to exactly those names.
 func FuzzHeaderPaths(f *testing.F) {
 	for _, s := range []string{
 		"diff --git a/x b/x", "diff --git \"a/h\\303\\251\" \"b/h\\303\\251\"", "diff --git ", "diff --git \"", "diff --git \"a/\\",
@@ -193,8 +167,6 @@ func FuzzHeaderPaths(f *testing.F) {
 	})
 }
 
-// assertCleanHeaderDecodes builds a header from two clean names and expects
-// exactly those names back.
 func assertCleanHeaderDecodes(t *testing.T, name string) {
 	t.Helper()
 	plainNew := name + "2"
@@ -204,8 +176,6 @@ func assertCleanHeaderDecodes(t *testing.T, name string) {
 	}
 }
 
-// cleanName keeps only the path-safe letters of s, so a header built from it
-// has an unambiguous expected decoding.
 func cleanName(s string) string {
 	var sb strings.Builder
 	for _, r := range s {

@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestLocalHeadUsesSourceOnlyWithoutPR checks source and provider heads.
 func TestLocalHeadUsesSourceOnlyWithoutPR(t *testing.T) {
 	for _, tc := range []struct{ name, bundle, pr, want string }{
 		{"local source", "local-review", "", "local-head"},

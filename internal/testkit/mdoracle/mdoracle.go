@@ -24,9 +24,7 @@ func Poisons() []string {
 	const live = "<evil-tag> ![evil](https://evil.test/i) [evil](https://evil.test/l) <https://evil.test/a> @evilbob"
 	return []string{
 		"`p` " + live,
-		// Short enough to survive a renderer's cut to a few characters.
 		"<evil> `",
-		// Closes the fence a renderer wrapped it in, if the fence is no longer.
 		"<evil-tag>\n```\n" + live,
 		"``<evil-tag>`` " + live + " `\\",
 		"a <evil-tag>\n```\n~~~\n" + live,
@@ -38,13 +36,9 @@ func Poisons() []string {
 }
 
 var (
-	definition = regexp.MustCompile(`^\[(\\.|[^\\\[\]])*\]:\s*<?https://evil`)
-	delimiter  = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
-	// resolved is a reference definition: it renders nothing, so what its one
-	// destination spells is inert unless it points where the poison does.
-	resolved = regexp.MustCompile(`^\[(\\.|[^\\\[\]])*\]:\s*\S+$`)
-	// destination is a link's destination, the one-token kind a renderer
-	// builds.
+	definition  = regexp.MustCompile(`^\[(\\.|[^\\\[\]])*\]:\s*<?https://evil`)
+	delimiter   = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
+	resolved    = regexp.MustCompile(`^\[(\\.|[^\\\[\]])*\]:\s*\S+$`)
 	destination = regexp.MustCompile("^\\]\\([^()\\s<>`]*\\)")
 	htmlStart   = regexp.MustCompile(`^(<details|</details|<summary)`)
 	listMarker  = regexp.MustCompile(`^([-*+]|\d{1,9}[.)])(\s|$)`)
@@ -54,10 +48,8 @@ const (
 	commentOpen  = "<!--"
 	commentClose = "-->"
 	space        = " "
-	// codeIndent is the indentation that makes a line indented code.
-	codeIndent = 4
-	// fenceMin is the shortest run that opens a fence.
-	fenceMin = 3
+	codeIndent   = 4
+	fenceMin     = 3
 )
 
 type reader struct {
@@ -113,14 +105,11 @@ func (r *reader) read(line string, row bool) string {
 	return r.block(contained(text), indent, quotes, row)
 }
 
-// inFence reads a line while a fence is open, and reports whether the line
-// belongs to it: a fence ends with the quote or list item that holds it.
 func (r *reader) inFence(text string, indent, quotes int) bool {
 	if quotes < r.fenceQuotes || (r.listed && text != "" && indent < r.fenceIndent) {
 		r.fence = ""
 		return false
 	}
-	// Only blanks may follow a closing run.
 	if indent < r.fenceIndent+codeIndent && strings.HasPrefix(text, r.fence) &&
 		strings.Trim(strings.TrimLeft(text, r.fence[:1]), " \t") == "" {
 		r.fence = ""
@@ -128,7 +117,6 @@ func (r *reader) inFence(text string, indent, quotes int) bool {
 	return true
 }
 
-// list tracks whether a list item may hold the lines that follow.
 func (r *reader) list(text string, indent int, wasBlank bool) {
 	if listMarker.MatchString(text) {
 		r.listed = true
@@ -137,15 +125,12 @@ func (r *reader) list(text string, indent int, wasBlank bool) {
 	}
 }
 
-// closeComment reads a line of an HTML comment block: what follows the closer
-// is raw HTML.
 func (r *reader) closeComment(text string) string {
 	_, after, closed := strings.Cut(text, commentClose)
 	r.comment = !closed
 	return rawOffence(after)
 }
 
-// block reads a line that starts outside every block.
 func (r *reader) block(text string, indent, quotes int, row bool) string {
 	switch {
 	case strings.HasPrefix(text, commentOpen):
@@ -195,7 +180,6 @@ func unquote(line string) (rest string, quotes int) {
 	}
 }
 
-// contained is text after its list markers.
 func contained(text string) string {
 	for listMarker.MatchString(text) {
 		text = strings.TrimLeft(listMarker.ReplaceAllString(text, ""), space)
@@ -213,7 +197,6 @@ func fenceRun(text string) string {
 	return ""
 }
 
-// rawOffence reads an HTML block, where code spans and escapes mean nothing.
 func rawOffence(text string) string {
 	for _, bad := range []string{"<evil", commentOpen + Marker, "<https://evil", "@evil"} {
 		if strings.Contains(text, bad) {
@@ -233,8 +216,6 @@ func inlineOffence(text string) string {
 	return ""
 }
 
-// outsideCode blanks code spans and backslash escapes. A backtick it keeps has
-// no partner on its line, so a later fragment could pair with it.
 func outsideCode(text string) string {
 	var b strings.Builder
 	for i := 0; i < len(text); {
@@ -245,15 +226,12 @@ func outsideCode(text string) string {
 	return b.String()
 }
 
-// inlineToken is what a reader of text sees of the token at i, and where the
-// token ends.
 func inlineToken(text string, i int) (shown string, next int) {
 	switch {
 	case text[i] == '\\' && i+1 < len(text) && isPunct(text[i+1]):
 		return space, i + 2
 	case text[i] == '`':
 		return spanToken(text, i)
-	// A destination is not text: what it spells is never shown.
 	case destination.MatchString(text[i:]) && !strings.HasPrefix(text[i:], "](https://evil"):
 		return "]()", i + len(destination.FindString(text[i:]))
 	default:
@@ -277,7 +255,6 @@ func ticksAt(text string, i int) int {
 	return n
 }
 
-// closingTicks is the offset after the next run of run backticks, or -1.
 func closingTicks(text string, from, run int) int {
 	for i := from; i < len(text); i++ {
 		if text[i] != '`' {
@@ -296,13 +273,11 @@ func isPunct(c byte) bool {
 	return strings.IndexByte("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", c) >= 0
 }
 
-// tableRows marks the lines GFM splits into cells before it reads code spans.
 func tableRows(lines []string) []bool {
 	rows := make([]bool, len(lines))
 	for i := 1; i < len(lines); i++ {
 		rest, _ := unquote(lines[i])
 		above, _ := unquote(lines[i-1])
-		// Without a pipe the line is a setext underline or a thematic break.
 		if !delimiter.MatchString(rest) || !strings.Contains(rest, "|") || strings.TrimSpace(above) == "" {
 			continue
 		}
@@ -359,7 +334,6 @@ func fill(v reflect.Value, value string, seen map[reflect.Type]int) {
 	}
 }
 
-// fillPointer stops at the second level of a type that points at itself.
 func fillPointer(v reflect.Value, value string, seen map[reflect.Type]int) {
 	elem := v.Type().Elem()
 	if seen[elem] > 1 {

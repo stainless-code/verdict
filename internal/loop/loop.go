@@ -43,33 +43,24 @@ const (
 	// from-scratch review always finds one more, so it never blocks a pass.
 	DefaultMaxSeverity = "important"
 
-	flagAgent     = "--agent"
-	flagMaxRounds = "--max-rounds"
-	flagMaxCost   = "--max-cost-usd"
-	flagSeverity  = "--max-severity"
-	flagTimeout   = "--timeout"
-	flagOutput    = "--output"
-	flagFixPrompt = "--fix-prompt"
-	flagPrint     = "--print"
-	// flagNoSandbox opts the verify step out of its default sandbox.
-	flagNoSandbox = "--no-sandbox"
-	// flagUnsandboxedReview runs the review step without verdict's OS
-	// sandbox; --no-sandbox is verify's alone.
+	flagAgent             = "--agent"
+	flagMaxRounds         = "--max-rounds"
+	flagMaxCost           = "--max-cost-usd"
+	flagSeverity          = "--max-severity"
+	flagTimeout           = "--timeout"
+	flagOutput            = "--output"
+	flagFixPrompt         = "--fix-prompt"
+	flagPrint             = "--print"
+	flagNoSandbox         = "--no-sandbox"
 	flagUnsandboxedReview = "--allow-unsandboxed-review"
-	// flagAgentTooling is run's flag for the review step.
-	flagAgentTooling = "--allow-agent-tooling"
-	// flagAgentShell is run's flag for the review step.
-	flagAgentShell = "--allow-agent-shell"
-	// flagSandbox and flagSandboxNet pass verify's own sandbox flags to the
-	// fix phase's verify step.
-	flagSandbox    = "--sandbox"
-	flagSandboxNet = "--sandbox-network-only"
-	flagAssign     = "="
-	codeBadFlags   = "bad-flags"
-	// floatBits renders a receipt amount without inventing digits.
-	floatBits = 64
+	flagAgentTooling      = "--allow-agent-tooling"
+	flagAgentShell        = "--allow-agent-shell"
+	flagSandbox           = "--sandbox"
+	flagSandboxNet        = "--sandbox-network-only"
+	flagAssign            = "="
+	codeBadFlags          = "bad-flags"
+	floatBits             = 64
 
-	// maxFixPromptBytes bounds the --fix-prompt file: it rides in one argv.
 	maxFixPromptBytes = 64 << 10
 
 	msgUnknownFlag = "unknown flag '%s' for loop (want --agent <name>, --max-rounds <n>, " +
@@ -80,28 +71,22 @@ const (
 	msgExtraArg = "loop takes one <owner/repo> positional; unexpected '%s'"
 )
 
-// flags is the parsed loop surface.
 type flags struct {
-	agent     string
-	maxRounds string
-	maxCost   string
-	severity  string
-	timeout   string
-	output    string
-	fixPrompt string
-	// pass is everything after `--`, verbatim: the agent arguments every
-	// spawn carries.
-	pass       []string
-	print      bool
-	sandbox    bool
-	sandboxNet bool
-	noSandbox  bool
-	// unsandboxedReview is --allow-unsandboxed-review.
+	agent             string
+	maxRounds         string
+	maxCost           string
+	severity          string
+	timeout           string
+	output            string
+	fixPrompt         string
+	pass              []string
+	print             bool
+	sandbox           bool
+	sandboxNet        bool
+	noSandbox         bool
 	unsandboxedReview bool
-	// agentTooling is --allow-agent-tooling.
-	agentTooling bool
-	// agentShell is --allow-agent-shell.
-	agentShell bool
+	agentTooling      bool
+	agentShell        bool
 }
 
 // Run executes `loop <owner/repo> --agent <name> [--max-rounds <n>]
@@ -113,8 +98,6 @@ type flags struct {
 // [-- <agent args>...] [--json]`.
 func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Request) int {
 	r.Repo, r.Pr = req.Repo, ""
-	// The summary owns stdout; every composed verb's progress goes to the
-	// diagnostic stream so a pipe reads the loop's own lines only.
 	r.Human = r.Diag
 	f, code, done := parseFlags(r, args)
 	if done {
@@ -141,10 +124,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	return exitFor(resp.Data)
 }
 
-// exitFor maps the outcome: a pass and a --print render exit 0; an operator
-// cancel — the refused stop carrying the canceled refusal — exits 3; every
-// other stop exits 1, including a timeout stop whose deadline canceled a
-// phase. The receipts are written either way.
 func exitFor(d *loopcore.Data) int {
 	switch {
 	case d.Stop == loopcore.StopPlanned || d.Passed:
@@ -155,8 +134,6 @@ func exitFor(d *loopcore.Data) int {
 	return cli.ExitRefused
 }
 
-// loopRequest resolves the parsed flags into the service request: the limits,
-// the fix prompt's text, the receipts directory, and the prefs-defined agents.
 func loopRequest(r *cli.Runner, req *readcommon.Request, f *flags) (*loopcore.Request, *core.RefusalError) {
 	if postures := countTrue(f.sandbox, f.sandboxNet, f.noSandbox); postures > 1 {
 		return nil, &core.RefusalError{Code: codeBadFlags, Message: "--sandbox, --sandbox-network-only, and " +
@@ -205,9 +182,6 @@ func loopRequest(r *cli.Runner, req *readcommon.Request, f *flags) (*loopcore.Re
 	}, nil
 }
 
-// flow wires the shared pipeline: the runner's runtime, the fetch commander,
-// the agent watchdog, the process environment, and the prefs agents and
-// spend policy, read the way `run` reads them.
 func flow(r *cli.Runner, req *readcommon.Request, agents []config.PersonalAgent, policy *spend.Policy) *reviewflow.Flow {
 	reads := coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}
 	return &reviewflow.Flow{
@@ -226,7 +200,6 @@ func flow(r *cli.Runner, req *readcommon.Request, agents []config.PersonalAgent,
 	}
 }
 
-// parseRounds reads --max-rounds: a positive whole number.
 func parseRounds(raw string) (int, *core.RefusalError) {
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 1 || strconv.Itoa(n) != raw {
@@ -236,8 +209,6 @@ func parseRounds(raw string) (int, *core.RefusalError) {
 	return n, nil
 }
 
-// parseTimeout reads --timeout: bare seconds (600) or a Go duration
-// (600s, 10m).
 func parseTimeout(raw string) (time.Duration, *core.RefusalError) {
 	spelled := raw
 	if digitsOnly(raw) {
@@ -251,7 +222,6 @@ func parseTimeout(raw string) (time.Duration, *core.RefusalError) {
 	return d, nil
 }
 
-// countTrue counts the set flags.
 func countTrue(flags ...bool) int {
 	n := 0
 	for _, f := range flags {
@@ -266,8 +236,6 @@ func digitsOnly(s string) bool {
 	return s != "" && strings.Trim(s, "0123456789") == ""
 }
 
-// readFixPrompt reads the --fix-prompt file: a regular, non-empty text file
-// small enough to ride in one argv.
 func readFixPrompt(path string) (string, *core.RefusalError) {
 	if path == "" {
 		return "", nil
@@ -291,8 +259,6 @@ func readFixPrompt(path string) (string, *core.RefusalError) {
 	return string(raw), nil
 }
 
-// outputDir resolves --output against the working directory; "" lets the
-// service pick the default under the checkout.
 func outputDir(raw string) (string, *core.RefusalError) {
 	if raw == "" {
 		return "", nil
@@ -304,9 +270,6 @@ func outputDir(raw string) (string, *core.RefusalError) {
 	return abs, nil
 }
 
-// parseFlags strips loop's flags, refusing unknown ones and any positional
-// past the repo (exit 2). Every argument after a bare `--` is the agent's,
-// passed through unchanged, as for run.
 func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	f := flags{maxRounds: DefaultMaxRounds, timeout: DefaultTimeout, severity: DefaultMaxSeverity}
 	for i := 0; i < len(args); i++ {
@@ -326,9 +289,6 @@ func parseFlags(r *cli.Runner, args []string) (flags, int, bool) {
 	return f, 0, false
 }
 
-// parseToken consumes one argument: --print, a value flag in either
-// spelling, or a usage error for anything else. It returns the index of the
-// last argument it consumed.
 func parseToken(f *flags, args []string, i int) (int, *cli.UsageError) {
 	a := args[i]
 	if dst := boolFlag(f, a); dst != nil {
@@ -347,8 +307,6 @@ func parseToken(f *flags, args []string, i int) (int, *cli.UsageError) {
 	if uerr != nil {
 		return i, uerr
 	}
-	// A following option is a lost value, not a value: no loop operand starts
-	// with the flag prefix.
 	if value == "" || strings.HasPrefix(value, "--") {
 		return i, cli.MissingValue(name, operand(name))
 	}
@@ -356,8 +314,6 @@ func parseToken(f *flags, args []string, i int) (int, *cli.UsageError) {
 	return next, nil
 }
 
-// flagValue reads one value flag's operand in either spelling: inline after
-// `=`, or the next argument.
 func flagValue(args []string, i int, name string) (string, int, *cli.UsageError) {
 	if _, inline, ok := strings.Cut(args[i], flagAssign); ok {
 		return inline, i, nil
@@ -365,7 +321,6 @@ func flagValue(args []string, i int, name string) (string, int, *cli.UsageError)
 	return cli.FlagValue(args, i, name, operand(name))
 }
 
-// boolFlag returns the field one boolean flag sets, or nil.
 func boolFlag(f *flags, arg string) *bool {
 	switch arg {
 	case flagPrint:
@@ -386,8 +341,6 @@ func boolFlag(f *flags, arg string) *bool {
 	return nil
 }
 
-// valueFlag returns the field one value flag fills, in either spelling, or
-// nil for anything else.
 func valueFlag(f *flags, arg string) *string {
 	name, _, _ := strings.Cut(arg, flagAssign)
 	switch name {
@@ -409,7 +362,6 @@ func valueFlag(f *flags, arg string) *string {
 	return nil
 }
 
-// operand names each value flag's operand for the usage line.
 func operand(name string) string {
 	switch name {
 	case flagAgent:
@@ -428,14 +380,10 @@ func operand(name string) string {
 	return "<file>"
 }
 
-// rentry is the re-entry line a refusal prints: the same loop with the agent
-// the operator named.
 func rentry(repo string, f *flags) string {
 	return "verdict loop " + repo + " " + flagAgent + " " + shellquote.Arg(f.agent)
 }
 
-// render prints the human summary: one line per round, then the outcome; a
-// --print render lists the plan instead.
 func render(w io.Writer, d *loopcore.Data) {
 	if d.Stop == loopcore.StopPlanned {
 		renderPlan(w, d.Plan)
@@ -446,8 +394,6 @@ func render(w io.Writer, d *loopcore.Data) {
 	}
 	fmt.Fprintln(w, untrusted.Line(outcomeLine(d)))
 	if d.Refusal != nil {
-		// A composed verb's message may already lead with its code (record's
-		// coverage-incomplete does); the line names the code once.
 		msg := strings.TrimPrefix(d.Refusal.Message, d.Refusal.Code+": ")
 		fmt.Fprint(w, core.Msgf("loop: %s: %s\n", d.Refusal.Code, msg))
 		if d.Refusal.Hint != "" {
@@ -456,8 +402,6 @@ func render(w io.Writer, d *loopcore.Data) {
 	}
 }
 
-// renderPlan lists every planned command under its round, with the condition
-// a conditional step waits for.
 func renderPlan(w io.Writer, plan []loopcore.PlanStep) {
 	round := 0
 	for _, step := range plan {
@@ -484,8 +428,6 @@ func command(argv []string) string {
 	return strings.Join(parts, " ")
 }
 
-// roundLine is one round's summary: the bundle, the open count, the gate, the
-// cost, and the fix phase's verify receipt.
 func roundLine(rd *loopcore.Round) string {
 	line := fmt.Sprintf("loop: round %d  %s  open %s  gate %s  cost %s",
 		rd.Round, rd.Bundle, intOr(rd.Open), gateWord(rd.Gate), costWord(rd.CostUSD))

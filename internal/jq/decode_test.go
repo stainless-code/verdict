@@ -8,15 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestDecodeNumbersStayExact pins the decoder's stated discipline: numbers
-// arrive as [json.Number], so a wide literal survives verbatim instead of
-// rounding through float64. Independent oracle, jq 1.8.2:
-//
-//	echo '{"n":99999999999999999999,"f":1.5}' | jq -c .
-//	{"n":99999999999999999999,"f":1.5}
-//
-// Break killed: dropping UseNumber (or the [json.Number] case) makes n a
-// float64 and both assertions fail.
 func TestDecodeNumbersStayExact(t *testing.T) {
 	t.Parallel()
 	doc, err := jq.Decode([]byte(`{"n":99999999999999999999,"f":1.5}`))
@@ -39,14 +30,6 @@ func TestDecodeNumbersStayExact(t *testing.T) {
 	}
 }
 
-// TestDecodeRefusesTrailingData pins the documented one-document contract
-// ("the stream must hold exactly one value") for both trailing shapes: a
-// second value and a stray closing bracket. [json.Decoder.More] reports false
-// in front of a closer, so `{"a":1}}` used to read as a clean document with
-// the extra byte silently dropped; the refusal must name the byte.
-//
-// Break killed: restoring the More()-based tail check (`if dec.More()`) in
-// Decode makes the three stray-closer rows return a value and no error.
 func TestDecodeRefusesTrailingData(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -67,8 +50,6 @@ func TestDecodeRefusesTrailingData(t *testing.T) {
 	}
 }
 
-// checkTrailingRefusal asserts one input is refused, returns no partial value,
-// and names want in the message.
 func checkTrailingRefusal(t *testing.T, in, want string) {
 	t.Helper()
 	got, err := jq.Decode([]byte(in))
@@ -83,12 +64,6 @@ func checkTrailingRefusal(t *testing.T, in, want string) {
 	}
 }
 
-// TestDecodeAcceptsOneDocument pins the other direction, so a decoder that
-// refuses everything cannot pass the refusal rows: one document with
-// surrounding whitespace decodes, and a JSON scalar is a document too.
-//
-// Break killed: making sealTail refuse every tail (returning errTrailingData
-// unconditionally) turns every row here red.
 func TestDecodeAcceptsOneDocument(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{"{\"a\":1}", "  {\"a\":1}\n\t", "null", "2"} {
@@ -98,13 +73,6 @@ func TestDecodeAcceptsOneDocument(t *testing.T) {
 	}
 }
 
-// TestDecodeObjectShape pins the object entry the settings and store reads
-// use: unknown keys pass through untouched and a non-object document refuses
-// with the typed object message rather than a decode error.
-//
-// Break killed: negating the `if err != nil` in DecodeObject makes a malformed
-// document report "want a JSON object" instead of the decode error (row 2),
-// and dropping the type assertion's ok arm lets an array through (row 3).
 func TestDecodeObjectShape(t *testing.T) {
 	t.Parallel()
 	m, err := jq.DecodeObject([]byte(`{"schema_version":"1","future_key":{"deep":[1,2]},"z":3}`))
@@ -129,8 +97,6 @@ func TestDecodeObjectShape(t *testing.T) {
 	}
 }
 
-// checkObjectRefusal asserts DecodeObject refuses in with a message naming
-// want, and returns no partial map.
 func checkObjectRefusal(t *testing.T, in, want string) {
 	t.Helper()
 	got, err := jq.DecodeObject([]byte(in))
@@ -145,13 +111,6 @@ func checkObjectRefusal(t *testing.T, in, want string) {
 	}
 }
 
-// TestDecodeSlurpSequence pins the JSONL entry (kb.jsonl stores): values come
-// back in stream order, an empty stream is no values rather than an error,
-// and a malformed stream refuses instead of returning a partial slice.
-//
-// Break killed: inverting the [io.EOF] arm turns the empty stream into a
-// refusal; inverting `err != nil` makes a truncated stream decode as if it had
-// ended cleanly.
 func TestDecodeSlurpSequence(t *testing.T) {
 	t.Parallel()
 	vals, err := jq.DecodeSlurp(strings.NewReader("{\"n\":1}\n{\"n\":2}\n"))
@@ -173,11 +132,6 @@ func TestDecodeSlurpSequence(t *testing.T) {
 	}
 }
 
-// TestDecodeSlurpRefusesPartialOutput pins the failure arm: a malformed tail
-// refuses instead of returning the values read so far.
-//
-// Break killed: inverting the `err != nil` check in DecodeSlurp's loop hands
-// back the one decoded value with no error.
 func TestDecodeSlurpRefusesPartialOutput(t *testing.T) {
 	t.Parallel()
 	got, err := jq.DecodeSlurp(strings.NewReader("{\"n\":1} x"))
@@ -189,16 +143,6 @@ func TestDecodeSlurpRefusesPartialOutput(t *testing.T) {
 	}
 }
 
-// TestDecodeOrderedDuplicateKeys pins the duplicate-key rule both decoders
-// inherit from jq: the last value wins and keeps the first position. Oracle,
-// jq 1.8.2:
-//
-//	echo '{"b":1,"a":2,"b":3}' | jq -c .
-//	{"b":3,"a":2}
-//
-// Break killed: negating the `_, ok := o.Fields[key]` guard in Obj.Set appends
-// the repeat to Keys, so the rendering grows a second "b" and both the order
-// assertion and the compact comparison fail.
 func TestDecodeOrderedDuplicateKeys(t *testing.T) {
 	t.Parallel()
 	doc, err := jq.DecodeOrdered([]byte(`{"b":1,"a":2,"b":3}`))

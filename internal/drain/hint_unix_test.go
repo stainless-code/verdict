@@ -16,9 +16,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestDrainHintNamesOnlyDrainsFlagsAndFiles holds drain's `try:` lines against
-// what drain really has: it takes --agent and agent arguments but no --print,
-// records launcher.json, and drafts drain.replies.json rather than a review.
 func TestDrainHintNamesOnlyDrainsFlagsAndFiles(t *testing.T) {
 	for _, tc := range []struct {
 		code  string
@@ -44,12 +41,7 @@ func TestDrainUsageLimitHintNamesOnlyAgent(t *testing.T) {
 	}
 }
 
-// TestDrainLaunchRefusalsNameOnlyDrainsFlags drives the refusals a draft
-// agent can put drain in through the shipped services, so each line is held
-// against a code drain really emits.
 func TestDrainLaunchRefusalsNameOnlyDrainsFlags(t *testing.T) {
-	// No agent with an identity probe is verified for the Linux review
-	// sandbox's network, so there kilo stops before its probe.
 	unprobed := "agent-mismatch"
 	if runtime.GOOS == "linux" {
 		unprobed = "review-sandbox-unavailable"
@@ -88,7 +80,6 @@ func TestDrainLaunchRefusalsNameOnlyDrainsFlags(t *testing.T) {
 	}
 }
 
-// draftsScript is a draft agent that answers the one pending thread with body.
 func draftsScript(body string) string {
 	return `prompt=""
 for arg in "$@"; do prompt="$arg"; done
@@ -99,8 +90,6 @@ printf '{"schema_version":"1","plan_digest":"%s","replies":[{"thread_id":"PRRT_1
 `
 }
 
-// TestDrainAcceptsTheFlagsItsLaunchHintsName keeps the names above honest: a
-// flag drain's parser stopped taking must leave its hints too.
 func TestDrainAcceptsTheFlagsItsLaunchHintsName(t *testing.T) {
 	diag := &strings.Builder{}
 	r := &cli.Runner{Diag: diag}
@@ -130,7 +119,6 @@ func checkDrainHint(t *testing.T, wantCode, exit string, names []string) {
 	}
 }
 
-// installDrainAgent puts script on PATH as the agent binary named agent.
 func installDrainAgent(t *testing.T, agent, script string) {
 	t.Helper()
 	isolateAgentEnv(t)

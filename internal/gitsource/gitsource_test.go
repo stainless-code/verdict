@@ -4,8 +4,6 @@ import (
 	"testing"
 )
 
-// allowedSources is every shape the shared allowlist accepts, with the
-// canonical URL and ref it must produce.
 var allowedSources = []struct {
 	name   string
 	source string
@@ -28,8 +26,6 @@ var allowedSources = []struct {
 	{"ssh ref", "ssh://deploy-bot@host:22/x@v1", "ssh://deploy-bot@host:22/x", "v1"},
 }
 
-// refusedSources is every malformed or credential-bearing shape the allowlist
-// must reject outright.
 var refusedSources = []struct {
 	name   string
 	source string
@@ -69,8 +65,6 @@ var refusedSources = []struct {
 	{"ipv6 port zero", "https://[2001:db8::1]:0/x.git"},
 }
 
-// TestParseAllows proves every accepted shape parses to its canonical URL and
-// ref.
 func TestParseAllows(t *testing.T) {
 	t.Parallel()
 	for _, tc := range allowedSources {
@@ -84,8 +78,6 @@ func TestParseAllows(t *testing.T) {
 	}
 }
 
-// TestParseRefuses proves every malformed or credential-bearing shape does
-// not parse.
 func TestParseRefuses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range refusedSources {
@@ -98,9 +90,6 @@ func TestParseRefuses(t *testing.T) {
 	}
 }
 
-// TestParseURLRefusesRefSuffix proves the URL-only entry point never reads an
-// @suffix as a ref: a caller that stores the ref in its own field would
-// otherwise accept a value whose tail is silently dropped.
 func TestParseURLRefusesRefSuffix(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []string{"https://host/x.git@v1.2.3", "ssh://git@host/x@v1", "git@host:acme/x.git@release/1"} {
@@ -113,8 +102,6 @@ func TestParseURLRefusesRefSuffix(t *testing.T) {
 	}
 }
 
-// TestLooksLike proves a remote-shaped value is never read as a directory and a
-// local path never asks to be a clone.
 func TestLooksLike(t *testing.T) {
 	t.Parallel()
 	for _, want := range []string{"https://host/x.git", "https:/host/x.git", "git@host:acme/x.git"} {
@@ -129,8 +116,6 @@ func TestLooksLike(t *testing.T) {
 	}
 }
 
-// TestSecretShaped proves every URL or userinfo shape is flagged for masking,
-// and a bare path or repository spelling is not.
 func TestSecretShaped(t *testing.T) {
 	t.Parallel()
 	for _, want := range []string{
@@ -147,8 +132,6 @@ func TestSecretShaped(t *testing.T) {
 	}
 }
 
-// TestRefGrammarGatesRefSuffix proves the @suffix grammar is the ref shape a
-// git argv can take: a leading dash never reaches one.
 func TestRefGrammarGatesRefSuffix(t *testing.T) {
 	t.Parallel()
 	for _, ref := range []string{"v1.2.3", "release/1", "abc123", "A.b_c-d"} {

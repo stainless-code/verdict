@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// TestSecretValueShapes pins one literal per shape, so a provider row that
-// drifts (a lost quantifier, a narrowed class) fails here instead of shipping a
-// scan that no longer recognizes the credential it exists to catch.
-//
 //nolint:revive // the shape matrix reads as one block
 func TestSecretValueShapes(t *testing.T) {
 	t.Parallel()
@@ -29,7 +25,6 @@ func TestSecretValueShapes(t *testing.T) {
 		{"openai scoped key", "sk-proj-abcdefghij0123456789", []string{"openai-scoped-key"}},
 		{"openai api key", "sk-abcdefghij0123456789abcdefghij0123456789", []string{"openai-api-key"}},
 		{
-			// Two shapes in one text report in table order, not text order.
 			name: "two shapes",
 			text: "ghp_0123456789abcdefghijABCDEFGHIJ012345 and AKIAIOSFODNN7EXAMPLE",
 			want: []string{"aws-access-key-id", "github-token"},

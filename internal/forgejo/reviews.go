@@ -26,18 +26,10 @@ const (
 // returns each page's JSON array. read returns one `curl -i` answer.
 // uncountable marks a list with no end to trust, which no partial read may
 // stand in for, as opposed to a read that failed.
-//
-// Forgejo pages in its database and only then drops other users' drafts, so a
-// short or empty page proves nothing. It may also cap a page below the limit
-// asked for. A page holds at least as many rows as the largest one seen, so
-// total divided by that is never fewer pages than there are.
 func WalkReviews(read func(page int) (string, error)) (pages []string, uncountable bool, err error) {
 	return walkPages(read, parseReviewPage)
 }
 
-// walkPages is the paging rule both walks share: read pages until the host's
-// total leaves none unread. parse reads one `curl -i` answer into the total
-// its header names, the rows it holds, and its body.
 func walkPages(
 	read func(page int) (string, error), parse func(raw string) (total, rows int, body string, err error),
 ) (pages []string, uncountable bool, err error) {

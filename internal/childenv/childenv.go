@@ -27,8 +27,6 @@ const (
 // `gh` and `git` read it all the same.
 var baseDirs = []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "GIT_CONFIG_GLOBAL"}
 
-// placed is every variable that names where a child reads its home, config
-// or logins: baseDirs and each credential store's relocation variable.
 var placed = append(slices.Clone(baseDirs), hostsandbox.RelocationVars()...)
 
 // Apply settles the environment cmd is about to start with, so call it once
@@ -75,15 +73,12 @@ func settle(env []string, goos string, account func() string) (out []string, cha
 	return append(out, envHome+setTo+dir), true, nil
 }
 
-// relative reports whether any entry of value, a path or a path list such as
-// KUBECONFIG, would resolve against the directory the child runs in.
 func relative(value string) bool {
 	return slices.ContainsFunc(filepath.SplitList(value), func(entry string) bool {
 		return entry != "" && !filepath.IsAbs(entry)
 	})
 }
 
-// lookup is the value the child reads for name: the last entry wins.
 func lookup(env []string, name, goos string) string {
 	value := ""
 	for _, kv := range env {
@@ -94,7 +89,6 @@ func lookup(env []string, name, goos string) string {
 	return value
 }
 
-// same compares variable names the way the OS does: Windows ignores case.
 func same(a, b, goos string) bool {
 	if goos == windows {
 		return strings.EqualFold(a, b)

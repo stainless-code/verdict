@@ -17,7 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// The workspace edit resource operations a patch can need.
 const (
 	resourceCreate = "create"
 	resourceDelete = "delete"
@@ -36,15 +35,12 @@ const (
 	keyPatch  = "patch"
 )
 
-// patchArgument names the bundle whose fix.patch a command reads.
 type patchArgument struct {
 	Root   string `json:"root"`
 	Bundle string `json:"bundle"`
-	// SHA256 holds an apply to the patch the client previewed.
 	SHA256 string `json:"sha256,omitempty"`
 }
 
-// patchCall is one patch command planned against a served bundle.
 type patchCall struct {
 	plan *fixcore.Plan
 	arg  patchArgument
@@ -86,8 +82,6 @@ type applyEditParams struct {
 	Edit  workspaceEdit `json:"edit"`
 }
 
-// handlePatch answers what applying the bundle's fix.patch would do, each
-// file's text before and after. It writes nothing.
 func (s *Server) handlePatch(ctx context.Context, msg *rpcMessage, params *executeCommandParams) {
 	call, ok := s.planPatch(ctx, msg, params)
 	if !ok {
@@ -117,9 +111,6 @@ func (c *patchCall) previewRow(f *fixcore.PlannedFile) any {
 	return row
 }
 
-// handleApplyPatch hands the fix.patch to the editor as one
-// workspace/applyEdit. The server writes no file: the editor does, into its own
-// buffers.
 func (s *Server) handleApplyPatch(ctx context.Context, msg *rpcMessage, params *executeCommandParams) {
 	if !s.mayWrite(msg, params.Command) {
 		return
@@ -176,8 +167,6 @@ func countFiles(n int) string {
 	return strconv.Itoa(n) + " files"
 }
 
-// refusal is why this plan must not be applied: it is not the patch the client
-// previewed, or a file is not at the patch's base.
 func (c *patchCall) refusal() *core.RefusalError {
 	ref := c.moved()
 	if ref != nil {
@@ -201,7 +190,6 @@ func (c *patchCall) moved() *core.RefusalError {
 	return fixcore.StalePatch(core.Msgf("lsp: nothing applied: %s %s", f.Path, why))
 }
 
-// unapplied is the refusal for an editor that did not take the edit.
 func unapplied(reply rpcReply) *core.RefusalError {
 	var result struct {
 		FailureReason string `json:"failureReason"`
@@ -224,8 +212,6 @@ func unapplied(reply rpcReply) *core.RefusalError {
 	return fixcore.StalePatch(core.Msgf("lsp: the editor did not apply the patch (%s); check the files it names", why))
 }
 
-// planPatch reads a patch command's argument and plans the bundle's fix.patch
-// against the checkout and the open buffers. false once answered.
 func (s *Server) planPatch(
 	ctx context.Context, msg *rpcMessage, params *executeCommandParams,
 ) (*patchCall, bool) {
@@ -262,7 +248,6 @@ func (s *Server) planPatch(
 	return &patchCall{plan: plan, arg: arg, root: root}, true
 }
 
-// decodePatch reads a patch command's argument. Only an apply takes sha256.
 func (s *Server) decodePatch(msg *rpcMessage, params *executeCommandParams) (patchArgument, bool) {
 	var arg patchArgument
 	applies := params.Command == CommandApplyPatch
@@ -278,16 +263,11 @@ func (s *Server) decodePatch(msg *rpcMessage, params *executeCommandParams) (pat
 	return patchArgument{}, false
 }
 
-// openCopy is one open document that may be the file a patch names.
 type openCopy struct {
-	// names are its root-relative spellings, as opened and as resolved.
 	names   []string
 	buffers []fixcore.Buffer
 }
 
-// buffersOf is every open buffer on one file of a root, the one an edit names
-// first: a document spelled exactly so, else one the filesystem says is the
-// same file, which a case-insensitive volume makes of two spellings.
 func (s *Server) buffersOf(root *servedRoot, rel string) []fixcore.Buffer {
 	var exact, aliased []fixcore.Buffer
 	for _, c := range s.copiesFolding(root, rel) {
@@ -301,8 +281,6 @@ func (s *Server) buffersOf(root *servedRoot, rel string) []fixcore.Buffer {
 	return append(exact, aliased...)
 }
 
-// copiesFolding snapshots, under one lock, the open documents whose spelling
-// matches rel ignoring case: candidates only.
 func (s *Server) copiesFolding(root *servedRoot, rel string) []openCopy {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
@@ -328,9 +306,6 @@ func namesOf(root *servedRoot, doc *document) []string {
 	return names
 }
 
-// copies is every buffer an edit of this document must match, the publish
-// spelling first. A merged spelling released its text; only the publish
-// spelling without text means the buffer is unknown.
 func (d *document) copies() []fixcore.Buffer {
 	others := slices.DeleteFunc(slices.Sorted(maps.Keys(d.bufs)), func(uri string) bool { return uri == d.uri })
 	var out []fixcore.Buffer
@@ -342,9 +317,6 @@ func (d *document) copies() []fixcore.Buffer {
 	return out
 }
 
-// mayBeSameFile reports that one of names is the file at rel under root, or
-// that the disk holds neither and so cannot say: an unsaved new file then
-// refuses the create, whatever case it is spelled in.
 func mayBeSameFile(root, rel string, names []string) bool {
 	stat := func(name string) (os.FileInfo, error) { return os.Stat(filepath.Join(root, filepath.FromSlash(name))) }
 	want, wantErr := stat(rel)
@@ -359,8 +331,6 @@ func mayBeSameFile(root, rel string, names []string) bool {
 
 const noResourceOps = "this editor cannot create or delete files through workspace/applyEdit"
 
-// editFor renders a ready plan as one versioned workspace edit; problem says
-// what the client cannot do.
 func (s *Server) editFor(client clientSupport, call *patchCall) (workspaceEdit, string) {
 	var edit workspaceEdit
 	for i := range call.plan.Files {
@@ -376,7 +346,6 @@ func (s *Server) editFor(client clientSupport, call *patchCall) (workspaceEdit, 
 	return edit, ""
 }
 
-// add appends one file's change; false means the client cannot make it.
 func (w *workspaceEdit) add(client clientSupport, f *fixcore.PlannedFile, target editedDocument) bool {
 	switch f.Op {
 	case fixcore.OpCreate:
@@ -432,8 +401,6 @@ func endOf(text string) position {
 	return position{Line: line, Character: utf16Len(text[start:])}
 }
 
-// patchActions offers, for each bundle whose fix.patch touches a finding's
-// file, to apply it.
 func (s *Server) patchActions(shown []shownFinding) []codeAction {
 	s.stateMu.Lock()
 	layer := s.layer
@@ -465,7 +432,6 @@ func (s *Server) patchActions(shown []shownFinding) []codeAction {
 	return out
 }
 
-// patchedPaths are the files the finding's bundle has a patch for, if any.
 func patchedPaths(layer ReadModel, data *diagnosticData) []string {
 	_, dir, err := layer.ResolveBundle(data.Root, data.Bundle)
 	if err != nil {
@@ -478,7 +444,6 @@ func patchedPaths(layer ReadModel, data *diagnosticData) []string {
 	return paths
 }
 
-// touches reports a patch that changes the finding's file.
 func touches(paths []string, shown *shownFinding) bool {
 	found, ok := shown.finding.Record.Get(keyPath)
 	file, text := found.(string)

@@ -12,29 +12,17 @@ import (
 	"testing"
 )
 
-// gateDir is the package whose [hostsandbox.NewGate] filters a bubblewrap
-// launch and drops its capabilities. testenvDir only asks, for the tests,
-// whether the host can sandbox at all.
 const (
 	gateDir    = "internal/hostsandbox"
 	testenvDir = "internal/testenv"
 )
 
-// bwrapBuilders are the places that spell a bubblewrap argv, each with the
-// function of its package that holds what is built there. A holder reaches the
-// gate by calling hostsandbox.NewGate or by calling hostsandbox.Run, which
-// [TestRunGatesEveryLaunch] holds to arm a gate for every launch it spawns.
 var bwrapBuilders = map[string]string{
 	"internal/core/extension/sandbox.go: mountArgs": "bwrapped",
 	"internal/core/run/sandbox.go: bwrapReviewHead": "gated",
 	"internal/core/verify/sandbox.go: bwrapArgv":    "spawn",
 }
 
-// TestBwrapLaunchesGoThroughTheGate fails when non-test code spells a
-// bubblewrap argv somewhere new, or a builder's package no longer hands its
-// launch to the gate. A launch outside it runs with no system call filter.
-// It is a syntactic guard: that each launch is held is also proven by the
-// tests that run one.
 func TestBwrapLaunchesGoThroughTheGate(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -59,9 +47,6 @@ func TestBwrapLaunchesGoThroughTheGate(t *testing.T) {
 	}
 }
 
-// TestRunGatesEveryLaunch fails when hostsandbox.Run, which the launchers hand
-// their launch to instead of calling NewGate themselves, spawns anything but
-// what a gate it armed built: every spawn is of that gate's argv and files.
 func TestRunGatesEveryLaunch(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -81,8 +66,6 @@ func TestRunGatesEveryLaunch(t *testing.T) {
 	}
 }
 
-// TestRunGateGuardFires proves the guard accepts a Run that spawns what its
-// gate built and rejects each way of spawning past it.
 func TestRunGateGuardFires(t *testing.T) {
 	t.Parallel()
 	const head = "package fixture\n\nfunc Run(l *Launch, spawn func([]string, []*os.File)) {\n"
@@ -107,7 +90,6 @@ func TestRunGateGuardFires(t *testing.T) {
 	}
 }
 
-// fixtureSource parses src as the one file of a fixture package.
 func fixtureSource(t *testing.T, src string) sourceFile {
 	t.Helper()
 	root := t.TempDir()
@@ -118,7 +100,6 @@ func fixtureSource(t *testing.T, src string) sourceFile {
 	return parseSource(t, root, file)
 }
 
-// declaresRun reports whether file declares the function Run.
 func declaresRun(file sourceFile) bool {
 	return runDecl(file) != nil
 }
@@ -132,10 +113,6 @@ func runDecl(file sourceFile) *ast.FuncDecl {
 	return nil
 }
 
-// runGateProblem says what is wrong with file's Run, if it declares one: it
-// arms no gate, or spawns something no gate built. A spawn is a call of the
-// spawn parameter; it must come after the gate is armed and take only that
-// gate's fields.
 func runGateProblem(file sourceFile) string {
 	fn := runDecl(file)
 	if fn == nil {
@@ -148,7 +125,6 @@ func runGateProblem(file sourceFile) string {
 	return spawnProblem(fn.Body, gate, armed)
 }
 
-// armedGate is the variable body assigns NewGate's result to, and where.
 func armedGate(body *ast.BlockStmt) (gate string, armed token.Pos) {
 	ast.Inspect(body, func(n ast.Node) bool {
 		assign, ok := n.(*ast.AssignStmt)
@@ -163,9 +139,6 @@ func armedGate(body *ast.BlockStmt) (gate string, armed token.Pos) {
 	return gate, armed
 }
 
-// spawnProblem says what is wrong with the calls of spawn in body, if any:
-// none, one before the gate was armed, or one of anything but the gate's
-// fields.
 func spawnProblem(body *ast.BlockStmt, gate string, armed token.Pos) string {
 	spawns, problem := 0, ""
 	ast.Inspect(body, func(n ast.Node) bool {
@@ -186,7 +159,6 @@ func spawnProblem(body *ast.BlockStmt, gate string, armed token.Pos) string {
 	return problem
 }
 
-// fieldOf reports whether e is a field of the variable named of.
 func fieldOf(e ast.Expr, of string) bool {
 	selected, ok := e.(*ast.SelectorExpr)
 	if !ok {
@@ -196,8 +168,6 @@ func fieldOf(e ast.Expr, of string) bool {
 	return ok && ident.Name == of
 }
 
-// bwrapBuilt is every site that spells a bubblewrap argv outside the gate's
-// own package and the tests' probe.
 func bwrapBuilt(sources []sourceFile) []string {
 	var built []string
 	for _, file := range sources {
@@ -208,8 +178,6 @@ func bwrapBuilt(sources []sourceFile) []string {
 	return built
 }
 
-// TestBwrapGuardFires proves the guard sees an argv that names the tool and
-// one that only binds the host's root, and misses a mere mention.
 func TestBwrapGuardFires(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -233,8 +201,6 @@ func mentioned(tool string) bool { return tool == hostsandbox.BwrapTool }
 	}
 }
 
-// bwrapSites names each top-level declaration of file that spells a
-// bubblewrap argv.
 func bwrapSites(file sourceFile) []string {
 	var sites []string
 	for _, decl := range file.tree.Decls {
@@ -245,7 +211,6 @@ func bwrapSites(file sourceFile) []string {
 	return sites
 }
 
-// holdsNode reports whether match holds for a node of the tree at root.
 func holdsNode(root ast.Node, match func(ast.Node) bool) bool {
 	found := false
 	ast.Inspect(root, func(n ast.Node) bool {
@@ -255,8 +220,6 @@ func holdsNode(root ast.Node, match func(ast.Node) bool) bool {
 	return found
 }
 
-// spellsBwrap is the tool as a list element or an exec argument, or a bind of
-// the host's root.
 func spellsBwrap(n ast.Node) bool {
 	if list, ok := n.(*ast.CompositeLit); ok {
 		return slices.ContainsFunc(list.Elts, namesBwrap) || bindsHostRoot(list.Elts)
@@ -303,8 +266,6 @@ func callsNewGate(n ast.Node) bool {
 	return ok && callName(call.Fun) == "NewGate"
 }
 
-// callsHostsandboxRun is a call of hostsandbox.Run, the gated launcher; a bare
-// Run, or one of another receiver, such as a commander's, is not.
 func callsHostsandboxRun(n ast.Node) bool {
 	call, ok := n.(*ast.CallExpr)
 	if !ok {
@@ -318,8 +279,6 @@ func callsHostsandboxRun(n ast.Node) bool {
 	return ok && pkg.Name == "hostsandbox"
 }
 
-// callsTheGate reports whether a function named holder in the package at dir
-// calls NewGate or hostsandbox.Run.
 func callsTheGate(sources []sourceFile, dir, holder string) bool {
 	return slices.ContainsFunc(sources, func(file sourceFile) bool {
 		return path.Dir(file.name) == dir && slices.ContainsFunc(file.tree.Decls, func(decl ast.Decl) bool {

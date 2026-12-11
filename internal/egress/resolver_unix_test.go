@@ -20,8 +20,6 @@ const (
 	dnsPointer = 0xc00c
 )
 
-// resolving is a resolver that knows only the names given, so no test asks the
-// network and a name can lead wherever a rebinding one would.
 func resolving(names map[string]string) *net.Resolver {
 	return &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
 		client, server := net.Pipe()
@@ -30,7 +28,6 @@ func resolving(names map[string]string) *net.Resolver {
 	}}
 }
 
-// answer serves DNS over one stream, each message behind its length.
 func answer(conn net.Conn, names map[string]string) {
 	defer func() { _ = conn.Close() }()
 	var size [2]byte
@@ -50,7 +47,6 @@ func answer(conn net.Conn, names map[string]string) {
 	}
 }
 
-// question reads the name and type a query asks for, and where they end.
 func question(query []byte) (name string, kind uint16, end int) {
 	var labels []string
 	for end = dnsHeader; query[end] != 0; end += int(query[end]) + 1 {
@@ -60,7 +56,6 @@ func question(query []byte) (name string, kind uint16, end int) {
 	return strings.ToLower(strings.Join(labels, ".")), kind, end + 5
 }
 
-// record is the answer's bytes when addr is of the kind asked for.
 func record(addr string, kind uint16) []byte {
 	parsed, err := netip.ParseAddr(addr)
 	if err != nil || parsed.Is4() && kind != dnsA || parsed.Is6() && kind != dnsAAAA {

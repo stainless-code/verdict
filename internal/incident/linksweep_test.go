@@ -7,7 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestIncidentLedgerRefusesALinkedStoreDirectory sweeps the incident ledger.
 func TestIncidentLedgerRefusesALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/incident.lock", linksweep.Writer{
 		Write: func(_ context.Context, root string) string {

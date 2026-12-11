@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// liveBody reads a whole body the way CommonMark does as far as fences, HTML
-// comments, and lines go, over join_test.go's line oracle. It names the first
-// live syntax outside code, or "". Nothing here comes from the code under
-// test. verdict's own tags and its `[label][ev-1]` anchor are the only HTML and
-// link it allows.
 func liveBody(body string) string {
 	var r bodyReader
 	for line := range strings.SplitSeq(body, "\n") {
@@ -20,7 +15,6 @@ func liveBody(body string) string {
 	return ""
 }
 
-// bodyReader is the block the lines so far left open.
 type bodyReader struct {
 	fence   string
 	comment bool
@@ -50,14 +44,12 @@ func (r *bodyReader) read(line string) string {
 }
 
 func (r *bodyReader) closeFence(text string, shallow bool) {
-	// Only blanks may follow a closing run.
 	if shallow && strings.HasPrefix(text, r.fence) &&
 		strings.Trim(strings.TrimLeft(text, r.fence[:1]), " \t") == "" {
 		r.fence = ""
 	}
 }
 
-// opensFence is the marker run text opens a fence with, or "".
 func opensFence(text string) string {
 	for _, marker := range []string{"`", "~"} {
 		run := len(text) - len(strings.TrimLeft(text, marker))
@@ -68,7 +60,6 @@ func opensFence(text string) string {
 	return ""
 }
 
-// TestBodyOracleReadsCommonMark pins the body oracle on literals.
 func TestBodyOracleReadsCommonMark(t *testing.T) {
 	t.Parallel()
 	for in, wantLive := range map[string]bool{
@@ -118,8 +109,6 @@ func TestMarkdownKeepsStructureAndNeutralizes(t *testing.T) {
 	}
 }
 
-// hostileBodies are inputs that once could, or plausibly could, leave live
-// syntax behind a sanitizer or a cut.
 func hostileBodies() []string {
 	return []string{
 		"`a <img> ![x](https://evil.test/x) [ev-1] @bob b`",
@@ -146,8 +135,6 @@ func TestMarkdownLeavesNothingLive(t *testing.T) {
 	}
 }
 
-// FuzzMarkdown searches for text the block sanitizer leaves live, alone or
-// before another of its results.
 func FuzzMarkdown(f *testing.F) {
 	for _, body := range hostileBodies() {
 		f.Add(body, "``x <img>``")
@@ -162,7 +149,6 @@ func FuzzMarkdown(f *testing.F) {
 	})
 }
 
-// chunkShapes are the shapes untrusted text takes in a published body.
 func chunkShapes() []func(string) string {
 	return []func(string) string{
 		InlineProse,
@@ -192,7 +178,6 @@ func chunksOf(body string, budget int) []string {
 	return chunks
 }
 
-// chunksAtEveryBudget is every chunk body cuts into at each budget from first.
 func chunksAtEveryBudget(body string, first int) []string {
 	var chunks []string
 	for budget := first; budget < len(body); budget++ {
@@ -201,7 +186,6 @@ func chunksAtEveryBudget(body string, first int) []string {
 	return chunks
 }
 
-// checkChunks fails when a chunk of body is over budget or reads live.
 func checkChunks(t *testing.T, body string, budget int) {
 	t.Helper()
 	for _, chunk := range chunksOf(body, budget) {
@@ -214,13 +198,8 @@ func checkChunks(t *testing.T, body string, budget int) {
 	}
 }
 
-// minFuzzBudget holds the widest opener and closer a cut can add.
 const minFuzzBudget = 96
 
-// TestCutsBoundWhatTheyRepeat covers what a cut writes again or has no place
-// to leave: a fence's language, text beside a comment's opener and closer, the
-// backtick runs inside a code span, the reference after a long label, and a
-// long run that reads as a table's delimiter row.
 func TestCutsBoundWhatTheyRepeat(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("0", 200)
@@ -237,9 +216,6 @@ func TestCutsBoundWhatTheyRepeat(t *testing.T) {
 	}
 }
 
-// TestSplitCutsACodeSpanOverSeveralLines covers a span the sanitizers never
-// write. Each chunk still fits, and stays on one line, where a long delimiter
-// cannot open a fence.
 func TestSplitCutsACodeSpanOverSeveralLines(t *testing.T) {
 	t.Parallel()
 	half := strings.Repeat("0", 200)
@@ -250,14 +226,10 @@ func TestSplitCutsACodeSpanOverSeveralLines(t *testing.T) {
 	}
 }
 
-// TestNoCutMakesATable covers a cut that would leave a piece ending in a
-// delimiter row, which splits the code span on the line above into cells.
 func TestNoCutMakesATable(t *testing.T) {
 	t.Parallel()
 	gap := strings.Repeat(" ", 40)
 	for _, row := range []string{"|-|" + gap + "-x ", "> :-|" + gap + "-x ", "- -|" + gap + "- x ", "|-|-" + gap + "x "} {
-		// The row is far longer than the line above, so a cut lands in it
-		// rather than on the line break.
 		body := "`a | <img>`\n" + row + strings.Repeat("0", 200)
 		for _, chunk := range chunksAtEveryBudget(body, 20) {
 			_, last, two := strings.Cut(chunk, "\n")
@@ -268,8 +240,6 @@ func TestNoCutMakesATable(t *testing.T) {
 	}
 }
 
-// TestNoCutStartsACommandOrAMention covers text that is inert only because of
-// what stands before it on its line.
 func TestNoCutStartsACommandOrAMention(t *testing.T) {
 	t.Parallel()
 	words := strings.Repeat("run /bob a@bob b_@bob ", 12)
@@ -286,8 +256,6 @@ func TestNoCutStartsACommandOrAMention(t *testing.T) {
 	}
 }
 
-// TestRewrittenSpanStartsNothing covers a span too long to cut, whose content
-// then starts the line the span did.
 func TestRewrittenSpanStartsNothing(t *testing.T) {
 	t.Parallel()
 	ticks := strings.Repeat("`", maxSplitDelim+1)
@@ -303,7 +271,6 @@ func TestRewrittenSpanStartsNothing(t *testing.T) {
 	}
 }
 
-// TestEveryCutIsSafe cuts every shape of every hostile body at every budget.
 func TestEveryCutIsSafe(t *testing.T) {
 	t.Parallel()
 	filler := strings.Repeat("word ", 16)
@@ -324,7 +291,6 @@ func cutAtEveryBudget(t *testing.T, body string) {
 	}
 }
 
-// FuzzSplit searches for a body and a cut point that leave a chunk live.
 func FuzzSplit(f *testing.F) {
 	pad := strings.Repeat("x ", 40)
 	for i, hostile := range hostileBodies() {
@@ -335,7 +301,6 @@ func FuzzSplit(f *testing.F) {
 		shapes := chunkShapes()
 		body := shapes[int(shapeA)%len(shapes)](a) + "\n\n" + shapes[int(shapeB)%len(shapes)](b)
 		if liveBody(body) != "" {
-			// The join or sanitizer fuzzers own a body that is live uncut.
 			t.Skip()
 		}
 		checkChunks(t, body, minFuzzBudget+int(cut)%max(len(body), 1))

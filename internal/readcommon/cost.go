@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// Cost rollup warning lines, frozen as the wire contract.
 const (
 	warnCostUnreadable   = "cost.json unreadable — spend unrecorded for this rollup"
 	warnChunkUnreadable  = "chunk cost %s unreadable — spend unrecorded for this chunk"
@@ -71,9 +70,6 @@ func legacyCostTotal(dir string) CostResult {
 		return res
 	}
 	chunkRecords := mergeChunkRecords(chunkFiles, &res)
-	// An unreadable top-level record is dropped before the merge, for the same
-	// reason an unreadable chunk is: folding it in would void the spend of
-	// every file beside it and blame cost.json for a record it never held.
 	blamed := false
 	if topPresent {
 		if _, ok := rollupOne(top, topParsed); !ok {
@@ -94,10 +90,6 @@ func legacyCostTotal(dir string) CostResult {
 	return res
 }
 
-// mergeChunkRecords keeps the records of every chunk that prices on its own.
-// A chunk that decodes but holds a shape the reader cannot price is dropped as
-// that chunk's loss: folding it into the merged set would void the spend of
-// every chunk beside it and blame cost.json for a file it never came from.
 func mergeChunkRecords(chunkFiles []string, res *CostResult) []any {
 	var merged []any
 	for _, f := range chunkFiles {
@@ -161,17 +153,11 @@ func CostRecordObjects(doc any) (recs []*jq.Obj, ok bool) {
 	case []any:
 		return recordObjects(d)
 	case nil:
-		// A null document is one empty record to the rollup (costRecordMap
-		// prices nil as a run with no fields), so it is not a shape to refuse:
-		// there is simply nothing in it to name.
 		return nil, true
 	}
 	return nil, false
 }
 
-// recordObjects collects an array document's records. A null element is the
-// rollup's empty record and is skipped rather than refused; any other
-// non-object voids the array, the way foldRecord voids the file.
 func recordObjects(arr []any) ([]*jq.Obj, bool) {
 	recs := make([]*jq.Obj, 0, len(arr))
 	for _, item := range arr {
@@ -243,12 +229,6 @@ func CostEstimate(rec any) (float64, bool) {
 // CostModels reads one record's models list: only an array passes, and an
 // absent or null list reads empty. Every non-null element must be an object
 // (the shape filter).
-//
-// An object-shaped list fails the shape gate rather than being read by key
-// order: the keys are the only place a model's name existed, so coercing the
-// values would drop the identity the writer gave and leave an unattributed
-// entry that still priced. A failing record reads as unreadable spend, which
-// the rollup names and never fails on.
 func CostModels(rec any) ([]any, bool) {
 	m, ok := rec.(map[string]any)
 	if !ok {
@@ -268,13 +248,6 @@ func CostModels(rec any) ([]any, bool) {
 	return list, true
 }
 
-// readCostFile reads one cost file: records plus its present/parsed
-// tri-state. It feeds reports only and authorizes nothing: the spend ceiling
-// reads the same files through [spend.AggregateMTD], which refuses what it
-// cannot read. A non-regular path reads absent;
-// invalid JSON reads present-but-unparseable. Records that fail shape
-// validation survive the read and fail at rollup time (the two-stage
-// filter).
 func readCostFile(path string) (recs []any, present, parsed bool) {
 	if !IsFile(path) {
 		return nil, false, false
@@ -329,8 +302,6 @@ func ManifestChunks(dir string) []string {
 	return manifestChunkNames(dir + "/chunks/manifest.json")
 }
 
-// manifestChunkNames reads the manifest's chunk names ("" when the manifest
-// is absent or unreadable, mirroring `|| true`).
 func manifestChunkNames(path string) []string {
 	list, ok := manifestChunkList(path)
 	if !ok {
@@ -378,10 +349,6 @@ func manifestChunkName(c any) (string, bool) {
 	return chunkName(cm["name"])
 }
 
-// chunkName renders a manifest chunk name: strings verbatim, numbers
-// canonically and true as "true" (scalars interpolate into the path),
-// null/false read empty and skip, and containers invalidate the whole
-// manifest.
 func chunkName(v any) (string, bool) {
 	switch t := v.(type) {
 	case nil:
@@ -442,9 +409,6 @@ func rollupRecords(records []any) *jq.Obj {
 			keyTotalTokens, a.input+a.output,
 		))
 	}
-	// total_tokens is appended after by_tier (`.total_tokens = ...`
-	// past the object construction), so the key lands last: insertion
-	// order is the wire order.
 	obj := jq.NewObj(
 		keyRuns, sum.runs,
 		"runs_with_cost", sum.withCost,
@@ -569,14 +533,9 @@ func costZeros() *jq.Obj {
 	)
 }
 
-// attachReceipts owns the budget.json receipts join: an unreadable ledger
-// warns and leaves receipts null. Receipts decode ordered: the envelope
-// re-emits them in file key order.
 func attachReceipts(dir string, res *CostResult) {
 	receipts, err := spend.ReadLedger(dir)
 	if err != nil {
-		// The ledger exists, so reading it as no receipts would report a
-		// smaller total as if it were complete.
 		res.Warns = append(res.Warns, warnBudgetUnreadable)
 		return
 	}

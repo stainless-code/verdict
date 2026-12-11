@@ -11,15 +11,12 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// The finding states and the untagged tier a list command filters by.
 const (
 	stateAll         = "all"
 	stateTriaged     = "triaged"
 	severityUntagged = "untagged"
 )
 
-// listArgument names the served bundle a list command reads, with the
-// findings filters.
 type listArgument struct {
 	Root     string   `json:"root"`
 	Bundle   string   `json:"bundle"`
@@ -27,8 +24,6 @@ type listArgument struct {
 	Severity []string `json:"severity"`
 }
 
-// keeps reports whether a finding passes the filters. Triaged is every status
-// but open, and an untagged finding has no severity.
 func (a *listArgument) keeps(rec *record) bool {
 	switch {
 	case a.State == statusOpen && rec.Status != statusOpen:
@@ -43,8 +38,6 @@ func (a *listArgument) keeps(rec *record) bool {
 	return slices.Contains(a.Severity, rec.Severity)
 }
 
-// handleBundles answers every served bundle as `serve` lists it, plus the
-// bundle each root publishes.
 func (s *Server) handleBundles(ctx context.Context, msg *rpcMessage, params *executeCommandParams) {
 	if len(params.Arguments) != 0 {
 		s.refuseParams(msg.ID, params.Command+" takes no argument")
@@ -68,8 +61,6 @@ func (s *Server) handleBundles(ctx context.Context, msg *rpcMessage, params *exe
 	s.writeEnvelope(msg.ID, core.RenderEnvelope(verbName, "", "", view.At, "", view.Warnings, view.Data, nil))
 }
 
-// handleFindings answers one bundle's findings grouped by file, each as
-// `report` states it, with the range its diagnostic would carry.
 func (s *Server) handleFindings(ctx context.Context, msg *rpcMessage, params *executeCommandParams) {
 	arg, layer, root, ok := s.listTarget(msg, params)
 	if !ok {
@@ -112,7 +103,6 @@ func (s *Server) handleFindings(ctx context.Context, msg *rpcMessage, params *ex
 		detail.Warnings, data, nil))
 }
 
-// findingList groups report items by file, keeping the report's order.
 type findingList struct {
 	root    *servedRoot
 	byPath  map[string]int
@@ -125,9 +115,6 @@ type listedFile struct {
 	findings []any
 }
 
-// add files one report item under its path. A finding with no file groups
-// under the empty path; one whose path leaves the root is left out, as it is
-// never published.
 func (l *findingList) add(raw json.RawMessage, arg *listArgument, diffs map[string]diffFile) error {
 	var rec record
 	if err := json.Unmarshal(raw, &rec); err != nil {
@@ -167,7 +154,6 @@ func (l *findingList) wire() []any {
 	return out
 }
 
-// lineRange is the whole-line range of a 1-based line span.
 func lineRange(start, end int) *jq.Obj {
 	return jq.NewObj(
 		"start", jq.NewObj("line", start-1, "character", 0),
@@ -175,8 +161,6 @@ func lineRange(start, end int) *jq.Obj {
 	)
 }
 
-// handleThreads answers one bundle's unresolved review threads from the feed
-// `fetch` or `threads` last wrote: no host is called.
 func (s *Server) handleThreads(ctx context.Context, msg *rpcMessage, params *executeCommandParams) {
 	arg, layer, root, ok := s.listTarget(msg, params)
 	if !ok {
@@ -197,8 +181,6 @@ func (s *Server) handleThreads(ctx context.Context, msg *rpcMessage, params *exe
 		nil, data, nil))
 }
 
-// threadList is the stored feed cut to its open threads. A bundle with no feed
-// has none, and was never fetched.
 func threadList(root *servedRoot, stored any) (*jq.Obj, error) {
 	var feed struct {
 		FetchedAt string            `json:"fetched_at"`
@@ -219,7 +201,6 @@ func threadList(root *servedRoot, stored any) (*jq.Obj, error) {
 	return jq.NewObj("root", root.ID, "fetched_at", fetchedAt, "truncated", feed.Truncated, "threads", open), nil
 }
 
-// openThreads is each unresolved thread with where it sits.
 func openThreads(root *servedRoot, raws []json.RawMessage) ([]any, error) {
 	open := []any{}
 	for _, raw := range raws {
@@ -240,7 +221,6 @@ func openThreads(root *servedRoot, raws []json.RawMessage) ([]any, error) {
 	return open, nil
 }
 
-// placedThread is the part of a thread that says where it sits.
 type placedThread struct {
 	Line      *int   `json:"line"`
 	StartLine *int   `json:"start_line"`
@@ -248,8 +228,6 @@ type placedThread struct {
 	Resolved  bool   `json:"resolved"`
 }
 
-// place is the thread's document and range. A path that leaves the root has
-// neither, and a thread on the whole file has no range.
 func (t *placedThread) place(root *servedRoot) (uri, at any) {
 	if t.Path == "" || confineRel(t.Path) != nil {
 		return nil, nil
@@ -264,8 +242,6 @@ func (t *placedThread) place(root *servedRoot) (uri, at any) {
 	return root.uriFor(t.Path), lineRange(start, *t.Line)
 }
 
-// listTarget reads a list command's one argument as strictly as a write's and
-// finds the served root it names. ok is false once answered.
 func (s *Server) listTarget(msg *rpcMessage, params *executeCommandParams) (listArgument, ReadModel, servedRoot, bool) {
 	arg, problem := listArgumentOf(params)
 	if problem != "" {
@@ -284,8 +260,6 @@ func (s *Server) listTarget(msg *rpcMessage, params *executeCommandParams) (list
 	return arg, nil, servedRoot{}, false
 }
 
-// listArgumentOf reads a list command's one argument; problem says what is
-// wrong with it, or is empty.
 func listArgumentOf(params *executeCommandParams) (arg listArgument, problem string) {
 	usage := params.Command + ` takes one argument {"root", "bundle"}`
 	if params.Command == CommandFindings {
@@ -301,8 +275,6 @@ func listArgumentOf(params *executeCommandParams) (arg listArgument, problem str
 	return arg, arg.badFilter(params.Command)
 }
 
-// badFilter names a filter value no finding can match, so a typo is refused
-// rather than answered with an empty list.
 func (a *listArgument) badFilter(command string) string {
 	if !slices.Contains([]string{"", stateAll, statusOpen, stateTriaged}, a.State) {
 		return command + ` state is "open", "triaged", or "all", got ` + quote(a.State)

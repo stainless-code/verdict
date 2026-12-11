@@ -9,8 +9,6 @@ import (
 	packcore "github.com/stainless-code/verdict/internal/core/pack"
 )
 
-// runCheck resolves one path through the same layers, trusted-base pack
-// toggles, and globs a review uses, and reports the ordered result.
 func runCheck(ctx context.Context, r *cli.Runner, read Request, path string) int {
 	read.PackFS = skillfs.FS
 	read.Commander = coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}

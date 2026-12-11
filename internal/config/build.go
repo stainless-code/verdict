@@ -8,19 +8,11 @@ import (
 )
 
 const (
-	// fieldNameKey is the required human label on scopes and clauses.
-	fieldNameKey = "name"
-	// msgMissingField names a missing required key.
+	fieldNameKey    = "name"
 	msgMissingField = "%s: missing required field %q"
-	// keySep joins a parent path to a child field name.
-	keySep = "."
+	keySep          = "."
 )
 
-// buildConfig validates the semantic rules and constructs the typed
-// configuration. Unknown fields are already refused; every value below is
-// checked for null placement, range, enum, glob, and cross-field shape
-// before it reaches the typed struct, so the runtime never casts blindly.
-// rootLocation names the document root in field-path refusals.
 const rootLocation = "$"
 
 func buildConfig(root map[string]any) (*core.Config, *core.RefusalError) {
@@ -72,8 +64,6 @@ func buildConfigViews(cfg *core.Config, root map[string]any) *core.RefusalError 
 	return buildConfigTail(cfg, root)
 }
 
-// buildConfigTail validates scopes, profiles, the default profile, and
-// the cross-field references between them.
 func buildConfigTail(cfg *core.Config, root map[string]any) *core.RefusalError {
 	var ref *core.RefusalError
 	if cfg.Scopes, ref = presentNested(root, "scopes", rootLocation, func(raw any, _ string) ([]core.ConfigScope, *core.RefusalError) {
@@ -100,8 +90,6 @@ func buildConfigTail(cfg *core.Config, root map[string]any) *core.RefusalError {
 	return checkCrossRefs(cfg)
 }
 
-// checkCrossRefs enforces the name contracts spanning sections: unique
-// clause names, unique scope names, and resolvable profile references.
 func checkCrossRefs(cfg *core.Config) *core.RefusalError {
 	if ref := checkClauseNames(cfg); ref != nil {
 		return ref
@@ -112,10 +100,6 @@ func checkCrossRefs(cfg *core.Config) *core.RefusalError {
 	return checkScopeProfileRefs(cfg)
 }
 
-// presentNested parses one optional nested object or array: absent reads
-// the zero value, present parses through the caller's builder — including
-// an explicit null, which refuses as misplaced through the builder's
-// shape check.
 func presentNested[T any](obj map[string]any, key, path string, build func(any, string) (T, *core.RefusalError)) (T, *core.RefusalError) {
 	var zero T
 	raw, ok := obj[key]
@@ -125,8 +109,6 @@ func presentNested[T any](obj map[string]any, key, path string, build func(any, 
 	return build(raw, path+keySep+key)
 }
 
-// presentValue parses one optional scalar key: absent reads nil, present
-// parses through the caller's validator.
 func presentValue[T any](obj map[string]any, key, path string, parse func(any, string) (T, *core.RefusalError)) (*T, *core.RefusalError) {
 	raw, ok := obj[key]
 	if !ok {
@@ -139,11 +121,8 @@ func presentValue[T any](obj map[string]any, key, path string, parse func(any, s
 	return &val, nil
 }
 
-// stringSliceParser validates one string-slice value at its path.
 type stringSliceParser = func(any, string) ([]string, *core.RefusalError)
 
-// presentStrings parses one optional string-slice key through the caller's
-// element validator: absent reads nil.
 func presentStrings(obj map[string]any, key, path string, parse stringSliceParser) ([]string, *core.RefusalError) {
 	raw, ok := obj[key]
 	if !ok {
@@ -152,14 +131,12 @@ func presentStrings(obj map[string]any, key, path string, parse stringSliceParse
 	return parse(raw, path+keySep+key)
 }
 
-// presentEnum parses one optional vocabulary key.
 func presentEnum(obj map[string]any, key, path string, vocab []string) (*string, *core.RefusalError) {
 	return presentValue(obj, key, path, func(raw any, at string) (string, *core.RefusalError) {
 		return asEnum(raw, at, vocab)
 	})
 }
 
-// requiredString reads one required non-empty string key.
 func requiredString(obj map[string]any, key, path, code string) (string, *core.RefusalError) {
 	raw, ok := obj[key]
 	if !ok {
@@ -226,7 +203,6 @@ func readEnumString(obj map[string]any, key, path string, vocab []string) (strin
 	return *value, nil
 }
 
-// buildIndex validates the local index caps.
 func buildIndex(raw any, path string) (*core.ConfigIndex, *core.RefusalError) {
 	obj, ref := asObject(raw, path)
 	if ref != nil {
@@ -253,12 +229,10 @@ func buildIndex(raw any, path string) (*core.ConfigIndex, *core.RefusalError) {
 	return out, err
 }
 
-// countAtLeastOne reads one positive count.
 func countAtLeastOne(raw any, path string) (int, *core.RefusalError) {
 	return boundedCount(raw, path, 1)
 }
 
-// buildDefaults validates the optional defaults object.
 func buildDefaults(raw any, path string) (*core.ConfigDefaults, *core.RefusalError) {
 	obj, ref := asObject(raw, path)
 	if ref != nil {
@@ -271,8 +245,6 @@ func buildDefaults(raw any, path string) (*core.ConfigDefaults, *core.RefusalErr
 	return out, buildDefaultsTail(obj, path, out)
 }
 
-// buildDefaultsHead validates the spend and capacity defaults: panel,
-// budget, byte cap, chunk opt-in, and the knowledge-base policy.
 func buildDefaultsHead(obj map[string]any, path string, out *core.ConfigDefaults) *core.RefusalError {
 	var ref, err *core.RefusalError
 	if out.Panel, ref = presentStrings(obj, "panel", path, func(raw any, at string) ([]string, *core.RefusalError) {
@@ -296,14 +268,11 @@ func buildDefaultsHead(obj map[string]any, path string, out *core.ConfigDefaults
 	return ref
 }
 
-// spec_coverage_min bounds (inclusive percent).
 const (
 	specCoverageMinLo = 1
 	specCoverageMinHi = 100
 )
 
-// buildDefaultsTail validates the advisory, display, and evidence defaults:
-// effort, the two severity floors, and spec_coverage_min.
 func buildDefaultsTail(obj map[string]any, path string, out *core.ConfigDefaults) *core.RefusalError {
 	var err *core.RefusalError
 	if out.Effort, err = presentEnum(obj, "effort", path, effortEnum); err != nil {
@@ -334,8 +303,6 @@ func buildDefaultsTail(obj map[string]any, path string, out *core.ConfigDefaults
 	return err
 }
 
-// buildKBPolicy validates the nested retirement quorum and ceiling.
-// Absent reads nil; present must be an object.
 func buildKBPolicy(raw any, path string) (*core.ConfigKBPolicy, *core.RefusalError) {
 	obj, ref := asObject(raw, path)
 	if ref != nil {
@@ -361,7 +328,6 @@ func buildKBPolicy(raw any, path string) (*core.ConfigKBPolicy, *core.RefusalErr
 	return out, nil
 }
 
-// buildRequirements validates the optional requirements object.
 func buildRequirements(raw any, path string) (*core.ConfigRequirements, *core.RefusalError) {
 	obj, ref := asObject(raw, path)
 	if ref != nil {
@@ -439,8 +405,6 @@ func buildTriggerTail(obj map[string]any, path string, out *core.ConfigTrigger) 
 	return ref
 }
 
-// buildClauseList validates an optional non-empty clause array. Absent
-// reads nil; present must hold at least one clause.
 func buildClauseList(raw any, path string) ([]core.BlockClause, *core.RefusalError) {
 	items, ref := asArray(raw, path)
 	if ref != nil {
@@ -460,7 +424,6 @@ func buildClauseList(raw any, path string) ([]core.BlockClause, *core.RefusalErr
 	return out, nil
 }
 
-// buildClause validates one blocking clause.
 func buildClause(raw any, path string) (core.BlockClause, *core.RefusalError) {
 	var zero core.BlockClause
 	obj, ref := asObject(raw, path)
@@ -490,7 +453,6 @@ func buildClause(raw any, path string) (core.BlockClause, *core.RefusalError) {
 	return out, nil
 }
 
-// requiredEnum reads one required vocabulary key.
 func requiredEnum(obj map[string]any, key, path string, vocab []string, code string) (string, *core.RefusalError) {
 	raw, ok := obj[key]
 	if !ok {
@@ -503,7 +465,6 @@ func requiredEnum(obj map[string]any, key, path string, vocab []string, code str
 	return val, nil
 }
 
-// buildScopes validates the optional scope array, possibly empty.
 func buildScopes(raw any) ([]core.ConfigScope, *core.RefusalError) {
 	items, ref := asArray(raw, "$.scopes")
 	if ref != nil {
@@ -520,9 +481,6 @@ func buildScopes(raw any) ([]core.ConfigScope, *core.RefusalError) {
 	return out, nil
 }
 
-// buildScope validates one path-scoped entry and its presence rules: at
-// least one of profile, defaults, or requirements must be present, and a
-// named profile never combines with inline defaults.
 func buildScope(raw any, path string) (core.ConfigScope, *core.RefusalError) {
 	var zero core.ConfigScope
 	obj, ref := scopeObject(raw, path)
@@ -552,9 +510,6 @@ func scopeObject(raw any, path string) (map[string]any, *core.RefusalError) {
 	return obj, nil
 }
 
-// checkScopeRules enforces the scope presence contract: at least one of
-// profile, defaults, or requirements, and never profile with inline
-// defaults.
 func checkScopeRules(out *core.ConfigScope, path string) *core.RefusalError {
 	if out.Profile == nil && out.Defaults == nil && out.Requirements == nil {
 		return refuse(CodeBadScope, "%s: a scope needs one of profile, defaults, or requirements", path)
@@ -565,9 +520,6 @@ func checkScopeRules(out *core.ConfigScope, path string) *core.RefusalError {
 	return nil
 }
 
-// buildScopeInputs validates the optional resolution inputs: inline
-// exclude globs, the named profile, inline defaults, and inline
-// requirements.
 func buildScopeInputs(obj map[string]any, path string, out *core.ConfigScope) *core.RefusalError {
 	var ref *core.RefusalError
 	if out.Exclude, ref = presentStrings(obj, "exclude", path, func(raw any, at string) ([]string, *core.RefusalError) {
@@ -587,8 +539,6 @@ func buildScopeInputs(obj map[string]any, path string, out *core.ConfigScope) *c
 	return ref
 }
 
-// requiredGlobs reads one required portable-glob array with at least
-// minLen entries.
 func requiredGlobs(obj map[string]any, key, path string, minLen int) ([]string, *core.RefusalError) {
 	raw, ok := obj[key]
 	if !ok {
@@ -601,8 +551,6 @@ func requiredGlobs(obj map[string]any, key, path string, minLen int) ([]string, 
 	return paths, nil
 }
 
-// remapScope keeps bad-requirement for inline requirement problems inside
-// a scope and maps every other inline-defaults problem onto bad-scope.
 func remapScope(_ any, _ string, ref *core.RefusalError) *core.RefusalError {
 	if ref.Code == CodeBadRequirement {
 		return ref
@@ -610,8 +558,6 @@ func remapScope(_ any, _ string, ref *core.RefusalError) *core.RefusalError {
 	return remap(nil, "", ref, CodeBadScope)
 }
 
-// buildProfiles validates the optional profile map. Member keys are
-// profile names; empty names refuse.
 func buildProfiles(raw any) (map[string]core.ConfigProfile, *core.RefusalError) {
 	obj, ref := asObject(raw, "$.profiles")
 	if ref != nil {
@@ -631,7 +577,6 @@ func buildProfiles(raw any) (map[string]core.ConfigProfile, *core.RefusalError) 
 	return out, nil
 }
 
-// addProfile validates one named profile value, refusing empty names.
 func addProfile(obj map[string]any, name string) (core.ConfigProfile, *core.RefusalError) {
 	var zero core.ConfigProfile
 	if len(name) == 0 {
@@ -640,7 +585,6 @@ func addProfile(obj map[string]any, name string) (core.ConfigProfile, *core.Refu
 	return buildProfile(obj[name], "$.profiles."+name)
 }
 
-// buildProfile validates one named work profile.
 func buildProfile(raw any, path string) (core.ConfigProfile, *core.RefusalError) {
 	var zero core.ConfigProfile
 	obj, ref := asObject(raw, path)
@@ -663,8 +607,6 @@ func buildProfile(raw any, path string) (core.ConfigProfile, *core.RefusalError)
 	return out, nil
 }
 
-// checkClauseNames enforces file-wide clause-name uniqueness across the
-// root and every scope's inline requirements.
 func checkClauseNames(cfg *core.Config) *core.RefusalError {
 	seen := map[string]string{}
 	if cfg.Requirements != nil {
@@ -687,7 +629,6 @@ func noteScopeClauseNames(seen map[string]string, scope *core.ConfigScope, si in
 	return noteClauseNames(seen, scope.Requirements.BlockClauses, scopePath(si)+".requirements")
 }
 
-// noteClauseNames records one clause list, refusing on the first repeat.
 func noteClauseNames(seen map[string]string, clauses []core.BlockClause, base string) *core.RefusalError {
 	for i := range clauses {
 		path := fmt.Sprintf("%s.block_clauses[%d]", base, i)
@@ -699,7 +640,6 @@ func noteClauseNames(seen map[string]string, clauses []core.BlockClause, base st
 	return nil
 }
 
-// checkScopeNames enforces scope-name uniqueness.
 func checkScopeNames(cfg *core.Config) *core.RefusalError {
 	seen := map[string]int{}
 	for i := range cfg.Scopes {
@@ -711,9 +651,6 @@ func checkScopeNames(cfg *core.Config) *core.RefusalError {
 	return nil
 }
 
-// checkScopeProfileRefs refuses a scope naming a profile the file never
-// defines. The contract resolves `profile` as a name from `profiles`, so
-// a dangling reference is a scope problem, not a silent default.
 func checkScopeProfileRefs(cfg *core.Config) *core.RefusalError {
 	for i := range cfg.Scopes {
 		profile := cfg.Scopes[i].Profile
@@ -727,8 +664,6 @@ func checkScopeProfileRefs(cfg *core.Config) *core.RefusalError {
 	return nil
 }
 
-// remap rewrites a generic shape refusal onto the owning layer's code,
-// preserving refusals that already carry a layer code.
 func remap(_ any, _ string, ref *core.RefusalError, code string) *core.RefusalError {
 	if ref.Code == CodeBadRequirement || ref.Code == CodeBadScope {
 		return ref

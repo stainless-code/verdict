@@ -19,10 +19,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestRuntimeReportOutputValidates proves the runtime report response (a)
-// validates against the generated envelope schema, including the reportData
-// definition, and (b) round-trips through the modeled shapes field for
-// field.
 func TestRuntimeReportOutputValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	resp := runReportFixture(t, &reportcore.Flags{Cost: true})
@@ -54,10 +50,6 @@ func TestRuntimeReportOutputValidates(t *testing.T) {
 	}
 }
 
-// TestRuntimeGateOutputValidates proves the gate verdict the service composes
-// validates against the reportGate definition and round-trips through the
-// modeled shape, with the head dimension (the comparison `report
-// --completeness` used to publish) in it. The report data carries neither.
 func TestRuntimeGateOutputValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	resp := runReportFixture(t, &reportcore.Flags{
@@ -82,7 +74,6 @@ func TestRuntimeGateOutputValidates(t *testing.T) {
 	}
 }
 
-// headDimension returns the head dimension of a modeled gate, or nil.
 func headDimension(gate ReportGate) *core.GateDimension {
 	for i := range gate.Dimensions {
 		if gate.Dimensions[i].ID == "head" {
@@ -92,7 +83,6 @@ func headDimension(gate ReportGate) *core.GateDimension {
 	return nil
 }
 
-// reportKeys lists the top-level keys of one wire object.
 func reportKeys(t *testing.T, wire []byte) map[string]bool {
 	t.Helper()
 	var keys map[string]json.RawMessage
@@ -106,7 +96,6 @@ func reportKeys(t *testing.T, wire []byte) map[string]bool {
 	return out
 }
 
-// TestRuntimeRefusalOutputValidates proves a refusal envelope validates too.
 func TestRuntimeRefusalOutputValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	env := core.RenderEnvelope("report", "acme/app", "5101", "2026-11-02T12:00:00Z", "",
@@ -119,8 +108,6 @@ func TestRuntimeRefusalOutputValidates(t *testing.T) {
 	}
 }
 
-// runReportFixture builds a hermetic bundle and runs the report service under
-// flags.
 func runReportFixture(t *testing.T, flags *reportcore.Flags) *reportcore.Response {
 	t.Helper()
 	dir := t.TempDir()
@@ -148,7 +135,6 @@ func runReportFixture(t *testing.T, flags *reportcore.Flags) *reportcore.Respons
 	return resp
 }
 
-// fixtureFinding renders one valid store entry.
 func fixtureFinding() string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Usable body.","suggestion":null,` +
@@ -158,7 +144,6 @@ func fixtureFinding() string {
 		`"rationale":"","history":[]}`
 }
 
-// writeFixture writes one fixture file, creating parents.
 func writeFixture(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -169,10 +154,6 @@ func writeFixture(t *testing.T, path, content string) {
 	}
 }
 
-// seedControls snapshots the sandbox's controls into a bundle through the
-// head opt-out and writes the run bundle that binds them, standing in for
-// fetch's base resolution: a snapshot without its run bundle is deletion,
-// not legacy, and the verbs refuse it.
 func seedControls(t *testing.T, bundleDir string) {
 	t.Helper()
 	base := strings.Repeat("b", 40)
@@ -194,7 +175,6 @@ func seedControls(t *testing.T, bundleDir string) {
 	}
 }
 
-// loadSchemaDocument reads one committed schema as a generic document.
 func loadSchemaDocument(t *testing.T, name string) map[string]any {
 	t.Helper()
 	root, err := RepoRoot()
@@ -212,7 +192,6 @@ func loadSchemaDocument(t *testing.T, name string) map[string]any {
 	return doc
 }
 
-// defOf returns one $defs entry.
 func defOf(t *testing.T, doc map[string]any, name string) any {
 	t.Helper()
 	defs, ok := doc["$defs"].(map[string]any)
@@ -226,8 +205,6 @@ func defOf(t *testing.T, doc map[string]any, name string) any {
 	return def
 }
 
-// unmarshalWire renders an ordered wire value to JSON and decodes it into
-// out with number fidelity.
 func unmarshalWire(t *testing.T, wire any, out any) {
 	t.Helper()
 	raw := []byte(wireJSON(t, wire))
@@ -238,7 +215,6 @@ func unmarshalWire(t *testing.T, wire any, out any) {
 	}
 }
 
-// decodeWire renders and re-decodes an ordered wire value.
 func decodeWire(t *testing.T, wire any) any {
 	t.Helper()
 	var v any
@@ -246,7 +222,6 @@ func decodeWire(t *testing.T, wire any) any {
 	return v
 }
 
-// wireJSON renders one ordered wire value as jq-pretty JSON.
 func wireJSON(t *testing.T, wire any) string {
 	t.Helper()
 	if obj, ok := wire.(interface{ MarshalPretty() string }); ok {
@@ -259,9 +234,6 @@ func wireJSON(t *testing.T, wire any) string {
 	return string(raw)
 }
 
-// validateWire validates v against schema through the production checker
-// (internal/schemacheck), the same code the shipped `schemas/validate.sh`
-// runs, so a fixture cannot pass one side and fail the other.
 func validateWire(t *testing.T, doc map[string]any, path string, schema, v any) {
 	t.Helper()
 	for _, failure := range schemacheck.Validate(doc, schema, v) {
@@ -269,8 +241,6 @@ func validateWire(t *testing.T, doc map[string]any, path string, schema, v any) 
 	}
 }
 
-// validationError renders the first failure of one schema check as an error,
-// so a caller that wants a single error keeps the pre-promotion signature.
 func validationError(doc, schema, value any) error {
 	failures := schemacheck.Validate(doc, schema, value)
 	if len(failures) == 0 {
@@ -279,9 +249,6 @@ func validationError(doc, schema, value any) error {
 	return errors.New(failures[0].String())
 }
 
-// TestEnvelopeRejectsBadTimestamp pins the acceptance case the test-only
-// validator used to accept: an envelope whose `at` is not RFC 3339 fails the
-// conformance path, exactly as the shipped checker refused it.
 func TestEnvelopeRejectsBadTimestamp(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	env := core.RenderEnvelope("report", "acme/app", "5101", "2026-11-02T12:00:00Z", "",
@@ -300,9 +267,6 @@ func TestEnvelopeRejectsBadTimestamp(t *testing.T) {
 	}
 }
 
-// TestUsageRejectsNegativeUsd pins the other acceptance case: a usage record
-// with a negative measured price is rejected, which the test-only validator
-// accepted because it ignored `minimum`.
 func TestUsageRejectsNegativeUsd(t *testing.T) {
 	doc := loadSchemaDocument(t, "usage.schema.json")
 	record := `{"schema_version":"1","source":"claude-code",` +
@@ -318,9 +282,6 @@ func TestUsageRejectsNegativeUsd(t *testing.T) {
 	}
 }
 
-// TestCorpusRejectsNonpositiveAlsoLines proves the generated corpus schema
-// agrees with the calibrate runtime on alternate-anchor bounds: [0] and [-1]
-// fail validation while a positive anchor passes.
 func TestCorpusRejectsNonpositiveAlsoLines(t *testing.T) {
 	doc := loadSchemaDocument(t, "corpus.schema.json")
 	assertAlsoLinesAccepts(t, doc, "[8]")
@@ -328,8 +289,6 @@ func TestCorpusRejectsNonpositiveAlsoLines(t *testing.T) {
 	assertAlsoLinesRejects(t, doc, "[-1]")
 }
 
-// TestCorpusAlsoLinesMinimumLivesOnItems proves the bound sits on the array
-// items, never on the array itself.
 func TestCorpusAlsoLinesMinimumLivesOnItems(t *testing.T) {
 	doc := loadSchemaDocument(t, "corpus.schema.json")
 	also := alsoLinesSchema(t, doc)
@@ -346,7 +305,6 @@ func TestCorpusAlsoLinesMinimumLivesOnItems(t *testing.T) {
 	}
 }
 
-// assertAlsoLinesAccepts fails when a positive anchor does not validate.
 func assertAlsoLinesAccepts(t *testing.T, doc map[string]any, lines string) {
 	t.Helper()
 	value := decodeJSONText(t, corpusBugWithLines(lines))
@@ -355,7 +313,6 @@ func assertAlsoLinesAccepts(t *testing.T, doc map[string]any, lines string) {
 	}
 }
 
-// assertAlsoLinesRejects fails when a nonpositive anchor validates.
 func assertAlsoLinesRejects(t *testing.T, doc map[string]any, lines string) {
 	t.Helper()
 	value := decodeJSONText(t, corpusBugWithLines(lines))
@@ -365,13 +322,11 @@ func assertAlsoLinesRejects(t *testing.T, doc map[string]any, lines string) {
 	}
 }
 
-// corpusBugWithLines renders one minimal corpus case with the given anchors.
 func corpusBugWithLines(lines string) string {
 	return `{"schema_version":"1","id":"x","kind":"seeded","provenance":{"kind":"seeded","injected":"x"},` +
 		`"bugs":[{"path":"a","line":10,"kind":"k","severity":"critical","also_lines":` + lines + `}]}`
 }
 
-// alsoLinesSchema returns the generated also_lines subschema.
 func alsoLinesSchema(t *testing.T, doc map[string]any) map[string]any {
 	t.Helper()
 	bug := defOf(t, doc, "bug")
@@ -386,7 +341,6 @@ func alsoLinesSchema(t *testing.T, doc map[string]any) map[string]any {
 	return also
 }
 
-// decodeJSONText decodes one JSON literal with number fidelity.
 func decodeJSONText(t *testing.T, text string) any {
 	t.Helper()
 	value, err := schemacheck.Decode([]byte(text))
@@ -396,8 +350,6 @@ func decodeJSONText(t *testing.T, text string) any {
 	return value
 }
 
-// compareReportData asserts every modeled report field round-trips.
-//
 //nolint:gocognit,revive,cyclop // one assertion block per modeled field group
 func compareReportData(t *testing.T, got *core.ReportData, modeled *ReportData) {
 	t.Helper()
@@ -439,8 +391,6 @@ func compareReportData(t *testing.T, got *core.ReportData, modeled *ReportData) 
 	}
 }
 
-// TestRuntimeThreadsOutputValidates proves a normalized thread feed (the
-// shape fetch writes) validates against the generated threads schema.
 func TestRuntimeThreadsOutputValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "threads.schema.json")
 	line, side := 3, "RIGHT"

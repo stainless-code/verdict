@@ -12,21 +12,15 @@ import (
 	"github.com/stainless-code/verdict/internal/core/query"
 )
 
-// The runes encoding/json writes raw but a terminal obeys: two C1 controls
-// (U+009B is a CSI) and two bidi controls. They are built from code points so
-// no editor or tool rewrites the source.
 var controlRunes = []rune{0x85, 0x9B, 0x202E, 0x2066}
 
-// hostileBody is a finding body that carries every control rune.
 func hostileBody() string {
 	return "Usable body" + string(controlRunes[0]) + " here" + string(controlRunes[1]) +
 		"[2J with enough" + string(controlRunes[2]) + " substance" + string(controlRunes[3]) + " to post."
 }
 
-// escaped is the lowercase `\uXXXX` spelling the wire must carry for r.
 func escaped(r rune) string { return fmt.Sprintf("%cu%04x", '\\', r) }
 
-// assertNoRawControls fails when wire carries a control rune unescaped.
 func assertNoRawControls(t *testing.T, wire string) {
 	t.Helper()
 	for _, r := range controlRunes {
@@ -36,9 +30,6 @@ func assertNoRawControls(t *testing.T, wire string) {
 	}
 }
 
-// TestResponseEscapesC1AndBidiControls proves a finding's PR-derived text
-// reaches a serve response with the controls escaped and decodes to the same
-// string.
 func TestResponseEscapesC1AndBidiControls(t *testing.T) {
 	t.Parallel()
 	files := fixtureFiles()
@@ -65,8 +56,6 @@ func TestResponseEscapesC1AndBidiControls(t *testing.T) {
 	}
 }
 
-// TestProblemBodyEscapesControls covers the transport-error writer, which
-// marshals its own body rather than rendering an envelope.
 func TestProblemBodyEscapesControls(t *testing.T) {
 	t.Parallel()
 	rec := httptest.NewRecorder()
@@ -78,9 +67,6 @@ func TestProblemBodyEscapesControls(t *testing.T) {
 	}
 }
 
-// decodedHasBody reports whether the decoded document carries the hostile
-// body as one string value (re-encoding leaves the control runes raw, so the
-// encoded body is a substring exactly when some string equals it).
 func decodedHasBody(t *testing.T, v any) bool {
 	t.Helper()
 	doc, err := json.Marshal(v)

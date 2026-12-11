@@ -40,8 +40,6 @@ func (b *Block) add(content string, old, changed bool) {
 	}
 }
 
-// lineContent is a body line without its side marker. A `\` marker after it
-// says the file has no newline there.
 func lineContent(text string) string {
 	line, rest, _ := strings.Cut(text, newline)
 	if line != "" {

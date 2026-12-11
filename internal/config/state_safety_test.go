@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// symlinkFixture builds a repository root whose .verdict is a symlink to
-// target, returning the root and the link target for untouched checks.
 func symlinkFixture(t *testing.T, target string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -21,8 +19,6 @@ func symlinkFixture(t *testing.T, target string) string {
 	return root
 }
 
-// dirEntries lists directory names: symlink escapes must leave the
-// target exactly as found.
 func dirEntries(t *testing.T, dir string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -36,8 +32,6 @@ func dirEntries(t *testing.T, dir string) []string {
 	return names
 }
 
-// escapeFixture builds a directory outside the repository holding one
-// marker file: any write through an escaping link would land beside it.
 func escapeFixture(t *testing.T) string {
 	t.Helper()
 	outside := t.TempDir()
@@ -47,8 +41,6 @@ func escapeFixture(t *testing.T) string {
 	return outside
 }
 
-// assertUntouched fails when a refused write left anything behind: the
-// link target must still hold exactly its marker file.
 func assertUntouched(t *testing.T, dir string) {
 	t.Helper()
 	if got := dirEntries(t, dir); len(got) != 1 || got[0] != "marker.txt" {
@@ -56,8 +48,6 @@ func assertUntouched(t *testing.T, dir string) {
 	}
 }
 
-// assertSymlinkOrEscapeRefusal fails unless the call refused with the
-// symlink message or the outside-the-repository message.
 func assertSymlinkOrEscapeRefusal(t *testing.T, err error, what string) {
 	t.Helper()
 	if err == nil {
@@ -68,9 +58,6 @@ func assertSymlinkOrEscapeRefusal(t *testing.T, err error, what string) {
 	}
 }
 
-// TestEnsureStateIgnoreRefusesVerdictSymlinkOutside pins the escape rule:
-// a .verdict symlink pointing out of the repository refuses, and the
-// link target gains no state files.
 func TestEnsureStateIgnoreRefusesVerdictSymlinkOutside(t *testing.T) {
 	outside := escapeFixture(t)
 	root := symlinkFixture(t, outside)
@@ -78,9 +65,6 @@ func TestEnsureStateIgnoreRefusesVerdictSymlinkOutside(t *testing.T) {
 	assertUntouched(t, outside)
 }
 
-// TestEnsureStateIgnoreRefusesVerdictSymlinkInside pins the unrelated
-// target rule: even an in-repository .verdict symlink refuses, because
-// the link target is not the managed directory.
 func TestEnsureStateIgnoreRefusesVerdictSymlinkInside(t *testing.T) {
 	r := symlinkInside(t)
 	if err := NewLayout(r).EnsureStateIgnore(); err == nil {
@@ -93,8 +77,6 @@ func TestEnsureStateIgnoreRefusesVerdictSymlinkInside(t *testing.T) {
 	}
 }
 
-// symlinkInside builds a root whose .verdict links at a sibling directory
-// inside the same root.
 func symlinkInside(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -108,9 +90,6 @@ func symlinkInside(t *testing.T) string {
 	return root
 }
 
-// TestEnsureStateIgnoreRefusesGitignoreSymlink pins the overwrite rule:
-// a symlinked ignore file is never written through, and its target is
-// left byte-identical.
 func TestEnsureStateIgnoreRefusesGitignoreSymlink(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, VerdictDir), 0o755); err != nil {
@@ -134,8 +113,6 @@ func TestEnsureStateIgnoreRefusesGitignoreSymlink(t *testing.T) {
 	}
 }
 
-// TestEnsureStateDirRefusesStateSymlink pins the state-root rule: a
-// symlinked state directory refuses before any bundle lands outside.
 func TestEnsureStateDirRefusesStateSymlink(t *testing.T) {
 	outside := escapeFixture(t)
 	layout := NewLayout(t.TempDir())
@@ -149,9 +126,6 @@ func TestEnsureStateDirRefusesStateSymlink(t *testing.T) {
 	assertUntouched(t, outside)
 }
 
-// symlinkedBundleFixture builds a layout whose state home carries name as a
-// symlink to a sibling directory inside the root, returning the link target a
-// refused write would land in.
 func symlinkedBundleFixture(t *testing.T, name string) (Layout, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -169,15 +143,11 @@ func symlinkedBundleFixture(t *testing.T, name string) (Layout, string) {
 	return layout, target
 }
 
-// bundleSymlinkMessage is the refusal one symlinked bundle directory renders.
 func bundleSymlinkMessage(name string) string {
 	return filepath.Join(VerdictDir, StateDirName, name) + " is a symlink: refusing to write through it" +
 		"; replace the link with a real file or directory, then re-run"
 }
 
-// TestRefuseBundleSymlinkRefusesALinkedBundle pins the bundle-leaf rule on the
-// check-only gate: a symlinked bundle directory refuses typed and nothing is
-// written through the link.
 func TestRefuseBundleSymlinkRefusesALinkedBundle(t *testing.T) {
 	layout, target := symlinkedBundleFixture(t, "local-mine")
 	serr := layout.RefuseBundleSymlink("local-mine")
@@ -193,8 +163,6 @@ func TestRefuseBundleSymlinkRefusesALinkedBundle(t *testing.T) {
 	}
 }
 
-// TestEnsureBundleDirRefusesALinkedBundle pins the same refusal on the gate
-// that creates the directory, so no caller can skip it by creating first.
 func TestEnsureBundleDirRefusesALinkedBundle(t *testing.T) {
 	layout, target := symlinkedBundleFixture(t, "local-mine")
 	serr := layout.EnsureBundleDir("local-mine")
@@ -209,9 +177,6 @@ func TestEnsureBundleDirRefusesALinkedBundle(t *testing.T) {
 	}
 }
 
-// TestRefuseBundleSymlinkCreatesNothing pins the absent half: the refusal check
-// answers for a bundle that does not exist yet and leaves the state home as it
-// found it, so a run that fails before its gate creates no bundle.
 func TestRefuseBundleSymlinkCreatesNothing(t *testing.T) {
 	layout := NewLayout(t.TempDir())
 	if err := layout.EnsureStateDir(); err != nil {
@@ -225,9 +190,6 @@ func TestRefuseBundleSymlinkCreatesNothing(t *testing.T) {
 	}
 }
 
-// TestEnsureStateIgnoreRefusesStateNegations pins the loud-negation rule:
-// every negation able to match the state directory refuses naming the
-// line, and the ignore file stays byte-identical.
 func TestEnsureStateIgnoreRefusesStateNegations(t *testing.T) {
 	for _, line := range []string{"!/state/", "!state", "!/state", "!st*", "!*", "!**", "!state/*"} {
 		t.Run(line, func(t *testing.T) {
@@ -236,9 +198,6 @@ func TestEnsureStateIgnoreRefusesStateNegations(t *testing.T) {
 	}
 }
 
-// assertNegationRefused proves one operator negation refuses loudly
-// naming its line and leaves the ignore file byte-identical to what the
-// operator wrote.
 func assertNegationRefused(t *testing.T, line string) {
 	t.Helper()
 	layout, before := negationFixture(t, line)
@@ -253,8 +212,6 @@ func assertNegationRefused(t *testing.T, line string) {
 	}
 }
 
-// negationFixture builds a layout whose ignore file carries /state/ plus
-// the operator negation under test, returning the exact bytes on disk.
 func negationFixture(t *testing.T, line string) (Layout, string) {
 	t.Helper()
 	layout := NewLayout(t.TempDir())
@@ -268,9 +225,6 @@ func negationFixture(t *testing.T, line string) (Layout, string) {
 	return layout, before
 }
 
-// TestEnsureStateIgnorePreservesBenignNegations pins the preservation
-// boundary: file negations that cannot match the state directory stay
-// untouched while the state line is ensured.
 func TestEnsureStateIgnorePreservesBenignNegations(t *testing.T) {
 	root := t.TempDir()
 	layout := NewLayout(root)
@@ -290,8 +244,6 @@ func TestEnsureStateIgnorePreservesBenignNegations(t *testing.T) {
 	}
 }
 
-// checkIgnored reports whether git considers path ignored, running the
-// real ignore machinery instead of asserting line presence.
 func checkIgnored(t *testing.T, path string) bool {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -302,11 +254,6 @@ func checkIgnored(t *testing.T, path string) bool {
 	return cmd.Run() == nil
 }
 
-// TestEnsureStateGeneratedFilesStayIgnored proves the ignore contract
-// with git itself: preserved operator content plus the ensured lines
-// keep generated state ignored while the shared configuration stays
-// trackable. The `!*.json` negation is the sharp edge: it stays
-// preserved, and the nested `*` layer still holds state files ignored.
 func TestEnsureStateGeneratedFilesStayIgnored(t *testing.T) {
 	t.Chdir(t.TempDir())
 	gitRun(t, "init", "-q")
@@ -317,8 +264,6 @@ func TestEnsureStateGeneratedFilesStayIgnored(t *testing.T) {
 	if err := layout.EnsureStateDir(); err != nil {
 		t.Fatalf("EnsureStateDir: %v", err)
 	}
-	// Operator content with the sharp `!*.json` negation, then the
-	// generated files under test.
 	if err := os.WriteFile(layout.GitignoreFile(), []byte("# notes\n*.log\n!keep.log\n!*.json\n/state/\n/backtest/\n/index/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +287,6 @@ func TestEnsureStateGeneratedFilesStayIgnored(t *testing.T) {
 	assertTrackable(t, layout.ConfigFile(), "shared configuration")
 }
 
-// assertIgnored fails unless git's own ignore machinery ignores path.
 func assertIgnored(t *testing.T, path, what string) {
 	t.Helper()
 	if !checkIgnored(t, path) {
@@ -350,7 +294,6 @@ func assertIgnored(t *testing.T, path, what string) {
 	}
 }
 
-// assertTrackable fails when git ignores a path that must stay tracked.
 func assertTrackable(t *testing.T, path, what string) {
 	t.Helper()
 	if checkIgnored(t, path) {
@@ -358,8 +301,6 @@ func assertTrackable(t *testing.T, path, what string) {
 	}
 }
 
-// TestParseCreatesNoState pins the read-side contract: parsing never
-// creates the managed directory, so reads cannot edit shared config.
 func TestParseCreatesNoState(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)

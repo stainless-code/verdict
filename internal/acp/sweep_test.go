@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/mdoracle"
 )
 
-// TestStoredTextStaysInertInAnswers puts live Markdown into every stored
-// string a chat answer reads, and checks that no answer leaves it live.
 func TestStoredTextStaysInertInAnswers(t *testing.T) {
 	t.Parallel()
 	for _, value := range mdoracle.Poisons() {

@@ -15,27 +15,20 @@ import (
 )
 
 const (
-	cmdBundles  = "bundles"
-	cmdFindings = "findings"
-	cmdFinding  = "finding"
-	cmdCopy     = "copy"
-	// The caps bound stored text before it is sanitized: a listing summary, a
-	// finding body, a field, and a warning line.
+	cmdBundles   = "bundles"
+	cmdFindings  = "findings"
+	cmdFinding   = "finding"
+	cmdCopy      = "copy"
 	excerptRunes = 160
 	bodyRunes    = 4000
 	fieldRunes   = 200
 	warnRunes    = 300
 	// fenceMin is the shortest code fence Markdown allows.
-	fenceMin = 3
-	sigHint  = "bundle name and finding sig (a short prefix works)"
-	// noFinding answers a sig the bundle does not hold; a withheld finding
-	// answers the same, so the chat never says which of the two it was.
+	fenceMin  = 3
+	sigHint   = "bundle name and finding sig (a short prefix works)"
 	noFinding = "no such finding (or it is withheld)"
 )
 
-// command is one slash command: the usage a user types, the hint an editor
-// shows, and how many arguments it takes. The same table feeds the advertised
-// commands, the help answer, and the dispatch.
 type command struct {
 	name, args, hint, desc string
 	min, max               int
@@ -61,7 +54,6 @@ func commands() []command {
 
 func (c *command) usage() string { return "/" + c.name + " " + c.args }
 
-// availableCommands is the available_commands_update payload.
 func availableCommands() []map[string]any {
 	all := commands()
 	out := make([]map[string]any, 0, len(all))
@@ -73,7 +65,6 @@ func availableCommands() []map[string]any {
 	return out
 }
 
-// lookup finds the command a prompt's first word names.
 func lookup(word string) (*command, bool) {
 	all := commands()
 	for i := range all {
@@ -84,9 +75,6 @@ func lookup(word string) (*command, bool) {
 	return nil, false
 }
 
-// compose answers one prompt as markdown chunks, by the same query-layer reads
-// the extension methods make. Text that is not a command gets the help answer,
-// and a refusal is an answer too: only a failed read returns an error.
 func (s *Server) compose(ctx context.Context, text string) ([]string, error) {
 	cmd, args, reply := parse(text)
 	if cmd == nil {
@@ -106,8 +94,6 @@ func (s *Server) compose(ctx context.Context, text string) ([]string, error) {
 	return ans.render(cmd.name), nil
 }
 
-// parse reads a prompt as a command with its arguments, or returns the answer
-// to give instead: help for text that is no command, usage for a wrong arity.
 func parse(text string) (*command, []string, []string) {
 	fields := strings.Fields(text)
 	if len(fields) == 0 {
@@ -124,9 +110,6 @@ func parse(text string) (*command, []string, []string) {
 	return cmd, args, nil
 }
 
-// read makes the query-layer read one command names: the same read, with the
-// same refusals, as the matching verdict/ extension method.
-//
 //nolint:wrapcheck // the layer's typed refusal is the product error load renders.
 func (s *Server) read(ctx context.Context, name string, args []string) (*query.View, error) {
 	switch name {
@@ -144,9 +127,6 @@ func (s *Server) read(ctx context.Context, name string, args []string) (*query.V
 	return s.layer.Bundles(ctx, pattern)
 }
 
-// quiet reports a /finding read of a policy-withheld finding. findings/get
-// answers it for a named sig, but the chat refuses it as /copy does, so no
-// chat answer ever prints a withheld finding's text.
 func quiet(name string, view *query.View, err error) bool {
 	if err != nil || name != cmdFinding {
 		return false
@@ -155,10 +135,6 @@ func quiet(name string, view *query.View, err error) bool {
 	return readcommon.WithheldSource(item) != ""
 }
 
-// missingFinding reports a /finding or /copy whose read found no record in a
-// bundle that exists: the layer answers not-found for both a missing bundle
-// and an unknown or withheld sig, so one more read of the bundle tells them
-// apart. A missing bundle keeps its own answer.
 func (s *Server) missingFinding(ctx context.Context, name string, args []string, err error) bool {
 	if name != cmdFinding && name != cmdCopy || !errors.Is(err, query.ErrNotFound) {
 		return false
@@ -167,18 +143,12 @@ func (s *Server) missingFinding(ctx context.Context, name string, args []string,
 	return !errors.Is(derr, query.ErrNotFound)
 }
 
-// defaultFindings serves /findings with no bundle. The query layer exposes no
-// "latest" and a bundle row carries no timestamp, so none is invented: the
-// only bundle is used, and several are listed for the user to choose from.
 func (s *Server) defaultFindings(ctx context.Context) ([]string, error) {
 	view, err := s.layer.Bundles(ctx, "")
 	ans, early, err := load(view, err)
 	if ans == nil {
 		return early, err
 	}
-	// Only a complete listing of exactly one bundle names the default: a
-	// capped or partial one may hide others, so it is shown, with its
-	// warnings, for the user to choose from.
 	if len(ans.Rows) != 1 || ans.incomplete() {
 		chunks := ans.render(cmdBundles)
 		if len(ans.Rows) > 0 {
@@ -194,9 +164,6 @@ func (s *Server) defaultFindings(ctx context.Context) ([]string, error) {
 	return ans.render(cmdFindings), nil
 }
 
-// load decodes one composed view into the fields the markdown reads. A typed
-// refusal (a missing bundle, a traversal name, an unknown sig) comes back as
-// the answer chunks; any other failure comes back as the error.
 func load(view *query.View, err error) (*answer, []string, error) {
 	if err != nil {
 		if ref, ok := errors.AsType[*core.RefusalError](err); ok {
@@ -231,26 +198,22 @@ func helpChunks() []string {
 	return chunks
 }
 
-// answer is the union of the four views' fields the markdown reads.
 type answer struct {
 	Report struct {
 		Items []findingRow `json:"items"`
 	} `json:"report"`
-	Item     *findingRow `json:"item"`
-	Fix      *fixRow     `json:"fix"`
-	Repo     string      `json:"repo"`
-	Pr       string      `json:"pr"`
-	Prompt   string      `json:"prompt"`
-	Triage   string      `json:"triage"`
-	Rows     []bundleRow `json:"rows"`
-	Warnings []string    `json:"warnings"`
-	// Truncated and Partial are the listing's completeness receipt: the bundle
-	// cap or an unreadable bundle leaves rows out.
-	Truncated bool `json:"truncated"`
-	Partial   bool `json:"partial"`
+	Item      *findingRow `json:"item"`
+	Fix       *fixRow     `json:"fix"`
+	Repo      string      `json:"repo"`
+	Pr        string      `json:"pr"`
+	Prompt    string      `json:"prompt"`
+	Triage    string      `json:"triage"`
+	Rows      []bundleRow `json:"rows"`
+	Warnings  []string    `json:"warnings"`
+	Truncated bool        `json:"truncated"`
+	Partial   bool        `json:"partial"`
 }
 
-// incomplete reports a listing that may hold bundles it does not show.
 func (a *answer) incomplete() bool { return a.Truncated || a.Partial }
 
 type bundleRow struct {
@@ -262,8 +225,6 @@ type bundleRow struct {
 	Repo      string `json:"repo"`
 }
 
-// fixRow is the per-finding block /finding reads beside the record: the view
-// already publishes the locator there, as it does on every listed item.
 type fixRow struct {
 	Locator string `json:"locator"`
 }
@@ -387,8 +348,6 @@ func (a *answer) copyChunks() []string {
 	return append(chunks, "\n**Triage command**\n\n", fence(a.Triage, "sh"))
 }
 
-// fixLocator is the locator the show view publishes for the finding, falling
-// back to the item's own when a view carries no fix block.
 func (a *answer) fixLocator(f *findingRow) string {
 	if a.Fix != nil {
 		return a.Fix.Locator
@@ -396,8 +355,6 @@ func (a *answer) fixLocator(f *findingRow) string {
 	return f.Locator
 }
 
-// locatorOf reads one published locator: path[:line], a section's heading, or
-// "?" when the view published none, so a code span is never empty.
 func locatorOf(published string) string {
 	if published == "" {
 		return "?"
@@ -412,13 +369,10 @@ func deref(n *int) int {
 	return *n
 }
 
-// value renders one stored value as a capped code span.
 func value(stored string) string {
 	return untrusted.CodeSpan(untrusted.CapRunes(stored, fieldRunes))
 }
 
-// word renders a stored word (a severity, a rigor rung, a status) as is when
-// it is a plain lowercase one, and as a code span when it is anything else.
 func word(stored string) string {
 	for _, r := range stored {
 		if (r < 'a' || r > 'z') && r != '-' && r != '_' {
@@ -431,7 +385,6 @@ func word(stored string) string {
 	return stored
 }
 
-// prose renders a stored body, one sanitized paragraph per line.
 func prose(body string) string {
 	var out []string
 	for line := range strings.SplitSeq(untrusted.CapRunes(body, bodyRunes), lineBreak) {
@@ -442,7 +395,6 @@ func prose(body string) string {
 	return strings.Join(out, "\n\n")
 }
 
-// excerpt is a finding body's first non-blank line, capped, for a listing.
 func excerpt(body string) string {
 	for line := range strings.SplitSeq(body, lineBreak) {
 		if strings.TrimSpace(line) != "" {
@@ -452,8 +404,6 @@ func excerpt(body string) string {
 	return ""
 }
 
-// fence renders a fenced block whose delimiter is longer than any backtick run
-// in the text, so stored content cannot close it early.
 func fence(text, lang string) string {
 	text = untrusted.Flatten(text)
 	delim := untrusted.FenceFor(text, fenceMin)

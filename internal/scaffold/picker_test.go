@@ -19,7 +19,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// fakeLookPath answers the installed-binary set a test declares.
 func fakeLookPath(installed ...string) func(string) (string, error) {
 	return func(bin string) (string, error) {
 		if slices.Contains(installed, bin) {
@@ -29,13 +28,10 @@ func fakeLookPath(installed ...string) func(string) (string, error) {
 	}
 }
 
-// remoteOf answers one fixed origin URL.
 func remoteOf(url string) func(context.Context) (string, error) {
 	return func(context.Context) (string, error) { return url, nil }
 }
 
-// scriptedPicker is the seam every picker test installs: scripted answers, a
-// declared host and PATH, and both terminal flags named by the case.
 func scriptedPicker(answers, remote string, installed []string, stdinTTY, stdoutTTY bool) (*Picker, *bytes.Buffer) {
 	out := &bytes.Buffer{}
 	return &Picker{
@@ -48,15 +44,11 @@ func scriptedPicker(answers, remote string, installed []string, stdinTTY, stdout
 	}, out
 }
 
-// testRunner is the CLI state `verdict init` runs with: every stream on one
-// buffer, and a clock that cannot move a golden.
 func testRunner() (*cli.Runner, *bytes.Buffer) {
 	buf := &bytes.Buffer{}
 	return &cli.Runner{Out: buf, Human: buf, Diag: buf, Now: func() time.Time { return time.Unix(0, 0).UTC() }}, buf
 }
 
-// pickScript is one scripted picker session: the answers, the terminal and
-// probe answers, and the flags and prompts the session must produce.
 type pickScript struct {
 	name      string
 	answers   string
@@ -66,10 +58,6 @@ type pickScript struct {
 	prompts   []string
 }
 
-// TestPickFlagsResolvesTheScriptedAnswers pins the picker's descent as literal
-// flags: Enter keeps each default, the detected host proposes the workflow, an
-// explicit answer wins over it, and the comment trigger is only asked of a
-// GitHub run.
 func TestPickFlagsResolvesTheScriptedAnswers(t *testing.T) {
 	t.Parallel()
 	const githubRemote = "git@github.com:stainless-code/verdict.git"
@@ -131,8 +119,6 @@ func TestPickFlagsResolvesTheScriptedAnswers(t *testing.T) {
 	}
 }
 
-// checkPickedFlags grades one scripted session: the resolved flags and the
-// prompts the operator sees.
 func checkPickedFlags(t *testing.T, tc *pickScript) {
 	t.Helper()
 	picker, prompts := scriptedPicker(tc.answers, tc.remote, tc.installed, true, true)
@@ -150,8 +136,6 @@ func checkPickedFlags(t *testing.T, tc *pickScript) {
 	}
 }
 
-// TestPickFlagsReasksAnAnswerItCannotUse proves an unlisted answer is not
-// silently dropped: the picker asks again and grades the second answer.
 func TestPickFlagsReasksAnAnswerItCannotUse(t *testing.T) {
 	t.Parallel()
 	picker, prompts := scriptedPicker("chill\nyaml\nnone\n", "", nil, true, true)
@@ -167,8 +151,6 @@ func TestPickFlagsReasksAnAnswerItCannotUse(t *testing.T) {
 	}
 }
 
-// TestPickFlagsAbortsAtEndOfInput proves a closed input aborts instead of
-// writing half a plan: every prefix of the answers ends with ok=false.
 func TestPickFlagsAbortsAtEndOfInput(t *testing.T) {
 	t.Parallel()
 	for _, answers := range []string{"", "standard\n", "standard\ngithub\n", "standard\ngithub\ny\n"} {
@@ -179,8 +161,6 @@ func TestPickFlagsAbortsAtEndOfInput(t *testing.T) {
 	}
 }
 
-// pickCase is one scripted session beside the argv that means the same thing
-// explicitly: the picker must produce the same files, not a similar plan.
 type pickCase struct {
 	name      string
 	answers   string
@@ -189,9 +169,6 @@ type pickCase struct {
 	args      []string
 }
 
-// TestPickedRunWritesTheExplicitBytes is the equivalence contract: a picked run
-// writes byte-identical files to the invocation that spells the same answers as
-// flags — the workflow, its comment trigger, and the agent it launches.
 func TestPickedRunWritesTheExplicitBytes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []pickCase{
@@ -234,8 +211,6 @@ func TestPickedRunWritesTheExplicitBytes(t *testing.T) {
 	}
 }
 
-// runPickedInit runs the shipped adapter with the scripted picker and asserts
-// the run succeeded and prompted.
 func runPickedInit(t *testing.T, tc *pickCase) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -250,7 +225,6 @@ func runPickedInit(t *testing.T, tc *pickCase) string {
 	return dir
 }
 
-// runExplicitInit runs the same adapter with the answers spelled as flags.
 func runExplicitInit(t *testing.T, args []string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -261,7 +235,6 @@ func runExplicitInit(t *testing.T, args []string) string {
 	return dir
 }
 
-// readTree answers every file below dir, keyed by its slash-normalized path.
 func readTree(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	tree := map[string]string{}
@@ -271,7 +244,6 @@ func readTree(t *testing.T, dir string) map[string]string {
 	return tree
 }
 
-// collectFile records one walked file under its path relative to dir.
 func collectFile(dir string, tree map[string]string) fs.WalkDirFunc {
 	return func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -290,7 +262,6 @@ func collectFile(dir string, tree map[string]string) fs.WalkDirFunc {
 	}
 }
 
-// mapsEqual compares two file trees by key and byte body.
 func mapsEqual(got, want map[string]string) bool {
 	if len(got) != len(want) {
 		return false
@@ -303,7 +274,6 @@ func mapsEqual(got, want map[string]string) bool {
 	return true
 }
 
-// keys answers one tree's paths, for the mismatch report.
 func keys(tree map[string]string) []string {
 	paths := make([]string, 0, len(tree))
 	for path := range tree {
@@ -313,8 +283,6 @@ func keys(tree map[string]string) []string {
 	return paths
 }
 
-// gateCase is one invocation that must never reach the picker: the argv, the
-// two terminal answers, and the preset the non-interactive path writes.
 type gateCase struct {
 	name      string
 	preset    string
@@ -324,10 +292,6 @@ type gateCase struct {
 	stdoutTTY bool
 }
 
-// TestPickerStaysOutOfEveryNonInteractiveRun pins the gate: a named selection
-// flag, --json, or either stream away from a terminal never reads stdin. The
-// picker's input answers EOF immediately, so a run that asked would abort with
-// exit 1 and write nothing — the cases assert exit 0 and the defaults instead.
 func TestPickerStaysOutOfEveryNonInteractiveRun(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []gateCase{
@@ -351,8 +315,6 @@ func TestPickerStaysOutOfEveryNonInteractiveRun(t *testing.T) {
 	}
 }
 
-// checkPickerStaysOut runs one gate case and proves it neither prompted nor
-// changed which preset landed.
 func checkPickerStaysOut(t *testing.T, tc *gateCase) {
 	t.Helper()
 	dir := t.TempDir()
@@ -368,8 +330,6 @@ func checkPickerStaysOut(t *testing.T, tc *gateCase) {
 	assertPresetWritten(t, dir, tc.preset)
 }
 
-// assertPresetWritten proves the standard/chill budget landed, whichever the
-// case expects: the non-interactive path is the flag path.
 func assertPresetWritten(t *testing.T, dir, preset string) {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(dir, ".verdict", "config.json"))
@@ -382,16 +342,10 @@ func assertPresetWritten(t *testing.T, dir, preset string) {
 	}
 }
 
-// promptWait bounds one prompt wait: a healthy picker asks immediately, and a
-// picker that ignores the context must fail the test, not hang it.
 const promptWait = 5 * time.Second
 
-// promptSink is a writer that publishes what the picker asks for, so a test can
-// wait for a prompt without racing the session's own goroutine.
 type promptSink chan string
 
-// Write publishes one prompt chunk, never blocking: the buffer is sized for a
-// whole session's prompts.
 func (s promptSink) Write(p []byte) (int, error) {
 	select {
 	case s <- string(p):
@@ -400,8 +354,6 @@ func (s promptSink) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// waitPrompt waits for one prompt carrying want, bounded so a picker that never
-// asks fails the test instead of hanging it.
 func waitPrompt(t *testing.T, prompts promptSink, want string) {
 	t.Helper()
 	deadline := time.After(promptWait)
@@ -417,9 +369,6 @@ func waitPrompt(t *testing.T, prompts promptSink, want string) {
 	}
 }
 
-// TestPickFlagsCancelUnblocksAPendingPrompt proves a canceled context ends a
-// prompt that is already waiting for input: the process-wide SIGINT context has
-// no other way to stop a blocking terminal read.
 func TestPickFlagsCancelUnblocksAPendingPrompt(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -443,16 +392,11 @@ func TestPickFlagsCancelUnblocksAPendingPrompt(t *testing.T) {
 			t.Fatalf("pickFlags = %v, want context.Canceled", err)
 		}
 	case <-time.After(promptWait):
-		// Release the piped read so a leftover reader cannot outlive the test,
-		// then fail: the prompt ignored the context.
 		pw.Close()
 		t.Fatal("a canceled context did not unblock the prompt")
 	}
 }
 
-// TestRunCancelInsideAPromptExitsCanceled proves the whole contract: Ctrl-C
-// while a question waits exits 3 through the frozen cancel refusal and writes
-// nothing, instead of waiting for a newline that never comes.
 func TestRunCancelInsideAPromptExitsCanceled(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -489,8 +433,6 @@ func TestRunCancelInsideAPromptExitsCanceled(t *testing.T) {
 	}
 }
 
-// TestPickerAbortWritesNothing proves Ctrl-D before the last answer exits 1 and
-// leaves no .verdict/ behind: the picker refuses before the service is called.
 func TestPickerAbortWritesNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -507,8 +449,6 @@ func TestPickerAbortWritesNothing(t *testing.T) {
 	}
 }
 
-// TestHostFromRemote pins the detection table as literals: both git URL forms,
-// the three hosts verdict can write for, a non-forgejo host, and no remote.
 func TestHostFromRemote(t *testing.T) {
 	t.Parallel()
 	for remote, want := range map[string]string{
@@ -521,13 +461,10 @@ func TestHostFromRemote(t *testing.T) {
 		"git@code.forgejo.org:o/r.git":                  "forgejo",
 		"git@bitbucket.org:o/r.git":                     "",
 		"":                                              "",
-		// A host is case-insensitive, and operators paste it capitalized.
-		"https://GitHub.com/o/r.git": "github",
-		"git@GitHub.com:o/r.git":     "github",
-		// A path may hold an "@": cutting it before the path would read the
-		// host out of the path and misdetect the forge.
-		"https://example.com/a@github.com/b": "",
-		"https://user@github.com/o/r.git":    "github",
+		"https://GitHub.com/o/r.git":                    "github",
+		"git@GitHub.com:o/r.git":                        "github",
+		"https://example.com/a@github.com/b":            "",
+		"https://user@github.com/o/r.git":               "github",
 	} {
 		if got := hostFromRemote(remote); got != want {
 			t.Errorf("hostFromRemote(%q) = %q, want %q", remote, got, want)
@@ -535,16 +472,12 @@ func TestHostFromRemote(t *testing.T) {
 	}
 }
 
-// TestInstalledAgentsKeepCatalogOrder proves the picker's menu is the catalog's
-// own order filtered by PATH, so the first entry — the default — is stable.
 func TestInstalledAgentsKeepCatalogOrder(t *testing.T) {
 	t.Parallel()
 	got := installedAgents(fakeLookPath("codex", "claude"))
 	if want := []string{"claude", "codex"}; !slices.Equal(got, want) {
 		t.Fatalf("installedAgents = %q, want %q", got, want)
 	}
-	// agy answers on PATH, but its row documents no key variable: offering it
-	// would render a workflow the service refuses for the missing secret.
 	if got, want := installedAgents(fakeLookPath("agy", "claude")), []string{"claude"}; !slices.Equal(got, want) {
 		t.Fatalf("installedAgents = %q, want %q", got, want)
 	}
@@ -556,8 +489,6 @@ func TestInstalledAgentsKeepCatalogOrder(t *testing.T) {
 	}
 }
 
-// TestAskerTrimsWindowsLineEndings proves a CRLF answer is the answer, not an
-// invalid value: the picker runs on Windows too.
 func TestAskerTrimsWindowsLineEndings(t *testing.T) {
 	t.Parallel()
 	out := &bytes.Buffer{}

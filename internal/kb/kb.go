@@ -32,26 +32,15 @@ type Policy struct {
 
 // Ctx carries the KB runtime state for one record run.
 type Ctx struct {
-	Warn func(string)
-	// Bundled holds the pack rule ids fetch recalled into this bundle's
-	// kb.txt: the agent was handed them, so citing one is not "unknown" even
-	// though no store row backs it. A store row with the same id still wins.
-	Bundled map[string]bool
-	// bundledGap names a kb.txt whose manifest could not be read; the first
-	// cite the manifest would have answered warns it once.
+	Warn       func(string)
+	Bundled    map[string]bool
 	bundledGap string
-	// Root is the reviewed repository root every store write anchors to
-	// ("" reads the working directory).
-	Root string
-	// ReadFile reads a decision store: the worktree by default, the controls
-	// snapshot for record/post (write paths always use the worktree).
-	ReadFile func(string) ([]byte, bool)
-	Policy   Policy
-	Staged   []map[string]any
-	Credited []any
-	Broken   bool
-	// QuietShape suppresses malformed shape/id warnings after the review
-	// checker already reported them as structured problems.
+	Root       string
+	ReadFile   func(string) ([]byte, bool)
+	Policy     Policy
+	Staged     []map[string]any
+	Credited   []any
+	Broken     bool
 	QuietShape bool
 }
 
@@ -61,10 +50,6 @@ func New(warn func(string)) *Ctx {
 		Policy: builtinPolicy(),
 		Warn:   warn,
 	}
-	// The default reader resolves store names through Root exactly like every
-	// write does: a command run from a subdirectory must read the store it is
-	// about to rewrite, not a second one under the cwd. Callers that read
-	// controls from a pinned snapshot (record) replace ReadFile wholesale.
 	c.ReadFile = func(path string) ([]byte, bool) {
 		raw, err := jq.CappedFile(c.path(path), jq.MaxKBBytes)
 		return raw, err == nil
@@ -72,7 +57,6 @@ func New(warn func(string)) *Ctx {
 	return c
 }
 
-// path anchors one store path under the reviewed repository root.
 func (c *Ctx) path(rel string) string {
 	if c.Root == "" {
 		return rel
@@ -80,10 +64,6 @@ func (c *Ctx) path(rel string) string {
 	return filepath.Join(c.Root, rel)
 }
 
-// display renders one store path for operator-facing output: slash-form on
-// every OS, the same portable form readcommon.DisplayPath gives bundle paths,
-// so warnings and goldens never carry a native separator. Filesystem calls
-// keep using [Ctx.path].
 func (c *Ctx) display(rel string) string { return filepath.ToSlash(c.path(rel)) }
 
 var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,64}$`)
@@ -112,7 +92,6 @@ func builtinPolicy() Policy {
 	}
 }
 
-// isPositiveInt mirrors `[[ "$raw" =~ ^[0-9]+$ ]] && (( 10#$raw > 0 ))`.
 func isPositiveInt(s string) bool {
 	_, ok := positiveInt(s)
 	return ok
@@ -129,7 +108,6 @@ func positiveInt(s string) (int, bool) {
 	return n, true
 }
 
-// isRate accepts `^[0-9]*\.?[0-9]+$` within the 0..1 range.
 func isRate(s string) bool {
 	digits, ok := scanRate(s)
 	if !ok || digits == 0 {
@@ -221,7 +199,6 @@ func (n *normalizer) add(item any) {
 	n.out = append(n.out, s)
 }
 
-// live checks the cited rule against the store, warning on dead cites.
 func (n *normalizer) warnShape(msg string) {
 	if !n.c.QuietShape {
 		n.c.Warn(msg)
@@ -254,8 +231,6 @@ func (n *normalizer) live(s string) bool {
 	return false
 }
 
-// storeStatus reads one rule's store status: its row's status, MISSING when
-// no row holds the id, or UNREADABLE when the store does not parse.
 func (c *Ctx) storeStatus(id string) string {
 	rows, ok := c.readRows()
 	if !ok {
@@ -316,7 +291,6 @@ func (c *Ctx) LoadBundled(dir string) {
 	}
 }
 
-// warnBundledGap warns the unreadable-manifest gap once.
 func (c *Ctx) warnBundledGap() {
 	if c.bundledGap == "" {
 		return
@@ -333,8 +307,6 @@ func BundledRules(dir string) map[string]bool {
 	return rules
 }
 
-// readBundledRules reads the manifest's pack rule ids, reporting false when
-// the manifest is missing, unreadable, or not a manifest array.
 func readBundledRules(dir string) (map[string]bool, bool) {
 	raw, err := jq.CappedFile(filepath.Join(dir, "kb-recall.json"), jq.MaxKBBytes)
 	if err != nil {
@@ -357,8 +329,6 @@ func readBundledRules(dir string) (map[string]bool, bool) {
 	return out, true
 }
 
-// packRowID returns a manifest row's id when the row came from a pack rule,
-// else "".
 func packRowID(item any) string {
 	row, ok := item.(map[string]any)
 	if !ok {

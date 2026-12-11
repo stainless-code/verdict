@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgejo"
 )
 
-// env is the resolved environment every case starts from.
 func env() map[string]string {
 	return map[string]string{
 		forgejo.EnvHost:  "https://forgejo.invalid",
@@ -17,8 +16,6 @@ func env() map[string]string {
 	}
 }
 
-// TestResolve pins the credential config and the pull-scoped base: the two
-// literals a read and a write must share, with no credential in the argv.
 func TestResolve(t *testing.T) {
 	t.Parallel()
 	auth, base, ref := forgejo.Resolve(env(), "acme/app", "7")
@@ -37,8 +34,6 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// TestResolveGatesTheEnvironment proves each missing variable refuses with the
-// published code and names the variable, before any URL is built.
 func TestResolveGatesTheEnvironment(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -60,8 +55,6 @@ func TestResolveGatesTheEnvironment(t *testing.T) {
 	}
 }
 
-// assertResolveRefused checks one refused gate: the published code, the exact
-// sentence, and the zero values a caller must never build a URL from.
 func assertResolveRefused(t *testing.T, dropped, want string, auth curlauth.Credential, base string, ref *core.RefusalError) {
 	t.Helper()
 	if ref == nil {
@@ -78,9 +71,6 @@ func assertResolveRefused(t *testing.T, dropped, want string, auth curlauth.Cred
 	}
 }
 
-// TestRepoScopedURLsSurviveANameCalledPulls: the pull number is always the
-// last segment, so an owner or repository named `pulls` still derives the right
-// repository base. Cutting at the first `/pulls/` addressed another endpoint.
 func TestRepoScopedURLsSurviveANameCalledPulls(t *testing.T) {
 	t.Parallel()
 	for _, repo := range []string{"pulls/app", "acme/pulls", "pulls/pulls"} {
@@ -98,8 +88,6 @@ func TestRepoScopedURLsSurviveANameCalledPulls(t *testing.T) {
 	}
 }
 
-// TestResolveRefusesADotSegmentBeforeAnyToken: a client resolves `.` and `..`
-// off the path, so neither may name an owner or a repository.
 func TestResolveRefusesADotSegmentBeforeAnyToken(t *testing.T) {
 	t.Parallel()
 	for _, repo := range []string{"./app", "../app", "acme/.", "acme/..", ".//app", "/app", "acme/"} {
@@ -110,8 +98,6 @@ func TestResolveRefusesADotSegmentBeforeAnyToken(t *testing.T) {
 	}
 }
 
-// TestResolveRefusesLineBreak proves a token carrying a newline refuses before
-// any curl argv or config can be built.
 func TestResolveRefusesLineBreak(t *testing.T) {
 	t.Parallel()
 	e := env()
@@ -128,8 +114,6 @@ func TestResolveRefusesLineBreak(t *testing.T) {
 	}
 }
 
-// TestEndpoints pins every URL both verbs build, so the read and the write can
-// never address different paths.
 func TestEndpoints(t *testing.T) {
 	t.Parallel()
 	const base = "https://forgejo.invalid/api/v1/repos/acme/app/pulls/7"
@@ -152,8 +136,6 @@ func TestEndpoints(t *testing.T) {
 	}
 }
 
-// TestDecodeReviewList reads the review fields post depends on: the state that
-// marks a draft, the commit the review covers, and the author login.
 func TestDecodeReviewList(t *testing.T) {
 	t.Parallel()
 	raw := `[{"id":301,"state":"PENDING","body":"","commit_id":"aaaa",` +
@@ -175,7 +157,6 @@ func TestDecodeReviewList(t *testing.T) {
 	}
 }
 
-// TestDecodeReviewAndUser pins the two single-object reads.
 func TestDecodeReviewAndUser(t *testing.T) {
 	t.Parallel()
 	review, ok := forgejo.DecodeReview(`{"id":901,"state":"APPROVED","html_url":"u","submitted_at":"t"}`)
@@ -188,8 +169,6 @@ func TestDecodeReviewAndUser(t *testing.T) {
 	}
 }
 
-// TestDecodePull pins the head read: the drift check compares this SHA against
-// the bundle head.
 func TestDecodePull(t *testing.T) {
 	t.Parallel()
 	pull := forgejo.DecodePull(`{"head":{"sha":"aaaa"},"base":{"sha":"bbbb"}}`)
@@ -201,10 +180,6 @@ func TestDecodePull(t *testing.T) {
 	}
 }
 
-// TestResolution pins the one resolution rule threads and the post recheck
-// share: a comment with no resolver is an open thread, a null resolver is the
-// same as a missing one, and a resolver that is not an object is no reading,
-// which is never taken for resolved.
 func TestResolution(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -236,7 +211,6 @@ func TestResolution(t *testing.T) {
 	}
 }
 
-// TestDecodeComments pins the comment page decode Resolution runs over.
 func TestDecodeComments(t *testing.T) {
 	t.Parallel()
 	comments, ok := forgejo.DecodeComments(`[{"id":401,"position":2},{"id":402,"resolver":{"login":"rev"}}]`)

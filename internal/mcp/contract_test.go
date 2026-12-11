@@ -59,10 +59,6 @@ var wantAnnotations = map[string]toolAnnotations{
 	},
 }
 
-// TestToolsListSnapshot pins the agent-facing tool contract: names, titles,
-// annotations, and the deliberate read-only/destructive split. The operator
-// set is the full snapshot; TestSurfaceSets pins which subset is default.
-//
 //nolint:revive // the snapshot matrix reads as one block
 func TestToolsListSnapshot(t *testing.T) {
 	t.Parallel()
@@ -98,8 +94,6 @@ func TestToolsListSnapshot(t *testing.T) {
 	}
 }
 
-// TestSurfaceSets pins the default and read-only tool sets: --read-only is the
-// only knob, so triage is on the default surface.
 func TestSurfaceSets(t *testing.T) {
 	t.Parallel()
 	names := func(tools []*tool) []string {
@@ -126,7 +120,6 @@ func TestSurfaceSets(t *testing.T) {
 	}
 }
 
-// TestInitializeCapabilitiesSnapshot pins the three advertised surfaces.
 func TestInitializeCapabilitiesSnapshot(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig()
@@ -148,9 +141,6 @@ func TestInitializeCapabilitiesSnapshot(t *testing.T) {
 
 const procedureInstruction = "For the Procedure, use the review prompt or read verdict://skill/PROCEDURE.md."
 
-// TestInitializeInstructions proves every client receives the short doctrine
-// block, and that the operator boundary matches the surface.
-//
 //nolint:revive,gocognit // the per-surface matrix reads as one block
 func TestInitializeInstructions(t *testing.T) {
 	t.Parallel()

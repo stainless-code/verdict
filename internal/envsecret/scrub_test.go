@@ -7,13 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/envsecret"
 )
 
-// TestScrubValuesOverlaps proves two credential values that overlap are
-// redacted as one region. Sorting longest first settles only the prefix case:
-// `API_KEY=secretvalue` with `--token valueEXTRA` still records
-// `***REDACTED***EXTRA`, because replacing `secretvalue` consumed the bytes the
-// second value needed to match. The mirror case leaks the head instead. One
-// left-to-right pass that takes the longest match at each position, and extends
-// a match over every value starting inside it, hides both in full.
 func TestScrubValuesOverlaps(t *testing.T) {
 	t.Parallel()
 	redacted := envsecret.Redacted
@@ -24,16 +17,12 @@ func TestScrubValuesOverlaps(t *testing.T) {
 		values []string
 	}{
 		{
-			// The shorter value's tail is the longer one's head.
 			name:   "overlap-tail-into-head",
 			text:   "token=secretvalueEXTRA",
 			values: []string{"secretvalue", "valueEXTRA"},
 			want:   "token=" + redacted,
 		},
 		{
-			// The mirror: the longer value starts inside the shorter one and
-			// reaches past its end, so replacing the longer one first would
-			// leave the shorter one's head in the clear.
 			name:   "overlap-head-into-tail",
 			text:   "token=a1b2c3d4e5f6",
 			values: []string{"a1b2c3d4", "b2c3d4e5f6"},
@@ -52,8 +41,6 @@ func TestScrubValuesOverlaps(t *testing.T) {
 			want:   "token=" + redacted,
 		},
 		{
-			// Three values each overlapping the next: one region, one marker,
-			// and no four-byte tail left readable.
 			name:   "three-deep-chain",
 			text:   "token=abcdefghijkl",
 			values: []string{"abcdefgh", "cdefghij", "efghijkl"},
@@ -66,9 +53,6 @@ func TestScrubValuesOverlaps(t *testing.T) {
 			want:   "a=" + redacted + " b=" + redacted,
 		},
 		{
-			// A one-byte value still hides itself everywhere it stands alone,
-			// and the longer one beside it is taken whole rather than as a
-			// prefix.
 			name:   "single-byte-against-longer",
 			text:   "a=ab b=a",
 			values: []string{"a", "ab"},
@@ -81,9 +65,6 @@ func TestScrubValuesOverlaps(t *testing.T) {
 			want:   "exit=0",
 		},
 		{
-			// Overlap resolved against the original bytes, not against text a
-			// previous replacement already shrank: the region covers both
-			// values even though the second begins mid-way through the first.
 			name:   "adjacent-regions",
 			text:   "a=secretvalue b=othersecret ok",
 			values: []string{"secretvalue", "othersecret"},
@@ -106,9 +87,6 @@ func TestScrubValuesOverlaps(t *testing.T) {
 	}
 }
 
-// TestScrubValuesLeavesNoOverlappingByte pins the property the table rows
-// illustrate: for any two values where one overlaps the other, no byte of
-// either survives the scrub.
 func TestScrubValuesLeavesNoOverlappingByte(t *testing.T) {
 	t.Parallel()
 	shorter, longer := "secretvalue", "valueEXTRA"
@@ -123,9 +101,6 @@ func TestScrubValuesLeavesNoOverlappingByte(t *testing.T) {
 	}
 }
 
-// TestScrubValuesTouchesNothingElse proves the scrub is a replacement, not a
-// filter: text around a credential is copied byte for byte and the marker
-// stands exactly where the value stood.
 func TestScrubValuesTouchesNothingElse(t *testing.T) {
 	t.Parallel()
 	in := "line one\nleak=supersecretvalue line two\n"

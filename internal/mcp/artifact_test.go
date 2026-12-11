@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestArtifactKeepsTheLinkAndTheMode checks the MCP report tool writes its
-// artifact through the operator's path: a symlink survives and only its target
-// gains the bytes, with the target's own mode kept.
 func TestArtifactKeepsTheLinkAndTheMode(t *testing.T) {
 	skipWithoutPOSIXModes(t)
 	target, link := seedArtifactLink(t)
@@ -23,8 +20,6 @@ func TestArtifactKeepsTheLinkAndTheMode(t *testing.T) {
 	checkArtifactFile(t, target, "# new\n", 0o640)
 }
 
-// TestArtifactRefusalKeepsTheOldFile checks a failed artifact write refuses
-// report-failed and leaves the previous file intact.
 func TestArtifactRefusalKeepsTheOldFile(t *testing.T) {
 	skipWithoutPOSIXModes(t)
 	path := seedUnwritableArtifact(t)

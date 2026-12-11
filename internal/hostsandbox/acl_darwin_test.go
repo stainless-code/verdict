@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// TestAccessListsThatLetOthersWrite pins what a mode does not show: an entry
-// that lets someone else write what only you could.
 func TestAccessListsThatLetOthersWrite(t *testing.T) {
 	t.Parallel()
 	me, err := user.Current()
@@ -48,7 +46,6 @@ func TestAccessListsThatLetOthersWrite(t *testing.T) {
 	}
 }
 
-// withEntry is a new file or directory of yours with entry, and what it is.
 func withEntry(t *testing.T, entry string, file bool) (string, fs.FileInfo) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "x")
@@ -67,8 +64,6 @@ func withEntry(t *testing.T, entry string, file bool) (string, fs.FileInfo) {
 	return path, info
 }
 
-// grant adds one access list entry, and removes the list again so the test's
-// directory can be removed.
 func grant(t *testing.T, path, entry string) {
 	t.Helper()
 	if out, err := osexec.CommandContext(t.Context(), "/bin/chmod", "+a", entry, path).CombinedOutput(); err != nil {
@@ -81,7 +76,6 @@ func grant(t *testing.T, path, entry string) {
 	})
 }
 
-// TestAnAccessListThatCannotBeReadCounts pins that the rule fails closed.
 func TestAnAccessListThatCannotBeReadCounts(t *testing.T) {
 	t.Parallel()
 	if !aclLetsOthersWrite(filepath.Join(t.TempDir(), "gone"), 0, nil) {

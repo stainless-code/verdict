@@ -13,8 +13,6 @@ import (
 	"github.com/stainless-code/verdict/pkg/verdict"
 )
 
-// okCommander answers every spawn with a clean exit, so a sandboxed run's
-// probe and command both succeed without touching the host.
 type okCommander struct {
 	argvs [][]string
 	calls int
@@ -26,9 +24,6 @@ func (c *okCommander) Run(_ context.Context, cmd *verdict.Command) (verdict.Comm
 	return verdict.CommandResult{Stdout: "ok"}, nil
 }
 
-// TestSDKVerifyForwardsBothSandboxFlags proves the facade carries both opt-ins
-// to the service: together they refuse bad-flags before anything spawns,
-// which only happens when SandboxNetworkOnly reaches the core request.
 func TestSDKVerifyForwardsBothSandboxFlags(t *testing.T) {
 	t.Chdir(t.TempDir())
 	cmdr := &okCommander{}
@@ -46,9 +41,6 @@ func TestSDKVerifyForwardsBothSandboxFlags(t *testing.T) {
 	}
 }
 
-// gitPlayingCommander plays git for verify's snapshot (sdkGitAnswer) and
-// answers every other spawn — the sandbox probe, the command — with a clean
-// exit, counting them.
 type gitPlayingCommander struct{ ran int }
 
 func (c *gitPlayingCommander) Run(_ context.Context, cmd *verdict.Command) (verdict.CommandResult, error) {
@@ -59,8 +51,6 @@ func (c *gitPlayingCommander) Run(_ context.Context, cmd *verdict.Command) (verd
 	return verdict.CommandResult{Stdout: "ok"}, nil
 }
 
-// sandboxBundle makes a checkout (a .git the facade's root lookup accepts)
-// holding a bundle whose patch.json names a passing command.
 func sandboxBundle(t *testing.T) {
 	t.Helper()
 	root := t.TempDir()
@@ -78,8 +68,6 @@ func sandboxedVerify(c *verdict.Client, home string) (*verdict.VerifyResponse, e
 	})
 }
 
-// TestSDKVerifyReportsSandboxMechanism proves the response names the wrapper
-// the host enforced, not only the request flag, for a run in a snapshot.
 func TestSDKVerifyReportsSandboxMechanism(t *testing.T) {
 	want := map[string]string{"linux": "bwrap", "darwin": "sandbox-exec"}[runtime.GOOS]
 	if want == "" {
@@ -98,10 +86,6 @@ func TestSDKVerifyReportsSandboxMechanism(t *testing.T) {
 	}
 }
 
-// TestSDKVerifyRefusesWithoutASnapshot proves a commander that is not git —
-// okCommander answers every read with "ok", which names no tree — leaves
-// verify no snapshot, so it refuses and runs nothing, instead of running the
-// command in the checkout.
 func TestSDKVerifyRefusesWithoutASnapshot(t *testing.T) {
 	sandboxBundle(t)
 	cmdr := &okCommander{}

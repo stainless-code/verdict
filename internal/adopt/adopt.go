@@ -36,13 +36,10 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	return cli.ExitOK
 }
 
-// adoptRequest injects the runner's clock and progress observer into the
-// typed service request.
 func adoptRequest(r *cli.Runner, req *readcommon.Request, from string) *adoptcore.Request {
 	return &adoptcore.Request{ReadRequest: r.Read(*req, coreexec.Runner{}), From: from}
 }
 
-// parseFlags strips adopt's flags, reporting unknown ones.
 func parseFlags(r *cli.Runner, args []string) (string, int, bool) {
 	from := ""
 	for i := 0; i < len(args); i++ {
@@ -63,5 +60,4 @@ func parseFlags(r *cli.Runner, args []string) (string, int, bool) {
 	return from, 0, false
 }
 
-// msgUnknownFlag is the frozen unknown-flag usage text.
 const msgUnknownFlag = "unknown flag '%s' for adopt (want --from <local-slug>|auto, --json)"

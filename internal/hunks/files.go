@@ -12,19 +12,19 @@ import (
 // fieldalignment), and consumers iterate the slice by index because the
 // struct is larger than a register pair.
 type File struct {
-	Header       string   // the raw `diff --git` line
-	OldPath      string   // a-side path, quote/space-safe
-	Path         string   // b-side path, quote/space-safe
-	PreviousPath string   // a-side path of a rename, else ""
-	Hunks        []Hunk   // parsed OLD/NEW ranges, in diff order
-	AddedLines   []string // added content lines without the leading "+"
-	Size         int64    // section bytes, each line counting its newline
-	Additions    int      // added content lines, the +++ header excluded
-	Deletions    int      // removed content lines, the --- header excluded
-	HunkCount    int      // "@@ " header lines (the overview hunk column)
-	HunkMarks    int      // "@@"-prefixed lines (the coverage and hunk totals)
-	StartLine    int      // 1-based line number of the header
-	EndLine      int      // 1-based line number of the section's last line
+	Header       string
+	OldPath      string
+	Path         string
+	PreviousPath string
+	Hunks        []Hunk
+	AddedLines   []string
+	Size         int64
+	Additions    int
+	Deletions    int
+	HunkCount    int
+	HunkMarks    int
+	StartLine    int
+	EndLine      int
 }
 
 // Files scans diffText once into one File per `diff --git` header. Content
@@ -42,18 +42,13 @@ func Files(diffText string) []File {
 	return s.files
 }
 
-// fileScan carries the section scan state across diff lines; its fields
-// follow the order that keeps the GC's pointer scan shortest (govet
-// fieldalignment).
 type fileScan struct {
-	name   string // hunk rows follow `rename to`, like Parse
+	name   string
 	files  []File
-	lineNo int // 1-based line being visited
-	cur    int // open section index, -1 before the first header
+	lineNo int
+	cur    int
 }
 
-// visit consumes one diff line: a header opens a section, and every other
-// line either sizes the open section or contributes to it.
 func (s *fileScan) visit(ln string) {
 	s.lineNo++
 	if strings.HasPrefix(ln, diffGitPrefix) {
@@ -67,7 +62,6 @@ func (s *fileScan) visit(ln string) {
 	s.count(ln)
 }
 
-// open closes the previous section and starts one for the header line.
 func (s *fileScan) open(ln string) {
 	if s.cur >= 0 {
 		s.files[s.cur].EndLine = s.lineNo - 1
@@ -85,8 +79,6 @@ func (s *fileScan) open(ln string) {
 	s.name = newPath
 }
 
-// count attributes one section line: hunk markers and rows, renames, and
-// added or removed content.
 func (s *fileScan) count(ln string) {
 	f := &s.files[s.cur]
 	switch {
@@ -108,7 +100,6 @@ func (s *fileScan) count(ln string) {
 	}
 }
 
-// finish closes the last section at the final line.
 func (s *fileScan) finish() {
 	if s.cur >= 0 {
 		s.files[s.cur].EndLine = s.lineNo
@@ -118,9 +109,6 @@ func (s *fileScan) finish() {
 // HeaderIndex renders the `grep -n "^diff --git"` toc line for the section.
 func (f *File) HeaderIndex() string { return strconv.Itoa(f.StartLine) + ":" + f.Header }
 
-// previousPath returns the a-side path of a rename section: the header renders
-// two different paths only when git detected a rename, and `/dev/null` is the
-// created-file marker rather than a path.
 func previousPath(oldPath, newPath string) string {
 	if oldPath == "" || oldPath == newPath || oldPath == devNullPath {
 		return ""
@@ -128,30 +116,19 @@ func previousPath(oldPath, newPath string) string {
 	return oldPath
 }
 
-// addedContent reports whether ln is an added content line (not the +++
-// header).
 func addedContent(ln string) bool {
 	return strings.HasPrefix(ln, "+") && !strings.HasPrefix(ln, "+++")
 }
 
-// removedContent reports whether ln is a removed content line (not the ---
-// header).
 func removedContent(ln string) bool {
 	return strings.HasPrefix(ln, "-") && !strings.HasPrefix(ln, "---")
 }
 
-// Diff scanning constants.
 const (
-	// diffGitPrefix opens every file section.
 	diffGitPrefix = "diff --git "
-	// hunkHeader opens a counted hunk header.
-	hunkHeader = "@@ "
-	// renameTo renames the hunk rows of a section.
-	renameTo = "rename to "
-	// renameFrom names the path a rename section came from.
-	renameFrom = "rename from "
-	// devNullPath is the a-side marker of a created file, never a path.
-	devNullPath = "/dev/null"
-	// newline is the diff line terminator.
-	newline = "\n"
+	hunkHeader    = "@@ "
+	renameTo      = "rename to "
+	renameFrom    = "rename from "
+	devNullPath   = "/dev/null"
+	newline       = "\n"
 )
