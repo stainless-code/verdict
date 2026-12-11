@@ -14,16 +14,10 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// incidentWarn names one incident bundle the join cannot measure, with the
-// reason the shared reader gave: the ledger is tracked, so a bundle whose
-// store is gone is reported, never counted as a miss.
 const incidentWarn = "trend skips incident %s: %s"
 
-// msgIncidentLedger is the refusal message for an unreadable ledger.
 const msgIncidentLedger = "incident ledger %s is unreadable (restore from backup or fix the bad line)"
 
-// incidentRollup is the miss rate over attached incidents: only incidents a
-// bundle's findings store can be read for enter the denominator.
 type incidentRollup struct {
 	PerBundle  []incidentBundle
 	Bundles    int
@@ -34,7 +28,6 @@ type incidentRollup struct {
 	Missed     int
 }
 
-// incidentBundle is one bundle's share of the miss rate.
 type incidentBundle struct {
 	Bundle    string
 	Incidents int
@@ -43,9 +36,6 @@ type incidentBundle struct {
 	Missed    int
 }
 
-// incidentAudit measures every attached incident against the findings its
-// bundle stored. A miss is "no non-false-positive finding on an incident
-// path": a false-positive finding is a wrong claim, not a catch.
 func incidentAudit(st *state) (*incidentRollup, *core.RefusalError) {
 	rows, err := incident.Read(st.req.RepoRootPath())
 	if errors.Is(err, incident.ErrMissing) {
@@ -70,8 +60,6 @@ func incidentAudit(st *state) (*incidentRollup, *core.RefusalError) {
 	return out, nil
 }
 
-// addBundle folds one bundle's incidents: its findings store is read once, and
-// an unreadable one leaves every incident of that bundle unmeasured.
 func (out *incidentRollup) addBundle(st *state, rows []incident.Row) {
 	bundle := incidentBundle{Bundle: rows[0].Bundle, Incidents: len(rows)}
 	if findings, ok := st.incidentFindings(bundle.Bundle); ok {
@@ -93,9 +81,6 @@ func (out *incidentRollup) addBundle(st *state, rows []incident.Row) {
 	out.Missed += bundle.Missed
 }
 
-// incidentFindings reads one incident bundle's findings store. An absent or
-// unreadable one warns with the reader's own reason, so a corrupt store never
-// reads as a missing one.
 func (st *state) incidentFindings(name string) ([]any, bool) {
 	dir, ref := readcommon.ResolveBundleDir(st.req.RepoRootPath(), name)
 	if ref != nil {
@@ -107,8 +92,6 @@ func (st *state) incidentFindings(name string) ([]any, bool) {
 	})
 }
 
-// incidentHit reports whether any finding catches one of the incident paths,
-// exactly or as a directory prefix.
 func incidentHit(findings []any, paths []string) bool {
 	for _, entry := range findings {
 		if readcommon.StatusOf(entry) == statusFalsePositive {
@@ -125,7 +108,6 @@ func incidentHit(findings []any, paths []string) bool {
 	return false
 }
 
-// coversAnyPath reports whether file is one of paths or sits under it.
 func coversAnyPath(file string, paths []string) bool {
 	for _, p := range paths {
 		if file == p || strings.HasPrefix(file, p+"/") {
@@ -135,8 +117,6 @@ func coversAnyPath(file string, paths []string) bool {
 	return false
 }
 
-// emitIncidentsHuman renders the miss-rate summary and one line per bundle,
-// after the overlap and corpus lines.
 func (st *state) emitIncidentsHuman(out *incidentRollup) {
 	st.human(core.Msgf("incidents: %d attached, %d measured, %d unmeasured — %s",
 		out.Incidents, out.Measured, out.Unmeasured, missedText(out.Missed, out.Measured)))
@@ -147,8 +127,6 @@ func (st *state) emitIncidentsHuman(out *incidentRollup) {
 	}
 }
 
-// missedText renders "missed M of D (P%)", with n/a and no percentage when the
-// denominator is zero.
 func missedText(missed, measured int) string {
 	if measured == 0 {
 		return "missed 0 of 0 (n/a)"
@@ -156,7 +134,6 @@ func missedText(missed, measured int) string {
 	return fmt.Sprintf("missed %d of %d (%.1f%%)", missed, measured, float64(missed)/float64(measured)*percentScale)
 }
 
-// incidentsDoc renders the incidents envelope fragment in published key order.
 func incidentsDoc(out *incidentRollup) *jq.Obj {
 	perBundle := make([]any, 0, len(out.PerBundle))
 	for i := range out.PerBundle {
@@ -174,8 +151,6 @@ func incidentsDoc(out *incidentRollup) *jq.Obj {
 	)
 }
 
-// incidentBundleDoc renders one bundle row; its miss rate carries the same
-// rounding and null-on-zero-denominator rule as the total.
 func incidentBundleDoc(row *incidentBundle) *jq.Obj {
 	return jq.NewObj(
 		"bundle", row.Bundle,

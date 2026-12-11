@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestProposalWritersRefuseALinkedStoreDirectory sweeps a learning's proposal
-// and its rejection.
 func TestProposalWritersRefuseALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/core/learn.writeProposal", linksweep.Writer{
 		Write: func(_ context.Context, root string) string {

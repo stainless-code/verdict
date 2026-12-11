@@ -2,10 +2,8 @@ package loopcore
 
 import "github.com/stainless-code/verdict/internal/core"
 
-// Stop reasons, one per way a loop ends. A pass exits 0 and so does a
-// --print render (planned); an operator cancel (refused, carrying the
-// canceled refusal) exits 3; every other reason exits 1. The receipts are
-// written either way.
+// Stop reasons, one per way a loop ends. A pass and a --print render exit 0,
+// an operator cancel exits 3, every other reason exits 1.
 const (
 	StopPass        = "pass"
 	StopMaxRounds   = "max-rounds"
@@ -28,9 +26,7 @@ const (
 	PhaseVerify = "verify"
 )
 
-// Data is the loop's --json data profile and the body of summary.json: the
-// outcome, the limits the run held, the plan it executed, and every round's
-// receipt. A --print render carries the plan, stop "planned", and no rounds.
+// Data is the loop's --json data profile and the body of summary.json.
 type Data struct { //nolint:govet // field order is the published property order
 	Passed      bool       `json:"passed"`
 	Stop        string     `enum:"pass|max-rounds|timeout|cost-budget|no-progress|agent-failed|refused|planned" json:"stop"`
@@ -47,9 +43,8 @@ type Data struct { //nolint:govet // field order is the published property order
 	Rounds      []Round    `json:"rounds"`
 }
 
-// Round is one round's receipt (round-N.json). A phase that never ran leaves
-// its observation null: a round stopped at record has no gate, and a passing
-// or final round has no fix.
+// Round is one round's receipt (round-N.json); a phase that never ran leaves
+// its observation null.
 type Round struct { //nolint:govet // field order is the published property order
 	Round     int      `json:"round"      min:"1"`
 	Bundle    string   `json:"bundle"`
@@ -63,39 +58,31 @@ type Round struct { //nolint:govet // field order is the published property orde
 	Refusal   *Refusal `anyOf:"null"      json:"refusal"`
 }
 
-// Fix is the fix phase's receipt: the agent ran, and verify ran on the
-// command the agent declared in patch.json (null when it declared none).
+// Fix is the fix phase's receipt.
 type Fix struct {
 	Verify *Verify `anyOf:"null" json:"verify"`
 }
 
-// Verify is the `verdict verify` receipt the fix phase kept: the command's
-// exit and watchdog outcome, or the refusal that stopped it before it ran.
+// Verify is the `verdict verify` receipt the fix phase kept.
 type Verify struct { //nolint:govet // field order is the published property order
 	Exit     *int     `json:"exit"`
 	TimedOut bool     `json:"timed_out"`
 	Refusal  *Refusal `anyOf:"null"     json:"refusal"`
 }
 
-// Refusal is a composed verb's typed refusal, carried as it was raised. Its
-// Message is built like a RefusalError's, by core.Msgf (internal/archtest
-// holds the line), and the human render folds it again because a loop's data
-// can be read back from disk. Hint is the loop-specific advice for a
-// classified launch failure.
+// Refusal is a composed verb's typed refusal, carried as it was raised.
 type Refusal struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Hint    string `json:"hint,omitempty"`
 }
 
-// PlanStep is one command the loop runs, rendered as its CLI equivalent (the
-// fix phase as the agent argv itself, prompt included). Round 0 never occurs.
+// PlanStep is one command the loop runs, rendered as its CLI equivalent.
 type PlanStep struct { //nolint:govet // field order is the published property order
 	Round int      `json:"round"                                  min:"1"`
 	Phase string   `enum:"fetch|review|record|gate|fix|verify"    json:"phase"`
 	When  string   `enum:"always|gate-failed|verify-cmd-declared" json:"when"`
 	Argv  []string `json:"argv"`
-	// Sandbox is the review step's OS-sandbox posture and wrapper, as run's
-	// --print renders them; absent on every other step.
+	// Sandbox is the review step's OS-sandbox posture; absent on other steps.
 	Sandbox *core.RunSandbox `anyOf:"null" json:"sandbox,omitempty"`
 }

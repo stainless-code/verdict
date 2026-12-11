@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// guardDiff is the shape of a real case's reviewed diff: identifiers, a
-// selector, a comment lifted from the patch, prose the author wrote, and
-// context lines a ground truth may not anchor on.
 const guardDiff = `diff --git a/help.go b/help.go
 --- a/help.go
 +++ b/help.go
@@ -22,8 +19,6 @@ const guardDiff = `diff --git a/help.go b/help.go
  	return nil
 `
 
-// selectorDiff is a patch whose only mention of the selector is the dotted
-// form, so a keyword that is one of its parts is spelled only as a part.
 const selectorDiff = `diff --git a/command.go b/command.go
 --- a/command.go
 +++ b/command.go
@@ -34,8 +29,6 @@ const selectorDiff = `diff --git a/command.go b/command.go
  	return cmd.Run()
 `
 
-// nilCheckDiff carries a category phrase in a comment, the shape that let a
-// nil-deref case grade the diff's own words.
 const nilCheckDiff = `diff --git a/session.go b/session.go
 --- a/session.go
 +++ b/session.go
@@ -45,8 +38,6 @@ const nilCheckDiff = `diff --git a/session.go b/session.go
  	return s
 `
 
-// kindPhraseDiff carries a bug's kind in space form, which names the defect
-// without any of the case's keywords.
 const kindPhraseDiff = `diff --git a/parse.go b/parse.go
 --- a/parse.go
 +++ b/parse.go
@@ -56,9 +47,6 @@ const kindPhraseDiff = `diff --git a/parse.go b/parse.go
  	return
 `
 
-// raceDiff carries a race category phrase in a comment, the shape a real
-// race-fix diff has; the case must still load because the curator cannot edit
-// the built-in table.
 const raceDiff = `diff --git a/pool.go b/pool.go
 --- a/pool.go
 +++ b/pool.go
@@ -68,8 +56,6 @@ const raceDiff = `diff --git a/pool.go b/pool.go
  return c
 `
 
-// raceAllDiff spells every built-in phrase the race category answers to, so a
-// keyword-free race case has nothing left to grade with.
 const raceAllDiff = `diff --git a/pool.go b/pool.go
 --- a/pool.go
 +++ b/pool.go
@@ -79,25 +65,18 @@ const raceAllDiff = `diff --git a/pool.go b/pool.go
  return c
 `
 
-// TestCheckDiffRefusesDiffVocabulary pins the vocabulary guard from both
-// sides: a curator keyword the diff spells is refused, a built-in phrase it
-// spells is filtered instead, and a case left with no phrase at all is refused.
 func TestCheckDiffRefusesDiffVocabulary(t *testing.T) {
 	for _, tc := range keywordGuardRows {
 		t.Run(tc.name, func(t *testing.T) { checkGuardRow(t, tc) })
 	}
 }
 
-// TestCheckDiffRefusesAContextAnchor pins the anchor guard: a ground truth on
-// a line the diff only carries as context is refused, on an added line kept.
 func TestCheckDiffRefusesAContextAnchor(t *testing.T) {
 	for _, tc := range anchorGuardRows {
 		t.Run(tc.name, func(t *testing.T) { checkGuardRow(t, tc) })
 	}
 }
 
-// checkGuardRow grades one row: a refused case must be named by the refusal,
-// and a kept one must survive untouched.
 func checkGuardRow(t *testing.T, tc *guardRow) {
 	t.Helper()
 	ref := CheckDiff(guardManifest(t, tc), []byte(tc.diffText()), "case.json")
@@ -115,7 +94,6 @@ func checkGuardRow(t *testing.T, tc *guardRow) {
 	}
 }
 
-// guardRow is one case manifest plus the text its refusal must name.
 type guardRow struct {
 	name     string
 	kind     string
@@ -164,8 +142,6 @@ var anchorGuardRows = []*guardRow{
 	{name: "seeded case anchors freely", kind: "seeded", keywords: []string{"the check runs too late"}, line: 96},
 }
 
-// TestCheckDiffRefusesAnUnreadableManifest keeps the guard's failure the same
-// corpus-invalid refusal every other manifest failure is.
 func TestCheckDiffRefusesAnUnreadableManifest(t *testing.T) {
 	ref := CheckDiff([]byte("{"), []byte(guardDiff), "case.json")
 	if ref == nil || ref.Code != codeCorpusInvalid {
@@ -173,9 +149,6 @@ func TestCheckDiffRefusesAnUnreadableManifest(t *testing.T) {
 	}
 }
 
-// TestVocabularyRefusalsDoNotBorrowTheCaseTemplate proves the two vocabulary
-// refusals give their own remedy instead of telling the curator to copy a case
-// manifest whose shape is already valid.
 func TestVocabularyRefusalsDoNotBorrowTheCaseTemplate(t *testing.T) {
 	rows := []*guardRow{
 		{name: "keyword the diff spells", keywords: []string{"stoponntharg"}, line: 93},
@@ -200,8 +173,6 @@ func checkVocabularyRefusal(t *testing.T, row *guardRow) {
 	}
 }
 
-// guardManifest builds one case.json body: real unless a test says otherwise,
-// so the guards' kind rule is the only variable.
 func guardManifest(t *testing.T, row *guardRow) []byte {
 	t.Helper()
 	kind := row.kind

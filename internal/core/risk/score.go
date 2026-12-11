@@ -10,9 +10,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// The published score weights. They are code constants on purpose: a row's
-// points and weight are echoed, so every value is recomputable without a
-// config read, and a score already stored never changes meaning.
+// The published score weights. They are code constants so a stored score
+// never changes meaning.
 const (
 	WeightReach    = 35
 	WeightChurn    = 25
@@ -24,14 +23,9 @@ const (
 const (
 	impactSuffix   = "/impact.json"
 	findingsSuffix = "/findings.json"
-	// bandTop bounds the last bucket: a churn count above it falls through to
-	// the same points, so no diff escapes that table. A reach count above it is
-	// read as unmeasured instead (impactCount), because reach sums two counts
-	// and the band tables read an int.
-	bandTop = 1 << 30
+	bandTop        = 1 << 30
 )
 
-// band is one bucket row: a value at or under upTo earns points.
 type band struct {
 	upTo   int
 	points int
@@ -42,9 +36,6 @@ var (
 	churnBands = []band{{20, 0}, {100, 25}, {300, 50}, {800, 75}, {bandTop, 100}}
 )
 
-// categoryPoints and rungPoints are the fixed per-label rows of the published
-// tables. Untagged reads with "other": an unlabelled finding is still a
-// finding, so it never scores as style.
 var (
 	categoryPoints = map[string]int{
 		"security":            100,
@@ -67,10 +58,8 @@ var (
 )
 
 // Score computes the advisory 0..100 triage score for one bundle from its own
-// artifacts: impact.json for reach, full.diff for churn, and the open entries
-// for category and rung. entries are the bundle's findings; a component whose
-// artifact was not read stays unmeasured at 0 points rather than vanishing
-// into a clean-looking zero.
+// artifacts. A component whose artifact was not read stays unmeasured at 0
+// points.
 func Score(dir string, entries []any) *core.RiskScore {
 	findingsRead := isRegular(dir + findingsSuffix)
 	out := &core.RiskScore{
@@ -89,9 +78,6 @@ func Score(dir string, entries []any) *core.RiskScore {
 	return out
 }
 
-// reachScore reads impact.json: the changed symbols plus their callers, and
-// the index's own stale flag. A count that is not a non-negative integer
-// leaves reach unmeasured, so a hostile artifact can never read as 0 points.
 func reachScore(dir string) core.RiskReach {
 	out := core.RiskReach{Weight: WeightReach}
 	raw, err := jq.CappedFile(dir+impactSuffix, jq.MaxFindingsBytes)
@@ -119,10 +105,6 @@ func reachScore(dir string) core.RiskReach {
 	return out
 }
 
-// impactCount reads one list receipt's count, nil unless it is a non-negative
-// integer the band table can hold: a count above bandTop, or one that would not
-// parse as an int at all, leaves reach unmeasured rather than summing into a
-// wrapped, measured zero.
 func impactCount(m map[string]any, key string) *int {
 	list, ok := jq.AsMap(m[key])
 	if !ok {
@@ -139,9 +121,6 @@ func impactCount(m map[string]any, key string) *int {
 	return &n
 }
 
-// churnScore sums full.diff's files, hunks, additions, and deletions. The read
-// cap is the store cap, far above the fetched-diff cap, so a produced bundle
-// always reads while a hostile artifact cannot allocate without bound.
 func churnScore(dir string) core.RiskChurn {
 	out := core.RiskChurn{Weight: WeightChurn}
 	raw, err := jq.CappedFile(dir+fullDiffSuffix, jq.MaxFindingsBytes)
@@ -160,9 +139,6 @@ func churnScore(dir string) core.RiskChurn {
 	return out
 }
 
-// categoryScore picks the worst category among the open findings. The first
-// open finding always names the worst, so a measured style-only store reads
-// worst=style at 0 points instead of reading like an empty one.
 func categoryScore(entries []any, measured bool) core.RiskCategory {
 	out := core.RiskCategory{Measured: measured, Weight: WeightCategory}
 	for _, e := range openEntries(entries) {
@@ -178,11 +154,6 @@ func categoryScore(entries []any, measured bool) core.RiskCategory {
 	return out
 }
 
-// rungScore picks the weakest rung among the open findings: the rung a bundle
-// still rests on, so one said-grade finding drags the whole bundle down.
-// rungScore reads the open entries' rungs: the weakest wins, and a rigor token
-// no rung names scores as said (the conservative floor) while the published
-// weakest stays null, because the store never carried that rung.
 func rungScore(entries []any, measured bool) core.RiskRung {
 	open := openEntries(entries)
 	out := core.RiskRung{Measured: measured, Weight: WeightRung, Open: len(open)}
@@ -196,10 +167,6 @@ func rungScore(entries []any, measured bool) core.RiskRung {
 	return out
 }
 
-// weakestRung returns the lowest rung among the open entries and whether every
-// one of them named a rung. A token no rung names scores as said — the
-// conservative floor — but it clears the flag, so the row publishes no rung the
-// store did not carry.
 func weakestRung(open []any) (string, bool) {
 	weakest, weakestRank := "", -1
 	named := true
@@ -234,8 +201,6 @@ func openEntries(entries []any) []any {
 	return out
 }
 
-// bandPoints returns the points of the first bucket the value sits under; the
-// last bucket holds every larger value.
 func bandPoints(value int, bands []band) int {
 	for _, b := range bands {
 		if value <= b.upTo {

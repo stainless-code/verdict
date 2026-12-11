@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/schemacheck"
 )
 
-// seedThreadFixtures adds the repo's thread fixtures to the corpus.
 func seedThreadFixtures(f *testing.F) {
 	f.Helper()
 	paths, err := filepath.Glob("../../../evals/fixtures/prompt-injection/threads-*.json")
@@ -25,12 +24,6 @@ func seedThreadFixtures(f *testing.F) {
 	}
 }
 
-// FuzzProviderMappers feeds hostile provider JSON to all six host mappers and
-// holds every thread they emit to the published contract: the feed built from
-// it validates against schemas/threads.schema.json (the independent oracle —
-// enum values, types, required keys), and no comment body exceeds the cap or
-// carries invalid UTF-8. A mapper may drop what it cannot read, but it must
-// never emit a feed the schema would reject, and must never panic.
 func FuzzProviderMappers(f *testing.F) {
 	for _, s := range []string{
 		`[]`, `{}`, `null`, `[null,1,"x",[],{}]`,

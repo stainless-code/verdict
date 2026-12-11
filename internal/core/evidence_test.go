@@ -93,9 +93,8 @@ func TestApprovalReceiptInsufficientJSON(t *testing.T) {
 	}
 }
 
-// TestReviewInsufficientHintNamesListedGapsOnly proves the hint points at a
-// list of evidence gaps only when the refusal carries one: a refusal whose
-// message is the one gap gets a hint that sends the reader to the message.
+// TestReviewInsufficientHintNamesListedGapsOnly proves the hint names listed
+// gaps only when the refusal carries them.
 func TestReviewInsufficientHintNamesListedGapsOnly(t *testing.T) {
 	t.Parallel()
 	listed := InsufficientRefusal("1 hunk without receipt", []Problem{ReceiptMissingProblem("pkg/a.go\tNEW\t1\t5")})

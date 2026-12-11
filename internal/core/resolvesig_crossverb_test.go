@@ -15,10 +15,8 @@ import (
 	triagecore "github.com/stainless-code/verdict/internal/core/triage"
 )
 
-// sigGitCommander answers fix's clean-worktree audit.
 type sigGitCommander struct{}
 
-// Run returns an empty audit for git and fails any unscripted spawn.
 func (sigGitCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	if cmd.Argv[0] == "git" {
 		return core.Result{}, nil
@@ -26,7 +24,6 @@ func (sigGitCommander) Run(_ context.Context, cmd *core.Command) (core.Result, e
 	return core.Result{}, fmt.Errorf("unexpected argv: %q", cmd.Argv)
 }
 
-// sigResolveFinding renders one open inline finding with sig.
 func sigResolveFinding(sig string) string {
 	return fmt.Sprintf(`{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,`+
 		`"anchored":true,"body":"Body here with enough substance.","suggestion":null,`+
@@ -35,8 +32,6 @@ func sigResolveFinding(sig string) string {
 		`"status":"open","rationale":"","history":[]}`, sig)
 }
 
-// writeSigFixture creates one local bundle and returns a request whose
-// runtime makes fix's audit hermetic.
 func writeSigFixture(t *testing.T, findings ...string) core.ReadRequest {
 	t.Helper()
 	dir := t.TempDir()
@@ -58,15 +53,11 @@ func writeSigFixture(t *testing.T, findings ...string) core.ReadRequest {
 	}
 }
 
-// sigResolveTest is the shared identity sig pair.
 const (
 	sigDuplicate = "deadbeef00000000000000000000000000000000"
 	sigUnique    = "cafebabe00000000000000000000000000000000"
 )
 
-// TestAmbiguousSigRefusedByReportFixAndTriage pins one ResolveSig tally: two
-// entries with the same prefix (including two identical entries) are
-// ambiguous in every verb path, so fix --sig cannot act where show refuses.
 func TestAmbiguousSigRefusedByReportFixAndTriage(t *testing.T) {
 	req := writeSigFixture(t, sigResolveFinding(sigDuplicate), sigResolveFinding(sigDuplicate))
 	const prefix = "deadbeef"
@@ -96,7 +87,6 @@ func TestAmbiguousSigRefusedByReportFixAndTriage(t *testing.T) {
 	}
 }
 
-// assertShowResolves checks show resolves the unique prefix to want.
 func assertShowResolves(t *testing.T, req core.ReadRequest, prefix, want string) {
 	t.Helper()
 	resp, ref := reportcore.RunShow(context.Background(), &core.ShowRequest{
@@ -111,7 +101,6 @@ func assertShowResolves(t *testing.T, req core.ReadRequest, prefix, want string)
 	}
 }
 
-// assertFixResolves checks fix --sig resolves the unique prefix to want.
 func assertFixResolves(t *testing.T, req core.ReadRequest, prefix, want string) {
 	t.Helper()
 	resp, ref := fixcore.Run(context.Background(), &fixcore.Request{
@@ -127,7 +116,6 @@ func assertFixResolves(t *testing.T, req core.ReadRequest, prefix, want string) 
 	}
 }
 
-// assertTriageResolves checks triage resolves the unique prefix to want.
 func assertTriageResolves(t *testing.T, req core.ReadRequest, prefix, want string) {
 	t.Helper()
 	resp, ref := triagecore.Run(context.Background(), &triagecore.Request{
@@ -145,9 +133,6 @@ func assertTriageResolves(t *testing.T, req core.ReadRequest, prefix, want strin
 	}
 }
 
-// TestUniqueSigResolvesAgreeInEveryVerb proves the shared tally still accepts
-// a prefix that matches exactly one entry, and every verb resolves the same
-// full sig.
 func TestUniqueSigResolvesAgreeInEveryVerb(t *testing.T) {
 	req := writeSigFixture(t, sigResolveFinding(sigDuplicate), sigResolveFinding(sigUnique))
 	const prefix = "dead"

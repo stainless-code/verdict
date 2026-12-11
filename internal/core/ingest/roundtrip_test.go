@@ -7,10 +7,6 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// TestRun_ReportSarifRoundTrip proves the two verbs speak one dialect:
-// `report --sarif` bytes fed back to `ingest --from sarif` re-anchor, re-grade,
-// and re-provenance the same findings instead of adding duplicates, relabeling
-// the tool, or dropping a result the diff carries.
 func TestRun_ReportSarifRoundTrip(t *testing.T) {
 	repoRoot, dir := setupBundle(t, "60", "abc1234")
 	first := mustRunIngest(t, repoRoot, "60", roundTripSARIF)
@@ -30,8 +26,6 @@ const roundTripSARIF = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"se
 	{"ruleId":"go.vendor.rule","level":"warning","message":{"text":"Generated vendor issue"},"partialFingerprints":{"primaryLocationLineHash":"fp-vendor"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"vendor/gen.go"},"region":{"startLine":1}}}]}
 ]}]}`
 
-// reingestReport exports the bundle with `report --sarif` and ingests the bytes
-// back through the inline source, the round trip an operator runs by piping.
 func reingestReport(t *testing.T, repoRoot string) *Response {
 	t.Helper()
 	report, ref := reportcore.Run(context.Background(), &reportcore.Request{

@@ -12,9 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
-// TestAPlanRefusesACredentialLinkSinceReplaced pins what a held Linux launch
-// asks before it starts: a login kept as a link must still be that link, since
-// only where it led was mounted over.
 func TestAPlanRefusesACredentialLinkSinceReplaced(t *testing.T) {
 	b, link := linkedLoginBox(t)
 	plan, err := b.bwrap()
@@ -32,7 +29,6 @@ func TestAPlanRefusesACredentialLinkSinceReplaced(t *testing.T) {
 	}
 }
 
-// linkedLoginBox is a launch whose HOME keeps a login as a link, and the link.
 func linkedLoginBox(t *testing.T) (b box, link string) {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())

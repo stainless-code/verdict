@@ -7,10 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestFindingEntryOfPreservesNullCategoryPresence proves the typed decode
-// keeps an explicitly null category key: the re-emit must carry the key with
-// null, while an absent key stays absent. Presence is the repost contract
-// (absent preserves the prior label, explicit null clears it).
 func TestFindingEntryOfPreservesNullCategoryPresence(t *testing.T) {
 	explicit := jq.NewObj("kind", "inline", "category", nil)
 	if !explicit.Has("category") {

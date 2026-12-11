@@ -20,11 +20,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// t0 is the scripted clock's start; every phase call advances it by step.
 var t0 = time.Date(2026, 11, 25, 10, 15, 0, 0, time.UTC)
 
-// fakeClock is the injected clock: each phase call moves it by step, so the
-// loop's timeout is spent deterministically.
 type fakeClock struct {
 	now  time.Time
 	step time.Duration
@@ -32,7 +29,6 @@ type fakeClock struct {
 
 func (c *fakeClock) Now() time.Time { return c.now }
 
-// script answers each phase per round (1-based) and logs the calls in order.
 type script struct {
 	admitRef   map[string]*core.RefusalError
 	sigs       map[int][]string
@@ -53,7 +49,6 @@ type script struct {
 	declared   bool
 }
 
-// roundOf reads the round number off a bundle name or directory.
 func roundOf(t *testing.T, name string) int {
 	t.Helper()
 	n, err := strconv.Atoi(name[strings.LastIndex(name, "-")+1:])
@@ -73,8 +68,6 @@ func (f *fake) log(call string) {
 	f.s.clock.now = f.s.clock.now.Add(f.s.clock.step)
 }
 
-// hung blocks a phase the script marks hanging until its context ends, the
-// way a stuck child does, and answers with the shared cancel.
 func (f *fake) hung(ctx context.Context, phase string) *core.RefusalError {
 	if !f.s.hang[phase] {
 		return nil
@@ -92,8 +85,6 @@ func (f *fake) fetch(ctx context.Context, name string) ([]string, *core.RefusalE
 	return nil, f.s.fetchRef[n]
 }
 
-// admit records one admission in the ordered call list without moving the
-// clock, and answers the scripted refusal for that spawn.
 func (f *fake) admit(launchID string) *core.RefusalError {
 	f.s.admitted = append(f.s.admitted, launchID)
 	label := spawnLabel.FindString(launchID)
@@ -105,7 +96,6 @@ func (f *fake) admit(launchID string) *core.RefusalError {
 	return f.s.admitRef[label]
 }
 
-// spawnLabel is the round-and-spawn tail of a launch id: "1-review-1", "1-fix".
 var spawnLabel = regexp.MustCompile(`-\d+-(review-\d+|fix)$`)
 
 func (f *fake) authorize(
@@ -182,8 +172,6 @@ func (f *fake) cost(dir string) spend.MTD {
 	return spend.MTD{KnownUSD: known, KnownCount: 1}
 }
 
-// harness builds a request whose clock, receipts directory, and phases are
-// test-owned.
 type harness struct {
 	req     *Request
 	script  *script
@@ -227,13 +215,11 @@ func (h *harness) run(t *testing.T) *Response {
 	return resp
 }
 
-// stopOf reads the stop reason.
 func stopOf(t *testing.T, d *Data) string {
 	t.Helper()
 	return d.Stop
 }
 
-// readReceipt decodes one receipt file.
 func readReceipt(t *testing.T, path string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -295,7 +281,6 @@ func TestLoopFixesThenPassesOnTheReReview(t *testing.T) {
 		"patch.json: "+filepath.Join(dir, "patch.json"))
 }
 
-// assertCalls compares the phase log against literals.
 func assertCalls(t *testing.T, got []string, want ...string) {
 	t.Helper()
 	if !slices.Equal(got, want) {
@@ -303,7 +288,6 @@ func assertCalls(t *testing.T, got []string, want ...string) {
 	}
 }
 
-// assertVerifyExit proves a fix receipt carries verify's exit.
 func assertVerifyExit(t *testing.T, fix *Fix, want int) {
 	t.Helper()
 	if fix == nil || fix.Verify == nil || fix.Verify.Exit == nil || *fix.Verify.Exit != want {
@@ -311,7 +295,6 @@ func assertVerifyExit(t *testing.T, fix *Fix, want int) {
 	}
 }
 
-// assertDirective proves the one fix directive carries every line.
 func assertDirective(t *testing.T, directives []string, lines ...string) {
 	t.Helper()
 	if len(directives) != 1 {
@@ -370,8 +353,6 @@ func TestLoopStopsWhenOpenFindingsDoNotShrink(t *testing.T) {
 	}
 }
 
-// TestLoopProgressIsAResolvedSig proves the plateau rule reads sigs: a round
-// with the same count but a different set resolved a finding and continues.
 func TestLoopProgressIsAResolvedSig(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)
@@ -384,8 +365,6 @@ func TestLoopProgressIsAResolvedSig(t *testing.T) {
 	}
 }
 
-// TestLoopPlateauIsASupersetOfTheOpenSigs proves a round that resolved nothing
-// stops even when it found more.
 func TestLoopPlateauIsASupersetOfTheOpenSigs(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 5)
@@ -396,8 +375,6 @@ func TestLoopPlateauIsASupersetOfTheOpenSigs(t *testing.T) {
 	}
 }
 
-// TestLoopVerifyCancelIsTheRoundStop runs the cancel through a live context:
-// the operator's ^C cancels the loop while verify runs.
 func TestLoopVerifyCancelIsTheRoundStop(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)
@@ -421,8 +398,6 @@ func TestLoopVerifyCancelIsTheRoundStop(t *testing.T) {
 	}
 }
 
-// canceling cancels the loop's context from inside verify, then answers the
-// way verify does once its context is gone.
 type canceling struct {
 	*fake
 	cancel context.CancelFunc
@@ -435,9 +410,6 @@ func (c *canceling) verify(ctx context.Context, b *reviewflow.Bundle, timeout st
 	return &Verify{Refusal: &Refusal{Code: codeCanceled, Message: "canceled before verify completed"}}, nil
 }
 
-// TestLoopDeadlineBoundsTheInProcessPhases proves fetch, record, and gate run
-// under the loop's deadline: a gate that hangs stops the loop on the timeout,
-// not as an operator cancel.
 func TestLoopDeadlineBoundsTheInProcessPhases(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)
@@ -450,16 +422,12 @@ func TestLoopDeadlineBoundsTheInProcessPhases(t *testing.T) {
 	}
 }
 
-// TestLoopSplitsTheTimeoutAcrossReviewAttempts proves one review cannot outlast
-// the deadline: run makes up to two attempts, so each watchdog gets half the
-// remaining time, rounded up.
 func TestLoopSplitsTheTimeoutAcrossReviewAttempts(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 1)
 	h.req.Timeout = 7 * time.Second
 	h.script.gate[1] = true
 	h.run(t)
-	// 7s timeout, 1s spent fetching: 6s left over two attempts.
 	assertCalls(t, h.script.calls, "fetch 1", "admit 1-review-1", "review 1 timeout 3 rounds 2", "record 1", "gate 1")
 }
 
@@ -473,8 +441,6 @@ func TestLoopStopsOnTheTimeout(t *testing.T) {
 	if stopOf(t, resp.Data) != StopTimeout {
 		t.Fatalf("stop = %s, want timeout", stopOf(t, resp.Data))
 	}
-	// Six one-second phases fill round 1 (fetch, review, record, gate, fix);
-	// round 2 starts with one second left and stops before its fix.
 	if got := h.script.calls[len(h.script.calls)-1]; got != "fetch 2" {
 		t.Errorf("last call = %q (calls %q), want round 2's fetch", got, h.script.calls)
 	}
@@ -514,9 +480,6 @@ func TestLoopStopsOnTheCostBudget(t *testing.T) {
 	}
 }
 
-// TestLoopUnmeasuredSpendStopsACostCeilingedLoop proves the fail-closed rule:
-// with --max-cost-usd set, a round whose spend has no known amount stops the
-// loop before the next spawn instead of spending blind.
 func TestLoopUnmeasuredSpendStopsACostCeilingedLoop(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)
@@ -532,8 +495,6 @@ func TestLoopUnmeasuredSpendStopsACostCeilingedLoop(t *testing.T) {
 	assertCalls(t, h.script.calls, "fetch 1", "admit 1-review-1", "review 1 timeout 300 rounds 2", "record 1", "gate 1")
 }
 
-// TestLoopUnmeasuredSpendStopsBeforeTheNextReview proves a fix spawn that
-// reported nothing stops a cost-ceilinged loop at the next round's start.
 func TestLoopUnmeasuredSpendStopsBeforeTheNextReview(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)
@@ -542,7 +503,6 @@ func TestLoopUnmeasuredSpendStopsBeforeTheNextReview(t *testing.T) {
 	h.script.cost[1] = "0.2"
 	cost := h.script.cost
 	f := &fake{t: t, s: h.script}
-	// Known after the review; the fix spawn then leaves the round unknown.
 	resp, ref := run(t.Context(), h.req, &unknownAfterFix{fake: f, known: cost})
 	if ref != nil {
 		t.Fatal(ref)
@@ -555,7 +515,6 @@ func TestLoopUnmeasuredSpendStopsBeforeTheNextReview(t *testing.T) {
 	}
 }
 
-// unknownAfterFix prices a round only until its fix spawn runs.
 type unknownAfterFix struct {
 	*fake
 	known map[int]string
@@ -580,8 +539,6 @@ func (u *unknownAfterFix) cost(dir string) spend.MTD {
 	return mtd
 }
 
-// TestLoopUnmeasuredSpendWarnsWithoutACeiling proves the no-ceiling case keeps
-// going and says the spend counts as unknown toward the monthly ceiling.
 func TestLoopUnmeasuredSpendWarnsWithoutACeiling(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 1)
@@ -597,8 +554,6 @@ func TestLoopUnmeasuredSpendWarnsWithoutACeiling(t *testing.T) {
 	}
 }
 
-// TestLoopAdmitsEverySpawn proves both spawns of a round go through the
-// admission that writes their ledger receipts, under distinct ids.
 func TestLoopAdmitsEverySpawn(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 2)
@@ -663,7 +618,6 @@ func TestLoopKeepsTheReviewUsageLimitHint(t *testing.T) {
 	}
 }
 
-// assertAgentFailed proves the stop and both receipts carry run's refusal.
 func assertAgentFailed(t *testing.T, d *Data) {
 	t.Helper()
 	want := Refusal{Code: "agent-failed", Message: "claude exited 7"}
@@ -693,7 +647,6 @@ func TestLoopPrintPlansWithoutRunning(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 2)
 	h.req.Print = true
-	// A fixed output path pins the run id's hash half; print never creates it.
 	h.req.Output = "/plan/receipts"
 	resp := h.run(t)
 	if resp.Data.Stop != StopPlanned || resp.Data.Passed || len(resp.Data.Rounds) != 0 || resp.Data.Output != nil {
@@ -726,7 +679,6 @@ func TestLoopPrintPlansWithoutRunning(t *testing.T) {
 	}
 }
 
-// assertPlanPhases compares the plan's round/phase/condition triples.
 func assertPlanPhases(t *testing.T, plan []PlanStep, want ...string) {
 	t.Helper()
 	got := make([]string, 0, len(plan))
@@ -738,7 +690,6 @@ func assertPlanPhases(t *testing.T, plan []PlanStep, want ...string) {
 	}
 }
 
-// assertPlanArgv compares the listed plan steps' argv against literals.
 func assertPlanArgv(t *testing.T, plan []PlanStep, want map[int][]string) {
 	t.Helper()
 	for i, argv := range want {
@@ -748,11 +699,6 @@ func assertPlanArgv(t *testing.T, plan []PlanStep, want map[int][]string) {
 	}
 }
 
-// TestLoopPlanGrantsEditsToTheFixOnly pins each row's planned review and fix
-// argv: the review step is run with coverage required and no edit grant (run
-// adds its own scoped review grant), the fix spawn carries the row's
-// documented edit flag, a row without one gets none, and the operator's `--`
-// tail reaches both spawns and replaces the fix's grant.
 func TestLoopPlanGrantsEditsToTheFixOnly(t *testing.T) {
 	t.Parallel()
 	const local = "local-loop-20261125t101500z-496a8b-1"
@@ -827,18 +773,16 @@ func TestLoopRefusesAnExistingOutput(t *testing.T) {
 func TestLoopValidatesLimits(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(*Request){
-		"two postures":  func(r *Request) { r.VerifyNoSandbox, r.VerifySandboxNetworkOnly = true, true },
-		"no agent":      func(r *Request) { r.Agent = "" },
-		"zero rounds":   func(r *Request) { r.MaxRounds = 0 },
-		"too many":      func(r *Request) { r.MaxRounds = 21 },
-		"zero timeout":  func(r *Request) { r.Timeout = 0 },
-		"negative cost": func(r *Request) { r.MaxCostUSD = "-1" },
-		"zero cost":     func(r *Request) { r.MaxCostUSD = "0" },
-		"word cost":     func(r *Request) { r.MaxCostUSD = "lots" },
-		"no severity":   func(r *Request) { r.MaxSeverity = "" },
-		"gate's off":    func(r *Request) { r.MaxSeverity = "off" },
-		// The `--` tail reaches the review of untrusted content, so it is an
-		// allowlist: the row's model flag with one value, nothing else.
+		"two postures":      func(r *Request) { r.VerifyNoSandbox, r.VerifySandboxNetworkOnly = true, true },
+		"no agent":          func(r *Request) { r.Agent = "" },
+		"zero rounds":       func(r *Request) { r.MaxRounds = 0 },
+		"too many":          func(r *Request) { r.MaxRounds = 21 },
+		"zero timeout":      func(r *Request) { r.Timeout = 0 },
+		"negative cost":     func(r *Request) { r.MaxCostUSD = "-1" },
+		"zero cost":         func(r *Request) { r.MaxCostUSD = "0" },
+		"word cost":         func(r *Request) { r.MaxCostUSD = "lots" },
+		"no severity":       func(r *Request) { r.MaxSeverity = "" },
+		"gate's off":        func(r *Request) { r.MaxSeverity = "off" },
 		"permission mode":   func(r *Request) { r.AgentArgs = []string{"--permission-mode", "acceptEdits"} },
 		"inline allow list": func(r *Request) { r.AgentArgs = []string{"--model", "opus", "--allowedTools=Bash"} },
 		"skip permissions":  func(r *Request) { r.AgentArgs = []string{"--dangerously-skip-permissions"} },
@@ -870,10 +814,6 @@ func TestLoopValidatesLimits(t *testing.T) {
 	}
 }
 
-// assertRefusedLimit proves one invalid limit refuses bad-flags with nothing
-// written.
-// TestLoopAcceptsTheModelFlag pins the allowlist's other side: the row's
-// model flag, spaced or inline, starts the loop.
 func TestLoopAcceptsTheModelFlag(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -903,8 +843,6 @@ func assertRefusedLimit(t *testing.T, mutate func(*Request)) {
 	}
 }
 
-// TestLoopPlanPassesTheVerifySandbox proves --sandbox reaches the verify
-// step's rendered command, and the network-only form likewise.
 func TestLoopPlanPassesTheVerifySandbox(t *testing.T) {
 	t.Parallel()
 	for flag, set := range map[string]func(*Request){
@@ -926,7 +864,6 @@ func TestLoopPlanPassesTheVerifySandbox(t *testing.T) {
 	}
 }
 
-// TestLoopNoSandboxWarns proves the opt-out is never silent.
 func TestLoopNoSandboxWarns(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 1)
@@ -937,9 +874,6 @@ func TestLoopNoSandboxWarns(t *testing.T) {
 	}
 }
 
-// TestLoopStopsWhenTheSandboxIsUnavailable proves the default sandbox fails
-// closed: a host without it stops the loop at the first verify, naming the
-// opt-outs, instead of recording the same refusal every round.
 func TestLoopStopsWhenTheSandboxIsUnavailable(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)
@@ -953,9 +887,6 @@ func TestLoopStopsWhenTheSandboxIsUnavailable(t *testing.T) {
 	}
 }
 
-// TestLoopRefusedFixAdmissionNeverFixes proves the fix spawn is admitted
-// before it launches: a ceiling that refuses the fix stops the loop on the
-// cost budget and no fix runs.
 func TestLoopRefusedFixAdmissionNeverFixes(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)
@@ -969,8 +900,6 @@ func TestLoopRefusedFixAdmissionNeverFixes(t *testing.T) {
 		"fetch 1", "admit 1-review-1", "review 1 timeout 300 rounds 2", "record 1", "gate 1", "admit 1-fix")
 }
 
-// TestLoopAdmissionErrorIsNotTheCostBudget proves only a spend ceiling's
-// refusal is the cost budget: a malformed ceiling keeps its own refusal.
 func TestLoopAdmissionErrorIsNotTheCostBudget(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)
@@ -982,8 +911,6 @@ func TestLoopAdmissionErrorIsNotTheCostBudget(t *testing.T) {
 	}
 }
 
-// TestLoopCancelAfterAPassingGateIsACancel proves a ^C that lands after the
-// gate passes is still reported as the cancel, never exit-0 success.
 func TestLoopCancelAfterAPassingGateIsACancel(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)
@@ -999,7 +926,6 @@ func TestLoopCancelAfterAPassingGateIsACancel(t *testing.T) {
 	}
 }
 
-// cancelAtGate cancels the loop just as the gate answers pass.
 type cancelAtGate struct {
 	*fake
 	cancel context.CancelFunc
@@ -1011,8 +937,6 @@ func (c *cancelAtGate) gate(ctx context.Context, b *reviewflow.Bundle) (bool, []
 	return passed, warnings, ref
 }
 
-// TestLoopOneRoundStillResolvesTheAgent proves a one-round loop, which
-// plans no fix, refuses an unknown agent before any work.
 func TestLoopOneRoundStillResolvesTheAgent(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 1)
@@ -1026,8 +950,6 @@ func TestLoopOneRoundStillResolvesTheAgent(t *testing.T) {
 	}
 }
 
-// TestVerifyPostureIsSandboxedByDefault pins the posture the verify service
-// receives: the full sandbox unless the operator opted out.
 func TestVerifyPostureIsSandboxedByDefault(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1044,10 +966,6 @@ func TestVerifyPostureIsSandboxedByDefault(t *testing.T) {
 	}
 }
 
-// TestLoopPlanRefusesARefusedReviewPolicy proves --print never plans a review
-// the launch would refuse: a review-sandbox policy that cannot be built (a
-// relocation root that is the filesystem root) refuses the plan as it would
-// the review.
 func TestLoopPlanRefusesARefusedReviewPolicy(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
@@ -1064,9 +982,6 @@ func TestLoopPlanRefusesARefusedReviewPolicy(t *testing.T) {
 	}
 }
 
-// hostAgents is an agent commander that says it starts host processes, so a
-// plan takes the review-sandbox decision a real launch would; a plan runs
-// nothing through it.
 type hostAgents struct{}
 
 // Run runs nothing: a plan spawns no agent.
@@ -1075,11 +990,6 @@ func (hostAgents) Run(context.Context, *core.Command) (core.Result, error) { ret
 // SimulatesProcesses answers as a host commander does.
 func (hostAgents) SimulatesProcesses() bool { return false }
 
-// TestLoopRefusesAnUnpriceableCappedLaunch proves --max-cost-usd refuses,
-// before any spawn or receipt, a launch verdict cannot price — codex, which
-// reports only token usage, with no model named or no operator price for the
-// model it names — while a launch that reports its own cost (claude, pi)
-// proceeds, and without the cap every one does.
 func TestLoopRefusesAnUnpriceableCappedLaunch(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1111,8 +1021,6 @@ func TestLoopRefusesAnUnpriceableCappedLaunch(t *testing.T) {
 	}
 }
 
-// assertUnpriceable checks one budget-unpriceable refusal: its remedy, and
-// that nothing ran or was written.
 func assertUnpriceable(t *testing.T, agent string, ref *core.RefusalError, h *harness) {
 	t.Helper()
 	if ref == nil || ref.Code != "budget-unpriceable" {
@@ -1127,7 +1035,6 @@ func assertUnpriceable(t *testing.T, agent string, ref *core.RefusalError, h *ha
 	}
 }
 
-// assertRemedy checks the refusal names every fix for the agent.
 func assertRemedy(t *testing.T, agent, msg string) {
 	t.Helper()
 	want := []string{"--max-cost-usd 2 cannot be enforced", "--max-rounds and --timeout"}
@@ -1141,9 +1048,6 @@ func assertRemedy(t *testing.T, agent, msg string) {
 	}
 }
 
-// TestLoopLaunchesCarryTheAdmittedPrices proves a capped loop hands every
-// launch the price table its cap was accepted under, so a settings edit
-// between rounds cannot leave a spawn's spend unknown after it was paid for.
 func TestLoopLaunchesCarryTheAdmittedPrices(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 1)
@@ -1173,9 +1077,6 @@ func TestLoopLaunchesCarryTheAdmittedPrices(t *testing.T) {
 	}
 }
 
-// TestLoopRefusalFoldsTheModelName proves the model a launch names is outside
-// text in the refusal: a line break in it cannot start a line that reads as
-// verdict's, and a quote cannot break the settings row it is offered as a key.
 func TestLoopRefusalFoldsTheModelName(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 1)
@@ -1194,7 +1095,6 @@ func TestLoopRefusalFoldsTheModelName(t *testing.T) {
 	}
 }
 
-// unreadableSpend is a round whose receipts cannot all be read.
 type unreadableSpend struct{ *fake }
 
 func (u unreadableSpend) cost(string) spend.MTD {
@@ -1218,8 +1118,6 @@ func TestLoopStopsOnAnUnreadableReceiptUnderACeiling(t *testing.T) {
 	}
 }
 
-// TestLoopWithholdsAPassOverAnUnreadableReceipt proves a passing round is
-// stopped on too: no later round would be there to do it.
 func TestLoopWithholdsAPassOverAnUnreadableReceipt(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, 3)

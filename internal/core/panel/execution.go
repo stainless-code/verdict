@@ -57,9 +57,6 @@ func parseQuote(raw any) (CodeQuote, error) {
 	if err := decoder.Decode(&quote); err != nil {
 		return CodeQuote{}, bad("invalid checker quote")
 	}
-	// The side is required and spelled one way: an absent or empty side would
-	// reach the quote matcher as its finding default, RIGHT, so a receipt the
-	// cross check refuses would still verify here.
 	if quote.Side != "RIGHT" && quote.Side != "LEFT" {
 		return CodeQuote{}, bad("checker quote side must be RIGHT or LEFT")
 	}
@@ -68,11 +65,10 @@ func parseQuote(raw any) (CodeQuote, error) {
 
 // Execution keeps eligibility derived from bound files out of agent input.
 type Execution struct {
-	Origins  map[string][]string
-	Expected map[string][]string
-	Checked  map[string][]any
-	Eligible map[string]bool
-	// resume is [Execution.ResumeBlock]'s answer once asked.
+	Origins        map[string][]string
+	Expected       map[string][]string
+	Checked        map[string][]any
+	Eligible       map[string]bool
 	resume         *resumeCheck
 	BlockingGap    string
 	ID             string
@@ -82,20 +78,11 @@ type Execution struct {
 	SpecViolations []string
 	Completed      int
 	Active         bool
-	// CrossRequired records that the bundle captured two-finder mode. It
-	// outlives the artifacts the capture bound: a receipt that still states
-	// the execution forbids reading its findings as a manual review.
+	// CrossRequired records that the bundle captured two-finder mode.
 	CrossRequired bool
-	// partial records that the bound manifest never reached complete: a run
-	// stopped before its last barrier, which `run --resume` continues.
-	partial bool
-	// oneFinder records that the capture settled on one finder (see
-	// readTopology). Such a capture is manual by declaration: a leftover
-	// execution reference must not re-arm cross checks on it.
-	oneFinder bool
-	// finders is the captured count, largest seen first, so no later statement
-	// can downgrade a live two-finder capture.
-	finders int
+	partial       bool
+	oneFinder     bool
+	finders       int
 }
 
 // CheckExecution prevents captured automatic work from becoming manual.
@@ -143,11 +130,6 @@ func executionState(dir string) *Execution {
 	return state
 }
 
-// storedTwoFinders reports whether a record.json or post.json receipt bound to
-// the bundle's current head carries verification.finders. Only a two-finder
-// capture's summary writes that object, so its presence states the capture
-// even when one finder failed; a receipt for another head says nothing about
-// this one.
 func storedTwoFinders(dir string) bool {
 	head := readcommon.OpenBundle(dir).Head()
 	if head == "" {
@@ -165,20 +147,11 @@ func storedTwoFinders(dir string) bool {
 	return false
 }
 
-// captureFinders folds one capture statement into the recorded topology: the
-// largest count wins, and a capture that states nothing leaves the mode
-// undecided.
 func (s *Execution) captureFinders(count int) {
 	s.finders = max(s.finders, count)
-	// At least two finders require a cross check. An out-of-range count fails
-	// closed: treating it as manual would clear the stamp and let a
-	// quote-only finding pass as an unreviewed capture.
 	s.CrossRequired = s.finders >= twoFinders
 }
 
-// liveCapture reports whether the bound files can be read. A captured
-// execution whose artifacts are gone keeps its gap: it may never be read as a
-// manual review.
 func (s *Execution) liveCapture() bool {
 	if s.CrossRequired && !s.Active {
 		s.Gap = "captured execution artifacts missing"
@@ -277,9 +250,6 @@ func digest(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// readBound reads the manifest, aggregate plan, and diff an execution bound.
-// The manifest's status is recorded first, so a stopped run reads partial
-// whatever else is missing; a missing manifest or diff is the gap.
 func (s *Execution) readBound(dir string) (manifest, plan *jq.Obj, planRaw, diff []byte, gap string) {
 	manifest, _ = readObject(dir, "launcher.json")
 	if manifest != nil {
@@ -328,9 +298,6 @@ func (s *Execution) checkFiles(dir string, review *jq.Obj, raw []byte) string {
 	return ""
 }
 
-// boundReceipt validates the panel receipt against this check's bindings and
-// keeps its digest, so a receipt removed or replaced before the stamp is
-// published cannot carry the standing this check gave it.
 func (s *Execution) boundReceipt(dir, head string, bindings map[string]string, findings []any) (*File, string) {
 	receipt, receiptRaw := readObject(dir, filepath.Join(executionVerification, "verdicts.json"))
 	if receipt == nil {
@@ -348,10 +315,6 @@ func (s *Execution) boundReceipt(dir, head string, bindings map[string]string, f
 	return file, ""
 }
 
-// manifestGap checks the manifest's bindings before a missing plan is the
-// gap: a mismatch is never resumable, so it must not read as the plan a
-// stopped run never wrote. A missing plan has no digest to bind, so only the
-// other bindings are compared then.
 func (s *Execution) manifestGap(manifest, plan *jq.Obj, bindings map[string]string) string {
 	if plan == nil {
 		bindings = maps.Clone(bindings)
@@ -366,8 +329,6 @@ func (s *Execution) manifestGap(manifest, plan *jq.Obj, bindings map[string]stri
 	return ""
 }
 
-// bindingGap compares each binding the map names, in a fixed order; a named
-// binding with no value is a mismatch.
 func bindingGap(doc *jq.Obj, bindings map[string]string) string {
 	for _, key := range []string{executionIDKey, executionHead, executionDiffSHA, executionReviewSHA, executionPlanSHA} {
 		want, named := bindings[key]
@@ -493,9 +454,8 @@ func checkResultQuote(idx *evidence.DiffIndex, result *Result) bool {
 	return evidence.MatchQuote(idx, evidence.QuoteRequest{Path: q.Path, Side: q.Side, Line: q.Line, Quote: q.Text}).Verified()
 }
 
-// Stamp discards agent-written cross standing. A captured two-finder
-// execution always re-derives it from the bound artifacts, and a manual
-// capture never keeps an automatic standing the store still carries.
+// Stamp discards agent-written cross standing and re-derives it from the
+// bound artifacts.
 func (s *Execution) Stamp(entries []any) {
 	if !s.CrossRequired {
 		clearCross(entries)
@@ -565,7 +525,6 @@ func (s *Execution) EvidenceProblem() *core.Problem {
 }
 
 // ApplyEvidence refreshes the execution gap on a previously stored receipt.
-// The decision reads its first gap, so an older warning cannot lead it.
 func (s *Execution) ApplyEvidence(receipt *core.EvidenceReceipt) {
 	problem := s.EvidenceProblem()
 	if problem == nil || receipt == nil {
@@ -578,10 +537,6 @@ func (s *Execution) ApplyEvidence(receipt *core.EvidenceReceipt) {
 	receipt.Gaps = slices.Insert(receipt.Gaps, 0, ExecutionEvidencePrefix+problem.Message)
 }
 
-// The gaps a stopped run leaves and `run --resume` repairs: a failed phase
-// after every bound artifact verified, or an aggregate plan or panel receipt
-// the run never reached. A missing manifest or diff, a binding mismatch, or a
-// receipt that fails its parse is not one: resume refuses those.
 const (
 	gapIncomplete     = "execution manifest is incomplete"
 	gapPlanMissing    = "execution plan missing"
@@ -589,27 +544,20 @@ const (
 )
 
 // Incomplete reports whether a two-finder execution stopped before it
-// finished — its manifest is not complete and its gap is one a resumed run
-// repairs — so its findings await cross checks `run --resume` can finish.
+// finished with a gap `run --resume` repairs.
 func (s *Execution) Incomplete() bool {
 	return s != nil && s.CrossRequired && s.partial &&
 		(s.Gap == gapIncomplete || s.Gap == gapPlanMissing || s.Gap == gapReceiptMissing)
 }
 
-// ResumeSchema is the version of the launcher record's resume block that this
+// ResumeSchema is the version of the launcher record's resume block this
 // build writes and can continue.
 const ResumeSchema = "3"
 
-// resumeCheck is what stands between an interrupted execution and `run
-// --resume`: a sealed input that moved, which only a fresh run answers, or one
-// that could not be read, which says nothing about whether it moved.
 type resumeCheck struct{ drift, unreadable string }
 
 // ResumeBlock reports what the bundle alone proves would stop `run --resume`;
-// both are empty when nothing here does. The agent, its launch definition, and
-// the pass-through arguments need the invocation, so `run --resume` alone
-// checks those. The first answer stands for the Execution's life, so every
-// line rendered from it agrees.
+// both are empty when nothing here does.
 func (s *Execution) ResumeBlock() (drift, unreadable string) {
 	if s == nil || s.dir == "" {
 		return "", ""
@@ -621,7 +569,6 @@ func (s *Execution) ResumeBlock() (drift, unreadable string) {
 	return s.resume.drift, s.resume.unreadable
 }
 
-// resumeFix is the repair an incomplete execution's evidence problem names.
 func (s *Execution) resumeFix() string {
 	drift, unreadable := s.ResumeBlock()
 	switch {
@@ -633,10 +580,8 @@ func (s *Execution) resumeFix() string {
 	return "continue the execution with run --resume"
 }
 
-// absentInput is how a resume record spells a file that is not there.
 const absentInput = "absent"
 
-// sealedInputs are the bundle files a resume record seals, by record key.
 var sealedInputs = []struct{ file, key string }{
 	{"full.diff", "full_diff_sha256"},
 	{"run.json", "run_json_sha256"},
@@ -654,7 +599,6 @@ func checkResume(dir string) resumeCheck {
 		return resumeCheck{drift: "the launcher record carries no resume fingerprint this build can verify"}
 	}
 	recorded := func(key string) string { return jq.StrOf(readcommon.FieldOf(block, key)) }
-	// The receipt is read first, so no drift hides one that yields no hash.
 	bundled, problem := BundlePrompts(dir)
 	if problem != "" {
 		return resumeCheck{unreadable: problem}
@@ -665,7 +609,6 @@ func checkResume(dir string) resumeCheck {
 	return resumeCheck{drift: identityDrift(dir, bundled, recorded)}
 }
 
-// inputCheck compares each sealed file with the digest the record carries.
 func inputCheck(dir string, recorded func(string) string) resumeCheck {
 	for _, input := range sealedInputs {
 		now, err := sealedFileDigest(dir, input.file)
@@ -680,8 +623,8 @@ func inputCheck(dir string, recorded func(string) string) resumeCheck {
 }
 
 // BundlePrompts is the prompts hash the bundle's receipt records, with both
-// results empty when there is no receipt. problem names a receipt that is there
-// and yields no hash, which a resume never replaces with this binary's own.
+// results empty when there is no receipt. problem names a receipt that is
+// there and yields no hash.
 func BundlePrompts(dir string) (hash, problem string) {
 	digest, err := sealedFileDigest(dir, provenance.ReceiptFile)
 	if err == nil && digest == absentInput {
@@ -698,8 +641,6 @@ func BundlePrompts(dir string) (hash, problem string) {
 	return hash, ""
 }
 
-// identityDrift compares the prompts and head the record sealed with what this
-// binary and bundle would seal now; bundled is empty with no receipt.
 func identityDrift(dir, bundled string, recorded func(string) string) string {
 	binary := provenance.PromptsHash()
 	switch {
@@ -713,11 +654,6 @@ func identityDrift(dir, bundled string, recorded func(string) string) string {
 	return ""
 }
 
-// sealedFileDigest is one bundle file's digest as a resume record spells it:
-// the hex hash of its bytes, or the absent marker for a missing file. Anything
-// else that stops the read is an error, never absence. The open follows no link
-// and waits for no FIFO writer, and the hash streams no further than the cap a
-// fetched diff is held to.
 func sealedFileDigest(dir, name string) (string, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -880,8 +816,6 @@ func completedCross(cross any) bool {
 	return jq.StrOf(readcommon.FieldOf(cross, executionIDKey)) != "" && readcommon.FieldOf(cross, fieldStatus) == confirmed
 }
 
-// clearCross removes the derived stamp from every entry: a manual capture
-// never carries automatic standing, whatever the store it read held.
 func clearCross(entries []any) {
 	for _, entry := range entries {
 		verification, ok := readcommon.FieldOf(entry, executionVerification).(*jq.Obj)
@@ -891,20 +825,6 @@ func clearCross(entries []any) {
 	}
 }
 
-// readTopology settles the capture mode from the strongest statement present:
-//
-//  1. a live marker: launcher.json's execution id, or run.json's two-finder
-//     count. Nothing below can downgrade it.
-//  2. run.json's explicit one-finder count. `run --finders 1` writes it at
-//     launch, so it is newer than any receipt it contradicts.
-//  3. a receipt bound to the current head that carries a finder summary
-//     (storedTwoFinders): evidence that two finders reviewed this head.
-//  4. the captured config default (resolved.defaults.values.finders): policy
-//     for future runs, never evidence about a past one.
-//
-// A one-finder decision at 2 or 4 also discards the review.json and panel
-// receipt execution references a retired or re-fetched execution leaves; with
-// no decision at all, those references arm the capture themselves.
 func (s *Execution) readTopology(captured any) {
 	count, _ := jq.IntOf(readcommon.FieldOf(captured, fieldFinders))
 	switch {
@@ -925,7 +845,6 @@ func (s *Execution) readTopology(captured any) {
 	}
 }
 
-// configuredFinders is the finder count the captured config resolved.
 func configuredFinders(captured any) int {
 	defaults := readcommon.FieldOf(readcommon.FieldOf(captured, "resolved"), "defaults")
 	count, _ := jq.IntOf(readcommon.FieldOf(readcommon.FieldOf(defaults, "values"), fieldFinders))

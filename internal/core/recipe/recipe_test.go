@@ -10,15 +10,12 @@ import (
 	"testing"
 )
 
-// entryValid is the least a recipe entry may declare.
 const entryValid = `{"version":"1.0.0","synthesize":{}}`
 
-// doc wraps one entry body in the document envelope.
 func doc(body string) string {
 	return `{"schema_version":"1","recipes":{"quick":` + body + `}}`
 }
 
-// lensRows renders count distinct declared lens rows.
 func lensRows(count int) string {
 	rows := make([]string, 0, count)
 	for i := range count {
@@ -27,7 +24,6 @@ func lensRows(count int) string {
 	return "[" + strings.Join(rows, ",") + "]"
 }
 
-// checkRefusal proves one input refuses bad-recipe with the named fragment.
 func checkRefusal(t *testing.T, give, fragment string) {
 	t.Helper()
 	_, ref := Parse([]byte(give))
@@ -42,8 +38,6 @@ func checkRefusal(t *testing.T, give, fragment string) {
 	}
 }
 
-// TestParseRefusals pins every structural fault: one diagnostic naming the
-// JSON path and the offending key.
 func TestParseRefusals(t *testing.T) {
 	for _, tc := range []struct{ name, give, fragment string }{
 		{"unknown top key", `{"schema_version":"1","recipes":{},"bogus":1}`, `$: unknown key "bogus"`},
@@ -98,8 +92,6 @@ func TestParseRefusals(t *testing.T) {
 	}
 }
 
-// TestParseAcceptsValidEntry pins the accepted shape, including an entry that
-// omits every optional key.
 func TestParseAcceptsMinimalEntry(t *testing.T) {
 	doc := parsed(t, `{"schema_version":"1","recipes":{"quick":`+entryValid+`}}`)
 	if doc.SchemaVersion != "1" {
@@ -110,9 +102,6 @@ func TestParseAcceptsMinimalEntry(t *testing.T) {
 	}
 }
 
-// TestParseAcceptsFullEntry proves every optional key round-trips into the
-// entry: description, budget, one lens row with its hint and caps, and the
-// synthesizer hint.
 func TestParseAcceptsFullEntry(t *testing.T) {
 	doc := parsed(t, `{"schema_version":"1","recipes":{"full":{"version":"1.2.3","description":"Cheap pass","budget_usd":1.2,"lenses":[{"id":"logic","model":"sonnet","max_files":8,"max_findings":6}],"synthesize":{"model":"opus"}}}}`)
 	full := doc.Recipes["full"]
@@ -128,11 +117,6 @@ func TestParseAcceptsFullEntry(t *testing.T) {
 	}
 }
 
-// TestParseAcceptsWhatTheSchemaPublishes pins the two rules the published
-// schema states, so the parser cannot refuse a document a third-party validator
-// accepts: an empty description is a description (the schema publishes no
-// minLength), and an integer is an integer literal (24, not 24.0 — the config
-// and pack readers refuse the fraction spelling, so the schema does too).
 func TestParseAcceptsWhatTheSchemaPublishes(t *testing.T) {
 	parsedDoc := parsed(t, `{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","description":"",`+
 		`"lenses":[{"id":"logic","max_files":24,"max_findings":10}],"synthesize":{}}}}`)
@@ -152,8 +136,6 @@ func TestParseAcceptsWhatTheSchemaPublishes(t *testing.T) {
 	}
 }
 
-// TestDeclaredLensesKeepOrder proves a declared list stands in declaration
-// order, with its hints and caps, whatever the bundle loads.
 func TestDeclaredLensesKeepOrder(t *testing.T) {
 	const give = `{"schema_version":"1","recipes":{"declared":{"version":"1.0.0","lenses":[{"id":"security","model":"opus","max_files":4},{"id":"perf"}],"synthesize":{"model":"sonnet"}}}}`
 	lenses := planOf(t, give, "declared", []string{"perf", "logic", "test"}).Stages[0]
@@ -168,8 +150,6 @@ func TestDeclaredLensesKeepOrder(t *testing.T) {
 	}
 }
 
-// TestOmittedLensesInheritBundleOrder proves a recipe that declares no lenses
-// inherits the bundle's loaded ids in file order.
 func TestOmittedLensesInheritBundleOrder(t *testing.T) {
 	const give = `{"schema_version":"1","recipes":{"bundled":{"version":"1.0.0","synthesize":{}}}}`
 	installed := []string{"perf", "logic", "test"}
@@ -182,8 +162,6 @@ func TestOmittedLensesInheritBundleOrder(t *testing.T) {
 	}
 }
 
-// TestResolvedPlanIsFourStages proves the pipeline order and the two hints a
-// stage carries: the lenses source and the synthesizer model.
 func TestResolvedPlanIsFourStages(t *testing.T) {
 	repo, ref := Parse([]byte(`{"schema_version":"1","recipes":{"quick":` + entryValid + `}}`))
 	if ref != nil {
@@ -208,8 +186,6 @@ func TestResolvedPlanIsFourStages(t *testing.T) {
 	}
 }
 
-// TestPlanWireShape pins the published data.recipe shape: every key, its
-// order, and the keys an undeclared value omits.
 func TestPlanWireShape(t *testing.T) {
 	repo, ref := Parse([]byte(`{"schema_version":"1","recipes":{"quick":{"version":"1.2.3","budget_usd":1.2,"lenses":[{"id":"logic","model":"sonnet","max_files":8,"max_findings":6},{"id":"perf"}],"synthesize":{"model":"opus"}}}}`))
 	if ref != nil {
@@ -232,8 +208,6 @@ func TestPlanWireShape(t *testing.T) {
 	}
 }
 
-// TestHashIsCanonicalAndMoves proves the recorded sha256: the same document
-// re-parsed yields the same digest, and one field's change moves it.
 func TestHashIsCanonicalAndMoves(t *testing.T) {
 	give := `{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","lenses":[{"id":"logic","max_files":8}],"synthesize":{"model":"opus"}}}}`
 	one := planOf(t, give, "quick", nil)
@@ -250,9 +224,6 @@ func TestHashIsCanonicalAndMoves(t *testing.T) {
 	}
 }
 
-// TestWarnings proves the one lens warning: a declared lens the bundle does not
-// load. A recipe that declares no lenses is silent whatever the bundle loaded,
-// because inheriting an empty set is the ordinary lens-less bundle, not news.
 func TestWarnings(t *testing.T) {
 	const give = `{"schema_version":"1","recipes":{"quick":{"version":"1.0.0","lenses":[{"id":"security"}],"synthesize":{}},"bare":` + entryValid + `}}`
 	if got := planOf(t, give, "quick", []string{"perf"}).Warnings; len(got) != 1 ||
@@ -270,8 +241,6 @@ func TestWarnings(t *testing.T) {
 	}
 }
 
-// TestPlanHashIsOverTheEntry proves the digest is the entry's canonical JSON,
-// computed here from the published bytes rather than from the loader.
 func TestPlanHashIsOverTheEntry(t *testing.T) {
 	doc, ref := Parse([]byte(`{"schema_version":"1","recipes":{"default":` + entryValid + `}}`))
 	if ref != nil {
@@ -287,13 +256,11 @@ func TestPlanHashIsOverTheEntry(t *testing.T) {
 	}
 }
 
-// sha256Hex hashes one literal with the canonical digest the plan publishes.
 func sha256Hex(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])
 }
 
-// lensIDs lists the ids one lenses stage resolved.
 func lensIDs(lenses []LensUse) []string {
 	ids := make([]string, 0, len(lenses))
 	for _, lens := range lenses {

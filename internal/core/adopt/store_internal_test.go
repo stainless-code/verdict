@@ -8,10 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/identity"
 )
 
-// TestScanPatchTwinsRefusesAStoreItCannotList proves the twin scan refuses
-// corrupt-store naming a bundle home that is not a directory, instead of
-// reporting no twin: a file where the store belongs must never read as
-// "nothing to adopt".
 func TestScanPatchTwinsRefusesAStoreItCannotList(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -31,9 +27,6 @@ func TestScanPatchTwinsRefusesAStoreItCannotList(t *testing.T) {
 	}
 }
 
-// TestLoadFromEntriesRefusesOutdatedStore pins the shared store gate on the
-// source side: a findings.json an older verdict wrote (a bare verification
-// array) refuses bundle-outdated before adopt copies it into the target.
 func TestLoadFromEntriesRefusesOutdatedStore(t *testing.T) {
 	dir := t.TempDir()
 	old := `[{"sig":"c111","status":"open","verification":[{"model":"a","verdict":"refuted"}]}]`

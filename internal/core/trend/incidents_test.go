@@ -13,10 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestTrendWithoutIncidentsFlagKeepsEnvelopeBytes proves the opt-in flag is the
-// only thing that can add the key: with an incident ledger present, the
-// un-flagged envelope is byte-for-byte what the binary printed before the join
-// existed (captured from pre-change code).
 func TestTrendWithoutIncidentsFlagKeepsEnvelopeBytes(t *testing.T) {
 	seedIncidentFixture(t, incidentLedger)
 	read := core.ReadRequest{Runtime: &core.Runtime{Now: fixedTrendClock}, Repo: "acme/app"}
@@ -230,8 +226,6 @@ func TestTrendWithoutIncidentsFlagKeepsEnvelopeBytes(t *testing.T) {
 	}
 }
 
-// TestIncidentMissRate pins the miss rate over the AC 5 fixture: three
-// incidents, one caught, one missed by a clean bundle, one unmeasurable.
 func TestIncidentMissRate(t *testing.T) {
 	seedIncidentFixture(t, incidentLedger)
 	resp, ref := runIncidents(t)
@@ -254,8 +248,6 @@ func TestIncidentMissRate(t *testing.T) {
 	}
 }
 
-// TestFalsePositiveIsNotACatch proves a wrong claim is not a catch: flipping
-// the one finding to false-positive turns the caught incident into a miss.
 func TestFalsePositiveIsNotACatch(t *testing.T) {
 	seedIncidentFixture(t, incidentLedger)
 	writeTrendStore(t, filepath.Join(readcommon.StateDir("."), "local-a"),
@@ -271,15 +263,11 @@ func TestFalsePositiveIsNotACatch(t *testing.T) {
 		`{"bundle":"local-c","incidents":1,"measured":0,"hit":0,"missed":0,"miss_rate":null}]}`)
 }
 
-// TestMissRateIsNullWithoutMeasured proves a zero denominator reads null, not
-// zero, for both an absent and an empty ledger.
 func TestMissRateIsNullWithoutMeasured(t *testing.T) {
 	t.Run("absent ledger", func(t *testing.T) { assertNoMeasurement(t, "") })
 	t.Run("empty ledger", func(t *testing.T) { assertNoMeasurement(t, "\n") })
 }
 
-// assertNoMeasurement runs the join over one ledger spelling that attaches
-// nothing and checks the empty rollup and its human line.
 func assertNoMeasurement(t *testing.T, ledger string) {
 	t.Helper()
 	seedIncidentFixture(t, ledger)
@@ -298,9 +286,6 @@ func assertNoMeasurement(t *testing.T, ledger string) {
 	}
 }
 
-// TestCoveresAnyPathSpellsTheCoverRule pins the join's edge: a finding covers
-// its own path or a path under the incident path taken as a directory, and
-// nothing that only shares a string prefix.
 func TestCoversAnyPathSpellsTheCoverRule(t *testing.T) {
 	for _, tc := range []struct {
 		incident string
@@ -320,8 +305,6 @@ func TestCoversAnyPathSpellsTheCoverRule(t *testing.T) {
 	}
 }
 
-// TestUnmeasuredBundleWarnsAndSkips proves a bundle without a findings store
-// is named once and stays out of the denominator instead of counting as a miss.
 func TestUnmeasuredBundleWarnsAndSkips(t *testing.T) {
 	seedIncidentFixture(t, incidentLedger)
 	prog := &progressLog{}
@@ -347,9 +330,6 @@ func TestUnmeasuredBundleWarnsAndSkips(t *testing.T) {
 		`{"bundle":"local-c","incidents":1,"measured":0,"hit":0,"missed":0,"miss_rate":null}]}`)
 }
 
-// TestCorruptBundleStoreKeepsTheReaderReason proves a bundle whose store will
-// not read warns with the reader's reason, so a corrupt store never reads as an
-// absent one.
 func TestCorruptBundleStoreKeepsTheReaderReason(t *testing.T) {
 	seedIncidentFixture(t, incidentLedger)
 	writeTrendStore(t, filepath.Join(readcommon.StateDir("."), "local-a"), "not-json")
@@ -379,9 +359,6 @@ func TestCorruptBundleStoreKeepsTheReaderReason(t *testing.T) {
 		`{"bundle":"local-c","incidents":1,"measured":0,"hit":0,"missed":0,"miss_rate":null}]}`)
 }
 
-// TestIncidentSummaryCountsMisses proves the summary line counts misses: the
-// fixture reads three catches against one miss, so a hit/missed swap in the
-// rendered line cannot pass.
 func TestIncidentSummaryCountsMisses(t *testing.T) {
 	seedIncidentFixture(t, incidentLedgerManyHits)
 	resp, ref := runIncidents(t)
@@ -402,8 +379,6 @@ func TestIncidentSummaryCountsMisses(t *testing.T) {
 	}
 }
 
-// TestIncidentLedgerRefusesCorrupt proves a ledger this build cannot read
-// refuses typed instead of reading as zeros.
 func TestIncidentLedgerRefusesCorrupt(t *testing.T) {
 	seedIncidentFixture(t, `{"schema_version":"9","bundle":"local-a","sha":"`+strings.Repeat("a", 40)+`",`+
 		`"paths":["src/a.ts"],"note":null,"url":null,"detected_at":"2026-11-10T00:00:00Z"}`+"\n")
@@ -412,14 +387,12 @@ func TestIncidentLedgerRefusesCorrupt(t *testing.T) {
 	}
 }
 
-// runIncidents runs the join over the seeded working directory.
 func runIncidents(t *testing.T) (*Response, *core.RefusalError) {
 	t.Helper()
 	read := core.ReadRequest{Runtime: &core.Runtime{Now: fixedTrendClock, Progress: &progressLog{}}, Repo: "acme/app"}
 	return Run(t.Context(), &Request{ReadRequest: read, Incidents: true})
 }
 
-// assertIncidentsData compares data.incidents with a literal document.
 func assertIncidentsData(t *testing.T, resp *Response, want string) {
 	t.Helper()
 	got, ok := resp.Data.Wire().Get("incidents")
@@ -435,7 +408,6 @@ func assertIncidentsData(t *testing.T, resp *Response, want string) {
 	}
 }
 
-// lastHumanLines returns the trailing human lines of one run.
 func lastHumanLines(resp *Response, n int) []string {
 	if len(resp.Human) < n {
 		return resp.Human
@@ -447,8 +419,6 @@ func fixedTrendClock() time.Time {
 	return time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
 }
 
-// seedIncidentFixture lands the AC 5 fixture in the working directory: three
-// bundles (caught, clean, without a findings store) and the given ledger.
 func seedIncidentFixture(t *testing.T, ledger string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -463,8 +433,6 @@ func seedIncidentFixture(t *testing.T, ledger string) {
 	}
 }
 
-// incidentCaughtFinding is the one finding local-a stores: it sits on the
-// incident path local-a is attached to.
 const incidentCaughtFinding = `{"kind":"inline","path":"src/a.ts","side":"RIGHT","line":2,` +
 	`"anchored":true,"body":"Unhandled await error path here.","suggestion":null,` +
 	`"inBounds":true,"rigor":"walked","severity":"important",` +
@@ -472,16 +440,11 @@ const incidentCaughtFinding = `{"kind":"inline","path":"src/a.ts","side":"RIGHT"
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"addressed",` +
 	`"rationale":"","history":[]}`
 
-// incidentLedger attaches one incident per fixture bundle: a caught one on the
-// caught bundle, a missed one on the clean bundle, and one no store can
-// measure.
 const incidentLedger = `{"schema_version":"1","bundle":"local-a","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","paths":["src/a.ts"],"note":null,"url":null,"detected_at":"2026-11-10T00:00:00Z"}
 {"schema_version":"1","bundle":"local-b","sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","paths":["src/b.ts"],"note":null,"url":null,"detected_at":"2026-11-11T00:00:00Z"}
 {"schema_version":"1","bundle":"local-c","sha":"cccccccccccccccccccccccccccccccccccccccc","paths":["src/c.ts"],"note":null,"url":null,"detected_at":"2026-11-12T00:00:00Z"}
 `
 
-// incidentLedgerManyHits attaches three caught incidents to local-a and one
-// missed one to local-b, so the summary line's catch and miss counts differ.
 const incidentLedgerManyHits = `{"schema_version":"1","bundle":"local-a","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1","paths":["src/a.ts"],"note":null,"url":null,"detected_at":"2026-11-10T00:00:00Z"}
 {"schema_version":"1","bundle":"local-a","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2","paths":["src/a.ts"],"note":null,"url":null,"detected_at":"2026-11-10T00:01:00Z"}
 {"schema_version":"1","bundle":"local-a","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3","paths":["src/a.ts"],"note":null,"url":null,"detected_at":"2026-11-10T00:02:00Z"}

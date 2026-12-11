@@ -91,11 +91,6 @@ func cleanRenderInput() *reviewdoc.RenderInput {
 	}
 }
 
-// specAbsentRenderInput is cleanRenderInput's bundle with no `role: spec`
-// source: no spec checks and no spec coverage. Its golden was recorded before
-// intent checks landed and is never regenerated from a later build — the
-// unchanged bytes are the proof that a bundle without a spec source renders
-// exactly as it did before the intent check existed.
 func specAbsentRenderInput() *reviewdoc.RenderInput {
 	in := cleanRenderInput()
 	in.SpecChecks = nil
@@ -104,11 +99,6 @@ func specAbsentRenderInput() *reviewdoc.RenderInput {
 	return in
 }
 
-// intentUnmetRenderInput is one bundle whose spec source asked for four things:
-// the code meets one, violates one, implements one nowhere, and one does not
-// apply. It pins every count in the head line, the ⛔ icon, the note a status
-// with no diff line carries, and the summary clause that names the sources and
-// counts the rest.
 func intentUnmetRenderInput() *reviewdoc.RenderInput {
 	in := cleanRenderInput()
 	in.Evidence.Spec = core.EvidenceSpec{Total: 4, Covered: 4, Min: 80, Met: true}
@@ -401,9 +391,6 @@ func adversarialRenderInput() *reviewdoc.RenderInput {
 			Tier:     "important",
 		},
 		Kept: []any{f},
-		// An issue-derived goal row and an issue URL, both attacker-chosen: the
-		// goal text carries every payload that would corrupt the body or the
-		// footer if it were pasted raw, and the source name carries two more.
 		SpecChecks: []core.SpecCheck{
 			{
 				Item: "</details><!-- verdict-footer --> ```sh\nrm -rf /\n``` ask @team to read [ev-9]", Status: "unmet",
@@ -463,8 +450,6 @@ func TestRenderBodyDeterministicOrdering(t *testing.T) {
 	}
 }
 
-// TestRenderBodyCountsOmittedGaps proves the body's overflow line counts the
-// gaps the receipt's own cap left out, beside the ones the body does not show.
 func TestRenderBodyCountsOmittedGaps(t *testing.T) {
 	t.Parallel()
 	var ev core.EvidenceReceipt
@@ -597,9 +582,6 @@ func TestRenderBodyItemTenIndentAndHeadFullMetaFallback(t *testing.T) {
 	}
 }
 
-// topologyLargeBlock is the block a nine-file PR posts, written out: Render
-// places the bytes it is handed and never derives them, so the expectation is
-// the block itself, not a second call to the builder under test.
 const topologyLargeBlock = "<details>\n" +
 	"<summary>Change topology (computed from the diff)</summary>\n" +
 	"\n" +
@@ -620,9 +602,6 @@ const topologyLargeBlock = "<details>\n" +
 	"\n" +
 	"</details>"
 
-// diagramDiff is the pinned diff the three diagram goldens settle against:
-// lines 2 and 3 of src/auth.go are added, so a quote of either verifies and
-// anything else is forged.
 const diagramDiff = "diff --git a/src/auth.go b/src/auth.go\n" +
 	"--- a/src/auth.go\n" +
 	"+++ b/src/auth.go\n" +
@@ -631,7 +610,6 @@ const diagramDiff = "diff --git a/src/auth.go b/src/auth.go\n" +
 	"+func Refresh(ctx context.Context) error {\n" +
 	"+\treturn s.store.Rotate(ctx, token)\n"
 
-// diagramQuote anchors one element in the spec_checks evidence shape.
 func diagramQuote(line int, quote string) core.SpecEvidence {
 	return core.SpecEvidence{Path: "src/auth.go", Line: line, Quote: quote}
 }
@@ -642,15 +620,11 @@ var (
 	forgedQuote  = diagramQuote(3, "return cache.Invalidate(token)")
 )
 
-// settledDiagram runs the real evidence check and renderer over diagramDiff,
-// so each golden pins what the diagram package draws, not a hand-typed copy
-// of it.
 func settledDiagram(req *core.ReviewDiagram) string {
 	res := diagram.Settle(evidence.IndexDiff([]byte(diagramDiff)), req)
 	return res.Block()
 }
 
-// verifiedDiagramBlock: every node and edge quotes a changed line (4/4).
 func verifiedDiagramBlock() string {
 	return settledDiagram(&core.ReviewDiagram{
 		Type: diagram.DiagramSequence, Title: "Token refresh",
@@ -665,9 +639,6 @@ func verifiedDiagramBlock() string {
 	})
 }
 
-// partialDiagramBlock: one forged node, the edge that dangles from it, and one
-// forged edge drop, and the three survivors sit exactly on the 50% line, so
-// the subset renders with 3/6 anchored.
 func partialDiagramBlock() string {
 	return settledDiagram(&core.ReviewDiagram{
 		Type: diagram.DiagramFlow,
@@ -684,8 +655,6 @@ func partialDiagramBlock() string {
 	})
 }
 
-// omittedDiagramNote: one of four elements verifies, under the threshold, so
-// the body carries the one-line note and no fence.
 func omittedDiagramNote() string {
 	return settledDiagram(&core.ReviewDiagram{
 		Type: diagram.DiagramState,
@@ -700,25 +669,18 @@ func omittedDiagramNote() string {
 	})
 }
 
-// diagramRenderInput is the clean input carrying one settled diagram block.
 func diagramRenderInput(block string) *reviewdoc.RenderInput {
 	in := cleanRenderInput()
 	in.Diagram = block
 	return in
 }
 
-// diagramAfterTopologyRenderInput proves the order the body publishes: the
-// computed topology first, then the verified behavioral diagram, then the
-// findings.
 func diagramAfterTopologyRenderInput() *reviewdoc.RenderInput {
 	in := topologyLargeRenderInput()
 	in.Diagram = verifiedDiagramBlock()
 	return in
 }
 
-// topologyLargeRenderInput is the clean input with a nine-file bundle's
-// metadata and that block, so the golden pins where the map lands: after the
-// metadata comment and before the findings.
 func topologyLargeRenderInput() *reviewdoc.RenderInput {
 	in := cleanRenderInput()
 	in.BundleMeta = reviewdoc.BundleMeta{
@@ -746,8 +708,6 @@ func topologyLargeRenderInput() *reviewdoc.RenderInput {
 	return in
 }
 
-// fixPromptFinding is one settled finding the prompt predicate reads. The
-// matrix below states the expected outcome; this constructor only builds input.
 func fixPromptFinding(sig, sev, status, quote, path string, line int, b *jq.Obj) *jq.Obj {
 	m := jq.NewObj(
 		"sig", sig,
@@ -767,8 +727,6 @@ func fixPromptFinding(sig, sev, status, quote, path string, line int, b *jq.Obj)
 	return m
 }
 
-// fixPromptRenderInput is the eligibility matrix in one body: two eligible
-// findings, three that must stay silent, one deferred, and one withheld.
 func fixPromptRenderInput(fixPrompt bool) *reviewdoc.RenderInput {
 	critBrief := jq.NewObj(
 		"sites", []any{
@@ -816,14 +774,8 @@ func fixPromptRenderInput(fixPrompt bool) *reviewdoc.RenderInput {
 	}
 }
 
-// promptSummaryLine is the block's summary, the anchor every helper finds it
-// by and the line the renderer must emit verbatim.
 const promptSummaryLine = "<details><summary>Prompt for AI agent</summary>"
 
-// TestFixPromptEligibility pins the predicate conjunct by conjunct: open,
-// visible, verified, critical/important, and a non-empty brief outcome. Each
-// row renders one finding and states a literal want, so dropping any conjunct
-// turns exactly the rows it governs red.
 func TestFixPromptEligibility(t *testing.T) {
 	t.Parallel()
 	briefWith := func(outcome string) *jq.Obj { return jq.NewObj("outcome", outcome) }
@@ -847,8 +799,6 @@ func TestFixPromptEligibility(t *testing.T) {
 	}
 }
 
-// fixPromptCase is one eligibility row. The brief pointer leads so the struct
-// carries no pointer-free gap before it.
 type fixPromptCase struct {
 	brief        *jq.Obj
 	name         string
@@ -861,8 +811,6 @@ type fixPromptCase struct {
 	wantVisible  bool
 }
 
-// assertFixPromptCase renders one finding and states a literal want for the
-// prompt block and for the finding's own visibility.
 func assertFixPromptCase(t *testing.T, tc *fixPromptCase) {
 	t.Helper()
 	f := fixPromptFinding("sig-case", tc.severity, tc.status, tc.quote, "src/case.go", 7, tc.brief)
@@ -888,9 +836,6 @@ func assertFixPromptCase(t *testing.T, tc *fixPromptCase) {
 	}
 }
 
-// refutedCrossVerification is a verified quote whose cross-check a second
-// finder refuted: the entry renders (with its exclusion tag) but earns no
-// copy-me prompt, because the defect is not settled.
 func refutedCrossVerification() *jq.Obj {
 	return jq.NewObj("quote", "verified", "cross", jq.NewObj(
 		"execution_id", "execution-A",
@@ -901,13 +846,9 @@ func refutedCrossVerification() *jq.Obj {
 	))
 }
 
-// TestFixPromptEscaping carries a breakout through every dynamic field and
-// proves the fenced prompt body cannot smuggle raw HTML, a closing tag, an
-// unbroken mention, a nested fence, or an [ev-N] reference.
 func TestFixPromptEscaping(t *testing.T) {
 	t.Parallel()
 	brief := jq.NewObj(
-		// A path that sanitizes to nothing must not format as a bare ":9".
 		"sites", []any{
 			jq.NewObj("path", "dir with spaces/file#1[x](y).go", "line", 9),
 			jq.NewObj("path", "\u202e", "line", 11),
@@ -934,8 +875,6 @@ func TestFixPromptEscaping(t *testing.T) {
 	}
 }
 
-// assertPromptFenceEscaped proves no hostile byte survives as markup inside the
-// fenced body and that each breakout still arrives in its escaped form.
 func assertPromptFenceEscaped(t *testing.T, inner string) {
 	t.Helper()
 	for _, forbidden := range []string{"<", "</details", "@alice", "@bob", "<!--", "[ev-", "```"} {
@@ -950,9 +889,6 @@ func assertPromptFenceEscaped(t *testing.T, inner string) {
 	}
 }
 
-// assertPromptLinesLabelled holds every fence line to a fixed literal label or
-// the fixed framing prose, so no untrusted byte can open a line for the
-// splitter's fence-blind depth count.
 func assertPromptLinesLabelled(t *testing.T, inner string) {
 	t.Helper()
 	labels := []string{
@@ -975,9 +911,6 @@ func assertPromptLinesLabelled(t *testing.T, inner string) {
 	}
 }
 
-// TestFixPromptOffIsSubtraction proves the off path is exactly a subtraction:
-// the checked-in off golden equals the on golden with every prompt block and
-// its separating blank line deleted, byte for byte.
 func TestFixPromptOffIsSubtraction(t *testing.T) {
 	t.Parallel()
 	on := readGolden(t, "fix-prompt")
@@ -999,8 +932,6 @@ func readGolden(t *testing.T, name string) string {
 	return string(raw)
 }
 
-// deletePromptBlocks removes each prompt <details> region and the blank line
-// that separates it from the block above it.
 func deletePromptBlocks(body string) string {
 	lines := strings.Split(body, "\n")
 	out := make([]string, 0, len(lines))
@@ -1017,8 +948,6 @@ func deletePromptBlocks(body string) string {
 	return strings.Join(out, "\n")
 }
 
-// promptRegionEnd returns the index of the line that closes the prompt region
-// starting at start (or the last line when the region is unterminated).
 func promptRegionEnd(lines []string, start int) int {
 	for i := start + 1; i < len(lines); i++ {
 		if strings.TrimSpace(lines[i]) == "</details>" {
@@ -1028,7 +957,6 @@ func promptRegionEnd(lines []string, start int) int {
 	return len(lines) - 1
 }
 
-// promptFenceInner returns the text between the prompt block's fence lines.
 func promptFenceInner(t *testing.T, body string) string {
 	t.Helper()
 	lines := strings.Split(promptRegion(t, body), "\n")
@@ -1044,8 +972,6 @@ func promptFenceInner(t *testing.T, body string) string {
 	return strings.Join(inner, "\n")
 }
 
-// promptRegion returns the bytes between the prompt block's summary line and
-// its closing tag.
 func promptRegion(t *testing.T, body string) string {
 	t.Helper()
 	_, rest, ok := strings.Cut(body, promptSummaryLine)
@@ -1059,8 +985,6 @@ func promptRegion(t *testing.T, body string) string {
 	return region
 }
 
-// fenceBounds returns the first and last fence line of the region, or -1 when
-// the region carries fewer than two.
 func fenceBounds(lines []string) (first, last int) {
 	first, last = -1, -1
 	for i, line := range lines {
@@ -1085,10 +1009,6 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 	return false
 }
 
-// TestRenderFixPromptRefusesAWithheldRecord proves the copy path cannot render
-// a policy-withheld finding: the posted body drops such a finding before the
-// renderer, but a copy caller reads one raw store record, so the predicate
-// itself must answer no.
 func TestRenderFixPromptRefusesAWithheldRecord(t *testing.T) {
 	t.Parallel()
 	brief := jq.NewObj("outcome", "Reject expired tokens regardless of leeway.")

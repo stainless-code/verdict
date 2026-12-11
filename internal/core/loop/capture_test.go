@@ -7,18 +7,12 @@ import (
 	"time"
 )
 
-// TestCaptureLastJudgesChangeNotClocks pins how a review attempt claims the
-// bundle's cost.json: by whether the record changed since the attempt was
-// admitted, never by comparing its modification time with a wall clock. The
-// filesystem stamps files from a coarser clock than [time.Now], so a record
-// written just after admission can carry an earlier stamp; that flaked the
-// self-report fallback on Linux.
 func TestCaptureLastJudgesChangeNotClocks(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name   string
-		before string // the record at admission; "" for none
-		after  string // the record once the attempt ran; "" leaves it alone
+		before string
+		after  string
 		want   string
 	}{
 		{name: "a fresh record stamped before admission counts", after: `{"est_usd":0.1}`, want: `{"est_usd":0.1}`},
@@ -35,9 +29,6 @@ func TestCaptureLastJudgesChangeNotClocks(t *testing.T) {
 	}
 }
 
-// captureAround admits one attempt with before as the standing record, lets
-// the attempt leave after, and returns the record the attempt claims. Every
-// write is stamped an hour back, as a coarse filesystem clock may.
 func captureAround(t *testing.T, before, after string) string {
 	t.Helper()
 	dir := t.TempDir()

@@ -28,14 +28,11 @@ const (
 	sarifVersion210 = "2.1.0"
 	codeBadSARIF    = "bad-sarif"
 
-	// SourceSARIF names the one ingest source format this build reads. The
-	// flag is `--from sarif` so a caller names a format, never a vendor.
+	// SourceSARIF names the one ingest source format this build reads.
 	SourceSARIF = "sarif"
 )
 
-// Skip reasons published on the ingest envelope's skipped[] rows: one honest
-// label per result that could not be anchored, so nothing is dropped silently
-// and no finding is stored at line 0.
+// Skip reasons published on the ingest envelope's skipped[] rows.
 const (
 	SkipNoLocation      = "no-location"
 	SkipInvalidLine     = "invalid-line"
@@ -112,9 +109,6 @@ type sarifRegion struct {
 	StartColumn int           `json:"startColumn"`
 }
 
-// sarifSnippet is the region's reported source text. It is evidence to check
-// against the pinned diff, never text to trust: a result whose snippet
-// disagrees with the diff line it names is skipped, not re-pointed.
 type sarifSnippet struct {
 	Text string `json:"text"`
 }
@@ -144,8 +138,6 @@ func badSARIF(msg string) *core.RefusalError {
 	return &core.RefusalError{Code: codeBadSARIF, Message: core.Msgf("%s", msg)}
 }
 
-// parseSARIF decodes, validates, and normalizes an untrusted SARIF 2.1.0 byte
-// slice without consulting the filesystem or executing any URI or rule text.
 func parseSARIF(raw []byte) (*parseOutput, *core.RefusalError) {
 	if !utf8.Valid(raw) {
 		return nil, badSARIF("SARIF input is not valid UTF-8")
@@ -166,11 +158,6 @@ func parseSARIF(raw []byte) (*parseOutput, *core.RefusalError) {
 	return out, nil
 }
 
-// ingestedTools names the analyzers whose results landed: the effective tool of
-// each result, so a `report --sarif` round trip reports the tool its provenance
-// restored (`semgrep`) instead of the driver it arrived under (`verdict`). A
-// document with no results still names its drivers, so an empty scan says who
-// ran.
 func ingestedTools(results []parsedResult, drivers []string) []string {
 	seen := make(map[string]bool, len(results)+len(drivers))
 	names := make([]string, 0, len(results))
@@ -186,7 +173,6 @@ func ingestedTools(results []parsedResult, drivers []string) []string {
 	return names
 }
 
-// appendTool adds one tool name once, ignoring an empty one.
 func appendTool(names []string, seen map[string]bool, name string) []string {
 	if name == "" || seen[name] {
 		return names
@@ -386,12 +372,6 @@ func extractMessage(runIdx, resIdx int, msg *sarifMessage) (string, *core.Refusa
 	return untrusted.NeutralizeMentions(text), nil
 }
 
-// extractLocation reads the first location as a candidate anchor: the
-// repo-relative path, the line range, and the reported snippet. A location the
-// bundle cannot anchor is not fatal — a bad URI in one result must not refuse a
-// whole scan — so the caller receives a typed skip reason instead of a
-// refusal: no location, an unusable line, or a URI that escapes the repository.
-// Nothing here touches the filesystem, opens a URI, or trusts a scheme.
 func extractLocation(
 	locs []sarifLocation,
 ) (cleanPath string, startLine, endLine, startCol int, snippet, skipReason string) {
@@ -408,8 +388,6 @@ func extractLocation(
 	return cleanPath, startLine, endLine, startCol, snippet, skipReason
 }
 
-// firstPhysicalLocation returns the first location's physical location, the
-// only one SARIF orders as primary.
 func firstPhysicalLocation(locs []sarifLocation) *sarifPhysicalLocation {
 	if len(locs) == 0 {
 		return nil
@@ -417,8 +395,6 @@ func firstPhysicalLocation(locs []sarifLocation) *sarifPhysicalLocation {
 	return locs[0].PhysicalLocation
 }
 
-// cleanLocationPath normalizes the artifact URI. A refused URI keeps its raw
-// text so the skip row names what the scanner reported.
 func cleanLocationPath(loc *sarifArtifactLocation) (string, string) {
 	if loc == nil || strings.TrimSpace(loc.URI) == "" {
 		return "", SkipNoLocation
@@ -430,8 +406,6 @@ func cleanLocationPath(loc *sarifArtifactLocation) (string, string) {
 	return cleaned, ""
 }
 
-// regionSnippet reads the reported source text, trimmed; it is evidence to
-// check against the diff, never text to trust.
 func regionSnippet(reg *sarifRegion) string {
 	if reg == nil || reg.Snippet == nil {
 		return ""
@@ -439,14 +413,10 @@ func regionSnippet(reg *sarifRegion) string {
 	return strings.TrimSpace(reg.Snippet.Text)
 }
 
-// unusableRegion reports a region no finding can point at: absent, a
-// non-positive start line, a negative column, or a negative end line.
 func unusableRegion(reg *sarifRegion, startLine, startCol int) bool {
 	return reg == nil || startLine <= 0 || startCol < 0 || reg.EndLine < 0
 }
 
-// regionBounds reads a region's line span, clamping an absent or inverted end
-// line to the start line. It reports raw negatives; the caller grades them.
 func regionBounds(reg *sarifRegion) (startLine, endLine, startCol int) {
 	if reg == nil {
 		return 0, 0, 0
@@ -455,11 +425,6 @@ func regionBounds(reg *sarifRegion) (startLine, endLine, startCol int) {
 	return reg.StartLine, endLine, reg.StartColumn
 }
 
-// provenanceLabels reads the labels verdict's own `report --sarif` export
-// writes under properties, so a round-tripped finding keeps the tool and rule
-// that reported it instead of being relabeled as verdict's. Every other
-// scanner's properties are read for these exact keys only; they carry
-// provenance, never path or line authority.
 func provenanceLabels(tool, ruleID string, props map[string]any) (string, string) {
 	if v := propertyString(props, keyTool); v != "" {
 		tool = v

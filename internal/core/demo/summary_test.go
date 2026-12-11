@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// summaryDiff is a diff over files changed files, one hunk each.
 func summaryDiff(files int) string {
 	var b strings.Builder
 	for i := range files {
@@ -25,7 +24,6 @@ func summaryDiff(files int) string {
 	return b.String()
 }
 
-// summaryBundle writes a bundle directory carrying a diff over files files.
 func summaryBundle(t *testing.T, files int) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -36,8 +34,6 @@ func summaryBundle(t *testing.T, files int) string {
 	return dir
 }
 
-// TestTopologyBlockFollowsTheKnob proves the block is the knob's: off by
-// operator choice, it is empty, and the human render adds nothing.
 func TestTopologyBlockFollowsTheKnob(t *testing.T) {
 	t.Parallel()
 	dir := summaryBundle(t, 1)
@@ -51,9 +47,6 @@ func TestTopologyBlockFollowsTheKnob(t *testing.T) {
 	}
 }
 
-// TestTopologyAppendedBelowTheGate proves the top-up: record draws no block
-// below its size gate, so the demo adds one for a two-file change — the exact
-// case the acceptance criterion ("shows the computed topology") is about.
 func TestTopologyAppendedBelowTheGate(t *testing.T) {
 	t.Parallel()
 	dir := summaryBundle(t, 1)
@@ -67,8 +60,6 @@ func TestTopologyAppendedBelowTheGate(t *testing.T) {
 	}
 }
 
-// TestTopologyNotDuplicatedAboveTheGate proves the other side: over the gate
-// record's body already carries the block, so the render must not add a second.
 func TestTopologyNotDuplicatedAboveTheGate(t *testing.T) {
 	t.Parallel()
 	dir := summaryBundle(t, 9)
@@ -81,10 +72,6 @@ func TestTopologyNotDuplicatedAboveTheGate(t *testing.T) {
 	}
 }
 
-// TestSummaryAndSteps proves the human facts line and the next steps: the line
-// names the change, the commit pair, the agent, and the finders; the steps name
-// the one-command upgrade, the other invocation form, and the explicit
-// equivalent. Nothing claims a post.
 func TestSummaryLine(t *testing.T) {
 	t.Parallel()
 	resp := &Response{Data: &Data{
@@ -103,7 +90,6 @@ func TestSummaryLine(t *testing.T) {
 	if got, want := summaryLine(resp, out), "3 files · +12 −4 · bbbbbbb → aaaaaaa · agent claude (finders 1) · 1.2s"; got != want {
 		t.Errorf("summaryLine = %q, want %q", got, want)
 	}
-	// One changed file reads as one file, and a sub-second run in ms.
 	out.fetched.Data.Files, out.fetched.Data.Additions, out.fetched.Data.Deletions = 1, 1, 0
 	resp.Data.DurationMS = 420
 	if got, want := summaryLine(resp, out),
@@ -112,9 +98,6 @@ func TestSummaryLine(t *testing.T) {
 	}
 }
 
-// TestSteps proves the human "next" block: the one-command upgrade path, the
-// other invocation form, and the full explicit equivalent (fetch, run, record)
-// for both forms. Nothing claims a post.
 func TestSteps(t *testing.T) {
 	t.Parallel()
 	out := outcome{
@@ -137,8 +120,6 @@ func TestSteps(t *testing.T) {
 	if !strings.HasSuffix(local[2], "&& verdict record acme/app demo") {
 		t.Errorf("local step 3 = %q, want the local record stage (no dry run)", local[2])
 	}
-	// A clean tree reviews the last commit, and the equivalent names that range
-	// so a re-run cannot silently review the working tree instead.
 	ranged := Steps(&bundle{
 		repo: "acme/app", pr: localName, checkout: "/tmp/repo",
 		fetchedVia: fetchedViaGit, rangeSpec: "HEAD~1..HEAD",
@@ -147,8 +128,6 @@ func TestSteps(t *testing.T) {
 	if !strings.Contains(ranged[2], "verdict fetch-local acme/app demo --range 'HEAD~1..HEAD' &&") {
 		t.Errorf("ranged step 3 = %q, want the --range carried onto fetch-local", ranged[2])
 	}
-	// An anonymous read cannot re-run `verdict fetch` unchanged: the note names
-	// the login the fetch step needs.
 	anon := Steps(&bundle{repo: "acme/app", pr: "7", fetchedVia: fetchedViaPublicAPI}, out)
 	assertStepLines(t, anon, 4)
 	if !strings.Contains(anon[3], "gh auth login") {
@@ -156,8 +135,6 @@ func TestSteps(t *testing.T) {
 	}
 }
 
-// TestExplicitRunQuotesTheArguments proves the printed equivalent survives a
-// paste: a repository slug or agent name with a space stays one word.
 func TestExplicitRunQuotesTheArguments(t *testing.T) {
 	t.Parallel()
 	got := explicitRun(&bundle{repo: "acme/my app", pr: localName, checkout: "/tmp/repo", fetchedVia: fetchedViaGit}, "my agent")
@@ -167,8 +144,6 @@ func TestExplicitRunQuotesTheArguments(t *testing.T) {
 	}
 }
 
-// TestHeaderNamesTheRange proves the local header states what was read: a clean
-// tree reads the last commit, so calling it the working tree would be wrong.
 func TestHeaderNamesTheRange(t *testing.T) {
 	t.Parallel()
 	if got := header(&bundle{repo: "acme/app", pr: localName, fetchedVia: fetchedViaGit}); got !=
@@ -181,9 +156,6 @@ func TestHeaderNamesTheRange(t *testing.T) {
 	}
 }
 
-// TestElapsedUsesTheInjectedClock proves duration_ms follows the injected
-// clock, never the process clock, and never goes negative when that clock steps
-// back.
 func TestElapsedUsesTheInjectedClock(t *testing.T) {
 	t.Parallel()
 	base := testkit.FixedNow()
@@ -197,8 +169,6 @@ func TestElapsedUsesTheInjectedClock(t *testing.T) {
 	}
 }
 
-// assertStepLines proves the shared shape of the next steps: the upgrade path
-// first, the expected line count, and no promise of a post.
 func assertStepLines(t *testing.T, steps []string, want int) {
 	t.Helper()
 	if len(steps) != want {
@@ -214,8 +184,6 @@ func assertStepLines(t *testing.T, steps []string, want int) {
 	}
 }
 
-// TestDedupeWarnings proves the ordered union: the same line from two composed
-// services is one line, and the first occurrence keeps its place.
 func TestDedupeWarnings(t *testing.T) {
 	t.Parallel()
 	got := dedupe([]string{"a", "b", "a", "", "c", "b"})

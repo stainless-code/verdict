@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// gitSourceCase is one accepted git source and the canonical URL/ref pack add
-// must store and hand to git.
 type gitSourceCase struct {
 	name   string
 	source string
@@ -19,15 +17,12 @@ type gitSourceCase struct {
 	ref    string
 }
 
-// refusedSourceCase is one refused remote-shaped source and the secret its
-// bytes carry.
 type refusedSourceCase struct {
 	name   string
 	source string
 	secret string
 }
 
-// allowedGitSources is every git source shape the allowlist accepts.
 var allowedGitSources = []gitSourceCase{
 	{"https", "https://host/x.git", "https://host/x.git", ""},
 	{"https port", "https://host:8443/x.git", "https://host:8443/x.git", ""},
@@ -44,8 +39,6 @@ var allowedGitSources = []gitSourceCase{
 	{"ssh ref", "ssh://deploy-bot@host:22/x@v1", "ssh://deploy-bot@host:22/x", "v1"},
 }
 
-// refusedGitSources is every credential or malformed-remote shape the earlier
-// rounds named, plus the re-check's one-slash and percent-encoded escapes.
 var refusedGitSources = []refusedSourceCase{
 	{"one slash", "https:/user:S3CRET@host/acme/packs.git", "S3CRET"},
 	{"one slash token", "https:/ghp_TOKEN@host/x.git", "ghp_TOKEN"},
@@ -81,8 +74,6 @@ var refusedGitSources = []refusedSourceCase{
 	{"scp fragment token", "git@host:acme/x.git#TOKSCPFRAG", "TOKSCPFRAG"},
 }
 
-// TestParseGitSourceAllows proves every accepted form parses to its canonical
-// URL and ref.
 func TestParseGitSourceAllows(t *testing.T) {
 	t.Parallel()
 	for _, tc := range allowedGitSources {
@@ -97,7 +88,6 @@ func TestParseGitSourceAllows(t *testing.T) {
 	}
 }
 
-// TestParseGitSourceRefuses proves every refused form does not parse.
 func TestParseGitSourceRefuses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range refusedGitSources {
@@ -110,9 +100,6 @@ func TestParseGitSourceRefuses(t *testing.T) {
 	}
 }
 
-// TestAddRefusesGitSources proves every refused shape refuses before any git
-// call or write, and neither the refusal nor the display renderer echoes the
-// source or its secret.
 func TestAddRefusesGitSources(t *testing.T) {
 	for _, tc := range refusedGitSources {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,8 +108,6 @@ func TestAddRefusesGitSources(t *testing.T) {
 	}
 }
 
-// assertAddRefused runs one refused add and checks the whole refusal
-// contract: code, masked message, zero git calls, and no write.
 func assertAddRefused(t *testing.T, source, secret string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -146,8 +131,6 @@ func assertAddRefused(t *testing.T, source, secret string) {
 	}
 }
 
-// assertMaskedMessage proves a refusal renders the placeholder and never the
-// secret.
 func assertMaskedMessage(t *testing.T, message, secret string) {
 	t.Helper()
 	if !strings.Contains(message, invalidSource) {
@@ -158,8 +141,6 @@ func assertMaskedMessage(t *testing.T, message, secret string) {
 	}
 }
 
-// TestAddRefusesCredentialShapedPath proves a source that only looks like a
-// directory still refuses as a source, with its bytes masked.
 func TestAddRefusesCredentialShapedPath(t *testing.T) {
 	t.Chdir(t.TempDir())
 	cmdr := &gitCommander{t: t}
@@ -182,9 +163,6 @@ func TestAddRefusesCredentialShapedPath(t *testing.T) {
 	}
 }
 
-// TestAddClonesAllowedGitSources proves every accepted form reaches git with
-// the exact canonical URL and its optional --branch ref, and is recorded as
-// that URL pinned to the resolved sha.
 func TestAddClonesAllowedGitSources(t *testing.T) {
 	for _, tc := range allowedGitSources {
 		t.Run(tc.name, func(t *testing.T) {
@@ -193,8 +171,6 @@ func TestAddClonesAllowedGitSources(t *testing.T) {
 	}
 }
 
-// assertAllowedClone runs one accepted add and checks its clone argv and lock
-// row.
 func assertAllowedClone(t *testing.T, tc gitSourceCase) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -227,8 +203,6 @@ func assertAllowedClone(t *testing.T, tc gitSourceCase) {
 	}
 }
 
-// assertCloneURL proves the clone argv carries url, and --branch only when a
-// ref was given.
 func assertCloneURL(t *testing.T, argv []string, url, ref string) {
 	t.Helper()
 	if got := argv[len(argv)-2]; got != url {
@@ -243,8 +217,6 @@ func assertCloneURL(t *testing.T, argv []string, url, ref string) {
 	}
 }
 
-// TestDisplaySource proves every rendered source is either the parsed source
-// or the fixed placeholder, never the bytes a caller supplied.
 func TestDisplaySource(t *testing.T) {
 	t.Parallel()
 	sha := strings.Repeat("c", 40)
@@ -277,8 +249,6 @@ func TestDisplaySource(t *testing.T) {
 	}
 }
 
-// TestGitFailureNamesThePhase proves a failed git call renders fixed wording
-// per phase and exit code, never git's own text.
 func TestGitFailureNamesThePhase(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -308,8 +278,6 @@ func TestGitFailureNamesThePhase(t *testing.T) {
 	}
 }
 
-// TestAddNeverRendersCloneStderr proves a failed clone whose stderr carries a
-// secret prints none of that text: the refusal is the fixed phase wording.
 func TestAddNeverRendersCloneStderr(t *testing.T) {
 	const want = "git clone failed: the remote refused the clone (the repository or ref was " +
 		"not found, authentication failed, or the network is down) — check the source, " +
@@ -329,8 +297,6 @@ func TestAddNeverRendersCloneStderr(t *testing.T) {
 	}
 }
 
-// assertCloneStderrMasked runs one failed clone whose stderr carries the given
-// text and proves the refusal is exactly the fixed phase wording.
 func assertCloneStderrMasked(t *testing.T, stderr, want string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -351,8 +317,6 @@ func assertCloneStderrMasked(t *testing.T, stderr, want string) {
 	}
 }
 
-// TestListMasksUnparseableDirSource proves a lock row the dir grammar accepts
-// but that looks like a URL never reaches a human or --json list row raw.
 func TestListMasksUnparseableDirSource(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -378,8 +342,6 @@ func TestListMasksUnparseableDirSource(t *testing.T) {
 	}
 }
 
-// TestListRefusesOneSlashLockSource proves the A' lock row refuses pack list
-// and the refusal masks the source.
 func TestListRefusesOneSlashLockSource(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -401,8 +363,6 @@ func TestListRefusesOneSlashLockSource(t *testing.T) {
 	}
 }
 
-// TestLockRejectsRefusedGitSources proves every refused add source is also a
-// refused git: lock row once pinned to a sha.
 func TestLockRejectsRefusedGitSources(t *testing.T) {
 	t.Parallel()
 	for _, tc := range refusedGitSources {
@@ -413,7 +373,6 @@ func TestLockRejectsRefusedGitSources(t *testing.T) {
 	}
 }
 
-// assertLockRefused proves one git: lock row refuses and masks its source.
 func assertLockRefused(t *testing.T, source, secret string) {
 	t.Helper()
 	_, ref := parseLock([]byte(lockSourceBody(source)))
@@ -426,8 +385,6 @@ func assertLockRefused(t *testing.T, source, secret string) {
 	}
 }
 
-// TestLockAcceptsAllowedGitSources proves each allowlisted URL is a valid git:
-// row pinned to a sha, and displays unchanged.
 func TestLockAcceptsAllowedGitSources(t *testing.T) {
 	t.Parallel()
 	for _, tc := range allowedGitSources {
@@ -438,8 +395,6 @@ func TestLockAcceptsAllowedGitSources(t *testing.T) {
 	}
 }
 
-// assertLockAccepted proves one canonical git: row parses and displays
-// unchanged.
 func assertLockAccepted(t *testing.T, source string) {
 	t.Helper()
 	if _, ref := parseLock([]byte(lockSourceBody(source))); ref != nil {
@@ -450,8 +405,6 @@ func assertLockAccepted(t *testing.T, source string) {
 	}
 }
 
-// TestValidLockSourceRejectsNonCanonicalScheme proves the lock stores the
-// lower-case scheme pack add writes; a hand-written upper-case row refuses.
 func TestValidLockSourceRejectsNonCanonicalScheme(t *testing.T) {
 	t.Parallel()
 	raw := sourceGitPrefix + "HTTPS://host/x.git" + refSep + addGitSha

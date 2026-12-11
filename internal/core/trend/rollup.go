@@ -188,7 +188,6 @@ func periodCmp(a, b string) int {
 	return strings.Compare(a, b)
 }
 
-// rollupDoc renders the rollup as the envelope fragment.
 func rollupDoc(out *rollup) *jq.Obj {
 	periods := make([]any, 0, len(out.periods))
 	for i := range out.periods {
@@ -249,8 +248,6 @@ func tierDoc(counts map[string]int) *jq.Obj {
 	)
 }
 
-// categoryDoc renders one sparse category tally in sorted key order: only
-// observed categories appear, with untagged for null entries.
 func categoryDoc(counts map[string]int) *jq.Obj {
 	keys := make([]string, 0, len(counts))
 	for k := range counts {

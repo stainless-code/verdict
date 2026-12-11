@@ -19,7 +19,7 @@ import (
 )
 
 // LoadSample loads one bundle's sampling evidence; a bundle without
-// corpus_run.json was written by an older bench runner and refuses.
+// corpus_run.json refuses.
 func LoadSample(dir string, report *Report) (Sample, *core.RefusalError) {
 	s := Sample{
 		Report: report, CaseID: report.Case.ID, Bugs: len(report.Case.Bugs),
@@ -183,8 +183,6 @@ func unknownPart(part string) bool {
 	return part == "" || part == unrecorded || part == unpaneled
 }
 
-// siblingDirs lists the other corpus bundles beside dir. A listing failure is
-// an empty cohort, not a skipped one.
 func siblingDirs(dir string) []string {
 	entries, err := os.ReadDir(filepath.Dir(dir))
 	if err != nil {
@@ -199,8 +197,6 @@ func siblingDirs(dir string) []string {
 	return out
 }
 
-// cohortSibling grades one sibling. A non-empty reason is a skip worth
-// surfacing; an empty one means it simply belongs to another cohort.
 func cohortSibling(dir string, selected *Sample) (Sample, bool, string) {
 	c, ref := Load(dir)
 	if ref != nil {

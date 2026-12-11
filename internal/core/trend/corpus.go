@@ -40,8 +40,6 @@ type corpusRollup struct {
 	total   corpusCounts
 }
 
-// skipCorpus warns about one bundle trend cannot read and keeps the rest. The
-// directory is quoted so a newline in a name cannot forge a warning line.
 func (st *state) skipCorpus(dir, reason string) {
 	st.warn(fmt.Sprintf("%scorpus bundle %q (%s)", skipWarn, dir, reason))
 }
@@ -120,7 +118,6 @@ func cell(m map[string]*corpusCounts, key string) *corpusCounts {
 	return c
 }
 
-// corpusDoc renders the corpus block in published key order.
 func corpusDoc(r *corpusRollup) *jq.Obj {
 	models := make([]any, 0, len(r.byModel))
 	for _, key := range slices.Sorted(maps.Keys(r.byModel)) {

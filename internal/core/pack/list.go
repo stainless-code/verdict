@@ -20,12 +20,8 @@ import (
 // child directory, read from the trusted-base snapshot by fetch.
 const RepoPacksDir = ".verdict/packs"
 
-// listSep joins the row's id lists.
 const listSep = ","
 
-// maxRepoPackEntries bounds one pack-root scan at the same 1024 entries the
-// controls pack budget allows; readDirBatch is how many entries one directory
-// read returns, and canceledCode is what a canceled read reports.
 const (
 	maxRepoPackEntries = 1024
 	readDirBatch       = 256
@@ -39,8 +35,7 @@ type Request struct {
 	core.ReadRequest
 	// OrgPin is the base-owned central-pack pin, when one governs. A
 	// non-nil pin makes every resolution re-verify the vendored central
-	// pack against verdict.lock without any fetch; nil keeps the legacy
-	// no-pin behavior for direct callers.
+	// pack against verdict.lock without any fetch.
 	OrgPin       *OrgPin `json:"-"`
 	Toggles      Toggles `json:"-"`
 	SettingsPath string  `json:"-"`
@@ -48,9 +43,6 @@ type Request struct {
 	List         bool
 }
 
-// loadedLayers is one resolution's built layer list: the origins in
-// precedence order, the toggles that fired, and every warning collected while
-// reading them.
 type loadedLayers struct {
 	Origins  []Origin
 	Applied  []string
@@ -148,8 +140,6 @@ func Resolve(ctx context.Context, req *Request) (*Set, []string, *core.RefusalEr
 	return set, warnings, nil
 }
 
-// loadOrigins reads the three layers in precedence order, applying the
-// trusted-base pack toggles to the builtin layer before the merge.
 func loadOrigins(ctx context.Context, req *Request) ([]Origin, []string, *core.RefusalError) {
 	layers, ref := loadLayers(ctx, req)
 	if ref != nil {
@@ -158,7 +148,6 @@ func loadOrigins(ctx context.Context, req *Request) ([]Origin, []string, *core.R
 	return layers.Origins, layers.Warnings, nil
 }
 
-// loadLayers is loadOrigins with the applied toggles reported too.
 func loadLayers(ctx context.Context, req *Request) (*loadedLayers, *core.RefusalError) {
 	builtin, ref := BuiltinOrigins(req.builtinFS())
 	if ref != nil {
@@ -184,8 +173,6 @@ func loadLayers(ctx context.Context, req *Request) (*loadedLayers, *core.Refusal
 	return out, nil
 }
 
-// builtinFS returns the injected skill FS, or nil for a caller that supplied
-// no runtime (the built-in layer is then simply absent).
 func (r *Request) builtinFS() fs.FS {
 	if r == nil || r.Runtime == nil {
 		return nil
@@ -193,9 +180,6 @@ func (r *Request) builtinFS() fs.FS {
 	return r.PackFS
 }
 
-// orgOrigins reads the explicit settings path list. A listed path that
-// carries no pack refuses: the operator named it, so its absence is a
-// configuration error, not an empty layer.
 func orgOrigins(req *Request) ([]Origin, *core.RefusalError) {
 	if req.SettingsPath == "" {
 		return nil, nil
@@ -216,7 +200,6 @@ func orgOrigins(req *Request) ([]Origin, *core.RefusalError) {
 	return out, nil
 }
 
-// orgOrigin loads one explicitly listed org pack directory.
 func orgOrigin(root, listed string) (Origin, *core.RefusalError) {
 	if ref := CheckOrgEntry(root, listed); ref != nil {
 		return Origin{}, ref
@@ -235,8 +218,6 @@ func orgOrigin(root, listed string) (Origin, *core.RefusalError) {
 	return Origin{Layer: LayerOrg, Source: "dir:" + filepath.ToSlash(listed), Pack: p}, nil
 }
 
-// repoOrigins reads one pack per child directory of .verdict/packs. A file at
-// that level is not a pack: the walk names it in one warning and reads on.
 func repoOrigins(ctx context.Context, root string) ([]Origin, []string, *core.RefusalError) {
 	dir := filepath.Join(root, RepoPacksDir)
 	if ref := checkPacksRoot(dir); ref != nil {
@@ -252,9 +233,6 @@ func repoOrigins(ctx context.Context, root string) ([]Origin, []string, *core.Re
 	return repoEntries(ctx, dir, entries)
 }
 
-// readPackRoot reads the pack root's children in bounded batches: the
-// directory is never listed in one unbounded allocation, and a root holding
-// more than maxRepoPackEntries children refuses instead of keeping them all.
 func readPackRoot(ctx context.Context, dir string) ([]fs.DirEntry, *core.RefusalError) {
 	f, err := os.Open(dir)
 	if err != nil {
@@ -272,8 +250,6 @@ func readPackRoot(ctx context.Context, dir string) ([]fs.DirEntry, *core.Refusal
 	return entries, nil
 }
 
-// readPackEntries reads one directory handle to EOF in batches, checking the
-// caller's context before each batch and refusing past the entry cap.
 func readPackEntries(ctx context.Context, f *os.File) ([]fs.DirEntry, *core.RefusalError) {
 	var entries []fs.DirEntry
 	for {
@@ -288,8 +264,6 @@ func readPackEntries(ctx context.Context, f *os.File) ([]fs.DirEntry, *core.Refu
 	}
 }
 
-// readPackBatch reads one bounded batch and reports whether it ended the
-// listing; listed is the count the cap is charged against.
 func readPackBatch(ctx context.Context, f *os.File, listed int) ([]fs.DirEntry, bool, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, &core.RefusalError{Code: canceledCode, Message: "canceled while scanning " + RepoPacksDir}
@@ -307,14 +281,10 @@ func readPackBatch(ctx context.Context, f *os.File, listed int) ([]fs.DirEntry, 
 	return batch, false, nil
 }
 
-// packRootTooLarge refuses a pack root past the entry cap.
 func packRootTooLarge() *core.RefusalError {
 	return tooLarge(fmt.Sprintf("%s holds more than %d entries — trim it", RepoPacksDir, maxRepoPackEntries))
 }
 
-// checkPacksRoot refuses a pack root that is not a real directory: following a
-// symlink would list an out-of-tree pack the controls read refuses. A missing
-// root is an absent layer, not a failure.
 func checkPacksRoot(dir string) *core.RefusalError {
 	info, err := os.Lstat(dir)
 	if err != nil {
@@ -329,8 +299,6 @@ func checkPacksRoot(dir string) *core.RefusalError {
 	return nil
 }
 
-// repoEntries reads each child of the pack root, so a cancel mid-scan stops
-// before the next pack is loaded.
 func repoEntries(ctx context.Context, dir string, entries []fs.DirEntry) ([]Origin, []string, *core.RefusalError) {
 	out := make([]Origin, 0, len(entries))
 	var warnings []string
@@ -352,9 +320,6 @@ func repoEntries(ctx context.Context, dir string, entries []fs.DirEntry) ([]Orig
 	return out, warnings, nil
 }
 
-// repoOriginEntry reads one child of the pack root: a regular file is a
-// warning naming it, a symlink or special file refuses, and a directory is a
-// pack root.
 func repoOriginEntry(dir string, entry fs.DirEntry) (Origin, string, *core.RefusalError) {
 	if strings.HasPrefix(entry.Name(), stagingDot) {
 		return Origin{}, "", nil
@@ -374,7 +339,6 @@ func repoOriginEntry(dir string, entry fs.DirEntry) (Origin, string, *core.Refus
 		RepoPacksDir, entry.Name()), nil
 }
 
-// repoOrigin loads one .verdict/packs child directory.
 func repoOrigin(dir, name string) (Origin, *core.RefusalError) {
 	p, ref := LoadDir(filepath.Join(dir, name))
 	if ref != nil {
@@ -386,8 +350,6 @@ func repoOrigin(dir, name string) (Origin, *core.RefusalError) {
 	return Origin{Layer: LayerRepo, Source: RepoPacksDir + "/" + name, Pack: p}, nil
 }
 
-// listData renders one row per loaded pack in layer order; a repo row carries
-// its lock verdict, while built-in and org rows are never locked.
 func listData(set *Set, lock *Lock) *ListData {
 	data := &ListData{Packs: make([]Entry, 0, len(set.Packs))}
 	listed := map[string]bool{}
@@ -409,8 +371,6 @@ func listData(set *Set, lock *Lock) *ListData {
 	return appendMissingLocked(data, lock, listed)
 }
 
-// appendMissingLocked adds one drift row for a lock entry whose pack directory
-// did not load, so a deleted vendored pack stays visible beside the refusal.
 func appendMissingLocked(data *ListData, lock *Lock, listed map[string]bool) *ListData {
 	if lock == nil {
 		return data
@@ -430,8 +390,6 @@ func appendMissingLocked(data *ListData, lock *Lock, listed map[string]bool) *Li
 	return data
 }
 
-// entryDrift returns the refusal code a repo row would hit, or nil when the
-// lock entry matches the loaded tree at its canonical slug.
 func entryDrift(lock *Lock, p *Pack, source string) *string {
 	if source != RepoPacksDir+"/"+packSlug(p.Name) {
 		code := CodeLockDrift
@@ -449,7 +407,6 @@ func entryDrift(lock *Lock, p *Pack, source string) *string {
 	return nil
 }
 
-// humanRows renders one stable line per pack.
 func humanRows(data *ListData) []string {
 	if len(data.Packs) == 0 {
 		return []string{"no lens packs"}
@@ -472,10 +429,8 @@ func humanRows(data *ListData) []string {
 	return rows
 }
 
-// shortHashLen is the human row's abbreviated tree hash width.
 const shortHashLen = 12
 
-// shortHash abbreviates a tree hash for the human row.
 func shortHash(hash string) string {
 	if len(hash) <= shortHashLen {
 		return hash

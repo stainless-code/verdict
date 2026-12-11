@@ -26,16 +26,11 @@ const (
 		"open inline in the store — re-fetch the PR for current reactions, or triage them"
 )
 
-// selection is the reaction-scoped scope one --selected run works from.
 type selection struct {
 	path string
 	sigs []string
 }
 
-// readSelection loads the fetch-written selection beside the bundle. An empty
-// sig list is the one shape that must never reach the selector: Select reads an
-// empty wanted set as "no filter", so the run would widen to every open inline
-// finding instead of narrowing to none.
 func (st *state) readSelection(dir string) (*selection, *core.RefusalError) {
 	path := dir + suffixSelected
 	raw, err := noblock.ReadFile(path)
@@ -69,8 +64,6 @@ func selectionSigs(raw []byte) ([]string, bool) {
 	return stringRows(list)
 }
 
-// stringRows reads a JSON array of non-empty strings, refusing anything else:
-// a selection is either a list of sigs or a file this build cannot read.
 func stringRows(list any) ([]string, bool) {
 	rows, ok := list.([]any)
 	if !ok {
@@ -87,10 +80,6 @@ func stringRows(list any) ([]string, bool) {
 	return sigs, true
 }
 
-// batchSelector builds the one selector a batch reads: the open inline
-// findings at or above the floor, narrowed by the path globs, — for
-// --selected — to the sigs a human reacted to, and — for --recipe — to the
-// lens set the named recipe declares.
 func (st *state) batchSelector(dir, floor string) (*readcommon.Selector, *core.RefusalError) {
 	sel := &readcommon.Selector{
 		Status: readcommon.StatusOpen,
@@ -114,11 +103,6 @@ func (st *state) batchSelector(dir, floor string) (*readcommon.Selector, *core.R
 	return sel, nil
 }
 
-// applyRecipe resolves --recipe from the bundle's base snapshot — never the
-// live worktree — and narrows the selector to the recipe's lens set. A
-// recipe that resolves to no lenses marks the batch empty instead of
-// handing the selector an empty lens set, which would widen to every open
-// inline finding rather than narrow to none.
 func (st *state) applyRecipe(dir string, sel *readcommon.Selector) *core.RefusalError {
 	plan, ref := recipe.Load(dir, st.req.Recipe)
 	if ref != nil {
@@ -136,7 +120,6 @@ func (st *state) applyRecipe(dir string, sel *readcommon.Selector) *core.Refusal
 	return nil
 }
 
-// planLensIDs reads the lens ids from the plan's lenses stage.
 func planLensIDs(plan *recipe.Plan) []string {
 	for _, stage := range plan.Stages {
 		if stage.Kind != recipe.StageLenses {
@@ -151,8 +134,6 @@ func planLensIDs(plan *recipe.Plan) []string {
 	return nil
 }
 
-// noSelected explains a selection that matched nothing instead of printing a
-// batch of zero rows.
 func (st *state) noSelected() *core.RefusalError {
 	return st.refuse(codeNoSelectedFinding, fmt.Sprintf(
 		msgNoSelectedFinding, st.selection.path, len(st.selection.sigs)))

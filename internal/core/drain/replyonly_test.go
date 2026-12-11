@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestPostWithoutResolveFinishesByHand: on a host with no resolve call a
-// withdrawal ends at its reply, as a finished state a re-run leaves alone.
 func TestPostWithoutResolveFinishesByHand(t *testing.T) {
 	req, calls, _ := postFixture(t, nil)
 	req.Resolve = nil
@@ -25,7 +23,6 @@ func TestPostWithoutResolveFinishesByHand(t *testing.T) {
 	}
 }
 
-// assertByHand: only the withdrawal waits to be resolved.
 func assertByHand(t *testing.T, plan *File, posted []Posted) {
 	t.Helper()
 	if !posted[1].ResolveByHand || posted[1].Resolved || posted[0].ResolveByHand {

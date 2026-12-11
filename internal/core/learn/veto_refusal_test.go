@@ -10,10 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 )
 
-// TestRefusedVetoWritesNothing proves a veto that refuses leaves the tree
-// exactly as found: no `.verdict/.gitignore`, no lock file, and the store bytes
-// untouched. Every refusal is decided before the store lock is asked for, so a
-// rejected human veto is not a write at all.
 func TestRefusedVetoWritesNothing(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -30,15 +26,12 @@ func TestRefusedVetoWritesNothing(t *testing.T) {
 	}
 }
 
-// refusedVetoCase is one veto that must refuse before it writes anything.
 type refusedVetoCase struct {
 	req  *Request
 	want string
 	why  string
 }
 
-// refusedVetoes builds one refused veto per guard: the reason length, the row's
-// absence, the row's state, and the id shape.
 func refusedVetoes() []refusedVetoCase {
 	return []refusedVetoCase{
 		{want: codeBadReason, why: "short retire reason", req: &Request{Retire: "active-one", Reason: "too short"}},
@@ -50,7 +43,6 @@ func refusedVetoes() []refusedVetoCase {
 	}
 }
 
-// assertVetoWroteNothing proves one refused veto changed no file and no byte.
 func assertVetoWroteNothing(t *testing.T, store string, before []string, tc refusedVetoCase) {
 	t.Helper()
 	req := tc.req

@@ -11,12 +11,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// truncationReceipt is the exact bytes ScanCut emits on a capped source scan.
 var truncationReceipt = jq.PrettyOrdered(core.Wire(core.ScanCut(true, 100)))
 
-// TestTrendCarriesBundleReceipt proves trend restates a truncated bundle's
-// source receipt over the rollup: the reason survives, returned counts the
-// rows trend read, and the scan's total and continuation do not.
 func TestTrendCarriesBundleReceipt(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -37,9 +33,6 @@ func TestTrendCarriesBundleReceipt(t *testing.T) {
 	}
 }
 
-// TestTrendOversizedStoreIsAScanCut proves a findings.json over the read cap
-// marks the rollup partial: the bundle is skipped, and the receipt says
-// scan_cap with returned counting only the rows that were read.
 func TestTrendOversizedStoreIsAScanCut(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -72,8 +65,6 @@ func TestTrendOversizedStoreIsAScanCut(t *testing.T) {
 	}
 }
 
-// TestTrendWithoutReceiptStaysLegacy proves a complete portfolio publishes no
-// receipt: nothing truncated, nothing added.
 func TestTrendWithoutReceiptStaysLegacy(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

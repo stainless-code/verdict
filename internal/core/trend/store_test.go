@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestTrendRefusesAStoreItCannotList proves a bundle home that is not a
-// directory refuses corrupt-store naming it: a discarded ReadDir error would
-// let trend report an empty rollup for a store an operator can see is there.
 func TestTrendRefusesAStoreItCannotList(t *testing.T) {
 	root := t.TempDir()
 	state := filepath.Join(root, ".verdict", "state")

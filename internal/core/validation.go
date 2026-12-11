@@ -1,21 +1,19 @@
 package core
 
-// The trusted validator's three judgements; a verdict never upgrades.
+// The trusted validator's three judgements.
 const (
 	ValidationConfirmed  = "CONFIRMED"
 	ValidationRejected   = "REJECTED"
 	ValidationDowngraded = "DOWNGRADED"
 )
 
-// ValidationModes: advisory is the default, and gate withholds.
+// The validation modes.
 const (
 	ValidationWarn = "warn"
 	ValidationGate = "gate"
 )
 
-// ValidationResult is one validator judgement on one candidate finding; a
-// DOWNGRADED verdict requires the severity pair, and no other verdict may
-// carry one.
+// ValidationResult is one validator judgement on one candidate finding.
 type ValidationResult struct {
 	Sig          string   `json:"sig"`
 	Verdict      string   `enum:"CONFIRMED|REJECTED|DOWNGRADED"           json:"verdict"`
@@ -40,8 +38,7 @@ type ValidationFile struct {
 	Results       []ValidationResult   `json:"results"`
 }
 
-// ValidationCounts is the receipt's per-verdict tally; Unvalidated counts the
-// open findings no result named.
+// ValidationCounts is the receipt's per-verdict tally.
 type ValidationCounts struct {
 	Confirmed   int `json:"confirmed"   min:"0"`
 	Rejected    int `json:"rejected"    min:"0"`

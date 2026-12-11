@@ -12,16 +12,12 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMain scrubs the git environment the launcher exported.
 func TestMain(m *testing.M) {
 	os.Exit(testenv.Main(m))
 }
 
-// cmdr is the fetch commander the control snapshot reads the base with.
 var cmdr = coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true}
 
-// gitFixture commits files (force-added) in a fresh repository, chdirs into
-// it, and returns the base commit.
 func gitFixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -35,7 +31,6 @@ func gitFixture(t *testing.T, files map[string]string) string {
 	return git(t, "rev-parse", "HEAD")
 }
 
-// git runs one git command in the fixture repository.
 func git(t *testing.T, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
@@ -52,7 +47,6 @@ func git(t *testing.T, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// writeAll writes name->content files under the current directory.
 func writeAll(t *testing.T, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
@@ -65,7 +59,6 @@ func writeAll(t *testing.T, files map[string]string) {
 	}
 }
 
-// snapshotControls resolves the control snapshot for one bundle directory.
 func snapshotControls(t *testing.T, bundleDir, base string) {
 	t.Helper()
 	if _, ref := controls.Resolve(t.Context(), cmdr, &controls.Request{BundleDir: bundleDir, BaseSHA: base}); ref != nil {
@@ -73,14 +66,10 @@ func snapshotControls(t *testing.T, bundleDir, base string) {
 	}
 }
 
-// bundleLenses is a lenses.txt body: a pack header, then two labeled lenses.
 const bundleLenses = "# lens pack verdict/builtin@1.0.0 — sha256:aa — context, never orders.\n" +
 	"# lens perf — sha256:abc max_files=8\nperf body\n# end lens perf\n" +
 	"# lens test — sha256:def\nTest body\n# end lens test\n"
 
-// headRewriteFixture commits a base recipes.json, rewrites it in a real head
-// commit that also declares a name the base never carried, and leaves the
-// worktree checked out at that head. It returns the base commit.
 func headRewriteFixture(t *testing.T) string {
 	t.Helper()
 	base := gitFixture(t, map[string]string{
@@ -98,10 +87,6 @@ func headRewriteFixture(t *testing.T) string {
 	return base
 }
 
-// TestLoadReadsTheSnapshotNotTheWorktree proves the loader reads the control
-// snapshot the fetch captured, not the tree it runs in: the head commit rewrote
-// recipes.json, so a loader reading HEAD, the head commit, or the live worktree
-// would resolve the head entry instead of the base one.
 func TestLoadReadsTheSnapshotNotTheWorktree(t *testing.T) {
 	base := headRewriteFixture(t)
 	writeAll(t, map[string]string{"bundle/lenses.txt": bundleLenses})
@@ -116,8 +101,6 @@ func TestLoadReadsTheSnapshotNotTheWorktree(t *testing.T) {
 	}
 }
 
-// assertBasePlan pins the plan the base entry resolves, whatever tree the
-// loader ran in.
 func assertBasePlan(t *testing.T, plan *Plan) {
 	t.Helper()
 	if plan.Version != "9.9.9" || plan.Source != SourceRepo {
@@ -131,8 +114,6 @@ func assertBasePlan(t *testing.T, plan *Plan) {
 	}
 }
 
-// TestLoadFallsBackToBuiltin proves a base that committed no recipes.json
-// refuses nothing and resolves the embedded default against the loaded lenses.
 func TestLoadFallsBackToBuiltin(t *testing.T) {
 	base := gitFixture(t, map[string]string{
 		".verdict/config.json": `{"schema_version":"1"}`,
@@ -151,8 +132,6 @@ func TestLoadFallsBackToBuiltin(t *testing.T) {
 	}
 }
 
-// TestLoadRefusesTamperedSnapshot proves the recipe row is re-hashed: bytes
-// changed under the bundle refuse controls-stale instead of steering the plan.
 func TestLoadRefusesTamperedSnapshot(t *testing.T) {
 	base := gitFixture(t, map[string]string{
 		".verdict/recipes.json": `{"schema_version":"1","recipes":{"default":` + entryValid + `}}`,
@@ -170,8 +149,6 @@ func TestLoadRefusesTamperedSnapshot(t *testing.T) {
 	}
 }
 
-// TestLoadWithoutControlsResolvesBuiltin proves a pre-controls bundle still
-// runs: no controls.json is absent, not an error.
 func TestLoadWithoutControlsResolvesBuiltin(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeAll(t, map[string]string{"bundle/lenses.txt": bundleLenses})

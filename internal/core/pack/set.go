@@ -101,9 +101,6 @@ func Merge(origins []Origin) (*Set, *core.RefusalError) {
 	}, nil
 }
 
-// checkLayerDuplicates refuses two packs with the same name or a shared
-// lens/rule id inside one layer: those are ambiguous without an ordering.
-//
 //nolint:revive // one pass records names and ids together by construction
 func checkLayerDuplicates(packs []Origin) *core.RefusalError {
 	names := map[string]Layer{}
@@ -130,12 +127,8 @@ func checkLayerDuplicates(packs []Origin) *core.RefusalError {
 	return nil
 }
 
-// reservedPrefix is the namespace verdict ships its own packs under. The
-// manifest grammar already forces lowercase names, so no case folding is due.
 const reservedPrefix = "verdict/"
 
-// checkReservedNamespace refuses a non-builtin pack claiming the namespace
-// shipped by verdict itself.
 func checkReservedNamespace(origin Origin) *core.RefusalError {
 	if origin.Pack == nil || origin.Layer == LayerBuiltin ||
 		!strings.HasPrefix(origin.Pack.Name, reservedPrefix) {
@@ -146,14 +139,12 @@ func checkReservedNamespace(origin Origin) *core.RefusalError {
 		origin.Layer, origin.Pack.Name))
 }
 
-// reservedNamespace builds the bad-pack refusal whose hint says to rename.
 func reservedNamespace(reason string) *core.RefusalError {
 	ref := badPack(reason)
 	ref.ReservedNamespace = true
 	return ref
 }
 
-// checkSameLayerIDs records one pack's ids in its layer, refusing a repeat.
 func checkSameLayerIDs(origin Origin, seen map[string]string) *core.RefusalError {
 	for i := range origin.Pack.Lenses {
 		id := "lens:" + origin.Pack.Lenses[i].ID
@@ -174,9 +165,6 @@ func checkSameLayerIDs(origin Origin, seen map[string]string) *core.RefusalError
 	return nil
 }
 
-// checkReplacements proves every replace entry names a loaded pack below the
-// declaring pack.
-//
 //nolint:revive // the two refusal arms read in declaration order
 func checkReplacements(packs []Origin, byName map[string]Origin) *core.RefusalError {
 	for _, origin := range packs {
@@ -198,9 +186,6 @@ func checkReplacements(packs []Origin, byName map[string]Origin) *core.RefusalEr
 	return nil
 }
 
-// mergeIDs applies one namespace (lens or rule) layer by layer, requiring a
-// replace declaration for every cross-layer override.
-//
 //nolint:revive // one owner map per namespace reads as the precedence rule
 func mergeIDs(
 	packs []Origin, ids func(Origin) []string, kind string,
@@ -226,8 +211,6 @@ func mergeIDs(
 	return owners, nil
 }
 
-// taggedLenses returns the winning lenses sorted by id with their pack tags.
-//
 //nolint:revive // the owner filter reads as the precedence rule
 func taggedLenses(packs []Origin, owners map[string]Origin) []Lens {
 	out := make([]Lens, 0, len(owners))
@@ -248,8 +231,6 @@ func taggedLenses(packs []Origin, owners map[string]Origin) []Lens {
 	return out
 }
 
-// taggedRules returns the winning rules sorted by id with their pack tags.
-//
 //nolint:revive // the owner filter reads as the precedence rule
 func taggedRules(packs []Origin, owners map[string]Origin) []Rule {
 	out := make([]Rule, 0, len(owners))
@@ -270,7 +251,6 @@ func taggedRules(packs []Origin, owners map[string]Origin) []Rule {
 	return out
 }
 
-// packSlug returns the pack name's slug: the short form plan lines carry.
 func packSlug(name string) string {
 	_, slug, _ := strings.Cut(name, "/")
 	return slug
@@ -282,15 +262,10 @@ func packSlug(name string) string {
 func (s *Set) Note() string { return s.note(nil, false) }
 
 // NoteFor renders lenses.txt restricted to the lenses offered for files: one
-// header per pack that contributes one, then those bodies. A bundle therefore
-// carries only the specialists its changed files can dispatch to, which is
-// what keeps a curated language pack out of a review that cannot use it. An
-// empty file list restricts the note to the always-offered lenses (the ones
-// with no globs) rather than falling back to the whole loaded set.
+// header per pack that contributes one, then those bodies. An empty file list
+// restricts the note to the always-offered lenses (the ones with no globs).
 func (s *Set) NoteFor(files []string) string { return s.note(files, true) }
 
-// note renders the layered note: every loaded lens, or only the lenses offered
-// for files when restrict is set.
 func (s *Set) note(files []string, restrict bool) string {
 	if s == nil || len(s.Packs) == 0 {
 		return ""
@@ -307,8 +282,6 @@ func (s *Set) note(files []string, restrict bool) string {
 	return sb.String()
 }
 
-// noteLenses returns the lenses a note renders: every loaded lens, or the ones
-// offered for files.
 func (s *Set) noteLenses(files []string, restrict bool) []Lens {
 	if restrict {
 		return s.Offered(files)
@@ -316,8 +289,6 @@ func (s *Set) noteLenses(files []string, restrict bool) []Lens {
 	return s.Lenses
 }
 
-// writeNoteHeaders emits one pack header per pack that supplies one of the
-// rendered lenses, in load order.
 func writeNoteHeaders(sb *strings.Builder, packs []Origin, lenses []Lens) {
 	for i := range packs {
 		origin := &packs[i]
@@ -330,8 +301,6 @@ func writeNoteHeaders(sb *strings.Builder, packs []Origin, lenses []Lens) {
 	}
 }
 
-// packContributes reports whether one pack supplies any of the rendered
-// lenses.
 func packContributes(name string, lenses []Lens) bool {
 	for i := range lenses {
 		if lenses[i].Pack == name {

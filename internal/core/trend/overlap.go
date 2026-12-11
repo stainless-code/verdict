@@ -40,7 +40,6 @@ func (st *state) emitOverlapHuman(out *overlapRollup) {
 	}
 }
 
-// overlapDoc renders the overlap envelope fragment in shell key order.
 func overlapDoc(out *overlapRollup) *jq.Obj {
 	perBundle := make([]any, 0, len(out.PerBundle))
 	for i := range out.PerBundle {

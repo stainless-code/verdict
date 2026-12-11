@@ -9,10 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 )
 
-// TestCorruptStorePostures proves one malformed kb.jsonl drives one reader
-// and two deliberate postures: record's commit path (kb.CommitStaged) warns
-// and drops staged credit, while learn refuses corrupt-store and changes
-// nothing. The decision point is kb.ReadRows; the messages stay per-verb.
 func TestCorruptStorePostures(t *testing.T) {
 	findings := seedCorruptStore(t)
 	checkRecordWarnsAndDrops(t, findings)

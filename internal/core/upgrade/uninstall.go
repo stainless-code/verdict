@@ -13,7 +13,7 @@ import (
 
 // Uninstall removes an installer-managed binary plus its receipt, and (on
 // request) the marked PATH block. Every other channel is refused with the
-// owning removal command; a binary without a receipt is never removed.
+// owning removal command.
 func Uninstall(ctx context.Context, req *Request) (Response, *core.RefusalError) {
 	det, ref := detect(req)
 	if ref != nil {
@@ -66,7 +66,7 @@ func removeInstaller(det *detection, removed []string) (Response, *core.RefusalE
 			Message: core.Msgf("removed the binary but not the receipt: %s", err.Error()),
 		}
 	}
-	_ = storepath.Remove(det.InstallDir) // succeeds only when empty; foreign files keep the dir
+	_ = storepath.Remove(det.InstallDir)
 	return Response{
 		Channel: det.Channel, Action: ActionUninstall,
 		Target: det.exe, Removed: removed,
@@ -126,10 +126,6 @@ func uninstallCommand(det *detection) string {
 	}
 }
 
-// skillUninstallCommand names `verdict skill uninstall` only when that verb's
-// fixed target is the detected skill root; any other skills dir has no
-// command that can reach it, so this reports false and the refusal owns the
-// hint instead of rendering prose as a command.
 func skillUninstallCommand(exe string) (string, bool) {
 	root := skillRoot(exe)
 	if filepath.Base(root) != skill.Name {

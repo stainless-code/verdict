@@ -21,16 +21,14 @@ const (
 )
 
 // FixtureRecording is the corpus's own input shape: a flat list of findings
-// and the gate outcome. There is no reader for any other review format.
+// and the gate outcome.
 type FixtureRecording struct {
 	GatePassed    *bool            `json:"gate_passed"`
 	SchemaVersion string           `json:"schema_version"`
 	Findings      []FixtureFinding `json:"findings"`
 }
 
-// FixtureFinding is one finding in a fixture recording. Quote, Side, and
-// StartLine are optional so historical pre-S4 recordings keep decoding and
-// report no-quote honestly.
+// FixtureFinding is one finding in a fixture recording.
 type FixtureFinding struct {
 	Severity  *string `json:"severity"`
 	Line      *int    `json:"line"`
@@ -76,8 +74,7 @@ func validateRecording(rec *FixtureRecording, path string) *core.RefusalError {
 }
 
 // Canonical converts one fixture finding into the scorer's input shape. A
-// positive line makes the finding anchored, which is what the gating
-// predicate and the S4 quote verifier see.
+// positive line makes the finding anchored.
 func (f *FixtureFinding) Canonical() Finding {
 	anchored := f.Line != nil && *f.Line > 0
 	return Finding{

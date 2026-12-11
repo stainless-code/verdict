@@ -2,28 +2,9 @@ package core
 
 import "slices"
 
-// CodeBadFlags names the invalid-flag-combination refusal: an adapter renders
-// it as usage (exit 2), not as a gate failure.
+// CodeBadFlags names the invalid-flag-combination refusal.
 const CodeBadFlags = "bad-flags"
 
-// refusalCodes is the closed set of refusal codes this build can emit: one
-// sorted entry per code refused anywhere in the tree.
-//
-// It is the single source of truth for the code *set*. Two readers depend on
-// it and neither may grow a second list:
-//
-//   - cmd/tsgen renders the TypeScript client's `RefusalCode` union from
-//     [RefusalCodes], so a TS consumer switching on the union cannot miss a
-//     code the binary emits.
-//   - internal/archtest refuses drift in both directions: a code sighted at an
-//     emission site (`Code: "..."`, `refuse("...", ...)`, or a `code*`/`Code*`
-//     constant feeding either) that is absent here, and an entry here that no
-//     emission site carries any more.
-//
-// Two adjacent lists are *not* this set, and collapsing them here would be
-// wrong: the hint table in hint.go explains a code (it holds prefixes for open
-// families, which are not codes), and refusal.go holds the wording. Add a code
-// here when you add a refusal, then run `go run ./cmd/tsgen -write`.
 var refusalCodes = []string{
 	"adopt-failed",
 	"agent-failed",
@@ -318,7 +299,7 @@ var refusalCodes = []string{
 }
 
 // RefusalCodes returns every refusal code the binary can emit, sorted, as a
-// fresh slice the caller may modify.
+// fresh slice.
 func RefusalCodes() []string {
 	return slices.Clone(refusalCodes)
 }

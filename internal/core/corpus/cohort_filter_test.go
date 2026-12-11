@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestCohortFiltersDiffSpelledPhrase proves the cohort path grades each sibling
-// through its own bundle diff: the filtered sibling has no hit, the control
-// sibling still matches.
 func TestCohortFiltersDiffSpelledPhrase(t *testing.T) {
 	root := t.TempDir()
 	selected := filepath.Join(readcommon.StateDir(root), "corpus-race-selected")
@@ -94,7 +91,6 @@ func rewriteFixture(t *testing.T, path, from, to string) {
 	}
 }
 
-// loadCohortSample grades the selected bundle the way calibrate does.
 func loadCohortSample(t *testing.T, dir string) Sample {
 	t.Helper()
 	c, ref := Load(dir)
@@ -116,8 +112,6 @@ func loadCohortSample(t *testing.T, dir string) Sample {
 	return sample
 }
 
-// TestCohortWarnsOnUnreadableSibling proves a sibling dropped for an unusable
-// diff is named, not silently removed from the published denominator.
 func TestCohortWarnsOnUnreadableSibling(t *testing.T) {
 	root := t.TempDir()
 	selected := filepath.Join(readcommon.StateDir(root), "corpus-race-selected")

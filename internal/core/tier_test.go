@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestTierOfUntaggedIsLiteral proves the severity bucket never quotes an
-// unpublished value back: absent, null, unrecognized, and non-string
-// severities all bucket as untagged.
 func TestTierOfUntaggedIsLiteral(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -32,9 +29,6 @@ func TestTierOfUntaggedIsLiteral(t *testing.T) {
 	}
 }
 
-// TestTierRankOrdersThePublishedList pins the strengths the gate threshold
-// and the sort read: critical, important, informational, then everything
-// else.
 func TestTierRankOrdersThePublishedList(t *testing.T) {
 	t.Parallel()
 	want := map[string]int{"critical": 0, "important": 1, "informational": 2, "blocker": 3}

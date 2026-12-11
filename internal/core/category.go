@@ -7,11 +7,10 @@ import (
 )
 
 // CategoryUntagged is the metrics bucket for absent, null, or unrecognized
-// categories: untagged is honest, never inferred.
+// categories.
 const CategoryUntagged = "untagged"
 
-// CategoryValues lists the eight published categories in wire order. Labels
-// are agent-supplied evidence, never inferred, and never part of the sig.
+// CategoryValues lists the eight published categories in wire order.
 var CategoryValues = []string{
 	"logic",
 	"edge-case",
@@ -28,9 +27,8 @@ func ValidCategory(s string) bool {
 	return slices.Contains(CategoryValues, s)
 }
 
-// CategoryOf reads one entry's metrics bucket: its category when published,
-// untagged when absent, null, or unrecognized (a value the merge normalizer
-// never wrote, read honestly instead of refused).
+// CategoryOf returns an entry's category, or CategoryUntagged when absent,
+// null, or unrecognized.
 func CategoryOf(entry any) string {
 	m, ok := entry.(*jq.Obj)
 	if !ok || m == nil {
@@ -43,8 +41,7 @@ func CategoryOf(entry any) string {
 	return CategoryUntagged
 }
 
-// CategoryCounts buckets entries by CategoryOf with every published key plus
-// untagged zero-filled, matching the by_tier fixed-key style.
+// CategoryCounts buckets entries by CategoryOf, zero-filling every key.
 func CategoryCounts(entries []any) map[string]int {
 	counts := make(map[string]int, len(CategoryValues)+1)
 	for _, c := range CategoryValues {

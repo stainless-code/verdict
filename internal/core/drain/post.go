@@ -13,7 +13,7 @@ import (
 )
 
 // ReasonStaleThread names a draft whose waiting comment changed after the
-// plan was made: the agent answered a question that is no longer the last one.
+// plan was made.
 const ReasonStaleThread = "stale-thread"
 
 const feedSaveFailure = "could not update threads.json: "
@@ -289,8 +289,6 @@ func recordPost(req *PostRequest, thread *threadscore.Thread, reply Reply, id st
 	return withdraw(req, thread, posted, res), true
 }
 
-// withdraw closes the thread after its reply landed. A host with no resolve
-// call is a finished state, not a failure: a re-run could never complete it.
 func withdraw(req *PostRequest, thread *threadscore.Thread, posted Posted, res *PostResult) Posted {
 	if req.Resolve == nil {
 		posted.ResolveByHand = true

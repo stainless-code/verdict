@@ -1,12 +1,5 @@
 // Package budget classifies one captured diff into a review depth before any
 // agent launches.
-//
-// Classify is a pure function of the measurements a bundle already carries:
-// the changed rows and their roles, the gate's file count, the diff's byte
-// count, the resolved walkthrough thresholds, and the sensitive-path globs.
-// The signature is the guarantee — there is no filesystem, clock, environment,
-// command, or model to reach — so every rule is graded with literals instead of
-// a test arguing that nothing else happened.
 package budget
 
 import (
@@ -17,10 +10,7 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 )
 
-// The three tiers the operator sees. Three names map onto two launch shapes:
-// Verdict has exactly one valid execution shape per finder count, and a third
-// finder is pinned out of reach by the schema, so deep shares standard's
-// dispatch while recording the risk signals that escalated it.
+// The three tiers the operator sees.
 const (
 	TierLight    = "light"
 	TierStandard = "standard"
@@ -29,9 +19,7 @@ const (
 
 // The cross-check modes a tier buys.
 const (
-	// CrossOff launches no cross-check. Only a single-finder run can do that:
-	// every gated finding of a two-finder run needs its opposite finder's
-	// verifying check to be approvable at all.
+	// CrossOff launches no cross-check.
 	CrossOff = "off"
 	// CrossOpposite launches one directed check per origin, checked by the
 	// opposite finder.
@@ -43,19 +31,13 @@ const (
 const RequestAuto = "auto"
 
 const (
-	// lightMaxFiles and lightMaxBytes bound the tiny-diff rule: under a sixth
-	// of the built-in walkthrough threshold, and deliberately not configurable,
-	// because a second knob set for "small" would drift from the gate's.
 	lightMaxFiles = 3
 	lightMaxBytes = 4096
 )
 
-// cheapRoles are the roles a diff can be made of and still be a cheap pass:
-// documentation, tests, and generated output.
 var cheapRoles = []string{"docs", "test", "generated"}
 
-// The closed reason vocabulary recorded in provenance and --json. A rule
-// appends one of these exact strings, so a later consumer never parses prose.
+// The closed reason vocabulary recorded in provenance and --json.
 const (
 	// ReasonDocsOnly says every changed row is documentation, a test, or
 	// generated output.
@@ -87,9 +69,7 @@ type Inputs struct {
 }
 
 // Decision is the resolved tier, the signals that produced it, and the finder
-// count the tier buys. Reasons is non-nil on every path, so the wire shape
-// never renders null, and the cross-check mode is derived from Finders instead
-// of stored beside it: two records of one fact can disagree.
+// count the tier buys.
 type Decision struct {
 	Tier    string
 	Reasons []string
@@ -142,12 +122,6 @@ func ForTier(tier string) Decision {
 //	R4  over the walkthrough threshold               -> deep
 //	R5  a tiny diff with readable rows                -> light
 //	R6  otherwise                                     -> standard
-//
-// R1 outranks everything: a one-file match is still deep, which is the point
-// of a sensitive glob. R3 exists so a lockfile or documentation avalanche is
-// not escalated on size alone. Empty file rows never read as light: a bundle
-// that measured nothing is missing evidence, and missing evidence never drops
-// risk.
 func Classify(in *Inputs) Decision {
 	if glob, ok := sensitiveHit(in); ok {
 		return decision(TierDeep, SensitiveLine(glob))
@@ -168,27 +142,19 @@ func Classify(in *Inputs) Decision {
 	}
 }
 
-// decision pairs a tier with the reasons that selected it and the dispatch the
-// tier buys.
 func decision(tier string, reasons ...string) Decision {
 	finders, _ := Dispatch(tier)
 	return Decision{Tier: tier, Reasons: reasons, Finders: finders}
 }
 
-// overThreshold reports whether the diff crosses the walkthrough gate.
 func overThreshold(in *Inputs) bool {
 	return in.FileCount > in.MaxFiles || in.DiffBytes > in.MaxBytes
 }
 
-// thresholdReason names the gate a threshold rule crossed: the resolved files
-// and bytes the diff exceeded, not the diff's own measurements, which the
-// decision records beside it.
 func thresholdReason(prefix string, in *Inputs) string {
 	return fmt.Sprintf("%s: %d/%d", prefix, in.MaxFiles, in.MaxBytes)
 }
 
-// cheapTree reports whether every changed row is documentation, a test, or
-// generated output.
 func cheapTree(files []File) bool {
 	for i := range files {
 		if !slices.Contains(cheapRoles, files[i].Role) {
@@ -198,11 +164,6 @@ func cheapTree(files []File) bool {
 	return true
 }
 
-// sensitiveHit returns the first sensitive glob that matches a changed path,
-// scanning paths in sorted order and globs in configuration order, so the
-// reported glob is deterministic whatever order the bundle listed its rows in.
-// A rename is probed at both ends: a file moved out of a sensitive directory
-// still touched that directory's code, so the previous path matches too.
 func sensitiveHit(in *Inputs) (string, bool) {
 	paths := sensitivePaths(in.Files)
 	for _, path := range paths {
@@ -215,9 +176,6 @@ func sensitiveHit(in *Inputs) (string, bool) {
 	return "", false
 }
 
-// sensitivePaths collects the paths one diff touched, sorted: each row's own
-// path plus, for a rename, the path it came from, so a file moved out of a
-// sensitive directory still matches that directory's glob.
 func sensitivePaths(files []File) []string {
 	paths := make([]string, 0, len(files))
 	for i := range files {

@@ -14,10 +14,8 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// rankingGitCommander answers fix's clean-worktree audit.
 type rankingGitCommander struct{}
 
-// Run returns an empty audit for git and fails any unscripted spawn.
 func (rankingGitCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	if cmd.Argv[0] == "git" {
 		return core.Result{}, nil
@@ -25,7 +23,6 @@ func (rankingGitCommander) Run(_ context.Context, cmd *core.Command) (core.Resul
 	return core.Result{}, fmt.Errorf("unexpected argv: %q", cmd.Argv)
 }
 
-// rankingFinding renders one inline finding with explicit rank fields.
 func rankingFinding(sig, status, severity, rigor, path string, line int, anchored, inBounds bool) string {
 	return fmt.Sprintf(`{"kind":"inline","path":%q,"side":"RIGHT","line":%d,`+
 		`"anchored":%t,"body":"Body here with enough substance.","suggestion":null,`+
@@ -34,8 +31,6 @@ func rankingFinding(sig, status, severity, rigor, path string, line int, anchore
 		path, line, anchored, inBounds, rigor, severity, sig, status)
 }
 
-// writeRankingFixture creates one local bundle with the given entries and
-// returns a request whose runtime makes fix's audit hermetic.
 func writeRankingFixture(t *testing.T, findings ...string) core.ReadRequest {
 	t.Helper()
 	dir := t.TempDir()
@@ -57,7 +52,6 @@ func writeRankingFixture(t *testing.T, findings ...string) core.ReadRequest {
 	}
 }
 
-// rankingItemSig reads the full sig of one next item.
 func rankingItemSig(t *testing.T, item *core.FindingItem) string {
 	t.Helper()
 	if item == nil || item.Raw == nil {
@@ -71,14 +65,12 @@ func rankingItemSig(t *testing.T, item *core.FindingItem) string {
 	return s
 }
 
-// rankingSigs are the three identity sigs the table reorders.
 const (
 	rankSigA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	rankSigB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	rankSigC = "cccccccccccccccccccccccccccccccccccccccc"
 )
 
-// nextPicked runs next and returns its top item's full sig.
 func nextPicked(t *testing.T, req core.ReadRequest) string {
 	t.Helper()
 	resp, ref := reportcore.RunNext(context.Background(), &core.NextRequest{ReadRequest: req})
@@ -91,7 +83,6 @@ func nextPicked(t *testing.T, req core.ReadRequest) string {
 	return rankingItemSig(t, resp.Item)
 }
 
-// fixPicked runs fix's default pass and returns its target sig.
 func fixPicked(t *testing.T, req core.ReadRequest) string {
 	t.Helper()
 	resp, ref := fixcore.Run(context.Background(), &fixcore.Request{
@@ -107,17 +98,12 @@ func fixPicked(t *testing.T, req core.ReadRequest) string {
 	return *resp.Data.Sig
 }
 
-// rankingCase is one ranking table row.
 type rankingCase struct {
 	name     string
 	want     string
 	findings []string
 }
 
-// TestNextAndFixPickTheSameFinding pins next's top item and fix's default
-// pass target to the same eight-key ranking for findings that differ in one
-// ranked key at a time. The rigor, anchored, and inBounds rows are the ones
-// the old four-key fix comparator got wrong.
 func TestNextAndFixPickTheSameFinding(t *testing.T) {
 	cases := []rankingCase{
 		{name: "rigor", want: rankSigB, findings: []string{
@@ -152,7 +138,6 @@ func TestNextAndFixPickTheSameFinding(t *testing.T) {
 	}
 }
 
-// assertPicksAgree proves next and fix target the same want sig.
 func assertPicksAgree(t *testing.T, tc rankingCase) {
 	t.Helper()
 	req := writeRankingFixture(t, tc.findings...)
@@ -164,9 +149,6 @@ func assertPicksAgree(t *testing.T, tc rankingCase) {
 	}
 }
 
-// TestTopOpenInlineSkipsSectionAndDeferred proves the shared selector only
-// ranks open inline findings even when a higher-severity section or deferred
-// entry is present.
 func TestTopOpenInlineSkipsSectionAndDeferred(t *testing.T) {
 	req := writeRankingFixture(t,
 		`{"kind":"section","path":"notes.txt","line":1,"severity":"critical",`+

@@ -5,9 +5,7 @@ import (
 	"testing"
 )
 
-// TestCapabilityTable pins every registered host's whole capability row, so
-// flipping any declared bit — on or off — fails here instead of shipping a
-// claim no code backs.
+// TestCapabilityTable pins every registered host's whole capability row.
 func TestCapabilityTable(t *testing.T) {
 	t.Parallel()
 	want := map[string]HostCapabilities{
@@ -58,9 +56,7 @@ func TestCapabilityTable(t *testing.T) {
 	}
 }
 
-// TestThreadReplyCapability pins the five hosts that carry drain's reply call.
-// Another host advertising it would let post mode aim a write at a host with
-// no endpoint for it.
+// TestThreadReplyCapability pins the hosts that carry drain's reply call.
 func TestThreadReplyCapability(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -81,8 +77,6 @@ func TestThreadReplyCapability(t *testing.T) {
 	}
 }
 
-// TestReviewVerdictsIsTheAND proves the compatibility sum cannot be declared:
-// it is approve && request_changes on every host, including the unknown one.
 func TestReviewVerdictsIsTheAND(t *testing.T) {
 	t.Parallel()
 	for _, provider := range append([]string{"codeberg"}, "github", "gitlab", "gitcafe", "forgejo", "bitbucket", "azure") {
@@ -94,7 +88,7 @@ func TestReviewVerdictsIsTheAND(t *testing.T) {
 }
 
 // TestUnknownHostClaimsNothing proves an unregistered provider advertises no
-// capability and says why for each one.
+// capability.
 func TestUnknownHostClaimsNothing(t *testing.T) {
 	t.Parallel()
 	caps := CapabilitiesFor("codeberg")
@@ -113,8 +107,7 @@ func TestUnknownHostClaimsNothing(t *testing.T) {
 	}
 }
 
-// TestUnsupportedGapsAreDerived proves the reason map follows the flags: every
-// absent capability has exactly one reason, and no present capability has one.
+// TestUnsupportedGapsAreDerived proves the reason map follows the flags.
 func TestUnsupportedGapsAreDerived(t *testing.T) {
 	t.Parallel()
 	for _, provider := range []string{"github", "gitlab", "gitcafe", "forgejo", "bitbucket", "azure", "codeberg"} {
@@ -128,8 +121,6 @@ func TestUnsupportedGapsAreDerived(t *testing.T) {
 	}
 }
 
-// reasonsByCapability collects one host's published reason map, failing on a
-// gap that carries no reason and on a capability reported twice.
 func reasonsByCapability(t *testing.T, provider string, caps HostCapabilities) map[string]bool {
 	t.Helper()
 	unsupported := map[string]bool{}
@@ -145,9 +136,6 @@ func reasonsByCapability(t *testing.T, provider string, caps HostCapabilities) m
 	return unsupported
 }
 
-// capabilityFlag pairs a published capability name with the host's value for
-// it, so the reason map can be checked once per name without a hand-written
-// list in each test.
 func capabilityFlags(caps HostCapabilities) []struct {
 	name string
 	on   bool
@@ -166,8 +154,7 @@ func capabilityFlags(caps HostCapabilities) []struct {
 }
 
 // TestBranchLookupProviders pins the hosts whose CLI can name a branch's open
-// pull request: a host joins only by flipping its row (and the target package
-// pins an argv to every listed host).
+// pull request.
 func TestBranchLookupProviders(t *testing.T) {
 	t.Parallel()
 	if got := BranchLookupProviders(); !slices.Equal(got, []string{"github", "gitlab"}) {
@@ -175,8 +162,7 @@ func TestBranchLookupProviders(t *testing.T) {
 	}
 }
 
-// TestLiveReadProviders pins the advertised provider lists as literals: a host
-// joins `ready` or `pr-wait` only by flipping its row.
+// TestLiveReadProviders pins the advertised provider lists as literals.
 func TestLiveReadProviders(t *testing.T) {
 	t.Parallel()
 	for name, got := range map[string][]string{"ready": ReadyProviders(), "pr-wait": PRWaitProviders()} {
@@ -186,8 +172,7 @@ func TestLiveReadProviders(t *testing.T) {
 	}
 }
 
-// TestReactionsReason pins that only a host with no reactions to read says so,
-// and that the reason is the one the refusal quotes.
+// TestReactionsReason pins that only a host with no reactions to read says so.
 func TestReactionsReason(t *testing.T) {
 	t.Parallel()
 	for provider, want := range map[string]string{

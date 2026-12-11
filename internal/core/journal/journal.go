@@ -44,10 +44,8 @@ const (
 	// KeepBytes is the target tail size (512 KiB) retained on truncation.
 	KeepBytes int64 = 512 << 10
 
-	// journalFileMode is the owner-only permission mode for journal files.
 	journalFileMode os.FileMode = 0o600
-	// journalDirMode is the owner-only permission mode for state directories.
-	journalDirMode os.FileMode = 0o700
+	journalDirMode  os.FileMode = 0o700
 )
 
 // WarningMessage formats the frozen diagnostic warning for an append failure.
@@ -96,10 +94,6 @@ func marshalLine(v any) ([]byte, error) {
 	return append(raw, '\n'), nil
 }
 
-// appendLineWithLimits appends one newline-terminated JSON line under
-// [storelock.Acquire], creating parent state directories, refusing a symlinked
-// journal path, and truncating whole lines atomically when the file exceeds
-// maxBytes.
 func appendLineWithLimits(path, repo string, raw []byte, now time.Time, wait time.Duration, maxBytes, keepBytes int64) error {
 	dir, _ := filepath.Split(path) // as written: filepath.Dir would clean it
 	if err := journalDir(dir); err != nil {
@@ -126,9 +120,6 @@ func appendLineWithLimits(path, repo string, raw []byte, now time.Time, wait tim
 	return nil
 }
 
-// journalOwnDirs counts the directories of a journal path verdict creates
-// under the user's state directory: `verdict`, `journal`, and the
-// repository's key. None of them may be a link.
 const journalOwnDirs = 3
 
 func journalDir(dir string) error {
@@ -176,10 +167,6 @@ func appendRawLocked(path string, raw []byte) (int64, error) {
 	return info.Size(), nil
 }
 
-// terminateTornTail writes a newline when the file is non-empty and its last
-// byte is not one. A process crash can leave a fragment without its terminator;
-// without this, the next record would be appended onto that fragment and both
-// lines would become unreadable instead of only the torn one.
 func terminateTornTail(f *os.File) error {
 	info, err := f.Stat()
 	if err != nil {
@@ -249,9 +236,6 @@ func splitWholeLines(raw []byte) [][]byte {
 	return lines
 }
 
-// keepSuffixIndex returns the starting index of the longest trailing slice of
-// whole lines whose total size (including newlines) fits within keepBytes.
-// At least the final line is always kept.
 func keepSuffixIndex(lines [][]byte, keepBytes int64) int {
 	var total int64
 	idx := len(lines)
@@ -291,8 +275,6 @@ func firstLineTimestamp(line []byte, fallback string) string {
 	if err := json.Unmarshal(line, &probe); err != nil {
 		return fallback
 	}
-	// `step` is the invocation-unique pairing key, not a timestamp, so it never
-	// answers kept_from.
 	for _, ts := range []string{probe.StartedAt, probe.EndedAt, probe.At} {
 		if ts != "" {
 			return ts

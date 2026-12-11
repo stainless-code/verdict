@@ -12,21 +12,13 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// shaCommander scripts the pinned fetch clone sequence and plants the fixture
-// tree in the clone directory git would create. Neither a 40-hex pin nor a
-// semver tag pin is a branch name, so the sequence is init, remote add, the
-// shallow fetch of the exact Git ref, sparse checkout when the pin names a
-// subtree, checkout of FETCH_HEAD, then the resolved-head pair.
-//
 //nolint:govet // test helper; field order reads as the scripted call fields
 type shaCommander struct {
 	t         *testing.T
 	files     map[string]string
 	calls     []gitCall
 	fetchExit int
-	// head is what the clone's HEAD resolves to; the zero value answers
-	// addGitSha, the commit the add fixtures record.
-	head string
+	head      string
 }
 
 func (c *shaCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -50,12 +42,8 @@ func (c *shaCommander) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	return core.Result{}, nil
 }
 
-// gitSub reports the git subcommand one scripted call carries, so the
-// `sparse-checkout init` step never reads as the clone's own `init`.
 func gitSub(argv []string) string { return gitcmd.Subcommand(argv) }
 
-// gitDir is the repository one scripted call names with -C, empty for the
-// work dir itself; a git call the shared helper did not build fails.
 func gitDir(t *testing.T, cmd *core.Command) string {
 	t.Helper()
 	root, _, ok := gitcmd.Split(cmd.Argv)
@@ -68,7 +56,6 @@ func gitDir(t *testing.T, cmd *core.Command) string {
 	return root
 }
 
-// argvStrings renders every scripted argv for the no-`--branch` assertion.
 func (c *shaCommander) argvStrings() [][]string {
 	out := make([][]string, 0, len(c.calls))
 	for _, call := range c.calls {
@@ -77,10 +64,6 @@ func (c *shaCommander) argvStrings() [][]string {
 	return out
 }
 
-// TestSyncSHAFetchesBySHA proves a 40-hex org pin runs the fetch-by-SHA clone:
-// the exact hermetic argv sequence, no `--branch <sha>`, the scrubbed
-// environment, and the vendored pack plus its lock row carrying the pin ref.
-//
 //nolint:cyclop,revive // argv, env, and lock assertions read as one contract block
 func TestSyncSHAFetchesBySHA(t *testing.T) {
 	repo := t.TempDir()
@@ -153,8 +136,6 @@ func TestSyncSHAFetchesBySHA(t *testing.T) {
 	assertSHAVendored(t, repo, url, sha, pin)
 }
 
-// assertSHAVendored proves the SHA clone's output: the vendored pack, the lock
-// row carrying the pin's path and ref, and the offline verifier accepting it.
 func assertSHAVendored(t *testing.T, repo, url, sha string, pin *OrgPin) {
 	t.Helper()
 	assertFile(t, ".verdict/packs/lenses/pack.json", lockManifest)
@@ -179,10 +160,6 @@ func assertSHAVendored(t *testing.T, repo, url, sha string, pin *OrgPin) {
 	}
 }
 
-// TestGitCloneFetchesTagPinByFullRef proves a tag pin is fetched as
-// refs/tags/<tag>, never by `git clone --branch`: git resolves
-// refs/heads/v1.2.3 before refs/tags/v1.2.3, so a branch of the pin's name
-// would otherwise answer for the pin.
 func TestGitCloneFetchesTagPinByFullRef(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
@@ -194,9 +171,6 @@ func TestGitCloneFetchesTagPinByFullRef(t *testing.T) {
 	assertPinnedTagClone(t, cmdr, filepath.Join(tmp, "repo"))
 }
 
-// assertPinnedTagClone proves one root tag pin's git sequence end to end: the
-// fetch step order, no `--branch` and no sparse checkout, refs/tags/<tag> from
-// origin, a FETCH_HEAD checkout, and every step after init inside the clone.
 func assertPinnedTagClone(t *testing.T, cmdr *shaCommander, clone string) {
 	t.Helper()
 	subs := make([]string, 0, len(cmdr.calls))
@@ -213,7 +187,6 @@ func assertPinnedTagClone(t *testing.T, cmdr *shaCommander, clone string) {
 	assertCallsInDir(t, cmdr.calls[2:], clone)
 }
 
-// assertNoBranchStep proves no scripted call cloned with `--branch`.
 func assertNoBranchStep(t *testing.T, cmdr *shaCommander) {
 	t.Helper()
 	for _, call := range cmdr.calls {
@@ -223,7 +196,6 @@ func assertNoBranchStep(t *testing.T, cmdr *shaCommander) {
 	}
 }
 
-// assertLastArg proves one argv ends with want.
 func assertLastArg(t *testing.T, argv []string, want string) {
 	t.Helper()
 	if got := argv[len(argv)-1]; got != want {
@@ -231,7 +203,6 @@ func assertLastArg(t *testing.T, argv []string, want string) {
 	}
 }
 
-// assertCallsInDir proves every given call ran inside dir.
 func assertCallsInDir(t *testing.T, calls []gitCall, dir string) {
 	t.Helper()
 	for i, call := range calls {
@@ -241,7 +212,6 @@ func assertCallsInDir(t *testing.T, calls []gitCall, dir string) {
 	}
 }
 
-// assertNoSparseStep proves no scripted call ran a sparse checkout.
 func assertNoSparseStep(t *testing.T, cmdr *shaCommander) {
 	t.Helper()
 	for _, call := range cmdr.calls {
@@ -251,7 +221,6 @@ func assertNoSparseStep(t *testing.T, cmdr *shaCommander) {
 	}
 }
 
-// assertFetchArgv proves one fetch call carries origin and the wanted refspec.
 func assertFetchArgv(t *testing.T, argv []string, wantRef string) {
 	t.Helper()
 	if got := argv[len(argv)-1]; got != wantRef {
@@ -262,9 +231,6 @@ func assertFetchArgv(t *testing.T, argv []string, wantRef string) {
 	}
 }
 
-// TestPinRefspecPinsTheTagNamespace proves the refspec rendering: a semver tag
-// resolves under refs/tags/, a 40-hex commit by its object id, and neither is
-// ever a bare name git could resolve to a branch.
 func TestPinRefspecPinsTheTagNamespace(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -282,9 +248,6 @@ func TestPinRefspecPinsTheTagNamespace(t *testing.T) {
 	}
 }
 
-// TestGitClonePinnedFailsCleanly proves a fetch git cannot complete refuses
-// pack-git-failed with fixed wording, before any checkout exists — and that a
-// ref git cannot fetch is the same typed refusal, never a silent empty clone.
 func TestGitClonePinnedFailsCleanly(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -299,7 +262,6 @@ func TestGitClonePinnedFailsCleanly(t *testing.T) {
 	}
 }
 
-// assertFailedFetch proves one unfetchable ref refuses before any checkout.
 func assertFailedFetch(t *testing.T, ref string) {
 	t.Helper()
 	tmp := t.TempDir()

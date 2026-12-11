@@ -1,9 +1,5 @@
 // Package adoptcore is the adopt verb's domain service: carry a local
-// bundle's findings into a fresh PR bundle for posting. The findings copy
-// verbatim (stamped with the handoff), anchors re-resolve against the PR
-// hunks (drifted ones clear), and the store write goes through the shared
-// atomic path. internal/adopt owns argv parsing, progress routing, envelope
-// rendering, and exit mapping.
+// bundle's findings into a fresh PR bundle for posting.
 package adoptcore
 
 import (
@@ -23,15 +19,13 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Request carries the resolved adopt invocation: the shared runtime plus the
-// --from slug.
+// Request carries the resolved adopt invocation.
 type Request struct {
 	core.ReadRequest
 	From string
 }
 
-// Response carries the completed handoff: the envelope fields, the human
-// summary line, and the typed data profile.
+// Response carries the completed handoff.
 type Response struct {
 	At       string
 	Next     string
@@ -113,9 +107,6 @@ func (st *state) runAdopt(ctx context.Context) *core.RefusalError {
 	return st.finishAdopt(dir, fromDir, display, entries)
 }
 
-// adoptTarget resolves the bundle a handoff targets under the shared name
-// guard, refusing a fetch-local name: a handoff adopts a review fetched from
-// the host, never a local twin.
 func (st *state) adoptTarget() (string, *core.RefusalError) {
 	dir, ref := readcommon.ResolveBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
@@ -127,10 +118,6 @@ func (st *state) adoptTarget() (string, *core.RefusalError) {
 	return dir, nil
 }
 
-// checkStoreHome refuses a bundle home that will not list before any bundle
-// under it is resolved: a `.verdict/state` that is a file, or a directory that
-// will not open, names itself once instead of every bundle it holds reading as
-// a missing target.
 func (st *state) checkStoreHome() *core.RefusalError {
 	if _, err := readcommon.StoreEntries(readcommon.StateDir(st.req.RepoRootPath())); err != nil {
 		return st.refuse("corrupt-store", err.Error())
@@ -165,10 +152,6 @@ func (st *state) resolveAdoptDirs(ctx context.Context) (string, string, string, 
 	return dir, fromDir, st.req.From, nil
 }
 
-// identityCommander returns the injected command runner for patch identity
-// recomputation, or nil when the request carries none: without a runner the
-// algorithm claim cannot be recomputed, so git-kind identities stay
-// unverified instead of trusted.
 func (st *state) identityCommander() core.Commander {
 	if st.req == nil || st.req.Runtime == nil {
 		return nil
@@ -176,13 +159,6 @@ func (st *state) identityCommander() core.Commander {
 	return st.req.Commander
 }
 
-// resolveAutoFrom matches the target bundle's verified patch identity
-// against every local bundle: exactly one twin adopts, zero or many refuse
-// naming the candidates. The target identity must bind the target's present
-// bytes and head, and each twin must bind its own bytes and head with the
-// requested repository — a stale or foreign bundle is not a twin. The auto
-// sentinel matches before the local- prefix rule, so a local bundle
-// literally named local-auto stays reachable as --from local-auto.
 func (st *state) resolveAutoFrom(ctx context.Context, dir string) (string, string, *core.RefusalError) {
 	target := readcommon.OpenBundle(dir)
 	cur, ok := identity.Verify(ctx, st.identityCommander(), dir, target.Head(), target.Base())
@@ -212,11 +188,6 @@ func (st *state) resolveAutoFrom(ctx context.Context, dir string) (string, strin
 	}
 }
 
-// scanPatchTwins returns the sorted local bundle slugs whose verified
-// identity matches cur in the requested repository. The scan is bounded to
-// the bundle home's local-* identity files (non-recursive), so malformed,
-// stale, or foreign receipts skip instead of refusing; a bundle home that will
-// not list refuses rather than reporting no twin.
 func (st *state) scanPatchTwins(ctx context.Context, cur *identity.Identity) ([]string, *core.RefusalError) {
 	entries, err := readcommon.StoreEntries(readcommon.StateDir(st.req.RepoRootPath()))
 	if err != nil {
@@ -231,8 +202,6 @@ func (st *state) scanPatchTwins(ctx context.Context, cur *identity.Identity) ([]
 	return twins, nil
 }
 
-// twinSlug reads one candidate bundle: non-local, byte-stale, head-stale,
-// unproven-repository, and foreign-repository identities never match.
 func (st *state) twinSlug(ctx context.Context, entry os.DirEntry, cur *identity.Identity) (string, bool) {
 	name := entry.Name()
 	if !entry.IsDir() || !strings.HasPrefix(name, localPrefix) {
@@ -255,8 +224,6 @@ func (st *state) twinSlug(ctx context.Context, entry os.DirEntry, cur *identity.
 	return name, true
 }
 
-// ambiguousPatchMessage names the twin candidates (max five shown, then
-// +N more) so the human picks one explicitly.
 func ambiguousPatchMessage(patch string, twins []string) string {
 	shown := twins
 	more := ""
@@ -280,8 +247,6 @@ func (st *state) loadFromEntries(fromDir string) ([]any, *core.RefusalError) {
 	if err != nil {
 		return nil, st.refuse("corrupt-store", fmt.Sprintf(msgCorruptStore, fromDir))
 	}
-	// A store an older verdict wrote refuses here, before adopt copies its
-	// unreadable shape into the target bundle.
 	if ref := readcommon.OutdatedEntries(fromDir, entries); ref != nil {
 		return nil, st.refuse(ref.Code, ref.Message)
 	}
@@ -301,8 +266,6 @@ func (st *state) checkAdoptTarget(dir string) *core.RefusalError {
 	return nil
 }
 
-// postableProviders lists the providers adopt accepts, read off the
-// capability table in stable order.
 func postableProviders() []string {
 	var out []string
 	for _, p := range []string{"azure", "bitbucket", "forgejo", "gitcafe", "github", "gitlab"} {
@@ -561,44 +524,27 @@ func parseHunkRow(ln string) (hunks.Hunk, bool) {
 }
 
 const (
-	// localPrefix marks local bundle slugs.
-	localPrefix = "local-"
-	// fromAuto is the reserved --from sentinel for patch-identity matching;
-	// it never names a directory (a local bundle literally named local-auto
-	// stays reachable as --from local-auto).
-	fromAuto = "auto"
-	// maxTwinShown caps the ambiguous-patch-match candidate list.
-	maxTwinShown = 5
-	// providerGitHub is the provider a bundle without a host marker reads as.
+	localPrefix    = "local-"
+	fromAuto       = "auto"
+	maxTwinShown   = 5
 	providerGitHub = "github"
 	findingsSuffix = "/findings.json"
-	// fullDiffSuffix is the bundle diff path suffix.
 	fullDiffSuffix = "/full.diff"
-	// storeSuffix is the store marker path suffix.
-	storeSuffix = "/store.json"
-	hunksSuffix = "/hunks.tsv"
-	statusOpen  = "open"
-	newline     = "\n"
-	// hunkSep separates hunks.tsv columns.
-	hunkSep = "\t"
-	// sideRight is the default comment side.
-	sideRight = "RIGHT"
-	// sideLeft is the left comment side.
-	sideLeft = "LEFT"
-	// sideNew is the NEW hunk side.
-	sideNew = "NEW"
-	// sideOld is the OLD hunk side.
-	sideOld = "OLD"
-	// prefixA is the a/ diff path prefix.
-	prefixA = "a/"
-	// prefixB is the b/ diff path prefix.
-	prefixB = "b/"
-	// prefixLen strips the diff path prefixes.
+	storeSuffix    = "/store.json"
+	hunksSuffix    = "/hunks.tsv"
+	statusOpen     = "open"
+	newline        = "\n"
+	hunkSep        = "\t"
+	sideRight      = "RIGHT"
+	sideLeft       = "LEFT"
+	sideNew        = "NEW"
+	sideOld        = "OLD"
+	prefixA        = "a/"
+	prefixB        = "b/"
 	prefixLen      = 2
 	hunkFieldCount = 4
-	// hunkStartIdx indexes the hunks.tsv start column.
-	hunkStartIdx = 2
-	hunkEndIdx   = 3
+	hunkStartIdx   = 2
+	hunkEndIdx     = 3
 )
 
 const (

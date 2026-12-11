@@ -4,20 +4,15 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// ConfigFlags carries the resolved config options: exactly one of
-// explain or preview. The adapter parses argv and the service receives
-// values only.
+// ConfigFlags carries the resolved config options: exactly one of explain or
+// preview.
 type ConfigFlags struct { //nolint:govet // field order is the public invocation surface
 	Explain bool
 	Preview bool
 	File    string
 }
 
-// ConfigRequest is the config service invocation: the read runtime and
-// positionals plus the resolved options. The service performs no live calls
-// and no writes: it reads the run bundle and the proposed file only.
-// Resolving the root runs one `git rev-parse` probe through the environment,
-// not the injected commander.
+// ConfigRequest is the config service invocation.
 type ConfigRequest struct { //nolint:govet // field order is the public invocation surface
 	ReadRequest
 	Flags        ConfigFlags
@@ -26,8 +21,7 @@ type ConfigRequest struct { //nolint:govet // field order is the public invocati
 	Env          map[string]string `json:"-"`
 }
 
-// ConfigResponse carries the config outcome: the envelope identity, the
-// typed data, and the accumulated warnings.
+// ConfigResponse carries the config outcome.
 type ConfigResponse struct { //nolint:govet // field order is the public envelope surface
 	Repo     string
 	Pr       string
@@ -37,8 +31,7 @@ type ConfigResponse struct { //nolint:govet // field order is the public envelop
 	Next     string
 }
 
-// ConfigValue is one effective default with its provenance: the key,
-// the value, and the layer and source that supplied it.
+// ConfigValue is one effective default with its provenance.
 type ConfigValue struct {
 	Key    string `json:"key"`
 	Value  any    `json:"value"`
@@ -46,7 +39,6 @@ type ConfigValue struct {
 	Source string `json:"source"`
 }
 
-// wireConfigFiles renders the per-file configuration in published order.
 func wireConfigFiles(files []ConfigFile) []any {
 	out := make([]any, 0, len(files))
 	for i := range files {
@@ -63,8 +55,7 @@ func wireConfigFiles(files []ConfigFile) []any {
 	return out
 }
 
-// ConfigRequirement is one captured requirement with its fetch-time
-// status and contributing sources.
+// ConfigRequirement is one captured requirement.
 type ConfigRequirement struct {
 	Key       string   `json:"key"`
 	Threshold *string  `json:"threshold,omitempty"`
@@ -72,9 +63,7 @@ type ConfigRequirement struct {
 	Sources   []string `json:"sources,omitempty"`
 }
 
-// ConfigPlanGroup is one execution group: the stable identity, the
-// explanation label, the profile, depth, lens budget, required checks, and
-// file list the plan surface carries to the agent.
+// ConfigPlanGroup is one execution group of the plan.
 type ConfigPlanGroup struct {
 	ID        string   `json:"id"`
 	Label     string   `json:"label"`
@@ -86,10 +75,8 @@ type ConfigPlanGroup struct {
 	Scopes    []string `json:"scopes,omitempty"`
 }
 
-// ConfigSpend separates the two spend evaluations: the ordinary
-// estimate guard and the personal authorization limit. MonthlyBudget
-// is the effective monthly ceiling after precedence (stricter wins);
-// MonthlyRepoCap and MonthlyPersonalCap show each layer's own cap.
+// ConfigSpend separates the estimate guard from the personal authorization
+// limit.
 type ConfigSpend struct {
 	GuardUSD             *float64 `json:"guard_usd,omitempty"`
 	PersonalLimit        *float64 `json:"personal_limit_usd,omitempty"`
@@ -100,8 +87,7 @@ type ConfigSpend struct {
 	EnforceCap           bool     `json:"enforce_cap"`
 }
 
-// ConfigCheck is one observed check execution: the check, its scope
-// identity, the fetched head it ran against, and the latest dated verdict.
+// ConfigCheck is one observed check execution.
 type ConfigCheck struct { //nolint:govet // field order is the published property order
 	Check  string `json:"check"`
 	Group  string `json:"group"`
@@ -111,10 +97,7 @@ type ConfigCheck struct { //nolint:govet // field order is the published propert
 	Detail string `json:"detail,omitempty"`
 }
 
-// ConfigData is the config verb's --json data profile: the mode, the
-// trust bit, the source, the effective values with origins, the
-// requirements, the pending plan, the spend views, the privacy
-// exclusions, and the observed check outcomes on explain.
+// ConfigData is the config verb's --json data profile.
 type ConfigData struct { //nolint:govet // field order is the published property order
 	Mode         string              `enum:"explain|preview"  json:"mode"`
 	Trusted      bool                `json:"trusted"`
@@ -126,18 +109,12 @@ type ConfigData struct { //nolint:govet // field order is the published property
 	Spend        ConfigSpend         `json:"spend"`
 	Privacy      []string            `json:"privacy"`
 	Checks       []ConfigCheck       `json:"checks,omitempty"`
-	// Shadowed lists the losing layer values the capture recorded for the
-	// root defaults, so an override is never invisible.
+
 	Shadowed []ConfigValue `json:"shadowed,omitempty"`
-	// Files carries each reviewed path's effective configuration: the scopes
-	// that shaped it, its winning values with origins, and the values they
-	// overrode.
-	Files []ConfigFile `json:"files,omitempty"`
+	Files    []ConfigFile  `json:"files,omitempty"`
 }
 
-// ConfigFile is one reviewed path's effective configuration. Values and
-// Shadowed use the same key/value/layer/source shape as the root defaults, so
-// a caller reads one vocabulary at both scopes.
+// ConfigFile is one reviewed path's effective configuration.
 type ConfigFile struct {
 	Path     string        `json:"path"`
 	OldPath  string        `json:"old_path,omitempty"`
@@ -171,7 +148,6 @@ func (d *ConfigData) Wire() *jq.Obj {
 	return o
 }
 
-// wireValues renders the effective-value rows in capture order.
 func wireValues(values []ConfigValue) []any {
 	out := make([]any, 0, len(values))
 	for _, v := range values {
@@ -180,8 +156,6 @@ func wireValues(values []ConfigValue) []any {
 	return out
 }
 
-// wireRequirements renders the requirement rows; sources appear only when the
-// capture recorded them.
 func wireRequirements(reqs []ConfigRequirement) []any {
 	out := make([]any, 0, len(reqs))
 	for _, r := range reqs {
@@ -196,7 +170,6 @@ func wireRequirements(reqs []ConfigRequirement) []any {
 	return out
 }
 
-// wireChecks renders the check observations in execution order.
 func wireChecks(checks []ConfigCheck) []any {
 	out := make([]any, 0, len(checks))
 	for _, c := range checks {
@@ -206,8 +179,6 @@ func wireChecks(checks []ConfigCheck) []any {
 	return out
 }
 
-// wirePlanGroup renders one plan group: identity first, then the optional
-// checks, lens cap, files, and scopes it carries.
 func wirePlanGroup(g *ConfigPlanGroup) *jq.Obj {
 	o := jq.NewObj("id", g.ID, "label", g.Label, "profile", g.Profile, "depth", g.Depth)
 	setWireList(o, "checks", g.Checks)
@@ -219,8 +190,6 @@ func wirePlanGroup(g *ConfigPlanGroup) *jq.Obj {
 	return o
 }
 
-// setWireList sets a list key only when the list is non-empty, which keeps an
-// absent optional property out of the wire instead of emitting an empty array.
 func setWireList[T any](o *jq.Obj, key string, items []T) {
 	if len(items) == 0 {
 		return

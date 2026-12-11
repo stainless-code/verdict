@@ -274,7 +274,6 @@ func stepDetail(st *Step) string {
 	return strings.Join(parts, " ")
 }
 
-// stepFileDetail renders the wrote and removed clauses of one folded step.
 func stepFileDetail(st *Step) []string {
 	var parts []string
 	if len(st.Wrote) > 0 {

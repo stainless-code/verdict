@@ -1,10 +1,6 @@
 // Package doctorcore is the doctor verb's domain service: the harness
 // preflight for one configured host (the host CLI, its auth, and API
-// reachability), the shared tool probes, and storage writability; auth, the
-// host CLI, and storage hard-fail the run, while scopes, git, and
-// reachability warn only. No repo/PR args, no writes, no network beyond the
-// host CLI reads through the injected commander. internal/doctor owns argv
-// parsing, progress routing, envelope rendering, and exit mapping.
+// reachability), the shared tool probes, and storage writability.
 package doctorcore
 
 import (
@@ -27,9 +23,7 @@ type Request struct {
 	Warnings []string
 }
 
-// Response carries the completed preflight: the envelope fields and the
-// typed data profile. Human lines stream live through the runtime
-// progress observer, so the response carries no rendered lines.
+// Response carries the completed preflight.
 type Response struct { //nolint:govet // field grouping documents the response surface
 	At       string
 	Next     string
@@ -38,8 +32,7 @@ type Response struct { //nolint:govet // field grouping documents the response s
 	Healthy  bool
 }
 
-// Data is the doctor verb's --json data profile. Field order is the
-// published order.
+// Data is the doctor verb's --json data profile.
 type Data struct { //nolint:govet // field order is the published property order
 	Healthy bool
 	Checks  []Check
@@ -67,10 +60,7 @@ func (d *Data) Wire() *jq.Obj {
 	return jq.NewObj("healthy", d.Healthy, "checks", rows)
 }
 
-// Counts tallies the human display buckets over the existing check results:
-// ok rows (ok true, whatever the severity), advisory warnings (ok false with
-// warn severity), and failures. The healthy predicate stays allHealthy; this
-// only counts the rows the human path already renders.
+// Counts tallies the human display buckets over the existing check results.
 func (d *Data) Counts() (ok, warn, fail int) {
 	for _, c := range d.Checks {
 		switch {
@@ -137,8 +127,6 @@ const (
 
 const anyWrite = 0o222
 
-// The hosts doctor can preflight, spelled as fetch spells them so one enum
-// spans both verbs.
 const (
 	providerGitHub    = "github"
 	providerGitLab    = "gitlab"
@@ -148,8 +136,6 @@ const (
 	providerAzure     = "azure"
 )
 
-// The host CLIs the preflight shells, spelled once. GitHub's `gh` is not here:
-// coreexec.Gh owns that name for every verb that reads through it.
 const (
 	binGlab = "glab"
 	binCafe = "cafe"
@@ -157,9 +143,6 @@ const (
 	binAz   = "az"
 )
 
-// The credential variables the fetch path reads per host. Doctor reports
-// whether they are set, never their values.
-//
 //nolint:gosec // G101: these name the variables to read, never a credential value
 const (
 	envForgejoHost    = "FORGEJO_HOST"
@@ -183,16 +166,8 @@ type state struct {
 	checks   []Check
 }
 
-// hostProbe is one provider-specific preflight step. A step appends its own
-// rows, so a read that reports twice (github's scope header and its excess row)
-// stays one entry.
 type hostProbe func(ctx context.Context, st *state)
 
-// hostChecks is the per-host preflight table: head runs before the shared tool
-// rows and tail after them, so every host keeps one documented row order — its
-// own CLI, then git, then its reachability read. A provider missing from
-// this table is refused before any probe runs, so adding a host is one row here
-// plus its probes, never a branch in the run.
 var hostChecks = map[string]struct{ head, tail []hostProbe }{
 	providerGitHub: {
 		head: []hostProbe{checkGhCLI, checkGhAuth, checkTokenScopes},
@@ -208,8 +183,6 @@ var hostChecks = map[string]struct{ head, tail []hostProbe }{
 	providerAzure:     {head: []hostProbe{checkAzCLI, checkAzureAuth}},
 }
 
-// examine runs the preflight: the host's own probes, the shared git row, the
-// host's reachability read, and storage.
 func (st *state) examine(ctx context.Context) {
 	host := hostChecks[st.host]
 	for _, probe := range host.head {
@@ -273,7 +246,6 @@ func checkGhAuth(ctx context.Context, st *state) {
 	st.add("gh-auth", severityFail, true, "authenticated")
 }
 
-// checkGlabCLI proves the GitLab CLI the fetch path shells is installed.
 func checkGlabCLI(ctx context.Context, st *state) {
 	if _, err := exec.LookPath(binGlab); err != nil {
 		st.add("glab-cli", severityFail, false, "missing — install gitlab.com/gitlab-org/cli (glab)")
@@ -294,8 +266,6 @@ func checkGlabAuth(ctx context.Context, st *state) {
 	st.add("glab-auth", severityFail, true, "authenticated")
 }
 
-// checkCafeCLI proves the gitcafe CLI the fetch path shells is installed. It
-// has no auth probe: gitcafe reads carry no credential the fetch path gates on.
 func checkCafeCLI(_ context.Context, st *state) {
 	if _, err := exec.LookPath(binCafe); err != nil {
 		st.add("cafe-cli", severityFail, false, "missing — install the gitcafe CLI (cafe)")
@@ -304,7 +274,6 @@ func checkCafeCLI(_ context.Context, st *state) {
 	st.add("cafe-cli", severityFail, true, "present")
 }
 
-// checkCurl proves the HTTP client the Forgejo and Bitbucket reads shell.
 func checkCurl(_ context.Context, st *state) {
 	if _, err := exec.LookPath(binCurl); err != nil {
 		st.add(binCurl, severityFail, false, "missing — install curl (forgejo and bitbucket PR reads shell it)")
@@ -313,7 +282,6 @@ func checkCurl(_ context.Context, st *state) {
 	st.add(binCurl, severityFail, true, "present")
 }
 
-// checkAzCLI proves the Azure CLI the fetch path shells.
 func checkAzCLI(_ context.Context, st *state) {
 	if _, err := exec.LookPath(binAz); err != nil {
 		st.add(binAz, severityFail, false, "missing — install the Azure CLI (az)")
@@ -322,7 +290,6 @@ func checkAzCLI(_ context.Context, st *state) {
 	st.add(binAz, severityFail, true, "present")
 }
 
-// checkForgejoAuth reports whether the pair forgejoAuthFor gates on is set.
 func checkForgejoAuth(_ context.Context, st *state) {
 	missing := st.missingEnv(envForgejoHost, envForgejoToken)
 	if len(missing) > 0 {
@@ -333,8 +300,6 @@ func checkForgejoAuth(_ context.Context, st *state) {
 	st.add("forgejo-auth", severityFail, true, "FORGEJO_HOST and FORGEJO_TOKEN set")
 }
 
-// checkBitbucketAuth reports whether either credential shape bitbucketAuthFor
-// accepts is set: a Bearer token, or a username and password pair.
 func checkBitbucketAuth(_ context.Context, st *state) {
 	if st.envSet(envBitbucketToken) {
 		st.add("bitbucket-auth", severityFail, true, "BITBUCKET_TOKEN set")
@@ -349,9 +314,6 @@ func checkBitbucketAuth(_ context.Context, st *state) {
 	st.add("bitbucket-auth", severityFail, true, "BITBUCKET_USERNAME and BITBUCKET_PASSWORD set")
 }
 
-// checkAzureAuth reports the credential the Azure fetch path resolves: an
-// organization plus either the PAT or an az login that supplies one, so an
-// unset PAT warns instead of failing a machine that authenticates through az.
 func checkAzureAuth(_ context.Context, st *state) {
 	if !st.envSet(envAzureOrg) {
 		st.add("azure-auth", severityFail, false,
@@ -435,8 +397,6 @@ func checkGitHubReachable(ctx context.Context, st *state) {
 	st.add(checkAPIReachable, severityWarn, false, "cannot reach api.github.com with this token")
 }
 
-// checkGitLabReachable proves the token can read the GitLab API, which is what
-// every glab-backed fetch starts from.
 func checkGitLabReachable(ctx context.Context, st *state) {
 	if _, _, ok := coreexec.Host(ctx, st.commander(), binGlab, "api", "user"); !ok {
 		st.add(checkAPIReachable, severityWarn, false, "cannot reach the GitLab API with this token")
@@ -445,8 +405,6 @@ func checkGitLabReachable(ctx context.Context, st *state) {
 	st.add(checkAPIReachable, severityWarn, true, "GitLab API reachable")
 }
 
-// envSet reports whether a credential variable carries a value, never what it
-// carries.
 func (st *state) envSet(name string) bool {
 	if st.req.Runtime == nil {
 		return false
@@ -454,7 +412,6 @@ func (st *state) envSet(name string) bool {
 	return st.req.Env[name] != ""
 }
 
-// missingEnv lists the named variables that are unset, in the order given.
 func (st *state) missingEnv(names ...string) []string {
 	var missing []string
 	for _, name := range names {

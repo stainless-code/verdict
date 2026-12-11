@@ -100,8 +100,6 @@ func (st *state) persistRejection(id string, row *jq.Obj) *core.RefusalError {
 	return nil
 }
 
-// confineRejection asks the store rule about both directories a rejection
-// touches: a root confines what is under the repository, not the way there.
 func (st *state) confineRejection(id string) error {
 	if err := storepath.CheckDir(filepath.Join(st.root, rejectionDir)); err != nil {
 		return err //nolint:wrapcheck // the store rule's own sentence is the refusal

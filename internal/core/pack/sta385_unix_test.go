@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// TestPackFIFOBodyRefuses proves a real FIFO at a lens path refuses
-// pack-unsafe-path instead of blocking the body read forever.
 func TestPackFIFOBodyRefuses(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

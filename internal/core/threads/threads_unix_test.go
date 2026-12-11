@@ -11,9 +11,6 @@ import (
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 )
 
-// TestReadFileNeverBlocksOnAFIFO proves the feed open is non-blocking: a FIFO
-// in threads.json's place is refused at once instead of waiting for a writer
-// that never comes.
 func TestReadFileNeverBlocksOnAFIFO(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "threads.json")
@@ -25,8 +22,6 @@ func TestReadFileNeverBlocksOnAFIFO(t *testing.T) {
 	}
 }
 
-// TestReadFileRefusesADirectory proves a directory in the feed's place is
-// refused, never read as an empty document.
 func TestReadFileRefusesADirectory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

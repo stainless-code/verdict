@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// TestAPipeAtAPinnedPathIsRefused pins that a pipe put where the program was
-// is refused, not waited on.
 func TestAPipeAtAPinnedPathIsRefused(t *testing.T) {
 	requireSandbox(t)
 	ext := fixture(t, "exit 0")
@@ -27,9 +25,6 @@ func TestAPipeAtAPinnedPathIsRefused(t *testing.T) {
 	wantRefusal(t, err, "extension-invalid", "not a regular file")
 }
 
-// TestAProgramThatLostItsExecuteBitIsRefused pins that the copy is made from a
-// file that is still a program, not only from one that was when first looked
-// at.
 func TestAProgramThatLostItsExecuteBitIsRefused(t *testing.T) {
 	requireSandbox(t)
 	ext := fixture(t, "exit 0")

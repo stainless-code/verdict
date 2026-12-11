@@ -26,10 +26,6 @@ func TestTruncationReceipt(t *testing.T) {
 	}
 }
 
-// TestForResultRestatesInResultDomain proves a source receipt restated for a
-// result domain keeps its reason, reports the result count, and drops the
-// scan's total and continuation (unknown in the new domain). A false source
-// receipt stays nil, and nil stays nil.
 func TestForResultRestatesInResultDomain(t *testing.T) {
 	t.Parallel()
 	total, next := 9, 4

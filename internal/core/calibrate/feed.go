@@ -2,9 +2,6 @@ package calibratecore
 
 import threadscore "github.com/stainless-code/verdict/internal/core/threads"
 
-// feedThreads reads the stored feed as live threads. The feed records no
-// viewer, so offline a marked root counts as verdict's unless two accounts
-// opened a thread for the same finding.
 func feedThreads(feed *threadscore.File) []threadscore.Live {
 	if feed == nil {
 		return nil
@@ -36,7 +33,6 @@ func contestedSigs(threads []threadscore.Thread) map[string]bool {
 	return contested
 }
 
-// feedThread keeps the root alone, the one comment the join reads.
 func feedThread(thread *threadscore.Thread) threadscore.Live {
 	live := threadscore.Live{Path: thread.Path, Resolvable: true, Resolved: thread.Resolved, Own: true}
 	if len(thread.Comments) > 0 {
@@ -52,8 +48,7 @@ type StoredOutcome struct {
 	Outcome  string
 }
 
-// StoredOutcomes uses the calibrate live join with the stored thread feed and
-// no changed-file evidence. Fixed cannot be measured offline.
+// StoredOutcomes joins the stored thread feed without changed-file evidence.
 func StoredOutcomes(entries []any, feed *threadscore.File) []StoredOutcome {
 	if feed != nil {
 		if _, ok := liveHostFor(feed.Provider); !ok {

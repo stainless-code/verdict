@@ -6,14 +6,7 @@ import (
 	"strings"
 )
 
-// HintRule pairs a refusal-code matcher with its remediation hint. The
-// table lives in core because every transport renders it: the CLI prints
-// `try:` lines and the MCP adapter carries the hint in its structured
-// refusal result, so a transport-local copy would drift.
-//
-// The matcher is data rather than a closure so [ExactRefusalCodes] can walk
-// the same table: the TS client's generated RefusalCode union is rendered
-// from it, and a code added here cannot be missed by a source scrape.
+// HintRule pairs a refusal-code matcher with its remediation hint.
 type HintRule struct {
 	prefix string
 	hint   string
@@ -21,11 +14,6 @@ type HintRule struct {
 	codes  []string
 }
 
-// verbLines replaces a row's hint for the verbs that cannot follow it, "" where
-// they can: hint speaks for `run` and the fetch and record verbs, and these
-// compose the same services with their own flags, artifact, and bundle
-// lifetime; run and loop need one only where the front door's line names an
-// argument they refuse. Most rows need none, so a row carries only the pointer.
 type verbLines struct {
 	backtest string
 	demo     string
@@ -36,26 +24,15 @@ type verbLines struct {
 	run      string
 }
 
-// The per-verb lines more than one [hintRules] row shares.
 const (
-	// demoRerunHint answers a refusal about a bundle file: demo removes its
-	// bundle unless --keep, and every run builds a new one, so nothing edited
-	// or deleted in the old one reaches the next.
 	demoRerunHint = "try: re-run for a fresh bundle, or with another agent (--agent <name>) " +
 		"if this one repeats the problem named above; --keep keeps the bundle to inspect"
-	// shippedAgentHint and noOptOutSandboxHint serve the verbs that read no
-	// personal agents and offer no sandbox opt-out.
 	shippedAgentHint = "try: put the real agent CLI first on PATH (this verb launches only the " +
 		"built-in agent table), or pass --agent for the one you meant"
 	noOptOutSandboxHint = "try: on Linux install bubblewrap and allow unprivileged user namespaces, " +
 		"or pass --agent for one verified there"
 )
 
-// hintRules is the ordered refusal-hint table (specific codes before the
-// missing-*/bad-* catchalls). A rule sets either codes (exact matches) or
-// prefix (an open family), never both; HintRule orders its fields so the GC
-// scans the fewest pointer bytes (govet fieldalignment), which is why the
-// literal keys do not follow the declaration order.
 var hintRules = []HintRule{
 	{codes: []string{"ignore-too-large"}, hint: "try: keep .verdict/ignore under 64 KiB and 1,000 patterns, then re-fetch"},
 	{codes: []string{"bad-min-severity"}, hint: "try: pass critical|important|informational|off"},
@@ -119,8 +96,6 @@ var hintRules = []HintRule{
 		hint:  "try: run 'gh auth status', confirm the repo/PR spelling, then re-run",
 	},
 	{
-		// pr-read-failed and threads-failed also come from GitLab reads
-		// (the wait, ready's discussions, threads --resolve).
 		codes: []string{"pr-read-failed", "threads-failed"},
 		hint:  "try: run 'gh auth status' (GitHub) or 'glab auth status' (GitLab), confirm the repo/PR spelling, then re-run",
 	},
@@ -469,8 +444,6 @@ var hintRules = []HintRule{
 	},
 	{codes: []string{"agent-missing"}, hint: "try: install the agent CLI (or put it on PATH), or re-run with " +
 		"--agent <name> for one you have"},
-	// Every verb that launches a review takes both opt-ins, so one line each
-	// serves them all.
 	{codes: []string{"agent-has-shell"}, hint: "try: pass --agent for one that needs no opt-in (the manual's " +
 		"Review configuration lists them), or pass --allow-agent-shell to accept " +
 		"that a prompt-injected diff can make this one run commands"},
@@ -486,9 +459,6 @@ var hintRules = []HintRule{
 			demo: "try: re-run with a larger --timeout",
 		},
 	},
-	// A declined review fails like a broken command line, and no invocation fix
-	// clears it, so the launch hints carry both remedies rather than guess the
-	// cause from the agent's prose.
 	{
 		codes: []string{"agent-failed"}, hint: "try: read the recorded tail in launcher.json " +
 			"(under x-finder-N/ when two finders ran): " +
@@ -578,7 +548,6 @@ var hintRules = []HintRule{
 	{codes: []string{"partial-clone"}, hint: "try: re-clone without --filter=blob:none, then re-run"},
 }
 
-// matches reports whether the rule answers code.
 func (r HintRule) matches(code string) bool {
 	if r.prefix != "" {
 		return strings.HasPrefix(code, r.prefix)
@@ -587,10 +556,7 @@ func (r HintRule) matches(code string) bool {
 }
 
 // ExactRefusalCodes returns every exact refusal code in the hint table,
-// sorted and deduplicated. Open families stay out: they are prefixes, not
-// codes. The table defines hints, not the code set — [RefusalCodes] does that —
-// and internal/archtest keeps the two in step: a hint keyed on a code the
-// binary cannot refuse would never fire.
+// sorted and deduplicated.
 func ExactRefusalCodes() []string {
 	codes := make([]string, 0, len(hintRules))
 	for _, rule := range hintRules {
@@ -600,20 +566,11 @@ func ExactRefusalCodes() []string {
 	return slices.Compact(codes)
 }
 
-// hintGapUnlisted is the review-insufficient hint when the refusal lists no
-// evidence problem: the message itself names the one gap, so a hint pointing
-// at a list would send the reader looking for problems that are not there.
 const hintGapUnlisted = "try: address the gap the message above names, then re-run"
 
-// hintSliceOffered replaces the narrowing line when chunking would carry the
-// whole review, since narrowing leaves part of the change unreviewed.
 const hintSliceOffered = "try: re-fetch with chunking on (--chunk, or the typed chunk default) " +
 	"to review the file as line-range slices"
 
-// hintResumeBlocked answers a canceled run whose bundle no longer passes the
-// resume checks. The message it follows has just taken `--resume` away, so the
-// generic "the same command" line would hand it back: pasting that line buys a
-// second refusal (`resume-drift`) instead of the fresh run it promises.
 const hintResumeBlocked = "try: address the cause above, then re-run without --resume to start a fresh execution"
 
 const hintRestoreInput = "try: restore the input a resume reads (%s), then re-run with --resume"
@@ -631,9 +588,7 @@ const hintReservedNamespace = "try: rename the pack in pack.json into your own n
 
 const hintSnapshotTimeout = "try: check the repository and worktree for a stuck Git process, lock files, or large LFS/filter operations"
 
-// RefusalHint returns the remediation hint for one refusal: [HintFor] its
-// code, refined for a snapshot timeout, an agent usage limit, an applied fix
-// patch, or a review that lists no evidence problems.
+// RefusalHint returns the remediation hint for one refusal.
 func RefusalHint(ref *RefusalError) string {
 	switch {
 	case ref.RestoreInput != "":
@@ -658,8 +613,7 @@ func RefusalHint(ref *RefusalError) string {
 	return HintFor(ref.Code)
 }
 
-// VerbRefusalHint is [RefusalHint] as the operator of verb can follow it. The
-// unlisted-gap line stands for every verb: it names no flag and no file.
+// VerbRefusalHint is [RefusalHint] as the operator of verb can follow it.
 func VerbRefusalHint(verb string, ref *RefusalError) string {
 	hint := RefusalHint(ref)
 	if line, ok := verbSpecialHint(verb, ref, hint); ok {
@@ -683,8 +637,6 @@ const (
 	verbLoop    = "loop"
 )
 
-// verbSpecialHint extends a usage-limit or snapshot hint for the verbs
-// whose launches carry the agent and timeout it names.
 func verbSpecialHint(verb string, ref *RefusalError, hint string) (string, bool) {
 	switch verb {
 	case "run", "demo", verbDrain, verbLoop:
@@ -700,17 +652,10 @@ func verbSpecialHint(verb string, ref *RefusalError, hint string) (string, bool)
 	return "", false
 }
 
-// providerHintVerbs are the verbs whose own flag parser takes --provider, so
-// only they may be offered it.
 var providerHintVerbs = map[string]bool{"fetch": true, "threads": true, verbDrain: true, "pr-wait": true, "doctor": true}
 
-// repoOnlyHintVerbs are the verbs that take a repository and no number, so
-// no remedy may offer them one.
 var repoOnlyHintVerbs = map[string]bool{verbLoop: true, "trend": true, "risk": true}
 
-// verbRemedyHint rewrites a target remedy for a verb that takes no
-// --provider, because the shared line spells that flag for the verbs that
-// can follow it.
 func verbRemedyHint(verb, code string) (string, bool) {
 	if providerHintVerbs[verb] {
 		return "", false
@@ -728,8 +673,6 @@ func verbRemedyHint(verb, code string) (string, bool) {
 	return "", false
 }
 
-// badRootHint names the running verb, because dashboard, acp, and lsp share
-// serve's root refusal but not its name.
 func badRootHint(verb string) (string, bool) {
 	switch verb {
 	case "dashboard", "acp", "lsp":
@@ -754,7 +697,6 @@ func HintFor(code string) string {
 	return "try: address the cause above, then re-run the same command"
 }
 
-// ruleFor is the first table row answering code, the zero row when none does.
 func ruleFor(code string) HintRule {
 	for _, rule := range hintRules {
 		if rule.matches(code) {
@@ -764,7 +706,6 @@ func ruleFor(code string) HintRule {
 	return HintRule{}
 }
 
-// own is the row's line for verb, "" when the shared one serves it.
 func (r HintRule) own(verb string) string {
 	switch {
 	case r.verbs == nil:

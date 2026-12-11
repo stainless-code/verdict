@@ -9,11 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// This file holds the wire shapes the published JSON Schemas are generated
-// from (aliased in internal/schemagen/model.go) plus the typed report
-// response. Struct field order is wire order: core renders through the
-// ordered jq printer, never through encoding/json map order.
-
 // Envelope is the single JSON object every --json stdout emits.
 type Envelope struct { //nolint:govet // field order is the published property order
 	SchemaVersion string          `const:"1"          json:"schema_version"`
@@ -56,9 +51,7 @@ type FindingsCounts struct {
 	Addressed int `json:"addressed" min:"0"`
 }
 
-// FindingItem is one ranked or merged finding locator. Raw is the ordered
-// store record (unknown keys included); the locator and rank are appended by
-// [FindingItem.Wire], matching the merge order.
+// FindingItem is one ranked or merged finding locator.
 type FindingItem struct {
 	Raw      *jq.Obj `json:"-"`
 	Sig      string  `json:"sig"`
@@ -68,8 +61,7 @@ type FindingItem struct {
 	Rank     int     `json:"-"`
 }
 
-// Wire renders the item in wire order: the store record's keys first, then
-// locator and rank.
+// Wire renders the item in wire order.
 func (f *FindingItem) Wire() *jq.Obj {
 	if f.Raw == nil {
 		return jq.NewObj("locator", f.Locator, "rank", f.Rank)
@@ -131,9 +123,7 @@ type ReportFilters struct { //nolint:govet // field order is the published prope
 	IncludeWithheld bool    `json:"include_withheld,omitempty" optional:"true"`
 }
 
-// ReportCost is the summed cost rollup carried by report --cost. MeasuredUSD
-// sums the bundle's budget.json receipts the agent CLIs' own output priced,
-// absent when none did.
+// ReportCost is the summed cost rollup carried by report --cost.
 type ReportCost struct { //nolint:govet // field order is the published property order
 	Runs              int        `json:"runs"                        min:"0"`
 	RunsWithCost      int        `json:"runs_with_cost"              min:"0"`
@@ -149,9 +139,7 @@ type ReportCost struct { //nolint:govet // field order is the published property
 	Mtd               *ReportMTD `anyOf:"null"                       json:"mtd,omitempty"`
 }
 
-// ReportMTD is the month-to-date spend aggregate carried by report --cost
-// when a monthly ceiling is configured. It keeps existing cost fields
-// backwards-compatible: the object appears only when Flags.Cost is set.
+// ReportMTD is the month-to-date spend aggregate carried by report --cost.
 type ReportMTD struct {
 	KnownUSD           *float64 `json:"known_usd,omitempty"`
 	MonthlyCapUSD      *float64 `json:"monthly_cap_usd,omitempty"`
@@ -178,11 +166,7 @@ type CostTier struct {
 	Runs         int  `json:"runs"          min:"0"`
 }
 
-// ReportCompliance is the captured-policy compliance view: the unfiltered
-// finding set evaluated against captured clauses, plus required checks still
-// pending for the saved head. Satisfied is true only when the capture states
-// a policy, its provenance verifies, no finding blocks, and no check is
-// pending; unknown or pending work never reads as satisfied.
+// ReportCompliance is the captured-policy compliance view.
 type ReportCompliance struct { //nolint:govet // field order is the published property order
 	Policy     bool `json:"policy"`
 	Verified   bool `json:"verified"`
@@ -204,8 +188,7 @@ type RiskInputs struct { //nolint:govet // field order is the published property
 	MissingCoverage bool `json:"missing_coverage"`
 }
 
-// ReportRisk is the advisory risk block rendered by report --risk and read
-// by the gate --max-risk dimension.
+// ReportRisk is the advisory risk block rendered by report --risk.
 type ReportRisk struct { //nolint:govet // field order is the published property order
 	Claimed        string     `enum:"unknown|low|medium|high|critical" json:"claimed"`
 	Floor          string     `enum:"low|medium|high|critical"         json:"floor"`
@@ -220,10 +203,7 @@ type ReportRisk struct { //nolint:govet // field order is the published property
 	Score          *RiskScore `anyOf:"null"                            json:"score,omitempty"       optional:"true"`
 }
 
-// RiskScore is the advisory 0..100 triage score: four weighted components,
-// each echoing the points it earned and the weight it carried so every value
-// is recomputable from the row itself. Measured counts the components whose
-// inputs were read, so an absent artifact reads unmeasured instead of zero.
+// RiskScore is the advisory 0..100 triage score.
 type RiskScore struct { //nolint:govet // field order is the published property order
 	Value    int          `json:"value"    max:"100" min:"0"`
 	Measured int          `json:"measured" max:"4"   min:"0"`
@@ -233,9 +213,7 @@ type RiskScore struct { //nolint:govet // field order is the published property 
 	Rung     RiskRung     `json:"rung"`
 }
 
-// RiskReach is the measured blast radius from impact.json: changed symbols
-// plus their callers. Stale reports the index's own staleness, never a
-// recomputation.
+// RiskReach is the measured blast radius from impact.json.
 type RiskReach struct { //nolint:govet // field order is the published property order
 	Measured bool  `json:"measured"`
 	Symbols  *int  `json:"symbols,omitempty" min:"0"         optional:"true"`
@@ -274,31 +252,16 @@ type RiskRung struct { //nolint:govet // field order is the published property o
 	Weight   int     `json:"weight"                             max:"100"                min:"0"`
 }
 
-// ReportGate is the composed gate result: every dimension this run
-// requested, in `findings, head, coverage, live_threads, compliance, risk,
-// spec, evidence` order. Passed is true iff no dimension failed or read
-// unknown, so a skip stays neutral.
+// ReportGate is the composed gate result.
 type ReportGate struct { //nolint:govet // published wire order: passed before dimensions
 	Passed     bool            `json:"passed"`
 	Dimensions []GateDimension `json:"dimensions"`
-	// Resume marks a gate over a two-finder execution that stopped before it
-	// finished: its findings and evidence wait on `run --resume`, whichever
-	// dimensions were asked for. The adapter names that recovery; it is not
-	// published.
-	Resume bool `json:"-"`
-	// Restart names the gap of a two-finder execution that stopped short in a
-	// way `run --resume` refuses: the recovery is a fresh run. It is not
-	// published.
-	Restart string `json:"-"`
-	// Blocked names an input of a stopped execution that could not be read, so
-	// neither a resume nor a fresh run is offered until it reads. It is not
-	// published.
-	Blocked string `json:"-"`
+	Resume     bool            `json:"-"`
+	Restart    string          `json:"-"`
+	Blocked    string          `json:"-"`
 }
 
-// GateDimension is one gate dimension's verdict. Detail is human text no
-// script parses; Count is the dimension's own tally, absent when the
-// dimension has none to report.
+// GateDimension is one gate dimension's verdict.
 type GateDimension struct { //nolint:govet // field order is the published property order
 	ID     string `enum:"findings|head|coverage|live_threads|compliance|risk|spec|evidence" json:"id"`
 	Status string `enum:"pass|fail|skip|unknown"                                            json:"status"`
@@ -315,7 +278,6 @@ func (g *ReportGate) Wire() *jq.Obj {
 	return jq.NewObj("passed", g.Passed, "dimensions", dims)
 }
 
-// wire renders one dimension in the published key order.
 func (d *GateDimension) wire() *jq.Obj {
 	var count any
 	if d.Count != nil {
@@ -324,9 +286,7 @@ func (d *GateDimension) wire() *jq.Obj {
 	return jq.NewObj("id", d.ID, "status", d.Status, "detail", d.Detail, "count", count)
 }
 
-// ReportData is the report verb's typed --json data profile. Field order is
-// the published insertion order; CostRaw carries the ordered rollup
-// (including receipts and unknown keys) so the envelope re-emits it verbatim.
+// ReportData is the report verb's typed --json data profile.
 type ReportData struct { //nolint:govet // field order is the published property order
 	Receipt             *Truncation              `json:"-"                         receipt:"true"`
 	Verification        *PanelSummary            `anyOf:"null"                     json:"verification,omitempty" optional:"true"`
@@ -355,10 +315,7 @@ type ReportData struct { //nolint:govet // field order is the published property
 	ProvenanceTruncated []ProvenanceTruncatedRow `json:"-"`
 }
 
-// OrgPackInfo names the central rules pack version that governed one run:
-// the base-owned pin beside the locked content hash it resolved to. Empty
-// fields name what the bundle snapshot could not prove; a nil pointer means
-// no org pin governed the run at all.
+// OrgPackInfo names the central rules pack version that governed one run.
 type OrgPackInfo struct {
 	Repo    string `json:"repo"`
 	Ref     string `json:"ref"`
@@ -369,10 +326,7 @@ type OrgPackInfo struct {
 	Version string `json:"version,omitempty"`
 }
 
-// ReportReplay is the `report --policy` comparison: the decision the captured
-// policy derives and the one the candidate file derives over the same stored
-// findings. It is present only on a replay, so an ordinary report carries
-// neither the key nor an empty object.
+// ReportReplay is the `report --policy` comparison.
 type ReportReplay struct {
 	PolicyPath string             `json:"policy_path"`
 	Captured   ReportReplaySide   `json:"captured"`
@@ -394,8 +348,7 @@ type ReportReplayMove struct {
 	After  string `json:"after"`
 }
 
-// Wire renders the data object in wire order. CostRaw wins over the typed
-// cost so the ordered rollup (receipts included) re-emits byte-identically.
+// Wire renders the data object in wire order.
 func (d *ReportData) Wire() *jq.Obj {
 	o := structObj(reflect.ValueOf(d).Elem())
 	if d.CostRaw != nil {
@@ -417,11 +370,7 @@ type Wirable interface {
 	Wire() *jq.Obj
 }
 
-// Wire converts a typed value to the ordered jq representation, using each
-// struct's field order and json/omitempty tags. Nil pointers and interfaces
-// read null; nil slices read null; omitted empty fields drop out. Plain maps
-// render sorted (they never carry a frozen order); *jq.Obj values pass
-// through untouched.
+// Wire converts a typed value to the ordered jq representation.
 func Wire(v any) any {
 	if v == nil {
 		return nil
@@ -433,8 +382,6 @@ func Wire(v any) any {
 	return wireValue(rv)
 }
 
-// wireValue converts one reflected value.
-//
 //nolint:revive,cyclop // one branch per JSON kind keeps the mapping auditable
 func wireValue(rv reflect.Value) any {
 	if !rv.IsValid() {
@@ -486,7 +433,6 @@ func wireValue(rv reflect.Value) any {
 	}
 }
 
-// wirable finds the Wirable implementation for v (value or pointer receiver).
 func wirable(rv reflect.Value) (Wirable, bool) {
 	if w, ok := reflect.TypeAssert[Wirable](rv); ok {
 		return w, true
@@ -497,11 +443,6 @@ func wirable(rv reflect.Value) (Wirable, bool) {
 	return nil, false
 }
 
-// structObj renders one struct in field order, honoring json and omitempty
-//
-// tags. Fields tagged json:"-" (including the FindingItem raw passthrough)
-// stay out of the wire object.
-//
 //nolint:revive // the field-tag walk reads clearer inline than behind a helper
 func structObj(rv reflect.Value) *jq.Obj {
 	o := jq.NewObj()
@@ -523,7 +464,6 @@ func structObj(rv reflect.Value) *jq.Obj {
 	return o
 }
 
-// fieldTag parses one field's json tag: name, skip, and omitempty.
 func fieldTag(field *reflect.StructField) (name string, skip, omit bool) {
 	tag := field.Tag.Get("json")
 	if tag == "-" {
@@ -542,8 +482,6 @@ func fieldTag(field *reflect.StructField) (name string, skip, omit bool) {
 	return name, false, omit
 }
 
-// emptyValue mirrors encoding/json's omitempty test for the kinds the wire
-// shapes use (pointers, interfaces, slices, maps, strings, bools, numbers).
 func emptyValue(rv reflect.Value) bool {
 	switch rv.Kind() {
 	case reflect.Pointer, reflect.Interface:
@@ -565,7 +503,6 @@ func emptyValue(rv reflect.Value) bool {
 	}
 }
 
-// mapValue converts a string-keyed map, preserving unknown keys.
 func mapValue(rv reflect.Value) any {
 	if rv.Type().Key().Kind() != reflect.String {
 		return rv.Interface()
@@ -577,10 +514,7 @@ func mapValue(rv reflect.Value) any {
 	return out
 }
 
-// RenderEnvelope builds the frozen envelope object: schema_version, verb,
-// repo, pr, at, next, warnings, data, error, in that order. errObj is a
-// [*SchemaError] or an already-ordered [*jq.Obj] (the CLI refusal object,
-// which carries candidates); both render through the same wire walker.
+// RenderEnvelope builds the frozen envelope object.
 func RenderEnvelope(verb, repo, pr, at, next string, warnings []string, data any, errObj any) *jq.Obj {
 	return jq.NewObj(
 		"schema_version", "1",
@@ -604,8 +538,7 @@ func StringValues(in []string) []any {
 	return out
 }
 
-// PrJSON reads a PR positional: a valid JSON number literal reads as a
-// number, everything else reads null.
+// PrJSON reads a PR positional as a JSON number, or null.
 func PrJSON(pr string) any {
 	if isJSONNumber(pr) {
 		return jq.Number(pr)
@@ -613,10 +546,8 @@ func PrJSON(pr string) any {
 	return nil
 }
 
-// isJSONNumber reports whether s is a valid JSON number literal.
 func isJSONNumber(s string) bool {
 	return numberRe.MatchString(s)
 }
 
-// numberRe matches a JSON number literal.
 var numberRe = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)

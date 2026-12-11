@@ -23,12 +23,8 @@ type Detection struct {
 
 // InstallDetected plans and applies an install for every agent whose skills
 // dir already holds a setup, using install-skill.sh's --detect rule: the dir
-// exists and is not empty. The agent table is the same one --agent resolves.
-//
-// Every target keeps the single-target safety rules: the receipt check, a
-// typed refusal without --force, and foreign files left untouched. Every target
-// is also prepared before the first byte is written, so a refused or
-// unwritable target leaves no half-installed set behind.
+// exists and is not empty. Every target is prepared before the first byte is
+// written, so a refused target leaves no half-installed set behind.
 func InstallDetected(ctx context.Context, req *Request) (Detection, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return Detection{}, refuse(codeCanceled, "canceled before skill install completed")
@@ -51,8 +47,7 @@ func InstallDetected(ctx context.Context, req *Request) (Detection, *core.Refusa
 }
 
 // InstallAgents plans and applies one install per named agent, in argv order
-// and deduped. Every target keeps the single-target safety rules, and every
-// target is prepared before the first byte is written.
+// and deduped.
 func InstallAgents(ctx context.Context, req *Request, agents []string) (Detection, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return Detection{}, refuse(codeCanceled, "canceled before skill install completed")
@@ -72,9 +67,6 @@ func InstallAgents(ctx context.Context, req *Request, agents []string) (Detectio
 	return det, nil
 }
 
-// planAgents resolves one target per named agent in argv order, dropping a
-// repeated agent and every later agent that resolves to a target already
-// planned.
 func planAgents(req *Request, files Inventory, agents []string) ([]Plan, []string, *core.RefusalError) {
 	agents = dedupeAgents(agents)
 	plans := make([]Plan, 0, len(agents))
@@ -110,9 +102,6 @@ func dedupeAgents(agents []string) []string {
 	return out
 }
 
-// applyDetected prepares every target, then applies them: a target that cannot
-// be installed refuses before the first write, so no earlier target is left
-// half-installed.
 func applyDetected(req *Request, plans []Plan) *core.RefusalError {
 	for i := range plans {
 		if ref := prepare(req, &plans[i]); ref != nil {
@@ -175,9 +164,6 @@ func detectTarget(files Inventory, agent, dir string) (Plan, bool, *core.Refusal
 	return plan, true, nil
 }
 
-// isLive reports whether a skills dir already holds a setup: it exists as a
-// directory and is not empty. That is the same test install-skill.sh's
-// --detect applies, so both routes agree on which agents are present.
 func isLive(dir string) bool {
 	entries, err := os.ReadDir(dir)
 	return err == nil && len(entries) > 0

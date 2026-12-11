@@ -15,7 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// The canonical keys every host's live read folds onto.
 const (
 	liveHeadRefOid = "headRefOid"
 	liveState      = "state"
@@ -237,8 +236,6 @@ func kbLen(kb any) float64 {
 	}
 }
 
-// locatorFor owns the outcome locator: the ranked locator on objects,
-// "?" otherwise (unreachable post-guard, kept for totality).
 func locatorFor(entry any) string {
 	m, ok := entry.(*jq.Obj)
 	if ok && m != nil {
@@ -262,8 +259,6 @@ func severityOf(entry any) string {
 	return outcomeUntagged
 }
 
-// postedBody is the comment post writes for a finding that has no sig, and so
-// no marker to find it by.
 func postedBody(entry any) string {
 	body, ok := readcommon.FieldOf(entry, "body").(string)
 	if !ok {
@@ -288,9 +283,6 @@ func isPostedComment(body string, entry any) bool {
 	return body == postedBody(entry)
 }
 
-// findThread returns the thread post opened for entry, preferring an
-// unresolved one so a resolved duplicate cannot settle the finding. Anyone can
-// copy a marker, so another account's comment only sets foreign.
 func findThread(threads []threadscore.Live, entry any) (hit *threadscore.Live, foreign bool) {
 	own, others := matchingThreads(threads, entry)
 	if len(own) == 0 {
@@ -300,7 +292,6 @@ func findThread(threads []threadscore.Live, entry any) (hit *threadscore.Live, f
 	return &own[max(open, 0)], false
 }
 
-// matchingThreads splits the threads opened by entry's comment by who wrote it.
 func matchingThreads(threads []threadscore.Live, entry any) (own, others []threadscore.Live) {
 	path := readcommon.FieldOf(entry, "path")
 	for i := range threads {
@@ -338,9 +329,6 @@ type precision struct {
 	judged          int
 }
 
-// categoryCell is one per-category precision bucket: the outcome counts plus
-// the judged denominator. The resolution rate renders at wire time so a zero
-// denominator reads null instead of zero.
 type categoryCell struct {
 	fixed           int
 	resolvedUnfixed int
@@ -392,8 +380,6 @@ func countPrecision(outcomes []outcome) precision {
 	return p
 }
 
-// ensureCategory returns the precision bucket for one outcome's category,
-// creating it on first sight so only observed categories are emitted.
 func ensureCategory(p *precision, cat string) *categoryCell {
 	cell, ok := p.byCategory[cat]
 	if !ok {
@@ -433,9 +419,6 @@ func (st *state) emitLiveHuman(reviewID, head0 string, live map[string]any, outc
 		provOrUnmarked(dir, "tool_version"), provHashPrefix(dir), provOrUnmarked(dir, "model")))
 }
 
-// precisionCategorySuffix names per-category fixed/judged pairs once more
-// than one category shows up, bounded to four names plus an other count so
-// the line stays readable on wide portfolios.
 func precisionCategorySuffix(p *precision) string {
 	if len(p.byCategory) < 2 {
 		return ""
@@ -640,8 +623,6 @@ func outcomeDoc(o *outcome) *jq.Obj {
 	return doc
 }
 
-// outcomeCategory reads the row's category for the audit: the label when
-// published, null when the finding is untagged.
 func outcomeCategory(o *outcome) any {
 	if o.cat == "" || o.cat == core.CategoryUntagged {
 		return nil
@@ -667,7 +648,6 @@ func sortedTierKeys(byTier map[string]map[string]int) []string {
 	return keys
 }
 
-// sortedCategoryKeys orders one precision map's buckets for stable wire.
 func sortedCategoryKeys(byCategory map[string]*categoryCell) []string {
 	keys := make([]string, 0, len(byCategory))
 	for k := range byCategory {

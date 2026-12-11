@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// gitlabJoinEntry builds one inline entry carrying the sig post stamps
-// into the discussion body.
 func gitlabJoinEntry() *jq.Obj {
 	return jq.NewObj(
 		"kind", "inline",
@@ -35,8 +33,6 @@ const sigJoin = "c111111111111111111111111111111111111111"
 
 const gitlabJoinPosted = "Fixed body here with enough substance.\n\n<!-- verdict-finding sig=" + sigJoin + " -->"
 
-// gitlabJoinThread builds the live discussion post wrote for the entry:
-// the marker-stamped body on the anchored path, as the shared read maps it.
 func gitlabJoinThread(body string, resolved bool) threadscore.Live {
 	live := threadscore.LiveGitLab([]any{map[string]any{
 		"id": "d1",
@@ -56,10 +52,6 @@ func gitlabJoinThread(body string, resolved bool) threadscore.Live {
 	return live
 }
 
-// TestGitLabJoinSettlesMarkerThread proves the GitLab join settles a
-// finding against the discussion post wrote: the marker-stamped body plus
-// the anchored path match, and a resolved thread on a changed file reads
-// fixed.
 func TestGitLabJoinSettlesMarkerThread(t *testing.T) {
 	t.Parallel()
 	thread := gitlabJoinThread(gitlabJoinPosted, true)
@@ -75,8 +67,6 @@ func TestGitLabJoinSettlesMarkerThread(t *testing.T) {
 	}
 }
 
-// TestGitLabJoinOpenThread proves an unresolved live discussion keeps the
-// finding open.
 func TestGitLabJoinOpenThread(t *testing.T) {
 	t.Parallel()
 	got := joinOne(gitlabJoinEntry(), []threadscore.Live{gitlabJoinThread(gitlabJoinPosted, false)}, []any{})

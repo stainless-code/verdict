@@ -1,12 +1,5 @@
 // Package reviewflow is the fetch → run → record pipeline the composed verbs
-// share: `verdict demo` (one review in a disposable directory) and
-// `verdict loop` (the self-review rounds) both call the shipped fetch, run,
-// and record services through this one wiring, so a change to how a composed
-// review is fetched, launched, or recorded lands in both at once.
-//
-// The package composes and maps only: it chooses no target, no agent, no
-// directory, and no stop condition. The callers own those decisions and hand
-// in the bundle each call reads.
+// share: `verdict demo` and `verdict loop`.
 package reviewflow
 
 import (
@@ -23,12 +16,9 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// codeFetchFailed is the fetch boundary's own code for an untyped failure.
 const codeFetchFailed = "fetch-failed"
 
-// Flow carries everything the composed services share across one invocation:
-// the runtime (clock, environment, progress), the tool root, the render
-// configuration, and the seams no service may invent for itself.
+// Flow carries everything the composed services share across one invocation.
 type Flow struct { //nolint:govet // field grouping documents the request surface
 	// ReadRequest supplies the runtime (Env, Now, Progress), Forces, and the
 	// tool Root; its Repo, Pr, RepoRoot, and Commander are set per call.
@@ -36,8 +26,7 @@ type Flow struct { //nolint:govet // field grouping documents the request surfac
 	SettingsPath string
 	Effective    core.Effective
 	// Commander runs the host and git reads (fetch, record); AgentCommander
-	// runs the launcher's watchdog spawn. The two postures differ, so the
-	// caller owns both.
+	// runs the launcher's watchdog spawn.
 	Commander      fetchcore.Commander
 	AgentCommander core.Commander
 	LookPath       func(string) (string, error)

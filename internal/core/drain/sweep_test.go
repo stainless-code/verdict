@@ -6,8 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/mdoracle"
 )
 
-// TestStoredTextStaysInertInDrainReplies puts live Markdown into every draft
-// body a drain posts.
 func TestStoredTextStaysInertInDrainReplies(t *testing.T) {
 	t.Parallel()
 	for _, value := range mdoracle.Poisons() {

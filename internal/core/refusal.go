@@ -8,22 +8,6 @@ import (
 
 // RefusalError is a typed refusal: machine code plus human message. It is
 // the only error type the command layer renders; matching uses [errors.As].
-// Warnings carries the warnings accumulated before the refusal so the
-// adapter's envelope stays byte-identical to a success run's warning list.
-// Candidates carries the fetch diff-too-large narrowing suggestions the
-// refusal owns on the diagnostic stream (nil on every other verb, so the
-// envelope stays byte-identical); the adapter copies them onto the runner
-// before rendering. RetryAt carries the RFC 3339 time a retryable refusal
-// becomes due (empty on every non-retryable refusal, so the envelope key
-// stays dropped). AgentUsageLimited and SnapshotTimedOut refine launch hints.
-// ContextStopped records that the context ending is what stopped a post.
-// SliceOffered marks an over-cap diff that a chunked re-fetch would slice.
-// ResumeBlocked suppresses a resume suggestion when the bundle fails the
-// resume checks, and RestoreInput names the input a resume waits for instead.
-// PatchApplied marks a patch-stale refusal of a patch every file already holds.
-// ReservedNamespace marks a bad-pack refusal of a pack named into verdict/.
-// JobObjectCode is the Win32 error of a launch Windows refused
-// for want of a job object, 0 otherwise.
 type RefusalError struct {
 	Code              string
 	Message           string
@@ -60,21 +44,14 @@ func ValidateAttributionPlaceholders(text, source string) *RefusalError {
 	return nil
 }
 
-// codeBadSettings is the refusal code for a malformed settings file or an
-// unknown attribution placeholder. [refusalCodes] spells it out again because
-// the registry is data rendered into a client type, not a lookup table.
 const codeBadSettings = "bad-settings"
 
-// placeholderRe matches one {name} attribution placeholder.
 var placeholderRe = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\}`)
 
-// msgPlaceholder is the frozen unknown-placeholder message.
 const msgPlaceholder = "%s carries unknown placeholder '%s' (want one of {version}, {tier}, " +
 	"{product_url}, {files_reviewed}, {head_sha_short}, {model}, {cost}, {attribution})"
 
-// Review-input problem codes. They publish the checker's enum in
-// envelope.schema.json and are never the envelope's error.code, which stays
-// bad-review-input.
+// Review-input problem codes.
 const (
 	ProblemCodeInvalidJSON         = "invalid-json"
 	ProblemCodeWrongType           = "wrong-type"
@@ -93,7 +70,7 @@ const (
 	ProblemCodeNormalizedTrivia    = "normalized-trivia"
 	ProblemCodeRiskStaleHead       = "risk-stale-head"
 	// ProblemCodeEmptyFindingsNeedsSummary refuses a finished clean review
-	// that never replaced the directive's empty placeholder.
+	// that kept the directive's empty placeholder.
 	ProblemCodeEmptyFindingsNeedsSummary = "empty-findings-needs-summary"
 	ProblemCodeQuoteMismatch             = "quote-mismatch"
 	ProblemCodeQuoteNotCheckable         = "quote-not-checkable"
@@ -108,11 +85,8 @@ const (
 	ProblemCodeSpecEvidenceNotCode       = "spec-evidence-not-code"
 	ProblemCodeSpecEvidenceMismatch      = "spec-evidence-mismatch"
 	// ProblemCodeDiagramInvalid reports a malformed optional `diagram` block.
-	// It is a warning: a diagram is decoration, so a defect in it is reported
-	// and never withholds approval.
 	ProblemCodeDiagramInvalid = "diagram-invalid"
-	// ProblemCodeCoverageIncomplete is `run --require-coverage`'s repair item:
-	// the diff-coverage attestation record --require-coverage would refuse.
+	// ProblemCodeCoverageIncomplete is `run --require-coverage`'s repair item.
 	ProblemCodeCoverageIncomplete = "coverage-incomplete"
 	// ProblemCodeExecutionIncomplete reports a gap in two-finder evidence.
 	ProblemCodeExecutionIncomplete = "execution-incomplete"
@@ -121,9 +95,7 @@ const (
 	ProblemLevelWarning = "warning"
 )
 
-// Problem is one CheckReview finding: its JSONPath in the agent's file, the
-// published code, the level, the message, the exact fix, and an optional
-// example of the accepted shape.
+// Problem is one CheckReview finding.
 type Problem struct { //nolint:govet // field order is the published property order
 	Path string `json:"path"`
 	//nolint:revive // published enum tag exceeds the line limit
@@ -134,8 +106,6 @@ type Problem struct { //nolint:govet // field order is the published property or
 	Example any    `json:"example,omitempty"`
 }
 
-// problemCodeLevels is the closed code set with the level each code normally
-// carries. --strict and controls strict_input promote every warning.
 var problemCodeLevels = map[string]string{
 	ProblemCodeInvalidJSON:               ProblemLevelError,
 	ProblemCodeWrongType:                 ProblemLevelError,
@@ -180,9 +150,7 @@ func ProblemCodes() []string {
 // or "" for an unknown code.
 func ProblemCodeLevel(code string) string { return problemCodeLevels[code] }
 
-// CheckSummary describes what a clean dry run would record: how many findings
-// the document carries and how many anchors would leave the inline set for the
-// rendered body.
+// CheckSummary describes what a clean dry run would record.
 type CheckSummary struct {
 	Findings           int `json:"findings"              min:"0"`
 	AnchorsMovedToBody int `json:"anchors_moved_to_body" min:"0"`

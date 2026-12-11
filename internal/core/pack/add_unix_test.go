@@ -14,9 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestAddWarnsWhenBackupCleanupFails proves a re-add that cannot remove the
-// old tree still succeeds: the new tree and lock are committed, and the
-// response carries one warning naming the leftover sibling.
 func TestAddWarnsWhenBackupCleanupFails(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -46,9 +43,6 @@ func TestAddWarnsWhenBackupCleanupFails(t *testing.T) {
 	assertFile(t, LockFile, fmt.Sprintf(addLockFmt, "dir:src-packs/lenses", addHashV2, addSigV2))
 }
 
-// TestAddNamesTheStaleSweepFailure proves a leftover the sweep cannot remove
-// refuses as pack-staging-stale, names the path to delete, and carries the
-// staging hint instead of the generic pack.json one.
 func TestAddNamesTheStaleSweepFailure(t *testing.T) {
 	repo := t.TempDir()
 	t.Chdir(repo)
@@ -76,8 +70,6 @@ func TestAddNamesTheStaleSweepFailure(t *testing.T) {
 	}
 }
 
-// makeWritable restores directory permissions under root so the test sandbox
-// can be removed after a deliberate chmod 0555.
 func makeWritable(t *testing.T, root string) {
 	t.Helper()
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {

@@ -34,7 +34,6 @@ func proposeRequest(root string, dry bool) *Request {
 	return req
 }
 
-// TestProposePreviewAndEvidence pins preview isolation and quoted evidence.
 func TestProposePreviewAndEvidence(t *testing.T) {
 	root := learningFixture(t)
 	resp, ref := Run(t.Context(), proposeRequest(root, true))
@@ -103,7 +102,6 @@ func checkEvidence(t *testing.T, body string) {
 	}
 }
 
-// TestProposalOrder pins stable output when the fetched feed changes order.
 func TestProposalOrder(t *testing.T) {
 	feed := &threads.File{Threads: []threads.Thread{
 		{Path: "src/b.go", Resolved: true, Comments: []threads.Comment{{ID: "2", Body: "Second concern"}}},

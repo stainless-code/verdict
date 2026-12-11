@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// TestWindowsEscapedLenMatchesEscapeArg holds the mirror against the real
-// syscall.EscapeArg on the only platform that runs it: a disagreement would
-// mean the budget measures a command line Windows does not build.
 func TestWindowsEscapedLenMatchesEscapeArg(t *testing.T) {
 	t.Parallel()
 	for _, s := range []string{

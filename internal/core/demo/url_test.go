@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestParseTargetAccepts proves the accepted spellings: the URL itself, a
-// trailing slash, the browser sub-pages, and a query or fragment.
 func TestParseTargetAccepts(t *testing.T) {
 	t.Parallel()
 	for _, raw := range []string{
@@ -23,7 +21,6 @@ func TestParseTargetAccepts(t *testing.T) {
 	}
 }
 
-// assertAcceptedTarget proves one accepted spelling reads as acme/app#7.
 func assertAcceptedTarget(t *testing.T, raw string) {
 	t.Helper()
 	target, ref := ParseTarget(raw)
@@ -39,9 +36,6 @@ func assertAcceptedTarget(t *testing.T, raw string) {
 	}
 }
 
-// TestValidRepoName pins the segment charset directly: the accepted spellings
-// are the ones GitHub allows, and the refused ones are the shapes that would
-// reach a provider argv as a flag, a traversal, or an escape.
 func TestValidRepoName(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -71,8 +65,6 @@ func TestValidRepoName(t *testing.T) {
 	}
 }
 
-// TestParseTargetTrimsSurroundingSpace proves a copied URL with padding reads
-// as the same pull request, since a shell paste carries it.
 func TestParseTargetTrimsSurroundingSpace(t *testing.T) {
 	t.Parallel()
 	target, ref := ParseTarget("  https://github.com/acme/app/pull/1234  ")
@@ -84,9 +76,6 @@ func TestParseTargetTrimsSurroundingSpace(t *testing.T) {
 	}
 }
 
-// TestParseTargetRefuses proves every input the demo will not repair: the
-// refusal is typed bad-target and names the wanted shape, so the operator
-// learns the invocation instead of guessing why nothing happened.
 func TestParseTargetRefuses(t *testing.T) {
 	t.Parallel()
 	for _, raw := range []string{
@@ -110,9 +99,6 @@ func TestParseTargetRefuses(t *testing.T) {
 		"https://github.com/acme/app/pull/7/deep",
 		"https://github.com//app/pull/7",
 		"https://github.com/acme/app/pulls/7",
-		// No owner or repository segment may carry a path traversal, a flag, an
-		// escape, or a space: each would be interpolated into a provider API
-		// path (evals/fixtures prove the argv, this proves the refusal).
 		"https://github.com/../app/pull/7",
 		"https://github.com/acme/../pull/7",
 		"https://github.com/acme/..%2F/pull/7",
@@ -127,9 +113,6 @@ func TestParseTargetRefuses(t *testing.T) {
 		"https://github.com/acme%2e%2e/app/pull/7",
 		"https://github.com/acme/app%00/pull/7",
 		"https://github.com/acme/app/pull/7%2F..",
-		// Any escape refuses, not only the ones a decoder would turn into a
-		// separator: the accepted segments are plain ASCII, so the refusal
-		// rests on the URL as written rather than on how it decodes.
 		"https://github.com/%61cme/app/pull/7",
 		"https://github.com/acme/%61pp/pull/7",
 	} {

@@ -10,8 +10,7 @@ import (
 // merges at all, plus the builtin pack, lens, and rule ids a repository turns
 // off. Every list holds one id per entry — a pack name (`verdict/shell`), a
 // pack slug (`shell`), a lens id (`go`), or a rule id (`go-context-lifecycle`)
-// — and only the builtin layer is reachable, because org and repo packs are
-// the operator's and the repository's own choice.
+// — and only the builtin layer is reachable.
 type Toggles struct {
 	MergeBuiltin  *bool
 	DisablePacks  []string
@@ -32,8 +31,7 @@ type ToggleResult struct {
 
 // ApplyToggles filters the builtin layer through toggles. The returned
 // origins keep their input order, org and repo layers are never touched, and
-// the input packs are copied rather than edited, so a caller holding the
-// loaded tree still sees everything the binary ships.
+// the input packs are copied rather than edited.
 //
 //nolint:gocritic // toggles is an 80-byte read-only value the CLI passes once
 func ApplyToggles(origins []Origin, toggles Toggles) ToggleResult {
@@ -53,8 +51,6 @@ func ApplyToggles(origins []Origin, toggles Toggles) ToggleResult {
 	}
 }
 
-// toggleBuiltin applies the disable lists to every builtin origin, keeping the
-// other layers and the input order, and collects the toggles that fired.
 func toggleBuiltin(origins []Origin, packs, lenses, rules map[string]bool) ([]Origin, map[string]bool) {
 	out := make([]Origin, 0, len(origins))
 	fired := map[string]bool{}
@@ -70,8 +66,6 @@ func toggleBuiltin(origins []Origin, packs, lenses, rules map[string]bool) ([]Or
 	return out, fired
 }
 
-// toggleOrigin applies the disable lists to one origin, returning whether it
-// survives the layer and the toggles that fired.
 func toggleOrigin(origin Origin, packs, lenses, rules map[string]bool) (Origin, []string, bool) {
 	if origin.Layer != LayerBuiltin || origin.Pack == nil {
 		return origin, nil, true
@@ -80,7 +74,6 @@ func toggleOrigin(origin Origin, packs, lenses, rules map[string]bool) (Origin, 
 	return filtered, dropped, filtered.Pack != nil
 }
 
-// withoutBuiltin drops the builtin layer and keeps the rest in order.
 func withoutBuiltin(origins []Origin) []Origin {
 	out := make([]Origin, 0, len(origins))
 	for _, origin := range origins {
@@ -91,9 +84,6 @@ func withoutBuiltin(origins []Origin) []Origin {
 	return out
 }
 
-// filterBuiltin applies the three disable lists to one builtin origin,
-// returning the surviving origin (nil pack when the whole pack is off) and the
-// toggles that fired.
 func filterBuiltin(
 	origin Origin, packs, lenses, rules map[string]bool,
 ) (Origin, []string) {
@@ -114,8 +104,6 @@ func filterBuiltin(
 	return origin, fired
 }
 
-// packToggled reports whether a builtin pack is named by its full name or its
-// slug.
 func packToggled(origin Origin, packs map[string]bool) bool {
 	if len(packs) == 0 {
 		return false
@@ -123,7 +111,6 @@ func packToggled(origin Origin, packs map[string]bool) bool {
 	return packs[origin.Pack.Name] || packs[builtinSlug(origin)]
 }
 
-// filterLenses copies the lenses a disable list keeps.
 func filterLenses(all []Lens, disabled map[string]bool) ([]Lens, []string) {
 	if len(disabled) == 0 {
 		return all, nil
@@ -140,7 +127,6 @@ func filterLenses(all []Lens, disabled map[string]bool) ([]Lens, []string) {
 	return out, fired
 }
 
-// filterRules copies the rules a disable list keeps.
 func filterRules(all []Rule, disabled map[string]bool) ([]Rule, []string) {
 	if len(disabled) == 0 {
 		return all, nil
@@ -157,8 +143,6 @@ func filterRules(all []Rule, disabled map[string]bool) ([]Rule, []string) {
 	return out, fired
 }
 
-// unmatchedToggles names every configured id no builtin pack, lens, or rule
-// declares.
 func unmatchedToggles(origins []Origin, packs, lenses, rules map[string]bool) []string {
 	known := knownBuiltinIDs(origins)
 	entries := toggleEntries(packs, lenses, rules)
@@ -173,8 +157,6 @@ func unmatchedToggles(origins []Origin, packs, lenses, rules map[string]bool) []
 	return out
 }
 
-// knownBuiltinIDs indexes every id the builtin layer declares, keyed by kind so
-// a toggle can be checked without walking the layer again.
 func knownBuiltinIDs(origins []Origin) map[string]bool {
 	known := map[string]bool{}
 	for i := range origins {
@@ -183,7 +165,6 @@ func knownBuiltinIDs(origins []Origin) map[string]bool {
 	return known
 }
 
-// recordKnownIDs indexes one origin's ids when it belongs to the builtin layer.
 func recordKnownIDs(known map[string]bool, origin *Origin) {
 	if origin.Layer != LayerBuiltin || origin.Pack == nil {
 		return
@@ -198,15 +179,12 @@ func recordKnownIDs(known map[string]bool, origin *Origin) {
 	}
 }
 
-// toggleEntry is one configured toggle split into its kind and id.
 type toggleEntry struct {
 	kind string
 	id   string
 	key  string
 }
 
-// toggleEntries renders every configured toggle as a kind, an id, and the
-// prefixed key the known set indexes.
 func toggleEntries(packs, lenses, rules map[string]bool) []toggleEntry {
 	out := make([]toggleEntry, 0, len(packs)+len(lenses)+len(rules))
 	out = appendToggleEntries(out, "pack", packs)
@@ -216,7 +194,6 @@ func toggleEntries(packs, lenses, rules map[string]bool) []toggleEntry {
 	return out
 }
 
-// appendToggleEntries appends one kind's configured ids.
 func appendToggleEntries(out []toggleEntry, kind string, ids map[string]bool) []toggleEntry {
 	for id := range ids {
 		out = append(out, toggleEntry{kind: kind, id: id, key: kind + ":" + id})
@@ -224,7 +201,6 @@ func appendToggleEntries(out []toggleEntry, kind string, ids map[string]bool) []
 	return out
 }
 
-// newIDSet indexes one configured list.
 func newIDSet(ids []string) map[string]bool {
 	out := make(map[string]bool, len(ids))
 	for _, id := range ids {
@@ -233,7 +209,6 @@ func newIDSet(ids []string) map[string]bool {
 	return out
 }
 
-// mapKeys lists a set's keys, the one place a set becomes a sorted slice.
 func mapKeys(set map[string]bool) []string {
 	out := make([]string, 0, len(set))
 	for key := range set {

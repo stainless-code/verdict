@@ -249,11 +249,9 @@ func TestEvaluateBundleReceiptsAndBands(t *testing.T) {
 	dir := t.TempDir()
 	const headA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-	// Bundle with no receipt has missing-coverage floor medium -> reported medium.
 	if band := risk.BundleBand(dir, headA, nil); band != "medium" {
 		t.Fatalf("empty bundle without coverage band = %q, want medium", band)
 	}
-	// Unclaimed bundle with complete coverage and low floor stays unknown (never low).
 	cleanDir := t.TempDir()
 	writeTestReceipt(t, cleanDir, "record.json", `{"head":"`+headA+`","coverage":{"gaps":0}}`)
 	if band := risk.BundleBand(cleanDir, headA, nil); band != "unknown" {
@@ -312,7 +310,6 @@ func TestReadReceiptPrefersMatchingCoverageKeyClaim(t *testing.T) {
 			res, res.Inputs.StaleHead)
 	}
 
-	// Fallback still surfaces a stale claim when no receipt matches the current head.
 	const headUnrecorded = "3333333333333333333333333333333333333333"
 	fallback := risk.EvaluateBundle(dir, headUnrecorded, headUnrecorded, nil, "")
 	if fallback.Claimed != "low" || !fallback.Inputs.StaleHead {
@@ -345,9 +342,6 @@ func TestDirtyWorktreeDigestMismatchMarksCoverageMissing(t *testing.T) {
 	}
 }
 
-// TestScanBundleKeysCoverageToItsDiffDigest pins the scan kind's coverage
-// identity: a scan records no head, so the receipt keys to its own diff digest
-// and a changed diff re-keys to nothing (never to the stale receipt).
 func TestScanBundleKeysCoverageToItsDiffDigest(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

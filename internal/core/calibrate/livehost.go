@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// liveHost is one provider's live-join surface: the PR-state and changed-file
-// reads the join adds to the shared thread read. Provider selection stays one
-// table lookup so a new host adds a row, never a host-name branch at a call
-// site.
 type liveHost struct {
 	pr      func(context.Context, *state) (map[string]any, *core.RefusalError)
 	changed func(context.Context, *state, string, string) []any
@@ -22,8 +18,6 @@ type liveHost struct {
 
 const providerGitHub = "github"
 
-// msgThreadsFailed is the shared threads-failed refusal message: every
-// host's thread read maps its failure onto it.
 const msgThreadsFailed = "could not read live review threads"
 
 var liveHosts = map[string]liveHost{
@@ -34,15 +28,11 @@ var liveHosts = map[string]liveHost{
 	providerAzure:     {pr: azureLivePR, changed: azureLiveChanged},
 }
 
-// liveHostFor resolves the join surface for one provider: false names a
-// host verdict cannot settle yet.
 func liveHostFor(prov string) (liveHost, bool) {
 	host, ok := liveHosts[prov]
 	return host, ok
 }
 
-// liveHost gates the join on the bundle kind: local bundles have no live
-// threads, and a host outside the table refuses typed naming the host.
 func (st *state) liveHost(dir string) (liveHost, *core.RefusalError) {
 	if isLocalDir(dir) {
 		return liveHost{}, st.withWarnings(&core.RefusalError{
@@ -63,8 +53,6 @@ func (st *state) liveHost(dir string) (liveHost, *core.RefusalError) {
 		"calibrate on %s is not implemented yet (no live thread join for it)", prov)})
 }
 
-// liveThreads reads the threads through the read every gate shares, stamped
-// with the ones the signed-in account opened.
 func (st *state) liveThreads(ctx context.Context) ([]threadscore.Live, *core.RefusalError) {
 	threads, _, err := postcore.HostThreads(ctx, st.commander(), st.env(), st.provider, st.req.Repo, st.req.Pr)
 	if err != nil {

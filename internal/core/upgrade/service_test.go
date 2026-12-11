@@ -84,8 +84,6 @@ func fakeCosign(t *testing.T) string {
 	return path
 }
 
-// releaseFiles builds the served archive, checksums, and bundle.
-//
 //nolint:revive // the archive builder is the fixture
 func releaseFiles(t *testing.T, version string, binary []byte, badChecksum bool) map[string][]byte {
 	t.Helper()
@@ -129,7 +127,6 @@ func releaseFiles(t *testing.T, version string, binary []byte, badChecksum bool)
 	}
 }
 
-//
 //nolint:revive // the handler switch is the fixture
 func releaseServer(t *testing.T, version string, files map[string][]byte, calls *int) *httptest.Server {
 	t.Helper()
@@ -174,8 +171,6 @@ func selfReplaceRequest(t *testing.T, server *httptest.Server, dir, target, vers
 	return req
 }
 
-// TestSelfReplace proves the verified atomic swap and the receipt update.
-//
 //nolint:revive // the assertions are the contract
 func TestSelfReplace(t *testing.T) {
 	dir, target, receipt := installerLayout(t)
@@ -208,7 +203,6 @@ func TestSelfReplace(t *testing.T) {
 	assertNoStaging(t, dir)
 }
 
-// TestSelfReplaceLatest resolves through /latest with no pin.
 func TestSelfReplaceLatest(t *testing.T) {
 	dir, target, receipt := installerLayout(t)
 	server := releaseServer(t, "2.0.0", releaseFiles(t, "2.0.0", []byte("latest-binary"), false), nil)
@@ -226,8 +220,6 @@ func TestSelfReplaceLatest(t *testing.T) {
 	}
 }
 
-// TestSelfReplaceSmokeFailureRollsBack proves a bad staged binary never
-// replaces the installed one.
 func TestSelfReplaceSmokeFailureRollsBack(t *testing.T) {
 	dir, target, receipt := installerLayout(t)
 	server := releaseServer(t, "1.2.3", releaseFiles(t, "1.2.3", []byte("bad-binary"), false), nil)
@@ -248,8 +240,6 @@ func TestSelfReplaceSmokeFailureRollsBack(t *testing.T) {
 	assertNoStaging(t, dir)
 }
 
-// TestSelfReplaceChecksumFailureLeavesOld proves verification runs before
-// any replacement.
 func TestSelfReplaceChecksumFailureLeavesOld(t *testing.T) {
 	dir, target, receipt := installerLayout(t)
 	server := releaseServer(t, "1.2.3", releaseFiles(t, "1.2.3", []byte("new-binary"), true), nil)
@@ -269,8 +259,6 @@ func TestSelfReplaceChecksumFailureLeavesOld(t *testing.T) {
 	assertNoStaging(t, dir)
 }
 
-// TestDryRunTouchesNothing proves the plan makes no network call and
-// leaves the install alone.
 func TestDryRunTouchesNothing(t *testing.T) {
 	dir, target, _ := installerLayout(t)
 	calls := 0
@@ -306,8 +294,6 @@ func assertNoStaging(t *testing.T, dir string) {
 	}
 }
 
-// TestDetectChannels pins the operator's §6 table.
-//
 //nolint:revive // the table is the matrix
 func TestDetectChannels(t *testing.T) {
 	home := t.TempDir()
@@ -352,7 +338,6 @@ func TestDetectChannels(t *testing.T) {
 	}
 }
 
-// TestDetectInstaller proves the receipt-gated installer channel.
 func TestDetectInstaller(t *testing.T) {
 	dir, target, _ := installerLayout(t)
 	req := baseRequest(t)
@@ -368,10 +353,6 @@ func TestDetectInstaller(t *testing.T) {
 	}
 }
 
-// TestDetectInstallerWithoutEnvVar proves an install made with VERDICT_INSTALL
-// stays installer-managed once the variable is gone: the receipt beside the
-// running binary is the fact, not the environment. Before the directory was
-// adopted from the executable, this reported `unknown` and refused.
 func TestDetectInstallerWithoutEnvVar(t *testing.T) {
 	dir, target, _ := installerLayout(t)
 	req := baseRequest(t)
@@ -395,8 +376,6 @@ func TestDetectInstallerWithoutEnvVar(t *testing.T) {
 	}
 }
 
-// TestSelfReplaceWithoutEnvVar proves the derived directory is the one the
-// upgrade stages in and writes to, not the default ~/.verdict/bin.
 func TestSelfReplaceWithoutEnvVar(t *testing.T) {
 	dir, target, receipt := installerLayout(t)
 	server := releaseServer(t, "1.2.3", releaseFiles(t, "1.2.3", []byte("new-binary"), false), nil)
@@ -421,8 +400,6 @@ func TestSelfReplaceWithoutEnvVar(t *testing.T) {
 	assertNoStaging(t, dir)
 }
 
-// TestAdoptInstallerDirRefuses proves the fallback never widens the channel:
-// only a receipt that names the running file, in its own directory, counts.
 func TestAdoptInstallerDirRefuses(t *testing.T) {
 	cases := []struct {
 		prepare func(t *testing.T, dir string) string
@@ -454,12 +431,6 @@ func assertUnknownChannel(t *testing.T, target string) {
 	}
 }
 
-// TestAdoptInstallerDirKeepsOwner proves the receipt is a hint, not an
-// authority: a valid receipt beside a binary inside a directory a package
-// manager, Homebrew, a project's node_modules or a skill copy owns leaves that
-// channel in place. Self-replacing there would write over files the owner
-// tracks (and `uninstall` would delete them), which is exactly what the
-// channel table promises never happens.
 func TestAdoptInstallerDirKeepsOwner(t *testing.T) {
 	home := resolvedTempDir(t)
 	cases := []struct {
@@ -576,8 +547,6 @@ func installerLayoutNamed(t *testing.T, dir string) (string, string, string) {
 	return dir, target, filepath.Join(dir, ".verdict-installer")
 }
 
-// TestOverrideAndSafety covers the test override plus privilege refusals.
-//
 //nolint:revive // the subtests are the matrix
 func TestOverrideAndSafety(t *testing.T) {
 	t.Run("override npm", func(t *testing.T) {
@@ -628,7 +597,6 @@ func TestOverrideAndSafety(t *testing.T) {
 	})
 }
 
-// TestDelegate proves the manager command, streaming, and exit propagation.
 func TestDelegate(t *testing.T) {
 	req := baseRequest(t)
 	req.Executable = filepath.Join(t.TempDir(), "verdict")
@@ -657,8 +625,6 @@ func TestDelegate(t *testing.T) {
 	}
 }
 
-// TestDelegatePinAndFailures covers the pin, missing manager, and failure.
-//
 //nolint:revive // the subtests are the matrix
 func TestDelegatePinAndFailures(t *testing.T) {
 	t.Run("pin", func(t *testing.T) {
@@ -706,7 +672,6 @@ func TestDelegatePinAndFailures(t *testing.T) {
 	})
 }
 
-// TestDelegateDryRun touches no manager.
 func TestDelegateDryRun(t *testing.T) {
 	req := baseRequest(t)
 	req.Executable = filepath.Join(t.TempDir(), "verdict")
@@ -722,8 +687,6 @@ func TestDelegateDryRun(t *testing.T) {
 	}
 }
 
-// TestUninstall proves receipt-gated removal and the PATH marker.
-//
 //nolint:cyclop,gocognit,revive // the subtests are the matrix
 func TestUninstall(t *testing.T) {
 	t.Run("removes managed files and marker", func(t *testing.T) {
@@ -818,11 +781,6 @@ func TestUninstall(t *testing.T) {
 	}
 }
 
-// TestUninstallSkillHintNamesOnlyTheResolvedRoot pins the skill-copy hint: the
-// single-target `skill uninstall` verb is named only when its fixed target is
-// the detected skill root, and a sibling skill dir gets a hint that cannot
-// resolve to it.
-//
 //nolint:revive // the two-path matrix reads as one block
 func TestUninstallSkillHintNamesOnlyTheResolvedRoot(t *testing.T) {
 	t.Parallel()
@@ -868,9 +826,6 @@ func uninstallHint(t *testing.T, home, exe string) string {
 	return ref.Message
 }
 
-// TestProjectLocalReasonQuotesRoot pins STA-376: the `cd` operand of a
-// project-local run hint resolves to the project root, single-quoted when the
-// root holds a space and a quote.
 func TestProjectLocalReasonQuotesRoot(t *testing.T) {
 	t.Parallel()
 	t.Run("space and quote", func(t *testing.T) {
@@ -888,9 +843,6 @@ func TestProjectLocalReasonQuotesRoot(t *testing.T) {
 	})
 }
 
-// TestProjectLocalReasonBareRoot pins the copy-pasteable form: a root no
-// shell metacharacter touches is emitted bare, and any other root — a TMPDIR
-// with a space, a Windows temp dir — is single-quoted.
 func TestProjectLocalReasonBareRoot(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "plainproj")
@@ -906,21 +858,14 @@ func TestProjectLocalReasonBareRoot(t *testing.T) {
 	}
 }
 
-// shellSafeRunes repeats the literal safe set internal/shellquote leaves bare.
-// The upgrade test package is external, so the set is repeated here instead of
-// the quoting rule.
 const shellSafeRunes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:@%+=,-"
 
-// shellSafePath reports whether the shell reads every rune of s back
-// verbatim: any rune outside the safe set gets single quotes.
 func shellSafePath(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool {
 		return !strings.ContainsRune(shellSafeRunes, r)
 	})
 }
 
-// cdArgument reads the `cd` operand out of a project-local reason exactly as
-// the shell would receive it, so the assertion does not restate the rule.
 func cdArgument(t *testing.T, reason string) string {
 	t.Helper()
 	const suffix = " && npm install @stainless-code/verdict@latest"
@@ -952,9 +897,6 @@ func projectLocalReason(t *testing.T, root string) string {
 	return resp.Reason
 }
 
-// hintDirOperand reads the `--dir` argument back out of a hint, undoing the
-// POSIX single quotes a shell would strip. Asserting on the resolved directory
-// keeps the test independent of the quoting rule and its platform paths.
 func hintDirOperand(t *testing.T, hint string) string {
 	t.Helper()
 	_, after, ok := strings.Cut(hint, " --dir ")

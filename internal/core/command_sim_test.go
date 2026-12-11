@@ -5,25 +5,19 @@ import (
 	"testing"
 )
 
-// plainWrapper forwards to another commander and says nothing about
-// simulation, as a production wrapper written tomorrow would.
 type plainWrapper struct{ inner Commander }
 
 func (w plainWrapper) Run(ctx context.Context, cmd *Command) (Result, error) {
 	return w.inner.Run(ctx, cmd)
 }
 
-// double is a test double that says it simulates processes, or not.
 type double struct{ simulated bool }
 
 func (double) Run(context.Context, *Command) (Result, error) { return Result{}, nil }
 
 func (d double) SimulatesProcesses() bool { return d.simulated }
 
-// TestStartsHostProcessesFailsClosed proves the sandbox decision fails
-// closed: a commander that says nothing — a wrapper, even around a test
-// double — starts host processes; only a double answering true is
-// simulated; and nil starts nothing.
+// TestStartsHostProcessesFailsClosed proves the sandbox decision fails closed.
 func TestStartsHostProcessesFailsClosed(t *testing.T) {
 	for _, tc := range []struct {
 		cmdr Commander

@@ -127,8 +127,6 @@ func assertWithdrawFeed(t *testing.T, feed *threadscore.File) {
 	}
 }
 
-// TestPostPartialFailureRerunIsIdempotent fails write 2, then reruns with the
-// recorded ledger. The thread whose reply landed is never written twice.
 func TestPostPartialFailureRerunIsIdempotent(t *testing.T) {
 	f := failingPostFixture(t)
 	req := f.PostRequest
@@ -183,8 +181,6 @@ func assertRerunCalls(t *testing.T, calls []postCall, skips []Skip) {
 	}
 }
 
-// markMarkedReplyVerdict is what a fresh threads refresh does with a posted
-// marker: the answer reads back as verdict-authored, not as a human question.
 func markMarkedReplyVerdict(req *PostRequest) {
 	req.Ledger = append([]LedgerEntry{}, req.Ledger...)
 	for i := range req.Feed.Threads {
@@ -241,8 +237,6 @@ func assertStaleSkip(t *testing.T, req *PostRequest, calls *[]postCall, ledger *
 	}
 }
 
-// TestPostNoDraftsRefuses pins the advice a post run gives when --agent has
-// not written the artifact yet.
 func TestPostNoDraftsRefuses(t *testing.T) {
 	req, calls, ledger := postFixture(t, nil)
 	req.DraftsRaw = nil
@@ -256,8 +250,6 @@ func TestPostNoDraftsRefuses(t *testing.T) {
 	}
 }
 
-// TestPostRefusesUnsupportedHost pins the order: the capability gate fires
-// before the drafts are posted, and the reason names the missing capability.
 func TestPostRefusesUnsupportedHost(t *testing.T) {
 	req, calls, ledger := postFixture(t, nil)
 	req.Provider = "gitcafe"

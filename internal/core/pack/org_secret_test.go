@@ -7,14 +7,11 @@ import (
 )
 
 func containsSecret(msg, orig string) bool {
-	// Credential-bearing URL original contains a secret token; check message does not contain the token part.
 	if strings.Contains(orig, "ghp_") || strings.Contains(orig, "SECRET") {
 		return strings.Contains(msg, "ghp_") || strings.Contains(msg, "SECRET")
 	}
-	// http/file URLs should not echo the full URL either if it looks secret, but generic check: if orig has userinfo, ensure not in msg verbatim
 	at := strings.Index(orig, "@")
 	if at > 0 && strings.Contains(orig[:at], ":") {
-		// user:pass@...
 		parts := strings.SplitN(orig, "@", 2)
 		return strings.Contains(msg, parts[0])
 	}
@@ -39,7 +36,6 @@ func TestSyncRejectsCredentialURL(t *testing.T) {
 		if ref.Code != CodeBadPackSource {
 			t.Fatalf("repo %s: code = %s, want %s", tc, ref.Code, CodeBadPackSource)
 		}
-		// Refusal must not echo the secret.
 		if containsSecret(ref.Message, tc) {
 			t.Fatalf("repo %s: refusal echoed secret: %s", tc, ref.Message)
 		}

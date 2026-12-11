@@ -1,12 +1,6 @@
 // Package threadscore owns verdict's PR-conversation contract: the published
 // threads.json document, one pure mapper per host, and the hidden marker that
 // links a posted inline comment to its finding.
-//
-// The feed is local and schema'd (schemas/threads.schema.json): verdict reads
-// only what it is handed, and every host's review conversation normalizes to
-// the same shape instead of living in a hosted database. Mappers take decoded
-// provider payloads and never spawn processes, so fetch (which already holds
-// the raw pages) and the threads refresh verb share one normalization path.
 package threadscore
 
 import (
@@ -52,9 +46,7 @@ const (
 	SideRight = "RIGHT"
 )
 
-// MaxCommentBytes caps one comment body in the feed. The raw provider file
-// keeps the full text; the feed stays small enough to hand an agent, and the
-// per-comment truncated flag says the excerpt is not the whole comment.
+// MaxCommentBytes caps one comment body in the feed.
 const MaxCommentBytes = 8 * 1024
 
 // File is one bundle's normalized thread feed: the published threads.json
@@ -119,7 +111,6 @@ func (f *File) Wire() *jq.Obj {
 	return receipt.Apply(o)
 }
 
-// wire renders one thread in published key order, with empty lists as [].
 func (t *Thread) wire() *jq.Obj {
 	comments := make([]any, 0, len(t.Comments))
 	for i := range t.Comments {
@@ -194,9 +185,7 @@ func WriteFile(path string, f *File) error {
 // ReadFile reads one bundle's threads.json through the capped, non-blocking
 // reader, so a feed path swapped for a FIFO cannot wait for a writer. A
 // missing, oversized, undecodable, or wrong-version document is an error,
-// never an empty feed: a resolve run must not read a failed load as "nothing
-// to close".
-// ReadFile preserves [fs.ErrNotExist] for an absent feed.
+// never an empty feed. It preserves [fs.ErrNotExist] for an absent feed.
 func ReadFile(path string) (*File, error) {
 	raw, err := readcommon.ReadRegularCapped(path, jq.MaxPRBytes)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -300,25 +289,14 @@ func PRNumber(pr string) int {
 	return n
 }
 
-// Hidden finding marker: the final line of every inline comment verdict
-// posts. It is an HTML comment, so GitHub renders nothing, and it stays
-// backward compatible with comments posted before it existed (no marker
-// reads as no link).
 const findingMarkerFormat = "<!-- verdict-finding sig=%s -->"
 
-// findingMarkerRe matches only a body's final line. A marker quoted in the
-// middle of a human or another bot's comment never links.
 var findingMarkerRe = regexp.MustCompile(`^<!-- verdict-finding sig=([0-9a-f]{40}) -->$`)
 
-// reviewMarkerRe matches the post verb's hidden review marker (the body's
-// final line), which identifies a verdict-authored review summary.
 var reviewMarkerRe = regexp.MustCompile(`^<!-- verdict-review payload=[0-9a-f]{40} head=[0-9a-f]{0,40} -->$`)
 
-// summaryMarkerFormat renders the hidden marker on a PR-level summary comment.
 const summaryMarkerFormat = "<!-- verdict-summary head=%s -->"
 
-// summaryMarkerRe matches the final line of a PR-level verdict summary comment,
-// distinct from both finding and review markers.
 var summaryMarkerRe = regexp.MustCompile(`^<!-- verdict-summary head=[0-9a-f]{0,40} -->$`)
 
 const replyMarkerFormat = "<!-- verdict-reply thread=%s to=%s -->"
@@ -380,8 +358,7 @@ func FindingSig(body string) (string, bool) {
 }
 
 // IsVerdictBody reports whether a body carries a verdict marker as its final
-// line: a finding, review, summary, or drain reply marker. Used only for the
-// advisory author_kind label.
+// line: a finding, review, summary, or drain reply marker.
 func IsVerdictBody(body string) bool {
 	last := finalLine(body)
 	return findingMarkerRe.MatchString(last) || reviewMarkerRe.MatchString(last) ||

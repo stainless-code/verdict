@@ -11,19 +11,10 @@ import (
 	"github.com/stainless-code/verdict/internal/kb"
 )
 
-// symlinkSeed is planted outside the repository: the escape fixture holds a
-// store the veto modes can find, so their refusals decide nothing before the
-// lock is asked for.
 const symlinkSeed = `{"id":"active-one","rule":"Retire the first active rule","scope":"internal","provenance":"manual","rigor":"walked","status":"active"}
 {"id":"retired-one","rule":"Restore the first retired rule","scope":"internal","provenance":"manual","rigor":"walked","status":"retired"}
 `
 
-// TestKBWritesRefuseAnEscapingVerdictSymlink proves every knowledge-base write
-// mode maps the layout refusal: with `.verdict` symlinked outside the
-// repository, --rule, --pack, --retire, and --restore refuse bad-config in the
-// layout's own sentence — `.verdict` named once, not "learn could not write
-// .verdict/kb.jsonl: lock .verdict/kb.jsonl: …" — and the link target gains
-// nothing.
 func TestKBWritesRefuseAnEscapingVerdictSymlink(t *testing.T) {
 	pack := importFixture(t)
 	root := t.TempDir()
@@ -43,13 +34,11 @@ func TestKBWritesRefuseAnEscapingVerdictSymlink(t *testing.T) {
 	}
 }
 
-// writeMode is one knowledge-base write mode and the request that drives it.
 type writeMode struct {
 	req  *Request
 	mode string
 }
 
-// writeModes builds one request per knowledge-base write mode.
 func writeModes(pack string) []writeMode {
 	return []writeMode{
 		{mode: "--rule", req: &Request{Rule: "Prefer literal argv", Scope: "internal", Rigor: "walked"}},
@@ -59,7 +48,6 @@ func writeModes(pack string) []writeMode {
 	}
 }
 
-// assertLayoutRefusal runs one mode and pins the layout's bad-config sentence.
 func assertLayoutRefusal(t *testing.T, root string, mode writeMode) {
 	t.Helper()
 	req := mode.req
@@ -77,7 +65,6 @@ func assertLayoutRefusal(t *testing.T, root string, mode writeMode) {
 	}
 }
 
-// dirNames lists one directory's names in readdir order.
 func dirNames(t *testing.T, dir string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)

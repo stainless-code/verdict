@@ -43,9 +43,6 @@ func tierMap(critical, important, informational, untagged int) map[string]int {
 	}
 }
 
-// TestRollupRows checks the portfolio rollup: bundle/finding counts, the
-// open/addressed/closed split, the tier sums, and the provenance
-// dedupe (nil tools stay nil, distinct hashes count unique).
 func TestRollupRows(t *testing.T) {
 	t.Parallel()
 	rows := []row{
@@ -120,8 +117,6 @@ func checkRollupPeriods(t *testing.T, out *rollup) {
 	}
 }
 
-// TestPeriodizeSameDay checks rows sharing a date bucket together while a
-// null at stays its own trailing period.
 func TestPeriodizeSameDay(t *testing.T) {
 	t.Parallel()
 	rows := []row{
@@ -147,8 +142,6 @@ func TestPeriodizeSameDay(t *testing.T) {
 	}
 }
 
-// TestRollupDocKeys checks the envelope fragment carries the documented key
-// order and the per-bundle rows.
 func TestRollupDocKeys(t *testing.T) {
 	t.Parallel()
 	rows := []row{

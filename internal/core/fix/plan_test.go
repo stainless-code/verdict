@@ -18,9 +18,6 @@ const (
 	fixedNotes = "one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nnine\nTEN"
 )
 
-// checkout is a repository holding base files, with fix.patch carrying the
-// diff to changed and the worktree back at base. An empty changed value
-// deletes the file.
 type checkout struct {
 	t      *testing.T
 	root   string
@@ -111,7 +108,6 @@ func (c *checkout) refused(code, message string) {
 	}
 }
 
-// row is a planned file as one comparable line.
 func row(f *fixcore.PlannedFile) string {
 	text := func(s *string) string {
 		if s == nil {
@@ -151,7 +147,6 @@ func TestPlanPatchModifyCreateDelete(t *testing.T) {
 		t.Fatalf("stale = %v, sha = %q", plan.Stale(), plan.SHA256)
 	}
 
-	// The same patch over the changed tree reads as applied.
 	c.write("dir/my notes.txt", fixedNotes)
 	c.remove("gone.txt")
 	c.write("né/new.txt", "hello\n")
@@ -176,16 +171,12 @@ func TestPlanPatchEmptyFiles(t *testing.T) {
 	wantRows(t, c.plan(noBuffers), "empty.txt|create|ready|||")
 }
 
-// TestPlanPatchCapsWhatOnePlanCarries pins the bound on both sides together:
-// each file is under its own cap, and the plan would still not fit one message.
 func TestPlanPatchCapsWhatOnePlanCarries(t *testing.T) {
 	big := strings.Repeat("a line of text\n", 150_000)
 	c := newCheckout(t, map[string]string{"big.txt": big}, map[string]string{"big.txt": big + "more\n"})
 	c.refused("patch-unsafe", "changes more than 4194304 bytes of files")
 }
 
-// TestPlanPatchRefusesAChangedFile covers every way a file can differ from the
-// patch's base: none of them is ever applied around.
 func TestPlanPatchRefusesAChangedFile(t *testing.T) {
 	c := newCheckout(t, map[string]string{"notes.txt": baseNotes}, map[string]string{"notes.txt": fixedNotes})
 	for name, text := range map[string]string{
@@ -240,8 +231,6 @@ func TestPlanPatchOpenBuffers(t *testing.T) {
 	}
 }
 
-// TestPlanPatchCRLFCheckout is core.autocrlf: git stores LF, the checkout and
-// the editor hold CRLF, and the result keeps CRLF.
 func TestPlanPatchCRLFCheckout(t *testing.T) {
 	c := newCheckout(t, map[string]string{"a.txt": "x\ny\n"}, map[string]string{"a.txt": "x\nz\n"})
 	c.write("a.txt", "x\r\ny\r\n")
@@ -259,7 +248,6 @@ func TestPlanPatchByteOrderMark(t *testing.T) {
 	wantRows(t, plan, "a.txt|modify|ready||x\n|y\n")
 }
 
-// patchFor is a one-line modification of path, shaped as git writes it.
 func patchFor(path string) string {
 	return "diff --git a/" + path + " b/" + path + "\n" +
 		"index 5626abf0f72e58d7a153368ba57db4c673c0e171..f719efd430d52bcfc8566a43b2eb655688d38871 100644\n" +
@@ -393,9 +381,6 @@ func TestPatchPaths(t *testing.T) {
 	}
 }
 
-// TestPlanPatchRefusesRebuiltNonText covers a result git still diffs as text
-// that an editor cannot hold byte for byte: only the side verdict rebuilds from
-// the hunks carries it, in either direction.
 func TestPlanPatchRefusesRebuiltNonText(t *testing.T) {
 	// git calls a file binary only for a NUL in its first 8000 bytes.
 	long := strings.Repeat("a line of text\n", 600)
@@ -408,16 +393,12 @@ func TestPlanPatchRefusesRebuiltNonText(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := newCheckout(t, map[string]string{"a.txt": tc.base}, map[string]string{"a.txt": tc.changed})
 			c.refused("patch-unsafe", "is not UTF-8 text")
-			// The same patch over the changed tree rebuilds the other side.
 			c.write("a.txt", tc.changed)
 			c.refused("patch-unsafe", "is not UTF-8 text")
 		})
 	}
 }
 
-// TestPlanPatchRefusesACreatedByteOrderMark pins that a create cannot carry a
-// mark: the editor would write the text without one. A modification and a
-// delete of a marked file still plan.
 func TestPlanPatchRefusesACreatedByteOrderMark(t *testing.T) {
 	c := newCheckout(t, map[string]string{"keep.txt": "k\n"}, map[string]string{"new.txt": "\ufeffhello\n"})
 	c.refused("patch-unsafe", "starts new file \"new.txt\" with a byte order mark")

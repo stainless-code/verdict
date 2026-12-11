@@ -22,8 +22,7 @@ const (
 	DispositionWithdraw Disposition = "withdraw"
 	// DispositionDefer records a decision that still belongs to a human.
 	DispositionDefer Disposition = "defer"
-	// MaxBodyRunes caps one reply body. The limit is characters, not bytes,
-	// so a multi-byte language does not lose half a sentence.
+	// MaxBodyRunes caps one reply body.
 	MaxBodyRunes = 4000
 	markerPrefix = "<!-- verdict-"
 	keyReplies   = "replies"

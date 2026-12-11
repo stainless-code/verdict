@@ -11,11 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// These tests ask a real sandbox for each kind of memory the cap cannot
-// count. Every program holds more than its cap if it is given what it asks
-// for, so one that reports "held" ran past the limit.
-
-// probe is a program that runs python and reports the last line it printed.
 func probe(script string) string {
 	return `cat >/dev/null
 got=$(/usr/bin/python3 -I -c '` + script + `' 2>&1 | tail -1 | tr -cd 'a-zA-Z0-9_.: /-')
@@ -23,7 +18,6 @@ printf '%s\n' '` + hello + `'
 printf '{"type":"result","status":"incomplete","reason":"%s","candidates":[]}\n' "$got"`
 }
 
-// requirePython skips a host that has no interpreter to write the probes in.
 func requirePython(t *testing.T, goos string) {
 	t.Helper()
 	if runtime.GOOS != goos {
@@ -35,8 +29,6 @@ func requirePython(t *testing.T, goos string) {
 	}
 }
 
-// answers runs each probe and requires what it reports. The home holds a
-// directory of logins, which the sandbox hides under a mount of its own.
 func answers(t *testing.T, probes []asks) {
 	t.Helper()
 	home := outsideTemp(t)
@@ -63,7 +55,6 @@ func answer(t *testing.T, home string, tc asks) {
 
 type asks struct{ name, script, want string }
 
-// attempt prints held when body runs to its end, and the error otherwise.
 func attempt(body string) string {
 	return "import ctypes, mmap, os, sys\n" +
 		"libc = ctypes.CDLL(None, use_errno=True)\n" +
@@ -124,14 +115,10 @@ func linuxProbes() []asks {
 			"    check(libc.syscall(" + keyctl + ", 0, -3, 0))\n")},
 		{name: "capabilities", want: "0000000000000000 held", script: "status = open(\"/proc/self/status\").read()\n" +
 			"print(status.split(\"CapEff:\")[1].split()[0], \"held\")\n"},
-		// What is left to write is on disk, in the run's own directory.
 		{name: "writable memory filesystems", want: "none held", script: writableMemory},
 	}
 }
 
-// writableMemory names every directory or file of a memory filesystem the
-// program can write. A mount that a later one covers, or that sits where this
-// user may not look, is in the table and no path reaches it.
 const writableMemory = `import os, stat
 held = []
 for line in open("/proc/self/mountinfo"):

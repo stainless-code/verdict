@@ -14,9 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestNumVal proves the anchor reader accepts decoded JSON numbers and
-// strict digit strings, and refuses signs, fractions, trailing junk, and
-// overflow instead of wrapping.
 func TestNumVal(t *testing.T) {
 	t.Parallel()
 	maxInt := int(^uint(0) >> 1)
@@ -51,8 +48,6 @@ func TestNumVal(t *testing.T) {
 	}
 }
 
-// TestParseHunkRowOverflow proves a corrupt hunks.tsv row with an
-// unparseable number is skipped, never wrapped into a bogus range.
 func TestParseHunkRowOverflow(t *testing.T) {
 	t.Parallel()
 	if h, ok := parseHunkRow("notes.txt\tNEW\t002\t3"); !ok || h.Start != 2 || h.End != 3 {
@@ -68,10 +63,6 @@ func TestParseHunkRowOverflow(t *testing.T) {
 	}
 }
 
-// TestAdoptEntriesBackfillsRigorSource proves handed-off findings carry
-// rigor_source without waiting for a later post merge: a missing source is
-// backfilled from the recorded rung, and an explicit source is never
-// clobbered.
 func TestAdoptEntriesBackfillsRigorSource(t *testing.T) {
 	t.Parallel()
 	entries := []any{
@@ -97,13 +88,11 @@ func TestAdoptEntriesBackfillsRigorSource(t *testing.T) {
 	}
 }
 
-// testAdoptDiff is the minimal patch checkAdoptTarget needs beside the store.
 const testAdoptDiff = "diff --git a/notes.txt b/notes.txt\n" +
 	"index 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n" +
 	"@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
-// mkAdoptTarget writes one PR target bundle with the given PR record.
 func mkAdoptTarget(t *testing.T, record string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -116,10 +105,6 @@ func mkAdoptTarget(t *testing.T, record string) string {
 	return dir
 }
 
-// TestAdoptTargetHostGate proves adopt hands findings to every host verdict can
-// post to and refuses the rest with the host named, so the gate follows the
-// capability table instead of one hard-coded host.
-//
 //nolint:revive // the provider matrix reads as one block
 func TestAdoptTargetHostGate(t *testing.T) {
 	t.Parallel()
@@ -150,8 +135,6 @@ func TestAdoptTargetHostGate(t *testing.T) {
 	}
 }
 
-// assertHostRefusal proves one host's refusal is the typed provider gate and
-// names that host, so the message cannot degrade to a generic sentence.
 func assertHostRefusal(t *testing.T, provider string, ref *core.RefusalError) {
 	t.Helper()
 	if ref == nil {
@@ -165,8 +148,6 @@ func assertHostRefusal(t *testing.T, provider string, ref *core.RefusalError) {
 	}
 }
 
-// TestAdoptRefusalListsPostableHosts proves the refusal names the
-// capability-derived postable set, so a hard-coded host list cannot pass.
 func TestAdoptRefusalListsPostableHosts(t *testing.T) {
 	t.Parallel()
 	var want []string
@@ -185,8 +166,6 @@ func TestAdoptRefusalListsPostableHosts(t *testing.T) {
 	}
 }
 
-// TestAdoptRefusalWritesNothing proves a refused adopt leaves the target
-// bundle byte-identical: the provider gate runs before the store write.
 func TestAdoptRefusalWritesNothing(t *testing.T) {
 	t.Parallel()
 	dir := mkAdoptTarget(t, `{"state":"OPEN","provider":"gitcafe"}`)
@@ -201,7 +180,6 @@ func TestAdoptRefusalWritesNothing(t *testing.T) {
 	}
 }
 
-// dirSnapshot maps each file under dir to its bytes.
 func dirSnapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -211,7 +189,6 @@ func dirSnapshot(t *testing.T, dir string) map[string]string {
 	return out
 }
 
-// snapshotFile records one walked file's bytes keyed by its path under dir.
 func snapshotFile(out map[string]string, dir string) fs.WalkDirFunc {
 	return func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -230,8 +207,6 @@ func snapshotFile(out map[string]string, dir string) fs.WalkDirFunc {
 	}
 }
 
-// TestAdoptTargetWithoutProviderMarkerIsGitHub proves a bundle that predates
-// the provider marker still adopts: the missing marker reads as GitHub.
 func TestAdoptTargetWithoutProviderMarkerIsGitHub(t *testing.T) {
 	t.Parallel()
 	dir := mkAdoptTarget(t, `{"state":"OPEN"}`)

@@ -17,8 +17,6 @@ import (
 
 const builtinListManifest = `{"schema_version":"1","name":"verdict/builtin","version":"1.0.0","lenses":[{"id":"perf"},{"id":"test"}]}`
 
-// listFixtures writes the org and repo layer packs and returns the repo root
-// and the personal settings path.
 func listFixtures(t *testing.T, repoExtraManifest string) (string, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -44,7 +42,6 @@ func listFixtures(t *testing.T, repoExtraManifest string) (string, string) {
 	return root, settings
 }
 
-// listBuiltin is the embedded-layer fixture the list tests share.
 func listBuiltin() fstest.MapFS {
 	return fstest.MapFS{
 		"packs/builtin/pack.json":      {Data: []byte(builtinListManifest)},
@@ -53,8 +50,6 @@ func listBuiltin() fstest.MapFS {
 	}
 }
 
-// TestListThreeLayers pins the rows for a fixture with all three layers:
-// names, versions, layers, sources, tree hashes, and declared ids.
 func TestListThreeLayers(t *testing.T) {
 	t.Parallel()
 	root, settings := listFixtures(t, `"replace":["acme/org"],`)
@@ -94,9 +89,6 @@ func TestListThreeLayers(t *testing.T) {
 	}
 }
 
-// TestListReportsLockDrift proves the repo row's drift is null for a matching
-// lock, pack-lock-drift for a changed hash, and pack-lock-missing with no lock.
-//
 //nolint:revive // the match, drift, and missing legs read as one block
 func TestListReportsLockDrift(t *testing.T) {
 	t.Parallel()
@@ -156,9 +148,6 @@ func TestListReportsLockDrift(t *testing.T) {
 	}
 }
 
-// TestListReportsDriftOutsideLockedSlug proves a pack loaded from a
-// non-canonical directory reports the drift CheckLock raises, even when its
-// hash and sig match the lock row.
 func TestListReportsDriftOutsideLockedSlug(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -188,8 +177,6 @@ func TestListReportsDriftOutsideLockedSlug(t *testing.T) {
 	}
 }
 
-// TestListShowsLockRowWithoutPack proves a lock row whose vendored directory
-// is gone still lists, with the same drift code fetch/post/record refuse.
 func TestListShowsLockRowWithoutPack(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -216,8 +203,6 @@ func TestListShowsLockRowWithoutPack(t *testing.T) {
 	}
 }
 
-// TestListMasksDirURLSource proves a lock row whose dir: payload looks like a
-// URL prints the fixed placeholder on both surfaces.
 func TestListMasksDirURLSource(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -245,8 +230,6 @@ func TestListMasksDirURLSource(t *testing.T) {
 	}
 }
 
-// TestListWithoutRuntime proves a caller with no injected runtime reads as an
-// absent built-in layer instead of dereferencing a nil Runtime.
 func TestListWithoutRuntime(t *testing.T) {
 	t.Parallel()
 	resp, ref := RunList(t.Context(), &Request{
@@ -261,8 +244,6 @@ func TestListWithoutRuntime(t *testing.T) {
 	}
 }
 
-// TestListMissingOrgPathRefuses proves a personal settings path that carries
-// no pack refuses typed instead of reading as an empty org layer.
 func TestListMissingOrgPathRefuses(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -277,9 +258,6 @@ func TestListMissingOrgPathRefuses(t *testing.T) {
 	}
 }
 
-// TestListRefusesOrgEntryInsideRepoPacks proves a packs[] entry pointing into
-// the repo layer refuses bad-pack and names the entry: that tree is read from
-// the PR base, so listing it as the org layer would read head bytes.
 func TestListRefusesOrgEntryInsideRepoPacks(t *testing.T) {
 	t.Parallel()
 	root, _ := listFixtures(t, "")
@@ -299,9 +277,6 @@ func TestListRefusesOrgEntryInsideRepoPacks(t *testing.T) {
 	}
 }
 
-// TestListRefusesReservedVerdictNamespaceFromLoadedLayers proves the loader
-// path (org settings entry and repo pack tree) refuses a pack that names
-// itself into verdict/, so pack list, check and review share the refusal.
 func TestListRefusesReservedVerdictNamespaceFromLoadedLayers(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ layer, dir, name string }{
@@ -326,8 +301,6 @@ func TestListRefusesReservedVerdictNamespaceFromLoadedLayers(t *testing.T) {
 	}
 }
 
-// TestListUndeclaredOverrideRefuses proves pack list surfaces the same
-// pack-conflict fetch does.
 func TestListUndeclaredOverrideRefuses(t *testing.T) {
 	t.Parallel()
 	root, settings := listFixtures(t, `"replace":["acme/org"],`)
@@ -353,9 +326,6 @@ func TestListUndeclaredOverrideRefuses(t *testing.T) {
 	}
 }
 
-// TestListIgnoresStrayFileUnderRepoPacks proves a regular file beside the pack
-// directories is not a pack root: the report warns once, names it, and still
-// lists every directory pack.
 func TestListIgnoresStrayFileUnderRepoPacks(t *testing.T) {
 	t.Parallel()
 	root, settings := listFixtures(t, `"replace":["acme/org"],`)
@@ -376,8 +346,6 @@ func TestListIgnoresStrayFileUnderRepoPacks(t *testing.T) {
 	}
 }
 
-// TestListIgnoresStagingSiblings proves a crashed re-add's dot-prefixed temp
-// and backup trees are not read as pack roots.
 func TestListIgnoresStagingSiblings(t *testing.T) {
 	t.Parallel()
 	root, settings := listFixtures(t, `"replace":["acme/org"],`)
@@ -400,10 +368,6 @@ func TestListIgnoresStagingSiblings(t *testing.T) {
 	}
 }
 
-// TestListRefusesSymlinkedPackRoot proves a symlink directly under the pack
-// root refuses pack-unsafe-path instead of reading as an ignored non-pack:
-// the controls read refuses a non-regular control file, so the list may not
-// promise to ignore one.
 func TestListRefusesSymlinkedPackRoot(t *testing.T) {
 	t.Parallel()
 	root, settings := listFixtures(t, `"replace":["acme/org"],`)
@@ -423,9 +387,6 @@ func TestListRefusesSymlinkedPackRoot(t *testing.T) {
 	}
 }
 
-// TestListRefusesSymlinkedPacksRoot proves the pack root itself is Lstat'ed: a
-// `.verdict/packs` symlink to a tree outside the repo refuses instead of
-// listing packs the controls read would refuse.
 func TestListRefusesSymlinkedPacksRoot(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -454,9 +415,6 @@ func TestListRefusesSymlinkedPacksRoot(t *testing.T) {
 	}
 }
 
-// TestListRefusesFilePacksRoot proves a `.verdict/packs` that is a regular file
-// refuses pack-unsafe-path naming the joined path, instead of reading as no
-// repo packs.
 func TestListRefusesFilePacksRoot(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -474,8 +432,6 @@ func TestListRefusesFilePacksRoot(t *testing.T) {
 	}
 }
 
-// TestListRefusalCarriesScanWarnings proves a refusal found after a skipped
-// stray file still carries that file's warning, so the operator sees both.
 func TestListRefusalCarriesScanWarnings(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -496,7 +452,6 @@ func TestListRefusalCarriesScanWarnings(t *testing.T) {
 	}
 }
 
-// requirePackRow compares one list row with its literal expectation.
 func requirePackRow(t *testing.T, i int, got, want *Entry) {
 	t.Helper()
 	if got.Name != want.Name || got.Version != want.Version || got.Layer != want.Layer ||
@@ -511,9 +466,6 @@ func requirePackRow(t *testing.T, i int, got, want *Entry) {
 	}
 }
 
-// TestListRefusesOversizedPackRoot proves the repo pack scan stops at the same
-// 1024-entry budget the controls pack walk carries, instead of reading and
-// keeping an unbounded directory.
 func TestListRefusesOversizedPackRoot(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -534,8 +486,6 @@ func TestListRefusesOversizedPackRoot(t *testing.T) {
 	}
 }
 
-// TestPackRootScanChecksContext proves the pack-root scan stops when the
-// caller cancels, instead of listing the whole directory first.
 func TestPackRootScanChecksContext(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -548,7 +498,6 @@ func TestPackRootScanChecksContext(t *testing.T) {
 	}
 }
 
-// writeFixture writes a map of slash-relative files under dir.
 func writeFixture(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	for rel, body := range files {
@@ -562,7 +511,6 @@ func writeFixture(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-// writeJSON writes one fixture file, creating parents.
 func writeJSON(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -573,8 +521,6 @@ func writeJSON(t *testing.T, path, body string) {
 	}
 }
 
-// TestListRefusesLockRowInReservedVerdictNamespace proves a hand-written lock
-// row cannot carry a verdict/ name past pack list.
 func TestListRefusesLockRowInReservedVerdictNamespace(t *testing.T) {
 	t.Parallel()
 	root, settings := listFixtures(t, `"replace":["acme/org"],`)

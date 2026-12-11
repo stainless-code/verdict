@@ -13,8 +13,6 @@ const (
 	goosLinux  = "linux"
 	goosDarwin = "darwin"
 
-	// childPath is the PATH an extension gets: system directories only, the
-	// system's own interpreters first.
 	childPath = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"
 
 	shell = "/bin/sh"
@@ -31,27 +29,20 @@ const seatbeltMemoryDenials = `(deny ipc-posix-shm-write*)` +
 	`(deny syscall-mig (kernel-mig-routine ` +
 	`_mach_make_memory_entry mach_make_memory_entry_64 mach_make_memory_entry))`
 
-// tempRoots are the shared host temp roots a macOS launch may not read.
 var tempRoots = []string{"/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"}
 
 // emptyRoots are the Linux directories a launch sees as empty: the unix
 // sockets in them reach a process that no network namespace stops.
 var emptyRoots = []string{"/tmp", "/var/tmp", "/run", "/var/run"}
 
-// box is one launch's sandbox: the run's own directories and what it hides.
 type box struct {
 	view, bin, tmp string
-	// program is the verified copy under bin, beside the tools' copies.
-	program string
-	// deny are directories the program may not read: the reviewed checkout,
-	// its git directory and verdict's cache directory.
-	deny []string
-	// reviewed is the root the credential table is checked against.
-	reviewed string
-	inputs   hostsandbox.Inputs
+	program        string
+	deny           []string
+	reviewed       string
+	inputs         hostsandbox.Inputs
 }
 
-// childEnv is the whole environment an extension gets: nothing is inherited.
 func (b *box) childEnv(goos string) []string {
 	locale := "C.UTF-8"
 	if goos == goosDarwin {
@@ -99,16 +90,12 @@ func (b *box) seatbelt(hostTemp string) ([]string, error) {
 	return []string{hostsandbox.SandboxExecPath, "-p", p.String()}, nil
 }
 
-// bwrapPlan is one planned Linux launch.
 type bwrapPlan struct {
 	hidden  *hostsandbox.Hidden
 	unmoved func() error
 	prefix  []string
 }
 
-// bwrap plans the Linux shape: a read-only host rebuilt around the credential
-// table, no network and no other process, empty temp, runtime and denied
-// directories, then the run's own. Nothing it can write is held in memory.
 func (b *box) bwrap() (*bwrapPlan, error) {
 	if err := onDisk(b.tmp); err != nil {
 		return nil, err
@@ -122,8 +109,6 @@ func (b *box) bwrap() (*bwrapPlan, error) {
 		return nil, err //nolint:wrapcheck // as above
 	}
 	empty := realDirs(emptyRoots)
-	// Planned from the names as written, so the directory a link is in is
-	// rebuilt: a file put in the link's place is then not in the sandbox.
 	view, mounts, err := b.hostView(slices.Concat(written, credentials), empty)
 	if err != nil {
 		return nil, err
@@ -140,8 +125,6 @@ func (b *box) bwrap() (*bwrapPlan, error) {
 	}, nil
 }
 
-// hostView is the read-only host and the mounts that rebuild it around the
-// credential table.
 func (b *box) hostView(credentials, empty []string) (*hostsandbox.View, []string, error) {
 	homes, err := b.inputs.Homes()
 	if err != nil {
@@ -191,8 +174,6 @@ func (b *box) mountArgs(view *hostsandbox.View, mounts, credentials, emptied []s
 	return argv
 }
 
-// realDirs keeps the paths that are directories themselves: a link into
-// another of them is covered by that one's mount.
 func realDirs(paths []string) []string {
 	var out []string
 	for _, path := range paths {
@@ -203,8 +184,6 @@ func realDirs(paths []string) []string {
 	return out
 }
 
-// coveredDirs resolves the denied directories to mount an empty directory
-// over, leaving out those an emptied root already hides.
 func (b *box) coveredDirs(empty []string) ([]string, error) {
 	var out []string
 	for _, path := range b.deny {
@@ -224,7 +203,6 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// within reports whether path sits in one of dirs.
 func within(path string, dirs []string) bool {
 	return slices.ContainsFunc(dirs, func(dir string) bool { return hostsandbox.Within(path, dir) })
 }

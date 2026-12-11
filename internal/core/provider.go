@@ -10,8 +10,7 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// ResolveProvider chooses an explicit provider or infers it from origin. An
-// absent origin keeps the GitHub default for invocations outside a checkout.
+// ResolveProvider chooses an explicit provider or infers it from origin.
 func ResolveProvider(ctx context.Context, cmdr Commander, root, explicit string, env map[string]string) (string, string, *RefusalError) {
 	if explicit != "" {
 		return explicit, "flag", nil

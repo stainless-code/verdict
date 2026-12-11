@@ -17,14 +17,13 @@ import (
 )
 
 // HelperCommand is the hidden argv[0] the new binary runs as the Windows
-// replacement helper. It never appears in usage text.
+// replacement helper.
 const HelperCommand = helperCommand
 
 const handoffWaitTimeout = 60 * time.Second
 
 // Handoff is the replacement plan the helper executes after the running
-// parent exits. Wait and Smoke are injected so every step is unit-testable
-// on every OS; the real binary uses waitProcess and defaultSmoke.
+// parent exits.
 type Handoff struct {
 	Wait        func(context.Context, int) error
 	Smoke       func(context.Context, string, string) error
@@ -37,10 +36,8 @@ type Handoff struct {
 	ParentPID   int
 }
 
-// Run waits for the parent, renames old→.old, moves the new binary in,
-// smoke-tests it, writes the receipt, and deletes .old. Any failure after
-// the move restores the old binary and leaves the new image on disk as
-// <target>.failed (a running image cannot delete itself on Windows).
+// Run waits for the parent, moves the new binary in, and restores the old
+// one on any failure after the move.
 func (h *Handoff) Run(ctx context.Context) error {
 	wait := h.Wait
 	if wait == nil {
@@ -50,7 +47,7 @@ func (h *Handoff) Run(ctx context.Context) error {
 		return h.finish(fmt.Errorf("waiting for the parent process: %w", err))
 	}
 	old := h.Target + ".old"
-	_ = storepath.Remove(old) // stale leftover from an interrupted run
+	_ = storepath.Remove(old)
 	if err := atomic.Replace(h.Target, old); err != nil {
 		return h.finish(fmt.Errorf("move the old binary aside: %w", err))
 	}
@@ -68,13 +65,13 @@ func (h *Handoff) Run(ctx context.Context) error {
 	if err := atomic.WriteFile(h.ReceiptPath, []byte(h.ReceiptBody)); err != nil {
 		return h.finish(h.restore(old, fmt.Errorf("write the installer receipt: %w", err)))
 	}
-	_ = storepath.Remove(old) // the parent exited, so the old image is deletable
+	_ = storepath.Remove(old)
 	return h.finish(nil)
 }
 
 func (h *Handoff) restore(old string, cause error) error {
 	failed := h.Target + ".failed"
-	_ = storepath.Remove(failed) // stale leftover; the rename below owns the outcome
+	_ = storepath.Remove(failed)
 	if err := atomic.Replace(h.Target, failed); err != nil {
 		return jq.NewErrf("restoring the old binary failed too: %s; %s", err.Error(), cause.Error())
 	}
@@ -173,10 +170,10 @@ func spawnHandoff(ctx context.Context, req *Request, helper string, h *Handoff) 
 		err = cmd.Start()
 	}
 	if err != nil {
-		_ = logFile.Close() // start error rules
+		_ = logFile.Close()
 		return "", jq.Sealed("start helper", err)
 	}
-	_ = logFile.Close()       // the child holds its own handles
+	_ = logFile.Close()
 	_ = cmd.Process.Release() //nolint:errcheck // detach: the helper outlives this process
 	return logPath, nil
 }

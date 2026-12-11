@@ -1,10 +1,6 @@
 // Package corpuscore loads the benchmark corpus manifests and grades a
-// bundle's findings against their recorded ground truth. A corpus bundle is
-// a corpus-* directory in the bundle home carrying corpus.json (one case
-// manifest), findings.json (the agent output under test), and the normal
-// provenance stores (record.json/cost.json/panel). Nothing here touches the
-// network or writes to disk: calibrate renders one bundle, trend
-// aggregates many.
+// bundle's findings against their recorded ground truth. It never touches the
+// network or writes to disk.
 package corpuscore
 
 import (
@@ -28,22 +24,13 @@ import (
 
 // Bundle conventions and defaults.
 const (
-	// manifestName is the per-bundle copy of a case manifest.
 	manifestName = "/corpus.json"
 	// DefaultLineTolerance is the +/- line window that still counts as the
-	// same defect when a manifest does not pin one. One line admits the second
-	// line of a statement split across lines and the brace a reviewer anchors
-	// to, while keeping the window from covering a neighboring statement. Zero
-	// rejects an otherwise correct anchor on a multi-line statement; a wider
-	// window is what made every anchor in a short hunk score. A case pins its
-	// own window when it knows the exact line.
+	// same defect when a manifest does not pin one.
 	DefaultLineTolerance = 1
-	// maxManifestBytes caps one operator-written case manifest.
-	maxManifestBytes = 1 << 20
-	// unrecorded and unpaneled are the honest grouping labels when a run
-	// carries no model or panel provenance.
-	unrecorded = "unrecorded"
-	unpaneled  = "unpaneled"
+	maxManifestBytes     = 1 << 20
+	unrecorded           = "unrecorded"
+	unpaneled            = "unpaneled"
 	// ResultTruePositive marks a finding that matched ground truth.
 	ResultTruePositive = "true-positive"
 	// ResultFalsePositive marks a finding with no matching ground-truth bug.
@@ -51,7 +38,7 @@ const (
 	// ReasonUnanchored marks a finding that carries no path and line.
 	ReasonUnanchored = "unanchored"
 	// ReasonMovedToBody marks a finding whose anchor record moved out of every
-	// reviewed hunk, so it posts as body text rather than a line claim.
+	// reviewed hunk.
 	ReasonMovedToBody = "moved-to-body"
 	// ReasonOffLine marks a finding whose anchor is outside every ground-truth
 	// bug's line window.
@@ -65,17 +52,14 @@ const (
 	RateDecimals = 4
 )
 
-// refusal code for an invalid case manifest.
 const codeCorpusInvalid = "corpus-invalid"
 
 const (
 	kindControl = "control"
 	kindSeeded  = "seeded"
 	kindReal    = "real"
-	// decimalBase is the radix atoi folds a hunk header's digits in.
 	decimalBase = 10
-	// space is the separator normalize folds and a selector dot may cross.
-	space = " "
+	space       = " "
 )
 
 // IsDir reports whether dir names a marked corpus bundle: the last
@@ -115,16 +99,12 @@ func LoadFile(path string) (*core.CorpusCase, *core.RefusalError) {
 	return &c, nil
 }
 
-// invalid builds the corpus-invalid refusal.
 func invalid(path, reason string) *core.RefusalError {
 	return &core.RefusalError{Code: codeCorpusInvalid, Message: core.Msgf(
 		"corpus manifest %s is %s (write a schemas/corpus.schema.json case: id, kind, "+
 			"provenance, bugs (empty for controls); try: copy bench/corpus/<id>/case.json)", path, reason)}
 }
 
-// invalidDiff refuses a real bundle whose reviewed diff cannot be used. The
-// message names the path and never any content: grading without the diff would
-// keep the built-in phrases it spells.
 func invalidDiff(dir, path, reason string) *core.RefusalError {
 	remedy := "rebuild the bundle and re-run the review"
 	if _, err := os.Stat(filepath.Join(dir, readcommon.BacktestMarkerFile)); err == nil {
@@ -135,7 +115,6 @@ func invalidDiff(dir, path, reason string) *core.RefusalError {
 			"full.diff (%s)", path, reason, remedy)}
 }
 
-// validate enforces the semantic rules the JSON Schema cannot express.
 func validate(c *core.CorpusCase, path string) *core.RefusalError {
 	if c.SchemaVersion != "1" {
 		return invalid(path, "missing schema_version \"1\"")
@@ -176,7 +155,6 @@ func validateControl(c *core.CorpusCase, path string) *core.RefusalError {
 	return nil
 }
 
-// validateProvenance enforces the per-kind origin requirements.
 func validateProvenance(c *core.CorpusCase, path string) *core.RefusalError {
 	switch c.Provenance.Kind {
 	case kindSeeded:
@@ -191,11 +169,6 @@ func validateProvenance(c *core.CorpusCase, path string) *core.RefusalError {
 	return nil
 }
 
-// validateRealProvenance requires the origin every real case names: the
-// repository, the PR, and the two commits its diff spans, which are the commits
-// a bundle stamps and a reader can check the diff against. The later fix
-// commit is required only where a defect was fixed: a clean control is a merged
-// PR nothing had to repair, so it has none to name.
 func validateRealProvenance(c *core.CorpusCase, path string) *core.RefusalError {
 	p := c.Provenance
 	if strings.TrimSpace(p.Repo) == "" || p.PR == nil {
@@ -213,11 +186,8 @@ func validateRealProvenance(c *core.CorpusCase, path string) *core.RefusalError 
 	return nil
 }
 
-// commitIDLen is the length of a full lowercase hex git commit id.
 const commitIDLen = 40
 
-// commitID reports whether s is a 40-character lowercase hex commit id, the
-// shape a bundle's base_sha and head_sha take.
 func commitID(s string) bool {
 	if len(s) != commitIDLen {
 		return false
@@ -230,7 +200,6 @@ func commitID(s string) bool {
 	return true
 }
 
-// validateBugs enforces at least one well-formed, unique ground-truth bug.
 func validateBugs(bugs []core.CorpusBug, path string) *core.RefusalError {
 	if len(bugs) == 0 {
 		return invalid(path, "needs at least one ground-truth bug")
@@ -244,7 +213,6 @@ func validateBugs(bugs []core.CorpusBug, path string) *core.RefusalError {
 	return nil
 }
 
-// validateBug checks one ground-truth bug and records its identity.
 func validateBug(b *core.CorpusBug, n int, seen map[string]bool, path string) *core.RefusalError {
 	if strings.TrimSpace(b.Path) == "" || b.Line < 1 || strings.TrimSpace(b.Kind) == "" {
 		return invalid(path, fmt.Sprintf("bug %d needs path, line >= 1, and kind", n))
@@ -266,8 +234,6 @@ func validateBug(b *core.CorpusBug, n int, seen map[string]bool, path string) *c
 	return nil
 }
 
-// validateAlsoLines refuses a blank alternate anchor: every entry must name
-// a real line, and must not repeat the primary line or another entry.
 func validateAlsoLines(b *core.CorpusBug, n int, path string) *core.RefusalError {
 	seen := map[int]bool{b.Line: true}
 	for _, line := range b.AlsoLines {
@@ -283,7 +249,6 @@ func validateAlsoLines(b *core.CorpusBug, n int, path string) *core.RefusalError
 	return nil
 }
 
-// validateKeywords refuses a blank phrase, which would name every finding.
 func validateKeywords(keywords []string, n int, path string) *core.RefusalError {
 	for _, k := range keywords {
 		if strings.TrimSpace(k) == "" {
@@ -294,13 +259,8 @@ func validateKeywords(keywords []string, n int, path string) *core.RefusalError 
 }
 
 // CheckDiff refuses a real case whose ground truth its own diff contradicts: a
-// keyword the diff itself spells, or a bug line the PR did not add. Both are
-// free passes for a tool-free reviewer. A vocabulary lifted from the patch
-// grades "StopOnNthArg is a new field" as a defect report when it names the
-// change; a ground truth on a context line is code the diff carries without
-// marking, so a reviewer who reads only the added lines has no fair chance at
-// it. Seeded cases are synthetic (their diff is written for the bug) and
-// controls carry no bugs, so the rule binds real cases only.
+// keyword the diff itself spells, or a bug line the PR did not add. It binds
+// real cases only.
 func CheckDiff(raw, diff []byte, path string) *core.RefusalError {
 	var c core.CorpusCase
 	if err := json.Unmarshal(raw, &c); err != nil {
@@ -315,11 +275,6 @@ func CheckDiff(raw, diff []byte, path string) *core.RefusalError {
 	return unaddedAnchor(&c, diff, path)
 }
 
-// unusableVocabulary refuses a case whose curator keyword the diff spells, or
-// whose bug has no phrase left once the built-in phrases the diff spells are
-// dropped. A built-in phrase is filtered rather than refused because the
-// curator cannot change the category table; a keyword is refused because the
-// curator can.
 func unusableVocabulary(c *core.CorpusCase, diff []byte, path string) *core.RefusalError {
 	text := normalize(string(diff))
 	for i := range c.Bugs {
@@ -338,14 +293,11 @@ func unusableVocabulary(c *core.CorpusCase, diff []byte, path string) *core.Refu
 	return nil
 }
 
-// invalidVocabulary refuses a valid manifest whose vocabulary cannot grade. It
-// carries no case-authoring template: the manifest shape is not the problem.
 func invalidVocabulary(path, reason string) *core.RefusalError {
 	return &core.RefusalError{Code: codeCorpusInvalid, Message: core.Msgf(
 		"corpus manifest %s is unusable: %s", path, reason)}
 }
 
-// spelledKeyword is the first keyword the normalized diff spells, if any.
 func spelledKeyword(b *core.CorpusBug, text string) (string, bool) {
 	for _, keyword := range b.Keywords {
 		if containsPhrase(text, normalize(keyword)) {
@@ -355,9 +307,6 @@ func spelledKeyword(b *core.CorpusBug, text string) (string, bool) {
 	return "", false
 }
 
-// unaddedAnchor names the first anchor the diff does not add. A bug's window
-// is its line and every also_line: a context line in it is as unfair as a
-// context primary anchor, because a finding there is graded as a hit.
 func unaddedAnchor(c *core.CorpusCase, diff []byte, path string) *core.RefusalError {
 	added := addedLines(diff)
 	for i := range c.Bugs {
@@ -372,8 +321,6 @@ func unaddedAnchor(c *core.CorpusCase, diff []byte, path string) *core.RefusalEr
 	return nil
 }
 
-// firstUnadded reports whether every anchor of one bug is added, naming the
-// first that is not.
 func firstUnadded(added map[int]bool, b *core.CorpusBug) (int, bool) {
 	if !added[b.Line] {
 		return b.Line, false
@@ -386,7 +333,6 @@ func firstUnadded(added map[int]bool, b *core.CorpusBug) (int, bool) {
 	return 0, true
 }
 
-// addedLines indexes the new-side lines each path's hunks add.
 func addedLines(diff []byte) map[string]map[int]bool {
 	scan := &addScan{added: map[string]map[int]bool{}}
 	for line := range strings.SplitSeq(string(diff), "\n") {
@@ -395,15 +341,12 @@ func addedLines(diff []byte) map[string]map[int]bool {
 	return scan.added
 }
 
-// addScan walks one unified diff, marking the new-side lines its hunks add.
 type addScan struct {
 	added   map[string]map[int]bool
 	path    string
 	newLine int
 }
 
-// visit reads one diff line: a header moves the path or the counter, an
-// addition marks its line, and context advances to the next new-side line.
 func (s *addScan) visit(line string) {
 	switch {
 	case strings.HasPrefix(line, "+++ "):
@@ -424,7 +367,6 @@ func (s *addScan) visit(line string) {
 	}
 }
 
-// mark records one new-side line as added.
 func (s *addScan) mark(n int) {
 	if s.added[s.path] == nil {
 		s.added[s.path] = map[int]bool{}
@@ -432,7 +374,6 @@ func (s *addScan) mark(n int) {
 	s.added[s.path][n] = true
 }
 
-// diffPath reads the new-side path out of a "+++ " header, "" for /dev/null.
 func diffPath(line string) string {
 	path := strings.TrimPrefix(strings.TrimPrefix(line, "+++ "), "b/")
 	if path == "/dev/null" {
@@ -441,7 +382,6 @@ func diffPath(line string) string {
 	return path
 }
 
-// hunkStart reads a hunk header's new-side start and count: "@@ -a,b +c,d @@".
 func hunkStart(line string) (start, count int) {
 	_, rest, ok := strings.Cut(line, "+")
 	if !ok {
@@ -459,8 +399,6 @@ func hunkStart(line string) (start, count int) {
 	return start, atoi(after)
 }
 
-// atoi is the digits-only parse a hunk header needs; a malformed field reads 0,
-// which no added line can occupy.
 func atoi(s string) int {
 	n := 0
 	for i := range len(s) {
@@ -508,9 +446,7 @@ type Report struct {
 
 // EvaluateDir grades a bundle, reading the reviewed full.diff beside its
 // corpus.json so the built-in phrases the diff spells are filtered. A real
-// case must carry that diff: a missing or unreadable one is a corpus-invalid
-// refusal, never a lenient grade. A seeded or synthetic case without one keeps
-// the full vocabulary.
+// case without a readable diff is a corpus-invalid refusal.
 func EvaluateDir(dir string, c *core.CorpusCase, entries []any) (*Report, *core.RefusalError) {
 	diff, ref := bundleDiff(dir, c)
 	if ref != nil {
@@ -519,18 +455,6 @@ func EvaluateDir(dir string, c *core.CorpusCase, entries []any) (*Report, *core.
 	return evaluate(c, entries, diff), nil
 }
 
-// evaluate grades entries against the case's ground truth. A finding is a true
-// positive when it names the same path, its line sits within the tolerance
-// window of the primary line or any alternate anchor of an as-yet-unmatched
-// bug, and its text names that bug's defect; everything else reported is a
-// false positive. Each bug counts once even when several anchors match it: a
-// second finding on the same bug is a false positive, and the reported match
-// keeps the primary line. A finding record moved to the body is never a true
-// positive: the line claim was withdrawn, so the text is graded as the note it
-// became. The tool-generated moved section is skipped: it is record's own
-// wording, and the comments it lists are graded from the moved entries
-// themselves. The diff is nil only for a seeded or synthetic case; EvaluateDir
-// is the production entry point and supplies a real bundle's bytes.
 func evaluate(c *core.CorpusCase, entries []any, diff []byte) *Report {
 	tol := Tolerance(c)
 	phrases := usablePhrases(c, diff)
@@ -549,9 +473,6 @@ func evaluate(c *core.CorpusCase, entries []any, diff []byte) *Report {
 	return rep
 }
 
-// usablePhrases is each bug's defect-naming vocabulary. A real case drops the
-// built-in phrases its own diff spells; a synthetic or diff-less case keeps
-// the full set.
 func usablePhrases(c *core.CorpusCase, diff []byte) [][]string {
 	sets := make([][]string, len(c.Bugs))
 	for i := range c.Bugs {
@@ -567,8 +488,6 @@ func usablePhrases(c *core.CorpusCase, diff []byte) [][]string {
 	return sets
 }
 
-// A real case must carry its diff: grading without it would keep the built-in
-// phrases the diff spells.
 func bundleDiff(dir string, c *core.CorpusCase) ([]byte, *core.RefusalError) {
 	path := filepath.Join(dir, "full.diff")
 	raw, err := noblock.ReadFile(path)
@@ -664,9 +583,6 @@ func readAnchor(m *jq.Obj, out *Outcome) bool {
 	return true
 }
 
-// movedToBody reports whether record moved the finding out of its hunk: the
-// store keeps the old path and line, and only the anchored flag says the claim
-// posts as body text.
 func movedToBody(m *jq.Obj) bool {
 	v, ok := m.Get("anchored")
 	if !ok {
@@ -676,9 +592,6 @@ func movedToBody(m *jq.Obj) bool {
 	return ok && !anchored
 }
 
-// toolSection reports whether the entry is the section record and post
-// generate from anchors they moved out of the hunks. The wording is the
-// tool's, so the reviewer's own claims are the only ones graded.
 func toolSection(e any) bool {
 	m, ok := e.(*jq.Obj)
 	if !ok || m == nil {
@@ -688,9 +601,6 @@ func toolSection(e any) bool {
 	return ok && jq.StrOf(heading) == core.MovedSectionHeading
 }
 
-// findingText is the text a finding names its defect with: the heading of a
-// section finding, then the body, lowercased with runs of whitespace folded to
-// one space so a phrase can match across a line wrap.
 func findingText(m *jq.Obj) string {
 	var sb strings.Builder
 	for _, key := range []string{"heading", "body"} {
@@ -702,8 +612,6 @@ func findingText(m *jq.Obj) string {
 	return strings.Join(strings.Fields(strings.ToLower(sb.String())), " ")
 }
 
-// matchBug returns the first unused bug in the line window whose defect the
-// finding names, plus the reason the match failed when there is none.
 func matchBug(path string, line int, text string, bugs []core.CorpusBug, phrases [][]string, used []bool, tol int) (int, string) {
 	window := windowBugs(path, line, bugs, tol)
 	for _, i := range window {
@@ -714,9 +622,6 @@ func matchBug(path string, line int, text string, bugs []core.CorpusBug, phrases
 	return -1, missReason(window, text, phrases, used)
 }
 
-// windowBugs is the indices of the bugs on path whose primary line or any
-// alternate anchor sits within tol. Matching any anchor counts the bug once:
-// the caller marks the bug used by index, never by anchor.
 func windowBugs(path string, line int, bugs []core.CorpusBug, tol int) []int {
 	var out []int
 	for i := range bugs {
@@ -730,8 +635,6 @@ func windowBugs(path string, line int, bugs []core.CorpusBug, tol int) []int {
 	return out
 }
 
-// withinAnchors reports whether line sits within tol of the bug's primary
-// line or any alternate anchor.
 func withinAnchors(line int, b *core.CorpusBug, tol int) bool {
 	if abs(line-b.Line) <= tol {
 		return true
@@ -744,9 +647,6 @@ func withinAnchors(line int, b *core.CorpusBug, tol int) bool {
 	return false
 }
 
-// missReason names why no bug in the window matched: there was none, the
-// finding names a bug already counted, one sat there unnamed, or every bug in
-// the window was already counted.
 func missReason(window []int, text string, phrases [][]string, used []bool) string {
 	if len(window) == 0 {
 		return ReasonOffLine
@@ -763,16 +663,10 @@ func missReason(window []int, text string, phrases [][]string, used []bool) stri
 	return reason
 }
 
-// namesDefect reports whether text names the bug's defect with its full
-// vocabulary: its kind in hyphen or space form, a phrase the kind's category
-// answers to, or a phrase the case pins as a keyword.
 func namesDefect(text string, b *core.CorpusBug) bool {
 	return namesDefectPhrases(text, defectPhrases(b))
 }
 
-// namesDefectPhrases reports whether text names the defect with one of
-// phrases. The text is normalized like the phrases, so a phrase that opens a
-// sentence ("Empty positional: ...") still matches its lower-case form.
 func namesDefectPhrases(text string, phrases []string) bool {
 	text = normalize(text)
 	for _, phrase := range phrases {
@@ -783,10 +677,6 @@ func namesDefectPhrases(text string, phrases []string) bool {
 	return false
 }
 
-// unspelledPhrases are the defect phrases a normalized diff does not spell.
-// A real case's grading vocabulary drops the ones it does: the built-ins
-// belong to the published table, so a diff that carries one must not name the
-// defect.
 func unspelledPhrases(b *core.CorpusBug, text string) []string {
 	var out []string
 	for _, phrase := range defectPhrases(b) {
@@ -797,20 +687,12 @@ func unspelledPhrases(b *core.CorpusBug, text string) []string {
 	return out
 }
 
-// defectPhrases are the names a finding can call the bug: the kind, the
-// category's vocabulary, then the case's own.
 func defectPhrases(b *core.CorpusBug) []string {
 	phrases := []string{b.Kind, strings.ReplaceAll(b.Kind, "-", " ")}
 	phrases = append(phrases, categoryPhrases(b.Kind)...)
 	return append(phrases, b.Keywords...)
 }
 
-// categoryPhrases is the published vocabulary each defect category answers to,
-// so a case written before keywords existed still matches a finding that names
-// its defect without repeating the kind label. A finding is only compared with
-// bugs on its own path inside the line window, so each phrase need only be
-// distinctive of the category, not globally unique. A kind outside the table
-// is named by its kind text and keywords alone.
 func categoryPhrases(kind string) []string {
 	switch kind {
 	case "auth-bypass":
@@ -839,11 +721,6 @@ func categoryPhrases(kind string) []string {
 	return nil
 }
 
-// containsPhrase reports whether text holds phrase at a word start: a phrase
-// opening with a letter or digit must not be glued to one before it, so the
-// keyword "race" never matches inside "trace" or "brace", while "deref"
-// still matches "dereferencing". Both come from normalize, so both are lower
-// case.
 func containsPhrase(text, phrase string) bool {
 	if phrase == "" {
 		return false
@@ -862,16 +739,10 @@ func containsPhrase(text, phrase string) bool {
 	return false
 }
 
-// normalize lowers, folds whitespace, and folds a spaced selector dot, so
-// "cmd .Name" and "cmd.Name" are one phrase.
 func normalize(s string) string {
 	return foldDots(strings.Join(strings.Fields(strings.ToLower(s)), space))
 }
 
-// foldDots joins a dot written with a space before it when identifier parts sit
-// on both sides, so "cmd .Name" becomes "cmd.Name". A sentence's dot has no
-// space before it, so its following space stays: "ignored. Name" never becomes
-// "ignored.name".
 func foldDots(s string) string {
 	parts := strings.Split(s, ".")
 	for i := 1; i < len(parts); i++ {
@@ -899,7 +770,6 @@ func identPart(b byte) bool {
 	return wordByte(b) || b == '_'
 }
 
-// wordByte is the lower-case letter or digit a phrase may not be glued to.
 func wordByte(b byte) bool {
 	return ('a' <= b && b <= 'z') || ('0' <= b && b <= '9')
 }

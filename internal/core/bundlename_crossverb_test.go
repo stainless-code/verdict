@@ -25,26 +25,18 @@ import (
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 )
 
-// bundleNameRefusal is the one line every bundle verb renders for a positional
-// that is not a single path element.
 const bundleNameRefusal = "bundle name must be one path element (a PR number or fetch-local name), not a path"
 
-// spawnlessCommander fails any spawn or look-path: a bundle verb must refuse
-// the name before it reaches a host.
 type spawnlessCommander struct{}
 
-// Run answers any spawn with a loud error.
 func (spawnlessCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	return core.Result{}, fmt.Errorf("unexpected spawn: %q", cmd.Argv)
 }
 
-// LookPath answers any tool probe with a loud error.
 func (spawnlessCommander) LookPath(tool string) error {
 	return fmt.Errorf("unexpected look-path: %s", tool)
 }
 
-// bundleRead builds the invocation every bundle verb shares: a fixed clock, a
-// HOME with nothing under it, and a commander that fails any host call.
 func bundleRead(pr string) core.ReadRequest {
 	return core.ReadRequest{
 		Runtime: &core.Runtime{
@@ -57,17 +49,12 @@ func bundleRead(pr string) core.ReadRequest {
 	}
 }
 
-// bundleVerb is one verb's bundle-resolution entry point.
 type bundleVerb struct {
-	run  func(ctx context.Context, pr string) *core.RefusalError
-	name string
-	// emptyIsNoInput marks a verb that reads an empty positional as "no
-	// selection given": it refuses before resolving, under its own message.
+	run            func(ctx context.Context, pr string) *core.RefusalError
+	name           string
 	emptyIsNoInput bool
 }
 
-// bundleVerbs lists every verb that resolves a bundle by name, one entry per
-// call site, so a new reader added without the shared guard fails the table.
 func bundleVerbs() []bundleVerb {
 	return []bundleVerb{
 		{name: "adopt", run: func(ctx context.Context, pr string) *core.RefusalError {
@@ -167,8 +154,6 @@ func bundleVerbs() []bundleVerb {
 	}
 }
 
-// refusalOf maps a fetch error to the refusal it carries, so a case asserts on
-// one shape whichever verb served the call.
 func refusalOf(err error) *core.RefusalError {
 	ref, ok := errors.AsType[*core.RefusalError](err)
 	if ok {
@@ -180,9 +165,6 @@ func refusalOf(err error) *core.RefusalError {
 	return nil
 }
 
-// hostileBundleNames are the spellings no verb may resolve: a parent step, one
-// separator then its Windows twin, the dot, dot-dot, the empty name, and the
-// names Windows re-reads as another path or as a DOS device.
 var hostileBundleNames = []string{
 	"../escaped", "a/b", `a\b`, ".", "..", "",
 	"NUL", "CON", "AUX", "COM1", "nul.txt", "Com1", "LPT9",
@@ -190,8 +172,7 @@ var hostileBundleNames = []string{
 }
 
 // TestBundleVerbsRefuseHostileNames proves every bundle verb refuses a
-// positional that is not one path element, and that the decoy bundles a
-// bypassed guard would resolve are never read.
+// positional that is not one path element.
 func TestBundleVerbsRefuseHostileNames(t *testing.T) {
 	writeBundleNameFixture(t)
 	for _, verb := range bundleVerbs() {
@@ -201,7 +182,6 @@ func TestBundleVerbsRefuseHostileNames(t *testing.T) {
 	}
 }
 
-// assertBundleVerbRefused pins one verb's refusal of one hostile name.
 func assertBundleVerbRefused(t *testing.T, verb bundleVerb, pr string) {
 	t.Helper()
 	ref := verb.run(context.Background(), pr)
@@ -219,9 +199,8 @@ func assertBundleVerbRefused(t *testing.T, verb bundleVerb, pr string) {
 	}
 }
 
-// TestBundleVerbsResolveValidNames proves the guard admits the two names a
-// bundle really carries — a PR number and a fetch-local slug — and that a read
-// verb then reads that bundle's store, not the bundle home.
+// TestBundleVerbsResolveValidNames proves the guard admits a PR number and a
+// fetch-local slug.
 func TestBundleVerbsResolveValidNames(t *testing.T) {
 	writeBundleNameFixture(t)
 	for _, pr := range []string{"7", "local-foo"} {
@@ -229,7 +208,6 @@ func TestBundleVerbsResolveValidNames(t *testing.T) {
 	}
 }
 
-// assertBundleVerbResolved pins that report reads the named bundle's store.
 func assertBundleVerbResolved(t *testing.T, pr string) {
 	t.Helper()
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{ReadRequest: bundleRead(pr)})
@@ -241,9 +219,6 @@ func assertBundleVerbResolved(t *testing.T, pr string) {
 	}
 }
 
-// writeBundleNameFixture chdirs into a fresh root and seeds the decoy bundles a
-// bypassed guard would resolve: one per hostile spelling that stays a real
-// directory, plus the two names a valid positional must still reach.
 func writeBundleNameFixture(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -255,7 +230,6 @@ func writeBundleNameFixture(t *testing.T) {
 	}
 }
 
-// seedBundleStore writes the empty findings store a bundle read needs.
 func seedBundleStore(t *testing.T, dir string) {
 	t.Helper()
 	path := filepath.Join(filepath.FromSlash(dir), "findings.json")

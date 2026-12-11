@@ -113,13 +113,11 @@ func TestSweepAndDiffJ3ContentDigest(t *testing.T) {
 	snap1 := mustSweep(t, dir)
 	assertInitialSnapshot(t, snap1, origBytes, subBytes)
 
-	// Same-size rewrite with preserved mtime (AMENDMENTS J3).
 	rewritten := []byte(`{"v":"bbbb"}`)
 	rewritePreservingMtime(t, findingsPath, rewritten)
 	snap2 := mustSweep(t, dir)
 	assertSameSizeRewriteDetected(t, snap1, snap2, rewritten)
 
-	// File removal is captured in removed.
 	if err := os.Remove(filepath.Join(dir, "sub", "note.txt")); err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +207,6 @@ func TestAppendReadChainBreakCrashAndTornTail(t *testing.T) {
 		Wrote:  s1.Files, Removed: []string{}, Next: "run the review",
 	}, t1)
 
-	// Out-of-band same-size edit with preserved mtime between steps -> chain break.
 	rewritePreservingMtime(t, target, []byte(`{"state":"two"}`))
 	s2 := mustSweep(t, dir)
 	t2 := t1.Add(time.Second)
@@ -229,7 +226,6 @@ func TestAppendReadChainBreakCrashAndTornTail(t *testing.T) {
 		Wrote: []FileRecord{}, Removed: []string{}, Next: "report",
 	}, t3)
 
-	// Simulated crash (unpaired start) + torn tail line.
 	t4 := t3.Add(time.Second)
 	step3 := t4.Format(time.RFC3339Nano)
 	mustAppendStart(t, jpath, &StartLine{
@@ -355,7 +351,6 @@ const (
 	bigJournalFirstPID = 1000
 )
 
-// writeBigJournal writes a journal past maxReadBytes and returns its path.
 func writeBigJournal(t *testing.T) string {
 	t.Helper()
 	t0 := time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)

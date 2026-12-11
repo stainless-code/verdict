@@ -22,17 +22,11 @@ const autoTestDiff = "diff --git a/n b/n\nindex 1..2 100644\n--- a/n\n+++ b/n\n@
 
 const autoTestOtherDiff = "diff --git a/n b/n\nindex 1..2 100644\n--- a/n\n+++ b/n\n@@ -1 +1 @@\n-a\n+c\n"
 
-// autoBundle writes one coherent bundle carrying the canonical test patch:
-// byte-bound full.diff and identity, a PR head record for targets, and a
-// local source record (with the requested repository) plus findings for
-// twins. Foreign twins pass repo "" to stamp a different repository.
 func autoBundle(t *testing.T, bundle, repo string, findings bool) {
 	t.Helper()
 	autoBundleAt(t, bundle, autoTestPatch, autoTestDiff, repo, findings)
 }
 
-// autoBundleAt is autoBundle with an explicit patch and diff, for the
-// changed-patch twin.
 func autoBundleAt(t *testing.T, bundle, patch, diff, repo string, findings bool) {
 	t.Helper()
 	autoBundleFiles(t, bundle, patch, diff)
@@ -43,8 +37,6 @@ func autoBundleAt(t *testing.T, bundle, patch, diff, repo string, findings bool)
 	autoTargetRecord(t, bundle)
 }
 
-// autoBundleFiles writes the byte-bound full.diff and identity shared by
-// targets and twins.
 func autoBundleFiles(t *testing.T, bundle, patch, diff string) {
 	t.Helper()
 	dir := ".verdict/state/" + bundle
@@ -65,8 +57,6 @@ func autoBundleFiles(t *testing.T, bundle, patch, diff string) {
 	}
 }
 
-// autoTwinRecords writes the local source record and findings store that
-// make a bundle an adoptable twin.
 func autoTwinRecords(t *testing.T, bundle, repo string, findings bool) {
 	t.Helper()
 	dir := ".verdict/state/" + bundle
@@ -86,8 +76,6 @@ func autoTwinRecords(t *testing.T, bundle, repo string, findings bool) {
 	}
 }
 
-// autoTargetRecord writes the PR head record that makes a bundle an adopt
-// target in the requested repository.
 func autoTargetRecord(t *testing.T, bundle string) {
 	t.Helper()
 	head := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -106,8 +94,6 @@ func autoRequest(from string) *Request {
 	return req
 }
 
-// autoCommander answers `git patch-id --stable` for the fixture diffs and
-// fails anything else exactly like an unavailable git.
 func autoCommander() core.Commander {
 	return &autoStubCommander{ids: map[string]string{
 		autoTestDiff:      autoTestPatch,
@@ -131,8 +117,6 @@ func (c *autoStubCommander) Run(_ context.Context, cmd *core.Command) (core.Resu
 	return core.Result{ExitCode: 1}, errors.New("cannot compute patch id")
 }
 
-// TestAdoptAutoMatch proves --from auto adopts exactly one twin and prints
-// the mapping with the patch id.
 func TestAdoptAutoMatch(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -158,8 +142,6 @@ func TestAdoptAutoMatch(t *testing.T) {
 	}
 }
 
-// TestAdoptAutoNoTwin proves zero twins refuse no-patch-match naming the
-// target patch id.
 func TestAdoptAutoNoTwin(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -173,8 +155,6 @@ func TestAdoptAutoNoTwin(t *testing.T) {
 	}
 }
 
-// TestAdoptAutoAmbiguous proves many twins refuse ambiguous-patch-match
-// naming the candidates.
 func TestAdoptAutoAmbiguous(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -190,8 +170,6 @@ func TestAdoptAutoAmbiguous(t *testing.T) {
 	}
 }
 
-// TestAdoptAutoNoTargetIdentity proves a target without identity refuses
-// no-patch-match with the re-fetch hint.
 func TestAdoptAutoNoTargetIdentity(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -208,8 +186,6 @@ func TestAdoptAutoNoTargetIdentity(t *testing.T) {
 	}
 }
 
-// TestAdoptAutoCrossRepoExcludes proves a same-patch twin from a foreign
-// repository is not a twin: patch identity never crosses repo boundaries.
 func TestAdoptAutoCrossRepoExcludes(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -221,8 +197,6 @@ func TestAdoptAutoCrossRepoExcludes(t *testing.T) {
 	}
 }
 
-// TestAdoptAutoStaleTwinExcludes proves a twin whose bytes no longer bind
-// its identity is not selected.
 func TestAdoptAutoStaleTwinExcludes(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -237,9 +211,6 @@ func TestAdoptAutoStaleTwinExcludes(t *testing.T) {
 	}
 }
 
-// TestAdoptLocalAutoSentinel proves a local bundle literally named
-// local-auto stays reachable as --from local-auto (the sentinel is matched
-// before the local- prefix rule).
 func TestAdoptLocalAutoSentinel(t *testing.T) {
 	st := &state{req: autoRequest("local-auto")}
 	dir, fromDir, display, ref := st.resolveAdoptDirs(context.Background())
@@ -251,9 +222,6 @@ func TestAdoptLocalAutoSentinel(t *testing.T) {
 	}
 }
 
-// TestAdoptAutoTamperedTwinExcludes proves a twin whose patch claim does
-// not reproduce the raw input is never selected, even with coherent hashes
-// and head in the requested repository.
 func TestAdoptAutoTamperedTwinExcludes(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -273,8 +241,6 @@ func TestAdoptAutoTamperedTwinExcludes(t *testing.T) {
 	}
 }
 
-// TestAdoptAutoTamperedTargetRefuses proves a target whose patch claim does
-// not reproduce its bytes refuses with the re-fetch hint.
 func TestAdoptAutoTamperedTargetRefuses(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

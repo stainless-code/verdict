@@ -64,20 +64,14 @@ type Content struct {
 }
 
 const (
-	// probeTimeout bounds the sandbox's proof run.
 	probeTimeout = 30 * time.Second
-	// killGrace is how long a program has to stop before it is killed.
-	killGrace = 2 * time.Second
-	// cleanupSlack is added to a run's deadline before a later run may sweep
-	// its directory.
+	killGrace    = 2 * time.Second
 	cleanupSlack = 10 * time.Minute
 
 	// maxFileSizeBlocks caps any file a program writes, in the shell's
 	// 512-byte blocks: 512 MiB in dash, 1 GiB where the shell counts 1 KiB.
 	maxFileSizeBlocks = 1 << 20
-	// cpuHardSlack is the CPU seconds between the signal a program may catch
-	// and the kill it cannot.
-	cpuHardSlack = 5
+	cpuHardSlack      = 5
 	// The exit statuses of a program a resource limit signaled: 128 plus
 	// SIGXCPU and SIGXFSZ.
 	exitCPU      = 152
@@ -85,23 +79,16 @@ const (
 
 	stderrTail = 400
 
-	// leftFD is the descriptor a Linux launch reports a process left behind
-	// on, the second extra file, and leftTries how often it looks while
-	// finished ones are collected.
 	leftFD    = "3"
 	leftTries = "20"
 
-	// probeScript proves the sandbox lets the program be read and run, the
-	// view be read and the private directory be written.
 	probeScript = `test -r . && test -x "$1" && : > "$TMPDIR/probe" && rm "$TMPDIR/probe"`
 
 	mib = 1 << 20
 )
 
-// launch is one prepared run.
 type launch struct {
-	ext *config.PersonalExtension
-	// tools maps each of the entry's tools to the verified copy of it.
+	ext   *config.PersonalExtension
 	tools map[string]string
 	box   box
 	files []string
@@ -130,7 +117,6 @@ func (h *Host) Scan(ctx context.Context, ext *config.PersonalExtension, content 
 	return h.read(l, output, content.Changed)
 }
 
-// start lays out one run's directory for a checked entry; done removes it.
 func (h *Host) start(ctx context.Context, ext *config.PersonalExtension, content Content) (*launch, func(), error) {
 	if runtime.GOOS != goosLinux && runtime.GOOS != goosDarwin {
 		return nil, nil, refuseExtensionf(codeSandbox, ext.Name, "%s has no OS sandbox verdict can run an extension in", runtime.GOOS)
@@ -145,14 +131,10 @@ func (h *Host) start(ctx context.Context, ext *config.PersonalExtension, content
 		done()
 		return nil, nil, err
 	}
-	// Other runs' content and copies are in there too.
 	l.box.deny = append(l.box.deny, cache)
 	return l, done, nil
 }
 
-// runDir makes the run's directory below verdict's own directory in the user
-// cache, outside the checkout and where no other user can write, sweeping what
-// killed runs left. cache is verdict's directory.
 func (h *Host) runDir(ext *config.PersonalExtension) (cache, run string, err error) {
 	home := hostsandbox.CacheHome(map[string]string{
 		"HOME":           hostsandbox.EnvLookup(h.Env, "HOME"),
@@ -165,7 +147,6 @@ func (h *Host) runDir(ext *config.PersonalExtension) (cache, run string, err err
 	dir := filepath.Join(cache, "extensions")
 	root := h.Root
 	if root == "" {
-		// Nothing is reviewed, so no directory is inside it.
 		root = filepath.Join(dir, "no-checkout")
 	} else if contenttree.Inside(root, dir) {
 		return "", "", jq.NewErrf("%s is inside the reviewed checkout — set XDG_CACHE_HOME outside it", dir)
@@ -186,8 +167,6 @@ func (h *Host) runDir(ext *config.PersonalExtension) (cache, run string, err err
 	return cache, run, err //nolint:wrapcheck // contenttree seals its own messages
 }
 
-// prepare lays out the run: the content view, the verified copies of the
-// program and its tools, and the private writable directory.
 func (h *Host) prepare(ctx context.Context, ext *config.PersonalExtension, run string, content Content) (*launch, error) {
 	b := box{
 		view: filepath.Join(run, "view"), bin: filepath.Join(run, "bin"), tmp: filepath.Join(run, "tmp"),
@@ -215,10 +194,7 @@ func (h *Host) prepare(ctx context.Context, ext *config.PersonalExtension, run s
 	return &launch{ext: ext, box: b, tools: tools, files: files}, nil
 }
 
-// lay makes the run's directories, and returns the path of each tool's copy and
-// the copies in the order of [pins].
 func (b *box) lay(ext *config.PersonalExtension) (tools map[string]string, copies []string, err error) {
-	// A directory each, so a tool keeps the name it was installed under.
 	copies = []string{b.program}
 	dirs := []string{b.view, b.bin, b.tmp, filepath.Join(b.tmp, hostsandbox.CacheDir), filepath.Join(b.bin, "tools")}
 	tools = map[string]string{}
@@ -235,8 +211,6 @@ func (b *box) lay(ext *config.PersonalExtension) (tools map[string]string, copie
 	return tools, copies, nil
 }
 
-// execute proves the sandbox, runs the program in it over input and returns
-// its output, which it returns beside the refusal of a run that ended badly.
 func (h *Host) execute(ctx context.Context, l *launch, input []byte) ([]byte, error) {
 	name := l.ext.Name
 	probeCtx, cancelProbe := context.WithTimeout(ctx, probeTimeout)
@@ -262,7 +236,6 @@ func (h *Host) run(ctx context.Context, l *launch, input []byte) ([]byte, error)
 	ext := l.ext
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(ext.TimeoutSeconds)*time.Second)
 	defer cancel()
-	// Output past the cap stops the program rather than being dropped.
 	stdout := &capped{limit: MaxOutputBytes, over: cancel}
 	cmd := &core.Command{
 		Argv: []string{shell, "-c", limitScript(ext, runtime.GOOS), "verdict-limits", l.box.program},
@@ -275,7 +248,6 @@ func (h *Host) run(ctx context.Context, l *launch, input []byte) ([]byte, error)
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case err != nil:
-		// It never ran, so nothing here says how the program behaves.
 		return nil, refuseExtensionf(codeSandbox, ext.Name, "the program could not be run: %v", err)
 	}
 	return stdout.buf.Bytes(), h.classify(ext, &res, stdout)
@@ -305,7 +277,6 @@ done
 exit "$status"`
 }
 
-// messages are the hello and the request of one run.
 func (l *launch) messages(changed []Changed) (*hostHello, *scanRequest) {
 	ext := l.ext
 	if changed == nil {
@@ -327,8 +298,6 @@ func (h *Host) request(l *launch, changed []Changed) ([]byte, error) {
 	return requestLines(l.messages(changed))
 }
 
-// classify refuses every way a run can end other than a clean exit within its
-// limits. A program that failed and said why is quoted.
 func (h *Host) classify(ext *config.PersonalExtension, res *core.Result, stdout *capped) error {
 	if ref := passedLimit(ext, res, stdout); ref != nil {
 		return ref
@@ -342,7 +311,6 @@ func (h *Host) classify(ext *config.PersonalExtension, res *core.Result, stdout 
 	return nil
 }
 
-// passedLimit is the refusal of a run a limit ended, nil for any other.
 func passedLimit(ext *config.PersonalExtension, res *core.Result, stdout *capped) *core.RefusalError {
 	name := ext.Name
 	switch {
@@ -364,7 +332,6 @@ func passedLimit(ext *config.PersonalExtension, res *core.Result, stdout *capped
 	return nil
 }
 
-// exited is the refusal of a non-zero exit.
 func (h *Host) exited(ext *config.PersonalExtension, res *core.Result, stdout *capped) error {
 	if _, bad := parseReply(stdout.buf.Bytes(), ext.Kind, ext.Name); bad != nil && bad.Code != codeBadOutput {
 		return refuseExtensionf(bad.Code, ext.Name, "the program exited %d: %s", res.ExitCode, h.redact(bad.reason))
@@ -372,7 +339,6 @@ func (h *Host) exited(ext *config.PersonalExtension, res *core.Result, stdout *c
 	return refuseExtensionf(codeFailed, ext.Name, "the program exited %d: %s", res.ExitCode, h.tail(res.Stderr))
 }
 
-// confined runs cmd inside the sandbox.
 func (h *Host) confined(ctx context.Context, l *launch, cmd *core.Command) (core.Result, error) {
 	if runtime.GOOS != goosDarwin {
 		return h.bwrapped(ctx, l, cmd)
@@ -385,9 +351,6 @@ func (h *Host) confined(ctx context.Context, l *launch, cmd *core.Command) (core
 	return h.Commander.Run(ctx, cmd) //nolint:wrapcheck // the caller words the failure
 }
 
-// bwrapped runs cmd under bubblewrap, held until its mounts are checked
-// ([hostsandbox.Gate]) and made again while bubblewrap ends before the program
-// could start.
 func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core.Result, error) {
 	plan, err := l.box.bwrap()
 	if err != nil {
@@ -398,7 +361,6 @@ func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core
 		return core.Result{}, err
 	}
 	defer func() { _ = left.Close() }()
-	// The first extra file is [leftFD].
 	launch := &hostsandbox.Launch{
 		Argv: append(plan.prefix, cmd.Argv...), Extra: []*os.File{left}, Hidden: plan.hidden, Unmoved: plan.unmoved,
 		Rules: hostsandbox.Rules{CountedMemory: true}, Remedy: "move files out of the directories the sandbox rebuilds",
@@ -406,7 +368,6 @@ func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core
 	res, refused, err := hostsandbox.Run(ctx, launch, func(argv []string, files []*os.File) (core.Result, error) {
 		held := *cmd
 		held.Argv, held.ExtraFiles = argv, files
-		// An attempt that ended unstarted read none of its input.
 		if again, ok := held.Stdin.(io.Seeker); ok {
 			_, _ = again.Seek(0, io.SeekStart) //nolint:errcheck // a reader that cannot rewind is read from where it stands
 		}
@@ -419,15 +380,12 @@ func (h *Host) bwrapped(ctx context.Context, l *launch, cmd *core.Command) (core
 	return res, err //nolint:wrapcheck // as above
 }
 
-// markLeftBehind marks a run whose launch reported a process left behind, as
-// the watchdog marks one it finds on macOS.
 func markLeftBehind(res *core.Result, left *os.File) {
 	if info, err := left.Stat(); (err != nil || info.Size() > 0) && !res.TimedOut {
 		res.TimedOut, res.Decoy = true, true
 	}
 }
 
-// unnamedFile is a new temporary file that only its descriptor reaches.
 func unnamedFile() (*os.File, error) {
 	f, err := os.CreateTemp("", "verdict-left-*")
 	if err != nil {
@@ -440,13 +398,10 @@ func unnamedFile() (*os.File, error) {
 	return f, nil
 }
 
-// redact removes secrets and control characters from a program's text and
-// keeps it on one line.
 func (h *Host) redact(text string) string {
 	return core.FoldLine(verifycore.SanitizeTail(text, h.Env))
 }
 
-// tail is the redacted end of a program's output, for a refusal.
 func (h *Host) tail(text string) string {
 	text = strings.TrimSpace(h.redact(strings.TrimSpace(text)))
 	if text == "" {
@@ -462,7 +417,6 @@ func (h *Host) tail(text string) string {
 	return "…" + text[cut:]
 }
 
-// capped keeps the first limit bytes and calls over once when more arrive.
 type capped struct {
 	over     func()
 	buf      bytes.Buffer
@@ -470,8 +424,6 @@ type capped struct {
 	exceeded bool
 }
 
-// Write implements [io.Writer]. It never fails: a failed write would hide how
-// the program ended behind the copy error.
 func (c *capped) Write(p []byte) (int, error) {
 	n := len(p)
 	if room := c.limit - c.buf.Len(); n > room {

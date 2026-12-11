@@ -2,9 +2,6 @@ package initcore
 
 import "testing"
 
-// TestPresetGitignoreCoversBacktest pins the scaffolded ignore body: review
-// state, mined backtest artifacts, the local index, and the incident ledger's
-// lock stay local, and the tracked configuration stays reviewable.
 func TestPresetGitignoreCoversBacktest(t *testing.T) {
 	t.Parallel()
 	files := presetFiles(presets["standard"])

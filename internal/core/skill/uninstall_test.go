@@ -11,8 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/skill"
 )
 
-// TestUninstallRemovesOwnedAndKeepsForeign pins the foreign-file contract.
-//
 //nolint:revive // the test walks the removal arm
 func TestUninstallRemovesOwnedAndKeepsForeign(t *testing.T) {
 	t.Parallel()
@@ -47,8 +45,6 @@ func TestUninstallRemovesOwnedAndKeepsForeign(t *testing.T) {
 	}
 }
 
-// TestUninstallRefusesForeignWithoutForce pins the no-receipt refusal.
-//
 //nolint:revive // the refusal and dry-run arms read as one block
 func TestUninstallRefusesForeignWithoutForce(t *testing.T) {
 	t.Parallel()
@@ -83,7 +79,6 @@ func TestUninstallRefusesForeignWithoutForce(t *testing.T) {
 	}
 }
 
-// TestUninstallForceRemovesOnlyInventory pins the --force boundary.
 func TestUninstallForceRemovesOnlyInventory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -114,7 +109,6 @@ func TestUninstallForceRemovesOnlyInventory(t *testing.T) {
 	}
 }
 
-// TestUninstallDryRunWritesNothing pins the dry-run plan and its no-write.
 func TestUninstallDryRunWritesNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -139,7 +133,6 @@ func TestUninstallDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-// TestUninstallNotInstalled pins the absent-target refusal.
 func TestUninstallNotInstalled(t *testing.T) {
 	t.Parallel()
 	req := newRequest(t)
@@ -150,7 +143,6 @@ func TestUninstallNotInstalled(t *testing.T) {
 	}
 }
 
-// TestUninstallRefusesConflictBeforeDeleting pins the preflight.
 func TestUninstallRefusesConflictBeforeDeleting(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -175,9 +167,6 @@ func TestUninstallRefusesConflictBeforeDeleting(t *testing.T) {
 	}
 }
 
-// TestUninstallRefusesPayloadDirEscapingTheTarget pins the root boundary: an
-// inventory subdirectory that links outside the target is a conflict in every
-// mode and never touches the file it reaches.
 func TestUninstallRefusesPayloadDirEscapingTheTarget(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -233,8 +222,6 @@ func assertEscapeRefusal(t *testing.T, req *skill.Request, label, target, outsid
 	}
 }
 
-// TestUninstallRefusesSymlinkedTarget pins the symlink wording and that the
-// directory behind the link is untouched.
 func TestUninstallRefusesSymlinkedTarget(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -260,8 +247,6 @@ func TestUninstallRefusesSymlinkedTarget(t *testing.T) {
 	}
 }
 
-// TestUninstallAgents pins one removal per named agent.
-//
 //nolint:revive // the test walks the multi-agent arm
 func TestUninstallAgents(t *testing.T) {
 	t.Parallel()
@@ -294,8 +279,6 @@ func TestUninstallAgents(t *testing.T) {
 	}
 }
 
-// TestUninstallAgentsDedupesByResolvedTarget pins that two agent names mapped
-// to one skills dir remove it once and report the first name.
 func TestUninstallAgentsDedupesByResolvedTarget(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"HOME": t.TempDir()}

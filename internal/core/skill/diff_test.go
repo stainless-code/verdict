@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// TestUnifiedDiffReplacesOneLine pins the hunk header and body.
 func TestUnifiedDiffReplacesOneLine(t *testing.T) {
 	t.Parallel()
 	got, truncated := unifiedDiff("SKILL.md", []byte("alpha\nbeta\ngamma\n"), []byte("alpha\nBETA\ngamma\n"), DiffCapBytes)
@@ -18,7 +17,6 @@ func TestUnifiedDiffReplacesOneLine(t *testing.T) {
 	}
 }
 
-// TestUnifiedDiffPureInsertHeader pins the empty-old header convention.
 func TestUnifiedDiffPureInsertHeader(t *testing.T) {
 	t.Parallel()
 	got, _ := unifiedDiff("x", nil, []byte("a\nb\n"), DiffCapBytes)
@@ -28,7 +26,6 @@ func TestUnifiedDiffPureInsertHeader(t *testing.T) {
 	}
 }
 
-// TestUnifiedDiffTruncates pins the cap and its explicit marker.
 func TestUnifiedDiffTruncates(t *testing.T) {
 	t.Parallel()
 	got, truncated := unifiedDiff("x", nil, []byte("a\nb\nc\n"), 20)

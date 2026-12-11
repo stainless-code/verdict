@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// hugePullHost answers the anonymous reads of a pull request whose diff the
-// host refuses to render.
 type hugePullHost struct{ scriptCmd }
 
 func (h *hugePullHost) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
@@ -23,8 +21,6 @@ func (h *hugePullHost) Run(_ context.Context, cmd *core.Command) (core.Result, e
 	return core.Result{Stdout: "{}"}, nil
 }
 
-// TestRunUpstreamRefusalNamesNoRangeFlag proves a diff the host will not
-// render is reported without fetch's advice: demo takes no range flag.
 func TestRunUpstreamRefusalNamesNoRangeFlag(t *testing.T) {
 	t.Parallel()
 	env := newDemoEnv(t, "https://github.com/acme/app/pull/7", "claude", "claude", "curl")

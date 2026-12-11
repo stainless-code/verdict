@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestUninstallCommandQuotesPaths proves each path hint quotes a spaced dir, so
-// the printed command still resolves when copied.
 func TestUninstallCommandQuotesPaths(t *testing.T) {
 	t.Parallel()
 	t.Run("project root with a space", func(t *testing.T) {
@@ -48,9 +46,6 @@ func spacedProject(t *testing.T) string {
 	return root
 }
 
-// TestSkillUninstallCommandOwnsTheSkillDecision pins the refusal's branch:
-// the resolved verdict root reports its command, and any other skills dir
-// reports false with no command text to render.
 func TestSkillUninstallCommandOwnsTheSkillDecision(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()

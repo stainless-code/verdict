@@ -10,8 +10,7 @@ import (
 	"testing"
 )
 
-// The shared fixture is a real race case. Its bug line is added by the diff,
-// and the finding names only the built-in phrase the spelled diff carries.
+// The shared fixture is a real race case.
 const (
 	CaseID    = "race-filter"
 	RunID     = "race-run"
@@ -66,8 +65,7 @@ func findings(body string) string {
 
 const sampling = `{"run_id":"race-run","k":1,"repeats":%d,"sample":%d,"severity_weights":{"critical":25,"important":5,"informational":1}}`
 
-// SpelledDiff adds the bug line and carries the race phrase in a comment,
-// the shape a real race-fix diff has.
+// SpelledDiff adds the bug line and carries the race phrase in a comment.
 const SpelledDiff = `diff --git a/pool.go b/pool.go
 --- a/pool.go
 +++ b/pool.go
@@ -103,7 +101,7 @@ func Sample(t *testing.T, dir string, sample, repeats int) {
 }
 
 // Review writes the replay-bundle part of a corpus bundle: findings and the
-// reviewed diff, with no manifest (backtest score builds its case in memory).
+// reviewed diff, with no manifest.
 func Review(t *testing.T, dir, diff, body string) {
 	t.Helper()
 	write(t, dir, "full.diff", diff)

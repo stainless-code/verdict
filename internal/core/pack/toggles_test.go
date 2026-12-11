@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// toggleFixture is a small two-pack builtin layer plus one repo pack, so a
-// toggle's reach is visible: it may drop a builtin pack, a builtin lens, or a
-// builtin rule, and never an org or repo one.
 func toggleFixture(t *testing.T) []Origin {
 	t.Helper()
 	return []Origin{
@@ -22,9 +19,6 @@ func toggleFixture(t *testing.T) []Origin {
 	}
 }
 
-// TestApplyTogglesMergeBuiltinOff proves `merge_builtin: false` drops the whole
-// builtin layer, keeps org and repo packs, and reports the one toggle it
-// applied.
 func TestApplyTogglesMergeBuiltinOff(t *testing.T) {
 	t.Parallel()
 	off := false
@@ -37,8 +31,6 @@ func TestApplyTogglesMergeBuiltinOff(t *testing.T) {
 	}
 }
 
-// TestApplyTogglesPackNamesAndSlugs proves a pack toggle answers to its full
-// name and its slug, and leaves every other layer alone.
 func TestApplyTogglesPackNamesAndSlugs(t *testing.T) {
 	t.Parallel()
 	for _, id := range []string{"verdict/go", "go"} {
@@ -52,8 +44,6 @@ func TestApplyTogglesPackNamesAndSlugs(t *testing.T) {
 	}
 }
 
-// TestApplyTogglesLensAndRule proves the finer toggles: a lens id drops only
-// that lens, and a rule id drops only that rule.
 func TestApplyTogglesLensAndRule(t *testing.T) {
 	t.Parallel()
 	lensOff := ApplyToggles(toggleFixture(t), Toggles{DisableLenses: []string{"go"}})
@@ -72,8 +62,6 @@ func TestApplyTogglesLensAndRule(t *testing.T) {
 	}
 }
 
-// TestApplyTogglesDropsEmptiedPack proves a pack left with no lens and no rule
-// stops existing, so a disabled-out pack cannot linger as an empty row.
 func TestApplyTogglesDropsEmptiedPack(t *testing.T) {
 	t.Parallel()
 	origins := []Origin{{Layer: LayerBuiltin, Source: "builtin:sql", Pack: togglePack(t, "verdict/sql", "sql", "")}}
@@ -83,8 +71,6 @@ func TestApplyTogglesDropsEmptiedPack(t *testing.T) {
 	}
 }
 
-// TestApplyTogglesWarnsOnUnknownIDs proves a stale toggle is surfaced, never
-// fatal: a renamed builtin id must not refuse a review.
 func TestApplyTogglesWarnsOnUnknownIDs(t *testing.T) {
 	t.Parallel()
 	got := ApplyToggles(toggleFixture(t), Toggles{
@@ -105,8 +91,6 @@ func TestApplyTogglesWarnsOnUnknownIDs(t *testing.T) {
 	}
 }
 
-// TestApplyTogglesCopiesTheLoadedTree proves the toggle filter never edits the
-// packs the caller holds: the same loaded tree still lists everything.
 func TestApplyTogglesCopiesTheLoadedTree(t *testing.T) {
 	t.Parallel()
 	origins := toggleFixture(t)
@@ -116,8 +100,6 @@ func TestApplyTogglesCopiesTheLoadedTree(t *testing.T) {
 	}
 }
 
-// TestTogglesFromConfig proves the configuration section maps onto the loader
-// toggles, and an absent section turns nothing off.
 func TestTogglesFromConfig(t *testing.T) {
 	t.Parallel()
 	if got := TogglesFromConfig(nil); got.MergeBuiltin != nil || len(got.DisablePacks) != 0 {
@@ -134,7 +116,6 @@ func TestTogglesFromConfig(t *testing.T) {
 	}
 }
 
-// togglePack builds a one-lens/one-rule builtin pack fixture.
 func togglePack(t *testing.T, name, lens, rule string) *Pack {
 	t.Helper()
 	manifest := `{"schema_version":"1","name":"` + name + `","version":"1.0.0",` +
@@ -150,7 +131,6 @@ func togglePack(t *testing.T, name, lens, rule string) *Pack {
 	return loadFixture(t, files)
 }
 
-// originNames renders the loaded pack names in order.
 func originNames(origins []Origin) []string {
 	out := make([]string, 0, len(origins))
 	for _, origin := range origins {
@@ -161,7 +141,6 @@ func originNames(origins []Origin) []string {
 	return out
 }
 
-// packNamed finds one origin's pack by name.
 func packNamed(origins []Origin, name string) *Pack {
 	for _, origin := range origins {
 		if origin.Pack != nil && origin.Pack.Name == name {
@@ -171,7 +150,6 @@ func packNamed(origins []Origin, name string) *Pack {
 	return nil
 }
 
-// lensIDsOfOrigin renders one pack's lens ids after a toggle pass.
 func lensIDsOfOrigin(origins []Origin, name string) []string {
 	p := packNamed(origins, name)
 	if p == nil {
@@ -180,7 +158,6 @@ func lensIDsOfOrigin(origins []Origin, name string) []string {
 	return lensIDsOf(p)
 }
 
-// ruleIDsOfOrigin renders one pack's rule ids after a toggle pass.
 func ruleIDsOfOrigin(origins []Origin, name string) []string {
 	p := packNamed(origins, name)
 	if p == nil {
@@ -189,8 +166,6 @@ func ruleIDsOfOrigin(origins []Origin, name string) []string {
 	return ruleIDsOf(p)
 }
 
-// TestUnmatchedToggleWarningHasNoTypo proves the warning text names the entry
-// once and in its own kind's words.
 func TestUnmatchedToggleWarningHasNoTypo(t *testing.T) {
 	t.Parallel()
 	got := ApplyToggles(toggleFixture(t), Toggles{DisablePacks: []string{"verdict/nope"}})

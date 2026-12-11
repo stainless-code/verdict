@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestSafePatchPathColonIsAStreamOnWindows pins the one spelling whose meaning
-// depends on the platform: `a:b` names a stream of `a` on Windows and a plain
-// file elsewhere. Both are checked here, whatever runs the test.
 func TestSafePatchPathColonIsAStreamOnWindows(t *testing.T) {
 	t.Parallel()
 	if ref := safePatchPath("notes.txt:hidden", true); ref == nil || ref.Code != CodePatchUnsafe {
@@ -18,8 +15,6 @@ func TestSafePatchPathColonIsAStreamOnWindows(t *testing.T) {
 	}
 }
 
-// TestParsePatchRefusesAWindowsAliasTwice pins the names Windows folds onto one
-// file: two sections for it would edit it twice from the same base.
 func TestParsePatchRefusesAWindowsAliasTwice(t *testing.T) {
 	t.Parallel()
 	section := func(name string) string {

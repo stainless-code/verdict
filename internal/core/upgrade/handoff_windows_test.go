@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// TestWaitProcessReturnsForExitedChild proves WaitForSingleObject on an
-// already-exited parent signals immediately instead of polling to the budget.
 func TestWaitProcessReturnsForExitedChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

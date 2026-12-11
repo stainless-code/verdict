@@ -1,14 +1,9 @@
 // Package initcore is the init verb's domain service: the guided offline
 // scaffolder that writes the typed `.verdict/config.json` with style
 // presets beside the `.verdict/kb.jsonl` starter and the tracked-shape
-// `.verdict/.gitignore`, then runs check-tree validation. With `--ci github`,
-// `--ci forgejo`, or `--ci gitlab` it also writes the every-PR workflow, and on
-// GitLab a minimal root pipeline that includes it — created only when the
-// project has none, because an existing root belongs to the operator. Existing
-// files print a preview and need --yes/--force (or, in human mode, an
-// interactive confirm) before overwrite — the never-prompts doctrine holds:
-// machine mode never prompts, even on a TTY. internal/scaffold owns argv
-// parsing, stdin, envelope rendering, and exit mapping.
+// `.verdict/.gitignore`, then runs check-tree validation. With `--ci` it also
+// writes the every-PR workflow. Existing files need --yes/--force before
+// overwrite; machine mode never prompts.
 package initcore
 
 import (
@@ -41,33 +36,23 @@ const (
 	codeBadBudget    = "bad-budget"
 	codeBadPreset    = "bad-preset"
 	codeUnknownAgent = "unknown-agent"
-	// CodeNeedsConfirm is the refusal the adapter annotates: the re-enter
-	// command it prints must carry the --yes this run did not.
-	CodeNeedsConfirm = "needs-confirm"
-	reviewDotName    = ".verdict"
-	newlineStr       = "\n"
-	// humanRaw is the human stream's pass-through format: rendered bytes reach
-	// the operator exactly as the render produced them.
-	humanRaw        = "%s"
-	scaffoldDirPerm = 0o777
-	// The workflow flags an unscoped request can carry, spelled as the CLI
-	// spells them: the refusal a facade caller reads matches the argv one.
+	// CodeNeedsConfirm is the refusal for an overwrite that needs --yes.
+	CodeNeedsConfirm   = "needs-confirm"
+	reviewDotName      = ".verdict"
+	newlineStr         = "\n"
+	humanRaw           = "%s"
+	scaffoldDirPerm    = 0o777
 	flagCommentTrigger = "--comment-trigger"
 	flagPrint          = "--print"
 	flagAgent          = "--agent"
 	flagKeySecret      = "--key-secret"
-	// The four answers a scaffold path can give: absent, already current,
-	// written by an older run, or — for a root pipeline only — the operator's
-	// own file, which init reports and never writes.
-	statusCreate    = "create"
-	statusKeep      = "keep"
-	statusOverwrite = "overwrite"
-	statusPresent   = "present"
+	statusCreate       = "create"
+	statusKeep         = "keep"
+	statusOverwrite    = "overwrite"
+	statusPresent      = "present"
 )
 
-// Request carries the resolved init invocation: the shared runtime (env,
-// clock, progress, commander), the preset and confirm inputs, the
-// adapter-routed streams, and the stdin answer seam.
+// Request carries the resolved init invocation.
 type Request struct { //nolint:govet // the transport contract keeps its field order
 	core.ReadRequest
 	Preset      string `enum:"chill|standard|strict"`
@@ -77,20 +62,17 @@ type Request struct { //nolint:govet // the transport contract keeps its field o
 	Yes         bool
 	Interactive bool
 	Print       bool
-	// CommentTrigger adds the opt-in `/verdict` pull-request comment re-run to
-	// a GitHub workflow. It is a GitHub `issue_comment` event, so any other
-	// provider refuses rather than rendering a file that host would ignore.
+	// CommentTrigger adds the opt-in `/verdict` comment re-run to a GitHub
+	// workflow.
 	CommentTrigger bool
-	// Machine is the --json mode: stdout carries exactly one envelope, so a
-	// --print payload goes only in the data slot.
+	// Machine is the --json mode.
 	Machine    bool
 	Human      io.Writer
 	Diag       io.Writer
 	ReadAnswer func() string
 }
 
-// Response carries the completed scaffold: the envelope inputs and the typed
-// data profile.
+// Response carries the completed scaffold.
 type Response struct {
 	At       string
 	Next     string
@@ -99,8 +81,8 @@ type Response struct {
 	ExitCode int
 }
 
-// Data is the init envelope's data profile. The CI fields are present only on
-// a --ci run, so a plain init keeps its envelope byte-identical.
+// Data is the init envelope's data profile. The CI fields are present only
+// on a --ci run.
 type Data struct {
 	Preset         string
 	BudgetUSD      string
@@ -164,11 +146,8 @@ func fileValues(files []string) []any {
 }
 
 type state struct { //nolint:govet // init service state is allocated once per invocation
-	req *Request
-	ci  *ciProvider
-	// rootBody is the second planned file a provider with a root pipeline
-	// renders, and rootState is its relation to what is on disk. Both stay empty
-	// for a single-file provider.
+	req       *Request
+	ci        *ciProvider
 	rootBody  []byte
 	rootState string
 	warnings  []string
@@ -176,8 +155,7 @@ type state struct { //nolint:govet // init service state is allocated once per i
 	next      string
 	data      *Data
 	exit      int
-	// share is the verify.share proposal the checkout's lockfiles imply.
-	share []string
+	share     []string
 }
 
 // Run executes `init --preset <chill|standard|strict> [--yes]`.
@@ -230,18 +208,13 @@ type presetVals struct {
 	panel  string
 }
 
-// presets pin a panel roster `verdict panel` accepts (a synthesizer plus at
-// least one verifier) and a budget guard that grows with strictness: a deeper
-// panel runs more models per review, so a tighter guard would refuse it.
 var presets = map[string]presetVals{
 	"chill":    {budget: "0.10", kbMin: "10", kbRate: "0.7", panel: ""},
 	"standard": {budget: "0.50", kbMin: "5", kbRate: "0.5", panel: "lead\nlens-1"},
 	"strict":   {budget: "2.00", kbMin: "3", kbRate: "0.3", panel: "lead\nlens-1\nlens-2"},
 }
 
-// PresetValues lists every --preset value in the order the hints print them,
-// read from the preset table itself so the picker and the usage text cannot
-// offer a value init would refuse.
+// PresetValues lists every --preset value in the order the hints print them.
 func PresetValues() []string {
 	names := make([]string, 0, len(presets))
 	for name := range presets {
@@ -251,19 +224,14 @@ func PresetValues() []string {
 	return names
 }
 
-// configName is the typed control file init scaffolds first.
 const configName = "config.json"
 
 var targets = []string{configName, "kb.jsonl", gitignoreName}
 
-// reviewDot is the reviewed repository root's state directory: every
-// scaffold read, write, preview, and validation anchors here, so a
-// subdirectory invocation never forks the configuration.
 func (st *state) reviewDot() string {
 	return filepath.Join(st.req.RepoRootPath(), reviewDotName)
 }
 
-// reviewPath names one scaffold file under the reviewed repository root.
 func (st *state) reviewPath(name string) string { return filepath.Join(st.reviewDot(), name) }
 
 func (st *state) runInit(ctx context.Context) *core.RefusalError {
@@ -278,8 +246,6 @@ func (st *state) runInit(ctx context.Context) *core.RefusalError {
 	return st.writeScaffold(ctx, vals, workflow)
 }
 
-// plan resolves the preset and renders the workflow, or answers the refusal
-// that stops the run before anything touches disk.
 func (st *state) plan() (presetVals, []byte, *core.RefusalError) {
 	vals, ref := st.resolvePreset()
 	if ref != nil {
@@ -304,12 +270,6 @@ func (st *state) plan() (presetVals, []byte, *core.RefusalError) {
 	return vals, workflow, nil
 }
 
-// unscopedRefusal is the service-side twin of the CLI's --ci-scoped usage
-// error: a workflow setting without a provider describes a file nothing would
-// render, so it refuses instead of being dropped. The CLI rejects it from argv,
-// but the facade and any later adapter hand these fields over directly; a
-// silently ignored `CommentTrigger: true` would be a promise the run never
-// kept.
 func (st *state) unscopedRefusal() *core.RefusalError {
 	if st.req.CommentTrigger {
 		return st.refuse(codeBadSettings, flagCommentTrigger+" needs --ci github")
@@ -329,8 +289,6 @@ func (st *state) unscopedRefusal() *core.RefusalError {
 	return nil
 }
 
-// writeScaffold previews, confirms, writes the controls and the workflow, then
-// reports the tree check and the next step.
 func (st *state) writeScaffold(ctx context.Context, vals presetVals, workflow []byte) *core.RefusalError {
 	if st.req.Commander != nil {
 		st.share = proposedShares(ctx, contenttree.Git{Cmdr: st.req.Commander, Root: st.req.RepoRootPath()})
@@ -353,8 +311,6 @@ func (st *state) writeScaffold(ctx context.Context, vals presetVals, workflow []
 	return nil
 }
 
-// planWrites resolves both planned files' statuses before anything touches disk
-// and previews them: a refused or aborted run then leaves no directory behind.
 func (st *state) planWrites(wants map[string]string, workflow []byte) (string, []string, bool, *core.RefusalError) {
 	wfStatus, ref := st.workflowStatus(workflow)
 	if ref != nil {
@@ -368,9 +324,6 @@ func (st *state) planWrites(wants map[string]string, workflow []byte) (string, [
 	return wfStatus, statuses, needOverwrite, nil
 }
 
-// writeScaffoldFiles confirms, writes the controls, and publishes the owned
-// file before the root pipeline that includes it. An existing root never needs
-// the confirm: init reports it and writes nothing there.
 func (st *state) writeScaffoldFiles(
 	wants map[string]string, workflow []byte, wfStatus string, needOverwrite bool,
 ) (int, bool, *core.RefusalError) {
@@ -387,10 +340,6 @@ func (st *state) writeScaffoldFiles(
 	return 0, false, st.publishRoot()
 }
 
-// planRootStatus resolves the root pipeline's relation to the rendered bytes,
-// before .verdict/ exists: a path init will not write refuses here, so the run
-// leaves nothing behind. The status is read, never a reason to confirm — init
-// does not write an existing root.
 func (st *state) planRootStatus() *core.RefusalError {
 	if st.rootBody == nil {
 		return nil
@@ -403,7 +352,6 @@ func (st *state) planRootStatus() *core.RefusalError {
 	return nil
 }
 
-// publishWorkflowIfAny writes the workflow when the run asked for one.
 func (st *state) publishWorkflowIfAny(workflow []byte, status string) *core.RefusalError {
 	if workflow == nil {
 		return nil
@@ -411,11 +359,6 @@ func (st *state) publishWorkflowIfAny(workflow []byte, status string) *core.Refu
 	return st.writeWorkflow(workflow, status)
 }
 
-// workflowStatus reads the committed workflow's relation to the rendered
-// bytes. Every component is pinned below the repository root, so a symlinked
-// or non-directory workflow directory, or a symlinked workflow, refuses even
-// when a matching file sits behind it — and refuses before .verdict/ is
-// created.
 func (st *state) workflowStatus(workflow []byte) (string, *core.RefusalError) {
 	if workflow == nil {
 		return "", nil
@@ -428,7 +371,6 @@ func (st *state) workflowStatus(workflow []byte) (string, *core.RefusalError) {
 	return st.confinedWorkflowStatus(root, workflow)
 }
 
-// confinedWorkflowStatus compares the workflow below an opened repository root.
 func (st *state) confinedWorkflowStatus(root *os.Root, workflow []byte) (string, *core.RefusalError) {
 	for _, dir := range st.ci.dirs {
 		present, ref := st.workflowDirPresent(root, dir)
@@ -447,7 +389,6 @@ func (st *state) confinedWorkflowStatus(root *os.Root, workflow []byte) (string,
 	return st.workflowFileStatus(parent, workflow)
 }
 
-// workflowDirPresent reports whether dir exists below root as a real directory.
 func (st *state) workflowDirPresent(root *os.Root, dir string) (bool, *core.RefusalError) {
 	info, err := root.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -459,8 +400,6 @@ func (st *state) workflowDirPresent(root *os.Root, dir string) (bool, *core.Refu
 	return true, nil
 }
 
-// workflowFileStatus compares the workflow inside an already-pinned workflow
-// directory. A path that is not a regular file is refused rather than followed.
 func (st *state) workflowFileStatus(parent *os.Root, workflow []byte) (string, *core.RefusalError) {
 	info, err := parent.Lstat(st.ci.base)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -480,7 +419,6 @@ func (st *state) workflowFileStatus(parent *os.Root, workflow []byte) (string, *
 	return statusOverwrite, nil
 }
 
-// readConfinedWorkflow reads the committed workflow through the pinned parent.
 func (st *state) readConfinedWorkflow(parent *os.Root) ([]byte, *core.RefusalError) {
 	f, err := readcommon.OpenRegularNoSymlinkIn(parent, st.ci.base)
 	if err != nil {
@@ -494,8 +432,6 @@ func (st *state) readConfinedWorkflow(parent *os.Root) ([]byte, *core.RefusalErr
 	return cur, nil
 }
 
-// writeWorkflow publishes the rendered workflow, creating the name or
-// replacing a confirmed one.
 func (st *state) writeWorkflow(workflow []byte, status string) *core.RefusalError {
 	if status == statusKeep {
 		st.humanf("keep: %s (already up to date)\n", st.ci.path())
@@ -526,12 +462,6 @@ func (st *state) publishWorkflow(parent *os.Root, base string, workflow []byte, 
 	return nil
 }
 
-// workflowParent opens the provider's workflow directory through [os.Root],
-// creating the directory components only when absent and refusing a symlinked
-// or non-directory component: the workflow is a committed file, so init never
-// writes it through a link. Traversal stays strictly below the repository
-// root, so a repository reached through a symlinked ancestor (a /var or
-// workspace link above it) still writes normally.
 func (st *state) workflowParent() (*os.Root, string, *core.RefusalError) {
 	root, err := os.OpenRoot(st.req.RepoRootPath())
 	if err != nil {
@@ -569,9 +499,6 @@ func (st *state) workflowRefusal() *core.RefusalError {
 		"init could not write "+st.ci.path()+" (symlinked path, or storage not writable?)")
 }
 
-// rootStatus reads the root pipeline's relation to the rendered bytes. The
-// component is pinned at the repository root, so a symlink, a directory, or any
-// other non-regular file there refuses before .verdict/ exists.
 func (st *state) rootStatus() (string, *core.RefusalError) {
 	root, err := os.OpenRoot(st.req.RepoRootPath())
 	if err != nil {
@@ -581,10 +508,6 @@ func (st *state) rootStatus() (string, *core.RefusalError) {
 	return st.confinedRootStatus(root, st.rootBody)
 }
 
-// confinedRootStatus compares the root pipeline inside an opened repository
-// root. It answers one of three states: absent, identical, or the operator's
-// own divergent file — which init reports and never writes, with or without
-// --force.
 func (st *state) confinedRootStatus(root *os.Root, body []byte) (string, *core.RefusalError) {
 	info, err := root.Lstat(st.ci.root.name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -604,7 +527,6 @@ func (st *state) confinedRootStatus(root *os.Root, body []byte) (string, *core.R
 	return statusPresent, nil
 }
 
-// readConfinedRoot reads the root pipeline through the pinned repository root.
 func (st *state) readConfinedRoot(root *os.Root) ([]byte, *core.RefusalError) {
 	f, err := readcommon.OpenRegularNoSymlinkIn(root, st.ci.root.name)
 	if err != nil {
@@ -618,10 +540,6 @@ func (st *state) readConfinedRoot(root *os.Root) ([]byte, *core.RefusalError) {
 	return cur, nil
 }
 
-// publishRoot writes the provider's root pipeline file, and only ever creates
-// it: an existing root belongs to the operator and stays untouched with or
-// without --force. The owned workflow is written first, so a root that includes
-// it never names a file that is not there.
 func (st *state) publishRoot() *core.RefusalError {
 	if st.rootBody == nil || st.rootState == "" {
 		return nil
@@ -644,8 +562,6 @@ func (st *state) publishRoot() *core.RefusalError {
 		return st.rootRefusal()
 	}
 	if !created {
-		// The name was taken between the status read and the write: it is the
-		// operator's file now, so report it instead of replacing it.
 		st.rootState = statusPresent
 		st.reportRootPresent()
 		return nil
@@ -654,25 +570,17 @@ func (st *state) publishRoot() *core.RefusalError {
 	return nil
 }
 
-// reportRootPresent tells the operator that their own root pipeline was left
-// alone, and hands them the exact include to add.
 func (st *state) reportRootPresent() {
 	st.humanf("present: %s (left untouched)\n", st.ci.root.name)
 	st.humanf("add this to %s:\n", st.ci.root.name)
 	st.humanf(humanRaw, st.ci.root.include)
 }
 
-// rootRefusal is the root pipeline's write refusal: path-derived, naming the
-// file the operator must look at.
 func (st *state) rootRefusal() *core.RefusalError {
 	return st.refuse(codeInitFailed,
 		"init could not write "+st.ci.root.name+" (symlinked path, or storage not writable?)")
 }
 
-// printWorkflow renders the files and writes nothing: no .verdict directory, no
-// workflow directory, no root pipeline, and no check-tree pass over a tree it
-// did not touch. A two-file target renders both, because one of them may never
-// be written at all.
 func (st *state) printWorkflow(vals presetVals, workflow []byte) {
 	if !st.req.Machine {
 		st.printRendered(workflow)
@@ -696,9 +604,6 @@ func (st *state) printWorkflow(vals presetVals, workflow []byte) {
 	st.data.IncludeSnippet = st.ci.root.include
 }
 
-// printRendered writes the rendered bytes: the pipeline alone for a single-file
-// target, and headed sections for a two-file target, whose second file is
-// created only when absent.
 func (st *state) printRendered(workflow []byte) {
 	if st.rootBody == nil {
 		st.printBytes(workflow)
@@ -712,16 +617,10 @@ func (st *state) printRendered(workflow []byte) {
 	st.printBytes([]byte(st.ci.root.include))
 }
 
-// printBytes writes already-rendered bytes verbatim: the human stream carries
-// them as they are, with no expansion of anything they contain.
 func (st *state) printBytes(body []byte) {
 	st.humanf(humanRaw, body)
 }
 
-// writeCommand is the --print line that reproduces these exact bytes: the same
-// --ci run, carrying the agent and key secret only when they differ from the
-// defaults a bare `verdict init --ci github` already renders, plus the opt-in
-// comment trigger when the render carries it.
 func (st *state) writeCommand() string {
 	out := "verdict init --ci " + st.req.CI
 	if st.req.Agent != "" && st.req.Agent != defaultAgent {
@@ -749,8 +648,6 @@ func (st *state) writeWithConfirm(wants map[string]string, needOverwrite bool) (
 	return 0, false, nil
 }
 
-// confirmGate asks the overwrite question before anything touches disk: a
-// refused or aborted run stops here with nothing created.
 func (st *state) confirmGate(needOverwrite bool) (int, bool, *core.RefusalError) {
 	if !needOverwrite || st.req.Yes {
 		return 0, false, nil
@@ -759,8 +656,6 @@ func (st *state) confirmGate(needOverwrite bool) (int, bool, *core.RefusalError)
 	return code, ref != nil || code != 0, ref
 }
 
-// createStateDir creates .verdict only after the confirm gate, so a refused
-// run leaves no directory behind.
 func (st *state) createStateDir() *core.RefusalError {
 	if err := storepath.MkdirAll(st.reviewDot(), scaffoldDirPerm); err != nil {
 		return st.refuse(codeInitFailed,
@@ -857,7 +752,6 @@ func (st *state) writeControls(wants map[string]string) *core.RefusalError {
 	return nil
 }
 
-// writeControl writes one scaffolded control file and confirms it landed.
 func (st *state) writeControl(name, body string) *core.RefusalError {
 	if name != configName {
 		body += newlineStr
@@ -920,10 +814,6 @@ func (st *state) reportNext(vals presetVals, statuses []string, treeClean bool, 
 	}
 }
 
-// workflowNext is the closing instruction for a --ci run: what to commit, the
-// variable that pins the release, and the change request to open. A root
-// pipeline init left alone is the operator's own edit, so the instruction says
-// so instead of claiming it was written.
 func (st *state) workflowNext() string {
 	commit := "commit " + st.ci.path()
 	switch {
@@ -938,9 +828,6 @@ func (st *state) workflowNext() string {
 		"run --agent, then open a " + st.ci.prNoun()
 }
 
-// presetFiles renders the scaffolded shared files: the typed configuration
-// the preset describes, the knowledge-corpus starter, and the tracked-shape
-// ignore that keeps generated state local.
 func presetFiles(vals presetVals, share ...string) map[string]string {
 	return map[string]string{
 		configName:    presetConfig(vals, share),
@@ -949,10 +836,6 @@ func presetFiles(vals presetVals, share ...string) map[string]string {
 	}
 }
 
-// presetConfig renders one preset as the canonical typed configuration.
-// Key order follows the published contract; the values are the preset's
-// budget, panel, and retirement quorum, plus the verify.share proposal when
-// the checkout's lockfiles imply one.
 func presetConfig(vals presetVals, share []string) string {
 	var sb strings.Builder
 	sb.WriteString("{\n  \"schema_version\": \"1\",\n  \"defaults\": {\n")
@@ -976,8 +859,6 @@ func presetConfig(vals presetVals, share []string) string {
 	return sb.String()
 }
 
-// presetPanel renders the pinned roster as a JSON array line, or the empty
-// string when the preset pins nothing.
 func presetPanel(body string) string {
 	if body == "" {
 		return ""
@@ -990,12 +871,8 @@ func presetPanel(body string) string {
 	return "    \"panel\": [" + strings.Join(quoted, ", ") + "],\n"
 }
 
-// gitignoreName is the tracked-shape nested ignore file the state dir needs.
 const gitignoreName = ".gitignore"
 
-// gitignoreBody is the entire tracked ignore contract: only generated
-// state, backtest artifacts, the local index, and the tracked stores' lock
-// files stay local, so the configuration and support files are reviewable.
 const gitignoreBody = "/state/\n/backtest/\n/index/\nincidents.jsonl.lock\nkb.jsonl.lock\nreverts.jsonl.lock"
 
 func kbStarter() string {
@@ -1022,9 +899,6 @@ func (st *state) targetStatus(t, want string) string {
 	return statusOverwrite
 }
 
-// validateScaffold re-parses the written configuration through the strict
-// parser and re-checks the knowledge starter: the scaffold proves its own
-// output is a valid typed contract, not merely well-shaped text.
 func (st *state) validateScaffold() *core.RefusalError {
 	raw, err := os.ReadFile(st.reviewPath(configName))
 	if err != nil {
@@ -1090,9 +964,6 @@ func (st *state) checkTree(ctx context.Context) (out string, clean bool, rest st
 	return "check-tree: dirty worktree — commit or stash first:", false, strings.Join(restLines, newlineStr)
 }
 
-// gitStatus runs a hook-free, fsmonitor-free `git status --porcelain`
-// through the commander seam. Clean and process filters stay on, so a file
-// reads as git itself sees it.
 func (st *state) gitStatus(ctx context.Context) (string, error) {
 	if st.req.Commander == nil {
 		return "", errNoCommander
@@ -1129,8 +1000,6 @@ func dirtLines(lines []string) []string {
 	return restLines
 }
 
-// isOwnScratch reports a porcelain line whose content is confined to the run
-// state directory; both sides of a rename must remain within state.
 func isOwnScratch(line string) bool {
 	if !ownRe.MatchString(line) {
 		return false

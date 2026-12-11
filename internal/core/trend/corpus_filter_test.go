@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestTrendFiltersDiffSpelledPhrase proves trend's corpus rollup grades through
-// the bundle's own diff: the diff-spelled phrase is unavailable, and the same
-// finding matches a control diff that does not carry it.
 func TestTrendFiltersDiffSpelledPhrase(t *testing.T) {
 	tests := []struct {
 		name string

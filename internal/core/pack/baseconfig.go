@@ -13,26 +13,12 @@ import (
 // configuration.
 const BaseConfigPrefix = "base@"
 
-// gitHeadRef is the revision the default-branch merge base is measured
-// against; the checked-out commit is the only head a local read has.
 const gitHeadRef = "HEAD"
 
-// baseRefCandidates is the ordered default-branch spelling search: the
-// remote's HEAD first, then the names a default branch takes on both sides of
-// a clone. A candidate that does not resolve is skipped, so a clone with no
-// remote still finds its local default branch.
-//
-// The branch's own upstream (`@{upstream}`) is deliberately absent: it names
-// the tracking ref of whatever branch is checked out — `origin/feature` for a
-// pushed PR branch — so merging against it would return the PR head and let a
-// PR disable the built-in packs that review it.
 var baseRefCandidates = []string{
 	"origin/HEAD", "origin/main", "origin/master", "main", "master",
 }
 
-// baseCommandCap bounds one git read's captured output: every command here
-// answers with a single line, and a bounded capture refuses a repository that
-// streams instead.
 const baseCommandCap = 64 * 1024
 
 // TogglesFromConfig reads the built-in pack composition out of a parsed
@@ -51,11 +37,9 @@ func TogglesFromConfig(cfg *core.Config) Toggles {
 }
 
 // BaseToggles reads the pack composition `.verdict/config.json` declares at
-// the checkout's trusted base: the merge base of HEAD and the default branch,
-// never the working tree and never a branch commit. A branch therefore cannot
-// disable the built-in packs that review it. The source label names the commit
-// that was read (`base@<12 hex>`; an absent document at that commit turns
-// nothing off), or [ConfigSourceNone] when no base could be resolved.
+// the checkout's trusted base, never the working tree and never a branch
+// commit. The source label is `base@<12 hex>`, or [ConfigSourceNone] when no
+// base could be resolved.
 func BaseToggles(ctx context.Context, cmdr core.Commander, root string) (Toggles, string, *core.RefusalError) {
 	cfg, source, ref := baseConfig(ctx, cmdr, root)
 	if ref != nil {
@@ -64,9 +48,6 @@ func BaseToggles(ctx context.Context, cmdr core.Commander, root string) (Toggles
 	return TogglesFromConfig(cfg), source, nil
 }
 
-// baseConfig reads and parses the trusted-base configuration once, shared by
-// every base-owned pack read. A missing base reads nil config with
-// [ConfigSourceNone]; a present but malformed document refuses.
 func baseConfig(ctx context.Context, cmdr core.Commander, root string) (*core.Config, string, *core.RefusalError) {
 	if cmdr == nil {
 		return nil, ConfigSourceNone, nil
@@ -91,8 +72,6 @@ func baseConfig(ctx context.Context, cmdr core.Commander, root string) (*core.Co
 
 // OrgPin is the base-owned central-pack pin: the repository, the immutable
 // ref (a 40-hex commit SHA or a semver tag), and the pack root inside it.
-// It is read from the trusted base exactly like [Toggles], so a PR branch —
-// or personal settings — can never change or drop it.
 type OrgPin struct {
 	Repo string
 	Ref  string
@@ -129,17 +108,6 @@ func BaseOrgPin(ctx context.Context, cmdr core.Commander, root string) (*OrgPin,
 	return OrgPinFromConfig(cfg), source, nil
 }
 
-// baseCommit resolves the trusted base commit: the merge base of HEAD and the
-// first default-branch candidate that exists. An empty result means the
-// checkout has no resolvable default branch, which reads as no base
-// configuration rather than a refusal — a repository with no base branch has
-// no head-versus-base distinction to protect. A candidate that does resolve
-// and then has no merge base with HEAD refuses instead: the base branch is
-// there, so a missing merge base is a broken read (a shallow or partial
-// clone), and reading it as "nothing is disabled" would let a clone that
-// cannot prove its base skip every base-owned pin. A canceled context, or a
-// git runner that cannot execute at all, refuses instead too: an
-// interrupted or impossible read must never read as "nothing is disabled".
 func baseCommit(ctx context.Context, cmdr core.Commander, root string) (string, *core.RefusalError) {
 	for _, ref := range baseRefCandidates {
 		if ref := baseRefusal(ctx); ref != nil {
@@ -157,9 +125,6 @@ func baseCommit(ctx context.Context, cmdr core.Commander, root string) (string, 
 	return "", baseRefusal(ctx)
 }
 
-// baseAgainst resolves the merge base with one default-branch candidate that
-// exists. A candidate with no merge base with HEAD refuses: the base branch is
-// there, so the read is broken, not absent.
 func baseAgainst(ctx context.Context, cmdr core.Commander, root, candidate string) (string, *core.RefusalError) {
 	sha, ok, ref := gitLine(ctx, cmdr, root, "merge-base", gitHeadRef, candidate)
 	if ok {
@@ -174,9 +139,6 @@ func baseAgainst(ctx context.Context, cmdr core.Commander, root, candidate strin
 	return "", baseUnresolved(candidate)
 }
 
-// baseUnresolved refuses a base branch that resolves but has no merge base
-// with HEAD, naming the branch and the read that failed without echoing git's
-// own text.
 func baseUnresolved(ref string) *core.RefusalError {
 	return &core.RefusalError{Code: CodePackGitFailed, Message: core.Msgf(
 		"git merge-base failed: %q resolves but shares no merge base with %s — "+
@@ -184,8 +146,6 @@ func baseUnresolved(ref string) *core.RefusalError {
 		ref, gitHeadRef)}
 }
 
-// baseRefusal reports whether the base read was canceled, so the caller refuses
-// rather than reporting a checkout with no default branch.
 func baseRefusal(ctx context.Context) *core.RefusalError {
 	if ctx.Err() == nil {
 		return nil
@@ -196,9 +156,6 @@ func baseRefusal(ctx context.Context) *core.RefusalError {
 	}
 }
 
-// resolves reports whether one revision name peels to a commit in this
-// checkout. A runner failure refuses: the caller cannot prove the ref is
-// absent when git cannot run at all.
 func resolves(ctx context.Context, cmdr core.Commander, root, ref string) (bool, *core.RefusalError) {
 	_, ok, refErr := gitLine(ctx, cmdr, root, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	if refErr != nil {
@@ -207,13 +164,6 @@ func resolves(ctx context.Context, cmdr core.Commander, root, ref string) (bool,
 	return ok, nil
 }
 
-// gitLine runs one read-only git command and returns its trimmed single line.
-// A non-zero exit or an empty answer reports false with no refusal, so the
-// caller skips the candidate as absent; a canceled context reports the
-// cancellation refusal, so an interrupted read never degrades either; and a
-// runner error — a missing git binary or any exec failure reported as an
-// error rather than a completed process — instead refuses with
-// [CodePackGitFailed], so an unrunnable Git never degrades to "no base".
 func gitLine(ctx context.Context, cmdr core.Commander, root string, args ...string) (string, bool, *core.RefusalError) {
 	if ctx.Err() != nil {
 		return "", false, baseRefusal(ctx)
@@ -230,8 +180,6 @@ func gitLine(ctx context.Context, cmdr core.Commander, root string, args ...stri
 	return line, line != "", nil
 }
 
-// baseGitFailed refuses a base read whose git runner could not execute at
-// all: the checkout is unreadable, not base-less.
 func baseGitFailed() *core.RefusalError {
 	return &core.RefusalError{Code: CodePackGitFailed, Message: "git could not run — check that git works in this shell, then re-run"}
 }

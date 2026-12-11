@@ -14,13 +14,11 @@ import (
 )
 
 const (
-	queueHeadA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	queueHeadB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	// queueCritical is one open critical security finding at said rigor.
+	queueHeadA    = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	queueHeadB    = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	queueCritical = `[{"sig":"c1","kind":"inline","path":"notes.txt","line":2,"side":"RIGHT",` +
 		`"anchored":true,"body":"The changed line drops the saved value.","status":"open",` +
 		`"severity":"critical","category":"security"}]`
-	// queueClean is a recorded store with no open findings.
 	queueClean = `[]`
 )
 
@@ -32,7 +30,6 @@ func queueLocal() string {
 	return `{"head_sha":"` + queueHeadA + `","base_sha":"` + queueHeadB + `"}`
 }
 
-// queueBundle writes one bundle under the state home and returns its dir.
 func queueBundle(t *testing.T, name string, files map[string]string) string {
 	t.Helper()
 	dir := filepath.Join(".verdict", "state", name)
@@ -47,7 +44,6 @@ func queueBundle(t *testing.T, name string, files map[string]string) string {
 	return dir
 }
 
-// queueRun runs the queue over the current directory and fails on a refusal.
 func queueRun(t *testing.T, status string, limit int) *QueueResponse {
 	t.Helper()
 	resp, ref := Run(context.Background(), &QueueRequest{
@@ -75,9 +71,6 @@ func TestTriageRankOrdersBands(t *testing.T) {
 	}
 }
 
-// TestQueueOrdersByBandThenScoreThenBundle pins the queue's total order: the
-// band decides first, the score breaks a band tie, and the bundle name breaks
-// a score tie.
 func TestQueueOrdersByBandThenScoreThenBundle(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "7", map[string]string{"PR.json": queuePR("OPEN"), "findings.json": queueClean})
@@ -95,9 +88,6 @@ func TestQueueOrdersByBandThenScoreThenBundle(t *testing.T) {
 	}
 }
 
-// TestQueueBandOutranksScore pins the band ahead of the score in the queue's
-// order: a critical bundle at 40 outranks a low bundle at 41, whose measured
-// evidence happens to be richer. A score-first comparator flips this pair.
 func TestQueueBandOutranksScore(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "6", map[string]string{"PR.json": queuePR("OPEN"), "findings.json": queueCritical})
@@ -128,9 +118,6 @@ func TestQueueBandOutranksScore(t *testing.T) {
 	}
 }
 
-// TestSortRowsTieBreaksOnBundleName exercises the comparator's last key
-// directly: [os.ReadDir] already hands the queue lexical order, so only a
-// shuffled slice can fail when the name tie-break is removed.
 func TestSortRowsTieBreaksOnBundleName(t *testing.T) {
 	rows := []QueueRow{
 		{Bundle: "9", Reported: LevelLow},
@@ -143,8 +130,6 @@ func TestSortRowsTieBreaksOnBundleName(t *testing.T) {
 	}
 }
 
-// seedMixedStates lands the four host states the filter reads: a live PR, a
-// local review, and one merged and one closed PR.
 func seedMixedStates(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -154,8 +139,6 @@ func seedMixedStates(t *testing.T) {
 	queueBundle(t, "14", map[string]string{"PR.json": queuePR("CLOSED"), "findings.json": queueClean})
 }
 
-// TestQueueStatusKeepsLiveBundles proves the default filter keeps host-open and
-// local bundles, drops merged and closed ones, and names the count it skipped.
 func TestQueueStatusKeepsLiveBundles(t *testing.T) {
 	seedMixedStates(t)
 	open := queueRun(t, QueueStatusOpen, 50)
@@ -173,8 +156,6 @@ func TestQueueStatusKeepsLiveBundles(t *testing.T) {
 	}
 }
 
-// TestQueueStatusAllKeepsEveryBundle proves --status all keeps all four states
-// and drops the skipped line.
 func TestQueueStatusAllKeepsEveryBundle(t *testing.T) {
 	seedMixedStates(t)
 	all := queueRun(t, QueueStatusAll, 50)
@@ -191,8 +172,6 @@ func TestQueueStatusAllKeepsEveryBundle(t *testing.T) {
 	}
 }
 
-// TestQueueUnknownStateReadsOpen proves a state token the queue does not know
-// cannot smuggle text into the published enum: it reads open and stays queued.
 func TestQueueUnknownStateReadsOpen(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "21", map[string]string{"PR.json": queuePR("REOPENED-ish"), "findings.json": queueClean})
@@ -206,9 +185,6 @@ func TestQueueUnknownStateReadsOpen(t *testing.T) {
 	}
 }
 
-// TestQueueIncludesUnreviewedBundle proves a bundle with no findings.json is
-// queued, not dropped: it reads the missing-coverage floor at medium with both
-// evidence components unmeasured.
 func TestQueueIncludesUnreviewedBundle(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "31", map[string]string{"PR.json": queuePR("OPEN"), "full.diff": queueDiff})
@@ -232,8 +208,6 @@ func TestQueueIncludesUnreviewedBundle(t *testing.T) {
 	}
 }
 
-// TestQueueCountsTallyAndNeedsHuman proves by_band carries all five bands,
-// sums to bundles, and needs_human counts every non-low row.
 func TestQueueCountsTallyAndNeedsHuman(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "41", map[string]string{"PR.json": queuePR("OPEN"), "findings.json": queueCritical})
@@ -262,8 +236,6 @@ func TestQueueCountsTallyAndNeedsHuman(t *testing.T) {
 	}
 }
 
-// TestQueueCapsRows proves --limit bounds the published rows and carries the
-// response-cap receipt while the tallies still describe the whole queue.
 func TestQueueCapsRows(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "51", map[string]string{"PR.json": queuePR("OPEN"), "findings.json": queueClean})
@@ -290,8 +262,6 @@ func TestQueueCapsRows(t *testing.T) {
 	}
 }
 
-// TestQueueWarnsMissingImpact proves an unmeasured reach never reads as a
-// clean zero: the run warns with the count and names the backfill.
 func TestQueueWarnsMissingImpact(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "61", map[string]string{"PR.json": queuePR("OPEN"), "findings.json": queueClean})
@@ -307,8 +277,6 @@ func TestQueueWarnsMissingImpact(t *testing.T) {
 	}
 }
 
-// TestQueueSkipsReplayAndCorpusBundles proves the queue leaves a benchmark
-// fixture and a backtest replay out of the review history, naming both counts.
 func TestQueueSkipsReplayAndCorpusBundles(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "71", map[string]string{"PR.json": queuePR("OPEN"), "findings.json": queueClean})
@@ -332,8 +300,6 @@ func TestQueueSkipsReplayAndCorpusBundles(t *testing.T) {
 	}
 }
 
-// TestQueueRefusesHostileBundleName proves a name the shared guard refuses is
-// warned and skipped before any read: the bundle beside it still queues.
 func TestQueueRefusesHostileBundleName(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("a colon in a directory name is not creatable on Windows")
@@ -352,8 +318,6 @@ func TestQueueRefusesHostileBundleName(t *testing.T) {
 	}
 }
 
-// TestQueueSkipsOversizedFindingsStore proves a store over the cap is skipped
-// with the scan-cut receipt, never read as a clean bundle.
 func TestQueueSkipsOversizedFindingsStore(t *testing.T) {
 	t.Chdir(t.TempDir())
 	dir := queueBundle(t, "101", map[string]string{"PR.json": queuePR("OPEN")})
@@ -371,8 +335,6 @@ func TestQueueSkipsOversizedFindingsStore(t *testing.T) {
 	}
 }
 
-// TestQueueRefusesBadOptions proves a caller bypassing the CLI gets the same
-// bounds the usage errors enforce.
 func TestQueueRefusesBadOptions(t *testing.T) {
 	t.Chdir(t.TempDir())
 	cases := []struct {
@@ -398,8 +360,6 @@ func TestQueueRefusesBadOptions(t *testing.T) {
 	}
 }
 
-// TestQueueTwiceIsIdentical proves the queue is a pure read: two runs over the
-// same stores publish the same rows and the same human lines.
 func TestQueueTwiceIsIdentical(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "111", map[string]string{
@@ -424,9 +384,6 @@ func TestQueueTwiceIsIdentical(t *testing.T) {
 	}
 }
 
-// TestQueueRefusesAStoreItCannotList proves a bundle home that is there but
-// will not list refuses instead of reading as an empty queue: a file where the
-// state directory belongs must never have risk report that no bundles exist.
 func TestQueueRefusesAStoreItCannotList(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.MkdirAll(".verdict", 0o755); err != nil {
@@ -447,9 +404,6 @@ func TestQueueRefusesAStoreItCannotList(t *testing.T) {
 	}
 }
 
-// TestQueueBackfillNamesTheLocalSlug proves the local follow-up passes the slug
-// fetch-local expects: the store adds the local- prefix itself, so the
-// suggestion must strip it rather than hand it back.
 func TestQueueBackfillNamesTheLocalSlug(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "local-112", map[string]string{
@@ -462,9 +416,6 @@ func TestQueueBackfillNamesTheLocalSlug(t *testing.T) {
 	}
 }
 
-// TestQueueSkipsUnparsableFindingsStore proves a store whose findings.json is
-// not a findings array warns, skips its bundle, and carries the scan-cut
-// receipt: an unreadable store never reads as a clean bundle.
 func TestQueueSkipsUnparsableFindingsStore(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "71", map[string]string{"PR.json": queuePR("OPEN"), "findings.json": queueClean})
@@ -491,9 +442,6 @@ func TestQueueSkipsUnparsableFindingsStore(t *testing.T) {
 	}
 }
 
-// TestQueueKeepsScanCapUnderLimit proves a cut store keeps its scan signal in
-// the receipt when the row cap also applies: the response receipt names the
-// cut, and the warning still names the store it skipped.
 func TestQueueKeepsScanCapUnderLimit(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "81", map[string]string{"PR.json": queuePR("OPEN"), "findings.json": queueClean})
@@ -511,8 +459,6 @@ func TestQueueKeepsScanCapUnderLimit(t *testing.T) {
 	}
 }
 
-// TestQueueReadsTheClockOnce proves the envelope's at and data.generated_at are
-// one reading: two calls let a run straddle a second between the two fields.
 func TestQueueReadsTheClockOnce(t *testing.T) {
 	t.Chdir(t.TempDir())
 	queueBundle(t, "91", map[string]string{"PR.json": queuePR("OPEN"), "findings.json": queueClean})
@@ -537,14 +483,10 @@ func TestQueueReadsTheClockOnce(t *testing.T) {
 	}
 }
 
-// queueLowRecord is a recorded bundle with a matching low claim and complete
-// coverage, so the queue reads it as reported=low.
 const queueLowRecord = `{"head":"` + queueHeadA + `","risk":{"level":"low",` +
 	`"rationale":"One note line, fully covered.","assessed_head":"` + queueHeadA + `"},` +
 	`"coverage":{"gaps":0}}`
 
-// queueDiff is a one-line replacement so churn measures one added and one
-// deleted line.
 const queueDiff = `diff --git a/notes.txt b/notes.txt
 --- a/notes.txt
 +++ b/notes.txt
@@ -555,8 +497,6 @@ const queueDiff = `diff --git a/notes.txt b/notes.txt
  bottom
 `
 
-// queueRichDiff is a twelve-line replacement, so churn measures 26 lines and
-// earns the 25-point bucket.
 const queueRichDiff = `diff --git a/notes.txt b/notes.txt
 --- a/notes.txt
 +++ b/notes.txt

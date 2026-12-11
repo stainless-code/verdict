@@ -12,15 +12,12 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// shareConfigTail is the verify section init writes for a checkout whose only
-// lockfile is npm's.
 const shareConfigTail = `  },
   "verify": {
     "share": ["node_modules"]
   }
 }`
 
-// lockfileRepo is a git checkout holding the named files (path to body).
 func lockfileRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	repo := t.TempDir()
@@ -47,10 +44,6 @@ func shareGitIn(t *testing.T, dir string, args ...string) {
 	}
 }
 
-// hermeticGit points the process's git at no user or system configuration
-// and no global excludes file: init's own git calls inherit the process
-// environment, and a developer's ~/.config/git/ignore must not decide what
-// these tests see as ignored.
 func hermeticGit(t *testing.T) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
@@ -59,8 +52,6 @@ func hermeticGit(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
 }
 
-// runShareInit runs init in repo with real git behind it and returns the
-// written configuration and the human preview.
 func runShareInit(t *testing.T, repo string) (config, human string) {
 	t.Helper()
 	req := ciRequest(repo, githubTarget(t))
@@ -75,15 +66,10 @@ func runShareInit(t *testing.T, repo string) (config, human string) {
 	return string(raw), out.String()
 }
 
-// shareTradeOff is the preview line init prints with a proposal: the
-// trade-off and the way out, in one sentence.
 const shareTradeOff = "verify.share: node_modules (from the lockfile here) — verify reuses the installed " +
 	"directory instead of installing on every run, but a stub planted there could make a command pass " +
 	"(only --sandbox makes it read-only); delete the entry for a clean CI-like snapshot\n"
 
-// TestInitProposesTheDependencyDirAPackageLockImplies proves the proposal
-// lands in the written configuration only when a lockfile implies it and
-// .gitignore already covers the directory, whether or not it is installed.
 func TestInitProposesTheDependencyDirAPackageLockImplies(t *testing.T) {
 	hermeticGit(t)
 	repo := lockfileRepo(t, map[string]string{"package-lock.json": "{}\n", ".gitignore": "node_modules/\n"})
@@ -100,9 +86,6 @@ func TestInitProposesTheDependencyDirAPackageLockImplies(t *testing.T) {
 	}
 }
 
-// TestInitProposesNoShareVerifyWouldRefuse keeps init from writing a share
-// whose first verify refuses: a directory .gitignore does not cover, or one
-// git tracks a file in.
 func TestInitProposesNoShareVerifyWouldRefuse(t *testing.T) {
 	hermeticGit(t)
 	unignored := lockfileRepo(t, map[string]string{"package-lock.json": "{}\n"})
@@ -118,9 +101,6 @@ func TestInitProposesNoShareVerifyWouldRefuse(t *testing.T) {
 	}
 }
 
-// TestProposedSharesReadTheLockfileTable covers every row once: one entry
-// per directory, in table order, and nothing for a lockfile that is not a
-// regular file.
 func TestProposedSharesReadTheLockfileTable(t *testing.T) {
 	t.Parallel()
 	repo := lockfileRepo(t, map[string]string{

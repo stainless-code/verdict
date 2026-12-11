@@ -26,10 +26,6 @@ func TestSamplePinsWeightsAndRecordedZero(t *testing.T) {
 	}
 }
 
-// TestSamplingRefusesBundleWithoutRecord pins the removed k=1 fallback: a
-// corpus bundle without corpus_run.json was written by an older bench runner,
-// so it refuses bundle-outdated naming the re-run instead of scoring as an
-// independent single sample with weights read from the repository config.
 func TestSamplingRefusesBundleWithoutRecord(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "corpus-old")
 	_, ref := LoadSample(dir, evaluateAll(&core.CorpusCase{ID: "clean", Kind: "control"}, nil))

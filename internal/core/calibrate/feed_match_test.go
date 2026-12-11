@@ -7,7 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// markedThread is the stored thread a posted finding reads back as.
 func markedThread(author string, resolved bool) threadscore.Thread {
 	sig := matchSig
 	return threadscore.Thread{
@@ -16,9 +15,6 @@ func markedThread(author string, resolved bool) threadscore.Thread {
 	}
 }
 
-// TestStoredOutcomesMatchPostedComments pins the offline join: the stored feed
-// records no viewer, so a marked root counts unless two accounts opened one for
-// the same finding.
 func TestStoredOutcomesMatchPostedComments(t *testing.T) {
 	t.Parallel()
 	entry := jq.NewObj("kind", "inline", "path", "notes.txt", "sig", matchSig,
@@ -43,8 +39,6 @@ func TestStoredOutcomesMatchPostedComments(t *testing.T) {
 	}
 }
 
-// TestStoredOutcomesIgnoreAMarkedReply: the feed records no viewer, so only a
-// root may read as one verdict wrote.
 func TestStoredOutcomesIgnoreAMarkedReply(t *testing.T) {
 	t.Parallel()
 	entry := jq.NewObj("kind", "inline", "path", "notes.txt", "sig", matchSig,

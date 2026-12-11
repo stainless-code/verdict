@@ -20,9 +20,6 @@ const (
 	codeHeadMismatch   = "head-mismatch"
 	codeTestConflict   = "test-conflict"
 
-	// promotedDir is the worktree-relative promotion directory: promoted
-	// regression tests live under .verdict/tests, inside the worktree state
-	// directory promotion refuses to reach through a symlink.
 	promotedDir     = ".verdict/tests"
 	worktreeState   = ".verdict"
 	keyRigor        = "rigor"
@@ -30,10 +27,6 @@ const (
 	promotedFileMs  = 0o644
 )
 
-// runPromotion promotes one reproduced finding's retained artifact into the
-// worktree: <worktree>/.verdict/tests/<sig>-<hash>.<ext>, with the receipt
-// command rewritten to the promoted path. It never writes the ledger or the
-// fix patch; only --commit adds the staged promoted file to a commit.
 func (st *state) runPromotion(
 	ctx context.Context,
 	dir, ledgerPath string,
@@ -87,9 +80,6 @@ func (st *state) runPromotion(
 	return nil
 }
 
-// resolveTest resolves --test like resolveExplicit — unique prefix, inline,
-// open — and additionally requires rigor=reproduced with a reproduction
-// receipt.
 func (st *state) resolveTest(entries []any) (string, *jq.Obj, *core.RefusalError) {
 	flag := st.req.Test
 	full := readcommon.ResolveSig(entries, flag)
@@ -124,8 +114,6 @@ func (st *state) resolveTest(entries []any) (string, *jq.Obj, *core.RefusalError
 	return full, rec, nil
 }
 
-// testReceipt reads the reproduction receipt path and command from the
-// finding; a missing or malformed receipt refuses no-reproduction.
 func (st *state) testReceipt(rec *jq.Obj, full string) (string, string, *core.RefusalError) {
 	raw, _ := rec.Get("reproduction")
 	obj, ok := raw.(*jq.Obj)
@@ -147,10 +135,6 @@ func (st *state) testReceipt(rec *jq.Obj, full string) (string, string, *core.Re
 	return pathStr, cmdStr, nil
 }
 
-// existingPromotedRefusal checks an existing target: a non-regular file or
-// different bytes refuse, identical bytes are a no-op success. The read goes
-// through the same [os.Root] handle as the install, so the bytes compared are
-// the bytes inside the confined worktree.
 func (st *state) existingPromotedRefusal(root *os.Root, info os.FileInfo, destRel string, artifact []byte) *core.RefusalError {
 	if !info.Mode().IsRegular() {
 		return st.refuse(codeTestConflict, fmt.Sprintf(
@@ -169,12 +153,6 @@ func (st *state) existingPromotedRefusal(root *os.Root, info os.FileInfo, destRe
 		destRel))
 }
 
-// writePromoted lands the artifact bytes at the worktree destination: an
-// identical existing file is a no-op success, different bytes refuse, and a
-// symlink or directory at the target refuses without following it. Every read
-// and write runs through an [os.Root] confined to the worktree, and a symlinked
-// .verdict or .verdict/tests refuses before anything is created, exactly as the
-// reproduction writer confines its own bundle writes.
 func (st *state) writePromoted(destRel string, artifact []byte) *core.RefusalError {
 	root, ref := st.promotedRoot()
 	if ref != nil {
@@ -194,12 +172,6 @@ func (st *state) writePromoted(destRel string, artifact []byte) *core.RefusalErr
 	return st.installPromoted(root, destRel, artifact)
 }
 
-// installPromoted creates the destination exclusively inside root and writes
-// artifact. The exclusive create is the install-time guard: a destination that
-// appeared after the check above costs an [os.ErrExist] here, which resolves
-// exactly like that check — identical bytes are an idempotent success, anything
-// else refuses test-conflict — so no window between check and write can
-// overwrite a file.
 func (st *state) installPromoted(root *os.Root, destRel string, artifact []byte) *core.RefusalError {
 	f, err := root.OpenFile(destRel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, promotedFileMs)
 	switch {
@@ -210,11 +182,11 @@ func (st *state) installPromoted(root *os.Root, destRel string, artifact []byte)
 			"fix --test: could not write %s: %v", destRel, err))
 	}
 	if _, err := f.Write(artifact); err != nil {
-		_ = f.Close() // write error already rules; close adds nothing
+		_ = f.Close()
 		return st.abandonPromoted(root, destRel, err)
 	}
 	if err := f.Sync(); err != nil {
-		_ = f.Close() // sync error already rules; close adds nothing
+		_ = f.Close()
 		return st.abandonPromoted(root, destRel, err)
 	}
 	if err := f.Close(); err != nil {
@@ -223,8 +195,6 @@ func (st *state) installPromoted(root *os.Root, destRel string, artifact []byte)
 	return nil
 }
 
-// existingPromoted re-checks a destination the exclusive create found present
-// and answers it exactly as the earlier stat would.
 func (st *state) existingPromoted(root *os.Root, destRel string, artifact []byte) *core.RefusalError {
 	info, err := root.Lstat(destRel)
 	if err != nil {
@@ -234,17 +204,12 @@ func (st *state) existingPromoted(root *os.Root, destRel string, artifact []byte
 	return st.existingPromotedRefusal(root, info, destRel, artifact)
 }
 
-// abandonPromoted drops a half-written install and refuses, so a failed write
-// never lingers as a different-bytes conflict on the next retry.
 func (st *state) abandonPromoted(root *os.Root, destRel string, err error) *core.RefusalError {
 	_ = root.Remove(destRel) //nolint:errcheck // the partial bytes are dead; the refusal carries the failure
 	return st.refuse(codeFixFailed, fmt.Sprintf(
 		"fix --test: could not write %s: %v", destRel, err))
 }
 
-// promotedRoot opens the worktree as an [os.Root] and refuses a symlink on the
-// promotion path: .verdict or .verdict/tests pointing outside the worktree
-// would land the promoted test outside it.
 func (st *state) promotedRoot() (*os.Root, *core.RefusalError) {
 	root, err := os.OpenRoot(st.req.RepoRootPath())
 	if err != nil {
@@ -260,8 +225,6 @@ func (st *state) promotedRoot() (*os.Root, *core.RefusalError) {
 	return root, nil
 }
 
-// checkPromotedComponent refuses a symlink or non-directory at one promotion
-// path component; an absent component is the ordinary first promotion.
 func (st *state) checkPromotedComponent(root *os.Root, rel string) *core.RefusalError {
 	info, err := root.Lstat(rel)
 	if errors.Is(err, os.ErrNotExist) {
@@ -282,21 +245,11 @@ func (st *state) checkPromotedComponent(root *os.Root, rel string) *core.Refusal
 	return nil
 }
 
-// promotedCommand rewrites the retained receipt command from the bundle
-// artifact path to the promoted worktree path. Both the bare `tests/<base>` and
-// the `./tests/<base>` spelling rewrite; a reference inside an absolute path is
-// left alone because that spelling names the retained bundle copy, which stays
-// runnable from the bundle.
 func promotedCommand(receiptCmd, receiptPath, destRel string) string {
 	ref := "tests/" + filepath.Base(receiptPath)
 	return rewriteBundleRef(rewriteBundleRef(receiptCmd, "./"+ref, destRel), ref, destRel)
 }
 
-// rewriteBundleRef replaces every bundle-relative occurrence of from with to.
-// A match counts only as a whole path token — neither the byte before it nor
-// the byte after it may continue a path — so the `tests/<base>` inside
-// `.verdict/tests/<base>` or an absolute bundle path is never rewritten twice,
-// and a sibling file such as `tests/<base>.expected` keeps its own spelling.
 func rewriteBundleRef(cmd, from, to string) string {
 	var sb strings.Builder
 	for idx := 0; idx < len(cmd); {
@@ -319,8 +272,6 @@ func rewriteBundleRef(cmd, from, to string) string {
 	return sb.String()
 }
 
-// pathByte reports whether b can continue a path token, so a bundle reference
-// touching it names a longer path instead of the token itself.
 func pathByte(b byte) bool {
 	switch {
 	case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z', b >= '0' && b <= '9':
@@ -332,8 +283,6 @@ func pathByte(b byte) bool {
 	}
 }
 
-// refBoundary reports whether a match at start begins a path token: the byte
-// before it is absent or is not part of a path.
 func refBoundary(cmd string, start int) bool {
 	if start == 0 {
 		return true
@@ -341,10 +290,6 @@ func refBoundary(cmd string, start int) bool {
 	return !pathByte(cmd[start-1])
 }
 
-// refEndBoundary reports whether a match ending at end ends a path token: the
-// byte after it is absent or is not part of a path. A pytest `::test_case`
-// selector, a quote, whitespace, and a shell separator all end the token; a
-// `.expected` suffix, a `_2` variant, or a `/inner` path do not.
 func refEndBoundary(cmd string, end int) bool {
 	if end >= len(cmd) {
 		return true
@@ -352,17 +297,6 @@ func refEndBoundary(cmd string, end int) bool {
 	return !pathByte(cmd[end])
 }
 
-// commitPromoted stages the promoted file and commits it as
-// `test: regression for <sig>` through a pathspec commit: an unrelated file
-// already staged in the index stays staged and out of the commit, and every
-// unrelated dirty file stays untouched. An already-committed identical file
-// reports committed without a new commit. Each command names the repository
-// root with `-C`, so the repo-relative destination resolves the same from a
-// checkout subdirectory as from the root. No hook runs — not the checkout's
-// own .git/hooks, and not a core.hooksPath the reviewed tree points at its
-// own directory (husky, lefthook): the commit carries reviewed content, so a
-// pre-commit, commit-msg, or post-commit hook would be code the PR chose,
-// run outside any sandbox. An operator who wants their hooks runs them.
 func (st *state) commitPromoted(ctx context.Context, destRel, full string) (bool, *core.RefusalError) {
 	if _, err := st.runGit(ctx, "add", "--", destRel); err != nil {
 		return false, st.refuse(codeFixFailed, fmt.Sprintf(

@@ -133,8 +133,6 @@ func hashFileStream(path string) (string, int64, error) {
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
 
-// manifestDigest computes sha256 over `path\0size\0sha256(content)\n` for every
-// entry in sorted order (AMENDMENTS J3).
 func manifestDigest(files []FileRecord) string {
 	h := sha256.New()
 	for i := range files {

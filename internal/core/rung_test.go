@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestRungOfSaidForNilIsLiteral pins the recording default: an absent, null,
-// or false rigor reads said, and a value no rung names reads as no rung
-// rather than the weakest recorded one.
 func TestRungOfSaidForNilIsLiteral(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -33,8 +30,6 @@ func TestRungOfSaidForNilIsLiteral(t *testing.T) {
 	}
 }
 
-// TestRungRankOrdersThePublishedList pins the precedence the ranking reads:
-// strongest first, with an unnamed rigor ahead of every recorded rung.
 func TestRungRankOrdersThePublishedList(t *testing.T) {
 	t.Parallel()
 	want := map[string]int{

@@ -16,10 +16,8 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// maxProgramBytes bounds a pinned program verdict hashes.
 const maxProgramBytes = 1 << 30
 
-// The permissions of the verified copies and of the run's directories.
 const (
 	copyPerm  fs.FileMode = 0o500
 	dirPerm   fs.FileMode = 0o700
@@ -27,8 +25,7 @@ const (
 )
 
 // OthersWrite decides what another user can write on the way to a pinned
-// program or to a run's directory. It is a seam, exported for the suites of the
-// packages that run extensions, whose directories lie in a shared temp.
+// program or to a run's directory.
 var OthersWrite = hostsandbox.WritableByOthers
 
 // pinned is one program the settings name, with what it should hash to.
@@ -43,7 +40,7 @@ func pins(ext *config.PersonalExtension) []pinned {
 }
 
 // Find returns the allowlist entry name, refusing a name the settings do not
-// list: nothing else makes a program runnable.
+// list.
 func Find(listed []config.PersonalExtension, name string) (config.PersonalExtension, error) {
 	for i := range listed {
 		if listed[i].Name == name {
@@ -91,8 +88,6 @@ func (h *Host) checkPin(name string, pin pinned) error {
 	return checkDigest(name, pin, digest)
 }
 
-// inCheckout reports a path the checkout at root could repoint: one that
-// resolves into it, or passes through it on the way, as a link inside it does.
 func inCheckout(root, path string) bool {
 	if contenttree.Inside(root, path) {
 		return true
@@ -104,7 +99,6 @@ func inCheckout(root, path string) bool {
 	return passesThrough(path, checkout)
 }
 
-// passesThrough reports whether a directory path is spelled through is dir.
 func passesThrough(path string, dir os.FileInfo) bool {
 	for parent := filepath.Dir(path); ; parent = filepath.Dir(parent) {
 		if info, err := os.Stat(parent); err == nil && os.SameFile(info, dir) {
@@ -123,14 +117,10 @@ func checkDigest(name string, pin pinned, digest string) error {
 	return refuseExtensionf(codeDigest, name, "%s at %s has sha256 %s, and the settings record %s", pin.what, pin.path, digest, pin.sha256)
 }
 
-// executable reports a regular file its owner may run.
 func executable(info fs.FileInfo) bool {
 	return info.Mode().IsRegular() && info.Mode().Perm()&execOwner != 0
 }
 
-// hashInto copies path into dst and returns the sha256 of what was copied. It
-// looks at the file it opened, so one that stopped being a program since the
-// path was last looked at is refused.
 func hashInto(path string, dst io.Writer) (string, error) {
 	// Without O_NONBLOCK, a pipe put at the path since it was looked at would
 	// hold the open, before any time limit runs.
@@ -157,8 +147,6 @@ func hashInto(path string, dst io.Writer) (string, error) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-// copyPinned writes the copy the sandbox runs and checks the digest of what it
-// wrote, so a file swapped after it was first read is not what runs.
 func copyPinned(name string, pin pinned, to string) error {
 	// No process may be forked while the copy is open for writing: the child
 	// would hold it open and the kernel would refuse to run the copy.

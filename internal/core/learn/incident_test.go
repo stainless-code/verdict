@@ -14,15 +14,11 @@ import (
 )
 
 const (
-	incidentSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	// incidentLedgerRow is the exact line an attach of local-a/src/a.ts writes.
+	incidentSha       = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	incidentLedgerRow = `{"schema_version":"1","bundle":"local-a","sha":"` + incidentSha + `",` +
 		`"paths":["src/a.ts"],"note":null,"url":null,"detected_at":"2026-11-14T00:00:00Z"}` + "\n"
 )
 
-// TestIncidentRefusesMissingBundle proves an attach needs a recorded review:
-// an unresolvable name, an absent directory, and a bundle without
-// findings.json each refuse typed and leave the ledger untouched.
 func TestIncidentRefusesMissingBundle(t *testing.T) {
 	for _, tc := range []struct {
 		bundle, wantRef string
@@ -36,8 +32,6 @@ func TestIncidentRefusesMissingBundle(t *testing.T) {
 	}
 }
 
-// assertMissingRefusal proves one unattachable bundle refuses typed and leaves
-// the ledger absent; seedDir lands the bundle directory without a store.
 func assertMissingRefusal(t *testing.T, bundle, wantRef string, seedDir bool) {
 	t.Helper()
 	root := seedIncidentRepo(t)
@@ -58,9 +52,6 @@ func assertMissingRefusal(t *testing.T, bundle, wantRef string, seedDir bool) {
 	}
 }
 
-// TestIncidentFlagsNeedTheirMode proves the attach flags refuse beside another
-// mode (one mode is already selected, so the count check cannot answer) and
-// name the flag they belong to.
 func TestIncidentFlagsNeedTheirMode(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -74,8 +65,6 @@ func TestIncidentFlagsNeedTheirMode(t *testing.T) {
 	}
 }
 
-// TestIncidentRefusesBadEvidence proves the note and url guards refuse typed
-// without touching the ledger.
 func TestIncidentRefusesBadEvidence(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -86,7 +75,6 @@ func TestIncidentRefusesBadEvidence(t *testing.T) {
 	assertBadAttach(t, root, "at that is not RFC 3339", "bad-at", func(req *Request) { req.At = "2026-11-01" })
 }
 
-// assertBadAttach runs one attach spelling and proves it refuses with code.
 func assertBadAttach(t *testing.T, root, label, code string, use func(*Request)) {
 	t.Helper()
 	if _, ref := Run(t.Context(), incidentRequest(root, use)); ref == nil || ref.Code != code {
@@ -94,8 +82,6 @@ func assertBadAttach(t *testing.T, root, label, code string, use func(*Request))
 	}
 }
 
-// TestIncidentRefusesScopeEscape proves an incident path is held to the same
-// clean repo-relative rule as every other learning path.
 func TestIncidentRefusesScopeEscape(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -110,8 +96,6 @@ func TestIncidentRefusesScopeEscape(t *testing.T) {
 	}
 }
 
-// TestIncidentBusyRefusalIsTyped proves a ledger another attach holds refuses
-// as a retryable store state, not as a failed write.
 func TestIncidentBusyRefusalIsTyped(t *testing.T) {
 	st := &state{root: "/repo"}
 	ref := st.incidentRefusal(incident.ErrBusy)
@@ -121,9 +105,6 @@ func TestIncidentBusyRefusalIsTyped(t *testing.T) {
 	}
 }
 
-// TestLedgerTooLargeRefusalIsTyped proves an append past the ledger's read cap
-// refuses as its own code: a generic failed write would leave the operator
-// re-running an attach that can never fit.
 func TestLedgerTooLargeRefusalIsTyped(t *testing.T) {
 	st := &state{root: "/repo"}
 	ref := st.incidentRefusal(fmt.Errorf("upsert: %w", incident.ErrTooLarge))
@@ -134,8 +115,6 @@ func TestLedgerTooLargeRefusalIsTyped(t *testing.T) {
 	}
 }
 
-// TestIncidentDryRunWritesNothing proves --dry-run reports the append it would
-// make and touches no file.
 func TestIncidentDryRunWritesNothing(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -151,9 +130,6 @@ func TestIncidentDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-// TestIncidentNoteStaysOnOneLine proves a control-bearing note cannot break
-// the ledger's one-row-per-line contract: the note is stripped, and the stored
-// line is exactly the row an operator would have written.
 func TestIncidentNoteStaysOnOneLine(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -174,10 +150,6 @@ func TestIncidentNoteStaysOnOneLine(t *testing.T) {
 	}
 }
 
-// TestIncidentExistingReportsTheStoredRow proves a repeat attach answers with
-// the ledger's row rather than the request's: the second run asks for another
-// path, note, url, and time, and both the write and the dry run report what was
-// actually stored.
 func TestIncidentExistingReportsTheStoredRow(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -205,8 +177,6 @@ func TestIncidentExistingReportsTheStoredRow(t *testing.T) {
 	}
 }
 
-// assertStoredRow pins one repeat-attach response to the row the first attach
-// stored.
 func assertStoredRow(t *testing.T, resp *Response, dry bool) {
 	t.Helper()
 	if got := incidentField(t, resp, "attached"); got != "existing" {
@@ -225,7 +195,6 @@ func assertStoredRow(t *testing.T, resp *Response, dry bool) {
 	}
 }
 
-// incidentList reads one array field of data.incident.
 func incidentList(t *testing.T, resp *Response, key string) []string {
 	t.Helper()
 	value, ok := resp.Data.Incident.Get(key)
@@ -247,10 +216,6 @@ func incidentList(t *testing.T, resp *Response, key string) []string {
 	return out
 }
 
-// TestIncidentDryRunProjectsTheReadCap proves `--dry-run` refuses what the
-// write refuses: with the ledger 64 bytes under the 8 MiB read cap, both the
-// dry run and the real attach answer `ledger-too-large`, so the preview never
-// promises an append the write cannot make.
 func TestIncidentDryRunProjectsTheReadCap(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -270,8 +235,6 @@ func TestIncidentDryRunProjectsTheReadCap(t *testing.T) {
 	}
 }
 
-// ledgerNearCap is a readable ledger whose next row passes the read cap: one
-// row for another bundle, 64 bytes short of jq.MaxKBBytes.
 func ledgerNearCap() string {
 	empty := `{"schema_version":"1","bundle":"local-b","sha":"` + strings.Repeat("b", 40) + `",` +
 		`"paths":["src/b.ts"],"note":"","url":null,"detected_at":"2026-11-14T00:00:00Z"}` + "\n"
@@ -279,9 +242,6 @@ func ledgerNearCap() string {
 	return strings.Replace(empty, `"note":""`, `"note":"`+note+`"`, 1)
 }
 
-// TestIncidentRecordsTheResolvedBundle proves an alias and the bundle it names
-// are one ledger pair: attaching `--incident a` stores `local-a`, so the same
-// merge attached by both spellings keeps one row and the join measures it once.
 func TestIncidentRecordsTheResolvedBundle(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -310,9 +270,6 @@ func TestIncidentRecordsTheResolvedBundle(t *testing.T) {
 	}
 }
 
-// TestIncidentBringTheLockLineToTheIgnoreFile proves the attach leaves the
-// worktree clean: `.verdict/.gitignore` gains the lock-file line a checkout
-// fetched before it existed lacks, and a dry run writes nothing.
 func TestIncidentBringTheLockLineToTheIgnoreFile(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -335,8 +292,6 @@ func TestIncidentBringTheLockLineToTheIgnoreFile(t *testing.T) {
 	}
 }
 
-// TestIncidentSecondAttachIsExisting proves the attach is idempotent: the
-// second run reports the existing row and leaves the ledger byte-identical.
 func TestIncidentSecondAttachIsExisting(t *testing.T) {
 	root := seedIncidentRepo(t)
 	writeIncidentBundle(t, root, "local-a", "[]")
@@ -364,7 +319,6 @@ func TestIncidentSecondAttachIsExisting(t *testing.T) {
 	}
 }
 
-// incidentRequest builds one attach of local-a at src/a.ts.
 func incidentRequest(root string, mutate func(*Request)) *Request {
 	req := &Request{Incident: "local-a", Sha: incidentSha, Paths: []string{"src/a.ts"}}
 	req.ReadRequest = core.ReadRequest{
@@ -377,7 +331,6 @@ func incidentRequest(root string, mutate func(*Request)) *Request {
 	return req
 }
 
-// seedIncidentRepo makes a repository root carrying the .verdict directory.
 func seedIncidentRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -387,8 +340,6 @@ func seedIncidentRepo(t *testing.T) string {
 	return root
 }
 
-// writeIncidentBundle lands one bundle directory, with findings.json when the
-// caller passes a document.
 func writeIncidentBundle(t *testing.T, root, name, findings string) {
 	t.Helper()
 	dir := filepath.Join(root, ".verdict", "state", name)

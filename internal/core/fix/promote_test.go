@@ -2,9 +2,6 @@ package fixcore
 
 import "testing"
 
-// TestPromotedCommand pins the receipt rewrite to whole path tokens: the bare
-// and `./`-spelled bundle reference both move to the promoted path, while a
-// sibling file that merely shares the base name keeps its own spelling.
 func TestPromotedCommand(t *testing.T) {
 	const (
 		art  = "tests/6123456789abcdef0123456789abcdef01234567-161139e764cc.py"

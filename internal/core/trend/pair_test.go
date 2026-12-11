@@ -15,9 +15,6 @@ import (
 
 const testPairHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-// TestTrendGroupsByAuthorReviewerPair proves the per-bundle rows carry the
-// recorded pair and the rollup groups by it, with a bundle that recorded no
-// fingerprint landing under unknown.
 func TestTrendGroupsByAuthorReviewerPair(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeTrendPairBundle(t, "local-claude", "[]",
@@ -54,8 +51,6 @@ func TestTrendGroupsByAuthorReviewerPair(t *testing.T) {
 	}
 }
 
-// TestTrendCountsADuplicateReviewModelOnce proves a hand-edited record naming
-// the same reviewer twice still counts its bundle once for that pair.
 func TestTrendCountsADuplicateReviewModelOnce(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeTrendPairBundle(t, "local-dup", "[]",

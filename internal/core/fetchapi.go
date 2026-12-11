@@ -4,8 +4,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// FetchPanel is the fetch envelope's panel summary: the pinned source plus
-// the member list.
+// FetchPanel is the fetch envelope's panel summary.
 type FetchPanel struct {
 	Source  *string
 	Members []string
@@ -24,13 +23,7 @@ func (p FetchPanel) Wire() *jq.Obj {
 	return jq.NewObj("source", source, "members", members)
 }
 
-// FetchData is the fetch/fetch-local verb's --json data profile. The shape
-// is open (fetch has no published data schema; only the envelope is
-// schema-bound), but the scalars are typed and the conditional summaries
-// (estimate, budget, cap, chunk, artifacts, prompt dump) ride as raw
-// ordered passthrough. Field order is the published order:
-// the local verb emits kind second and no incremental_base, while fetch
-// emits incremental_base last among the fixed keys.
+// FetchData is the fetch/fetch-local verb's --json data profile.
 type FetchData struct { //nolint:govet // field order is the published property order
 	Receipt         *Truncation `json:"-" receipt:"true"`
 	Sources         []string
@@ -59,19 +52,14 @@ type FetchData struct { //nolint:govet // field order is the published property 
 	PromptDump      *string `json:"-"`
 }
 
-// Wire renders the data object in wire order: estimate/budget travel
-// together when a budget is set, cap and chunk follow only when armed, and
-// the prompt dump lands last.
+// Wire renders the data object in wire order.
 func (d *FetchData) Wire() *jq.Obj {
-	// A preview writes no bundle, so its data is the preview payload alone:
-	// every other key on this profile describes artifacts that do not exist.
 	if o, ok := d.previewOnly(); ok {
 		return o
 	}
 	return d.bundleWire()
 }
 
-// bundleWire renders the bundle profile's keys in published order.
 func (d *FetchData) bundleWire() *jq.Obj {
 	o := jq.NewObj("dir", d.Dir)
 	if d.Local {
@@ -109,8 +97,6 @@ func (d *FetchData) bundleWire() *jq.Obj {
 	return d.Receipt.Apply(o)
 }
 
-// previewOnly reports the preview payload as the whole data object; a run that
-// wrote a bundle reports false.
 func (d *FetchData) previewOnly() (*jq.Obj, bool) {
 	if d.Preview == nil {
 		return nil, false
@@ -118,9 +104,6 @@ func (d *FetchData) previewOnly() (*jq.Obj, bool) {
 	return jq.NewObj("preview", d.Preview.Wire()), true
 }
 
-// wireCosts renders the cost summary pair: the estimate whenever one exists (a
-// grouped run has one with no ordinary budget) and the ordinary budget only
-// when the run resolved one.
 func (d *FetchData) wireCosts(o *jq.Obj) {
 	if d.Estimate != nil {
 		o.Set("estimate", d.Estimate)
@@ -130,10 +113,6 @@ func (d *FetchData) wireCosts(o *jq.Obj) {
 	}
 }
 
-// wireTail renders the conditional tail: the incremental base on the fetch
-// verb only, the estimate whenever one exists (a grouped run has one without an
-// ordinary budget) and the budget only when a budget set one, the cap and chunk
-// summaries only when armed, and the prompt dump last when staged.
 func (d *FetchData) wireTail(o *jq.Obj) {
 	if !d.Local {
 		var base any

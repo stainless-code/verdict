@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestTrendQuotesCorpusDirInSkipWarning proves a directory name cannot forge a
-// warning line: the sink quotes it, so a newline stays escaped.
 func TestTrendQuotesCorpusDirInSkipWarning(t *testing.T) {
 	st := &state{req: &Request{}}
 	st.skipCorpus("corpus-a\nwarn: INJECTED", "missing full.diff")

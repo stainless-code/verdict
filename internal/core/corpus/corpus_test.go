@@ -14,15 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestCheckedInCorpusCases validates every checked-in manifest and its fake
-// agent outputs: ids match directories, anchors sit inside the diff hunks,
-// and the review text stays unique per bundle (the sig join key). A real case
-// ships the reviewed diff and no fixtures, so the checks that need a fake
-// output are the seeded cases' own.
-// seededCaseIDs are the ten hermetic fixtures the bench-corpus eval measures
-// and its goldens pin. A case that leaves the corpus, or stops being seeded,
-// stops being measured without failing anything else, so the check is
-// membership in a literal list rather than a count band.
 var seededCaseIDs = []string{
 	"auth-bypass",
 	"control-comment",
@@ -36,9 +27,6 @@ var seededCaseIDs = []string{
 	"sql-injection",
 }
 
-// minRealCases is the floor the pilot set. A real case is the merged diff and
-// ground truth a curator confirmed by hand, so the floor is the four the pilot
-// shipped; more are welcome and none of them is pinned by name.
 const minRealCases = 4
 
 func TestCheckedInCorpusCases(t *testing.T) {
@@ -56,8 +44,6 @@ func TestCheckedInCorpusCases(t *testing.T) {
 	checkSeededCases(t, present)
 }
 
-// checkSeededCases proves every hermetic fixture is still there and still
-// hermetic, and that the real corpus has not shrunk below the pilot's floor.
 func checkSeededCases(t *testing.T, present map[string]*core.CorpusCase) {
 	t.Helper()
 	for _, id := range seededCaseIDs {
@@ -68,7 +54,6 @@ func checkSeededCases(t *testing.T, present map[string]*core.CorpusCase) {
 	}
 }
 
-// checkStillSeeded reports a named fixture that is missing or no longer seeded.
 func checkStillSeeded(t *testing.T, id string, c *core.CorpusCase) {
 	t.Helper()
 	switch {
@@ -79,7 +64,6 @@ func checkStillSeeded(t *testing.T, id string, c *core.CorpusCase) {
 	}
 }
 
-// countReal counts the real-origin cases, controls included.
 func countReal(present map[string]*core.CorpusCase) int {
 	n := 0
 	for _, c := range present {
@@ -112,10 +96,6 @@ func checkCase(t *testing.T, root, name string) *core.CorpusCase {
 	return c
 }
 
-// checkDiffAgainstCase runs the shipped guard over the checked-in pair: a
-// keyword the case's own diff spells, or a ground truth on a line the diff
-// does not add, is a free pass or an unfair one, so the corpus test refuses it
-// before a run does.
 func checkDiffAgainstCase(t *testing.T, name, dir string, diff []byte) {
 	t.Helper()
 	path := filepath.Join(dir, "case.json")
@@ -128,11 +108,6 @@ func checkDiffAgainstCase(t *testing.T, name, dir string, diff []byte) {
 	}
 }
 
-// checkHunksTSV keeps a real case's checked-in index from drifting. The
-// runner rebuilds the index from full.diff for every bundle it records, so
-// this copy is never read at run time; it is here because a reader, and the
-// goldens that compare a bundle's hunks.tsv, take the file as the diff's
-// index, and a stale one would describe a diff the case no longer has.
 func checkHunksTSV(t *testing.T, name, dir string, c *core.CorpusCase, index []hunks.Hunk) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "hunks.tsv"))
@@ -150,8 +125,6 @@ func checkHunksTSV(t *testing.T, name, dir string, c *core.CorpusCase, index []h
 	}
 }
 
-// checkFixtures validates the fake agent outputs a seeded case ships: a real
-// case ships none, so its entries are the live run's own.
 func checkFixtures(t *testing.T, name, dir string, c *core.CorpusCase, index []hunks.Hunk) {
 	t.Helper()
 	agents, err := os.ReadDir(filepath.Join(dir, "agents"))
@@ -170,8 +143,6 @@ func checkFixtures(t *testing.T, name, dir string, c *core.CorpusCase, index []h
 	}
 }
 
-// checkNamedBugs holds the corpus to its own rule: a fake output must name
-// each ground-truth bug, or the case grades every model wrong.
 func checkNamedBugs(t *testing.T, name, dir string, c *core.CorpusCase, entries []any) {
 	t.Helper()
 	rep, ref := EvaluateDir(dir, c, entries)
@@ -184,10 +155,6 @@ func checkNamedBugs(t *testing.T, name, dir string, c *core.CorpusCase, entries 
 	}
 }
 
-// checkTolerance holds the window narrower than the hunk that shows the bug. A
-// tolerance as wide as its hunk grades any anchor in it as the same defect,
-// which is the ±3-on-a-5-line-hunk collapse the corpus is meant to prevent.
-// Every alternate anchor follows the same rule as the primary line.
 func checkTolerance(t *testing.T, name string, c *core.CorpusCase, index []hunks.Hunk) {
 	t.Helper()
 	tol := Tolerance(c)
@@ -196,7 +163,6 @@ func checkTolerance(t *testing.T, name string, c *core.CorpusCase, index []hunks
 	}
 }
 
-// checkBugAnchors holds every anchor of one bug to the window rule.
 func checkBugAnchors(t *testing.T, name string, bug *core.CorpusBug, tol int, index []hunks.Hunk) {
 	t.Helper()
 	for _, line := range bugAnchors(bug) {
@@ -204,7 +170,6 @@ func checkBugAnchors(t *testing.T, name string, bug *core.CorpusBug, tol int, in
 	}
 }
 
-// checkOneAnchor holds one anchor inside its hunk and short of the far end.
 func checkOneAnchor(t *testing.T, name string, bug *core.CorpusBug, line, tol int, index []hunks.Hunk) {
 	t.Helper()
 	reach, ok := hunkReach(index, bug.Path, line)
@@ -218,13 +183,10 @@ func checkOneAnchor(t *testing.T, name string, bug *core.CorpusBug, line, tol in
 	}
 }
 
-// bugAnchors lists the primary line first, then each alternate anchor.
 func bugAnchors(b *core.CorpusBug) []int {
 	return append([]int{b.Line}, b.AlsoLines...)
 }
 
-// hunkReach is the distance from line to the farther end of the new-side hunk
-// that declares it: a window this wide covers every line of the hunk.
 func hunkReach(index []hunks.Hunk, path string, line int) (int, bool) {
 	for _, h := range index {
 		if h.Side == "NEW" && h.File == path && h.Start <= line && line <= h.End {
@@ -247,7 +209,6 @@ type agentOutput struct {
 	} `json:"review"`
 }
 
-// checkAgent validates one fake output and returns the findings it reports.
 func checkAgent(t *testing.T, path string, index []hunks.Hunk, control bool) []any {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -300,9 +261,6 @@ func loadCase(t *testing.T, path string) (*core.CorpusCase, *core.RefusalError) 
 	return Load(dir)
 }
 
-// TestEvaluateMatching pins the matching rule: same path, a line inside the
-// window, and text that names the bug's defect.
-//
 //nolint:revive // the table is the rule matrix
 func TestEvaluateMatching(t *testing.T) {
 	tol := 1
@@ -402,9 +360,6 @@ func TestEvaluateMatching(t *testing.T) {
 	}
 }
 
-// TestDuplicateOnASharedWindowSaysAlreadyMatched keeps the reason honest when
-// one window holds two kinds: a second finding naming the matched bug is a
-// duplicate, not a finding that names the wrong defect.
 func TestDuplicateOnASharedWindowSaysAlreadyMatched(t *testing.T) {
 	c := &core.CorpusCase{Bugs: []core.CorpusBug{
 		{Path: "a.go", Line: 10, Kind: "off-by-one", Severity: "critical"},
@@ -416,7 +371,6 @@ func TestDuplicateOnASharedWindowSaysAlreadyMatched(t *testing.T) {
 	}
 }
 
-// TestZeroToleranceNeedsTheBugLine pins the exact-line mode a case opts into.
 func TestZeroToleranceNeedsTheBugLine(t *testing.T) {
 	zero := 0
 	c := &core.CorpusCase{
@@ -431,10 +385,6 @@ func TestZeroToleranceNeedsTheBugLine(t *testing.T) {
 	}
 }
 
-// TestEvaluateAlsoLines pins the alternate-anchor rule: each entry matches
-// with the same tolerance and defect-naming rule as the primary line, and
-// matching several anchors for one bug still counts that bug once with the
-// primary line reported.
 func TestEvaluateAlsoLines(t *testing.T) {
 	c := alsoLinesCase()
 	rep := evaluateAll(c, []any{entry("files.go", 24, "confine name under root or reject .. segments")})
@@ -445,8 +395,6 @@ func TestEvaluateAlsoLines(t *testing.T) {
 	}
 }
 
-// TestEvaluateAlsoLinesNeedsTheDefect pins the naming rule on an alternate
-// anchor: the right line with the wrong defect is still a false positive.
 func TestEvaluateAlsoLinesNeedsTheDefect(t *testing.T) {
 	rep := evaluateAll(alsoLinesCase(), []any{entry("files.go", 24, "rename this helper for readability")})
 	if rep.Matched != 0 {
@@ -457,8 +405,6 @@ func TestEvaluateAlsoLinesNeedsTheDefect(t *testing.T) {
 	}
 }
 
-// TestEvaluateAlsoLinesCountsOneBugOnce pins the one-match-per-bug rule:
-// findings on two anchors of the same bug grade as one hit and one duplicate.
 func TestEvaluateAlsoLinesCountsOneBugOnce(t *testing.T) {
 	rep := evaluateAll(alsoLinesCase(), []any{
 		entry("files.go", 28, "join without confining lets ../ escape"),
@@ -472,7 +418,6 @@ func TestEvaluateAlsoLinesCountsOneBugOnce(t *testing.T) {
 	}
 }
 
-// checkAlsoMatch pins the alternate hit: one match reporting the primary line.
 func checkAlsoMatch(t *testing.T, rep *Report) {
 	t.Helper()
 	if rep.Matched != 1 {
@@ -483,7 +428,6 @@ func checkAlsoMatch(t *testing.T, rep *Report) {
 	}
 }
 
-// alsoLinesCase is the shared single-bug case the alternate-anchor tests grade.
 func alsoLinesCase() *core.CorpusCase {
 	tol := 1
 	return &core.CorpusCase{
@@ -521,9 +465,6 @@ func entry(path string, line int, body string) *jq.Obj {
 	return jq.NewObj("path", path, "line", line, "body", body, "sig", "s")
 }
 
-// TestCategoryVocabulary pins the words that name each published category
-// against a sentence a reviewer writes for it, and rejects a claim that lands
-// on the line but talks about something else.
 func TestCategoryVocabulary(t *testing.T) {
 	tests := []struct {
 		name string
@@ -561,7 +502,6 @@ func TestCategoryVocabulary(t *testing.T) {
 	}
 }
 
-// TestTolerance pins the window default and the manifest's say.
 func TestTolerance(t *testing.T) {
 	if DefaultLineTolerance != 1 {
 		t.Fatalf("DefaultLineTolerance = %d, want 1: an unpinned case must not let an anchor drift across its hunk", DefaultLineTolerance)
@@ -578,7 +518,6 @@ func TestTolerance(t *testing.T) {
 	}
 }
 
-// TestRate pins four-decimal rounding and the unmeasured null.
 func TestRate(t *testing.T) {
 	if got, ok := Rate(2, 3); !ok || got != 0.6667 {
 		t.Errorf("Rate(2,3) = %v, %v; want 0.6667", got, ok)
@@ -591,12 +530,6 @@ func TestRate(t *testing.T) {
 	}
 }
 
-// TestLoadRejects proves the semantic gates the schema cannot express. Each
-// row's want is the field the refusal must name, because a row that is also
-// invalid for some other reason still passes a bare "was it refused" check: the
-// SHA rows below used to omit fix_commit, so deleting the SHA rule outright
-// left them refused over the missing commit and the table never noticed.
-//
 //nolint:revive // the table is the rejection matrix
 func TestLoadRejects(t *testing.T) {
 	tests := []struct {

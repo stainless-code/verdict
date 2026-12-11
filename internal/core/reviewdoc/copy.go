@@ -7,10 +7,7 @@ import (
 )
 
 // RenderFixPrompt renders the deterministic `Prompt for AI agent` block for
-// one stored finding record: the same fenced prompt text the hosted review
-// body embeds, so a copy button and a posted body can never disagree. It
-// returns "" when the finding holds no prompt (closed, unverified, below
-// important, or brief-less); a copy caller renders no button then.
+// one stored finding record. It returns "" when the finding holds no prompt.
 func RenderFixPrompt(m *jq.Obj) string {
 	if m == nil {
 		return ""

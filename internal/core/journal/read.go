@@ -11,12 +11,8 @@ import (
 	"time"
 )
 
-// maxReadBytes caps one streaming read of a journal file so a corrupt or
-// hand-grown file cannot exhaust memory.
 const maxReadBytes int64 = 4 * MaxBytes
 
-// rawRecord decodes any single journal line without failing on phase-specific
-// fields.
 type rawRecord struct {
 	Phase     string        `json:"phase"`
 	Step      string        `json:"step"`
@@ -63,10 +59,6 @@ func Read(path, bundleName string) (*Summary, error) {
 	return foldStream(r, summary)
 }
 
-// tailReader returns a reader over the newest content of f: the whole file when
-// it fits in maxBytes, and otherwise the last maxBytes starting at a record
-// boundary. A capped read therefore keeps the newest records instead of the
-// oldest, and the line the cut lands in is dropped rather than counted as torn.
 func tailReader(f *os.File, maxBytes int64) (io.Reader, error) {
 	info, err := f.Stat()
 	if err != nil {

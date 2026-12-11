@@ -5,15 +5,11 @@ import (
 	"testing"
 )
 
-// Finding sigs the reaction fixtures agree on.
 const (
 	sigOne = "0123456789abcdef0123456789abcdef01234567"
 	sigTwo = "1123456789abcdef0123456789abcdef01234567"
 )
 
-// reactionReadDouble answers one endpoint from a canned map and fails the test
-// on an endpoint the case did not script, so a reader that widens its sweep
-// cannot pass silently.
 type reactionReadDouble struct {
 	pages map[string][]any
 	fail  map[string]bool
@@ -52,7 +48,6 @@ func TestReactionPages(t *testing.T) {
 	}
 }
 
-// plusOne is one 👍 reaction by a human login.
 func plusOne(login string) map[string]any {
 	return map[string]any{"content": "+1", "user": map[string]any{"login": login, "type": "User"}}
 }
@@ -73,8 +68,6 @@ func TestPlusOneLogins(t *testing.T) {
 	}
 }
 
-// verdictThread is one verdict root comment and one reply to it, both carrying
-// finding markers: only the root is a comment verdict posted.
 func verdictThread() (root, reply map[string]any) {
 	body := func(sig string) string {
 		return "A finding body.\n\n<!-- verdict-finding sig=" + sig + " -->"

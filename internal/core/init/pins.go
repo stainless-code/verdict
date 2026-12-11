@@ -1,8 +1,7 @@
 package initcore
 
-// The two commits a generated workflow pins, each with the release its
-// trailing comment names. action.yml and examples/verdict-review.yml carry the
-// same pins; internal/archtest/ci_workflow_test.go fails when either drifts.
+// action.yml and examples/verdict-review.yml carry the same pins;
+// internal/archtest/ci_workflow_test.go fails when either drifts.
 const (
 	// CheckoutPin is actions/checkout v7.
 	CheckoutPin     = "3d3c42e5aac5ba805825da76410c181273ba90b1"

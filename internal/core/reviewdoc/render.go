@@ -14,51 +14,42 @@ import (
 )
 
 const (
-	maxSummaryRunes    = 2000
-	maxSpecItemRunes   = 300
-	maxSpecNoteRunes   = 500
-	maxSpecSourceRunes = 200
-	maxBriefTitleRunes = 100
-	maxEvidenceGaps    = 5
-	checkedShown       = 7
-	briefFenceMin      = 4
-	hunkTailParts      = 3
-	lineBreak          = "\n"
-	paraBreak          = "\n\n"
-	bulletPrefix       = "- "
-	commaSep           = ", "
-	spaceStr           = " "
-	statusMet          = "met"
-	statusViolated     = "violated"
-	statusUnmet        = "unmet"
-	statusOpen         = "open"
-	severityCritical   = "critical"
-	severityImportant  = "important"
-	// entityLT is what every `<` in a prompt value becomes, including one
-	// InlineProse left raw inside a balanced code span.
-	entityLT = "&lt;"
-	// fixPromptSummary is the one fixed summary literal of the copy-me block,
-	// verbatim from the ticket; it is never configurable.
-	fixPromptSummary = "Prompt for AI agent"
-	// The prompt inherits the brief's own ceilings plus one for the claim and
-	// one for a path, so a stored brief that bypassed Validate cannot grow the
-	// block past what a hosted body holds.
+	maxSummaryRunes        = 2000
+	maxSpecItemRunes       = 300
+	maxSpecNoteRunes       = 500
+	maxSpecSourceRunes     = 200
+	maxBriefTitleRunes     = 100
+	maxEvidenceGaps        = 5
+	checkedShown           = 7
+	briefFenceMin          = 4
+	hunkTailParts          = 3
+	lineBreak              = "\n"
+	paraBreak              = "\n\n"
+	bulletPrefix           = "- "
+	commaSep               = ", "
+	spaceStr               = " "
+	statusMet              = "met"
+	statusViolated         = "violated"
+	statusUnmet            = "unmet"
+	statusOpen             = "open"
+	severityCritical       = "critical"
+	severityImportant      = "important"
+	entityLT               = "&lt;"
+	fixPromptSummary       = "Prompt for AI agent"
 	maxPromptClaimRunes    = 1000
 	maxPromptPathRunes     = 400
 	maxPromptSeverityRunes = 20
 	maxPromptOutcomeRunes  = 500
 	maxPromptApproachRunes = 1000
 	maxPromptQuestionRunes = 300
-	// specSourcesShown bounds the spec sources the collapsed summary names;
-	// the rest are counted, never silently dropped.
-	specSourcesShown   = 3
-	itemLabelOne       = "item"
-	itemLabelMany      = "items"
-	moreSourcesPrefix  = "+"
-	moreSourcesSuffix  = " more"
-	noteSeparator      = " — "
-	unverifiedTag      = "(unverified — not counted)"
-	pathNotIndexedPref = "path not in diff index"
+	specSourcesShown       = 3
+	itemLabelOne           = "item"
+	itemLabelMany          = "items"
+	moreSourcesPrefix      = "+"
+	moreSourcesSuffix      = " more"
+	noteSeparator          = " — "
+	unverifiedTag          = "(unverified — not counted)"
+	pathNotIndexedPref     = "path not in diff index"
 )
 
 // RenderInput carries settled merge state for one deterministic body render.
@@ -73,29 +64,23 @@ type RenderInput struct {
 	Moved        []any
 	SpecChecks   []core.SpecCheck
 	// SpecSources names the context sources whose role is spec, in manifest
-	// order. The checklist block names them so a reader sees what the change
-	// was graded against; an empty list renders exactly as before.
+	// order.
 	SpecSources []string
 	Banners     []string
 	Basis       string
 	Security    string
-	// Topology is the pre-rendered collapsed topology block, or "" when the
-	// knob is off, the bundle is small, or there is nothing to draw. Render
-	// places it; it never reads the disk.
+	// Topology is the pre-rendered collapsed topology block, or "" when there
+	// is none.
 	Topology string
-	// Diagram is the pre-rendered, evidence-checked behavioral diagram block —
-	// or the one-line note that says why it was left out — or "" when the knob
-	// is off or the review supplied none. Like Topology it is settled bytes:
-	// Render never verifies a quote or reads the bundle.
+	// Diagram is the pre-rendered behavioral diagram block, or "" when there
+	// is none.
 	Diagram    string
 	BaseURL    string
 	HeadFull   string
 	Now        string
 	BundleMeta BundleMeta
 	// FixPrompt renders the collapsed copy-me prompt on each eligible
-	// finding. The zero value is off, so a fixture that does not name the
-	// knob renders exactly the bytes it did before the block existed. It
-	// stays last so the GC-scanned prefix ends at the last pointer field.
+	// finding. The zero value is off.
 	FixPrompt bool
 }
 
@@ -391,8 +376,6 @@ func formatGapText(gap string) string {
 	return untrusted.InlineProse(formatTabHunkKey(gap))
 }
 
-// formatTabHunkKey rewrites `path\tSIDE\tstart\tend` fragments inside a gap
-// string into readable `path:SIDE:start-end` form before prose sanitization.
 func formatTabHunkKey(s string) string {
 	var out strings.Builder
 	for i := 0; i < len(s); {
@@ -476,16 +459,12 @@ func renderFindingDetails(
 	m *jq.Obj, findingPath string, findingStart, findingEnd int, claim, indent string,
 	moved, fixPrompt bool, links *linkTable,
 ) string {
-	// One decode feeds both detail blocks, so `Technical details` and the
-	// prompt cannot disagree about whether a brief exists.
 	b := brief.FromRecord(m)
 	parts := findingDetailParts(m, b, findingPath, findingStart, findingEnd, claim, indent, moved, links)
 	parts = appendFixPrompt(parts, m, b, findingPath, findingStart, findingEnd, claim, indent, fixPrompt)
 	return strings.Join(parts, paraBreak)
 }
 
-// findingDetailParts renders the blocks every finding gets: cross-reference
-// details, the moved finding's suggestion, and its technical details.
 func findingDetailParts(
 	m *jq.Obj, b *core.Brief, findingPath string, findingStart, findingEnd int, claim, indent string,
 	moved bool, links *linkTable,
@@ -505,8 +484,6 @@ func findingDetailParts(
 	return parts
 }
 
-// appendFixPrompt adds the collapsed copy-me prompt when the knob is on and the
-// finding is eligible, then returns the parts unchanged otherwise.
 func appendFixPrompt(
 	parts []string, m *jq.Obj, b *core.Brief, findingPath string, findingStart, findingEnd int,
 	claim, indent string, fixPrompt bool,
@@ -667,10 +644,6 @@ func renderBriefDetails(b *core.Brief, findingPath string, findingStart, finding
 	return renderDetailsBlock("Technical details", "markdown", inner, indent)
 }
 
-// renderDetailsBlock wraps one already-sanitized body as the collapsed block a
-// finding carries: a summary line, a fenced body (GitHub renders its copy
-// button), and the closing tag. The fence is longer than any backtick run in
-// the body, so the body cannot close it.
 func renderDetailsBlock(summary, lang, inner, indent string) string {
 	fence := untrusted.FenceFor(inner, briefFenceMin)
 	lines := []string{
@@ -689,12 +662,6 @@ func renderDetailsBlock(summary, lang, inner, indent string) string {
 	return strings.Join(lines, lineBreak)
 }
 
-// fixPromptEligible is the one predicate the block and its tests share: a
-// still-open, verified critical/important finding carrying a brief with a
-// usable outcome. Withholding is re-tested here and filtered upstream: the
-// posted body only ever sees findings filterVisibleObjects kept, while a copy
-// caller reads one raw store record, and neither may render a prompt the policy
-// withheld.
 func fixPromptEligible(m *jq.Obj, b *core.Brief) bool {
 	if b == nil || isUnverifiedQuote(m) || crossExcluded(m) || readcommon.WithheldSource(m) != "" ||
 		readcommon.StatusOf(m) != statusOpen {
@@ -706,11 +673,6 @@ func fixPromptEligible(m *jq.Obj, b *core.Brief) bool {
 	return promptValue(b.Outcome, maxPromptOutcomeRunes) != ""
 }
 
-// renderFixPrompt renders the collapsed copy-me prompt for one eligible
-// finding. Every dynamic value goes through promptValue, and every line inside
-// the fence starts with a literal label or the fixed framing prose, so no
-// untrusted byte opens a line. Anchors stay plain `path:line`,
-// never `[ev-N]`, so a split part gains no link definition from the block.
 func renderFixPrompt(
 	m *jq.Obj, b *core.Brief, findingPath string, findingStart, findingEnd int, claim, indent string,
 ) string {
@@ -746,8 +708,6 @@ func fixPromptText(m *jq.Obj, b *core.Brief, findingPath string, findingStart, f
 	return strings.Join(lines, lineBreak)
 }
 
-// promptSiteLines names the brief's sites in brief order, each as a plain
-// `path:line` anchor (never a link, never `[ev-N]`).
 func promptSiteLines(b *core.Brief, findingPath string, findingStart, findingEnd int) []string {
 	lines := make([]string, 0, len(b.Sites))
 	for _, site := range b.Sites {
@@ -767,11 +727,6 @@ func promptAnchor(path string, start, end int) string {
 	return untrusted.CodeSpan(formatAnchorLabel(cleanPath, start, end))
 }
 
-// promptValue sanitizes one untrusted value for one fenced prompt line:
-// InlineProse flattens line breaks and controls and neutralizes comments,
-// fences, links and mentions; every `<` it left raw (it preserves balanced
-// code spans) becomes an entity; and the rune cap keeps the block bounded.
-// The fenced text therefore carries no raw `<` at all.
 func promptValue(s string, maxRunes int) string {
 	clean := strings.ReplaceAll(untrusted.InlineProse(s), "<", entityLT)
 	return untrusted.CapRunes(clean, maxRunes)
@@ -907,7 +862,6 @@ func renderSpecChecksBlock(checks []core.SpecCheck, sources []string, ev *core.E
 	return blocks
 }
 
-// specCounts is the per-status tally the head line prints.
 type specCounts struct {
 	met      int
 	violated int
@@ -932,9 +886,6 @@ func countSpecStatuses(checks []core.SpecCheck) specCounts {
 	return counts
 }
 
-// renderFailedSpecs lists the rows the review withholds on — violated and
-// unmet — outside the collapsed checklist: a requirement nobody implemented is
-// as much the author's work as one the code gets wrong.
 func renderFailedSpecs(checks []core.SpecCheck, links *linkTable) string {
 	var lines []string
 	for i := range checks {
@@ -958,11 +909,6 @@ func renderSpecChecklistDetails(checks []core.SpecCheck, sources []string, links
 		len(checks), label, formatSpecSources(sources), strings.Join(lines, lineBreak))
 }
 
-// formatSpecSources renders the ` · source · source (+N more)` clause the
-// summary carries, empty when the bundle names no spec source. Each source is
-// escaped and capped: a source name is a URL an attacker chose. The summary
-// sits in an HTML block, where a backtick makes no code, so none reaches the
-// sanitizer to keep `<` or a mention raw.
 func formatSpecSources(sources []string) string {
 	var out strings.Builder
 	for i, source := range sources {

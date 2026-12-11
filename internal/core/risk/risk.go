@@ -1,8 +1,6 @@
-// Package risk implements STA-102's recomputable advisory risk assessment:
-// parsing stored risk claims from post.json/record.json, computing the
-// deterministic risk floor from findings, coverage, and head freshness, and
-// resolving reported = max(claimed, floor) so missing evidence never lets
-// risk silently drop to low.
+// Package risk implements the recomputable advisory risk assessment: stored
+// risk claims, the deterministic risk floor from findings, coverage, and head
+// freshness, and reported = max(claimed, floor).
 package risk
 
 import (
@@ -83,8 +81,7 @@ type Receipt struct {
 }
 
 // ReadReceipt loads post.json then record.json for dir, preferring the risk
-// claim whose receipt identity matches coverageKey (falling back to any claim
-// only when none matches) and the coverage attestation matching coverageKey.
+// claim and coverage attestation whose identity matches coverageKey.
 func ReadReceipt(dir, coverageKey string) Receipt {
 	var out Receipt
 	var fallback *core.RiskClaim
@@ -117,8 +114,8 @@ func pickClaim(matched, fallback, next *core.RiskClaim, matchesHead bool) (*core
 	return matched, fallback
 }
 
-// CoverageIdentity resolves the head or diff digest key used to match stored
-// coverage receipts in dir, mirroring gate coverage identity.
+// CoverageIdentity resolves the head or diff digest key that matches stored
+// coverage receipts in dir.
 func CoverageIdentity(dir, headSHA string) string {
 	if readcommon.IsConcreteHead(headSHA) {
 		return headSHA
@@ -138,10 +135,6 @@ func worktreeDiffIdentity(dir string) string {
 	return "diff:" + expected
 }
 
-// diffKeyedLocalKind reports whether a local bundle's content is keyed to its
-// own diff bytes rather than a commit: a dirty worktree and a scan both carry
-// no head to key a coverage receipt to, so the recorded diff digest is the one
-// identity the receipt and the bundle can each reproduce.
 func diffKeyedLocalKind(kind string) bool {
 	return kind == "worktree" || kind == "scan"
 }
@@ -214,9 +207,7 @@ func evidenceFloor(inputs core.RiskInputs) (string, []string) {
 }
 
 // Evaluate combines an optional stored risk claim with the computed store
-// floor. Missing claims read as "unknown" (never "low") and raise reported to
-// the floor whenever the floor is above low; when floor is low and no claim
-// exists, reported stays "unknown" so an unassessed bundle never poses as low.
+// floor. A missing claim reads as "unknown", never "low".
 func Evaluate(claim *core.RiskClaim, bundleHead string, entries []any, cov CoverageInput, maxRisk string) *core.ReportRisk {
 	staleHead := isClaimStale(claim, bundleHead)
 	floor, inputs, reasons := ComputeFloor(entries, cov, staleHead)

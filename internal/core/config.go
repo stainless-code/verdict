@@ -1,19 +1,16 @@
-// Package core is verdict's private domain boundary. It owns the typed
+// Package core is verdict's private domain boundary: the typed
 // request/response contracts shared by every transport, the single refusal
 // type, the injected runtime, and the wire shapes the published schemas are
-// generated from. Core never reads argv, environment variables, or stdio,
-// never calls [os.Exit], and never imports a transport or verb package; the
-// CLI/MCP adapters parse, call, write bytes, and map exit codes.
+// generated from.
 package core
 
-// Boolean-valued settings travel as "true"/"false" strings; FlagOn/FlagOff
-// name the two spellings for cross-package knob comparisons.
+// FlagOn and FlagOff are the two spellings of a boolean-valued setting.
 const (
 	FlagOn  = "true"
 	FlagOff = "false"
 )
 
-// Color and output enum spellings shared by the CLI contract.
+// Color and output enum spellings.
 const (
 	ColorAuto   = "auto"
 	ColorAlways = "always"
@@ -29,7 +26,7 @@ const (
 	AttributionFull    = "full"
 )
 
-// Product/maker constants are the frozen footer strings.
+// Product and maker constants for the footer.
 const (
 	DefaultProductURL = "https://stainless-code.com/verdict"
 	DefaultMakerURL   = "https://stainless-code.com"
@@ -37,14 +34,11 @@ const (
 	FooterDivider     = "<!-- verdict-footer -->"
 )
 
-// MovedSectionHeading titles the body section record and post generate from
-// the anchors they moved out of the reviewed hunks. The section is the tool's
-// text, never a finding the reviewer reported.
+// MovedSectionHeading titles the body section for anchors moved out of the
+// reviewed hunks.
 const MovedSectionHeading = "### ℹ️ Unanchored observations"
 
-// VersionUnknown is the one degrade string for builds with no release
-// metadata: --version, the skill payload, and the footer all report it, so
-// the same fact never renders two ways.
+// VersionUnknown is the version reported by builds with no release metadata.
 const VersionUnknown = "0.0.0-unknown"
 
 // Effective holds the resolved presentation knobs as "true"/"false"/enum
@@ -82,16 +76,13 @@ func Defaults() Effective {
 	}
 }
 
-// StructuralTopology reports whether a body carries the computed topology: the
-// feature knob and its topology half, so `publish.overview: false` never still
-// draws a diagram the operator turned off.
+// StructuralTopology reports whether a body carries the computed topology.
 func (e *Effective) StructuralTopology() bool {
 	return e.PublishOverview == FlagOn && e.DiagramsStructural == FlagOn
 }
 
 // AnchoredDiagram reports whether a body carries the agent's behavioral
-// diagram: every node and edge has to quote a line the diff proves before
-// verdict draws it, so the switch stays off unless the operator asks for it.
+// diagram.
 func (e *Effective) AnchoredDiagram() bool {
 	return e.DiagramsAnchored == FlagOn
 }

@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// writeBundle lays out the one file the evaluator reads, in a per-test
-// directory: no shared scratch path, so parallel packages cannot collide.
 func writeBundle(t *testing.T, rows []hunks.Hunk) string {
 	t.Helper()
 	dir := t.TempDir()

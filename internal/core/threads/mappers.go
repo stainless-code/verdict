@@ -20,16 +20,11 @@ const (
 	keyLogin     = "login"
 	keyPath      = "path"
 
-	// hostTypeBot is the host user type both reaction and thread reads
-	// classify as a bot.
 	hostTypeBot = "Bot"
 )
 
-// FromGitHubThreads maps GraphQL reviewThreads nodes. Resolution and
-// outdated state are GitHub's own isResolved/isOutdated; the thread id is the
-// GraphQL id a resolve mutation takes, and each comment id prefers the
-// numeric databaseId a reply takes. The bool reports a thread whose comment
-// list arrived capped (totalCount > returned nodes).
+// FromGitHubThreads maps GraphQL reviewThreads nodes. The bool reports a
+// thread whose comment list arrived capped (totalCount > returned nodes).
 func FromGitHubThreads(nodes []any) ([]Thread, bool) {
 	out := make([]Thread, 0, len(nodes))
 	capped := false
@@ -100,10 +95,8 @@ func gitHubComment(m map[string]any) Comment {
 	}
 }
 
-// FromReviewBodies maps review summaries (GitHub reviews, Forgejo reviews,
-// GitCafe reviews) as issue-comment threads: a review body is conversation,
-// not a resolvable diff thread. Empty bodies (bare approvals) are not
-// feedback and drop.
+// FromReviewBodies maps review summaries as issue-comment threads. Empty
+// bodies (bare approvals) drop.
 func FromReviewBodies(reviews []any) []Thread {
 	out := make([]Thread, 0, len(reviews))
 	for _, rv := range reviews {
@@ -151,11 +144,8 @@ func reviewThread(m map[string]any) (Thread, bool) {
 	return t, true
 }
 
-// FromGitLab maps MR discussions. GitLab's native resolution lives on the
-// root note's resolved/resolvable pair; a diff note's position carries the
-// path, line, side, and the head_sha it was written against, so a position
-// from an older head reads outdated. System notes (label changes, pushes)
-// are never feedback and drop.
+// FromGitLab maps MR discussions. System notes drop, and a position from an
+// older head reads outdated.
 func FromGitLab(discussions []any, headSHA string) []Thread {
 	out := make([]Thread, 0, len(discussions))
 	for _, d := range discussions {
@@ -185,9 +175,7 @@ func gitLabThread(dm map[string]any, headSHA string) (Thread, bool) {
 }
 
 // GitLabState reads one discussion's resolution for the verbs that gate on
-// it. Only what GitLab itself says carries no resolution is left out (a
-// discussion of system notes, a root marked not resolvable); anything that
-// cannot be read stays open, so a thinner payload never clears a gate.
+// it. Anything that cannot be read stays open.
 func GitLabState(discussion any) (open, unreadable bool) {
 	notes, listed := obj(discussion)["notes"].([]any)
 	if !listed || len(notes) == 0 {
@@ -268,10 +256,7 @@ func gitLabComment(m map[string]any) Comment {
 	}
 }
 
-// FromForgejo maps review summaries plus review conversations. A
-// conversation's first comment carries the native resolver signal. The line is
-// position on the new side or original_position on the old one; the API reports
-// no stale-anchor flag.
+// FromForgejo maps review summaries plus review conversations.
 func FromForgejo(reviews, comments []any, _ string) []Thread {
 	out := FromReviewBodies(reviews)
 	rows := make([]map[string]any, 0, len(comments))
@@ -325,10 +310,8 @@ func forgejoAnchor(m map[string]any, t *Thread) {
 	t.Side = sidePtr(SideRight)
 }
 
-// FromBitbucket maps comments into threads: replies group under their root
-// across page boundaries, deleted and unsubmitted (pending) comments drop,
-// the root's resolution object is the thread state, and inline.outdated is
-// the host's stale-anchor flag.
+// FromBitbucket maps comments into threads: replies group under their root,
+// and deleted and pending comments drop.
 func FromBitbucket(comments []any) []Thread {
 	kept, byID := bitbucketKept(comments)
 	groups, order := bitbucketGroups(kept, byID)
@@ -451,11 +434,7 @@ func bitbucketComments(group []map[string]any) []Comment {
 	return comments
 }
 
-// FromAzure maps Azure comment threads. The thread status is the native
-// resolution state, read by azure.Open. Deleted threads,
-// system/deleted/unpublished comments, and empty bodies drop, and the
-// threadContext right/left start feeds path, line, and side (a context with
-// no line is Azure's stale anchor).
+// FromAzure maps Azure comment threads.
 func FromAzure(rawThreads []any) []Thread {
 	out := make([]Thread, 0, len(rawThreads))
 	for _, tn := range rawThreads {
@@ -555,9 +534,7 @@ func azureRightAnchor(ctx, right map[string]any, t *Thread) {
 }
 
 // FromGitCafe maps GitCafe reviews and comments best-effort: the payload is
-// not documented in this repo, so the generic fields the agent already sees
-// in reviews.json/inline.json drive the record, including the resolved/
-// resolvedAt and outdated flags when the host publishes them.
+// not documented in this repo.
 func FromGitCafe(reviews, comments []any) []Thread {
 	out := FromReviewBodies(reviews)
 	for _, cn := range comments {
@@ -605,10 +582,6 @@ func gitCafeAuthor(v any) string {
 	return str(m, "handle", "login", "username", "name")
 }
 
-// finishThread folds the root comment into the thread-level fields: author
-// and author_kind mirror comments[0], and finding_sig links only a
-// verdict-authored root whose final line is verdict's own marker. An empty
-// record (no anchor and no text) is not a thread.
 func finishThread(t *Thread) (Thread, bool) {
 	if len(t.Comments) == 0 {
 		t.Comments = []Comment{}
@@ -626,8 +599,6 @@ func finishThread(t *Thread) (Thread, bool) {
 	return *t, true
 }
 
-// foldRoot copies the root comment's identity onto the thread and links its
-// finding marker.
 func (t *Thread) foldRoot() {
 	if len(t.Comments) == 0 {
 		t.AuthorKind = AuthorKind("", false, "")

@@ -18,11 +18,8 @@ import (
 )
 
 const (
-	// incidentNoteMaxBytes caps one note: it lands in a tracked file an agent
-	// reads, so the evidence stays a sentence, not a document.
 	incidentNoteMaxBytes = 2000
-	// shortShaLen is the abbreviation the human line prints.
-	shortShaLen = 7
+	shortShaLen          = 7
 )
 
 const (
@@ -42,10 +39,8 @@ const (
 	msgWriteIgnore       = "learn could not bring %s/.verdict/.gitignore to the tracked ignore contract: %v"
 )
 
-// nextIncident points the operator at the measurement the attach feeds.
 const nextIncident = "run 'trend --incidents' to measure the miss rate over attached incidents"
 
-// incidentInput is the validated attach: one merge of one bundle.
 type incidentInput struct { //nolint:govet // every field holds a pointer; the grouping documents the attach
 	paths  []string
 	note   *string
@@ -55,7 +50,6 @@ type incidentInput struct { //nolint:govet // every field holds a pointer; the g
 	at     string
 }
 
-// runIncident attaches one incident to a recorded bundle's ledger.
 func (st *state) runIncident() *core.RefusalError {
 	in, ref := st.validateIncident()
 	if ref != nil {
@@ -74,7 +68,6 @@ func (st *state) runIncident() *core.RefusalError {
 	return nil
 }
 
-// row is the ledger row this attach writes.
 func (in *incidentInput) row() *incident.Row {
 	return &incident.Row{
 		SchemaVersion: incident.Version,
@@ -87,9 +80,6 @@ func (in *incidentInput) row() *incident.Row {
 	}
 }
 
-// attachIncident writes the row and reports the row the ledger holds for the
-// pair plus what the attach did to it. A dry run reads the ledger to answer the
-// same question and writes nothing.
 func (st *state) attachIncident(row *incident.Row) (*incident.Row, string, *core.RefusalError) {
 	if st.req.DryRun {
 		return st.previewAttach(row)
@@ -101,9 +91,6 @@ func (st *state) attachIncident(row *incident.Row) (*incident.Row, string, *core
 	return kept, attachedText(appended), nil
 }
 
-// writeIncident upserts the row, mapping a store failure to its refusal. The
-// bundle check proved .verdict exists, so the ledger's directory is not
-// something this path creates.
 func (st *state) writeIncident(row *incident.Row) (*incident.Row, bool, *core.RefusalError) {
 	if ref := st.ensureStateIgnore(); ref != nil {
 		return nil, false, ref
@@ -115,10 +102,6 @@ func (st *state) writeIncident(row *incident.Row) (*incident.Row, bool, *core.Re
 	return kept, appended, nil
 }
 
-// ensureStateIgnore brings `.verdict/.gitignore` to the tracked contract
-// before a store's lock file appears: a checkout fetched before the lock lines
-// existed gains them here, so the first write never leaves a lock file as
-// worktree dirt for check-tree.
 func (st *state) ensureStateIgnore() *core.RefusalError {
 	serr := config.NewLayout(st.root).EnsureStateIgnore()
 	if serr == nil {
@@ -130,8 +113,6 @@ func (st *state) ensureStateIgnore() *core.RefusalError {
 	return st.refuse(codeLearnFailed, fmt.Sprintf(msgWriteIgnore, st.root, serr))
 }
 
-// incidentRefusal maps a ledger write failure to its refusal: a held lock is
-// retryable, a corrupt ledger is not, and every other error is a failed write.
 func (st *state) incidentRefusal(err error) *core.RefusalError {
 	switch {
 	case errors.Is(err, incident.ErrBusy):
@@ -145,11 +126,6 @@ func (st *state) incidentRefusal(err error) *core.RefusalError {
 	}
 }
 
-// previewAttach answers what a write would do without touching the ledger: the
-// row it would keep — the stored one when the pair is already there — what the
-// attach would report, and the refusal the write would earn. It projects
-// through the same decision the write takes, so a dry run never promises an
-// append the write refuses.
 func (st *state) previewAttach(row *incident.Row) (*incident.Row, string, *core.RefusalError) {
 	kept, appended, err := incident.Plan(st.root, row)
 	if err != nil {
@@ -158,20 +134,14 @@ func (st *state) previewAttach(row *incident.Row) (*incident.Row, string, *core.
 	return kept, attachedText(appended), nil
 }
 
-// corruptIncident reports an unreadable ledger: a silent drop would lose
-// evidence the operator attached on purpose.
 func (st *state) corruptIncident() *core.RefusalError {
 	return st.refuse(codeCorruptStore, fmt.Sprintf(msgCorruptIncident, st.incidentDisplay()))
 }
 
-// incidentDisplay names the ledger in operator-facing output.
 func (st *state) incidentDisplay() string {
 	return filepath.ToSlash(filepath.Join(st.root, incident.File))
 }
 
-// validateIncident resolves the bundle and checks every attach value. The row
-// records the resolved directory's name, so an alias and the bundle it names
-// are one pair in the ledger, not two rows for one review.
 func (st *state) validateIncident() (*incidentInput, *core.RefusalError) {
 	dir, ref := st.incidentBundleDir()
 	if ref != nil {
@@ -200,7 +170,6 @@ func (st *state) validateIncident() (*incidentInput, *core.RefusalError) {
 	return in, nil
 }
 
-// incidentBundleDir resolves the named bundle's directory.
 func (st *state) incidentBundleDir() (string, *core.RefusalError) {
 	dir, ref := readcommon.ResolveBundleDir(st.root, st.req.Incident)
 	if ref != nil {
@@ -215,7 +184,6 @@ func (st *state) incidentBundleDir() (string, *core.RefusalError) {
 	return dir, nil
 }
 
-// incidentSha reads the merge the incident is attached to.
 func (st *state) incidentSha() (string, *core.RefusalError) {
 	sha := st.req.Sha
 	if !incident.ValidSha(sha) {
@@ -224,8 +192,6 @@ func (st *state) incidentSha() (string, *core.RefusalError) {
 	return sha, nil
 }
 
-// incidentPaths validates, dedupes, and sorts the touched paths, so the same
-// attach always writes the same row.
 func (st *state) incidentPaths() ([]string, *core.RefusalError) {
 	if len(st.req.Paths) == 0 {
 		return nil, st.refuse(codeBadFlags, msgIncidentPaths)
@@ -245,7 +211,6 @@ func (st *state) incidentPaths() ([]string, *core.RefusalError) {
 	return paths, nil
 }
 
-// incidentNote strips controls and caps the note at the evidence budget.
 func (st *state) incidentNote() (*string, *core.RefusalError) {
 	note := strings.TrimSpace(stripControls(st.req.Note))
 	if note == "" {
@@ -257,7 +222,6 @@ func (st *state) incidentNote() (*string, *core.RefusalError) {
 	return &note, nil
 }
 
-// incidentURL accepts only an http(s) URL, and returns the parsed rendering.
 func (st *state) incidentURL() (*string, *core.RefusalError) {
 	raw := strings.TrimSpace(st.req.URL)
 	if raw == "" {
@@ -270,7 +234,6 @@ func (st *state) incidentURL() (*string, *core.RefusalError) {
 	return &raw, nil
 }
 
-// applyIncidentAt overrides the runtime stamp with an explicit RFC 3339 time.
 func (st *state) applyIncidentAt(in *incidentInput) *core.RefusalError {
 	raw := strings.TrimSpace(st.req.At)
 	if raw == "" {
@@ -284,8 +247,6 @@ func (st *state) applyIncidentAt(in *incidentInput) *core.RefusalError {
 	return nil
 }
 
-// stripControls removes control characters: the note lands on one JSONL line
-// and in one human line, so neither may carry a newline or an escape.
 func stripControls(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -295,7 +256,6 @@ func stripControls(s string) string {
 	}, s)
 }
 
-// attachedText names what the attach did to the ledger.
 func attachedText(appended bool) string {
 	if appended {
 		return "appended"
@@ -303,7 +263,6 @@ func attachedText(appended bool) string {
 	return "existing"
 }
 
-// pathCount renders the human path tally.
 func pathCount(n int) string {
 	if n == 1 {
 		return "1 path"

@@ -6,9 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestCountPrecisionByCategory proves the live join buckets outcomes by the
-// finding's category: published labels keep their bucket, null reads
-// untagged, and a zero judged denominator renders null instead of zero.
 func TestCountPrecisionByCategory(t *testing.T) {
 	t.Parallel()
 	outcomes := []outcome{
@@ -36,8 +33,6 @@ func TestCountPrecisionByCategory(t *testing.T) {
 	}
 }
 
-// TestLiveWireByCategory proves the wire renders each cell with judged and a
-// null zero-denominator rate.
 func TestLiveWireByCategory(t *testing.T) {
 	t.Parallel()
 	outcomes := []outcome{
@@ -60,7 +55,6 @@ func TestLiveWireByCategory(t *testing.T) {
 	checkNullRateCell(t, cats)
 }
 
-// checkFixedRateCell proves one judged bucket renders its fixed rate.
 func checkFixedRateCell(t *testing.T, cats *jq.Obj, name string, rate float64, judged int) {
 	t.Helper()
 	doc, _ := cats.Get(name)
@@ -76,8 +70,6 @@ func checkFixedRateCell(t *testing.T, cats *jq.Obj, name string, rate float64, j
 	}
 }
 
-// TestOutcomeCategory proves the audit row carries the label, or null when
-// the finding is untagged.
 func TestOutcomeCategory(t *testing.T) {
 	t.Parallel()
 	outcomesWithLabel := []outcome{{result: statusOpen, cat: "security", sev: "critical", status: "open"}}
@@ -91,7 +83,6 @@ func TestOutcomeCategory(t *testing.T) {
 	}
 }
 
-// checkNullRateCell proves the zero-denominator bucket renders a null rate.
 func checkNullRateCell(t *testing.T, cats *jq.Obj) {
 	t.Helper()
 	untDoc, _ := cats.Get("untagged")

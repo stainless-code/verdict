@@ -11,10 +11,6 @@ import (
 	"testing/fstest"
 )
 
-// TestPackMixedCaseKeysRefuse proves every manifest key must carry its exact
-// lowercase spelling: encoding/json would otherwise match a capitalised key
-// and let an explicit max_files zero pass as absent.
-//
 //nolint:revive // the mixed-case key matrix reads as one block
 func TestPackMixedCaseKeysRefuse(t *testing.T) {
 	t.Parallel()
@@ -67,8 +63,6 @@ func TestPackMixedCaseKeysRefuse(t *testing.T) {
 	}
 }
 
-// openGuardFS counts opens of the named pipe path, proving the walk refuses
-// it before any read: a real FIFO would block in Open.
 type openGuardFS struct {
 	fstest.MapFS
 	opened *int
@@ -81,8 +75,6 @@ func (g openGuardFS) Open(name string) (fs.File, error) {
 	return g.MapFS.Open(name)
 }
 
-// TestPackNonRegularBodyRefuses proves a FIFO or device entry refuses before
-// any read: its size is zero, so only the mode check can stop it.
 func TestPackNonRegularBodyRefuses(t *testing.T) {
 	t.Parallel()
 	opened := 0
@@ -100,8 +92,6 @@ func TestPackNonRegularBodyRefuses(t *testing.T) {
 	}
 }
 
-// endlessFS serves one endless body for a file whose walked size is zero, so
-// only the read bound can stop it.
 type endlessFS struct{ fstest.MapFS }
 
 func (e endlessFS) Open(name string) (fs.File, error) {
@@ -123,9 +113,6 @@ func (f endlessFile) Read(p []byte) (int, error) {
 
 var _ io.Reader = endlessFile{}
 
-// TestPackBoundedReadRefusesGrowth proves the body read is bounded to
-// MaxFileBytes+1: a file that grew after the walk refuses instead of reading
-// without limit.
 func TestPackBoundedReadRefusesGrowth(t *testing.T) {
 	t.Parallel()
 	fsys := endlessFS{fstest.MapFS{
@@ -139,8 +126,6 @@ func TestPackBoundedReadRefusesGrowth(t *testing.T) {
 	}
 }
 
-// TestPackSymlinkedRootRefuses proves the pack root itself is Lstat'ed: a
-// symlink to a real pack refuses instead of following it.
 func TestPackSymlinkedRootRefuses(t *testing.T) {
 	t.Parallel()
 	target := t.TempDir()
@@ -156,8 +141,6 @@ func TestPackSymlinkedRootRefuses(t *testing.T) {
 	}
 }
 
-// TestPackFileRootNamesThePath proves a non-directory pack root refuses with
-// the path the caller joined, never the "." the walk names.
 func TestPackFileRootNamesThePath(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "README.md")

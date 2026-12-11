@@ -13,13 +13,10 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// toolGlab is the CLI every GitLab live read goes through.
 const toolGlab = "glab"
 
 const providerGitLab = "gitlab"
 
-// gitlabAPIPath renders one MR-scoped REST path. The repo rides as a
-// single URL-encoded segment, so the read needs no project-id lookup.
 func gitlabAPIPath(repo, pr, suffix string) string {
 	return "projects/" + url.PathEscape(repo) + "/merge_requests/" + pr + suffix
 }
@@ -45,8 +42,6 @@ func gitlabLivePR(ctx context.Context, st *state) (map[string]any, *core.Refusal
 	return map[string]any{}, nil
 }
 
-// decodeGitLabLivePR folds one merge-request payload onto the join's
-// canonical keys; false reads an empty live state like the GitHub path.
 func decodeGitLabLivePR(stdout string) (map[string]any, bool) {
 	doc, err := jq.Decode([]byte(stdout))
 	if err != nil {
@@ -59,10 +54,6 @@ func decodeGitLabLivePR(stdout string) (map[string]any, bool) {
 	return gitlabLivePRMap(m), true
 }
 
-// gitlabLivePRMap folds a merge-request payload onto the join's canonical
-// keys (headRefOid, state, mergedAt): the head prefers sha with the
-// diff-refs fallback fetch uses, and the state folds to the GitHub
-// vocabulary the report shares.
 func gitlabLivePRMap(m map[string]any) map[string]any {
 	out := map[string]any{
 		liveHeadRefOid: gitlabLiveHead(m),
@@ -99,9 +90,6 @@ func gitlabLiveState(m map[string]any) string {
 	}
 }
 
-// gitlabLiveChanged reads the files changed between the reviewed head and
-// the live head through the repository compare read. A failed read warns
-// exactly like the GitHub compare path and leaves resolved-unfixed off.
 func gitlabLiveChanged(ctx context.Context, st *state, head0, live string) []any {
 	if head0 == live {
 		return []any{}
@@ -153,8 +141,6 @@ func gitlabDiffPath(em map[string]any) string {
 	return ""
 }
 
-// readGitLabReactions joins verdict-authored discussion notes with their
-// award emoji. User ids are the identity key; names are kept for display.
 func (st *state) readGitLabReactions(ctx context.Context, entries []any, reviewID string) ([]any, string, *core.RefusalError) {
 	read := func(endpoint string) (string, bool) {
 		stdout, _, ok := coreexec.Host(ctx, st.commander(), toolGlab, cmdAPI, endpoint)
@@ -289,9 +275,6 @@ func (st *state) attachMatchedGitLabReaction(
 	return st.attachGitLabReactions(ctx, identity, row)
 }
 
-// GitLab's --paginate emits one JSON array per page. Match the discussion
-// reader's bounded-capture and strict-page guard so a cut or shapeless answer
-// cannot become an empty reaction set.
 func gitlabPagedRows(ctx context.Context, st *state, endpoint string) ([]any, bool) {
 	if st.commander() == nil {
 		return nil, false

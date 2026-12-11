@@ -28,9 +28,6 @@ func categoryRow(bundle string, cats ...string) row {
 	}
 }
 
-// TestCategoryCellsAggregate proves the rollup and every per-bundle row carry
-// the sparse category tally: only observed categories appear, null reads
-// untagged, and legacy stores without the key land there too.
 func TestCategoryCellsAggregate(t *testing.T) {
 	t.Parallel()
 	rows := []row{
@@ -51,8 +48,6 @@ func TestCategoryCellsAggregate(t *testing.T) {
 	checkCategoryDoc(t, rowDoc(&rows[0]), map[string]int{"security": 2, "untagged": 1})
 }
 
-// checkCategoryDoc proves one wire object's by_category carries exactly the
-// wanted buckets in an ordered object.
 func checkCategoryDoc(t *testing.T, doc *jq.Obj, want map[string]int) {
 	t.Helper()
 	byCat, _ := doc.Get("by_category")

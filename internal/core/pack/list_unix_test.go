@@ -12,10 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestListRefusesFIFOUnderRepoPacks proves a special file directly under the
-// pack root refuses pack-unsafe-path instead of reading as an ignored
-// non-pack: the controls read refuses it, so the list cannot promise to skip
-// it.
 func TestListRefusesFIFOUnderRepoPacks(t *testing.T) {
 	t.Parallel()
 	root, settings := listFixtures(t, `"replace":["acme/org"],`)

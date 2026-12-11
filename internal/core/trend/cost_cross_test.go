@@ -15,10 +15,6 @@ const costFixture = `[
 ]
 `
 
-// TestCostReadersAgree proves the cost store has one reading: the trend
-// rollup (bundleModels/bundleEfforts), the provenance footer (Spend,
-// CostModel), and the read records all see the same tier, model list, and
-// estimate sum.
 func TestCostReadersAgree(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

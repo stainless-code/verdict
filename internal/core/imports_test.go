@@ -12,8 +12,7 @@ import (
 )
 
 // TestCoreSourcesAvoidProcessIO proves core code never touches stdout,
-// stderr, [os.Exit], argv, or the environment directly: those are adapter
-// concerns.
+// stderr, [os.Exit], argv, or the environment directly.
 func TestCoreSourcesAvoidProcessIO(t *testing.T) {
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -29,7 +28,6 @@ func TestCoreSourcesAvoidProcessIO(t *testing.T) {
 	}
 }
 
-// processIO maps the forbidden os selectors to their reason.
 var processIO = map[string]string{
 	"Stdout":  "stdout is an adapter stream",
 	"Stderr":  "stderr is an adapter stream",
@@ -40,8 +38,6 @@ var processIO = map[string]string{
 	"Args":    "arguments are parsed by the adapter",
 }
 
-// checkProcessIO parses one core source file and fails on process I/O.
-//
 //nolint:revive // the AST walk reads clearer inline than behind another helper
 func checkProcessIO(t *testing.T, path string) error {
 	t.Helper()
@@ -67,8 +63,7 @@ func checkProcessIO(t *testing.T, path string) error {
 	return nil
 }
 
-// TestCoreSourceFilesExist is a guard against an empty walk silently
-// passing the process-I/O test.
+// TestCoreSourceFilesExist guards against an empty source walk.
 func TestCoreSourceFilesExist(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
