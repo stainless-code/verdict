@@ -1542,9 +1542,9 @@ func makeFIFO(t *testing.T, path string) {
 // TestReviewSandboxPolicyRefusalNeverRunsUnsandboxed proves, under the real
 // mechanism on Linux, that a credential layout the sandbox cannot hide — a
 // file where opencode's data root goes, or a directory it must rebuild and
-// cannot list (found only once it plans the view) — refuses claude, a row
-// that confines its own writes, typed review-sandbox-unavailable before
-// anything spawns, never running it unsandboxed with a warning; and codex when
+// cannot list (found only once it plans the view) — refuses claude typed
+// review-sandbox-unavailable before anything spawns, never running it
+// unsandboxed with a warning; and codex when
 // its `--` arguments give it verdict's sandbox.
 func TestReviewSandboxPolicyRefusalNeverRunsUnsandboxed(t *testing.T) {
 	t.Parallel()

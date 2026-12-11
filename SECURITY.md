@@ -343,15 +343,14 @@ In scope (highest priority first):
   approvals, which then run it in neither, where nothing keeps the credential table or the kernel keyring from the
   commands it runs. On Linux a `bwrap` that is installed but
   does not pass its probe, however it fails, refuses every agent verdict
-  sandboxes. With no sandbox (Windows, Linux without `bwrap`, macOS where
-  `sandbox-exec` is missing or fails its probe), and so in the host's network, `claude` (shell denied, write grant scoped to the
-  bundle, `--permission-mode default` pinned, and no write-tool allow rule
-  at all in the operator's own settings) and, off Linux, `codex` (its own
-  sandbox, no operator flag deciding it) run with a warning that their reads
-  are not confined, and every other agent refuses
-  `review-sandbox-unavailable`; `--allow-unsandboxed-review` (on `run` and
-  `loop`) runs every launch without the sandbox, warned, which is the
-  operator's choice. Without the sandbox only `claude` and `codex` stay in
+  sandboxes. A host that cannot sandbox the launch (Windows, Linux without `bwrap`,
+  macOS where `sandbox-exec` is missing or fails its probe) refuses
+  `review-sandbox-unavailable` for every agent verdict sandboxes, `claude`
+  included, so no review reads the credential table in the host's network
+  unasked; off Linux, `codex` (its own sandbox, no operator flag deciding it)
+  still runs there with a warning that its reads are not confined.
+  `--allow-unsandboxed-review` (on `run` and `loop`) runs every launch without
+  the sandbox, warned, which is the operator's choice. Without the sandbox only `claude` and `codex` stay in
   their copy through their own tools, `claude` only while the operator's own
   Claude settings allow no write tool (the opt-out does not check them); the opt-out accepts that any other
   agent can climb out with `..` or an absolute path — to a sibling launch's

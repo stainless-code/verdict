@@ -209,9 +209,8 @@ func TestSourcedCodeIsNeverWritable(t *testing.T) {
 }
 
 // TestConfinementIsCitedAndNarrow pins the rows that skip verdict's review
-// sandbox for their own (codex) or still run without one because they
-// confine their own writes (claude): every other row refuses there, so a new
-// entry is a security decision, not a default.
+// sandbox for their own (codex) or keep their writes in the bundle with their
+// own tools (claude): a new entry is a security decision, not a default.
 func TestConfinementIsCitedAndNarrow(t *testing.T) {
 	got := map[string]string{}
 	for _, agent := range All() {
