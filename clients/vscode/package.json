@@ -4,6 +4,7 @@
   "description": "Run a code review, read and triage findings, and check merge readiness with your own verdict binary.",
   "version": "0.0.0",
   "publisher": "stainless-code",
+  "icon": "media/icon.png",
   "license": "MIT",
   "homepage": "https://stainless-code.com/verdict",
   "repository": {
@@ -346,6 +347,7 @@
   },
   "files": [
     "dist/extension.js",
+    "media/icon.png",
     "media/verdict.svg",
     "README.md",
     "LICENSE"
