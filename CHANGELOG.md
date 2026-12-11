@@ -1,5 +1,343 @@
 # @stainless-code/verdict
 
+## 0.9.0
+
+### Minor Changes
+
+- 7177935: `verdict acp` now opens chat sessions, so ACP chat clients such as Neovim's agentic.nvim, the Zed agent panel, and JetBrains AI Assistant can read your review findings with the `/bundles`, `/findings`, `/finding`, and `/copy` slash commands. `initialize` now publishes its capabilities under the ACP key `agentCapabilities`, and the old `capabilities` key is gone. _Migrate:_ clients that read `initialize`'s `result.capabilities` must read `result.agentCapabilities`.
+- 38303e8: On Linux, a credential created or replaced while a review or `verify --sandbox` runs now stays out of the sandbox when it is written to a credential path verdict hides, as it already did on macOS: a login you do in another terminal, a token a tool writes, a key file saved over. Any other file the sandbox shows stays live, so a token a host process writes into one of those in place is seen. verdict no longer creates empty `opencode` directories in your home to get there.
+
+  Three cases are still seen inside the sandbox:
+
+  - A directory outside your home that you neither own nor can write, such as one root owns, is mounted live, so a credential another user adds there during a launch shows.
+  - A credential linked or moved, alone or with a directory above it, into a directory the sandbox shows as it is (the checkout, say) shows. macOS has the same limit, because its rules name paths.
+  - A credential first written after the launch was planned, then renamed (not linked) onto a path the sandbox shows, shows, because a rename looks like a save.
+
+  A review launch no longer copies a login or configuration file that has a second hard link, which could hand an agent a different file under that name, and a path swapped while it is being read is no longer followed. A seed that is oversized, unreadable, or keeps changing now says so and what to do, instead of suggesting you check the agent binary.
+
+  **Breaking:**
+
+  - A hard-linked login, configuration file, or `opencode` database refuses `seed-path-unsafe`. Replace it with a copy of its own.
+  - On Linux, a home or credential directory you can enter but not list, or credential-holding directories with more than 1500 entries between them (or entry paths too long to pass on), refuses the launch and names what to fix.
+  - On Linux, a sandboxed launch refuses when the checkout, a `verify.share` directory, or an agent state path that must be writable or shared would show a credential store, and when a hard link to a credential file sits beside it.
+  - On Linux, a launch refuses, with nothing run, when a path is relinked or swapped while its sandbox is being built, so that the sandbox would show something other than planned or a credential under another name (`review-sandbox-unavailable`, or `sandbox-unavailable` from `verify`). Nothing needs changing: run it again, and if it keeps refusing, something on your machine is relinking those paths. Saving over a file does not refuse.
+  - On Linux, a launch also refuses when a directory inside a credential store that you own or can write cannot be read, or when your user cannot read its own processes under `/proc`.
+  - On Linux, a file you add to your home, or save by renaming over, while a sandboxed launch runs is not seen inside it.
+
+- 1018206: The composite Action has an `allow-agent-tooling` input (default `false`) that passes `--allow-agent-tooling` to `verdict run`, beside its `allow-agent-shell` input. `cursor` needs both: `allow-agent-shell: true` and `allow-agent-tooling: true`. A prompt-injected diff can then make the agent run commands, and its own tooling can run code from the pull request, on your runner. On Linux `cursor` refuses `review-sandbox-unavailable` unless the review runs unsandboxed, which the Action cannot ask for: use a macOS runner.
+- 6573b73: On Linux, review and `verify --sandbox` launches now hold no capability when verdict runs as root. Before, a root run handed its capabilities to the sandboxed process, which could remount the host writable and unmount what hid your credentials.
+
+  **Breaking:** when verdict runs as root, a sandboxed command or agent tool no longer bypasses file permissions: it reads and writes files another user owns only as their modes allow, and it cannot bind a port below 1024. A run as any other user is unchanged. _Migrate:_ have the command listen on a port of 1024 or higher, and give the command a file's owner or group rights to it rather than relying on root to read or write it.
+
+- d67d4aa: `calibrate --reactions` now reads GitLab discussion note award emoji. It counts `thumbsup` and `thumbsdown`, and excludes bot, self, and merge-request-author reactions by GitLab user ID.
+- 1314170: Review and `verify --sandbox` launches now also hide copies kept beside a credential: every file, directory or link next to a credential path whose name starts with its name, such as `~/.netrc.backup` or `~/.ssh.old`, with what such a link leads to. A reviewing agent still reads the copies of its own login.
+
+  **Breaking:** the rule is on the name, so it also hides unrelated entries such as `~/.aws-sam`, `~/.config/ghostty`, or `~/.envrc`. A command under `verify --sandbox` can no longer read them, and a checkout inside such a directory refuses: move it, or rename the directory.
+
+- 398f1d3: Linux review agents now run in their own network. In verdict's `bubblewrap` sandbox, a prompt-injected diff can no longer drive an agent to a service on your machine's loopback, to an abstract-namespace unix socket, or to a host that is not its model provider: the one way out is an HTTPS proxy verdict runs for each launch, and a warning names every destination it turned away. A listed name that resolves to your own machine, a link-local address, a cloud metadata address, or the shared `100.64.0.0/10` range is refused too. Your own HTTPS proxy, or `pi`'s `httpProxy` setting, is still used. `bubblewrap` stays the only requirement; without it installed every agent refuses `review-sandbox-unavailable`, `claude` included.
+
+  **Breaking on Linux:**
+
+  - Only `claude`, `codex`, `opencode`, and `pi` review there. Every other shipped agent refuses `review-sandbox-unavailable`. An agent you define in settings needs `egress_hosts`, naming its provider hosts, once its client honors `HTTPS_PROXY`.
+  - A model behind another host (a gateway or custom base URL, Bedrock, Vertex, another provider) must be listed: `{"sandbox": {"egress_hosts": ["llm.corp.example"]}}`. A remote endpoint that speaks only plain HTTP cannot be reached.
+  - A model server or other service on your own machine now needs its port under `sandbox.loopback_ports`, as on macOS. On Linux the port must be 1024 or higher: a lower one is accepted in settings but refuses `review-sandbox-unavailable` when the sandbox is built.
+  - A `bubblewrap` that is installed but cannot build the sandbox (restricted user or network namespaces, or a check that does not finish) now refuses every agent verdict sandboxes, `claude` included, which ran unsandboxed there before. So does an `HTTPS_PROXY` or `ALL_PROXY` that is not an `http` or `https` proxy, or that names an unspecified, link-local, or metadata address.
+
+  `codex` reviews in this sandbox too, so it gets the same network, and without `bubblewrap` it refuses. Passing `--allow-agent-shell --allow-unsandboxed-review` keeps codex's own sandbox instead, outside this one: no network namespace and no proxy, so it uses your network. If your arguments after `--` also set codex's sandbox or approvals, it runs with no sandbox of verdict's choosing. `--allow-unsandboxed-review` runs every other agent without any sandbox, for a pull request you trust.
+
+- b6c8019: `verdict lsp` now does more than publish diagnostics, in any LSP client:
+
+  - **Hover** on a finding shows its severity, rung, status, body, evidence quote, lens, rule, KB-IDs linked to their rows, and proof status, `stale` included.
+  - **Code actions** accept a finding (mark it `addressed`), dismiss it as a false positive with a reason, or verify it under `verify --sandbox`'s rules.
+  - **Commands** `verdict.accept`, `verdict.dismiss` and `verdict.verify` do the same for a client that binds keys.
+
+  **Breaking:** `verdict lsp` can now write local state. Start it with `--read-only` to keep the read-only behavior: no code action is offered and every write command refuses `read-only-tool`.
+
+- adda612: A review no longer loads plugins, hooks, MCP servers, commands, agents, tools, skills or agent settings from the reviewed tree, for any agent. The review's copy of the tree leaves those paths out (the manual's "Review configuration" lists them); instruction files such as `AGENTS.md` stay, and changes to a left-out file are still reviewed from the diff. The launch's copy of the bundle leaves out the same paths. Review launches also set each agent's documented switch for project configuration, and the identity probe runs in an empty directory under your user cache directory with the environment a launch gets.
+
+  **Breaking:**
+
+  - A review that relied on the tree's own plugins, skills, agents, commands or settings no longer sees them. Put what your review needs in your user configuration.
+  - No review copy holds a `.env` or `.env.*` file, templates such as `.env.example` included, nor the tree's toolchain and version-manager files, virtual environments, installed packages or agent ignore files.
+  - An `autohand` review's copy also leaves out the package manifest and lockfiles, and an `autohand`, `fx` or `openclaw` one every `SKILL.md`.
+  - An identity probe (`bob`, `cortex`, `forge`, `fx`, `grok`, `kilo`, and agents you define with `probe_args`) refuses `agent-mismatch` without a user cache directory (`XDG_CACHE_HOME`, else `HOME`, or `LOCALAPPDATA` on Windows), or with one inside the checkout.
+  - Files in the listed paths are not in the review's copy, so a reviewer reads their changes from the diff rather than opening them.
+  - A launch refuses `agent-spawn-failed` when a directory above its copy holds one of those paths owned by another user. Remove it, or set `TMPDIR` to a private directory.
+  - On macOS and Linux, an identity probe or a launch verdict does not sandbox (`codex` in its own sandbox included: its default on macOS, and on Linux with `--allow-agent-shell` and `--allow-unsandboxed-review`) refuses when another user can write to a directory above the one it starts in, through a shared group such as `staff` or `users` included. A shared temp directory such as `/tmp` moves that launch's copy under your user cache directory; if that is shared too, set `XDG_CACHE_HOME` or `TMPDIR` to a private directory.
+
+- f9d52ae: **Breaking:** a review no longer starts an agent whose model can run commands, and on Linux `codex` now reviews inside verdict's sandbox.
+
+  - Agents whose model has a shell that a review cannot turn off now refuse with `agent-has-shell`, `codex` among them: a sandbox around a shell does not count as turning it off. Pass `--allow-agent-shell` to `verdict run`, `loop`, `drain`, `demo` or `backtest replay` to accept the agent anyway; `cursor` also needs `--allow-agent-tooling`. `--allow-shell` on `run` implies `--allow-agent-shell`, and also gives the agent its own tools back.
+  - **GitHub Action and `init --ci` users:** a workflow with `agent: codex`, or another agent with a shell, now refuses. In the composite Action set `allow-agent-shell: true`; in a workflow `init --ci` generated, add `--allow-agent-shell` to the `verdict run` line. Either lets the pull request talk the model into running commands on your runner.
+  - An agent you define in `settings.json` refuses the same way until it declares `"shell": "none"`.
+  - Eleven more agents now launch with their shell turned off, joining `bob`, `claude` and `pi`: `codebuddy`, `continue`, `copilot`, `droid`, `grok`, `kilo`, `kode`, `neovate`, `opencode`, `qwen` and `vibe`. For `opencode` and `kilo`, a review runs as an agent of its own, named `verdict-review-…`, so changes you made to their built-in agents do not apply to it.
+  - `kilo` refuses `agent-runs-code` while `KILO_CONFIG_CONTENT` is set: Kilo skips that whole value when any part of it is invalid, the shell denial included. Unset it for the review.
+  - On Linux, `codex` reviews in verdict's sandbox, with its own sandbox turned off inside it, so the commands it runs can no longer read the login and credential files verdict hides (the manual lists them) or kernel keyrings, and the network, unix-socket and loopback rules of every other agent apply to it; a secret kept anywhere else stays readable. The runner needs `bubblewrap`: without it `codex` refuses `review-sandbox-unavailable`.
+  - To keep codex's own sandbox on Linux instead, pass both `--allow-agent-shell` and `--allow-unsandboxed-review` (on `run` and `loop`). codex then runs outside verdict's sandbox, in your network, and `run` warns that its commands can read your credential files and kernel keyrings. If you pass an argument after `--` that sets codex's sandbox or approvals, the opt-out runs it with no sandbox of verdict's choosing.
+
+  The manual's Review configuration lists what each agent's model can run.
+
+- ab8d441: `mcp`, `acp`, `lsp`, `serve`, the Go SDK, and the TypeScript client no longer carry an "experimental" label of their own in the usage text, `lsp --help`, the manual, or the docs. The whole product is pre-1.0, and the manual now says so once, under "Stability before 1.0".
+
+  **Breaking:** the MCP `initialize` result no longer sends `serverInfo.experimental`. The manual's MCP, ACP, and LSP headings, and their links, changed with the wording. No surface is called stable or frozen either: the `--json` envelope is the versioned contract.
+
+- 7f9a12b: A review no longer starts language servers or other tooling that runs code from the reviewed tree. Without `--allow-shell`, a review launch and its identity probe now turn off the language servers, formatters and the like that an agent starts by itself, where the agent has a switch for that alone (`claude`, `kilo`, `opencode`, `qwen`); your plugins, commands and sign-ins stay. An agent with no such switch, or one nobody can check, refuses `agent-runs-code` before anything starts. The manual's "Review configuration" lists every agent with its source.
+
+  **Breaking:**
+
+  - These agents now refuse a review unless you pass the new `--allow-agent-tooling` flag to `verdict run`, `loop`, `drain`, `demo` or `backtest replay` (`--allow-shell` implies it on `run`): `adal`, `agy`, `amp`, `auggie`, `autohand`, `bob`, `codearts`, `codebuddy`, `commandcode`, `copilot`, `cortex`, `crush`, `cursor`, `devin`, `droid`, `fx`, `grok`, `hermes`, `junie`, `kimchi`, `openclaw`, `pa`, `qoder`, `qodercn` and `rovodev`.
+  - Every agent you define under `agents` in `settings.json` now refuses the same way.
+  - `demo` no longer picks one of them by itself: name it with `--agent` and the flag.
+  - A workflow from `verdict init --ci` for one of those agents refuses as it stands; a newly generated one says so in a comment.
+  - `claude`'s review write grant covers only the `.json` files of the bundle directory, and its denial includes the `LSP` tool.
+  - `opencode` and `kilo` reviews set `formatter` and `lsp` to `false` in `OPENCODE_CONFIG_CONTENT` and `KILO_CONFIG_CONTENT`, keeping your other keys. A value that is not a plain JSON object now refuses `agent-runs-code`.
+
+- 5faf44f: `verify` now keeps a proof you can check again later. Every run is added to the bundle's `verify-history.json` (the newest 20 per check), and the receipts record the posture the command ran under: sandbox mechanism, environment allowances and shared directories.
+
+  `verify <owner/repo> <pr> --rerun` replays the recorded commands offline and reports `fresh-pass`, `fail` or `stale`. A command runs only on the content its record tested; moved content reads `stale`, and nothing runs. A re-run never gets a broader posture than the recorded run (`posture-broader`). A `VERIFIED` claim on moved content is now called `stale`, and `report` marks `data.patch.verifyStatus`.
+
+  **Breaking:**
+
+  - An older `verdict` ignores claims from receipts that record a sandbox or an environment allowance: record with the version that ran `verify`.
+
+- 480939c: A group-writable directory could pass as private when the group had members that `/etc/group` and `/etc/passwd` did not list, as a macOS or network directory service adds. verdict now asks the system for a group's members, and counts the group as shared unless it can list all of them. This covers identity probes, unsandboxed launches, and extension programs and their run directories.
+
+  **Breaking:** these now refuse where some passed before. On macOS no group counts as private, whatever your account. On Linux a group counts as private only when `/usr/bin/getent` runs and the `passwd`, `group` and any `initgroups` line of `/etc/nsswitch.conf` name `files`, `altfiles` or `systemd` alone, each appears once, `initgroups` names no source that `group` does not, no action such as `[NOTFOUND=return]` can stop the walk early, and verdict can read every store those sources hold, so a host that names a directory source such as `sss` or `ldap`, as some distributions do by default, treats every group-writable directory as shared. To clear a refusal, run `chmod g-w` on the directory the message names.
+
+- e964584: Verdict can now run external programs you allow, under a versioned JSON protocol ([process extensions](https://github.com/stainless-code/verdict/blob/main/docs/extensions.md)). Nothing runs unless you list it in your settings file by absolute path and `sha256`, and ask for it with `fetch --evidence <name>` or `fetch-local --evidence <name>`. A program runs in the OS sandbox with the network denied, a read-only view of the reviewed content, a scrubbed environment, and bounded time, CPU, memory and output. Shared memory that the memory limit cannot count is refused. Its results reach the reviewer as unverified candidates, never as findings. Linux (bubblewrap) and macOS only.
+
+  `verdict extension test <name>` checks a program against the protocol.
+
+  **Breaking:** the Opengrep pilot in `contrib/scanner-evidence/` is now an evidence extension. `scan.py` is removed: install `verdict-evidence-opengrep`, list it, and pass `--evidence opengrep`. It writes `extension-evidence.json` in the bundle instead of `x-scanner.json` and `x-scanner.md`.
+
+  A program and its tools run from verified private copies, so each must be one self-contained file, in a place only you can write.
+
+  On macOS, a process that a sandboxed review, verify command or extension leaves behind is now killed even after it starts its own session.
+
+- a3d8b07: verdict no longer ships a built-in price table. A price now comes from what an agent CLI reports about itself, or from prices you set. `claude`, `opencode` and `pi` report their own cost. `codex` reports only token usage, so its spend is priced only from `spend.prices` in your settings:
+
+  ```json
+  {
+    "spend": {
+      "prices": {
+        "gpt-5.2": { "input": 1.25, "cached_input": 0.125, "output": 10 }
+      }
+    }
+  }
+  ```
+
+  Rates are USD per million tokens, and `cached_input` may not exceed `input`. A model name no CLI could report (blank, edge-padded, control-bearing, or over-long) is refused rather than stored. The built-in table, its dated `as-of` staleness warning, and the per-model repair hint that pointed at them are gone. A price you did not set no longer counts, and an unknown price never counts as $0.
+
+  **Breaking:**
+
+  - Under a cost cap, a launch verdict cannot price is refused `budget-unpriceable` before the first spawn, naming the settings row to add. That covers `loop --max-cost-usd`, and `run` when your monthly ceiling sets `require_known_estimate` (`--consent-over-budget` accepts it for one run). A launch is unpriceable when it is `codex` on a model with no `spend.prices` row, a local or non-OpenAI model included (an `--oss` or `--local-provider` run must name it with `-m`); when its CLI reports neither cost nor token usage, which holds for every shipped agent except `claude`, `codex`, `opencode` and `pi`; or when your `--` arguments choose the output format. _Migrate:_ price the model `codex` runs under `spend.prices`; if your `--` arguments choose the output format (`--json` for `codex`), remove that flag so verdict can request the output it measures; or drop the cap.
+  - Without a cap, an unpriced launch still runs and its cost reads unpriced instead of a number nothing could justify. When verdict measures the launch, a warning for `codex` names the settings row to add; it does not measure one whose `--` arguments choose the output format.
+
+  `pi` is measured like `claude` and `opencode`, including the summarization call it bills when it compacts the conversation. A call reported at zero cost leaves the run unpriced rather than partly free. A stream that ends in an `error`, `aborted`, or `length` stop is a failed agent, not a clean round: pi's JSON mode reports a failed response in the stream instead of exiting nonzero, so verdict reads the stream's verdict and refuses before a review is salvaged from messages that failure never completed.
+
+- 31e1d27: `ready --check` now exits 0 whenever the recommendation is `review`, so a repository that requires `head-current` or `no-live-threads` reaches the agent review instead of failing the readiness pre-check that guards it.
+
+  Behaviour change to check before upgrading:
+
+  - `ready --check` exits 1 only when the recommendation is `wait` or `nudge-author`: a draft, failing or unknown CI, an unreadable findings store, a conflict, a closed pull request, or anything else the author owns. Under `--filter`, a trigger that does not match also exits 1, refusing `filtered-out`. A blocker only the review can clear (`compliance-pending`, `profile-work`, `review-insufficient`, `compliance-unknown`, `compliance-conflict`) now exits 0. The `ready` field and the blocker list in `--json` do not depend on `--check`, so a caller that needs every blocker clear should read `data.ready` rather than the exit code.
+  - A findings store that exists but cannot be read now blocks as `store-unreadable` instead of `compliance-unknown`, recommends `wait`, and fails `ready --check`. `record` and `post` refuse that store, so a review could never clear it: restore or remove the file. `compliance-unknown` now means only that the captured provenance does not verify, which the next fetch redoes, so it still exits 0.
+  - A check that is still running does not fail `ready --check`; add `--wait-for build --timeout <duration>` to wait for it.
+
+  **Breaking:** the MCP `ready` tool no longer accepts `check`, and a client that sends it is refused as an unknown argument. It never gated, so `check: true` only looked like a gate: MCP tools are advisory reads, like `report`. _Migrate:_ stop sending `check` and read `ready` and `recommendation` in the answer. The CLI and the Go SDK keep `--check`.
+
+- 089ca57: **Breaking:** a review on a host that cannot sandbox it, Linux without `bubblewrap` or a macOS Seatbelt probe that fails, now refuses `review-sandbox-unavailable` for every agent. `claude` ran there unsandboxed with a warning before, which left your credential files and your network open to a prompt-injected diff. `codex` off Linux keeps its own sandbox and still runs. A preview with `--print` refuses nothing and probes nothing: it reports `unavailable` for a host with no mechanism to probe (no `bubblewrap`, Windows), but cannot see a probe that would fail, such as a macOS Seatbelt failure, so it can still report `sandboxed` where a real launch refuses.
+
+  Migration: install `bubblewrap` and let it create user and network namespaces, or pass `--allow-unsandboxed-review` to `run` or `loop` for a pull request you trust. The opt-out is the one way to review without the sandbox. Your own Claude settings no longer decide whether `claude` may run without it.
+
+- 0d1947e: `fetch --chunk` and `fetch-local --chunk` now review a single file that is over the diff cap, as line-range slices cut between hunks, instead of refusing it. Findings keep the file's own line numbers, each slice is listed in `toc.txt` and the chunk manifest, and a review must attest every slice. Without `--chunk`, the `diff-too-large` refusal offers it as the next step. A file with one line larger than the cap still refuses, unless a privacy exclusion already keeps it out of the review.
+- 529e4d6: A spend receipt that exists but cannot be counted is no longer read as $0. Before, a consented `fetch` over a `budget.json` it could not read or parse started a new ledger over the recorded spend, and the monthly ceiling, `loop --max-cost-usd`, and `report --cost` left unreadable receipts out of the total. Now only a missing file means no spend. The new `spend-unreadable` refusal names each file, what is wrong with it, and what to do.
+
+  **Breaking:**
+
+  - A `budget.json`, `cost.json`, or chunk cost record that is a symlink, is not a regular file, cannot be read, is larger than 8 MiB, or is not a JSON record (`budget.json` must be an array of objects) now refuses `spend-unreadable`. This applies to the bundle's own ledger on a consented `fetch`, `run`, or `loop`, and, under a monthly ceiling, to every bundle under `.verdict/state/`. `--consent-over-budget` does not lift it.
+  - A symlinked `.verdict`, `.verdict/state`, or bundle directory, dangling or not, or a state directory that cannot be listed, refuses the same way instead of totalling $0.
+  - No write, lock, or removal passes a linked directory: from `.verdict` down, a symlink or junction on the way refuses, even one that points inside the repository. A path with `..` after `.verdict` refuses as well. `triage` and `drain post` now refuse a linked bundle like the other writing verbs, and the journal warns instead of writing through a linked directory of its own.
+  - `fetch` and `fetch-local` now refuse `record-failed` when a consented run's receipt cannot be written, instead of warning and continuing.
+  - `fetch` and `fetch-local` given `--consent-over-budget` now check the ledger before writing anything into the bundle, and refuse an unreadable or full one even when the run turns out to need no receipt.
+  - `loop --max-cost-usd` no longer reports a passing round as passed when that round's receipt cannot be read.
+  - Every `.lock` file verdict takes must now be a plain file with one name. A symlink, a dangling link, a hard-linked file, or a non-regular file is refused, so nothing is created or written through it.
+  - A personal `settings.json`, or its directory, that is a link to nothing now refuses `bad-config` instead of reading as no spend ceiling.
+
+- 933b361: The `verdict/` pack namespace is now reserved for the packs verdict ships.
+
+  **Breaking:** an org or repo pack named `verdict/<slug>` is refused `bad-pack` by review, `pack list`, `pack check`, `pack test`, `pack add` and `pack sync`, and a `verdict.lock` row cannot name one. _Migrate:_ rename the pack in its `pack.json` into your own namespace, such as `acme/go`. A pack you vendored under a `verdict/` name earlier also needs its `verdict.lock` entry and its `.verdict/packs/<slug>/` tree deleted before you add or sync it again.
+
+- 7ad1bf5: verdict has a VS Code extension: run a review of staged changes, a branch, or a pull request with the cost estimate first, browse findings and review threads, accept, dismiss, or verify from the editor, watch merge readiness and spend in the status bar, and open the dashboard in a tab. It ships as a `.vsix` attached to each release, and the release also publishes it to the VS Code Marketplace and to Open VSX.
+
+  For editors, `verdict lsp` gains `verdict.bundles`, `verdict.findings`, and `verdict.threads` commands, `verdict serve` gains `--embed-vscode` (loopback only) so a VS Code webview can show the dashboard, and `fetch --preview` and `fetch-local --preview` report `data.preview.estimate`. On Windows, the TypeScript client now ends verdict's whole process tree, agent included, when it cancels or times out a call.
+
+- 3af6621: verdict has a Zed extension: with `verdict` installed, Zed shows its review findings as diagnostics, hovers and quick fixes in the common languages it lists, once you trust the worktree. It runs the binary from `lsp.verdict.binary.path` or your `PATH` and never downloads one. It is not in Zed's extension registry yet: until it is, install it as a dev extension. Run `zed: install dev extension` and select `clients/zed`; Zed compiles it, so Rust must come from rustup.
+
+### Patch Changes
+
+- e52dddf: On Azure DevOps, `ready`, `pr-wait`, `calibrate`, `threads resolve` and `drain --post` replies now work, and `init --ci forgejo` now writes the readiness step the GitHub workflow has.
+
+  Behaviour changes to check before upgrading:
+
+  - Every blocking policy on an Azure pull request counts as CI, except the minimum-reviewer, required-reviewer, work-item-link and merge-strategy policies. A policy type verdict does not recognise counts, so it can fail a pull request but never pass one silently.
+  - An approved Build policy only counts as passing when a status for the newest iteration vouches for the head. A repository whose only CI is a Build policy reads as unknown in `ready` until it posts a status.
+  - `ready` treats a pull request whose head is not the newest iteration, or whose merge status is still queued, as unknown rather than passing, and blocks as `signal-unknown`.
+  - `threads resolve` on Azure sets the thread to `fixed` and reads the answer back. Reviewers and authors are matched by account id, never by display name, and an empty id on either side refuses.
+  - `calibrate --reactions` on Azure counts a thread root's likes and nothing else.
+  - Azure reads that are capped, truncated, or not in the expected shape now fail instead of reading as a smaller list. `threads` keeps the previous feed and `fetch` marks a capture truncated with a warning. A thread list whose `count` disagrees with its rows counts as unreadable.
+  - An Azure pull request answer with no draft flag, a status with no positive id, and an iteration list that repeats an id are unreadable rather than read with a default. A whole answer of exactly 100 policy evaluations is accepted.
+  - `pr-wait` on Azure now sees a reply that was deleted, and the `fetch` and `threads` thread reads check the host's own thread count the way the live reads do.
+  - The review prompts' host lists are corrected for Forgejo and Azure together, so the prompt hash and run ids change once.
+
+- 2d94abc: On Bitbucket Cloud, `ready`, `pr-wait`, `calibrate`, `threads resolve` and `drain --post` replies now work, and `post` rechecks open threads before an approval the way the other hosts do.
+
+  Behaviour changes to check before upgrading:
+
+  - Bitbucket shortens a pull request's head, and verdict no longer compares a shortened hash. `fetch` records the full hash, and `post` refuses an approval when the live head cannot be resolved to a full hash or no longer matches it. Re-fetch a Bitbucket bundle fetched before this release before approving from it. A comment post is not affected.
+  - `ready` blocks when Bitbucket cannot say whether the branch merges cleanly, or cannot be read for CI, and says which.
+  - `fetch` refuses a Bitbucket answer that names no state or head commit. `threads` keeps the previous feed when a comment page cannot be read, and `fetch` marks a capture truncated with a warning. A page whose `next` is present but not a URL, or whose rows are not objects, counts as unreadable.
+  - A Bitbucket comment whose `resolution` is not an object, or is an object that names no `type`, now counts as open instead of resolved.
+  - A Bitbucket commit status counts toward CI only when its commit resolves to the pull request's head in full. A status that names a shortened hash is resolved rather than matched as written.
+  - A comment id or pull request number that is not a plain number now refuses before any credential is used.
+  - A repository or workspace named `.` or `..` now refuses before any credential is used, and a Bitbucket list that repeats a page cursor stops with an error.
+  - The review prompts' host lists are corrected so Bitbucket can reply and resolve, so the prompt hash and run ids change once.
+  - `calibrate --reactions` on Bitbucket refuses and says the host has no reactions API.
+
+- 0bd62e0: A Bitbucket `post` now refuses, before writing anything, when the bundle's head and the host's head are spelled differently on the read that finds what already landed or on the write: one abbreviated and one in full. That happens when the commit lookup that names the full head answers once and fails the next time, or the bundle was fetched while it failed. Re-fetch, then re-run. Nothing is matched on a hash prefix, so a retry can no longer post an inline comment that was already accepted. A comment post on a bundle that recorded the head in full now refuses while the host's head cannot be resolved, where it used to proceed.
+- f9eb138: The built-in `verdict/security` pack (1.2.0) now cites a primary source for each factual claim, and its rules are corrected where a source did not support them: argument-list process calls, ORM queries, JWT library behaviour, redirect following, Go's `math/rand`, unsafe PyYAML loaders, and several "do not flag" exemptions. Expect different findings from the security lens on code those rules cover. The sources and their licences ship in the pack's `examples/` folder.
+- fab72be: A warning or trace line git prints while `verify` or `run` snapshots your checkout no longer mixes into the output verdict reads, which could refuse the snapshot, and a failed git call now names git's `fatal:` line. Cleaned file contents stream into the snapshot instead of being held in memory.
+- 310f039: `query-cost` and `verdict://cost` now read the same `budget.json` receipt join as `report --cost`. A two-finder bundle whose spend only settled receipts recorded is now priced by every cost surface, instead of reporting `missing-cost` and `partial`. When settled receipts priced a bundle, the totals and the repo and week rows carry `measured_usd` and `measured_receipts`; a `by: model` grouping carries them on the totals only. A bundle with a `cost.json` and no settled receipts omits both fields.
+- 142a2e0: On Forgejo, `ready`, `pr-wait`, `calibrate` (with `--reactions`) and `drain --post` replies now work, and `post` rechecks open threads before an approval the way the other hosts do. Forgejo has no resolve call, so `threads resolve` still refuses and a drained withdrawal ends at the reply.
+
+  Behaviour changes to check before upgrading:
+
+  - `ready` blocks when Forgejo says a pull request that is not a draft does not merge, because the host answers the same way for a conflict, a conflict check still running, and a failed check. It also blocks when CI cannot be read, and says which.
+  - A Forgejo `warning` commit status counts as failing. A status state the host does not define makes the CI read unknown instead of passing.
+  - A Forgejo commit with no status reads as no CI blocker in `ready` and as not finished in `pr-wait`, never as passed.
+  - A Forgejo list read that fails, is cut short, answers fewer rows than its `X-Total-Count`, or has no total where one is required now refuses instead of reading as a shorter list.
+  - `post` finds its summary comment with one read of the pull request's comments instead of paging.
+  - A Forgejo owner or repository named `pulls` now works for status, comment and reaction reads. A Forgejo thread whose resolver names no user counts as open instead of resolved.
+  - A comment id, review id, or commit that is not a plain number or a whole commit id now refuses before any credential is used.
+  - A host that refuses a Forgejo request through a proxy is no longer masked by the proxy's own `200`: `post`, `ready`, and `pr-wait` read the host's answer, not the tunnel's.
+  - The README and help text now list every host that posts, including Bitbucket and Azure DevOps.
+
+- 690d417: verdict is now built with Go 1.27.5, which fixes four standard-library vulnerabilities that reach verdict's code:
+
+  - [GO-2026-7049](https://pkg.go.dev/vuln/GO-2026-7049): an HTTP/2 connection made through an HTTPS proxy was pooled under the target's authority.
+  - [GO-2026-7051](https://pkg.go.dev/vuln/GO-2026-7051): IDNA processing in `net/http` could use excessive CPU.
+  - [GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052): forwarding many HTTP/2 trailers could use excessive CPU.
+  - [GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038): unused JSON decoding errors could use excessive memory.
+
+  A source build now needs Go 1.27.5 or later. An older Go 1.27 downloads it automatically unless `GOTOOLCHAIN=local` is set.
+
+- 4843900: Review and `verify --sandbox` launches can no longer read other agents' saved logins. Every catalog agent now declares the files it keeps logins and keys in, with the variables that move them, and both sandboxes hide them. The manual lists them under "Agent login files", and says which agents' sign-in has been run live inside the review sandbox.
+
+  A reviewing agent still reads its own login, with three exceptions: `~/.gemini/oauth_creds.json` and `~/.config/github-copilot` stay hidden from `gemini` and `copilot` themselves, and `codex`, `opencode` and `pi` sign in from a throwaway copy, so their originals are hidden too. The manual lists the rest.
+
+  **Breaking:**
+
+  - An agent you define in settings reads none of the listed files. _Migrate:_ give it its key through the environment.
+  - A command under `verify --sandbox` can no longer read the listed files, `~/.env` among them. _Migrate:_ pass a variable it needs with `--env-allowlist <name>` rather than reading it from a saved login.
+
+- dccd710: A file or directory removed and made again while verdict is checking it is now refused. Linux filesystems such as ext4 give a removed file's inode number to the next one created, so the new one could pass as the one verdict had checked: in a review's snapshot and the files copied back from it, in `verify.share` and the git directories `verify --sandbox` protects, in retained reproductions and the query cache directory, and in reads that refuse symbolic links. verdict now holds the original open until the comparison.
+
+  On Linux, a sandboxed launch also refuses, with nothing run, when a path it binds cannot be held open while `bubblewrap` mounts it (for example at the open-file limit), instead of going on with a weaker check. It likewise refuses when it cannot read a directory inside a credential store that you can write through a group or an ACL, not only one you own.
+
+  A symbolic link that leads nowhere is no longer read as a missing file where verdict reads review snapshots, spend receipts and verifier verdicts: it is refused. A read that refuses symbolic links also refuses one, or any other change, that arrives while it is opening the file.
+
+  On macOS, a file the review agent left unreadable in the bundle copy is now reported as `(unreadable)` and not copied back, instead of being listed with its discarded writes.
+
+- 2ba2a03: Fixed: crafted backticks in a finding's text could get a Markdown link, image or HTML through the escaping that review comments and reports use. Backtick runs that open no code span are now written escaped, so two fields on one line cannot pair backticks across each other, and the spec sources in the checklist summary keep no raw markup.
+- 31835dd: On macOS, an evidence extension no longer fails with "the program left processes running behind it" or "exited 137" because another extension was starting at the same moment. The sweep that ends what a run left behind could take a process of another run, caught while its sandbox was being applied, for its own, report it as left behind, and kill it.
+- 8026193: **Security:** a `HOME` that is unset or relative no longer names a settings file in the directory `verdict` runs in, so a reviewed repository's own `.config/verdict/settings.json` can't be read as yours. The programs `verdict` starts (`gh`, `git`, agents, verify commands) now get your account's home directory when `HOME` is unset or relative, so none of them reads a repository's own `.config` as yours; relative XDG base directories are no longer passed to them. On macOS, review launches and process extensions now warn, as `verify --sandbox` already did, when your environment holds secrets: the sandbox can't stop a launch reading other processes' environments, and the manual says what to do about it.
+
+  **Breaking:**
+
+  - With a relative or unset `HOME` (and no absolute `XDG_CONFIG_HOME`), `verdict` reads no personal settings, spend limits and privacy exclusions included, warns, and keeps nothing under it. On Windows an unset `HOME` now means `USERPROFILE`. _Migrate:_ set `HOME` to an absolute path.
+  - A relative `XDG_CONFIG_HOME` is now ignored, as the XDG specification says, and `verdict` reads `~/.config` instead. _Migrate:_ make it an absolute path.
+  - When `HOME` is unset or relative and the user database names no home directory for your account, `verdict` starts no program and says to set `HOME`. On Windows, an unset `HOME` with an absolute `USERPROFILE` is not refused.
+
+- bd6270c: Fixed: text from a finding could render as live Markdown or HTML in some published places. A review body split at the host's size limit could cut a code span and leave the rest unescaped, and inline comments, drain replies, the summary comment, `report --output`, `handoff` and extension evidence wrote some stored values without escaping them. Every split part now reads on its own, and every stored value is written as text. A stored line that starts with `/` is now escaped, so GitLab does not run it as a quick action.
+
+  Visible changes: inline comments and drain replies keep their paragraphs, lists and code but escape HTML, links and tables; `handoff` puts the brief in a `text` fence and the verify command in a code span; `calibrate` reports `comment not found live` for an inline comment an earlier version posted with different bytes.
+
+- bb73d11: `ready`, `pr-wait`, `gate`, `calibrate` and an approving `post` now read and count review threads the same way. On GitHub, `ready`, `gate`, `calibrate` and the approval check used to see only the first 100 threads of a pull request; they now see all of them. A thread list that fails, comes back empty or unreadable, or is cut short is a failed read, never a shorter count.
+
+  Behaviour changes to check before upgrading:
+
+  - `ready` no longer treats CI checks it could not read as passing. It adds a `signal-unknown` blocker, and recommends `wait` when nothing there is the author's to fix.
+  - `ready` and an approving `post` can block a GitHub pull request with more than 100 threads where they passed before.
+  - `gate`'s live-thread check on GitLab, Forgejo, Bitbucket and Azure DevOps no longer counts general comments or review summaries as open threads.
+  - On Bitbucket and Azure DevOps, `threads.json` now carries an `author_id` on each thread and comment.
+  - `ready` now reads every page of a GitLab merge request's pipelines, so a failing pipeline past the first 100 can now block.
+  - A host answer that carries no list is no longer read as an empty one. On GitCafe it leaves the thread read incomplete or failed, on GitLab it fails `pr-wait`'s approval read, and `calibrate` warns that the changed files are unavailable.
+
+- 9e3ff13: The codex configuration seeded into a review launch now follows every value to its end: a setting after a quoted bracket, a comment, or a multi-line string is no longer lost, and nothing spelled inside a string, array, or inline table becomes a setting of its own.
+
+  Target refusals now name only the arguments the verb you ran accepts: a verb that takes no `--provider`, `threads resolve` included, is no longer told to pass one, and a verb that takes only a repository is no longer offered a pull request number. The same holds for the `try:` line under each refusal.
+
+  A stopped two-finder execution is offered `run --resume` only while what the bundle can prove still matches the interrupted run: its diff, captured state, context, threads, prompts, and head. A moved input is named with a fresh run instead, and one that cannot be read is named for you to restore, by `gate` and `run --resume` alike. A `provenance.json` that records no `prompts_hash` counts as unreadable. The agent, its launch definition, and the pass-through arguments are still checked by `--resume` itself.
+
+  The `bad-root` refusal's `try:` line now names the verb you ran — `dashboard`, `acp`, or `lsp` — instead of another verb.
+
+  On Windows, a launch whose job object cannot be created, or cannot take the process, now refuses with the Win32 error instead of running without the tree kill a cancel relies on. On every platform, a descendant that outlives its leader and holds the output pipe is ended when the context ends, so the run returns promptly instead of waiting out the pipe drain with the descendant still running.
+
+- 645c79a: `post --review-file` now reads the file once, so a pipe such as `<(cmd)` works on a recorded or chunked bundle instead of hanging or refusing `record-stale`. The bundle's own `review.json` is recognised however you spell its path, so a swapped-in FIFO cannot hang `post`. `serve` now reports `post-timeout` or `canceled` for a failed submit only when its deadline or shutdown is what stopped the post, in a command or in a wait before a retry, and the message keeps what `post` reported. A host failure of its own that lands at the same moment stays `post-failed`.
+- 5ec31d1: `calibrate` now finds the comments `post` published on GitHub and GitLab, so posted findings no longer all read `unknown`. Review thread counts on Forgejo, Azure DevOps and GitLab no longer treat an open or unreadable thread as resolved.
+
+  Behaviour changes to check before upgrading:
+
+  - `calibrate` settles only comments posted by the account it runs as. Run it with the same account that ran `post`.
+  - On Azure DevOps, `fetch` and `threads` refuse an `AZURE_DEVOPS_ORG` that is not an HTTPS organization URL, `https://dev.azure.com/{org}` or `https://{org}.visualstudio.com`, and a repository not written as `project/repository`.
+  - Threads that used to read resolved can now read open, so `ready` and an approving `post` may block where they passed before: an Azure DevOps thread with no or unknown status, and a GitLab discussion with no notes or no resolved flag.
+  - On Forgejo, several comments from one review on one line are now one thread.
+  - On Forgejo, `post`, `fetch` and `threads` now refuse a review list with no readable `X-Total-Count` header, or one that needs more than 100 pages. A proxy in front of Forgejo must pass that header through.
+  - On Forgejo, a review with 50 or more comments no longer fails `post`.
+
+- ce08c93: `verdict ready` run on a freshly fetched PR, before any review is recorded, no longer blocks on `compliance-unknown` and advises nudging the author. A PR held back only by work on the review side now recommends `review` instead of `nudge-author`. That work is pending required checks, required profile work, missing cross checks, a capture to re-fetch, or an exclusion that withholds required review. A findings store that exists but cannot be read still blocks, as `store-unreadable`, and the blocker names what is wrong with it. The commands that read `findings.json` (`report`, `verify`, `handoff`, `calibrate` and `threads resolve`, among others) now refuse `corrupt-store`, rather than `missing-findings`, when it is a directory, a dangling link, or unreadable; `ready` reports that store as the `store-unreadable` blocker instead of refusing.
+- 68ea5f7: The review journal's path check now refuses a `..` anywhere in the directories verdict creates for itself, not only below a `.verdict` directory. verdict builds no such path, so nothing that worked before is refused.
+- 0d576b1: `fetch` on GitHub no longer reads a linked-issue answer that carries no issue list, or does not say whether it was the last page, as a pull request that links nothing. It warns `issue-unavailable (host-error)` and goes on, as it does for any other linked-issue read it cannot trust, so a keyword-named issue is read through the issue API instead of being quietly missing. An answer that says more issues follow without naming where they start is refused the same way. The class is carried by the refusal itself, never read from the page's text, so a title like "Fix 404 page" cannot make it a `not-found`.
+- 4c3d9ee: Reporting a review without posting it is now checked like a posted one. The agent writes `review.json`, `verdict record` checks and stores it, and `verdict report` renders the Markdown; nothing is published. `record`, including `--dry-run`, now works on GitHub pull request bundles, which it used to refuse with `not-local`; a later `post` publishes the recorded decision, and refuses `record-stale`, leaving `findings.json` untouched, if the review, diff, or head changed after the record. On a recorded pull request bundle, `fix` now says to `record` again before `post`. The `--force` hint from `verdict skill install` and `uninstall` now repeats the command you ran, with its `--agent`, `--dir`, or `--detect`.
+- b618ecc: `fetch-local` now reviews the working tree of a repository that has no commit yet. It diffs against the empty tree of the repository's object format (SHA-1 or SHA-256), as `--staged` already did, instead of failing at `git diff HEAD`. Files staged, marked with `git add -N`, or edited since staging are in the bundle; untracked files stay out and are warned about, as in any repository. `record` and `report` check such a bundle's freshness the same way.
+- 4ece2b7: A sandboxed review agent on macOS can no longer reach a service listening on the machine's own loopback: the review profile denies every connection to `127.0.0.1` and `::1`, so a prompt-injected diff cannot drive a local Docker API, a dev server, a database console, or a debugger port. Remote egress — the agent's model API — is unchanged. The denial is address-based, and Seatbelt's profile host can only be `*` or `localhost`: an address on a loopback alias (`127.0.0.2` and the rest of 127.0.0.0/8, which macOS does not configure by default) stays outside what the rule can spell. `opencode`'s `run` needs a loopback server and starts a private one on a port nothing can set, so a review launch starts `opencode serve` itself on a port verdict picked, points `run --server` at it, and the profile allows that one port alone, over IPv4 only; a port someone else already holds on `127.0.0.1` fails the launch instead of moving, and verdict stops the server when the review ends. `codex` runs its own sandbox on macOS and never gets this profile. A model server bound to loopback stays reachable only if you list its port in settings: `{"sandbox": {"loopback_ports": [11434]}}` re-opens each listed port for review launches (`11434` is Ollama's default, LM Studio listens on `1234`), and a listed port is trusted — anything listening there is reachable by the agent. At most 64 ports are accepted, each a JSON integer from 1 to 65535; anything else refuses `bad-settings` before a review starts, naming the key. On Linux the review sandbox forwards only ports from 1024 up, so a lower one refuses `review-sandbox-unavailable` there.
+- 3e7a67f: Ending or canceling a command can no longer signal an unrelated process that was given a finished process's number.
+
+  A launch or probe that verdict does not sandbox now also refuses when a directory above it has an access list that lets another user write, and not only when its owner or mode does.
+
+  On Linux, `verify --sandbox` now refuses to start when a login you keep as a symlink is replaced while the sandbox is being built.
+
+- 1f05625: On Linux, `verify --sandbox` and extension runs no longer report a sandbox that failed to build as the command's own failure. When bubblewrap ends before the command starts — most often because a file in your home or `~/.cache` was deleted at the moment it was mounted, so it exits 1 with `Can't bind mount ... No such file or directory` — verdict now builds the sandbox again, up to three launches in all, and checks each one before the command runs. A command that started and failed is never run again.
+- ffe14eb: On Linux, a sandboxed review agent and a `verify --sandbox` command can no longer connect to your machine's unix sockets or use its kernel keyrings. A daemon's socket outside the hidden directories used to answer them, and a login stored in a keyring could be read. Both now run under a system call filter, and a host that cannot load it refuses the launch instead of running without it. Writes into the credential directories `verify --sandbox` hides now fail too, and a credential store inside another one no longer stops the sandbox from starting. `verify --rerun` never opens unix sockets that the recorded run had shut: records that do not say count as shut.
+
+  **Breaking on Linux:**
+
+  - A command or agent tool can no longer connect to a host unix socket, or serve one of its own: it gets `operation not permitted`, so a test suite that serves one fails under `verify --sandbox`. Stream and seqpacket `socketpair` still work. For content you trust, `{"sandbox": {"verify_unix_sockets": true}}` or `{"sandbox": {"review_unix_sockets": true}}` in your settings opens the sockets, and every run that uses it warns.
+  - A user or group that only a directory daemon knows may no longer resolve to a name inside the sandbox.
+  - 32-bit programs and `io_uring` are unavailable inside it.
+  - `--sandbox` and sandboxed reviews need `seccomp` filtering, and amd64 or arm64.
+
+  `codex` reviews in this sandbox too, so the filter applies to the commands it runs. Only `--allow-agent-shell --allow-unsandboxed-review`, which keeps codex's own sandbox outside verdict's, loads no filter: its commands can then read your kernel keyrings. If your arguments after `--` also set codex's sandbox or approvals, it runs with no sandbox of verdict's choosing.
+
+- 8976a93: The VS Code extension's `.vsix` is listed in the release's signed `checksums.txt`, so you can verify it before installing, the same way as the release archives. The third-party tools that publish the extension can no longer obtain an identity that signs a release or publishes the npm packages.
+- d7fd61c: The split suggestions in a `diff-too-large` refusal no longer name a file your privacy exclusions withhold. They are built from the same exclusion-filtered diff as the cap check and the `--chunk` offer, so a withheld file is neither named in the human output or `--json` nor counted in the byte estimates of "everything but the largest".
+
+  When every byte over the cap sits in withheld files, the refusal now says so plainly and offers no `--ignore` advice for a file already excluded: the files still in the diff fit, so the only way under is a smaller range. The range half-split estimate counts only the bytes that would actually be fetched.
+
+- b6f29d7: `fetch-local --staged` reads its diff, file list and statistics from the index as it was when the run began. A `git add` made while it ran could reach some of them and not others.
+
+  It also refuses `conflicted-tree` when the index has unmerged paths, instead of reading the index live, and it works in a repository with no commit that uses SHA-256 object ids.
+
+- 5ed7cb1: `install.sh`, `install.ps1`, and `setup-verdict` no longer stop on a stale cached archive. When a copy from `VERDICT_ARCHIVE_CACHE` does not match the release's `checksums.txt`, the installer says so, deletes it, downloads the archive again, and verifies that. A download that does not match still installs nothing.
+- 88f1844: A store lock is now released the moment its writer finishes. Before, a child process being started in the same instant kept a copy of the lock's file open until it began running, so a waiting writer could find the lock still taken after its holder was gone: delayed for a few milliseconds, and refused as `store lock busy` if that start stalled past the five-second wait.
+- 3878d03: The TypeScript client (`@stainless-code/verdict/client`) now finds the binary from the installed platform package. Before, it always fell back to `PATH`, so a project-local install with no global `verdict` refused with "no binary … and none on PATH".
+- aff03fa: From your editor you can now apply the patch a `verdict fix` pass wrote, turn an accepted finding into a knowledge-base rule, and author lens packs.
+
+  - **Fix patches.** The VS Code extension shows `fix.patch` in the diff view, then applies or discards it. Other editors that take versioned workspace edits get a quick fix. A file that changed since the patch was made is refused, never fuzzy-matched.
+  - **Promote.** "Promote to Knowledge Base…" asks for the rule in your own words and records it with the finding as its provenance.
+  - **Packs.** An open `pack.json` is checked against the published schema, and "Test Lens Pack" shows failing eval cases on the files they are about.
+
+  `verdict lsp` gains `verdict.patch`, `verdict.applyPatch`, `verdict.promote` and `verdict.packTest`; `pack test --json` names the file behind each failed or skipped case. Under `--read-only` and in Restricted Mode, nothing applies or promotes.
+
 ## 0.8.4
 
 ### Patch Changes
