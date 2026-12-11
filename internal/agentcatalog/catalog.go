@@ -266,9 +266,10 @@ type Launch struct {
 	// nest — a nested Seatbelt profile fails on macOS (sandbox_apply:
 	// Operation not permitted) — so while those args apply its launch skips
 	// verdict's wrapper. [OwnWrites]: its shell is denied and its write grant
-	// scoped to the bundle. Either way, on a host with no OS sandbox it still
-	// runs, warned that its reads are not confined; every other row refuses
-	// there unless the operator opts out. ConfinementCitation names the doc.
+	// scoped to the bundle. A host with no OS sandbox refuses every launch unless
+	// the operator opts out, [OwnSandbox] rows aside, which run in their own
+	// sandbox, warned that their reads are not confined. ConfinementCitation
+	// names the doc.
 	Confinement         string
 	ConfinementCitation string
 	// TempEnv are the variables that move the CLI's own scratch directory

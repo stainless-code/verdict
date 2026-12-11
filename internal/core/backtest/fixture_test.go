@@ -22,7 +22,8 @@ import (
 // running the suite.
 func TestMain(m *testing.M) {
 	// A real Linux launch runs this binary as the sandbox's relay; without
-	// the answer its probe fails and claude's cases run unsandboxed.
+	// the answer its probe fails and claude's cases refuse
+	// review-sandbox-unavailable.
 	if len(os.Args) > 1 && os.Args[1] == egress.RelayFlag {
 		os.Exit(egress.Relay(os.Args[2:], os.Stderr))
 	}

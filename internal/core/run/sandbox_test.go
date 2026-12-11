@@ -86,26 +86,58 @@ func sandboxRequest(t *testing.T, agent string, look func(string) (string, error
 // OS sandbox is present.
 func lookEverything(name string) (string, error) { return "/opt/agents/" + name, nil }
 
-// TestReviewWithoutSandboxRefusesUnconfinedRows proves a row that confines
-// neither its writes nor its reads refuses review-sandbox-unavailable on a
-// host with no OS sandbox, names the opt-out, and starts nothing — and that
-// claude refuses too once --allow-shell gives it a shell.
-func TestReviewWithoutSandboxRefusesUnconfinedRows(t *testing.T) {
+// TestReviewWithoutSandboxRefusesEveryAgent proves a host with no OS sandbox
+// refuses review-sandbox-unavailable for every row verdict would sandbox —
+// claude among them, with or without --allow-shell, and whatever its own
+// settings allow — names both remedies, and starts nothing.
+func TestReviewWithoutSandboxRefusesEveryAgent(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		agent string
 		shell bool
-	}{{agent: "pi"}, {agent: "opencode"}, {agent: "claude", shell: true}} {
-		t.Run(tc.agent, func(t *testing.T) {
+	}{{agent: "pi"}, {agent: "opencode"}, {agent: "claude"}, {agent: "claude", shell: true}} {
+		t.Run(fmt.Sprintf("%s shell=%t", tc.agent, tc.shell), func(t *testing.T) {
 			t.Parallel()
 			req, cmdr := sandboxRequest(t, tc.agent, lookNoSandbox)
 			req.AllowShell = tc.shell
 			_, ref := Run(t.Context(), req)
-			assertUnavailable(t, ref, "--allow-unsandboxed-review")
-			if cmdr.calls != 0 {
-				t.Errorf("the agent ran %d time(s) after the refusal", cmdr.calls)
+			assertUnavailable(t, ref, "install bubblewrap on Linux and let it create user and network namespaces, "+
+				"or pass --allow-unsandboxed-review to review without the sandbox")
+			if cmdr.calls != 0 || cmdr.probes != 0 {
+				t.Errorf("agent runs = %d, probes = %d; want nothing started after the refusal", cmdr.calls, cmdr.probes)
 			}
 		})
+	}
+}
+
+// TestReviewWithoutSandboxClaudeOptOutRunsBare proves the one way claude runs
+// on a host with no OS sandbox is the operator's opt-out: it launches bare,
+// warned, and publishes the unsandboxed posture.
+func TestReviewWithoutSandboxClaudeOptOutRunsBare(t *testing.T) {
+	t.Parallel()
+	req, cmdr := sandboxRequest(t, "claude", lookNoSandbox)
+	req.AllowUnsandboxedReview = true
+	resp := runBoxed(t, req)
+	assertWarning(t, resp.Warnings, "--allow-unsandboxed-review: claude reviews without verdict's OS sandbox — "+
+		"a prompt-injected diff can make it write anywhere you can and read your credentials")
+	assertUnwrapped(t, cmdr, "claude")
+	assertPosture(t, resp, "none", "unsandboxed")
+	if cmdr.calls != 1 {
+		t.Errorf("agent runs = %d, want 1", cmdr.calls)
+	}
+}
+
+// TestReviewWithoutSandboxPrintReportsUnavailable proves a --print render on a
+// host with no OS sandbox reports the unavailable posture for claude and
+// refuses nothing, spawning nothing.
+func TestReviewWithoutSandboxPrintReportsUnavailable(t *testing.T) {
+	t.Parallel()
+	req, cmdr := sandboxRequest(t, "claude", lookNoSandbox)
+	req.Print = true
+	resp := runBoxed(t, req)
+	assertPosture(t, resp, "none", "unavailable")
+	if len(cmdr.argvs) != 0 {
+		t.Errorf("a render ran %v", cmdr.argvs)
 	}
 }
 
@@ -157,31 +189,20 @@ func assertUnwrapped(t *testing.T, cmdr *hostScripted, agent string) {
 	}
 }
 
-// TestReviewWithoutSandboxSelfConfinedRowsRunAndWarn proves claude and
-// codex — which confine their own review writes — still run on a host with
-// no OS sandbox (codex on Linux only on the opt-out), each warned that verdict
-// confines nothing of its reads.
-func TestReviewWithoutSandboxSelfConfinedRowsRunAndWarn(t *testing.T) {
+// TestReviewWithoutSandboxCodexRunsInItsOwnSandboxAndWarns proves codex —
+// which confines its own review writes in a sandbox of its own — still runs
+// on a host with no OS sandbox (on Linux only on the opt-out), warned that
+// verdict confines nothing of its reads.
+func TestReviewWithoutSandboxCodexRunsInItsOwnSandboxAndWarns(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ agent, warning, posture string }{
-		{agent: "claude", posture: "unsandboxed", warning: "claude runs unsandboxed — it confines its own writes, " +
-			"but its reads are not confined"},
-		{agent: "codex", posture: "self-sandboxed", warning: "codex runs in its own sandbox (--sandbox workspace-write -c " +
-			"sandbox_workspace_write.exclude_slash_tmp=true -c sandbox_workspace_write.writable_roots=[]), " +
-			"not verdict's review sandbox"},
-	} {
-		t.Run(tc.agent, func(t *testing.T) {
-			t.Parallel()
-			req, cmdr := sandboxRequest(t, tc.agent, lookNoSandbox)
-			if tc.agent == "codex" {
-				keepOwnSandbox(req)
-			}
-			resp := runBoxed(t, req)
-			assertWarning(t, resp.Warnings, tc.warning)
-			assertUnwrapped(t, cmdr, tc.agent)
-			assertPosture(t, resp, "none", tc.posture)
-		})
-	}
+	req, cmdr := sandboxRequest(t, "codex", lookNoSandbox)
+	keepOwnSandbox(req)
+	resp := runBoxed(t, req)
+	assertWarning(t, resp.Warnings, "codex runs in its own sandbox (--sandbox workspace-write -c "+
+		"sandbox_workspace_write.exclude_slash_tmp=true -c sandbox_workspace_write.writable_roots=[]), "+
+		"not verdict's review sandbox")
+	assertUnwrapped(t, cmdr, "codex")
+	assertPosture(t, resp, "none", "self-sandboxed")
 }
 
 // TestCodexSkipsTheReviewSandboxForItsOwn proves codex is never wrapped in
@@ -287,10 +308,9 @@ func assertWarning(t *testing.T, warnings []string, want string) {
 }
 
 // TestReviewSandboxPolicyErrorRefusesOutright proves a sandbox policy that
-// cannot be built refuses the launch even for claude, which a missing
-// mechanism would let run unsandboxed: a relocation variable that makes
-// the agent's state the whole filesystem is a policy error, never a reason
-// to drop the sandbox.
+// cannot be built refuses the launch even for claude: a relocation variable
+// that makes the agent's state the whole filesystem is a policy error, never a
+// reason to drop the sandbox.
 func TestReviewSandboxPolicyErrorRefusesOutright(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
@@ -305,55 +325,30 @@ func TestReviewSandboxPolicyErrorRefusesOutright(t *testing.T) {
 	}
 }
 
-// TestClaudeWideSettingsVoidItsOwnWrites proves claude counts as confining
-// its own writes only while the operator's own Claude settings allow no
-// write tool at all: any allow rule for one — bare, wildcard, or naming one
-// host path — or settings that cannot be parsed refuse it on a host with no
-// sandbox; a read rule does not.
-func TestClaudeWideSettingsVoidItsOwnWrites(t *testing.T) {
+// TestClaudeRefusesWithoutSandboxWhateverItsSettings proves claude's own
+// settings never buy it an unsandboxed review on a host with no sandbox:
+// settings with no write rule, a write rule of any shape, and settings that
+// cannot be parsed all refuse, and the opt-out runs it bare.
+func TestClaudeRefusesWithoutSandboxWhateverItsSettings(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name, settings string
-		refuses        bool
-	}{
-		{name: "bare Write", settings: `{"permissions":{"allow":["Write"]}}`, refuses: true},
-		{name: "wildcard Edit", settings: `{"permissions":{"allow":["Edit(//**)"]}}`, refuses: true},
-		{name: "unparseable", settings: `{"permissions":`, refuses: true},
-		{name: "one home file", settings: `{"permissions":{"allow":["Edit(~/.zshrc)"]}}`, refuses: true},
-		{name: "one host file", settings: `{"permissions":{"allow":["Write(/etc/hosts)"]}}`, refuses: true},
-		{name: "relative climb", settings: `{"permissions":{"allow":["Edit(../x)"]}}`, refuses: true},
-		{name: "empty spec", settings: `{"permissions":{"allow":["Write()"]}}`, refuses: true},
-		{name: "spaced", settings: `{"permissions":{"allow":[" MultiEdit (x)"]}}`, refuses: true},
+	for _, tc := range []struct{ name, settings string }{
 		{name: "reads only", settings: `{"permissions":{"allow":["Read","Bash(git status)"]}}`},
+		{name: "bare Write", settings: `{"permissions":{"allow":["Write"]}}`},
+		{name: "one home file", settings: `{"permissions":{"allow":["Edit(~/.zshrc)"]}}`},
+		{name: "unparseable", settings: `{"permissions":`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assertClaudeSettingsVerdict(t, tc.settings, tc.refuses)
+			req, cmdr := sandboxRequest(t, "claude", lookNoSandbox)
+			home := t.TempDir()
+			writeUnder(t, home, filepath.Join(".claude", "settings.json"), tc.settings)
+			req.Environ = append(req.Environ, "HOME="+home)
+			_, ref := Run(t.Context(), req)
+			assertUnavailable(t, ref, "--allow-unsandboxed-review")
+			if cmdr.calls != 0 {
+				t.Errorf("the agent ran %d time(s) after the refusal", cmdr.calls)
+			}
 		})
-	}
-}
-
-// assertClaudeSettingsVerdict runs claude with the given user settings on a
-// host with no sandbox and checks whether it refused.
-func assertClaudeSettingsVerdict(t *testing.T, settings string, refuses bool) {
-	t.Helper()
-	req, cmdr := sandboxRequest(t, "claude", lookNoSandbox)
-	home := t.TempDir()
-	writeUnder(t, home, filepath.Join(".claude", "settings.json"), settings)
-	req.Environ = append(req.Environ, "HOME="+home)
-	_, ref := Run(t.Context(), req)
-	if !refuses {
-		// The read-only case must launch: any refusal, or no launch, fails.
-		if ref != nil || cmdr.calls != 1 {
-			t.Fatalf("refusal = %v, agent runs = %d; want claude to launch once", ref, cmdr.calls)
-		}
-		return
-	}
-	if ref == nil || ref.Code != codeReviewSandboxUnavailable {
-		t.Fatalf("refusal = %v, want review-sandbox-unavailable", ref)
-	}
-	if cmdr.calls != 0 {
-		t.Errorf("the agent ran %d time(s) after the refusal", cmdr.calls)
 	}
 }
 
@@ -785,6 +780,7 @@ func assertInOrder(t *testing.T, s string, parts []string) {
 func TestClaudeScratchFollowsTheLaunchTMPDIR(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "claude", lookNoSandbox)
+	req.AllowUnsandboxedReview = true
 	runBoxed(t, req)
 	tmpdir := hostsandboxEnv(cmdr.cmd.Env, "TMPDIR")
 	if got := hostsandboxEnv(cmdr.cmd.Env, "CLAUDE_CODE_TMPDIR"); got == "" || got != tmpdir ||
@@ -802,20 +798,6 @@ func hostsandboxEnv(env []string, name string) string {
 		}
 	}
 	return value
-}
-
-// TestClaudeRelativeHomeVoidsItsOwnWrites proves claude cannot count as
-// confining its own writes when HOME cannot name its settings: a relative
-// HOME refuses on a host with no sandbox.
-func TestClaudeRelativeHomeVoidsItsOwnWrites(t *testing.T) {
-	t.Parallel()
-	req, cmdr := sandboxRequest(t, "claude", lookNoSandbox)
-	req.Environ = append(req.Environ, "HOME=relative/home")
-	_, ref := Run(t.Context(), req)
-	assertUnavailable(t, ref, "HOME is unset or relative")
-	if cmdr.calls != 0 {
-		t.Errorf("the agent ran %d time(s) after the refusal", cmdr.calls)
-	}
 }
 
 // TestCodexWrappedOnMacOSIsToldToDropItsOwnSandbox proves codex, wrapped in

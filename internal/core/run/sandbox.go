@@ -3,7 +3,6 @@ package run
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -49,9 +48,8 @@ import (
 // macOS wraps the launch in sandbox-exec with a generated profile, Linux in
 // bwrap; any other host has none.
 
-// codeReviewSandboxUnavailable refuses a review the host cannot sandbox for
-// a row that confines nothing on its own, and a review whose sandbox policy
-// cannot be built.
+// codeReviewSandboxUnavailable refuses a review the host cannot sandbox, and
+// a review whose sandbox policy cannot be built.
 const codeReviewSandboxUnavailable = "review-sandbox-unavailable"
 
 // flagAllowUnsandboxed is the opt-out the refusal and the warnings name.
@@ -320,10 +318,10 @@ func (b *reviewBox) annotate(resp *core.RunResponse, render bool) {
 // settleBox decides the execution's review-sandbox posture before any agent
 // starts, nil only for a simulated commander. A row whose own OS sandbox
 // would nest skips verdict's; the opt-out runs every launch bare; otherwise
-// a policy that cannot be built refuses outright, and a host whose mechanism
-// is missing or fails its probe runs only a row that confines its own
-// writes, warned. A render probes nothing and never refuses for the host: it
-// reports the posture a launch would take.
+// a policy that cannot be built refuses outright, and so does a host whose
+// mechanism is missing or fails its probe: a review never runs unsandboxed
+// unless the operator opts in. A render probes nothing and never refuses for
+// the host: it reports the posture a launch would take.
 func (st *state) settleBox(ctx context.Context, def *agentcatalog.Launch) *core.RefusalError {
 	if !core.StartsHostProcesses(st.commander()) {
 		return nil
@@ -544,57 +542,25 @@ func (st *state) warnOwnSandbox(def *agentcatalog.Launch) {
 		"(~/.ssh, ~/.aws, gh tokens) from its reads", def.Name, args))
 }
 
-// confinesOwnWrites says why the row's launch does not confine its own
-// writes as launched, "" when it does: its own sandbox applies, or its shell
-// denial and scoped grant do — neither when the operator's `--` (owned)
-// decides its permissions, the shell denial not under --allow-shell, and
-// claude's grant not when the operator's own Claude settings allow writes
-// wider than it.
-func (st *state) confinesOwnWrites(def *agentcatalog.Launch, owned bool) string {
-	switch {
-	case owned:
-		return "your `--` arguments decide its permissions"
-	case def.Confinement == agentcatalog.OwnSandbox:
-		return ""
-	case len(def.BoxedArgs) > 0:
-		return "on Linux a review turns its own sandbox off and relies on verdict's"
-	case def.Confinement != agentcatalog.OwnWrites:
-		return "it confines neither its writes nor its reads on its own"
-	case st.req.AllowShell:
-		return "--allow-shell gives it a shell"
-	}
-	if def.Name == nameClaude {
-		return claudeWidenedWrites(st.childEnv())
-	}
-	return ""
-}
-
 // noBox settles a host that cannot sandbox the launch, for the reason why: a
-// row that confines its own writes runs warned, a render reports the
-// unavailable posture, and every other launch refuses.
+// render reports the unavailable posture, and every launch refuses — a row
+// that confines its own writes included, since its reads and the network are
+// open to a prompt-injected diff. Only the operator's opt-out runs bare.
 func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.RefusalError {
-	not := st.confinesOwnWrites(def, owned)
-	if not == "" {
-		st.box = &reviewBox{posture: postureUnsandboxed}
-		network := ""
-		if runtime.GOOS == goosLinux {
-			network = "; it also shares your network, local services included"
-		}
-		st.boxWarn(core.Msgf("review sandbox unavailable (%s): %s runs unsandboxed — it confines its own writes, "+
-			"but its reads are not confined, so a prompt-injected diff could read your credentials%s",
-			why, def.Name, network))
-		return nil
-	}
 	if st.req.Print {
 		st.box = &reviewBox{posture: postureUnavailable}
 		return nil
+	}
+	reason := ""
+	if owned {
+		reason = ": your `--` arguments decide its permissions"
 	}
 	remedy := "install bubblewrap on Linux and let it create user and network namespaces"
 	if st.req.UnsandboxedOptOut {
 		remedy += ", or pass " + flagAllowUnsandboxed + " " + optOutEffect(def, owned)
 	}
 	return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: %s — %s does not "+
-		"review unsandboxed: %s; %s", why, def.Name, not, remedy))
+		"review unsandboxed%s; %s", why, def.Name, reason, remedy))
 }
 
 // optOutEffect says what the opt-out does for def: a row with its own sandbox
@@ -846,8 +812,7 @@ func (st *state) probeBox(ctx context.Context, box *reviewBox) (string, error) {
 	if err != nil {
 		// Building the wrapper runs no mechanism: its failure is the
 		// policy's (a credential layout the sandbox cannot hide), which
-		// refuses every launch — never a host without a sandbox, which
-		// would let a self-confining row run unsandboxed.
+		// refuses every launch — never a host without a sandbox.
 		return "", &policyError{err: err}
 	}
 	argv = probeArgv(argv, box.mechanism)
@@ -2075,65 +2040,6 @@ func (s statePath) encloses(path string) bool {
 	}
 	first, _, _ := strings.Cut(rel, string(filepath.Separator))
 	return strings.HasPrefix(first, filepath.Base(s.path))
-}
-
-// writeTools are claude's file-writing tools, whose allow rule in the
-// operator's own settings could widen a review's writes past its grant.
-var writeTools = []string{"Write", "Edit", "MultiEdit", "NotebookEdit"}
-
-// claudeWidenedWrites says why the operator's own Claude settings void
-// claude's own-writes confinement, "" when they do not: any allow rule for a
-// write tool, whatever path it names, would let an unsandboxed review write
-// past the bundle. Settings that cannot be read or parsed, or a HOME that
-// cannot name them, void it too. The settings directory is
-// CLAUDE_CONFIG_DIR, else ~/.claude.
-func claudeWidenedWrites(env []string) string {
-	anchored, err := absConfigHomes(env)
-	if err != nil {
-		return err.Error()
-	}
-	dir := hostsandbox.EnvLookup(anchored, "CLAUDE_CONFIG_DIR")
-	if !filepath.IsAbs(dir) {
-		home, ok := hostsandbox.Home(env)
-		if !ok || !filepath.IsAbs(home) {
-			return "HOME is unset or relative, so your Claude settings cannot be read"
-		}
-		dir = filepath.Join(home, ".claude")
-	}
-	return settingsWidenWrites(filepath.Join(dir, "settings.json"))
-}
-
-// settingsWidenWrites reads one Claude settings file read-only and says
-// which allow rule widens writes, or why the file cannot be trusted; ""
-// for none or no file.
-func settingsWidenWrites(path string) string {
-	raw, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return ""
-	case err != nil:
-		return fmt.Sprintf("your Claude settings %s cannot be read (%v)", path, err)
-	}
-	var doc struct {
-		Permissions struct {
-			Allow []string `json:"allow"`
-		} `json:"permissions"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return fmt.Sprintf("your Claude settings %s cannot be parsed", path)
-	}
-	for _, rule := range doc.Permissions.Allow {
-		if writeRule(rule) {
-			return fmt.Sprintf("your Claude settings %s allow %q, writes past its review grant", path, rule)
-		}
-	}
-	return ""
-}
-
-// writeRule reports an allow rule for a write tool, scoped or not.
-func writeRule(rule string) bool {
-	tool, _, _ := strings.Cut(strings.TrimSpace(rule), "(")
-	return slices.Contains(writeTools, strings.TrimSpace(tool))
 }
 
 // ReviewSandbox is the posture a review launch of req's agent takes, as a

@@ -5463,8 +5463,9 @@ beyond the wrapper (further up with `..`, or to an absolute path) is neither
 discarded nor seen by the copy: the review sandbox blocks it on macOS and
 Linux, and `claude`'s (while your own Claude settings allow no write tool)
 and `codex`'s own tools keep them in their copy
-(below); on Windows and under `--allow-unsandboxed-review` nothing blocks it
-for another agent. A crashed or timed-out agent's valid artifacts are copied
+(below); on Windows, where a review runs only under
+`--allow-unsandboxed-review`, and under that opt-out nothing blocks it for
+another agent. A crashed or timed-out agent's valid artifacts are copied
 back the same way, so salvage, repair rounds, and `--resume` read the bundle
 exactly as before. The loop's fix phase is the one launch that runs in your
 checkout: editing it is its job.
@@ -5505,7 +5506,8 @@ leaves it); nothing comes back from the copy but the expected artifacts.
 Writes beyond its wrapper — through `..` or an absolute path — are not
 discarded by the copy: the review sandbox (below) blocks them on macOS and
 Linux. Where it is not active — Windows, which has no OS sandbox verdict can
-apply, or a run with `--allow-unsandboxed-review` — `claude` (without
+apply and so reviews only under `--allow-unsandboxed-review`, or any run with
+that opt-out — `claude` (without
 `--allow-shell`, through its scoped `Edit` grant, and only while your own Claude settings allow no write tool, which `--allow-unsandboxed-review` does not check)
 and `codex` (its workspace sandbox, rooted at the copy) still stay in their
 copy through their own tools, but any other agent runs as your user, and one that climbs out with
@@ -6233,25 +6235,24 @@ that holds the reviewed tree, a path the profile cannot spell, or a
 credential layout the sandbox cannot hide safely (a location that is or
 resolves to a home, a link chain it cannot pin down, a credential directory
 it cannot make). These refusals apply to every agent, `claude` and `codex`
-included: none falls back to an unsandboxed run. With no sandbox to be had —
-Windows, Linux without `bwrap`, macOS where
-`sandbox-exec` is missing or fails its probe — `claude` (shell denied,
-write grant scoped to the bundle) and, off Linux, `codex` (its own sandbox)
-still run, warned that their reads are not confined, and on Linux that they share your network.
-A `bwrap` that is installed but does not pass its probe is not that case: it
-refuses every agent verdict sandboxes, `claude` included, whether the probe
-fails, cannot start, or does not finish in time (Ubuntu 24.04 restricts the
-unprivileged user namespaces `bwrap` needs unless
-`kernel.apparmor_restrict_unprivileged_userns=0`).
+included: none falls back to an unsandboxed run. A host that cannot sandbox
+the launch — Windows, Linux without `bwrap`, macOS where `sandbox-exec` is
+missing or fails its probe — refuses `review-sandbox-unavailable` before any
+agent starts, for every agent verdict would sandbox, `claude` included,
+whatever its own settings allow, so a prompt-injected diff never meets an
+open network and your credential files. Only `codex`, off Linux, keeps its
+own sandbox there (above) and still runs, warned that its reads are not
+confined. A `bwrap` that is installed but does not pass its probe refuses the
+same way, whether the probe fails, cannot start, or does not finish in time
+(Ubuntu 24.04 restricts the unprivileged user namespaces `bwrap` needs unless
+`kernel.apparmor_restrict_unprivileged_userns=0`). The refusal names the
+remedies: install `bubblewrap` and let it create user and network namespaces,
+or pass `--allow-unsandboxed-review`, which a verb that has it names.
 
-With no sandbox, every other agent refuses
-`review-sandbox-unavailable` before it starts, as does `claude` with
-`--allow-shell`, your own permission flags, or any allow rule for a write
-tool (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`, whatever path it names)
-in your own Claude settings — settings that cannot be parsed, and a `HOME`
-that is unset or relative, count too. `--allow-unsandboxed-review` (on `run` and
+`--allow-unsandboxed-review` (on `run` and
 `loop`) runs every review launch without the sandbox, warned — the operator's
-choice for a pull request they trust. Without the sandbox only `claude` (its
+choice for a pull request they trust, and the one way to review on a host that
+cannot sandbox. Without the sandbox only `claude` (its
 scoped `Edit` grant, its shell denied, and only while your own Claude settings allow no write tool, which `--allow-unsandboxed-review` does not check: an `Edit` allow
 rule there lets an opted-out claude write outside its copy too) and `codex`
 (its own workspace sandbox) are kept in their copy by their own tools; the opt-out accepts that
@@ -10360,7 +10361,8 @@ and carries `run`'s review write grants — `claude`'s scoped `Edit` rule,
 own sandbox. Any other agent's
 review writes with whatever its own default mode allows, and only its
 expected artifacts come back. The review also runs in `run`'s OS
-[review sandbox](#review-sandbox), with the same fallback and refusal;
+[review sandbox](#review-sandbox), with the same refusal on a host that cannot
+sandbox it;
 `--allow-unsandboxed-review` runs it without, as on `run`, and appears in the
 review step of `--print`'s plan, whose `sandbox` object names the posture and
 wrapper. The review's [tooling rule](#tooling-an-agent-starts-by-itself) is

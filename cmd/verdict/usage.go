@@ -123,10 +123,10 @@ func usageText() string {
 		"    runs in (sandbox-exec on macOS, bwrap on Linux): writes reach only its disposable snapshot,\n" +
 		"    a private TMPDIR, and the agent's own state paths, and credential files stay unreadable.\n" +
 		"    On macOS and Windows codex keeps its own workspace sandbox; on Linux it runs in verdict's. With no\n" +
-		"    sandbox (Windows, Linux without bwrap) claude, and codex off Linux, run warned when they confine\n" +
-		"    their own writes (claude: no --allow-shell, no permission flags, no write allow rule in your\n" +
-		"    Claude settings) and every other agent refuses review-sandbox-unavailable; a policy that cannot\n" +
-		"    be built, or a bwrap that fails its check, refuses all; --allow-unsandboxed-review runs every\n" +
+		"    sandbox (Windows, Linux without bwrap) every agent but codex off Linux refuses\n" +
+		"    review-sandbox-unavailable, claude included, and codex there runs in its own sandbox, warned; a\n" +
+		"    policy that cannot be built, or a bwrap that fails its check, refuses all;\n" +
+		"    --allow-unsandboxed-review runs every\n" +
 		"    launch without it (codex, which also needs --allow-agent-shell, then keeps its own unless\n" +
 		"    your arguments after -- set its sandbox or approvals).\n" +
 		"    Without --allow-shell a review also starts no tooling of the agent's own that runs code from\n" +

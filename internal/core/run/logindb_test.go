@@ -454,8 +454,7 @@ func assertPrivateDir(t *testing.T, dir string) {
 
 // TestProbeRefusesAPolicyItCannotBuild proves a wrapper the probe cannot
 // build — a credential location the view cannot walk — is a policy error,
-// which refuses every launch, never a reason the host has no sandbox, which
-// would let a self-confining row run unsandboxed.
+// which refuses every launch, never a reason the host has no sandbox.
 func TestProbeRefusesAPolicyItCannotBuild(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file")

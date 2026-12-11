@@ -87,7 +87,7 @@ type RunRequest struct { //nolint:govet // field grouping documents the request 
 	// launch runs without verdict's OS sandbox (writes confined to the
 	// snapshot, the agent's state paths, and a private TMPDIR; the
 	// credential table unreadable), warned. Without it a launch the host
-	// cannot sandbox runs only for a row that confines its own writes.
+	// cannot sandbox refuses review-sandbox-unavailable.
 	AllowUnsandboxedReview bool
 	// UnsandboxedOptOut says the calling verb offers --allow-unsandboxed-review
 	// (run and loop), so a refusal or warning names it; every other verb's

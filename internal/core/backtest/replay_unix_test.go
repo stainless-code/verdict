@@ -913,6 +913,11 @@ type cancelOnceLaunched struct {
 	log    string
 }
 
+// SimulatesProcesses forwards the inner commander's answer: this wrapper takes
+// no review-sandbox decision of its own, and one that hid the simulation
+// would send the replay down the host sandbox's path.
+func (c *cancelOnceLaunched) SimulatesProcesses() bool { return !core.StartsHostProcesses(c.inner) }
+
 // Run watches the launch log beside the agent command, then delegates.
 func (c *cancelOnceLaunched) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) == 0 || filepath.Base(cmd.Argv[0]) != "claude" {
