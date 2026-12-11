@@ -26,8 +26,9 @@ const { scripts, dependencies, devDependencies, overrides, ...shipped } =
   manifest;
 for (const file of manifest.files) {
   mkdirSync(dirname(join(stage, file)), { recursive: true });
-  const from =
-    file === "LICENSE" ? join(root, "..", "..", file) : join(root, file);
+  const from = ["LICENSE", "CHANGELOG.md"].includes(file)
+    ? join(root, "..", "..", file)
+    : join(root, file);
   copyFileSync(from, join(stage, file));
 }
 writeFileSync(

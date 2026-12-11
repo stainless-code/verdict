@@ -1,4 +1,4 @@
-# Verdict for VS Code
+# Verdict
 
 Code review in your editor, with your own [verdict](https://stainless-code.com/verdict)
 binary and your own coding agent: run a review, read the findings where they are,
@@ -33,6 +33,12 @@ cost all come from verdict's own output; the extension decides none of them.
 - **Verdict: Doctor** shows what `verdict doctor` finds.
 
 ## Setup
+
+The extension runs in VS Code and in editors built on it, such as Cursor,
+Windsurf and VSCodium. Those editors install it from Open VSX as
+`stainless-code.verdict-vscode`. In VS Code, download `verdict-<version>.vsix`
+from the [GitHub release](https://github.com/stainless-code/verdict/releases/latest)
+and run **Extensions: Install from VSIX…**.
 
 Install verdict, then open a folder inside a git checkout:
 
