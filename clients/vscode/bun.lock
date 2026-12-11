@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "verdict",
+      "name": "verdict-vscode",
       "dependencies": {
         "vscode-languageclient": "10.1.2",
       },

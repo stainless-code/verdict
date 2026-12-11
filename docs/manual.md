@@ -3718,7 +3718,7 @@ Those five were run with `showDeferred = true` and the key reached the server's
 
 #### VS Code extension
 
-`stainless-code.verdict`, in `clients/vscode`, ships with each release:
+`stainless-code.verdict-vscode`, in `clients/vscode`, ships with each release:
 `verdict-<version>.vsix` is attached to the GitHub release, and published to the
 VS Code Marketplace and Open VSX once the project has set those registries up.
 Before installing a downloaded `.vsix`, verify the release's signed

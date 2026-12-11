@@ -67,7 +67,9 @@ function dialogs() {
 }
 
 async function api() {
-  const extension = vscode.extensions.getExtension("stainless-code.verdict");
+  const extension = vscode.extensions.getExtension(
+    "stainless-code.verdict-vscode",
+  );
   assert.ok(extension, "the extension is not installed");
   return extension.activate();
 }

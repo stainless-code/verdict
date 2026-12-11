@@ -1,5 +1,5 @@
 {
-  "name": "verdict",
+  "name": "verdict-vscode",
   "displayName": "Verdict",
   "description": "Run a code review, read and triage findings, and check merge readiness with your own verdict binary.",
   "version": "0.0.0",
