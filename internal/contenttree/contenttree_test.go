@@ -19,8 +19,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMain isolates every git child from the inherited GIT_DIR, index, and
-// config, so a fixture command can never act on the developer's checkout.
 func TestMain(m *testing.M) {
 	os.Exit(testenv.Main(m))
 }
@@ -30,7 +28,6 @@ func git(t *testing.T, root string, args ...string) string {
 	return strings.TrimSpace(gitRaw(t, root, args...))
 }
 
-// gitRaw runs git in root and returns its stdout as is.
 func gitRaw(t *testing.T, root string, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
@@ -56,7 +53,6 @@ func write(t *testing.T, root, rel, body string) {
 	}
 }
 
-// repo is a committed checkout: a tracked file and a .gitignore.
 func repo(t *testing.T) (string, contenttree.Git) {
 	t.Helper()
 	root := t.TempDir()
@@ -70,11 +66,6 @@ func repo(t *testing.T) (string, contenttree.Git) {
 	return root, contenttree.Git{Cmdr: coreexec.Runner{}, Root: root}
 }
 
-// TestWorktreeNamesTheCheckoutContent pins what the tree id covers — the
-// index paths, as a working-tree bundle's diff does: a clean checkout is
-// HEAD's tree; an unstaged edit and an intent-to-add file change it; an
-// untracked file, an ignored file, and verdict's own state do not; and
-// computing it leaves the user's index byte for byte as it was.
 func TestWorktreeNamesTheCheckoutContent(t *testing.T) {
 	root, g := repo(t)
 	ctx := context.Background()
@@ -110,9 +101,6 @@ func TestWorktreeNamesTheCheckoutContent(t *testing.T) {
 	}
 }
 
-// TestWorktreeOnAnUnbornBranch pins the first-commit case: there is no HEAD,
-// so the tree is the staged paths' bytes alone, and verdict's state stays
-// out even when staged.
 func TestWorktreeOnAnUnbornBranch(t *testing.T) {
 	root := t.TempDir()
 	git(t, root, "init", "-q")
@@ -126,11 +114,6 @@ func TestWorktreeOnAnUnbornBranch(t *testing.T) {
 	}
 }
 
-// TestSnapshotCopiesTheContent pins that the snapshot a command runs in is
-// exactly the named tree, as a working git checkout: the edited and
-// untracked files are there, the ignored file and verdict state are not, git
-// sees a clean tree at that commit, and RemoveCheckout leaves no worktree
-// registered.
 func TestSnapshotCopiesTheContent(t *testing.T) {
 	root, g := repo(t)
 	write(t, root, "app.go", "package app // edited\n")
@@ -178,15 +161,6 @@ func TestRemoveCheckoutReturnsCancellationAfterLocalCleanup(t *testing.T) {
 	}
 }
 
-// TestSnapshotCleansLikeGitAddAndRunsNoRepoCode pins the two properties a
-// content receipt rests on, on a checkout set up to defeat both: `* text=auto`
-// cleans line endings, a `filter=mark` attribute names a required
-// clean/smudge driver on an `ident` path the snapshot writes as checkout
-// would, and fsmonitor and post-checkout name programs. Every
-// one of those programs writes a marker. Naming and snapshotting must clean
-// the working tree's bytes as git's built-in conversions do — CRLF to LF —
-// without running the driver, report the path it would have handled, and
-// leave no marker behind.
 func TestSnapshotCleansLikeGitAddAndRunsNoRepoCode(t *testing.T) {
 	root, g := repo(t)
 	// The `ident` path is written as git's checkout writes it, and under
@@ -199,7 +173,6 @@ func TestSnapshotCleansLikeGitAddAndRunsNoRepoCode(t *testing.T) {
 	write(t, root, "crlf.txt", "one\r\ntwo\r\n")
 	write(t, root, "filtered.txt", "raw $Id$ bytes\r\n")
 	git(t, root, "add", "-N", ".gitattributes", "crlf.txt", "filtered.txt")
-	// The fixture's own git calls ran the hooks; only what follows counts.
 	clearDir(t, markers)
 	tree := mustTree(t, g)
 	dest := snapshot(t, g)
@@ -212,8 +185,6 @@ func TestSnapshotCleansLikeGitAddAndRunsNoRepoCode(t *testing.T) {
 			t.Errorf("named blob %s = %q, want the cleaned %q", rel, blob, body)
 		}
 	}
-	// filtered.txt is also `ident`, so git's checkout — with the smudge
-	// driver switched off — writes it expanded.
 	requireBytes(t, filepath.Join(dest.dir, "crlf.txt"), cleaned["crlf.txt"])
 	expanded := "raw $Id: " + git(t, root, "rev-parse", tree+":filtered.txt") + " $ bytes\n"
 	requireBytes(t, filepath.Join(dest.dir, "filtered.txt"), expanded)
@@ -230,10 +201,6 @@ func equalFiltered(a, b contenttree.Filtered) bool {
 	return a.Driver == b.Driver && slices.Equal(a.Paths, b.Paths)
 }
 
-// armRepoCode sets up every program the checkout could make git run while
-// naming or snapshotting it, each writing a marker into markers: a required
-// clean/smudge filter, an fsmonitor, and post-checkout and post-index-change
-// hooks, beside `* text=auto`.
 func armRepoCode(t *testing.T, root, markers string) {
 	t.Helper()
 	marker := func(name string) string { return filepath.ToSlash(filepath.Join(markers, name)) }
@@ -254,14 +221,11 @@ func armRepoCode(t *testing.T, root, markers string) {
 	}
 }
 
-// snapped is a snapshot a test made and will remove.
 type snapped struct {
 	dir     string
 	content contenttree.Content
 }
 
-// snapshot snapshots g's checkout into a fresh directory, removed after the
-// test.
 func snapshot(t *testing.T, g contenttree.Git) snapped {
 	t.Helper()
 	dest := filepath.Join(t.TempDir(), "snap")
@@ -287,9 +251,6 @@ func requireBytes(t *testing.T, path, want string) {
 	}
 }
 
-// TestSnapshotReportsWhatItLeavesOut pins the warnings' inputs: an untracked
-// file, the top-level entries .gitignore excludes, and a submodule are named,
-// and none of them is copied — the submodule is an empty directory.
 func TestSnapshotReportsWhatItLeavesOut(t *testing.T) {
 	root, g := repo(t)
 	write(t, root, "new.go", "package app\n")
@@ -312,9 +273,6 @@ func TestSnapshotReportsWhatItLeavesOut(t *testing.T) {
 	}
 }
 
-// tamperingCommander runs git for real, but deletes a file from the snapshot
-// as the snapshot's index is read — standing in for anything that rewrites
-// the snapshot between the copy and the command.
 type tamperingCommander struct{ dest, victim string }
 
 func (c tamperingCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -324,9 +282,6 @@ func (c tamperingCommander) Run(ctx context.Context, cmd *core.Command) (core.Re
 	return coreexec.Runner{}.Run(ctx, cmd)
 }
 
-// TestSnapshotRefusesContentItDoesNotHold pins the re-hash: a snapshot whose
-// files no longer make the tree it was made from fails, so no receipt can
-// name content the command did not run on.
 func TestSnapshotRefusesContentItDoesNotHold(t *testing.T) {
 	root, _ := repo(t)
 	dest := filepath.Join(t.TempDir(), "snap")
@@ -338,7 +293,6 @@ func TestSnapshotRefusesContentItDoesNotHold(t *testing.T) {
 	removeCheckout(t, g, dest)
 }
 
-// clearDir empties dir.
 func clearDir(t *testing.T, dir string) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -352,8 +306,6 @@ func clearDir(t *testing.T, dir string) {
 	}
 }
 
-// requireSnapshotFiles checks the snapshot holds the edited and untracked
-// files and neither the ignored file nor verdict state.
 func requireSnapshotFiles(t *testing.T, dest string) {
 	t.Helper()
 	for rel, want := range map[string]string{"app.go": "package app // edited\n", "new.go": "package app\n"} {
@@ -368,7 +320,6 @@ func requireSnapshotFiles(t *testing.T, dest string) {
 	}
 }
 
-// requireNoTrace checks a removed snapshot left no worktree or branch.
 func requireNoTrace(t *testing.T, root string) {
 	t.Helper()
 	if list := git(t, root, "worktree", "list", "--porcelain"); strings.Count(list, "worktree ") != 1 {
@@ -397,11 +348,6 @@ func mustTree(t *testing.T, g contenttree.Git) string {
 	return tree
 }
 
-// TestSnapshotIgnoresInheritedConfigParameters pins that the hook-free
-// configuration holds against GIT_CONFIG_PARAMETERS, which outranks
-// GIT_CONFIG_COUNT and which git itself exports to the hooks it runs under
-// `git -c`: with it pointing core.hooksPath at a .husky directory holding
-// index and checkout hooks, naming and snapshotting run none of them.
 func TestSnapshotIgnoresInheritedConfigParameters(t *testing.T) {
 	root, g := repo(t)
 	markers := t.TempDir()
@@ -420,11 +366,6 @@ func TestSnapshotIgnoresInheritedConfigParameters(t *testing.T) {
 	}
 }
 
-// TestSnapshotIgnoresAnInheritedIndex pins that a git location variable a
-// parent exported cannot retarget a content read: with GIT_INDEX_FILE naming
-// the source checkout's own index (as inside a git hook), naming and
-// snapshotting leave that index byte for byte as it was — the snapshot's
-// read-tree writes only its own.
 func TestSnapshotIgnoresAnInheritedIndex(t *testing.T) {
 	root, g := repo(t)
 	write(t, root, "new.go", "package app\n")
@@ -439,9 +380,6 @@ func TestSnapshotIgnoresAnInheritedIndex(t *testing.T) {
 	}
 }
 
-// TestStateIsExcludedWhateverItsCase proves verdict's state keeps its index
-// version however its path is cased: on APFS and NTFS `.Verdict/state` is the
-// same directory as `.verdict/state`, so an edit there is never content.
 func TestStateIsExcludedWhateverItsCase(t *testing.T) {
 	t.Parallel()
 	root, g := repo(t)

@@ -21,19 +21,14 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// lookupTimeout bounds checking a name the operator's proxy will resolve.
 const lookupTimeout = 3 * time.Second
 
 // sharedSpace is RFC 6598's, which carriers and some VPNs number from and one
 // cloud serves its metadata inside.
 var sharedSpace = netip.PrefixFrom(netip.AddrFrom4([net.IPv4len]byte{100, 64}), 10)
 
-// errHostLocal is a destination that resolved to this machine, its link, or
-// its cloud's metadata service, where a listed host may not be.
 var errHostLocal = errors.New("the address is on this machine or its link")
 
-// upstream is how a listed host is reached: directly, or through the
-// operator's own egress proxy.
 type upstream struct {
 	proxy    *url.URL
 	resolver *net.Resolver
@@ -47,8 +42,6 @@ func CheckEnv(env []string) error {
 	return err
 }
 
-// operatorProxy reads the operator's proxy variables the way their agent did
-// while it shared the host's network.
 func operatorProxy(env []string) (*upstream, error) {
 	name, value := firstSet(env, "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY")
 	if value == "" {
@@ -58,7 +51,6 @@ func operatorProxy(env []string) (*upstream, error) {
 		value = schemeHTTP + "://" + value
 	}
 	parsed, err := url.Parse(value)
-	// The value may carry credentials, so no refusal quotes it.
 	if err != nil || parsed.Hostname() == "" || parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS {
 		return nil, jq.NewErrf("%s must name an http or https proxy, which verdict's review proxy chains through", name)
 	}
@@ -70,13 +62,10 @@ func operatorProxy(env []string) (*upstream, error) {
 	return &upstream{proxy: parsed, direct: strings.Split(direct, ",")}, nil
 }
 
-// notAProxy is where even the operator's own proxy may not be. Loopback is
-// theirs to name: the agent cannot reach it, only be tunneled by it.
 func notAProxy(addr netip.Addr) bool {
 	return agentcatalog.HostLocal(addr) && !addr.Unmap().IsLoopback()
 }
 
-// firstSet is the first of names env gives a value.
 func firstSet(env []string, names ...string) (name, value string) {
 	for _, name := range names {
 		if value := hostsandbox.EnvLookup(env, name); value != "" {
@@ -86,8 +75,6 @@ func firstSet(env []string, names ...string) (name, value string) {
 	return "", ""
 }
 
-// bypasses reports a NO_PROXY match: a host, a domain above it, an address
-// range, or `*`, each with an optional port.
 func (u *upstream) bypasses(host, port string) bool {
 	return slices.ContainsFunc(u.direct, func(entry string) bool {
 		return noProxyEntry(strings.ToLower(strings.TrimSpace(entry)), host, port)
@@ -113,7 +100,6 @@ func underDomain(host, domain string) bool {
 	return domain != "" && (host == domain || strings.HasSuffix(host, "."+domain))
 }
 
-// dial connects to address directly or through the operator's proxy.
 func (u *upstream) dial(ctx context.Context, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
@@ -128,11 +114,6 @@ func (u *upstream) dial(ctx context.Context, address string) (net.Conn, error) {
 	return u.through(ctx, address)
 }
 
-// offLimits is where the listed host may not lead. A name may not lead into
-// the shared address space, nor to an address of the machine's own, where a
-// service bound to every interface answers; an entry that spells such an
-// address is the operator choosing it. interfaces is asked as each address is
-// about to be reached, so one gained during the lookup counts.
 func offLimits(host string, interfaces func() ([]net.Addr, error)) func(netip.Addr) bool {
 	if _, err := netip.ParseAddr(host); err == nil {
 		return agentcatalog.HostLocal
@@ -158,9 +139,6 @@ func isOneOf(own []net.Addr, addr netip.Addr) bool {
 	})
 }
 
-// leadsHome reports a name that resolves here to where no host may be: the
-// operator's proxy may sit on this machine and would connect there. A name
-// only their proxy resolves is its to judge.
 func (u *upstream) leadsHome(ctx context.Context, host string) bool {
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
@@ -172,8 +150,6 @@ func (u *upstream) leadsHome(ctx context.Context, host string) bool {
 	return err == nil && slices.ContainsFunc(addrs, offLimits(host, net.InterfaceAddrs))
 }
 
-// dialTCP checks the address each attempt is about to reach, after resolution:
-// a check on the name would pass whatever the next lookup answered.
 func (u *upstream) dialTCP(ctx context.Context, address string, refused func(netip.Addr) bool) (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: dialTimeout, Resolver: u.resolver, Control: control(refused)}
 	return dialer.DialContext(ctx, "tcp", address) //nolint:wrapcheck // the caller reads errHostLocal through it
@@ -188,7 +164,6 @@ func control(refused func(netip.Addr) bool) func(string, string, syscall.RawConn
 	}
 }
 
-// through opens a tunnel to address on the operator's proxy.
 func (u *upstream) through(ctx context.Context, address string) (net.Conn, error) {
 	via := u.proxy.Host
 	if u.proxy.Port() == "" {
@@ -198,7 +173,6 @@ func (u *upstream) through(ctx context.Context, address string) (net.Conn, error
 	if err != nil {
 		return nil, jq.Sealed("connect to your proxy", err)
 	}
-	// A proxy that never answers must not outlive the launch it serves.
 	raw := conn
 	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
 	defer stop()
@@ -213,7 +187,6 @@ func (u *upstream) through(ctx context.Context, address string) (net.Conn, error
 	return tunneled, nil
 }
 
-// userAuth is the Proxy-Authorization value for a proxy URL's credentials.
 func userAuth(user *url.Userinfo) string {
 	if user == nil {
 		return ""
@@ -226,7 +199,6 @@ func basicAuth(user, password string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
 }
 
-// connect asks the proxy on conn for a tunnel to address.
 func connect(conn net.Conn, address, auth string) (net.Conn, error) {
 	if err := conn.SetDeadline(time.Now().Add(dialTimeout)); err != nil {
 		return nil, jq.Sealed(opening, err)
@@ -257,7 +229,6 @@ func connect(conn net.Conn, address, auth string) (net.Conn, error) {
 	return &bufferedConn{Conn: conn, reader: reader}, nil
 }
 
-// bufferedConn keeps the bytes that arrived behind the proxy's answer.
 type bufferedConn struct {
 	net.Conn
 	reader *bufio.Reader

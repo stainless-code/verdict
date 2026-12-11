@@ -14,11 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// manualDeadline is a submit context whose deadline the test fires at a moment
-// it chooses (after a stub is entered), so no wall-clock bound races the work
-// that precedes the step under test. Fired, Err reports
-// [context.DeadlineExceeded] exactly as a real expired deadline does; a parent
-// that ends first (shutdown) still reports its own error.
 type manualDeadline struct {
 	context.Context //nolint:containedctx // a test double that is itself the context
 	cancel          context.CancelFunc
@@ -37,15 +32,11 @@ func (m *manualDeadline) Err() error {
 	return m.Context.Err()
 }
 
-// fire ends the context as a deadline: the flag is set before Done closes, so
-// whoever wakes on Done reads DeadlineExceeded.
 func (m *manualDeadline) fire() {
 	m.fired.Store(true)
 	m.cancel()
 }
 
-// installDeadline makes server's next submit run under a fireable deadline and
-// returns it.
 func installDeadline(t *testing.T, server *Server) *manualDeadline {
 	t.Helper()
 	deadline := newManualDeadline(t.Context())
@@ -55,7 +46,6 @@ func installDeadline(t *testing.T, server *Server) *manualDeadline {
 	return deadline
 }
 
-// awaitClosed waits for ch to close within the polling bound.
 func awaitClosed(t *testing.T, ch <-chan struct{}) {
 	t.Helper()
 	testenv.Until(t, func() bool {
@@ -68,7 +58,6 @@ func awaitClosed(t *testing.T, ch <-chan struct{}) {
 	})
 }
 
-// asNumber asserts one decoded JSON number.
 func asNumber(t *testing.T, value any) int {
 	t.Helper()
 	num, ok := value.(json.Number)
@@ -82,7 +71,6 @@ func asNumber(t *testing.T, value any) int {
 	return int(n)
 }
 
-// commentsPreview is a dry-run runner whose rendered comments are fixed.
 func commentsPreview(comments []core.RenderedComment, repos *repoLog) PostPreviewRunner {
 	return func(_ context.Context, req *postcore.Request) (*postcore.Response, *core.RefusalError) {
 		repos.add(req.Repo)
@@ -93,7 +81,6 @@ func commentsPreview(comments []core.RenderedComment, repos *repoLog) PostPrevie
 	}
 }
 
-// repoLog records the repository each runner call was handed.
 type repoLog struct {
 	repos []string
 	mu    sync.Mutex
@@ -117,10 +104,6 @@ func okSubmit() PostSubmitRunner {
 	}
 }
 
-// TestPreviewPublishesEveryCommentThePostSends pins the wire the confirm dialog
-// renders: every comment the post sends, in posting order with its label, so
-// a review that splits into follow-up comments shows all of what the pinned
-// digest covers, not its head alone.
 func TestPreviewPublishesEveryCommentThePostSends(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -149,10 +132,6 @@ func TestPreviewPublishesEveryCommentThePostSends(t *testing.T) {
 	}
 }
 
-// TestPreviewNamesWhatTheBoundLeavesOut pins the truncation disclosure: the
-// bound is a total over every comment, the comment it lands in is cut with its
-// full size kept, and every comment after it is named in review_omitted, so the
-// dialog can say exactly what the operator was not shown.
 func TestPreviewNamesWhatTheBoundLeavesOut(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -187,8 +166,6 @@ func TestPreviewNamesWhatTheBoundLeavesOut(t *testing.T) {
 	requireCutNote(t, result)
 }
 
-// requireCutNote pins the server's statement of a cut: the bytes cut, the
-// comments omitted, and the CLI command that prints the whole payload.
 func requireCutNote(t *testing.T, result map[string]any) {
 	t.Helper()
 	cutNote := asMap(t, result["review_truncated"])
@@ -200,14 +177,6 @@ func requireCutNote(t *testing.T, result map[string]any) {
 	}
 }
 
-// TestTruncatedPreviewMintsNoNonceAndCannotBeConfirmed pins the server-side
-// half of "you post only what you saw": a preview that omits any posted text
-// publishes no preview_digest or preview_nonce and stores no pin, so a crafted
-// submit (any nonce, any digest) for that bundle refuses 409 stale-preview and
-// reaches no host write, whatever client sent it.
-//
-// Break killed: binding the preview whatever its truncation (dropping the early
-// return after setReviewComments) mints a nonce and the first assertion fails.
 func TestTruncatedPreviewMintsNoNonceAndCannotBeConfirmed(t *testing.T) { //nolint:revive // one flat run of independent assertions on one wire
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -257,10 +226,6 @@ func mustJSON(t *testing.T, value any) []byte {
 	return raw
 }
 
-// TestPostSubmitPostsToThePreviewedRepo pins the target binding on the happy
-// path: the preview resolves the repository once, publishes it on the wire the
-// dialog shows, and the submit's re-render and post both run against that same
-// value.
 func TestPostSubmitPostsToThePreviewedRepo(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -288,10 +253,6 @@ func TestPostSubmitPostsToThePreviewedRepo(t *testing.T) {
 	}
 }
 
-// TestPostSubmitRefusesATargetRepoThatChanged pins the repository binding: the
-// content digest does not cover the target, so a submit that resolves a
-// different repository than the preview did refuses before the re-render and
-// before any host call, and spends the nonce, because that preview is invalid.
 func TestPostSubmitRefusesATargetRepoThatChanged(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -305,8 +266,6 @@ func TestPostSubmitRefusesATargetRepoThatChanged(t *testing.T) {
 	ts, server := postServer(t, &Config{Layer: testLayer(root, nil)}, preview, submit)
 	rootID := rootIDOf(t, ts, bearer())
 	digest, nonce, _ := mintPreviewSnapshot(t, ts, server, rootID, "1234")
-	// The bundle resolves to acme/app now; the preview was bound to another
-	// repository, as when source.json moves between the fingerprint and the read.
 	server.previews.mu.Lock()
 	server.previews.entries[nonce].repo = "someone-else/other"
 	server.previews.mu.Unlock()
@@ -326,11 +285,6 @@ func TestPostSubmitRefusesATargetRepoThatChanged(t *testing.T) {
 	}
 }
 
-// TestPostSubmitReRenderTimeoutNamesTheReRender pins the phase in the
-// refusal: a deadline that ends the submit's own dry-run re-render is not a
-// wait for the bundle lock (the submit already holds it). It answers the typed
-// post-timeout naming the re-render, keeps the warnings the render gathered,
-// says nothing was posted, and leaves the nonce unspent.
 func TestPostSubmitReRenderTimeoutNamesTheReRender(t *testing.T) { //nolint:revive // one flow asserts the refusal, the warnings, and the nonce
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -382,9 +336,6 @@ func TestPostSubmitReRenderTimeoutNamesTheReRender(t *testing.T) { //nolint:revi
 	}
 }
 
-// TestPreviewWithoutAContentDigestMintsNoNonce pins the fail-closed pin: core
-// reads an empty pin as "pin nothing", so a preview whose render carries no
-// digest is refused and no nonce exists to submit with.
 func TestPreviewWithoutAContentDigestMintsNoNonce(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -407,9 +358,6 @@ func TestPreviewWithoutAContentDigestMintsNoNonce(t *testing.T) {
 	}
 }
 
-// TestPostSubmitRefusesAReRenderThatPinsNothing pins the same rule at submit:
-// a re-render that yields no digest cannot be checked against the preview, and
-// the confirmed post must never go out with an empty pin.
 func TestPostSubmitRefusesAReRenderThatPinsNothing(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -436,10 +384,6 @@ func TestPostSubmitRefusesAReRenderThatPinsNothing(t *testing.T) {
 	}
 }
 
-// TestPostSubmitReRenderStagesNothingAndPinsTheRealPost pins two request
-// properties: the submit's re-render runs read-only (it must not stage
-// findings.dryrun.json under the lock) while the preview does not, and the real
-// post carries the preview's non-empty digest as its pin.
 func TestPostSubmitReRenderStagesNothingAndPinsTheRealPost(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -476,9 +420,6 @@ func TestPostSubmitReRenderStagesNothingAndPinsTheRealPost(t *testing.T) {
 	}
 }
 
-// TestPostSubmitReRenderKeepsADefinitiveRefusal pins the guard on the re-render
-// relabel: a refusal that is not the ended context's own (a gate, a changed
-// bundle) keeps its code even when the deadline passes around it.
 func TestPostSubmitReRenderKeepsADefinitiveRefusal(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())

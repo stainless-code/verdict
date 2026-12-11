@@ -10,10 +10,6 @@ import (
 	journalcore "github.com/stainless-code/verdict/internal/core/journal"
 )
 
-// TestJournalSingleHookInCLI enforces DESIGN §1.5 assertion 1: cmd/verdict has
-// exactly one call to journal.Guard inside dispatch, and the verb table (the
-// only place a handler is looked up) is reachable only through dispatchVerb
-// inside Guard's closure.
 func TestJournalSingleHookInCLI(t *testing.T) {
 	t.Parallel()
 	mainPath := filepath.Join(moduleRoot(t), "cmd", "verdict", "main.go")
@@ -103,9 +99,6 @@ func countIdentCalls(node ast.Node, name string) int {
 	return count
 }
 
-// TestJournalVerbTableIsTotal enforces DESIGN §1.5 assertion 2: every verb in
-// usageText()'s synopsis has one row in journal.VerbTable with a non-empty
-// reason, and no stale row remains in VerbTable.
 func TestJournalVerbTableIsTotal(t *testing.T) {
 	t.Parallel()
 	usage := cliVerbs(t, moduleRoot(t))
@@ -129,9 +122,6 @@ func assertAllUsageVerbsClassified(t *testing.T, usage []string) {
 	}
 }
 
-// TestJournalWritingSetIsLiteral enforces DESIGN §1.5 assertion 4: growing or
-// shrinking the set of verbs that write to journal.jsonl is a deliberate,
-// visible diff against a literal list.
 func TestJournalWritingSetIsLiteral(t *testing.T) {
 	t.Parallel()
 	var got []string
@@ -168,11 +158,6 @@ type parsedMCPTool struct {
 	hasBundle bool
 }
 
-// TestJournalMCPRegistryParity enforces DESIGN §1.5 assertion 3: every tool in
-// internal/mcp/tools.go with mutates==localWrites and Repo+Pr required maps to
-// Journals: true in journal.VerbTable, and every noLocalWrites tool maps to
-// Journals: false. It also pins that internal/mcp/server.go routes tool
-// invocations through journal.Guard.
 func TestJournalMCPRegistryParity(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -194,10 +179,6 @@ func TestJournalMCPRegistryParity(t *testing.T) {
 	}
 }
 
-// checkQueryToolJournalParity pins the dashboard query tools' journal
-// posture: they are noLocalWrites tools with no VerbTable row, so
-// journal.Guard never writes for them. A row that appears must keep the
-// non-journaling posture.
 func checkQueryToolJournalParity(t *testing.T, tool parsedMCPTool, pol journalcore.VerbPolicy, ok bool) {
 	t.Helper()
 	if ok && pol.Journals {

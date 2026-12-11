@@ -41,10 +41,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	return 0
 }
 
-// verifyRequest builds the core request: the injected runtime (full process
-// environ snapshot for the child and redaction, the production watchdog,
-// the progress observer), the raw timeout string, and the JSON-mode flag
-// for the child's NO_COLOR default.
 func verifyRequest(r *cli.Runner, req *readcommon.Request, flags *verifyFlags) *verifycore.Request {
 	return &verifycore.Request{
 		ReadRequest:        r.Read(*req, coreexec.Watchdog{}),
@@ -61,12 +57,8 @@ func verifyRequest(r *cli.Runner, req *readcommon.Request, flags *verifyFlags) *
 	}
 }
 
-// defaultTimeoutS is the watchdog budget when --timeout is absent.
 const defaultTimeoutS = "300"
 
-// verifyFlags is the parsed verify flag surface. group and command are the
-// deep group-validation pair: the service enforces both-or-neither, so the
-// adapter never guesses a command and never fabricates a patch.
 type verifyFlags struct {
 	timeout      string
 	group        string
@@ -77,9 +69,6 @@ type verifyFlags struct {
 	rerun        bool
 }
 
-// parseFlags strips verify's flags, reporting unknown ones. A value flag with
-// no operand is a usage error; an explicit empty --timeout value still falls
-// back to the default, mirroring ${2:-300}.
 func parseFlags(r *cli.Runner, args []string) (verifyFlags, int, bool) {
 	flags := verifyFlags{timeout: defaultTimeoutS}
 	for i := 0; i < len(args); i++ {
@@ -92,8 +81,6 @@ func parseFlags(r *cli.Runner, args []string) (verifyFlags, int, bool) {
 	return flags, 0, false
 }
 
-// parseToken consumes one verify argument, returning the next index plus a
-// usage refusal when the token is unknown or --timeout lost its operand.
 func parseToken(r *cli.Runner, args []string, i int, flags *verifyFlags) (int, int, bool) {
 	a := args[i]
 	switch a {
@@ -125,9 +112,6 @@ func parseToken(r *cli.Runner, args []string, i int, flags *verifyFlags) (int, i
 			" --command <cmd>, --rerun, --sandbox, --sandbox-network-only, --env-allowlist <names>, --json)", a)}), true
 }
 
-// takeValue consumes one value flag. An empty explicit timeout keeps the
-// default budget; group and command keep whatever was given so the service
-// can refuse a half-specified pair.
 func takeValue(r *cli.Runner, args []string, i int, name, placeholder string, emptyKeeps bool, dst *string) (int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, name, placeholder)
 	if u != nil {

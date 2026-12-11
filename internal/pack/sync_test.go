@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestSyncWithoutBasePinRefuses proves `pack sync` with no base-owned pin
-// refuses typed rather than vending nothing.
 func TestSyncWithoutBasePinRefuses(t *testing.T) {
 	t.Parallel()
 	var out, diag strings.Builder
@@ -26,7 +24,6 @@ func TestSyncWithoutBasePinRefuses(t *testing.T) {
 	}
 }
 
-// TestSyncUsageErrors proves `pack sync` takes no extra arguments.
 func TestSyncUsageErrors(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"sync", "extra"}, {"sync", "--bogus"}} {

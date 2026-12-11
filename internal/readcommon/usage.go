@@ -13,11 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// Explicit-usage handoff. The core never discovers usage on its own: the
-// operator names one path via VERDICT_USAGE (a file or a directory of
-// files) holding records in the schemas/usage.schema.json shape, and the
-// budget gate joins them against past cost records by window. Vendor
-// parsing lives outside the binary in examples/usage-adapters/.
 const (
 	usageEnv          = "VERDICT_USAGE"
 	codeBadUsage      = "bad-usage"
@@ -43,9 +38,6 @@ type ContractUsage struct {
 	HasTokens  bool
 }
 
-// usageDoc is the wire shape of one usage record. Unknown keys are ignored
-// so newer writers stay readable; mistyped or missing required keys refuse
-// at validation instead of degrading silently.
 type usageDoc struct {
 	SchemaVersion string       `json:"schema_version"`
 	Model         string       `json:"model"`
@@ -56,9 +48,6 @@ type usageDoc struct {
 	EndedAt       string       `json:"ended_at"`
 }
 
-// usageTokens is the wire shape of one record's token counts. Input and
-// output are pointers so a present-but-unpriced tokens object still
-// validates; a missing tokens object reads as unknown, never zero.
 type usageTokens struct {
 	Input      *float64 `json:"input"`
 	Output     *float64 `json:"output"`
@@ -89,16 +78,11 @@ func ReadContractUsage(env map[string]string) ([]ContractUsage, error) {
 	return readUsageDir(spec)
 }
 
-// usageUnreadable refuses a handed path the tool cannot read: the operator
-// named it, so a broken handoff must never silently degrade.
 func usageUnreadable(path string, err error) error {
 	return &core.RefusalError{Code: codeBadUsage, Message: core.Msgf(
 		"VERDICT_USAGE %q is not readable: %v", path, err)}
 }
 
-// readUsageDir reads the usage files directly under dir in stable order.
-// Non-usage entries are ignored; an empty handed directory reads as no
-// measurement.
 func readUsageDir(dir string) ([]ContractUsage, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -128,8 +112,6 @@ func usageNames(entries []os.DirEntry) []string {
 	return names
 }
 
-// readUsageFile reads one handed usage file: a .json single object or
-// array, or a .jsonl log with one object per line.
 func readUsageFile(path string) ([]ContractUsage, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -149,8 +131,6 @@ func readUsageFile(path string) ([]ContractUsage, error) {
 	return decodeUsageJSON(raw, path)
 }
 
-// decodeUsageJSON decodes one .json usage file: a single record object or
-// an array of them. Trailing data after the document refuses.
 func decodeUsageJSON(raw []byte, path string) ([]ContractUsage, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
@@ -170,8 +150,6 @@ func decodeUsageJSON(raw []byte, path string) ([]ContractUsage, error) {
 	return validateUsageDocs([]usageDoc{doc}, path)
 }
 
-// decodeUsageLines decodes one .jsonl usage log: one record object per
-// non-blank line.
 func decodeUsageLines(raw []byte, path string) ([]ContractUsage, error) {
 	var docs []usageDoc
 	for line := range bytes.SplitSeq(raw, []byte("\n")) {
@@ -213,10 +191,6 @@ func validateUsageDocs(docs []usageDoc, path string) ([]ContractUsage, error) {
 	return out, nil
 }
 
-// validated checks one decoded record against the usage contract: the
-// schema stamp, a non-empty source, a parseable window that does not run
-// backwards, and non-negative numbers. Tokens without a priced total stay
-// valid — they read as no measurement, never a measured claim.
 func (d *usageDoc) validated(path string, index int) (ContractUsage, error) {
 	if d.SchemaVersion != "1" {
 		return ContractUsage{}, usageRefusal(path, index, "schema_version must be \"1\"")
@@ -248,8 +222,6 @@ func (d *usageDoc) validated(path string, index int) (ContractUsage, error) {
 	return record, nil
 }
 
-// parseUsageWindow parses one record's window: two RFC 3339 stamps that do
-// not run backwards.
 func parseUsageWindow(d *usageDoc, path string, index int) (time.Time, time.Time, error) {
 	started, err := time.Parse(time.RFC3339Nano, d.StartedAt)
 	if err != nil {
@@ -283,8 +255,6 @@ func countedUsage(d *usageDoc, path string, index int) (ContractUsage, bool, err
 	return tokens, true, nil
 }
 
-// validated checks one decoded tokens object: input and output are
-// required when tokens are present, every count non-negative.
 func (t *usageTokens) validated(path string, index int) (ContractUsage, error) {
 	if t.Input == nil || t.Output == nil {
 		return ContractUsage{}, usageRefusal(path, index, "tokens wants input and output numbers")
@@ -303,7 +273,6 @@ func (t *usageTokens) validated(path string, index int) (ContractUsage, error) {
 	return record, nil
 }
 
-// nonNegativeCounts refuses when any present token count runs negative.
 func nonNegativeCounts(path string, index int, counts ...*float64) error {
 	for _, count := range counts {
 		if count != nil && *count < 0 {
@@ -313,8 +282,6 @@ func nonNegativeCounts(path string, index int, counts ...*float64) error {
 	return nil
 }
 
-// usageRefusal builds the typed refusal for a malformed handoff: the file
-// plus the 1-based record index (0 for whole-file failures) and the cause.
 func usageRefusal(path string, index int, cause string) error {
 	where := path
 	if index > 0 {

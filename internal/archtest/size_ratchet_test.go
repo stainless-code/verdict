@@ -1,7 +1,5 @@
 package archtest
 
-// Size ratchet guard: see scripts/size.sh next to BUDGET.
-
 import (
 	"maps"
 	"os"
@@ -14,15 +12,10 @@ import (
 	"github.com/stainless-code/verdict/release"
 )
 
-// depsCeiling is the budget line holding the module-graph dependency ceiling.
 const depsCeiling = "deps"
 
-// sizeBudget is the parsed scripts/size-baseline.txt: "goos/goarch" ceilings
-// plus the "deps" ceiling.
 type sizeBudget map[string]int64
 
-// TestSizeBudgetNamesEveryShippedPlatform fails when the budget and the
-// release contract disagree about which binaries ship.
 func TestSizeBudgetNamesEveryShippedPlatform(t *testing.T) {
 	budget := readSizeBudget(t, moduleRoot(t))
 	shipped := shippedPlatforms(t)
@@ -37,8 +30,6 @@ func TestSizeBudgetNamesEveryShippedPlatform(t *testing.T) {
 	}
 }
 
-// shippedPlatforms lists "goos/goarch" for every binary the release contract
-// hands out, refusing an empty contract outright.
 func shippedPlatforms(t *testing.T) []string {
 	t.Helper()
 	platforms, err := release.Platforms()
@@ -55,7 +46,6 @@ func shippedPlatforms(t *testing.T) []string {
 	return shipped
 }
 
-// missingCeilings lists the shipped platforms the budget leaves unmeasured.
 func missingCeilings(budget sizeBudget, shipped []string) []string {
 	var missing []string
 	for _, name := range shipped {
@@ -66,7 +56,6 @@ func missingCeilings(budget sizeBudget, shipped []string) []string {
 	return missing
 }
 
-// unshippedCeilings lists the budget rows naming a platform nothing ships.
 func unshippedCeilings(budget sizeBudget, shipped []string) []string {
 	var stale []string
 	for _, name := range slices.Sorted(maps.Keys(budget)) {
@@ -77,8 +66,6 @@ func unshippedCeilings(budget sizeBudget, shipped []string) []string {
 	return stale
 }
 
-// TestSizeRatchetWiring fails when the ratchet drops out of `make size`, out of
-// the CI lane that runs it, or off the release build's own flags.
 func TestSizeRatchetWiring(t *testing.T) {
 	root := moduleRoot(t)
 	makefile := readRepoFile(t, root, "Makefile")
@@ -106,8 +93,6 @@ func TestSizeRatchetWiring(t *testing.T) {
 	}
 }
 
-// readSizeBudget parses the data-only budget file; the contract lives in
-// scripts/size.sh.
 func readSizeBudget(t *testing.T, root string) sizeBudget {
 	t.Helper()
 	lines := strings.Split(readRepoFile(t, root, "scripts/size-baseline.txt"), "\n")
@@ -123,8 +108,6 @@ func readSizeBudget(t *testing.T, root string) sizeBudget {
 	return budget
 }
 
-// parseBudgetLine reads one `<name> <bytes>` row, refusing comments and blank
-// lines, and reports ok=false for a row it cannot take.
 func parseBudgetLine(t *testing.T, line string) (name string, value int64, ok bool) {
 	t.Helper()
 	line = strings.TrimSpace(line)
@@ -149,7 +132,6 @@ func parseBudgetLine(t *testing.T, line string) (name string, value int64, ok bo
 	return name, value, true
 }
 
-// readRepoFile returns one tracked file as text.
 func readRepoFile(t *testing.T, root, rel string) string {
 	t.Helper()
 	path := filepath.Join(root, filepath.FromSlash(rel))
@@ -160,12 +142,6 @@ func readRepoFile(t *testing.T, root, rel string) string {
 	return string(raw)
 }
 
-// TestSizeRatchetRunsOnTheNightly pins the ratchet to the schedule as well as
-// to pull requests: the cross lane is the only lane that measures the shipped
-// binaries, and it is unfiltered outside a pull request, so a nightly reaches
-// it. It may carry the shared `full` gate and no event gate of its own — a lane
-// narrowed to pull requests alone would leave the budget unchecked in a week
-// with no PR traffic, which is the week the ratchet exists for.
 func TestSizeRatchetRunsOnTheNightly(t *testing.T) {
 	jobs := workflowJobs(t, "ci.yml", readCIWorkflow(t))
 	block, ok := jobs["cross"]

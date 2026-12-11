@@ -75,12 +75,8 @@ type flags struct {
 	all         bool
 	selected    bool
 	commit      bool
-	// testSet records that --test was passed, so `--test ""` refuses
-	// instead of running an ordinary fix pass.
-	testSet bool
-	// recipeSet records that --recipe was passed, so `--recipe ""` refuses
-	// instead of running an ordinary fix pass.
-	recipeSet bool
+	testSet     bool
+	recipeSet   bool
 }
 
 func (f *flags) rentry() string {

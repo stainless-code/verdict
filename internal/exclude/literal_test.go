@@ -2,9 +2,6 @@ package exclude
 
 import "testing"
 
-// TestLiteralPathMatchesExactlyThatPath proves the escaped pattern the
-// over-cap hint prints survives Match: it hits the path it names and no
-// lookalike the unescaped pattern would also hit.
 func TestLiteralPathMatchesExactlyThatPath(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -40,9 +37,6 @@ func assertLiteralPath(t *testing.T, path, pattern, lookalike string) {
 	}
 }
 
-// TestLiteralPathSurvivesParseIgnore proves a leading ! stays an exclusion
-// rule rather than a re-include, and a leading # stays a pattern rather than
-// a comment line.
 func TestLiteralPathSurvivesParseIgnore(t *testing.T) {
 	t.Parallel()
 	for _, path := range []string{"!notes.md", "#hash.txt"} {

@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestHoldTakesATrailingSeparator proves a directory spelled with one is held
-// as that directory.
 func TestHoldTakesATrailingSeparator(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "dir")
@@ -29,7 +27,6 @@ func TestHoldTakesATrailingSeparator(t *testing.T) {
 	}
 }
 
-// TestSameFileIsFalseForNothing proves a missing side matches nothing.
 func TestSameFileIsFalseForNothing(t *testing.T) {
 	t.Parallel()
 	info, err := os.Lstat(t.TempDir())

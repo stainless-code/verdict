@@ -14,8 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestDemoReviewsWithAShellAgentOnlyOnTheOptIn proves demo refuses an agent
-// whose model has a shell, and runs it, saying so, with --allow-agent-shell.
 func TestDemoReviewsWithAShellAgentOnlyOnTheOptIn(t *testing.T) {
 	writes := "printf '%s' '" + cleanReview + "' >.verdict/state/local-demo/review.json"
 	t.Run("default", func(t *testing.T) {
@@ -38,8 +36,6 @@ func TestDemoReviewsWithAShellAgentOnlyOnTheOptIn(t *testing.T) {
 	})
 }
 
-// TestDemoReviewsWithCursorOnlyOnBothOptIns proves demo takes the tooling
-// opt-in too: cursor needs it and the shell one, and either alone refuses.
 func TestDemoReviewsWithCursorOnlyOnBothOptIns(t *testing.T) {
 	writes := "printf '%s' '" + cleanReview + "' >.verdict/state/local-demo/review.json"
 	for name, tc := range map[string]struct {
@@ -68,8 +64,6 @@ func assertDemoReviewsWithCursor(t *testing.T) {
 	code := Run(t.Context(), r, []string{"--agent", "cursor", "--allow-agent-tooling", "--allow-agent-shell"},
 		readcommon.Request{Runtime: &core.Runtime{Env: env}})
 	said := out.String() + diag.String()
-	// Linux refuses cursor further on: it is not verified behind the review
-	// sandbox's proxy there. Both opt-ins still have to clear their gates.
 	if runtime.GOOS == "linux" {
 		assertPastBothGates(t, r.RefusalCode(), said)
 		return
@@ -80,7 +74,6 @@ func assertDemoReviewsWithCursor(t *testing.T) {
 	}
 	for _, want := range []string{
 		"--allow-agent-tooling: agent 'cursor'",
-		// The command the demo prints to repeat the review must run as is.
 		"--finders 1 --allow-agent-tooling --allow-agent-shell",
 	} {
 		if !strings.Contains(said, want) {
@@ -89,8 +82,6 @@ func assertDemoReviewsWithCursor(t *testing.T) {
 	}
 }
 
-// assertPastBothGates holds a demo run to both opt-ins having been taken, and
-// to any refusal after them being neither of the two they answer.
 func assertPastBothGates(t *testing.T, refusal, said string) {
 	t.Helper()
 	if refusal == "agent-has-shell" || refusal == "agent-runs-code" {

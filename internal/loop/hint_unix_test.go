@@ -14,9 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestLoopPrintsNoHintForALaunchRefusal pins that loop reports a failed review
-// launch as its stop line alone: no `try:` line, so none can send the operator
-// to a flag or a file another verb owns.
 func TestLoopPrintsNoHintForALaunchRefusal(t *testing.T) {
 	for _, tc := range []struct{ code, exit string }{
 		{code: "agent-failed", exit: "1"},
@@ -57,8 +54,6 @@ func TestLoopPrintsTheReviewUsageLimitHint(t *testing.T) {
 	}
 }
 
-// loopCheckout stands the test in a checkout with one uncommitted change, with
-// a script standing in for the agent.
 func loopCheckout(t *testing.T, script string) string {
 	t.Helper()
 	repo, err := filepath.EvalSymlinks(t.TempDir())

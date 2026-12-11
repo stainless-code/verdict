@@ -35,8 +35,6 @@ var actionSelfPins = []selfPinTarget{
 	{path: "examples/verdict-review.yml", prefix: "stainless-code/verdict@"},
 }
 
-// TestActionPinsAtRelease allows pins behind package.json: Version PRs bump
-// the manifest before the matching release commit exists.
 func TestActionPinsAtRelease(t *testing.T) {
 	root := moduleRoot(t)
 	version := actionPackageVersion(t, root)

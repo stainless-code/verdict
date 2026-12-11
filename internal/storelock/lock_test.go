@@ -9,10 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/storelock"
 )
 
-// TestAcquireRefusesAHeldStore proves the lock is exclusive and typed: while
-// one writer holds it a second waits its bounded window and refuses ErrBusy
-// instead of entering the read-modify-write, and a release hands the store to
-// the next writer.
 func TestAcquireRefusesAHeldStore(t *testing.T) {
 	store := filepath.Join(t.TempDir(), "kb.jsonl")
 	unlock, err := storelock.Acquire(store, storelock.DefaultWait)
@@ -34,8 +30,6 @@ func TestAcquireRefusesAHeldStore(t *testing.T) {
 	release()
 }
 
-// TestLockPathSitsBesideTheStore pins the lock-file name the ignore lines and
-// the troubleshooting entry spell.
 func TestLockPathSitsBesideTheStore(t *testing.T) {
 	if got, want := storelock.LockPath(".verdict/kb.jsonl"), ".verdict/kb.jsonl.lock"; got != want {
 		t.Errorf("LockPath = %q; want %q", got, want)

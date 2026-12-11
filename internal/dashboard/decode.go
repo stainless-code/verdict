@@ -7,10 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// source is the slice of the query layer the dashboard reads: one method per
-// view, the change stream, and the cache reset `r` asks for. *query.Layer
-// implements it; tests hand in composed views directly. Every method is a
-// read: nothing here writes a store.
 type source interface {
 	Roots(ctx context.Context) *query.View
 	Bundles(ctx context.Context, pattern string) (*query.View, error)
@@ -24,18 +20,14 @@ type source interface {
 	Invalidate()
 }
 
-// snapshot is everything the Overview and Queue tabs draw, decoded once from
-// the layer's views. This file owns every wire key the dashboard reads, so a
-// renamed key fails here and nowhere else.
 type snapshot struct {
-	counts   *counts // nil when the layer withheld the totals (partial)
-	at       string
-	roots    []rootRow
-	rows     []bundleRow
-	refused  []refusedRow
-	warnings []string
-	partial  bool
-	// truncated says a listing hit a cap: no sum over the rows is complete.
+	counts    *counts
+	at        string
+	roots     []rootRow
+	rows      []bundleRow
+	refused   []refusedRow
+	warnings  []string
+	partial   bool
 	truncated bool
 }
 
@@ -48,21 +40,16 @@ type rootRow struct {
 	bundles  int
 }
 
-// bundleRow is one Queue row. A refused bundle keeps its row with no counts.
 type bundleRow struct {
 	root, bundle, repo, model, head     string
 	open, deferred, addressed, terminal int
 	refused                             bool
 }
 
-// refusedRow is one tolerated failure. An empty bundle is a store-level
-// failure (a corrupt or unreadable root), not a refused bundle.
 type refusedRow struct {
 	root, bundle, code, message string
 }
 
-// load composes the two views the snapshot needs. Bundles composes every
-// bundle (bounded by the layer's cap); Roots only lists.
 func load(ctx context.Context, src source) (*snapshot, error) {
 	bundles, err := src.Bundles(ctx, "")
 	if err != nil {
@@ -120,9 +107,6 @@ func decodeRow(v any) bundleRow {
 	return row
 }
 
-// intOf reads a wire number. Views built from typed structs (a report's
-// verdict, a gate count) carry int64 or uint64, the reflection wire's integer
-// kinds; views built by hand and decoded JSON carry what jq.IntOf reads.
 func intOf(v any) (int, bool) {
 	switch n := v.(type) {
 	case int64:
@@ -134,7 +118,6 @@ func intOf(v any) (int, bool) {
 	}
 }
 
-// field reads one key; a missing object or key reads as null.
 func field(o *jq.Obj, key string) any {
 	if o == nil {
 		return nil
@@ -150,7 +133,6 @@ func strField(o *jq.Obj, key string) string {
 	return ""
 }
 
-// asObj reads v as an object; anything else (null included) is nil.
 func asObj(v any) *jq.Obj {
 	if o, ok := v.(*jq.Obj); ok {
 		return o

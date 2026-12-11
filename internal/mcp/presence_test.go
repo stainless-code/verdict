@@ -9,10 +9,6 @@ import (
 	fetchcore "github.com/stainless-code/verdict/internal/core/fetch"
 )
 
-// TestPresenceFieldsCovered proves every Has* field on any MCP request type is
-// transport-owned (hidden from the schema) and declared in the presence table
-// of its flags struct. A new optional flag therefore edits its core flags type,
-// never internal/mcp, and cannot go silent.
 func TestPresenceFieldsCovered(t *testing.T) {
 	t.Parallel()
 	visited := map[reflect.Type]bool{}
@@ -21,7 +17,6 @@ func TestPresenceFieldsCovered(t *testing.T) {
 	}
 }
 
-//
 //nolint:revive // the audit is one branch per field shape
 func auditPresence(t *testing.T, tool string, typ reflect.Type, visited map[reflect.Type]bool) {
 	t.Helper()
@@ -74,7 +69,6 @@ func presenceEntries(t *testing.T, tool string, typ reflect.Type, deriver core.P
 	return table
 }
 
-//
 //nolint:revive // the field audit reads as one assertion block
 func checkPresenceFields(t *testing.T, tool string, typ reflect.Type, value reflect.Value, present []reflect.StructField, table map[string]*bool) {
 	t.Helper()
@@ -110,9 +104,6 @@ func checkPresenceNames(t *testing.T, tool string, typ reflect.Type, value refle
 	}
 }
 
-// TestDerivePresences pins the derived semantics the MCP surface had before
-// the table: a bit is set exactly when its value is non-empty.
-//
 //nolint:revive // the per-flags matrix reads as one assertion block
 func TestDerivePresences(t *testing.T) {
 	t.Parallel()

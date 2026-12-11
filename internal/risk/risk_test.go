@@ -21,7 +21,6 @@ const (
 	riskNow  = "2026-11-14T12:00:00Z"
 )
 
-// riskFixture seeds one open bundle and one merged bundle under the state home.
 func riskFixture(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -29,7 +28,6 @@ func riskFixture(t *testing.T) {
 	writeBundle(t, "51", "MERGED")
 }
 
-// writeBundle lands one host-PR bundle with a single open critical finding.
 func writeBundle(t *testing.T, name, state string) {
 	t.Helper()
 	dir := filepath.Join(".verdict", "state", name)
@@ -62,7 +60,6 @@ func riskRunner(jsonMode bool) (*cli.Runner, *streams) {
 	}, s
 }
 
-// TestParseFlagRefusesOutOfBounds pins the --limit usage refusal.
 func TestParseFlagRefusesOutOfBounds(t *testing.T) {
 	for _, value := range []string{"0", "201", "x", "-1"} {
 		r, s := riskRunner(false)
@@ -75,7 +72,6 @@ func TestParseFlagRefusesOutOfBounds(t *testing.T) {
 	}
 }
 
-// TestParseFlagAcceptsBounds proves both ends of the published bound parse.
 func TestParseFlagAcceptsBounds(t *testing.T) {
 	for _, value := range []int{1, 200} {
 		r, _ := riskRunner(false)
@@ -86,8 +82,6 @@ func TestParseFlagAcceptsBounds(t *testing.T) {
 	}
 }
 
-// TestParseFlagStatusAcceptsTheDomain proves both published filters parse and
-// that the bare form reads the default open filter at the default limit.
 func TestParseFlagStatusAcceptsTheDomain(t *testing.T) {
 	for _, want := range []string{riskcore.QueueStatusOpen, riskcore.QueueStatusAll} {
 		r, _ := riskRunner(false)
@@ -103,8 +97,6 @@ func TestParseFlagStatusAcceptsTheDomain(t *testing.T) {
 	}
 }
 
-// TestParseFlagRefusesBadStatus pins the two --status refusals: a value outside
-// the domain and a flag with no value.
 func TestParseFlagRefusesBadStatus(t *testing.T) {
 	for _, args := range [][]string{{"--status", "weird"}, {"--status"}} {
 		r, _ := riskRunner(false)
@@ -114,8 +106,6 @@ func TestParseFlagRefusesBadStatus(t *testing.T) {
 	}
 }
 
-// TestRunRefusesUnknownFlagAndSecondPositional pins the two argv shapes the
-// generic dispatch would otherwise swallow.
 func TestRunRefusesUnknownFlagAndSecondPositional(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -137,8 +127,6 @@ func TestRunRefusesUnknownFlagAndSecondPositional(t *testing.T) {
 	}
 }
 
-// usageRefusal runs the verb over the fixture and returns stderr after
-// proving the run ended in a usage error.
 func usageRefusal(t *testing.T, args []string) string {
 	t.Helper()
 	riskFixture(t)
@@ -149,7 +137,6 @@ func usageRefusal(t *testing.T, args []string) string {
 	return s.diag.String()
 }
 
-// TestRunRefusesMissingRepo proves the arity guard's reading of a bare verb.
 func TestRunRefusesMissingRepo(t *testing.T) {
 	r, s := riskRunner(false)
 	if code := Run(context.Background(), r, nil, Request{}); code != cli.ExitUsage {
@@ -160,8 +147,6 @@ func TestRunRefusesMissingRepo(t *testing.T) {
 	}
 }
 
-// riskEnvelope is the published --json shape, key for key, so a renamed field
-// fails the decode instead of reading zero.
 type riskEnvelope struct {
 	Verb string `json:"verb"`
 	Repo string `json:"repo"`
@@ -179,7 +164,6 @@ type riskEnvelope struct {
 	} `json:"data"`
 }
 
-// riskRow is one decoded queue row.
 type riskRow struct {
 	Bundle string `json:"bundle"`
 	Pr     *int   `json:"pr"`
@@ -189,15 +173,12 @@ type riskRow struct {
 	} `json:"score"`
 }
 
-// TestRunJSONEnvelope proves the verb's entry point: one envelope under the
-// risk verb with a null PR, the tallies, the ranked rows, and the follow-up.
 func TestRunJSONEnvelope(t *testing.T) {
 	env := runEnvelope(t)
 	assertEnvelopeHead(t, env)
 	assertEnvelopeRow(t, env)
 }
 
-// assertEnvelopeHead checks the envelope fields and the queue's tallies.
 func assertEnvelopeHead(t *testing.T, env *riskEnvelope) {
 	t.Helper()
 	if env.Verb != "risk" || env.Repo != "acme/app" || env.Pr != nil || env.At != riskNow {
@@ -211,7 +192,6 @@ func assertEnvelopeHead(t *testing.T, env *riskEnvelope) {
 	}
 }
 
-// assertEnvelopeRow checks the one seeded row's identity and score.
 func assertEnvelopeRow(t *testing.T, env *riskEnvelope) {
 	t.Helper()
 	row := env.Data.Rows[0]
@@ -223,7 +203,6 @@ func assertEnvelopeRow(t *testing.T, env *riskEnvelope) {
 	}
 }
 
-// runEnvelope runs the verb in JSON mode and decodes its one envelope.
 func runEnvelope(t *testing.T) *riskEnvelope {
 	t.Helper()
 	riskFixture(t)
@@ -241,8 +220,6 @@ func runEnvelope(t *testing.T) *riskEnvelope {
 	return &env
 }
 
-// TestRunHumanPrintsOneLinePerRow proves human mode renders the header, one
-// row per queued bundle, the skipped tally, and the next command.
 func TestRunHumanPrintsOneLinePerRow(t *testing.T) {
 	riskFixture(t)
 	r, s := riskRunner(false)
@@ -270,7 +247,6 @@ func TestRunHumanPrintsOneLinePerRow(t *testing.T) {
 	}
 }
 
-// TestRunEmptyStoreRendersTheHint proves an empty bundle home is not an error.
 func TestRunEmptyStoreRendersTheHint(t *testing.T) {
 	t.Chdir(t.TempDir())
 	r, s := riskRunner(false)

@@ -12,7 +12,6 @@ import (
 
 var receiptNow = time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
 
-// bundleWith makes root's bundle 42 holding body at name.
 func bundleWith(t *testing.T, root, name, body string) string {
 	t.Helper()
 	dir := filepath.Join(stateDirOf(root), "42")
@@ -26,8 +25,6 @@ func bundleWith(t *testing.T, root, name, body string) string {
 	return dir
 }
 
-// wantUncounted fails unless the month scan names exactly the one receipt it
-// could not count, with what is wrong and what to do.
 func wantUncounted(t *testing.T, root string, parts ...string) {
 	t.Helper()
 	got := spend.AggregateMTD(stateDirOf(root), receiptNow)
@@ -140,15 +137,12 @@ func TestAFileWhereTheChunksBelongIsNeverNoSpend(t *testing.T) {
 func TestAnIsolatedCheckoutHoldsNoReceipts(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	// The reviewed project's own file, not a verdict ledger.
 	checkoutNamed(t, root, map[string]string{".git": "gitdir: elsewhere\n", "budget.json": `{"limit":1}`})
 	if got := spend.AggregateMTD(stateDirOf(root), receiptNow); len(got.Unreadable) != 0 {
 		t.Fatalf("MTD = %+v, want the checkout skipped", got)
 	}
 }
 
-// TestABundleNamedLikeACheckoutIsStillCounted proves a name alone hides no
-// receipt: only a linked worktree is skipped.
 func TestABundleNamedLikeACheckoutIsStillCounted(t *testing.T) {
 	t.Parallel()
 	for name, files := range map[string]map[string]string{
@@ -168,7 +162,6 @@ func TestABundleNamedLikeACheckoutIsStillCounted(t *testing.T) {
 	}
 }
 
-// checkoutNamed writes files into a state entry named like a checkout.
 func checkoutNamed(t *testing.T, root string, files map[string]string) {
 	t.Helper()
 	for name, body := range files {
@@ -182,8 +175,6 @@ func checkoutNamed(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-// TestASpawnReceiptedBundleStillReportsABrokenCostRecord proves a bundle
-// counted from its spawn receipts is still held to every file it carries.
 func TestASpawnReceiptedBundleStillReportsABrokenCostRecord(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"cost.json", "chunks/chunk-01.cost.json"} {

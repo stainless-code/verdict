@@ -20,8 +20,6 @@ func newServedRootURI(root string) string {
 	return strings.TrimSuffix(fileURI(root, "x"), "/x")
 }
 
-// workspaceSession starts a session with no --root and initializes it with
-// the given client params.
 func workspaceSession(t *testing.T, params map[string]any, cfgs ...*Config) (*session, wireFrame) {
 	t.Helper()
 	cfg := newConfig()
@@ -35,10 +33,6 @@ func workspaceSession(t *testing.T, params map[string]any, cfgs ...*Config) (*se
 	return s, resp
 }
 
-// TestWorkspaceFoldersAreServed pins item 3's default: without --root the
-// client's workspace folders are the roots, the workspace capability is
-// advertised, and a folder outside any git checkout is dropped with a
-// warning instead of being served.
 func TestWorkspaceFoldersAreServed(t *testing.T) {
 	t.Parallel()
 	good := fixtureRoot(t)
@@ -66,8 +60,6 @@ func TestWorkspaceFoldersAreServed(t *testing.T) {
 	}
 }
 
-// TestWorkspaceRootPrecedence pins rootUri, then rootPath, when the client
-// sends no workspaceFolders.
 func TestWorkspaceRootPrecedence(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -89,8 +81,6 @@ func TestWorkspaceRootPrecedence(t *testing.T) {
 	}
 }
 
-// TestExplicitRootIgnoresClientFolders pins that --root is authoritative:
-// no workspace capability, client folders ignored and said so.
 func TestExplicitRootIgnoresClientFolders(t *testing.T) {
 	t.Parallel()
 	root, other := fixtureRoot(t), fixtureRoot(t)
@@ -118,9 +108,6 @@ func TestExplicitRootIgnoresClientFolders(t *testing.T) {
 	}
 }
 
-// TestWorkspaceFallbackAndEmpty pins the no-roots cases: a client that names
-// no root gets the checkout the server started in; with none, nothing is
-// served and a warning says why.
 func TestWorkspaceFallbackAndEmpty(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -148,9 +135,6 @@ func TestWorkspaceFallbackAndEmpty(t *testing.T) {
 	}
 }
 
-// TestDidChangeWorkspaceFolders pins folder changes: a removed root's
-// diagnostics clear, an added root is validated, composed, and published,
-// and the change is ignored under --root.
 func TestDidChangeWorkspaceFolders(t *testing.T) {
 	t.Parallel()
 	first, second := fixtureRoot(t), checkout(t)
@@ -161,9 +145,6 @@ func TestDidChangeWorkspaceFolders(t *testing.T) {
 	s.notify(methodDidChangeRoots, map[string]any{"event": map[string]any{
 		"added": []any{folder(second), folder(t.TempDir())}, "removed": []any{folder(first)},
 	}})
-	// The change applies in the background, in order: the removed root's
-	// files clear, the added non-checkout folder is reported, and the added
-	// root publishes.
 	for _, line := range []string{fileURI(first, "notes.txt") + " v- ", fileURI(first, "other.go") + " v- "} {
 		testenv.Until(t, func() bool { return hasLine(summarize(publishes(t, s.snapshot()[mark:])), line) })
 	}
@@ -193,9 +174,6 @@ func TestDidChangeWorkspaceFolders(t *testing.T) {
 	}
 }
 
-// TestClientRootConfinement pins the confinement a client root passes: a
-// non-file URI, a remote host, a relative rootPath, and a missing directory
-// are each dropped with a warning.
 func TestClientRootConfinement(t *testing.T) {
 	t.Parallel()
 	folders := []any{
@@ -218,10 +196,6 @@ func TestClientRootConfinement(t *testing.T) {
 	}
 }
 
-// TestDocumentOpenedBeforeItsRoot pins that every open document is tracked,
-// served or not: a document opened outside every root, whose root a later
-// workspace-folder change adds, publishes with its version and its text's
-// tightened range instead of the untracked whole-line form.
 func TestDocumentOpenedBeforeItsRoot(t *testing.T) {
 	t.Parallel()
 	first, later := fixtureRoot(t), fixtureRoot(t)
@@ -245,7 +219,6 @@ func TestDocumentOpenedBeforeItsRoot(t *testing.T) {
 	}
 }
 
-// lastPublishFor returns the last publish for uri among frames, or nil.
 func lastPublishFor(t *testing.T, frames []wireFrame, uri string) *publishParams {
 	t.Helper()
 	var got *publishParams
@@ -257,7 +230,6 @@ func lastPublishFor(t *testing.T, frames []wireFrame, uri string) *publishParams
 	return got
 }
 
-// hasLine reports whether text contains line as a whole line.
 func hasLine(text, line string) bool {
 	return slices.Contains(strings.Split(text, "\n"), line)
 }

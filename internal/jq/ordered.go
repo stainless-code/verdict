@@ -84,9 +84,6 @@ func (o *Obj) MarshalPretty() string {
 	return valuePretty(o, "", "  ")
 }
 
-// valuePretty renders v with stored order for *Obj and sorted order for
-// plain maps (the latter only arises from hand-built values, never decoded
-// stores). [Number] renders as its raw literal (see Compact).
 func valuePretty(v any, prefix, indent string) string {
 	if n, ok := v.(Number); ok {
 		return n.String()
@@ -96,9 +93,6 @@ func valuePretty(v any, prefix, indent string) string {
 	return sb.String()
 }
 
-// writePretty writes v at depth with the Go encoder's indentation layout:
-// `{\n<pad>"k": v,\n...\n<pad>}` and the array analog, matching jq byte
-// for byte (`, ` never appears; separators are `": "` and `",\n<pad>"`).
 func writePretty(sb *strings.Builder, v any, depth int, prefix, indent string) {
 	pad := strings.Repeat(indent, depth)
 	switch t := v.(type) {
@@ -196,8 +190,6 @@ func DecodeOrdered(data []byte) (any, error) {
 	return vals[0], nil
 }
 
-// valueCompact renders a possibly order-preserving value compactly.
-// [Number] renders as its raw literal (see Compact).
 func valueCompact(v any) string {
 	if n, ok := v.(Number); ok {
 		return n.String()
@@ -258,8 +250,6 @@ func decodeSequence(data []byte) ([]any, error) {
 		}
 		out = append(out, v)
 	}
-	// More() is also false in front of a stray closer (`}` or `]`), so only a
-	// clean EOF means the stream is done: anything else is trailing garbage.
 	if err := sealTail(dec, opDecodeJSONSeq); err != nil {
 		return nil, err
 	}

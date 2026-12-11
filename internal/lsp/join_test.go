@@ -4,12 +4,8 @@ import (
 	"testing"
 )
 
-// hashNewLine is sha256("new line"), the NEW-side text of notes.txt:2 in
-// the fixture diff, computed independently of textHash.
 const hashNewLine = "42b2829d7d41d79a3da85c511abad81f784e00cb0ee3ed8cc568a52d91fa1758"
 
-// hashThreeLines is sha256("top\nnew line\nbottom"): the whole NEW side of
-// the fixture hunk, the span a LEFT finding maps onto.
 const hashThreeLines = "263af04181a9f8dd061ded63e7c72adad7fa4ee663ef48403460051a3f1dd0cf"
 
 func fixtureFiles() map[string]diffFile {
@@ -33,9 +29,6 @@ func fixtureFiles() map[string]diffFile {
 	return files
 }
 
-// TestJoinFindingAnchors pins every anchor row: an exact RIGHT span hashes its
-// NEW-side text, a LEFT finding maps onto its hunk's NEW side, and binary,
-// deleted, or undiffed files fall back to the stored line, unmapped.
 func TestJoinFindingAnchors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -71,9 +64,6 @@ func TestJoinFindingAnchors(t *testing.T) {
 	}
 }
 
-// TestJoinFindingDropsUnpublishable pins the records no diagnostic carries:
-// section findings, lineless ones, and any path that is not a clean
-// root-relative path.
 func TestJoinFindingDropsUnpublishable(t *testing.T) {
 	t.Parallel()
 	for _, rec := range []record{
@@ -91,8 +81,6 @@ func TestJoinFindingDropsUnpublishable(t *testing.T) {
 	}
 }
 
-// TestSuggestionEligibility pins when a suggestion could become an edit:
-// present, unfenced, RIGHT, exact, hashed.
 func TestSuggestionEligibility(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -114,10 +102,6 @@ func TestSuggestionEligibility(t *testing.T) {
 	}
 }
 
-// TestDiffFilesIndexesNewSideOnce pins that the NEW-side index is built when
-// diffFiles decodes the bundle's diff, not lazily by the join: the decoded
-// file carries the whole index, and the same file without it anchors
-// nothing, so no join path can rebuild it per lookup.
 func TestDiffFilesIndexesNewSideOnce(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -140,11 +124,6 @@ func TestDiffFilesIndexesNewSideOnce(t *testing.T) {
 	}
 }
 
-// TestPureDeletionAnchors pins the `+N,0` case: git's N is the line before
-// the deletion, so a LEFT finding anchors on line N+1 (the line now standing
-// where the deleted code was), marked hunk, whether or not the diff shows
-// that line; line 1 at the top of a file. The reviewed-text hash is the
-// shown line's when the diff carries it and absent when it does not.
 func TestPureDeletionAnchors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -175,12 +154,8 @@ func TestPureDeletionAnchors(t *testing.T) {
 	}
 }
 
-// hashNext is sha256("next"), the shown line after the deletion.
 const hashNext = "c6c1c9a9c8543f1e4cd980064cf1625eeb61a90703b2464fff039f21682508b3"
 
-// TestDeletionAtEndOfFileAnchorsTheLastLine pins the end-of-file case through
-// the file's own text: a `+4,0` deletion in a four-line file anchors line 4,
-// never line 5 past the end; in a longer file it stays on line 5.
 func TestDeletionAtEndOfFileAnchorsTheLastLine(t *testing.T) {
 	t.Parallel()
 	deletion := diffHunk{NewStart: 4, NewCount: 0, Lines: []diffLine{{Kind: kindDel, Text: "gone", OldNo: 5}}}

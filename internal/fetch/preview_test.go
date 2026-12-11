@@ -7,12 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestWritePreview pins the human preview block byte for byte: the header
-// counts, one row per reviewed file, one row per withheld section carrying its
-// rule, pattern, and reason, the resolved budget with the classifier's reasons,
-// and the closing promise that nothing was written. The expected text is a
-// literal because an operator reads it, so a reworded line is a contract change
-// and has to show up here.
 func TestWritePreview(t *testing.T) {
 	tests := []struct {
 		name    string

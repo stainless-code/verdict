@@ -5,7 +5,6 @@ import (
 	"strings"
 )
 
-// gitQuote is the byte that opens a C-quoted git path.
 const gitQuote = "\""
 
 // HeaderPaths parses one `diff --git` header into its old and new paths.
@@ -34,9 +33,6 @@ func HeaderPaths(line string) (oldPath, newPath string) {
 	return stripGitPrefix(rest, "a/"), ""
 }
 
-// cutGitPath reads one header token: a C-quoted literal keeps its quotes in
-// token and reports quoted=true, while an unquoted token ends at the first
-// space or tab. An empty input reports quoted=false.
 func cutGitPath(s string) (token, rest string, quoted bool) {
 	if s == "" {
 		return "", "", false
@@ -58,8 +54,6 @@ func cutGitPath(s string) (token, rest string, quoted bool) {
 	return s, "", true
 }
 
-// unquoteGitPath decodes git's C-quoted path form. Invalid escapes keep the
-// literal bytes inside the quotes rather than dropping the path.
 func unquoteGitPath(token string) string {
 	if len(token) < 2 || token[0] != '"' || token[len(token)-1] != '"' {
 		return token
@@ -73,7 +67,6 @@ func unquoteGitPath(token string) string {
 // UnquotePath decodes a standalone git path (for example a `rename to` line).
 func UnquotePath(s string) string { return unquoteGitPath(s) }
 
-// stripGitPrefix removes the side marker from a header path.
 func stripGitPrefix(path, prefix string) string {
 	if after, ok := strings.CutPrefix(path, prefix); ok {
 		return after

@@ -2,10 +2,8 @@ package dashboard
 
 import "unicode/utf8"
 
-// key is one decoded keystroke class.
 type key uint8
 
-// The keys the dashboard binds. keyRune carries the rune itself.
 const (
 	keyNone key = iota
 	keyRune
@@ -21,7 +19,6 @@ const (
 	keyBackspace
 )
 
-// Control bytes the decoder reads.
 const (
 	ctrlD     = 0x04
 	ctrlU     = 0x15
@@ -32,28 +29,20 @@ const (
 	csiTilde  = '~'
 )
 
-// keyEvent is one keystroke.
 type keyEvent struct {
 	k key
 	r rune
 }
 
-// csiKeys maps a CSI or SS3 sequence's body (after ESC and the introducer)
-// to a key; anything else is consumed and ignored.
 var csiKeys = map[string]key{
 	"A": keyUp, "B": keyDown, "H": keyHome, "F": keyEnd,
 	"5~": keyPgUp, "6~": keyPgDn, "1~": keyHome, "4~": keyEnd, "7~": keyHome, "8~": keyEnd,
 }
 
-// decoder turns raw terminal bytes into keystrokes. A lone ESC waits one
-// read tick: a terminal can split an arrow's ESC from its `[A`, so Esc is
-// only Esc when the next tick brings nothing (or no sequence).
 type decoder struct {
 	escPending bool
 }
 
-// decode reads one tick's bytes. An empty read is the idle tick that turns
-// a pending ESC into Esc.
 func (d *decoder) decode(b []byte) []keyEvent {
 	out, b := d.resume(b)
 	for len(b) > 0 {
@@ -66,8 +55,6 @@ func (d *decoder) decode(b []byte) []keyEvent {
 	return out
 }
 
-// resume settles an ESC the last tick left pending: the start of a split
-// sequence when this read continues one, else the Esc key.
 func (d *decoder) resume(b []byte) ([]keyEvent, []byte) {
 	if !d.escPending {
 		return nil, b
@@ -79,7 +66,6 @@ func (d *decoder) resume(b []byte) ([]keyEvent, []byte) {
 	return []keyEvent{{k: keyEscape}}, b
 }
 
-// next decodes the event at the head of b and how many bytes it used.
 func (d *decoder) next(b []byte) (keyEvent, int) {
 	if b[0] == keyEsc {
 		return d.escape(b)
@@ -111,8 +97,6 @@ func controlKey(c byte) (keyEvent, bool) {
 	}
 }
 
-// escape decodes a sequence starting at ESC. A lone ESC at the end of the
-// read becomes pending; an unknown sequence is consumed whole.
 func (d *decoder) escape(b []byte) (keyEvent, int) {
 	if len(b) == 1 {
 		d.escPending = true
@@ -123,13 +107,11 @@ func (d *decoder) escape(b []byte) (keyEvent, int) {
 	}
 	end := sequenceEnd(b)
 	if end < 0 {
-		return keyEvent{}, len(b) // a truncated sequence: drop it
+		return keyEvent{}, len(b)
 	}
 	return keyEvent{k: csiKeys[string(b[2:end+1])]}, end + 1
 }
 
-// sequenceEnd is the index of the final byte (0x40 to 0x7E) of the CSI or
-// SS3 sequence at the head of b, or -1 when the read ends first.
 func sequenceEnd(b []byte) int {
 	for i := 2; i < len(b); i++ {
 		if b[i] >= '@' && b[i] <= csiTilde {

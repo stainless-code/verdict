@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// The launch rows by what a review does about their tooling. A new row fails
-// the tests below until it is read and listed in one.
 var (
 	toolingSwitched = []string{"claude", "kilo", "opencode", "qwen"}
 	toolingNone     = []string{
@@ -23,8 +21,6 @@ var (
 	}
 )
 
-// TestEveryLaunchRowDeclaresItsTooling fails when a launchable row says
-// nothing about the tooling it starts, or when what it says does not add up.
 func TestEveryLaunchRowDeclaresItsTooling(t *testing.T) {
 	t.Parallel()
 	got := map[string][]string{}
@@ -56,8 +52,6 @@ func assertRowsByKind(t *testing.T, got map[string][]string) {
 	}
 }
 
-// toolingKind names a declaration's one kind, and checks that it refuses
-// exactly when that kind should.
 func toolingKind(t *testing.T, name string, tooling *Tooling) string {
 	t.Helper()
 	said := []string{tooling.Off, tooling.Runs, tooling.Unverified}
@@ -76,8 +70,6 @@ func toolingKind(t *testing.T, name string, tooling *Tooling) string {
 	return kind
 }
 
-// assertSwitchesAddUp checks that a row names a switch exactly when it says
-// what the switch turns off, and that a review launch carries its flags.
 func assertSwitchesAddUp(t *testing.T, name string, launch *Launch) {
 	t.Helper()
 	tooling := &launch.Tooling
@@ -92,7 +84,6 @@ func assertSwitchesAddUp(t *testing.T, name string, launch *Launch) {
 	}
 }
 
-// TestToolingSwitches pins each switch as data.
 func TestToolingSwitches(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
@@ -118,8 +109,6 @@ func TestToolingSwitches(t *testing.T) {
 	}
 }
 
-// TestToolingIsIndependentData proves a caller cannot change the catalog
-// through a row's switches.
 func TestToolingIsIndependentData(t *testing.T) {
 	t.Parallel()
 	for _, name := range toolingSwitched {
@@ -133,7 +122,6 @@ func TestToolingIsIndependentData(t *testing.T) {
 	}
 }
 
-// scribble overwrites the first entry of each of a declaration's lists.
 func scribble(tooling *Tooling) {
 	for _, list := range [][]string{tooling.Env, tooling.ConfigFalse, tooling.Args} {
 		if len(list) > 0 {
@@ -142,9 +130,6 @@ func scribble(tooling *Tooling) {
 	}
 }
 
-// TestToolingIsDocumented holds the manual's and the security policy's tables
-// to the catalog: one line per launch row, saying what a review does and
-// citing what the catalog cites.
 func TestToolingIsDocumented(t *testing.T) {
 	t.Parallel()
 	manual := reviewConfigSection(t)
@@ -159,8 +144,6 @@ func TestToolingIsDocumented(t *testing.T) {
 	assertSecurityLists(t)
 }
 
-// assertManualRows requires each named row's line to say outcome and to link
-// every source the catalog cites for it.
 func assertManualRows(t *testing.T, section, outcome string, names []string) {
 	t.Helper()
 	for _, name := range names {
@@ -175,14 +158,12 @@ func assertManualRows(t *testing.T, section, outcome string, names []string) {
 	}
 }
 
-// unlinked is the cited sources the line does not link.
 func unlinked(line, citation string) []string {
 	return slices.DeleteFunc(strings.Split(citation, " ; "), func(url string) bool {
 		return strings.Contains(line, "]("+url+")")
 	})
 }
 
-// lineStarting is the first line of doc with the prefix, "" without one.
 func lineStarting(doc, prefix string) string {
 	for line := range strings.SplitSeq(doc, "\n") {
 		if strings.HasPrefix(line, prefix) {
@@ -192,7 +173,6 @@ func lineStarting(doc, prefix string) string {
 	return ""
 }
 
-// assertSecurityLists holds the security policy's table to the same lists.
 func assertSecurityLists(t *testing.T) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "SECURITY.md"))
@@ -213,9 +193,6 @@ func assertSecurityLists(t *testing.T) {
 	}
 }
 
-// TestServerContractIsIndependentData proves a caller cannot change a row's
-// server contract through what All hands out: the struct and its slices are
-// copies.
 func TestServerContractIsIndependentData(t *testing.T) {
 	t.Parallel()
 	for _, row := range All() {
@@ -228,7 +205,6 @@ func TestServerContractIsIndependentData(t *testing.T) {
 	}
 }
 
-// serverOf is a launch's server contract, nil for none.
 func serverOf(l *Launch) *ServerAttach {
 	if l == nil {
 		return nil
@@ -236,15 +212,12 @@ func serverOf(l *Launch) *ServerAttach {
 	return l.Server
 }
 
-// scribbleServer changes every field of a launch's server contract a caller
-// could reach.
 func scribbleServer(l *Launch) {
 	if srv := serverOf(l); srv != nil {
 		srv.Serve[0], srv.OwnedFlags[0], srv.Flag = "changed", "changed", "changed"
 	}
 }
 
-// changedServer reports whether scribbleServer's change is visible in srv.
 func changedServer(srv *ServerAttach) bool {
 	return srv.Serve[0] == "changed" || srv.OwnedFlags[0] == "changed" || srv.Flag == "changed"
 }

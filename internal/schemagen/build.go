@@ -81,14 +81,11 @@ const (
 	kindNull
 )
 
-// member is one ordered JSON object member.
 type member struct { //nolint:govet // key-then-value keeps every schema literal readable
 	key   string
 	value *node
 }
 
-// node is a minimal ordered JSON tree; ordering is what keeps the generated
-// documents byte-stable and header-first.
 type node struct {
 	text       string
 	members    []member
@@ -98,8 +95,6 @@ type node struct {
 	forceMulti bool
 }
 
-// object builds an object node. A forced object always prints multiline;
-// unforced leaf objects print inline when they fit.
 func object(forceMulti bool, members ...member) *node {
 	return &node{kind: kindObject, members: members, forceMulti: forceMulti}
 }
@@ -118,23 +113,14 @@ func nullNode() *node { return &node{kind: kindNull} }
 
 func anyNode() *node { return object(false) }
 
-// definition registers one named struct type under a $defs name. Closed
-// definitions emit additionalProperties:false; open ones (the default,
-// preserving every previously published schema) emit true.
 type definition struct {
-	typ         reflect.Type
-	name        string
-	constraints []member
-	// alternatives are extra whole-object shapes the definition also accepts,
-	// joined to the struct's own required list through anyOf. A fetch data
-	// object is the one user: a --preview run writes no bundle, so its data is
-	// the preview payload and nothing else.
+	typ          reflect.Type
+	name         string
+	constraints  []member
 	alternatives []*node
 	closed       bool
 }
 
-// document is one published schema: its file stem, title, root shape and
-// the named definitions it references.
 type document struct {
 	name                 string
 	title                string
@@ -149,12 +135,8 @@ var interfaceType = reflect.TypeFor[any]()
 
 const defsRecord = "record"
 
-// coverageSummaryType is the $defs name the coverage payload is published
-// under; three documents reference it, so one constant keeps them in step.
 const coverageSummaryType = "coverageSummary"
 
-// chunkCoverageType is the $defs name the chunked bundle's stored attestation
-// is published under on post and record.
 const chunkCoverageType = "chunkCoverage"
 
 const (
@@ -162,11 +144,8 @@ const (
 	defsRigorFloors      = "rigorFloors"
 )
 
-// keyScopeDefaults is the scope property carrying inline defaults; the scope
-// presence rules name it more than once.
 const keyScopeDefaults = "defaults"
 
-// documents returns every published schema, in filename order.
 func documents() []document {
 	return []document{
 		{
@@ -211,9 +190,6 @@ func documents() []document {
 						object(false, member{keyRequired, array(stringNode(keyScopeDefaults))}),
 						object(false, member{keyRequired, array(stringNode("requirements"))}),
 					)},
-					// One not-clause carries all scope rules: profile and
-					// defaults never combine, and scope defaults never carry
-					// global-only keys (kb_policy, spec_coverage_min).
 					{keyNot, object(false, member{keyAnyOf, array(
 						object(false,
 							member{keyRequired, array(stringNode("profile"), stringNode(keyScopeDefaults))}),
@@ -405,12 +381,8 @@ func documents() []document {
 				{typ: reflect.TypeFor[RecipeEntry](), name: "recipe", closed: true},
 				{typ: reflect.TypeFor[RecipeLens](), name: "lens", closed: true},
 				{typ: reflect.TypeFor[RecipeSynthesize](), name: "synthesize", closed: true},
-				// The resolved pipeline the declarations compile into: the
-				// published data.recipe object and launcher.json's recipe key.
 				{typ: reflect.TypeFor[core.RecipePlan](), name: "plan", closed: true},
 				{typ: reflect.TypeFor[core.RecipeStage](), name: "stage", closed: true},
-				// The one stage a --print --stage render covers: the published
-				// data.stage object, positioned into the plan's stages.
 				{typ: reflect.TypeFor[RecipeStageRender](), name: "stageRender", closed: true},
 				{typ: reflect.TypeFor[core.RecipeLens](), name: "lensUse", closed: true},
 			},
@@ -789,8 +761,6 @@ func envelopeDefs() []definition {
 
 const defsRiskClaim = "riskClaim"
 
-// The three evidence definitions are named once: they are published in
-// several documents and must keep one name everywhere.
 const (
 	defsApprovalReceipt  = "approvalReceipt"
 	defsEvidenceReceipt  = "evidenceReceipt"
@@ -893,9 +863,6 @@ func (b *builder) defsNode(defs []definition) (*node, error) {
 	return object(true, members...), nil
 }
 
-// defNode renders one named definition: the struct's object, the alternative
-// required sets it also accepts, its extra constraints, and the verb-wire
-// members every data profile shares.
 func (b *builder) defNode(def *definition) (*node, error) {
 	schema, err := b.structNode(def.typ, !def.closed)
 	if err != nil {
@@ -912,17 +879,12 @@ func (b *builder) defNode(def *definition) (*node, error) {
 	return schema, nil
 }
 
-// The compare vocabularies are published here rather than as struct tags: the
-// reason family is longer than a readable field line allows, and the schema is
-// the one consumer of either list.
 const (
 	compareStatuses = "open|addressed|wont-fix|false-positive|deferred"
 	compareReasons  = "not-in-baseline|in-both|covered-and-absent|removed-from-diff|" +
 		"uncovered-hunk|excluded|not-in-incremental-diff|no-location|partial-review"
 )
 
-// addCompareVocabulary attaches the published status and reason enums to the
-// compareFinding definition.
 func addCompareVocabulary(name string, schema *node) {
 	if name != "compareFinding" {
 		return
@@ -935,7 +897,6 @@ func addCompareVocabulary(name string, schema *node) {
 	setEnum(props, "reason", compareReasons)
 }
 
-// propertiesNode returns a schema object's properties node.
 func propertiesNode(schema *node) *node {
 	for i := range schema.members {
 		if schema.members[i].key == keyProperties {
@@ -945,7 +906,6 @@ func propertiesNode(schema *node) *node {
 	return nil
 }
 
-// setEnum replaces one property's node with the given enum.
 func setEnum(props *node, key, spec string) {
 	for i := range props.members {
 		if props.members[i].key == key {
@@ -955,14 +915,6 @@ func setEnum(props *node, key, spec string) {
 	}
 }
 
-// requireAlternatives replaces a definition's single required list with an
-// anyOf of required sets: the object's own keys, or each alternative shape.
-// A payload satisfying neither — an empty object, or a partial one — still
-// fails, which making the keys optional could not enforce. Every branch is a
-// bare required-set (plus, for an alternative, the shape that key must take),
-// the form clients/ts/scripts/gen-ts-types.mjs documents: an anyOf on a node
-// that declares its own shape renders the declared object, because TypeScript
-// cannot express "at least one of".
 func requireAlternatives(schema *node, alternatives []*node) error {
 	branches := make([]*node, 0, len(alternatives)+1)
 	for i := range schema.members {
@@ -977,9 +929,6 @@ func requireAlternatives(schema *node, alternatives []*node) error {
 	return errorf("a definition with alternatives needs a required list to replace")
 }
 
-// previewOnlyAlternative is the other shape a fetch data object takes: a
-// --preview run stops before the bundle directory, so its data is the preview
-// payload alone and no bundle key exists to require.
 func previewOnlyAlternative() *node {
 	return object(true,
 		member{keyRequired, array(stringNode("preview"))},
@@ -1064,8 +1013,6 @@ func (b *builder) fieldNode(parent reflect.Type, field *reflect.StructField) (me
 	return member{name, schema}, !optional, false, nil
 }
 
-// envelopeData types the envelope's data slot with the optional truncation
-// receipt keys every verb's data may carry.
 func (b *builder) envelopeData() (*node, error) {
 	props, _, err := b.fieldNodes(reflect.TypeFor[core.Truncation]())
 	if err != nil {
@@ -1082,9 +1029,6 @@ func (b *builder) envelopeData() (*node, error) {
 		member{keyProperties, props}, member{keyAdditionalProperties, boolNode(true)}), nil
 }
 
-// provenanceWireMembers declares the two keys applyProvenanceWire sets when
-// --provenance is active: the receipt object, and the row array that widens the
-// plain boolean on data.truncated.
 func provenanceWireMembers() (receipt, truncated member) {
 	receipt = member{keyReceipt, object(false, member{keyRef, stringNode(defsPrefix + "provenanceReceipt")})}
 	truncated = member{keyTruncated, object(false,
@@ -1094,8 +1038,6 @@ func provenanceWireMembers() (receipt, truncated member) {
 	return receipt, truncated
 }
 
-// addVerbWireMembers appends keys a verb writes outside its Go struct, which a
-// reflected data profile cannot see.
 func addVerbWireMembers(name string, schema *node) {
 	if name != defsReportData && name != defsPostData {
 		return
@@ -1190,8 +1132,6 @@ func (b *builder) plainNode(typ reflect.Type, tag reflect.StructTag) (*node, err
 	nullable := false
 	if base.Kind() == reflect.Pointer {
 		base = base.Elem()
-		// nonnull keeps an optional pointer from widening: absent reads as
-		// missing through the required list, while a present null refuses.
 		nullable = tag.Get(keyNonNull) != inlineTrue
 	}
 	if tag.Get(keyItemsMinimum) != "" && base.Kind() != reflect.Slice {
@@ -1259,8 +1199,6 @@ func (b *builder) sliceNode(typ reflect.Type, tag reflect.StructTag) (*node, err
 	return out, nil
 }
 
-// appendArrayBound adds the minItems and maxItems bounds when the tags name
-// them: the published array contract a parser enforces on the same field.
 func appendArrayBound(out *node, tag reflect.StructTag) error {
 	for _, keyword := range []string{keyMinItems, keyMaxItems} {
 		value, ok, err := nonNegative(keyword, tag.Get(keyword))
@@ -1274,8 +1212,6 @@ func appendArrayBound(out *node, tag reflect.StructTag) error {
 	return nil
 }
 
-// untypedItems refuses item keywords on an interface element, which has no
-// item type to apply them to.
 func untypedItems(tag reflect.StructTag, typ reflect.Type) error {
 	for _, rule := range []struct{ keyword, reason string }{
 		{keyItemsMinimum, "items_min needs item keywords"},
@@ -1290,8 +1226,6 @@ func untypedItems(tag reflect.StructTag, typ reflect.Type) error {
 	return nil
 }
 
-// itemsNode builds the element schema: a closed enum when the field names
-// one, else the element type with the integer item keywords.
 func (b *builder) itemsNode(typ reflect.Type, elem reflect.Type, tag reflect.StructTag) (*node, error) {
 	if spec := tag.Get(keyItemsEnum); spec != "" {
 		if minimum := tag.Get(keyItemsMinimum); minimum != "" {
@@ -1314,7 +1248,6 @@ func (b *builder) itemsNode(typ reflect.Type, elem reflect.Type, tag reflect.Str
 	return items, nil
 }
 
-// nonNegative reads an optional non-negative integer keyword value.
 func nonNegative(keyword, value string) (string, bool, error) {
 	if value == "" {
 		return "", false, nil
@@ -1346,8 +1279,6 @@ func (b *builder) mapNode(typ reflect.Type, tag reflect.StructTag) (*node, error
 	return object(false, members...), nil
 }
 
-// mapValue builds the schema every map value validates against: a typed
-// reference, a pinned string, or the legacy open object.
 func (b *builder) mapValue(typ reflect.Type, tag reflect.StructTag) (*node, error) {
 	if ref, ok, err := b.valueRef(typ.Elem(), tag); err != nil || ok {
 		if err != nil {
@@ -1358,9 +1289,6 @@ func (b *builder) mapValue(typ reflect.Type, tag reflect.StructTag) (*node, erro
 	return boolNode(true), nil
 }
 
-// mapKeyNames publishes the key type when the field names one, so a schema can
-// constrain a map's names (propertyNames); the pattern overlay supplies the
-// grammar.
 func mapKeyNames(tag reflect.StructTag) (*node, bool, error) {
 	spec := tag.Get(keyPropertyNames)
 	if spec == "" {
@@ -1372,10 +1300,6 @@ func mapKeyNames(tag reflect.StructTag) (*node, bool, error) {
 	return object(false, member{keyType, stringNode(typeString)}), true, nil
 }
 
-// valueRef resolves a typed map value: a named struct with a $defs
-// registration validates through that reference, and a string value pins the
-// reason codes inside an open object. Every other element type keeps the
-// legacy open object, so previously published schemas do not move.
 func (b *builder) valueRef(elem reflect.Type, tag reflect.StructTag) (*node, bool, error) {
 	if elem.Kind() == reflect.String {
 		if enum := tag.Get(keyValueEnum); enum != "" {

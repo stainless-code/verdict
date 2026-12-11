@@ -29,7 +29,6 @@ func TestPersonalExtensionsParse(t *testing.T) {
 	tool := filepath.Join(dir, "engine")
 	entry := extensionEntry(program)
 	entry["tools"] = map[string]any{
-		// Operator-chosen names that spell credential keys stay legal.
 		"secret": map[string]any{"path": tool, "sha256": extensionDigest},
 	}
 	got, ref := ParsePersonal(extensionDoc(t, "token", entry))
@@ -142,8 +141,6 @@ func assertPersonalRefusal(t *testing.T, doc []byte, code, want string) {
 	}
 }
 
-// A repository file never reaches the allowlist: a reviewed repository could
-// otherwise name a program for verdict to run.
 func TestRepositoryConfigRefusesExtensions(t *testing.T) {
 	_, ref := Parse([]byte(`{"schema_version":"1","extensions":{}}`))
 	if ref == nil || !strings.Contains(ref.Message, "$.extensions: unknown field") {

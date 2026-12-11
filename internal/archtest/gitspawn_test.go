@@ -14,34 +14,16 @@ import (
 	"testing"
 )
 
-// gitSpawnSourceDirs are the module's Go source trees; the root's own Go
-// files are scanned beside them.
 var gitSpawnSourceDirs = []string{"bench", "cmd", "internal", "pkg"}
 
-// gitHelperDir is the one package that may name the git binary in an argv:
-// every verdict-internal git call is built by gitcmd.Argv, which makes it
-// hook-free, fsmonitor-free, and textconv-free and names the repository.
 const gitHelperDir = "internal/gitcmd"
 
-// gitNamingCalls are the calls whose "git" argument names the tool in text —
-// a missing-tool check, a failure line — and spawns nothing.
 var gitNamingCalls = []string{"ExitFailure", "checkTool", "LookPath"}
 
-// gitLabelConsts are the constants whose "git" value is a label, never an
-// argv element.
 var gitLabelConsts = map[string]string{
 	"fetchedViaGit": "the demo's source label for a locally read diff",
 }
 
-// TestGitSpawnsGoThroughTheHelper fails when non-test code outside
-// internal/gitcmd spells git anywhere it could become an argv: a "git"
-// literal as a slice element, an exec argument, a constant or variable, or a
-// call argument other than a tool-naming one; a constant concatenation that
-// spells "git"; or a sh/bash argv whose literal script runs git. A new git
-// call therefore cannot skip the shared helper, and with it the hook,
-// filter, and fsmonitor lockdown on PR content, by any of those spellings.
-// It is a syntactic guard: a name computed at run time is out of its reach,
-// and review covers that.
 func TestGitSpawnsGoThroughTheHelper(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -55,10 +37,6 @@ func TestGitSpawnsGoThroughTheHelper(t *testing.T) {
 	}
 }
 
-// TestGitSpawnGuardFires proves the guard flags a hand-built git argv, a
-// constant that would carry one, an exec of git, a concatenated spelling,
-// and a shell script running git, and lets a tool-naming call, a map key,
-// and a shell script without git through.
 func TestGitSpawnGuardFires(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -100,8 +78,6 @@ func spawn(r interface{ ExitFailure(string) error }) {
 	}
 }
 
-// gitSpawnSources lists every non-test Go file in the module's source trees,
-// outside testdata and the helper package.
 func gitSpawnSources(t *testing.T, root string) []string {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(root, "*.go"))
@@ -118,8 +94,6 @@ func gitSpawnSources(t *testing.T, root string) []string {
 	})
 }
 
-// collectGoSources appends every file the walk visits to paths, skipping
-// testdata and the helper package.
 func collectGoSources(root string, paths *[]string) fs.WalkDirFunc {
 	return func(path string, d fs.DirEntry, err error) error {
 		switch {
@@ -134,11 +108,6 @@ func collectGoSources(root string, paths *[]string) fs.WalkDirFunc {
 	}
 }
 
-// unroutedGitLiterals reports, as module-relative file:line, every git
-// spelling in one file the guard flags: a "git" literal that is not a
-// tool-naming call argument, a map key, or an allowed label constant; a
-// constant concatenation that spells "git"; and a call or slice that runs a
-// shell on a literal script naming git.
 func unroutedGitLiterals(t *testing.T, root, path string) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -166,7 +135,6 @@ func unroutedGitLiterals(t *testing.T, root, path string) []string {
 	return bad
 }
 
-// spellsGit reports a node the guard flags, given its parent.
 func spellsGit(n, parent ast.Node) bool {
 	switch n := n.(type) {
 	case *ast.BasicLit:
@@ -184,8 +152,6 @@ func spellsGit(n, parent ast.Node) bool {
 	}
 }
 
-// stringValue is the constant string an expression spells: a string literal
-// or a `+` of them. ok is false for anything else.
 func stringValue(e ast.Expr) (string, bool) {
 	switch e := e.(type) {
 	case *ast.BasicLit:
@@ -203,11 +169,8 @@ func stringValue(e ast.Expr) (string, bool) {
 	}
 }
 
-// shellScriptGit matches git run as a command inside a shell script.
 var shellScriptGit = regexp.MustCompile(`(^|[\s;&|(])git\s`)
 
-// shellRunsGit reports an argv that runs sh or bash with a literal script
-// running git.
 func shellRunsGit(elts []ast.Expr) bool {
 	shell, script := false, false
 	for _, e := range elts {
@@ -222,8 +185,6 @@ func shellRunsGit(elts []ast.Expr) bool {
 	return shell && script
 }
 
-// allowedGitUse reports whether parent uses the literal as a name, not an
-// argv element.
 func allowedGitUse(lit *ast.BasicLit, parent ast.Node) bool {
 	switch p := parent.(type) {
 	case *ast.CallExpr:
@@ -238,7 +199,6 @@ func allowedGitUse(lit *ast.BasicLit, parent ast.Node) bool {
 	}
 }
 
-// rel is path relative to root, or path itself when it is not under root.
 func rel(root, path string) string {
 	r, err := filepath.Rel(root, path)
 	if err != nil {

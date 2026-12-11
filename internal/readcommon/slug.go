@@ -21,7 +21,6 @@ func Slugify(s string) string {
 	return slug
 }
 
-// appendSlugByte appends one lowercased byte in slug form, tracking dashes.
 func appendSlugByte(sb *strings.Builder, c byte, dash bool) bool {
 	if isSlugChar(c) {
 		sb.WriteByte(c)
@@ -34,10 +33,8 @@ func appendSlugByte(sb *strings.Builder, c byte, dash bool) bool {
 	return dash
 }
 
-// isSlugChar reports whether c survives verbatim in a slug.
 func isSlugChar(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
 }
 
-// maxSlugLen is the cut -c1-65 cap on slugified ids.
 const maxSlugLen = 65

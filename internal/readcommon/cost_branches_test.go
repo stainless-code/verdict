@@ -7,11 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestCostRollupUnpricedAndModellessRecords pins the two cheap rollup gates
-// on a mixed store: a record with no models is a run, not a priced run
-// (runs_with_cost counts only records that carry models), and a store where
-// no record was priced keeps est_usd null instead of inventing a $0 estimate.
-// Both totals are also checked per tier and at the top.
 func TestCostRollupUnpricedAndModellessRecords(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -41,9 +36,6 @@ func TestCostRollupUnpricedAndModellessRecords(t *testing.T) {
 	}
 }
 
-// TestCostRollupEstUSDNullWhenUnpriced pins the estimate sentinel: records
-// that carry tokens but no priced total leave est_usd null, so a reader can
-// tell "not measured" from "measured at zero".
 func TestCostRollupEstUSDNullWhenUnpriced(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -60,9 +52,6 @@ func TestCostRollupEstUSDNullWhenUnpriced(t *testing.T) {
 	}
 }
 
-// TestCostModelsNullRecordHasNoModels pins the exported shape gate's null
-// posture: a null record carries no models and is not a shape failure, so a
-// caller reading the list cannot mistake padding for corruption.
 func TestCostModelsNullRecordHasNoModels(t *testing.T) {
 	t.Parallel()
 	models, ok := readcommon.CostModels(nil)
@@ -71,11 +60,6 @@ func TestCostModelsNullRecordHasNoModels(t *testing.T) {
 	}
 }
 
-// TestCostRollupNullModelElement pins the models shape gate as "null is
-// skipped, not fatal": a null element in a models list is padding the
-// recorder can leave behind, so the record still rolls up. Treating it as a
-// shape failure zeroes the whole store and warns, which reads as "no cost
-// data" on a run that had cost.
 func TestCostRollupNullModelElement(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -98,11 +82,6 @@ func TestCostRollupNullModelElement(t *testing.T) {
 	}
 }
 
-// TestCostRollupManifestNamedChunkOutsideTheGlob pins the manifest leg of
-// chunk discovery: docs/manual.md names the files `chunks/<name>.cost.json`
-// for whatever name the manifest lists, and the on-disk `chunk-*.cost.json`
-// glob cannot see a name outside that prefix. Only the manifest finds "alpha",
-// so dropping the manifest names (or skipping a valid one) loses its tokens.
 func TestCostRollupManifestNamedChunkOutsideTheGlob(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -125,10 +104,6 @@ func TestCostRollupManifestNamedChunkOutsideTheGlob(t *testing.T) {
 	}
 }
 
-// TestCostModelsRejectsObjectShape pins the one accepted models shape: an
-// object is not a models list. Reading it by key order would discard the
-// keys, which are the only place the writer named the model, so the shape
-// gate refuses rather than pricing an entry it cannot attribute.
 func TestCostModelsRejectsObjectShape(t *testing.T) {
 	t.Parallel()
 	rec := map[string]any{"models": map[string]any{
@@ -139,9 +114,6 @@ func TestCostModelsRejectsObjectShape(t *testing.T) {
 	}
 }
 
-// TestCostRollupObjectModelsIsUnreadable pins the consequence end to end: a
-// store whose models is an object reads as unreadable spend, named by a
-// warning, never as a silently model-less record that drops the tokens.
 func TestCostRollupObjectModelsIsUnreadable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

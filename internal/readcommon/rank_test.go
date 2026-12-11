@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// mustEntries decodes a findings array for the rank tests.
 func mustEntries(tb testing.TB, doc string) []any {
 	tb.Helper()
 	v, err := jq.DecodeOrdered([]byte(doc))
@@ -22,7 +21,6 @@ func mustEntries(tb testing.TB, doc string) []any {
 	return entries
 }
 
-// rankEntry renders one ranked-test finding.
 func rankEntry(sig, status, severity, rigor, kind string, line int) string {
 	return fmt.Sprintf(`{"kind":%q,"path":"notes.txt","side":"RIGHT","line":%d,`+
 		`"anchored":true,"body":"Body here with enough substance.","suggestion":null,`+
@@ -31,7 +29,6 @@ func rankEntry(sig, status, severity, rigor, kind string, line int) string {
 		kind, line, rigor, severity, sig, status)
 }
 
-// rankSigs returns the sigs (or null markers) of a ranking in order.
 func rankSigs(ranked []readcommon.Ranked) []string {
 	out := make([]string, 0, len(ranked))
 	for _, r := range ranked {
@@ -40,7 +37,6 @@ func rankSigs(ranked []readcommon.Ranked) []string {
 	return out
 }
 
-// rankedSig renders one ranked sig; null markers read "null".
 func rankedSig(r readcommon.Ranked) string {
 	m, ok := r.Entry.(*jq.Obj)
 	if !ok || m == nil {
@@ -57,9 +53,6 @@ func rankedSig(r readcommon.Ranked) string {
 	return s
 }
 
-// TestRankOrdering checks the ranked sort: open before deferred before
-// the rest, severity tiers, rigor rungs, then the anchor/path/line/sig
-// tiebreaks, with stable 1-based ranks.
 func TestRankOrdering(t *testing.T) {
 	t.Parallel()
 	entries := mustEntries(t, "["+rankEntry("s-open-crit", "open", "critical", "walked", "inline", 2)+","+
@@ -83,7 +76,6 @@ func TestRankOrdering(t *testing.T) {
 	}
 }
 
-// TestRankFilters checks the status and kind display filters.
 func TestRankFilters(t *testing.T) {
 	t.Parallel()
 	entries := mustEntries(t, "["+rankEntry("s-open", "open", "critical", "walked", "inline", 2)+","+
@@ -100,8 +92,6 @@ func TestRankFilters(t *testing.T) {
 	}
 }
 
-// TestRankNullEntry checks null entries flow through the ranking like the
-// ranking does (filters read null, keys sort first) instead of crashing it.
 func TestRankNullEntry(t *testing.T) {
 	t.Parallel()
 	entries := mustEntries(t, `[null,`+
@@ -118,10 +108,6 @@ func TestRankNullEntry(t *testing.T) {
 	}
 }
 
-// TestFieldOfNullEntries checks the shared entry-field read on entries that
-// are not objects: a null, a non-object, and a typed nil pointer all read
-// nil, which is what the calibrate and report callers rely on (decoded agent
-// arrays may hold nulls).
 func TestFieldOfNullEntries(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -142,9 +128,6 @@ func TestFieldOfNullEntries(t *testing.T) {
 	}
 }
 
-// TestFieldOfFields checks the shared entry-field read on a decoded entry:
-// an absent key reads nil, and a present key hands back the raw value
-// whatever its JSON type.
 func TestFieldOfFields(t *testing.T) {
 	t.Parallel()
 	entry := mustEntries(t, `[{"sig":"abc","anchored":true,"body":null}]`)[0]
@@ -167,9 +150,6 @@ func TestFieldOfFields(t *testing.T) {
 	}
 }
 
-// TestLocator checks the ranked locator: path[:line] when the path is
-// truthy, else the heading fallback. Zero is truthy in jq, so only a
-// missing line drops the suffix.
 func TestLocator(t *testing.T) {
 	t.Parallel()
 	entries := mustEntries(t, "["+rankEntry("s1", "open", "critical", "walked", "inline", 2)+","+
@@ -178,7 +158,6 @@ func TestLocator(t *testing.T) {
 	if got := readcommon.Locator(entries[0]); got != "notes.txt:2" {
 		t.Errorf("Locator() = %q; want notes.txt:2", got)
 	}
-	// A null path falls back to the heading.
 	if got := readcommon.Locator(entries[1]); got != "Scope note" {
 		t.Errorf("Locator() = %q; want the heading fallback", got)
 	}
@@ -190,7 +169,6 @@ func TestLocator(t *testing.T) {
 	}
 }
 
-// rankFixture is one finding's ranked fields, varied one at a time.
 type rankFixture struct {
 	sig      string
 	status   string
@@ -202,7 +180,6 @@ type rankFixture struct {
 	inBounds bool
 }
 
-// json renders the fixture as a findings-store entry.
 func (f *rankFixture) json() string {
 	return fmt.Sprintf(`{"kind":"inline","path":%q,"side":"RIGHT","line":%d,`+
 		`"anchored":%t,"body":"Body here with enough substance.","suggestion":null,`+
@@ -211,7 +188,6 @@ func (f *rankFixture) json() string {
 		f.path, f.line, f.anchored, f.inBounds, f.rigor, f.severity, f.sig, f.status)
 }
 
-// rankVariant renders one fixture from the common base, mutating one key.
 func rankVariant(sig string, mutate func(*rankFixture)) string {
 	f := rankFixture{
 		sig:      sig,
@@ -227,7 +203,6 @@ func rankVariant(sig string, mutate func(*rankFixture)) string {
 	return f.json()
 }
 
-// assertRankFirst proves a wins over b in both store orders.
 func assertRankFirst(t *testing.T, name, a, b string) {
 	t.Helper()
 	for _, doc := range []string{"[" + a + "," + b + "]", "[" + b + "," + a + "]"} {
@@ -238,9 +213,6 @@ func assertRankFirst(t *testing.T, name, a, b string) {
 	}
 }
 
-// TestRankKeyOrder pins each of the eight ranked sort keys in precedence
-// order, in both store orders, so a comparator rewrite cannot silently
-// reorder report, next, or fix.
 func TestRankKeyOrder(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -289,8 +261,6 @@ func TestRankKeyOrder(t *testing.T) {
 	}
 }
 
-// TestTopOpenInlineMatchesRank proves fix's default pick is the first
-// open-inline item of the shared ranking, not a second comparator.
 func TestTopOpenInlineMatchesRank(t *testing.T) {
 	t.Parallel()
 	entries := mustEntries(t, "["+
@@ -310,8 +280,6 @@ func TestTopOpenInlineMatchesRank(t *testing.T) {
 	}
 }
 
-// rankEntriesN builds n valid findings for the allocation and benchmark
-// checks (setup runs outside the measured region).
 func rankEntriesN(tb testing.TB, n int) []any {
 	tb.Helper()
 	out := make([]any, 0, n)
@@ -322,15 +290,10 @@ func rankEntriesN(tb testing.TB, n int) []any {
 	return out
 }
 
-// rankAllocEntries is the acceptance benchmark size.
 const rankAllocEntries = 500
 
-// maxRankAllocs bounds per-run allocations: the decorate-sort-undecorate
-// shape allocates O(n) slices once, never one key slice per comparison.
 const maxRankAllocs = 8
 
-// TestRankAllocations pins the allocation shape: for 500 entries Rank stays
-// at a handful of allocations instead of the old per-comparison key slices.
 func TestRankAllocations(t *testing.T) {
 	entries := rankEntriesN(t, rankAllocEntries)
 	allocs := testing.AllocsPerRun(5, func() {
@@ -342,7 +305,6 @@ func TestRankAllocations(t *testing.T) {
 	}
 }
 
-// BenchmarkRank500 reports the ranked-sort cost at the acceptance size.
 func BenchmarkRank500(b *testing.B) {
 	entries := rankEntriesN(b, rankAllocEntries)
 	b.ReportAllocs()

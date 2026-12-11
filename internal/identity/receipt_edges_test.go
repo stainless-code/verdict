@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestCompletedPatchReviewIDEdges checks numeric precision and invalid IDs.
 func TestCompletedPatchReviewIDEdges(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -52,7 +51,6 @@ func TestCompletedPatchReviewIDEdges(t *testing.T) {
 	}
 }
 
-// TestCompletedPatchSHA256Head accepts SHA-256 publication heads.
 func TestCompletedPatchSHA256Head(t *testing.T) {
 	t.Parallel()
 	receipt := completedReceipt(map[string]any{"id": json.Number("17"), "state": "COMMENTED"}, strings.Repeat("a", 64), completedAt)
@@ -61,7 +59,6 @@ func TestCompletedPatchSHA256Head(t *testing.T) {
 	}
 }
 
-// TestVerifyRawDanglingSymlink distinguishes absence from a dangling entry.
 func TestVerifyRawDanglingSymlink(t *testing.T) {
 	t.Parallel()
 	diff := testDiff + "\n"

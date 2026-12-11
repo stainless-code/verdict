@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 )
 
-// TSV columns, in the order fetch writes them.
 const (
 	colFile  = 0
 	colSide  = 1
@@ -33,9 +32,6 @@ func ParseTSV(text string) []Hunk {
 	return out
 }
 
-// parseRow accepts exactly one well-formed row: a blank line, a wrong column
-// count, an unknown side, or a non-numeric or reversed range reports false
-// instead of being guessed at.
 func parseRow(line string) (Hunk, bool) {
 	if line == "" {
 		return Hunk{}, false

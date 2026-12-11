@@ -7,12 +7,8 @@ import (
 	"testing"
 )
 
-// constrainedWriters are the two tools the read-only contract keeps served in
-// a narrowed form: record limited to dry_run, report without its file outputs.
 var constrainedWriters = []string{"record", "report"}
 
-// defaultWriters lists every tool the default surface exposes that writes
-// local state or posts to a host.
 func defaultWriters() []string {
 	var out []string
 	for _, tl := range allTools(Posture(false)) {
@@ -23,11 +19,6 @@ func defaultWriters() []string {
 	return out
 }
 
-// TestReadOnlyBlocksEveryWritePath proves --read-only is the one knob for
-// local writes on this surface: every writer the default surface exposes is
-// absent under --read-only, except the two constrained forms the contract
-// names.
-//
 //nolint:revive // the writer matrix reads as one assertion block
 func TestReadOnlyBlocksEveryWritePath(t *testing.T) {
 	t.Parallel()
@@ -57,10 +48,6 @@ func TestReadOnlyBlocksEveryWritePath(t *testing.T) {
 	}
 }
 
-// TestReadOnlyRefusesEveryWriterCall drives each hidden writer through a real
-// tools/call and expects the typed read-only-tool refusal, never a protocol
-// error and never a run.
-//
 //nolint:revive // the per-writer refusal reads as one assertion block
 func TestReadOnlyRefusesEveryWriterCall(t *testing.T) {
 	t.Parallel()

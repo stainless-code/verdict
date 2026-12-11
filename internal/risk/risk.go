@@ -17,7 +17,6 @@ import (
 // Request wires a risk run.
 type Request = readcommon.Request
 
-// usageRisk is the verb's own synopsis, repeated in every usage error.
 const usageRisk = "usage: verdict risk <owner/repo> [--status open|all] [--limit <n>] [--json]"
 
 // Run executes `risk <owner/repo> [--status open|all] [--limit <n>] [--json]`,
@@ -48,8 +47,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return cli.ExitOK
 }
 
-// riskRequest injects the runner's clock and progress observer into the typed
-// service request.
 func riskRequest(r *cli.Runner, req Request, opts options) *riskcore.QueueRequest {
 	var cmdr core.Commander
 	if req.Runtime != nil {
@@ -64,14 +61,11 @@ func riskRequest(r *cli.Runner, req Request, opts options) *riskcore.QueueReques
 	}
 }
 
-// options carries the parsed queue filter and bound.
 type options struct {
 	status string
 	limit  int
 }
 
-// parseFlags parses the risk flags: the two value flags and the global --json
-// the front door already stripped.
 func parseFlags(r *cli.Runner, repo string, args []string) (options, int, bool) {
 	opts := options{status: riskcore.QueueStatusOpen, limit: riskcore.DefaultQueueLimit}
 	for i := 0; i < len(args); i++ {
@@ -84,8 +78,6 @@ func parseFlags(r *cli.Runner, repo string, args []string) (options, int, bool) 
 	return opts, 0, false
 }
 
-// applyFlag parses the flag at args[i] into opts and returns the index of its
-// last consumed token.
 func applyFlag(r *cli.Runner, repo string, args []string, i int, opts *options) (int, int, bool) {
 	switch args[i] {
 	case "--status":
@@ -101,7 +93,6 @@ func applyFlag(r *cli.Runner, repo string, args []string, i int, opts *options) 
 	}
 }
 
-// parseStatus reads the --status value and holds it to the published domain.
 func parseStatus(r *cli.Runner, args []string, i int) (string, int, int, bool) {
 	v, next, u := cli.FlagValue(args, i, "--status", "open|all")
 	if u != nil {
@@ -114,8 +105,6 @@ func parseStatus(r *cli.Runner, args []string, i int) (string, int, int, bool) {
 	return v, next, 0, false
 }
 
-// operandUsage explains an argument the queue cannot read: a second positional
-// names the gate that does cover one bundle, anything else an unknown flag.
 func operandUsage(repo, arg string) *cli.UsageError {
 	if !strings.HasPrefix(arg, "-") {
 		return &cli.UsageError{Message: core.Msgf(
@@ -126,8 +115,6 @@ func operandUsage(repo, arg string) *cli.UsageError {
 		"unknown flag '%s' for risk (want --status, --limit, --json)", arg)}
 }
 
-// parseLimit reads the --limit value and bounds it: the queue's own bound is
-// the only one it publishes.
 func parseLimit(r *cli.Runner, args []string, i int) (int, int, int, bool) {
 	raw, next, u := cli.FlagValue(args, i, "--limit", "<n>")
 	if u != nil {

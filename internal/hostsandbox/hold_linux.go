@@ -10,7 +10,6 @@ import (
 // read, and a link itself.
 const openPath = 0x200000
 
-// heldFlags open a file to keep, not to read.
 const heldFlags = openPath | syscall.O_NOFOLLOW
 
 func openHeld(path string) (*os.File, error) {

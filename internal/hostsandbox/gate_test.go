@@ -13,8 +13,6 @@ import (
 	"testing"
 )
 
-// planned is the mounts a gate would check for args, their sources held as an
-// armed one holds them.
 func planned(t *testing.T, args ...string) []mount {
 	t.Helper()
 	mounts, _, err := mountsOfArgv(append([]string{"bwrap"}, args...))
@@ -24,8 +22,6 @@ func planned(t *testing.T, args ...string) []mount {
 	return mounts
 }
 
-// TestGateChecksOnlyWhatNothingCovers proves a mount a later one covers is not
-// looked for, and a link's target taken as an argument ends no options.
 func TestGateChecksOnlyWhatNothingCovers(t *testing.T) {
 	t.Parallel()
 	mounts := planned(t, "--ro-bind", "/", "/", "--tmpfs", "/h/a", "--ro-bind-try", "/h/a/x", "/h/a/x",
@@ -39,9 +35,6 @@ func TestGateChecksOnlyWhatNothingCovers(t *testing.T) {
 	}
 }
 
-// TestGateReadsTheOptionsThatBoundMemory pins that the capability dropped is
-// not taken for a mount, which no sandbox would hold and every launch would be
-// refused for, and that the mark is made while /dev can still be written.
 func TestGateReadsTheOptionsThatBoundMemory(t *testing.T) {
 	t.Parallel()
 	args := []string{
@@ -68,9 +61,6 @@ func TestGateReadsTheOptionsThatBoundMemory(t *testing.T) {
 	}
 }
 
-// TestGateFiltersEveryLaunch pins that holding a launch filters it: the
-// descriptor --seccomp names is the filter for its rules, after the launch's
-// own extra files, and a launch cannot name one of its own.
 func TestGateFiltersEveryLaunch(t *testing.T) {
 	t.Parallel()
 	own, err := os.CreateTemp(t.TempDir(), "own")
@@ -94,8 +84,6 @@ func TestGateFiltersEveryLaunch(t *testing.T) {
 	}
 }
 
-// TestGateDropsEveryCapability pins that a builder which drops none, or only
-// some, is held with none, and one that drops them all is not told twice.
 func TestGateDropsEveryCapability(t *testing.T) {
 	t.Parallel()
 	for _, written := range [][]string{nil, {CapDrop, "CAP_SYS_ADMIN"}, {CapDrop, "ALL"}} {
@@ -108,16 +96,12 @@ func TestGateDropsEveryCapability(t *testing.T) {
 	}
 }
 
-// TestGateRefusesAMountThatIsNotWherePlanned proves each way a finished sandbox
-// differs from the plan is caught: a mount that moved with a renamed ancestor,
-// one that is not the filesystem asked for, and a bind of something else.
 func TestGateRefusesAMountThatIsNotWherePlanned(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "entry", "secret")
 	entry := filepath.Join(home, "entry")
 	tmpfs := planned(t, "--tmpfs", home)[0]
 	bind := planned(t, "--ro-bind-try", entry, entry)[0]
-	// A root of "" reads the host itself, so the entry is what was bound.
 	for name, tc := range map[string]struct {
 		table map[string][]string
 		m     mount
@@ -140,7 +124,6 @@ func TestGateRefusesAMountThatIsNotWherePlanned(t *testing.T) {
 	}
 }
 
-// TestMountTableUnescapesMountPoints pins the mountinfo fields read.
 func TestMountTableUnescapesMountPoints(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "mountinfo")
@@ -152,8 +135,6 @@ func TestMountTableUnescapesMountPoints(t *testing.T) {
 	}
 }
 
-// TestUnmovedRefusesARelinkedLocation proves a credential path that now leads
-// somewhere the sandbox was not planned for is refused.
 func TestUnmovedRefusesARelinkedLocation(t *testing.T) {
 	t.Parallel()
 	home := viewHome(t, "one/", "two/")
@@ -168,13 +149,6 @@ func TestUnmovedRefusesARelinkedLocation(t *testing.T) {
 	}
 }
 
-// TestVanishedMountIsOnlyBubblewrapsReportOfAGonePath proves what a launch
-// printed is taken for a path removed before its mount only when bubblewrap
-// said so: a command may print anything, and a sandbox that cannot be built
-// fails the same way on the next try. "Can't mkdir" is not taken for it:
-// bubblewrap makes that directory inside the new root it built, which the host
-// does not touch, so the same words mean a destination that cannot be made, as
-// when a link on its way leads nowhere, and that fails again.
 func TestVanishedMountIsOnlyBubblewrapsReportOfAGonePath(t *testing.T) {
 	t.Parallel()
 	for output, want := range map[string]bool{

@@ -17,8 +17,6 @@ var closingIssueRe = regexp.MustCompile(
 		`https?://github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)` +
 		`|([\w.-]+/[\w.-]+)?#(\d+))`)
 
-// The submatch slots of closingIssueRe: the URL form names its repository and
-// number first, and the `#N` form after it.
 const (
 	urlSlugMatch   = 1
 	urlNumberMatch = 2
@@ -52,7 +50,6 @@ func ClosingIssueRefs(title, body string) []LinkedIssue {
 	return out
 }
 
-// closingRefsIn reads one text's closing references in first-seen order.
 func closingRefsIn(text string) []LinkedIssue {
 	var out []LinkedIssue
 	for _, match := range closingIssueRe.FindAllStringSubmatch(text, -1) {

@@ -6,8 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestPathRole pins the shared roles_for_paths heuristic: one table for the
-// fetch roles build and the report overview, in branch order.
 func TestPathRole(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ path, want string }{

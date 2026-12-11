@@ -46,8 +46,6 @@ func TestAgentsHashedPromptSetMatchesProvenance(t *testing.T) {
 	}
 }
 
-// promptFiles is unexported, and a copy re-typed here would pass while the
-// hashed set moved.
 func hashedPromptFiles(t *testing.T, root string) []string {
 	t.Helper()
 	path := filepath.Join(root, "internal", "provenance", "provenance.go")

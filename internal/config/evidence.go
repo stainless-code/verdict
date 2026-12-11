@@ -30,11 +30,6 @@ type EvidenceRequirement struct {
 // and the plan. Credentials are never captured. Later verbs append
 // outcomes by reference; stage flags and consents stay in their own
 // invocation records and never rewrite captured inputs.
-//
-// PatchSHA256 hashes the raw host diff the patch identity covers, while
-// FilteredPatchSHA256 hashes the same diff with privacy-excluded files
-// excised — the model-facing review input. The two labeled hashes prove
-// the filter mapping without carrying excluded content.
 type Evidence struct {
 	Plan                Plan                  `json:"plan"`
 	SchemaVersion       string                `json:"schema_version"`
@@ -70,8 +65,6 @@ func Capture(in *Inputs, res *Resolved, configRaw []byte, capturedAt string) Evi
 	return out
 }
 
-// evidenceValues flattens the global effective defaults into captured
-// values with origins.
 func evidenceValues(defaults *ResolvedDefaults) []EvidenceValue {
 	values := defaults.Values
 	origins := defaults.Origins
@@ -92,8 +85,6 @@ func evidenceValues(defaults *ResolvedDefaults) []EvidenceValue {
 	if values.KBMaxChars != nil {
 		out = append(out, EvidenceValue{Key: keyKBMaxChars, Value: values.KBMaxChars, Origin: get(keyKBMaxChars)})
 	}
-	// The review-depth defaults join the capture only when a layer set them, so
-	// a capture that named neither keeps the bytes it always had.
 	if values.Budget != "" {
 		out = append(out, EvidenceValue{Key: keyBudget, Value: values.Budget, Origin: get(keyBudget)})
 	}
@@ -105,10 +96,6 @@ func evidenceValues(defaults *ResolvedDefaults) []EvidenceValue {
 	return out
 }
 
-// consumedInputs derives the allowlisted input names from the resolution
-// origins: the exact sources that supplied values, plus the tracked
-// configuration path when a base policy exists and the operator settings
-// path when one was read. Whole-environment dumps never appear.
 func consumedInputs(in *Inputs, res *Resolved) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -133,18 +120,12 @@ func consumedInputs(in *Inputs, res *Resolved) []string {
 	return out
 }
 
-// noteOriginSources records every non-built-in source in one origin map.
 func noteOriginSources(origins map[string]FieldOrigin, note func(string)) {
 	for _, origin := range origins {
 		note(origin.Source)
 	}
 }
 
-// evidenceRequirements merges every file's requirement set with the root
-// set behind it: clauses keyed by name with merged sources, checks keyed
-// by id, and the bind requirement when any applicable source sets it.
-// Every entry reports pending status: nothing is satisfied before its
-// evidence exists.
 func evidenceRequirements(in *Inputs, res *Resolved) []EvidenceRequirement {
 	merger := newRequirementMerger()
 	root := rootRequirements(requirementsOf(in.Repo), in.BaseSHA)
@@ -155,8 +136,6 @@ func evidenceRequirements(in *Inputs, res *Resolved) []EvidenceRequirement {
 	return merger.ordered()
 }
 
-// requirementMerger accumulates clauses, checks, and bind sources across
-// the root and file sets, keying each entry for stable output.
 type requirementMerger struct {
 	clauses map[string]*EvidenceRequirement
 	checks  map[string]*EvidenceRequirement
@@ -180,7 +159,6 @@ func (m *requirementMerger) merge(set *RequirementSet) {
 	}
 }
 
-// mergeClause keys one clause by name, merging sources on repeats.
 func (m *requirementMerger) mergeClause(clause *ClauseProvenance) {
 	key := "block_clauses/" + clause.Clause.Name
 	entry, ok := m.clauses[key]
@@ -193,7 +171,6 @@ func (m *requirementMerger) mergeClause(clause *ClauseProvenance) {
 	entry.Sources = unionOrdered(entry.Sources, clause.Sources)
 }
 
-// mergeCheck keys one required check by id, merging sources on repeats.
 func (m *requirementMerger) mergeCheck(check string, sources []string) {
 	key := "require_checks/" + check
 	entry, ok := m.checks[key]
@@ -205,7 +182,6 @@ func (m *requirementMerger) mergeCheck(check string, sources []string) {
 	entry.Sources = unionOrdered(entry.Sources, sources)
 }
 
-// mergeBind records the bind requirement once, merging sources.
 func (m *requirementMerger) mergeBind(sources []string) {
 	if m.bind == nil {
 		m.bind = &EvidenceRequirement{Key: "require_bind", Status: PendingStatus}
@@ -214,7 +190,6 @@ func (m *requirementMerger) mergeBind(sources []string) {
 	m.bind.Sources = unionOrdered(m.bind.Sources, sources)
 }
 
-// ordered renders the merged entries in stable key order.
 func (m *requirementMerger) ordered() []EvidenceRequirement {
 	slices.Sort(m.order)
 	out := make([]EvidenceRequirement, 0, len(m.order))

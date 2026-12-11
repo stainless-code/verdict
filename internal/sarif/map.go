@@ -193,9 +193,6 @@ func CleanURI(raw string) (string, error) {
 	return cleaned, nil
 }
 
-// cleanRelative reduces an already-graded path to its cleaned repository form,
-// reporting false when cleaning leaves nothing readable (the current directory
-// itself or a parent of it).
 func cleanRelative(s string) (string, bool) {
 	cleaned := strings.TrimPrefix(path.Clean(s), "./")
 	if cleaned == "." || cleaned == "" || strings.HasPrefix(cleaned, pathSeparator) || strings.HasPrefix(cleaned, "..") {
@@ -247,9 +244,6 @@ func unsafeURIReason(s string) string {
 	case hasURIScheme(s):
 		return "URI scheme"
 	case strings.ContainsRune(s, ':'):
-		// A colon never appears in a repository path this build accepts: left in
-		// place it would smuggle a drive letter (`localhost/C:/x`) or a scheme
-		// past the checks above.
 		return "colon in path segment"
 	case slices.Contains(strings.Split(s, pathSeparator), ".."):
 		return "parent traversal"

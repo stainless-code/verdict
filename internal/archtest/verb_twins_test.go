@@ -11,17 +11,10 @@ import (
 	"testing"
 )
 
-// hiddenVerbs are served before command parsing and omitted from completion on
-// purpose, with the reason.
 var hiddenVerbs = map[string]string{
 	"mcp": "the stdio transport: run() serves it before splitCommand, and completion hides it",
 }
 
-// TestVerbRegistriesAgree fails when a verb reaches one CLI registry and not
-// the others: the frozen usage synopsis, the verb table (which also supplies
-// the "did you mean" hint, the arity gate, and the handlers), the verbs
-// dispatch serves before the table, and the shell completion list. It is the
-// twin check for a new verb that lands on one surface only.
 func TestVerbRegistriesAgree(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -50,11 +43,6 @@ func TestVerbRegistriesAgree(t *testing.T) {
 	}
 }
 
-// TestVerbTableMatchesSurfaces keeps the verb table, the usage synopsis, and
-// the MCP tool registry one list: the table names exactly the synopsis verbs,
-// and every table verb outside the documented MCP omissions is an MCP tool,
-// while every MCP tool outside the query surface is a table verb. A verb
-// added to the table alone, or to a surface alone, fails here.
 func TestVerbTableMatchesSurfaces(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
@@ -68,15 +56,11 @@ func TestVerbTableMatchesSurfaces(t *testing.T) {
 	checkIncludes(t, "table", table, "mcp omission", names(mcpOmittedVerbs))
 }
 
-// tableRow is one verbTable row: the verb and whether it carries a handler.
 type tableRow struct {
 	name   string
 	hasRun bool
 }
 
-// tableRows reads the verb table's rows from the source: each is a keyed
-// {Name, Arity, Run} literal, and a nil Run marks a verb served before the
-// table.
 func tableRows(t *testing.T, root string) []tableRow {
 	t.Helper()
 	dir := filepath.Join(root, "cmd", "verdict")
@@ -114,7 +98,6 @@ func tableSpecRows(t *testing.T, spec ast.Spec, consts map[string]string) []tabl
 	return rows
 }
 
-// tableRowOf reads one row's Name and whether its Run is anything but nil.
 func tableRowOf(t *testing.T, elt ast.Expr, consts map[string]string) tableRow {
 	t.Helper()
 	row, ok := elt.(*ast.CompositeLit)
@@ -135,7 +118,6 @@ func tableRowOf(t *testing.T, elt ast.Expr, consts map[string]string) tableRow {
 	return out
 }
 
-// rowField splits one keyed field of a verbTable row.
 func rowField(t *testing.T, field ast.Expr) (string, ast.Expr) {
 	t.Helper()
 	kv, ok := field.(*ast.KeyValueExpr)
@@ -167,8 +149,6 @@ func handlerless(rows []tableRow) []string {
 	return out
 }
 
-// servedBeforeTable reads the verbs dispatch serves before the table: the
-// case labels of its switch.
 func servedBeforeTable(t *testing.T, root string) []string {
 	t.Helper()
 	dir := filepath.Join(root, "cmd", "verdict")
@@ -275,8 +255,6 @@ func stringConst(t *testing.T, spec ast.Spec, consts map[string]string) (string,
 	return value.Names[0].Name, text, true
 }
 
-// stringExpr evaluates a string literal, a known constant, or a concatenation
-// of either.
 func stringExpr(t *testing.T, expr ast.Expr, consts map[string]string) (string, bool) {
 	t.Helper()
 	switch e := expr.(type) {

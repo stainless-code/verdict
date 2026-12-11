@@ -70,8 +70,8 @@ func wrapReceiptErr(msg string, err error) error {
 // KBCandidateInput describes one KB rule candidate evaluated during fetch.
 type KBCandidateInput struct {
 	ID     string
-	Status string // "included" | "omitted" | "truncated"
-	Reason string // "" | "top_n" | "cap"
+	Status string
+	Reason string
 }
 
 // KBRecallInput summarizes KB recall results without rule text.
@@ -144,10 +144,7 @@ type ReceiptBuildInput struct {
 	Controls     []ControlInput
 	Overrides    []ControlInput
 	Exclusions   ExclusionsInput
-	// OrgPack is the governing central pack, when the base config pins
-	// one. Nil means: read the bundle's controls snapshot (config pin
-	// plus lock) so the receipt still records the governing pack.
-	OrgPack *OrgPackInput
+	OrgPack      *OrgPackInput
 }
 
 // BuildReceipt builds the deterministic ProvenanceReceipt for a bundle.
@@ -261,10 +258,6 @@ func decodeReceipt(path string, raw []byte) (*core.ProvenanceReceipt, error) {
 	return &out, nil
 }
 
-// receiptIsOurs reports whether the receipt declares this binary's schema
-// version. Only that version decodes strictly: the published schema lets the
-// receipt carry additive fields, and a reader must not turn a newer writer's
-// receipt into a permanent warning.
 func receiptIsOurs(raw []byte) bool {
 	var header struct {
 		SchemaVersion string `json:"schema_version"`
@@ -530,13 +523,8 @@ func configInputEntries(in *ReceiptBuildInput) []core.ProvenanceInput {
 	}}
 }
 
-// kindOrgPack is the provenance input kind for the governing central pack.
 const kindOrgPack = "org_pack"
 
-// orgPackEntries renders the governing central pack, if any: an explicit
-// input wins; otherwise the bundle's controls snapshot (the base config
-// pin plus the lock row it synced to) supplies it. A bundle with no pin
-// carries no org_pack row, so legacy receipts stay byte-identical.
 func orgPackEntries(in *ReceiptBuildInput) []core.ProvenanceInput {
 	pin := in.OrgPack
 	if pin == nil {
@@ -556,8 +544,6 @@ func orgPackEntries(in *ReceiptBuildInput) []core.ProvenanceInput {
 	}}
 }
 
-// orgPackDetail renders one org_pack row's detail: the pin path, the
-// resolved commit, and the locked pack identity.
 func orgPackDetail(pin *OrgPackInput) string {
 	path := pin.Path
 	if path == "" {
@@ -573,9 +559,6 @@ func OrgPackFromBundle(dir string) OrgPackInput {
 	return orgPackFromBundle(dir)
 }
 
-// orgPackFromBundle reads the governing pin and its locked row out of the
-// bundle's controls snapshot. Anything unreadable reads as no pin: the
-// receipt degrades rather than refusing a fetch for its garnish.
 func orgPackFromBundle(dir string) OrgPackInput {
 	if dir == "" {
 		return OrgPackInput{}
@@ -589,9 +572,6 @@ func orgPackFromBundle(dir string) OrgPackInput {
 	return pin
 }
 
-// readBundleSnapshot reads one snapshot JSON document through the control-size
-// cap, so a hostile or corrupted bundle cannot stream an unbounded file into
-// the receipt. Anything unreadable or oversized reads as no document.
 func readBundleSnapshot(path string) (raw []byte, ok bool) {
 	raw, err := jq.CappedFile(path, controls.MaxFileBytes)
 	if err != nil {
@@ -600,7 +580,6 @@ func readBundleSnapshot(path string) (raw []byte, ok bool) {
 	return raw, true
 }
 
-// bundleOrgPinFile is the snapshotted base configuration's pinned shape.
 type bundleOrgPinFile struct {
 	Packs *struct {
 		OrgPack *struct {
@@ -611,7 +590,6 @@ type bundleOrgPinFile struct {
 	} `json:"packs"`
 }
 
-// readBundleOrgPin parses one snapshotted config's org pin.
 func readBundleOrgPin(path string) OrgPackInput {
 	raw, ok := readBundleSnapshot(path)
 	if !ok {
@@ -631,7 +609,6 @@ func readBundleOrgPin(path string) OrgPackInput {
 	return OrgPackInput{Repo: pin.Repo, Ref: pin.Ref, Path: pin.Path}
 }
 
-// bundleLockRow is one row of the snapshotted verdict.lock.
 type bundleLockRow struct {
 	Name    string `json:"name"`
 	Source  string `json:"source"`
@@ -641,14 +618,6 @@ type bundleLockRow struct {
 	OrgRef  string `json:"org_ref"`
 }
 
-// readBundleLockRow finds the lock row synced from this pin: a `git:<repo>@…`
-// source for a git pin, a `dir:<repo>` source for a local one, plus the row's
-// own `org_path` (empty reads as the repository root, like the pack layer) and
-// `org_ref`. A central repository holds many packs, so matching the repository
-// alone would report another path's or another ref's row as this pin's locked
-// content. Repo matching normalizes case in the scheme and backslashes to
-// slashes, so an uppercase HTTPS:// or a Windows packs\org still matches the
-// base spelling.
 func readBundleLockRow(path string, pin *OrgPackInput) bundleLockRow {
 	raw, ok := readBundleSnapshot(path)
 	if !ok {
@@ -663,8 +632,6 @@ func readBundleLockRow(path string, pin *OrgPackInput) bundleLockRow {
 	return matchLockRow(lock.Packs, pin)
 }
 
-// matchLockRow returns the row synced from pin's repository at the pin's own
-// path and ref, or the zero row when none matches.
 func matchLockRow(rows []bundleLockRow, pin *OrgPackInput) bundleLockRow {
 	wantRepo, wantPath := normalizeLockRepo(pin.Repo), normalizeOrgPath(pin.Path)
 	for _, row := range rows {
@@ -679,8 +646,6 @@ func matchLockRow(rows []bundleLockRow, pin *OrgPackInput) bundleLockRow {
 	return bundleLockRow{}
 }
 
-// normalizeOrgPath renders one recorded org path for comparison: an empty
-// path is the repository root, exactly as the pack layer reads it.
 func normalizeOrgPath(path string) string {
 	if path == "" {
 		return dotPath
@@ -694,8 +659,6 @@ func normalizeLockRepo(s string) string {
 	if i <= 0 {
 		return s
 	}
-	// Fold the scheme and the authority only: a host is case-insensitive, a
-	// repository path is not.
 	scheme, rest := s[:i], s[i+len("://"):]
 	authority, tail := rest, ""
 	if slash := strings.IndexByte(rest, '/'); slash >= 0 {
@@ -704,7 +667,6 @@ func normalizeLockRepo(s string) string {
 	return strings.ToLower(scheme) + "://" + strings.ToLower(authority) + tail
 }
 
-// lockSourceRepo strips one lock source to its repository spelling.
 func lockSourceRepo(source string) string {
 	if rest, ok := strings.CutPrefix(source, "git:"); ok {
 		if at := strings.LastIndex(rest, "@"); at > 0 {
@@ -715,7 +677,6 @@ func lockSourceRepo(source string) string {
 	return strings.TrimPrefix(source, "dir:")
 }
 
-// lockSHA extracts the resolved commit from one lock source.
 func lockSHA(source string) string {
 	if rest, ok := strings.CutPrefix(source, "git:"); ok {
 		if at := strings.LastIndex(rest, "@"); at > 0 {
@@ -772,9 +733,6 @@ func computeRunID(in *ReceiptBuildInput, promptsHash string, learn *core.Provena
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// orgPackHashValue binds the governing central pack into the run id: the
-// explicit input wins, else the bundle snapshot's pin and locked hash.
-// A pin-less bundle returns empty, so legacy run_ids stay bit-identical.
 func orgPackHashValue(in *ReceiptBuildInput) string {
 	if in.OrgPack == nil {
 		found := orgPackFromBundle(in.Dir)
@@ -790,14 +748,12 @@ func orgPackHashValue(in *ReceiptBuildInput) string {
 	return fmt.Sprintf("%s:%s:%s:%s", pin.Repo, pin.Ref, pin.Path, pin.Hash)
 }
 
-// sortedConfigValues returns the winning config origins in key order.
 func sortedConfigValues(vals []ConfigOriginInput) []ConfigOriginInput {
 	sorted := slices.Clone(vals)
 	slices.SortFunc(sorted, func(a, b ConfigOriginInput) int { return strings.Compare(a.Key, b.Key) })
 	return sorted
 }
 
-// sortedControls returns snapshot entries in path order.
 func sortedControls(items []ControlInput) []ControlInput {
 	sorted := slices.Clone(items)
 	slices.SortFunc(sorted, func(a, b ControlInput) int { return strings.Compare(a.Path, b.Path) })
@@ -910,11 +866,8 @@ func ptrInt(v *int) int {
 	return *v
 }
 
-// footerFieldLen caps one rendered `> Inputs:` field so a long config value
-// cannot push the line past a label.
 const footerFieldLen = 64
 
-// cutString keeps at most maxLen leading bytes of s.
 func cutString(s string, maxLen int) string {
 	if len(s) > maxLen {
 		return s[:maxLen]
@@ -922,9 +875,6 @@ func cutString(s string, maxLen int) string {
 	return s
 }
 
-// displayField renders one footer value on a single line: it is capped and
-// then sanitized, so no receipt or config value can open a second line, a
-// second comment marker, or a link.
 func displayField(v string) string {
 	if utf8.RuneCountInString(v) > footerFieldLen {
 		v = string([]rune(v)[:footerFieldLen])
@@ -932,7 +882,6 @@ func displayField(v string) string {
 	return untrusted.InlineProse(v)
 }
 
-// footerField is one `label value` field of the line, rendered single-line.
 func footerField(label, value string) string {
 	return label + displayField(value)
 }

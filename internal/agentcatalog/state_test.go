@@ -8,10 +8,6 @@ import (
 	"testing"
 )
 
-// TestStatePathsAreCitedAndShaped pins, literally, the rows whose review
-// launches may write their own data in the OS review sandbox and the config
-// and code beside it they may not, and proves every entry cited, shaped, and
-// clear of the other list.
 func TestStatePathsAreCitedAndShaped(t *testing.T) {
 	writable := map[string][]string{
 		"claude": {
@@ -36,8 +32,6 @@ func TestStatePathsAreCitedAndShaped(t *testing.T) {
 	}
 }
 
-// collectState gathers every row's writable and read-only lists, checking
-// each row that declares any.
 func collectState(t *testing.T) (writable, readOnly map[string][]string) {
 	t.Helper()
 	writable, readOnly = map[string][]string{}, map[string][]string{}
@@ -55,8 +49,6 @@ func collectState(t *testing.T) (writable, readOnly map[string][]string) {
 	return writable, readOnly
 }
 
-// checkStatePaths fails a row whose state paths are uncited, misshapen, or
-// let a writable entry reach a read-only one.
 func checkStatePaths(t *testing.T, name string, l *Launch) {
 	t.Helper()
 	if l.StateCitation == "" {
@@ -71,8 +63,6 @@ func checkStatePaths(t *testing.T, name string, l *Launch) {
 	checkStartupDirs(t, name, l)
 }
 
-// checkStartupDirs fails a startup directory outside every read-only entry:
-// one inside writable data needs no making.
 func checkStartupDirs(t *testing.T, name string, l *Launch) {
 	t.Helper()
 	for _, d := range l.StateDirs {
@@ -82,8 +72,6 @@ func checkStartupDirs(t *testing.T, name string, l *Launch) {
 	}
 }
 
-// checkStateShapes fails a misshapen entry, and a `*` segment outside the
-// read-only list.
 func checkStateShapes(t *testing.T, name string, l *Launch) {
 	t.Helper()
 	for _, rel := range slices.Concat(l.StateWritable, l.StateReadOnly, l.StateDirs) {
@@ -98,11 +86,6 @@ func checkStateShapes(t *testing.T, name string, l *Launch) {
 	}
 }
 
-// overlapping returns the first read-only entry the writable one sits
-// inside or (as a prefix) names, or that it holds as anything but a
-// directory: a writable directory may hold read-only directories, made
-// before the launch and kept read-only over it, but a read-only file it
-// holds the agent could create first.
 func overlapping(w string, readOnly []string) (string, bool) {
 	stem := strings.TrimSuffix(w, "*")
 	for _, r := range readOnly {
@@ -118,11 +101,6 @@ func overlapping(w string, readOnly []string) (string, bool) {
 	return "", false
 }
 
-// TestTrustedStateIsEphemeralOrScoped pins how the rows whose later
-// sessions trust their own data get any writable data at all: opencode, codex
-// and pi a throwaway home seeded with their logins (opencode's also from its
-// database's credential table, and pi's model settings alone), claude only
-// its launch's own project directory with memory read-only.
 func TestTrustedStateIsEphemeralOrScoped(t *testing.T) {
 	want := map[string][]EphemeralVar{
 		"opencode": {
@@ -149,8 +127,6 @@ func TestTrustedStateIsEphemeralOrScoped(t *testing.T) {
 	}
 }
 
-// checkPiSettingsKeys fails pi's settings seed when it keeps a key that
-// loads code or names a command or path.
 func checkPiSettingsKeys(t *testing.T) {
 	t.Helper()
 	pi, _ := Lookup("pi")
@@ -164,11 +140,6 @@ func checkPiSettingsKeys(t *testing.T) {
 	}
 }
 
-// TestNoWritableRealHomeStateButClaudes proves no catalog row but claude may
-// write anything under the real HOME: every other row's state is read-only
-// or a throwaway home in its wrapper. claude keeps its debug log, its
-// login's refresh, its CLI cache, and its launch's own project directory,
-// because a per-launch config directory would lose its keychain login.
 func TestNoWritableRealHomeStateButClaudes(t *testing.T) {
 	for _, agent := range All() {
 		if l := agent.Launch; l != nil && agent.Name != "claude" && (len(l.StateWritable) > 0 || l.ProjectState != nil) {
@@ -177,16 +148,11 @@ func TestNoWritableRealHomeStateButClaudes(t *testing.T) {
 	}
 }
 
-// sameEphemeral compares two ephemeral variables field by field.
 func sameEphemeral(a, b EphemeralVar) bool {
 	return a.Name == b.Name && a.Root == b.Root && slices.Equal(a.Seed, b.Seed) &&
 		(a.LoginDB == nil) == (b.LoginDB == nil) && (a.LoginDB == nil || *a.LoginDB == *b.LoginDB)
 }
 
-// TestSourcedCodeIsNeverWritable proves no row's writable state names a
-// directory that holds what a later session sources or loads — shell
-// snapshots, plugins, packages, memory — whatever the row: such a directory
-// is read-only, even inside writable data.
 func TestSourcedCodeIsNeverWritable(t *testing.T) {
 	code := []string{
 		"shell_snapshots", "shell-snapshots", "session-env", "shell", "bin", "node_modules", "plugins",
@@ -208,9 +174,6 @@ func TestSourcedCodeIsNeverWritable(t *testing.T) {
 	}
 }
 
-// TestConfinementIsCitedAndNarrow pins the rows that skip verdict's review
-// sandbox for their own (codex) or keep their writes in the bundle with their
-// own tools (claude): a new entry is a security decision, not a default.
 func TestConfinementIsCitedAndNarrow(t *testing.T) {
 	got := map[string]string{}
 	for _, agent := range All() {
@@ -228,7 +191,6 @@ func TestConfinementIsCitedAndNarrow(t *testing.T) {
 	}
 }
 
-// checkConfinementCited fails a confinement claim without its citation.
 func checkConfinementCited(t *testing.T, name string, l *Launch) {
 	t.Helper()
 	if l.ConfinementCitation == "" {
@@ -236,8 +198,6 @@ func checkConfinementCited(t *testing.T, name string, l *Launch) {
 	}
 }
 
-// TestStatePathShape accepts a clean relative path below HOME and refuses
-// anything that names HOME, leaves it, or is not slash-form relative.
 func TestStatePathShape(t *testing.T) {
 	for _, ok := range []string{".claude", ".local/share/opencode", "Library/Keychains", ".claude.json"} {
 		if why := StatePathShape(ok); why != "" {
@@ -251,8 +211,6 @@ func TestStatePathShape(t *testing.T) {
 	}
 }
 
-// TestSeedKeysAreCopiedPerLookup proves a caller changing a looked-up row's
-// seed allowlist changes neither the catalog nor a later lookup.
 func TestSeedKeysAreCopiedPerLookup(t *testing.T) {
 	codex, _ := Lookup("codex")
 	keys := codex.Launch.StateEphemeral[0].SeedKeys[fileCodexConfig]

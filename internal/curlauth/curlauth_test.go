@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/curlauth"
 )
 
-// TestHeaderConfigLine pins the one-line header document.
 func TestHeaderConfigLine(t *testing.T) {
 	t.Parallel()
 	cred, err := curlauth.Header("Authorization", "token eval-token")
@@ -22,8 +21,6 @@ func TestHeaderConfigLine(t *testing.T) {
 	}
 }
 
-// TestHeaderQuotesQuoteAndBackslash proves curl's config quoting keeps a token
-// carrying a quote and a backslash from breaking out of the directive.
 func TestHeaderQuotesQuoteAndBackslash(t *testing.T) {
 	t.Parallel()
 	cred, err := curlauth.Header("Authorization", `token a"b\c`)
@@ -36,7 +33,6 @@ func TestHeaderQuotesQuoteAndBackslash(t *testing.T) {
 	}
 }
 
-// TestBasicConfigLine pins the quoted user directive.
 func TestBasicConfigLine(t *testing.T) {
 	t.Parallel()
 	cred, err := curlauth.Basic("user", "p@ss:word")
@@ -48,8 +44,6 @@ func TestBasicConfigLine(t *testing.T) {
 	}
 }
 
-// TestLineBreakRefused proves a credential carrying CR or LF refuses before a
-// config document exists.
 func TestLineBreakRefused(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -75,7 +69,6 @@ func TestLineBreakRefused(t *testing.T) {
 	}
 }
 
-// TestStdinArgv pins the read shape: config first, then the caller's flags.
 func TestStdinArgv(t *testing.T) {
 	t.Parallel()
 	cred, err := curlauth.Header("Authorization", "token eval-token")
@@ -92,8 +85,6 @@ func TestStdinArgv(t *testing.T) {
 	}
 }
 
-// TestFileArgvOwnerOnlyAndCleaned pins the write shape: a 0600 file whose
-// cleanup removes it.
 func TestFileArgvOwnerOnlyAndCleaned(t *testing.T) {
 	t.Parallel()
 	cred, err := curlauth.Header("Authorization", "token eval-token")
@@ -112,7 +103,6 @@ func TestFileArgvOwnerOnlyAndCleaned(t *testing.T) {
 	}
 }
 
-// assertConfigFile pins one credential file's mode and exact content.
 func assertConfigFile(t *testing.T, path, want string) {
 	t.Helper()
 	info, err := os.Stat(path)
@@ -145,8 +135,6 @@ func configPath(t *testing.T, argv []string) string {
 	return ""
 }
 
-// TestFinalResponseSkipsProxyAndInterimBlocks pins that the header block read
-// is the one that ends the document, whatever answered first.
 func TestFinalResponseSkipsProxyAndInterimBlocks(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ raw, head, body string }{

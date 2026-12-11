@@ -8,18 +8,13 @@ import (
 	"strings"
 )
 
-// askedPrefix marks the ids of this server's own requests, so a reply is never
-// mistaken for a malformed request, even one that arrives after its wait ended.
 const askedPrefix = "verdict-"
 
-// rpcReply is the client's answer to a request this server sent.
 type rpcReply struct {
 	Error  *rpcError       `json:"error"`
 	Result json.RawMessage `json:"result"`
 }
 
-// ask sends one server-to-client request and waits for the reply. The caller
-// runs on its own goroutine: the read loop is what delivers the answer.
 func (s *Server) ask(ctx context.Context, method string, params any) (rpcReply, error) {
 	s.callMu.Lock()
 	s.askedSeq++
@@ -41,8 +36,6 @@ func (s *Server) ask(ctx context.Context, method string, params any) (rpcReply, 
 	}
 }
 
-// deliverReply hands a client's response to the request waiting for it, and
-// reports whether the body was one.
 func (s *Server) deliverReply(body []byte) bool {
 	var wire struct {
 		Method string `json:"method"`

@@ -22,8 +22,6 @@ import (
 	"github.com/stainless-code/verdict/internal/release"
 )
 
-// newReleaseServer serves /v<version>/<file> plus /latest redirecting to
-// the same version.
 func newReleaseServer(t *testing.T, version string, files map[string][]byte) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -48,7 +46,6 @@ func newReleaseServer(t *testing.T, version string, files map[string][]byte) *ht
 	return server
 }
 
-// archiveName renders the contract archive name.
 func archiveName(version, goos, goarch string) string {
 	ext := "tar.gz"
 	if goos == "windows" {
@@ -57,9 +54,6 @@ func archiveName(version, goos, goarch string) string {
 	return fmt.Sprintf("verdict_%s_%s_%s.%s", version, goos, goarch, ext)
 }
 
-// buildArchive builds a release archive for goos with the contract
-// members plus the given binary bytes.
-//
 //nolint:gocognit,revive // fixture builder mirrors the archive layout member by member
 func buildArchive(t *testing.T, goos string, binary []byte) []byte {
 	t.Helper()
@@ -108,7 +102,6 @@ func buildArchive(t *testing.T, goos string, binary []byte) []byte {
 	return buf.Bytes()
 }
 
-// releaseBinaryName is the contract member name per platform.
 func releaseBinaryName(goos string) string {
 	if goos == "windows" {
 		return "verdict.exe"
@@ -116,11 +109,8 @@ func releaseBinaryName(goos string) string {
 	return "verdict"
 }
 
-// releaseCommitSHA is the build commit of the recorded v0.4.0 release.
 const releaseCommitSHA = "72e7d304d3cb8b85bc6c18eab2e51a50bd38fdad"
 
-// releaseFixture builds the served file map: archive, checksums, bundle,
-// and the build commit.
 func releaseFixture(t *testing.T, version string, mutators ...func(map[string][]byte)) map[string][]byte {
 	t.Helper()
 	goos := runtime.GOOS
@@ -142,7 +132,6 @@ func releaseFixture(t *testing.T, version string, mutators ...func(map[string][]
 	return files
 }
 
-// request builds a hermetic verifier request under t.TempDir.
 func request(t *testing.T, server *httptest.Server, version string) release.Request {
 	t.Helper()
 	dir := t.TempDir()
@@ -157,7 +146,6 @@ func request(t *testing.T, server *httptest.Server, version string) release.Requ
 	}
 }
 
-// fakeExecutable creates an existing file usable as the cosign path.
 func fakeExecutable(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cosign")
@@ -167,8 +155,6 @@ func fakeExecutable(t *testing.T) string {
 	return path
 }
 
-// TestDefaultBaseURLShape pins the contract-derived base.
-//
 //nolint:revive // the nested platform loop is the assertion
 func TestDefaultBaseURLShape(t *testing.T) {
 	t.Parallel()
@@ -189,8 +175,6 @@ func TestDefaultBaseURLShape(t *testing.T) {
 	}
 }
 
-// TestFetchVerifyChecksumOnly proves the loud checksum-only fallback and
-// the extracted staged binary.
 func TestFetchVerifyChecksumOnly(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	version := "1.2.3"
@@ -221,7 +205,6 @@ func TestFetchVerifyChecksumOnly(t *testing.T) {
 	}
 }
 
-// TestFetchVerifySignature proves cosign argv and the verified marker.
 func TestFetchVerifySignature(t *testing.T) {
 	version := "1.2.3"
 	server := newReleaseServer(t, version, releaseFixture(t, version))
@@ -251,8 +234,6 @@ func TestFetchVerifySignature(t *testing.T) {
 	}
 }
 
-// TestFetchVerifyRefusals covers the fail-closed verification matrix.
-//
 //nolint:gocognit,revive // the table is the matrix; splitting it hides the cases
 func TestFetchVerifyRefusals(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
@@ -331,7 +312,6 @@ func TestFetchVerifyRefusals(t *testing.T) {
 	}
 }
 
-// addUnexpectedMember appends a member that is not in the contract.
 func addUnexpectedMember(t *testing.T, archive []byte, goos string) []byte {
 	t.Helper()
 	if goos == "windows" {
@@ -340,8 +320,6 @@ func addUnexpectedMember(t *testing.T, archive []byte, goos string) []byte {
 	return appendTarMember(t, archive, "../escape")
 }
 
-// appendTarMember appends one tar.gz member.
-//
 //nolint:revive // fixture builder mirrors the archive layout member by member
 func appendTarMember(t *testing.T, archive []byte, name string) []byte {
 	t.Helper()
@@ -388,8 +366,6 @@ func appendTarMember(t *testing.T, archive []byte, name string) []byte {
 	return buf.Bytes()
 }
 
-// appendZipMember appends one zip member.
-//
 //nolint:revive // fixture builder mirrors the archive layout member by member
 func appendZipMember(t *testing.T, archive []byte, name string) []byte {
 	t.Helper()
@@ -432,7 +408,6 @@ func appendZipMember(t *testing.T, archive []byte, name string) []byte {
 	return buf.Bytes()
 }
 
-// TestLatestVersion proves the redirect resolution, never the API.
 func TestLatestVersion(t *testing.T) {
 	server := newReleaseServer(t, "2.0.0", releaseFixture(t, "2.0.0"))
 	version, err := release.LatestVersion(context.Background(), server.Client(), server.URL)
@@ -444,7 +419,6 @@ func TestLatestVersion(t *testing.T) {
 	}
 }
 
-// TestFetchVerifyUnsupportedPlatform proves the matrix refusal.
 func TestFetchVerifyUnsupportedPlatform(t *testing.T) {
 	req := release.Request{Version: "1.2.3", GOOS: "plan9", GOARCH: "mips", DownloadDir: t.TempDir()}
 	_, ref := release.FetchVerify(context.Background(), &req)
@@ -453,7 +427,6 @@ func TestFetchVerifyUnsupportedPlatform(t *testing.T) {
 	}
 }
 
-// TestFetchVerifyBadVersion proves the pin alphabet.
 func TestFetchVerifyBadVersion(t *testing.T) {
 	req := release.Request{Version: "../evil", GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, DownloadDir: t.TempDir()}
 	_, ref := release.FetchVerify(context.Background(), &req)

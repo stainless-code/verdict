@@ -8,12 +8,6 @@ import (
 	"testing"
 )
 
-// TestConcurrentWarningsShareTheDiagWriter drives concurrent tool calls whose
-// service warnings all land on the session's single stderr destination. Under
-// -race it fails unless diagnostic writes are serialized at the transport
-// boundary, and the byte assertions prove the same lock keeps lines whole: the
-// concurrent stream is compared, line for line, against the same calls served
-// one at a time, so no torn, interleaved, duplicated or lost warning passes.
 func TestConcurrentWarningsShareTheDiagWriter(t *testing.T) {
 	fixture(t)
 	const calls = 24
@@ -40,9 +34,6 @@ func TestConcurrentWarningsShareTheDiagWriter(t *testing.T) {
 	}
 }
 
-// sequentialWarningLines serves each call on its own server and returns every
-// diagnostic line it wrote, sorted: a race-free reference for the concurrent
-// run, with no expectation derived from the run under test.
 func sequentialWarningLines(t *testing.T, calls []string) []string {
 	t.Helper()
 	var all []string
@@ -60,7 +51,6 @@ func sequentialWarningLines(t *testing.T, calls []string) []string {
 	return all
 }
 
-// warningLines splits one diagnostic stream into its non-empty lines, sorted.
 func warningLines(t *testing.T, raw string) []string {
 	t.Helper()
 	var out []string

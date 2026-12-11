@@ -26,9 +26,6 @@ func runner(jsonMode bool) (r *cli.Runner, out, diag *bytes.Buffer) {
 	return r, out, diag
 }
 
-// TestRunRefusesWithoutATerminal is the GO-CLI-03 contract: the live view on
-// a pipe refuses with a typed code and a try: line naming --once, instead of
-// waiting for keys that will never come.
 func TestRunRefusesWithoutATerminal(t *testing.T) {
 	t.Parallel()
 	r, out, diag := runner(false)
@@ -42,8 +39,6 @@ func TestRunRefusesWithoutATerminal(t *testing.T) {
 	}
 }
 
-// TestRunRefusesWithoutATerminalAsEnvelope proves --json only reshapes the
-// refusal: one envelope on stdout carrying the code.
 func TestRunRefusesWithoutATerminalAsEnvelope(t *testing.T) {
 	t.Parallel()
 	r, out, _ := runner(true)
@@ -64,9 +59,6 @@ func TestRunRefusesWithoutATerminalAsEnvelope(t *testing.T) {
 	}
 }
 
-// TestRunOnceDrawsOnePlainFrame runs --once over a --root with no
-// repositories: exit 0, the 80×24 Overview on stdout, no escape byte, and the
-// discovery cache written only under the (isolated) config home.
 func TestRunOnceDrawsOnePlainFrame(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -91,9 +83,6 @@ func TestRunOnceDrawsOnePlainFrame(t *testing.T) {
 	}
 }
 
-// TestRunOnceWarningsNameDashboard proves a query warning the dashboard
-// triggers names the dashboard, not serve: the first --root scan rebuilds a
-// missing discovery registry, and that warning reaches the frame.
 func TestRunOnceWarningsNameDashboard(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -112,10 +101,6 @@ func TestRunOnceWarningsNameDashboard(t *testing.T) {
 	}
 }
 
-// TestRunOnceDiscoversNestedRepositories proves --root walks below the root
-// with serve's depth: a repository two directories down is served. The walk
-// depth is not defaulted by the layer, so a zero depth would read the root
-// alone and miss it.
 func TestRunOnceDiscoversNestedRepositories(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -222,7 +207,6 @@ func TestPickLook(t *testing.T) {
 	}
 }
 
-// checkLines fails unless frame is minRows lines and each pinned line matches.
 func checkLines(t *testing.T, frame string, want map[int]string) {
 	t.Helper()
 	lines := strings.Split(strings.TrimSuffix(frame, "\n"), "\n")
@@ -236,9 +220,6 @@ func checkLines(t *testing.T, frame string, want map[int]string) {
 	}
 }
 
-// TestPreflightRefusesJSONWithATerminal proves --json never reaches the live
-// view: with a terminal on both sides there is no refusal to shape, and the
-// live frame has no JSON form, so it is a usage error before anything draws.
 func TestPreflightRefusesJSONWithATerminal(t *testing.T) {
 	t.Parallel()
 	r, out, diag := runner(true)
@@ -253,8 +234,6 @@ func TestPreflightRefusesJSONWithATerminal(t *testing.T) {
 	}
 }
 
-// cancelingSource cancels the request inside Bundles, the way Ctrl-C lands
-// mid-compose, and counts what is read after it.
 type cancelingSource struct {
 	cancel context.CancelFunc
 	fixtureSource
@@ -271,8 +250,6 @@ func (c *cancelingSource) Roots(ctx context.Context) *query.View {
 	return c.fixtureSource.Roots(ctx)
 }
 
-// TestLoadStopsAfterACancel proves a cancel during the Bundles compose ends
-// the load with ctx.Err() and reads nothing more.
 func TestLoadStopsAfterACancel(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -283,11 +260,6 @@ func TestLoadStopsAfterACancel(t *testing.T) {
 	}
 }
 
-// TestLiveViewGetsTheRawStdoutFile proves the runner's inert stdout does not
-// hide the terminal from the live view: the wrapper over the real stdout
-// yields the file (a wrapped writer alone yields none, which would refuse
-// every terminal as no-tty), and the bytes a painter writes to it keep their
-// own escape sequences while a write through the wrapper has them folded.
 func TestLiveViewGetsTheRawStdoutFile(t *testing.T) {
 	t.Parallel()
 	file, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
@@ -319,8 +291,6 @@ func TestLiveViewGetsTheRawStdoutFile(t *testing.T) {
 	}
 }
 
-// TestParseFlagsDefaults pins the watch and gate defaults the dashboard
-// documents, and that [repo] and --tab land where the loop reads them.
 func TestParseFlagsDefaults(t *testing.T) {
 	t.Parallel()
 	r, _, _ := runner(false)
@@ -334,8 +304,6 @@ func TestParseFlagsDefaults(t *testing.T) {
 	}
 }
 
-// TestRunOnceDrawsTheRequestedTab runs --once --tab cost over an empty
-// --root: the Cost frame draws (empty table, totals row), exit 0.
 func TestRunOnceDrawsTheRequestedTab(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

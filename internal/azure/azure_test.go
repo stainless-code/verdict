@@ -7,13 +7,8 @@ import (
 
 const testOrg = "https://dev.azure.com/acme"
 
-// testEnv is the environment a resolve reads.
 func testEnv() map[string]string { return map[string]string{EnvOrg: testOrg} }
 
-// TestOrgGate pins the organization gate: a missing variable, a non-https
-// URL, and a URL carrying credentials or a query each refuse with a code,
-// and no refusal echoes the value it rejected.
-//
 //nolint:revive // the organization matrix reads as one block
 func TestOrgGate(t *testing.T) {
 	t.Parallel()
@@ -41,8 +36,6 @@ func TestOrgGate(t *testing.T) {
 	}
 }
 
-// TestOrgTrimsTrailingSlash proves the one normalization the URL builder
-// relies on: a trailing slash cannot double a separator in every call.
 func TestOrgTrimsTrailingSlash(t *testing.T) {
 	t.Parallel()
 	org, ref := Org(map[string]string{EnvOrg: testOrg + "/"})
@@ -54,9 +47,6 @@ func TestOrgTrimsTrailingSlash(t *testing.T) {
 	}
 }
 
-// TestResolveRefusals pins the position gate: the repo must be one
-// project/repository pair of real path segments and the pull id must be a
-// positive integer, so a traversing value can never reach another endpoint.
 func TestResolveRefusals(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, repo, pr string }{
@@ -84,9 +74,6 @@ func TestResolveRefusals(t *testing.T) {
 	}
 }
 
-// TestTargetURLs pins every URL the post path builds, as literals: a rename
-// in the builder fails here instead of following the helper that produced
-// it.
 func TestTargetURLs(t *testing.T) {
 	t.Parallel()
 	target, ref := Resolve(testEnv(), "acme/app", "7")
@@ -109,10 +96,6 @@ func TestTargetURLs(t *testing.T) {
 	}
 }
 
-// TestOrgHostAllowlist proves the host gate `--resource` requires: `az rest`
-// buys one token for the Azure DevOps application and sends it to the host in
-// `--url`, so an organization naming any other host is refused before `az`
-// ever runs.
 func TestOrgHostAllowlist(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -140,8 +123,6 @@ func TestOrgHostAllowlist(t *testing.T) {
 	}
 }
 
-// assertOrgAllowed checks one organization the allowlist accepts comes back
-// unchanged.
 func assertOrgAllowed(t *testing.T, value string) {
 	t.Helper()
 	org, ref := Org(map[string]string{EnvOrg: value})
@@ -153,8 +134,6 @@ func assertOrgAllowed(t *testing.T, value string) {
 	}
 }
 
-// assertOrgHostRefused checks one off-allowlist organization refuses bad-target
-// without echoing the host it rejected.
 func assertOrgHostRefused(t *testing.T, value string) {
 	t.Helper()
 	_, ref := Org(map[string]string{EnvOrg: value})
@@ -171,9 +150,6 @@ func assertOrgHostRefused(t *testing.T, value string) {
 	}
 }
 
-// TestResolveEscapesSegments proves a segment that survives the gate cannot
-// splice a new path: both segments are path-escaped, so a `?` stays inside the
-// repository name and a space inside the project one.
 func TestResolveEscapesSegments(t *testing.T) {
 	t.Parallel()
 	target, ref := Resolve(testEnv(), "acme project/app?x", "7")
@@ -186,7 +162,6 @@ func TestResolveEscapesSegments(t *testing.T) {
 	}
 }
 
-// TestDecodePull pins the head read fetch and post share.
 func TestDecodePull(t *testing.T) {
 	t.Parallel()
 	pull := DecodePull(`{"pullRequestId":7,"lastMergeSourceCommit":{"commitId":"aaaa"}}`)
@@ -198,9 +173,6 @@ func TestDecodePull(t *testing.T) {
 	}
 }
 
-// TestDecodeThreads pins the `{count, value}` unwrapping: Azure does not
-// answer a bare array, and a caller that forgot the wrapper would read zero
-// threads.
 func TestDecodeThreads(t *testing.T) {
 	t.Parallel()
 	items, ok := DecodeThreads(`{"count":2,"value":[{"id":1},{"id":2}]}`)
@@ -215,8 +187,6 @@ func TestDecodeThreads(t *testing.T) {
 	}
 }
 
-// TestThreadPredicates pins the three questions the recheck, the summary
-// read, and the publication walk ask of one decoded thread.
 func TestThreadPredicates(t *testing.T) {
 	t.Parallel()
 	text := `{"id":7,"status":"active","threadContext":{"filePath":"/a.go",` +
@@ -250,8 +220,6 @@ func TestThreadPredicates(t *testing.T) {
 	}
 }
 
-// TestThreadStatusSpellings proves both spellings of a status decode: a
-// request sends the number, a response carries the string.
 func TestThreadStatusSpellings(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -272,8 +240,6 @@ func TestThreadStatusSpellings(t *testing.T) {
 	}
 }
 
-// TestCommentFields pins the body, the author, and the ids a summary comment
-// is addressed by.
 func TestCommentFields(t *testing.T) {
 	t.Parallel()
 	m := decodeOne(t, `{"id":501,"comments":[{"id":3,"parentCommentId":0,"content":"hi",`+
@@ -292,9 +258,6 @@ func TestCommentFields(t *testing.T) {
 	}
 }
 
-// TestAnchorOf pins the anchor read: a right-side position first, an
-// old-side one second, the diff prefix stripped, and no anchor on a general
-// thread.
 func TestAnchorOf(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -347,8 +310,6 @@ func TestDecodeIdentity(t *testing.T) {
 	}
 }
 
-// TestDecodeCreated pins the created-thread read the receipt and the summary
-// handle come from.
 func TestDecodeCreated(t *testing.T) {
 	t.Parallel()
 	created, ok := DecodeCreated(`{"id":501,"publishedDate":"2026-11-02T12:00:00Z",` +
@@ -361,7 +322,6 @@ func TestDecodeCreated(t *testing.T) {
 	}
 }
 
-// decodeOne decodes one JSON object into the map shape the accessors read.
 func decodeOne(t *testing.T, raw string) map[string]any {
 	t.Helper()
 	m, ok := DecodeThreads(`{"value":[` + raw + `]}`)

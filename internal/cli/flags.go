@@ -101,10 +101,6 @@ type stripState struct {
 	seen bool
 }
 
-// verbOwnedFlags are global toggle spellings a verb takes as its own value
-// flag. After that verb, the token and its operand pass through to the
-// verb's parser: `loop --fix-prompt <file>` names a prompt file, never the
-// publish fix-prompt toggle (loop publishes nothing).
 var verbOwnedFlags = map[string]map[string]bool{
 	"loop": {"--fix-prompt": true},
 }
@@ -126,8 +122,6 @@ func (st *stripState) step() ([]string, *UsageError, bool, error) {
 	return r, nil, false, nil
 }
 
-// plain handles one token no value flag consumed: the verb (the first
-// positional), a toggle the verb owns, a global toggle, or a pass-through.
 func (st *stripState) plain(a string) ([]string, *UsageError, bool, error) {
 	if st.verb == "" && !strings.HasPrefix(a, "-") {
 		st.verb = a
@@ -201,7 +195,6 @@ func setAttributionText(v string, g *GlobalForces) {
 	g.PublishAttributionTextSet = true
 }
 
-// setCopyright records a copyright force.
 func setCopyright(v string, g *GlobalForces) {
 	g.PublishCopyright = v
 	g.PublishCopyrightSet = true

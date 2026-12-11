@@ -9,10 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestSettingsKeySurfacesListEveryAcceptedKey pins the surfaces that tell an
-// operator which settings keys exist. The expected set comes from the same list
-// the loader uses, so adding a key without updating the hint or either settings
-// refusal message fails here.
 func TestSettingsKeySurfacesListEveryAcceptedKey(t *testing.T) {
 	accepted := core.SettingsTopKeys()
 	if len(accepted) == 0 {
@@ -60,9 +56,6 @@ func TestRemovedDiagramSettings(t *testing.T) {
 	}
 }
 
-// TestPublishFixPromptSetting proves the new publish boolean travels the same
-// path as its siblings: a JSON bool resolves, a non-bool refuses typed
-// bad-settings, and an unknown near-miss names the allow-list.
 func TestPublishFixPromptSetting(t *testing.T) {
 	t.Parallel()
 	res, err := cli.ResolvePrefs(&cli.Runner{}, map[string]string{"HOME": t.TempDir()},

@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/overrides"
 )
 
-// refusalCode recovers the typed refusal code from an error.
 func refusalCode(t *testing.T, err error) string {
 	t.Helper()
 	var ref *cli.RefusalError
@@ -20,7 +19,6 @@ func refusalCode(t *testing.T, err error) string {
 	return ref.Code
 }
 
-// TestFooterOrderSubset checks the footer-order subset gate.
 func TestFooterOrderSubset(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -32,7 +30,6 @@ func TestFooterOrderSubset(t *testing.T) {
 	checkBogusOrder(t)
 }
 
-// checkDefaultOrder checks the absent-fragment default order.
 func checkDefaultOrder(t *testing.T) {
 	t.Helper()
 	if order, ref := overrides.FooterOrder(); ref != nil || len(order) != 4 {
@@ -40,7 +37,6 @@ func checkDefaultOrder(t *testing.T) {
 	}
 }
 
-// checkSubsetOrder checks a two-field fragment.
 func checkSubsetOrder(t *testing.T) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(overrides.Dir, "footer-order.md"), []byte("link\ncost\n"), 0o644); err != nil {
@@ -55,7 +51,6 @@ func checkSubsetOrder(t *testing.T) {
 	}
 }
 
-// checkBogusOrder checks an unknown field refuses.
 func checkBogusOrder(t *testing.T) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(overrides.Dir, "footer-order.md"), []byte("bogus\n"), 0o644); err != nil {
@@ -66,7 +61,6 @@ func checkBogusOrder(t *testing.T) {
 	}
 }
 
-// TestThresholds checks the degenerate-guard threshold parsing.
 func TestThresholds(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -86,7 +80,6 @@ func TestThresholds(t *testing.T) {
 	}
 }
 
-// thresholdCase is one threshold-file parsing leg.
 type thresholdCase struct {
 	name string
 	line string
@@ -94,8 +87,6 @@ type thresholdCase struct {
 	ok   bool
 }
 
-// TestThresholdOverflow pins the digit gate on the threshold file: leading
-// zeros parse, signs refuse, and an overlong value refuses without wrapping.
 func TestThresholdOverflow(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -116,7 +107,6 @@ func TestThresholdOverflow(t *testing.T) {
 	}
 }
 
-// checkThresholdCase writes one threshold line and asserts its outcome.
 func checkThresholdCase(t *testing.T, tc thresholdCase) {
 	t.Helper()
 	path := filepath.Join(overrides.Dir, "walkthrough-threshold.md")
@@ -135,7 +125,6 @@ func checkThresholdCase(t *testing.T, tc thresholdCase) {
 	}
 }
 
-// TestCheckLocked checks locked-invariant fragment rejection.
 func TestCheckLocked(t *testing.T) {
 	if err := overrides.CheckLocked("f", "> ✅ marker line"); refusalCode(t, err) != "bad-override" {
 		t.Errorf("marker line refusal = %v; want bad-override", err)

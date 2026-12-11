@@ -107,8 +107,6 @@ func newIngestRunner() (*cli.Runner, *bytes.Buffer, *bytes.Buffer) {
 	}, &out, &diag
 }
 
-// TestRun_FromSarifReadsFile proves `--from sarif <file>` reads a path and
-// publishes the empty skipped array a clean document produces.
 func TestRun_FromSarifReadsFile(t *testing.T) {
 	repoRoot := setupCLIBundle(t, "21")
 	sarifPath := filepath.Join(t.TempDir(), "scan.sarif")
@@ -118,8 +116,6 @@ func TestRun_FromSarifReadsFile(t *testing.T) {
 	assertFromIngest(t, repoRoot, "21", []string{"--from", "sarif", sarifPath})
 }
 
-// TestRun_FromSarifEqualsReadsStdin proves the `--from=<format>` form and `-`
-// reach the same source.
 func TestRun_FromSarifEqualsReadsStdin(t *testing.T) {
 	assertFromIngest(t, setupCLIBundle(t, "21"), "21", []string{"--from=sarif", "-"})
 }
@@ -143,10 +139,6 @@ func assertFromIngest(t *testing.T, repoRoot, pr string, args []string) {
 	}
 }
 
-// TestRun_FromRefusals proves the source gate fails closed: an unsupported
-// format refuses typed (bad-from); an empty format, a repeated or conflicting
-// spelling, a bare path, and an unknown single-dash flag are usage errors
-// instead of silently meaning something else.
 func TestRun_FromRefusals(t *testing.T) {
 	cases := []struct {
 		name string
@@ -161,8 +153,6 @@ func TestRun_FromRefusals(t *testing.T) {
 		{name: "empty equals format", args: []string{"--from=", "-"}, diag: "--from needs a format", exit: cli.ExitUsage},
 		{name: "missing source", args: []string{"--from", "sarif"}, diag: "--from sarif needs <file|->", exit: cli.ExitUsage},
 		{name: "duplicate from", args: []string{"--from", "sarif", "-", "--from", "sarif", "-"}, diag: "--from was given twice", exit: cli.ExitUsage},
-		// The pre-1.0 `--sarif <file|->` spelling is gone: a plain unknown flag,
-		// with no alias and no hint toward --from.
 		{name: "removed sarif spelling", args: []string{"--sarif", "-"}, diag: "unknown flag '--sarif' for ingest (want --from, --json)", exit: cli.ExitUsage},
 		{name: "removed sarif beside from", args: []string{"--from", "sarif", "-", "--sarif", "scan.sarif"}, diag: "unknown flag '--sarif' for ingest (want --from, --json)", exit: cli.ExitUsage},
 		{name: "bare path", args: []string{"scan.sarif"}, diag: "name the source as --from sarif scan.sarif", exit: cli.ExitUsage},

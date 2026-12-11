@@ -11,7 +11,6 @@ import (
 // the supported surface, and it delegates here.
 const Command = "__validate-schema"
 
-// Exit codes the shim passes through unchanged: the checker contract.
 const (
 	exitInvalid = 1
 	exitUsage   = 2
@@ -46,8 +45,6 @@ func Run(args []string, stderr io.Writer) int {
 	return 0
 }
 
-// splitSpec separates "schema.json#/pointer" into its file and fragment; the
-// fragment is empty when the whole document is the validation root.
 func splitSpec(spec string) (string, string) {
 	file, fragment, found := strings.Cut(spec, "#")
 	if !found {

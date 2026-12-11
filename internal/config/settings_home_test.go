@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// A relative HOME resolves where verdict runs, so a checkout's own file would
-// read as the operator's, agents and sandbox allowances with it.
 func TestSettingsPathNeedsAnAbsoluteHome(t *testing.T) {
 	t.Parallel()
 	moved := t.TempDir()

@@ -56,16 +56,10 @@ type GroupSpend struct {
 // the personal limit. Unknown is never zero: TotalKnown stays false and Total
 // stays empty unless every group is priced.
 type GroupSpendReport struct {
-	Total         string
-	PersonalLimit string
-	// KnownSubtotal is the exact sum of the priced groups when at least one
-	// group is unknown: a lower bound, so a known overspend is still reported
-	// as a real violation rather than hidden by the unknown group.
-	KnownSubtotal string
-	// Groups holds one verdict per resolved plan group.
-	Groups []GroupSpend
-	// KnownSubtotalOverPersonal marks a lower-bound ceiling hit: some group is
-	// unknown, but the priced groups alone already exceed the ceiling.
+	Total                     string
+	PersonalLimit             string
+	KnownSubtotal             string
+	Groups                    []GroupSpend
 	KnownSubtotalOverPersonal bool
 	TotalKnown                bool
 	OverPersonal              bool
@@ -93,8 +87,6 @@ func GroupBudgets(res *Resolved) []GroupBudget {
 	return out
 }
 
-// groupBudget claims one group's unclaimed files and takes the guard and effort
-// its first claimed file resolves to, falling back to the shared default guard.
 func (r *Resolved) groupBudget(group *PlanGroup, claimed map[string]bool) GroupBudget {
 	budget := GroupBudget{GroupID: group.ID, Effort: r.Defaults.Values.Effort}
 	for _, path := range group.Files {
@@ -115,8 +107,6 @@ func (r *Resolved) groupBudget(group *PlanGroup, claimed map[string]bool) GroupB
 	return budget
 }
 
-// inherit takes the file-level guard and the explicitly resolved effort tier,
-// leaving a builtin or absent layer at the shared default.
 func (b *GroupBudget) inherit(file *FileResolution) {
 	if file.Defaults.Values.BudgetUSD != nil && b.GuardUSD == "" {
 		b.GuardUSD = decimalLiteral(*file.Defaults.Values.BudgetUSD)
@@ -127,8 +117,6 @@ func (b *GroupBudget) inherit(file *FileResolution) {
 	}
 }
 
-// fileResolution finds the first resolution for path, which is the one the
-// resolver recorded for the group that selected it.
 func (r *Resolved) fileResolution(path string) (FileResolution, bool) {
 	for i := range r.Files {
 		if r.Files[i].Path == path {
@@ -176,7 +164,6 @@ func EvaluateGroupSpend(groups []GroupBudget, samples []CostSample, personalLimi
 	return rep
 }
 
-// pricedCount counts the groups the history priced.
 func pricedCount(groups []GroupSpend) int {
 	count := 0
 	for i := range groups {
@@ -187,10 +174,6 @@ func pricedCount(groups []GroupSpend) int {
 	return count
 }
 
-// estimateGroup is the mean of the valid past projections this group's effort
-// tier accepts: the explicit tier when one was resolved, else the most-used
-// historical tier with the deeper tier breaking a tie. A record that names the
-// group twice, or names it at an unusable tier with no value, is ambiguous.
 func estimateGroup(group *GroupBudget, samples []CostSample) (string, *big.Rat, bool) {
 	tier, ok := groupTier(group, samples)
 	if !ok {
@@ -214,8 +197,6 @@ func estimateGroup(group *GroupBudget, samples []CostSample) (string, *big.Rat, 
 	return tier, new(big.Rat).Quo(sum, new(big.Rat).SetInt64(int64(picked))), true
 }
 
-// groupTier picks the effort tier the estimate reads: the resolved explicit
-// tier, else the tier historic records used most, deeper on a tie.
 func groupTier(group *GroupBudget, samples []CostSample) (string, bool) {
 	if group.EffortExplicit {
 		return group.Effort, true
@@ -223,8 +204,6 @@ func groupTier(group *GroupBudget, samples []CostSample) (string, bool) {
 	return mostUsedTier(group.GroupID, samples)
 }
 
-// mostUsedTier counts the tiers histories named for one group and returns the
-// winner, with the deeper tier breaking a tie.
 func mostUsedTier(groupID string, samples []CostSample) (string, bool) {
 	counts := tierCounts(groupID, samples)
 	best, bestCount := "", 0
@@ -236,7 +215,6 @@ func mostUsedTier(groupID string, samples []CostSample) (string, bool) {
 	return best, best != ""
 }
 
-// tierCounts tallies the effort tiers the samples named for one group.
 func tierCounts(groupID string, samples []CostSample) map[string]int {
 	counts := map[string]int{}
 	for i := range samples {
@@ -249,19 +227,14 @@ func tierCounts(groupID string, samples []CostSample) map[string]int {
 	return counts
 }
 
-// Effort tiers, cheapest first: a later (deeper) tier wins an equal-count tie.
 const (
 	effortCheap    = "cheap"
 	effortStandard = "standard"
 	effortDeep     = "deep"
 )
 
-// effortOrder lists the known effort tiers cheapest first.
 func effortOrder() []string { return []string{effortCheap, effortStandard, effortDeep} }
 
-// sampleEstimate reads one record's contribution: nil when it never mentions
-// the group, the parsed value when it names the group once at the chosen tier,
-// and a refusal when the record is ambiguous for this group.
 func sampleEstimate(sample *CostSample, group *GroupBudget, tier string) (*big.Rat, bool) {
 	if sample.Binding.Run == "" || sample.Binding.InputsSHA256 == "" {
 		return nil, false
@@ -273,8 +246,6 @@ func sampleEstimate(sample *CostSample, group *GroupBudget, tier string) (*big.R
 	return est, true
 }
 
-// scanSample counts how often one record names the group, and at the chosen
-// tier, returning that tier's value when it names it once.
 func scanSample(sample *CostSample, groupID, tier string) (named, atTier int, est *big.Rat) {
 	for j := range sample.Costs {
 		cost := &sample.Costs[j]
@@ -290,8 +261,6 @@ func scanSample(sample *CostSample, groupID, tier string) (named, atTier int, es
 	return named, atTier, est
 }
 
-// rationalOf parses an exact decimal literal; a missing or negative value is
-// not a projection at all.
 func rationalOf(lit string) *big.Rat {
 	rat, ok := parseDecimal(lit)
 	if !ok {
@@ -300,8 +269,6 @@ func rationalOf(lit string) *big.Rat {
 	return rat
 }
 
-// exceeds reports whether a known projection is strictly above a guard; either
-// side unknown means no claim. Comparison is exact rationals, never floats.
 func exceeds(projected, guard *big.Rat) bool {
 	if projected == nil || guard == nil {
 		return false
@@ -309,8 +276,6 @@ func exceeds(projected, guard *big.Rat) bool {
 	return projected.Cmp(guard) > 0
 }
 
-// parseDecimal parses an exact decimal literal without rounding: the new
-// group math never compares floats, so 0.1+0.2 stays at or below 0.3.
 func parseDecimal(lit string) (*big.Rat, bool) {
 	if lit == "" {
 		return nil, false
@@ -322,22 +287,15 @@ func parseDecimal(lit string) (*big.Rat, bool) {
 	return rat, true
 }
 
-// decFloatBits is the float width FormatFloat renders without rounding.
 const decFloatBits = 64
 
-// Prime factors an exact finite decimal is built from.
 const (
 	decBaseTwo  = 2
 	decBaseFive = 5
 )
 
-// decFracDigits bounds the display precision of a repeating mean; guard and
-// aggregate decisions are made on exact rationals before any rendering.
 const decFracDigits = 6
 
-// formatDecimal renders an exact rational without a float round trip: an exact
-// finite decimal is rendered digit for digit, and only a repeating mean falls
-// back to display precision, which never feeds a guard decision.
 func formatDecimal(rat *big.Rat) string {
 	if rat == nil {
 		return ""
@@ -351,8 +309,6 @@ func formatDecimal(rat *big.Rat) string {
 	return rat.FloatString(decFracDigits)
 }
 
-// decimalScale reports the k of a denominator 2^a·5^b, i.e. the exact number of
-// fractional digits the rational needs to render without rounding.
 func decimalScale(den *big.Int) (int, bool) {
 	rest := new(big.Int).Set(den)
 	twos, fives := 0, 0
@@ -372,7 +328,6 @@ func decimalScale(den *big.Int) (int, bool) {
 	return max(twos, fives), true
 }
 
-// decimalLiteral renders a resolved float default as an exact decimal literal.
 func decimalLiteral(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, decFloatBits)
 }
@@ -410,15 +365,8 @@ func ReadGroupCosts(rs *RunState, path string) ([]CostSample, string) {
 	return samples, LensUsageRecorded
 }
 
-// boundSamples keeps the records bound to the verified capture, each as one
-// sample carrying that record's own group claims. Only the entries are read
-// strictly: a top-level field a newer writer added is not this build's
-// business, so it neither voids the sample nor prunes the history.
 func boundSamples(records []map[string]any, rs *RunState) ([]CostSample, bool) {
 	if !bindable(rs) {
-		// Without a verified name and inputs hash nothing can be bound: an
-		// empty hash would match every record that omits one, and a sample
-		// that binds to nothing would still turn "unbound" into "recorded".
 		return nil, true
 	}
 	binding := RunBinding{Run: rs.Name, InputsSHA256: rs.InputsSHA256}
@@ -436,8 +384,6 @@ func boundSamples(records []map[string]any, rs *RunState) ([]CostSample, bool) {
 	return samples, true
 }
 
-// groupCostsOf parses one record's group_costs list; absent or null means the
-// record claims no group costs, which leaves every group unknown.
 func groupCostsOf(record map[string]any) ([]GroupCostAttribution, bool) {
 	raw, present := record["group_costs"]
 	if !present || raw == nil {
@@ -458,8 +404,6 @@ func groupCostsOf(record map[string]any) ([]GroupCostAttribution, bool) {
 	return out, true
 }
 
-// groupCostEntry parses one group-cost object: group and effort named, est_usd
-// a JSON number when present, and no unsupported field.
 func groupCostEntry(item any) (GroupCostAttribution, bool) {
 	entry, ok := item.(map[string]any)
 	if !ok || !knownKeys(entry, groupCostKeys) {

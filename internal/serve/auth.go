@@ -10,8 +10,6 @@ import (
 	"strings"
 )
 
-// Loopback spellings and the cookie/bearer vocabulary the security matrix
-// pins.
 const (
 	loopbackV4   = "127.0.0.1"
 	loopbackName = "localhost"
@@ -21,17 +19,12 @@ const (
 	originScheme = "http://"
 )
 
-// newToken mints a 128-bit capability from the OS CSPRNG.
 func newToken() string { return rand.Text() }
 
-// tokenEqual compares a candidate against the session token in constant time,
-// rejecting a length mismatch first.
 func (s *Server) tokenEqual(candidate string) bool {
 	return equalSecret(candidate, s.token)
 }
 
-// equalSecret compares two secrets in constant time, rejecting a length
-// mismatch first.
 func equalSecret(candidate, secret string) bool {
 	if len(candidate) != len(secret) {
 		return false
@@ -39,14 +32,12 @@ func equalSecret(candidate, secret string) bool {
 	return subtle.ConstantTimeCompare([]byte(candidate), []byte(secret)) == 1
 }
 
-// cookieName is the per-port session cookie name.
 func (s *Server) cookieName() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return cookiePrefix + strconv.Itoa(s.port)
 }
 
-// cookieValue reads the session cookie's value, empty when absent.
 func (s *Server) cookieValue(r *http.Request) string {
 	cookie, err := r.Cookie(s.cookieName())
 	if err != nil {
@@ -55,7 +46,6 @@ func (s *Server) cookieValue(r *http.Request) string {
 	return cookie.Value
 }
 
-// authorized accepts the session cookie or one Authorization bearer header.
 func (s *Server) authorized(r *http.Request) bool {
 	if value := s.cookieValue(r); value != "" && s.tokenEqual(value) {
 		return true
@@ -65,14 +55,11 @@ func (s *Server) authorized(r *http.Request) bool {
 	return ok && s.tokenEqual(value)
 }
 
-// tokenInQuery reports the forbidden capability spelling: a token in a URL
-// instead of the exchange's one bootstrap.
 func tokenInQuery(r *http.Request) bool {
 	_, ok := r.URL.Query()["token"]
 	return ok
 }
 
-// queryToken reads the exchange's token value, empty when absent.
 func queryToken(r *http.Request) string {
 	values := r.URL.Query()["token"]
 	if len(values) == 0 {
@@ -104,7 +91,6 @@ func (s *Server) setSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, cookie)
 }
 
-// isLoopback reports whether a bind host stays on the local machine.
 func isLoopback(host string) bool {
 	switch host {
 	case loopbackV4, loopbackName, loopbackV6:
@@ -122,9 +108,6 @@ func isWildcard(host string) bool {
 	return err == nil && addr.Unmap().IsUnspecified()
 }
 
-// startHost is the host a start URL names: the bind address, except that a
-// wildcard bind (which the Host gate refuses as a spelling) names the loopback
-// address of its family instead, so the printed URL opens.
 func startHost(bind string) string {
 	if !isWildcard(bind) {
 		return bind
@@ -135,16 +118,12 @@ func startHost(bind string) string {
 	return loopbackV4
 }
 
-// hostAllowed accepts only Host spellings that name the listen address. A
-// DNS-rebinding page arrives with its own name and is refused here.
 func (s *Server) hostAllowed(host string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.hosts[host]
 }
 
-// originAllowed accepts an absent Origin or one of the loopback origins. No
-// CORS headers are ever emitted, so a cross-origin page cannot read a body.
 func (s *Server) originAllowed(origin string) bool {
 	if origin == "" {
 		return true
@@ -154,8 +133,6 @@ func (s *Server) originAllowed(origin string) bool {
 	return s.origins[origin]
 }
 
-// refreshAllowlists rebuilds the Host and Origin sets from the resolved
-// listen port.
 func (s *Server) refreshAllowlists() {
 	port := strconv.Itoa(s.port)
 	hosts := map[string]bool{

@@ -31,9 +31,6 @@ var promptFiles = []string{
 	"prompts/system.md", "prompts/validate.md", "prompts/verifier.md",
 }
 
-// hashedFiles is the baseline prompt set plus every file that feeds the lean
-// handoff (core, conditional sections, and ref sources). Duplicates collapse,
-// so a ref that is also a baseline prompt moves the digest once.
 func hashedFiles() []string {
 	set := make(map[string]bool, len(promptFiles)+len(skillfs.HandoffFiles()))
 	for _, f := range promptFiles {
@@ -45,8 +42,6 @@ func hashedFiles() []string {
 	return slices.Sorted(maps.Keys(set))
 }
 
-// buildVersion is the release version injected at link time (GoReleaser
-// -X main.version); empty for source builds, which read package.json.
 var buildVersion string
 
 // SetBuildVersion pins the release version for ToolVersion (and the footer
@@ -160,11 +155,8 @@ func Spend(dir string) (tier, cost string) {
 	return tier, dollar + jqTostring(readcommon.Round4(sum))
 }
 
-// dollar prefixes every footer amount.
 const dollar = "$"
 
-// measuredOr prices a bundle no self-report priced from the receipts the
-// agent CLIs priced (the self-review loop's spawns), else falls back.
 func measuredOr(dir, fallback string) string {
 	if measured := spend.MeasuredSpend(dir); measured.Rows > 0 {
 		return dollar + spend.DisplayUSD(measured.USD)
@@ -188,9 +180,6 @@ func sumEstimates(records []any) (float64, int) {
 	return sum, n
 }
 
-// jqTostring renders a float the way jq's tostring does for ordinary
-// magnitudes: integral values print without exponent below 1e21, and the
-// shortest round-trip form otherwise.
 func jqTostring(f float64) string {
 	if f == math.Trunc(f) && math.Abs(f) < maxExactInt {
 		return strconv.FormatInt(int64(f), decimalBase)
@@ -280,16 +269,12 @@ func sourceHeadShort(dir string) string {
 	if hs := jq.StrOf(m["head_sha"]); hs != "" {
 		return readcommon.ShortSHA(hs)
 	}
-	// The dirty flag is read as `.dirty // false` and compared to "true", so a
-	// JSON string "true" counts as dirty just like boolean true (R() mirrors
-	// the -r rendering, including its pretty containers).
 	if d, ok := m["dirty"]; ok && jq.R(jq.Alt(d, false)) == "true" {
 		return "dirty"
 	}
 	return unknown
 }
 
-// prHead reads the head SHA via the provider-aware field rules.
 func prHead(dir string) string {
 	raw, err := noblock.ReadFile(filepath.Join(dir, prFile))
 	if err != nil {
@@ -325,8 +310,6 @@ func OverrideModel(dir, reviewModel string) string {
 	return unrecorded
 }
 
-// firstNameModel reads one cost record's first model name, "" when absent or
-// invalid. i indexes the record to read (0 for the first, -1 for the latest).
 func firstNameModel(records []any, i int) string {
 	if len(records) == 0 {
 		return ""
@@ -430,9 +413,6 @@ func phaseSpend(dir string, cost *jq.Obj) (string, string) {
 	} else {
 		tier = phasedTier(cost)
 	}
-	// A two-finder execution settles the spend its spawns measured onto its
-	// invocation receipts; once every invocation of the bundle's current
-	// execution settled, no agent-written record outranks that sum.
 	current := readcommon.CostExecution(dir)
 	for _, run := range spend.InvocationRuns(dir) {
 		if run.Execution == current && run.Complete {
@@ -447,10 +427,6 @@ func phaseSpend(dir string, cost *jq.Obj) (string, string) {
 	return tier, dollar + jqTostring(readcommon.Round4(amount))
 }
 
-// phasedTier names the effort tier the phase records priced. A bundle that
-// prices its launches per phase keeps no root record for the footer to read, so
-// the tier comes from the rollup the footer already shows; launches across two
-// tiers are not one claim and stay standard.
 func phasedTier(cost *jq.Obj) string {
 	byTier := readcommon.FieldOf(cost, "by_tier")
 	priced := ""

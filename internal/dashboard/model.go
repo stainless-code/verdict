@@ -6,10 +6,8 @@ import (
 	"github.com/stainless-code/verdict/internal/core/query"
 )
 
-// tab is one dashboard view, selected by its digit.
 type tab uint8
 
-// The seven tabs, in key order.
 const (
 	tabOverview tab = iota
 	tabQueue
@@ -25,17 +23,12 @@ var tabLabels = [tabCount]string{
 	"1 Overview", "2 Queue", "3 Detail", "4 Diff", "5 Compare", "6 Cost", "7 Precision",
 }
 
-// tabNames are the --tab spellings, one per tab.
 var tabNames = [tabCount]string{"overview", "queue", "detail", "diff", "compare", "cost", "precision"}
 
-// splitCols is the narrowest frame a side-by-side diff fits: two code
-// columns of useful width plus their gutters.
 const splitCols = 100
 
-// frameState is everything a frame is composed from. The loop goroutine owns
-// it; compose goroutines never touch it, they hand results back.
 type frameState struct {
-	snap      *snapshot // nil until the first compose returns
+	snap      *snapshot
 	detail    *detailData
 	diff      *diffData
 	cmp       *compareData
@@ -43,14 +36,14 @@ type frameState struct {
 	prec      *tableData
 	picker    *picker
 	target    target
-	repo      string // the [repo] filter
+	repo      string
 	baseline  string
-	tabErr    string // the active tab's last refusal, drawn in its body
-	note      string // a one-shot status line (copied, split needs width)
+	tabErr    string
+	note      string
 	search    string
-	pos       [tabCount]int // selected row per tab
-	page      int           // body rows in the last frame, for half-page moves
-	width     int           // columns in the last frame, for the split check
+	pos       [tabCount]int
+	page      int
+	width     int
 	costBy    int
 	precBy    int
 	tab       tab
@@ -61,14 +54,11 @@ type frameState struct {
 	composing bool
 }
 
-// picker is the Compare tab's baseline chooser over the Queue's bundles.
 type picker struct {
 	rows []string
 	pos  int
 }
 
-// row is one selectable line of a tab's list. key is what `/` matches;
-// target and sig are what Enter and `y` act on.
 type row struct {
 	draw   func(g *grid, y int, cs charset)
 	target *target
@@ -76,8 +66,6 @@ type row struct {
 	sig    string
 }
 
-// want is what one compose job loads: the snapshot plus the active tab's
-// view for the current target, baseline, and grouping.
 type want struct {
 	target   target
 	baseline string
@@ -98,18 +86,16 @@ func (st *frameState) want() want {
 	return w
 }
 
-// action is what a keystroke asks of the loop beyond changing state.
 type action uint8
 
 const (
-	actNone    action = iota
-	actQuit           // leave the session, exit 0
-	actReload         // the want changed: compose the new view
-	actRefresh        // `r`: drop the layer cache, then compose
-	actCopy           // `y`: copy the selected finding's prompt
+	actNone action = iota
+	actQuit
+	actReload
+	actRefresh
+	actCopy
 )
 
-// visibleRows is the active tab's list after the `/` filter.
 func (st *frameState) visibleRows() []row {
 	all := tabRows(st)
 	if st.search == "" {
@@ -125,7 +111,6 @@ func (st *frameState) visibleRows() []row {
 	return out
 }
 
-// selected is the row under the cursor on the active tab, if any.
 func (st *frameState) selected() (row, bool) {
 	rows := st.visibleRows()
 	if len(rows) == 0 {
@@ -134,7 +119,6 @@ func (st *frameState) selected() (row, bool) {
 	return rows[min(st.pos[st.tab], len(rows)-1)], true
 }
 
-// move shifts the active tab's cursor by delta rows, clamped to the list.
 func (st *frameState) move(delta int) {
 	n := len(st.visibleRows())
 	st.pos[st.tab] = max(0, min(st.pos[st.tab]+delta, n-1))

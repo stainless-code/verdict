@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestSettingsLinkedToNothingAreNoUnsetCeiling proves a broken link where the
-// spend ceilings live refuses instead of reading as an operator with none.
 func TestSettingsLinkedToNothingAreNoUnsetCeiling(t *testing.T) {
 	t.Parallel()
 	for name, linked := range map[string]string{"file": "verdict/settings.json", "directory": "verdict"} {

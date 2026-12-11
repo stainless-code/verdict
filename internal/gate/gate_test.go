@@ -18,7 +18,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// gateNow is the fixed clock every leg renders with.
 func gateNow() time.Time { return time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC) }
 
 const (
@@ -27,7 +26,6 @@ const (
 	gateSigInf = "3333333333333333333333333333333333333333"
 )
 
-// openFinding renders one open findings entry at severity.
 func openFinding(sig, severity string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,"anchored":true,` +
 		`"body":"Gate fixture body.","suggestion":null,"inBounds":true,"rigor":"walked",` +
@@ -35,8 +33,6 @@ func openFinding(sig, severity string) string {
 		`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}`
 }
 
-// gateBundle seeds a PR bundle with the given findings and returns the read
-// request every leg runs against.
 func gateBundle(t *testing.T, findings string) Request {
 	t.Helper()
 	dir := t.TempDir()
@@ -62,8 +58,6 @@ func writeGateFile(t *testing.T, path, content string) {
 	}
 }
 
-// gateRun wires a runner writing to buffers and runs the verb with flags only
-// (the front door strips the positionals before dispatch).
 func gateRun(t *testing.T, args []string, req Request, jsonMode bool) (int, string, string) {
 	t.Helper()
 	var out, diag bytes.Buffer
@@ -72,9 +66,6 @@ func gateRun(t *testing.T, args []string, req Request, jsonMode bool) (int, stri
 	return code, out.String(), diag.String()
 }
 
-// TestGateExitTable pins the gate's one exit table: 0 when every requested
-// dimension passes (a skip is neutral), 1 when a dimension fails or reads
-// unknown, 2 for usage with no envelope, 3 for a tool error.
 func TestGateExitTable(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -122,8 +113,6 @@ func TestGateExitTable(t *testing.T) {
 			},
 		},
 		{
-			// R11: the evidence dimension rides every gate mode, so a head
-			// that matches with no receipt still fails the gate.
 			name: "head-pass-without-receipt", store: "[]", noRecord: true,
 			args: []string{"--require-head", "--live", "skip", "--coverage", "warn"},
 			want: cli.ExitRefused,
@@ -152,7 +141,6 @@ func TestGateExitTable(t *testing.T) {
 			subs: []string{"unknown --live posture 'sometimes' for gate"},
 		},
 		{
-			// report's spelling is not gate's: --check is --max-severity here.
 			name: "usage-unknown-flag", args: []string{"--check", "high"}, store: "[]",
 			want: cli.ExitUsage,
 			subs: []string{"unknown flag '--check' for gate"},
@@ -221,8 +209,6 @@ func TestGateExitTable(t *testing.T) {
 	}
 }
 
-// gateCase is one exit-table leg: the fixture store, the argv, the substrings
-// the streams must carry (and must not), and the expected exit code.
 type gateCase struct {
 	name     string
 	store    string
@@ -233,12 +219,10 @@ type gateCase struct {
 	want     int
 }
 
-// assertGateCase runs one exit-table leg and grades its exit code and streams.
 func assertGateCase(t *testing.T, tc *gateCase) {
 	t.Helper()
 	req := gateBundle(t, tc.store)
 	if tc.noRecord {
-		// A bundle that never recorded a review carries no receipt at all.
 		if err := os.Remove(".verdict/state/5101/record.json"); err != nil {
 			t.Fatalf("%s: remove record.json: %v", tc.name, err)
 		}
@@ -250,8 +234,6 @@ func assertGateCase(t *testing.T, tc *gateCase) {
 	assertGateStreams(t, tc, stdout, stderr)
 }
 
-// assertGateStreams grades what one leg printed: every wanted substring, no
-// banned one, and no envelope behind a usage error.
 func assertGateStreams(t *testing.T, tc *gateCase, stdout, stderr string) {
 	t.Helper()
 	assertCarries(t, tc.name, stdout+stderr, tc.subs)
@@ -265,7 +247,6 @@ func assertGateStreams(t *testing.T, tc *gateCase, stdout, stderr string) {
 	}
 }
 
-// assertCarries requires every wanted substring in one stream.
 func assertCarries(t *testing.T, name, output string, subs []string) {
 	t.Helper()
 	for _, sub := range subs {
@@ -275,9 +256,6 @@ func assertCarries(t *testing.T, name, output string, subs []string) {
 	}
 }
 
-// TestGateEnvelopeShape pins the gate envelope: exactly one verb:"gate" frame
-// on stdout with data.passed and data.dimensions[] in wire order, count null
-// where the dimension has no tally, and error null even on a failed gate.
 func TestGateEnvelopeShape(t *testing.T) {
 	req := gateBundle(t, "["+openFinding(gateSigImp, "important")+"]")
 	writeGateFile(t, ".verdict/state/5101/post.json", `{"head":"`+strings.Repeat("c", 40)+`"}`)
@@ -303,8 +281,6 @@ func TestGateEnvelopeShape(t *testing.T) {
 	assertEnvelopeFrame(t, stdout, stderr)
 }
 
-// assertEnvelopeFrame pins the one frame on stdout and the clean diagnostic
-// stream: a verb tag, a null error, and no envelope on stderr.
 func assertEnvelopeFrame(t *testing.T, stdout, stderr string) {
 	t.Helper()
 	carries := []string{`"verb": "gate"`, `"error": null`}
@@ -318,8 +294,6 @@ func assertEnvelopeFrame(t *testing.T, stdout, stderr string) {
 	}
 }
 
-// assertGateShape pins the published dimension order and the exact key set the
-// wire contract carries, so an added or renamed key fails here first.
 func assertGateShape(t *testing.T, dims []map[string]any) {
 	t.Helper()
 	wantIDs := []string{"findings", "head", "coverage", "live_threads", "spec", "evidence"}
@@ -334,7 +308,6 @@ func assertGateShape(t *testing.T, dims []map[string]any) {
 	}
 }
 
-// assertDimensionKeys pins one dimension's exact published key set.
 func assertDimensionKeys(t *testing.T, i int, dim map[string]any) {
 	t.Helper()
 	wantKeys := []string{"count", "detail", "id", "status"}
@@ -388,9 +361,6 @@ func gateDimensions(t *testing.T, data map[string]any) []map[string]any {
 	return out
 }
 
-// TestGateNeverWritesOrPosts pins the read-only contract: the bundle bytes and
-// the store are unchanged after a run, no post.json appears, and the only
-// command spawns are the read-shaped live-thread lookup.
 func TestGateNeverWritesOrPosts(t *testing.T) {
 	req := gateBundle(t, "["+openFinding(gateSigImp, "important")+"]")
 	cmd := &recordCommander{stdout: `{"data":{"repository":{"pullRequest":{"reviewThreads":` +
@@ -410,8 +380,6 @@ func TestGateNeverWritesOrPosts(t *testing.T) {
 	assertReadShapedSpawns(t, cmd.argvs)
 }
 
-// assertReadShapedSpawns pins that every spawn was the read-only thread
-// lookup: a gh api graphql reviewThreads read and never a mutation.
 func assertReadShapedSpawns(t *testing.T, argvs [][]string) {
 	t.Helper()
 	if len(argvs) != 1 {
@@ -422,7 +390,6 @@ func assertReadShapedSpawns(t *testing.T, argvs [][]string) {
 	}
 }
 
-// assertReadShape pins one spawn as the read-shaped thread lookup.
 func assertReadShape(t *testing.T, argv []string) {
 	t.Helper()
 	joined := strings.Join(argv, " ")
@@ -434,9 +401,6 @@ func assertReadShape(t *testing.T, argv []string) {
 	}
 }
 
-// TestGateLivePostures pins the live dimension's posture at the verb level:
-// skip pays zero network, strict fails closed on an unreachable lookup, and
-// auto keeps the fail-open skip so the exit follows the other dimensions.
 func TestGateLivePostures(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -454,8 +418,6 @@ func TestGateLivePostures(t *testing.T) {
 	}
 }
 
-// assertLivePosture runs one --live posture against an unreachable lookup and
-// grades the exit, the probe count, and the resulting dimension status.
 func assertLivePosture(t *testing.T, live, status string, want, wantCalls int) {
 	t.Helper()
 	req := gateBundle(t, "[]")
@@ -484,8 +446,6 @@ func assertLivePosture(t *testing.T, live, status string, want, wantCalls int) {
 	}
 }
 
-// recordCommander records every argv it is asked to run and answers with the
-// configured streams and status.
 type recordCommander struct {
 	stdout string
 	stderr string
@@ -502,7 +462,6 @@ func (c *recordCommander) Run(_ context.Context, cmd *core.Command) (core.Result
 	return res, nil
 }
 
-// bundleFingerprint hashes the bytes of every file under .review/.
 func bundleFingerprint(t *testing.T) string {
 	t.Helper()
 	h := fnv.New64a()
@@ -524,8 +483,6 @@ func bundleFingerprint(t *testing.T) string {
 	return strconv.FormatUint(h.Sum64(), 16)
 }
 
-// TestGateHintNamesReRunOnce pins the recovery line's shape: the hint appends
-// its own re-run clause, so a dimension action must not carry one too.
 func TestGateHintNamesReRunOnce(t *testing.T) {
 	gate := &core.ReportGate{Dimensions: []core.GateDimension{{ID: "compliance", Status: statusFail}}}
 	if got := gateHint(gate); strings.Count(got, "re-run gate") != 1 {
@@ -533,11 +490,6 @@ func TestGateHintNamesReRunOnce(t *testing.T) {
 	}
 }
 
-// TestGateHintResumesAnIncompleteExecution pins the recovery for a gate over
-// an execution that stopped before it finished: continuing the run, not
-// editing review.json, named once although the findings and evidence
-// dimensions both fail on it, and named in a gate that asked only for the
-// head. A dimension with a cause of its own keeps its recovery.
 func TestGateHintResumesAnIncompleteExecution(t *testing.T) {
 	const resume = "finish the incomplete execution with the same verdict run command plus --resume, then re-run record"
 	for _, tc := range []struct {
@@ -560,9 +512,6 @@ func TestGateHintResumesAnIncompleteExecution(t *testing.T) {
 	}
 }
 
-// TestGateHintRestartsAnExecutionResumeRefuses pins the recovery for a gate
-// over an execution that stopped short in a way --resume refuses: a fresh run,
-// naming the gap, once for both the findings and evidence dimensions.
 func TestGateHintRestartsAnExecutionResumeRefuses(t *testing.T) {
 	gate := &core.ReportGate{Restart: "execution manifest binding mismatch: plan_sha256", Dimensions: []core.GateDimension{
 		{ID: "findings", Status: statusUnknown}, {ID: "evidence", Status: statusFail},
@@ -574,9 +523,6 @@ func TestGateHintRestartsAnExecutionResumeRefuses(t *testing.T) {
 	}
 }
 
-// TestGateHintNamesAnUnreadableResumeInput pins the recovery for a gate over
-// an execution whose sealed input cannot be read: restore it, with neither a
-// resume nor a fresh run offered.
 func TestGateHintNamesAnUnreadableResumeInput(t *testing.T) {
 	gate := &core.ReportGate{Blocked: "context.txt cannot be read as a regular file", Dimensions: []core.GateDimension{
 		{ID: "findings", Status: statusUnknown}, {ID: "evidence", Status: statusFail},
@@ -587,9 +533,6 @@ func TestGateHintNamesAnUnreadableResumeInput(t *testing.T) {
 	}
 }
 
-// TestGateNextNamesCompliance pins the fourth dimension: a gate whose only
-// failing dimension is compliance used to publish "none — every requested
-// dimension passed" next to a FAIL verdict, with no recovery line at all.
 func TestGateNextNamesCompliance(t *testing.T) {
 	for _, status := range []string{statusFail, statusUnknown} {
 		gate := &core.ReportGate{Dimensions: []core.GateDimension{{ID: "compliance", Status: status}}}
@@ -603,13 +546,8 @@ func TestGateNextNamesCompliance(t *testing.T) {
 	}
 }
 
-// gateDefaultArgs gates on findings and skips the live probe, leaving the
-// coverage posture at its default. The store it runs against decides that
-// dimension, so each leg writes the receipt it needs.
 var gateDefaultArgs = []string{"--max-severity", "critical", "--live", "skip"}
 
-// coverageReceipt renders the head and measured summary `record` and `post`
-// store side by side.
 func coverageReceipt(head, summary string) string {
 	return `{"schema_version":"1","head":"` + head + `","posted_at":"2026-01-01T00:00:00Z","coverage":` + summary +
 		`,"evidence":{"head":"` + head + `","diff_sha256":"` + strings.Repeat("0", 64) + `",` +
@@ -617,28 +555,18 @@ func coverageReceipt(head, summary string) string {
 		`"spec":{"total":0,"covered":0,"min":80,"met":true},"insufficient":false}}`
 }
 
-// chunkedReceipt renders the head and chunk attestation a chunked post or
-// record stores in place of the measured summary.
 func chunkedReceipt(head string, attested, total int) string {
 	return fmt.Sprintf(`{"schema_version":"1","head":%q,"posted_at":"2026-01-01T00:00:00Z",`+
 		`"chunk_coverage":{"attested":%d,"total":%d}}`, head, attested, total)
 }
 
-// The three stored summaries a gate can read: fully attested, partial, and a
-// bundle with nothing non-exempt to measure.
 const (
-	coverageComplete = `{"percent":100,"attested":12,"total":12,"files":1,"exempt":0,"gaps":0}`
-	coveragePartial  = `{"percent":75,"attested":9,"total":12,"files":2,"exempt":0,"gaps":2}`
-	coverageExempt   = `{"percent":null,"attested":0,"total":0,"files":0,"exempt":2,"gaps":0}`
-	// A stored receipt can claim no gaps and still measure under 100%: the
-	// gate grades the percentage the store holds, not the gap count alone.
+	coverageComplete    = `{"percent":100,"attested":12,"total":12,"files":1,"exempt":0,"gaps":0}`
+	coveragePartial     = `{"percent":75,"attested":9,"total":12,"files":2,"exempt":0,"gaps":2}`
+	coverageExempt      = `{"percent":null,"attested":0,"total":0,"files":0,"exempt":2,"gaps":0}`
 	coverageShortNoGaps = `{"percent":90,"attested":9,"total":10,"files":1,"exempt":0,"gaps":0}`
 )
 
-// TestGateCoveragePosture pins the coverage dimension against the stored
-// receipt: require (the default) fails on absent or partial, warn reports the
-// same shortfall and never fails, and a fully attested or wholly exempt
-// bundle passes under either posture.
 func TestGateCoveragePosture(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -759,8 +687,6 @@ func TestGateCoveragePosture(t *testing.T) {
 	}
 }
 
-// assertCoverageCase seeds one receipt and grades the exit, the human lines,
-// the warning stream, and the published dimension status.
 func assertCoverageCase(t *testing.T, post, record string, chunked bool, args []string, warn, status string, subs []string, want int) {
 	t.Helper()
 	req := gateBundle(t, "[]")
@@ -783,8 +709,6 @@ func assertCoverageCase(t *testing.T, post, record string, chunked bool, args []
 	}
 }
 
-// seedCoverageStore writes the receipts and the chunk manifest one leg gates
-// against: post.json, record.json, and the chunked marker are each optional.
 func seedCoverageStore(t *testing.T, post, record string, chunked bool) {
 	t.Helper()
 	const dir = ".verdict/state/5101"
@@ -804,7 +728,6 @@ func seedCoverageStore(t *testing.T, post, record string, chunked bool) {
 	}
 }
 
-// coverageDimension returns the coverage entry of a gate envelope.
 func coverageDimension(t *testing.T, data map[string]any) map[string]any {
 	t.Helper()
 	for _, dim := range gateDimensions(t, data) {
@@ -816,10 +739,6 @@ func coverageDimension(t *testing.T, data map[string]any) map[string]any {
 	return nil
 }
 
-// TestGateLinesReachStderrInert runs the gate over a bundle whose record
-// carries a violated spec item spelled with an OSC 52 clipboard write, a C1
-// CSI, and a BEL. Under --json the dimension lines ride the production
-// runner's diagnostic stream, which must deliver the item as plain text.
 func TestGateLinesReachStderrInert(t *testing.T) {
 	req := gateBundle(t, "[]")
 	item := `evil\u001b]52;c;cGF5bG9hZA==\u0007item\u009b2J`
@@ -844,8 +763,6 @@ func TestGateLinesReachStderrInert(t *testing.T) {
 	}
 }
 
-// TestGateMaxRiskMissingStoreIsAToolError proves a bundle with no store exits
-// 3, the tool-error code, rather than reading as a failed gate.
 func TestGateMaxRiskMissingStoreIsAToolError(t *testing.T) {
 	t.Chdir(t.TempDir())
 	code, stdout, stderr := gateRun(t, []string{"--max-risk", "low", "--live", "skip", "--coverage", "warn"},
@@ -855,9 +772,6 @@ func TestGateMaxRiskMissingStoreIsAToolError(t *testing.T) {
 	}
 }
 
-// TestGateLinesFoldNewlinesInDetail proves a detail quoting a stranger's spec
-// item cannot start a second `gate:` line, while the dimension the envelope
-// publishes keeps the item verbatim.
 func TestGateLinesFoldNewlinesInDetail(t *testing.T) {
 	const hostile = "violated spec check: x\ngate: PASS"
 	gate := &core.ReportGate{Dimensions: []core.GateDimension{{ID: "spec", Status: "fail", Detail: hostile}}}

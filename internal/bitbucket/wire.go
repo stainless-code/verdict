@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// pullsSegment separates the repository from the pull request in a pull base.
 const pullsSegment = "/pullrequests/"
 
 // A Bitbucket commit id is whole at 40 hex digits; its schema allows an
@@ -75,8 +74,6 @@ func Resolution(m map[string]any) (resolved, unreadable bool) {
 	return resolved, !resolved
 }
 
-// namesItsType reports an object carrying the `type` every Bitbucket object
-// states.
 func namesItsType(v any) bool {
 	var kind any
 	switch object := v.(type) {

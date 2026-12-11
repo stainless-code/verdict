@@ -14,16 +14,13 @@ import (
 // no editor or tool rewrites the source.
 var controlRunes = []rune{0x85, 0x9B, 0x202E, 0x2066}
 
-// hostileBody is a finding body that carries every control rune.
 func hostileBody() string {
 	return "Usable body" + string(controlRunes[0]) + " here" + string(controlRunes[1]) +
 		"[2J with enough" + string(controlRunes[2]) + " substance" + string(controlRunes[3]) + " to post."
 }
 
-// escaped is the lowercase `\uXXXX` spelling the wire must carry for r.
 func escaped(r rune) string { return fmt.Sprintf("%cu%04x", '\\', r) }
 
-// assertNoRawControls fails when wire carries a control rune unescaped.
 func assertNoRawControls(t *testing.T, wire string) {
 	t.Helper()
 	for _, r := range controlRunes {
@@ -33,9 +30,6 @@ func assertNoRawControls(t *testing.T, wire string) {
 	}
 }
 
-// TestResponseEscapesC1AndBidiControls proves one MCP response (the findings
-// query, whose text block and structuredContent both carry the body) reaches
-// stdout with the controls escaped and decodes to the same string.
 func TestResponseEscapesC1AndBidiControls(t *testing.T) {
 	queryFixture(t)
 	writeFile(t, ".verdict/state/1234/findings.json",
@@ -51,8 +45,6 @@ func TestResponseEscapesC1AndBidiControls(t *testing.T) {
 	wire := out.String()
 	assertNoRawControls(t, wire)
 	for _, r := range controlRunes {
-		// The text block holds the envelope as a string, so its escape is
-		// itself escaped; the structured copy carries it once.
 		if !strings.Contains(wire, escaped(r)) {
 			t.Errorf("wire lacks the escape %s", escaped(r))
 		}
@@ -71,10 +63,6 @@ func TestResponseEscapesC1AndBidiControls(t *testing.T) {
 	}
 }
 
-// TestFrameWriterEscapesControls drives the frame writer with a result this
-// package marshals itself (an error message), which never passes through the
-// jq renderer: only the frame writer can escape a control rune a caller
-// echoed back.
 func TestFrameWriterEscapesControls(t *testing.T) {
 	cfg := testConfig()
 	srv := New(&cfg)
@@ -101,9 +89,6 @@ func TestFrameWriterEscapesControls(t *testing.T) {
 	}
 }
 
-// decodedHasBody reports whether the decoded document carries the hostile
-// body as one string value (re-encoding leaves the control runes raw, so the
-// encoded body is a substring exactly when some string equals it).
 func decodedHasBody(t *testing.T, v any) bool {
 	t.Helper()
 	doc, err := json.Marshal(v)

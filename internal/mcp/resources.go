@@ -24,8 +24,6 @@ const (
 	mimeJSON                     = "application/json"
 )
 
-// queryStaticResources are the dashboard reads resources/list serves
-// beside the skill payloads: the same query layer the query tools render.
 var queryStaticResources = []resourceDescriptor{
 	{URI: "verdict://roots", Name: "roots", MIMEType: mimeJSON},
 	{URI: "verdict://bundles", Name: "bundles", MIMEType: mimeJSON},
@@ -33,8 +31,6 @@ var queryStaticResources = []resourceDescriptor{
 	{URI: "verdict://cost", Name: "cost", MIMEType: mimeJSON},
 }
 
-// queryResourceTemplates are the per-bundle dashboard reads served as
-// resource templates, one address per query layer view.
 var queryResourceTemplates = []resourceTemplateDescriptor{
 	{URITemplate: "verdict://findings/{bundle}", Name: "findings", MIMEType: mimeJSON},
 	{URITemplate: "verdict://finding/{bundle}/{sig}", Name: "finding", MIMEType: mimeJSON},
@@ -108,10 +104,6 @@ func (s *Server) handleResourcesRead(ctx context.Context, req *rpcRequest) {
 	}}})
 }
 
-// readDashboardResource composes one dashboard URI through the query layer.
-// The URI was validated before the layer runs; a miss is resource-not-found,
-// a layer refusal names its code as invalid params, and anything else is
-// internal. The read never writes, spawns, or reaches the network.
 func (s *Server) readDashboardResource(ctx context.Context, req *rpcRequest, uri string) {
 	q, ok := parseQueryURI(uri)
 	if !ok {
@@ -148,10 +140,6 @@ func (s *Server) writeDashboardError(id json.RawMessage, uri string, err error) 
 	s.writeError(id, codeInternalError, "internal error")
 }
 
-// handoffRefPaths publishes the same pull refs a fetched bundle writes, at
-// the same URIs the MCP-served handoff names. An MCP client has no bundle and
-// therefore no refs/ directory on disk; without these resources the lean
-// core's capability map would point at files the client cannot open.
 func handoffRefPaths() []string {
 	refs := skillfs.HandoffRefs()
 	paths := make([]string, 0, len(refs))
@@ -173,9 +161,6 @@ func readHandoffRef(name string) ([]byte, bool) {
 	return nil, false
 }
 
-// payloadPath accepts exactly one embedded payload path after the served URI
-// prefix. Query markers, escapes, absolute paths, and dot segments are refused
-// before any service call, so no read can resolve outside the payload.
 func payloadPath(uri string) (string, bool) {
 	name, ok := strings.CutPrefix(uri, resourceURIPrefix)
 	if !ok || name == "" || strings.ContainsAny(name, "?#%\\") {
@@ -220,8 +205,6 @@ type resourcesListResult struct {
 	Resources []resourceDescriptor `json:"resources"`
 }
 
-// resourceTemplateDescriptor is one per-bundle dashboard read address, in
-// the MCP resourceTemplates shape the clients substitute before reading.
 type resourceTemplateDescriptor struct {
 	URITemplate string `json:"uriTemplate"`
 	Name        string `json:"name"`

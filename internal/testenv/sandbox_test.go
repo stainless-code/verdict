@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestSkipRefusedSandboxKeepsOtherFailures pins that the skip answers one
-// refusal only: a test that failed for any other reason runs on and fails.
 func TestSkipRefusedSandboxKeepsOtherFailures(t *testing.T) {
 	t.Parallel()
 	for _, said := range []string{
@@ -31,9 +29,6 @@ func TestSkipRefusedSandboxKeepsOtherFailures(t *testing.T) {
 	}
 }
 
-// TestSkipRefusedSandboxAnswersBothBwrapRefusals pins what verdict says of a
-// bubblewrap that is absent and of one that cannot sandbox: either skips, and
-// only while the probe fails too.
 func TestSkipRefusedSandboxAnswersBothBwrapRefusals(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in bwrap is a shell script")
@@ -57,7 +52,6 @@ func TestSkipRefusedSandboxAnswersBothBwrapRefusals(t *testing.T) {
 	}
 }
 
-// bwrapHost is one kind of host and what the helper should do on it.
 type bwrapHost struct {
 	name, path, required string
 	skipped, failed      bool
@@ -69,13 +63,11 @@ func assertSkipRule(t *testing.T, host bwrapHost, said string) {
 	t.Setenv(testenv.RequireSandboxEnv, host.required)
 	got := &recordingTB{TB: t}
 	testenv.SkipRefusedSandboxOn(got, "linux", said)
-	// A real Fatalf would have ended the test before the skip.
 	if got.failed != host.failed || (got.skipped && !got.failed) != host.skipped {
 		t.Errorf("skipped = %v, failed = %v; want %v, %v", got.skipped, got.failed, host.skipped, host.failed)
 	}
 }
 
-// recordingTB records what the helper would do to a test, without doing it.
 type recordingTB struct {
 	testing.TB
 	skipped, failed bool

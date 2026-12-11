@@ -57,7 +57,6 @@ func htmlFlags(args []string) (dest, root string, usage *cli.UsageError) {
 }
 
 func htmlLayer(root string, discover bool, version string) (*query.Layer, error) {
-	// Export envelopes use the Unix epoch; only generated_at records export time.
 	clock := func() time.Time { return time.Unix(0, 0).UTC() }
 	if discover {
 		return discoveryLayer(root, clock, Request{Version: version}, &serveOptions{

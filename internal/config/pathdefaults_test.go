@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// scopedFloors resolves a repository whose vendored scope carries stricter
-// literal floors than the repository default, over a vendored and an ordinary
-// path, so the consumer tests read a genuine capture.
 func scopedFloors(t *testing.T) *RunState {
 	t.Helper()
 	display, post := "important", "important"
@@ -37,9 +34,6 @@ func finding(path, severity string) any {
 	return jq.NewObj("path", path, "severity", severity)
 }
 
-// TestFloorsFollowTheMatchingReviewFile proves the effective floor is the one
-// the finding's own resolved file carries, not the repository default: the
-// vendored scope outranks the default for its paths only.
 func TestFloorsFollowTheMatchingReviewFile(t *testing.T) {
 	t.Parallel()
 	rs := scopedFloors(t)
@@ -70,10 +64,6 @@ func assertFloors(t *testing.T, rs *RunState, path, want string) {
 	}
 }
 
-// TestScopedFloorWithholdsOnlyItsOwnPaths pins the filtering contract: an
-// important finding on the vendored path is withheld by its critical scope
-// floor while the same important finding on an ordinary path stays visible,
-// and a critical one survives on both.
 func TestScopedFloorWithholdsOnlyItsOwnPaths(t *testing.T) {
 	t.Parallel()
 	rs := scopedFloors(t)
@@ -107,8 +97,6 @@ func assertWithheld(t *testing.T, rs *RunState, entry any, hidden bool) {
 	}
 }
 
-// TestRenameMatchesTheOldPathFloor proves a renamed file keeps the floor its
-// contributing scope attached to the pre-rename path.
 func TestRenameMatchesTheOldPathFloor(t *testing.T) {
 	t.Parallel()
 	critical := "critical"
@@ -136,11 +124,6 @@ func TestRenameMatchesTheOldPathFloor(t *testing.T) {
 	}
 }
 
-// TestOperatorFlagOutranksTheScope pins precedence at the filtering seam with
-// literals: the vendored scope asks for critical, an explicit operator flag
-// asks for important, and the capture the consumer reads answers important —
-// so an important finding on the vendored path publishes instead of being
-// withheld by the scope, while the un-flagged capture withholds it.
 func TestOperatorFlagOutranksTheScope(t *testing.T) {
 	t.Parallel()
 	critical, flag := "critical", "important"

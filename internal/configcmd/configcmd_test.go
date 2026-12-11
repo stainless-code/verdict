@@ -17,7 +17,6 @@ import (
 
 func fixedTime() time.Time { return time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC) }
 
-// configRunner builds a minimal runner over scripted streams.
 func configRunner(jsonMode bool) (*cli.Runner, *bytes.Buffer, *bytes.Buffer) {
 	var out, diag bytes.Buffer
 	return &cli.Runner{
@@ -28,7 +27,6 @@ func configRunner(jsonMode bool) (*cli.Runner, *bytes.Buffer, *bytes.Buffer) {
 	}, &out, &diag
 }
 
-// configReq builds the adapter request over the given environment.
 func configReq(env map[string]string) Request {
 	root := ""
 	return Request{
@@ -37,8 +35,6 @@ func configReq(env map[string]string) Request {
 	}
 }
 
-// TestParseFlagsPinsModeExclusivity proves the mode gate: exactly one
-// of --explain or --preview, with --file only on preview.
 func TestParseFlagsPinsModeExclusivity(t *testing.T) {
 	r, _, diag := configRunner(false)
 	rejected := []struct {
@@ -64,9 +60,6 @@ func TestParseFlagsPinsModeExclusivity(t *testing.T) {
 	}
 }
 
-// assertUsageRejected fails unless the flags are refused as a usage
-// error. The partially read flags are reported, not asserted: a refusal
-// keeps what it already parsed for the caller's diagnostics.
 func assertUsageRejected(t *testing.T, r *cli.Runner, args []string) {
 	t.Helper()
 	flags, code, done := parseFlags(r, args)
@@ -75,8 +68,6 @@ func assertUsageRejected(t *testing.T, r *cli.Runner, args []string) {
 	}
 }
 
-// TestResolveBundleName pins the local mapping: the exact name wins,
-// else the fetch-local local- form, else the typed no-bundle refusal.
 func TestResolveBundleName(t *testing.T) {
 	t.Chdir(t.TempDir())
 	mkBundle(t, "local-demo")
@@ -92,7 +83,6 @@ func TestResolveBundleName(t *testing.T) {
 	}
 }
 
-// mkBundle creates one fetch-local bundle directory under .verdict/state.
 func mkBundle(t *testing.T, name string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(".verdict", "state", name), 0o755); err != nil {
@@ -100,11 +90,6 @@ func mkBundle(t *testing.T, name string) {
 	}
 }
 
-// TestRunExplainEnvelope pins the read path end to end: the stored
-// bundle explains through the envelope with no live calls, and the
-// human lines carry the trust bit, origins, the plan group id, and the
-// privacy exclusions. The JSON envelope is unchanged by the human render:
-// both surfaces report the same typed fields.
 func TestRunExplainEnvelope(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeExplainFixture(t)
@@ -122,11 +107,6 @@ func TestRunExplainEnvelope(t *testing.T) {
 		"plan: id=deep profile=deep depth=deep", "privacy: secret/**")
 }
 
-// writeExplainFixture stores a trusted run bundle whose budget came from
-// the environment, whose plan carries one deep group id, and whose
-// operator settings exclude secret/**, then proves controls accepts it
-// before any rendering runs: the envelope assertion below is about the
-// render, not the gate.
 func writeExplainFixture(t *testing.T) {
 	t.Helper()
 	guard := 9.5
@@ -162,7 +142,6 @@ func writeExplainFixture(t *testing.T) {
 	}
 }
 
-// runExplain drives the verb once and returns its exit code with stdout.
 func runExplain(t *testing.T, jsonMode bool) (int, string) {
 	t.Helper()
 	r, out, _ := configRunner(jsonMode)
@@ -170,7 +149,6 @@ func runExplain(t *testing.T, jsonMode bool) (int, string) {
 	return code, out.String()
 }
 
-// assertContainsAll fails naming the first fragment stdout misses.
 func assertContainsAll(t *testing.T, got string, want ...string) {
 	t.Helper()
 	for _, frag := range want {
@@ -180,8 +158,6 @@ func assertContainsAll(t *testing.T, got string, want ...string) {
 	}
 }
 
-// TestRunExplainMissingBundle pins the required-bundle refusal through
-// the adapter: exit 1 with the typed code, never a usage error.
 func TestRunExplainMissingBundle(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -194,9 +170,6 @@ func TestRunExplainMissingBundle(t *testing.T) {
 	}
 }
 
-// TestHumanLinesPrivacyNone proves an empty exclusion set renders the
-// explicit none marker instead of dropping the privacy line: an unreported
-// axis must never read as an exempt one.
 func TestHumanLinesPrivacyNone(t *testing.T) {
 	got := strings.Join(humanLines(&core.ConfigData{Mode: "explain"}), "\n")
 	if !strings.Contains(got, "privacy: (none)") {

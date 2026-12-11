@@ -13,11 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestEnvIgnoresAnInheritedExecPath pins that a GIT_EXEC_PATH a parent git
-// exported cannot swap git's own helper programs: with it naming a directory
-// whose git-upload-pack writes a marker, a hook-free fetch from a local
-// remote runs git's real helper, fetches, and leaves no marker. The fake is
-// a shell script, so the test is unix-only.
 func TestEnvIgnoresAnInheritedExecPath(t *testing.T) {
 	t.Parallel()
 	src, dst, evil := t.TempDir(), t.TempDir(), t.TempDir()
@@ -38,8 +33,6 @@ func TestEnvIgnoresAnInheritedExecPath(t *testing.T) {
 	}
 }
 
-// run runs git with args and env (nil is the hermetic test environment),
-// failing the test on an error.
 func run(t *testing.T, env []string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)

@@ -1,10 +1,5 @@
 package archtest
 
-// GitHub Release bodies become the docs site's /changelog pages, where a
-// repo-relative link resolves under /changelog/ and breaks. CHANGELOG.md's
-// current release section is the release body, and a pending changeset becomes
-// the next one, so both must use absolute targets.
-
 import (
 	"os"
 	"path/filepath"

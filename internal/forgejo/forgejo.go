@@ -120,7 +120,6 @@ func Resolve(env map[string]string, repo, pr string) (auth curlauth.Credential, 
 	return auth, api + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/pulls/" + strconv.Itoa(n), nil
 }
 
-// splitRepo splits one `owner/name` repo into its two plain segments.
 func splitRepo(repo string) (owner, name string, ok bool) {
 	owner, name, ok = strings.Cut(repo, "/")
 	if !ok || !plainSegment(owner) || !plainSegment(name) {
@@ -129,10 +128,6 @@ func splitRepo(repo string) (owner, name string, ok bool) {
 	return owner, name, true
 }
 
-// plainSegment is a path segment that names something: an empty or a dot
-// segment does not, because a client resolves it off the path it sits in, and
-// a character outside the ones a Forgejo name may carry could end the segment
-// early or start a query.
 func plainSegment(s string) bool {
 	if s == "" || s == "." || s == ".." {
 		return false
@@ -149,12 +144,8 @@ func nameRune(r rune) bool {
 	return r == '-' || r == '_' || r == '.' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
 }
 
-// pullsMark is the path segment that ends a repository base and starts the
-// pull number. It is found from the right: the number is always the last
-// segment, while an owner or repository may itself be named `pulls`.
 const pullsMark = "/pulls/"
 
-// splitPull splits one pull-scoped base into its repository base and number.
 func splitPull(base string) (repo, number string) {
 	repo, number, ok := strings.CutLast(base, pullsMark)
 	if !ok {
@@ -190,7 +181,6 @@ func ReactionsURL(base, id string) (string, bool) {
 	return comment + "/reactions", ok
 }
 
-// numericID reports whether s is a plain positive decimal id.
 func numericID(s string) bool {
 	n, err := strconv.Atoi(s)
 	return err == nil && n > 0 && strconv.Itoa(n) == s
@@ -321,8 +311,6 @@ func Resolution(comment map[string]any) (resolved, unreadable bool) {
 	}
 }
 
-// namesUser reports whether a user object carries the member the host always
-// sets: a login, or a positive numeric id.
 func namesUser(user map[string]any) bool {
 	if login, ok := user["login"].(string); ok && login != "" {
 		return true
@@ -359,8 +347,6 @@ func Conversations(comments []map[string]any) [][]map[string]any {
 	return out
 }
 
-// conversationOf reads the place a comment hangs on, reporting whether it
-// names enough of one to be grouped.
 func conversationOf(comment map[string]any) (conversationKey, bool) {
 	review := comment["pull_request_review_id"]
 	key := conversationKey{review: jq.Interp(review), path: jq.StrOf(comment["path"])}
@@ -370,7 +356,6 @@ func conversationOf(comment map[string]any) (conversationKey, bool) {
 }
 
 func olderComment(a, b map[string]any) int {
-	// An unreadable time compares as the zero time, which leaves the id to order.
 	at, _ := time.Parse(time.RFC3339, jq.StrOf(a["created_at"])) //nolint:errcheck // see above
 	bt, _ := time.Parse(time.RFC3339, jq.StrOf(b["created_at"])) //nolint:errcheck // see above
 	aid, _ := jq.IntOf(a["id"])

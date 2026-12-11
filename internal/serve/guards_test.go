@@ -16,15 +16,6 @@ import (
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 )
 
-// Local writes are on by default, so every write route sits behind the same
-// guards a rebinding page or a cross-site form would have to beat: a Host that
-// names the listen address, an allowlisted Origin, the session token, the
-// per-session CSRF token, and a JSON body. These tests drive every write route
-// with each guard broken in turn; the refusal must come before any handler
-// runs, any store is touched, or any runner is called.
-
-// guardedServer is a writable server (host posting on, the widest surface)
-// whose runners fail the test if a refused request ever reaches one.
 func guardedServer(t *testing.T) (ts *httptest.Server, server *Server, root string, runs *atomic.Int32) {
 	t.Helper()
 	root = writeFixture(t, fixtureFiles())
@@ -52,8 +43,6 @@ func guardedServer(t *testing.T) (ts *httptest.Server, server *Server, root stri
 	return ts, server, root, runs
 }
 
-// guardCase breaks one guard. mutate edits the otherwise fully valid write
-// request: host is the Host header, headers the rest.
 type guardCase struct {
 	name   string
 	mutate func(host *string, headers map[string]string)
@@ -96,8 +85,6 @@ func guardCases() []guardCase {
 	}
 }
 
-// guardedPost sends one write with the given Host and headers, a `{}` body, and
-// the "token in the query" case spelled onto the URL.
 func guardedPost(t *testing.T, ts *httptest.Server, path, host string, headers map[string]string) result {
 	t.Helper()
 	if query, ok := headers["X-Query"]; ok {
@@ -124,10 +111,6 @@ func guardedPost(t *testing.T, ts *httptest.Server, path, host string, headers m
 	return result{status: resp.StatusCode, header: resp.Header, body: body}
 }
 
-// TestWriteGuardsRefuseEveryBrokenGuardOnEveryRoute is the matrix: each of the
-// six write routes against each broken guard. A refused request changes no
-// file, queues no job, and calls no runner.
-//
 //nolint:revive // the route-by-guard matrix reads as one assertion block
 func TestWriteGuardsRefuseEveryBrokenGuardOnEveryRoute(t *testing.T) {
 	t.Parallel()
@@ -153,10 +136,6 @@ func TestWriteGuardsRefuseEveryBrokenGuardOnEveryRoute(t *testing.T) {
 	assertNoJobs(t, server, root, before)
 }
 
-// TestWriteGuardsAcceptTheFullCredentialSet is the control for the matrix: the
-// same request with every guard satisfied gets past all of them (it reaches its
-// handler, so it is anything but a guard refusal).
-//
 //nolint:revive // the route-by-reason scan reads as one assertion block
 func TestWriteGuardsAcceptTheFullCredentialSet(t *testing.T) {
 	t.Parallel()
@@ -176,13 +155,9 @@ func TestWriteGuardsAcceptTheFullCredentialSet(t *testing.T) {
 	}
 }
 
-// TestReadRoutesRefuseForeignHostAndOrigin pins the Host and Origin gate on
-// the read side too: a rebinding page must not read a session out of a route
-// either, so the gate sits in front of the whole mux.
 func TestReadRoutesRefuseForeignHostAndOrigin(t *testing.T) {
 	t.Parallel()
 	ts, _, _, _ := guardedServer(t)
-	// /v1/events streams: without the gate a request would hang, not fail.
 	ts.Client().Timeout = 5 * time.Second
 	for _, path := range []string{"/", "/v1/health", "/v1/bundles", "/v1/jobs/abc", "/v1/events"} {
 		if got := call(t, ts, http.MethodGet, path, "attacker.test:47123", bearer()); got.status != http.StatusForbidden ||
@@ -198,11 +173,6 @@ func TestReadRoutesRefuseForeignHostAndOrigin(t *testing.T) {
 	}
 }
 
-// TestWildcardBindAllowlistsOnlyLoopback pins what the manual promises: a
-// wildcard bind (--host 0.0.0.0 or ::) never allowlists its own wildcard
-// spelling, because a browser can reach http://0.0.0.0:<port>; only the
-// loopback names (plus a concrete interface address) are accepted.
-//
 //nolint:revive // the per-bind table reads as one assertion block
 func TestWildcardBindAllowlistsOnlyLoopback(t *testing.T) {
 	t.Parallel()
@@ -232,8 +202,6 @@ func TestWildcardBindAllowlistsOnlyLoopback(t *testing.T) {
 	}
 }
 
-// assertAllowlisted checks one spelling against both the Host and the Origin
-// allowlist of a server bound to bind.
 func assertAllowlisted(t *testing.T, server *Server, bind, spelling string, want bool) {
 	t.Helper()
 	if got := server.hostAllowed(spelling); got != want {

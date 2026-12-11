@@ -2,10 +2,6 @@
 
 package verify_test
 
-// End-to-end proof of what a patch-path receipt binds: the real watchdog,
-// real git, and a receipt naming the tree of the content the command ran on —
-// a snapshot checkout, not the user's checkout.
-
 import (
 	"context"
 	"encoding/json"
@@ -22,15 +18,10 @@ import (
 	"github.com/stainless-code/verdict/internal/verify"
 )
 
-// TestVerifyPatchReceiptNamesContent pins what the receipt's tree covers:
-// the index paths, as the bundle's diff does. verdict's own state (bundle,
-// loop receipts, the generated .gitignore) leaves it at HEAD's tree, and so
-// does an untracked file — a regression test or the KB under .verdict/ —
-// until `git add -N` makes it content.
 func TestVerifyPatchReceiptNamesContent(t *testing.T) {
 	for _, tc := range []struct {
-		name, extra string // extra is a .verdict-relative file written untracked
-		intent      bool   // git add -N the extra file
+		name, extra string
+		intent      bool
 		isHeadTree  bool
 	}{
 		{name: "state-and-generated-gitignore", extra: ".gitignore", isHeadTree: true},
@@ -51,8 +42,6 @@ func TestVerifyPatchReceiptNamesContent(t *testing.T) {
 	}
 }
 
-// requireReceiptTree checks the receipt names the checkout's content tree,
-// and whether that is HEAD's.
 func requireReceiptTree(t *testing.T, root, tree string, isHeadTree bool) {
 	t.Helper()
 	headTree := gitOrFatal(t, root, "rev-parse", "HEAD^{tree}")
@@ -61,10 +50,6 @@ func requireReceiptTree(t *testing.T, root, tree string, isHeadTree bool) {
 	}
 }
 
-// TestVerifyPatchReceiptLeavesOutUntracked pins that a VERIFIED claim is
-// never backed by content no reviewer saw: an untracked source file — outside
-// the bundle's diff — is neither in the receipt's tree nor in the snapshot
-// the command runs in, and verify names it.
 func TestVerifyPatchReceiptLeavesOutUntracked(t *testing.T) {
 	root := committedRepo(t)
 	writeTreeFile(t, root, "helper.go", "package main\n")
@@ -79,11 +64,6 @@ func TestVerifyPatchReceiptLeavesOutUntracked(t *testing.T) {
 	}
 }
 
-// TestVerifyRunsNoRepositoryHooks pins that making the snapshot runs no code
-// the checkout controls: with core.hooksPath at a committed .husky directory
-// (PR content) and a post-checkout and post-index-change hook there and in
-// .git/hooks, each writing a marker outside the repository, verify leaves no
-// marker behind.
 func TestVerifyRunsNoRepositoryHooks(t *testing.T) {
 	root := committedRepo(t)
 	markers := t.TempDir()
@@ -103,8 +83,6 @@ func TestVerifyRunsNoRepositoryHooks(t *testing.T) {
 	}
 }
 
-// writeHooks writes, under root's dir, a post-checkout, post-index-change,
-// and reference-transaction hook that each touch a marker in markers.
 func writeHooks(t *testing.T, root, dir, markers string) {
 	t.Helper()
 	for _, hook := range []string{"post-checkout", "post-index-change", "reference-transaction"} {
@@ -115,7 +93,6 @@ func writeHooks(t *testing.T, root, dir, markers string) {
 	}
 }
 
-// clearDir empties dir.
 func clearDir(t *testing.T, dir string) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -129,10 +106,6 @@ func clearDir(t *testing.T, dir string) {
 	}
 }
 
-// TestVerifyRunsOnSnapshotContent pins that the command tests the content the
-// receipt names, uncommitted edits included, in a snapshot: a command that
-// checks out and restores the file there still sees the edit, and the user's
-// checkout keeps it — nothing the command does changes what was tested.
 func TestVerifyRunsOnSnapshotContent(t *testing.T) {
 	root := committedRepo(t)
 	writeTreeFile(t, root, "marker.txt", "uncommitted edit\n")
@@ -157,8 +130,6 @@ func TestVerifyRunsOnSnapshotContent(t *testing.T) {
 	}
 }
 
-// committedRepo is a repository with one committed marker.txt and a
-// patch.json whose verify command passes.
 func committedRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -172,11 +143,6 @@ func committedRepo(t *testing.T) string {
 	return root
 }
 
-// contentTree computes the checkout's content tree with plain git — the
-// user's index with every tracked entry's working-tree bytes (`add -u`),
-// verdict's state restored to HEAD — through a throwaway copy of the index,
-// independently of the code under test. The fixtures carry no conversions,
-// so git's clean form is the bytes on disk.
 func contentTree(t *testing.T, root string) string {
 	t.Helper()
 	index := filepath.Join(t.TempDir(), "index")
@@ -191,7 +157,6 @@ func contentTree(t *testing.T, root string) string {
 		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+index)
-		// A descendant holding the output pipe cannot hang the read (GO-CONC-06).
 		cmd.WaitDelay = 10 * time.Second
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -215,8 +180,6 @@ func writeTreeFile(t *testing.T, root, rel, body string) {
 	}
 }
 
-// runPatchVerify runs the patch-path CLI at root and returns the receipt it
-// wrote and the human and diagnostic output.
 func runPatchVerify(t *testing.T, root string) (core.VerifyReceipt, string) {
 	t.Helper()
 	t.Chdir(root)

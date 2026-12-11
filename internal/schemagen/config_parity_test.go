@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/schemacheck"
 )
 
-// paritySchema returns the generated config schema decoded for the
-// in-memory checker: the schema under test is the generator output, so
-// this test fails when types, schema, and runtime drift apart.
 func paritySchema(t *testing.T) any {
 	t.Helper()
 	files, err := Generate()
@@ -31,8 +28,6 @@ func paritySchema(t *testing.T) any {
 	return nil
 }
 
-// parityViolations validates one candidate document against the generated
-// schema, failing the test when the document is not JSON.
 func parityViolations(t *testing.T, schema any, doc string) []schemacheck.Violation {
 	t.Helper()
 	value, err := schemacheck.Decode([]byte(doc))
@@ -42,8 +37,6 @@ func parityViolations(t *testing.T, schema any, doc string) []schemacheck.Violat
 	return schemacheck.Validate(schema, schema, value)
 }
 
-// TestSchemaParityValid pins documents both sides accept, including
-// omitted optionals: absent keys take defaults and never refuse.
 func TestSchemaParityValid(t *testing.T) {
 	schema := paritySchema(t)
 	docs := []string{
@@ -65,10 +58,6 @@ func TestSchemaParityValid(t *testing.T) {
 	}
 }
 
-// TestSchemaParityStructural pins the structural contract both sides
-// enforce: null-widened optionals, unknown fields (including inside
-// closed $defs and typed profile values), wrong enums, empty required
-// arrays, and out-of-range scalars refuse on both sides.
 func TestSchemaParityStructural(t *testing.T) {
 	schema := paritySchema(t)
 	tests := []struct {
@@ -121,11 +110,6 @@ func TestSchemaParityStructural(t *testing.T) {
 	}
 }
 
-// TestSchemaStructuralExclusivity pins the scope presence contract on both
-// sides: a scope needs at least one of profile, defaults, or requirements,
-// and never combines profile with inline defaults. The generator emits the
-// anyOf/not pair and the parser enforces the same rule, so these fixtures
-// must fail schema validation and parser acceptance alike.
 func TestSchemaStructuralExclusivity(t *testing.T) {
 	schema := paritySchema(t)
 	tests := []struct {
@@ -147,12 +131,6 @@ func TestSchemaStructuralExclusivity(t *testing.T) {
 	}
 }
 
-// TestSchemaSemanticOnly pins the rules that stay runtime-specific: dynamic
-// profile references (the vocabulary is user-defined, so no schema can
-// enumerate it), duplicate keys (JSON objects collapse them before
-// validation, so the parser's duplicate-key refusal has no schema
-// counterpart by construction), and value portability (globs, thresholds)
-// the parser reports naming the path and the rule.
 func TestSchemaSemanticOnly(t *testing.T) {
 	schema := paritySchema(t)
 	tests := []struct {
@@ -177,8 +155,6 @@ func TestSchemaSemanticOnly(t *testing.T) {
 	}
 }
 
-// checkConfigRefusal asserts Parse refuses doc with the typed code naming
-// the fragment.
 func checkConfigRefusal(t *testing.T, doc, code, fragment string) {
 	t.Helper()
 	_, ref := config.Parse([]byte(doc))
@@ -193,9 +169,6 @@ func checkConfigRefusal(t *testing.T, doc, code, fragment string) {
 	}
 }
 
-// TestSchemaFixedStructure pins the structural obligations the generator
-// must hold for the semantic contract: every fixed-shape $def is closed
-// and profile values validate through the typed reference.
 func TestSchemaFixedStructure(t *testing.T) {
 	doc, ok := paritySchema(t).(map[string]any)
 	if !ok {
@@ -222,8 +195,6 @@ func TestSchemaFixedStructure(t *testing.T) {
 	}
 }
 
-// assertClosedDef reports when one $def is missing or admits undeclared
-// properties.
 func assertClosedDef(t *testing.T, defs map[string]any, name string) {
 	t.Helper()
 	def, ok := defs[name].(map[string]any)
@@ -236,8 +207,6 @@ func assertClosedDef(t *testing.T, defs map[string]any, name string) {
 	}
 }
 
-// defaultsProperties walks the generated config schema down to the defaults
-// object's properties, failing when any step is missing or misshapen.
 func defaultsProperties(t *testing.T) map[string]any {
 	t.Helper()
 	doc, ok := paritySchema(t).(map[string]any)
@@ -259,8 +228,6 @@ func defaultsProperties(t *testing.T) map[string]any {
 	return props
 }
 
-// TestSchemaNullFree pins the no-widening rule: optional defaults carry no
-// null branch, so a present null refuses on both sides.
 func TestSchemaNullFree(t *testing.T) {
 	props := defaultsProperties(t)
 	optional := []string{

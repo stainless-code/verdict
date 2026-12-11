@@ -31,20 +31,11 @@ func SettingsPath(home, xdg string) string {
 	return filepath.Join(base, "verdict", "settings.json")
 }
 
-// Personal settings keep the existing file path (the operator settings
-// file) and gain four optional sections: review, spend, privacy, and the
-// explicit org pack list. This foundation slice models and parses those
-// sections and wires them into the resolver; the CLI prefs layer keeps its
-// existing behavior and adopts these sections in a later consumer slice.
-
 // PersonalSpend holds the operator authorization limit and the strictness
 // guards, plus the price table a token-only agent CLI is measured against.
 // The repository can never raise the personal limit: spend is a constraint,
 // never a default.
 type PersonalSpend struct {
-	// Prices are the model prices the operator set, keyed by model. Verdict
-	// ships no prices: an agent CLI that reports its cost needs none, and one
-	// that reports only token usage is priced only from here.
 	Prices               map[string]agentcatalog.PriceOverride
 	BudgetUSD            *float64
 	MonthlyBudgetUSD     *float64
@@ -63,16 +54,8 @@ type PersonalPrivacy struct {
 // trust decision, not a preference: anything listening on a listed loopback
 // port, and any account behind a listed host, is reachable by the agent.
 type PersonalSandbox struct {
-	// LoopbackPorts are the local services a launch may reach — a local model
-	// server, typically.
-	LoopbackPorts []int
-	// EgressHosts are the extra `host:port` destinations a Linux launch may
-	// reach beyond its agent's own provider hosts. A macOS launch's network is
-	// open, so they change nothing there.
-	EgressHosts []string
-	// ReviewUnixSockets and VerifyUnixSockets let a Linux review launch, or a
-	// `verify --sandbox` command, make unix sockets, and so connect to any in
-	// its view.
+	LoopbackPorts     []int
+	EgressHosts       []string
 	ReviewUnixSockets bool
 	VerifyUnixSockets bool
 }
@@ -81,25 +64,16 @@ type PersonalSandbox struct {
 // the same launch fields as a shipped row; Source is set by the run service,
 // never by the document.
 type PersonalAgent struct {
-	Name       string
-	Binary     string
-	PromptFlag string
-	ModelFlag  string
-	Install    string
-	ProbeMatch string
-	// Shell is "none" when you declare that the agent, as you launch it, gives
-	// its model no shell. Without it a review of the agent needs
-	// --allow-agent-shell.
-	Shell     string
-	Args      []string
-	ProbeArgs []string
-	// StatePaths are the agent's own state paths, relative to HOME, which a
-	// review launch in verdict's OS sandbox may write: the same shape as a
-	// shipped row's (a trailing `*` names a prefix).
-	StatePaths []string
-	// EgressHosts are the agent's provider hosts as `host:port`. Declaring
-	// them states that its client honors the proxy variables, without which
-	// a Linux review launch of it refuses.
+	Name        string
+	Binary      string
+	PromptFlag  string
+	ModelFlag   string
+	Install     string
+	ProbeMatch  string
+	Shell       string
+	Args        []string
+	ProbeArgs   []string
+	StatePaths  []string
 	EgressHosts []string
 }
 
@@ -111,32 +85,26 @@ type PersonalAgent struct {
 //
 //nolint:govet // the sections read in resolver order
 type PersonalSettings struct {
-	Review  Partial
-	Spend   PersonalSpend
-	Privacy PersonalPrivacy
-	Sandbox PersonalSandbox
-	Packs   []string
-	Agents  []PersonalAgent
-	// Extensions is the allowlist of external programs, in name order.
+	Review     Partial
+	Spend      PersonalSpend
+	Privacy    PersonalPrivacy
+	Sandbox    PersonalSandbox
+	Packs      []string
+	Agents     []PersonalAgent
 	Extensions []PersonalExtension
 }
 
-// spendPath addresses the personal spend constraint section.
 const spendPath = "$.spend"
 
-// packsPath addresses the explicit org pack list: directories, never a scan.
 const packsPath = "$.packs"
 
-// agentsPath addresses the operator-defined run agents: prefs only.
 const (
 	agentsPath = "$.agents"
 	pathDot    = "."
 )
 
-// sandboxPath addresses the review sandbox allowance section.
 const sandboxPath = "$.sandbox"
 
-// loopbackPortsPath and the others address the sandbox allowance's members.
 const (
 	loopbackPortsPath = sandboxPath + pathDot + "loopback_ports"
 	egressHostsPath   = sandboxPath + pathDot + "egress_hosts"
@@ -144,24 +112,17 @@ const (
 	verifySocketsKey  = "verify_unix_sockets"
 )
 
-// Loopback port bounds: a JSON integer inside the TCP port range, and a cap on
-// how many the allowance may list. Each port renders about 60 bytes into the
-// review profile, so an unbounded list could hand sandbox-exec a profile of
-// megabytes to compile: the cap keeps a refusal legible instead.
 const (
 	minLoopbackPort  = 1
 	maxLoopbackPort  = 65535
 	maxLoopbackPorts = 64
 )
 
-// Shared diagnostics for the closed agents shape.
 const (
 	wantObjectMsg = "want an object, got %s"
 	binaryField   = ".binary"
 )
 
-// agentNamePattern is the published name vocabulary: a lowercase slug that
-// starts with an alphanumeric byte.
 var agentNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // ParsePersonal reads the personal sections in the same fixed order as
@@ -189,9 +150,6 @@ func ParsePersonal(raw []byte) (*PersonalSettings, *core.RefusalError) {
 	return buildPersonal(root)
 }
 
-// checkPersonalUnknown refuses unknown fixed-shape keys and a non-string
-// $schema. It runs after the credential scan, matching the repository
-// parser's fixed order.
 func checkPersonalUnknown(root map[string]any) *core.RefusalError {
 	if raw, ok := root["$schema"]; ok {
 		if _, isStr := raw.(string); !isStr {
@@ -204,11 +162,6 @@ func checkPersonalUnknown(root map[string]any) *core.RefusalError {
 	return checkPersonalSections(root)
 }
 
-// checkPersonalSections walks the typed personal sections when present. The
-// review section carries the same defaults shape as the repository layer, so it
-// gets the same recursive walk: checking only its top level let a misspelled
-// kb_policy member keep the built-in threshold while the identical typo in
-// .verdict/config.json refused typed.
 func checkPersonalSections(root map[string]any) *core.RefusalError {
 	if ref := checkPresent(root, personalSectionReview, func(raw any) *core.RefusalError {
 		return checkDefaultsKeys(raw, "$."+personalSectionReview)
@@ -236,9 +189,6 @@ func checkPersonalSections(root map[string]any) *core.RefusalError {
 	return checkPresent(root, personalSectionExtensions, checkExtensionKeys)
 }
 
-// checkPriceRowKeys refuses an unknown key inside one operator price row: a
-// misspelled `cached_input` would otherwise price every cached token at the
-// full input rate.
 func checkPriceRowKeys(raw any) *core.RefusalError {
 	spendObj, ok := raw.(map[string]any)
 	if !ok {
@@ -260,8 +210,6 @@ func checkPriceRowKeys(raw any) *core.RefusalError {
 	return nil
 }
 
-// checkAgentKeys refuses unknown keys and wrong shapes inside the agents
-// section before the semantic pass reads any field.
 func checkAgentKeys(raw any) *core.RefusalError {
 	obj, ok := raw.(map[string]any)
 	if !ok {
@@ -281,14 +229,10 @@ func checkAgentKeys(raw any) *core.RefusalError {
 	return nil
 }
 
-// agentRefuse keeps every agents-section diagnostic in the settings refusal
-// family, with the JSON path the operator has to edit.
 func agentRefuse(path, format string, args ...any) *core.RefusalError {
 	return refuse(CodeBadSettings, "%s: %s", path, fmt.Sprintf(format, args...))
 }
 
-// checkPresent runs one section check when the key is present; absent reads
-// clean and the semantic pass names anything else.
 func checkPresent(root map[string]any, key string, check func(any) *core.RefusalError) *core.RefusalError {
 	raw, ok := root[key]
 	if !ok {
@@ -297,8 +241,6 @@ func checkPresent(root map[string]any, key string, check func(any) *core.Refusal
 	return check(raw)
 }
 
-// flatKeys refuses unknown keys at one level, deferring shape errors to the
-// semantic pass.
 func flatKeys(path string, fields []string) func(any) *core.RefusalError {
 	return func(raw any) *core.RefusalError {
 		obj, isObj := raw.(map[string]any)
@@ -309,8 +251,6 @@ func flatKeys(path string, fields []string) func(any) *core.RefusalError {
 	}
 }
 
-// buildPersonal validates the three sections and constructs the typed
-// personal layer.
 func buildPersonal(root map[string]any) (*PersonalSettings, *core.RefusalError) {
 	out := &PersonalSettings{}
 	builders := []struct {
@@ -346,8 +286,6 @@ func buildPersonal(root map[string]any) (*PersonalSettings, *core.RefusalError) 
 			return assignSection(&out.Extensions, val, ref)
 		}},
 	}
-	// The section order is fixed: it decides which refusal a document
-	// with several violations reports first.
 	for _, b := range builders {
 		raw, ok := root[b.key]
 		if !ok {
@@ -360,8 +298,6 @@ func buildPersonal(root map[string]any) (*PersonalSettings, *core.RefusalError) 
 	return out, nil
 }
 
-// assignSection stores one successfully parsed personal section and
-// forwards its refusal: a refused section contributes nothing.
 func assignSection[T any](dst *T, val T, ref *core.RefusalError) *core.RefusalError {
 	if ref != nil {
 		return ref
@@ -370,9 +306,6 @@ func assignSection[T any](dst *T, val T, ref *core.RefusalError) *core.RefusalEr
 	return nil
 }
 
-// buildPersonalReview validates the personal review defaults: every
-// defaults key except budget_usd, which refuses here as misplaced.
-// Absent reads as no personal review layer.
 func buildPersonalReview(raw any) (Partial, *core.RefusalError) {
 	var zero Partial
 	obj, ref := asObject(raw, "$.review")
@@ -392,8 +325,6 @@ func buildPersonalReview(raw any) (Partial, *core.RefusalError) {
 	return partialFromDefaults(defaults), nil
 }
 
-// buildPersonalSpend validates the spend constraint section. Absent
-// reads as no spend constraint.
 func buildPersonalSpend(raw any) (PersonalSpend, *core.RefusalError) {
 	var zero PersonalSpend
 	obj, ref := asObject(raw, spendPath)
@@ -420,12 +351,8 @@ func buildPersonalSpend(raw any) (PersonalSpend, *core.RefusalError) {
 	return out, nil
 }
 
-// pricesKey is the spend section's price table: the operator's per-model
-// rates, the only prices a token-only agent CLI is measured against.
 const pricesKey = "prices"
 
-// buildPrices reads the operator's price table. Absent reads as no price at
-// all, which prices nothing rather than everything.
 func buildPrices(obj map[string]any, path string) (map[string]agentcatalog.PriceOverride, *core.RefusalError) {
 	raw, ok := obj[pricesKey]
 	if !ok {
@@ -450,9 +377,6 @@ func buildPrices(obj map[string]any, path string) (map[string]agentcatalog.Price
 	return out, nil
 }
 
-// buildPriceRow validates one model's three rates: USD per million tokens,
-// parsed the way every other amount is, with a zero rate only where a free
-// tier exists (cached input).
 func buildPriceRow(raw any, path string) (agentcatalog.PriceOverride, *core.RefusalError) {
 	var zero agentcatalog.PriceOverride
 	obj, ref := asObject(raw, path)
@@ -484,9 +408,6 @@ func buildPriceRow(raw any, path string) (agentcatalog.PriceOverride, *core.Refu
 	return agentcatalog.PriceOverride{InputUSD: input, CachedInputUSD: cached, OutputUSD: output}, nil
 }
 
-// priceRate reads one required rate as a nonnegative decimal literal, in the
-// canonical form the price arithmetic parses. presentValue names a missing
-// key as a wrong type, so the pair is checked before it is read.
 func priceRate(obj map[string]any, key, path string) (string, *big.Rat, *core.RefusalError) {
 	if _, ok := obj[key]; !ok {
 		return "", nil, refuse(CodeBadConfig, "%s: %s is required (USD per million tokens)", path, key)
@@ -502,7 +423,6 @@ func priceRate(obj map[string]any, key, path string) (string, *big.Rat, *core.Re
 	return spend.FormatRat(rat), rat, nil
 }
 
-// presentBool reads one optional boolean key: absent reads false.
 func presentBool(obj map[string]any, key, path string) (bool, *core.RefusalError) {
 	val, ref := presentValue(obj, key, path, asBool)
 	if ref != nil || val == nil {
@@ -526,9 +446,6 @@ func BuiltinAgentNames() []string {
 	}
 }
 
-// buildPersonalAgents validates the closed operator-agent shape. Names are
-// read in sorted order so one malformed document always yields the same first
-// diagnostic. Every failure names the agents key and the offending field.
 func buildPersonalAgents(raw any) ([]PersonalAgent, *core.RefusalError) {
 	obj, ok := raw.(map[string]any)
 	if !ok {
@@ -546,7 +463,6 @@ func buildPersonalAgents(raw any) ([]PersonalAgent, *core.RefusalError) {
 	return out, nil
 }
 
-// buildAgentRow validates one named row and fills its defaults.
 func buildAgentRow(name string, raw any, builtins []string) (PersonalAgent, *core.RefusalError) {
 	path := agentsPath + pathDot + name
 	if !agentNamePattern.MatchString(name) {
@@ -575,14 +491,10 @@ func buildAgentRow(name string, raw any, builtins []string) (PersonalAgent, *cor
 		Name: name, Binary: binary, Args: args, PromptFlag: prompt,
 		ModelFlag: model, Install: install,
 	}
-	// A separate statement: the order in which a return list evaluates `row`
-	// against the call that fills it is unspecified.
 	ref = agentLaunchFields(entry, path, &row)
 	return row, ref
 }
 
-// agentLaunchFields reads the optional identity probe, state paths, and
-// egress hosts into row.
 func agentLaunchFields(entry map[string]any, path string, row *PersonalAgent) *core.RefusalError {
 	var ref *core.RefusalError
 	if row.ProbeArgs, row.ProbeMatch, ref = agentProbeFields(entry, path); ref != nil {
@@ -598,8 +510,6 @@ func agentLaunchFields(entry map[string]any, path string, row *PersonalAgent) *c
 	return ref
 }
 
-// agentShell reads the optional shell declaration. "none" is the only claim
-// there is to make: anything else is what an absent key already says.
 func agentShell(entry map[string]any, path string) (string, *core.RefusalError) {
 	if _, ok := entry["shell"]; !ok {
 		return "", nil
@@ -615,7 +525,6 @@ func agentShell(entry map[string]any, path string) (string, *core.RefusalError) 
 	return shell, nil
 }
 
-// agentEgressHosts reads the optional provider host list.
 func agentEgressHosts(entry map[string]any, path string) ([]string, *core.RefusalError) {
 	hosts, ref := agentStringArray(entry, "egress_hosts", path)
 	if ref != nil {
@@ -646,8 +555,6 @@ func agentOptionalFields(entry map[string]any, path string) (prompt, model, inst
 	return prompt, model, install, ref
 }
 
-// agentStatePaths reads the optional state path list: each a clean path
-// below HOME in slash form, optionally ending in `*`.
 func agentStatePaths(entry map[string]any, path string) ([]string, *core.RefusalError) {
 	paths, ref := agentStringArray(entry, "state_locations", path)
 	if ref != nil {
@@ -661,9 +568,6 @@ func agentStatePaths(entry map[string]any, path string) ([]string, *core.Refusal
 	return paths, nil
 }
 
-// agentBinary requires a non-blank name on PATH or an absolute path, so a
-// prefs file cannot name a relative executable the agent might resolve inside
-// a reviewed repository.
 func agentBinary(entry map[string]any, path string) (string, *core.RefusalError) {
 	raw, ok := entry["binary"]
 	if !ok {
@@ -682,13 +586,10 @@ func agentBinary(entry map[string]any, path string) (string, *core.RefusalError)
 	return binary, nil
 }
 
-// agentArgs reads the optional argument list, defaulting to an empty one.
 func agentArgs(entry map[string]any, path string) ([]string, *core.RefusalError) {
 	return agentStringArray(entry, "args", path)
 }
 
-// agentProbeFields reads the optional identity check. A probe without a match
-// cannot identify anything, so the pair is validated at the prefs boundary.
 func agentProbeFields(entry map[string]any, path string) (args []string, match string, ref *core.RefusalError) {
 	_, present := entry["probe_args"]
 	if present {
@@ -707,8 +608,6 @@ func agentProbeFields(entry map[string]any, path string) (args []string, match s
 	return args, match, nil
 }
 
-// agentProbeArgs reads a configured probe's argument list; a present but
-// empty list would silently disable the identity check at launch.
 func agentProbeArgs(entry map[string]any, path string) ([]string, *core.RefusalError) {
 	args, ref := agentStringArray(entry, "probe_args", path)
 	if ref != nil {
@@ -720,7 +619,6 @@ func agentProbeArgs(entry map[string]any, path string) ([]string, *core.RefusalE
 	return args, nil
 }
 
-// agentStringArray reads one optional array of strings, defaulting to empty.
 func agentStringArray(entry map[string]any, key, path string) ([]string, *core.RefusalError) {
 	raw, ok := entry[key]
 	if !ok {
@@ -741,7 +639,6 @@ func agentStringArray(entry map[string]any, key, path string) ([]string, *core.R
 	return out, nil
 }
 
-// agentOptionalString reads one optional string field, defaulting to empty.
 func agentOptionalString(entry map[string]any, key, path string) (string, *core.RefusalError) {
 	raw, ok := entry[key]
 	if !ok {
@@ -754,8 +651,6 @@ func agentOptionalString(entry map[string]any, key, path string) (string, *core.
 	return value, nil
 }
 
-// buildPersonalPacks validates the explicit org pack directory list. An
-// absent key reads as no org layer; there is no directory scan.
 func buildPersonalPacks(raw any) ([]string, *core.RefusalError) {
 	items, ref := asArray(raw, packsPath)
 	if ref != nil {
@@ -772,8 +667,6 @@ func buildPersonalPacks(raw any) ([]string, *core.RefusalError) {
 	return out, nil
 }
 
-// buildPersonalPrivacy validates the privacy exclusion globs. Absent
-// reads as no exclusions.
 func buildPersonalPrivacy(raw any) (PersonalPrivacy, *core.RefusalError) {
 	var zero PersonalPrivacy
 	obj, ref := asObject(raw, "$.privacy")
@@ -791,12 +684,6 @@ func buildPersonalPrivacy(raw any) (PersonalPrivacy, *core.RefusalError) {
 	return PersonalPrivacy{Exclusions: exclusions}, nil
 }
 
-// buildPersonalSandbox validates the sandbox allowance. Absent reads as no
-// allowance. A document that names anything but a port — a string, a
-// fraction, a value outside 1-65535 — refuses rather than reviewing with a
-// list the operator did not write, so a typo narrows the allowance, never
-// widens it. A repeated port renders one more allow for the same port, which
-// adds nothing.
 func buildPersonalSandbox(raw any) (PersonalSandbox, *core.RefusalError) {
 	var zero, out PersonalSandbox
 	obj, ref := asObject(raw, sandboxPath)
@@ -812,7 +699,6 @@ func buildPersonalSandbox(raw any) (PersonalSandbox, *core.RefusalError) {
 	return out, nil
 }
 
-// buildSocketAllowances reads the two unix socket booleans into out.
 func buildSocketAllowances(obj map[string]any, out *PersonalSandbox) *core.RefusalError {
 	for _, allowance := range []struct {
 		to  *bool
@@ -831,7 +717,6 @@ func buildSocketAllowances(obj map[string]any, out *PersonalSandbox) *core.Refus
 	return nil
 }
 
-// buildNetworkAllowances reads the host and port lists into out.
 func buildNetworkAllowances(obj map[string]any, out *PersonalSandbox) *core.RefusalError {
 	var ref *core.RefusalError
 	if rawHosts, ok := obj["egress_hosts"]; ok {
@@ -847,7 +732,6 @@ func buildNetworkAllowances(obj map[string]any, out *PersonalSandbox) *core.Refu
 	return nil
 }
 
-// buildLoopbackPorts validates the port list.
 func buildLoopbackPorts(raw any) ([]int, *core.RefusalError) {
 	items, ref := asArray(raw, loopbackPortsPath)
 	if ref != nil {
@@ -868,8 +752,6 @@ func buildLoopbackPorts(raw any) ([]int, *core.RefusalError) {
 	return ports, nil
 }
 
-// buildEgressHosts validates the extra destinations, failing closed as the
-// port list does.
 func buildEgressHosts(raw any) ([]string, *core.RefusalError) {
 	items, ref := asArray(raw, egressHostsPath)
 	if ref != nil {
@@ -895,8 +777,6 @@ func buildEgressHosts(raw any) ([]string, *core.RefusalError) {
 	return out, nil
 }
 
-// settingsRefusal keeps one diagnostic in the settings refusal family with the
-// JSON path the operator has to edit.
 func settingsRefusal(ref *core.RefusalError) *core.RefusalError {
 	if ref == nil {
 		return nil
@@ -921,9 +801,6 @@ func LoadPersonal(path string) (*PersonalSettings, *core.RefusalError) {
 	return settings, namedRefusal("settings file "+path, ref)
 }
 
-// linksNowhere reports a settings file, or its directory, that is a link to
-// nothing. The spend ceilings live there, so it is a broken file to refuse,
-// never an operator who set none.
 func linksNowhere(path string) bool {
 	for _, at := range []string{path, filepath.Dir(path)} {
 		info, err := os.Lstat(at)
@@ -936,7 +813,6 @@ func linksNowhere(path string) bool {
 	return false
 }
 
-// personalSections are the settings sections this parser owns.
 var personalSections = []string{
 	personalSectionReview, personalSectionSpend, personalSectionPrivacy,
 	personalSectionPacks, personalSectionAgents, personalSectionSandbox,
@@ -963,9 +839,6 @@ func ValidatePersonalSections(doc map[string]any) *core.RefusalError {
 	return ref
 }
 
-// credentialScanPersonal runs the credential scan over a personal document.
-// Agent, extension and tool names are user-defined keys: they are exempt, but
-// each definition still scans as a fixed-shape object.
 func credentialScanPersonal(root map[string]any) *core.RefusalError {
 	creds := make(map[string]bool, len(CredentialKeys))
 	for _, k := range CredentialKeys {
@@ -1015,8 +888,6 @@ func scanAgentDefinitionCredentials(name string, raw any, path string, creds map
 	return scanCredentialObject(def, childPath, creds, false)
 }
 
-// scanExtensionCredentialDefinitions exempts both levels of operator-chosen
-// names: the extensions, and the tools each one pins.
 func scanExtensionCredentialDefinitions(raw any, path string, creds map[string]bool) *core.RefusalError {
 	defs, ok := raw.(map[string]any)
 	if !ok {

@@ -11,7 +11,6 @@ import (
 	skillfs "github.com/stainless-code/verdict"
 )
 
-// promptCopy is the exact one-line description each task advertises to hosts.
 var promptCopy = map[string]string{
 	"address-reviews":    "Address review threads with verified fixes and one reply per thread.",
 	"build":              "Implement a change, self-review the diff before commit, and open the PR.",
@@ -34,7 +33,6 @@ type promptResult struct {
 	} `json:"messages"`
 }
 
-// TestPromptsListSnapshot pins the advertised names and their user-facing copy.
 func TestPromptsListSnapshot(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig()
@@ -75,8 +73,6 @@ func checkPromptDescriptor(t *testing.T, prompt map[string]any) {
 	}
 }
 
-// TestPromptsGetBodies proves each prompt carries its exact task Procedure.
-// The expected bodies come from literal file lists, never from TaskProcedure.
 func TestPromptsGetBodies(t *testing.T) {
 	t.Parallel()
 	expected := expectedPromptBodies(t)
@@ -96,8 +92,6 @@ func TestPromptsGetBodies(t *testing.T) {
 		})
 }
 
-// TestMCPPromptsNameServedRefs proves the MCP handoff points at resources the
-// same server publishes, not at a bundle-relative path an MCP client lacks.
 func TestMCPPromptsNameServedRefs(t *testing.T) {
 	t.Parallel()
 	tasks := []string{"review", "address-reviews"}
@@ -180,8 +174,6 @@ func checkPromptBody(t *testing.T, got frame, task string, want []byte) {
 	}
 }
 
-// TestPromptUnknownName pins the spec's invalid-params refusal and its list of
-// valid task names for both an unknown and a missing name.
 func TestPromptUnknownName(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig()

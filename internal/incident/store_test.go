@@ -19,9 +19,6 @@ const (
 	shaB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
-// TestUpsertIsIdempotentAndSorted pins the ledger's bytes: a second attach of
-// the same (bundle, sha) pair writes nothing, and a new pair lands in bundle
-// order while an existing line keeps its own fields verbatim.
 func TestUpsertIsIdempotentAndSorted(t *testing.T) {
 	root := t.TempDir()
 	seeded := `{"schema_version":"1","bundle":"local-b","sha":"` + shaB + `","paths":["src/b.ts"],` +
@@ -59,16 +56,12 @@ func TestUpsertIsIdempotentAndSorted(t *testing.T) {
 	if appended {
 		t.Fatal("second attach of the same pair reported an append")
 	}
-	// The existing path answers with the stored row, never the request's:
-	// every field below came from the first attach, not this one.
 	assertRow(t, "the existing row", kept, request)
 	if got := readStore(t, root); got != before {
 		t.Fatalf("second attach moved the ledger bytes: %q", got)
 	}
 }
 
-// assertRow pins kept to want field by field: the row a caller reports is the
-// row the ledger holds.
 func assertRow(t *testing.T, label string, kept, want *Row) {
 	t.Helper()
 	if kept == nil {
@@ -89,7 +82,6 @@ func assertRow(t *testing.T, label string, kept, want *Row) {
 	}
 }
 
-// deref renders one optional row field, with "" for absent.
 func deref(s *string) string {
 	if s == nil {
 		return ""
@@ -97,8 +89,6 @@ func deref(s *string) string {
 	return *s
 }
 
-// TestValidateRefusesUnstorableRows pins every rule the row has to satisfy:
-// each case is one mutation of a storable row, and the message names the field.
 func TestValidateRefusesUnstorableRows(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -156,8 +146,6 @@ func TestValidateRefusesUnstorableRows(t *testing.T) {
 	}
 }
 
-// TestReadRefusesUnstorablePathRow proves the read validates what it decodes,
-// so a stored row the join cannot measure refuses as a corrupt store.
 func TestReadRefusesUnstorablePathRow(t *testing.T) {
 	for _, paths := range []string{`[]`, `["src/a\ts.ts"]`} {
 		root := t.TempDir()
@@ -169,9 +157,6 @@ func TestReadRefusesUnstorablePathRow(t *testing.T) {
 	}
 }
 
-// TestUpsertRefusesAnAppendPastTheReadCap proves the write honors the reader's
-// cap: an append that would leave a ledger no Read can open refuses typed and
-// moves no byte, so the rows already attached stay readable.
 func TestUpsertRefusesAnAppendPastTheReadCap(t *testing.T) {
 	root := t.TempDir()
 	empty := `{"schema_version":"1","bundle":"local-a","sha":"` + shaA + `","paths":["src/a.ts"],` +
@@ -198,7 +183,6 @@ func TestUpsertRefusesAnAppendPastTheReadCap(t *testing.T) {
 	}
 }
 
-// storableRow is one row every rule accepts, mutated by the caller.
 func storableRow(mutate func(*Row)) Row {
 	row := Row{
 		SchemaVersion: "1", Bundle: "local-a", Sha: shaA,
@@ -208,9 +192,6 @@ func storableRow(mutate func(*Row)) Row {
 	return row
 }
 
-// TestReadRefusesUnknownSchemaVersion proves a row this build does not
-// understand refuses the read instead of being skipped (the corrupt-store
-// posture internal/core/learn and internal/core/trend hold).
 func TestReadRefusesUnknownSchemaVersion(t *testing.T) {
 	root := t.TempDir()
 	writeStore(t, root, `{"schema_version":"2","bundle":"local-a","sha":"`+shaA+`",`+
@@ -220,8 +201,6 @@ func TestReadRefusesUnknownSchemaVersion(t *testing.T) {
 	}
 }
 
-// TestReadRefusesOverCapStore proves the size cap refuses an oversized ledger
-// rather than decoding it.
 func TestReadRefusesOverCapStore(t *testing.T) {
 	root := t.TempDir()
 	writeStore(t, root, strings.Repeat(" ", int(jq.MaxKBBytes)+1))
@@ -230,22 +209,14 @@ func TestReadRefusesOverCapStore(t *testing.T) {
 	}
 }
 
-// TestReadMissingLedgerIsMissing proves an absent ledger is its own answer, so
-// a first attach starts from empty and `trend --incidents` reads zeros.
 func TestReadMissingLedgerIsMissing(t *testing.T) {
 	if _, err := Read(t.TempDir()); !errors.Is(err, ErrMissing) {
 		t.Fatalf("Read = %v; want ErrMissing", err)
 	}
 }
 
-// parallelAttachWait is the wait the parallel-attach test gives the ledger
-// lock. Sixteen waiters can starve one past the operator's five seconds on a
-// loaded machine, and the test grades the rows kept, not the budget.
 const parallelAttachWait = time.Minute
 
-// TestUpsertKeepsEveryParallelAttach proves the attach serializes: sixteen
-// attaches started together each keep a row, which the unlocked
-// read-modify-write dropped to one or two.
 func TestUpsertKeepsEveryParallelAttach(t *testing.T) {
 	restore := lockWait
 	lockWait = parallelAttachWait
@@ -271,7 +242,6 @@ func TestUpsertKeepsEveryParallelAttach(t *testing.T) {
 	}
 }
 
-// attachInParallel starts every attach at once and returns what each reported.
 func attachInParallel(root string, attaches int) ([]bool, []error) {
 	results := make([]bool, attaches)
 	errs := make([]error, attaches)
@@ -291,9 +261,6 @@ func attachInParallel(root string, attaches int) ([]bool, []error) {
 	return results, errs
 }
 
-// TestHeldLockRefusesAWait proves the lock is exclusive and typed: while one
-// attach holds it, a second waits its bounded window and refuses [ErrBusy]
-// instead of reading rows the holder is about to replace.
 func TestHeldLockRefusesAWait(t *testing.T) {
 	root := t.TempDir()
 	mkdirStore(t, root)
@@ -312,9 +279,6 @@ func TestHeldLockRefusesAWait(t *testing.T) {
 	}
 }
 
-// TestUpsertRefusesAHeldLock proves a refused attach writes nothing: the
-// ledger keeps its rows while another attach holds the lock, and the retry
-// appends beside them once the holder releases.
 func TestUpsertRefusesAHeldLock(t *testing.T) {
 	root := t.TempDir()
 	seeded := ledgerLine(shaA, "src/a.ts", "2026-11-14T00:00:00Z") + "\n"
@@ -345,7 +309,6 @@ func TestUpsertRefusesAHeldLock(t *testing.T) {
 	}
 }
 
-// ledgerLine is one stored row in the ledger's published key order.
 func ledgerLine(sha, path, at string) string {
 	return `{"schema_version":"1","bundle":"local-a","sha":"` + sha +
 		`","paths":["` + path + `"],"note":null,"url":null,"detected_at":"` + at + `"}`
@@ -362,8 +325,6 @@ func writeStore(t *testing.T, root, content string) {
 	}
 }
 
-// mkdirStore lands the ledger's directory, which every attach finds: the
-// bundle check proved the review store beside it exists.
 func mkdirStore(t *testing.T, root string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(filepath.Join(root, filepath.FromSlash(File))), 0o755); err != nil {

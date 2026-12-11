@@ -29,31 +29,22 @@ import (
 	"strings"
 )
 
-// bin is the git executable every verdict-internal call spawns.
 const bin = "git"
 
-// The argv pieces Argv writes and Split reads back.
 const (
 	optRepo    = "-C"
 	optConfig  = "-c"
 	setTo      = "="
 	noExtDiff  = "--no-ext-diff"
 	noTextconv = "--no-textconv"
-	// rootPrefix is `git -C <root>`, the argv's fixed head.
 	rootPrefix = 3
 )
 
-// safety is the configuration every call runs with, as key/value pairs: no
-// hook resolves (the hooks path names a file, so a lookup under it finds
-// nothing, even where the checkout sets core.hooksPath to its own .husky)
-// and no fsmonitor program runs.
 var safety = []string{
 	"core.hooksPath", os.DevNull,
 	"core.fsmonitor", "false",
 }
 
-// diffSafety are the flags a subcommand that renders file content takes, so
-// no external diff or textconv driver the checkout's attributes select runs.
 var diffSafety = map[string][]string{
 	"diff":  {noExtDiff, noTextconv},
 	"log":   {noExtDiff, noTextconv},
@@ -61,25 +52,12 @@ var diffSafety = map[string][]string{
 	"blame": {noTextconv},
 }
 
-// inherited are the variables a parent git exports that would retarget or
-// reconfigure a call: another repository, work tree, index, or object store
-// (an inherited GIT_INDEX_FILE once let a read-tree overwrite the user's own
-// index); GIT_EXEC_PATH, where git finds its own helper programs, so one
-// pointed elsewhere swaps git-remote-https or git-upload-pack for another
-// program; and GIT_CONFIG_PARAMETERS, which outranks GIT_CONFIG_COUNT and
-// which git exports to the hooks it runs under `git -c`. Every call names its
-// repository with -C and git knows its own exec path, so none is needed.
 var inherited = []string{
 	"GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
 	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_EXEC_PATH",
 	"GIT_CONFIG_PARAMETERS",
 }
 
-// transportHelpers name the programs git runs to reach a remote: an askpass
-// prompt, an ssh command, a proxy command. They are the operator's own — no
-// git exports them — and a fetch that uses the operator's credentials needs
-// them, so [Env] keeps them; a hermetic clone of third-party content drops
-// them with [TransportHelper].
 var transportHelpers = []string{"GIT_ASKPASS", "SSH_ASKPASS", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND"}
 
 // Inherited reports a variable [Env] drops from every call. Names match
@@ -140,7 +118,6 @@ func WithConfig(env []string, kv ...string) []string {
 	return append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(count+len(kv)/2))
 }
 
-// configCount is the GIT_CONFIG_COUNT env already sets (the last one wins).
 func configCount(env []string) int {
 	count := 0
 	for _, e := range env {
@@ -228,7 +205,6 @@ func Subcommand(argv []string) string {
 	return bin
 }
 
-// safetyOptions renders safety as -c options.
 func safetyOptions() []string {
 	opts := make([]string, 0, len(safety))
 	for i := 0; i+1 < len(safety); i += 2 {
@@ -237,9 +213,6 @@ func safetyOptions() []string {
 	return opts
 }
 
-// subcommandIndex is where the subcommand sits in args: after the global
-// options, of which -c and -C take a value. git runs --version as the
-// version command, so it counts as one. len(args) when there is none.
 func subcommandIndex(args []string) int {
 	for i := 0; i < len(args); i++ {
 		switch {

@@ -31,7 +31,6 @@ func TestUnknownFlagListsAllReportFlags(t *testing.T) {
 			t.Errorf("unknown-flag message %q missing %s", got, flag)
 		}
 	}
-	// gate is the only gating verb: the gating flags are not offered.
 	for _, flag := range []string{"--max-risk", "--check", "--completeness", "--live"} {
 		if strings.Contains(got, flag) {
 			t.Errorf("unknown-flag message %q still offers the removed %s", got, flag)
@@ -39,9 +38,6 @@ func TestUnknownFlagListsAllReportFlags(t *testing.T) {
 	}
 }
 
-// replayUsage runs one report argv that must be refused on usage and returns
-// the diagnostic text, so each refusal test states only its flag and the words
-// the operator has to read.
 func replayUsage(t *testing.T, args ...string) string {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -57,10 +53,6 @@ func replayUsage(t *testing.T, args ...string) string {
 	return diag.String()
 }
 
-// TestPolicyReplayRefusesCompare pins that --compare cannot ride along with
-// --policy: the replay prints its own two-sided comparison and would drop the
-// second bundle silently, so an empty and a named baseline alike are usage
-// errors rather than a replay that answers a different question.
 func TestPolicyReplayRefusesCompare(t *testing.T) {
 	for _, baseline := range []string{"", "other-bundle"} {
 		t.Run(baseline, func(t *testing.T) {
@@ -72,9 +64,6 @@ func TestPolicyReplayRefusesCompare(t *testing.T) {
 	}
 }
 
-// TestPolicyReplayRefusesGateFlags proves a removed gating flag cannot ride
-// along with --policy either: it is an unknown flag before the replay reads
-// anything.
 func TestPolicyReplayRefusesGateFlags(t *testing.T) {
 	for _, args := range [][]string{
 		{"--policy", "p.json", "--check", "critical"},
@@ -89,17 +78,12 @@ func TestPolicyReplayRefusesGateFlags(t *testing.T) {
 	}
 }
 
-// TestPolicyReplayRefusesAnEmptyPath proves an explicitly empty --policy is a
-// usage error, not a silent fall back to an ordinary report: a caller passing
-// an unset variable must not believe it replayed.
 func TestPolicyReplayRefusesAnEmptyPath(t *testing.T) {
 	if got := replayUsage(t, "--policy", ""); !strings.Contains(got, "--policy needs a policy file path") {
 		t.Fatalf("usage text does not name the missing path: %q", got)
 	}
 }
 
-// TestPolicyReplayRefusesArtifactPaths proves the replay stays a read-only
-// question: it refuses the artifact paths instead of silently ignoring them.
 func TestPolicyReplayRefusesArtifactPaths(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -116,9 +100,6 @@ func TestPolicyReplayRefusesArtifactPaths(t *testing.T) {
 	}
 }
 
-// TestPolicyReplayRefusesWithoutABundle proves a replay over a missing bundle
-// refuses through the same typed path as report, rather than inventing a
-// decision from nothing.
 func TestPolicyReplayRefusesWithoutABundle(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var out, diag bytes.Buffer
@@ -133,9 +114,6 @@ func TestPolicyReplayRefusesWithoutABundle(t *testing.T) {
 	}
 }
 
-// TestReplayWireKeepsGateOrder pins the published replay shape: only the
-// dimension the candidate moves is listed, in the captured gate order, and the
-// reason rides the side it belongs to.
 func TestReplayWireKeepsGateOrder(t *testing.T) {
 	replay := &reportcore.PolicyReplay{
 		Captured: reportcore.Decision{GatePassed: true, Approved: true, Dimensions: []core.GateDimension{
@@ -160,9 +138,6 @@ func TestReplayWireKeepsGateOrder(t *testing.T) {
 	}
 }
 
-// TestReplayWireSerializesAnEmptyChangeList pins the unchanged replay: the
-// schema requires `changed` to be an array, so an identical candidate must
-// serialize `[]` rather than a nil list the encoder would render as null.
 func TestReplayWireSerializesAnEmptyChangeList(t *testing.T) {
 	dims := []core.GateDimension{{ID: "spec", Status: "pass"}, {ID: "compliance", Status: "pass"}}
 	got := replayWire("candidate.json", &reportcore.PolicyReplay{
@@ -177,10 +152,6 @@ func TestReplayWireSerializesAnEmptyChangeList(t *testing.T) {
 	}
 }
 
-// TestRentryKeepsAnEmptyArgument proves the re-enter line a refusal prints
-// survives an empty flag value. Dropping it would close the gap the operator
-// never typed: `--status` would stand bare, and with `--json` already appended
-// the value that follows would move onto the wrong token.
 func TestRentryKeepsAnEmptyArgument(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Run("human", func(t *testing.T) {
@@ -191,8 +162,6 @@ func TestRentryKeepsAnEmptyArgument(t *testing.T) {
 	})
 }
 
-// assertRentry runs one report refusal with an empty --status value and pins
-// the re-enter line it prints.
 func assertRentry(t *testing.T, jsonMode bool, want string) {
 	t.Helper()
 	var out, diag bytes.Buffer
@@ -222,8 +191,6 @@ func setupRiskCLIBundle(t *testing.T, postJSON string) {
 	for name, body := range map[string]string{
 		"source.json":   `{"head_sha":"` + testRiskHeadSHA + `","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","head_ref":"work"}`,
 		"findings.json": "[]",
-		// Every gate mode carries the evidence dimension, so the fixture ships
-		// the receipt that backs the head it grades.
 		"record.json": `{"schema_version":"1","status":"local","head":"` + testRiskHeadSHA + `",` +
 			`"evidence":{"head":"` + testRiskHeadSHA + `","diff_sha256":"` + strings.Repeat("0", 64) + `",` +
 			`"receipts":{"total":0,"covered":0,"exempt":0,"complete":true},` +
@@ -256,8 +223,6 @@ func TestJSONValidationUsesStoredReceiptWithoutTableWarning(t *testing.T) {
 	}
 }
 
-// setupCompareCLIBundles writes a reported local bundle and a recorded
-// baseline beside it, enough for `report --compare`.
 func setupCompareCLIBundles(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -275,8 +240,6 @@ func setupCompareCLIBundles(t *testing.T) {
 	}
 }
 
-// runCompareCLI drives one report invocation and returns its exit code and
-// both streams.
 func runCompareCLI(t *testing.T, jsonMode bool, args ...string) (int, string, string) {
 	t.Helper()
 	var out, diag bytes.Buffer
@@ -289,9 +252,6 @@ func runCompareCLI(t *testing.T, jsonMode bool, args ...string) (int, string, st
 	return code, out.String(), diag.String()
 }
 
-// TestReportCompareHumanAndJSON proves the adapter parses --compare and both
-// surfaces carry the four buckets.
-//
 //nolint:revive // both surfaces read as one block
 func TestReportCompareHumanAndJSON(t *testing.T) {
 	setupCompareCLIBundles(t)
@@ -319,8 +279,6 @@ func TestReportCompareHumanAndJSON(t *testing.T) {
 	}
 }
 
-// TestReportCompareRefusesMissingBaseline proves a bad baseline is a typed
-// refusal (exit 1) with the hint, not a usage error.
 func TestReportCompareRefusesMissingBaseline(t *testing.T) {
 	setupCompareCLIBundles(t)
 	code, out, diag := runCompareCLI(t, true, "--compare", "local-absent")
@@ -336,8 +294,6 @@ func TestReportCompareRefusesMissingBaseline(t *testing.T) {
 	}
 }
 
-// TestReportCompareEmptyValueRefuses proves an explicitly empty operand
-// refuses typed instead of silently disabling the comparison.
 func TestReportCompareEmptyValueRefuses(t *testing.T) {
 	setupCompareCLIBundles(t)
 	code, out, diag := runCompareCLI(t, true, "--compare", "")
@@ -349,8 +305,6 @@ func TestReportCompareEmptyValueRefuses(t *testing.T) {
 	}
 }
 
-// TestReportCompareNeedsAValue proves the flag's operand is required (exit 2,
-// no envelope), like every other report value flag.
 func TestReportCompareNeedsAValue(t *testing.T) {
 	code, out, diag := runCompareCLI(t, false, "--compare")
 	if code != cli.ExitUsage {

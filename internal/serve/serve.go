@@ -27,22 +27,14 @@ import (
 )
 
 const (
-	// defaultHost keeps every default bind on loopback.
-	defaultHost = loopbackV4
-	// defaultCheck is the gate tier a detail composes.
-	defaultCheck = "critical"
-	// readHeaderTimeout bounds one request's header read.
+	defaultHost       = loopbackV4
+	defaultCheck      = "critical"
 	readHeaderTimeout = 5 * time.Second
-	// readTimeout bounds one request's read, so a slow client cannot hold a
-	// connection open.
-	readTimeout = 30 * time.Second
-	// idleTimeout bounds a keep-alive connection between requests.
-	idleTimeout = 60 * time.Second
-	// shutdownTimeout bounds the graceful drain on cancellation.
-	shutdownTimeout  = 5 * time.Second
-	minWatchInterval = 100 * time.Millisecond
-	// msgErrText is a refusal that is an error's own text, folded to one line.
-	msgErrText = "%v"
+	readTimeout       = 30 * time.Second
+	idleTimeout       = 60 * time.Second
+	shutdownTimeout   = 5 * time.Second
+	minWatchInterval  = 100 * time.Millisecond
+	msgErrText        = "%v"
 
 	flagRoot       = "--root"
 	flagHost       = "--host"
@@ -69,13 +61,11 @@ const (
 	maxPort = 65535
 )
 
-// startError is one start-up sentinel; the caller maps it to a typed refusal.
 type startError string
 
 // Error renders the sentinel.
 func (e startError) Error() string { return string(e) }
 
-// Start-up sentinels.
 var (
 	errAllowPostReadOnly    error = startError("serve: --allow-post and --read-only are mutually exclusive")
 	errAllowPostNonLoopback error = startError("serve: --allow-post needs a loopback --host: a bind beyond loopback " +
@@ -116,49 +106,30 @@ type changeSource interface {
 
 // Config is one server's resolved start state.
 type Config struct { //nolint:govet // start snapshot; field order mirrors the flag table
-	// Env is the environment every served service reads: the host
-	// credentials a post needs and the render preferences it resolves.
-	// The CLI adapter injects the same map it hands the CLI verbs, so a
-	// served post authenticates and renders exactly like `verdict post`.
-	Env map[string]string
-	// Effective is the resolved render configuration (footer, logo,
-	// attribution, fix prompt, diagrams). It travels with the preview and
-	// the confirmed post, so what the operator confirmed is what posts.
-	Effective core.Effective
-	Root      string
-	// InstallRoot is the verdict install root the tool version resolves
-	// from (the CLI's `package.json` beside the binary), threaded into every
-	// served post exactly as `verdict post` threads it, so the footer and
-	// payload version never come from the process working directory.
-	InstallRoot string
-	Host        string
-	Port        int
-	Token       string
-	Check       string
-	MaxBundles  int
-	Interval    time.Duration
-	Sweep       time.Duration
-	NoWatch     bool
-	Heartbeat   time.Duration
-	Version     string
-	Now         func() time.Time
-	Layer       Layer
-	// ReadOnly is --read-only, the shared write-posture flag: no local write
-	// route, no job route, no host post. The default serves local writes.
-	ReadOnly bool
-	// AllowPost is --allow-post, the separate host-posting consent; it never
-	// rides on ReadOnly being false, and it refuses alongside ReadOnly.
-	AllowPost bool
-	// EmbedVSCode is --embed-vscode: a VS Code webview may frame the page.
-	// Loopback only.
+	Env               map[string]string
+	Effective         core.Effective
+	Root              string
+	InstallRoot       string
+	Host              string
+	Port              int
+	Token             string
+	Check             string
+	MaxBundles        int
+	Interval          time.Duration
+	Sweep             time.Duration
+	NoWatch           bool
+	Heartbeat         time.Duration
+	Version           string
+	Now               func() time.Time
+	Layer             Layer
+	ReadOnly          bool
+	AllowPost         bool
 	EmbedVSCode       bool
 	VerifyRunner      VerifyRunner
 	PostPreviewRunner PostPreviewRunner
 	PostSubmitRunner  PostSubmitRunner
 	LockWait          time.Duration
-	// PostTimeout bounds one confirmed host submit; zero means
-	// [postSubmitTimeout].
-	PostTimeout time.Duration
+	PostTimeout       time.Duration
 }
 
 // Server is one bound (or about-to-bind) listener. Its route table is the
@@ -182,19 +153,12 @@ type Server struct { //nolint:govet // grouped by listener, allowlists, and inje
 	verifyRunner      VerifyRunner
 	postPreviewRunner PostPreviewRunner
 	postSubmitRunner  PostSubmitRunner
-	// submitDeadline, when set, replaces the submit's wall-clock bound so a
-	// test can end it at a moment it chooses (after the host stub is entered)
-	// instead of racing a timer against the machine. Nil in production.
-	submitDeadline func(context.Context) (context.Context, context.CancelFunc)
-	previews       *previewStore
-	jobs           *jobManager
-	// stopping closes when shutdown begins ([Server.Serve] on cancel, or
-	// [Server.Close]), so a confirmed host submit, detached from its request
-	// on purpose, still ends with the server instead of outliving it.
-	stopping     chan struct{}
-	stoppingOnce sync.Once
-	// rule is the resolved write posture every write route consults.
-	rule posture.Rule
+	submitDeadline    func(context.Context) (context.Context, context.CancelFunc)
+	previews          *previewStore
+	jobs              *jobManager
+	stopping          chan struct{}
+	stoppingOnce      sync.Once
+	rule              posture.Rule
 }
 
 // New builds a server over one root (or the injected layer) and mints its
@@ -234,8 +198,6 @@ func New(cfg *Config) (*Server, error) {
 		postPreviewRunner: cfg.PostPreviewRunner,
 		postSubmitRunner:  cfg.PostSubmitRunner,
 	}
-	// The snapshot owns its environment: a caller that updates a credential
-	// later must not change what the next submit authenticates with.
 	server.cfg.Env = maps.Clone(cfg.Env)
 	server.previews = newPreviewStore(cfg)
 	if server.verifyRunner == nil {
@@ -252,20 +214,12 @@ func New(cfg *Config) (*Server, error) {
 	return server, nil
 }
 
-// loopbackBind reports whether the config binds only the local machine; an
-// empty host is the loopback default.
 func (c *Config) loopbackBind() bool { return c.Host == "" || isLoopback(c.Host) }
 
-// rule is the shared write-posture rule this config resolves to: --allow-post
-// is the host-posting opt-in, and --read-only overrides everything. Writes are
-// a loopback-only default: a bind beyond loopback carries the session token and
-// CSRF token over plain HTTP, where an on-path sniffer could replay them to
-// mutate `.verdict` state or start a verify job, so it serves read-only.
 func (c *Config) rule() posture.Rule {
 	return posture.Rule{ReadOnly: c.ReadOnly || !c.loopbackBind(), HostPostOptIn: c.AllowPost}
 }
 
-// validateStartConfig refuses the contradictory pairs before any layer exists.
 func validateStartConfig(cfg *Config) error {
 	if cfg.ReadOnly && cfg.AllowPost {
 		return errAllowPostReadOnly
@@ -301,9 +255,6 @@ func applyServerDefaults(cfg *Config) {
 	}
 }
 
-// applyCarriedDefaults fills the two values every served service reads: the
-// environment (host credentials and render preferences) and the resolved
-// render configuration.
 func applyCarriedDefaults(cfg *Config) {
 	if cfg.Env == nil {
 		cfg.Env = map[string]string{}
@@ -386,9 +337,6 @@ func (s *Server) Addr() string {
 	return net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.port))
 }
 
-// runtime builds the per-call runtime every served service shares: the process
-// clock and a copy of the environment the CLI adapter injected. The copy keeps
-// a service that writes its map from moving the server's.
 func (s *Server) runtime() *core.Runtime {
 	return &core.Runtime{Now: s.now, Env: maps.Clone(s.cfg.Env)}
 }
@@ -449,9 +397,6 @@ func (s *Server) Serve(ctx context.Context) error {
 	go func() { serveErr <- server.Serve(listener) }()
 	select {
 	case <-ctx.Done():
-		// A detached host submit is bound to the server's lifetime, not the
-		// request's: cancel it first so its host process tree is killed
-		// while the drain waits, instead of outliving the listener.
 		s.beginStop()
 		return s.drain(ctx, server)
 	case err := <-serveErr:
@@ -463,7 +408,6 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 }
 
-// beginStop signals shutdown to every detached host submit.
 func (s *Server) beginStop() {
 	s.stoppingOnce.Do(func() { close(s.stopping) })
 }
@@ -472,9 +416,6 @@ func (s *Server) stopEventStreams() {
 	s.streamsStop.Do(func() { close(s.streamsDone) })
 }
 
-// drain stops accepting and waits for the active requests within the bound. A
-// drain that outlasts it leaves connections open, so the server is closed:
-// the handler must not run on behind a listener the process already left.
 func (s *Server) drain(ctx context.Context, server *http.Server) error {
 	timeout, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.drainTimeout)
 	defer cancel()
@@ -487,9 +428,6 @@ func (s *Server) drain(ctx context.Context, server *http.Server) error {
 	return nil
 }
 
-// newHTTPServer bounds every connection: header and request reads, and an idle
-// keep-alive. No WriteTimeout: the SSE route will stream for as long as a
-// client stays connected.
 func newHTTPServer(handler http.Handler) *http.Server {
 	return &http.Server{
 		Handler:           handler,
@@ -502,17 +440,11 @@ func newHTTPServer(handler http.Handler) *http.Server {
 // Request carries the CLI's resolved build version and environment into the
 // adapter; the root comes from the parsed flags.
 type Request struct {
-	// Env is the CLI's injected environment map, forwarded to every served
-	// service so a post or verify job sees the host credentials the CLI
-	// verb would.
-	Env     map[string]string
-	Version string
-	// InstallRoot is the CLI's install root, the same value `verdict post`
-	// resolves its tool version from.
+	Env         map[string]string
+	Version     string
 	InstallRoot string
 }
 
-// serveOptions contains the resolved server, discovery, and watch flags.
 type serveOptions struct { //nolint:govet // field order mirrors the flag table
 	root                       string
 	host                       string
@@ -565,10 +497,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return serveExit(ctx, err)
 }
 
-// discoveryLayer builds the layer over every repository discovery finds.
-// The exported views keep serve's name; startupVerb names the command that
-// asked for the scan in the one error that can refuse the start, so a
-// `report --html` failure reports report, not serve.
 func discoveryLayer(
 	root string, now func() time.Time, req Request, opts *serveOptions, startupVerb string,
 ) (*query.Layer, error) {
@@ -601,8 +529,6 @@ func discoveryLayer(
 	}), nil
 }
 
-// serveExit maps one Serve result onto the documented exit code: a canceled
-// root context leaves through 3, even when the drain itself failed.
 func serveExit(ctx context.Context, err error) int {
 	if ctx.Err() != nil {
 		return cli.ExitBroke
@@ -613,7 +539,6 @@ func serveExit(ctx context.Context, err error) int {
 	return cli.ExitOK
 }
 
-// warnExposure writes the two start warnings the flags can earn.
 func warnExposure(r *cli.Runner, opts *serveOptions) {
 	if opts.tokenSet {
 		r.Warn("serve: --token is visible in your process list and shell history")
@@ -629,7 +554,6 @@ func warnExposure(r *cli.Runner, opts *serveOptions) {
 	}
 }
 
-// start builds and binds the listener, returning the exit code on refusal.
 func start(
 	ctx context.Context, r *cli.Runner, opts *serveOptions, root string, req Request,
 ) (*Server, int, bool) {
@@ -652,15 +576,11 @@ func start(
 	return server, 0, true
 }
 
-// badStartFlags reports a start refusal that is the argv's fault, not the
-// listener's.
 func badStartFlags(err error) bool {
 	return errors.Is(err, errAllowPostReadOnly) || errors.Is(err, errAllowPostNonLoopback) ||
 		errors.Is(err, errEmbedNonLoopback)
 }
 
-// announce prints the one start surface: the JSON envelope when requested,
-// otherwise one tokenised URL line.
 func announce(r *cli.Runner, server *Server) {
 	if r.JSONMode {
 		data := jq.NewObj(
@@ -686,8 +606,6 @@ func announce(r *cli.Runner, server *Server) {
 	fmt.Fprintln(r.Diag, core.Msgf("serve: listening on %s (%s)", server.Addr(), mode))
 }
 
-// resolveRoot resolves the served root: --root first (clean, absolute,
-// existing directory), then the repository probe every read verb shares.
 func resolveRoot(ctx context.Context, given, verb string) (string, *cli.RefusalError) {
 	if given != "" {
 		return resolveGivenRoot(given, verb)
@@ -695,7 +613,6 @@ func resolveRoot(ctx context.Context, given, verb string) (string, *cli.RefusalE
 	return resolveProbeRoot(ctx, verb)
 }
 
-// resolveGivenRoot validates an explicit --root.
 func resolveGivenRoot(given, verb string) (string, *cli.RefusalError) {
 	abs, err := filepath.Abs(given)
 	if err != nil {
@@ -712,7 +629,6 @@ func resolveGivenRoot(given, verb string) (string, *cli.RefusalError) {
 	return abs, nil
 }
 
-// resolveProbeRoot resolves the current repository like every read verb.
 func resolveProbeRoot(ctx context.Context, verb string) (string, *cli.RefusalError) {
 	root, err := readcommon.RepoRoot(ctx)
 	if err != nil {
@@ -729,7 +645,6 @@ func resolveProbeRoot(ctx context.Context, verb string) (string, *cli.RefusalErr
 	return abs, nil
 }
 
-// parseFlags reads the serve flags left to right.
 func parseFlags(r *cli.Runner, args []string) (serveOptions, int, bool) {
 	opts := serveOptions{
 		host: defaultHost, check: defaultCheck, maxBundles: query.DefaultMaxBundles,
@@ -749,7 +664,6 @@ func parseFlags(r *cli.Runner, args []string) (serveOptions, int, bool) {
 	return opts, 0, false
 }
 
-// parseFlag reads one flag, returning the operand index it consumed.
 func parseFlag(r *cli.Runner, opts *serveOptions, args []string, i int) (int, int, bool) {
 	name := args[i]
 	switch name {
@@ -789,7 +703,6 @@ func parseFlag(r *cli.Runner, opts *serveOptions, args []string, i int) (int, in
 	}
 }
 
-// flagWants names one value flag's operand for the missing-value message.
 func flagWants(name string) string {
 	switch name {
 	case flagPort, flagDepth, flagMaxVisits, flagMaxRepos:
@@ -807,8 +720,6 @@ func flagWants(name string) string {
 	}
 }
 
-// applyFlag validates one value flag. The operand index is the loop's next
-// iteration; done reports an argv-shape refusal.
 func applyFlag(r *cli.Runner, opts *serveOptions, name, value string) (int, bool) {
 	switch name {
 	case flagRoot:
@@ -866,7 +777,6 @@ func applyDuration(r *cli.Runner, name, value string, target *time.Duration) (in
 	return 0, false
 }
 
-// applyHost sets the bind address, refusing an empty one.
 func applyHost(r *cli.Runner, opts *serveOptions, value string) (int, bool) {
 	if value == "" {
 		return usage(r, "serve: --host wants a non-empty address"), true
@@ -875,7 +785,6 @@ func applyHost(r *cli.Runner, opts *serveOptions, value string) (int, bool) {
 	return 0, false
 }
 
-// applyToken sets a fixed capability and records that it came from argv.
 func applyToken(r *cli.Runner, opts *serveOptions, value string) (int, bool) {
 	if value == "" {
 		return usage(r, "serve: --token wants a non-empty value (omit the flag for a random token)"), true
@@ -890,7 +799,6 @@ func applyToken(r *cli.Runner, opts *serveOptions, value string) (int, bool) {
 	return 0, false
 }
 
-// applyPort sets the listen port.
 func applyPort(r *cli.Runner, opts *serveOptions, value string) (int, bool) {
 	port, err := parseNumber(value, 0, maxPort)
 	if err != nil {
@@ -900,7 +808,6 @@ func applyPort(r *cli.Runner, opts *serveOptions, value string) (int, bool) {
 	return 0, false
 }
 
-// applyMaxBundles sets the listing cap.
 func applyMaxBundles(r *cli.Runner, opts *serveOptions, value string) (int, bool) {
 	bundles, err := parseNumber(value, 1, 0)
 	if err != nil {
@@ -910,7 +817,6 @@ func applyMaxBundles(r *cli.Runner, opts *serveOptions, value string) (int, bool
 	return 0, false
 }
 
-// applyCheck sets the detail's gate tier.
 func applyCheck(r *cli.Runner, opts *serveOptions, value string) (int, bool) {
 	if !core.ValidTier(value) {
 		return usage(r, "serve: unknown --check tier '"+value+"' (want critical|important|informational)"), true
@@ -919,7 +825,6 @@ func applyCheck(r *cli.Runner, opts *serveOptions, value string) (int, bool) {
 	return 0, false
 }
 
-// parseNumber parses one decimal flag value, optionally bounded.
 func parseNumber(value string, minimum, maximum int) (int, error) {
 	number, err := strconv.Atoi(value)
 	if err != nil {
@@ -931,7 +836,6 @@ func parseNumber(value string, minimum, maximum int) (int, error) {
 	return number, nil
 }
 
-// usage renders one argv-shape failure as exit 2.
 func usage(r *cli.Runner, message string) int {
 	return r.ReportUsage(&cli.UsageError{Message: core.Msgf("%s", message)})
 }

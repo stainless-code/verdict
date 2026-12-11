@@ -19,9 +19,6 @@ type identityCase struct {
 	repo     string
 }
 
-// TestRemoteAndBundleAgreeOnIdentity pins that, for every host, the repository
-// the origin remote names is the one the same host's bundle URL names, so
-// inference compares like with like.
 func TestRemoteAndBundleAgreeOnIdentity(t *testing.T) {
 	for _, tc := range []identityCase{
 		{"github", "git@github.com:acme/app.git", "https://github.com/acme/app/pull/12", "github", "acme/app"},

@@ -162,7 +162,6 @@ func TestCodeSpanAndLinkLabel(t *testing.T) {
 	if got := CodeSpan("a`b\nc"); got != "``a`b c``" {
 		t.Errorf("CodeSpan embedded tick = %q", got)
 	}
-	// An empty or blank value must not become a bare run of two.
 	if got := CodeSpan(" \n "); got != "` `" {
 		t.Errorf("CodeSpan blank = %q", got)
 	}
@@ -204,10 +203,6 @@ func TestInlineProseDoubleTickBoundary(t *testing.T) {
 	checkIdempotent(t, "InlineProse", InlineProse, sanitizeCase{in: "`` <tag> ` @alice ``", want: "`` <tag> ` @alice ``"})
 }
 
-// TestInlineProseLeavesNoFalseCodeSpan pins the backticks Markdown pairs
-// differently from a naive scan: a fence-length run and what follows an
-// escaped backtick. Each of these once left a link, an image, or HTML raw
-// inside what only looked like a code span.
 func TestInlineProseLeavesNoFalseCodeSpan(t *testing.T) {
 	for _, tc := range []sanitizeCase{
 		{in: "``` ` [x](http://e) `", want: "\\`\\`\\` ` [x](http://e) `"},
@@ -218,8 +213,6 @@ func TestInlineProseLeavesNoFalseCodeSpan(t *testing.T) {
 	}
 }
 
-// TestInlineProseLeavesNothingOpen pins what a following fragment cannot pair
-// with: an unmatched run of any length, and a trailing escaping backslash.
 func TestInlineProseLeavesNothingOpen(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []sanitizeCase{

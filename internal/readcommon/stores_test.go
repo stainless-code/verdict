@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestResolveBundleDirSlugs pins the slug rules every verb shares: local- and
-// corpus- slugs map straight to their own bundle directory under the given
-// root, so a subdirectory invocation resolves the same bundles as the root.
 func TestResolveBundleDirSlugs(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, pr, want string }{
@@ -30,7 +27,6 @@ func TestResolveBundleDirSlugs(t *testing.T) {
 	}
 }
 
-// resolveBundleDir resolves one bundle dir and fails the test on a refusal.
 func resolveBundleDir(t *testing.T, root, pr string) string {
 	t.Helper()
 	dir, ref := readcommon.ResolveBundleDir(root, pr)
@@ -40,10 +36,6 @@ func resolveBundleDir(t *testing.T, root, pr string) string {
 	return dir
 }
 
-// TestResolveBundleDirLocalPrecedence pins the bare-slug preference: a
-// matching local-<pr> dir wins only while no PR bundle exists beside it.
-// A corpus slug never falls into that guard, and a bare slug with neither
-// dir reads the plain bundle path. All paths anchor at the given root.
 func TestResolveBundleDirLocalPrecedence(t *testing.T) {
 	tests := []struct {
 		name string
@@ -71,7 +63,6 @@ func TestResolveBundleDirLocalPrecedence(t *testing.T) {
 	}
 }
 
-// checkResolveBundleDir seeds the bundle dirs, then checks one resolution.
 func checkResolveBundleDir(t *testing.T, pr string, seed []string, want string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -83,7 +74,6 @@ func checkResolveBundleDir(t *testing.T, pr string, seed []string, want string) 
 	}
 }
 
-// seedBundleDir creates one bundle directory holding a PR.json.
 func seedBundleDir(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -94,10 +84,6 @@ func seedBundleDir(t *testing.T, dir string) {
 	}
 }
 
-// TestResolveSig pins the tally rule: exactly one full sig with the
-// prefix resolves, zero reads NONE, and two read MANY — including two
-// entries that carry the identical sig, which the deleted bundle copy
-// resolved to a sig.
 func TestResolveSig(t *testing.T) {
 	tests := []struct {
 		name   string

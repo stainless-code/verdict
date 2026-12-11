@@ -12,8 +12,6 @@ import (
 	"testing"
 )
 
-// unhomed are the functions that build a process without childenv, each with
-// the reason that is safe.
 var unhomed = map[string]string{
 	"internal/core/exec/exec_windows.go: taskkillTree": "a system tool that reads no home, " +
 		"and the kill must run even where there is none to give",
@@ -22,20 +20,13 @@ var unhomed = map[string]string{
 		"so nothing inherited narrows what it reports",
 }
 
-// testOnlyDirs hold no code the shipped binary runs.
 var testOnlyDirs = []string{"internal/golden", "internal/golden/stubshim", "internal/testenv"}
 
-// rawSpawns are the calls that start a process around os/exec.
 var rawSpawns = map[string][]string{
 	"os":      {"StartProcess"},
 	"syscall": {"Exec", "ForkExec", "StartProcess"},
 }
 
-// TestEveryChildProcessGetsAnAbsoluteHome fails when non-test code builds a
-// process and does not hand it to childenv.Apply after its last write to the
-// environment: that child would read an unset or relative HOME as the
-// directory it runs in, which can be the checkout under review. It is a
-// syntactic guard: the tests that start a child prove the effect.
 func TestEveryChildProcessGetsAnAbsoluteHome(t *testing.T) {
 	t.Parallel()
 	found := shippedUnhomedSpawns(t)
@@ -64,9 +55,6 @@ func shippedUnhomedSpawns(t *testing.T) []string {
 	return found
 }
 
-// TestChildSpawnGuardFires proves the guard flags a process with no Apply,
-// one whose environment is written after it, a second one beside a settled
-// one, a constructor taken as a value, a literal, and a raw spawn.
 func TestChildSpawnGuardFires(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -118,8 +106,6 @@ func settled() {
 	}
 }
 
-// unhomedSpawns names every top-level declaration of file that builds a
-// process childenv does not settle, as "file: function".
 func unhomedSpawns(file sourceFile) []string {
 	imported := importPaths(file.tree)
 	var bad []string
@@ -137,7 +123,6 @@ func unhomedSpawns(file sourceFile) []string {
 	return bad
 }
 
-// importPaths maps each name file refers to an import by to its path.
 func importPaths(file *ast.File) map[string]string {
 	imported := map[string]string{}
 	for _, spec := range file.Imports {
@@ -151,8 +136,6 @@ func importPaths(file *ast.File) map[string]string {
 	return imported
 }
 
-// spawnUse is what one declaration does with processes: where it builds one,
-// where it settles one, and its last write to an environment.
 type spawnUse struct {
 	imported       map[string]string
 	built, applied []token.Pos
@@ -160,8 +143,6 @@ type spawnUse struct {
 	raw            bool
 }
 
-// settled reports whether every process built is followed by its own
-// childenv.Apply, with no environment written after the last one.
 func (u *spawnUse) settled() bool {
 	if u.raw || len(u.built) == 0 {
 		return !u.raw
@@ -188,7 +169,6 @@ func (u *spawnUse) visit(n ast.Node) bool {
 	return true
 }
 
-// from is the import path sel selects from, "" when it selects from a value.
 func (u *spawnUse) from(sel *ast.SelectorExpr) string {
 	if pkg, ok := sel.X.(*ast.Ident); ok {
 		return u.imported[pkg.Name]

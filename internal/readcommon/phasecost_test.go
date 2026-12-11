@@ -86,10 +86,6 @@ func TestPhaseRollupKeepsUnknownSpendForCrashedCrossLaunch(t *testing.T) {
 	}
 }
 
-// TestPhaseRollupKeepsUnknownSpendForUnreadableCrossNamespace proves a cross
-// namespace the rollup cannot even look inside - a plain file where the
-// directory belongs - keeps spend unknown instead of reading the phase as never
-// launched.
 func TestPhaseRollupKeepsUnknownSpendForUnreadableCrossNamespace(t *testing.T) {
 	dir := phaseCostFixture(t, phaseCostKnown)
 	writeStore(t, dir, map[string]string{"x-cross-1": "not a directory"})

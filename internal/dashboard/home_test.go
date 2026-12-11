@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// The discovery registry names repositories to read, so one in the working
-// directory is never loaded or written.
 func TestARelativeHomeKeepsNoRegistry(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

@@ -59,10 +59,8 @@ func (c *Ctx) stageCites(entry *jq.Obj, kbList []any, sig, outcome, actor, verb,
 	}
 }
 
-// stageCite stages one rule's credit op when the rule is active.
 func (c *Ctx) stageCite(sig, rid, outcome, actor, verb, now string) {
 	if !c.ruleActive(rid) {
-		// A pack rule carries no counters to credit; only a store row does.
 		if c.Bundled[rid] && !c.hasRow(rid) {
 			return
 		}
@@ -151,14 +149,11 @@ func creditRef(cr any) (string, string, bool) {
 	}
 }
 
-// hasRow reports whether the store holds a row for rid in any status.
 func (c *Ctx) hasRow(rid string) bool {
 	rows, ok := c.readRows()
 	return ok && FindRow(rows, rid) != nil
 }
 
-// ruleActive owns the active-status gate: the rule row must exist with
-// status active. An unreadable store reads inactive (the caller warns).
 func (c *Ctx) ruleActive(rid string) bool {
 	raw, ok := c.ReadFile(File)
 	if !ok {
@@ -242,11 +237,6 @@ func filterLive(staged []map[string]any, joins []*jq.Obj) []map[string]any {
 	return live
 }
 
-// rewriteCounters bumps the hits/false_hits/judged counters, returning false
-// (staged credit dropped) when the rewrite fails. The rewrite is one
-// program, one bad counter fails the whole rewrite: jq's `+` errors on
-// strings, booleans, and containers, so those refuse here instead of
-// coercing (only null, false, missing, and numbers add).
 func (c *Ctx) rewriteCounters(rows []*jq.Obj, live []map[string]any, findingsFile string) bool {
 	hits, fps := tallyOutcomes(live)
 	if !bumpCounters(rows, hits, fps) {
@@ -260,9 +250,6 @@ func (c *Ctx) rewriteCounters(rows []*jq.Obj, live []map[string]any, findingsFil
 	return true
 }
 
-// lockCommit takes the store lock for this commit's read-modify-write. A held
-// lock drops the staged credit — a flip must never fail on another writer —
-// and reports that it did, so the caller starts nothing.
 func (c *Ctx) lockCommit(findingsFile string) (func(), bool) {
 	unlock, err := Lock(c.Root)
 	if err == nil {
@@ -276,16 +263,12 @@ func (c *Ctx) lockCommit(findingsFile string) (func(), bool) {
 	return nil, true
 }
 
-// dropStaged reports one dropped credit and strips the staged stamps, so a
-// later re-flip can retry instead of reading credit this commit never wrote.
 func (c *Ctx) dropStaged(findingsFile, detail string) {
 	c.warnDropped(detail)
 	StripStamps(findingsFile, c.Staged, c.Warn)
 	c.Staged = nil
 }
 
-// warnDropped reports one dropped-credit outcome with the shared recovery
-// instruction, so every failure path tells the operator the same next step.
 func (c *Ctx) warnDropped(detail string) {
 	c.Warn(detail + " (flips stand, staged credit dropped) — re-run the flip to retry")
 }
@@ -299,8 +282,6 @@ func bumpCounters(rows []*jq.Obj, hits, fps map[string]int) bool {
 	return true
 }
 
-// bumpRow applies staged tallies to one rule row, reporting false when any
-// touched counter is non-numeric (jq's `+` would error there too).
 func bumpRow(row *jq.Obj, hits, fps map[string]int) bool {
 	id, _ := row.Get("id")
 	rid := jq.StrOf(id)
@@ -340,8 +321,6 @@ func tallyOutcomes(live []map[string]any) (hits, fps map[string]int) {
 	return hits, fps
 }
 
-// appendJoins writes one audit row per live op. Bundle scoping uses
-// [filepath.Dir]/[filepath.Base].
 func (c *Ctx) appendJoins(findingsFile string, live []map[string]any) {
 	bundleDir := filepath.Dir(findingsFile)
 	bundle := filepath.Base(bundleDir)
@@ -397,12 +376,8 @@ func reviewIDOf(postPath string) any {
 	return id
 }
 
-// opAppendJoin names the joins log write in its errors.
 const opAppendJoin = "append joins"
 
-// appendJoin appends one row to the joins log (creating it when absent).
-// A deferred-Close error after a failed write is already reported; after a
-// successful write the close is checked like any other flush.
 func (c *Ctx) appendJoin(line string) error {
 	if err := storepath.CheckFile(c.path(Joins)); err != nil {
 		return jq.Sealed(opAppendJoin, err)
@@ -412,7 +387,7 @@ func (c *Ctx) appendJoin(line string) error {
 		return jq.Sealed(opAppendJoin, err)
 	}
 	if _, err := f.WriteString(line); err != nil {
-		_ = f.Close() // write error already returned; close adds nothing
+		_ = f.Close()
 		return jq.Sealed(opAppendJoin, err)
 	}
 	if err := f.Close(); err != nil {
@@ -421,9 +396,6 @@ func (c *Ctx) appendJoin(line string) error {
 	return nil
 }
 
-// numAdd adds n to the row's numeric field: null, false, and missing read
-// as 0 (matching jq //); numbers add; anything else reports false (jq's `+`
-// would error, failing the whole rewrite).
 func numAdd(row *jq.Obj, key string, n int) (any, bool) {
 	v, ok := row.Get(key)
 	if !ok || v == nil || v == false {
@@ -443,8 +415,6 @@ func numAdd(row *jq.Obj, key string, n int) (any, bool) {
 	}
 }
 
-// addCounter adds n to one stored counter literal, refusing a numeric value
-// that overflows an int instead of wrapping it negative.
 func addCounter(lit string, n int) (any, bool) {
 	f, ok := jq.SignedPrefixInt(lit)
 	if !ok {

@@ -18,22 +18,16 @@ import (
 )
 
 const (
-	// minOutcome/maxOutcome bound the one required sentence.
-	minOutcome = 10
-	maxOutcome = 500
-	// minApproach/maxApproach bound the optional suggested approach.
-	minApproach = 10
-	maxApproach = 1000
-	// minQuestion/maxQuestion bound one open question.
-	minQuestion = 10
-	maxQuestion = 300
-	// maxSites caps named sites; past it a site drops with a warning.
-	maxSites = 10
-	// maxQuestions caps open questions; past it a question drops with a warning.
+	minOutcome   = 10
+	maxOutcome   = 500
+	minApproach  = 10
+	maxApproach  = 1000
+	minQuestion  = 10
+	maxQuestion  = 300
+	maxSites     = 10
 	maxQuestions = 10
 )
 
-// key names on the brief and site objects.
 const (
 	keySites     = "sites"
 	keyOutcome   = "outcome"
@@ -141,8 +135,6 @@ func renderSites(sites []core.BriefSite) string {
 	return strings.Join(out, ", ")
 }
 
-// objectOf reads v as a string map plus its key order (*jq.Obj keeps file
-// order; a plain map reads sorted so warnings stay deterministic).
 func objectOf(v any) (map[string]any, []string, bool) {
 	switch t := v.(type) {
 	case *jq.Obj:
@@ -157,8 +149,6 @@ func objectOf(v any) (map[string]any, []string, bool) {
 	}
 }
 
-// outcomeOf validates the required one-sentence outcome: a missing or
-// out-of-range value drops the whole brief.
 func outcomeOf(m map[string]any) (string, []string) {
 	text, ok := m[keyOutcome].(string)
 	if !ok {
@@ -172,8 +162,6 @@ func outcomeOf(m map[string]any) (string, []string) {
 	return text, nil
 }
 
-// approachOf validates the optional suggested approach (an empty value reads
-// as absent, so an obvious fix needs no filler sentence).
 func approachOf(v any) (string, []string) {
 	if jq.Falsey(v) {
 		return "", nil
@@ -193,8 +181,6 @@ func approachOf(v any) (string, []string) {
 	return text, nil
 }
 
-// questionsOf validates the optional open-question list, dropping the items
-// that fail and keeping the rest in order.
 func questionsOf(v any) ([]string, []string) {
 	if jq.Falsey(v) {
 		return nil, nil
@@ -216,8 +202,6 @@ func questionsOf(v any) ([]string, []string) {
 	return out, warns
 }
 
-// questionAt validates one question: the first maxQuestions keep, and a
-// non-string or out-of-range item drops with a warning.
 func questionAt(i int, item any) (string, string, bool) {
 	if i >= maxQuestions {
 		return "", fmt.Sprintf("brief question %d is past the %d-question cap — dropped", i+1, maxQuestions), false
@@ -233,9 +217,6 @@ func questionAt(i int, item any) (string, string, bool) {
 	return text, "", true
 }
 
-// sitesOf validates the optional site list against the hunk rows: a path with
-// no hunk, or a line outside every OLD/NEW hunk, drops that site. Duplicates
-// dedupe in order, and nil rows (a stored brief read back) validate nothing.
 func sitesOf(v any, rows []hunks.Hunk) ([]core.BriefSite, []string) {
 	if jq.Falsey(v) {
 		return nil, nil
@@ -261,8 +242,6 @@ func sitesOf(v any, rows []hunks.Hunk) ([]core.BriefSite, []string) {
 	return out, warns
 }
 
-// siteAt validates one site: the first maxSites keep, and a malformed or
-// unanchored item drops with a warning naming it.
 func siteAt(i int, item any, rows []hunks.Hunk) (core.BriefSite, string, bool) {
 	if i >= maxSites {
 		return core.BriefSite{}, fmt.Sprintf("brief site %d is past the %d-site cap — dropped", i+1, maxSites), false
@@ -286,7 +265,6 @@ func siteAt(i int, item any, rows []hunks.Hunk) (core.BriefSite, string, bool) {
 	return core.BriefSite{Path: path, Line: line}, "", true
 }
 
-// lineOf reads a site's optional line: absent reads nil, a non-integer fails.
 func lineOf(m map[string]any, path string) (*int, string, bool) {
 	raw, ok := m[keyLine]
 	if !ok || jq.Falsey(raw) {
@@ -299,7 +277,6 @@ func lineOf(m map[string]any, path string) (*int, string, bool) {
 	return &n, "", true
 }
 
-// siteLocator renders path[:line] for warnings and assertions.
 func siteLocator(site core.BriefSite) string {
 	if site.Line == nil {
 		return site.Path
@@ -307,8 +284,6 @@ func siteLocator(site core.BriefSite) string {
 	return fmt.Sprintf("%s:%d", site.Path, *site.Line)
 }
 
-// inHunks reports whether the path has a hunk and, when the site names a
-// line, whether that line sits inside one on either side.
 func inHunks(rows []hunks.Hunk, path string, line *int) bool {
 	key := stripDiffPrefix(path)
 	if !hunks.Indexed(rows, key) {
@@ -321,7 +296,6 @@ func inHunks(rows []hunks.Hunk, path string, line *int) bool {
 		hunks.Contains(rows, key, "NEW", *line, *line)
 }
 
-// unknownKeys warns about every key the brief does not define, in order.
 func unknownKeys(keys []string) []string {
 	var warns []string
 	for _, key := range keys {
@@ -334,8 +308,6 @@ func unknownKeys(keys []string) []string {
 	return warns
 }
 
-// stripDiffPrefix drops a diff's a/ or b/ path prefix so a site matches the
-// stripped paths in the hunk rows.
 func stripDiffPrefix(path string) string {
 	if strings.HasPrefix(path, "a/") || strings.HasPrefix(path, "b/") {
 		return path[2:]

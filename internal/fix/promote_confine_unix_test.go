@@ -14,22 +14,17 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// repoCommander runs one process inside a fixture worktree: the fix service
-// sends git its argv alone, so the test's commander supplies the repository and
-// the pinned identity.
 type repoCommander struct {
 	dir string
 	coreexec.Runner
 }
 
-// Run executes cmd in the fixture worktree.
 func (c repoCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	cmd.Dir = c.dir
 	cmd.Env = testenv.Base(nil)
 	return c.Runner.Run(ctx, cmd)
 }
 
-// promoteRequest builds the request the CLI builds for one --test promotion.
 func promoteRequest(dir, sig string) *fixcore.Request {
 	req := &fixcore.Request{Test: sig, TestSet: true}
 	req.ReadRequest = core.ReadRequest{
@@ -45,9 +40,6 @@ func promoteRequest(dir, sig string) *fixcore.Request {
 	return req
 }
 
-// TestPromoteRefusesSymlinkedTestsDir proves promotion is worktree-confined
-// exactly as the reproduction writer is: a .verdict/tests symlink pointing
-// outside the checkout refuses instead of landing the artifact there.
 func TestPromoteRefusesSymlinkedTestsDir(t *testing.T) {
 	dir := t.TempDir()
 	outside := t.TempDir()
@@ -68,7 +60,6 @@ func TestPromoteRefusesSymlinkedTestsDir(t *testing.T) {
 	}
 }
 
-// assertNoEntries proves a directory the promotion must never reach is empty.
 func assertNoEntries(t *testing.T, dir string) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)

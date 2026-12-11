@@ -13,9 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/evidence"
 )
 
-// settledDiff is the fixture every case verifies against. Lines 2 and 3 are
-// added, so "func expired() bool {" and "return true" are anchorable and
-// "package auth" (line 1) is context a right-side quote may still match.
 const settledDiff = "" +
 	"diff --git a/src/auth.go b/src/auth.go\n" +
 	"--- a/src/auth.go\n" +
@@ -26,13 +23,10 @@ const settledDiff = "" +
 	"+\treturn true\n" +
 	" }\n"
 
-// quote builds the anchored quote every node and edge in these fixtures
-// carries unless a case says otherwise.
 func quote(path string, line int, text string) core.SpecEvidence {
 	return core.SpecEvidence{Path: path, Line: line, Quote: text}
 }
 
-// verifiedAnchor is the one anchor the fixture diff proves.
 func verifiedAnchor(line int, text string) core.SpecEvidence {
 	return quote("src/auth.go", line, text)
 }
@@ -42,8 +36,6 @@ func settledIndex(t *testing.T) *evidence.DiffIndex {
 	return evidence.IndexDiff([]byte(settledDiff))
 }
 
-// TestSettleRendersEachType pins the exact block each supported type draws, so
-// a renderer change is a copy of this test's literals, never a silent move.
 func TestSettleRendersEachType(t *testing.T) {
 	t.Parallel()
 	node := core.DiagramNode{ID: "caller", Label: "Caller", Evidence: verifiedAnchor(2, "func expired() bool {")}
@@ -125,9 +117,6 @@ func TestSettleRendersEachType(t *testing.T) {
 	}
 }
 
-// TestHostileLabelsAreNeutralized proves no agent byte can spell mermaid
-// syntax: every injection shape the task names is supplied as a label, and
-// the drawn label text must carry none of it while the block still renders.
 func TestHostileLabelsAreNeutralized(t *testing.T) {
 	t.Parallel()
 	hostile := strings.Join([]string{
@@ -160,16 +149,10 @@ func TestHostileLabelsAreNeutralized(t *testing.T) {
 	label := renderedLabel(t, block)
 	wantNone(t, "rendered label", label,
 		"\"", "`", "%", "<", ">", "|", ";", "{", "}", "[", "]", "&", "#", "\\", "-->", "->>", "==>", "\n")
-	// The label survives as readable words, so the escaping is not a blanket
-	// deletion that would make the picture useless.
 	wantAll(t, "rendered label", label, "click n1 callback", "line one line two line three")
-	// The fixed syntax around the label is the only arrow or pipe in the block,
-	// and no edge was supplied, so neither an edge pipe nor a nested fence may
-	// appear.
 	wantNone(t, "block", block, "-->|", "```mermaid\n    ```")
 }
 
-// renderedLabel returns the label text of the block's one flow node line.
 func renderedLabel(t *testing.T, block string) string {
 	t.Helper()
 	const prefix = `    n1["`
@@ -182,9 +165,6 @@ func renderedLabel(t *testing.T, block string) string {
 	return ""
 }
 
-// TestUnverifiedElementsAreDropped proves each unverified quote is dropped,
-// that a dangling edge is dropped with the node it names, and that the counts
-// report exactly what survived.
 func TestUnverifiedElementsAreDropped(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{
@@ -201,14 +181,10 @@ func TestUnverifiedElementsAreDropped(t *testing.T) {
 	res := Settle(settledIndex(t), req)
 	got := res.Block()
 	wantNone(t, "block", got, "Forged", "dangling")
-	// One node and one self-edge survive out of two nodes and two edges: half
-	// the elements verified, which is exactly the threshold that still renders.
 	wantAll(t, "block", got, "2/4 anchored", `n1["Kept"]`, `n1 -->|"own"| n1`)
 	wantCounts(t, &res, 4, 2, 2)
 }
 
-// TestBelowThresholdOmitsWholeDiagram proves a mostly-forged diagram leaves one
-// note and no fence: half the elements have to verify before anything renders.
 func TestBelowThresholdOmitsWholeDiagram(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{
@@ -235,7 +211,6 @@ func TestBelowThresholdOmitsWholeDiagram(t *testing.T) {
 	}
 }
 
-// TestWholeDiagramOmittedWhenNothingVerifies proves the zero case names itself.
 func TestWholeDiagramOmittedWhenNothingVerifies(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{
@@ -248,8 +223,6 @@ func TestWholeDiagramOmittedWhenNothingVerifies(t *testing.T) {
 	}
 }
 
-// TestOutOfScopeTypeIsOmitted proves an unsupported type renders no fence and
-// records no type in the receipt, so the published enum stays closed.
 func TestOutOfScopeTypeIsOmitted(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{
@@ -268,9 +241,6 @@ func TestOutOfScopeTypeIsOmitted(t *testing.T) {
 	}
 }
 
-// TestCapsTruncateAndStayInsideTheByteCeiling proves the node and edge caps and
-// the byte ceiling hold, that the truncation is named inside the fence, and
-// that no rendered block outgrows [Caps].Bytes.
 func TestCapsTruncateAndStayInsideTheByteCeiling(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{Type: DiagramSequence}
@@ -297,13 +267,9 @@ func TestCapsTruncateAndStayInsideTheByteCeiling(t *testing.T) {
 	wantAll(t, "truncated block", block, diagramNotePrefix, diagramNoteSuffix)
 	wantAtMost(t, "drawn nodes", strings.Count(block, "    participant "), Caps.Nodes)
 	wantAtMost(t, "drawn edges", strings.Count(block, "->>"), Caps.Edges)
-	// The caps truncate drawing, never verification: all 30 nodes and 50
-	// edges stay counted as verified.
 	wantCounts(t, &res, 80, 80, 0)
 }
 
-// TestNoDiagramSuppliedChangesNothing proves the zero value renders no byte and
-// publishes no receipt: an absent diagram must not move any body.
 func TestNoDiagramSuppliedChangesNothing(t *testing.T) {
 	t.Parallel()
 	res := Settle(settledIndex(t), nil)
@@ -318,8 +284,6 @@ func TestNoDiagramSuppliedChangesNothing(t *testing.T) {
 	}
 }
 
-// TestRepeatedNodeIDKeepsTheFirst proves one agent id names one box: a second
-// node with the same id is dropped instead of producing a duplicate actor.
 func TestRepeatedNodeIDKeepsTheFirst(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{
@@ -342,7 +306,6 @@ func TestRepeatedNodeIDKeepsTheFirst(t *testing.T) {
 	}
 }
 
-// TestStatusSettlesEachDisposition pins what post.json publishes.
 func TestStatusSettlesEachDisposition(t *testing.T) {
 	t.Parallel()
 	rendered := Settle(settledIndex(t), &core.ReviewDiagram{
@@ -362,9 +325,6 @@ func TestStatusSettlesEachDisposition(t *testing.T) {
 	}
 }
 
-// TestStatusPostMatchesTheReceipt proves the dry-run projection carries
-// exactly the receipt's fields plus the state, for a drawn and an omitted
-// block: the omission reason and the title included.
 func TestStatusPostMatchesTheReceipt(t *testing.T) {
 	t.Parallel()
 	for _, req := range []*core.ReviewDiagram{
@@ -387,9 +347,6 @@ func TestStatusPostMatchesTheReceipt(t *testing.T) {
 	}
 }
 
-// TestNoteReservationCoversTheWidestNote proves the bytes the block reserves
-// before it knows its counts cover the widest note any counts can produce:
-// all three counts at the widest int, nodes, edges, and orphaned edges.
 func TestNoteReservationCoversTheWidestNote(t *testing.T) {
 	t.Parallel()
 	widest := len(newline + mermaidIndent + diagramNote(math.MaxInt, math.MaxInt, math.MaxInt))
@@ -398,8 +355,6 @@ func TestNoteReservationCoversTheWidestNote(t *testing.T) {
 	}
 }
 
-// TestSummaryNeverExceedsSupplied proves the receipt's arithmetic is honest:
-// verified plus dropped is always what the review supplied.
 func TestSummaryNeverExceedsSupplied(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{
@@ -417,27 +372,16 @@ func TestSummaryNeverExceedsSupplied(t *testing.T) {
 	if got.Verified+got.Dropped != got.Supplied {
 		t.Errorf("receipt = %+v, want verified+dropped == supplied", got)
 	}
-	// The forged node drops, and the edge naming it dangles with it: one node of
-	// three elements survives.
 	if got.Supplied != 3 || got.Verified != 1 || got.Dropped != 2 {
 		t.Errorf("receipt = %+v, want 3 supplied, 1 verified, 2 dropped", got)
 	}
 }
 
-// safeText is the exact label alphabet the docs promise: letters, digits,
-// combining marks, spaces, and labelPunctuation — an allowlist, not a deny
-// list, so a zero-width rune, an ellipsis, or any other stray character fails
-// the grammar. None of these closes a quote, opens a directive or comment,
-// spells an arrow or a pipe, starts an entity, or breaks the line.
 const safeText = `[\p{L}\p{N}\p{M} .,:!?'()+_/@-]*`
 
-// capNote is the cap-truncation comment in every type's grammar.
 const capNote = `^    %% (([0-9]+ more (nodes|edges)( and [0-9]+ more edges)? omitted \(caps\))` +
 	`(; [0-9]+ edges to omitted nodes not drawn)?|[0-9]+ edges to omitted nodes not drawn)$`
 
-// lineGrammar is every line shape each type's fence may hold, after the
-// declaration. Identifiers are generated (`n<digits>`), so none of them is an
-// agent byte.
 var lineGrammar = map[string][]*regexp.Regexp{
 	DiagramSequence: {
 		regexp.MustCompile(`^    accTitle: ` + safeText + `$`),
@@ -459,10 +403,6 @@ var lineGrammar = map[string][]*regexp.Regexp{
 	},
 }
 
-// assertBlockGrammar proves a rendered block is exactly the collapsed region,
-// the one fence, the fixed declaration, and lines of the type's grammar —
-// nothing an agent supplied can add a statement, a second fence, or markup
-// outside the fence.
 func assertBlockGrammar(t *testing.T, kind, block string) {
 	t.Helper()
 	for _, line := range blockBody(t, kind, block) {
@@ -475,8 +415,6 @@ func assertBlockGrammar(t *testing.T, kind, block string) {
 	}
 }
 
-// blockBody checks the fixed preamble and close around a rendered block and
-// returns the statement lines between them.
 func blockBody(t *testing.T, kind, block string) []string {
 	t.Helper()
 	lines := strings.Split(block, "\n")
@@ -495,8 +433,6 @@ func blockBody(t *testing.T, kind, block string) []string {
 	return lines[5 : len(lines)-len(tail)]
 }
 
-// hostileInputs is every injection shape the label sanitizer has to defeat,
-// each one a whole label on its own.
 var hostileInputs = []string{
 	"click n1 call alert()",
 	"click n1 href \"javascript:alert(1)\"",
@@ -520,9 +456,6 @@ var hostileInputs = []string{
 	"<br/>break",
 }
 
-// TestHostileInputKeepsTheGrammar drives every hostile shape through every
-// rendered position — title, node label, edge label, and node id — for each
-// type, and proves every line still parses as the renderer's own grammar.
 func TestHostileInputKeepsTheGrammar(t *testing.T) {
 	t.Parallel()
 	for _, kind := range Types() {
@@ -535,8 +468,6 @@ func TestHostileInputKeepsTheGrammar(t *testing.T) {
 	}
 }
 
-// checkHostileGrammar puts one hostile string in every agent-supplied slot of
-// one diagram type and checks the block still parses as its grammar.
 func checkHostileGrammar(t *testing.T, kind, hostile string) {
 	t.Helper()
 	req := &core.ReviewDiagram{
@@ -551,13 +482,10 @@ func checkHostileGrammar(t *testing.T, kind, hostile string) {
 		},
 	}
 	res := Settle(settledIndex(t), req)
-	// A hostile label must never cost an element: all three verify.
 	wantCounts(t, &res, 3, 3, 0)
 	assertBlockGrammar(t, kind, res.Block())
 }
 
-// TestHostileTypeNoteStaysOneLine proves the out-of-scope note, the one place
-// an agent's type string reaches the body, stays one inert blockquote line.
 func TestHostileTypeNoteStaysOneLine(t *testing.T) {
 	t.Parallel()
 	for _, hostile := range append(slices.Clone(hostileInputs), "https://evil.example/x", "@alice", "www.evil.example") {
@@ -569,14 +497,11 @@ func TestHostileTypeNoteStaysOneLine(t *testing.T) {
 	}
 }
 
-// checkInertTypeNote proves an out-of-scope type reaches the body only inside
-// one code span of allowlisted runes, where GitHub links no URL and pings no
-// mention.
 func checkInertTypeNote(t *testing.T, hostile, reason string) {
 	t.Helper()
 	const want = " is out of scope (want sequence, state, flow)"
 	if reason == "the supplied type"+want {
-		return // the alphabet emptied it: nothing of the agent's reaches the body
+		return
 	}
 	shown, ok := strings.CutPrefix(reason, "type `")
 	shown, closed := strings.CutSuffix(shown, "`"+want)
@@ -588,8 +513,6 @@ func checkInertTypeNote(t *testing.T, hostile, reason string) {
 	}
 }
 
-// TestURLTypeRendersInert pins the exact note for a URL-shaped type: the URL
-// sits in a code span, so the public comment carries no link.
 func TestURLTypeRendersInert(t *testing.T) {
 	t.Parallel()
 	got := settleBlock(settledIndex(t), &core.ReviewDiagram{Type: "https://evil.example/x"})
@@ -599,10 +522,6 @@ func TestURLTypeRendersInert(t *testing.T) {
 	}
 }
 
-// TestLabelsStayInTheAlphabet proves the documented contract rune by rune:
-// whatever goes in, every rune safeLabel returns is a letter, digit,
-// combining mark, space, or labelPunctuation — a mention gains no U+200B and
-// a capped label ends in allowlisted dots, never U+2026.
 func TestLabelsStayInTheAlphabet(t *testing.T) {
 	t.Parallel()
 	inputs := append(slices.Clone(hostileInputs),
@@ -621,9 +540,6 @@ func TestLabelsStayInTheAlphabet(t *testing.T) {
 	}
 }
 
-// TestOrphanedEdgesAreCounted proves an edge whose endpoint the node cap
-// dropped is announced in the note instead of vanishing: 30 verified nodes
-// keep 24, and the three edges into node k27 are named as not drawn.
 func TestOrphanedEdgesAreCounted(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{Type: DiagramFlow}
@@ -643,9 +559,6 @@ func TestOrphanedEdgesAreCounted(t *testing.T) {
 	wantCounts(t, &res, 35, 35, 0)
 }
 
-// TestEmptiedLabelShowsTheGeneratedID proves a label the sanitizer reduces to
-// nothing still renders a well-formed declaration: an empty alias would break
-// the sequence grammar.
 func TestEmptiedLabelShowsTheGeneratedID(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{
@@ -660,8 +573,6 @@ func TestEmptiedLabelShowsTheGeneratedID(t *testing.T) {
 	}
 }
 
-// TestNodeWithoutIDIsDropped proves an id-less node is never drawn and never
-// lets an id-less edge attach to it.
 func TestNodeWithoutIDIsDropped(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{
@@ -681,8 +592,6 @@ func TestNodeWithoutIDIsDropped(t *testing.T) {
 	}
 }
 
-// TestThresholdBoundary pins the constant from both sides: exactly half the
-// elements verified renders, one fewer is omitted with the note.
 func TestThresholdBoundary(t *testing.T) {
 	t.Parallel()
 	ok := verifiedAnchor(2, "func expired() bool {")
@@ -704,9 +613,6 @@ func TestThresholdBoundary(t *testing.T) {
 	}
 }
 
-// TestCapsDrawExactlyTheHead pins the node and edge caps with labels small
-// enough that the byte ceiling never binds: the first Caps.Nodes nodes and
-// Caps.Edges edges render, and the note counts the rest exactly.
 func TestCapsDrawExactlyTheHead(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{Type: DiagramFlow}
@@ -733,9 +639,6 @@ func TestCapsDrawExactlyTheHead(t *testing.T) {
 	}
 }
 
-// TestOversizedGraphNeverCrossesTheCeiling floods every field with four-byte
-// runes at and past each cap, for every type, and proves the block never
-// panics, never outgrows Caps.Bytes, and still parses as its grammar.
 func TestOversizedGraphNeverCrossesTheCeiling(t *testing.T) {
 	t.Parallel()
 	for _, kind := range Types() {
@@ -743,12 +646,6 @@ func TestOversizedGraphNeverCrossesTheCeiling(t *testing.T) {
 	}
 }
 
-// checkOversized floods one diagram type with 200 nodes and 400 edges — far
-// past the render caps, inside the checking limits — whose every field is
-// far past its rune cap. U+20000 is a four-byte letter, so the sanitizer keeps
-// every rune and each capped label still costs 480 bytes: the node and edge
-// caps alone would overrun the ceiling, and only the byte budget keeps the
-// block inside it. The emoji is a symbol the allowlist drops.
 func checkOversized(t *testing.T, kind string) {
 	t.Helper()
 	wide := strings.Repeat("\U00020000\U0001F600", 400)
@@ -768,13 +665,10 @@ func checkOversized(t *testing.T, kind string) {
 	block := res.Block()
 	wantAtMost(t, kind+" block bytes", len(block), Caps.Bytes)
 	assertBlockGrammar(t, kind, block)
-	// The caps truncate drawing, never verification.
 	wantCounts(t, &res, 600, 600, 0)
 	wantAll(t, kind+" block", block, "more nodes")
 }
 
-// TestUnreadableAndUntypedDiagramsOmitWithANote proves the two shapes with
-// nothing to draw still leave one honest line instead of silence.
 func TestUnreadableAndUntypedDiagramsOmitWithANote(t *testing.T) {
 	t.Parallel()
 	unreadable := Unreadable()
@@ -792,19 +686,16 @@ func TestUnreadableAndUntypedDiagramsOmitWithANote(t *testing.T) {
 	}
 }
 
-// settleBlock settles one request and renders its block.
 func settleBlock(idx *evidence.DiffIndex, req *core.ReviewDiagram) string {
 	res := Settle(idx, req)
 	return res.Block()
 }
 
-// settleSummary settles one request and returns its receipt.
 func settleSummary(idx *evidence.DiffIndex, req *core.ReviewDiagram) *core.EvidenceDiagram {
 	res := Settle(idx, req)
 	return res.Summary()
 }
 
-// wantNone fails the test for every banned fragment text carries.
 func wantNone(t *testing.T, what, text string, banned ...string) {
 	t.Helper()
 	for _, b := range banned {
@@ -814,7 +705,6 @@ func wantNone(t *testing.T, what, text string, banned ...string) {
 	}
 }
 
-// wantAll fails the test for every wanted fragment text lacks.
 func wantAll(t *testing.T, what, text string, wants ...string) {
 	t.Helper()
 	for _, w := range wants {
@@ -824,7 +714,6 @@ func wantAll(t *testing.T, what, text string, wants ...string) {
 	}
 }
 
-// wantAtMost fails the test when got passes limit.
 func wantAtMost(t *testing.T, what string, got, limit int) {
 	t.Helper()
 	if got > limit {
@@ -832,7 +721,6 @@ func wantAtMost(t *testing.T, what string, got, limit int) {
 	}
 }
 
-// wantCounts pins the three receipt counts of one settled result.
 func wantCounts(t *testing.T, res *Result, supplied, verified, dropped int) {
 	t.Helper()
 	if res.Supplied != supplied || res.Verified != verified || res.Dropped != dropped {
@@ -841,8 +729,6 @@ func wantCounts(t *testing.T, res *Result, supplied, verified, dropped int) {
 	}
 }
 
-// checkLabelAlphabet proves one safeLabel result holds only alphabet runes
-// and stays inside its rune cap.
 func checkLabelAlphabet(t *testing.T, in string, maxRunes int) {
 	t.Helper()
 	got := safeLabel(in, maxRunes)
@@ -853,9 +739,6 @@ func checkLabelAlphabet(t *testing.T, in string, maxRunes int) {
 	wantAtMost(t, "safeLabel runes", utf8.RuneCountInString(got), maxRunes)
 }
 
-// TestUnlabeledSequenceMessageNamesItsTarget proves a sequence message never
-// renders a bare colon: an edge with no label carries its target's label, so
-// the line parses even after a pipeline trims trailing spaces.
 func TestUnlabeledSequenceMessageNamesItsTarget(t *testing.T) {
 	t.Parallel()
 	req := &core.ReviewDiagram{
@@ -871,14 +754,9 @@ func TestUnlabeledSequenceMessageNamesItsTarget(t *testing.T) {
 	}
 	block := settleBlock(settledIndex(t), req)
 	assertBlockGrammar(t, DiagramSequence, block)
-	// The emptied target label falls back to its generated id, so even that
-	// message is non-empty.
 	wantAll(t, "block", block, "\n    n1->>n2: n2\n    n2->>n1: Caller\n```")
 }
 
-// TestMatchingStopsAtTheCheckingLimit proves the quote matcher runs on at most
-// Caps.CheckNodes nodes and Caps.CheckEdges edges: every element past them is
-// counted as supplied and dropped unmatched, even when its quote would verify.
 func TestMatchingStopsAtTheCheckingLimit(t *testing.T) {
 	t.Parallel()
 	flood := func(nodes, edges int) *core.ReviewDiagram {
@@ -893,15 +771,11 @@ func TestMatchingStopsAtTheCheckingLimit(t *testing.T) {
 		}
 		return req
 	}
-	// 300 nodes and 500 edges, all verifiable: 240 + 400 match, the rest drop,
-	// and 640 of 800 still clears the threshold, so the block renders.
 	res := Settle(settledIndex(t), flood(300, 500))
 	wantCounts(t, &res, 800, 640, 160)
 	if res.Omitted != "" {
 		t.Errorf("Omitted = %q, want the block drawn at 640/800", res.Omitted)
 	}
-	// 20,000 verifiable nodes: only the first 240 are matched, so the block is
-	// omitted with a reason that names the limit.
 	huge := Settle(settledIndex(t), flood(20000, 0))
 	wantCounts(t, &huge, 20000, 240, 19760)
 	const want = "19760 of 20000 elements did not verify, were malformed, or were past the checking limit " +
@@ -911,9 +785,6 @@ func TestMatchingStopsAtTheCheckingLimit(t *testing.T) {
 	}
 }
 
-// TestShortEdgesFillAfterALongOne proves the byte budget skips only what does
-// not fit: once a long message overflows it, the short ones after it still
-// render, and the note counts exactly the long ones left out.
 func TestShortEdgesFillAfterALongOne(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("\U00020000", Caps.LabelRunes)

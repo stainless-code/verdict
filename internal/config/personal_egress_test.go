@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestPersonalEgressHosts: both keys read back as the host:port the review
-// proxy matches.
 func TestPersonalEgressHosts(t *testing.T) {
 	got, ref := ParsePersonal([]byte(`{"sandbox":{"egress_hosts":["Gateway.corp.test","llm.corp.test:8443"]},` +
 		`"agents":{"mine":{"binary":"mine","egress_hosts":["api.provider.test"]}}}`))
@@ -23,8 +21,6 @@ func TestPersonalEgressHosts(t *testing.T) {
 	}
 }
 
-// TestPersonalEgressHostRefusals: a value that does not name one destination
-// refuses rather than widening the way out.
 func TestPersonalEgressHostRefusals(t *testing.T) {
 	many := make([]string, 0, 65)
 	for i := range 65 {

@@ -76,7 +76,6 @@ func serve(t *testing.T, cfg *Config, lines ...string) map[string]frame {
 	return decodeFrames(t, out.Bytes())
 }
 
-//
 //nolint:revive // frame decoding asserts one line of protocol output
 func decodeFrames(t *testing.T, raw []byte) map[string]frame {
 	t.Helper()
@@ -101,9 +100,6 @@ func decodeFrames(t *testing.T, raw []byte) map[string]frame {
 	return out
 }
 
-// TestToolSchemas proves every tool's schema is generated from its request
-// struct, is valid JSON Schema subset, and hides adapter-owned fields.
-//
 //nolint:revive,gocognit,cyclop // the matrix reads as one assertion block
 func TestToolSchemas(t *testing.T) {
 	t.Parallel()
@@ -160,7 +156,6 @@ func TestToolSchemas(t *testing.T) {
 	}
 }
 
-//
 //nolint:revive // the schema walk is one branch per JSON type
 func checkSchema(t *testing.T, tool string, node map[string]any) {
 	t.Helper()
@@ -196,8 +191,6 @@ func checkSchema(t *testing.T, tool string, node map[string]any) {
 	}
 }
 
-// TestDataToolCall proves the shared data-response adapter (reflection over
-// the response's Data field) reaches a service beyond the report family.
 func TestDataToolCall(t *testing.T) {
 	t.Chdir(t.TempDir())
 	cfg := testConfig()
@@ -273,10 +266,6 @@ func postFixture(t *testing.T) {
 	}
 }
 
-// TestPostTool proves the post tool is registered from postcore.Request, a
-// scripted dry run returns the envelope data without posting, and a typed
-// refusal keeps isError/code.
-//
 //nolint:revive,cyclop,gocognit // the success/refusal/artifact matrix reads as one assertion block
 func TestPostTool(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -345,8 +334,6 @@ func TestPostTool(t *testing.T) {
 	}
 }
 
-// TestReadOnlyPolicy pins what --read-only serves and what it hides.
-//
 //nolint:revive,cyclop // the policy matrix reads as one assertion block
 func TestReadOnlyPolicy(t *testing.T) {
 	t.Parallel()
@@ -394,8 +381,6 @@ func TestReadOnlyPolicy(t *testing.T) {
 	}
 }
 
-// TestReadOnlyRecordDryRun proves the read-only gate lets dry_run through:
-// the refusal that follows names the bundle, not the read-only server.
 func TestReadOnlyRecordDryRun(t *testing.T) {
 	t.Parallel()
 	readOnly := allTools(Posture(true))
@@ -417,7 +402,6 @@ func TestReadOnlyRecordDryRun(t *testing.T) {
 	}
 }
 
-// resultIsBadFlags reports whether a tool result is the read-only refusal.
 func resultIsBadFlags(t *testing.T, result callToolResult) bool {
 	t.Helper()
 	if !result.IsError {
@@ -426,7 +410,6 @@ func resultIsBadFlags(t *testing.T, result callToolResult) bool {
 	return strings.Contains(string(result.StructuredContent), `"code":"bad-flags"`)
 }
 
-// TestReadOnlyReportSchema proves the read-only schema offers no writing arg.
 func TestReadOnlyReportSchema(t *testing.T) {
 	t.Parallel()
 	report := toolNamed(t, readOnlyList(t), "report")
@@ -467,7 +450,6 @@ func toolNamed(t *testing.T, list toolsListResult, name string) toolDescriptor {
 	return toolDescriptor{}
 }
 
-// TestReadOnlyReportRefusesArtifactArgs proves --read-only refuses, not hides.
 func TestReadOnlyReportRefusesArtifactArgs(t *testing.T) {
 	fixture(t)
 	const call = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":` +
@@ -511,11 +493,6 @@ func schemaProps(t *testing.T, schema map[string]any, key string) map[string]any
 	return props
 }
 
-// TestWriteToolsNeverClaimReadOnly holds every hint to its own description.
-
-// TestServeLifecycle drives initialize -> tools/list -> tools/call
-// success -> refusal -> ping -> malformed frames in one session.
-//
 //nolint:revive,gocognit,cyclop // the lifecycle matrix reads as one assertion block
 func TestServeLifecycle(t *testing.T) {
 	fixture(t)
@@ -597,8 +574,6 @@ func TestServeLifecycle(t *testing.T) {
 	}
 }
 
-// TestCallValidation proves usage-shaped argument errors are -32602, not
-// typed refusals.
 func TestCallValidation(t *testing.T) {
 	fixture(t)
 	lines := []string{
@@ -616,7 +591,6 @@ func TestCallValidation(t *testing.T) {
 	}
 }
 
-// TestNegotiate proves the revision fallback and supported echo.
 func TestNegotiate(t *testing.T) {
 	t.Parallel()
 	for _, version := range supportedProtocols {
@@ -629,8 +603,6 @@ func TestNegotiate(t *testing.T) {
 	}
 }
 
-// assertComparePresence pins the compare flag's presence bit: absent is off,
-// an explicit empty value is set (so the service refuses it).
 func assertComparePresence(t *testing.T, report *tool) {
 	t.Helper()
 	empty, err := decodeArgs(report, json.RawMessage(`{"repo":"a/b","pr":"1","flags":{"compare":""}}`))
@@ -643,9 +615,6 @@ func assertComparePresence(t *testing.T, report *tool) {
 	}
 }
 
-// TestArgsDecode proves the reflector decodes nested flags and initialism
-// names into the concrete core request type.
-//
 //nolint:revive // the decode matrix reads as one assertion block
 func TestArgsDecode(t *testing.T) {
 	t.Parallel()
@@ -687,10 +656,6 @@ func findTool(t *testing.T, name string) *tool {
 	return nil
 }
 
-// TestTriageFollowsReadOnly proves the human-owned triage verb rides the one
-// write-posture rule: on by default, absent under --read-only (where a call is
-// the typed read-only-tool refusal naming the one flag), and never behind a
-// second flag.
 func TestTriageFollowsReadOnly(t *testing.T) {
 	t.Parallel()
 	if !hasTriage(allTools(Posture(false))) {
@@ -717,9 +682,6 @@ func TestTriageFollowsReadOnly(t *testing.T) {
 	assertReadOnlyToolRefusal(t, frames["2"], "triage", "a server started without --read-only")
 }
 
-// TestThreadsResolveFollowsReadOnly proves the resolve mode needs no flag of
-// its own: a default server reaches the service (a bundle refusal, never a
-// flag gate), and --read-only hides the whole threads tool.
 func TestThreadsResolveFollowsReadOnly(t *testing.T) {
 	t.Chdir(t.TempDir())
 	cfg := testConfig()
@@ -755,7 +717,6 @@ func listHasTriage(tools []toolDescriptor) bool {
 	return false
 }
 
-// TestEmptyInputExits proves stdin closure ends the session cleanly.
 func TestEmptyInputExits(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -768,8 +729,6 @@ func TestEmptyInputExits(t *testing.T) {
 	}
 }
 
-// TestCancellation proves the cancel notification reaches the call's
-// context.
 func TestCancellation(t *testing.T) {
 	cfg := testConfig()
 	server := New(&cfg)
@@ -800,14 +759,6 @@ func TestCancellation(t *testing.T) {
 	}
 }
 
-// TestServeEndsOnContextCancelWithoutEOF proves a canceled Serve context (the
-// binary's SIGINT/SIGTERM) ends a session whose stdin stays open: the
-// in-flight call's context is canceled, its canceled refusal is written, and
-// Serve returns without error and without waiting for the host to close its
-// pipe. Under -race it also pins that the read loop's dispatch and Serve's
-// wait for the handlers are ordered. The tool reports "running" through a
-// file, not a channel: a real signal carries no happens-before edge from the
-// dispatch, and a channel here would hand the race detector one.
 func TestServeEndsOnContextCancelWithoutEOF(t *testing.T) {
 	cfg := testConfig()
 	server := New(&cfg)
@@ -815,7 +766,7 @@ func TestServeEndsOnContextCancelWithoutEOF(t *testing.T) {
 	server.tools = append(server.tools, runningWaitTool(running))
 	server.byName["wait"] = server.tools[len(server.tools)-1]
 	stdin, host := io.Pipe()
-	t.Cleanup(func() { host.Close() }) // unblocks the read loop Serve leaves behind
+	t.Cleanup(func() { host.Close() })
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var out bytes.Buffer
@@ -866,7 +817,6 @@ func waitForFile(t *testing.T, path string) {
 	})
 }
 
-// TestSchemaNamesSorted keeps the tool list stable for clients.
 func TestSchemaNamesSorted(t *testing.T) {
 	t.Parallel()
 	names := make([]string, 0)
@@ -878,8 +828,6 @@ func TestSchemaNamesSorted(t *testing.T) {
 	}
 }
 
-// TestRefusalResultRetryAt proves a retryable refusal carries retry_at in
-// both MCP representations, and a plain refusal stays unchanged.
 func TestRefusalResultRetryAt(t *testing.T) {
 	t.Parallel()
 	res := refusalResult(&core.RefusalError{
@@ -926,9 +874,6 @@ func (c *threadsCommander) Run(_ context.Context, cmd *core.Command) (core.Resul
 
 func (c *threadsCommander) LookPath(string) error { return nil }
 
-// TestThreadsTool proves the MCP threads tool refreshes its bundle snapshot, is
-// open-world, and returns the same data profile as the CLI.
-//
 //nolint:revive // the registry/refresh matrix reads as one assertion block
 func TestThreadsTool(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -982,11 +927,6 @@ func concurrentReport(id int) string {
 	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"report","arguments":{"repo":"acme/app","pr":%q}}}`, id, pr)
 }
 
-// TestConcurrentCallsAreIsolated drives many tool calls in flight at once
-// (Serve dispatches each on its own goroutine) and proves every response is
-// whole, correctly routed by id, and identical to the same call made alone.
-// Under -race it also covers the shared writer, the in-flight table, and the
-// read-only config the tools share.
 func TestConcurrentCallsAreIsolated(t *testing.T) {
 	fixture(t)
 	cfg := testConfig()
@@ -1011,10 +951,6 @@ func TestConcurrentCallsAreIsolated(t *testing.T) {
 	}
 }
 
-// TestRefusalResultWarnings proves a refusal that carries warnings serializes
-// them in both MCP representations, and one that carries none stays unchanged:
-// the payload is additive per field, never a reshuffle of the keys already
-// there.
 func TestRefusalResultWarnings(t *testing.T) {
 	t.Parallel()
 	res := refusalResult(&core.RefusalError{

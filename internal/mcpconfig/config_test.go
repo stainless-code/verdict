@@ -9,14 +9,11 @@ import (
 	"testing"
 )
 
-// testRequest builds a preview/write request for one agent.
 func testRequest(t *testing.T, agent string, write bool) *Request {
 	t.Helper()
 	return &Request{Agent: agent, Write: write, Cwd: t.TempDir(), Env: map[string]string{"HOME": t.TempDir()}}
 }
 
-// TestSnippets proves each host gets its exact documented entry.
-//
 //nolint:revive // the per-host matrix reads as one assertion block
 func TestSnippets(t *testing.T) {
 	t.Parallel()
@@ -52,8 +49,6 @@ func TestSnippets(t *testing.T) {
 	}
 }
 
-// checkJSONSnippet proves the snippet nests mcpServers.verdict, not just the
-// command string.
 func checkJSONSnippet(t *testing.T, agent, snippet string) {
 	t.Helper()
 	var doc struct {
@@ -71,7 +66,6 @@ func checkJSONSnippet(t *testing.T, agent, snippet string) {
 	}
 }
 
-// runPath resolves one host's path, failing on a refusal.
 func runPath(t *testing.T, req *Request) string {
 	t.Helper()
 	res, ref := Run(req)
@@ -81,8 +75,6 @@ func runPath(t *testing.T, req *Request) string {
 	return res.Path
 }
 
-// TestPaths proves the documented config location per host.
-//
 //nolint:revive // the per-host matrix reads as one assertion block
 func TestPaths(t *testing.T) {
 	t.Parallel()
@@ -113,9 +105,6 @@ func TestPaths(t *testing.T) {
 	}
 }
 
-// TestJSONMerge proves create, idempotent keep, unknown-key preservation,
-// and the backup-before-update contract.
-//
 //nolint:revive,cyclop // create/keep reads as one assertion block
 func TestJSONMerge(t *testing.T) {
 	t.Parallel()
@@ -159,7 +148,6 @@ func TestJSONMerge(t *testing.T) {
 	}
 }
 
-// TestJSONCreate proves a missing file is created with the entry.
 func TestJSONCreate(t *testing.T) {
 	t.Parallel()
 	req := testRequest(t, AgentCursor, true)
@@ -179,8 +167,6 @@ func TestJSONCreate(t *testing.T) {
 	}
 }
 
-// TestJSONRefusals proves unparseable and foreign configs stay untouched.
-//
 //nolint:revive // the refusal matrix reads as one assertion block
 func TestJSONRefusals(t *testing.T) {
 	t.Parallel()
@@ -215,9 +201,6 @@ func TestJSONRefusals(t *testing.T) {
 	}
 }
 
-// TestTOMLMerge proves append, idempotent keep, missing-key fill, and the
-// key-preserving merge.
-//
 //nolint:revive // append/keep reads as one assertion block
 func TestTOMLMerge(t *testing.T) {
 	t.Parallel()
@@ -254,8 +237,6 @@ func TestTOMLMerge(t *testing.T) {
 	}
 }
 
-// TestTOMLFillMissing proves an existing canonical table keeps its other
-// keys while the missing command/args pair is inserted.
 func TestTOMLFillMissing(t *testing.T) {
 	t.Parallel()
 	req := testRequest(t, AgentCodex, true)
@@ -283,9 +264,6 @@ func TestTOMLFillMissing(t *testing.T) {
 	}
 }
 
-// TestTOMLRefusals proves a foreign table and a non-table spelling are
-// refused instead of guessed at.
-//
 //nolint:revive // the refusal matrix reads as one assertion block
 func TestTOMLRefusals(t *testing.T) {
 	t.Parallel()
@@ -318,8 +296,6 @@ func TestTOMLRefusals(t *testing.T) {
 	}
 }
 
-// seedCodex writes body into a fresh CODEX_HOME config.toml, the path a Codex
-// merge reads and rewrites.
 func seedCodex(t *testing.T, body string) (*Request, string) {
 	t.Helper()
 	req := testRequest(t, AgentCodex, true)
@@ -331,9 +307,6 @@ func seedCodex(t *testing.T, body string) (*Request, string) {
 	return req, path
 }
 
-// TOML keeps a triple-quoted block open across newlines, so a file that ends
-// inside one has no line outside a string for the table to land on.
-//
 //nolint:revive // the refusal matrix reads as one assertion block
 func TestTOMLUnterminatedRefusals(t *testing.T) {
 	t.Parallel()
@@ -365,9 +338,6 @@ func TestTOMLUnterminatedRefusals(t *testing.T) {
 	}
 }
 
-// TOML reads a header only at the start of a line outside a string, so one
-// spelled inside a string or a comment names no table.
-//
 //nolint:revive // the header matrix reads as one assertion block
 func TestTOMLHeaderInsideString(t *testing.T) {
 	t.Parallel()
@@ -403,8 +373,6 @@ func TestTOMLHeaderInsideString(t *testing.T) {
 	}
 }
 
-// A literal's own lines are not code, so a fake header before the real table
-// neither starts the table's body nor receives the missing keys.
 func TestTOMLFillAfterAFakeHeader(t *testing.T) {
 	t.Parallel()
 	body := "note = '''\n[mcp_servers.verdict]\n'''\n\n[mcp_servers.verdict]\nstartup_timeout_sec = 20\n"
@@ -425,9 +393,6 @@ func TestTOMLFillAfterAFakeHeader(t *testing.T) {
 	}
 }
 
-// A string value that spells the server's name is prose, not a definition, so
-// it neither refuses the merge nor counts as the entry.
-//
 //nolint:revive // the mention matrix reads as one assertion block
 func TestTOMLMentionsOutsideCode(t *testing.T) {
 	t.Parallel()
@@ -463,9 +428,6 @@ func TestTOMLMentionsOutsideCode(t *testing.T) {
 	}
 }
 
-// A CRLF file keeps its line endings through the append, the fill and the keep
-// that follows, so the host never reads a half-converted file.
-//
 //nolint:revive // the append/fill matrix reads as one assertion block
 func TestTOMLCRLF(t *testing.T) {
 	t.Parallel()
@@ -509,8 +471,6 @@ func TestTOMLCRLF(t *testing.T) {
 	}
 }
 
-// TOML lets the last line end at EOF, so a file without a final newline still
-// has a whole last line and the table appends after it.
 func TestTOMLAppendWithoutFinalNewline(t *testing.T) {
 	t.Parallel()
 	req, path := seedCodex(t, "model = \"gpt\"")
@@ -529,8 +489,6 @@ func TestTOMLAppendWithoutFinalNewline(t *testing.T) {
 	}
 }
 
-// A file that already carries the entry keeps byte-identical, final newline or
-// not.
 func TestTOMLKeepWithoutFinalNewline(t *testing.T) {
 	t.Parallel()
 	body := "[mcp_servers.verdict]\ncommand = \"verdict\"\nargs = [\"mcp\"]"
@@ -544,8 +502,6 @@ func TestTOMLKeepWithoutFinalNewline(t *testing.T) {
 	}
 }
 
-// A fill leaves the file with a final newline, so the next line the operator
-// adds starts where TOML expects it.
 func TestTOMLFillWithoutFinalNewline(t *testing.T) {
 	t.Parallel()
 	req, path := seedCodex(t, "[mcp_servers.verdict]\nstartup_timeout_sec = 20")
@@ -561,8 +517,6 @@ func TestTOMLFillWithoutFinalNewline(t *testing.T) {
 	}
 }
 
-// A line holding only Unicode whitespace is operator content TOML would reject,
-// not a blank line to collapse: the append keeps every byte of it.
 func TestTOMLUnicodeSpaceKept(t *testing.T) {
 	t.Parallel()
 	body := "\u2004"
@@ -583,7 +537,6 @@ func TestTOMLUnicodeSpaceKept(t *testing.T) {
 	}
 }
 
-// A missing Codex config is created with exactly the documented entry.
 func TestTOMLCreate(t *testing.T) {
 	t.Parallel()
 	req := testRequest(t, AgentCodex, true)
@@ -604,7 +557,6 @@ func TestTOMLCreate(t *testing.T) {
 	}
 }
 
-// A table that already carries the entry keeps its own keys and its bytes.
 func TestTOMLKeepExtraKeys(t *testing.T) {
 	t.Parallel()
 	body := "[mcp_servers.verdict]\nstartup_timeout_sec = 20\ncommand = \"verdict\"\nargs = [\"mcp\"]\n"
@@ -621,9 +573,6 @@ func TestTOMLKeepExtraKeys(t *testing.T) {
 	}
 }
 
-// A closed literal is string content wherever it sits, so it neither hides a
-// header nor blocks the append that follows it.
-//
 //nolint:revive // the append/keep sequence reads as one assertion block
 func TestTOMLMultiLineStringElsewhere(t *testing.T) {
 	t.Parallel()
@@ -652,8 +601,6 @@ func TestTOMLMultiLineStringElsewhere(t *testing.T) {
 	}
 }
 
-// A literal in a later table is content, so the missing keys still land in this
-// table and the literal keeps its own lines.
 func TestTOMLMultiLineStringAfterTheTable(t *testing.T) {
 	t.Parallel()
 	seed := "[mcp_servers.verdict]\nstartup_timeout_sec = 20\n\n[other]\nnote = '''\ntext\n'''\n"
@@ -675,9 +622,6 @@ func TestTOMLMultiLineStringAfterTheTable(t *testing.T) {
 	}
 }
 
-// TestFlagSnippets proves --read-only lands in the JSON snippet and nothing
-// else does: the retired --operator is never written.
-//
 //nolint:revive // the posture matrix reads as one assertion block
 func TestFlagSnippets(t *testing.T) {
 	t.Parallel()
@@ -700,7 +644,6 @@ func TestFlagSnippets(t *testing.T) {
 	}
 }
 
-// TestFlagSnippetsTOML proves each posture lands in the TOML table.
 func TestFlagSnippetsTOML(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -723,8 +666,6 @@ func TestFlagSnippetsTOML(t *testing.T) {
 	}
 }
 
-// TestJSONOwnershipUpdate proves --write upgrades an owned entry in place.
-//
 //nolint:revive,cyclop // the seed/update/keep sequence reads as one assertion block
 func TestJSONOwnershipUpdate(t *testing.T) {
 	t.Parallel()
@@ -760,7 +701,6 @@ func TestJSONOwnershipUpdate(t *testing.T) {
 	}
 }
 
-// TestJSONOwnershipDowngrade proves --write drops a flag the request omits.
 func TestJSONOwnershipDowngrade(t *testing.T) {
 	t.Parallel()
 	req := testRequest(t, AgentClaude, true)
@@ -786,8 +726,6 @@ func TestJSONOwnershipDowngrade(t *testing.T) {
 	}
 }
 
-// TestTOMLOwnershipUpdate proves --write rewrites an owned TOML argv in place.
-//
 //nolint:revive // the seed/update/keep sequence reads as one assertion block
 func TestTOMLOwnershipUpdate(t *testing.T) {
 	t.Parallel()
@@ -819,7 +757,6 @@ func TestTOMLOwnershipUpdate(t *testing.T) {
 	}
 }
 
-// TestNewHostPaths proves the documented config location per new host.
 func TestNewHostPaths(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -846,8 +783,6 @@ func TestNewHostPaths(t *testing.T) {
 	}
 }
 
-// TestNewHostSnippetShapes proves each new host gets its own entry shape.
-//
 //nolint:revive // the per-host matrix reads as one assertion block
 func TestNewHostSnippetShapes(t *testing.T) {
 	t.Parallel()
@@ -875,7 +810,6 @@ func TestNewHostSnippetShapes(t *testing.T) {
 	}
 }
 
-// TestPrintOnlyWriteRefuses proves print-only hosts refuse --write typed.
 func TestPrintOnlyWriteRefuses(t *testing.T) {
 	t.Parallel()
 	for _, agent := range []string{AgentOpencode, AgentGoose, AgentCopilot} {
@@ -890,8 +824,6 @@ func TestPrintOnlyWriteRefuses(t *testing.T) {
 	}
 }
 
-// TestGeminiMergePreservesKeys proves --write keeps the host's own keys.
-//
 //nolint:revive // the seed/merge sequence reads as one assertion block
 func TestGeminiMergePreservesKeys(t *testing.T) {
 	t.Parallel()
@@ -923,9 +855,6 @@ func TestGeminiMergePreservesKeys(t *testing.T) {
 	}
 }
 
-// TestTOMLOwnedArgsWithoutCommand proves an owned argv is rewritten to the
-// requested posture even when the table is missing its command line.
-//
 //nolint:revive // the update and keep assertions read as one block
 func TestTOMLOwnedArgsWithoutCommand(t *testing.T) {
 	t.Parallel()
@@ -958,10 +887,6 @@ func TestTOMLOwnedArgsWithoutCommand(t *testing.T) {
 	}
 }
 
-// TestRetiredOperatorArgvIsForeign proves an on-disk argv carrying the retired
-// --operator flag is no longer verdict's own shape: --write refuses it as
-// foreign and leaves the file byte-identical, instead of rewriting it.
-//
 //nolint:revive // the two-format subtests read as one block
 func TestRetiredOperatorArgvIsForeign(t *testing.T) {
 	t.Parallel()

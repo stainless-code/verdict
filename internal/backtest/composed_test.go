@@ -14,9 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestComposedRefusesMissingAgentBeforeMining proves the composed form refuses
-// an absent --agent before the miner runs. A guard moved after mining still
-// refuses, so only the absent run tree shows that nothing was spent.
 func TestComposedRefusesMissingAgentBeforeMining(t *testing.T) {
 	root := gitCheckout(t)
 	var diag strings.Builder
@@ -37,8 +34,6 @@ func TestComposedRefusesMissingAgentBeforeMining(t *testing.T) {
 	}
 }
 
-// gitCheckout is one hermetic repository with a single commit, so a miner run
-// against it would write a run tree.
 func gitCheckout(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

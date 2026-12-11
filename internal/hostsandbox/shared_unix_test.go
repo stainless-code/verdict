@@ -15,7 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// dirInfo is a directory of the given owner and permissions.
 type dirInfo struct {
 	fs.FileInfo
 	stat syscall.Stat_t
@@ -29,9 +28,6 @@ func dir(uid, gid int, mode fs.FileMode) *dirInfo {
 	return &dirInfo{stat: syscall.Stat_t{Uid: uint32(uid), Gid: uint32(gid)}, mode: mode}
 }
 
-// The group and passwd entries of a Linux host and of a macOS one's files,
-// whose ordinary accounts a directory service holds. "you" is user 501 in
-// both.
 const (
 	linuxGroups   = "root:x:0:\nusers:x:100:\nyou:x:1000:\nteam:x:2000:you,them\n"
 	linuxAccounts = "root:x:0:0::/root:/bin/sh\nyou:x:501:1000::/home/you:/bin/sh\n"
@@ -39,7 +35,6 @@ const (
 	macAccounts   = "##\n# User Database\n##\nroot:*:0:0:System Administrator:/var/root:/bin/sh\n"
 )
 
-// writesOn is the rule as a host that lists these entries applies it.
 func writesOn(groups, accounts string) func(string, fs.FileInfo) bool {
 	return func(_ string, info fs.FileInfo) bool {
 		return writableBy(info, func(gid uint32) bool {
@@ -48,8 +43,6 @@ func writesOn(groups, accounts string) func(string, fs.FileInfo) bool {
 	}
 }
 
-// TestFirstWritableAboveACwd walks chains as a host holds them: ordinary homes
-// pass, and one directory another user can add to refuses, sticky or not.
 func TestFirstWritableAboveACwd(t *testing.T) {
 	t.Parallel()
 	me := os.Getuid()
@@ -109,8 +102,6 @@ func TestFirstWritableAboveACwd(t *testing.T) {
 	}
 }
 
-// TestPrivateGroup holds a group to nobody but you: only then may it write
-// above an unsandboxed process.
 func TestPrivateGroup(t *testing.T) {
 	t.Parallel()
 	you := "you:x:501:1000::/home/you:/bin/sh\n"
@@ -143,8 +134,6 @@ func TestPrivateGroup(t *testing.T) {
 	}
 }
 
-// TestStaffWritableDirectoryIsShared asks the host about a directory macOS's
-// staff group can write to.
 func TestStaffWritableDirectoryIsShared(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "darwin" {
@@ -161,7 +150,6 @@ func TestStaffWritableDirectoryIsShared(t *testing.T) {
 	}
 }
 
-// chmodded is name's information once it has mode.
 func chmodded(t *testing.T, name string, mode fs.FileMode) fs.FileInfo {
 	t.Helper()
 	if err := os.Chmod(name, mode); err != nil {
@@ -174,8 +162,6 @@ func chmodded(t *testing.T, name string, mode fs.FileMode) fs.FileInfo {
 	return info
 }
 
-// statChain stats the listed directories; below the last of them everything is
-// your own, and nothing under /gone can be read.
 func statChain(chain map[string]*dirInfo, me int) func(string) (fs.FileInfo, error) {
 	return func(p string) (fs.FileInfo, error) {
 		if info, ok := chain[p]; ok {
@@ -196,8 +182,6 @@ func madeFile(t *testing.T, path string, mode fs.FileMode) {
 	chmodded(t, path, mode)
 }
 
-// linkedLayout is a directory of yours and one anyone can write: a program, a
-// file anyone can change, and links that lead through the shared directory.
 func linkedLayout(t *testing.T) (mine, shared string) {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())
@@ -212,8 +196,6 @@ func linkedLayout(t *testing.T) (mine, shared string) {
 	}
 	madeFile(t, filepath.Join(mine, "program"), 0o700)
 	madeFile(t, filepath.Join(mine, "writable"), 0o702)
-	// hop is mine/program, reached through a link that sits in the shared
-	// directory; dir is a directory of yours that is a link into it.
 	hop := filepath.Join(shared, "hop")
 	for link, target := range map[string]string{
 		hop: filepath.Join(mine, "program"), filepath.Join(mine, "through"): hop, filepath.Join(mine, "dir"): shared,
@@ -226,8 +208,6 @@ func linkedLayout(t *testing.T) (mine, shared string) {
 	return mine, shared
 }
 
-// TestReplaceable follows a path's links: a directory anywhere on the way, or
-// the file itself, that another user can write to is named.
 func TestReplaceable(t *testing.T) {
 	t.Parallel()
 	mine, shared := linkedLayout(t)

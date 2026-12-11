@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestWritableBundleLinkedRoot permits a symlink at the repository root.
 func TestWritableBundleLinkedRoot(t *testing.T) {
 	root := t.TempDir()
 	link := filepath.Join(t.TempDir(), "repo")

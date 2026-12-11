@@ -31,12 +31,8 @@ import (
 // the launcher built. A shell script cannot do that: the kernel replaces a
 // script's argv[0] with the interpreter's script path.
 
-// fakeModeEnv switches the test binary into the fake agent's role.
 const fakeModeEnv = "VERDICT_TEST_FAKE_AGENT"
 
-// TestMain runs the fake agent instead of the suite when the launcher
-// spawned this binary in fake mode, and answers first as the Linux review
-// sandbox's relay, which inherits that mode.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == egress.RelayFlag {
 		os.Exit(egress.Relay(os.Args[2:], os.Stderr))
@@ -48,9 +44,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fakeAgent is the child's side of the contract: it records its own argv
-// NUL-separated (so the test can compare --print with the real invocation) and
-// then behaves as the case asked.
 func fakeAgent(mode string) int {
 	if code := recordArgv(); code != 0 {
 		return code
@@ -73,43 +66,30 @@ func fakeAgent(mode string) int {
 	case "sleep":
 		time.Sleep(30 * time.Second)
 		return 0
-	default: // "silent": exit 0 and write nothing
+	default:
 		return 0
 	}
 }
 
-// argvBytes renders argv NUL-separated so an argument holding a newline or a
-// space survives the round trip.
 func argvBytes(argv []string) []byte {
 	return []byte(strings.Join(argv, "\x00") + "\x00")
 }
 
-// fixture is one run fixture: a local bundle and the PATH directory the fake
-// agent lives in.
 type fixture struct {
-	root string // the reviewed repository root
-	dir  string // the bundle directory
-	bin  string // the PATH directory holding the fake agent
+	root string
+	dir  string
+	bin  string
 	slug string
 }
 
-// bundleSlug is the local bundle name the fixtures use, so the run and record
-// handoff exercise the local-bundle branch.
 const bundleSlug = "local-work"
 
-// validReview is a review the shared record path accepts unchanged: a verdict
-// marker, a section, and no comments to anchor.
 const validReview = `{"schema_version":"1","summary":"> ✅ no findings Reviewed the diff and found nothing worth flagging.","findings":[],` +
 	`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new"}]}`
 
-// fixtureDiff is the bundle's diff: one small change, so the review has a
-// patch to attest against.
 const fixtureDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old\n+new\n bottom\n"
 
-// newFixture builds a local bundle with a diff and its metadata, plus an empty
-// PATH directory for the fake agent and an isolated HOME. The launch inherits
-// the process environment, so nothing there may move the agent out of it.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	root := t.TempDir()
@@ -128,10 +108,6 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{root: root, dir: dir, bin: t.TempDir(), slug: bundleSlug}
 }
 
-// plant symlinks this test binary into the fixture's PATH directory as the
-// agent binary and puts that directory first on PATH, so the run resolves
-// the fake and never a real agent CLI. It returns the file the child records
-// its argv into.
 func (f *fixture) plant(t *testing.T, mode string) string {
 	t.Helper()
 	return f.plantAs(t, "claude", mode)
@@ -146,11 +122,6 @@ func (f *fixture) plantAs(t *testing.T, binary, mode string) string {
 	if err := os.Symlink(exe, filepath.Join(f.bin, binary)); err != nil {
 		t.Fatalf("link the fake agent: %v", err)
 	}
-	// The launch runs in the OS review sandbox, which lets an agent write only
-	// its snapshot, its TMPDIR, and its own data paths: claude's argv log
-	// lands in its debug directory under the fixture's HOME, and the review
-	// goes where a real agent writes it, relative to its snapshot working
-	// directory.
 	stateDir := filepath.Join(os.Getenv("HOME"), "."+binary)
 	if binary == "claude" {
 		stateDir = filepath.Join(stateDir, "debug")
@@ -166,8 +137,6 @@ func (f *fixture) plantAs(t *testing.T, binary, mode string) string {
 	return argvFile
 }
 
-// plantUnrunnable writes an executable file that cannot be executed at all,
-// so the spawn (not the resolution) is what fails.
 func (f *fixture) plantUnrunnable(t *testing.T) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(f.bin, "claude"), []byte("#!/nonexistent/interpreter\nexit 0\n"), 0o755); err != nil {
@@ -176,15 +145,11 @@ func (f *fixture) plantUnrunnable(t *testing.T) {
 	t.Setenv("PATH", f.bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// pathless points PATH at an empty directory: nothing resolves, which is the
-// "not installed" case.
 func (f *fixture) pathless(t *testing.T) {
 	t.Helper()
 	t.Setenv("PATH", t.TempDir())
 }
 
-// recordArgv writes this child's argv NUL-separated, so a test can compare
-// --print with the real invocation. It returns a non-zero exit code on failure.
 func recordArgv() int {
 	path := os.Getenv("FAKE_ARGV")
 	if path == "" {
@@ -197,8 +162,6 @@ func recordArgv() int {
 	return 0
 }
 
-// copyReview is the "write" mode: the fake agent copies the planted review into
-// the bundle path the launcher watches.
 func copyReview() int {
 	body, err := os.ReadFile(os.Getenv("FAKE_REVIEW_SRC"))
 	if err != nil {
@@ -212,10 +175,6 @@ func copyReview() int {
 	return 0
 }
 
-// writeReviewSrc plants the review the fake agent copies into the bundle,
-// beside the fake agent itself: the review sandbox lets it read its own
-// binary's directory, while on Linux it hides the rest of /tmp, the
-// fixture's checkout included.
 func (f *fixture) writeReviewSrc(t *testing.T) {
 	t.Helper()
 	path := filepath.Join(f.bin, "review-src.json")
@@ -223,7 +182,6 @@ func (f *fixture) writeReviewSrc(t *testing.T) {
 	t.Setenv("FAKE_REVIEW_SRC", path)
 }
 
-// writeFile plants one fixture file with the default mode.
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(testenv.MaybeFindingsReview(path, content)), 0o644); err != nil {
@@ -231,9 +189,6 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-// runVerb runs the real adapter against the fixture. The global --json
-// toggle is the adapter's caller's job (main strips it before dispatch), so
-// it is peeled here and applied to the runner instead.
 func runVerb(t *testing.T, f *fixture, args ...string) (int, string, string) {
 	t.Helper()
 	jsonMode := false
@@ -263,7 +218,6 @@ func runVerb(t *testing.T, f *fixture, args ...string) (int, string, string) {
 	return code, out.String(), diag.String()
 }
 
-// readArgv reads the NUL-separated argv the fake agent recorded.
 func readArgv(t *testing.T, path string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -277,7 +231,6 @@ func readArgv(t *testing.T, path string) []string {
 	return strings.Split(trimmed, "\x00")
 }
 
-// launcherRecord reads launcher.json back as a map.
 func launcherRecord(t *testing.T, dir string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "launcher.json"))
@@ -295,8 +248,6 @@ func launcherRecord(t *testing.T, dir string) map[string]any {
 	return m
 }
 
-// asInt renders one decoded JSON scalar as an int, so the assertions do not
-// depend on how the decoder represents numbers.
 func asInt(t *testing.T, v any) int {
 	t.Helper()
 	text := fmt.Sprint(v)
@@ -307,9 +258,6 @@ func asInt(t *testing.T, v any) int {
 	return n
 }
 
-// TestRunLaunchesAndHandsOff is the acceptance test: the fake agent runs, its
-// artifact is asserted fresh, the provenance record names the launcher, and the
-// existing record path accepts the review unchanged.
 func TestRunLaunchesAndHandsOff(t *testing.T) {
 	f := newFixture(t)
 	f.plant(t, "write")
@@ -334,9 +282,6 @@ func TestRunLaunchesAndHandsOff(t *testing.T) {
 	assertHandoffRecord(t, rec, f.bin)
 	assertTimestamps(t, rec)
 
-	// The existing record path accepts the produced review unchanged. A fetched
-	// bundle carries the controls snapshot and typed capture this seeds; record
-	// gates on them, and the launcher writes neither.
 	seedControls(t, f)
 	rec2, out2, diag2 := testRunner()
 	rec2.Cmd = "record"
@@ -354,10 +299,6 @@ func TestRunLaunchesAndHandsOff(t *testing.T) {
 	}
 }
 
-// seedControls snapshots the fixture's controls and typed capture the way
-// fetch does (the head opt-out stands in for the base-commit read), so the
-// record handoff reaches the review validation instead of refusing a bundle
-// no fetch built.
 func seedControls(t *testing.T, f *fixture) {
 	t.Helper()
 	base := readcommon.BundleBase(f.dir, nil)
@@ -390,8 +331,6 @@ func seedControls(t *testing.T, f *fixture) {
 	}
 }
 
-// TestRunPrintMatchesTheRealInvocation proves --print renders byte-for-byte the
-// argv the launcher really spawns, pass-through arguments included.
 func TestRunPrintMatchesTheRealInvocation(t *testing.T) {
 	f := newFixture(t)
 	argvFile := f.plant(t, "write")
@@ -404,9 +343,6 @@ func TestRunPrintMatchesTheRealInvocation(t *testing.T) {
 		t.Fatalf("run exit = %d: %s", code, errOut)
 	}
 	argv := readArgv(t, argvFile)
-	// A sandboxed launch runs the resolved binary, so the child's argv[0] is
-	// the planted path (a host with no review sandbox spawns the bare name);
-	// every argument after it is byte-for-byte the render.
 	if resolved := filepath.Join(f.bin, "claude"); argv[0] != resolved && argv[0] != "claude" {
 		t.Errorf("spawned argv[0] = %q, want %q or the bare name", argv[0], resolved)
 	}
@@ -418,10 +354,6 @@ func TestRunPrintMatchesTheRealInvocation(t *testing.T) {
 	})
 }
 
-// TestRunRefusalsWithFakeBinaries covers the six failure modes with a real
-// fake binary: each refuses typed (asserted through the --json envelope) and
-// carries a hint. The agent's own non-zero exit is also the process exit
-// code.
 func TestRunRefusalsWithFakeBinaries(t *testing.T) {
 	cases := []refusalCase{
 		{
@@ -432,11 +364,8 @@ func TestRunRefusalsWithFakeBinaries(t *testing.T) {
 			wantOut: 1,
 		},
 		{
-			name:   "spawn failure",
-			before: func(t *testing.T, f *fixture) { t.Helper(); f.plantUnrunnable(t) },
-			// A sandboxed launch spawns the wrapper, which then reports the
-			// agent's exec failure as its own exit; only a bare launch can
-			// fail to spawn the agent itself.
+			name:    "spawn failure",
+			before:  func(t *testing.T, f *fixture) { t.Helper(); f.plantUnrunnable(t) },
 			args:    []string{"--allow-unsandboxed-review"},
 			want:    "agent-spawn-failed",
 			wantMsg: "could not start agent",
@@ -492,10 +421,6 @@ func TestRunRefusalsWithFakeBinaries(t *testing.T) {
 	}
 }
 
-// TestRunHintOffersAnotherAgentWhenTheAgentDeclines proves both refusals a
-// declining agent can land in point past the invocation: an agent that refuses
-// the content fails the same way a broken command line does, so the `try:` line
-// has to carry the remedy for each.
 func TestRunHintOffersAnotherAgentWhenTheAgentDeclines(t *testing.T) {
 	t.Run("declines and exits non-zero", func(t *testing.T) {
 		assertDeclineHint(t, "1", "claude exited 1")
@@ -505,8 +430,6 @@ func TestRunHintOffersAnotherAgentWhenTheAgentDeclines(t *testing.T) {
 	})
 }
 
-// assertDeclineHint launches a fake agent that refuses on stderr, writes
-// nothing, and exits with exit, then pins both remedies on the `try:` line.
 func assertDeclineHint(t *testing.T, exit, wantMsg string) {
 	t.Helper()
 	f := newFixture(t)
@@ -528,9 +451,6 @@ func assertDeclineHint(t *testing.T, exit, wantMsg string) {
 	}
 }
 
-// TestRunUnknownAgentListsKnownNames proves an unknown name refuses typed
-// and names the table, which is the only place an operator learns it can
-// grow.
 func TestRunUnknownAgentListsKnownNames(t *testing.T) {
 	f := newFixture(t)
 	code, out, _ := runVerb(t, f, "--agent", "gpt", "--json")
@@ -547,8 +467,6 @@ func TestRunUnknownAgentListsKnownNames(t *testing.T) {
 	}
 }
 
-// TestRunJSONSuccessEnvelope proves the machine contract: one envelope, the
-// verb and repo identity, and the provenance in data.
 func TestRunJSONSuccessEnvelope(t *testing.T) {
 	f := newFixture(t)
 	f.plant(t, "write")
@@ -560,8 +478,6 @@ func TestRunJSONSuccessEnvelope(t *testing.T) {
 	assertRunSuccessEnvelope(t, out)
 }
 
-// refusalCase is one fake-binary failure mode: the fixture mutation, the agent
-// mode, the expected exit, and the typed code with its message fragment.
 type refusalCase struct {
 	before  func(t *testing.T, f *fixture)
 	name    string
@@ -572,9 +488,6 @@ type refusalCase struct {
 	wantOut int
 }
 
-// assertHandoffRecord pins the provenance a successful handoff leaves: a zero
-// exit, a fresh artifact, the resolved agent identity, and the directive
-// reduced to its placeholder.
 func assertHandoffRecord(t *testing.T, rec map[string]any, bin string) {
 	t.Helper()
 	if asInt(t, rec["exit"]) != 0 || rec["artifact_fresh"] != true {
@@ -589,8 +502,6 @@ func assertHandoffRecord(t *testing.T, rec map[string]any, bin string) {
 	}
 }
 
-// assertFakeBinaryRefusal drives one failure mode against a real fake binary:
-// the exit code, then the envelope it answers with.
 func assertFakeBinaryRefusal(t *testing.T, tc *refusalCase) {
 	t.Helper()
 	f := newFixture(t)
@@ -608,8 +519,6 @@ func assertFakeBinaryRefusal(t *testing.T, tc *refusalCase) {
 	assertRefusalEnvelope(t, out, tc.want, tc.wantMsg)
 }
 
-// assertRefusalEnvelope pins one refused envelope: the typed code, a message
-// naming the cause with a hint, and no data.
 func assertRefusalEnvelope(t *testing.T, out, wantCode, wantMsg string) {
 	t.Helper()
 	doc, err := jq.Decode([]byte(out))
@@ -633,7 +542,6 @@ func assertRefusalEnvelope(t *testing.T, out, wantCode, wantMsg string) {
 	}
 }
 
-// assertTimestamps proves the record carries both ends of the run.
 func assertTimestamps(t *testing.T, rec map[string]any) {
 	t.Helper()
 	for _, key := range []string{"started_at", "ended_at"} {
@@ -643,8 +551,6 @@ func assertTimestamps(t *testing.T, rec map[string]any) {
 	}
 }
 
-// assertPrintTouchesNothing runs --print and returns its output, proving the
-// print-only path writes no provenance record.
 func assertPrintTouchesNothing(t *testing.T, f *fixture, args []string) string {
 	t.Helper()
 	code, printed, _ := runVerb(t, f, append([]string{"--print"}, args...)...)
@@ -657,8 +563,6 @@ func assertPrintTouchesNothing(t *testing.T, f *fixture, args []string) string {
 	return printed
 }
 
-// assertPrintedMatchesSpawned proves --print is the real invocation, not a
-// description of one: the recorded argv renders to the same line.
 func assertPrintedMatchesSpawned(t *testing.T, printed string, argv []string) {
 	t.Helper()
 	if got := RenderCommand(argv) + "\n"; got != printed {
@@ -666,8 +570,6 @@ func assertPrintedMatchesSpawned(t *testing.T, printed string, argv []string) {
 	}
 }
 
-// assertRunSuccessEnvelope pins the machine contract: one envelope, the verb
-// and repo identity, no local PR number, the provenance in data, the handoff.
 func assertRunSuccessEnvelope(t *testing.T, out string) {
 	t.Helper()
 	doc, err := jq.Decode([]byte(out))
@@ -690,8 +592,6 @@ func assertRunSuccessEnvelope(t *testing.T, out string) {
 	}
 }
 
-// assertArgvPrefix proves the spawned argv starts with want and carries exactly
-// one more element: the directive.
 func assertArgvPrefix(t *testing.T, got, want []string) {
 	t.Helper()
 	if len(got) != len(want)+1 {
@@ -704,10 +604,6 @@ func assertArgvPrefix(t *testing.T, got, want []string) {
 	}
 }
 
-// TestRunAgyWarnsOnStderrAtLaunch proves `run --agent agy` prints the one-line
-// headless warning on stderr at launch without refusing, and stays silent on
-// --print. The case opts out of the review sandbox — the same posture on
-// every host — and its warning leads.
 func TestRunAgyWarnsOnStderrAtLaunch(t *testing.T) {
 	const wantLine = "warn: --allow-unsandboxed-review: agy reviews without verdict's OS sandbox — a " +
 		"prompt-injected diff can make it write anywhere you can and read your credentials (~/.ssh, ~/.aws, " +
@@ -729,7 +625,6 @@ func TestRunAgyWarnsOnStderrAtLaunch(t *testing.T) {
 		t.Errorf("--print stderr = %q, want empty", printDiag)
 	}
 
-	// agy reviews only on the operator's opt-in.
 	code, out, diag := runVerb(t, f, "--agent", "agy", "--allow-shell", "--allow-unsandboxed-review", "--rounds", "1")
 	if code != cli.ExitOK {
 		t.Fatalf("run exit = %d, want 0\nstdout: %s\nstderr: %s", code, out, diag)
@@ -744,9 +639,6 @@ func TestRunMissingArtifactPermissionHint(t *testing.T) {
 	t.Run("operator arguments", func(t *testing.T) { checkMissingArtifactHint(t, []string{"--", "--model", "small"}, false) })
 }
 
-// TestRunPermissionHintKeepsTheOptIns pins that the suggested re-run carries
-// the opt-ins this run passed, so following the hint does not refuse on a gate
-// it already passed.
 func TestRunPermissionHintKeepsTheOptIns(t *testing.T) {
 	f := newFixture(t)
 	f.plantAs(t, "codex", "silent")
@@ -766,8 +658,6 @@ func checkMissingArtifactHint(t *testing.T, pass []string, want bool) {
 	t.Helper()
 	f := newFixture(t)
 	f.plantAs(t, "codex", "silent")
-	// --allow-unsandboxed-review keeps codex in its own sandbox on every host,
-	// which is where its permission flag decides what it can write.
 	args := append([]string{"--agent", "codex", "--rounds", "1", "--allow-agent-shell", "--allow-unsandboxed-review"},
 		pass...)
 	code, out, diag := runVerb(t, f, args...)
@@ -780,8 +670,6 @@ func checkMissingArtifactHint(t *testing.T, pass []string, want bool) {
 	}
 }
 
-// TestRunAgentFailureCarriesTheAgentsOwnError pins that a non-zero agent exit
-// reaches the operator with what the agent printed, and never with a key.
 func TestRunAgentFailureCarriesTheAgentsOwnError(t *testing.T) {
 	f := newFixture(t)
 	f.plantAs(t, "claude", "exit")
@@ -799,11 +687,6 @@ func TestRunAgentFailureCarriesTheAgentsOwnError(t *testing.T) {
 	}
 }
 
-// TestRunTwoFinderMissingReviewOffersNoBroadClaudeHint covers the default
-// launch: both finders exit 0 without a review, which stays
-// no-review-artifact. Every claude finder already carried its scoped
-// review-write grant, so the refusal must not suggest the broader
-// --permission-mode acceptEdits, which would let the review edit source.
 func TestRunTwoFinderMissingReviewOffersNoBroadClaudeHint(t *testing.T) {
 	f := newFixture(t)
 	f.plantAs(t, "claude", "silent")

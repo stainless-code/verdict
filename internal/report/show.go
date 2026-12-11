@@ -63,7 +63,6 @@ func renderShowJSON(r *cli.Runner, req Request, resp *core.ShowResponse, rec any
 		resp.Receipt.Apply(data))
 }
 
-// parseShowFlags parses the show flags.
 func parseShowFlags(r *cli.Runner, args []string) (string, int, bool) {
 	sig := ""
 	i := 0

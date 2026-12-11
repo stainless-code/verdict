@@ -28,7 +28,6 @@ const (
 	severityInformational = "informational"
 )
 
-// Closed vocabularies the semantic pass enforces.
 var (
 	categoryEnum = []string{"logic", "edge-case", "security", "performance", "accidental-commit", "style", "docs", "other"}
 	checkEnum    = []string{"no-open-above-block", "head-current", "no-live-threads"}
@@ -73,8 +72,6 @@ func ParseFile(name string, raw []byte) (*core.Config, *core.RefusalError) {
 	return cfg, namedRefusal(name, ref)
 }
 
-// namedRefusal prefixes a parse refusal with the file it read. The suffix is
-// unchanged, so IsUnknownField and every code check still match.
 func namedRefusal(name string, ref *core.RefusalError) *core.RefusalError {
 	if ref == nil {
 		return nil
@@ -83,8 +80,6 @@ func namedRefusal(name string, ref *core.RefusalError) *core.RefusalError {
 	return ref
 }
 
-// decodeStrict maps the shared decoder's positioned fault to bad-config, so a
-// configuration and a recipe refuse through one decoder with their own codes.
 func decodeStrict(raw []byte) (any, *core.RefusalError) {
 	doc, err := strictjson.Decode(raw)
 	if err != nil {
@@ -93,10 +88,8 @@ func decodeStrict(raw []byte) (any, *core.RefusalError) {
 	return doc, nil
 }
 
-// jsonKind renders a decoded value's JSON kind for a diagnostic.
 func jsonKind(v any) string { return strictjson.Kind(v) }
 
-// checkSchemaVersion enforces the format marker: the string "1", present.
 func checkSchemaVersion(root map[string]any) *core.RefusalError {
 	raw, ok := root["schema_version"]
 	if !ok {
@@ -112,10 +105,6 @@ func checkSchemaVersion(root map[string]any) *core.RefusalError {
 	return nil
 }
 
-// scanCredentials walks every object key against the published list.
-// Profile names are user-defined map keys, not fixed-shape fields, so the
-// direct keys of `profiles` are exempt; every other key at every depth
-// refuses bad-config-credentials naming the key and its path.
 func scanCredentials(root map[string]any) *core.RefusalError {
 	creds := make(map[string]bool, len(CredentialKeys))
 	for _, k := range CredentialKeys {
@@ -124,10 +113,6 @@ func scanCredentials(root map[string]any) *core.RefusalError {
 	return scanCredentialObject(root, "$", creds, false)
 }
 
-// scanCredentialObject scans one object and recurses into its values.
-// When exemptKeys is set the object's direct keys are user-defined names
-// (profile names under `profiles`) and skip the credential check, while
-// their values still scan.
 func scanCredentialObject(obj map[string]any, path string, creds map[string]bool, exemptKeys bool) *core.RefusalError {
 	for _, key := range sortedObjectKeys(obj) {
 		childPath := path + "." + key
@@ -141,9 +126,6 @@ func scanCredentialObject(obj map[string]any, path string, creds map[string]bool
 	return nil
 }
 
-// scanCredentialValue recurses into arrays and nested objects. The value of
-// the top-level `profiles` key scans with its direct member keys exempt:
-// those are profile names, not fixed-shape fields.
 func scanCredentialValue(val any, path string, creds map[string]bool, profilesScope bool) *core.RefusalError {
 	switch typed := val.(type) {
 	case map[string]any:
@@ -158,8 +140,6 @@ func scanCredentialValue(val any, path string, creds map[string]bool, profilesSc
 	return nil
 }
 
-// sortedObjectKeys returns an object's keys in lexical order so the scan
-// and every diagnostic are deterministic.
 func sortedObjectKeys(obj map[string]any) []string {
 	keys := make([]string, 0, len(obj))
 	for k := range obj {

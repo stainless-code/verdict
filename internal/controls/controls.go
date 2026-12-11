@@ -79,14 +79,10 @@ const VerifyEnvPath = VerdictDir + "/verify-env"
 const RecipesPath = VerdictDir + "/recipes.json"
 
 const (
-	packSep       = "/"
-	controlPrefix = "control "
-	// localBundlePrefix names the local-bundle namespace a headless base may
-	// belong to (the same `local-` prefix readcommon.IsLocalBundleDir reads; a
-	// copy here keeps this package off readcommon, which imports config).
+	packSep           = "/"
+	controlPrefix     = "control "
 	localBundlePrefix = "local-"
-	// sourceRecordCap bounds the source.json read the headless check performs.
-	sourceRecordCap = 64 << 10
+	sourceRecordCap   = 64 << 10
 )
 
 // Inventory is the closed control set (v1); new controls add rows.
@@ -105,35 +101,20 @@ var Inventory = []string{
 	RecipesPath,
 }
 
-// snapshotRel sheds the tracked directory prefix for the snapshot layout:
-// snapshot "kb.jsonl" is the tracked ".verdict/kb.jsonl".
 func snapshotRel(path string) string { return strings.TrimPrefix(path, VerdictDir+"/") }
 
 // Request is one control resolution.
 //
 //nolint:govet // named request fields stay in call-site order
 type Request struct {
-	BundleDir string
-	BaseSHA   string
-	// Repo is the GitHub owner/repo whose contents API reads the base when
-	// git cannot; "" keeps git the only source (other providers).
-	Repo string
-	// Root is the worktree the opt-out reads; "" is the working directory.
-	Root string
-	// Env carries the fetch environment: REVIEW_STRICT_INPUT=1 records the
-	// strict-input posture for this run.
-	Env map[string]string
-	// AllowHead reads the worktree instead of the base commit.
-	AllowHead bool
-	// AllowEmptyBase reads no controls at all: a local bundle built before the
-	// repository has a commit (an unborn HEAD) has no base to read, so the
-	// snapshot records an empty base and empty SHA. Only the same headless
-	// local bundle can verify against it; a PR bundle always carries a base.
+	BundleDir      string
+	BaseSHA        string
+	Repo           string
+	Root           string
+	Env            map[string]string
+	AllowHead      bool
 	AllowEmptyBase bool
-	// Optional reads an absent repository layer as no controls at all: the run
-	// has no checkout to read (verdict demo's URL form), so a base git cannot
-	// supply is not a refusal. Adapter-injected; no CLI flag reaches it.
-	Optional bool
+	Optional       bool
 }
 
 // Snapshot is one resolved control set plus its on-disk location and the
@@ -158,8 +139,6 @@ func Resolve(ctx context.Context, cmd core.Commander, req *Request) (*Snapshot, 
 		snap.File.Policy, snap.File.SHA = PolicyHead, ""
 		contents, ref = readWorktree(req.Root)
 	case req.AllowEmptyBase && req.BaseSHA == "":
-		// A local bundle built before the repository has a commit reads no
-		// repository controls: the empty base is recorded, never the head.
 		contents = map[string][]byte{}
 	default:
 		contents, ref = readBase(ctx, cmd, req.Repo, req.Root, req.BaseSHA, req.Optional)
@@ -174,8 +153,6 @@ func Resolve(ctx context.Context, cmd core.Commander, req *Request) (*Snapshot, 
 	return snap, nil
 }
 
-// strictInput reads the per-invocation strict posture: the environment is
-// the only source, so a PR can never make its own warnings fatal.
 func strictInput(env map[string]string) bool {
 	raw, ok := env["REVIEW_STRICT_INPUT"]
 	return ok && strings.TrimSpace(raw) != "" && strings.TrimSpace(raw) == "1"
@@ -187,9 +164,6 @@ func (s *Snapshot) write(bundleDir string, contents map[string][]byte) *core.Ref
 		return ref
 	}
 	s.Inventory = inventory
-	// A reused bundle still holds the previous base's snapshot: clearing it is
-	// what stops a control (or a pack body) the new base dropped from loading
-	// off its old bytes.
 	if err := storepath.RemoveAll(s.Dir); err != nil {
 		return refuse(CodeUnavailable, fmt.Sprintf("could not clear %s: %v", s.Dir, err))
 	}
@@ -206,8 +180,6 @@ func (s *Snapshot) write(bundleDir string, contents map[string][]byte) *core.Ref
 	return writeAt(filepath.Join(bundleDir, FileName), append(doc, '\n'))
 }
 
-// record appends one inventory row and materializes a used control's bytes.
-// A missing row stays in the inventory with no file behind it.
 func (s *Snapshot) record(path string, raw []byte, used bool) *core.RefusalError {
 	entry := core.ControlsFileEntry{Path: path, Status: statusMissing}
 	if used {
@@ -220,10 +192,6 @@ func (s *Snapshot) record(path string, raw []byte, used bool) *core.RefusalError
 	return nil
 }
 
-// inventoryFor keeps the fixed inventory order and appends every pack file
-// the read found, sorted, so controls.json rows are stable. A read path that
-// is neither the fixed set nor a representable pack file refuses: dropping it
-// would cost fetch the pack it belongs to and record no control row at all.
 func inventoryFor(contents map[string][]byte) ([]string, *core.RefusalError) {
 	paths := append([]string{}, Inventory...)
 	var packs []string
@@ -241,9 +209,6 @@ func inventoryFor(contents map[string][]byte) ([]string, *core.RefusalError) {
 	return append(paths, packs...), nil
 }
 
-// validPackRel reports whether rel is one file under the tracked pack root:
-// a slash path with no empty, dot, or parent segment and no native drive or
-// backslash spelling.
 func validPackRel(rel string) bool {
 	tail, ok := strings.CutPrefix(rel, PacksPrefix+packSep)
 	if !ok || tail == "" || strings.ContainsAny(tail, `\:`) {
@@ -319,12 +284,8 @@ func GateRecordedPath(bundleDir, path string) (*Snapshot, bool, *core.RefusalErr
 	return s, true, nil
 }
 
-// msgNoControls is the frozen diagnostic for a missing or invalid manifest.
 const msgNoControls = "bundle has no valid controls.json — re-fetch it (fetch resolves controls at the PR base)"
 
-// readControlsIfPresent loads and validates one bundle's controls.json, and
-// answers nil when the bundle carries none: the callers differ only in what an
-// absent manifest means.
 func readControlsIfPresent(bundleDir string) (*Snapshot, *core.RefusalError) {
 	raw, err := jq.CappedFile(filepath.Join(bundleDir, FileName), MaxTotalBytes)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -340,8 +301,6 @@ func readControlsIfPresent(bundleDir string) (*Snapshot, *core.RefusalError) {
 	return &Snapshot{Dir: filepath.Join(bundleDir, DirName), File: *file}, nil
 }
 
-// readControls loads and validates one bundle's controls.json, where an absent
-// manifest is unavailable rather than absent.
 func readControls(bundleDir string) (*Snapshot, *core.RefusalError) {
 	s, ref := readControlsIfPresent(bundleDir)
 	if ref != nil {
@@ -353,7 +312,6 @@ func readControls(bundleDir string) (*Snapshot, *core.RefusalError) {
 	return s, nil
 }
 
-// parseControls validates one controls.json body.
 func parseControls(raw []byte) (*core.ControlsFile, *core.RefusalError) {
 	file := &core.ControlsFile{}
 	if json.Unmarshal(raw, file) != nil || file.SchemaVersion != schemaVersion ||
@@ -389,10 +347,6 @@ func (s *Snapshot) verify(bundleBase string) *core.RefusalError {
 	return nil
 }
 
-// verifyBase checks the recorded base against the bundle base the caller holds.
-// A headless local bundle records no commit on either side; that pair verifies
-// only when the bundle is local and its source record agrees the base is
-// absent, so a PR bundle or a tampered record still fails closed.
 func (s *Snapshot) verifyBase(bundleBase string) *core.RefusalError {
 	if s.headlessBase(bundleBase) {
 		return nil
@@ -404,11 +358,6 @@ func (s *Snapshot) verifyBase(bundleBase string) *core.RefusalError {
 	return nil
 }
 
-// headlessBase reports a base-less local bundle: both sides record no commit,
-// the policy is one a fetch writes, and the bundle's own source record names no
-// base, no head, and no PR. Nothing else matches, so a missing or emptied base
-// can never pass for a bundle that should carry one, and a PR bundle renamed
-// under a local name keeps failing.
 func (s *Snapshot) headlessBase(bundleBase string) bool {
 	f := s.File
 	if bundleBase != "" || f.BaseSHA != "" || f.SHA != "" {
@@ -424,12 +373,6 @@ func (s *Snapshot) headlessBase(bundleBase string) bool {
 	return headlessSourceBase(filepath.Join(bundle, "source.json"))
 }
 
-// headlessSourceBase reports a local source record with no commit on either
-// side: base_sha is explicitly null or empty, head_sha is absent, null, or
-// empty, and no PR identity rides along. The read is capped like every other
-// store read, and a missing record, an absent base key, a PR identity, or any
-// other shape reads false, so a tampered bundle cannot lose its base — or wear
-// a local name over a PR's identity — and still pass the gate.
 func headlessSourceBase(path string) bool {
 	raw, err := jq.CappedFile(path, sourceRecordCap)
 	if err != nil {
@@ -448,23 +391,16 @@ func headlessSourceBase(path string) bool {
 		sourceFieldEmpty(doc.PR) && sourceFieldEmpty(doc.URL)
 }
 
-// sourceBaseAbsent reports a base_sha that is present and explicitly names no
-// commit. An absent key never counts: a record that lost its base must stay
-// refused, while a base fetched from an unborn HEAD is written as null.
 func sourceBaseAbsent(raw json.RawMessage) bool {
 	value := strings.TrimSpace(string(raw))
 	return value == "null" || value == `""`
 }
 
-// sourceFieldEmpty reports a source record field that names nothing: absent,
-// null, an empty string, or a zero number. Anything else — a commit, a PR
-// number, a URL — is identity the headless check refuses to ignore.
 func sourceFieldEmpty(raw json.RawMessage) bool {
 	value := strings.TrimSpace(string(raw))
 	return value == "" || value == "null" || value == `""` || value == "0" || value == `"0"`
 }
 
-// staleFile is the frozen drift diagnostic for one control path.
 func staleFile(path string) *core.RefusalError {
 	return refuse(CodeStale, fmt.Sprintf("controls snapshot file %s changed under the bundle — re-fetch the bundle", path))
 }
@@ -510,8 +446,6 @@ func (s *Snapshot) PackNames() []string {
 	return names
 }
 
-// packNameOf returns the pack directory one row sits under, or "" for a
-// non-pack row, a file directly under the pack root, and a missing row.
 func packNameOf(entry core.ControlsFileEntry) string {
 	if entry.Status != statusUsed {
 		return ""
@@ -591,13 +525,12 @@ func readWorktree(root string) (map[string][]byte, *core.RefusalError) {
 	return contents, nil
 }
 
-// readWorktreeInventory reads the fixed inventory from the head opt-out.
 func readWorktreeInventory(root string) (map[string][]byte, int, *core.RefusalError) {
 	contents, total := map[string][]byte{}, 0
 	for _, path := range Inventory {
 		full := filepath.Join(root, path)
 		if fi, err := os.Stat(full); err != nil || fi.IsDir() {
-			continue // absent, or a directory squatting the name: no control
+			continue
 		}
 		raw, err := jq.CappedFile(full, MaxFileBytes)
 		if total += len(raw); err != nil || total > MaxTotalBytes {
@@ -608,9 +541,6 @@ func readWorktreeInventory(root string) (map[string][]byte, int, *core.RefusalEr
 	return contents, total, nil
 }
 
-// readWorktreePacks walks the head opt-out's pack tree: every entry must be a
-// regular file, and the same entry, depth, and byte budget bounds it as the
-// contents-API fallback.
 func readWorktreePacks(root string, contents map[string][]byte, total *int) *core.RefusalError {
 	dir := filepath.Join(root, PacksPrefix)
 	if _, err := os.Lstat(dir); err != nil {
@@ -632,8 +562,6 @@ func readWorktreePacks(root string, contents map[string][]byte, total *int) *cor
 	return refuse(CodeUnavailable, fmt.Sprintf("could not walk %s: %v", PacksPrefix, err))
 }
 
-// readWorktreePackEntry checks one walked head pack entry against the shared
-// budget and records a regular file's bytes.
 func readWorktreePackEntry(
 	root string, contents map[string][]byte, total *int, budget *treeBudget,
 	path string, entry fs.DirEntry, walkErr error,
@@ -647,7 +575,7 @@ func readWorktreePackEntry(
 	}
 	tail, inside := strings.CutPrefix(filepath.ToSlash(rel), PacksPrefix+packSep)
 	if !inside {
-		return nil // the pack root itself, whose entries the walk charges
+		return nil
 	}
 	if ref := budget.charge(tail, entry.IsDir()); ref != nil {
 		return ref
@@ -658,7 +586,6 @@ func readWorktreePackEntry(
 	return recordWorktreePackFile(filepath.ToSlash(rel), path, entry, contents, total)
 }
 
-// recordWorktreePackFile records one regular head pack file's bytes.
 func recordWorktreePackFile(rel, path string, entry fs.DirEntry, contents map[string][]byte, total *int) error {
 	if !validPackRel(rel) {
 		return refuse(CodeUnavailable, controlPrefix+path+" is outside "+PacksPrefix)
@@ -674,7 +601,6 @@ func recordWorktreePackFile(rel, path string, entry fs.DirEntry, contents map[st
 	return nil
 }
 
-// regularPackEntry refuses a symlink or special file before it is opened.
 func regularPackEntry(path string, entry fs.DirEntry) *core.RefusalError {
 	info, err := entry.Info()
 	if entry.Type()&fs.ModeSymlink != 0 || err != nil || !info.Mode().IsRegular() {

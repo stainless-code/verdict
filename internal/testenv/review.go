@@ -20,20 +20,15 @@ func MaybeFindingsReview(path, content string) string {
 	return content
 }
 
-// carriedFindingKeys are the legacy comment keys that read through untouched.
 var carriedFindingKeys = []string{
 	"path", "side", "rigor", "suggestion", "brief", "category", "sources", "kb",
 }
 
-// carriedReviewKeys are the optional top-level arrays a converted document
-// keeps when the legacy review carried them.
 var carriedReviewKeys = []string{
 	"resolved", "triage", "coverage", "chunks", "suppressed",
 	"risk", "security_summary", "spec_checks", "receipts",
 }
 
-// testSummaryCap mirrors the published summary cap, so a converted summary is
-// always inside the contract it is fed to.
 const testSummaryCap = 2000
 
 // FindingsReview converts a legacy review fixture into the findings-only
@@ -56,10 +51,6 @@ func FindingsReview(raw string) string {
 	return out.MarshalPretty()
 }
 
-// legacyReview decodes a document that still needs the conversion, or nil.
-// Only a document that carries a legacy body or comments converts: anything
-// else reaches the checker byte for byte, so a fixture missing the findings
-// array is refused rather than silently given an empty one.
 func legacyReview(raw string) *jq.Obj {
 	doc, err := jq.DecodeOrdered([]byte(raw))
 	if err != nil {
@@ -75,7 +66,6 @@ func legacyReview(raw string) *jq.Obj {
 	return obj
 }
 
-// convertedFindings maps every legacy comment to one finding.
 func convertedFindings(obj *jq.Obj) []any {
 	findings := make([]any, 0)
 	for _, item := range jq.Elements(mustGet(obj, "comments")) {
@@ -86,8 +76,6 @@ func convertedFindings(obj *jq.Obj) []any {
 	return findings
 }
 
-// convertedFinding maps one legacy comment, filling the fields the published
-// finding shape requires and the legacy shape never carried.
 func convertedFinding(comment *jq.Obj) *jq.Obj {
 	finding := jq.NewObj()
 	for _, key := range carriedFindingKeys {
@@ -107,8 +95,6 @@ func convertedFinding(comment *jq.Obj) *jq.Obj {
 	return finding
 }
 
-// claimOf reads the legacy body as the claim, with a stable placeholder so the
-// required field is never empty.
 func claimOf(comment *jq.Obj) string {
 	if claim := jq.R(mustGet(comment, "body")); claim != "" {
 		return claim
@@ -116,7 +102,6 @@ func claimOf(comment *jq.Obj) string {
 	return "converted finding"
 }
 
-// severityOf reads the legacy severity, defaulting to the middle tier.
 func severityOf(comment *jq.Obj) any {
 	if severity, has := comment.Get("severity"); has && severity != nil {
 		return severity
@@ -124,7 +109,6 @@ func severityOf(comment *jq.Obj) any {
 	return "important"
 }
 
-// lineOf reads the legacy anchor, defaulting to the first line.
 func lineOf(comment *jq.Obj) int {
 	if line, ok := jq.IntOf(mustGet(comment, "line")); ok {
 		return line
@@ -132,7 +116,6 @@ func lineOf(comment *jq.Obj) int {
 	return 1
 }
 
-// capRunes truncates one summary to the published cap.
 func capRunes(summary string) string {
 	runes := []rune(summary)
 	if len(runes) > testSummaryCap {

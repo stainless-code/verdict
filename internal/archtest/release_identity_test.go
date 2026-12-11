@@ -25,8 +25,6 @@ const (
 
 var trailingComment = regexp.MustCompile(`[ \t]+#.*$`)
 
-// TestReleaseTokenStaysWithTheSigningJob fails when a second job of the release
-// or publishing workflow can request an OIDC token, or every job at once.
 func TestReleaseTokenStaysWithTheSigningJob(t *testing.T) {
 	if grantsToken(permissionsAt(uncommentedWorkflow(t, signingWorkflow), "")) {
 		t.Error("release.yml grants id-token: write to the whole workflow: a new job would sign by default")
@@ -43,8 +41,6 @@ func TestReleaseTokenStaysWithTheSigningJob(t *testing.T) {
 	}
 }
 
-// TestOnlyTheSigningJobMintsTheInstallerIdentity fails when a token any other
-// job can request would be certified under a name the installers accept.
 func TestOnlyTheSigningJobMintsTheInstallerIdentity(t *testing.T) {
 	got := installerSigners(t)
 	if want := []string{signingWorkflow + " " + signingJob}; !slices.Equal(got, want) {
@@ -52,13 +48,10 @@ func TestOnlyTheSigningJobMintsTheInstallerIdentity(t *testing.T) {
 	}
 }
 
-// installerSigners lists, as "file job", every job whose token would be
-// certified under a name the installers accept.
 func installerSigners(t *testing.T) []string {
 	t.Helper()
 	cosign := readContractCosign(t)
 	identity := regexp.MustCompile(cosign.IdentityRegexp)
-	// The SAN is the repository URL, the workflow path and the ref.
 	repoURL, path, _ := strings.Cut(cosign.Identity, "/.github/workflows/")
 	_, ref, _ := strings.Cut(path, "@")
 	var signers []string
@@ -74,8 +67,6 @@ func installerSigners(t *testing.T) []string {
 	return signers
 }
 
-// certifiedFile is the workflow file a certificate would name for this job's
-// token: the called one when the job calls a workflow.
 func certifiedFile(workflow string, job []string) string {
 	for _, line := range job {
 		if target, ok := strings.CutPrefix(line, "    uses: "); ok {
@@ -92,8 +83,6 @@ func hasLocalCall(job []string) bool {
 	})
 }
 
-// tokenJobs returns the jobs of one workflow that can request an OIDC token, by
-// their own permissions or, declaring none, the workflow's.
 func tokenJobs(t *testing.T, name string) map[string][]string {
 	t.Helper()
 	lines := uncommentedWorkflow(t, name)
@@ -113,8 +102,6 @@ func tokenJobs(t *testing.T, name string) map[string][]string {
 	return holders
 }
 
-// checkEveryGrantIsRead fails on a token grant written in a form permissionsAt
-// does not read, which would otherwise pass unseen.
 func checkEveryGrantIsRead(t *testing.T, name string, lines []string, jobs map[string][]string) {
 	t.Helper()
 	declared := [][]string{permissionsAt(lines, "")}
@@ -144,8 +131,6 @@ func grantsToken(permissions []string) bool {
 	return slices.Contains(permissions, "id-token: write") || slices.Contains(permissions, "write-all")
 }
 
-// permissionsAt returns the permissions declared at one indent, as a block or
-// a single value, or nil when none is declared there.
 func permissionsAt(lines []string, indent string) []string {
 	key := indent + "permissions:"
 	at := slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, key) })
@@ -158,7 +143,6 @@ func permissionsAt(lines []string, indent string) []string {
 	}
 	permissions := []string{}
 	for _, entry := range lines[at+1:] {
-		// A blank line does not end a YAML block.
 		if strings.TrimSpace(entry) == "" {
 			continue
 		}
@@ -170,7 +154,6 @@ func permissionsAt(lines []string, indent string) []string {
 	return permissions
 }
 
-// uncommentedWorkflow returns a workflow's lines without the comment lines.
 func uncommentedWorkflow(t *testing.T, name string) []string {
 	t.Helper()
 	src := readRepoFile(t, moduleRoot(t), ".github/workflows/"+name)
@@ -194,8 +177,6 @@ func workflowFiles(t *testing.T) []string {
 	return names
 }
 
-// TestPermissionsAtReadsPastTrailingComments keeps a note beside a grant from
-// reading as a grant this guard cannot parse, or from hiding a block.
 func TestPermissionsAtReadsPastTrailingComments(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

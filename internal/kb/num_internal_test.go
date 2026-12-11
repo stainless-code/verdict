@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// counterCase is one strict counter-parse leg.
 type counterCase struct {
 	name string
 	in   string
@@ -16,7 +15,6 @@ type counterCase struct {
 	ok   bool
 }
 
-// fieldCase is one stored-value counter read leg.
 type fieldCase struct {
 	val  any
 	name string
@@ -24,8 +22,6 @@ type fieldCase struct {
 	ok   bool
 }
 
-// TestPositiveInt proves the strict counter gate refuses signs, fractions,
-// trailing junk, and overflow instead of wrapping.
 func TestPositiveInt(t *testing.T) {
 	t.Parallel()
 	maxInt := int(^uint(0) >> 1)
@@ -49,7 +45,6 @@ func TestPositiveInt(t *testing.T) {
 	}
 }
 
-// checkPositiveInt asserts one positive-integer leg through both spellings.
 func checkPositiveInt(t *testing.T, tc counterCase) {
 	t.Helper()
 	got, ok := positiveInt(tc.in)
@@ -61,8 +56,6 @@ func checkPositiveInt(t *testing.T, tc counterCase) {
 	}
 }
 
-// TestNumAddCounter proves counter updates keep the awk-prefix contract for
-// ordinary values and refuse an overflowing stored counter.
 func TestNumAddCounter(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -84,7 +77,6 @@ func TestNumAddCounter(t *testing.T) {
 	}
 }
 
-// checkNumAdd asserts one counter update.
 func checkNumAdd(t *testing.T, in, want string, wantOK bool) {
 	t.Helper()
 	got, ok := numAdd(jq.NewObj("hits", jq.Number(in)), "hits", 1)
@@ -93,8 +85,6 @@ func checkNumAdd(t *testing.T, in, want string, wantOK bool) {
 	}
 }
 
-// TestNumFieldCounter proves the retire counter read refuses overflow and
-// non-digit values while keeping leading zeros numeric.
 func TestNumFieldCounter(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []fieldCase{
@@ -115,7 +105,6 @@ func TestNumFieldCounter(t *testing.T) {
 	}
 }
 
-// checkNumField asserts one stored counter read.
 func checkNumField(t *testing.T, tc fieldCase) {
 	t.Helper()
 	got, ok := numField(jq.NewObj("judged", tc.val), "judged")

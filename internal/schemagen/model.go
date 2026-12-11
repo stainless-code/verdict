@@ -17,24 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/identity"
 )
 
-// This file is the single source of truth for the published JSON Schemas.
-// The structs below mirror the JSON objects the Go writers build with
-// internal/jq.Obj; struct tags carry the structural keywords and overlay.json
-// carries the prose. Nothing here is encoded by the CLI: changing a type only
-// changes the generated schema, never runtime JSON output.
-//
-// Mapping conventions (see build.go):
-//   - a field without omitempty or optional:"true" is required;
-//   - a pointer field is nullable (type gains "null");
-//   - inline:"true" inlines a named struct instead of a $ref;
-//   - anyOf:"null" emits the null-or-$ref union;
-//   - enum/const tags emit enum/const without a type, exactly like the
-//     committed schemas;
-//   - items_min:"N" puts minimum N on integer array items, never the array;
-//   - named structs become $ref entries in $defs; anonymous structs inline;
-//   - map[string]any is an open object; any is an empty (accept-anything)
-//     schema; []any is an array without items.
-
 // BacktestData is the backtest score report: report.json and the score
 // envelope's data object, generated as schemas/backtest.schema.json. The two
 // are one shape, so a consumer reads one schema for both.
@@ -1041,9 +1023,6 @@ type FetchCapabilities struct { //nolint:govet // field order is the published p
 	ThreadResolution bool              `json:"thread_resolution" optional:"true"`
 	ReviewVerdicts   bool              `json:"review_verdicts"   optional:"true"`
 	Unsupported      map[string]string `json:"unsupported"       optional:"true"`
-	// Post, anchors, verdicts, and reasons are optional so an envelope written
-	// before the capability split still validates: only provider and fetch were
-	// universal. New writers always emit every key.
 }
 
 // FetchData is the fetch verb's --json data profile: the bundle location, the

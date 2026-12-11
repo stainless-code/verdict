@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestHTMLExportCSP pins the static page policy before any loaded assets.
 func TestHTMLExportCSP(t *testing.T) {
 	dest := filepath.Join(exportTempDir(t), "export")
 	if err := exportHTML(t.Context(), dest, exportLayer(t), fixedNow()); err != nil {

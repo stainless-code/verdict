@@ -9,10 +9,6 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
-// TestToolCommanders pins each tool's production runner at construction, so
-// the mapping cannot drift back into a name switch in the server. A Runner
-// pins its image cap and missing-tool pre-check too: the two documented
-// postures differ only in those options.
 func TestToolCommanders(t *testing.T) {
 	t.Parallel()
 	want := map[string]string{
@@ -72,8 +68,6 @@ func commanderPose(c core.Commander) string {
 	return fmt.Sprintf("%T", c)
 }
 
-// TestCommanderOverride proves a test can replace one tool's runner through
-// Config and that the session then injects it without a name switch.
 func TestCommanderOverride(t *testing.T) {
 	t.Parallel()
 	fake := &stubCommander{}

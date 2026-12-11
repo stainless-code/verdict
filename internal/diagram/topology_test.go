@@ -35,8 +35,6 @@ func writeBundleDir(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-// TestLarge pins the walkthrough gate to the built-in 8 files / 24576 bytes
-// with a strict comparison on both sides.
 func TestLarge(t *testing.T) {
 	t.Parallel()
 	ref := overrides.At(t.TempDir())
@@ -60,8 +58,6 @@ func TestLarge(t *testing.T) {
 	}
 }
 
-// TestLargeReadsTheFragment proves the gate reads the operator's
-// walkthrough-threshold fragment through the set it is given.
 func TestLargeReadsTheFragment(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -77,9 +73,6 @@ func TestLargeReadsTheFragment(t *testing.T) {
 	}
 }
 
-// TestBlockMatchesReportFixture pins the block bytes for the bundle
-// evals/cases/publish-overview.sh renders, so the table surface and the posted
-// body cannot drift apart.
 func TestBlockMatchesReportFixture(t *testing.T) {
 	t.Parallel()
 	b := Bundle{
@@ -117,8 +110,6 @@ func TestBlockMatchesReportFixture(t *testing.T) {
 	}
 }
 
-// traceBundle is nine changed files whose added lines name two of them and two
-// unchanged paths.
 func traceBundle() Bundle {
 	paths := []string{
 		"src/app.ts", "src/theme.ts", "src/api.ts", "src/cli.ts", "src/db.ts",
@@ -135,9 +126,6 @@ func traceBundle() Bundle {
 	}}
 }
 
-// TestNodesAndEdgesTraceToInput proves every node comes from the file list and
-// every edge from an added line naming another changed file: an unchanged path
-// named on a diff line yields nothing.
 func TestNodesAndEdgesTraceToInput(t *testing.T) {
 	t.Parallel()
 	block := Block(traceBundle(), "4602")
@@ -171,8 +159,6 @@ func assertTraceNodes(t *testing.T, block string, want int) {
 	}
 }
 
-// capBundle is 80 changed files whose added lines name every one of them, so
-// both caps bind: 60 kept nodes and 3540 candidate edges.
 func capBundle() Bundle {
 	const files = 80
 	b := Bundle{Files: make([]File, 0, files)}
@@ -183,7 +169,6 @@ func capBundle() Bundle {
 	return b
 }
 
-// nodeMentions names every kept node from every kept node.
 func nodeMentions(nodes int) [][2]string {
 	var added [][2]string
 	for src := 1; src <= nodes; src++ {
@@ -199,8 +184,6 @@ func nodeMentions(nodes int) [][2]string {
 	return added
 }
 
-// droppedMentions names the nodes past the cap from the first kept one, so an
-// unfiltered edge derivation would draw an orphan node.
 func droppedMentions(from, to int) [][2]string {
 	var added [][2]string
 	for dst := from; dst <= to; dst++ {
@@ -209,8 +192,6 @@ func droppedMentions(from, to int) [][2]string {
 	return added
 }
 
-// TestBlockCaps proves the caps keep the rendered head of the bundle and never
-// point an edge at a node the block does not render.
 func TestBlockCaps(t *testing.T) {
 	t.Parallel()
 	block := Block(capBundle(), "4603")
@@ -232,14 +213,8 @@ func TestBlockCaps(t *testing.T) {
 	}
 }
 
-// crowdedPrefix is the ~1 KB directory prefix every crowded path carries: a
-// monorepo deep enough that one edge label alone overruns a sane byte budget.
 var crowdedPrefix = strings.Repeat("deeply/nested/segment/", 45)
 
-// crowdedBundle is count files behind crowdedPrefix, every one ending in base,
-// each naming the next by full path. The first file also names the last one,
-// so a graph derived from a node list the count cap or the byte budget later
-// trims would draw an edge to a node the block never renders.
 func crowdedBundle(count int, base string) Bundle {
 	b := Bundle{Files: make([]File, 0, count)}
 	for i := 1; i <= count; i++ {
@@ -256,28 +231,17 @@ func crowdedBundle(count int, base string) Bundle {
 	return b
 }
 
-// duplicateBaseBundle is 61 files that all end in `index.ts`, one more than the
-// node cap renders: the shared basename forces every edge label onto the whole
-// ~1 KB path, which is the shape that used to run past GitHub's 65,536-byte
-// comment limit.
 func duplicateBaseBundle() Bundle { return crowdedBundle(61, "index.ts") }
 
-// longNameBundle is 60 files that share one 400-byte basename, so the node
-// labels alone spend the block's byte budget.
 func longNameBundle() Bundle {
 	return crowdedBundle(60, strings.Repeat("index-of-everything-", 20)+".ts")
 }
 
-// renderedNodes and renderedEdges read the block back from its own text: an
-// expectation rebuilt from the builder's input would reproduce its bugs.
 var (
 	renderedNodes = regexp.MustCompile(`(?m)^    PR --> (F\d+)\["`)
 	renderedEdges = regexp.MustCompile(`(?m)^    (F\d+) -->\|"[^"]*"\| (F\d+)$`)
 )
 
-// TestBlockByteBudget proves the block holds its byte ceiling and its framing
-// whatever the bundle's path names cost: a crowded label is truncated, and a
-// line that no longer fits is dropped whole so no fence is ever cut.
 func TestBlockByteBudget(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -299,8 +263,6 @@ func TestBlockByteBudget(t *testing.T) {
 	}
 }
 
-// assertBlockFraming proves the block holds its ceiling with both fences and
-// the whole <details> region intact.
 func assertBlockFraming(t *testing.T, block string) {
 	t.Helper()
 	if len(block) > 12000 {
@@ -315,8 +277,6 @@ func assertBlockFraming(t *testing.T, block string) {
 	}
 }
 
-// assertBlockOmission proves a crowded block renders nodes, names what the
-// byte budget left out, and shortened the labels that crowded it.
 func assertBlockOmission(t *testing.T, block, wantNote string) {
 	t.Helper()
 	if kept := strings.Count(block, "    PR --> "); kept == 0 || kept > 60 {
@@ -330,7 +290,6 @@ func assertBlockOmission(t *testing.T, block, wantNote string) {
 	}
 }
 
-// renderedNodeIDs reads the node ids back from the rendered block.
 func renderedNodeIDs(t *testing.T, block string) map[string]bool {
 	t.Helper()
 	ids := map[string]bool{}
@@ -340,7 +299,6 @@ func renderedNodeIDs(t *testing.T, block string) map[string]bool {
 	return ids
 }
 
-// assertNoOrphanEdges proves every edge endpoint is a node the block renders.
 func assertNoOrphanEdges(t *testing.T, block string, nodes map[string]bool) {
 	t.Helper()
 	for _, m := range renderedEdges.FindAllStringSubmatch(block, -1) {
@@ -352,8 +310,6 @@ func assertNoOrphanEdges(t *testing.T, block string, nodes map[string]bool) {
 	}
 }
 
-// omissionNoteLine returns the block's one mermaid comment, which must exist
-// once the byte budget leaves anything out.
 func omissionNoteLine(t *testing.T, block string) string {
 	t.Helper()
 	note := ""
@@ -368,8 +324,6 @@ func omissionNoteLine(t *testing.T, block string) string {
 	return note
 }
 
-// omissionNotes counts the block's mermaid comments, each of which must name
-// the order the caps kept.
 func omissionNotes(t *testing.T, block string) int {
 	t.Helper()
 	notes := 0
@@ -385,8 +339,6 @@ func omissionNotes(t *testing.T, block string) int {
 	return notes
 }
 
-// TestBlockSkipsEmptyBundle keeps an empty file list from rendering an empty
-// <details> shell.
 func TestBlockSkipsEmptyBundle(t *testing.T) {
 	t.Parallel()
 	if got := Block(Bundle{}, "4604"); got != "" {
@@ -394,9 +346,6 @@ func TestBlockSkipsEmptyBundle(t *testing.T) {
 	}
 }
 
-// TestLoadBundle pins the tolerant reader: PR.json counts as strings, role
-// headings, hunk snapshots, and each unusable `files` shape — a string or a
-// number truncates the rows, null and absence fall back to the diff headers.
 func TestLoadBundle(t *testing.T) {
 	t.Parallel()
 	cases := loadBundleCases()
@@ -416,7 +365,6 @@ type loadBundleCase struct {
 	wantCount int
 }
 
-// twoFileDiff adds a deletions-only schema.json section to the app.ts diff.
 const twoFileDiff = topologyDiff + `diff --git a/schema.json b/schema.json
 --- a/schema.json
 +++ b/schema.json
@@ -525,7 +473,6 @@ func assertBundle(t *testing.T, got Bundle, want *loadBundleCase) {
 	}
 }
 
-// TestLoadBundleDiffBytes pins the byte measure the size gate reads.
 func TestLoadBundleDiffBytes(t *testing.T) {
 	t.Parallel()
 	b := LoadBundle(writeBundleDir(t, map[string]string{"full.diff": topologyDiff}))
@@ -534,8 +481,6 @@ func TestLoadBundleDiffBytes(t *testing.T) {
 	}
 }
 
-// TestSanitizeKeepsALabelOnOneLineWithoutMarkup pins the label rule on a
-// literal: a path can hold any byte the host records.
 func TestSanitizeKeepsALabelOnOneLineWithoutMarkup(t *testing.T) {
 	t.Parallel()
 	if got, want := Sanitize("a<b>\n```|\"c"), "a‹b> ''':'c"; got != want {

@@ -169,7 +169,6 @@ func apply(path string, old, merged []byte, existed bool, mode os.FileMode, res 
 	return nil
 }
 
-// wantArgsList renders the requested posture argv after `mcp`.
 func wantArgsList(req *Request) []string {
 	out := []string{mcpArg}
 	if req == nil {
@@ -189,7 +188,6 @@ func toAnyArgs(want []string) []any {
 	return out
 }
 
-// homeDir reads HOME for user-scoped host configs; a relative one is none.
 func homeDir(env map[string]string) string {
 	if home := env["HOME"]; filepath.IsAbs(home) {
 		return home
@@ -250,9 +248,6 @@ func codexHost(env map[string]string) (host, *core.RefusalError) {
 	return host{filepath.Join(base, "config.toml"), FormatTOML, false}, nil
 }
 
-// snippet renders the host's documented entry for the requested posture.
-// Standard JSON hosts share the mcpServers shape; opencode, copilot, and
-// goose each use their own host shape.
 func snippet(agent, format string, want []string) string {
 	switch agent {
 	case AgentOpencode:
@@ -329,7 +324,6 @@ func readConfig(path string) ([]byte, bool, os.FileMode, *core.RefusalError) {
 	return raw, true, info.Mode().Perm(), nil
 }
 
-// merge dispatches on the host format and reports whether bytes changed.
 func merge(format string, old []byte, path string, want []string) ([]byte, bool, *core.RefusalError) {
 	if format == FormatTOML {
 		return mergeTOML(old, path, want)
@@ -337,10 +331,6 @@ func merge(format string, old []byte, path string, want []string) ([]byte, bool,
 	return mergeJSON(old, path, want)
 }
 
-// mergeJSON upserts mcpServers.verdict without dropping unknown keys. A
-// verdict entry whose argv is one of verdict's own shapes is updated in place;
-// a different existing command/argv is foreign, never silently rewritten.
-//
 //nolint:revive // the ordered upsert reads as one block
 func mergeJSON(old []byte, path string, want []string) ([]byte, bool, *core.RefusalError) {
 	root := jq.NewObj()
@@ -381,8 +371,6 @@ func mergeJSON(old []byte, path string, want []string) ([]byte, bool, *core.Refu
 	return []byte(root.MarshalPretty() + newline), true, nil
 }
 
-// isOwnedServer reports whether the entry is verdict's own shape: the verdict
-// command with an argv of ["mcp"] plus any combination of the posture flags.
 func isOwnedServer(server *jq.Obj) bool {
 	cmd, ok := server.Get(keyCommand)
 	if !ok || cmd != command {
@@ -451,8 +439,6 @@ func mergeTOML(old []byte, path string, want []string) ([]byte, bool, *core.Refu
 	return doc.completeTable(start, end, path, want)
 }
 
-// appendNewTable adds the whole table to a file that has none, unless a
-// non-table spelling of the server is already there to define it.
 func (d *tomlDoc) appendNewTable(path string, want []string) ([]byte, bool, *core.RefusalError) {
 	if ref := d.spellingRefusal(path); ref != nil {
 		return nil, false, ref
@@ -460,9 +446,6 @@ func (d *tomlDoc) appendNewTable(path string, want []string) ([]byte, bool, *cor
 	return d.appendTable(want), true, nil
 }
 
-// completeTable fills the keys the table is missing, keeps a table that
-// already carries the requested argv byte-identical, and rewrites an owned
-// argv to the requested one in place.
 func (d *tomlDoc) completeTable(start, end int, path string, want []string) ([]byte, bool, *core.RefusalError) {
 	if ref := d.headerString(start, path); ref != nil {
 		return nil, false, ref
@@ -478,8 +461,6 @@ func (d *tomlDoc) completeTable(start, end int, path string, want []string) ([]b
 	return d.render(d.rebuiltTable(start, end, hasCommand, hasArgs, argsMatch, want)), true, nil
 }
 
-// tableArgsMatch reports whether every args line in the table already carries
-// the requested argv.
 func (d *tomlDoc) tableArgsMatch(start, end int, want []string) bool {
 	wantCompact := compactArgs(renderTOMLArgs(want))
 	for _, line := range d.scan[start+1 : end] {
@@ -513,9 +494,6 @@ func (d *tomlDoc) rebuiltTable(start, end int, hasCommand, hasArgs, argsMatch bo
 	return append(lines, d.lines[end:]...)
 }
 
-// TOML's triple-quoted forms are the only strings that may span a newline, so a
-// file that ends inside one has no line outside a string to append to; a file
-// that ends inside a single-line quote is a syntax error either way.
 func (d *tomlDoc) unterminated(path string) *core.RefusalError {
 	if d.open.delim == "" {
 		return nil
@@ -528,9 +506,6 @@ func (d *tomlDoc) unterminated(path string) *core.RefusalError {
 	return refuse(CodeUnmergeable, path+" has an unterminated TOML string; fix the quoting and re-run")
 }
 
-// A header line that leaves a string open puts every key added under it inside
-// that string, where the next run would not read it, so the merge cannot fill
-// the table in.
 func (d *tomlDoc) headerString(start int, path string) *core.RefusalError {
 	if !d.scan[start].open {
 		return nil
@@ -554,8 +529,6 @@ func (d *tomlDoc) verdictTable() (int, int) {
 	return start, start + 1 + next
 }
 
-// A mention of the server inside a string or a comment is prose, not a
-// definition, so only the code outside both can name a non-table spelling.
 func (d *tomlDoc) spellingRefusal(path string) *core.RefusalError {
 	for _, line := range d.scan {
 		if line.isHeader {
@@ -598,8 +571,6 @@ func (l *tomlLine) keyRefusal(path string) *core.RefusalError {
 	return nil
 }
 
-// ownedTOMLArgs holds every compacted argv verdict itself emits: ["mcp"] with
-// or without the one posture flag.
 var ownedTOMLArgs = map[string]bool{
 	`["mcp"]`:               true,
 	`["mcp","--read-only"]`: true,
@@ -628,8 +599,6 @@ func (d *tomlDoc) render(lines []string) []byte {
 	return []byte(strings.Join(lines, d.eol) + d.eol)
 }
 
-// TOML's four string forms: only the triple-quoted pair may span a newline, and
-// only the double-quoted pair reads a backslash escape.
 type tomlString struct {
 	delim  string
 	escape bool
@@ -641,9 +610,6 @@ type tomlCursor struct {
 	comment bool
 }
 
-// tomlLine is one physical line as the merge reads it. inString records a line
-// that starts inside a string, where no header, key or comment can begin, and
-// open one that ends inside a string, where no line the merge inserts is code.
 type tomlLine struct {
 	code     string
 	key      string
@@ -662,9 +628,6 @@ type tomlDoc struct {
 	open  tomlString
 }
 
-// scanTOML reads the file the way TOML does, one physical line at a time, and
-// keeps the ending the file starts with so an added line never introduces a
-// second style.
 func scanTOML(text string) tomlDoc {
 	doc := tomlDoc{eol: detectEOL(text)}
 	if text == "" {
@@ -752,8 +715,6 @@ func (r *tomlRaw) line(raw string, inString bool) tomlLine {
 	return line
 }
 
-// tomlAdvance consumes the byte at raw[i]. TOML ends a string only at its own
-// closing delimiter and starts a comment only on a `#` outside every string.
 func tomlAdvance(raw string, i int, cur *tomlCursor) (int, tomlAction) {
 	if cur.comment {
 		return len(raw), tomlSkip
@@ -805,9 +766,6 @@ func tableLines(want []string) []string {
 	}
 }
 
-// blanks are the only whitespace TOML allows around a key, a value or a
-// header; the merge trims these and never a byte it could not read, so a
-// line of Unicode spaces stays where the operator put it.
 const blanks = " \t"
 
 func trimBlank(s string) string { return strings.Trim(s, blanks) }

@@ -15,16 +15,12 @@ import (
 
 // Facts are the PR inputs a trigger predicate can read.
 type Facts struct {
-	Author     string
-	Title      string
-	BaseBranch string
-	Paths      []string
-	Labels     []string
-	Draft      bool
-	// IncompletePaths marks a captured file list the producer flagged as
-	// truncated or paged with an error. Path predicates cannot decide such a
-	// PR: skipping the review on partial evidence would be the wrong side to
-	// fail on.
+	Author          string
+	Title           string
+	BaseBranch      string
+	Paths           []string
+	Labels          []string
+	Draft           bool
 	IncompletePaths bool
 }
 
@@ -80,8 +76,6 @@ func withoutExcluded(paths, excluded []string) []string {
 }
 
 func pathReason(predicates *core.ConfigTrigger, paths []string, incomplete bool) string {
-	// With an incomplete file list, a path match proves nothing either way.
-	// The caller warns; here the gate leaves the decision to live review.
 	if incomplete {
 		return ""
 	}

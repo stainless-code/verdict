@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// esc spells the lowercase JSON escape of r the way encoding/json writes
-// U+2028; tests build it from code points so no tool rewrites the source into
-// the raw rune.
 func esc(r rune) string { return fmt.Sprintf("%cu%04x", '\\', r) }
 
 func TestEscapeControlsRewritesExactlyTheTargetRunes(t *testing.T) {
@@ -28,7 +25,6 @@ func TestEscapeControlsRewritesExactlyTheTargetRunes(t *testing.T) {
 			t.Errorf("U+%04X: got %q, want %q", r, got, want)
 		}
 	}
-	// Neighbors of each range stay raw: the rewrite is exact, not a prefix match.
 	for _, r := range []rune{0x7F, 0xA0, 0xC2, 0x2029, 0x2028, 0x2029, 0x202F, 0x2065, 0x206A, 0x200E, 0x00E9, 0x20AC, 0x1F600} {
 		in := `["x` + string(r) + `y"]`
 		if got := string(jq.EscapeControls([]byte(in))); got != in {
@@ -59,9 +55,6 @@ func TestEscapeControlsKeepsTheDecodedString(t *testing.T) {
 	}
 }
 
-// TestEscapeControlsHandlesInvalidUTF8TheWayTheEncoderDoes pins that the
-// post-pass leaves what encoding/json already did to invalid bytes alone
-// (U+FFFD) and never turns a stray lead byte into a rewrite.
 func TestEscapeControlsHandlesInvalidUTF8TheWayTheEncoderDoes(t *testing.T) {
 	t.Parallel()
 	bad := "x\xc2y\xe2\x80z\xe2A&q\xe2\x81" + string(rune(0x9B)) + "\xff"
@@ -74,7 +67,6 @@ func TestEscapeControlsHandlesInvalidUTF8TheWayTheEncoderDoes(t *testing.T) {
 	if got := string(jq.EscapeControls(raw)); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	// A truncated lead byte at the very end of the buffer must not read past it.
 	for _, tail := range []string{"\xc2", "\xe2", "\xe2\x80", "\xe2\x81"} {
 		in := []byte(`"ok` + tail)
 		if got := jq.EscapeControls(in); !bytes.Equal(got, in) {
@@ -94,9 +86,6 @@ func TestEscapeControlsAllocatesNothingWhenThereIsNothingToRewrite(t *testing.T)
 	}
 }
 
-// TestMarshalIndentEscapesOnlyTheValue pins that prefix and indent, which sit
-// outside strings, reach the output as given (as encoding/json writes them),
-// while the encoded value is still escaped.
 func TestMarshalIndentEscapesOnlyTheValue(t *testing.T) {
 	t.Parallel()
 	prefix, indent := string(rune(0x85)), string(rune(0x202E))
@@ -113,8 +102,6 @@ func TestMarshalIndentEscapesOnlyTheValue(t *testing.T) {
 	}
 }
 
-// renderedControls renders one string carrying a C1 and a bidi control
-// through every jq renderer and encoder wrapper.
 func renderedControls(t *testing.T) map[string]string {
 	t.Helper()
 	in := "t" + string([]rune{0x85, 0x202E}) + "t"
@@ -139,8 +126,6 @@ func renderedControls(t *testing.T) map[string]string {
 	}
 }
 
-// TestRenderersEscapeControls proves every jq renderer, the shared tail of the
-// envelope and artifact writers, applies the rule.
 func TestRenderersEscapeControls(t *testing.T) {
 	t.Parallel()
 	for name, got := range renderedControls(t) {

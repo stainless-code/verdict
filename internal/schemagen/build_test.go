@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// tagModel exercises every mapping convention the generator supports.
 type tagModel struct { //nolint:govet // field order is the expected property order
 	Required         string            `json:"required"`
 	Optional         string            `json:"optional,omitempty"`
@@ -29,17 +28,14 @@ type tagModel struct { //nolint:govet // field order is the expected property or
 	Nested           []map[string]any  `json:"nested"`
 }
 
-// tagRef is a registered $defs target.
 type tagRef struct {
 	A string `json:"a"`
 }
 
-// tagInline is a named struct forced to inline.
 type tagInline struct {
 	B []string `json:"b"`
 }
 
-// buildTagModel renders tagModel as a parsed JSON object.
 func buildTagModel(t *testing.T) map[string]any {
 	t.Helper()
 	b := newBuilder([]definition{{typ: reflect.TypeFor[tagRef](), name: "tagged"}})
@@ -54,7 +50,6 @@ func buildTagModel(t *testing.T) map[string]any {
 	return parsed
 }
 
-// objectAt walks a parsed object by key and fails when absent.
 func objectAt(t *testing.T, obj map[string]any, key string) map[string]any {
 	t.Helper()
 	value, ok := obj[key].(map[string]any)
@@ -64,7 +59,6 @@ func objectAt(t *testing.T, obj map[string]any, key string) map[string]any {
 	return value
 }
 
-// TestTypeMapping pins the reflection conventions through parsed JSON.
 func TestTypeMapping(t *testing.T) {
 	root := buildTagModel(t)
 	props := objectAt(t, root, "properties")
@@ -82,7 +76,6 @@ func TestTypeMapping(t *testing.T) {
 	})
 }
 
-// assertRequired checks omitempty drives requiredness, in field order.
 func assertRequired(t *testing.T, root map[string]any) {
 	t.Helper()
 	required, ok := root["required"].([]any)
@@ -100,7 +93,6 @@ func assertRequired(t *testing.T, root map[string]any) {
 	}
 }
 
-// assertNullability checks pointer fields widen the type with null.
 func assertNullability(t *testing.T, props map[string]any) {
 	t.Helper()
 	if got := objectAt(t, props, "nullable")["type"]; !reflect.DeepEqual(got, []any{"string", "null"}) {
@@ -114,7 +106,6 @@ func assertNullability(t *testing.T, props map[string]any) {
 	}
 }
 
-// assertEnums checks enum/const tags emit no type keyword.
 func assertEnums(t *testing.T, props map[string]any) {
 	t.Helper()
 	enum := objectAt(t, props, "enum")
@@ -133,7 +124,6 @@ func assertEnums(t *testing.T, props map[string]any) {
 	}
 }
 
-// assertBounds checks integer bounds and date-time formats.
 func assertBounds(t *testing.T, props map[string]any) {
 	t.Helper()
 	bounded := objectAt(t, props, "bounded")
@@ -146,7 +136,6 @@ func assertBounds(t *testing.T, props map[string]any) {
 	}
 }
 
-// assertArrays checks slice items and the []any no-items form.
 func assertArrays(t *testing.T, props map[string]any) {
 	t.Helper()
 	list := objectAt(t, props, "list")
@@ -166,7 +155,6 @@ func assertArrays(t *testing.T, props map[string]any) {
 	}
 }
 
-// assertRefs checks $refs and forced-inline structs.
 func assertRefs(t *testing.T, props map[string]any) {
 	t.Helper()
 	ref := objectAt(t, props, "ref")
@@ -185,7 +173,6 @@ func assertRefs(t *testing.T, props map[string]any) {
 	}
 }
 
-// assertOpen checks open maps, empty schemas and explicit type unions.
 func assertOpen(t *testing.T, props map[string]any) {
 	t.Helper()
 	openMap := objectAt(t, props, "open_map")
@@ -206,7 +193,6 @@ func assertOpen(t *testing.T, props map[string]any) {
 	}
 }
 
-// TestGenerateDeterministic checks byte stability across runs.
 func TestGenerateDeterministic(t *testing.T) {
 	first, err := Generate()
 	if err != nil {
@@ -226,7 +212,6 @@ func TestGenerateDeterministic(t *testing.T) {
 	}
 }
 
-// TestDocumentsCarryStableIdentity pins the header fields and every name.
 func TestDocumentsCarryStableIdentity(t *testing.T) {
 	files, err := Generate()
 	if err != nil {
@@ -247,7 +232,6 @@ func TestDocumentsCarryStableIdentity(t *testing.T) {
 	}
 }
 
-// assertIdentity checks one generated document's stable header fields.
 func assertIdentity(t *testing.T, file File) {
 	t.Helper()
 	parsed := map[string]any{}
@@ -266,7 +250,6 @@ func assertIdentity(t *testing.T, file File) {
 	}
 }
 
-// TestDiffFiles pins the drift-test failure message shape.
 func TestDiffFiles(t *testing.T) {
 	diff := DiffFiles("x.schema.json", []byte("{\n  \"a\": 1\n}\n"), []byte("{\n  \"a\": 2\n}\n"))
 	for _, want := range []string{"--- schemas/x.schema.json (committed)", "+++ schemas/x.schema.json (generated)", "-  \"a\": 1", "+  \"a\": 2"} {

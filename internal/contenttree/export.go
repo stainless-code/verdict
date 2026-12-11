@@ -28,17 +28,14 @@ type ExportLimits struct {
 }
 
 const (
-	cmdLsTree  = "ls-tree"
-	cmdCatFile = "cat-file"
-	blobType   = "blob"
-	// treeFields is `<mode> <type> <id>` and answerFields `<id> <type> <size>`.
+	cmdLsTree    = "ls-tree"
+	cmdCatFile   = "cat-file"
+	blobType     = "blob"
 	treeFields   = 3
 	answerFields = 3
 	newline      = "\n"
 )
 
-// exportEnv keeps an export to the objects as the repository holds them:
-// no replace ref substitutes one, and a partial clone fetches none.
 var exportEnv = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1"}
 
 // ExportedTree is the id of rev's tree as [Git.Export] reads objects: a
@@ -91,8 +88,6 @@ func (g Git) Directories(ctx context.Context) (top string, all []string, err err
 	return top, withWorktrees([]string{top, filepath.FromSlash(lines[1])}, list.Stdout), nil
 }
 
-// withWorktrees adds every worktree `worktree list --porcelain -z` names that
-// dirs lacks.
 func withWorktrees(dirs []string, list string) []string {
 	for _, field := range splitNUL(list) {
 		path, ok := strings.CutPrefix(field, "worktree ")
@@ -103,7 +98,6 @@ func withWorktrees(dirs []string, list string) []string {
 	return dirs
 }
 
-// exportList lists the entries of rev.
 func (g Git) exportList(ctx context.Context, rev string) ([]entry, error) {
 	cmd := g.command("", cmdLsTree, "-r", flagZ, "--full-tree", rev, "--")
 	cmd.OutputCap = listCap
@@ -115,7 +109,6 @@ func (g Git) exportList(ctx context.Context, rev string) ([]entry, error) {
 	return parseTree(res.Stdout)
 }
 
-// parseTree parses `ls-tree -r -z` records, "<mode> <type> <id>\t<path>".
 func parseTree(out string) ([]entry, error) {
 	var entries []entry
 	for _, rec := range splitNUL(out) {
@@ -133,7 +126,6 @@ func parseTree(out string) ([]entry, error) {
 	return entries, nil
 }
 
-// parseTreeRecord reads one record; blob is false for a submodule.
 func parseTreeRecord(rec string) (e entry, blob bool, err error) {
 	meta, path, ok := strings.Cut(rec, "\t")
 	fields := strings.Fields(meta)
@@ -149,8 +141,6 @@ func parseTreeRecord(rec string) (e entry, blob bool, err error) {
 	return entry{path: path, mode: fields[0], id: fields[2]}, true, nil
 }
 
-// exportable reports an entry the export may write: a regular file whose path
-// stays inside the destination.
 func exportable(e entry) bool {
 	if !strings.HasPrefix(e.mode, "100") || isExcluded(e.path) || !filepath.IsLocal(filepath.FromSlash(e.path)) {
 		return false
@@ -160,8 +150,6 @@ func exportable(e entry) bool {
 	})
 }
 
-// sized drops the entries over the per-file limit and refuses an export over
-// the file or total limit.
 func (g Git) sized(ctx context.Context, entries []entry, limits ExportLimits) ([]entry, error) {
 	if len(entries) > limits.Files {
 		return nil, jq.NewErrf("the content holds %d files, over the cap of %d", len(entries), limits.Files)
@@ -176,7 +164,6 @@ func (g Git) sized(ctx context.Context, entries []entry, limits ExportLimits) ([
 	return withinSizes(entries, lines, limits)
 }
 
-// batchCheck asks git for each entry's object type and size, one line each.
 func (g Git) batchCheck(ctx context.Context, entries []entry) ([]string, error) {
 	cmd := g.command("", cmdCatFile, "--batch-check")
 	cmd.OutputCap = listCap
@@ -220,8 +207,6 @@ func idLines(entries []entry) io.Reader {
 	return &ids
 }
 
-// blobSize reads one `<id> blob <size>` line. An object the repository does
-// not hold answers `<id> missing`.
 func blobSize(line string, e entry) (int64, error) {
 	fields := strings.Fields(line)
 	if len(fields) != answerFields || fields[0] != e.id || fields[1] != blobType {
@@ -234,7 +219,6 @@ func blobSize(line string, e entry) (int64, error) {
 	return size, nil
 }
 
-// writeBlobs streams every entry's blob into its file.
 func (g Git) writeBlobs(ctx context.Context, entries []entry, dest string) ([]string, error) {
 	if len(entries) == 0 {
 		return []string{}, nil
@@ -248,12 +232,11 @@ func (g Git) writeBlobs(ctx context.Context, entries []entry, dest string) ([]st
 	go func() {
 		var err error
 		written, err = unpack(bufio.NewReader(reader), entries, dest)
-		// A failed unpack fails git's next write instead of stalling it.
 		reader.CloseWithError(errors.Join(err, io.ErrClosedPipe))
 		parsed <- err
 	}()
 	res, err := g.stream(ctx, cmd, writer)
-	_ = writer.Close() // a pipe writer's close never fails
+	_ = writer.Close()
 	if perr := <-parsed; perr != nil {
 		return nil, perr
 	}
@@ -266,8 +249,6 @@ func (g Git) writeBlobs(ctx context.Context, entries []entry, dest string) ([]st
 	return written, nil
 }
 
-// unpack reads one `cat-file --batch` answer per entry. A path the filesystem
-// cannot hold beside an earlier one (case folding) is left out.
 func unpack(r *bufio.Reader, entries []entry, dest string) ([]string, error) {
 	written := make([]string, 0, len(entries))
 	for _, e := range entries {
@@ -282,7 +263,6 @@ func unpack(r *bufio.Reader, entries []entry, dest string) ([]string, error) {
 	return written, nil
 }
 
-// unpackNext reads e's answer: a header line, the blob and a newline.
 func unpackNext(r *bufio.Reader, e entry, dest string) (bool, error) {
 	line, err := r.ReadString('\n')
 	if err != nil {
@@ -302,8 +282,6 @@ func unpackNext(r *bufio.Reader, e entry, dest string) (bool, error) {
 	return ok, nil
 }
 
-// unpackOne writes the next size bytes as e's file, false when the path is
-// taken and the bytes were skipped.
 func unpackOne(r *bufio.Reader, size int64, e entry, dest string) (bool, error) {
 	body := io.LimitReader(r, size)
 	file, err := createExported(filepath.Join(dest, filepath.FromSlash(e.path)), e.mode)
@@ -326,14 +304,10 @@ func unpackOne(r *bufio.Reader, size int64, e entry, dest string) (bool, error) 
 	return true, nil
 }
 
-// taken reports a path an earlier file already answers to: the same name, or
-// a file where a directory is needed.
 func taken(err error) bool {
 	return errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
-// createExported creates the new file at to. Its errors are returned as they
-// are, for [taken] to read.
 func createExported(to, mode string) (*os.File, error) {
 	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
 		return nil, err //nolint:wrapcheck // the caller names the file

@@ -11,8 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// gitIn runs one git command in dir with a fixed identity and no system
-// config, so the fixture is reproducible on any machine.
 func gitIn(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
@@ -28,8 +26,6 @@ func gitIn(t *testing.T, dir string, args ...string) {
 	}
 }
 
-// committedRepo seeds a checkout with one commit and returns its real path,
-// symlinks resolved, which is what RepoRoot answers from a subdirectory.
 func committedRepo(t *testing.T) (root, want string) {
 	t.Helper()
 	root = t.TempDir()
@@ -42,10 +38,6 @@ func committedRepo(t *testing.T) (root, want string) {
 	return root, want
 }
 
-// TestRepoRoot pins the reviewed-root resolution with a real repository:
-// the root reads repo-relative, a subdirectory resolves to the same
-// top-level directory itself (so a bundle lands at the Git root), and a
-// directory outside any repository reads cwd-relative.
 func TestRepoRoot(t *testing.T) {
 	root, want := committedRepo(t)
 
@@ -69,11 +61,6 @@ func TestRepoRoot(t *testing.T) {
 	}
 }
 
-// TestRepoRootHonoursCancellation pins the propagation: from a repository
-// subdirectory a live context resolves the top level, while a canceled one
-// aborts the probe and reports ErrRootUnresolved instead of falling back to
-// the cwd-relative answer — a canceled probe must never read as a verified
-// absent checkout.
 func TestRepoRootHonoursCancellation(t *testing.T) {
 	root := t.TempDir()
 	cmd := exec.CommandContext(t.Context(), "git", "init", "-q")

@@ -19,8 +19,6 @@ func Sections(diffText string) (preamble string, sections []string) {
 	return split.done()
 }
 
-// sectionSplit accumulates the split as the scan walks the diff, so the loop
-// body stays one decision per line.
 type sectionSplit struct {
 	before   strings.Builder
 	current  strings.Builder
@@ -28,8 +26,6 @@ type sectionSplit struct {
 	open     bool
 }
 
-// line files one diff line: a header closes the open section and opens the next
-// one, and everything else lands in the section it belongs to.
 func (s *sectionSplit) line(line string) {
 	switch {
 	case line == "":
@@ -44,7 +40,6 @@ func (s *sectionSplit) line(line string) {
 	}
 }
 
-// close seals the open section, if any.
 func (s *sectionSplit) close() {
 	if s.open {
 		s.sections = append(s.sections, s.current.String())
@@ -53,7 +48,6 @@ func (s *sectionSplit) close() {
 	s.open = false
 }
 
-// done seals the last section and reports the preamble and the sections.
 func (s *sectionSplit) done() (string, []string) {
 	s.close()
 	return s.before.String(), s.sections

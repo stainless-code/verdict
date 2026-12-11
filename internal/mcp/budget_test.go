@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestResultSizeBudgetKeepsSmallResults proves a result under the budget is
-// byte-for-byte what it always was: the text block and structuredContent are
-// the same bytes.
 func TestResultSizeBudgetKeepsSmallResults(t *testing.T) {
 	t.Parallel()
 	small := successResult("report", jq.NewObj(
@@ -25,9 +22,6 @@ func TestResultSizeBudgetKeepsSmallResults(t *testing.T) {
 	}
 }
 
-// TestResultSizeBudgetTruncatesLargeResults proves an oversized result keeps
-// structuredContent whole while the text block becomes an explicit truncation
-// summary pointing at the on-disk bundle — no silently clipped JSON.
 func TestResultSizeBudgetTruncatesLargeResults(t *testing.T) {
 	t.Parallel()
 	over := successResult("report", jq.NewObj(
@@ -62,8 +56,6 @@ func TestResultSizeBudgetTruncatesLargeResults(t *testing.T) {
 	}
 }
 
-// TestResultSizeBudgetWithoutArtifact proves a verb that reports no bundle dir
-// still gets the marker and a next step, just without an artifact path.
 func TestResultSizeBudgetWithoutArtifact(t *testing.T) {
 	t.Parallel()
 	over := successResult("trend", jq.NewObj(

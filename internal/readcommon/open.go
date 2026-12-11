@@ -53,12 +53,6 @@ func openError(label string, err error) error {
 // OpenNoFollowIn opens a file below root without waiting for a writer, and
 // refuses a final symlink with [ErrSymlinkPath]. The caller still fstats the
 // descriptor and refuses anything but a regular file.
-//
-// [os.Root] follows a final link that stays inside it whatever the open flags
-// say, and reports what it finds at the other end, so the name is looked at
-// before the open and again after it, whether or not it opened. Only the first
-// look can answer [fs.ErrNotExist]: a name that changes under the open is
-// refused, never read as missing.
 func OpenNoFollowIn(root *os.Root, name string) (*os.File, error) {
 	before, err := root.Lstat(name)
 	if err != nil {
@@ -72,8 +66,6 @@ func OpenNoFollowIn(root *os.Root, name string) (*os.File, error) {
 	if err == nil {
 		return openedLeaf(root, name, f)
 	}
-	// Nothing holds before: a new file with its number only keeps err, which
-	// is not "missing" here.
 	now, lerr := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) || lerr != nil || !hostsandbox.SameFile(now, before) {
 		return nil, ErrSymlinkPath
@@ -83,15 +75,10 @@ func OpenNoFollowIn(root *os.Root, name string) (*os.File, error) {
 
 const noFollow = "open without following symlinks"
 
-// openLeaf is the open between [OpenNoFollowIn]'s two looks at the name, where
-// a swap lands. It is a seam only because a test cannot otherwise stage one
-// there; nothing else may replace it.
 var openLeaf = func(root *os.Root, name string) (*os.File, error) {
 	return root.OpenFile(name, readFlags, 0)
 }
 
-// openedLeaf is f when it is what name names, and no link. f is open, so no
-// file made since has its number.
 func openedLeaf(root *os.Root, name string, f *os.File) (*os.File, error) {
 	opened, err := f.Stat()
 	if err != nil {

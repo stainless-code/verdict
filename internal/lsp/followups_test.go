@@ -20,8 +20,6 @@ import (
 
 var errNeverResolved = errors.New("the volume never answered")
 
-// queuedLogs lists the log lines a server has queued and not yet flushed
-// (nothing flushes before initialize).
 func queuedLogs(s *Server) []string {
 	s.logMu.Lock()
 	defer s.logMu.Unlock()
@@ -32,11 +30,6 @@ func queuedLogs(s *Server) []string {
 	return out
 }
 
-// hungServer is a server whose every path walk blocks until the returned
-// release runs, then resolves the path to itself. It runs on the real budget:
-// inside a synctest bubble that budget is a fake clock, so a timeout costs no
-// wall time and elapsed time is exact. The gate is made in the bubble, so a
-// blocked walk counts as durably blocked.
 func hungServer(cfg *Config) (*Server, func()) {
 	gate := make(chan struct{})
 	release := sync.OnceFunc(func() { close(gate) })
@@ -45,9 +38,6 @@ func hungServer(cfg *Config) (*Server, func()) {
 	return New(cfg), release
 }
 
-// volPaths makes n distinct absolute OS paths (never created: the walks are
-// faked) with the given leaf prefix, under one temp directory, so they are
-// absolute on every OS, drive letter included.
 func volPaths(t *testing.T, prefix string, n int) []string {
 	t.Helper()
 	base := t.TempDir()
@@ -58,12 +48,10 @@ func volPaths(t *testing.T, prefix string, n int) []string {
 	return out
 }
 
-// slashOf is the slash spelling the server keeps for an OS path.
 func slashOf(p string) string {
 	return newServedRoot(osRoot(p), runtime.GOOS == "windows").slash
 }
 
-// slashOfAll maps slashOf over paths.
 func slashOfAll(paths []string) []string {
 	out := make([]string, 0, len(paths))
 	for _, p := range paths {
@@ -72,7 +60,6 @@ func slashOfAll(paths []string) []string {
 	return out
 }
 
-// expectf fails the test, and carries on, when ok is false.
 func expectf(t *testing.T, ok bool, format string, args ...any) {
 	t.Helper()
 	if !ok {
@@ -80,9 +67,6 @@ func expectf(t *testing.T, ok bool, format string, args ...any) {
 	}
 }
 
-// TestWalkMissMessagesNameTheirCause pins item 2: a walk that ran past the
-// budget says so, and a walk that was never started because every slot was
-// held says that instead of blaming a budget it never used.
 func TestWalkMissMessagesNameTheirCause(t *testing.T) {
 	synctest.Test(t, walkMissMessages)
 }
@@ -104,9 +88,6 @@ func walkMissMessages(t *testing.T) {
 		"a walk with no free slot logged %q, want the no-slot message", last)
 }
 
-// TestSlowBookkeepingIsPruned pins item 3: a path that resolves is forgotten,
-// and a volume that keeps missing on new paths never grows the table past its
-// bound.
 func TestSlowBookkeepingIsPruned(t *testing.T) {
 	synctest.Test(t, slowBookkeeping)
 }
@@ -116,7 +97,7 @@ func slowBookkeeping(t *testing.T) {
 	defer release()
 	s.physicalOf("/vol/slow")
 	expectf(t, len(s.slow) == 1, "slow table has %d entries after a miss, want 1", len(s.slow))
-	release() // the volume answers
+	release()
 	synctest.Wait()
 	phys, ok := s.physicalOf("/vol/slow")
 	expectf(t, ok && phys == "/vol/slow", "the path did not resolve once the volume answered: %q %v", phys, ok)
@@ -127,10 +108,6 @@ func slowBookkeeping(t *testing.T) {
 	expectf(t, len(s.slow) <= maxSlowPaths, "slow table grew to %d entries, want at most %d", len(s.slow), maxSlowPaths)
 }
 
-// TestRootsResolveConcurrently pins item 4: N roots on a slow volume cost one
-// round, not N, and every root keeps its input position. The walks answer
-// only once all of them are in flight, so a sequential resolver spends a
-// budget on each in turn and returns unresolved roots.
 func TestRootsResolveConcurrently(t *testing.T) {
 	synctest.Test(t, rootsResolveConcurrently)
 }
@@ -140,7 +117,7 @@ func rootsResolveConcurrently(t *testing.T) {
 	var arrived atomic.Int64
 	all := make(chan struct{})
 	var closeAll sync.Once
-	defer closeAll.Do(func() { close(all) }) // sequential resolution never meets the rendezvous
+	defer closeAll.Do(func() { close(all) })
 	cfg := newConfig()
 	cfg.expire = nil
 	cfg.eval = func(p string) (string, error) {
@@ -170,10 +147,6 @@ func rootSpellings(roots []servedRoot) []string {
 	return out
 }
 
-// TestHungRootsAreBoundedAndOrdered pins item 4's bounds: with every walk
-// hung, no more than maxResolvers walks start, the batch costs one budget,
-// and the log lines name each root in input order with the cause that fits:
-// the budget for the walks that started, the full slot table for the rest.
 func TestHungRootsAreBoundedAndOrdered(t *testing.T) {
 	synctest.Test(t, hungRoots)
 }
@@ -198,8 +171,6 @@ func hungRoots(t *testing.T) {
 	checkMissLines(t, queuedLogs(s), slashed)
 }
 
-// checkMissLines wants one line per path in input order: the budget message
-// for the first maxResolvers, the no-slot message for the rest.
 func checkMissLines(t *testing.T, lines, paths []string) {
 	t.Helper()
 	if len(lines) != len(paths) {
@@ -216,9 +187,6 @@ func checkMissLines(t *testing.T, lines, paths []string) {
 	}
 }
 
-// TestClientRootsAreVettedConcurrently pins item 4 for the checkout probes
-// at initialize: N hung probes cost one budget and every drop warning names
-// its root in candidate order.
 func TestClientRootsAreVettedConcurrently(t *testing.T) {
 	synctest.Test(t, clientRootsVetted)
 }
@@ -250,8 +218,6 @@ func clientRootsVetted(t *testing.T) {
 	}
 }
 
-// firstLogBeforeFirstPublish reports the frame indexes of the first log and
-// the first publish in frames (-1 when absent).
 func firstLogBeforeFirstPublish(frames []wireFrame) (logAt, publishAt int) {
 	logAt, publishAt = -1, -1
 	for i := range frames {
@@ -265,9 +231,6 @@ func firstLogBeforeFirstPublish(frames []wireFrame) (logAt, publishAt int) {
 	return logAt, publishAt
 }
 
-// TestSlowWalkLogsBeforeThePublish pins item 3's prompt flush: once the
-// session is up, the slow-walk line goes out when the walk misses, not after
-// the compose and publish the notification goes on to do.
 func TestSlowWalkLogsBeforeThePublish(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -289,14 +252,10 @@ func TestSlowWalkLogsBeforeThePublish(t *testing.T) {
 	}
 }
 
-// TestSlowRootWalkLogsBeforeTheRootsInstall pins the same flush for a folder
-// change: the slow-walk line for an added root goes out when its walk misses,
-// ahead of the republish the install triggers (the removed root's files
-// clearing), not after it.
 func TestSlowRootWalkLogsBeforeTheRootsInstall(t *testing.T) {
 	t.Parallel()
 	first, second := fixtureRoot(t), checkout(t)
-	gate := newGatedEval(t, slashOf(second)) // eval sees the slash spelling
+	gate := newGatedEval(t, slashOf(second))
 	gate.armed.Store(true)
 	cfg := newConfig()
 	cfg.eval, cfg.expire = gate.eval, gate.expire
@@ -317,9 +276,6 @@ func TestSlowRootWalkLogsBeforeTheRootsInstall(t *testing.T) {
 	}
 }
 
-// gatedChanges is a read model whose watcher baseline (Changes) blocks, from
-// the call after the first, until released or the subscription's context
-// ends: a baseline walking a slow volume.
 type gatedChanges struct {
 	ReadModel
 	entered chan struct{}
@@ -339,11 +295,6 @@ func (g *gatedChanges) Changes(ctx context.Context) <-chan query.Change {
 	return g.ReadModel.Changes(ctx)
 }
 
-// TestSlowWatcherBaselineNeverStallsTheReadLoop pins the arming order's other
-// half: the baseline snapshot runs holding no session lock, so a folder
-// change whose watcher restart is stuck on a slow volume leaves the read
-// loop free: a didChange, a $/cancelRequest, and a request behind it are all
-// handled while the baseline is held.
 func TestSlowWatcherBaselineNeverStallsTheReadLoop(t *testing.T) {
 	t.Parallel()
 	first, second := fixtureRoot(t), checkout(t)
@@ -361,27 +312,23 @@ func TestSlowWatcherBaselineNeverStallsTheReadLoop(t *testing.T) {
 	openDoc(s, uri, 1, notesText)
 	mark := len(s.barrier(2, 0)) + 1
 	s.notify(methodDidChangeRoots, map[string]any{"event": map[string]any{"added": []any{folder(second)}}})
-	<-gated.entered // the restarted watcher's baseline is now held
+	<-gated.entered
 	s.notify(methodDidChange, map[string]any{
 		"textDocument": map[string]any{"uri": uri, "version": 2}, "contentChanges": []any{map[string]any{"text": "y\n"}},
 	})
 	s.notify(methodCancel, map[string]any{"id": 99})
-	s.barrier(3, mark) // answered only if the read loop is free
+	s.barrier(3, mark)
 	if err := s.finish(4); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// TestCancelDuringAHungResolveEndsTheSession pins the session context
-// reaching the resolver: a folder change whose walk never answers (and whose
-// budget never runs out here) must not hold Serve open after the session is
-// canceled.
 func TestCancelDuringAHungResolveEndsTheSession(t *testing.T) {
 	t.Parallel()
 	first, second := fixtureRoot(t), checkout(t)
-	gate := newGatedEval(t, slashOf(second)) // eval sees the slash spelling
+	gate := newGatedEval(t, slashOf(second))
 	gate.armed.Store(true)
-	cfg := newConfig() // its budget never runs out
+	cfg := newConfig()
 	cfg.eval = gate.eval
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -395,7 +342,6 @@ func TestCancelDuringAHungResolveEndsTheSession(t *testing.T) {
 	s.notify(methodDidChangeRoots, map[string]any{"event": map[string]any{"added": []any{folder(second)}}})
 	testenv.Until(t, func() bool { return gate.blocked.Load() > 0 })
 	cancel()
-	// wait fails the test if Serve does not return: it is stuck on the walk.
 	if err := s.wait(); err != nil {
 		t.Fatalf("Serve = %v after cancel, want nil (the cancel is reported by Canceled)", err)
 	}

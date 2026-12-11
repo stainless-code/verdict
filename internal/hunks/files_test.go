@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// TestFiles pins the one-scan section index every diff consumer reads.
 func TestFiles(t *testing.T) {
 	t.Parallel()
 	files := hunks.Files(twoFileDiff)
@@ -31,8 +30,6 @@ func TestFiles(t *testing.T) {
 	})
 }
 
-// checkNotesSection pins the modified section: paths, stats, hunk counts,
-// added lines, span, and toc line.
 func checkNotesSection(t *testing.T, first *hunks.File) {
 	t.Helper()
 	for _, c := range []struct {
@@ -53,7 +50,6 @@ func checkNotesSection(t *testing.T, first *hunks.File) {
 	}
 }
 
-// checkGoneSection pins the deleted section: stats and span.
 func checkGoneSection(t *testing.T, second *hunks.File) {
 	t.Helper()
 	if second.Additions != 0 || second.Deletions != 2 {
@@ -64,8 +60,6 @@ func checkGoneSection(t *testing.T, second *hunks.File) {
 	}
 }
 
-// TestFilesQuotedHeader proves a C-quoted header keeps the decoded path, so
-// a quoted file sorts and counts under the name git wrote.
 func TestFilesQuotedHeader(t *testing.T) {
 	t.Parallel()
 	diff := "diff --git \"a/my old.txt\" \"b/my new.txt\"\n+++ b/my new.txt\n@@ -1 +1 @@\n-a\n+b\n"
@@ -78,7 +72,6 @@ func TestFilesQuotedHeader(t *testing.T) {
 	}
 }
 
-// TestFilesEmpty proves empty and headerless diffs yield no sections.
 func TestFilesEmpty(t *testing.T) {
 	t.Parallel()
 	for _, diff := range []string{"", "@@ -1 +1 @@\n-a\n+b\n", "\n"} {
@@ -88,8 +81,6 @@ func TestFilesEmpty(t *testing.T) {
 	}
 }
 
-// TestFilesRenameAttribution proves a `rename to` line renames the section's
-// hunk rows, matching the awk index.
 func TestFilesRenameAttribution(t *testing.T) {
 	t.Parallel()
 	diff := "diff --git a/old.go b/new.go\nrename from old.go\nrename to newer.go\n@@ -1 +1 @@\n-a\n+b\n"
@@ -102,8 +93,6 @@ func TestFilesRenameAttribution(t *testing.T) {
 	}
 }
 
-// TestFilesUnterminatedLine proves an unterminated last line still counts and
-// keeps its byte size, matching splitLines plus one newline per line.
 func TestFilesUnterminatedLine(t *testing.T) {
 	t.Parallel()
 	diff := "diff --git a/x b/x\n+a"
@@ -116,10 +105,6 @@ func TestFilesUnterminatedLine(t *testing.T) {
 	}
 }
 
-// TestParseFlattensTheFileIndex pins Parse's rows on the two-file fixture as
-// literal text. An earlier version rebuilt the expectation by calling Files and
-// flattening it — which is Parse's own body — so a scanner defect reproduced on
-// both sides and the comparison could not fail.
 func TestParseFlattensTheFileIndex(t *testing.T) {
 	t.Parallel()
 	const want = "notes.txt\tOLD\t1\t3\nnotes.txt\tNEW\t1\t3\ngone.txt\tOLD\t1\t2\n"

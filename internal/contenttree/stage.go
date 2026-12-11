@@ -16,7 +16,6 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// The index modes: a submodule commit, a symbolic link, and the two files.
 const (
 	gitlinkMode = "160000"
 	symlinkMode = "120000"
@@ -24,27 +23,18 @@ const (
 	fileMode    = "100644"
 )
 
-// ownerExec is the owner-execute bit that makes a file 100755.
 const ownerExec = 0o100
 
-// stageFields is the field count of an `ls-files --stage` record's metadata.
 const stageFields = 3
 
-// recordFmt is one `update-index --index-info` record: mode, id, path.
 const recordFmt = "%s %s\t%s" + nul
 
-// entry is one index path: its mode and recorded id.
 type entry struct {
 	path string
 	mode string
 	id   string
 }
 
-// name builds the content tree in a throwaway index from the listed entries.
-// With copyTo set, each file is copied there first and the copy is made to
-// hold exactly the blob its path is named by, and the kept entries' index
-// bytes are written there too; the paths a filter driver would have handled
-// are reported then.
 func (g Git) name(ctx context.Context, entries, kept []entry, copyTo string) (string, staged, error) {
 	index, cleanup, err := tempIndex()
 	if err != nil {
@@ -67,8 +57,6 @@ func (g Git) name(ctx context.Context, entries, kept []entry, copyTo string) (st
 	return tree, st, err
 }
 
-// records renders every entry's index record, copying as it goes when
-// copyTo is set.
 func (g Git) records(ctx context.Context, records *bytes.Buffer, entries, kept []entry, copyTo string) (staged, error) {
 	if err := g.restore(ctx, kept, copyTo); err != nil {
 		return staged{}, err
@@ -83,7 +71,6 @@ func (g Git) records(ctx context.Context, records *bytes.Buffer, entries, kept [
 	return st, nil
 }
 
-// writeIndex loads the records into the throwaway index.
 func (g Git) writeIndex(ctx context.Context, index string, records []byte) error {
 	if len(records) == 0 {
 		return nil
@@ -94,9 +81,6 @@ func (g Git) writeIndex(ctx context.Context, index string, records []byte) error
 	return err
 }
 
-// list reads the user's index (without writing it) and splits off the
-// entries under verdict's state, which keep their index version. Listing
-// hashes nothing, so no filter runs.
 func (g Git) list(ctx context.Context) (entries, kept []entry, err error) {
 	cmd := g.command("", cmdLsFiles, flagZ, "--stage")
 	cmd.OutputCap = listCap
@@ -112,9 +96,6 @@ func (g Git) list(ctx context.Context) (entries, kept []entry, err error) {
 	return slices.DeleteFunc(all, func(e entry) bool { return isExcluded(e.path) }), kept, nil
 }
 
-// leftOut lists what the snapshot does not hold: untracked, unignored paths
-// and the top-level entries .gitignore excludes. It is best effort — a
-// listing git cannot produce only shortens a warning.
 func (g Git) leftOut(ctx context.Context) (untracked, ignored []string) {
 	untracked = g.paths(ctx, cmdLsFiles, flagZ, "--others", "--exclude-standard")
 	for _, path := range g.paths(ctx, cmdLsFiles, flagZ, "--others", "--ignored", "--exclude-standard", "--directory") {
@@ -150,8 +131,6 @@ func gitlinks(entries []entry) []string {
 	return out
 }
 
-// parseStage parses `ls-files -z --stage` records. An unmerged path lists
-// once per stage; it is named once, by its bytes.
 func parseStage(out string) ([]entry, error) {
 	var entries []entry
 	for _, rec := range splitNUL(out) {
@@ -167,7 +146,6 @@ func parseStage(out string) ([]entry, error) {
 	return slices.CompactFunc(entries, func(a, b entry) bool { return a.path == b.path }), nil
 }
 
-// parseStageRecord parses "<mode> <id> <stage>\t<path>".
 func parseStageRecord(rec string) (entry, error) {
 	meta, path, ok := strings.Cut(rec, "\t")
 	fields := strings.Fields(meta)
@@ -187,7 +165,6 @@ func isExcluded(path string) bool {
 	return slices.ContainsFunc(excluded, func(ex string) bool { return HasPathPrefixFold(path, ex) })
 }
 
-// segmentSep separates the segments of a slash-form path.
 const segmentSep = "/"
 
 // HasPathPrefixFold reports whether the slash-form path is prefix or lies
@@ -205,9 +182,6 @@ func HasPathPrefixFold(path, prefix string) bool {
 	return true
 }
 
-// hashBatch collects the files the batch hashes, with each one's index mode
-// and path, and its entry in the user's index; index is every entry listed,
-// files or not, which the clean step's throwaway index is seeded with.
 type hashBatch struct {
 	modes   map[string][2]string
 	files   []string
@@ -221,8 +195,6 @@ func (b *hashBatch) add(file, mode string, e entry) {
 	b.modes[file] = [2]string{mode, e.path}
 }
 
-// stage renders the index records for the working tree's state of each
-// entry, copying each file to copyTo first when it is set.
 func (g Git) stage(ctx context.Context, records *bytes.Buffer, entries []entry, copyTo string) (staged, error) {
 	batch := hashBatch{modes: map[string][2]string{}, index: entries}
 	for _, e := range entries {
@@ -233,9 +205,6 @@ func (g Git) stage(ctx context.Context, records *bytes.Buffer, entries []entry, 
 	return g.hashFiles(ctx, records, &batch, copyTo)
 }
 
-// stageEntry handles one entry: a submodule keeps its recorded commit (its
-// content is not this checkout's), a path gone from disk is left out, a link
-// is hashed as its target, and a file joins the batch.
 func (g Git) stageEntry(ctx context.Context, records *bytes.Buffer, batch *hashBatch, e entry, copyTo string) error {
 	if e.mode == gitlinkMode {
 		fmt.Fprintf(records, recordFmt, e.mode, e.id, e.path)
@@ -265,15 +234,12 @@ func (g Git) path(rel string) string {
 	return filepath.Join(g.Root, filepath.FromSlash(rel))
 }
 
-// source classifies one working-tree path and, with copyTo set, copies it
-// there. It returns the index mode and the file to hash ("" to skip).
 func (g Git) source(e entry, info fs.FileInfo, copyTo string) (mode, src string, err error) {
 	from := g.path(e.path)
 	switch {
 	case info.Mode()&fs.ModeSymlink != 0:
 		return symlinkMode, "", copyLinkTo(from, copyTo, e.path)
 	case !info.Mode().IsRegular():
-		// A directory, fifo, or socket where a file was: git records none.
 		return "", "", nil
 	}
 	mode = fileModeOf(e, info)
@@ -297,7 +263,6 @@ func fileModeOf(e entry, info fs.FileInfo) string {
 	return fileMode
 }
 
-// stageLink records a symbolic link's target as its blob, as git does.
 func (g Git) stageLink(ctx context.Context, records *bytes.Buffer, path string) error {
 	target, err := os.Readlink(g.path(path))
 	if err != nil {
@@ -311,8 +276,6 @@ func (g Git) stageLink(ctx context.Context, records *bytes.Buffer, path string) 
 	return nil
 }
 
-// restore writes the index bytes of each kept entry into copyTo, unfiltered,
-// so the snapshot holds what the tree names for verdict's own tracked paths.
 func (g Git) restore(ctx context.Context, kept []entry, copyTo string) error {
 	if copyTo == "" {
 		return nil
@@ -325,7 +288,6 @@ func (g Git) restore(ctx context.Context, kept []entry, copyTo string) error {
 	return nil
 }
 
-// restoreEntry streams one entry's blob into its file.
 func (g Git) restoreEntry(ctx context.Context, e entry, copyTo string) error {
 	to := filepath.Join(copyTo, filepath.FromSlash(e.path))
 	if err := storepath.MkdirAll(filepath.Dir(to), dirPerm); err != nil {
@@ -348,8 +310,6 @@ func (g Git) restoreEntry(ctx context.Context, e entry, copyTo string) error {
 	return nil
 }
 
-// hashFiles names each batched file ([Git.batchIDs]) and appends its index
-// record.
 func (g Git) hashFiles(ctx context.Context, records *bytes.Buffer, b *hashBatch, copyTo string) (staged, error) {
 	if len(b.files) == 0 {
 		return staged{}, nil
@@ -368,9 +328,6 @@ func (g Git) hashFiles(ctx context.Context, records *bytes.Buffer, b *hashBatch,
 	return st, nil
 }
 
-// rawIDs writes each batched file's bytes as a blob, unfiltered, and
-// returns the ids by file. --stdin-paths reads lines (a trailing CR
-// stripped), so a path holding either is hashed on its own.
 func (g Git) rawIDs(ctx context.Context, b *hashBatch) (map[string]string, error) {
 	ids := make(map[string]string, len(b.files))
 	lines := slices.DeleteFunc(slices.Clone(b.files), func(f string) bool { return strings.ContainsAny(f, "\n\r") })

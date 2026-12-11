@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// TestSchemasMatchGenerated fails when a committed schema differs from the
-// generator output, naming the regeneration command and showing the diff.
 func TestSchemasMatchGenerated(t *testing.T) {
 	files, err := Generate()
 	if err != nil {
@@ -29,7 +27,6 @@ func TestSchemasMatchGenerated(t *testing.T) {
 	checkOrphans(t, dir, generated)
 }
 
-// checkCommitted compares one generated file with its committed copy.
 func checkCommitted(t *testing.T, dir string, file File) {
 	t.Helper()
 	committed, err := os.ReadFile(filepath.Join(dir, file.Name))
@@ -43,7 +40,6 @@ func checkCommitted(t *testing.T, dir string, file File) {
 		file.Name, DiffFiles(file.Name, committed, file.Data))
 }
 
-// checkOrphans fails when schemas/ carries a file the generator never writes.
 func checkOrphans(t *testing.T, dir string, generated map[string]bool) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -55,7 +51,6 @@ func checkOrphans(t *testing.T, dir string, generated map[string]bool) {
 	}
 }
 
-// orphanSchemas returns committed schema files the generator never writes.
 func orphanSchemas(entries []os.DirEntry, generated map[string]bool) []string {
 	var orphans []string
 	for _, entry := range entries {

@@ -9,7 +9,6 @@ import (
 
 const jsonNull = "null"
 
-// msgArgument is the shared argument decode failure shape.
 const msgArgument = "argument %q: %v"
 
 type paramError struct {
@@ -144,8 +143,6 @@ func (a *args) str(key string, dst *string) {
 	}
 }
 
-// strPresent reads an optional string and reports whether the key was given,
-// so a caller can tell an absent flag from an explicitly empty value.
 func (a *args) strPresent(key string, dst *string) bool {
 	if a.err != nil {
 		return false
@@ -187,9 +184,6 @@ func (a *args) integer(key string, dst *int) {
 	}
 }
 
-// integerBounded reads an optional integer and holds it to the published bound,
-// so a caller cannot pass a value the tool's own schema forbids. An absent key
-// keeps whatever default the service reads.
 func (a *args) integerBounded(key string, dst *int, lo, hi int) {
 	if a.err != nil {
 		return
@@ -207,8 +201,6 @@ func (a *args) integerBounded(key string, dst *int, lo, hi int) {
 	}
 }
 
-// stringsStrict reads an optional string array and refuses an explicit null: an
-// omitted key keeps the default, while null is not an array of strings.
 func (a *args) stringsStrict(key string, dst *[]string) {
 	if a.err != nil {
 		return

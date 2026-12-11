@@ -45,7 +45,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req readcommon.Reque
 	return cli.ExitOK
 }
 
-// recordRequest builds the core request from the runner and invocation.
 func recordRequest(r *cli.Runner, req *readcommon.Request) *recordcore.Request {
 	return &recordcore.Request{
 		ReadRequest: r.Read(*req, coreexec.Runner{}),
@@ -54,7 +53,6 @@ func recordRequest(r *cli.Runner, req *readcommon.Request) *recordcore.Request {
 	}
 }
 
-// setupRunner records the invocation for envelopes and usage lines.
 func setupRunner(r *cli.Runner, req *readcommon.Request) {
 	r.Repo, r.Pr = req.Repo, req.Pr
 }
@@ -67,7 +65,6 @@ type recordFlags struct {
 	requireCoverage bool
 }
 
-// parseRecordFlags strips record's verb-local flags, reporting unknown ones.
 func parseRecordFlags(r *cli.Runner, args []string) (recordFlags, int, bool) {
 	var f recordFlags
 	for _, arg := range args {
@@ -97,10 +94,6 @@ func parseRecordFlags(r *cli.Runner, args []string) (recordFlags, int, bool) {
 	return f, 0, false
 }
 
-// splitPanel splits one --cost-names value into panel slugs. An empty value
-// means no explicit panel, which leaves the pinned panel as the source; an
-// empty element inside the list refuses, because dropping it would shift
-// every later seat onto the wrong model.
 func splitPanel(value string) ([]string, bool) {
 	if strings.TrimSpace(value) == "" {
 		return nil, true
@@ -117,7 +110,6 @@ func splitPanel(value string) ([]string, bool) {
 	return panel, true
 }
 
-// recordRentry rebuilds the exact re-run command after flag parsing.
 func recordRentry(req *readcommon.Request, f recordFlags, jsonMode bool) string {
 	s := "verdict record " + req.Repo + " " + req.Pr
 	if f.dryRun {

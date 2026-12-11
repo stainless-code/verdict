@@ -16,8 +16,6 @@ type aclEntry struct {
 	id        uint32
 }
 
-// accessList is a POSIX access list with the entries between the owner's and
-// everybody else's, under mask.
 func accessList(mask uint16, owningGroup uint16, named ...aclEntry) []byte {
 	const none = 0xFFFFFFFF
 	entries := []aclEntry{{tag: 0x01, perm: 7, id: none}}
@@ -42,9 +40,6 @@ func accessList(mask uint16, owningGroup uint16, named ...aclEntry) []byte {
 	return out
 }
 
-// TestAccessListsThatLetOthersWrite pins what a mode does not show: an entry
-// that lets someone else write what only you could, even where the owning group
-// is yours alone.
 func TestAccessListsThatLetOthersWrite(t *testing.T) {
 	const other, private, shared = 4242, 5001, 5002
 	me := uint32(os.Getuid())
@@ -71,7 +66,6 @@ func TestAccessListsThatLetOthersWrite(t *testing.T) {
 	}
 }
 
-// listedDir is a new directory of yours with the access list, none when nil.
 func listedDir(t *testing.T, list []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "x")
@@ -91,8 +85,6 @@ func listedDir(t *testing.T, list []byte) string {
 	return path
 }
 
-// TestAGrantBehindAPrivateGroupCounts asks the whole rule about a directory
-// whose group bits show only the list's mask.
 func TestAGrantBehindAPrivateGroupCounts(t *testing.T) {
 	path := listedDir(t, accessList(7, 0, aclEntry{posixUser, 7, 4242}))
 	info, err := os.Stat(path)
@@ -104,7 +96,6 @@ func TestAGrantBehindAPrivateGroupCounts(t *testing.T) {
 	}
 }
 
-// TestAnAccessListThatCannotBeReadCounts pins that the rule fails closed.
 func TestAnAccessListThatCannotBeReadCounts(t *testing.T) {
 	nobody := func(uint32) bool { return false }
 	if !aclLetsOthersWrite(filepath.Join(t.TempDir(), "gone"), 0, nobody) {
@@ -120,7 +111,6 @@ func TestAnAccessListThatCannotBeReadCounts(t *testing.T) {
 	}
 }
 
-// nfsList is an NFSv4 access list of allow entries.
 func nfsList(entries map[string]uint32) []byte {
 	out := binary.BigEndian.AppendUint32(nil, uint32(len(entries)))
 	for who, access := range entries {

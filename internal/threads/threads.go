@@ -15,7 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// verbThreads is the verb name every envelope and cancel line carries.
 const verbThreads = "threads"
 
 // Request wires a threads run.
@@ -46,10 +45,6 @@ func Run(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	return cli.ExitOK
 }
 
-// runResolve executes `threads resolve <owner/repo> <pr> [--thread <id>]...
-// [--dry-run] [--json]`. The front door splits the first two positionals, so
-// the subverb arrives as req.Repo and the repository as req.Pr; the pull
-// request is the first rest argument.
 func runResolve(ctx context.Context, r *cli.Runner, args []string, req Request) int {
 	if len(args) == 0 {
 		return r.ReportUsage(&cli.UsageError{Message: "threads resolve needs <owner/repo> <pr>"})
@@ -74,8 +69,6 @@ func runResolve(ctx context.Context, r *cli.Runner, args []string, req Request) 
 	return cli.ExitOK
 }
 
-// resolveRequest injects the runner's clock, progress observer, and command
-// runner into the typed resolve request.
 func resolveRequest(r *cli.Runner, req Request, repo, pr string, threads []string, dry bool) *fetchcore.ThreadsRequest {
 	read := r.Read(req, coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true})
 	read.Repo, read.Pr = repo, pr
@@ -88,8 +81,6 @@ func resolveRequest(r *cli.Runner, req Request, repo, pr string, threads []strin
 	}
 }
 
-// parseResolveFlags parses the resolve flags. --thread repeats; a value flag
-// with no operand is a usage error.
 func parseResolveFlags(r *cli.Runner, args []string) (threads []string, dry bool, code int, done bool) {
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
@@ -112,8 +103,6 @@ func parseResolveFlags(r *cli.Runner, args []string) (threads []string, dry bool
 	return threads, dry, 0, false
 }
 
-// threadsRequest injects the runner's clock, progress observer, and command
-// runner into the typed refresh request.
 func threadsRequest(r *cli.Runner, req Request, provider string) *fetchcore.ThreadsRequest {
 	read := r.Read(req, coreexec.Runner{OutputCap: coreexec.FetchOutputCap, MissingTool: true})
 	return &fetchcore.ThreadsRequest{
@@ -123,8 +112,6 @@ func threadsRequest(r *cli.Runner, req Request, provider string) *fetchcore.Thre
 	}
 }
 
-// parseFlags parses the threads flags. A value flag with no operand is a
-// usage error, like every other verb.
 func parseFlags(r *cli.Runner, args []string) (provider string, code int, done bool) {
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; a {

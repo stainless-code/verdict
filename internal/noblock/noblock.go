@@ -30,11 +30,11 @@ func OpenRegular(path string) (*os.File, error) {
 	}
 	info, err := f.Stat()
 	if err != nil {
-		_ = f.Close()   // the stat error rules
+		_ = f.Close()
 		return nil, err //nolint:wrapcheck // *fs.PathError already names the file
 	}
 	if !info.Mode().IsRegular() {
-		_ = f.Close() // refused before any read
+		_ = f.Close()
 		return nil, &fs.PathError{Op: "open", Path: path, Err: ErrNotRegular}
 	}
 	return f, nil
@@ -48,6 +48,6 @@ func ReadFile(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }() // read-only handle; the read error rules
-	return io.ReadAll(f)             //nolint:wrapcheck // *fs.PathError semantics are os.ReadFile's
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(f) //nolint:wrapcheck // *fs.PathError semantics are os.ReadFile's
 }

@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// linkTree is a root with a file, an unreadable file and, outside it, a third.
-// Its methods change what is in it, and fail its test if they cannot.
 type linkTree struct {
 	t            *testing.T
 	root         *os.Root
@@ -41,7 +39,6 @@ func mustWrite(t *testing.T, path string, mode fs.FileMode) {
 	}
 }
 
-// link makes a link at name below the tree that points to target.
 func (tree *linkTree) link(target, name string) {
 	tree.t.Helper()
 	if err := os.Symlink(target, filepath.Join(tree.dir, name)); err != nil {
@@ -49,7 +46,6 @@ func (tree *linkTree) link(target, name string) {
 	}
 }
 
-// replace puts a link to target where the leaf is.
 func (tree *linkTree) replace(target string) {
 	tree.t.Helper()
 	tree.remove()
@@ -82,7 +78,6 @@ func (tree *linkTree) linkAside() {
 
 func (tree *linkTree) restoreLeaf() { tree.rename("moved", "leaf") }
 
-// needsClosedFiles skips where a file's mode cannot keep this user out of it.
 func needsClosedFiles(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
@@ -90,7 +85,6 @@ func needsClosedFiles(t *testing.T) {
 	}
 }
 
-// refusedAsLink fails unless err is the link refusal and nothing was opened.
 func refusedAsLink(t *testing.T, f *os.File, err error) {
 	t.Helper()
 	if err == nil {
@@ -103,8 +97,6 @@ func refusedAsLink(t *testing.T, f *os.File, err error) {
 	}
 }
 
-// aroundOpen runs before and after the open between the two looks at the name.
-// The test that calls it must not be parallel.
 func aroundOpen(t *testing.T, before, after func()) {
 	t.Helper()
 	restore := openLeaf
@@ -117,8 +109,6 @@ func aroundOpen(t *testing.T, before, after func()) {
 	}
 }
 
-// links are the final links [os.Root] would follow and report as whatever is
-// at their other end.
 var links = map[string]struct {
 	target func(*linkTree) string
 	closed bool
@@ -129,8 +119,6 @@ var links = map[string]struct {
 	"to an unreadable file": {target: func(*linkTree) string { return "closed" }, closed: true},
 }
 
-// TestOpenNoFollowInNeverOpensALink proves each of them is refused before any
-// open. It is not parallel: it watches the seam every such open passes through.
 func TestOpenNoFollowInNeverOpensALink(t *testing.T) {
 	for name, c := range links {
 		t.Run(name, func(t *testing.T) {
@@ -144,7 +132,6 @@ func TestOpenNoFollowInNeverOpensALink(t *testing.T) {
 	}
 }
 
-// refusedUnopened fails unless the leaf is refused with no open of it.
 func refusedUnopened(tree *linkTree) {
 	tree.t.Helper()
 	opened := false
@@ -156,7 +143,6 @@ func refusedUnopened(tree *linkTree) {
 	}
 }
 
-// swaps are what can happen to the leaf between the two looks at it.
 var swaps = map[string]struct {
 	before, after func(*linkTree)
 	closed        bool
@@ -171,7 +157,6 @@ var swaps = map[string]struct {
 	"the removal of the opened":  {after: (*linkTree).remove},
 }
 
-// step is change made to the tree, or nothing when there is none.
 func (tree *linkTree) step(change func(*linkTree)) func() {
 	return func() {
 		if change != nil {
@@ -180,9 +165,6 @@ func (tree *linkTree) step(change func(*linkTree)) func() {
 	}
 }
 
-// TestOpenNoFollowInRefusesASwapDuringTheOpen proves no change to the leaf
-// under the open reads as a missing file or as what a link names. It is not
-// parallel: it replaces the seam every such open passes through.
 func TestOpenNoFollowInRefusesASwapDuringTheOpen(t *testing.T) {
 	for name, c := range swaps {
 		t.Run(name, func(t *testing.T) {
@@ -197,8 +179,6 @@ func TestOpenNoFollowInRefusesASwapDuringTheOpen(t *testing.T) {
 	}
 }
 
-// TestALinkToNothingIsNotAMissingFile proves only a name with nothing at it
-// reads as missing, through either open.
 func TestALinkToNothingIsNotAMissingFile(t *testing.T) {
 	t.Parallel()
 	tree := newLinkTree(t)
@@ -219,7 +199,6 @@ func TestALinkToNothingIsNotAMissingFile(t *testing.T) {
 	}
 }
 
-// missingIs fails unless opening at fails as want alone.
 func missingIs(t *testing.T, tree *linkTree, name string, open func(*os.Root, string) (*os.File, error), at string,
 	want error,
 ) {

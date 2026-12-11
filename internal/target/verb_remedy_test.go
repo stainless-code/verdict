@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// remedyVerbs are the verbs the front door resolves a target for, split by
-// the arguments each accepts: the provider verbs, the pair verbs, and the
-// repository-only verbs.
 var (
 	remedyProviderVerbs = []string{"fetch", "threads", "drain", "pr-wait"}
 	remedyPairVerbs     = []string{
@@ -20,9 +17,6 @@ var (
 	remedyRepoVerbs = []string{"loop", "trend", "risk"}
 )
 
-// assertRemedyNamesOnlyOwnFlags proves one refusal and its hint, rendered
-// for verb, mention `--provider` only when verb takes it and a pull request
-// number only when verb takes one.
 func assertRemedyNamesOnlyOwnFlags(t *testing.T, verb string, repoOnly bool, ref *core.RefusalError) {
 	t.Helper()
 	if ref == nil {
@@ -46,9 +40,6 @@ func assertProviderSpelling(t *testing.T, verb, text string) {
 	}
 }
 
-// checkVerbRemedies proves the unknown-host URL refusal, the unknown-host
-// origin refusal, and the host-mismatch refusal for one verb each name only
-// flags and arguments that verb accepts, hints included.
 func checkVerbRemedies(t *testing.T, verb string, repoOnly bool) {
 	t.Helper()
 	q := &Request{
@@ -69,8 +60,6 @@ func checkVerbRemedies(t *testing.T, verb string, repoOnly bool) {
 		resolve(t, &fakeGit{origin: "https://github.com:8443/acme/app.git"}, Deps{}, q).Refusal)
 }
 
-// TestRefusalsNameOnlyTheVerbsOwnFlags proves, per target-resolving verb,
-// that its target refusals name only its own flags and arguments.
 func TestRefusalsNameOnlyTheVerbsOwnFlags(t *testing.T) {
 	for _, group := range []struct {
 		verbs    []string

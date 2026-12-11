@@ -9,15 +9,12 @@ import (
 	"testing"
 )
 
-// home is one prepared bundle store: a regular file, a listing directory, and
-// the root both live under.
 type home struct {
 	root string
 	file string
 	dir  string
 }
 
-// newHome plants the three fixtures the StoreEntries cases share.
 func newHome(t *testing.T) home {
 	t.Helper()
 	root := t.TempDir()
@@ -35,8 +32,6 @@ func newHome(t *testing.T) home {
 	return home{root: root, file: file, dir: dir}
 }
 
-// TestStoreEntriesAbsentHomeIsEmpty pins the stat's ErrNotExist branch: a home
-// no verb has written yet reads as empty, not as a refusal.
 func TestStoreEntriesAbsentHomeIsEmpty(t *testing.T) {
 	absent := filepath.Join(newHome(t).root, "absent")
 	if entries, err := StoreEntries(absent); err != nil || entries != nil {
@@ -44,9 +39,6 @@ func TestStoreEntriesAbsentHomeIsEmpty(t *testing.T) {
 	}
 }
 
-// TestStoreEntriesRefusesARegularFile pins the non-directory branch and the
-// wiring that reaches it: the exported call must answer the stat sentence, not
-// the sentence a ReadDir answered first (on Unix, ENOTDIR) would produce.
 func TestStoreEntriesRefusesARegularFile(t *testing.T) {
 	file := newHome(t).file
 	entries, err := StoreEntries(file)
@@ -69,7 +61,6 @@ func TestStoreEntriesRefusesAFileWhoseReadDirAnswers(t *testing.T) {
 	}
 }
 
-// TestStoreEntriesListsADirectory pins the listing itself.
 func TestStoreEntriesListsADirectory(t *testing.T) {
 	dir := newHome(t).dir
 	entries, err := StoreEntries(dir)
@@ -78,7 +69,6 @@ func TestStoreEntriesListsADirectory(t *testing.T) {
 	}
 }
 
-// TestStoreEntriesRefusesAnUnlistableHome pins the ReadDir error branch.
 func TestStoreEntriesRefusesAnUnlistableHome(t *testing.T) {
 	locked := unlistableHome(t, newHome(t).root)
 	entries, err := StoreEntries(locked)
@@ -87,7 +77,6 @@ func TestStoreEntriesRefusesAnUnlistableHome(t *testing.T) {
 	}
 }
 
-// TestStoreEntriesRefusesAHomeItCannotStat pins the stat error branch.
 func TestStoreEntriesRefusesAHomeItCannotStat(t *testing.T) {
 	locked := unlistableHome(t, newHome(t).root)
 	if entries, err := StoreEntries(filepath.Join(locked, "child")); err == nil {
@@ -95,7 +84,6 @@ func TestStoreEntriesRefusesAHomeItCannotStat(t *testing.T) {
 	}
 }
 
-// unlistableHome makes a 0o000 directory under root and returns it.
 func unlistableHome(t *testing.T, root string) string {
 	t.Helper()
 	skipUnwritable(t)
@@ -114,7 +102,6 @@ func unlistableHome(t *testing.T, root string) string {
 	return locked
 }
 
-// fakeEntry is a DirEntry a willing ReadDir hands back.
 type fakeEntry string
 
 func (f fakeEntry) Name() string               { return string(f) }

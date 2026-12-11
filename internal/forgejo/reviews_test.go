@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestWalkReviewsReadsTheLastHeaderBlock: a proxy answers before the host
-// does, and only the host's header says where the list ends.
 func TestWalkReviewsReadsTheLastHeaderBlock(t *testing.T) {
 	t.Parallel()
 	for name, head := range map[string]string{
@@ -20,8 +18,6 @@ func TestWalkReviewsReadsTheLastHeaderBlock(t *testing.T) {
 	}
 }
 
-// TestWalkReviewsRefusesAProxiedHostRefusal: a tunnel's 200 in front of the
-// host's 403 must not read as a list, even when the refusal carries a total.
 func TestWalkReviewsRefusesAProxiedHostRefusal(t *testing.T) {
 	t.Parallel()
 	tunnel := "HTTP/1.1 200 Connection established\r\n\r\n"

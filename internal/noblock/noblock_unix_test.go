@@ -14,15 +14,8 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 )
 
-// fifoDeadline bounds a call that must return at once: a non-blocking open of
-// a FIFO answers immediately, so a call still running here regressed to a
-// blocking open.
 const fifoDeadline = 5 * time.Second
 
-// within runs call under [fifoDeadline]. A call that outlives it regressed to a
-// blocking open of fifo: the test releases the blocked reader by opening the
-// FIFO for writing, joins the worker, and only then fails, so no goroutine is
-// left blocked behind a failed test.
 func within(t *testing.T, fifo string, call func() error) error {
 	t.Helper()
 	done := make(chan error, 1)
@@ -57,11 +50,6 @@ func fifoAt(t *testing.T, path string) {
 	}
 }
 
-// TestReadFileRefusesAFIFOWithoutBlocking proves a FIFO, direct or behind a
-// symlink, is refused with [noblock.ErrNotRegular] at once.
-//
-// Break killed: opening with a plain [os.Open] makes the call wait for a writer
-// and the deadline fires.
 func TestReadFileRefusesAFIFOWithoutBlocking(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -95,8 +83,6 @@ func openAndClose(path string) error {
 	return err
 }
 
-// TestReadFileReadsRegularAndSymlinkedFiles proves a regular file, and a
-// symlink to one, read their bytes.
 func TestReadFileReadsRegularAndSymlinkedFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -116,8 +102,6 @@ func TestReadFileReadsRegularAndSymlinkedFiles(t *testing.T) {
 	}
 }
 
-// TestReadFileKeepsItsOtherRefusals proves a directory refuses as not-regular
-// and a missing file keeps [fs.ErrNotExist].
 func TestReadFileKeepsItsOtherRefusals(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

@@ -11,17 +11,13 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// feed is a commander whose child writes to the command's sink in the steps a
-// test chooses, so the test can look at the disk between two of them.
 type feed func(sink io.Writer)
 
-// Run implements [core.Commander].
 func (f feed) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	f(cmd.StdoutSink)
 	return core.Result{StdoutStreamed: true}, nil
 }
 
-// emit writes the next piece of the child's stdout.
 func emit(t *testing.T, sink io.Writer, text string) {
 	t.Helper()
 	if _, err := io.WriteString(sink, text); err != nil {
@@ -29,7 +25,6 @@ func emit(t *testing.T, sink io.Writer, text string) {
 	}
 }
 
-// peek reads path while the child is still running.
 func peek(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -39,12 +34,6 @@ func peek(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// TestWriteCleanedStreamsEachBlobToItsFile pins that no blob waits for the
-// end of the cat-file run: by the time git writes the next header, the file of
-// the record before it holds its bytes.
-//
-// Break killed: collecting stdout and writing the files after the command
-// returns leaves the first file untouched at that point.
 func TestWriteCleanedStreamsEachBlobToItsFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -57,7 +46,6 @@ func TestWriteCleanedStreamsEachBlobToItsFile(t *testing.T) {
 	var midRun string
 	g := Git{Root: dir, Cmdr: feed(func(sink io.Writer) {
 		emit(t, sink, "1111111111111111111111111111111111111111 blob 4\none\n\n")
-		// A synchronous pipe: this returns once the reader asked for more.
 		emit(t, sink, "2222222222222222222222222222222222222222 blob 4\n")
 		midRun = peek(t, first)
 		emit(t, sink, "two\n\n")
@@ -77,8 +65,6 @@ func TestWriteCleanedStreamsEachBlobToItsFile(t *testing.T) {
 	}
 }
 
-// TestRestoreEntryStreamsTheBlob pins the same for a kept entry: its bytes are
-// on disk while cat-file is still running.
 func TestRestoreEntryStreamsTheBlob(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -100,8 +86,6 @@ func TestRestoreEntryStreamsTheBlob(t *testing.T) {
 	}
 }
 
-// TestWriteCleanedRefusesAMalformedStream pins that a stream that is not the
-// records asked for refuses, whatever part of it already reached the disk.
 func TestWriteCleanedRefusesAMalformedStream(t *testing.T) {
 	t.Parallel()
 	const id = "1111111111111111111111111111111111111111"
@@ -125,22 +109,12 @@ func TestWriteCleanedRefusesAMalformedStream(t *testing.T) {
 	}
 }
 
-// truncated is a commander that cannot stream: it answers with the whole of
-// its stdout and the flag its own capture set.
 type truncated struct{}
 
-// Run implements [core.Commander].
 func (truncated) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{Stdout: "partial\n", StdoutTruncated: true}, nil
 }
 
-// TestCaptureKeepsATruncationTheCommanderReported pins that the capture adds
-// its own cap's overflow to the commander's flag and never replaces it: a
-// commander that cut stdout short has still cut it short, however small the
-// bytes that reached the capture.
-//
-// Break killed: assigning the capture's flag drops the commander's, and git's
-// cut-off answer is read as the whole one.
 func TestCaptureKeepsATruncationTheCommanderReported(t *testing.T) {
 	t.Parallel()
 	g := Git{Root: t.TempDir(), Cmdr: truncated{}}

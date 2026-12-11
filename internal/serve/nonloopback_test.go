@@ -14,15 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// Writes are a loopback-only default. A bind beyond loopback carries the
-// session token, the cookie, and the CSRF token over plain HTTP, where an
-// on-path sniffer could replay them to mutate .verdict state or start a
-// sandboxed verify job, so such a server runs read-only and refuses
-// --allow-post. There is no flag to turn the writes back on.
-
-// TestNonLoopbackBindServesReadOnly drives every write route of servers bound
-// to each kind of address: loopback spellings keep their writes, anything
-// else answers 405 on every write route and mints no CSRF token.
 func TestNonLoopbackBindServesReadOnly(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -48,8 +39,6 @@ func TestNonLoopbackBindServesReadOnly(t *testing.T) {
 	}
 }
 
-// assertBindPosture binds a server to host and checks its CSRF token, its
-// health posture, and every write route against the read-only expectation.
 func assertBindPosture(t *testing.T, host, reach string, readOnly bool) {
 	t.Helper()
 	root := writeFixture(t, fixtureFiles())
@@ -77,10 +66,6 @@ func assertBindPosture(t *testing.T, host, reach string, readOnly bool) {
 	}
 }
 
-// TestAllowPostRefusesNonLoopback pins the start refusal: host posting needs
-// the loopback write default, so --allow-post on any other bind is bad-flags,
-// at New and at Run, and says why.
-//
 //nolint:revive // the New and Run legs read as one assertion block
 func TestAllowPostRefusesNonLoopback(t *testing.T) {
 	t.Parallel()
@@ -92,8 +77,6 @@ func TestAllowPostRefusesNonLoopback(t *testing.T) {
 	}
 	out := &syncBuffer{}
 	runner := &cli.Runner{Cmd: "serve", Out: out, Human: out, Diag: out, JSONMode: true, Now: fixedNow, Effective: cli.Defaults()}
-	// A bounded context turns a Run that wrongly starts serving into a failure,
-	// not a hang.
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if code := Run(ctx, runner, []string{"--root", t.TempDir(), "--host", "0.0.0.0", "--allow-post"}, Request{}); code != cli.ExitRefused {
@@ -108,8 +91,6 @@ func TestAllowPostRefusesNonLoopback(t *testing.T) {
 	}
 }
 
-// runServe starts Run on a free port and returns its start envelope and the
-// runner's warnings once the server announced itself.
 func runServe(t *testing.T, args ...string) (envelope map[string]any, warnings []string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -133,7 +114,6 @@ func runServe(t *testing.T, args ...string) (envelope map[string]any, warnings [
 	return decode(t, []byte(out.String())), runner.Warnings
 }
 
-// startRecordCase is one bind's expected --json start record.
 type startRecordCase struct {
 	name         string
 	wantURLHost  string
@@ -142,9 +122,6 @@ type startRecordCase struct {
 	readOnly     bool
 }
 
-// TestStartRecordPostureByBind pins the --json start record: a loopback bind
-// reports writes on, every other bind reports read_only true, says why in a
-// warning, and a wildcard bind prints a start URL the Host gate accepts.
 func TestStartRecordPostureByBind(t *testing.T) {
 	for _, tc := range []startRecordCase{
 		{name: "loopback default", wantURLHost: "127.0.0.1:"},
@@ -189,9 +166,6 @@ func assertStartRecord(t *testing.T, tc *startRecordCase) {
 	}
 }
 
-// TestWildcardStartURLIsAccepted proves the printed URL for a wildcard bind
-// passes the Host gate it is meant to open, and names the loopback of its
-// family instead of the wildcard spelling the gate refuses.
 func TestWildcardStartURLIsAccepted(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ bind, wantHost string }{
@@ -218,8 +192,6 @@ func TestWildcardStartURLIsAccepted(t *testing.T) {
 	}
 }
 
-// TestIsWildcardUnmapsV4InV6 pins the spelling a plain IsUnspecified misses:
-// ::ffff:0.0.0.0 is the IPv4 wildcard inside an IPv6 address.
 func TestIsWildcardUnmapsV4InV6(t *testing.T) {
 	t.Parallel()
 	for host, want := range map[string]bool{

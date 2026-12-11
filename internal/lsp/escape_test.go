@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestMarshalMessageEscapesControls proves an LSP body carries C1 and bidi
-// controls (built from code points so no tool rewrites the source) as
-// lowercase \uXXXX, and the message decodes back unchanged.
 func TestMarshalMessageEscapesControls(t *testing.T) {
 	t.Parallel()
 	runes := []rune{0x85, 0x9B, 0x202E, 0x2066}
@@ -31,7 +28,6 @@ func TestMarshalMessageEscapesControls(t *testing.T) {
 	}
 }
 
-// assertEscaped fails unless every rune left wire as lowercase \uXXXX.
 func assertEscaped(t *testing.T, wire string, runes []rune) {
 	t.Helper()
 	for _, r := range runes {

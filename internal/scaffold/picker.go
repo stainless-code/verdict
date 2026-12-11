@@ -20,26 +20,14 @@ import (
 )
 
 const (
-	// defaultPreset is the preset a bare `verdict init` has always written, and
-	// the picker's own default: Enter keeps today's behavior.
-	defaultPreset = "standard"
-	// defaultAgentName is the agent a --ci run wires when no agent is named. It
-	// is the row a fresh checkout most often has installed, and it is the
-	// default the picker offers when PATH answers nothing.
+	defaultPreset    = "standard"
 	defaultAgentName = "claude"
-	// ciNone is the picker's "no workflow" answer. It is not a --ci value: the
-	// flag has no such spelling, because naming --ci is already a choice to
-	// write one.
-	ciNone = "none"
-	// pickerIntro opens the session: one line, so the operator knows how many
-	// answers are wanted and that Enter is always safe.
-	pickerIntro = "verdict init: three questions, Enter keeps the default.\n"
-	// presetLabel, workflowLabel, triggerLabel, and agentLabel are the question
-	// texts: the same words the manual uses for the same three choices.
-	presetLabel   = "preset"
-	workflowLabel = "ci workflow"
-	triggerLabel  = "/verdict comment re-run?"
-	agentLabel    = "agent"
+	ciNone           = "none"
+	pickerIntro      = "verdict init: three questions, Enter keeps the default.\n"
+	presetLabel      = "preset"
+	workflowLabel    = "ci workflow"
+	triggerLabel     = "/verdict comment re-run?"
+	agentLabel       = "agent"
 )
 
 // Picker is the guided `verdict init` session: the stream the answers come
@@ -51,26 +39,14 @@ const (
 // test scripts every field, so grading needs neither a pseudo-terminal nor a
 // network.
 type Picker struct {
-	// In answers the questions, one line each.
-	In io.Reader
-	// Out receives the questions: the diagnostic stream, so init's human output
-	// on stdout never interleaves with a prompt.
-	Out io.Writer
-	// LookPath probes PATH for one agent CLI; nil finds nothing.
-	LookPath func(string) (string, error)
-	// Remote answers the checkout's origin URL; nil means no host detection.
-	Remote func(context.Context) (string, error)
-	// StdinTTY and StdoutTTY report whether the streams are terminals. Both must
-	// be: a piped answer would block a script, and a redirected stdout is a
-	// machine reading the plan, not an operator answering it.
+	In        io.Reader
+	Out       io.Writer
+	LookPath  func(string) (string, error)
+	Remote    func(context.Context) (string, error)
 	StdinTTY  bool
 	StdoutTTY bool
 }
 
-// pickIfInteractive runs the guided picker when the invocation is bare and both
-// streams are terminals, and answers the flags it resolved. A run that named
-// any selection flag, set --json, or has a redirected stream never prompts: CI,
-// evals, and scripts keep the non-interactive behavior they already had.
 func pickIfInteractive(ctx context.Context, r *cli.Runner, req *readcommon.Request, picker *Picker, f *flags) (int, bool) {
 	if f.given || r.JSONMode {
 		return 0, false
@@ -89,12 +65,6 @@ func pickIfInteractive(ctx context.Context, r *cli.Runner, req *readcommon.Reque
 	return 0, false
 }
 
-// pickerFailed maps a picker error onto the process contract. A canceled
-// context is the CLI's frozen cancel refusal (exit 3, nothing written), so a
-// Ctrl-C during a prompt ends the run the moment it is pressed instead of
-// waiting for the terminal to see a newline. Every other picker error is
-// [errPickAborted] — the picker answers nothing else — so it aborts before the
-// service is called and writes nothing.
 func pickerFailed(ctx context.Context, r *cli.Runner) (int, bool) {
 	if ctx.Err() != nil {
 		return r.Canceled(ctx, "init")
@@ -103,20 +73,13 @@ func pickerFailed(ctx context.Context, r *cli.Runner) (int, bool) {
 	return cli.ExitRefused, true
 }
 
-// pickAbortedError is the end-of-input sentinel's own type: the picker returns
-// its error, never a wrapped stdlib one.
 type pickAbortedError string
 
 // Error is the sentinel's fixed text.
 func (e pickAbortedError) Error() string { return string(e) }
 
-// errPickAborted is the operator closing the input before the last answer
-// (Ctrl-D): the session ends and the run writes nothing.
 var errPickAborted error = pickAbortedError("init picker: input closed")
 
-// pickFlags asks the choices a bare init leaves open and answers the flags they
-// resolve. An error is [errPickAborted] at end of input or the context's own
-// error, and either one aborts before anything is written.
 func pickFlags(ctx context.Context, p *Picker) (flags, error) {
 	ask := &asker{in: bufio.NewReader(p.In), out: p.Out}
 	seen := detect(ctx, p)
@@ -129,15 +92,11 @@ func pickFlags(ctx context.Context, p *Picker) (flags, error) {
 		return f, err
 	}
 	if ref := scopedFlagError(&f); ref != nil {
-		// Unreachable by construction: the picker offers only values lookup
-		// accepts. Answering as an abort keeps the resolved flags valid by the
-		// same rule argv is, instead of writing a plan the CLI would refuse.
 		return flags{preset: defaultPreset}, errPickAborted
 	}
 	return f, nil
 }
 
-// askPreset asks the style preset.
 func askPreset(ctx context.Context, ask *asker, f *flags) error {
 	preset, err := ask.value(ctx, presetLabel, defaultPreset, initcore.PresetValues())
 	if err != nil {
@@ -147,8 +106,6 @@ func askPreset(ctx context.Context, ask *asker, f *flags) error {
 	return nil
 }
 
-// askSetup asks the workflow and, for a run that writes one, its GitHub comment
-// trigger and the agent it launches.
 func askSetup(ctx context.Context, ask *asker, seen detection, f *flags) error {
 	ci, err := askWorkflow(ctx, ask, seen)
 	if err != nil {
@@ -166,8 +123,6 @@ func askSetup(ctx context.Context, ask *asker, seen detection, f *flags) error {
 	return askAgent(ctx, ask, seen, f)
 }
 
-// askWorkflow asks which workflow to write, defaulted to the host the origin
-// remote names. It answers the resolved --ci value, or "" for no workflow.
 func askWorkflow(ctx context.Context, ask *asker, seen detection) (string, error) {
 	values := append([]string{ciNone}, initcore.ProviderNames()...)
 	choice, err := ask.value(ctx, workflowLabel, seen.ciDefault(), values)
@@ -180,8 +135,6 @@ func askWorkflow(ctx context.Context, ask *asker, seen detection) (string, error
 	return choice, nil
 }
 
-// askTrigger asks whether the GitHub workflow carries the opt-in `/verdict`
-// comment re-run. The job gate skips it by default, so Enter keeps it off.
 func askTrigger(ctx context.Context, ask *asker, f *flags) error {
 	choice, err := ask.value(ctx, triggerLabel, "n", []string{"y", "n"})
 	if err != nil {
@@ -191,9 +144,6 @@ func askTrigger(ctx context.Context, ask *asker, f *flags) error {
 	return nil
 }
 
-// askAgent asks which agent the generated workflow launches, defaulted to the
-// first installed CLI the catalog knows. Nothing installed leaves the built-in
-// default in place, which is what the flag's own absence means.
 func askAgent(ctx context.Context, ask *asker, seen detection, f *flags) error {
 	if len(seen.agents) == 0 {
 		return nil
@@ -206,15 +156,11 @@ func askAgent(ctx context.Context, ask *asker, seen detection, f *flags) error {
 	return nil
 }
 
-// asker is one prompt session: a line reader over the operator's input and the
-// stream the questions are written to.
 type asker struct {
 	in  *bufio.Reader
 	out io.Writer
 }
 
-// value asks one question: Enter keeps the default, a listed value is accepted,
-// and anything else re-asks with the accepted set.
 func (a *asker) value(ctx context.Context, label, def string, values []string) (string, error) {
 	for {
 		answer, err := a.ask(ctx, label, def, values)
@@ -231,7 +177,6 @@ func (a *asker) value(ctx context.Context, label, def string, values []string) (
 	}
 }
 
-// ask writes one prompt and reads its trimmed answer.
 func (a *asker) ask(ctx context.Context, label, def string, values []string) (string, error) {
 	fmt.Fprintf(a.out, "%s (%s) [%s]: ", label, strings.Join(values, "|"), def)
 	line, err := a.line(ctx)
@@ -241,23 +186,11 @@ func (a *asker) ask(ctx context.Context, label, def string, values []string) (st
 	return strings.TrimSpace(line), nil
 }
 
-// reask explains the accepted set after an answer the picker cannot use.
 func (a *asker) reask(values []string, def string) {
 	fmt.Fprintf(a.out, "choose one of %s, or press Enter for %s\n",
 		strings.Join(values, "|"), def)
 }
 
-// line reads one answer, trimming the newline a terminal sends (CRLF on
-// Windows). A closed input is [errPickAborted] — Ctrl-D ends the picker instead
-// of looping on an empty read — and a canceled context wins over both, because
-// a terminal read has no deadline of its own: the process-wide SIGINT context
-// must end the prompt the moment the operator presses Ctrl-C.
-//
-// The read runs in its own goroutine so a pending terminal read can be
-// abandoned. The answer channel is buffered, so that goroutine always has
-// somewhere to send and exits as soon as the stream yields; only the canceled
-// path can leave it inside the read, and there the process exits at once (exit
-// 3), before anything else touches the stream.
 func (a *asker) line(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -282,15 +215,11 @@ func (a *asker) line(ctx context.Context) (string, error) {
 	}
 }
 
-// detection is what the picker learns about this checkout and machine before it
-// asks anything: the host the origin remote names and the CLIs on PATH.
 type detection struct {
 	host   string
 	agents []string
 }
 
-// detect answers the defaults: the origin remote's host, and the launchable
-// catalog rows whose binary answers on PATH.
 func detect(ctx context.Context, p *Picker) detection {
 	var seen detection
 	if p.Remote != nil {
@@ -302,8 +231,6 @@ func detect(ctx context.Context, p *Picker) detection {
 	return seen
 }
 
-// ciDefault is the workflow the picker proposes: the detected host when the
-// origin remote names one verdict can write for, else no workflow at all.
 func (d detection) ciDefault() string {
 	if _, ok := initcore.LookupCI(d.host); ok {
 		return d.host
@@ -311,11 +238,6 @@ func (d detection) ciDefault() string {
 	return ciNone
 }
 
-// installedAgents lists the launchable catalog rows whose binary answers on
-// PATH, in catalog order. The first row is the default; nothing found leaves
-// the built-in default agent in place. A row that documents no key variable is
-// not offered: the picker asks no secret name, so a workflow naming that agent
-// would refuse to render without a --key-secret the session never collects.
 func installedAgents(look func(string) (string, error)) []string {
 	if look == nil {
 		return nil
@@ -332,12 +254,7 @@ func installedAgents(look func(string) (string, error)) []string {
 	return found
 }
 
-// hostFromRemote maps a git remote URL to the provider verdict can write for:
-// github.com is GitHub, a host naming gitlab is GitLab, and a host naming
-// forgejo (or codeberg.org, the hosted Forgejo) is Forgejo. Anything else is no
-// detection, and the picker proposes no workflow.
 func hostFromRemote(remote string) string {
-	// Hosts are case-insensitive, and operators paste them capitalized.
 	host := strings.ToLower(remoteHost(strings.TrimSpace(remote)))
 	switch {
 	case host == "github.com":
@@ -351,8 +268,6 @@ func hostFromRemote(remote string) string {
 	}
 }
 
-// remoteHost answers the host of a git remote URL in every shape git accepts:
-// scheme form, scp form (`git@host:owner/repo`), and a bare `host/owner/repo`.
 func remoteHost(remote string) string {
 	if rest, ok := cutScheme(remote); ok {
 		return cutAuthority(rest)
@@ -365,15 +280,11 @@ func remoteHost(remote string) string {
 	return host
 }
 
-// cutScheme answers the part after `scheme://`.
 func cutScheme(remote string) (string, bool) {
 	_, rest, ok := strings.Cut(remote, "://")
 	return rest, ok
 }
 
-// cutAuthority answers the host of a scheme-form URL: the path first (a path
-// may hold an `@`), then userinfo, then port. Cutting `@` before `/` would read
-// `https://example.com/a@b/c` as host `b`.
 func cutAuthority(rest string) string {
 	authority, _, _ := strings.Cut(rest, "/")
 	if _, after, ok := strings.Cut(authority, "@"); ok {
@@ -383,9 +294,6 @@ func cutAuthority(rest string) string {
 	return host
 }
 
-// productionPicker is the seam the shipped CLI installs: the real stdin, the
-// diagnostic stream for prompts, the two terminal probes, and the PATH and git
-// probes.
 func productionPicker(r *cli.Runner, req *readcommon.Request) *Picker {
 	return &Picker{
 		In:        os.Stdin,
@@ -397,9 +305,6 @@ func productionPicker(r *cli.Runner, req *readcommon.Request) *Picker {
 	}
 }
 
-// gitRemote reads the origin URL through the same commander seam the init
-// service uses, so the picker spawns nothing on its own and a repository
-// without an origin is simply no detection.
 func gitRemote(repoRoot string) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		res, err := (coreexec.Runner{OutputCap: coreexec.FetchOutputCap}).Run(ctx, &core.Command{

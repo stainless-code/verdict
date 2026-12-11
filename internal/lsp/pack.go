@@ -19,34 +19,28 @@ import (
 )
 
 const (
-	sourcePack     = "verdict pack"
-	sourcePackTest = "verdict pack test"
-	packSchema     = "schemas/pack.schema.json"
-	// installedPacks is where a repository keeps its own packs.
-	installedPacks = "/.verdict/packs/"
-	// maxPackDiagnostics bounds what one manifest contributes.
+	sourcePack         = "verdict pack"
+	sourcePackTest     = "verdict pack test"
+	packSchema         = "schemas/pack.schema.json"
+	installedPacks     = "/.verdict/packs/"
 	maxPackDiagnostics = 50
-	// maxJSONDepth bounds the walk that places a violation on its line.
-	maxJSONDepth = 32
+	maxJSONDepth       = 32
 
 	codePackSchema = "schema"
 	codeUnsafePack = "pack-unsafe-path"
 	additional     = "additional properties not allowed: "
 )
 
-// packRun is one pack's last test results by file key, and the root it ran in.
 type packRun struct {
 	files map[string]packFile
 	root  string
 }
 
-// packFile is one file's pack diagnostics, under the URI they publish as.
 type packFile struct {
 	uri   string
 	diags []Diagnostic
 }
 
-// publishedPackSchema is the embedded schemas/pack.schema.json.
 func publishedPackSchema() (any, error) {
 	raw, err := skillfs.Read(packSchema)
 	if err != nil {
@@ -59,8 +53,6 @@ func publishedPackSchema() (any, error) {
 	return schema, nil
 }
 
-// checkManifest validates one buffer against the published pack schema when it
-// is a pack manifest, and forgets it when it is not. The caller holds stateMu.
 func (s *Server) checkManifest(key, uri, text string) {
 	var diags []Diagnostic
 	if _, p, err := absFromURI(uri, s.windows); err == nil && isManifest(p, text) {
@@ -73,7 +65,6 @@ func (s *Server) checkManifest(key, uri, text string) {
 	s.manifests[key] = packFile{uri: uri, diags: diags}
 }
 
-// recheckManifest validates the saved buffer again. The caller holds stateMu.
 func (s *Server) recheckManifest(key, uri string) {
 	doc := s.docs[key]
 	if doc == nil {
@@ -84,8 +75,6 @@ func (s *Server) recheckManifest(key, uri string) {
 	}
 }
 
-// isManifest reports a lens pack manifest: a pack.json under .verdict/packs,
-// or one that reads like a manifest. Other tools name files pack.json too.
 func isManifest(p, text string) bool {
 	if path.Base(p) != packcore.ManifestFile {
 		return false
@@ -93,7 +82,6 @@ func isManifest(p, text string) bool {
 	if strings.Contains(p, installedPacks) {
 		return true
 	}
-	// The first value decides: bytes after it are the schema check's to report.
 	var keys map[string]json.RawMessage
 	if json.NewDecoder(strings.NewReader(text)).Decode(&keys) != nil {
 		return false
@@ -102,8 +90,6 @@ func isManifest(p, text string) bool {
 	return (has("lenses") || has("rules")) && (has("schema_version") || has("name"))
 }
 
-// schemaDiagnostics are the published schema's violations, each on the line of
-// the value that broke it. The schema is the embedded copy: nothing is fetched.
 func schemaDiagnostics(text string) []Diagnostic {
 	lines := strings.Split(text, "\n")
 	at := func(line int, code, message string) Diagnostic {
@@ -139,7 +125,6 @@ func schemaDiagnostics(text string) []Diagnostic {
 	return out
 }
 
-// syntaxLine is the 0-based line a JSON syntax error is on.
 func syntaxLine(text string) int {
 	var value any
 	err := json.Unmarshal([]byte(text), &value)
@@ -149,7 +134,6 @@ func syntaxLine(text string) int {
 	return 0
 }
 
-// lineOf places a violation: the unknown key it names, else its value.
 func lineOf(placed map[string]int, v schemacheck.Violation) int {
 	if names, ok := strings.CutPrefix(v.Msg, additional); ok {
 		first, _, _ := strings.Cut(names, " ")
@@ -160,7 +144,6 @@ func lineOf(placed map[string]int, v schemacheck.Violation) int {
 	return placed[v.Path]
 }
 
-// jsonLines maps each JSON path schemacheck spells to its 0-based line.
 func jsonLines(text string) map[string]int {
 	w := &jsonWalk{text: text, dec: json.NewDecoder(strings.NewReader(text)), placed: map[string]int{}}
 	w.dec.UseNumber()
@@ -228,8 +211,6 @@ func (w *jsonWalk) members(at string, depth int) bool {
 	return err == nil
 }
 
-// packDiagnostics is what pack validation and the last test runs say about one
-// file. The caller holds stateMu.
 func (s *Server) packDiagnostics(key string) []Diagnostic {
 	out := slices.Clone(s.manifests[key].diags)
 	for _, dir := range slices.Sorted(maps.Keys(s.packRuns)) {
@@ -238,7 +219,6 @@ func (s *Server) packDiagnostics(key string) []Diagnostic {
 	return out
 }
 
-// packTargets adds every file with pack diagnostics to a republish.
 func (s *Server) packTargets(targets map[string]string) {
 	for key, file := range s.manifests {
 		targets[key] = file.uri
@@ -250,8 +230,6 @@ func (s *Server) packTargets(targets map[string]string) {
 	}
 }
 
-// refilePacks keeps, after the roots changed, the pack diagnostics a served
-// root still holds. The caller holds stateMu.
 func (s *Server) refilePacks() {
 	manifests := s.manifests
 	s.manifests = map[string]packFile{}
@@ -267,17 +245,12 @@ func (s *Server) refilePacks() {
 	maps.DeleteFunc(s.packRuns, func(_ string, run packRun) bool { return !s.serves(run.root) })
 }
 
-// packTarget is the pack a command names, confined to a served root.
 type packTarget struct {
-	// dir is the pack directory's physical OS path; rel its slash path under
-	// root.
 	dir  string
 	rel  string
 	root servedRoot
 }
 
-// fileAt is the key and URI of one file of the pack; a name that cannot be
-// spelled under the root reads as the manifest.
 func (p *packTarget) fileAt(name string) (string, string) {
 	rel := path.Join(p.rel, name)
 	if name == "" || confineRel(rel) != nil {
@@ -286,14 +259,10 @@ func (p *packTarget) fileAt(name string) (string, string) {
 	return p.root.fileKey(rel), p.root.uriFor(rel)
 }
 
-// packArgument names a pack by its manifest.
 type packArgument struct {
 	URI string `json:"uri"`
 }
 
-// handlePackTest runs a pack's eval cases offline, as `verdict pack test --dir`
-// does, and publishes what failed or was skipped on the pack's files. It runs
-// nothing from the pack and writes nothing.
 func (s *Server) handlePackTest(ctx context.Context, msg *rpcMessage, params *executeCommandParams) {
 	var arg packArgument
 	detail, ok := decodeArgument(params.Arguments, &arg)
@@ -328,8 +297,6 @@ func (s *Server) handlePackTest(ctx context.Context, msg *rpcMessage, params *ex
 	s.writeEnvelope(msg.ID, core.RenderEnvelope(verbName, "", "", resp.At, resp.Next, nil, core.Wire(resp.Data), nil))
 }
 
-// packAt resolves a pack.json URI to its directory. Both the file and the
-// directory it really lives in must be inside a served root.
 func (s *Server) packAt(uri string) (*packTarget, *core.RefusalError) {
 	outside := &core.RefusalError{
 		Code:    codeUnsafePack,
@@ -349,7 +316,6 @@ func (s *Server) packAt(uri string) (*packTarget, *core.RefusalError) {
 	return nil, outside
 }
 
-// packUnderRoot is the pack in the served root that really holds the manifest.
 func (s *Server) packUnderRoot(uri, physical string) (*packTarget, bool) {
 	s.stateMu.Lock()
 	roots := s.rootsSnapshot()
@@ -377,7 +343,6 @@ func testPack(ctx context.Context, dir, at string) (*packtest.TestResponse, *cor
 	return packtest.Run(ctx, p, set, at)
 }
 
-// packFinding is one problem a test run found; file is pack-relative.
 type packFinding struct {
 	file     string
 	code     string
@@ -404,7 +369,6 @@ func packFindings(data *packtest.TestData) []packFinding {
 	return out
 }
 
-// publishPackRun replaces one pack's test diagnostics and republishes.
 func (s *Server) publishPackRun(target *packTarget, found []packFinding) {
 	files := map[string]packFile{}
 	for _, f := range found {
@@ -423,7 +387,7 @@ func (s *Server) publishPackRun(target *packTarget, found []packFinding) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	if !s.serves(target.root.ID) {
-		return // the folder left while the test ran
+		return
 	}
 	id := target.root.fileKey(path.Join(target.rel, packcore.ManifestFile))
 	if len(files) == 0 {
@@ -434,7 +398,6 @@ func (s *Server) publishPackRun(target *packTarget, found []packFinding) {
 	s.republishAll()
 }
 
-// packAction offers to test the pack whose manifest is the open document.
 func (s *Server) packAction(uri string) (codeAction, bool) {
 	_, p, err := absFromURI(uri, s.windows)
 	if err != nil || path.Base(p) != packcore.ManifestFile {

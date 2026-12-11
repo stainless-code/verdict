@@ -21,7 +21,6 @@ func TestNextScannerJSONAndTruncatedEnvelope(t *testing.T) {
 		t.Fatalf("Next(json) = %q, want %q", got, "run triage")
 	}
 
-	// Oversized JSON envelope (> 256 KiB): prefix scanner still reads top-level "next".
 	var big bytes.Buffer
 	bigScan := NewNextScanner(&big)
 	huge := `{"schema_version":"1","verb":"fetch","repo":"acme/app","pr":7,"at":"2026-11-19T10:00:00Z","next":"review the bundle","warnings":[],"data":{"blob":"` +

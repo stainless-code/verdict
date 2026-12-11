@@ -11,15 +11,10 @@ import (
 )
 
 const (
-	// lockfileExclusiveLock and lockfileFailImmediately are the LockFileEx
-	// flags: one exclusive, non-blocking claim on the range below.
-	lockfileExclusiveLock   = 0x00000002
-	lockfileFailImmediately = 0x00000001
-	// lockBytes is the length of the range every writer locks. One byte at
-	// offset zero locks the file for this protocol.
-	lockBytes = 1
-	// errLockViolation is ERROR_LOCK_VIOLATION: another handle holds the range.
-	errLockViolation syscall.Errno = 33
+	lockfileExclusiveLock                 = 0x00000002
+	lockfileFailImmediately               = 0x00000001
+	lockBytes                             = 1
+	errLockViolation        syscall.Errno = 33
 )
 
 // kernel32 and lockFileEx reach the one Win32 call the syscall package leaves
@@ -33,8 +28,6 @@ var (
 // neither follows it nor creates its target; [unsafeFile] then refuses it.
 const openFlags = syscall.FILE_FLAG_OPEN_REPARSE_POINT
 
-// unsafeFile says why the opened lock is no plain file of its own, "" when it
-// is one. A handle that cannot be inspected is refused.
 func unsafeFile(f *os.File) string {
 	var data syscall.ByHandleFileInformation
 	if err := syscall.GetFileInformationByHandle(syscall.Handle(f.Fd()), &data); err != nil {
@@ -51,8 +44,6 @@ func unsafeFile(f *os.File) string {
 	return ""
 }
 
-// tryLock claims the exclusive lock on f without waiting, reporting false while
-// another process holds it.
 func tryLock(f *os.File) (bool, error) {
 	var rangeLock syscall.Overlapped
 	held, _, err := lockFileEx.Call(f.Fd(), lockfileExclusiveLock|lockfileFailImmediately,

@@ -22,10 +22,8 @@ import (
 	"github.com/stainless-code/verdict/pkg/verdict"
 )
 
-// exampleNow is the deterministic clock every example injects.
 var exampleNow = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 
-// writeFile writes one fixture file, creating parents.
 func writeFile(path, content string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		panic(err)
@@ -35,8 +33,6 @@ func writeFile(path, content string) {
 	}
 }
 
-// chdirTemp moves into a fresh temp dir and returns a restore function.
-// Examples cannot use [testing.T], so failures panic.
 func chdirTemp() func() {
 	dir, err := os.MkdirTemp("", "verdict-example-")
 	if err != nil {
@@ -57,7 +53,6 @@ func chdirTemp() func() {
 	}
 }
 
-// reportBundle writes a minimal .verdict/state/5101 bundle: one open finding.
 func reportBundle() {
 	writeFile(".verdict/state/5101/PR.json",
 		`{"state":"OPEN","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",`+
@@ -71,7 +66,6 @@ func reportBundle() {
 			`"rationale":"","history":[]}]`)
 }
 
-// ExampleClient_Report renders the offline review report in-process.
 func ExampleClient_Report() {
 	defer chdirTemp()()
 	reportBundle()
@@ -90,8 +84,6 @@ func ExampleClient_Report() {
 	// address open threads
 }
 
-// ExampleClient_Triage flips a finding status and matches the typed refusal
-// for an unknown signature.
 func ExampleClient_Triage() {
 	defer chdirTemp()()
 	reportBundle()
@@ -120,7 +112,6 @@ func ExampleClient_Triage() {
 	// hint: true
 }
 
-// ExampleClient_Record merges a local review.json into the stores.
 func ExampleClient_Record() {
 	defer chdirTemp()()
 	writeFile(".verdict/state/local-demo/source.json",
@@ -166,7 +157,6 @@ func ExampleClient_Record() {
 	// report or triage the local bundle; post stays refused (no PR target)
 }
 
-// ExampleClient_Post renders the dry-run payload without submitting it.
 func ExampleClient_Post() {
 	defer chdirTemp()()
 	writeFile(".verdict/state/7/PR.json",
@@ -204,8 +194,6 @@ func ExampleClient_Post() {
 	// payload NOT posted (dry-run)
 }
 
-// ExampleClient_Fetch pulls a pull request into .verdict/state/7 through the
-// scripted commander seam.
 func ExampleClient_Fetch() {
 	defer chdirTemp()()
 	defer stubExampleTools()()
@@ -231,7 +219,6 @@ func ExampleClient_Fetch() {
 	// feed .verdict/state/7/procedure.md + .verdict/state/7/PR.json + full.diff to any agent; ask it to write .verdict/state/7/review.json
 }
 
-// ExampleClient_Gate composes the CI gate over the bundle's findings.
 func ExampleClient_Gate() {
 	defer chdirTemp()()
 	reportBundle()
@@ -258,7 +245,6 @@ func ExampleClient_Gate() {
 	// evidence unknown
 }
 
-// ExampleClient_Fix runs one bounded pass over the top open finding.
 func ExampleClient_Fix() {
 	defer chdirTemp()()
 	writeFile("notes.txt", "line1\nline2\nline3\n")
@@ -292,7 +278,6 @@ func ExampleClient_Fix() {
 	// patch the anchor file, re-run fetch-local, run verdict verify, write verification.json, run record to land it, then re-run fix
 }
 
-// fixFinding renders one inline findings entry for the fix example.
 func fixFinding(sig, severity string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Usable body here with enough substance.","suggestion":null,` +
@@ -301,11 +286,6 @@ func fixFinding(sig, severity string) string {
 		`"status":"open","rationale":"","history":[]}`
 }
 
-// gitExample runs one git command in the temp checkout with a pinned identity.
-// The subprocess carries a finite timeout and a WaitDelay (GO-CONC-06,
-// GO-EXEC-02), mirroring the git fixture bound (gitWaitDelay = [time.Minute],
-// internal/core/index/index_test.go): a stalled git or hook fails the example
-// instead of hanging the package tests.
 func gitExample(args ...string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -322,8 +302,6 @@ func gitExample(args ...string) {
 	}
 }
 
-// stubExampleTools puts do-nothing gh/git executables on PATH so the fetch
-// pre-check resolves and every spawn still goes to the scripted commander.
 func stubExampleTools() func() {
 	dir, err := os.MkdirTemp("", "verdict-stubs-")
 	if err != nil {
@@ -348,20 +326,16 @@ func stubExampleTools() func() {
 	}
 }
 
-// exampleRule answers one spawned command whose argv contains every token.
 type exampleRule struct {
 	tokens []string
 	result verdict.CommandResult
 }
 
-// exampleCommander scripts the public Commander seam without a [testing.T].
 type exampleCommander struct {
 	rules []exampleRule
 	got   [][]string
 }
 
-// Run implements verdict.Commander: the first rule matching every token
-// answers, and an unmatched spawn panics.
 func (e *exampleCommander) Run(_ context.Context, cmd *verdict.Command) (verdict.CommandResult, error) {
 	argv := sdkArgv(cmd.Argv)
 	e.got = append(e.got, argv)
@@ -374,8 +348,6 @@ func (e *exampleCommander) Run(_ context.Context, cmd *verdict.Command) (verdict
 	panic("unexpected command: " + joined)
 }
 
-// exampleFetchCommander scripts the remote fetch reads: the PR, its diff,
-// the file list, reviews/comments, and the GraphQL threads.
 func exampleFetchCommander() *exampleCommander {
 	head := strings.Repeat("a", 40)
 	base := strings.Repeat("b", 40)
@@ -402,8 +374,6 @@ func exampleFetchCommander() *exampleCommander {
 	}}
 }
 
-// seedExampleControls snapshots the review controls and writes the run bundle
-// the post binding requires.
 func seedExampleControls(pr string) {
 	dir := ".verdict/state/" + pr
 	base := strings.Repeat("b", 40)
@@ -426,24 +396,16 @@ func seedExampleControls(pr string) {
 	}
 }
 
-// scriptCommander is the injected command seam: every spawn is scripted.
-// verify's own git reads are answered by sdkGitAnswer and stay out of got, so
-// got holds the spawns the test scripted.
 type scriptCommander struct {
 	got []*verdict.Command
 	res verdict.CommandResult
 }
 
-// scriptHead is the commit a scriptCommander reports as checked out, and
-// scriptTree the content tree its snapshot reads name.
 var (
 	scriptHead = strings.Repeat("a", 40)
 	scriptTree = strings.Repeat("7", 40)
 )
 
-// sdkGitAnswer plays git for verify's own reads (`git -C <root> …`): the
-// checked-out head, the snapshot's content tree and commit, and the snapshot
-// checkout itself, so a test scripts only the command it cares about.
 func sdkGitAnswer(cmd *verdict.Command) (verdict.CommandResult, bool) {
 	_, a, ok := gitcmd.Split(cmd.Argv)
 	if !ok || len(a) == 0 {
@@ -468,9 +430,6 @@ func sdkGitAnswer(cmd *verdict.Command) (verdict.CommandResult, bool) {
 	return verdict.CommandResult{}, false
 }
 
-// sdkArgv is the argv a scripted rule matches: a hook-free git call as its
-// caller wrote it ([gitcmd.Split]), with `-C <root>` kept only for a root
-// other than the working directory. Any other argv is returned as is.
 func sdkArgv(argv []string) []string {
 	root, args, ok := gitcmd.Split(argv)
 	switch {
@@ -482,17 +441,11 @@ func sdkArgv(argv []string) []string {
 	return append([]string{"git", "-C", root}, args...)
 }
 
-// isContentRead reports one of the content tree's byte-exact reads, which
-// sdkGitAnswer plays so a fetch test scripts only fetch's own calls.
 func isContentRead(cmd *verdict.Command) bool {
 	_, _, ok := gitcmd.Split(cmd.Argv)
 	return ok && slices.ContainsFunc(cmd.Env, func(e string) bool { return strings.HasSuffix(e, "=core.safecrlf") })
 }
 
-// fakeWorktreeAdd leaves what `git worktree add` would, given the caller's
-// args: a `gitdir:` file naming an admin directory (kept inside the
-// checkout, so removing the snapshot removes it). verify checks for it, and
-// the sandbox follows it.
 func fakeWorktreeAdd(args []string) {
 	if len(args) < 2 || args[1] != "add" {
 		return
@@ -510,7 +463,6 @@ func fakeWorktreeAdd(args []string) {
 	}
 }
 
-// Run implements verdict.Commander.
 func (s *scriptCommander) Run(_ context.Context, cmd *verdict.Command) (verdict.CommandResult, error) {
 	if res, ok := sdkGitAnswer(cmd); ok {
 		return res, nil
@@ -519,9 +471,6 @@ func (s *scriptCommander) Run(_ context.Context, cmd *verdict.Command) (verdict.
 	return s.res, nil
 }
 
-// TestClientVerifyFakeCommander proves the Commander seam: a scripted runner
-// serves the watchdog spawn and the typed outcome maps the nonzero exit and
-// combined stderr through, instead of echoing zero values.
 func TestClientVerifyFakeCommander(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeFile(".verdict/state/5201/patch.json", `{"verifyCmd":"printf ok"}`)
@@ -551,8 +500,6 @@ func TestClientVerifyFakeCommander(t *testing.T) {
 	}
 }
 
-// checkVerifySpawn proves the one watchdog spawn fired with the patch's
-// verifyCmd.
 func checkVerifySpawn(t *testing.T, cmdr *scriptCommander) {
 	t.Helper()
 	if len(cmdr.got) != 1 || len(cmdr.got[0].Argv) != 3 || cmdr.got[0].Argv[2] != "printf ok" {
@@ -560,8 +507,6 @@ func checkVerifySpawn(t *testing.T, cmdr *scriptCommander) {
 	}
 }
 
-// TestClientRefusalErrorsAs proves [errors.As] matches the public refusal
-// across the boundary, with code, message, hint, and warnings intact.
 func TestClientRefusalErrorsAs(t *testing.T) {
 	t.Chdir(t.TempDir())
 	c := verdict.New(verdict.Options{Now: func() time.Time { return exampleNow }})

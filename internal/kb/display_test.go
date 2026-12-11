@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestDisplayPathsAreSlashForm pins the operator-facing store path contract:
-// warnings and goldens carry slash-form on every OS, so a Windows run never
-// renders `.verdict\kb.jsonl`. It holds vacuously on Unix and guards Windows.
 func TestDisplayPathsAreSlashForm(t *testing.T) {
 	t.Parallel()
 	c := &Ctx{Root: "repo"}

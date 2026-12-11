@@ -63,12 +63,6 @@ type Entry struct {
 	Text string
 }
 
-// rowError is one stored row this build cannot record: the message names the
-// field and the shape it broke, never the stored value, and [errors.Is] matches
-// [ErrCorrupt]. The reason is not fenced: it is warned to a terminal and copied
-// into a review bundle's `warnings[]`, so a stored value here would carry an
-// author's markdown, backtick run, or footer marker outside the fence the whole
-// ledger contract exists to keep it in.
 type rowError struct {
 	detail string
 }
@@ -144,11 +138,6 @@ func Encode(row *Row) string {
 	).MarshalCompact()
 }
 
-// validate reports why one stored row cannot be recorded. Every field a reader
-// sees is either a fixed shape that cannot carry text or is quoted inside the
-// reading surface's fence, so a value outside its shape is a defect — and the
-// reason names the field and the broken shape rather than reprinting the value
-// outside that fence.
 func validate(row *Row) error {
 	if defect := validateFacts(row); defect != nil {
 		return defect
@@ -156,7 +145,6 @@ func validate(row *Row) error {
 	return validateText(row)
 }
 
-// validateFacts checks the fields the reading surface prints outside its fence.
 func validateFacts(row *Row) error {
 	if row.SchemaVersion != SchemaVersion {
 		return fieldDefect(fieldSchemaVersion, "is not "+strconv.Quote(SchemaVersion))
@@ -170,7 +158,6 @@ func validateFacts(row *Row) error {
 	return nil
 }
 
-// validateText checks the fields the reading surface quotes inside its fence.
 func validateText(row *Row) error {
 	if defect := validateSubject(row); defect != nil {
 		return defect
@@ -178,7 +165,6 @@ func validateText(row *Row) error {
 	return validateLists(row)
 }
 
-// validateSubject bounds the one free-text field a row carries.
 func validateSubject(row *Row) error {
 	if row.Subject == "" {
 		return fieldDefect(fieldSubject, "is empty")
@@ -190,8 +176,6 @@ func validateSubject(row *Row) error {
 	return nil
 }
 
-// validateLists checks the two lists: shaped so they cannot carry text a reader
-// could act on, so the reading surface's fence only has to quote the subject.
 func validateLists(row *Row) error {
 	for _, sha := range row.Reverts {
 		if !commit(sha, maxSha) {
@@ -207,16 +191,10 @@ func validateLists(row *Row) error {
 	return nil
 }
 
-// fieldDefect names one stored field and what is wrong with it. The problem is
-// a shape, never the stored value: a reader warns this reason outside every
-// fence.
 func fieldDefect(key, problem string) error {
 	return &rowError{detail: "field " + strconv.Quote(key) + " " + problem}
 }
 
-// commit reports whether sha is a lowercase hex commit id of maxLen bytes at
-// most and [minSha] at least: the shape git itself abbreviates, and one that
-// cannot carry anything a reader could read as an instruction.
 func commit(sha string, maxLen int) bool {
 	if len(sha) < minSha || len(sha) > maxLen || strings.Trim(sha, "0123456789abcdef") != "" {
 		return false
@@ -224,15 +202,11 @@ func commit(sha string, maxLen int) bool {
 	return true
 }
 
-// repoPath reports whether one stored path is a repository-relative path this
-// build can render: not absolute, not climbing out through "..", valid UTF-8,
-// and free of any control or line-separator rune that could break a line.
 func repoPath(rel string) bool {
 	return rel != "" && filepath.IsLocal(filepath.FromSlash(rel)) && utf8.ValidString(rel) &&
 		!strings.ContainsFunc(rel, core.IsLineBreak)
 }
 
-// rowFacts is the four single-valued fields a row publishes.
 type rowFacts struct {
 	schemaVersion string
 	sha           string
@@ -240,7 +214,6 @@ type rowFacts struct {
 	date          string
 }
 
-// readFacts reads the single-valued fields, naming the first defect it meets.
 func readFacts(obj *jq.Obj) (rowFacts, error) {
 	var facts rowFacts
 	for _, field := range []struct {
@@ -261,8 +234,6 @@ func readFacts(obj *jq.Obj) (rowFacts, error) {
 	return facts, nil
 }
 
-// stringField reads one required string field, naming the defect when the
-// stored value is missing or another type.
 func stringField(obj *jq.Obj, key string) (string, error) {
 	value, ok := obj.Get(key)
 	if !ok {
@@ -275,8 +246,6 @@ func stringField(obj *jq.Obj, key string) (string, error) {
 	return text, nil
 }
 
-// stringsField reads one required array-of-strings field, naming the defect
-// when the stored value is missing, another type, or carries a non-string item.
 func stringsField(obj *jq.Obj, key string) ([]string, error) {
 	value, ok := obj.Get(key)
 	if !ok {
@@ -297,7 +266,6 @@ func stringsField(obj *jq.Obj, key string) ([]string, error) {
 	return out, nil
 }
 
-// itemList renders a string slice as a JSON array, never null.
 func itemList(items []string) []any {
 	out := make([]any, 0, len(items))
 	for _, item := range items {

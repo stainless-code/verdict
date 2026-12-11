@@ -9,10 +9,6 @@ import (
 	"testing"
 )
 
-// TestSandboxSignInVerifiedRows pins, literally, the rows whose sign-in has
-// been run live inside verdict's review sandbox. Every other row's failed
-// sandboxed launch names the sandbox as a possible cause, so widening this set
-// on documentation alone would silence that hint for a login nobody ran.
 func TestSandboxSignInVerifiedRows(t *testing.T) {
 	t.Parallel()
 	var got []string
@@ -27,9 +23,6 @@ func TestSandboxSignInVerifiedRows(t *testing.T) {
 	}
 }
 
-// TestManualSignInStatusCoversTheCatalog keeps the manual's sandboxed sign-in
-// status honest: it names every launchable row once, and marks "Verified live
-// on macOS on <date>" exactly the rows the catalog does.
 func TestManualSignInStatusCoversTheCatalog(t *testing.T) {
 	t.Parallel()
 	rows, want := catalogSignIns()
@@ -42,7 +35,6 @@ func TestManualSignInStatusCoversTheCatalog(t *testing.T) {
 	}
 }
 
-// catalogSignIns is every launchable row and the verified ones, sorted.
 func catalogSignIns() (rows, verified []string) {
 	for _, agent := range All() {
 		if agent.Launch == nil {
@@ -58,8 +50,6 @@ func catalogSignIns() (rows, verified []string) {
 	return rows, verified
 }
 
-// manualSignInStatus reads the manual's status section: every row its table
-// and its unprobed list name, and those the table marks verified, sorted.
 func manualSignInStatus(t *testing.T) (named, verified []string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))

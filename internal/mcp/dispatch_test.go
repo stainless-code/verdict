@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// TestCallDecodesArgumentsOnce pins the parse budget: one call decodes its
-// arguments exactly once, before dispatch. A second decode would be the
-// double-parsing regression this test exists to catch.
 func TestCallDecodesArgumentsOnce(t *testing.T) {
 	fixture(t)
 	cfg := testConfig()
@@ -42,9 +39,6 @@ func TestCallDecodesArgumentsOnce(t *testing.T) {
 	}
 }
 
-// TestEnvelopeContract pins the one-pass envelope decoder: syntax errors stay
-// -32700, shape errors stay -32600, and notification-shaped garbage is silent.
-//
 //nolint:revive // the envelope matrix reads as one assertion block
 func TestEnvelopeContract(t *testing.T) {
 	t.Parallel()

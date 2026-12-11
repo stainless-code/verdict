@@ -18,19 +18,10 @@ import (
 )
 
 const (
-	// fifoDeadline bounds a call that must return at once: a non-blocking open
-	// of a FIFO answers immediately, so a call still running here regressed to
-	// a blocking open.
-	fifoDeadline = 5 * time.Second
-	// fifoReleasePoll paces the writer opens that release a blocked reader.
+	fifoDeadline    = 5 * time.Second
 	fifoReleasePoll = 10 * time.Millisecond
 )
 
-// withinDeadline runs call under [fifoDeadline] and returns its result. A call
-// that outlives it regressed to a blocking open of fifo: the test releases the
-// blocked reader by opening the FIFO for writing (which makes the reader's
-// open return), joins the worker, and only then fails, so no goroutine is left
-// blocked behind a failed test.
 func withinDeadline(t *testing.T, fifo string, call func() error) error {
 	t.Helper()
 	done := make(chan error, 1)
@@ -69,12 +60,6 @@ func notRegular(err error) bool {
 	return err != nil && strings.Contains(err.Error(), readcommon.ErrNotRegular.Error())
 }
 
-// TestBundleFingerprintRefusesEveryFIFOInputWithoutBlocking pins the
-// non-blocking guard on every input the fingerprint reads, not the diff alone:
-// a bundle file that is a FIFO with no writer would block a plain open forever
-// while the findings-store lock is held, past the submit deadline and server
-// shutdown. The open itself is non-blocking and the opened descriptor is what
-// is refused, so there is no stat-then-open window for a swap to land in.
 func TestBundleFingerprintRefusesEveryFIFOInputWithoutBlocking(t *testing.T) { //nolint:revive // one loop over every input
 	t.Parallel()
 	for _, name := range append(append([]string{}, fingerprintFiles...), diffFile) {
@@ -94,9 +79,6 @@ func TestBundleFingerprintRefusesEveryFIFOInputWithoutBlocking(t *testing.T) { /
 	}
 }
 
-// TestBundleFingerprintRefusesASymlinkedFIFOWithoutBlocking proves the
-// descriptor check covers a link whose target is swapped to a FIFO: following
-// the link must not wait for a writer either.
 func TestBundleFingerprintRefusesASymlinkedFIFOWithoutBlocking(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -114,9 +96,6 @@ func TestBundleFingerprintRefusesASymlinkedFIFOWithoutBlocking(t *testing.T) {
 	}
 }
 
-// TestHashBundleFileFollowsASymlinkToARegularFile pins the symlink decision:
-// the fingerprint hashes a linked file exactly as the other bundle readers
-// read it, so a link and the same bytes in place fingerprint identically.
 func TestHashBundleFileFollowsASymlinkToARegularFile(t *testing.T) {
 	t.Parallel()
 	linkedDir, plainDir := t.TempDir(), t.TempDir()
@@ -143,9 +122,6 @@ func TestHashBundleFileFollowsASymlinkToARegularFile(t *testing.T) {
 	}
 }
 
-// releaseFIFOAtCleanup opens path for writing when the test ends, which lets
-// any reader a regressed blocking open left waiting on it return, so a failed
-// test does not leave its server goroutine parked on the FIFO.
 func releaseFIFOAtCleanup(t *testing.T, path string) {
 	t.Helper()
 	t.Cleanup(func() {
@@ -155,9 +131,6 @@ func releaseFIFOAtCleanup(t *testing.T, path string) {
 	})
 }
 
-// TestPostPreviewRefusesAFIFOInputWithoutHoldingTheLock pins the preview job
-// end to end: a review.json that is a FIFO fails the job with the not-regular
-// refusal instead of parking it on the open while it holds the bundle lock.
 func TestPostPreviewRefusesAFIFOInputWithoutHoldingTheLock(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())
@@ -165,8 +138,6 @@ func TestPostPreviewRefusesAFIFOInputWithoutHoldingTheLock(t *testing.T) {
 	fifoAt(t, fifo)
 	preview, submit := okPostRunners()
 	ts, server := postServer(t, &Config{Layer: testLayer(root, nil)}, preview, submit)
-	// Registered after the server's own cleanups, so it runs before the job
-	// manager's stop waits on a job a regression parked on the FIFO.
 	releaseFIFOAtCleanup(t, fifo)
 	rootID := rootIDOf(t, ts, bearer())
 	snap := awaitJobTerminal(t, ts, createPostPreviewJobOn(t, ts, server, rootID, "1234"))
@@ -175,10 +146,6 @@ func TestPostPreviewRefusesAFIFOInputWithoutHoldingTheLock(t *testing.T) {
 	}
 }
 
-// TestPostSubmitRefusesAFIFOSwappedInAfterThePreview pins the submit end to
-// end: a bundle input swapped for a FIFO after the preview is refused while the
-// handler holds the bundle lock, without waiting for a writer, so the submit
-// answers and the lock is released for the next write.
 func TestPostSubmitRefusesAFIFOSwappedInAfterThePreview(t *testing.T) {
 	t.Parallel()
 	root := writeFixture(t, fixtureFiles())

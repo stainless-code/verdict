@@ -6,9 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// TestHeaderPaths pins the shared quote/space-safe header parser: C-quoted
-// tokens decode (octal UTF-8, escaped quotes, backslashes), unquoted paths
-// may contain spaces, and renames keep both paths.
 func TestHeaderPaths(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -41,8 +38,6 @@ func TestHeaderPaths(t *testing.T) {
 	}
 }
 
-// TestParseQuotedPaths proves hunk rows are keyed by the unquoted path, so
-// anchors on a quoted path match the index instead of reading as unknown.
 func TestParseQuotedPaths(t *testing.T) {
 	t.Parallel()
 	diff := "diff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\n" +
@@ -65,20 +60,14 @@ func TestParseQuotedPaths(t *testing.T) {
 	}
 }
 
-// TestUnquotePath proves the standalone rename-to form decodes too.
 func TestUnquotePath(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ in, want string }{
 		{"plain.txt", "plain.txt"},
 		{`"spaced name.txt"`, "spaced name.txt"},
 		{`"h\303\251llo"`, "héllo"},
-		// A token strconv cannot decode keeps its literal bytes: dropping it
-		// would erase the path an anchor has to match.
 		{`"bad\q"`, `bad\q`},
 		{`""`, ""},
-		// A lone quote (a truncated header) is both the first and last byte of
-		// a one-byte token; it must come back whole, not panic on an empty
-		// slice.
 		{`"`, `"`},
 	} {
 		if got := hunks.UnquotePath(tt.in); got != tt.want {

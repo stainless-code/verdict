@@ -58,8 +58,6 @@ func floorFor(rs *RunState, path string, pick func(*ResolvedDefaults) *string) s
 	return orEmpty(pick(&rs.Resolved.Defaults))
 }
 
-// reviewFileFor finds the resolved review file a finding path belongs to, so a
-// rename still answers for both its old and its new path.
 func reviewFileFor(resolved *Resolved, path string) *FileResolution {
 	for i := range resolved.Files {
 		f := &resolved.Files[i]
@@ -77,9 +75,6 @@ func orEmpty(v *string) string {
 	return *v
 }
 
-// underFloor reports whether one entry sits below the floor for its own path:
-// a legible severity under the floor rank is withheld, while a missing or
-// unknown severity stays visible.
 func underFloor(rs *RunState, entry any, pick func(*ResolvedDefaults) *string) bool {
 	m, ok := entry.(*jq.Obj)
 	if !ok || m == nil {

@@ -15,10 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestRuntimeRecordOutputValidates proves the runtime record response (a)
-// validates against the generated envelope schema, including the recordData
-// definition, and (b) round-trips through the modeled shapes field for
-// field.
 func TestRuntimeRecordOutputValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "envelope.schema.json")
 	resp := runRecordFixture(t)
@@ -50,9 +46,6 @@ func TestRuntimeRecordOutputValidates(t *testing.T) {
 	}
 }
 
-// TestRecordArtifactValidates proves the written record.json validates
-// against the generated record schema and round-trips through the modeled
-// shape.
 func TestRecordArtifactValidates(t *testing.T) {
 	doc := loadSchemaDocument(t, "record.schema.json")
 	runRecordFixture(t)
@@ -74,9 +67,6 @@ func TestRecordArtifactValidates(t *testing.T) {
 	}
 }
 
-// TestFindingsUnknownKeysConform proves a findings entry with unknown keys
-// round-trips through the typed shape with its bytes and key order intact,
-// and validates against the generated findings schema.
 func TestFindingsUnknownKeysConform(t *testing.T) {
 	doc := loadSchemaDocument(t, "findings.schema.json")
 	entry := `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
@@ -115,8 +105,6 @@ func TestFindingsUnknownKeysConform(t *testing.T) {
 	}
 }
 
-// runRecordFixture builds a hermetic local bundle and runs the record
-// service.
 func runRecordFixture(t *testing.T) *recordcore.Response {
 	t.Helper()
 	dir := t.TempDir()
@@ -146,7 +134,6 @@ func runRecordFixture(t *testing.T) *recordcore.Response {
 	return resp
 }
 
-// unmarshalJSON decodes raw JSON with number fidelity into out.
 func unmarshalJSON(t *testing.T, raw []byte, out any) {
 	t.Helper()
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -156,7 +143,6 @@ func unmarshalJSON(t *testing.T, raw []byte, out any) {
 	}
 }
 
-// decodeOrdered decodes one JSON object with key order preserved.
 func decodeOrdered(t *testing.T, entry string) (*jq.Obj, error) {
 	t.Helper()
 	doc, err := jq.DecodeOrdered([]byte(entry))
@@ -170,7 +156,6 @@ func decodeOrdered(t *testing.T, entry string) (*jq.Obj, error) {
 	return obj, nil
 }
 
-// wirePretty renders one compact entry as jq-pretty JSON.
 func wirePretty(t *testing.T, entry string) string {
 	t.Helper()
 	doc, err := jq.DecodeOrdered([]byte(entry))
@@ -180,8 +165,6 @@ func wirePretty(t *testing.T, entry string) string {
 	return jq.PrettyOrdered(doc)
 }
 
-// compareRecordData asserts every modeled record field round-trips.
-//
 //nolint:gocognit,revive,cyclop // one assertion block per modeled field group
 func compareRecordData(t *testing.T, got *core.RecordData, modeled *RecordData) {
 	t.Helper()

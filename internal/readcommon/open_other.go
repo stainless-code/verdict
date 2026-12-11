@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 )
 
-// readFlags open a file for reading: there is no writer to wait for here.
 const readFlags = os.O_RDONLY
 
 // OpenNoBlock opens path. A non-unix filesystem carries no FIFO namespace

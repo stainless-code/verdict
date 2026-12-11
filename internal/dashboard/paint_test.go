@@ -11,9 +11,6 @@ func overviewGrid(w, h int) *grid {
 	return compose(&frameState{snap: mustLoad(partialFixture()), live: true}, w, h, pickLook("auto", "xterm"))
 }
 
-// TestPaintFullFrameReplaysToTheGrid proves the first paint draws every cell
-// the composer built, glyph and color, through nothing but the vocabulary the
-// interpreter accepts.
 func TestPaintFullFrameReplaysToTheGrid(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -36,8 +33,6 @@ func TestPaintFullFrameReplaysToTheGrid(t *testing.T) {
 	}
 }
 
-// TestPaintIdleFrameWritesNothing is the flicker contract: repainting the
-// frame the terminal already shows writes zero bytes.
 func TestPaintIdleFrameWritesNothing(t *testing.T) {
 	t.Parallel()
 	out := &countingWriter{}
@@ -54,9 +49,6 @@ func TestPaintIdleFrameWritesNothing(t *testing.T) {
 	}
 }
 
-// TestPaintOneCellChangeWritesOneSpan proves the diff is cell-level: one
-// changed cell costs one cursor move and a few bytes, and the screen ends up
-// equal to the new frame.
 func TestPaintOneCellChangeWritesOneSpan(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -86,8 +78,6 @@ func TestPaintOneCellChangeWritesOneSpan(t *testing.T) {
 	scr.matches(t, second, &paletteANSI)
 }
 
-// TestPaintWideRuneChange proves a wide rune swapped for another is written
-// once at its leader and leaves its neighbors alone.
 func TestPaintWideRuneChange(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -114,8 +104,6 @@ func TestPaintWideRuneChange(t *testing.T) {
 	scr.matches(t, b, &paletteMono)
 }
 
-// TestPaintResizeRepaintsWhole proves a frame of a new size clears and redraws
-// rather than diffing against cells that no longer line up.
 func TestPaintResizeRepaintsWhole(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -136,8 +124,6 @@ func TestPaintResizeRepaintsWhole(t *testing.T) {
 	scr.matches(t, bigger, &paletteANSI)
 }
 
-// TestPaintWriteErrorForcesFullRepaint proves a frame that failed to write is
-// not remembered as shown: the next paint starts from a clear screen.
 func TestPaintWriteErrorForcesFullRepaint(t *testing.T) {
 	t.Parallel()
 	w := &failingWriter{}
@@ -150,8 +136,6 @@ func TestPaintWriteErrorForcesFullRepaint(t *testing.T) {
 	}
 }
 
-// TestSessionRestoreRunsOnce proves restore writes the three leave sequences
-// in order and resets the terminal mode once, however many paths reach it.
 func TestSessionRestoreRunsOnce(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
@@ -170,7 +154,6 @@ func TestSessionRestoreRunsOnce(t *testing.T) {
 	}
 }
 
-// countingWriter counts Write calls and records the length after the first.
 type countingWriter struct {
 	bytes.Buffer
 	writes     int

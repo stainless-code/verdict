@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// decide runs the assembled filter over one system call, as the kernel would.
 func decide(t *testing.T, filter []byte, call *filterCall) uint32 {
 	t.Helper()
 	data := map[uint32]uint32{
@@ -46,12 +45,8 @@ func decide(t *testing.T, filter []byte, call *filterCall) uint32 {
 	return 0
 }
 
-// filterCall is one system call and what the filter must answer.
 type filterCall struct{ arch, number, first, second, fourth, want uint32 }
 
-// memoryCalls are each architecture's numbers for the calls that would hold
-// memory no cap counts or reach a kernel keyring, as the kernel's own tables
-// list them.
 var memoryCalls = map[uint32]map[string]uint32{
 	0xc000003e: {
 		"shmget": 29, "shmat": 30, "shmctl": 31, "shmdt": 67, "msgget": 68, "msgsnd": 69, "msgrcv": 70,
@@ -71,7 +66,6 @@ var memoryCalls = map[uint32]map[string]uint32{
 	},
 }
 
-// filterCalls are the calls of one architecture's launch.
 func filterCalls(abi seccompABI) map[string]filterCall {
 	const (
 		allow   = 0x7fff0000
@@ -97,7 +91,6 @@ func filterCalls(abi seccompABI) map[string]filterCall {
 		"a ring":           {number: 425, want: absent},
 		"an x32 socket":    {number: 0x40000000 | abi.socket, first: unix, want: absent},
 
-		// mmap's flags are its fourth argument.
 		"a private anonymous map": {number: abi.mmap, fourth: 0x22, want: allow},
 		"a shared file map":       {number: abi.mmap, fourth: 0x01, want: allow},
 		"a private file map":      {number: abi.mmap, fourth: 0x02, want: allow},
@@ -123,7 +116,6 @@ func filterCalls(abi seccompABI) map[string]filterCall {
 	return calls
 }
 
-// assembled is the filter bwrap would read for goarch under rules.
 func assembled(t *testing.T, goarch string, rules Rules) []byte {
 	t.Helper()
 	file, err := SeccompFilter(goarch, rules)
@@ -152,9 +144,6 @@ func TestSeccompFilter(t *testing.T) {
 	}
 }
 
-// reviewCalls are what a review or verify launch's filter answers: sockets and
-// keyrings as an extension's does, and none of the memory rules, which would
-// break the test suites and runtimes those launches run.
 func reviewCalls(abi seccompABI, unixSockets bool) map[string]filterCall {
 	const (
 		allow   = 0x7fff0000
@@ -179,7 +168,6 @@ func reviewCalls(abi seccompABI, unixSockets bool) map[string]filterCall {
 		call.want = allow
 		calls[name] = call
 	}
-	// The operator's allowance is unix sockets alone.
 	vsock := calls["a vsock socket"]
 	vsock.want = refused
 	calls["a vsock socket"] = vsock

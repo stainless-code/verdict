@@ -15,9 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestRunAddReportsBackupCleanupAsWarning proves a re-add whose old tree
-// cannot be swept exits 0, prints the updated row, and names the leftover path
-// in the envelope warning and on the diagnostic stream.
 func TestRunAddReportsBackupCleanupAsWarning(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -50,8 +47,6 @@ func TestRunAddReportsBackupCleanupAsWarning(t *testing.T) {
 	assertAddWarning(t, out.String(), diag.String())
 }
 
-// assertAddWarning proves the envelope reports the re-add and the leftover
-// path, and the diagnostic stream carries the same warning.
 func assertAddWarning(t *testing.T, out, diag string) {
 	t.Helper()
 	var env struct {
@@ -74,8 +69,6 @@ func assertAddWarning(t *testing.T, out, diag string) {
 	}
 }
 
-// makeWritable restores directory permissions under root so the test sandbox
-// can be removed after a deliberate chmod 0555.
 func makeWritable(t *testing.T, root string) {
 	t.Helper()
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {

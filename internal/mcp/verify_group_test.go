@@ -25,11 +25,6 @@ func mcpGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// TestVerifyToolGroupEntrypoint proves the MCP verify tool exposes group and
-// command in its published schema and that a call executes the explicit
-// command with no patch.json, recording a receipt bound to the real head.
-// setupMCPGroupRepo builds the committed repository and verified bundle the
-// verify tool runs against.
 func setupMCPGroupRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -66,9 +61,6 @@ func setupMCPGroupRepo(t *testing.T) string {
 	return head
 }
 
-// TestVerifyToolGroupEntrypoint proves the MCP verify tool exposes group and
-// command in its published schema and that a call executes the explicit
-// command with no patch.json, recording a receipt bound to the real head.
 func TestVerifyToolGroupEntrypoint(t *testing.T) {
 	head := setupMCPGroupRepo(t)
 	cfg := testConfig()
@@ -82,8 +74,6 @@ func TestVerifyToolGroupEntrypoint(t *testing.T) {
 	requireMCPReceipt(t, head)
 }
 
-// requireVerifySchemaFields asserts the published verify schema names the
-// deep-validation pair and the sandbox opt-in.
 func requireVerifySchemaFields(t *testing.T, frame frame) {
 	t.Helper()
 	var list toolsListResult
@@ -99,7 +89,6 @@ func requireVerifySchemaFields(t *testing.T, frame frame) {
 	t.Fatalf("verify tool is not registered: %+v", list.Tools)
 }
 
-// requireSchemaProps asserts one tool's schema names the verify knobs.
 func requireSchemaProps(t *testing.T, tool toolDescriptor) {
 	t.Helper()
 	props, ok := tool.InputSchema["properties"].(map[string]any)
@@ -113,8 +102,6 @@ func requireSchemaProps(t *testing.T, tool toolDescriptor) {
 	}
 }
 
-// requireMCPReceipt asserts no patch was fabricated and the tool recorded a
-// passing receipt bound to the real head and group.
 func requireMCPReceipt(t *testing.T, head string) {
 	t.Helper()
 	dir := filepath.Join(".verdict", "state", "5201")

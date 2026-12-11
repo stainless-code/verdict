@@ -31,8 +31,6 @@ type Inputs struct {
 // resolutions with clause provenance, the combined plan, the spend
 // and privacy constraints, and the regression-test drafting policy.
 type Resolved struct {
-	// Tests carries the repository's regression-test drafting policy:
-	// nil or empty draft means on-reproduce (the shipped behavior).
 	Tests    *core.ConfigTests `json:"tests,omitempty"`
 	Spend    SpendView         `json:"spend"`
 	Plan     Plan              `json:"plan"`
@@ -111,7 +109,6 @@ type Plan struct {
 	Groups     []PlanGroup `json:"groups"`
 }
 
-// configSourceName is the tracked repository configuration path.
 const configSourceName = ".verdict/config.json"
 
 // Resolve maps stated inputs to effective values, origins, shadowed
@@ -149,10 +146,6 @@ func Resolve(in *Inputs) (*Resolved, *core.RefusalError) {
 	return out, nil
 }
 
-// stricterMonthlyCap picks the stricter (smaller) ceiling when both the
-// repository and personal layers set one; either alone is effective; neither
-// reads nil. The personal ceiling is a constraint, never a default: it can
-// only tighten the repo ceiling, never raise it.
 func stricterMonthlyCap(repo, personal *float64) *float64 {
 	if repo == nil {
 		return personal
@@ -166,9 +159,6 @@ func stricterMonthlyCap(repo, personal *float64) *float64 {
 	return personal
 }
 
-// testsOf lifts the repository's regression-test drafting policy out of the
-// trusted configuration. The policy is repository-only: flags, environment,
-// and personal layers never override it.
 func testsOf(cfg *core.Config) *core.ConfigTests {
 	if cfg == nil {
 		return nil
@@ -176,9 +166,6 @@ func testsOf(cfg *core.Config) *core.ConfigTests {
 	return cfg.Tests
 }
 
-// globalLayers orders the invocation and shared layers: flags, then each
-// set environment field with its variable name, then the repository
-// shared defaults, the personal review defaults, and the built-ins.
 func globalLayers(flags, env, repo, personal *Partial) []layerValue {
 	layers := []layerValue{{partial: *flags, layer: LayerFlag, source: "command line"}}
 	layers = append(layers, envLayers(env)...)
@@ -190,9 +177,6 @@ func globalLayers(flags, env, repo, personal *Partial) []layerValue {
 	return layers
 }
 
-// envLayers splits the environment partial so each field carries the
-// variable that supplied it. Only consumed names appear; the resolver
-// never sees the whole environment.
 func envLayers(env *Partial) []layerValue {
 	var layers []layerValue
 	if env.PanelSet {
@@ -228,7 +212,6 @@ func kbEnvLayer(source string, p *Partial) layerValue {
 	return layerValue{layer: LayerEnv, source: source, partial: *p}
 }
 
-// repoDefaults lifts the shared defaults out of the trusted configuration.
 func repoDefaults(cfg *core.Config) Partial {
 	if cfg == nil || cfg.Defaults == nil {
 		return Partial{}
@@ -236,8 +219,6 @@ func repoDefaults(cfg *core.Config) Partial {
 	return partialFromDefaults(cfg.Defaults)
 }
 
-// requirementsOf lifts the shared requirements out of the trusted
-// configuration.
 func requirementsOf(cfg *core.Config) *core.ConfigRequirements {
 	if cfg == nil {
 		return nil
@@ -245,9 +226,6 @@ func requirementsOf(cfg *core.Config) *core.ConfigRequirements {
 	return cfg.Requirements
 }
 
-// resolveFile resolves one path: the matching scopes in file order refine
-// defaults field-by-field and accumulate requirements, renames match both
-// paths, and the profile resolves to the last scope naming one.
 func resolveFile(in *Inputs, root *RequirementSet, file FileInput) FileResolution {
 	var scopes []core.ConfigScope
 	if in.Repo != nil {
@@ -279,9 +257,6 @@ func resolveFile(in *Inputs, root *RequirementSet, file FileInput) FileResolutio
 	}
 }
 
-// fileLayers orders one file's layers: invocation first, then the
-// matching scopes with the later scope winning, then the shared,
-// personal, and built-in floors.
 func fileLayers(in *Inputs, matched []core.ConfigScope) []layerValue {
 	layers := []layerValue{{partial: in.Flags, layer: LayerFlag, source: "command line"}}
 	layers = append(layers, envLayers(&in.Env)...)
@@ -301,7 +276,6 @@ func fileLayers(in *Inputs, matched []core.ConfigScope) []layerValue {
 	return layers
 }
 
-// personalReview lifts the personal review defaults, tolerating absence.
 func personalReview(personal *PersonalSettings) Partial {
 	if personal == nil {
 		return Partial{}
@@ -309,11 +283,6 @@ func personalReview(personal *PersonalSettings) Partial {
 	return personal.Review
 }
 
-// effectiveProfile applies the friction derivation: requirements always
-// add mandatory work to the planned checks, unioning the profile's checks
-// with the accumulated required checks instead of refusing when a
-// requirement-only scope adds another check. Depth defaults to standard;
-// max_lenses stays unset when unconfigured, meaning no configured cap.
 func effectiveProfile(prof core.ConfigProfile, required []string) (string, []string, *int) {
 	depth := BuiltinDepth
 	if prof.Depth != nil {
@@ -333,8 +302,6 @@ func effectiveProfile(prof core.ConfigProfile, required []string) (string, []str
 	return depth, planned, maxLenses
 }
 
-// cloneSet deep-copies a requirement set so per-file accumulation never
-// shares backing arrays with the root set.
 func cloneSet(set *RequirementSet) RequirementSet {
 	out := RequirementSet{
 		RequireBind: set.RequireBind,
@@ -354,11 +321,6 @@ func cloneSet(set *RequirementSet) RequirementSet {
 	return out
 }
 
-// buildPlan groups files with identical effective defaults, requirements,
-// and profile, then validates each group: a group whose accumulated
-// checks include no-open-above-block needs at least one clause applying
-// to its paths, else resolution refuses bad-requirement naming the group.
-// The whole-review effort tier reads the shared global resolution.
 func buildPlan(in *Inputs, global *ResolvedDefaults, files []FileResolution) (Plan, *core.RefusalError) {
 	plan := Plan{EffortTier: global.Values.Effort, Status: PendingStatus}
 	keys := make([]string, 0, len(files))
@@ -382,8 +344,6 @@ func buildPlan(in *Inputs, global *ResolvedDefaults, files []FileResolution) (Pl
 		plan.Groups[at].Scopes = unionOrdered(plan.Groups[at].Scopes, files[i].Scopes)
 	}
 	for i := range plan.Groups {
-		// keys stays index-parallel to Groups: both grow only in the
-		// new-group branch above, so one key names one group.
 		plan.Groups[i].ID = groupIdentity(keys[i], plan.Groups[i].Files)
 		plan.Groups[i].Label = groupLabel(plan.Groups[i].Profile, i)
 	}
@@ -395,7 +355,6 @@ func buildPlan(in *Inputs, global *ResolvedDefaults, files []FileResolution) (Pl
 	return plan, nil
 }
 
-// plannedProfile recomputes the effective profile triple for grouping.
 func plannedProfile(in *Inputs, file *FileResolution) (string, []string, *int) {
 	if in.Repo != nil && file.Profile != "" {
 		if prof, ok := in.Repo.Profiles[file.Profile]; ok {
@@ -405,11 +364,6 @@ func plannedProfile(in *Inputs, file *FileResolution) (string, []string, *int) {
 	return effectiveProfile(core.ConfigProfile{}, file.Requirements.Checks)
 }
 
-// groupKey serializes the grouping identity: effective defaults,
-// requirement content, and profile triple. Provenance is excluded so
-// identical content groups together while per-file sources stay on the file
-// resolutions; counts and length prefixes keep a path, mask, or profile byte
-// from shifting a field boundary.
 func groupKey(file *FileResolution, depth string, checks []string, maxLenses *int) string {
 	w := &identityWriter{}
 	w.text("defaults")
@@ -421,8 +375,6 @@ func groupKey(file *FileResolution, depth string, checks []string, maxLenses *in
 	return w.String()
 }
 
-// identityWriter builds the deterministic, unambiguous encoding the group
-// identity hashes: counts and length prefixes, never delimiters.
 type identityWriter struct{ buf []byte }
 
 // String returns the encoded bytes.
@@ -473,8 +425,6 @@ func (w *identityWriter) defaults(defs *EffectiveDefaults) {
 	w.text(strconv.Itoa(defs.SpecCoverageMin))
 }
 
-// requirements keeps the path and category masks in separate fields: a
-// category name is not a path.
 func (w *identityWriter) requirements(reqs *RequirementSet) {
 	w.text("clauses")
 	w.buf = strconv.AppendInt(w.buf, int64(len(reqs.Clauses)), decimalBase)
@@ -505,10 +455,6 @@ func (w *identityWriter) profile(profile, depth string, checks []string, maxLens
 	w.text(intText(maxLenses))
 }
 
-// groupIdentity hashes the normalized group identity with the full SHA-256:
-// the effective work together with the sorted path membership. Distinct
-// inputs encode to distinct digest input, so two groups that differ in work
-// or paths cannot alias through the encoding, even when they share a label.
 func groupIdentity(work string, files []string) string {
 	sorted := sortedClone(files)
 	w := &identityWriter{}
@@ -520,9 +466,6 @@ func groupIdentity(work string, files []string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// groupLabel is the explanation label for one group: the resolved profile
-// name when there is one, else its position. Labels are display-only; the
-// identity is ID.
 func groupLabel(profile string, index int) string {
 	if profile != "" {
 		return profile
@@ -536,8 +479,6 @@ func sortedClone(items []string) []string {
 	return out
 }
 
-// validateGroup enforces the per-group clause rule: the findings check is
-// meaningless without a clause applying to the group's paths.
 func validateGroup(group *PlanGroup, files []FileResolution, number int) *core.RefusalError {
 	if !slices.Contains(group.Checks, CheckNoOpenAboveBlock) {
 		return nil
@@ -549,8 +490,6 @@ func validateGroup(group *PlanGroup, files []FileResolution, number int) *core.R
 		number, group.Profile, CheckNoOpenAboveBlock)
 }
 
-// groupHasClause reports whether any clause in the group's requirement
-// set applies to one of the group's file paths, old or new.
 func groupHasClause(group *PlanGroup, files []FileResolution) bool {
 	for i := range files {
 		if fileCoversGroup(group, &files[i]) {
@@ -560,8 +499,6 @@ func groupHasClause(group *PlanGroup, files []FileResolution) bool {
 	return false
 }
 
-// fileCoversGroup reports whether one file belongs to the group and
-// carries an applicable clause.
 func fileCoversGroup(group *PlanGroup, file *FileResolution) bool {
 	if !slices.Contains(group.Files, file.Path) {
 		return false
@@ -575,7 +512,6 @@ func fileCoversGroup(group *PlanGroup, file *FileResolution) bool {
 	return false
 }
 
-// unionOrdered appends unseen names preserving order.
 func unionOrdered(into, names []string) []string {
 	for _, name := range names {
 		if !slices.Contains(into, name) {
@@ -585,7 +521,6 @@ func unionOrdered(into, names []string) []string {
 	return into
 }
 
-// floatText renders an optional float for group keys.
 func floatText(v *float64) string {
 	if v == nil {
 		return ""
@@ -593,7 +528,6 @@ func floatText(v *float64) string {
 	return strconv.FormatFloat(*v, 'g', -1, floatBits)
 }
 
-// strText renders an optional string for group keys.
 func strText(v *string) string {
 	if v == nil {
 		return ""
@@ -601,7 +535,6 @@ func strText(v *string) string {
 	return *v
 }
 
-// intText renders an optional int for group keys.
 func intText(v *int) string {
 	if v == nil {
 		return ""

@@ -92,8 +92,6 @@ func assertToolRefusalCode(t *testing.T, id string, f frame, wantCode string) {
 	}
 }
 
-// TestPRWaitProviderEnumMatchesTable fails when the advertised provider enum
-// and the hosts pr-wait has live reads for diverge.
 func TestPRWaitProviderEnumMatchesTable(t *testing.T) {
 	props, ok := inputSchema(findTool(t, "pr_wait"))[schemaProperties].(map[string]any)
 	if !ok {

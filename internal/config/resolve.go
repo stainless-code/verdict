@@ -43,15 +43,10 @@ const (
 // never satisfied before its evidence exists.
 const PendingStatus = "pending"
 
-// keyBudgetUSD names the estimate-guard threshold across layers, origins,
-// and evidence.
 const keyBudgetUSD = "budget_usd"
 
-// keyMonthlyBudgetUSD names the per-repo monthly ceiling.
 const keyMonthlyBudgetUSD = "monthly_budget_usd"
 
-// Default value keys shared by the field inventory, the evidence capture,
-// and the explain surface, so the three spell each key once.
 const (
 	keyFinders         = "finders"
 	keyPanel           = "panel"
@@ -95,8 +90,6 @@ type Partial struct { //nolint:govet // the field order is the order a layer aut
 	KBPolicySet        bool
 }
 
-// partialFromDefaults converts a validated defaults object into a set
-// layer: every present key is set, absent keys inherit.
 func partialFromDefaults(defaults *core.ConfigDefaults) Partial {
 	var out Partial
 	if defaults == nil {
@@ -241,9 +234,6 @@ type ResolvedDefaults struct {
 	Values   EffectiveDefaults      `json:"values"`
 }
 
-// firstBudgetDisplay resolves the winning layer's budget literal for
-// human lines: text sources keep their spelling ($1.00 stays $1.00),
-// JSON numbers normalize (no literal survives decoding).
 func firstBudgetDisplay(layers []layerValue) string {
 	for i := range layers {
 		if display := layers[i].partial.BudgetDisplay; layers[i].partial.BudgetUSD != nil && display != "" {
@@ -262,16 +252,12 @@ func firstMonthlyDisplay(layers []layerValue) string {
 	return ""
 }
 
-// layerValue pairs one partial layer with its origin.
 type layerValue struct {
 	layer   string
 	source  string
 	partial Partial
 }
 
-// mergePartials resolves one defaults set over explicit layers, highest
-// precedence first. The first set field wins; every other set value for
-// the same field is recorded as shadowed in layer order.
 func mergePartials(layers []layerValue) ResolvedDefaults {
 	out := ResolvedDefaults{Origins: map[string]FieldOrigin{}}
 	out.Values.Panel, out.Origins["panel"], out.Shadowed = pickStrings(layers, "panel", out.Shadowed,
@@ -303,10 +289,6 @@ func mergePartials(layers []layerValue) ResolvedDefaults {
 		layers, keySpecCoverageMin, out.Shadowed, func(p Partial) (int, bool) { return derefInt(p.SpecCoverageMin) })
 	out.Values.Finders, out.Origins[keyFinders], out.Shadowed = pickInt(layers, keyFinders, out.Shadowed,
 		func(p Partial) (int, bool) { return derefInt(p.Finders) })
-	// The two review-depth keys have no built-in, so a configuration that names
-	// neither resolves to nothing and records no origin either: absent means
-	// absent, and a capture written before these keys existed stays
-	// byte-identical under the same configuration.
 	budget, budgetOrigin, shadowed := pickString(layers, keyBudget, out.Shadowed,
 		func(p Partial) (string, bool) { return derefString(p.Budget) })
 	out.Values.Budget, out.Shadowed = budget, shadowed
@@ -322,7 +304,6 @@ func mergePartials(layers []layerValue) ResolvedDefaults {
 	return out
 }
 
-// derefInt lifts an optional int into a set pair.
 func derefInt(v *int) (int, bool) {
 	if v == nil {
 		return 0, false
@@ -351,7 +332,6 @@ func pickKBMaxChars(p *Partial) (*int, bool) {
 	return p.KBMaxChars, true
 }
 
-// derefInt64 lifts an optional int64 into a set pair.
 func derefInt64(v *int64) (int64, bool) {
 	if v == nil {
 		return 0, false
@@ -359,7 +339,6 @@ func derefInt64(v *int64) (int64, bool) {
 	return *v, true
 }
 
-// derefBool lifts an optional boolean into a set pair.
 func derefBool(v *bool) (bool, bool) {
 	if v == nil {
 		return false, false
@@ -367,7 +346,6 @@ func derefBool(v *bool) (bool, bool) {
 	return *v, true
 }
 
-// derefString lifts an optional string into a set pair.
 func derefString(v *string) (string, bool) {
 	if v == nil {
 		return "", false
@@ -375,7 +353,6 @@ func derefString(v *string) (string, bool) {
 	return *v, true
 }
 
-// Layer field getters lift one optional layer value into a set pair.
 type (
 	boolField   = func(Partial) (bool, bool)
 	stringField = func(Partial) (string, bool)
@@ -384,11 +361,8 @@ type (
 	floatField  = func(Partial) (float64, bool)
 )
 
-// ptrField lifts one optional pointer layer value into a set pair.
 type ptrField[T any] = func(Partial) (*T, bool)
 
-// pickStrings resolves one string-slice field: the first set layer wins
-// and replaces; the rest shadow.
 func pickStrings(layers []layerValue, key string, shadowed []ShadowedValue,
 	get func(Partial) ([]string, bool),
 ) ([]string, FieldOrigin, []ShadowedValue) {
@@ -410,7 +384,6 @@ func pickStrings(layers []layerValue, key string, shadowed []ShadowedValue,
 	return value, winner, shadowed
 }
 
-// pickPointer resolves one optional-pointer field.
 func pickPointer[T any](layers []layerValue, key string, shadowed []ShadowedValue, get ptrField[T]) (*T, FieldOrigin, []ShadowedValue) {
 	winner := FieldOrigin{Layer: LayerBuiltIn, Source: LayerBuiltIn}
 	var value *T
@@ -429,8 +402,6 @@ func pickPointer[T any](layers []layerValue, key string, shadowed []ShadowedValu
 	return value, winner, shadowed
 }
 
-// pickInt resolves one int field; the built-in floor guarantees a winner,
-// so the origin never stays zero-valued by accident.
 func pickInt(layers []layerValue, key string, shadowed []ShadowedValue, get intField) (int, FieldOrigin, []ShadowedValue) {
 	winner := FieldOrigin{Layer: LayerBuiltIn, Source: LayerBuiltIn}
 	var value int
@@ -450,8 +421,6 @@ func pickInt(layers []layerValue, key string, shadowed []ShadowedValue, get intF
 	return value, winner, shadowed
 }
 
-// pickInt64 resolves one int64 field; the built-in floor guarantees a
-// winner, so the origin never stays zero-valued by accident.
 func pickInt64(layers []layerValue, key string, shadowed []ShadowedValue, get int64Field) (int64, FieldOrigin, []ShadowedValue) {
 	winner := FieldOrigin{Layer: LayerBuiltIn, Source: LayerBuiltIn}
 	var value int64
@@ -471,7 +440,6 @@ func pickInt64(layers []layerValue, key string, shadowed []ShadowedValue, get in
 	return value, winner, shadowed
 }
 
-// pickFloat64 resolves one float64 field.
 func pickFloat64(layers []layerValue, key string, shadowed []ShadowedValue, get floatField) (float64, FieldOrigin, []ShadowedValue) {
 	winner := FieldOrigin{Layer: LayerBuiltIn, Source: LayerBuiltIn}
 	var value float64
@@ -491,7 +459,6 @@ func pickFloat64(layers []layerValue, key string, shadowed []ShadowedValue, get 
 	return value, winner, shadowed
 }
 
-// pickBool resolves one boolean field.
 func pickBool(layers []layerValue, key string, shadowed []ShadowedValue, get boolField) (bool, FieldOrigin, []ShadowedValue) {
 	winner := FieldOrigin{Layer: LayerBuiltIn, Source: LayerBuiltIn}
 	var value bool
@@ -511,7 +478,6 @@ func pickBool(layers []layerValue, key string, shadowed []ShadowedValue, get boo
 	return value, winner, shadowed
 }
 
-// pickString resolves one string field.
 func pickString(layers []layerValue, key string, shadowed []ShadowedValue, get stringField) (string, FieldOrigin, []ShadowedValue) {
 	winner := FieldOrigin{Layer: LayerBuiltIn, Source: LayerBuiltIn}
 	var value string
@@ -552,7 +518,6 @@ func ParseEnv(env map[string]string) (Partial, []string, *core.RefusalError) {
 	return out, warnings, nil
 }
 
-// envTrim reads one consumed variable, trimming space; blank reads unset.
 func envTrim(env map[string]string, name string) (string, bool) {
 	raw, ok := env[name]
 	if !ok || strings.TrimSpace(raw) == "" {
@@ -576,8 +541,6 @@ func panelEnv(env map[string]string, out *Partial) *core.RefusalError {
 	return nil
 }
 
-// budgetEnv reads the estimate-guard threshold, refusing malformed input
-// with the shipped code.
 func budgetEnv(env map[string]string, out *Partial) *core.RefusalError {
 	raw, ok := envTrim(env, "REVIEW_BUDGET_USD")
 	if !ok {
@@ -591,8 +554,6 @@ func budgetEnv(env map[string]string, out *Partial) *core.RefusalError {
 	return nil
 }
 
-// bytesEnv reads the diff byte cap, refusing malformed input with the
-// shipped code.
 func bytesEnv(env map[string]string, out *Partial) *core.RefusalError {
 	raw, ok := envTrim(env, "REVIEW_MAX_BYTES")
 	if !ok {
@@ -606,9 +567,6 @@ func bytesEnv(env map[string]string, out *Partial) *core.RefusalError {
 	return nil
 }
 
-// kbEnvs reads the lenient knowledge-base overrides: malformed values
-// warn and fall through, matching the shipped behavior the fetch consumer
-// keeps.
 func kbEnvs(env map[string]string, out *Partial) []string {
 	var warnings []string
 	if raw, ok := envTrim(env, "REVIEW_KB_MIN_JUDGED"); ok {
@@ -623,8 +581,6 @@ func kbEnvs(env map[string]string, out *Partial) []string {
 	return warnings
 }
 
-// kbMaxCharsEnv reads the recall character cap override, warning past
-// malformed values instead of refusing.
 func kbMaxCharsEnv(raw string, out *Partial) []string {
 	maxChars, err := strconv.Atoi(raw)
 	if err != nil || maxChars < 1 {
@@ -634,8 +590,6 @@ func kbMaxCharsEnv(raw string, out *Partial) []string {
 	return nil
 }
 
-// kbMinJudgedEnv reads the retirement quorum override, warning past
-// malformed values instead of refusing.
 func kbMinJudgedEnv(raw string, out *Partial) []string {
 	minJudged, err := strconv.Atoi(raw)
 	if err != nil || minJudged < 1 {
@@ -645,8 +599,6 @@ func kbMinJudgedEnv(raw string, out *Partial) []string {
 	return nil
 }
 
-// kbMaxFPRateEnv reads the retirement ceiling override, warning past
-// malformed values instead of refusing.
 func kbMaxFPRateEnv(raw string, out *Partial) []string {
 	rate, err := strconv.ParseFloat(raw, floatBits)
 	if err != nil || rate < 0 || rate > 1 {
@@ -656,7 +608,6 @@ func kbMaxFPRateEnv(raw string, out *Partial) []string {
 	return nil
 }
 
-// parseBudgetEnv validates a plain USD number above zero.
 func parseBudgetEnv(raw string) (float64, *core.RefusalError) {
 	if !isPlainNumber(raw) {
 		return 0, refuse("bad-budget",
@@ -669,7 +620,6 @@ func parseBudgetEnv(raw string) (float64, *core.RefusalError) {
 	return budget, nil
 }
 
-// parseBytesEnv validates a positive byte count.
 func parseBytesEnv(raw string) (int64, *core.RefusalError) {
 	maxBytes, err := strconv.ParseInt(raw, decimalBase, floatBits)
 	if err != nil || maxBytes < 1 {
@@ -678,8 +628,6 @@ func parseBytesEnv(raw string) (int64, *core.RefusalError) {
 	return maxBytes, nil
 }
 
-// isPlainNumber matches the shipped budget literal: digits with one
-// optional dot fraction, no exponent, no sign, no surrounding space.
 func isPlainNumber(raw string) bool {
 	intPart, fracPart, hasDot := strings.Cut(raw, ".")
 	if hasDot && strings.Contains(fracPart, ".") {
@@ -691,7 +639,6 @@ func isPlainNumber(raw string) bool {
 	return !hasDot || isDigits(fracPart)
 }
 
-// isDigits reports whether s is one or more ASCII digits.
 func isDigits(s string) bool {
 	if s == "" {
 		return false
@@ -704,7 +651,6 @@ func isDigits(s string) bool {
 	return true
 }
 
-// splitList splits on commas and whitespace, dropping blanks.
 func splitList(raw string) []string {
 	var out []string
 	for _, part := range strings.FieldsFunc(raw, func(c rune) bool { return c == ',' || c == ' ' }) {

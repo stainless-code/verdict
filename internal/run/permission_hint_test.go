@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// TestNoPermissionHintInsideVerdictsSandbox proves a Linux codex launch is
-// never told to turn its own sandbox back on inside verdict's, and that the
-// launches which keep codex's own still get its flag.
 func TestNoPermissionHintInsideVerdictsSandbox(t *testing.T) {
 	t.Parallel()
 	for _, unsandboxed := range []bool{false, true} {

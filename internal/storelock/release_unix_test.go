@@ -9,12 +9,6 @@ import (
 	"testing"
 )
 
-// TestReleaseFreesTheLockWhileACopyOfTheDescriptorIsOpen proves a released
-// lock is free at once, even while another descriptor on the same open file
-// stays open. A fork that is mid-exec in this process holds exactly that: the
-// child's copy of the lock descriptor, which a Close alone leaves claiming the
-// lock until the child execs. The copy here is a dup, the same open file the
-// child would share, held for the whole test so no timing decides it.
 func TestReleaseFreesTheLockWhileACopyOfTheDescriptorIsOpen(t *testing.T) {
 	t.Parallel()
 	store := filepath.Join(t.TempDir(), "kb.jsonl")

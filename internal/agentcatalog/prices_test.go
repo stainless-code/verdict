@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestPricesOfCarriesOnlyTheOperatorsRows proves verdict ships no prices: an
-// empty table prices nothing, and each override adds or replaces exactly its
-// own model.
 func TestPricesOfCarriesOnlyTheOperatorsRows(t *testing.T) {
 	t.Parallel()
 	empty := PricesOf(nil)
@@ -33,9 +30,6 @@ func TestPricesOfCarriesOnlyTheOperatorsRows(t *testing.T) {
 	}
 }
 
-// TestModelNameShapeRefusesUnmatchableKeys pins the keys a settings price may
-// carry: the name is matched exactly against what an agent reports, so a blank
-// or control-bearing key prices nothing and names why.
 func TestModelNameShapeRefusesUnmatchableKeys(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

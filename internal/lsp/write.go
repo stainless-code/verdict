@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	// verbName is the envelope verb of a write result.
 	verbName = "lsp"
 
 	statusAddressed     = "addressed"
@@ -37,12 +36,10 @@ const (
 	colon = ": "
 )
 
-// writable is the session's local-write posture.
 func (s *Server) writable() bool {
 	return posture.Rule{ReadOnly: s.cfg.ReadOnly}.LocalWrites()
 }
 
-// writeCall is one write command resolved onto a served bundle.
 type writeCall struct {
 	layer    ReadModel
 	rootID   string
@@ -51,9 +48,6 @@ type writeCall struct {
 	arg      findingArgument
 }
 
-// handleWrite runs verdict.accept, verdict.dismiss, or verdict.verify. The
-// posture is checked before anything is read, and the bundle is confined to
-// the served roots as `serve` confines it.
 func (s *Server) handleWrite(
 	ctx context.Context, msg *rpcMessage, params *executeCommandParams, republish func(*writeCall),
 ) {
@@ -76,8 +70,6 @@ func (s *Server) handleWrite(
 	s.runTriage(ctx, msg, call, params.Command, republish)
 }
 
-// mayWrite is the posture gate every write command passes first; false once
-// refused.
 func (s *Server) mayWrite(msg *rpcMessage, name string) bool {
 	if s.writable() {
 		return true
@@ -89,7 +81,6 @@ func (s *Server) mayWrite(msg *rpcMessage, name string) bool {
 	return false
 }
 
-// writeTarget resolves the served bundle a command names, false once refused.
 func (s *Server) writeTarget(msg *rpcMessage, arg findingArgument) (*writeCall, bool) {
 	s.stateMu.Lock()
 	call := &writeCall{layer: s.layer, rootID: arg.Root, arg: arg}
@@ -107,8 +98,6 @@ func (s *Server) writeTarget(msg *rpcMessage, arg findingArgument) (*writeCall, 
 	return call, true
 }
 
-// findingArgumentOf reads a write command's one argument strictly: an unknown
-// member is a mistake, never ignored.
 func findingArgumentOf(params *executeCommandParams) (findingArgument, string) {
 	var arg findingArgument
 	usage := params.Command + ` takes one argument {"root", "bundle", "sig"}`
@@ -129,8 +118,6 @@ func findingArgumentOf(params *executeCommandParams) (findingArgument, string) {
 	return arg, ""
 }
 
-// decodeArgument reads a command's one argument into into. When it cannot,
-// detail is what to add to the usage line.
 func decodeArgument(arguments []json.RawMessage, into any) (detail string, ok bool) {
 	if len(arguments) != 1 {
 		return "", false
@@ -144,8 +131,6 @@ func decodeArgument(arguments []json.RawMessage, into any) (detail string, ok bo
 	return "", errors.Is(err, io.EOF)
 }
 
-// runtime is the clock and environment a write stamps with, a fresh map per
-// call.
 func (s *Server) runtime() *core.Runtime {
 	env := maps.Clone(s.cfg.Env)
 	if env == nil {
@@ -154,9 +139,6 @@ func (s *Server) runtime() *core.Runtime {
 	return &core.Runtime{Now: s.cfg.Now, Env: env}
 }
 
-// runTriage flips one finding through the triage service: accept marks it
-// addressed, with the rationale `verdict triage`'s copied command carries when
-// the client sends none; dismiss marks it false-positive.
 func (s *Server) runTriage(
 	ctx context.Context, msg *rpcMessage, call *writeCall, name string, republish func(*writeCall),
 ) {
@@ -179,7 +161,6 @@ func (s *Server) runTriage(
 	})
 	switch {
 	case ref != nil && ctx.Err() != nil:
-		// Triage refuses a cancel only before it writes.
 		s.writeError(msg.ID, rpcRequestCancelled, "request canceled", nil)
 		return
 	case ref != nil:
@@ -192,10 +173,6 @@ func (s *Server) runTriage(
 		resp.Warnings, resp.Data.Wire(), nil))
 }
 
-// rationaleFor is what a triage command records, false once answered: the
-// client's, or for an accept with none the stored finding's. That reads the
-// record alone, patch.json being verify's to read. A sig the store does not
-// hold reads as "", for triage to refuse.
 func (s *Server) rationaleFor(ctx context.Context, msg *rpcMessage, call *writeCall, name string) (string, bool) {
 	if name != CommandAccept || call.arg.Rationale != "" {
 		return call.arg.Rationale, true
@@ -212,9 +189,6 @@ func (s *Server) rationaleFor(ctx context.Context, msg *rpcMessage, call *writeC
 	return "", false
 }
 
-// runVerify runs the bundle's check for one finding through the verify service
-// under the enforced sandbox, holding the findings-store lock as a `serve`
-// verify job does.
 func (s *Server) runVerify(ctx context.Context, msg *rpcMessage, call *writeCall, republish func(*writeCall)) {
 	unlock, ref := lockBundle(ctx, call.dir)
 	if ref != nil {
@@ -228,8 +202,6 @@ func (s *Server) runVerify(ctx context.Context, msg *rpcMessage, call *writeCall
 	}
 	sig := textOf(found.Record, "sig")
 	short := shortSig(sig)
-	// The service holds its own read of patch.json to this check: a fix agent
-	// can replace the file after the gate, and the lock does not stop it.
 	want := &verifycore.ExpectedCheck{Finding: sig}
 	if found.Check != nil {
 		want.Command = found.Check.Command
@@ -256,9 +228,6 @@ func (s *Server) runVerify(ctx context.Context, msg *rpcMessage, call *writeCall
 	}
 }
 
-// verifiable is the finding a verify command may run, nil once refused: the
-// store must hold it, and a check patch.json names for another finding never
-// runs. What patch.json lacks is the verify service's refusal to make.
 func (s *Server) verifiable(ctx context.Context, msg *rpcMessage, call *writeCall) *query.Finding {
 	found, err := call.layer.Finding(ctx, call.rootID, call.arg.Bundle, call.arg.Sig)
 	switch {
@@ -278,7 +247,6 @@ func (s *Server) verifiable(ctx context.Context, msg *rpcMessage, call *writeCal
 	return nil
 }
 
-// verifyService is the verify service, or the one a test injected.
 func (s *Server) verifyService() func(context.Context, *verifycore.Request) (*verifycore.Response, *core.RefusalError) {
 	if s.cfg.verify != nil {
 		return s.cfg.verify
@@ -296,8 +264,6 @@ func (s *Server) answerVerify(msg *rpcMessage, call *writeCall, short string, re
 		resp.Warnings, resp.Data.Wire(), nil))
 }
 
-// lockBundle takes the bundle's findings-store lock, typing a failure the way
-// a `serve` job does.
 func lockBundle(ctx context.Context, dir string) (func(), *core.RefusalError) {
 	unlock, err := storelock.AcquireContext(ctx, dir+"/findings.json", storelock.DefaultWait)
 	switch {
@@ -315,10 +281,6 @@ func lockBundle(ctx context.Context, dir string) (func(), *core.RefusalError) {
 	}
 }
 
-// moved republishes after a write: every cached view drops, the written root
-// recomposes, and its diagnostics go out before the command's answer. The
-// write already happened, so this runs on the session's context, bounded, and
-// not on the request's: a cancel cannot leave the old diagnostics up.
 func (s *Server) moved(session context.Context, call *writeCall) {
 	s.composeMu.Lock()
 	defer s.composeMu.Unlock()
@@ -342,13 +304,10 @@ func (s *Server) moved(session context.Context, call *writeCall) {
 	s.republishAll()
 }
 
-// writeEnvelope answers a write with the envelope `serve` answers it with,
-// in its published key order.
 func (s *Server) writeEnvelope(id json.RawMessage, envelope *jq.Obj) {
 	s.writeResult(id, json.RawMessage(envelope.MarshalCompact()))
 }
 
-// fail answers a read that failed under a write command.
 func (s *Server) fail(id json.RawMessage, err error) {
 	if ref, ok := errors.AsType[*core.RefusalError](err); ok {
 		s.refuse(id, ref)
