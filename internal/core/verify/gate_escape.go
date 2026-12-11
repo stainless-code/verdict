@@ -26,9 +26,6 @@ func checkRepoEscape(g *gateText) *core.RefusalError {
 	return checkAbsPaths(esc, true)
 }
 
-// detachOptionValues splits a short option from the value getopt attaches to
-// it, so -C/etc, -czf/etc/x, -C../x, and -C~/x reach the escape arms as the
-// path they are rather than as text glued to a flag.
 func detachOptionValues(bare string) string {
 	return reAttachedValue.ReplaceAllString(bare, "$1$2 $3")
 }
@@ -87,15 +84,12 @@ func normAbsPath(c, lroot string) (string, bool) {
 }
 
 var (
-	reDevProcSys = regexp.MustCompile(`/(dev|proc|sys)([^a-z0-9_]|$)`)
-	reDotDot     = regexp.MustCompile(`(^|[[:space:];|&(){}"=,/])\.\.([[:space:];|&(){}"=,/]|$)`)
-	reTilde      = regexp.MustCompile(`(^|[[:space:];|&(){}"=,:/])~([[:space:];|&(){}"=,:/]|$|[a-z0-9_.-]+/)`)
-	reDollarHome = regexp.MustCompile(`\$home([^a-z0-9_]|$)|\$\{home\}`)
-	reAbsPath    = regexp.MustCompile(`(^|[[:space:];|&(){}=,<>])/[^[:space:];|&(){}]*`)
-	rePathPlumb  = regexp.MustCompile(` (path|pythonpath|node_path|ld_library_path)=[^[:space:];|&]*`)
-	// getopt glues a short option to its value (-C/etc, -czf/etc/x, -C../x,
-	// -C~/x): the flag run is letters or digits, the value starts with /, ..,
-	// or ~, and tar's positional -C takes the same shape after --.
+	reDevProcSys    = regexp.MustCompile(`/(dev|proc|sys)([^a-z0-9_]|$)`)
+	reDotDot        = regexp.MustCompile(`(^|[[:space:];|&(){}"=,/])\.\.([[:space:];|&(){}"=,/]|$)`)
+	reTilde         = regexp.MustCompile(`(^|[[:space:];|&(){}"=,:/])~([[:space:];|&(){}"=,:/]|$|[a-z0-9_.-]+/)`)
+	reDollarHome    = regexp.MustCompile(`\$home([^a-z0-9_]|$)|\$\{home\}`)
+	reAbsPath       = regexp.MustCompile(`(^|[[:space:];|&(){}=,<>])/[^[:space:];|&(){}]*`)
+	rePathPlumb     = regexp.MustCompile(` (path|pythonpath|node_path|ld_library_path)=[^[:space:];|&]*`)
 	reAttachedValue = regexp.MustCompile(
 		`(^|[[:space:];|&(){}])(-[[:alpha:][:digit:]]+)(/[^[:space:];|&(){}]*` +
 			`|\.\.(/[^[:space:];|&(){}]*)?|~(/[^[:space:];|&(){}]*)?)`)

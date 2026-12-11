@@ -63,10 +63,6 @@ func checkAgentFileCase(t *testing.T, tc agentFileCase) {
 	}
 }
 
-// TestReadAgentFileCap is the size boundary table: a missing file reports the
-// sealed read error, exactly-cap input is accepted, and over-cap input
-// reports the existing bad-review-input refusal. Every call must close its
-// handle.
 func TestReadAgentFileCap(t *testing.T) {
 	dir := t.TempDir()
 	exact := filepath.Join(dir, "exact.json")
@@ -92,9 +88,6 @@ func TestReadAgentFileCap(t *testing.T) {
 	}
 }
 
-// TestReadAgentFileOverCapDoesNotAllocateTheFile proves the cap is enforced
-// while reading, not after: a 256 MiB file refuses with the 32 MiB cap's
-// allocation profile instead of materializing the whole file.
 func TestReadAgentFileOverCapDoesNotAllocateTheFile(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("sparse-file creation is not portable to the Windows test runner")
@@ -117,8 +110,6 @@ func TestReadAgentFileOverCapDoesNotAllocateTheFile(t *testing.T) {
 	}
 }
 
-// TestLoadReviewRefusesOverCap proves the caller keeps the typed refusal and
-// never reaches the decoder.
 func TestLoadReviewRefusesOverCap(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "review.json")
@@ -130,9 +121,6 @@ func TestLoadReviewRefusesOverCap(t *testing.T) {
 	}
 }
 
-// TestBackfillRigorSource proves old-store backfill labels the pre-change
-// pointed default as default and every other recognized rung as model, and
-// never clobbers a source the review already set.
 func TestBackfillRigorSource(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

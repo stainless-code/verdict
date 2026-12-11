@@ -14,9 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestSandboxRefusesARootInsideACredentialPath keeps a reviewed root under a
-// credential store from being either exposed or hidden: both platforms
-// refuse before any profile or argv exists.
 func TestSandboxRefusesARootInsideACredentialPath(t *testing.T) {
 	home := t.TempDir()
 	root := filepath.Join(home, ".config", "gh", "repo")
@@ -36,9 +33,6 @@ func TestSandboxRefusesARootInsideACredentialPath(t *testing.T) {
 	}
 }
 
-// TestSandboxArgvMasksAccountHomeAndRelocations proves the Linux table reaches
-// past the child HOME: an existing store under the account home and one moved
-// by a host-only relocation variable are both mounted away.
 func TestSandboxArgvMasksAccountHomeAndRelocations(t *testing.T) {
 	root := gitRoot(t)
 	base, err := filepath.EvalSymlinks(t.TempDir())
@@ -62,8 +56,6 @@ func TestSandboxArgvMasksAccountHomeAndRelocations(t *testing.T) {
 	if ref != nil {
 		t.Fatalf("bwrapArgv: %v", ref)
 	}
-	// base holds the moved store, so it is rebuilt with both homes in it, the
-	// moved directory left out.
 	want := slices.Concat(
 		[]string{"bwrap", "--ro-bind", "/", "/"},
 		besideReplaced(base, "--tmpfs", base, "--dir", account, "--dir", child),
@@ -84,10 +76,6 @@ func TestSandboxArgvMasksAccountHomeAndRelocations(t *testing.T) {
 	}
 }
 
-// TestRecordOutcomeNetworkOnlyIsNotSandboxed pins what `sandboxed` means in
-// the stored record: the network-only mechanism is named, but a stale
-// `sandboxed: true` from an earlier full run does not survive it, and a later
-// full run overwrites the mechanism rather than keeping the older one.
 func TestRecordOutcomeNetworkOnlyIsNotSandboxed(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, patchFile), []byte(`{"verifyCmd":"true","sandboxed":true,"sandboxMechanism":"bwrap"}`), 0o600); err != nil {
@@ -131,8 +119,6 @@ func readPatchRecord(t *testing.T, dir string) string {
 	return string(raw)
 }
 
-// TestReleaseSandboxWarnsOnCleanupFailure proves a stranded private tree is
-// reported on the warnings channel instead of being dropped.
 func TestReleaseSandboxWarnsOnCleanupFailure(t *testing.T) {
 	st := &state{req: &Request{}}
 	st.releaseSandbox(&sandbox{cleanup: func() error { return errors.New("remove /p: permission denied") }})
@@ -147,9 +133,6 @@ func TestReleaseSandboxWarnsOnCleanupFailure(t *testing.T) {
 	}
 }
 
-// TestProbeSpawnErrorNamesTheMechanismTool keeps a runner that cannot spawn
-// from naming the wrong tool: each mechanism names what it needs and the
-// alternative boundary.
 func TestProbeSpawnErrorNamesTheMechanismTool(t *testing.T) {
 	spawn := errors.New("executable file not found in $PATH")
 	for _, tc := range []struct{ tool, want string }{
@@ -177,9 +160,6 @@ func (c errCommander) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{}, c.err
 }
 
-// TestSandboxRefusesARootHoldingACredential proves the writable root is never
-// a directory a credential is in or can appear in: its bind would show what
-// the host writes there during the command.
 func TestSandboxRefusesARootHoldingACredential(t *testing.T) {
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -197,8 +177,6 @@ func TestSandboxRefusesARootHoldingACredential(t *testing.T) {
 	}
 }
 
-// TestSandboxArgvCoversAStoreInsideAStoreOnce: the inner one is listed first,
-// and a remount of it after the outer cover would find no mount.
 func TestSandboxArgvCoversAStoreInsideAStoreOnce(t *testing.T) {
 	root := gitRoot(t)
 	base, err := filepath.EvalSymlinks(t.TempDir())
@@ -220,7 +198,6 @@ func TestSandboxArgvCoversAStoreInsideAStoreOnce(t *testing.T) {
 	}
 }
 
-// coversWithin is the directory covers and remounts argv makes at or below dir.
 func coversWithin(argv []string, dir string) []string {
 	var got []string
 	for i, arg := range argv[:len(argv)-1] {

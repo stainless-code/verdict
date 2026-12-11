@@ -16,9 +16,6 @@ func mustJQValue(t *testing.T, doc string) any {
 	return v
 }
 
-// TestSortChunksJQOrder pins the manifest order against jq's `sort_by(.index)`
-// total order: null < false < true < numbers < strings. The deleted local rank
-// gave true and false one rank, so boolean indexes compared equal.
 func TestSortChunksJQOrder(t *testing.T) {
 	t.Parallel()
 	docs := []struct {

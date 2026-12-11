@@ -108,10 +108,6 @@ func isEnvCont(c byte) bool {
 	return isEnvStart(c) || (c >= '0' && c <= '9')
 }
 
-// readControls reads the verify inputs the bundle's base-snapshotted
-// controls carry: the child-environment opt-ins in .verdict/verify-env and
-// the shared directories in .verdict/config.json's verify.share. Both come
-// from the PR base, never the head, so a branch cannot widen either.
 func readControls(dir, base string) (names, share []string, ref *core.RefusalError) {
 	snap, ref := baseControls(dir, base)
 	if ref != nil || snap == nil {
@@ -128,8 +124,6 @@ func readControls(dir, base string) (names, share []string, ref *core.RefusalErr
 	return names, share, nil
 }
 
-// baseControls opens the bundle's verified controls snapshot, or nil when
-// the bundle carries none.
 func baseControls(dir, base string) (*controls.Snapshot, *core.RefusalError) {
 	if _, err := os.Stat(filepath.Join(dir, controls.FileName)); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -143,8 +137,6 @@ func baseControls(dir, base string) (*controls.Snapshot, *core.RefusalError) {
 	return controls.Gate(dir, base)
 }
 
-// readShareConfig reads verify.share from the base configuration; a base
-// configuration that does not parse refuses, as it does for every verb.
 func readShareConfig(snap *controls.Snapshot) ([]string, *core.RefusalError) {
 	raw, ok := snap.ReadFile(config.ConfigPath)
 	if !ok {

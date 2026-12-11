@@ -19,8 +19,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// The three candidate findings every validation case starts from: a hedged
-// `said` critical, a `pointed` critical, and a `walked` important.
 const (
 	hedgedBody  = "This might be a race because the guard could be skipped."
 	pointedBody = "The parser drops the error and returns a zero value."
@@ -30,11 +28,9 @@ const (
 	pointedSig = "56c635390ebe6f0001d215a48daa776c51698152"
 	walkedSig  = "75f03caf240c3b22133f55e87ae3fca76f2e8847"
 
-	// The validator's stored prose. It must never reach a posted body.
 	validatorReason = "VALIDATOR-PRIVATE: the body hedges with 'might' and names no evidence in the cited hunk."
 )
 
-// validationReview is the three-candidate review.json every case posts.
 func validationReview() string {
 	return `{"schema_version":"1","body":"> [!IMPORTANT]\n> Three findings the validator judges.","approved":false,"comments":[` +
 		`{"path":"notes.txt","line":2,"side":"RIGHT","body":"` + hedgedBody + `","rigor":"said","severity":"critical"},` +
@@ -42,21 +38,15 @@ func validationReview() string {
 		`{"path":"notes.txt","line":2,"side":"RIGHT","body":"` + walkedBody + `","rigor":"walked","severity":"important"}]}`
 }
 
-// movedBody is an out-of-hunk claim the merge moves into the body section.
 const (
 	movedBody = "Out-of-hunk claim the validator rejects."
 	movedSig  = "ea74dc2017832acaf11b2413f27a2dce9f562e19"
 )
 
-// rejectedFixture is one validation.json rejecting the hedged critical. Its
-// hash is pinned so the receipt proves the exact bytes it applied.
 const rejectedFixture = `{"schema_version":"1","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","results":[{"sig":"411fae6d1b4167cc3947b7bf235a680b33ed022f","verdict":"REJECTED","reason":"VALIDATOR-PRIVATE: the body hedges with 'might' and names no evidence in the cited hunk."}]}`
 
-// rejectedFixtureSHA is the SHA-256 of rejectedFixture.
 const rejectedFixtureSHA = "da80ca637d8ecc3f33a986c954c3f38f47cc26cea16ca25e63ed5eb930cf93b9"
 
-// baseConfig writes the trusted-base typed configuration before the controls
-// snapshot is taken; rewriteConfig simulates a head edit afterwards.
 func baseConfig(t *testing.T, body string) {
 	t.Helper()
 	testkit.WriteFile(t, ".verdict/config.json", body)
@@ -87,11 +77,8 @@ func writeValidation(t *testing.T, body string) {
 	testkit.WriteFile(t, ".verdict/state/7/validation.json", body)
 }
 
-// validationCommander keeps every posted payload, so a case grades what
-// reached the host.
 type validationCommander struct {
-	t *testing.T
-	// onTree runs when the graded commit's tree is read.
+	t        *testing.T
 	onTree   func()
 	payloads []string
 }
@@ -122,7 +109,6 @@ func (c *validationCommander) Run(_ context.Context, cmd *core.Command) (core.Re
 	}
 }
 
-// reads answers the fixed reads, first running onTree on the tree read.
 func (c *validationCommander) reads(argv string) (core.Result, bool) {
 	if c.onTree != nil && strings.HasSuffix(argv, "^{tree}") {
 		c.onTree()
@@ -130,9 +116,6 @@ func (c *validationCommander) reads(argv string) (core.Result, bool) {
 	return validationReads(argv)
 }
 
-// validationReads answers the fixed reads a post makes: the graded commit's
-// content tree a VERIFIED claim is compared to, the threads, the live head,
-// and the viewer.
 func validationReads(argv string) (core.Result, bool) {
 	switch {
 	case strings.HasSuffix(argv, coverageHead+"^{tree}"):
@@ -205,8 +188,6 @@ func findingEntry(t *testing.T, sig string) map[string]any {
 	return nil
 }
 
-// objectAt fails the test when the stored shape is not the object the receipt
-// promises.
 func objectAt(t *testing.T, v any, key string) map[string]any {
 	t.Helper()
 	m, ok := v.(map[string]any)
@@ -236,9 +217,6 @@ func historyTail(t *testing.T, stored map[string]any) map[string]any {
 	return objectAt(t, history[len(history)-1], "history tail")
 }
 
-// TestPostRejectedAdvisory pins criteria 1 and 7: advisory mode posts the
-// rejected finding unchanged, warns with the validator's reason, and counts
-// it in post.json beside the exact-file hash.
 func TestPostRejectedAdvisory(t *testing.T) {
 	validationBundle(t, "")
 	writeValidation(t, rejectedFixture)
@@ -270,9 +248,6 @@ func assertAdvisoryReceipt(t *testing.T, receipt map[string]any) {
 	}
 }
 
-// TestRejectedMovedFindingStaysOutOfBody pins criterion 2 for a finding the
-// merge moved out of the diff: the pass stamps the entry before the moved
-// section is curated from it, so the same hide path drops it from the body.
 func TestRejectedMovedFindingStaysOutOfBody(t *testing.T) {
 	validationBundleWithReview(t, `{"schema_version":"1","rigor_policy":{"mode":"gate"}}`,
 		`{"schema_version":"1","body":"> [!IMPORTANT]\n> One finding outside the diff.","approved":false,"comments":[`+
@@ -295,8 +270,6 @@ func TestRejectedMovedFindingStaysOutOfBody(t *testing.T) {
 	}
 }
 
-// TestDowngradeRefusesMismatchedFrom pins the never-upgrade rule: a downgrade
-// names the severity the finding carries, so a stale pair cannot raise it.
 func TestDowngradeRefusesMismatchedFrom(t *testing.T) {
 	validationBundleWithReview(t, "", `{"schema_version":"1","body":"> [!IMPORTANT]\n> One low finding.","approved":false,"comments":[`+
 		`{"path":"notes.txt","line":2,"side":"RIGHT","body":"`+walkedBody+`","rigor":"walked","severity":"informational"}]}`)
@@ -311,8 +284,6 @@ func TestDowngradeRefusesMismatchedFrom(t *testing.T) {
 	}
 }
 
-// TestCarriedOverFindingValidated pins sig resolution against the merged store:
-// a finding carried from the prior findings.json is a candidate like any other.
 func TestCarriedOverFindingValidated(t *testing.T) {
 	validationBundleWithReview(t, `{"schema_version":"1","rigor_policy":{"mode":"gate"}}`,
 		`{"schema_version":"1","body":"> [!IMPORTANT]\n> One finding the next review drops.","approved":false,"comments":[`+
@@ -337,8 +308,6 @@ func TestCarriedOverFindingValidated(t *testing.T) {
 	}
 }
 
-// TestWithheldFindingNotUnvalidated pins the tally: a finding the floor already
-// withheld is not a candidate, so no pass owes it a result.
 func TestWithheldFindingNotUnvalidated(t *testing.T) {
 	validationBundleWithReview(t, "", `{"schema_version":"1","body":"> [!IMPORTANT]\n> One posted finding.","approved":false,"comments":[`+
 		`{"path":"notes.txt","line":2,"side":"RIGHT","body":"`+walkedBody+`","rigor":"walked","severity":"important"},`+
@@ -356,8 +325,6 @@ func TestWithheldFindingNotUnvalidated(t *testing.T) {
 	}
 }
 
-// TestPostRejectedWithheldInGate pins criterion 2: gate mode stamps the D2
-// receipt, keeps the finding open, and omits it from the payload.
 func TestPostRejectedWithheldInGate(t *testing.T) {
 	validationBundle(t, `{"schema_version":"1","rigor_policy":{"mode":"gate"}}`)
 	writeValidation(t, rejectedFixture)
@@ -381,8 +348,6 @@ func TestPostRejectedWithheldInGate(t *testing.T) {
 	}
 }
 
-// TestDowngradeApplied pins criterion 3: one rank down, a history event, and
-// the downgraded count.
 func TestDowngradeApplied(t *testing.T) {
 	validationBundle(t, "")
 	writeValidation(t, `{"schema_version":"1","head_sha":"`+coverageHead+`","results":[{"sig":"`+pointedSig+
@@ -405,8 +370,6 @@ func TestDowngradeApplied(t *testing.T) {
 	}
 }
 
-// TestNoValidationReceipt pins criterion 7's absent half: a run with no pass
-// records a null hash and counts every finding unvalidated.
 func TestNoValidationReceipt(t *testing.T) {
 	bundle(t, "local-rr", reviewJSON(""))
 	c := &testkit.Collector{}
@@ -427,8 +390,6 @@ func TestNoValidationReceipt(t *testing.T) {
 	}
 }
 
-// TestRigorFloorGateAndForce pins criterion 4: a said critical below the
-// walked floor refuses, and --force posts with the reason and sigs recorded.
 func TestRigorFloorGateAndForce(t *testing.T) {
 	validationBundle(t, "")
 	_, ref, _ := runValidationPost(t, validationFlags(), "critical=walked")
@@ -455,9 +416,6 @@ func TestRigorFloorGateAndForce(t *testing.T) {
 	}
 }
 
-// TestCriticalDowngradesInsteadOfRefusing pins criterion 5: a pointed
-// critical clears the important floor, so the gate downgrades it rather than
-// refusing the post.
 func TestCriticalDowngradesInsteadOfRefusing(t *testing.T) {
 	validationBundleWithReview(t, "", `{"schema_version":"1","body":"> [!IMPORTANT]\n> One pointed critical.","approved":false,"comments":[`+
 		`{"path":"notes.txt","line":2,"side":"RIGHT","body":"`+pointedBody+`","rigor":"pointed","severity":"critical"}]}`)
@@ -474,8 +432,6 @@ func TestCriticalDowngradesInsteadOfRefusing(t *testing.T) {
 	}
 }
 
-// writtenReview is the closed-finding fixture: one `said` critical the run can
-// close, plus a clean important finding so the post still has something to say.
 func writtenReview(t *testing.T) {
 	t.Helper()
 	testkit.WriteFile(t, ".verdict/state/7/review.json", `{"schema_version":"1","body":"> [!IMPORTANT]\n> Two findings.","approved":false,"comments":[`+
@@ -483,7 +439,6 @@ func writtenReview(t *testing.T) {
 		`{"path":"notes.txt","line":2,"side":"RIGHT","body":"`+walkedBody+`","rigor":"walked","severity":"important"}]}`)
 }
 
-// verifyClaim marks one finding addressed in the same run that posts it.
 func verifyClaim(t *testing.T, sig string) {
 	t.Helper()
 	testkit.WriteFile(t, ".verdict/state/7/verification.json", `[{"sig":"`+sig+
@@ -491,10 +446,6 @@ func verifyClaim(t *testing.T, sig string) {
 	writeVerifyReceipt(t, ".verdict/state/7", coverageTree)
 }
 
-// TestPostStopsWhenCanceledDuringTheTreeRead pins GO-CONTEXT-02 on the
-// graded-tree read: a cancel that lands while a VERIFIED claim's tree is
-// read refuses canceled before the merge persists anything, instead of
-// recording a content-tree gap and writing the store.
 func TestPostStopsWhenCanceledDuringTheTreeRead(t *testing.T) {
 	validationBundle(t, "")
 	writtenReview(t)
@@ -514,9 +465,6 @@ func TestPostStopsWhenCanceledDuringTheTreeRead(t *testing.T) {
 	}
 }
 
-// TestFloorsSkipSameRunAddressedFinding pins the closed-finding rule for the
-// run that closes it: triage and verification settle the status before the
-// floors judge, so an addressed critical is neither refused nor downgraded.
 func TestFloorsSkipSameRunAddressedFinding(t *testing.T) {
 	validationBundle(t, "")
 	writtenReview(t)
@@ -534,8 +482,6 @@ func TestFloorsSkipSameRunAddressedFinding(t *testing.T) {
 	}
 }
 
-// TestFloorsSkipStoredAddressedFinding pins the same rule for a finding a prior
-// run closed: a closed candidate is not an open finding under a floor.
 func TestFloorsSkipStoredAddressedFinding(t *testing.T) {
 	validationBundle(t, "")
 	writtenReview(t)
@@ -543,8 +489,6 @@ func TestFloorsSkipStoredAddressedFinding(t *testing.T) {
 	if _, ref, _ := runValidationPost(t, validationFlags()); ref != nil {
 		t.Fatalf("first post refused: %v (%s)", ref, ref.Message)
 	}
-	// The next run reports only the clean finding, so the closed one carries
-	// over as stored history rather than reopening.
 	testkit.WriteFile(t, ".verdict/state/7/review.json", `{"schema_version":"1","body":"> [!IMPORTANT]\n> One finding.","approved":false,"comments":[`+
 		`{"path":"notes.txt","line":2,"side":"RIGHT","body":"`+walkedBody+`","rigor":"walked","severity":"important"}]}`)
 	os.Remove(".verdict/state/7/verification.json")
@@ -557,8 +501,6 @@ func TestFloorsSkipStoredAddressedFinding(t *testing.T) {
 	}
 }
 
-// TestFloorsStillRefuseOpenFinding pins that the closed-finding rule did not
-// disarm the gate: an open `said` critical still refuses.
 func TestFloorsStillRefuseOpenFinding(t *testing.T) {
 	validationBundle(t, "")
 	writtenReview(t)
@@ -568,8 +510,6 @@ func TestFloorsStillRefuseOpenFinding(t *testing.T) {
 	}
 }
 
-// TestPolicyFromBaseBeatsHeadEdit pins criterion 8: the gate reads the
-// trusted-base snapshot, so rewriting the head's configuration cannot move it.
 func TestPolicyFromBaseBeatsHeadEdit(t *testing.T) {
 	validationBundle(t, `{"schema_version":"1","rigor_policy":{"mode":"gate"}}`)
 	writeValidation(t, rejectedFixture)
@@ -584,11 +524,6 @@ func TestPolicyFromBaseBeatsHeadEdit(t *testing.T) {
 	}
 }
 
-// TestValidatorReasonNeverPosted pins criterion 10: the reason is read (it
-// reaches the warnings and the stored receipt) and never rendered into a byte
-// that reaches the host, in either mode. The second half is structural rather
-// than guarded: the validator's prose is written only to the warnings and the
-// withheld receipt, and neither is rendered into the published body.
 func TestValidatorReasonNeverPosted(t *testing.T) {
 	for _, tc := range []struct {
 		check  func(*testing.T, []string, *validationCommander)
@@ -665,8 +600,6 @@ func promptWarnings(warns []string) []string {
 	return out
 }
 
-// TestPostWarnsWhenValidatorPromptDiffers pins the drift warning: a pass that
-// recorded another prompt digest still applies, and post names both digests.
 func TestPostWarnsWhenValidatorPromptDiffers(t *testing.T) {
 	shipped := shippedValidatePromptSHA(t)[:7]
 	validationBundle(t, "")
@@ -683,8 +616,6 @@ func TestPostWarnsWhenValidatorPromptDiffers(t *testing.T) {
 	}
 }
 
-// TestPostStaysQuietWhenValidatorPromptMatches pins the other side: the
-// shipped digest, in either case, and an absent digest raise no warning.
 func TestPostStaysQuietWhenValidatorPromptMatches(t *testing.T) {
 	for name, validator := range map[string]string{
 		"shipped digest": `"validator":{"prompt_sha256":"` + shippedValidatePromptSHA(t) + `"},`,
@@ -711,8 +642,6 @@ func assertPostPromptQuiet(t *testing.T, validator string) {
 	}
 }
 
-// TestRecordWarnsWhenValidatorPromptDiffers pins the same warning on record,
-// which shares the merge with post.
 func TestRecordWarnsWhenValidatorPromptDiffers(t *testing.T) {
 	bundle(t, "local-drift", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/state/local-drift/validation.json",

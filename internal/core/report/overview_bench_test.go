@@ -11,9 +11,6 @@ import (
 	fetchcore "github.com/stainless-code/verdict/internal/core/fetch"
 )
 
-// benchOverviewShapes spans the multi-file gate, a review-scale PR, and a
-// monorepo-sized one. The first shape is one file past the built-in 8-file
-// gate.
 var benchOverviewShapes = []int{9, 200, 2000}
 
 func benchSectionHead(i int) string {
@@ -69,9 +66,6 @@ func benchOverviewDiff(files, limit int) string {
 	return sb.String()
 }
 
-// BenchmarkRenderOverview measures the collapsed file table plus topology
-// block over synthetic many-file diffs held at the fetched-diff byte cap, with
-// no hunks.tsv snapshot, so every hunk count comes from the diff fallback.
 func BenchmarkRenderOverview(b *testing.B) {
 	for _, files := range benchOverviewShapes {
 		b.Run(fmt.Sprintf("files=%d", files), func(b *testing.B) {

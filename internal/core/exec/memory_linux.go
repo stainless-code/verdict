@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-// The fields of /proc/<pid>/stat after the parenthesised command name, which
-// starts at the state.
 const (
 	statState = 0
 	statPPID  = 1
@@ -24,7 +22,6 @@ const (
 	int64Bit = 64
 )
 
-// processTable reads every live process from /proc.
 func processTable(ctx context.Context) ([]processRow, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
@@ -46,8 +43,6 @@ func processTable(ctx context.Context) ([]processRow, error) {
 	return rows, nil
 }
 
-// readStat reads the process /proc lists as name, false for any other entry
-// and for a process that is over.
 func readStat(name string, page int64) (processRow, bool) {
 	pid, err := strconv.Atoi(name)
 	if err != nil {
@@ -55,7 +50,6 @@ func readStat(name string, page int64) (processRow, bool) {
 	}
 	fields := statFields("/proc/" + name + "/stat")
 	if fields == nil {
-		// The process ended between the listing and the read.
 		return processRow{}, false
 	}
 	if over(fields) {
@@ -70,8 +64,6 @@ func readStat(name string, page int64) (processRow, bool) {
 	return parseStat(pid, fields, page)
 }
 
-// statFields are the fields of a stat file from the state on, nil when there is
-// none to read.
 func statFields(path string) []string {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -90,8 +82,6 @@ func statFields(path string) []string {
 
 func over(fields []string) bool { return fields[statState] == "Z" || fields[statState] == "X" }
 
-// runningThread is the resident pages of the process whose threads are listed
-// in tasks, as one still running shows them, false when none is.
 func runningThread(tasks string) (string, bool) {
 	threads, err := os.ReadDir(tasks)
 	if err != nil {
@@ -115,8 +105,6 @@ func parseStat(pid int, fields []string, page int64) (processRow, bool) {
 	return processRow{pid: pid, ppid: ppid, pgid: pgid, rss: pages * page, identity: fields[statStart]}, true
 }
 
-// swappedBytes is what pid has in swap, which its resident pages leave out: a
-// program can push its own memory there.
 func swappedBytes(pid int) int64 {
 	status, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
 	if err != nil {
@@ -125,7 +113,6 @@ func swappedBytes(pid int) int64 {
 	return swapOf(status)
 }
 
-// swapOf reads the VmSwap line of a status file, 0 for one without it.
 func swapOf(status []byte) int64 {
 	_, after, found := bytes.Cut(status, []byte("\nVmSwap:"))
 	if !found {
@@ -143,15 +130,8 @@ func swapOf(status []byte) int64 {
 	return kib * kibibyte
 }
 
-// findProcess is a variable so a test can stand for a kernel without pidfds.
 var findProcess = os.FindProcess
 
-// pinProcess is the kill of the process listed as pid with identity, its start
-// time in ticks since boot. The
-// handle is a pidfd, which a later process given the number does not answer;
-// the start time, read again once it is held, shows whose it is. Without a
-// pidfd there is no kill here, since it would go by number to whatever had it
-// by then: the group kill and the namespace's teardown still end a sandbox.
 func pinProcess(pid int, identity string, _ *launchMark) func(context.Context) {
 	none := func(context.Context) {}
 	handle, err := findProcess(pid)

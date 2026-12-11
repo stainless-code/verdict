@@ -36,11 +36,6 @@ const (
 	evidenceWarnPrefix    = "evidence: "
 )
 
-// loadStateEvidence reads the stored evidence receipt — post.json first, then
-// record.json, the precedence the coverage dimension reads — and verifies that
-// the identity it pinned is the one this bundle still carries: the reviewed
-// head, or the worktree diff digest when the bundle has no commit. Missing,
-// unreadable, or stale receipts never fall back to a legacy pass path.
 func loadStateEvidence(st *state) {
 	var stale, unreadable *evidenceState
 	for _, suffix := range []string{readcommon.PostSuffix, readcommon.RecordSuffix} {
@@ -56,7 +51,6 @@ func loadStateEvidence(st *state) {
 		case evidenceUnreadable:
 			unreadable = state
 		case evidenceMissing:
-			// A missing receipt is the default below, once both documents are read.
 		}
 	}
 	switch {
@@ -69,10 +63,6 @@ func loadStateEvidence(st *state) {
 	}
 }
 
-// storedEvidence reads one stored receipt's evidence block. A file that exists
-// without one has nothing to say about this bundle's evidence, so the caller
-// keeps reading: post.json written before evidence existed must not hide the
-// record.json beside it.
 func storedEvidence(st *state, suffix string) *evidenceState {
 	raw, err := jq.CappedFile(st.dir+suffix, jq.MaxPRBytes)
 	if err != nil {
@@ -99,8 +89,6 @@ func storedEvidence(st *state, suffix string) *evidenceState {
 	return state
 }
 
-// recordExists reports whether the bundle stores either receipt at all, which
-// separates "never recorded" from "recorded without evidence".
 func (st *state) recordExists() bool {
 	for _, suffix := range []string{readcommon.PostSuffix, readcommon.RecordSuffix} {
 		if _, err := os.Stat(st.dir + suffix); err == nil {
@@ -110,23 +98,15 @@ func (st *state) recordExists() bool {
 	return false
 }
 
-// evidenceCurrent reports whether the receipt pinned the bytes this bundle
-// still carries. A bundle with a commit is identified by its head; a dirty
-// worktree bundle has no head, so its verified diff digest is the identity the
-// receipt has to match, exactly as the coverage receipt does.
 func evidenceCurrent(st *state, ev *core.EvidenceReceipt) bool {
 	current := risk.CoverageIdentity(st.dir, st.headSHA)
 	return current != "" && receiptIdentity(ev) == current
 }
 
-// receiptIdentity renders the receipt's pinned identity the way every verdict
-// receipt states it: the head, or the diff digest when there is no commit.
 func receiptIdentity(ev *core.EvidenceReceipt) string {
 	return readcommon.ReceiptIdentity(map[string]any{"head": ev.Head, "diff_sha256": ev.DiffSHA256})
 }
 
-// currentEvidenceReceipt returns the evidence receipt only when it is
-// present and matches the current bundle head.
 func (st *state) currentEvidenceReceipt() *core.EvidenceReceipt {
 	if st.evidence == nil || st.evidence.kind != evidencePresent {
 		return nil
@@ -134,9 +114,6 @@ func (st *state) currentEvidenceReceipt() *core.EvidenceReceipt {
 	return st.evidence.receipt
 }
 
-// evidenceInput is the approval decision's evidence input: the current receipt
-// when the bundle carries one, and otherwise the sentence naming what is
-// missing. A missing, stale, or unreadable receipt never approves a review.
 func (st *state) evidenceInput() approval.Evidence {
 	if receipt := st.currentEvidenceReceipt(); receipt != nil {
 		return approval.Evidence{Receipt: receipt}
@@ -144,7 +121,6 @@ func (st *state) evidenceInput() approval.Evidence {
 	return approval.Evidence{Missing: st.evidenceAbsence()}
 }
 
-// evidenceAbsence names why no current receipt backs the gated head.
 func (st *state) evidenceAbsence() string {
 	if st.evidence == nil {
 		return evidenceMissingSentence(st.headSHA)
@@ -159,8 +135,6 @@ func (st *state) evidenceAbsence() string {
 	}
 }
 
-// warnEvidence reports translations on both read paths. Plain reports also
-// need an advisory for evidence gaps because they have no evidence dimension.
 func warnEvidence(st *state) {
 	warnQuoteTranslations(st)
 	if st.flags.Check != "" || st.evidence == nil {
@@ -182,8 +156,6 @@ func warnEvidence(st *state) {
 	}
 }
 
-// Reuse the note from the receipt that backs the gate, since rereading a
-// changed review.json could describe a citation the bundle never recorded.
 func warnQuoteTranslations(st *state) {
 	receipt := st.currentEvidenceReceipt()
 	if receipt == nil {
@@ -196,19 +168,12 @@ func warnQuoteTranslations(st *state) {
 	}
 }
 
-// gateEvidenceCheck evaluates the evidence dimension every gate mode carries.
-// Pass requires a current-head receipt with insufficient=false; insufficient
-// fails; missing, stale, or unreadable reads unknown (which fails the gate).
-// A finding the captured execution left cross-ineligible fails first: the
-// findings dimension excludes it as unconfirmed, so this is the one place it
-// can stop the gate.
 func gateEvidenceCheck(st *state) core.GateDimension {
 	dim := evidenceDimension(st)
 	dim.Detail = withSharedNote(st, dim.Detail)
 	return dim
 }
 
-// evidenceDimension is the evidence dimension's status and detail.
 func evidenceDimension(st *state) core.GateDimension {
 	if dim, pending := pendingCrossDimension(st); pending {
 		return dim
@@ -232,8 +197,6 @@ func evidenceDimension(st *state) core.GateDimension {
 	}
 }
 
-// pendingCrossDimension fails a gate run on the in-tier findings that still owe
-// a cross check, naming an incomplete execution as the reason when it is one.
 func pendingCrossDimension(st *state) (core.GateDimension, bool) {
 	if st.flags.Check == "" {
 		return core.GateDimension{}, false
@@ -249,12 +212,6 @@ func pendingCrossDimension(st *state) (core.GateDimension, bool) {
 	return core.GateDimension{ID: dimEvidence, Status: dimFail, Count: new(pending), Detail: detail}, true
 }
 
-// gatePendingCross counts the visible, open findings inside the gated tier
-// that still owe a cross check. It reads the findings alone: the panel stamped
-// their standing from the captured execution before the report read them, so
-// a nil, finished, or retired execution object must not hide the ones it left
-// unresolved. The quote status does not exempt a finding: an assigned check
-// the execution never confirmed is unresolved whatever the quote says.
 func gatePendingCross(st *state) int {
 	threshold := core.TierRank(st.flags.Check)
 	pending := 0
@@ -269,7 +226,6 @@ func gatePendingCross(st *state) int {
 	return pending
 }
 
-// pendingCrossDetail keeps the one-finding sentence and names a tally.
 func pendingCrossDetail(pending int) string {
 	if pending == 1 {
 		return "a finding within the requested tier lacks a confirmed cross check"
@@ -338,8 +294,6 @@ func countQuoteStatus(quotes []core.EvidenceQuote, want string) int {
 	return n
 }
 
-// The sentence helpers name one absence without the review-insufficient code:
-// the check line adds the code in brackets and the approval reason prefixes it.
 func evidenceMissingSentence(head string) string {
 	return "evidence receipt missing for head " + shortHeadLabel(head)
 }
@@ -365,8 +319,6 @@ func evidenceUnreadableDetail(head string) string {
 	return evidenceUnreadableSentence(head) + codedInsufficient()
 }
 
-// codedInsufficient renders the review-insufficient code the detail sentences
-// carry in brackets.
 func codedInsufficient() string {
 	return " [" + core.CodeReviewInsufficient + "]"
 }

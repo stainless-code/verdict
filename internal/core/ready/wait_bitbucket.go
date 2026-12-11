@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// bitbucket reads one Bitbucket observation through the same reads `ready`
-// uses: the live pull request (state, head, participants), its commit
-// statuses, and, for review-changed only, the comment threads. It writes no
-// local file. The merge checks are not read: nothing waits on them.
 func (*WaitProbe) bitbucket(ctx context.Context, req *core.ReadRequest, until string) (*WaitSnapshot, error) {
 	st := &state{req: &Request{ReadRequest: *req}, repo: req.Repo, pr: req.Pr}
 	bb, pull, _, ref := bitbucketReadPull(ctx, st)
@@ -39,9 +35,6 @@ func (*WaitProbe) bitbucket(ctx context.Context, req *core.ReadRequest, until st
 	return snapshot, nil
 }
 
-// bitbucketWaitFillChecks tallies the head's statuses into the snapshot. A
-// read that failed refuses only when the wait is for the checks; any other wait
-// carries the checks as unknown.
 func bitbucketWaitFillChecks(
 	ctx context.Context, st *state, bb *postcore.BitbucketPR, pull *postcore.BitbucketPull, snapshot *WaitSnapshot, until string,
 ) error {
@@ -58,8 +51,6 @@ func bitbucketWaitFillChecks(
 	return nil
 }
 
-// bitbucketWaitChecks reduces each status to the two facts a wait reads, so a
-// timestamp the host refreshes cannot read as a change.
 func bitbucketWaitChecks(rows []map[string]any) []map[string]any {
 	out := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
@@ -68,9 +59,6 @@ func bitbucketWaitChecks(rows []map[string]any) []map[string]any {
 	return out
 }
 
-// bitbucketWaitStatus classifies one commit status as terminal, passed, known.
-// The list is Bitbucket's whole state vocabulary; a state outside it stays
-// unknown, so a new one can never read as finished.
 func bitbucketWaitStatus(check map[string]any) (bool, bool, bool) {
 	switch jq.StrOf(check[keyStatusState]) {
 	case "INPROGRESS":
@@ -83,10 +71,6 @@ func bitbucketWaitStatus(check map[string]any) (bool, bool, bool) {
 	return false, false, false
 }
 
-// bitbucketWaitReviews renders the review signal as canonical JSON: each
-// participant's approval, and each thread's resolution and comment count. A new
-// approval, change request, comment, reply, or resolution is what moves it.
-// Both lists are sorted, because the API's order is not part of its contract.
 func bitbucketWaitReviews(ctx context.Context, st *state, doc map[string]any) (reviews, threads string, ref *core.RefusalError) {
 	participants, ok := bitbucketParticipants(doc)
 	if !ok {
@@ -112,8 +96,6 @@ func bitbucketWaitReviews(ctx context.Context, st *state, doc map[string]any) (r
 	return jq.Compact(participants), jq.Compact(rows), nil
 }
 
-// bitbucketParticipants reads who took part: the account, whether it approved,
-// and its review state. A participant the host did not describe is no list.
 func bitbucketParticipants(doc map[string]any) ([]map[string]any, bool) {
 	list, ok := doc["participants"].([]any)
 	if !ok {
@@ -131,8 +113,6 @@ func bitbucketParticipants(doc map[string]any) ([]map[string]any, bool) {
 	return out, true
 }
 
-// bitbucketParticipant reads one participant, or reports that the host left
-// out a fact a review signal needs.
 func bitbucketParticipant(entry any) (map[string]any, bool) {
 	participant, ok := jq.AsMap(entry)
 	if !ok {

@@ -18,11 +18,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// sandboxHelper selects what the re-executed test binary does under
-// sandbox-exec.
 const sandboxHelper = "VERDICT_SANDBOX_HELPER"
 
-// TestSandboxHelperProcess is the child of the tests below, not a test.
 func TestSandboxHelperProcess(*testing.T) {
 	switch os.Getenv(sandboxHelper) {
 	case "daemon":
@@ -42,7 +39,6 @@ func TestSandboxHelperProcess(*testing.T) {
 		detach(hog)
 		os.Exit(0)
 	case "hog":
-		// Once the process that started it is gone, nothing leads here.
 		time.Sleep(500 * time.Millisecond)
 		hold := make([]byte, 400<<20)
 		for i := 0; i < len(hold); i += 4096 {
@@ -53,8 +49,6 @@ func TestSandboxHelperProcess(*testing.T) {
 	}
 }
 
-// daemon tries to blind the sweep, then leaves a process with a session of its
-// own and no parent.
 func daemon() {
 	marks, err := filepath.Glob(filepath.Join(os.TempDir(), markPrefix+"*", "*"))
 	if err != nil {
@@ -63,7 +57,6 @@ func daemon() {
 	for _, file := range marks {
 		_ = os.Remove(file)
 	}
-	// The sandbox refuses this too. Were it to succeed, no pid would follow.
 	if os.Rename(os.TempDir(), os.TempDir()+".moved") == nil {
 		os.Exit(3)
 	}
@@ -71,7 +64,6 @@ func daemon() {
 	os.Exit(0)
 }
 
-// detach starts child in a session of its own and prints its pid.
 func detach(child *osexec.Cmd) {
 	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := child.Start(); err != nil {
@@ -80,8 +72,6 @@ func detach(child *osexec.Cmd) {
 	os.Stdout.WriteString(strconv.Itoa(child.Process.Pid) + "\n")
 }
 
-// sandboxed runs the helper mode under a profile that allows everything, with
-// the temporary directory somewhere the child could rename.
 func sandboxed(t *testing.T, w Watchdog, mode string, capBytes int64) (core.Result, int) {
 	t.Helper()
 	tmp := filepath.Join(t.TempDir(), "hold", "tmp")
@@ -108,7 +98,6 @@ func sandboxed(t *testing.T, w Watchdog, mode string, capBytes int64) (core.Resu
 		t.Fatalf("no child pid in %q (exit %d, stderr %q)", res.Stdout, res.ExitCode, res.Stderr)
 	}
 	t.Cleanup(func() {
-		// Nothing to kill is the pass; a survivor is ended either way.
 		if syscall.Kill(pid, syscall.SIGKILL) == nil {
 			t.Logf("process %d was still running", pid)
 		}
@@ -149,10 +138,6 @@ func TestSandboxMemoryCapCountsADetachedProcess(t *testing.T) {
 	testenv.Until(t, func() bool { return !pidAlive(pid) })
 }
 
-// TestAProcessThatReplacedTheTargetIsNotSignaled puts another process at the
-// number between the check and the signal, the way a reused number would: the
-// kernel gives it a new incarnation, and the signal for the old one reaches
-// nothing.
 func TestAProcessThatReplacedTheTargetIsNotSignaled(t *testing.T) {
 	pid, stdin, exited := startThatExecs(t)
 	first, found := incarnation(pid)
@@ -162,10 +147,10 @@ func TestAProcessThatReplacedTheTargetIsNotSignaled(t *testing.T) {
 	checks := 0
 	sent := signalIf(pid, syscall.SIGKILL, func() bool {
 		if checks++; checks > 1 {
-			return false // what is there now is not the target
+			return false
 		}
 		replace(t, pid, first, stdin)
-		return true // the answer was about the process that has gone
+		return true
 	})
 	if sent || checks != 2 {
 		t.Errorf("sent %t after %d checks, want nothing sent and a second look", sent, checks)
@@ -173,8 +158,6 @@ func TestAProcessThatReplacedTheTargetIsNotSignaled(t *testing.T) {
 	requireOnlyThenSignaled(t, pid, exited)
 }
 
-// requireOnlyThenSignaled requires the process at pid to be running still, and
-// to end once signaled itself.
 func requireOnlyThenSignaled(t *testing.T, pid int, exited <-chan error) {
 	t.Helper()
 	select {
@@ -192,7 +175,6 @@ func requireOnlyThenSignaled(t *testing.T, pid int, exited <-chan error) {
 	}
 }
 
-// startThatExecs starts a process that becomes another once told to.
 func startThatExecs(t *testing.T) (int, io.Writer, <-chan error) {
 	t.Helper()
 	child := osexec.CommandContext(t.Context(), "/bin/sh", "-c", "read -r go; exec /bin/sleep 30")
@@ -208,7 +190,6 @@ func startThatExecs(t *testing.T) (int, io.Writer, <-chan error) {
 	return child.Process.Pid, stdin, exited
 }
 
-// replace has the process numbered pid become another incarnation than first.
 func replace(t *testing.T, pid int, first uint32, stdin io.Writer) {
 	t.Helper()
 	if _, err := io.WriteString(stdin, "go\n"); err != nil {
@@ -220,8 +201,6 @@ func replace(t *testing.T, pid int, first uint32, stdin io.Writer) {
 	})
 }
 
-// TestARuledOutNumberIsAskedAboutAgain pins that a sandboxed process given the
-// number of one the mark once ruled out is still found.
 func TestARuledOutNumberIsAskedAboutAgain(t *testing.T) {
 	marked, mark, err := markLaunch(&core.Command{
 		Argv: []string{hostsandbox.SandboxExecPath, "-p", "(version 1)(allow default)", "/bin/sleep", "30"},
@@ -246,8 +225,6 @@ func TestARuledOutNumberIsAskedAboutAgain(t *testing.T) {
 	}
 }
 
-// TestSandboxSweepThatCannotListFails pins that a launch nothing could sweep
-// does not read as one that left nothing.
 func TestSandboxSweepThatCannotListFails(t *testing.T) {
 	none := Watchdog{table: func(context.Context) ([]processRow, error) { return nil, watchdogError("no listing") }}
 	res, _ := sandboxed(t, none, "daemon", 0)
@@ -256,14 +233,11 @@ func TestSandboxSweepThatCannotListFails(t *testing.T) {
 	}
 }
 
-// The two files of the mark the tests below ask about.
 const (
 	markAllowedFile = "/mark/allowed"
 	markDeniedFile  = "/mark/denied"
 )
 
-// kernelByPath answers the way a process under one profile does: its answer for
-// the allowed file, and its answer for the denied one.
 func kernelByPath(onAllowed, onDenied uintptr) func(int, string) uintptr {
 	return func(_ int, path string) uintptr {
 		if path == markAllowedFile {
@@ -273,9 +247,6 @@ func kernelByPath(onAllowed, onDenied uintptr) func(int, string) uintptr {
 	}
 }
 
-// kernelGivenAProfile is a process given a profile after its first answer:
-// unrestricted to the first question, denied everywhere to every later one, as
-// another launch's sandbox-exec is between its two answers.
 func kernelGivenAProfile() func(int, string) uintptr {
 	asked := 0
 	return func(int, string) uintptr {
@@ -286,9 +257,6 @@ func kernelGivenAProfile() func(int, string) uintptr {
 	}
 }
 
-// TestMarkHoldsOnlyTheProcessUnderItsOwnProfile proves what the two answers
-// make of each process a sweep may meet, including the one given a profile
-// between its two answers: it must not read as this launch's.
 func TestMarkHoldsOnlyTheProcessUnderItsOwnProfile(t *testing.T) {
 	t.Parallel()
 	unaskable := uintptr(math.MaxUint32)

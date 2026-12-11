@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestListProblemsKeepsTheFirstErrorPastBlockingOnes proves the first error
-// keeps its place even when enough blocking errors follow it to fill the list,
-// and that the picks keep the order they came in.
 func TestListProblemsKeepsTheFirstErrorPastBlockingOnes(t *testing.T) {
 	t.Parallel()
 	all := []Problem{

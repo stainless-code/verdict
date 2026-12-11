@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestRedactShapesASCIIMatchesRegexp pins the scanner against the regexp
-// implementation across every redaction class and the boundary cases each
-// class turns on.
 func TestRedactShapesASCIIMatchesRegexp(t *testing.T) {
 	tests := []struct{ name, in string }{
 		{name: "url user and password", in: "clone https://alice:s3cretpw@example.invalid/r.git\n"},
@@ -88,9 +85,6 @@ func assertShapesMatch(t *testing.T, in string) {
 	}
 }
 
-// TestRedactShapesASCIIRandomized builds hostile inputs from redaction
-// fragments so every class meets every other class, its boundaries, and the
-// control bytes the tail can carry.
 func TestRedactShapesASCIIRandomized(t *testing.T) {
 	fragments := []string{
 		"https://", "http://", "ssh://", "git+ssh://", "a://", "://", "user:pw@",
@@ -121,8 +115,6 @@ func TestRedactShapesASCIIRandomized(t *testing.T) {
 	}
 }
 
-// TestRedactShapesNonASCIIFallsBack pins the reason the scanner is ASCII-only:
-// the regexp path folds the URL scheme's a to LONG S and KELVIN SIGN.
 func TestRedactShapesNonASCIIFallsBack(t *testing.T) {
 	for _, in := range []string{"a\u212a://user:pw@host\n", "a\u017f://user:pw@host\n"} {
 		want := redactShapesRegexp(in)

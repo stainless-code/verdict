@@ -20,22 +20,14 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// sharedDir is one verify.share entry resolved against the checkout: the
-// configured slash path, which is where the snapshot exposes it, the
-// physical directory in the checkout it exposes, and that directory held
-// open. bwrap binds the held directory, never the path, so nothing done to
-// the checkout after the checks can retarget the bind.
 type sharedDir struct {
 	dir  *os.File
 	rel  string
 	real string
 }
 
-// sharedDirMode is the permission of a directory verify creates in the
-// snapshot to hold a share: a bind mount point or a link's parent.
 const sharedDirMode = 0o755
 
-// sharedRels lists the paths a run shared, sorted, for its receipt.
 func sharedRels(shared []sharedDir) []string {
 	if len(shared) == 0 {
 		return nil
@@ -48,13 +40,6 @@ func sharedRels(shared []sharedDir) []string {
 	return rels
 }
 
-// resolveShares checks every configured share against the checkout before a
-// snapshot exists. A directory that is absent is skipped with a warning, so
-// a fresh clone that has not installed yet still verifies cleanly. Anything
-// else that is not an ignored, untracked directory physically inside the
-// checkout refuses: a shared path that held tracked content would let the
-// shared bytes shadow the content the receipt names, and one that resolves
-// outside the checkout would expose the host to the command.
 func (st *state) resolveShares(ctx context.Context, g contenttree.Git) ([]sharedDir, *core.RefusalError) {
 	if len(st.share) == 0 {
 		return nil, nil
@@ -63,7 +48,6 @@ func (st *state) resolveShares(ctx context.Context, g contenttree.Git) ([]shared
 	if ref != nil {
 		return nil, ref
 	}
-	// Held for every share's checks, which compare directories with it.
 	checkout, err := hostsandbox.Hold(root)
 	if err != nil {
 		return nil, failed(err)
@@ -88,10 +72,6 @@ func (st *state) resolveShares(ctx context.Context, g contenttree.Git) ([]shared
 	return shared, nil
 }
 
-// resolveShare resolves one entry: skip is true when it does not exist. The
-// directory is held open before git judges its path, and every component
-// on the way must be a real directory, so what the checks approve is what a
-// sandbox later binds.
 func resolveShare(ctx context.Context, g contenttree.Git, rootID os.FileInfo, rel string) (sharedDir, bool, *core.RefusalError) {
 	literal := filepath.Join(g.Root, filepath.FromSlash(rel))
 	target, err := filepath.EvalSymlinks(literal)
@@ -119,10 +99,6 @@ func resolveShare(ctx context.Context, g contenttree.Git, rootID os.FileInfo, re
 	return sharedDir{dir: dir, rel: rel, real: target}, false, nil
 }
 
-// shareInRoot proves the resolved target is a directory strictly inside the
-// checkout. Identity decides first, as it does for the sandbox: a link
-// anywhere on the way may lead out, and only the directories the kernel
-// would traverse say where it lands.
 func shareInRoot(root string, rootID os.FileInfo, rel, target string) *core.RefusalError {
 	if !sandboxAncestorIs(filepath.Dir(target), rootID) {
 		return shareRefusal(rel, "resolves outside the checkout, to "+target)
@@ -137,11 +113,6 @@ func shareInRoot(root string, rootID os.FileInfo, rel, target string) *core.Refu
 	return nil
 }
 
-// pinShare opens rel under the checkout one component at a time and holds
-// the last open. Each component must be a real directory (never a link), and
-// the directory opened must be the one its entry named a moment before, so a
-// rename or a link swapped in during the walk refuses instead of being
-// followed.
 func pinShare(root string, rootID os.FileInfo, rel string) (*os.File, error) {
 	cur, err := os.OpenRoot(root)
 	if err != nil {
@@ -163,7 +134,6 @@ func pinShare(root string, rootID os.FileInfo, rel string) (*os.File, error) {
 	return pinLast(cur, segs[len(segs)-1])
 }
 
-// pinStep opens one intermediate component as a root of its own.
 func pinStep(parent *os.Root, seg string) (*os.Root, error) {
 	want, err := realDirEntry(parent, seg)
 	if err != nil {
@@ -181,7 +151,6 @@ func pinStep(parent *os.Root, seg string) (*os.Root, error) {
 	return next, nil
 }
 
-// pinLast opens the share's own directory and holds it.
 func pinLast(parent *os.Root, seg string) (*os.File, error) {
 	want, err := realDirEntry(parent, seg)
 	if err != nil {
@@ -199,14 +168,8 @@ func pinLast(parent *os.Root, seg string) (*os.File, error) {
 	return dir, nil
 }
 
-// shareStepOpening runs between a component's stat and its open, where a swap
-// lands. It is a seam only because a test cannot otherwise stage one there;
-// nothing else may replace it.
 var shareStepOpening = func(string) {}
 
-// realDirEntry holds the entry seg names under parent, refused unless it is a
-// directory itself rather than a link to one. The caller closes it once what
-// it opens is matched with it.
 func realDirEntry(parent *os.Root, seg string) (*hostsandbox.Held, error) {
 	held, err := hostsandbox.HoldIn(parent, seg)
 	if err != nil {
@@ -220,7 +183,6 @@ func realDirEntry(parent *os.Root, seg string) (*hostsandbox.Held, error) {
 	return held, nil
 }
 
-// closeShares releases every held directory.
 func closeShares(shared []sharedDir) {
 	for _, s := range shared {
 		if s.dir != nil {
@@ -229,8 +191,6 @@ func closeShares(shared []sharedDir) {
 	}
 }
 
-// shareOutsideContent refuses a path git tracks (or holds tracked paths
-// below), or one it does not ignore.
 func shareOutsideContent(ctx context.Context, g contenttree.Git, rel string) *core.RefusalError {
 	tracked, err := g.Tracked(ctx, rel)
 	if err != nil {
@@ -255,10 +215,6 @@ func shareRefusal(rel, why string) *core.RefusalError {
 		"%s verify.share entry %q %s; nothing ran", config.ConfigPath, rel, why)}
 }
 
-// reportShares says, once the command ran, which directories it saw from
-// the checkout and whether they were read-only. A writable share is also a
-// warning, so a --json reader sees the weaker guarantee without reading the
-// human lines: only the full sandbox stops a stub planted there.
 func (st *state) reportShares(sb *sandbox) {
 	if len(st.shared) == 0 {
 		return
@@ -273,17 +229,10 @@ func (st *state) reportShares(sb *sandbox) {
 		"read-only, so a stub planted there could make the command pass")
 }
 
-// bindsShares reports whether the run's sandbox mounts each share read-only
-// (bwrap), which needs an empty directory as its mount point in the snapshot.
-// Every other run gets a symbolic link: Seatbelt denies writes through it by
-// the real path, and an unsandboxed run cannot be stopped from writing.
 func (st *state) bindsShares() bool {
 	return st.req.Sandbox && runtime.GOOS == goosLinux
 }
 
-// exposeShares places each share in the snapshot at its configured path,
-// through a root pinned at the snapshot, so a tracked symbolic link on the
-// way cannot carry the write out of it.
 func exposeShares(snapDir string, shared []sharedDir, mountPoints bool) error {
 	if len(shared) == 0 {
 		return nil
@@ -301,8 +250,6 @@ func exposeShares(snapDir string, shared []sharedDir, mountPoints bool) error {
 	return nil
 }
 
-// exposeShare makes one share's place: an empty mount point, or a link to
-// the checkout's directory.
 func exposeShare(root *os.Root, s sharedDir, mountPoint bool) error {
 	rel := filepath.FromSlash(s.rel)
 	if parent := filepath.Dir(rel); parent != "." {
@@ -316,12 +263,6 @@ func exposeShare(root *os.Root, s sharedDir, mountPoint bool) error {
 	return root.Symlink(s.real, rel) //nolint:wrapcheck // sealed by exposeShares
 }
 
-// bwrapShareBinds binds each share read-only at its place in the reviewed
-// root, after the root's own writable bind so the mounts land on top of it.
-// The source is the held directory, inherited as descriptor 3+i in
-// [shareFiles] order: bwrap mounts what the descriptor is, whatever the path
-// now names, and closes it before the command starts, so the command never
-// holds a writable handle into the checkout.
 func bwrapShareBinds(repo string, shared []sharedDir) []string {
 	var argv []string
 	for i, s := range shared {
@@ -330,8 +271,6 @@ func bwrapShareBinds(repo string, shared []sharedDir) []string {
 	return argv
 }
 
-// shareFiles lists the held directories in the order [bwrapShareBinds]
-// numbers them.
 func shareFiles(shared []sharedDir) []*os.File {
 	files := make([]*os.File, 0, len(shared))
 	for _, s := range shared {
@@ -340,13 +279,10 @@ func shareFiles(shared []sharedDir) []*os.File {
 	return files
 }
 
-// firstExtraFD is the descriptor a child inherits its first extra file as.
 const firstExtraFD = 3
 
-// bwrapROBindFD is bwrap's read-only bind of an inherited descriptor.
 const bwrapROBindFD = "--ro-bind-fd"
 
-// sharedReals lists the physical directories the shares expose.
 func sharedReals(shared []sharedDir) []string {
 	reals := make([]string, 0, len(shared))
 	for _, s := range shared {

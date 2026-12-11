@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// Skipped reasons. Every one is a data rule the manual publishes; a skip is
-// counted, never a refusal.
 const (
 	reasonMergeSeed     = "merge-seed"
 	reasonVendor        = "vendor"
@@ -29,17 +27,12 @@ const (
 	reasonLargePR       = "large-pr-diff"
 )
 
-// Reconstruction values name how the PR head was recovered from the merge
-// topology.
 const (
 	reconMergeParent = "merge-parent"
 	reconSquash      = "squash-commit"
 	reconFirstParent = "first-parent-merge"
 )
 
-// Seed rules. The subject rule accepts `fix:`, `fix(scope):`, and `fix!:`
-// forms; the body rule accepts the closing keyword on a body line; the revert
-// rule accepts `Revert "..."` but not a revert of a revert.
 var (
 	seedSubjectRe  = regexp.MustCompile(`(?i)^(fix|bugfix|hotfix)(\(|:|!)`)
 	seedBodyRe     = regexp.MustCompile(`(?i)\b(fixes|closes|resolves) #[0-9]+`)
@@ -47,7 +40,6 @@ var (
 	mergeNumberRe  = regexp.MustCompile(`^Merge pull request #([0-9]+)`)
 )
 
-// seedState accumulates candidates and skips across one window.
 type seedState struct {
 	st       *state
 	since    Resolution
@@ -58,15 +50,12 @@ type seedState struct {
 	skipped  []Skipped
 }
 
-// candidateBuilder accumulates one PR's fixes and anchored bugs.
 type candidateBuilder struct {
 	unit  prUnit
 	fixes []string
 	bugs  []Bug
 }
 
-// prUnit is one PR recovered from an introducer commit. Skip names the reason
-// this unit is not a candidate (empty when it is).
 type prUnit struct {
 	head           string
 	base           string
@@ -78,16 +67,11 @@ type prUnit struct {
 	skip           string
 }
 
-// The two seed signals a bug records: the commit that deleted the anchored
-// line was a revert or an ordinary fix.
 const (
 	signalFix    = "fix"
 	signalRevert = "revert"
 )
 
-// seedSignal names the seed rule one commit matched: only a revert seed is a
-// revert, so a `Revert "Revert ..."` commit that seeded through its body is an
-// ordinary fix.
 func seedSignal(subject string) string {
 	if revertSubject(subject) {
 		return signalRevert
@@ -95,7 +79,6 @@ func seedSignal(subject string) string {
 	return signalFix
 }
 
-// isSeed reports whether one commit is a seed by subject, body, or revert.
 func isSeed(subject, body string) bool {
 	if seedSubjectRe.MatchString(subject) {
 		return true
@@ -106,14 +89,10 @@ func isSeed(subject, body string) bool {
 	return seedBodyRe.MatchString(body)
 }
 
-// revertSubject reports a revert seed: a `Revert "..."` subject that is not
-// itself a revert of a revert.
 func revertSubject(subject string) bool {
 	return strings.HasPrefix(subject, `Revert "`) && !strings.HasPrefix(subject, `Revert "Revert`)
 }
 
-// consider checks one commit in the window: a seed is mined, a merge seed is
-// counted, everything else is ignored.
 func (ss *seedState) consider(ctx context.Context, c commit) *core.RefusalError {
 	subject, body, ref := ss.st.subjectBody(ctx, c.sha)
 	if ref != nil {
@@ -129,10 +108,8 @@ func (ss *seedState) consider(ctx context.Context, c commit) *core.RefusalError 
 	return ss.processFix(ctx, c.sha, subject)
 }
 
-// skip appends one skipped entry.
 func (ss *seedState) skip(skip Skipped) { ss.skipped = append(ss.skipped, skip) }
 
-// processFix mines one non-merge seed fix.
 func (ss *seedState) processFix(ctx context.Context, fix, subject string) *core.RefusalError {
 	stats, truncated, ref := ss.fixStats(ctx, fix)
 	if ref != nil {
@@ -166,9 +143,6 @@ func (ss *seedState) processFix(ctx context.Context, fix, subject string) *core.
 	return ss.anchorFix(ctx, fix, kind, seedSignal(subject), ss.eligibleLines(fix, diff.Deleted))
 }
 
-// anchorFix anchors each eligible deleted line; a line that does not anchor
-// records its own skipped row. The context is checked per line so a cancel
-// stops between blames instead of after the next git failure.
 func (ss *seedState) anchorFix(ctx context.Context, fix, kind, signal string, lines []diffLine) *core.RefusalError {
 	for _, line := range lines {
 		if ref := ss.st.canceled(ctx); ref != nil {
@@ -181,9 +155,6 @@ func (ss *seedState) anchorFix(ctx context.Context, fix, kind, signal string, li
 	return nil
 }
 
-// anchorLine blames one deleted line, maps the introducer to a PR, and anchors
-// the text at the PR head. A line that fails at any step records one skipped
-// row naming that step's reason and the line's own position.
 func (ss *seedState) anchorLine(ctx context.Context, fix, kind, signal string, line diffLine) *core.RefusalError {
 	introducer, ok, ref := ss.st.blame(ctx, fix+"^", line.Path, line.Line)
 	if ref != nil {
@@ -213,14 +184,10 @@ func (ss *seedState) anchorLine(ctx context.Context, fix, kind, signal string, l
 	return nil
 }
 
-// skipLine records one dropped deleted line: its reason, its fix, the PR it
-// resolved to when it got that far, and its path:line in the fix's parent.
 func (ss *seedState) skipLine(reason, fix, pr string, line diffLine) {
 	ss.skip(Skipped{Reason: reason, Fix: fix, PR: pr, Detail: line.Path + colonSep + strconv.Itoa(line.Line)})
 }
 
-// eligibleLines keeps the deleted lines that can anchor and records one
-// skipped row for every line it drops.
 func (ss *seedState) eligibleLines(fix string, deleted []diffLine) []diffLine {
 	eligible := make([]diffLine, 0, len(deleted))
 	for _, line := range deleted {
@@ -233,7 +200,6 @@ func (ss *seedState) eligibleLines(fix string, deleted []diffLine) []diffLine {
 	return eligible
 }
 
-// lineReason names why one deleted line cannot anchor, or "" when it can.
 func lineReason(line diffLine) string {
 	if class := pathClass(line.Path); class != "" {
 		return class
@@ -244,7 +210,6 @@ func lineReason(line diffLine) string {
 	return ""
 }
 
-// diffTexts returns the deleted line texts for kind classification.
 func diffTexts(lines []diffLine) []string {
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
@@ -253,7 +218,6 @@ func diffTexts(lines []diffLine) []string {
 	return out
 }
 
-// add records one anchored bug under its PR.
 func (ss *seedState) add(unit *prUnit, fix string, bug Bug) {
 	builder := ss.builders[unit.head]
 	if builder == nil {
@@ -271,8 +235,6 @@ func (ss *seedState) add(unit *prUnit, fix string, bug Bug) {
 	builder.bugs = append(builder.bugs, bug)
 }
 
-// finish renders the accumulated candidates and skips in their published
-// order: candidates by merge date then head, bugs by path then line.
 func (ss *seedState) finish() ([]Candidate, []Skipped) {
 	candidates := make([]Candidate, 0, len(ss.builders))
 	for _, builder := range ss.builders {
@@ -286,8 +248,6 @@ func (ss *seedState) finish() ([]Candidate, []Skipped) {
 	return candidates, ss.skipped
 }
 
-// compareCandidates publishes candidates by merge date, then head.
-//
 //nolint:gocritic // the sort comparator takes value rows
 func compareCandidates(a, b Candidate) int {
 	if byDate := strings.Compare(a.MergedAt, b.MergedAt); byDate != 0 {
@@ -296,7 +256,6 @@ func compareCandidates(a, b Candidate) int {
 	return strings.Compare(a.Head, b.Head)
 }
 
-// compareSkipped publishes skips by reason, fix, PR, then position.
 func compareSkipped(a, b Skipped) int {
 	if byReason := strings.Compare(a.Reason, b.Reason); byReason != 0 {
 		return byReason
@@ -310,8 +269,6 @@ func compareSkipped(a, b Skipped) int {
 	return comparePosition(a.Detail, b.Detail)
 }
 
-// comparePosition orders `path:line` details by path, then by line number as
-// a number, so line 9 publishes before line 10.
 func comparePosition(a, b string) int {
 	pathA, lineA := splitPosition(a)
 	pathB, lineB := splitPosition(b)
@@ -321,8 +278,6 @@ func comparePosition(a, b string) int {
 	return lineA - lineB
 }
 
-// splitPosition splits a `path:line` detail; a detail with no line reads as
-// line zero.
 func splitPosition(detail string) (string, int) {
 	pathPart, numPart, ok := strings.CutLast(detail, colonSep)
 	if !ok {
@@ -335,7 +290,6 @@ func splitPosition(detail string) (string, int) {
 	return pathPart, line
 }
 
-// candidate renders one builder as a published candidate.
 func (b *candidateBuilder) candidate() Candidate {
 	fixes := slices.Clone(b.fixes)
 	slices.Sort(fixes)
@@ -353,7 +307,6 @@ func (b *candidateBuilder) candidate() Candidate {
 	}
 }
 
-// fileStat is one file's numstat row.
 type fileStat struct {
 	Path    string
 	Added   int
@@ -361,7 +314,6 @@ type fileStat struct {
 	Binary  bool
 }
 
-// fixStats reads a fix's per-file line counts.
 func (ss *seedState) fixStats(ctx context.Context, fix string) ([]fileStat, bool, *core.RefusalError) {
 	out, exit, stderr, truncated, err := ss.st.gitCapped(ctx, commandOutputCap, ss.st.root,
 		diffArgs("show", "--numstat", "--format=", "--no-renames", "-z", fix)...)
@@ -377,7 +329,6 @@ func (ss *seedState) fixStats(ctx context.Context, fix string) ([]fileStat, bool
 	return parseNumstat(out), false, nil
 }
 
-// parseNumstat parses `git show --numstat -z` records.
 func parseNumstat(out string) []fileStat {
 	stats := make([]fileStat, 0)
 	for record := range strings.SplitSeq(out, "\x00") {
@@ -388,7 +339,6 @@ func parseNumstat(out string) []fileStat {
 	return stats
 }
 
-// parseStatRecord parses one NUL-terminated numstat record.
 func parseStatRecord(record string) (fileStat, bool) {
 	fields := strings.SplitN(record, "\t", numStatFields)
 	if len(fields) != numStatFields || fields[2] == "" {
@@ -408,8 +358,6 @@ func parseStatRecord(record string) (fileStat, bool) {
 	return stat, true
 }
 
-// statExclusion applies the whole-fix exclusions in their published order:
-// binary, wide, then documentation/test-only.
 func statExclusion(stats []fileStat) string {
 	paths := make([]string, 0, len(stats))
 	lines := 0
@@ -429,7 +377,6 @@ func statExclusion(stats []fileStat) string {
 	return ""
 }
 
-// fixDiff reads and parses a fix's deleted and added lines.
 func (ss *seedState) fixDiff(ctx context.Context, fix string) (fixDiff, bool, *core.RefusalError) {
 	out, exit, stderr, truncated, err := ss.st.gitCapped(ctx, commandOutputCap, ss.st.root,
 		diffArgs("show", "-U0", "--no-renames", "--format=", fix)...)
@@ -445,7 +392,6 @@ func (ss *seedState) fixDiff(ctx context.Context, fix string) (fixDiff, bool, *c
 	return parseFixHunks(out), false, nil
 }
 
-// prFor resolves one introducer to a PR unit, cached by introducer.
 func (ss *seedState) prFor(ctx context.Context, introducer string) (prUnit, *core.RefusalError) {
 	if unit, ok := ss.units[introducer]; ok {
 		return unit, nil
@@ -458,7 +404,6 @@ func (ss *seedState) prFor(ctx context.Context, introducer string) (prUnit, *cor
 	return unit, nil
 }
 
-// resolvePR reconstructs the PR that introduced one commit.
 func (ss *seedState) resolvePR(ctx context.Context, introducer string) (prUnit, *core.RefusalError) {
 	parents, ref := ss.st.parents(ctx, introducer)
 	if ref != nil {
@@ -478,8 +423,6 @@ func (ss *seedState) resolvePR(ctx context.Context, introducer string) (prUnit, 
 	return unit, nil
 }
 
-// prShape picks the reconstruction rule: merge parent, squash subject, or the
-// first first-parent merge that carried the commit.
 func (ss *seedState) prShape(
 	ctx context.Context, introducer, subject string, parents []string,
 ) (prUnit, *core.RefusalError) {
@@ -505,8 +448,6 @@ func (ss *seedState) prShape(
 	}
 }
 
-// mergeParentUnit reconstructs a merge introducer through its second parent.
-// No common ancestor reads no-pr; a failed merge-base is a refusal.
 func (ss *seedState) mergeParentUnit(
 	ctx context.Context, introducer, subject string, parents []string,
 ) (prUnit, *core.RefusalError) {
@@ -523,10 +464,6 @@ func (ss *seedState) mergeParentUnit(
 	}, nil
 }
 
-// onFirstParentLine reports whether introducer is on the first-parent line of
-// until. The range is listed oldest first, so the first line is the commit
-// nearest introducer; its first parent is introducer exactly when introducer
-// is on that line. A title alone never makes a commit a squash landing.
 func (ss *seedState) onFirstParentLine(ctx context.Context, introducer string) (bool, *core.RefusalError) {
 	if introducer == ss.until.SHA {
 		return true, nil
@@ -543,8 +480,6 @@ func (ss *seedState) onFirstParentLine(ctx context.Context, introducer string) (
 	return len(fields) >= 2 && fields[1] == introducer, nil
 }
 
-// firstParentUnit finds the first first-parent merge after introducer that
-// brings it to the first-parent line.
 func (ss *seedState) firstParentUnit(ctx context.Context, introducer string) (prUnit, *core.RefusalError) {
 	out, exit, stderr, err := ss.st.git(ctx, ss.st.root,
 		"rev-list", "--merges", "--first-parent", "--reverse", introducer+".."+ss.until.SHA)
@@ -566,9 +501,6 @@ func (ss *seedState) firstParentUnit(ctx context.Context, introducer string) (pr
 	return prUnit{skip: reasonNoPR}, nil
 }
 
-// mergeCandidate reports whether one first-parent merge is the PR that
-// introduced introducer.
-//
 //nolint:revive // one refusal check per merge-topology rule
 func (ss *seedState) mergeCandidate(ctx context.Context, introducer, merge string) (prUnit, bool, *core.RefusalError) {
 	if merge == "" {
@@ -609,9 +541,6 @@ func (ss *seedState) mergeCandidate(ctx context.Context, introducer, merge strin
 	}, true, nil
 }
 
-// prChecks applies the PR-level exclusions and fills the dates. The since
-// ancestor check runs first: it is a comparison of two commit ids, while the
-// size check reads the whole PR diff.
 func (ss *seedState) prChecks(ctx context.Context, unit *prUnit) *core.RefusalError {
 	ancestor, ref := ss.st.isAncestor(ctx, unit.landed, ss.since.SHA)
 	if ref != nil {
@@ -641,7 +570,6 @@ func (ss *seedState) prChecks(ctx context.Context, unit *prUnit) *core.RefusalEr
 	return nil
 }
 
-// prOverCap reports a PR diff above fetch's 512,000-byte cap.
 func (ss *seedState) prOverCap(ctx context.Context, head, base string) (bool, *core.RefusalError) {
 	if over, ok := ss.prCaps[head]; ok {
 		return over, nil
@@ -659,7 +587,6 @@ func (ss *seedState) prOverCap(ctx context.Context, head, base string) (bool, *c
 	return over, nil
 }
 
-// mergeNumber reads a GitHub merge subject's PR number.
 func mergeNumber(subject string) *int {
 	match := mergeNumberRe.FindStringSubmatch(subject)
 	if match == nil {
@@ -668,7 +595,6 @@ func mergeNumber(subject string) *int {
 	return atoiPtr(match[1])
 }
 
-// squashNumber reads a squash subject's trailing (#N).
 func squashNumber(subject string) *int {
 	match := squashNumberRe.FindStringSubmatch(subject)
 	if match == nil {
@@ -677,7 +603,6 @@ func squashNumber(subject string) *int {
 	return atoiPtr(match[1])
 }
 
-// atoiPtr parses a decimal PR number.
 func atoiPtr(raw string) *int {
 	n, err := strconv.Atoi(raw)
 	if err != nil {
@@ -686,7 +611,6 @@ func atoiPtr(raw string) *int {
 	return &n
 }
 
-// blame resolves the commit that last touched one line at rev.
 func (st *state) blame(ctx context.Context, rev, path string, line int) (string, bool, *core.RefusalError) {
 	out, exit, stderr, err := st.git(ctx, st.root, "blame", "--porcelain", "--no-ignore-revs-file",
 		"-L", strconv.Itoa(line)+","+strconv.Itoa(line), rev, "--", path)
@@ -710,14 +634,10 @@ func (st *state) blame(ctx context.Context, rev, path string, line int) (string,
 	return sha, true, nil
 }
 
-// unreadableLine reports a blame whose line is outside the file's history.
 func unreadableLine(stderr string) bool {
 	return strings.Contains(stderr, "has only") || strings.Contains(stderr, "no such path")
 }
 
-// anchor greps the deleted text at the PR head and returns the one line it
-// identifies. A unique hit is accepted; multiple hits must all blame to the
-// introducer.
 func (st *state) anchor(ctx context.Context, unit *prUnit, line diffLine, introducer string) (int, bool, *core.RefusalError) {
 	out, exit, stderr, err := st.git(ctx, st.root, "grep", "--no-color", "-n", "-F", "-e", line.Text, unit.head, "--", line.Path)
 	if err != nil {
@@ -746,7 +666,6 @@ func (st *state) anchor(ctx context.Context, unit *prUnit, line diffLine, introd
 	return hits[0], true, nil
 }
 
-// allBlameTo reports whether every duplicate hit blames to the introducer.
 func (st *state) allBlameTo(
 	ctx context.Context, rev, path string, hits []int, introducer string,
 ) (bool, *core.RefusalError) {
@@ -762,8 +681,6 @@ func (st *state) allBlameTo(
 	return true, nil
 }
 
-// grepHits parses `<rev>:<path>:<line>:<text>` output, keeping exact whole-line
-// matches only.
 func grepHits(out, rev string, line diffLine) []int {
 	prefix := rev + colonSep + line.Path + colonSep
 	var hits []int
@@ -776,7 +693,6 @@ func grepHits(out, rev string, line diffLine) []int {
 	return hits
 }
 
-// grepHit parses one grep output line.
 func grepHit(raw, prefix, text string) (int, bool) {
 	rest, ok := strings.CutPrefix(raw, prefix)
 	if !ok {

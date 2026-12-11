@@ -6,10 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/contenttree"
 )
 
-// TestFilteredContentNamesGitLFS pins what an operator reads when content a
-// filter driver handles keeps a run from binding: the warning and the group
-// run's refusal name Git LFS and its pointers, not a dirty checkout, and say
-// which claims can still land.
 func TestFilteredContentNamesGitLFS(t *testing.T) {
 	t.Parallel()
 	lfs := contenttree.Filtered{Driver: "lfs", Paths: []string{"assets/logo.png", "data.bin"}}

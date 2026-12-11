@@ -8,14 +8,10 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// wantDim is one expected gate dimension: its id, its status, and the detail
-// text the gate prints (empty detail means the status alone is pinned).
 type wantDim struct {
 	id, status, detail string
 }
 
-// dimOf returns the gate dimension a run composed, failing the test when the
-// run carried no gate or never composed that dimension.
 func dimOf(t *testing.T, resp *reportcore.Response, id string) core.GateDimension {
 	t.Helper()
 	if resp.Gate == nil {
@@ -30,7 +26,6 @@ func dimOf(t *testing.T, resp *reportcore.Response, id string) core.GateDimensio
 	return core.GateDimension{}
 }
 
-// requireDims asserts each wanted dimension's status and exact detail.
 func requireDims(t *testing.T, resp *reportcore.Response, want ...wantDim) {
 	t.Helper()
 	for _, w := range want {
@@ -44,7 +39,6 @@ func requireDims(t *testing.T, resp *reportcore.Response, want ...wantDim) {
 	}
 }
 
-// requireDimDetail asserts the dimension's detail carries every substring.
 func requireDimDetail(t *testing.T, resp *reportcore.Response, id string, subs ...string) {
 	t.Helper()
 	got := dimOf(t, resp, id).Detail
@@ -55,7 +49,6 @@ func requireDimDetail(t *testing.T, resp *reportcore.Response, id string, subs .
 	}
 }
 
-// dimSummary renders every dimension for a failure message.
 func dimSummary(resp *reportcore.Response) string {
 	if resp.Gate == nil {
 		return "(no gate)"

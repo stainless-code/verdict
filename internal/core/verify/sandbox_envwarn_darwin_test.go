@@ -13,10 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestSandboxExecWarnsAboutOwnSecrets drives `verify --sandbox` on macOS with
-// a seeded parent environment: a secret-named variable makes the run warn
-// through the normal channel (so --json carries it), naming the variable and
-// never its value; without one there is no such warning.
 func TestSandboxExecWarnsAboutOwnSecrets(t *testing.T) {
 	requireSandboxHost(t)
 	const value = "ghp_0123456789abcdefSECRET"
@@ -56,9 +52,6 @@ func checkOwnSecretsWarning(t *testing.T, warnings []string, value string, want 
 	}
 }
 
-// TestSandboxExecGroupWarnsAboutOwnSecrets pins the same warning on the deep
-// group path: `verify --group … --sandbox` builds the same wrapper, so a
-// secret in verdict's environment is named there too, without its value.
 func TestSandboxExecGroupWarnsAboutOwnSecrets(t *testing.T) {
 	requireSandboxHost(t)
 	const value = "ghp_0123456789abcdefSECRET"

@@ -18,19 +18,14 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMain pins the git environment every fixture assumes.
 func TestMain(m *testing.M) { os.Exit(testenv.Main(m)) }
 
-// fixture is one hermetic git repository with pinned identity and dates.
 type fixture struct {
 	t   *testing.T
 	dir string
 	day int
 }
 
-// newFixture creates an empty repository on main. The repository's own exclude
-// file keeps the workspace a build writes out of every commit, so a fixture
-// that builds before its last commit has a window of its own paths only.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{t: t, dir: t.TempDir(), day: 1}
@@ -39,13 +34,8 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-// gitWaitDelay bounds every git command a fixture captures pipes from
-// (GO-CONC-06): a descendant that keeps the pipe open costs a wait, not a
-// hung test.
 const gitWaitDelay = time.Minute
 
-// rehome moves the fixture checkout beside itself, so a test can name a
-// directory whose own name the shell must quote.
 func (f *fixture) rehome(name string) string {
 	f.t.Helper()
 	moved := filepath.Join(filepath.Dir(f.dir), name)
@@ -55,10 +45,6 @@ func (f *fixture) rehome(name string) string {
 	return moved
 }
 
-// ignoreVerdict appends the workspace to the repository's own exclude file,
-// never to a tracked .gitignore, so no fixture path is added to a commit.
-// git init skips .git/info when its template is empty, so the directory is
-// created rather than assumed.
 func (f *fixture) ignoreVerdict() {
 	f.t.Helper()
 	path := filepath.Join(f.dir, ".git", "info", "exclude")
@@ -70,12 +56,10 @@ func (f *fixture) ignoreVerdict() {
 	}
 }
 
-// date renders the fixture's next pinned commit date.
 func (f *fixture) date() string {
 	return time.Date(2024, 3, f.day, 0, 0, 0, 0, time.UTC).Format(time.RFC3339)
 }
 
-// run runs one git command in the fixture with stdin and returns its stdout.
 func (f *fixture) run(stdin string, args ...string) string {
 	f.t.Helper()
 	cmd := exec.CommandContext(f.t.Context(), "git", args...)
@@ -95,7 +79,6 @@ func (f *fixture) run(stdin string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// git runs one git command in the fixture.
 func (f *fixture) git(args ...string) { f.run("", args...) }
 
 // gitNoProtect runs one git command with the pathname-protection heuristics
@@ -107,7 +90,6 @@ func (f *fixture) gitNoProtect(args ...string) {
 	f.git(append([]string{"-c", "core.protectNTFS=false", "-c", "core.protectHFS=false"}, args...)...)
 }
 
-// write writes one file under the repository.
 func (f *fixture) write(name, body string) {
 	f.t.Helper()
 	path := filepath.Join(f.dir, filepath.FromSlash(name))
@@ -119,7 +101,6 @@ func (f *fixture) write(name, body string) {
 	}
 }
 
-// commit stages everything and commits it.
 func (f *fixture) commit(msg string) {
 	f.t.Helper()
 	f.git("add", "-A")
@@ -127,8 +108,6 @@ func (f *fixture) commit(msg string) {
 	f.day++
 }
 
-// commitObject commits the written files plus one path held only by a git
-// object, so a name no filesystem accepts — a newline — survives every OS.
 func (f *fixture) commitObject(name, body, msg string) {
 	f.t.Helper()
 	f.git("add", "-A")
@@ -138,7 +117,6 @@ func (f *fixture) commitObject(name, body, msg string) {
 	f.day++
 }
 
-// env converts the hermetic child environment to the runtime snapshot shape.
 func envMap() map[string]string {
 	out := map[string]string{}
 	for _, kv := range testenv.Base(nil) {
@@ -150,7 +128,6 @@ func envMap() map[string]string {
 	return out
 }
 
-// request builds one index request against the fixture.
 func (f *fixture) request(query string, limits *Limits) *Request {
 	return &Request{
 		Query:    query,
@@ -160,7 +137,6 @@ func (f *fixture) request(query string, limits *Limits) *Request {
 	}
 }
 
-// build runs index build and requires success.
 func (f *fixture) build() *Response {
 	f.t.Helper()
 	resp, ref := Run(context.Background(), f.request(QueryBuild, nil))
@@ -170,14 +146,12 @@ func (f *fixture) build() *Response {
 	return resp
 }
 
-// buildRef runs index build and returns its refusal.
 func (f *fixture) buildRef(limits *Limits) *core.RefusalError {
 	f.t.Helper()
 	_, ref := Run(context.Background(), f.request(QueryBuild, limits))
 	return ref
 }
 
-// callers runs the fixture's a.Target callers query.
 func (f *fixture) callers() *Response {
 	f.t.Helper()
 	req := f.request(QueryCallers, nil)
@@ -189,7 +163,6 @@ func (f *fixture) callers() *Response {
 	return resp
 }
 
-// assertRows compares caller rows against literals, including order.
 func assertRows(t *testing.T, got, want []Row) {
 	t.Helper()
 	if len(got) != len(want) {
@@ -202,7 +175,6 @@ func assertRows(t *testing.T, got, want []Row) {
 	}
 }
 
-// assertRefusal compares one typed refusal against literals.
 func assertRefusal(t *testing.T, ref *core.RefusalError, code, message string) {
 	t.Helper()
 	if ref == nil {
@@ -213,8 +185,6 @@ func assertRefusal(t *testing.T, ref *core.RefusalError, code, message string) {
 	}
 }
 
-// snapshotStore reads every file under .verdict/index keyed by relative path.
-//
 //nolint:revive // the fixture walk reads as one block
 func snapshotStore(t *testing.T, root string) map[string]string {
 	t.Helper()
@@ -244,7 +214,6 @@ func snapshotStore(t *testing.T, root string) map[string]string {
 	return out
 }
 
-// storeFiles counts the tree or shard files under the store.
 func storeFiles(t *testing.T, root, dir string) int {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(root, ".verdict", "index", dir))
@@ -254,7 +223,6 @@ func storeFiles(t *testing.T, root, dir string) int {
 	return len(entries)
 }
 
-// writeCallFixture writes the three-package or four-package fixture.
 func writeCallFixture(f *fixture, extra string) {
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/a.go", "package a\n\nfunc Target() {}\n\nfunc Caller() {\n\tTarget()\n}\n")
@@ -265,18 +233,12 @@ func writeCallFixture(f *fixture, extra string) {
 	}
 }
 
-// cappedCommander returns the capture-cap error for every command, standing in
-// for a git stream larger than the runner keeps. readBytes is the count the
-// runner measured; 0 stands in for a commander that keeps no count.
 type cappedCommander struct{ readBytes int }
 
 func (c cappedCommander) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{}, &core.OutputCappedError{Stream: "stdout", Limit: 101711872, ReadBytes: c.readBytes}
 }
 
-// TestGitBatchCaptureCapRefuses proves an over-cap cat-file stream refuses as
-// index-capped naming the cap and, once the commander counted the stream, the
-// bytes git delivered — never index-failed pointing at a rebuild.
 func TestGitBatchCaptureCapRefuses(t *testing.T) {
 	t.Parallel()
 	t.Run("measured", func(t *testing.T) {
@@ -289,8 +251,6 @@ func TestGitBatchCaptureCapRefuses(t *testing.T) {
 	})
 }
 
-// assertGitBatchCapRefusal drives gitBatch with a commander that reports the
-// capture cap and asserts the refusal.
 func assertGitBatchCapRefusal(t *testing.T, cmdr core.Commander, want string) {
 	t.Helper()
 	req := &Request{}
@@ -300,8 +260,6 @@ func assertGitBatchCapRefusal(t *testing.T, cmdr core.Commander, want string) {
 	assertRefusal(t, ref, "index-capped", want)
 }
 
-// TestIndexBytesAreDeterministic proves two builds of the same tree write
-// byte-identical stores.
 func TestIndexBytesAreDeterministic(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -320,7 +278,6 @@ func TestIndexBytesAreDeterministic(t *testing.T) {
 	}
 }
 
-// unionKeys returns the sorted union of two maps' keys.
 func unionKeys(a, b map[string]string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -335,8 +292,6 @@ func unionKeys(a, b map[string]string) []string {
 	return out
 }
 
-// TestIndexTreeKeyIgnoresCommit proves two commits with the same content share
-// one tree file, and the second build parses nothing.
 func TestIndexTreeKeyIgnoresCommit(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -356,8 +311,6 @@ func TestIndexTreeKeyIgnoresCommit(t *testing.T) {
 	}
 }
 
-// TestIndexReparsesOnlyChangedBlob proves an edit parses one blob and a pure
-// rename parses none.
 func TestIndexReparsesOnlyChangedBlob(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -388,8 +341,6 @@ func TestIndexReparsesOnlyChangedBlob(t *testing.T) {
 	}
 }
 
-// TestCallersCorruptTreeRefuses proves a truncated tree file refuses
-// index-corrupt instead of answering from a partial store.
 func TestCallersCorruptTreeRefuses(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -407,8 +358,6 @@ func TestCallersCorruptTreeRefuses(t *testing.T) {
 	assertRefusal(t, ref, "index-corrupt", "tree "+tree+".json is truncated or invalid")
 }
 
-// TestIndexVersionResetRebuilds proves a store written by another version is
-// reset and reparsed, never partially read.
 func TestIndexVersionResetRebuilds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -438,8 +387,6 @@ func TestIndexVersionResetRebuilds(t *testing.T) {
 	}
 }
 
-// TestCallersMissingIndexRefuses proves a caller query before a build refuses
-// missing-index with the build instruction, not an empty answer.
 func TestCallersMissingIndexRefuses(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -453,9 +400,6 @@ func TestCallersMissingIndexRefuses(t *testing.T) {
 		"no index for HEAD (tree "+tree+")\nnext: verdict index build --at HEAD")
 }
 
-// TestQueriesNameTheirCheckoutInAMissingIndex proves a query handed a checkout
-// directory names that directory in the build command: the operator is not
-// standing in it, so a --at there would build the wrong tree.
 func TestQueriesNameTheirCheckoutInAMissingIndex(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -477,8 +421,6 @@ func TestQueriesNameTheirCheckoutInAMissingIndex(t *testing.T) {
 	}
 }
 
-// assertBuildFromCheckout proves a missing-index refusal ends on the build
-// command for the checkout the query was handed.
 func assertBuildFromCheckout(t *testing.T, ref *core.RefusalError, want string) {
 	t.Helper()
 	if ref == nil || ref.Code != codeMissingIndex {
@@ -489,10 +431,6 @@ func assertBuildFromCheckout(t *testing.T, ref *core.RefusalError, want string) 
 	}
 }
 
-// TestMissingIndexRefusalNamesTheHandoff pins every hand-off a missing tree
-// file can name: a revision (with the checkout when one was named, and with
-// the quoting a revision needs), the typed tree SHA itself — no `--at` builds
-// a tree, so that hand-off names the step in words — and the store's own scan.
 func TestMissingIndexRefusalNamesTheHandoff(t *testing.T) {
 	t.Parallel()
 	const tree = "6fa8100d5c1b2a3e4d5f60718293a4b5c6d7e8f9"
@@ -554,9 +492,6 @@ func TestMissingIndexRefusalNamesTheHandoff(t *testing.T) {
 	}
 }
 
-// TestShardIdentityIncludesRefsPerFile proves a shard parsed under a lower
-// reference cap is reparsed when the cap rises: reusing it would answer with
-// the truncated reference list.
 func TestShardIdentityIncludesRefsPerFile(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -580,7 +515,6 @@ func TestShardIdentityIncludesRefsPerFile(t *testing.T) {
 	assertTreeRefs(t, store, full.Data.Tree, false, "One", "Two")
 }
 
-// assertTreeRefs pins the references one single-file tree carries.
 func assertTreeRefs(t *testing.T, store, tree string, truncated bool, names ...string) {
 	t.Helper()
 	got, ref := readTree(store, treeRef{tree: tree})
@@ -604,9 +538,6 @@ func assertTreeRefs(t *testing.T, store, tree string, truncated bool, names ...s
 	}
 }
 
-// TestShardCapCountsOverwritesOnce proves a shard rewritten under a new cap
-// is charged once, so raising the cap cannot refuse a store that ends within
-// it.
 func TestShardCapCountsOverwritesOnce(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
@@ -630,8 +561,6 @@ func TestShardCapCountsOverwritesOnce(t *testing.T) {
 	}
 }
 
-// TestTruncatedShardRefuses proves a truncated shard is a typed refusal, never
-// read as empty.
 func TestTruncatedShardRefuses(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -658,8 +587,6 @@ func TestTruncatedShardRefuses(t *testing.T) {
 	}
 }
 
-// writeShadowFixture writes the exactness fixture: two real call sites of
-// a.Target plus the four function-scope shadows that must contribute nothing.
 func writeShadowFixture(f *fixture) {
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/a.go", `package a
@@ -702,10 +629,6 @@ func QualifierShadow() {
 	f.write("c/c.go", "package c\n\nfunc Target() {}\n\nfunc Local() {\n\tTarget()\n}\n")
 }
 
-// TestCallersExactnessLitmus proves same-package call sites are exact and a
-// same-named local in a non-importing package contributes no rows, and that
-// no function-scope shadow — a local, a parameter, a local type, or a variable
-// masking an import qualifier — is ever recorded as a caller.
 func TestCallersExactnessLitmus(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -730,8 +653,6 @@ func TestCallersExactnessLitmus(t *testing.T) {
 	}
 }
 
-// TestCallersCrossPackageNeedsImport proves a bare same-named reference in a
-// package with no import edge is never a lexical result.
 func TestCallersCrossPackageNeedsImport(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -749,11 +670,6 @@ func TestCallersCrossPackageNeedsImport(t *testing.T) {
 	}
 }
 
-// TestCallersValueSelectorIsUnresolved proves a selector written on a value is
-// counted as a candidate that needs type information outside the declaring
-// package too: the `a.Touch` query answers no rows at one unresolved and says
-// so on the human line, while a selector naming a same-named function is not
-// a candidate at all.
 func TestCallersValueSelectorIsUnresolved(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -776,8 +692,6 @@ func TestCallersValueSelectorIsUnresolved(t *testing.T) {
 	}
 }
 
-// TestCallersUnexportedMethodIsNotCrossPackage proves a selector in another
-// package is no candidate for an unexported method, which it cannot name.
 func TestCallersUnexportedMethodIsNotCrossPackage(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -791,8 +705,6 @@ func TestCallersUnexportedMethodIsNotCrossPackage(t *testing.T) {
 	}
 }
 
-// TestCallersCountsEachUnresolvedSiteOnce proves one selector matching two
-// package declarations is one unresolved source site.
 func TestCallersCountsEachUnresolvedSiteOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -808,9 +720,6 @@ func TestCallersCountsEachUnresolvedSiteOnce(t *testing.T) {
 	}
 }
 
-// TestCallersGenericInstantiationIsUnresolved proves a generic instantiation
-// is counted unresolved on both tiers: in the declaring package and through
-// an import edge.
 func TestCallersGenericInstantiationIsUnresolved(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -831,9 +740,6 @@ func TestCallersGenericInstantiationIsUnresolved(t *testing.T) {
 	}
 }
 
-// TestCallersSymbolTypoIsAnEmptyAnswer pins the manual's scope: only the
-// qualifier is checked, so a mistyped symbol answers zero rows instead of a
-// refusal and the reader has to check the name against the declarations.
 func TestCallersSymbolTypoIsAnEmptyAnswer(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -852,8 +758,6 @@ func TestCallersSymbolTypoIsAnEmptyAnswer(t *testing.T) {
 	}
 }
 
-// TestCallersQualifierRefusals proves an unmatched package qualifier refuses
-// instead of reporting no callers, and an ambiguous one still refuses.
 func TestCallersQualifierRefusals(t *testing.T) {
 	t.Parallel()
 	t.Run("unmatched", func(t *testing.T) {
@@ -880,8 +784,6 @@ func TestCallersQualifierRefusals(t *testing.T) {
 	})
 }
 
-// TestCallersLimitTruncates proves rows are truncated to the limit and the
-// human stream names what was withheld, never silently.
 func TestCallersLimitTruncates(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -925,8 +827,6 @@ func C() {
 	}
 }
 
-// TestCallersLimitBoundsRefuse proves an out-of-range limit refuses on every
-// transport instead of rendering a negative truncation.
 func TestCallersLimitBoundsRefuse(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -941,8 +841,6 @@ func TestCallersLimitBoundsRefuse(t *testing.T) {
 	}
 }
 
-// TestIndexCapRefusal proves the file-count cap names the measured number.
-//
 //nolint:revive // the fixture walk reads as one block
 func TestIndexCapRefusal(t *testing.T) {
 	t.Parallel()
@@ -975,9 +873,6 @@ func TestIndexCapRefusal(t *testing.T) {
 	})
 }
 
-// TestIndexOversizeFileCountedOnce proves an oversize file counts as skipped
-// once and takes no language with it: the language breakdown lists only the
-// files the build indexed.
 func TestIndexOversizeFileCountedOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -999,8 +894,6 @@ func TestIndexOversizeFileCountedOnce(t *testing.T) {
 	}
 }
 
-// TestIndexPruneKeepsNewestFour proves prune keeps the four newest trees and
-// only the shards they reference.
 func TestIndexPruneKeepsNewestFour(t *testing.T) {
 	t.Parallel()
 	f, trees := fiveTreeFixture(t)
@@ -1024,7 +917,6 @@ func TestIndexPruneKeepsNewestFour(t *testing.T) {
 	assertPruneKept(t, trees, resp.Data.Kept)
 }
 
-// fiveTreeFixture builds five single-file trees with distinct mtimes.
 func fiveTreeFixture(t *testing.T) (*fixture, []string) {
 	t.Helper()
 	f := newFixture(t)
@@ -1045,7 +937,6 @@ func fiveTreeFixture(t *testing.T) (*fixture, []string) {
 	return f, trees
 }
 
-// assertPruneKept checks the oldest tree was pruned and the rest survived.
 func assertPruneKept(t *testing.T, trees, kept []string) {
 	t.Helper()
 	joined := strings.Join(kept, ",")
@@ -1060,8 +951,6 @@ func assertPruneKept(t *testing.T, trees, kept []string) {
 	}
 }
 
-// TestIndexRenderedPathsAreEscaped proves a path with a newline and a fence
-// delimiter renders safely in human output.
 func TestIndexRenderedPathsAreEscaped(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1085,9 +974,6 @@ func TestIndexRenderedPathsAreEscaped(t *testing.T) {
 	}
 }
 
-// TestIndexStatusNextFollowsTheBuildState proves status never sends the
-// operator back to a build that already happened: no tree for HEAD names the
-// build, an indexed HEAD names the query the index can answer.
 func TestIndexStatusNextFollowsTheBuildState(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

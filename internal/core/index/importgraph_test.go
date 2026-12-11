@@ -2,8 +2,6 @@ package indexcore
 
 import "testing"
 
-// TestTestsForCrossFamilyModuleIsNoEdge proves a module exists only in its
-// language family: a TypeScript specifier naming a Python file creates no edge.
 func TestTestsForCrossFamilyModuleIsNoEdge(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

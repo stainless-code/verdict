@@ -49,7 +49,7 @@ func (st *state) footerOpts() *provenance.FooterOpts {
 }
 
 // FooterOpts builds the footer inputs shared by the merge and the post
-// split hook (which must reserve the same block it later appends).
+// split hook.
 func FooterOpts(effective *core.Effective, forces *core.GlobalForces, root, dir string, set overrides.Set) *provenance.FooterOpts {
 	return &provenance.FooterOpts{
 		Dir:                    dir,
@@ -94,8 +94,7 @@ func writeFindings(st *state) error {
 	return nil
 }
 
-// EnvelopeItems builds the machine envelope's finding summaries, shared by
-// the record service and the post dry-run envelope.
+// EnvelopeItems builds the machine envelope's finding summaries.
 func EnvelopeItems(entries []any) []any {
 	items := make([]any, 0, len(entries))
 	for _, e := range entries {

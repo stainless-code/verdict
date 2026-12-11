@@ -26,9 +26,7 @@ type precisionBucket struct {
 	unknown         int
 }
 
-// Precision joins findings with the stored threads feed. The join can prove
-// open and resolved-unfixed outcomes, while fixed remains unmeasured without
-// changed-file evidence.
+// Precision joins findings with the stored threads feed.
 func (l *Layer) Precision(ctx context.Context, by string) (*View, error) {
 	if !slices.Contains(precisionDimensions, by) {
 		return nil, &core.RefusalError{Code: "bad-by", Message: core.Msgf(
@@ -165,9 +163,6 @@ func (a *precisionAggregate) dimension() string {
 	return precisionCategory
 }
 
-// storedFeed reads a bundle's threads.json the way threadView does: a link
-// or any other non-regular entry reads as absent, so the feed never follows a
-// link out of the bundle.
 func storedFeed(dir string, verb string) (*threadscore.File, bool, error) {
 	path := dir + slashSep + threadscore.KeyThreadsJSON
 	info, err := os.Lstat(path)

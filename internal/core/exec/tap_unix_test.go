@@ -14,7 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// lockedBuffer is a tap the test reads after the run.
 type lockedBuffer struct {
 	buf bytes.Buffer
 	mu  sync.Mutex
@@ -26,9 +25,6 @@ func (b *lockedBuffer) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
-// TestWatchdogTapsStdoutAlone proves the tap reads the child's stdout whole —
-// past the combined capture's cap — and never its stderr, while the capture
-// keeps its own bounded, merged tail.
 func TestWatchdogTapsStdoutAlone(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -53,9 +49,6 @@ func TestWatchdogTapsStdoutAlone(t *testing.T) {
 	}
 }
 
-// TestWatchdogSinkDisplacesTheTap proves a command that names a stdout sink as
-// well as a tap is not reported as tapped: the sink takes the child's stdout
-// whole, so the tap saw none of it and the caller must not read it as complete.
 func TestWatchdogSinkDisplacesTheTap(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -76,8 +69,6 @@ func TestWatchdogSinkDisplacesTheTap(t *testing.T) {
 	}
 }
 
-// TestWatchdogStartFailureIsTyped proves a launch whose process never
-// existed is the typed start error, the one failure that proves no spend.
 func TestWatchdogStartFailureIsTyped(t *testing.T) {
 	_, err := Watchdog{}.Run(t.Context(), &core.Command{Argv: []string{"/nonexistent/verdict-no-such-agent"}})
 	if _, ok := errors.AsType[*core.StartError](err); !ok {

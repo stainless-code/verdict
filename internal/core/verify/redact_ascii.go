@@ -6,8 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// tailRedaction is one match: bytes [start, keep) survive, lead, the marker and
-// suffix replace [keep, end).
 type tailRedaction struct {
 	lead, suffix     string
 	start, end, keep int
@@ -67,8 +65,6 @@ func isSchemeByte(c byte) bool {
 	return isAlnumByte(c) || c == '+' || c == '.' || c == '-'
 }
 
-// urlStop reports the bytes that end the userinfo classes: whitespace, /, ?,
-// #, @, and, only in the first class, the colon that opens a password.
 func urlStop(c byte, beforePassword bool) bool {
 	if isSpaceByte(c) || c == '/' || c == '?' || c == '#' || c == '@' {
 		return true
@@ -178,9 +174,6 @@ func authorizationMatch(tail string, i int) (tailRedaction, bool) {
 	return tailRedaction{start: i, end: end, keep: value}, true
 }
 
-// authorizationValue returns the start of the value the header class consumes
-// and the end of the match. The class is [^\r\n]+, so a trailing whitespace run
-// yields its last non-newline byte when nothing follows it.
 func authorizationValue(tail string, from int) (int, int, bool) {
 	colon, ok := headerColon(tail, from)
 	if !ok {

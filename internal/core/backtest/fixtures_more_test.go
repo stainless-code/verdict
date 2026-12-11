@@ -5,14 +5,12 @@ import (
 	"testing"
 )
 
-// bugRepo is a merged PR that introduced one missing error check.
 type bugRepo struct {
 	r             *repo
 	base, feature string
 	merge         string
 }
 
-// newMergedBugRepo builds the merged PR without the later fix.
 func newMergedBugRepo(t *testing.T) bugRepo {
 	t.Helper()
 	r := newRepo(t)
@@ -26,8 +24,6 @@ func newMergedBugRepo(t *testing.T) bugRepo {
 	return bugRepo{r: r, base: base, feature: feature, merge: merge}
 }
 
-// newMergedFixRepo is the canonical fixture: a merged PR introduces the
-// defect, and a later fix deletes the blamed line and adds the check.
 func newMergedFixRepo(t *testing.T) (bugRepo, string) {
 	t.Helper()
 	b := newMergedBugRepo(t)
@@ -35,7 +31,6 @@ func newMergedFixRepo(t *testing.T) (bugRepo, string) {
 	return b, b.r.commit("fix: guard the removal")
 }
 
-// newRevertRepo is a merged PR whose later fix is a revert commit.
 func newRevertRepo(t *testing.T) (bugRepo, string) {
 	t.Helper()
 	b := newMergedBugRepo(t)
@@ -43,7 +38,6 @@ func newRevertRepo(t *testing.T) (bugRepo, string) {
 	return b, b.r.commit(`Revert "feat: remove the output"`)
 }
 
-// newSquashRepo lands the bug as a squash commit whose subject ends (#7).
 func newSquashRepo(t *testing.T) (r *repo, base, squash, fix string) {
 	t.Helper()
 	r = newRepo(t)
@@ -59,7 +53,6 @@ func newSquashRepo(t *testing.T) (r *repo, base, squash, fix string) {
 	return r, base, squash, fix
 }
 
-// newDirectRepo lands the bug as a direct push with no containing merge.
 func newDirectRepo(t *testing.T) (r *repo, base, bug, fix string) {
 	t.Helper()
 	r = newRepo(t)
@@ -72,8 +65,6 @@ func newDirectRepo(t *testing.T) (r *repo, base, bug, fix string) {
 	return r, base, bug, fix
 }
 
-// newUnalignedRepo introduces a line whose text already exists in the file, so
-// the post-fix grep cannot identify one line.
 func newUnalignedRepo(t *testing.T) (r *repo, base, feature, fix string) {
 	t.Helper()
 	r = newRepo(t)
@@ -89,13 +80,11 @@ func newUnalignedRepo(t *testing.T) (r *repo, base, feature, fix string) {
 	return r, base, feature, fix
 }
 
-// twoCandidateRepo builds two merged-and-fixed PRs on different days.
 func twoCandidateRepo(t *testing.T) (*repo, string) {
 	t.Helper()
 	return buildTwoCandidateRepo(newRepo(t))
 }
 
-// buildTwoCandidateRepo lands twoCandidateRepo's history in the empty r.
 func buildTwoCandidateRepo(r *repo) (*repo, string) {
 	r.t.Helper()
 	r.write("a.txt", "one\n")
@@ -114,8 +103,6 @@ func buildTwoCandidateRepo(r *repo) (*repo, string) {
 	return r, base
 }
 
-// conflictRepo resolves a merge conflict to a buggy line, so the merge commit
-// itself is the blamed introducer.
 func conflictRepo(t *testing.T) (r *repo, base, feature, merge, fix string) {
 	t.Helper()
 	r = newRepo(t)

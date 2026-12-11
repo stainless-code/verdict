@@ -9,14 +9,9 @@ import (
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 )
 
-// diagramExtra is one diagram block over checkDiff's changed line, ready to
-// append to checkReview's tail.
 const diagramExtra = `,"diagram":{"type":"flow","nodes":[{"id":"a","label":"Entry",` +
 	`"evidence":{"path":"notes.txt","line":2,"quote":"new line"}}]}`
 
-// TestCheckReviewDiagramWarnings pins every diagram shape defect as the one
-// warning code, at the exact JSONPath, and proves none of them is an error: a
-// diagram is decoration, so a defect in it never refuses the review.
 func TestCheckReviewDiagramWarnings(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -56,8 +51,6 @@ func TestCheckReviewDiagramWarnings(t *testing.T) {
 			path: "$.diagram.nodes[0].evidence.quote",
 		},
 		{
-			// evidence is the spec_checks shape exactly: a finding's side and
-			// start_line are not part of it.
 			name: "anchor carries a finding-only side",
 			extra: `,"diagram":{"type":"flow","nodes":[{"id":"a","label":"A",` +
 				`"evidence":{"path":"notes.txt","line":2,"quote":"new line","side":"RIGHT"}}]}`,
@@ -126,8 +119,6 @@ func TestCheckReviewDiagramWarnings(t *testing.T) {
 	}
 }
 
-// TestCheckReviewAcceptsAWellFormedDiagram proves a complete diagram draws no
-// problem at all, so the warning code tracks the defect and not the feature.
 func TestCheckReviewAcceptsAWellFormedDiagram(t *testing.T) {
 	t.Parallel()
 	withEdge := `,"diagram":{"type":"flow","nodes":[` +
@@ -142,8 +133,6 @@ func TestCheckReviewAcceptsAWellFormedDiagram(t *testing.T) {
 	}
 }
 
-// TestCheckReviewDiagramNullIsAbsent proves the normalizer drops an explicit
-// null, the way it does for every other optional root key.
 func TestCheckReviewDiagramNullIsAbsent(t *testing.T) {
 	t.Parallel()
 	raw := []byte(checkReview(`,"diagram":null`))
@@ -162,8 +151,6 @@ func TestCheckReviewDiagramNullIsAbsent(t *testing.T) {
 	}
 }
 
-// assertDiagramWarningOnly proves the review carries diagram-invalid at path,
-// that every diagram problem is a warning, and that no shape error rode along.
 func assertDiagramWarningOnly(t *testing.T, res recordcore.CheckResult, path string) {
 	t.Helper()
 	if !hasProblem(res, path, core.ProblemCodeDiagramInvalid) {

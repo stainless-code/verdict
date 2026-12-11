@@ -9,10 +9,6 @@ import (
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 )
 
-// FuzzCheckReview keeps the pure checker total over arbitrary agent bytes:
-// it never panics, never returns more than the published cap, and only emits
-// codes from the published enum.
-//
 //nolint:revive // the fuzz body is one assertion block
 func FuzzCheckReview(f *testing.F) {
 	f.Add([]byte(`{"schema_version":"1","body":"> ✅ body","comments":[]}`), checkDiff)
@@ -35,9 +31,6 @@ func FuzzCheckReview(f *testing.F) {
 	})
 }
 
-// FuzzNormalizeReview keeps the normalizer total and idempotent over arbitrary
-// agent bytes: it never panics, only emits published repair codes, and a second
-// pass changes nothing.
 func FuzzNormalizeReview(f *testing.F) {
 	f.Add([]byte(`{"schema_version":"1","body":"> ✅ body","comments":[]}`))
 	f.Add([]byte("```json\n{\"body\":\"> ✅ body\"}\n```"))
@@ -51,8 +44,6 @@ func FuzzNormalizeReview(f *testing.F) {
 	})
 }
 
-// checkNormalizedIdempotent proves one normalize pass is total and the
-// second pass changes nothing.
 func checkNormalizedIdempotent(t *testing.T, review []byte) {
 	t.Helper()
 	once, repairs := recordcore.NormalizeReview(review)

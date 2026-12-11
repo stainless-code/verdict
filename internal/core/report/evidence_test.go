@@ -30,7 +30,6 @@ func writeRecordWithEvidence(t *testing.T, ev *core.EvidenceReceipt) {
 	writeFile(t, ".verdict/state/5101/record.json", string(raw))
 }
 
-// runGateExitCode runs the gate verb, the only verb that gates the exit.
 func runGateExitCode(t *testing.T, args ...string) int {
 	t.Helper()
 	var out, diag bytes.Buffer
@@ -150,8 +149,6 @@ func TestEvidenceGateMissingIsUnknown(t *testing.T) {
 	if code := runGateExitCode(t, "--max-severity", "important", "--live", "skip", "--coverage", "warn"); code != cli.ExitRefused {
 		t.Fatalf("gate CLI exit = %d, want %d", code, cli.ExitRefused)
 	}
-	// R3: no legacy path. A bundle with no receipt may not read as approved
-	// beside the failing gate dimension.
 	requireApproval(t, resp, false, true, "review-insufficient: evidence receipt missing for head aaaaaaa")
 }
 
@@ -238,8 +235,6 @@ func TestEvidenceAdvisoryReportWarnsAndNeverFails(t *testing.T) {
 	}
 }
 
-// requireApproval asserts the report's approval decision, which a reviewer
-// reads beside the gate: a withheld gate may never sit next to an approval.
 func requireApproval(t *testing.T, resp *reportcore.Response, approved, insufficient bool, reason string) {
 	t.Helper()
 	got := resp.Data.Approval
@@ -252,8 +247,6 @@ func requireApproval(t *testing.T, resp *reportcore.Response, approved, insuffic
 	}
 }
 
-// TestEvidenceGateCountsOmittedGaps proves the gate's tally is every gap the
-// receipt reports, the omitted ones included, not the listed ones.
 func TestEvidenceGateCountsOmittedGaps(t *testing.T) {
 	req := fixture(t, "[]")
 	var ev core.EvidenceReceipt

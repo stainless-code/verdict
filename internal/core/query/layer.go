@@ -1,7 +1,6 @@
 // Package query is verdict's read model: it composes every served view from
 // the same verb services the CLI calls, records the artifacts each view read,
-// and returns one transport-neutral [View]. Transports render the envelope;
-// the layer never does.
+// and returns one transport-neutral [View].
 package query
 
 import (
@@ -32,15 +31,10 @@ const (
 	DefaultMaxBundles = 500
 	// DefaultSweep is the fingerprint interval for catching in-place edits.
 	DefaultSweep = 30 * time.Second
-	// rootIDLen is the visible root identity width: 12 hex characters, the
-	// same shape a bundle sig prefix uses.
-	rootIDLen = 12
-	// defaultCheck is the gate tier a detail composes: the spec's default.
+	rootIDLen    = 12
 	defaultCheck = "critical"
-	// slashSep is the portable separator every wire path uses.
-	slashSep = "/"
-	// parentDir is the one relative path segment that leaves the root.
-	parentDir = ".."
+	slashSep     = "/"
+	parentDir    = ".."
 )
 
 // Source is one artifact a view was composed from: the serving root, the
@@ -55,7 +49,7 @@ type Source struct {
 }
 
 // ErrRow is one bundle failure a composed view tolerated: a corrupt store, a
-// refused patch, or a feed it could not read. It never replaces a row.
+// refused patch, or a feed it could not read.
 type ErrRow struct {
 	Root    string `json:"root"`
 	Bundle  string `json:"bundle"`
@@ -96,13 +90,10 @@ type Snapshot struct {
 
 // Options are the layer's resolved serve flags.
 type Options struct {
-	Stat    func(string) (os.FileInfo, error)
-	ReadDir func(string) ([]os.DirEntry, error)
-	Clock   func() time.Time
-	Check   string
-	// Verb names the caller actually running (serve, dashboard, mcp, …) at
-	// the head of every warning and refusal this layer composes; empty
-	// reads as serve, the spelling existing serve output pins.
+	Stat       func(string) (os.FileInfo, error)
+	ReadDir    func(string) ([]os.DirEntry, error)
+	Clock      func() time.Time
+	Check      string
 	Verb       string
 	NoWatch    bool
 	MaxBundles int
@@ -110,7 +101,6 @@ type Options struct {
 	Sweep      time.Duration
 }
 
-// defaultVerb is the caller a layer names when none was supplied.
 const defaultVerb = "serve"
 
 func verbOrDefault(verb string) string {
@@ -120,24 +110,21 @@ func verbOrDefault(verb string) string {
 	return verb
 }
 
-// Layer is the in-memory read model. Its cache is a derived optimisation,
-// never a source of truth: the stamp comparison rebuilds a stale entry.
+// Layer is the in-memory read model.
 type Layer struct { //nolint:govet // fields group by role (options, read seams, derived state), not alignment
-	version    string
-	discovery  Discovery
-	roots      []Root
-	runtime    *core.Runtime
-	verb       string
-	check      string
-	maxBundles int
-	noWatch    bool
-	interval   time.Duration
-	sweep      time.Duration
-	stat       func(string) (os.FileInfo, error)
-	readDir    func(string) ([]os.DirEntry, error)
-	clock      func() time.Time
-	// stampFn reads a bundle's cache stamp; a test replaces it to observe the
-	// read a canceled request must never make.
+	version          string
+	discovery        Discovery
+	roots            []Root
+	runtime          *core.Runtime
+	verb             string
+	check            string
+	maxBundles       int
+	noWatch          bool
+	interval         time.Duration
+	sweep            time.Duration
+	stat             func(string) (os.FileInfo, error)
+	readDir          func(string) ([]os.DirEntry, error)
+	clock            func() time.Time
 	beforeThreadRead func(string)
 	stampFn          func(Root, string) (stamp, bool)
 	mu               sync.Mutex
@@ -168,13 +155,10 @@ func New(s Snapshot, o Options) *Layer { //nolint:gocritic // public API keeps t
 	return layer
 }
 
-// prefixed names this layer's caller at the head of one composed line, so
-// a dashboard run never reports a warning as serve's.
 func (l *Layer) prefixed(line string) string {
 	return l.verb + ": " + line
 }
 
-// applyDefaults fills the zero values the constructor accepts.
 func (l *Layer) applyDefaults() {
 	if l.version == "" {
 		l.version = core.VersionUnknown
@@ -209,7 +193,6 @@ func (l *Layer) applyWatchDefaults() {
 	}
 }
 
-// normalizeRoots makes every served root absolute and dedupes by identity.
 func normalizeRoots(roots []Root) []Root {
 	out := make([]Root, 0, len(roots))
 	seen := map[string]bool{}
@@ -228,15 +211,12 @@ func normalizeRoots(roots []Root) []Root {
 	return out
 }
 
-// RootID derives the 12-hex identity a route addresses a root by. Windows
-// volume letters and separators normalize first, so C:\work, c:/work, and a
-// trailing separator hash to one id.
+// RootID derives the 12-hex identity a route addresses a root by.
 func RootID(root string) string {
 	sum := sha256.Sum256([]byte(rootIdentity(root)))
 	return hex.EncodeToString(sum[:])[:rootIDLen]
 }
 
-// rootIdentity normalizes one root path spelling before hashing.
 func rootIdentity(root string) string {
 	clean := strings.ReplaceAll(root, `\`, slashSep)
 	clean = path.Clean(clean)
@@ -246,7 +226,6 @@ func rootIdentity(root string) string {
 	return clean
 }
 
-// now reads the injected clock, defaulting to the wall clock.
 func (l *Layer) now() time.Time {
 	if l.runtime != nil && l.runtime.Now != nil {
 		return l.runtime.Now()
@@ -254,7 +233,6 @@ func (l *Layer) now() time.Time {
 	return time.Now()
 }
 
-// runtimeFor clones the injection seam so one compose cannot mutate another.
 func (l *Layer) runtimeFor() *core.Runtime {
 	rt := &core.Runtime{}
 	if l.runtime != nil {
@@ -264,12 +242,10 @@ func (l *Layer) runtimeFor() *core.Runtime {
 	return rt
 }
 
-// newView starts a view at the injected clock.
 func (l *Layer) newView() *View {
 	return &View{At: core.NowUTC(l.now())}
 }
 
-// rootByID resolves one route id.
 func (l *Layer) rootByID(id string) (Root, bool) {
 	for _, root := range l.roots {
 		if root.ID == id {
@@ -279,11 +255,6 @@ func (l *Layer) rootByID(id string) (Root, bool) {
 	return Root{}, false
 }
 
-// resolve maps one bundle name onto its discovered directory. The shared
-// bundle-name guard decides what a name may be, so the route and the CLI
-// refuse the same spellings; a name outside the discovered set is not found.
-// A name whose ResolveBundleDir answer points at a sibling is refused
-// bundle-ambiguous instead of reading that sibling.
 func (l *Layer) resolve(root Root, bundle string) (string, bool, *core.RefusalError) {
 	names, _, _ := l.listBundles(root)
 	return l.resolveAmong(root, bundle, bundleSet(names))
@@ -297,9 +268,6 @@ func bundleSet(names []string) map[string]bool {
 	return set
 }
 
-// resolveAmong maps one bundle name onto its directory against the names a
-// listing already discovered, so one request scans the state directory once
-// however many rows it composes.
 func (l *Layer) resolveAmong(root Root, bundle string, names map[string]bool) (string, bool, *core.RefusalError) {
 	dir, ref := readcommon.ResolveBundleDir(root.Path, bundle)
 	if ref != nil {
@@ -328,9 +296,6 @@ func (l *Layer) resolveAmong(root Root, bundle string, names map[string]bool) (s
 	return dir, true, nil
 }
 
-// outsideRoot refuses a bundle whose directory resolves outside the served
-// root: a committed .verdict or .verdict/state symlink must not let one
-// repository serve another's bundles.
 func (l *Layer) outsideRoot(bundle string) *core.RefusalError {
 	return &core.RefusalError{
 		Code:    config.CodeBadConfig,
@@ -338,17 +303,12 @@ func (l *Layer) outsideRoot(bundle string) *core.RefusalError {
 	}
 }
 
-// storeOutsideError is readStore's refusal of a home outside the served root.
 type storeOutsideError struct{}
 
 func (storeOutsideError) Error() string { return "resolves outside this served root" }
 
-// errStoreOutside is the one storeOutsideError value [errors.Is] matches.
 var errStoreOutside error = storeOutsideError{}
 
-// readStore lists a root's bundle home. It is the one gate every reader of
-// the home passes (the listing, the watcher), so none can follow a committed
-// .verdict or .verdict/state symlink out of the root.
 func (l *Layer) readStore(root Root) ([]os.DirEntry, error) {
 	if ref := l.rootTrust(root); ref != nil {
 		return nil, ref
@@ -359,11 +319,6 @@ func (l *Layer) readStore(root Root) ([]os.DirEntry, error) {
 	return l.readDir(readcommon.StateDir(root.Path))
 }
 
-// storeOutside reports a bundle home that exists but resolves outside the
-// served root, so every name addressed through it refuses typed instead of
-// reading as not found. An absent home is not outside: it serves nothing.
-// Threat model: committed symlinks are refused here; one swapped in after
-// this check needs a live local writer who can already read the target.
 func storeOutside(root Root) bool {
 	state := readcommon.StateDir(root.Path)
 	if _, err := os.Lstat(filepath.FromSlash(state)); err != nil {
@@ -372,7 +327,6 @@ func storeOutside(root Root) bool {
 	return !insideRoot(root.Path, state)
 }
 
-// compose runs the report service with the offline posture the spec fixes.
 func (l *Layer) compose(
 	ctx context.Context, root Root, bundle, dir string, flags *reportcore.Flags,
 ) (*reportcore.Response, *core.RefusalError) {
@@ -390,33 +344,25 @@ func (l *Layer) compose(
 	return reportcore.Run(ctx, req)
 }
 
-// inboxFlags compose one inbox row: every status and kind, the offline live
-// posture, and the cost rollup.
 func inboxFlags() reportcore.Flags {
 	return reportcore.Flags{Status: "all", Kind: "all", Live: "skip", Cost: true}
 }
 
-// detailFlags compose one detail: the inbox flags plus the requested tier.
 func (l *Layer) detailFlags() reportcore.Flags {
 	flags := inboxFlags()
 	flags.Check = l.check
 	return flags
 }
 
-// errRow builds one tolerated failure row.
 func errRow(root Root, bundle, code, message string) ErrRow {
 	return ErrRow{Root: root.ID, Bundle: bundle, Code: code, Message: message}
 }
 
-// listBundles reads one root's state directory: sorted directory names that
-// are addressable bundle slugs, truncated at the bundle cap. An absent home is
-// empty; a file sitting at the store path and a home that will not list are
-// each one corrupt-store row naming it. The directory test comes from Stat
-// rather than ReadDir because Windows reports a regular file opened as a
-// directory as [fs.ErrNotExist], which would read a file sitting at the store
-// path as an empty root.
 func (l *Layer) listBundles(root Root) ([]string, bool, []ErrRow) {
 	state := readcommon.StateDir(root.Path)
+	// The directory test comes from Stat rather than ReadDir because Windows
+	// reports a regular file opened as a directory as [fs.ErrNotExist], which
+	// would read a file sitting at the store path as an empty root.
 	info, err := l.stat(state)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
@@ -441,13 +387,10 @@ func (l *Layer) listBundles(root Root) ([]string, bool, []ErrRow) {
 	return names, truncated, nil
 }
 
-// corruptRoot reports one root whose bundle home will not list.
 func corruptRoot(root Root, message string) []ErrRow {
 	return []ErrRow{errRow(root, "", "corrupt-store", message)}
 }
 
-// bundleNames keeps the addressable bundle directories in readdir order,
-// asking the shared guard the same question every verb asks.
 func bundleNames(root Root, entries []os.DirEntry) []string {
 	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
@@ -462,7 +405,6 @@ func bundleNames(root Root, entries []os.DirEntry) []string {
 	return names
 }
 
-// capBundles applies the bundle cap and reports whether it truncated.
 func (l *Layer) capBundles(names []string) ([]string, bool) {
 	if len(names) <= l.maxBundles {
 		return names, false
@@ -470,14 +412,10 @@ func (l *Layer) capBundles(names []string) ([]string, bool) {
 	return names[:l.maxBundles], true
 }
 
-// bundleRepo names the repository a bundle belongs to. The parsing lives in
-// readcommon so every surface folds a review URL the same way.
 func bundleRepo(dir string) string {
 	return readcommon.BundleProject(dir)
 }
 
-// numericPr reads a bundle name as the envelope's numeric pr, null when the
-// name is not a number (a local or corpus slug).
 func numericPr(bundle string) any {
 	if n, err := strconv.Atoi(bundle); err == nil && n >= 0 {
 		return n
@@ -485,13 +423,10 @@ func numericPr(bundle string) any {
 	return nil
 }
 
-// bundleDir is the root-relative bundle path a row and report carry.
 func bundleDir(bundle string) string {
 	return filepath.ToSlash(filepath.Join(config.VerdictDir, config.StateDirName, bundle))
 }
 
-// postModel reads the agent model triple's model name from post.json, null
-// when the receipt is absent or carries none.
 func postModel(dir string) any {
 	record := readcommon.PostRecord(dir)
 	if record == nil {
@@ -503,7 +438,6 @@ func postModel(dir string) any {
 	return nil
 }
 
-// nullableString renders a nullable string field.
 func nullableString(value *string) any {
 	if value == nil {
 		return nil
@@ -511,9 +445,6 @@ func nullableString(value *string) any {
 	return *value
 }
 
-// normalizeReportData renders report data and makes dir root-relative: the
-// CLI run from the repository root prints the same path, so the served data
-// stays byte-identical.
 func normalizeReportData(root string, data *core.ReportData) *jq.Obj {
 	wire := data.Wire()
 	normalizeRootPath(root, wire, "dir")
@@ -523,8 +454,6 @@ func normalizeReportData(root string, data *core.ReportData) *jq.Obj {
 	return wire
 }
 
-// fieldOf walks a nested comparison object down a key path, reporting the
-// final object when every step is one.
 func fieldOf(obj *jq.Obj, keys ...string) (*jq.Obj, bool) {
 	current := obj
 	for _, key := range keys {
@@ -541,9 +470,6 @@ func fieldOf(obj *jq.Obj, keys ...string) (*jq.Obj, bool) {
 	return current, true
 }
 
-// normalizeRootPath rewrites one object's path field to root-relative form
-// when it lives under root, so a served run from another directory prints the
-// same spelling a CLI run from the root does.
 func normalizeRootPath(root string, obj *jq.Obj, key string) {
 	value, ok := obj.Get(key)
 	if !ok {
@@ -560,7 +486,6 @@ func normalizeRootPath(root string, obj *jq.Obj, key string) {
 	obj.Set(key, filepath.ToSlash(rel))
 }
 
-// sourceWire renders one source in the published key order.
 func sourceWire(source Source) *jq.Obj {
 	return jq.NewObj(
 		"root", source.Root,
@@ -571,7 +496,6 @@ func sourceWire(source Source) *jq.Obj {
 	)
 }
 
-// sourcesWire renders sources in the published array shape.
 func sourcesWire(sources []Source) []any {
 	out := make([]any, 0, len(sources))
 	for _, source := range sources {
@@ -580,7 +504,6 @@ func sourcesWire(sources []Source) []any {
 	return out
 }
 
-// errorsWire renders tolerated failures in the published array shape.
 func errorsWire(rows []ErrRow) []any {
 	out := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -620,8 +543,6 @@ func mergeSources(left, right []Source) []Source {
 	return out
 }
 
-// threadView reads one bundle's thread feed. A missing feed is absence, not
-// an error; an unreadable or wrong-version feed is a tolerated error row.
 func (l *Layer) threadView(root Root, bundle, dir string) (any, *ErrRow) {
 	feedPath := dir + slashSep + threadscore.KeyThreadsJSON
 	info, err := os.Lstat(feedPath)
@@ -642,9 +563,6 @@ func (l *Layer) threadView(root Root, bundle, dir string) (any, *ErrRow) {
 	return feed.Wire(), nil
 }
 
-// artifactNames is the bundle inventory the evidence ledger reports, in the
-// order a reader expects: the store first, then the receipts, then the raw
-// inputs.
 var artifactNames = []string{
 	"findings.json",
 	"PR.json",
@@ -663,8 +581,6 @@ var artifactNames = []string{
 	"chunks/manifest.json",
 }
 
-// artifacts renders the ledger: every inventoried name with its presence and,
-// when present, the hash and size the source list already carries.
 func artifacts(bundle string, sources []Source) []any {
 	byPath := make(map[string]Source, len(sources))
 	for _, source := range sources {
@@ -689,8 +605,6 @@ func artifacts(bundle string, sources []Source) []any {
 	return out
 }
 
-// digestBytes hashes one capped read. It never allocates a second copy of the
-// bytes: the hash is the only thing a Source keeps.
 func digestBytes(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])

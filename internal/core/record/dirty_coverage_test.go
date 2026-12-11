@@ -27,8 +27,6 @@ func dirtyCoverageBundle(t *testing.T, attestation string) {
 	testkit.WriteFile(t, dirtyCoverageDir+"/source.json", dirtyCoverageSource)
 }
 
-// TestRequiredCoverageDirtyLocalEmptyReview requires attestation before
-// a dirty review can be recorded.
 func TestRequiredCoverageDirtyLocalEmptyReview(t *testing.T) {
 	dirtyCoverageBundle(t, `[]`)
 	ref := runDirtyCoverage(t, &dirtyDiffCommander{diff: coverageDiff})
@@ -37,8 +35,6 @@ func TestRequiredCoverageDirtyLocalEmptyReview(t *testing.T) {
 	}
 }
 
-// TestRequiredCoverageDirtyLocalBundle binds required coverage to matching
-// bundle and receipt diff identities.
 func TestRequiredCoverageDirtyLocalBundle(t *testing.T) {
 	dirtyCoverageBundle(t, `[{"file":"notes.txt","ranges":"all"}]`)
 	if ref := runDirtyCoverage(t, &dirtyDiffCommander{diff: coverageDiff}); ref != nil {
@@ -93,7 +89,6 @@ func runDirtyCoverage(t *testing.T, cmd core.Commander) *core.RefusalError {
 	return ref
 }
 
-// TestDirtyCoverageEditAfterFetch refuses stale record and gate operations.
 func TestDirtyCoverageEditAfterFetch(t *testing.T) {
 	dirtyCoverageBundle(t, `[{"file":"notes.txt","ranges":"all"}]`)
 	cmd := &dirtyDiffCommander{diff: coverageDiff}
@@ -120,9 +115,6 @@ func (c cancelOnRunCommander) Run(ctx context.Context, _ *core.Command) (core.Re
 	return core.Result{}, ctx.Err()
 }
 
-// TestRecordLocalFreshCancelReportsCanceled pins GO-CLI-05 on the dirty-local
-// freshness check: canceling ctx during `git diff HEAD` returns `canceled`
-// (exit 3), never `coverage-stale` (exit 1).
 func TestRecordLocalFreshCancelReportsCanceled(t *testing.T) {
 	dirtyCoverageBundle(t, `[{"file":"notes.txt","ranges":"all"}]`)
 	ctx, cancel := context.WithCancel(t.Context())

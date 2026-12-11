@@ -14,22 +14,17 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
-// recorder captures the human and warning lines a service emits.
 type recorder struct {
 	lines    []string
 	warnings []string
 }
 
-// Human records one line.
 func (r *recorder) Human(line string) { r.lines = append(r.lines, line) }
 
-// Warn records one warning.
 func (r *recorder) Warn(line string) { r.warnings = append(r.warnings, line) }
 
-// Diag is a no-op for the recorder.
 func (*recorder) Diag(string) {}
 
-// TestMineExclusions proves every whole-fix exclusion is counted, not refused.
 func TestMineExclusions(t *testing.T) {
 	t.Parallel()
 	tests := []struct { //nolint:govet // test table readability
@@ -55,8 +50,6 @@ func TestMineExclusions(t *testing.T) {
 	}
 }
 
-// checkExclusion proves one fixture yields exactly its skip row: the reason,
-// the position of a line-level exclusion, and the fix.
 func checkExclusion(t *testing.T, build func(*testing.T) (*repo, string), wantReason, wantDetail, wantFix string) {
 	t.Helper()
 	r, base := build(t)
@@ -74,7 +67,6 @@ func checkExclusion(t *testing.T, build func(*testing.T) (*repo, string), wantRe
 	}
 }
 
-// vendorFixture changes a vendored line.
 func vendorFixture(t *testing.T) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -89,7 +81,6 @@ func vendorFixture(t *testing.T) (*repo, string) {
 	return r, base
 }
 
-// nodeModulesFixture changes a dependency file.
 func nodeModulesFixture(t *testing.T) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -104,7 +95,6 @@ func nodeModulesFixture(t *testing.T) (*repo, string) {
 	return r, base
 }
 
-// thirdPartyFixture changes a vendored third-party file.
 func thirdPartyFixture(t *testing.T) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -119,7 +109,6 @@ func thirdPartyFixture(t *testing.T) (*repo, string) {
 	return r, base
 }
 
-// generatedFixture changes a generated line.
 func generatedFixture(t *testing.T) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -134,7 +123,6 @@ func generatedFixture(t *testing.T) (*repo, string) {
 	return r, base
 }
 
-// wideFixture changes six files.
 func wideFixture(t *testing.T) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -153,7 +141,6 @@ func wideFixture(t *testing.T) (*repo, string) {
 	return r, base
 }
 
-// docsFixture changes only a documentation file.
 func docsFixture(t *testing.T) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -165,7 +152,6 @@ func docsFixture(t *testing.T) (*repo, string) {
 	return r, base
 }
 
-// addedOnlyFixture adds a line without deleting one.
 func addedOnlyFixture(t *testing.T) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -175,7 +161,6 @@ func addedOnlyFixture(t *testing.T) (*repo, string) {
 	return r, base
 }
 
-// binaryFixture changes a binary file.
 func binaryFixture(t *testing.T) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -192,8 +177,6 @@ func binaryFixture(t *testing.T) (*repo, string) {
 	return r, base
 }
 
-// TestMineTwoCandidates pins the published order and the human rendering.
-//
 //nolint:revive // ordering, human lines, and the rerun read as one leg
 func TestMineTwoCandidates(t *testing.T) {
 	t.Parallel()
@@ -240,7 +223,6 @@ func TestMineTwoCandidates(t *testing.T) {
 	}
 }
 
-// TestMineDuration resolves a calendar span against --until's commit date.
 func TestMineDuration(t *testing.T) {
 	t.Parallel()
 	r, base := twoCandidateRepo(t)
@@ -259,9 +241,6 @@ func TestMineDuration(t *testing.T) {
 	}
 }
 
-// TestMineArtifacts pins run.json's resolution and mine.json's timestamp-free
-// contract.
-//
 //nolint:revive,cyclop // one artifact contract, asserted inline
 func TestMineArtifacts(t *testing.T) {
 	t.Parallel()
@@ -308,8 +287,6 @@ func TestMineArtifacts(t *testing.T) {
 	}
 }
 
-// TestMineMergeParent proves a merge introducer expands through its second
-// parent, and that the conflict text then fails the anchor honestly.
 func TestMineMergeParent(t *testing.T) {
 	t.Parallel()
 	r, base, feature, merge, fix := conflictRepo(t)
@@ -336,8 +313,6 @@ func TestMineMergeParent(t *testing.T) {
 	}
 }
 
-// TestMineRefusals pins every window and run-id refusal.
-//
 //nolint:revive // the refusal matrix reads as one block
 func TestMineRefusals(t *testing.T) {
 	t.Parallel()
@@ -371,9 +346,6 @@ func TestMineRefusals(t *testing.T) {
 	}
 }
 
-// TestMineRunIDCap proves the miner applies replay's id rule: the longest id a
-// bundle name has room for mines, one byte more refuses before anything is
-// written, and an over-long id derived from --since refuses with the way out.
 func TestMineRunIDCap(t *testing.T) {
 	t.Parallel()
 	r, base := twoCandidateRepo(t)
@@ -393,8 +365,6 @@ func TestMineRunIDCap(t *testing.T) {
 	}
 }
 
-// TestMineDerivedRunIDRefuses proves a long --since ref refuses instead of
-// deriving an id replay would reject.
 func TestMineDerivedRunIDRefuses(t *testing.T) {
 	t.Parallel()
 	r, base := twoCandidateRepo(t)
@@ -415,7 +385,6 @@ func TestMineDerivedRunIDRefuses(t *testing.T) {
 	}
 }
 
-// TestMineRunMismatch proves an existing run with another resolution refuses.
 func TestMineRunMismatch(t *testing.T) {
 	t.Parallel()
 	r, _ := twoCandidateRepo(t)
@@ -430,7 +399,6 @@ func TestMineRunMismatch(t *testing.T) {
 	}
 }
 
-// TestMineCorruptRun proves an unreadable run.json is a typed store refusal.
 func TestMineCorruptRun(t *testing.T) {
 	t.Parallel()
 	r, _ := twoCandidateRepo(t)

@@ -19,12 +19,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// python is what the probes below are written in: bash opens no unix socket
-// and makes no system call by number.
 const python = "/usr/bin/python3"
 
-// socketProbe tries the host's sockets, then what a test suite does of its
-// own: a pair, and a server on its own loopback.
 const socketProbe = `import errno, socket, sys
 def dial(name, address):
     try:
@@ -45,7 +41,6 @@ socket.create_connection(server.getsockname(), 5)
 print("tcp=connected")
 `
 
-// keyProbe reads a key by its serial number, then adds and requests one.
 const keyProbe = `import ctypes, errno, os, sys
 libc = ctypes.CDLL(None, use_errno=True)
 add, request, keyctl = {"x86_64": (248, 249, 250), "aarch64": (217, 218, 219)}[os.uname().machine]
@@ -64,8 +59,6 @@ if call("request_key", request, b"user", b"verdict-test-absent", None, 0) >= 0:
     print("request_key=found")
 `
 
-// hostSockets is a filesystem socket in dir and an abstract one, both
-// answering on the host.
 func hostSockets(t *testing.T, dir string) (file, abstract string) {
 	t.Helper()
 	file = filepath.Join(dir, "s")
@@ -75,8 +68,6 @@ func hostSockets(t *testing.T, dir string) (file, abstract string) {
 	return file, abstract
 }
 
-// answerOn listens on a unix address until the test ends, greeting whoever
-// connects.
 func answerOn(t *testing.T, address string) {
 	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", address)
@@ -96,8 +87,6 @@ func answerOn(t *testing.T, address string) {
 	}()
 }
 
-// verified runs vcmd as verify does, gate and all, in the full sandbox of a
-// run whose own HOME and verdict HOME are home, with extra in its environment.
 func verified(t *testing.T, home, script, vcmd string, extra ...string) core.Result {
 	t.Helper()
 	root := t.TempDir()
@@ -134,9 +123,6 @@ func requireOutput(t *testing.T, res core.Result, want string) {
 	}
 }
 
-// TestBwrapReachesNoHostSocket: a read-only mount stops no connect, so a
-// daemon's socket anywhere in view would answer the command. What a command
-// does of its own still works.
 func TestBwrapReachesNoHostSocket(t *testing.T) {
 	requireProbes(t)
 	home := homeOutsideTmp(t)
@@ -145,8 +131,6 @@ func TestBwrapReachesNoHostSocket(t *testing.T) {
 	requireOutput(t, res, "file=EPERM\nabstract=EPERM\npair=x\ntcp=connected\n")
 }
 
-// TestBwrapUnixSocketsAreTheOperatorsToOpen: the settings file opens unix
-// sockets, and an abstract one still belongs to the host's network.
 func TestBwrapUnixSocketsAreTheOperatorsToOpen(t *testing.T) {
 	requireProbes(t)
 	home := homeOutsideTmp(t)
@@ -157,10 +141,6 @@ func TestBwrapUnixSocketsAreTheOperatorsToOpen(t *testing.T) {
 	requireOutput(t, res, "file=reached\nabstract=ECONNREFUSED\npair=x\ntcp=connected\n")
 }
 
-// plantKey puts a key where a login stored in the keyring would be: made in
-// this thread's session keyring, where alone its owner may open it to this
-// user's other processes, then linked into the user's. A child outside any
-// sandbox proves it reads it.
 func plantKey(t *testing.T) string {
 	t.Helper()
 	const (
@@ -182,8 +162,6 @@ func plantKey(t *testing.T) string {
 	if errno != 0 {
 		testenv.SkipMechanismf(t, "no kernel keyring here: %v", errno)
 	}
-	// Revoked, not unlinked: the session keyring holds it too, and can outlive
-	// this process.
 	t.Cleanup(func() {
 		_, _, _ = syscall.Syscall(syscall.SYS_KEYCTL, revoke, key, 0) //nolint:errcheck // best effort
 	})
@@ -205,7 +183,6 @@ func plantKey(t *testing.T) string {
 	return serial
 }
 
-// TestBwrapReadsNoKeyOfTheSession: no mount hides a kernel keyring.
 func TestBwrapReadsNoKeyOfTheSession(t *testing.T) {
 	requireProbes(t)
 	serial := plantKey(t)
@@ -213,8 +190,6 @@ func TestBwrapReadsNoKeyOfTheSession(t *testing.T) {
 	requireOutput(t, res, "keyctl=EPERM\nadd_key=EPERM\nrequest_key=EPERM\n")
 }
 
-// TestBwrapHiddenCredentialDirectoriesTakeNoWrite: a writable memory
-// filesystem is memory a command fills with nothing counting it.
 func TestBwrapHiddenCredentialDirectoriesTakeNoWrite(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)
@@ -229,8 +204,6 @@ func TestBwrapHiddenCredentialDirectoriesTakeNoWrite(t *testing.T) {
 		".config/gh=read-only\n.config/gh holds 0\nown=writable\n")
 }
 
-// TestBwrapThatCannotLoadTheFilterRunsNothing: the command never runs without
-// it.
 func TestBwrapThatCannotLoadTheFilterRunsNothing(t *testing.T) {
 	t.Parallel()
 	root, home := t.TempDir(), t.TempDir()
@@ -248,10 +221,8 @@ func TestBwrapThatCannotLoadTheFilterRunsNothing(t *testing.T) {
 	}
 }
 
-// noSeccompHost stands in for a bubblewrap whose kernel loads no filter.
 type noSeccompHost struct{}
 
-// Run implements [core.Commander].
 func (noSeccompHost) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	if slices.Contains(cmd.Argv, "--seccomp") {
 		return core.Result{ExitCode: 1, Stderr: "bwrap: prctl(PR_SET_SECCOMP): Invalid argument\n"}, nil
@@ -259,8 +230,6 @@ func (noSeccompHost) Run(_ context.Context, cmd *core.Command) (core.Result, err
 	return core.Result{}, nil
 }
 
-// TestBwrapStartsWithAStoreInsideAStore: both stay hidden under the outer
-// cover, which takes no write.
 func TestBwrapStartsWithAStoreInsideAStore(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)
@@ -272,8 +241,6 @@ func TestBwrapStartsWithAStoreInsideAStore(t *testing.T) {
 	requireOutput(t, res, "0\nread-only\n")
 }
 
-// TestPlantedKeyEndsWithItsTest: the session keyring can outlive the test
-// process, and every key left in it counts against the user's quota.
 func TestPlantedKeyEndsWithItsTest(t *testing.T) {
 	requireProbes(t)
 	var serial string
@@ -294,11 +261,6 @@ func TestPlantedKeyEndsWithItsTest(t *testing.T) {
 	}
 }
 
-// TestReplayLaunchRefusesSocketsOpenedSinceItsCheck drives the launch path a
-// replayed check takes: its record kept unix sockets shut, and the settings
-// open them now, as an edit made after the up-front check leaves them. The
-// wrapper is refused before the command can run; with the setting off, the
-// same launch builds.
 func TestReplayLaunchRefusesSocketsOpenedSinceItsCheck(t *testing.T) {
 	requireBwrap(t)
 	if handed, ref := launchReplay(t, false); !handed || ref != nil {
@@ -311,9 +273,6 @@ func TestReplayLaunchRefusesSocketsOpenedSinceItsCheck(t *testing.T) {
 	requireBroaderSockets(t, ref, "group g2 did not run")
 }
 
-// launchReplay builds the wrapper for a replay of a check recorded in bwrap
-// with unix sockets shut, under settings that open them or not, and reports
-// whether a wrapper came back to run.
 func launchReplay(t *testing.T, open bool) (bool, *core.RefusalError) {
 	t.Helper()
 	home := homeOutsideTmp(t)

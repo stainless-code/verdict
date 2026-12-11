@@ -13,8 +13,6 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
-// otherOwnerEnv is the snapshot that makes the fixture checkout read as owned
-// by another uid, with the user's config scopes pinned to path.
 func otherOwnerEnv(path string) map[string]string {
 	return map[string]string{
 		"GIT_CONFIG_GLOBAL":               path,
@@ -23,9 +21,6 @@ func otherOwnerEnv(path string) map[string]string {
 	}
 }
 
-// TestMineHonoursUserSafeDirectory proves a checkout owned by another uid is
-// minable when the user's protected config trusts it: the trust is read with
-// the user's own git environment and forwarded into the scrubbed calls.
 func TestMineHonoursUserSafeDirectory(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)
@@ -37,7 +32,6 @@ func TestMineHonoursUserSafeDirectory(t *testing.T) {
 	}
 }
 
-// mineRefusal runs the canonical window against b and returns its refusal.
 func mineRefusal(t *testing.T, b bugRepo, env map[string]string) *core.RefusalError {
 	t.Helper()
 	_, ref := Run(t.Context(), &Request{
@@ -47,9 +41,6 @@ func mineRefusal(t *testing.T, b bugRepo, env map[string]string) *core.RefusalEr
 	return ref
 }
 
-// TestMineNamesDubiousOwnership proves a checkout git refuses to read is named
-// as git names it: the refusal carries git's own line instead of claiming the
-// path is not a repository.
 func TestMineNamesDubiousOwnership(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)
@@ -63,9 +54,6 @@ func TestMineNamesDubiousOwnership(t *testing.T) {
 	}
 }
 
-// TestMineHonoursSafeDirectoryReset proves a reset the user wrote after `*`
-// still narrows the list: dropping the empty value, or reordering the pair,
-// would grant a trust the user withdrew.
 func TestMineHonoursSafeDirectoryReset(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)
@@ -75,10 +63,6 @@ func TestMineHonoursSafeDirectoryReset(t *testing.T) {
 	}
 }
 
-// TestMineForwardsOnlySafeDirectory proves safe.directory is the only value
-// that crosses from the user's config: a global file that also sets
-// color.ui=always and a core.attributesFile no command-scope pin covers yields
-// the same mine.json bytes as one that sets neither.
 func TestMineForwardsOnlySafeDirectory(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)
@@ -97,9 +81,6 @@ func TestMineForwardsOnlySafeDirectory(t *testing.T) {
 	}
 }
 
-// TestMineForwardsSafeDirectoryArgv pins the argv and environments: both reads
-// carry the user's global config, and every mining call carries the user's
-// values as command scope ahead of the git pins while its config stays nulled.
 func TestMineForwardsSafeDirectoryArgv(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)
@@ -137,8 +118,6 @@ func TestMineForwardsSafeDirectoryArgv(t *testing.T) {
 	}
 }
 
-// checkReadConfig proves one safe.directory read carries the user's global
-// config rather than the nulled one.
 func checkReadConfig(t *testing.T, argv []string, env map[string]string, global string) {
 	t.Helper()
 	if got := env["GIT_CONFIG_GLOBAL"]; got != global {
@@ -146,8 +125,6 @@ func checkReadConfig(t *testing.T, argv []string, env map[string]string, global 
 	}
 }
 
-// checkForwardedCall proves one mining call carries the forwarded values as
-// command scope ahead of the git pins while its own config stays nulled.
 func checkForwardedCall(t *testing.T, argv []string, env map[string]string) {
 	t.Helper()
 	if len(argv) < 3 {
@@ -166,9 +143,6 @@ func checkForwardedCall(t *testing.T, argv []string, env map[string]string) {
 	}
 }
 
-// TestSplitTrustKeepsEmptyReset proves an empty value survives the parse in
-// its position: git reads it as resetting the list, so dropping it would widen
-// the trust the miner forwards.
 func TestSplitTrustKeepsEmptyReset(t *testing.T) {
 	t.Parallel()
 	if got, want := splitTrust(""), []string(nil); !slices.Equal(got, want) {

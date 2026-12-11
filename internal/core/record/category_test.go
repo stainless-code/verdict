@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// categoryComment renders one store-contract comment carrying raw category
-// JSON (a quoted value, null, or absent).
 func categoryComment(t *testing.T, cat string) string {
 	t.Helper()
 	extra := ""
@@ -33,8 +31,6 @@ func categoryReview(t *testing.T, cats ...string) string {
 		strings.Join(comments, ",") + `]}`
 }
 
-// noteCategory records one stored entry's category label for the round-trip
-// assertion: an explicit null reads as "null", a missing key fails the test.
 func noteCategory(t *testing.T, seen map[string]bool, e map[string]any) {
 	t.Helper()
 	v, ok := e["category"]
@@ -54,9 +50,6 @@ func noteCategory(t *testing.T, seen map[string]bool, e map[string]any) {
 	seen[s] = true
 }
 
-// TestCategoryRoundTrip proves all eight values plus explicit null survive
-// review.json into findings.json, and that category wires immediately after
-// severity on fresh entries.
 func TestCategoryRoundTrip(t *testing.T) {
 	cats := []string{`"logic"`, `"edge-case"`, `"security"`, `"performance"`, `"accidental-commit"`, `"style"`, `"docs"`, `"other"`, `null`}
 	writeStoreBundle(t, "local-cat", categoryReview(t, cats...))
@@ -80,8 +73,6 @@ func TestCategoryRoundTrip(t *testing.T) {
 	checkWireOrder(t, ".verdict/state/local-cat/findings.json")
 }
 
-// checkWireOrder proves category wires immediately after severity on fresh
-// entries, before the sig tail.
 func checkWireOrder(t *testing.T, path string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -95,8 +86,6 @@ func checkWireOrder(t *testing.T, path string) {
 	}
 }
 
-// TestCategoryNotInSig proves adding or changing a category never forks a
-// finding's identity.
 func TestCategoryNotInSig(t *testing.T) {
 	writeStoreBundle(t, "local-sigcat", categoryReview(t, "absent"))
 	if _, ref := recordcore.Run(context.Background(), recordRequest(t, &testkit.Collector{}, "local-sigcat")); ref != nil {
@@ -116,8 +105,6 @@ func TestCategoryNotInSig(t *testing.T) {
 	}
 }
 
-// runBadCategory records one review carrying an unknown category and returns
-// the response plus the warnings the run reported.
 func runBadCategory(t *testing.T, slug string, dryRun bool) (*recordcore.Response, []string) {
 	t.Helper()
 	writeStoreBundle(t, slug, categoryReview(t, `"sec"`))
@@ -131,7 +118,6 @@ func runBadCategory(t *testing.T, slug string, dryRun bool) (*recordcore.Respons
 	return resp, c.Warnings
 }
 
-// countWarnings counts warnings containing want.
 func countWarnings(warns []string, want string) int {
 	n := 0
 	for _, w := range warns {
@@ -142,8 +128,6 @@ func countWarnings(warns []string, want string) int {
 	return n
 }
 
-// TestUnknownCategoryWarnsNull proves a taxonomy typo warns once and stores
-// null while the review still posts.
 func TestUnknownCategoryWarnsNull(t *testing.T) {
 	resp, warns := runBadCategory(t, "local-badcat", false)
 	if n := countWarnings(warns, `unknown category "sec"`); n != 1 {
@@ -161,8 +145,6 @@ func TestUnknownCategoryWarnsNull(t *testing.T) {
 	}
 }
 
-// TestUnknownCategoryWarnsNullDryRun proves the same warn-once contract on
-// the record --dry-run path, which writes no store.
 func TestUnknownCategoryWarnsNullDryRun(t *testing.T) {
 	resp, warns := runBadCategory(t, "local-badcat-dry", true)
 	if n := countWarnings(warns, `unknown category "sec"`); n != 1 {
@@ -173,8 +155,6 @@ func TestUnknownCategoryWarnsNullDryRun(t *testing.T) {
 	}
 }
 
-// TestNonStringCategory proves a non-string category warns and stores null
-// instead of refusing the review.
 func TestNonStringCategory(t *testing.T) {
 	writeStoreBundle(t, "local-numcat", categoryReview(t, `3`))
 	c := &testkit.Collector{}
@@ -193,9 +173,6 @@ func TestNonStringCategory(t *testing.T) {
 	}
 }
 
-// TestFalseCategoryWarnsOnceStoresNull proves a false category warns exactly
-// once and stores null on the ordinary path: only null reads untagged
-// without a warning.
 func TestFalseCategoryWarnsOnceStoresNull(t *testing.T) {
 	checkFalseCategory(t, "local-falsecat", false)
 	entries := storeEntries(t, "local-falsecat")
@@ -207,15 +184,10 @@ func TestFalseCategoryWarnsOnceStoresNull(t *testing.T) {
 	}
 }
 
-// TestFalseCategoryWarnsOnceDryRun proves the same warn-once contract on the
-// record --dry-run path, which shares the merge entries the ordinary path
-// persists above.
 func TestFalseCategoryWarnsOnceDryRun(t *testing.T) {
 	checkFalseCategory(t, "local-falsecat-dry", true)
 }
 
-// checkFalseCategory records one false-category review and proves the run
-// proceeds with exactly one store-null warning and one merged item.
 func checkFalseCategory(t *testing.T, slug string, dryRun bool) {
 	t.Helper()
 	writeStoreBundle(t, slug, categoryReview(t, `false`))
@@ -234,9 +206,6 @@ func checkFalseCategory(t *testing.T, slug string, dryRun bool) {
 	}
 }
 
-// TestFalseCategoryStrictRefuses proves strict input promotes the false
-// warning exactly like every other non-string category: the same review
-// records by default and refuses under strict input.
 func TestFalseCategoryStrictRefuses(t *testing.T) {
 	writeStoreBundle(t, "local-falsecat-strict", categoryReview(t, `false`))
 	c := &testkit.Collector{}
@@ -257,8 +226,6 @@ func TestFalseCategoryStrictRefuses(t *testing.T) {
 	}
 }
 
-// TestCategoryPreservedAndClearedOnRepost proves the re-post merge rule: an
-// absent category preserves the prior label, an explicit null clears it.
 func TestCategoryPreservedAndClearedOnRepost(t *testing.T) {
 	writeStoreBundle(t, "local-repost", categoryReview(t, `"security"`))
 	if _, ref := recordcore.Run(context.Background(), recordRequest(t, &testkit.Collector{}, "local-repost")); ref != nil {
@@ -281,8 +248,6 @@ func TestCategoryPreservedAndClearedOnRepost(t *testing.T) {
 	}
 }
 
-// TestSummaryHeadingDoesNotCreateSectionEntry proves ### headings in summary
-// never pollute findings.json with synthetic section entries.
 func TestSummaryHeadingDoesNotCreateSectionEntry(t *testing.T) {
 	review := `{"schema_version":"1","body":"` + storeBody + `\n\n### Watch\n\nProse under the watch heading.",` +
 		`"approved":false,"comments":[]}`
@@ -296,9 +261,6 @@ func TestSummaryHeadingDoesNotCreateSectionEntry(t *testing.T) {
 	}
 }
 
-// TestCategoryCheckerWarnsNeverRefuses proves the shared checker reports an
-// unknown or non-string category as a warning, so strict-off record proceeds
-// and strict-on promotes it like every other warning.
 func TestCategoryCheckerWarnsNeverRefuses(t *testing.T) {
 	review := checkReview(`,"findings":[` + checkComment(`,"category":"sec"`) + `,` +
 		checkComment(`,"category":3`) + `]`)
@@ -312,8 +274,6 @@ func TestCategoryCheckerWarnsNeverRefuses(t *testing.T) {
 	}
 }
 
-// scanCategoryProblems folds the checker's category problems: every one must
-// warn, and the suite wants one bad-enum plus one wrong-type warning.
 func scanCategoryProblems(t *testing.T, problems []core.Problem) (unknown, wrongType bool) {
 	t.Helper()
 	for _, p := range problems {

@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// The three files a pre-language store was written from. They are literals,
-// not a re-parse: the fixture has to describe what the old build wrote.
 const (
 	legacyGoMod = "module example.com/m\n\ngo 1.27\n"
 
@@ -20,8 +18,6 @@ const (
 	legacyUser = "package b\n\nimport \"example.com/m/a\"\n\nfunc Uses() {\n\ta.Target()\n}\n"
 )
 
-// legacyTree is one tree document as the store wrote it before the language
-// field existed: no "language" key anywhere, and a "1" store version beside it.
 const legacyTree = `{
   "schema_version": "1",
   "tree": "%s",
@@ -70,8 +66,6 @@ const legacyTree = `{
 }
 `
 
-// writeLegacyStore commits the fixture and writes the store a build from
-// before the language field would have left behind.
 func writeLegacyStore(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
@@ -102,10 +96,6 @@ func writeLegacyStore(t *testing.T) *fixture {
 	return f
 }
 
-// TestLegacyTreeWithoutLanguageReadsAsGo proves a tree document written before
-// the language field answers Go queries the way a Go tree does: exact rows
-// inside the declaring package, the lexical row through the import, and the
-// same-package candidate test.
 func TestLegacyTreeWithoutLanguageReadsAsGo(t *testing.T) {
 	t.Parallel()
 	f := writeLegacyStore(t)
@@ -136,9 +126,6 @@ func TestLegacyTreeWithoutLanguageReadsAsGo(t *testing.T) {
 	}
 }
 
-// TestStoreVersionMarksAnOlderStoreStale proves the version bump reaches the
-// reader: a store at the previous version reads as unbuilt, so status names the
-// rebuild instead of claiming a tree the build never wrote.
 func TestStoreVersionMarksAnOlderStoreStale(t *testing.T) {
 	t.Parallel()
 	f := writeLegacyStore(t)

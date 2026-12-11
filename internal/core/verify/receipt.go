@@ -17,36 +17,23 @@ import (
 )
 
 const (
-	// verifyOutName and verifyTimeoutName are the run's raw output and its
-	// timeout marker beside patch.json.
 	verifyOutName     = ".verify.out"
 	verifyTimeoutName = ".verify.timeout"
 	// ReceiptFile is the tool-only patch-path receipt beside patch.json.
 	ReceiptFile   = "verify-receipt.json"
 	receiptSchema = "2"
-	// bundleReadCap bounds a bundle file read through the pinned root.
 	bundleReadCap = 1 << 20
 )
 
-// bundleHandle pins the bundle directory verify writes into. It is opened
-// before the command runs, every write goes through root, and identity is
-// the directory as opened: a command that renames the bundle away and puts a
-// symlink or another bundle in its place cannot redirect a single write.
 type bundleHandle struct {
-	info fs.FileInfo
-	root *os.Root
-	// patchErr and patch are one read of patch.json: the sig, the command,
-	// and the expected-check test all come from it, so none of them can
-	// answer for a file another writer swapped in between.
+	info     fs.FileInfo
+	root     *os.Root
 	patchErr error
 	dir      string
-	// sig is the finding sig patch.json named when the bundle was pinned.
-	sig   string
-	patch []byte
+	sig      string
+	patch    []byte
 }
 
-// openPatchBundle pins a patch-path bundle and snapshots patch.json. A
-// bundle directory that does not exist reads as the missing patch it implies.
 func openPatchBundle(dir string) (*bundleHandle, *core.RefusalError) {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return nil, missingPatchRefusal(dir)
@@ -60,8 +47,6 @@ func openPatchBundle(dir string) (*bundleHandle, *core.RefusalError) {
 	return bundle, nil
 }
 
-// openBundle pins dir. The caller resolved it with ResolveWritableBundleDir,
-// so a symlinked bundle directory was already refused.
 func openBundle(dir string) (*bundleHandle, *core.RefusalError) {
 	root, err := storepath.OpenRoot(dir)
 	if err != nil {
@@ -77,7 +62,6 @@ func openBundle(dir string) (*bundleHandle, *core.RefusalError) {
 
 func (b *bundleHandle) close() { _ = b.root.Close() }
 
-// read loads one bundle file through the pinned root, capped like a store.
 func (b *bundleHandle) read(name string) ([]byte, error) {
 	f, err := readcommon.OpenNoBlockIn(b.root, name)
 	if err != nil {
@@ -93,12 +77,10 @@ func (b *bundleHandle) read(name string) ([]byte, error) {
 	return raw, nil
 }
 
-// verifyCmd is the command of the pinned read.
 func (b *bundleHandle) verifyCmd() (string, *core.RefusalError) {
 	return verifyCmdOf(b.dir, b.patch, b.patchErr)
 }
 
-// acceptedCmd is the pinned read's command, held to the caller's gate.
 func (b *bundleHandle) acceptedCmd(want *ExpectedCheck) (string, *core.RefusalError) {
 	vcmd, ref := b.verifyCmd()
 	if ref != nil {
@@ -107,9 +89,6 @@ func (b *bundleHandle) acceptedCmd(want *ExpectedCheck) (string, *core.RefusalEr
 	return vcmd, expectedRefusal(want, b.dir, b.sig, vcmd)
 }
 
-// patchSig is the finding sig a patch.json names (findingSig, else sig), taken
-// before the command runs so the command cannot widen its own receipt by
-// editing patch.json; a receipt for one finding never backs another.
 func patchSig(raw []byte) string {
 	doc, err := jq.Decode(raw)
 	m, ok := jq.AsMap(doc)
@@ -124,10 +103,6 @@ func patchSig(raw []byte) string {
 	return ""
 }
 
-// dropReceipt removes the previous receipt named name before the command
-// starts, so a run that fails, aborts, or cannot record leaves no receipt at
-// all rather than an earlier pass. A receipt that cannot be removed refuses
-// the run.
 func (b *bundleHandle) dropReceipt(name string) *core.RefusalError {
 	if err := b.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return &core.RefusalError{Code: codeVerifyFailed, Message: core.Msgf(
@@ -136,8 +111,6 @@ func (b *bundleHandle) dropReceipt(name string) *core.RefusalError {
 	return nil
 }
 
-// readyGroup refuses a damaged history, then removes the group's previous
-// receipt: nothing after this point may leave an earlier pass standing.
 func (b *bundleHandle) readyGroup(receipt string) *core.RefusalError {
 	if _, ref := b.history(); ref != nil {
 		return ref
@@ -145,12 +118,10 @@ func (b *bundleHandle) readyGroup(receipt string) *core.RefusalError {
 	return b.dropReceipt(receipt)
 }
 
-// minSigPrefixLen is the shortest sig prefix a receipt may name a finding by.
 const minSigPrefixLen = 8
 
 // ReceiptSigGap names why a receipt recorded for sig does not back finding
-// full ("" when it does). sig resolves against the store the way every claim
-// does, unique or nothing: a prefix two findings share backs neither.
+// full ("" when it does).
 func ReceiptSigGap(sig, full string, entries []any) string {
 	if len(sig) < minSigPrefixLen {
 		return "the verify receipt names finding " + sig + ", too short a sig to resolve"
@@ -164,12 +135,8 @@ func ReceiptSigGap(sig, full string, entries []any) string {
 	return ""
 }
 
-// unchanged refuses when the bundle path no longer names the directory verify
-// pinned: the command moved it, or replaced it with a symlink or another
-// directory. verify then writes nothing, so no receipt lands anywhere.
 func (b *bundleHandle) unchanged() *core.RefusalError {
 	now, err := os.Lstat(b.dir)
-	// b.info is from b.root, open until close: no other directory has its number.
 	if err == nil && now.IsDir() && os.SameFile(now, b.info) {
 		return nil
 	}
@@ -178,8 +145,6 @@ func (b *bundleHandle) unchanged() *core.RefusalError {
 			"restore the bundle and re-run verify", b.dir)}
 }
 
-// writeReceipt records this run's receipt through the pinned root, after one
-// last identity check.
 func (b *bundleHandle) writeReceipt(receipt *core.VerifyReceipt) *core.RefusalError {
 	if ref := b.unchanged(); ref != nil {
 		return ref
@@ -195,10 +160,9 @@ func (b *bundleHandle) writeReceipt(receipt *core.VerifyReceipt) *core.RefusalEr
 	return nil
 }
 
-// ReadVerifyReceipt loads the bundle's receipt with strict capped parsing.
-// found is false when no receipt exists; problem names why one that exists
-// cannot be read (malformed bytes, an unknown field, another schema version),
-// so a damaged receipt never reads as one that passed.
+// ReadVerifyReceipt loads the bundle's receipt with strict capped parsing;
+// found is false when none exists and problem names why an existing one
+// cannot be read.
 func ReadVerifyReceipt(dir string) (receipt core.VerifyReceipt, found bool, problem string) {
 	path := dir + "/" + ReceiptFile
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
@@ -217,9 +181,6 @@ func ReadVerifyReceipt(dir string) (receipt core.VerifyReceipt, found bool, prob
 	return receipt, true, ""
 }
 
-// decodeStrict decodes exactly one JSON object with no unknown fields and
-// nothing after it but whitespace: a second value or a malformed suffix
-// makes the whole file unreadable rather than letting the first value pass.
 func decodeStrict(raw []byte, into any) string {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()

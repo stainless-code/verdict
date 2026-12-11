@@ -29,7 +29,6 @@ func reviewModels(dir string) []string {
 	return slices.Compact(names)
 }
 
-// CostModels allows null entries, so each element still needs AsMap.
 func modelNames(models []any) []string {
 	var out []string
 	for _, m := range models {

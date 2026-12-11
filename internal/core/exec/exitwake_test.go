@@ -15,22 +15,13 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// shortRuns is how many short commands one timing measures, and shortRunsBound
-// the time they may take together: a watchdog that notices each exit a second
-// late needs at least twenty seconds, and process spawns alone need a fraction
-// of the bound even on a loaded runner.
 const (
 	shortRuns      = 20
 	shortRunsBound = 5 * time.Second
 )
 
-// hungKillBound is far under the hung child's sixty seconds, so only a kill
-// returns inside it.
 const hungKillBound = 20 * time.Second
 
-// TestDeadlineDoesNotDelayAShortCommand proves a deadline costs a command
-// nothing: both commanders return when the child exits, not at a later tick of
-// their own.
 func TestDeadlineDoesNotDelayAShortCommand(t *testing.T) {
 	cmd := &core.Command{Argv: []string{"git", "--version"}, Env: testenv.Base(nil)}
 	for _, tc := range []struct {
@@ -53,12 +44,6 @@ func TestDeadlineDoesNotDelayAShortCommand(t *testing.T) {
 	}
 }
 
-// TestHungChildIsKilledAtTheDeadline proves the deadline still ends a child
-// that never exits on its own. TimedOut without Decoy is the watchdog's record
-// that its budget stopped a running leader, so no clock is held to the budget:
-// the one bound only shows Run did not wait the child out. The hook is then
-// called on its own, because os/exec kills a child waitDelay after a hook that
-// signals nothing, and Run's result reads the same.
 func TestHungChildIsKilledAtTheDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
@@ -78,9 +63,6 @@ func TestHungChildIsKilledAtTheDeadline(t *testing.T) {
 	assertDeadlineHookEnds(t)
 }
 
-// assertDeadlineHookEnds wants the Watchdog's hook, at an expired deadline, to
-// record the timeout and end a running leader itself. The leader here has no
-// context that would end it otherwise.
 func assertDeadlineHookEnds(t *testing.T) {
 	t.Helper()
 	proc := startLeader(t, "exec sleep 60")
@@ -93,9 +75,6 @@ func assertDeadlineHookEnds(t *testing.T) {
 	}
 }
 
-// TestCancelHooksOnAnUnreapedLeader proves what each commander's hook does
-// when os/exec calls it for a leader that has exited and that Wait has not
-// collected yet.
 func TestCancelHooksOnAnUnreapedLeader(t *testing.T) {
 	switch runtime.GOOS {
 	case "linux", "darwin", "windows":
@@ -109,8 +88,6 @@ func TestCancelHooksOnAnUnreapedLeader(t *testing.T) {
 	wantSurvivorLeaderExit(t, proc)
 }
 
-// TestCancelHooksOnAReapedLeader proves the same for a leader Wait has already
-// collected.
 func TestCancelHooksOnAReapedLeader(t *testing.T) {
 	proc, left := startWithSurvivor(t)
 	wantSurvivorLeaderExit(t, proc)
@@ -118,15 +95,10 @@ func TestCancelHooksOnAReapedLeader(t *testing.T) {
 	assertRunnerHookEnds(t, proc, left)
 }
 
-// survivor is the descendant a leader left running: it writes answer once ask
-// exists, which only a process nothing has signaled can do.
 type survivor struct{ pidFile, ask, answer string }
 
-// survivorLeaderExit is the status a [startWithSurvivor] leader chooses.
 const survivorLeaderExit = 3
 
-// startWithSurvivor starts a leader that exits 3 and leaves a [survivor] in its
-// group.
 func startWithSurvivor(t *testing.T) (*osexec.Cmd, survivor) {
 	t.Helper()
 	dir := t.TempDir()
@@ -141,8 +113,6 @@ func startWithSurvivor(t *testing.T) (*osexec.Cmd, survivor) {
 	return proc, left
 }
 
-// assertWatchdogHookLeaves wants the Watchdog's hook to leave an exited
-// leader's descendant running, for the orphan sweep to end and report.
 func assertWatchdogHookLeaves(t *testing.T, proc *osexec.Cmd, left survivor) {
 	t.Helper()
 	assertExitedLeaderVerdict(t, cancelHook, proc)
@@ -153,16 +123,12 @@ func assertWatchdogHookLeaves(t *testing.T, proc *osexec.Cmd, left survivor) {
 	})
 }
 
-// assertRunnerHookEnds wants the Runner's hook to end that descendant.
 func assertRunnerHookEnds(t *testing.T, proc *osexec.Cmd, left survivor) {
 	t.Helper()
 	assertExitedLeaderVerdict(t, runnerCancel, proc)
 	assertPidDead(t, left.pidFile)
 }
 
-// assertExitedLeaderVerdict calls a hook under an expired deadline and wants no
-// timeout recorded and [os.ErrProcessDone], which keeps Wait on the leader's
-// own status.
 func assertExitedLeaderVerdict(t *testing.T, hook hookMaker, proc *osexec.Cmd) {
 	t.Helper()
 	expired, err := hookAtDeadline(t, hook, proc)
@@ -171,8 +137,6 @@ func assertExitedLeaderVerdict(t *testing.T, hook hookMaker, proc *osexec.Cmd) {
 	}
 }
 
-// startLeader starts one bash script the way the commanders start a child: the
-// leader of its own tree. The script reads args as "$1" onward.
 func startLeader(t *testing.T, script string, args ...string) *osexec.Cmd {
 	t.Helper()
 	proc := osexec.CommandContext(t.Context(), "bash", append([]string{"-c", script, "bash"}, args...)...)
@@ -186,11 +150,8 @@ func startLeader(t *testing.T, script string, args ...string) *osexec.Cmd {
 	return proc
 }
 
-// hookMaker is [cancelHook] or [runnerCancel].
 type hookMaker func(context.Context, *osexec.Cmd, time.Duration, *atomic.Bool) func() error
 
-// hookAtDeadline calls a Cancel hook under an expired deadline, reporting
-// whether it recorded the timeout.
 func hookAtDeadline(t *testing.T, hook hookMaker, proc *osexec.Cmd) (bool, error) {
 	t.Helper()
 	ctx, cancel := context.WithDeadline(t.Context(), time.Unix(0, 0))
@@ -200,8 +161,6 @@ func hookAtDeadline(t *testing.T, hook hookMaker, proc *osexec.Cmd) (bool, error
 	return expired.Load(), err
 }
 
-// collect waits for proc under [testenv.Until]'s bound. A child that never
-// exits fails the test, and its tree is then ended so the Wait returns.
 func collect(t *testing.T, proc *osexec.Cmd) error {
 	t.Helper()
 	done := make(chan struct{})
@@ -229,8 +188,6 @@ func closed(done <-chan struct{}) bool {
 	}
 }
 
-// wantSurvivorLeaderExit collects a [startWithSurvivor] leader and wants the
-// status it chose.
 func wantSurvivorLeaderExit(t *testing.T, proc *osexec.Cmd) {
 	t.Helper()
 	err := collect(t, proc)
@@ -247,7 +204,6 @@ func touch(t *testing.T, path string) {
 	}
 }
 
-// withBudget is the test's context, under a deadline when budget is set.
 func withBudget(t *testing.T, budget time.Duration) context.Context {
 	t.Helper()
 	if budget <= 0 {

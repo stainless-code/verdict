@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestBwrapHoldsNoCapability runs a command that remounts its mounts writable
-// and unmounts what hides a credential. Only a verdict run as root has
-// capabilities for bwrap to hand on.
 func TestBwrapHoldsNoCapability(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)

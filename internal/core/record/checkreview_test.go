@@ -46,14 +46,6 @@ func TestCheckReviewAcceptsFindingsDocument(t *testing.T) {
 	}
 }
 
-// TestFindingsContractMapping pins the five places the findings-only contract
-// differs from the old review document: the closed-schema refusal, claim to
-// store body, finder confidence, strict anchors, and the stored spec/receipt
-// arrays.
-
-// TestOldShapeFailsTheClosedSchema is the only old-shape test in the tree: an
-// approved/body/comments[] document refuses through the ordinary
-// closed-schema problems, with no dedicated detector and no repair hint.
 func TestOldShapeFailsTheClosedSchema(t *testing.T) {
 	review := `{"schema_version":"1","body":"A long enough v1 review body.","approved":false,"comments":[]}`
 	res := recordcore.CheckReview([]byte(review), checkDiff)
@@ -70,7 +62,6 @@ func TestOldShapeFailsTheClosedSchema(t *testing.T) {
 	}
 }
 
-// TestClaimBecomesStoreBody proves the claim is the stored body byte for byte.
 func TestClaimBecomesStoreBody(t *testing.T) {
 	finding := storedFinding(t, findingsReview)
 	body, _ := finding.Get("body")
@@ -79,9 +70,6 @@ func TestClaimBecomesStoreBody(t *testing.T) {
 	}
 }
 
-// TestFinderConfidenceLeavesQuoteStanding proves the input confidence is stored
-// as finder_confidence and that loading a review invents no quote standing: the
-// bundle evidence pass stamps verified or unverified from the diff bytes.
 func TestFinderConfidenceLeavesQuoteStanding(t *testing.T) {
 	finding := storedFinding(t, findingsReview)
 	confidence, _ := finding.Get("finder_confidence")
@@ -93,8 +81,6 @@ func TestFinderConfidenceLeavesQuoteStanding(t *testing.T) {
 	}
 }
 
-// TestFindingLineIsStrictInteger proves a quoted line refuses: the anchor is a
-// number or it is a problem.
 func TestFindingLineIsStrictInteger(t *testing.T) {
 	review := strings.Replace(findingsReview, `"line":2`, `"line":"2"`, 1)
 	res := recordcore.CheckReview([]byte(review), checkDiff)
@@ -103,8 +89,6 @@ func TestFindingLineIsStrictInteger(t *testing.T) {
 	}
 }
 
-// TestSpecChecksAndReceiptsSurvive proves the two evidence arrays reach the
-// store typed, not as loose JSON.
 func TestSpecChecksAndReceiptsSurvive(t *testing.T) {
 	review := `{"schema_version":"1","findings":[],"spec_checks":[` +
 		`{"item":"quoted item","status":"n/a","evidence":{"path":"notes.txt","line":2,"quote":"new line"}}],` +
@@ -121,7 +105,6 @@ func TestSpecChecksAndReceiptsSurvive(t *testing.T) {
 	}
 }
 
-// storedFinding loads one review document and returns its first finding.
 func storedFinding(t *testing.T, review string) *jq.Obj {
 	t.Helper()
 	obj, err := recordcore.LoadReviewBytes([]byte(review))
@@ -152,8 +135,6 @@ func TestCheckReviewRefusesBadSpecStatus(t *testing.T) {
 	}
 }
 
-// TestCheckReviewCleanReviewNeedsSummary pins the shared rule record, run, and
-// pack test all use: an empty findings array needs a non-empty summary.
 func TestCheckReviewCleanReviewNeedsSummary(t *testing.T) {
 	t.Parallel()
 	res := recordcore.CheckReview([]byte(`{"schema_version":"1","findings":[]}`), checkDiff)
@@ -178,9 +159,6 @@ func TestCheckReviewSummaryCap(t *testing.T) {
 	}
 }
 
-// TestCheckReviewSummaryCapCountsRunes proves the cap matches the schema's
-// maxLength, which counts characters: 2000 two-byte runes are 4000 bytes and
-// must pass.
 func TestCheckReviewSummaryCapCountsRunes(t *testing.T) {
 	runes := strings.Repeat("é", 2000)
 	res := recordcore.CheckReview([]byte(checkReview(`,"summary":"`+runes+`"`)), checkDiff)
@@ -193,8 +171,6 @@ func TestCheckReviewSummaryCapCountsRunes(t *testing.T) {
 	}
 }
 
-// TestCheckReviewRefusesEmptyStrings proves the minLength: 1 fields refuse an
-// empty value, not only a missing one.
 func TestCheckReviewRefusesEmptyStrings(t *testing.T) {
 	finding := func(claim, quote string) string {
 		return `{"path":"notes.txt","line":2,"severity":"important","confidence":"high","rigor":"pointed",` +

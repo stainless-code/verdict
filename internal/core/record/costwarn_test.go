@@ -13,12 +13,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// The literal warning a nameless models[] entry carries on every surface:
-// stderr, the envelope warnings[], and the progress testkit.Collector.
 const namelessCostWarning = `cost.json: models[0] has no name — the name is what attribution reads; add "name"`
 
-// TestRecordWarnsNamelessCostEntry proves the repro records, stays priced, and
-// warns exactly once with the literal text.
 func TestRecordWarnsNamelessCostEntry(t *testing.T) {
 	bundle(t, "local-costwarn", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/state/local-costwarn/cost.json",
@@ -46,8 +42,6 @@ func TestRecordWarnsNamelessCostEntry(t *testing.T) {
 	}
 }
 
-// TestRecordWarnsNonStringCostName proves a name that is not a string still
-// warns: the schema requires a name and only a string satisfies it.
 func TestRecordWarnsNonStringCostName(t *testing.T) {
 	bundle(t, "local-costnum", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/state/local-costnum/cost.json",
@@ -62,9 +56,6 @@ func TestRecordWarnsNonStringCostName(t *testing.T) {
 	}
 }
 
-// TestRecordSilentOnEmptyStringCostName proves an empty-string name does not
-// warn: the schema sets no minimum length, so only a missing or non-string
-// name warns.
 func TestRecordSilentOnEmptyStringCostName(t *testing.T) {
 	bundle(t, "local-costempty", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/state/local-costempty/cost.json",
@@ -82,8 +73,6 @@ func TestRecordSilentOnEmptyStringCostName(t *testing.T) {
 	}
 }
 
-// TestRecordWarnsEachRecordOfMultiRecordCostFile proves a document holding two
-// records qualifies each warning with its record, as a literal.
 func TestRecordWarnsEachRecordOfMultiRecordCostFile(t *testing.T) {
 	bundle(t, "local-costmulti", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/state/local-costmulti/cost.json",
@@ -119,8 +108,6 @@ func mustCostField(t *testing.T, res readcommon.CostResult, key string) any {
 	return got
 }
 
-// TestRecordWarnsEachNamelessCostEntry proves entries 0 and 2 nameless (1
-// named) warn twice, naming each position.
 func TestRecordWarnsEachNamelessCostEntry(t *testing.T) {
 	bundle(t, "local-costwarn3", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/state/local-costwarn3/cost.json",
@@ -143,8 +130,6 @@ func TestRecordWarnsEachNamelessCostEntry(t *testing.T) {
 	}
 }
 
-// TestRecordSilentOnNamedCostEntries proves a valid record warns nothing
-// about cost.
 func TestRecordSilentOnNamedCostEntries(t *testing.T) {
 	bundle(t, "local-costok", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/state/local-costok/cost.json",
@@ -162,8 +147,6 @@ func TestRecordSilentOnNamedCostEntries(t *testing.T) {
 	}
 }
 
-// TestDryRunWarnsNamelessCostEntry proves the dry run carries the same
-// warning text and writes nothing.
 func TestDryRunWarnsNamelessCostEntry(t *testing.T) {
 	bundle(t, "local-costdry", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/state/local-costdry/cost.json",
@@ -214,11 +197,6 @@ func countNamelessWarnings(warnings []string) int {
 	return n
 }
 
-// TestCostWarningsMatchAcrossDryRunWithCostNames proves the dry run and the
-// live run carry the same cost warnings once --cost-names repairs the entry:
-// the repaired entry gets the repair message, never the nameless warning.
-// Before the fix the dry run warned both, because the repair counts without
-// writing while the nameless scan reads the file the repair has not touched.
 func TestCostWarningsMatchAcrossDryRunWithCostNames(t *testing.T) {
 	dryResp, liveResp := runCostParityPair(t, "local-costparity",
 		recordcore.Flags{CostNames: true, CostPanel: []string{"lead"}})
@@ -241,8 +219,6 @@ func TestCostWarningsMatchAcrossDryRunWithCostNames(t *testing.T) {
 	}
 }
 
-// TestCostWarningsMatchAcrossDryRunWithoutCostNames proves the other half: an
-// entry no repair names still warns in both modes, with the same warning set.
 func TestCostWarningsMatchAcrossDryRunWithoutCostNames(t *testing.T) {
 	dryResp, liveResp := runCostParityPair(t, "local-costparityplain", recordcore.Flags{})
 	if got := countCostWarnings(dryResp.Warnings, namelessCostWarning); got != 1 {
@@ -254,9 +230,6 @@ func TestCostWarningsMatchAcrossDryRunWithoutCostNames(t *testing.T) {
 	assertEqualCostSets(t, dryResp.Warnings, liveResp.Warnings)
 }
 
-// runCostParityPair records one nameless cost entry twice over the same
-// bundle: first as a dry run, then live. Both runs share the flags, so the
-// parity assertion compares only what the mode changes.
 func runCostParityPair(t *testing.T, slug string, flags recordcore.Flags) (dry, live *recordcore.Response) {
 	t.Helper()
 	bundle(t, slug, reviewJSON(""))
@@ -278,8 +251,6 @@ func runCostParityPair(t *testing.T, slug string, flags recordcore.Flags) (dry, 
 	return dry, live
 }
 
-// assertNoNamelessWarning fails when either mode warns a missing name: the
-// repaired entry owns the repair message instead.
 func assertNoNamelessWarning(t *testing.T, warningSets ...[]string) {
 	t.Helper()
 	for _, warnings := range warningSets {
@@ -292,9 +263,6 @@ func assertNoNamelessWarning(t *testing.T, warningSets ...[]string) {
 	}
 }
 
-// assertEqualCostSets compares the two modes' cost warnings exactly after
-// mapping the repair verb to one shape: the dry run says "would name" where
-// the live run says "named", and everything else matches.
 func assertEqualCostSets(t *testing.T, dryWarnings, liveWarnings []string) {
 	t.Helper()
 	dry, live := costWarnings(dryWarnings), costWarnings(liveWarnings)
@@ -304,9 +272,6 @@ func assertEqualCostSets(t *testing.T, dryWarnings, liveWarnings []string) {
 	}
 }
 
-// costWarnings selects the warnings the cost repair and the cost scan own,
-// so a parity assertion ignores mode-specific warnings (the real run rebuilds
-// the hunk snapshot the dry run parses itself).
 func costWarnings(warnings []string) []string {
 	var out []string
 	for _, w := range warnings {
@@ -317,9 +282,6 @@ func costWarnings(warnings []string) []string {
 	return out
 }
 
-// normalizeCostVerbs maps the repair message to one shape so a parity
-// assertion compares the two modes' warning sets exactly: the dry run says
-// "would name" where the live run says "named", and everything else matches.
 func normalizeCostVerbs(warnings []string) []string {
 	out := make([]string, 0, len(warnings))
 	for _, w := range warnings {

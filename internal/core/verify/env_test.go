@@ -246,9 +246,7 @@ func TestVerifyRefusesControlsStaleAgainstBundleBase(t *testing.T) {
 
 func TestVerifyEnvControlsSnapshotTrustedWhileWorktreeIgnored(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok"}`)
-	// Untrusted worktree .verdict/verify-env tries to opt in WORKTREE_EVIL_VAR.
 	testkit.WriteFile(t, ".verdict/verify-env", "WORKTREE_EVIL_VAR\n")
-	// Base-snapshotted controls/verify-env opts in SNAPSHOT_VAR and FOO_TOKEN.
 	writeControlsVerifyEnv(t, ".verdict/state/5201", "# comment line\n\nSNAPSHOT_VAR\r\n  FOO_TOKEN  \n")
 
 	c, cmdr := &testkit.Collector{}, &scriptCommander{res: core.Result{Stdout: "ok"}}

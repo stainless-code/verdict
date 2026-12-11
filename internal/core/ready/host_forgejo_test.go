@@ -30,8 +30,6 @@ func fjEnv() map[string]string {
 	return map[string]string{"FORGEJO_HOST": "https://forgejo.invalid", "FORGEJO_TOKEN": "tok"}
 }
 
-// fjPullJSON is one pull request in Forgejo's shape; mergeable is the literal
-// JSON value, so a test can send null or leave a field out.
 func fjPullJSON(state string, merged, draft bool, mergeable string) string {
 	return `{"state":"` + state + `","merged":` + strconv.FormatBool(merged) + `,"draft":` + strconv.FormatBool(draft) +
 		`,"mergeable":` + mergeable + `,"body":"` + gitlabLongDescription + `","user":{"login":"mate"},"head":{"sha":"` + fjHead + `"}}`
@@ -53,7 +51,6 @@ func fjReviews(rows string, total int) core.Result {
 	return core.Result{Stdout: "HTTP/2 200 \r\nX-Total-Count: " + strconv.Itoa(total) + "\r\n\r\n" + rows}
 }
 
-// fjHealthy is every read of a clean, open, mergeable pull request.
 func fjHealthy() *bbCommander {
 	return &bbCommander{routes: map[string]core.Result{
 		fjPullRoute:    {Stdout: fjPullJSON("open", false, false, "true")},
@@ -101,10 +98,6 @@ func TestReadyForgejoClean(t *testing.T) {
 	}
 }
 
-// TestReadyForgejoMergeability pins the Q3 rule: the host's `false` is a
-// conflict, a check still running, or a failed check alike, so on a pull
-// request that is not a draft it blocks as unknown and is never read as the
-// absence of a conflict.
 func TestReadyForgejoMergeability(t *testing.T) {
 	for _, tc := range []struct {
 		name, pull, kinds, mergeable string
@@ -143,8 +136,6 @@ func TestReadyForgejoStates(t *testing.T) {
 	}
 }
 
-// TestReadyForgejoRefusesAShapelessPull: a read that names no state, draft
-// flag, or head is no read, never an open pull request that is not a draft.
 func TestReadyForgejoRefusesAShapelessPull(t *testing.T) {
 	for _, answer := range []string{
 		``, `{}`, `[]`, `null`, `{"state":"open"}`, `{"state":"open","merged":false,"draft":false}`,
@@ -165,9 +156,6 @@ func TestReadyForgejoRefusesAShapelessPull(t *testing.T) {
 	}
 }
 
-// TestReadyForgejoCI pins the status rule (Q6 and the empty case): warning
-// fails, a state outside the host's vocabulary and a read that did not answer
-// block as unknown, and a head with no status is no CI blocker.
 func TestReadyForgejoCI(t *testing.T) {
 	for _, tc := range []struct {
 		name, kinds    string
@@ -201,8 +189,6 @@ func TestReadyForgejoCI(t *testing.T) {
 
 const fjTunnel = "HTTP/1.1 200 Connection established\r\n\r\n"
 
-// TestReadyForgejoCountsAConversationOnce pins the grouping: a reply is not a
-// second open thread, and a resolved conversation is none.
 func TestReadyForgejoCountsAConversationOnce(t *testing.T) {
 	comments := func(resolver string) core.Result {
 		return core.Result{Stdout: `[{"id":11,"pull_request_review_id":301,"path":"a.go","position":3,"user":{"login":"rev"},` +
@@ -220,8 +206,6 @@ func TestReadyForgejoCountsAConversationOnce(t *testing.T) {
 	}
 }
 
-// TestReadyForgejoRefusesAnUnreadableThreadRead: a review list or a comment
-// list that cannot be read is a refusal, never zero open threads.
 func TestReadyForgejoRefusesAnUnreadableThreadRead(t *testing.T) {
 	for name, set := range map[string]func(*bbCommander){
 		"no total":    func(c *bbCommander) { c.routes[fjReviewsRoute] = core.Result{Stdout: "HTTP/2 200 \r\n\r\n[]"} },

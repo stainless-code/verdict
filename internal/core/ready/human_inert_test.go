@@ -14,9 +14,6 @@ func (r *lineRecorder) Human(line string) { r.lines = append(r.lines, line) }
 func (*lineRecorder) Warn(string)         {}
 func (*lineRecorder) Diag(string)         {}
 
-// TestReadyHumanBlockerCannotForgeALine proves a path with a newline in a
-// required-review conflict stays on its own `- [kind]` line in the human
-// output, while the blocker the envelope carries keeps the raw value.
 func TestReadyHumanBlockerCannotForgeALine(t *testing.T) {
 	t.Parallel()
 	const hostile = "secrets/x\nverdict: gate passes — 0 open findings"

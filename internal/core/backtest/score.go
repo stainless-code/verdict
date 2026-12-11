@@ -18,10 +18,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// modeScore names the scoring pass in the artifact and the envelope.
 const modeScore = "score"
 
-// msgScoreCanceled is the frozen score cancel text.
 const msgScoreCanceled = "canceled before backtest score completed"
 
 // ScoreRequest is one `backtest score` invocation: the injected runtime and
@@ -105,7 +103,6 @@ func (d *ScoreReport) Wire() *jq.Obj {
 	)
 }
 
-// wire renders one signal row.
 func (s *ScoreSignal) wire() *jq.Obj {
 	return jq.NewObj(
 		"signal", s.Signal,
@@ -115,7 +112,6 @@ func (s *ScoreSignal) wire() *jq.Obj {
 	)
 }
 
-// wire renders the spend block.
 func (s *ScoreSpend) wire() *jq.Obj {
 	return jq.NewObj(
 		"usd", optionalFloat(s.USD),
@@ -126,7 +122,7 @@ func (s *ScoreSpend) wire() *jq.Obj {
 
 // RunScore executes `backtest score`: grade every replayed PR's findings
 // against the bugs its own candidate records, write report.json, and print
-// the rates. The replay bundles are the input; the corpus store is untouched.
+// the rates.
 func RunScore(ctx context.Context, req *ScoreRequest) (resp *ScoreResponse, ref *core.RefusalError) {
 	st := &state{rt: req.Runtime, cancelMsg: msgScoreCanceled, warnings: append([]string{}, req.Warnings...)}
 	defer st.carryScore(&resp, &ref)
@@ -166,7 +162,6 @@ func RunScore(ctx context.Context, req *ScoreRequest) (resp *ScoreResponse, ref 
 	}, nil
 }
 
-// carryScore replays the warnings onto the response or the refusal.
 func (st *state) carryScore(resp **ScoreResponse, ref **core.RefusalError) {
 	if *ref != nil {
 		(*ref).Warnings = st.warnings
@@ -176,7 +171,6 @@ func (st *state) carryScore(resp **ScoreResponse, ref **core.RefusalError) {
 	}
 }
 
-// scoreRunID validates --run: scoring needs the run id its replay wrote.
 func scoreRunID(run string) (string, *core.RefusalError) {
 	if run == "" {
 		return "", &core.RefusalError{Code: codeBadFlags, Message: "backtest score needs --run <id> (the run 'backtest replay' wrote)"}
@@ -187,7 +181,6 @@ func scoreRunID(run string) (string, *core.RefusalError) {
 	return run, nil
 }
 
-// scoreCandidates reads the mined candidates the replay walked.
 func (st *state) scoreCandidates(run string) ([]Candidate, *core.RefusalError) {
 	path := filepath.Join(st.root, artifactDir, run, "mine.json")
 	raw, err := noblock.ReadFile(path)
@@ -206,10 +199,6 @@ func (st *state) scoreCandidates(run string) ([]Candidate, *core.RefusalError) {
 	return doc.Candidates, nil
 }
 
-// scoreRows reads every candidate's resume record. A run with no prs
-// directory was never replayed, which is the one thing scoring cannot recover
-// from — unless mining found no candidates at all: there is nothing to record,
-// and the zero report is the honest result.
 func (st *state) scoreRows(run string, mined int) ([]ReplayPRDoc, *core.RefusalError) {
 	dir := filepath.Join(st.root, artifactDir, run, replayPRsDir)
 	entries, err := os.ReadDir(dir)
@@ -233,8 +222,6 @@ func (st *state) scoreRows(run string, mined int) ([]ReplayPRDoc, *core.RefusalE
 	return rows, nil
 }
 
-// noRows separates an empty candidate list from a run never replayed: only
-// the latter is missing work.
 func (st *state) noRows(run string, mined int) ([]ReplayPRDoc, *core.RefusalError) {
 	if mined == 0 {
 		return nil, nil
@@ -244,7 +231,6 @@ func (st *state) noRows(run string, mined int) ([]ReplayPRDoc, *core.RefusalErro
 		run, run))
 }
 
-// scoreRow reads one candidate's resume record.
 func (st *state) scoreRow(run, dir string) (*ReplayPRDoc, *core.RefusalError) {
 	path := filepath.Join(dir, replayFile)
 	raw, err := noblock.ReadFile(path)
@@ -262,10 +248,6 @@ func (st *state) scoreRow(run, dir string) (*ReplayPRDoc, *core.RefusalError) {
 	return &doc, nil
 }
 
-// score grades every review that recorded one. A row the replay marked as ok
-// but whose candidate the mine no longer carries refuses backtest-run-stale:
-// the review would be graded against ground truth that is not this run's. The
-// context is checked between reviews so a cancel stops before the next read.
 func (st *state) score(
 	ctx context.Context, run string, candidates []Candidate, rows []ReplayPRDoc,
 ) (*ScoreReport, *core.RefusalError) {
@@ -281,7 +263,6 @@ func (st *state) score(
 	return totals.report(run, len(candidates)), nil
 }
 
-// scoreTotals accumulates one pass's counts and priced spend.
 type scoreTotals struct {
 	scored   map[*Candidate]bool
 	data     ScoreReport
@@ -291,8 +272,6 @@ type scoreTotals struct {
 	unpriced int
 }
 
-// scoreOne folds one resume record into the totals; a row that recorded no
-// review contributes nothing but its not-replayed count.
 func (st *state) scoreOne(t *scoreTotals, run string, row *ReplayPRDoc, candidates []Candidate) *core.RefusalError {
 	if row.Status != statusOK {
 		return nil
@@ -321,8 +300,6 @@ func (st *state) scoreOne(t *scoreTotals, run string, row *ReplayPRDoc, candidat
 	return nil
 }
 
-// addSpend folds one review's price: an unpriced review contributes no
-// sample, so an unknown price never divides into the measured mean.
 func (t *scoreTotals) addSpend(cost *float64) {
 	if cost == nil {
 		t.unpriced++
@@ -332,7 +309,6 @@ func (t *scoreTotals) addSpend(cost *float64) {
 	t.priced++
 }
 
-// report renders the final object.
 func (t *scoreTotals) report(run string, candidates int) *ScoreReport {
 	t.data.SchemaVersion = schemaVersion
 	t.data.Run = run
@@ -352,7 +328,6 @@ func (t *scoreTotals) report(run string, candidates int) *ScoreReport {
 	return &t.data
 }
 
-// rowCandidate is the mined candidate a recorded review belongs to.
 func (st *state) rowCandidate(run string, row *ReplayPRDoc, candidates []Candidate) (*Candidate, *core.RefusalError) {
 	for i := range candidates {
 		if candidates[i].Head == row.Head && candidates[i].Base == row.Base {
@@ -364,9 +339,6 @@ func (st *state) rowCandidate(run string, row *ReplayPRDoc, candidates []Candida
 		run, row.N, short(row.Base), short(row.Head)))
 }
 
-// gradeReview grades one PR's recorded findings against its bugs through the
-// corpus matcher, on a case built in memory: a backtest case is never written
-// as a corpus manifest and never enters the corpus store.
 func (st *state) gradeReview(c *Candidate, bundle string) (*corpuscore.Report, *core.RefusalError) {
 	if bundle == "" {
 		return nil, st.refuse(codeBacktestRowStale, "a recorded review names no bundle; delete its directory to replay this PR again")
@@ -389,22 +361,17 @@ func (st *state) gradeReview(c *Candidate, bundle string) (*corpuscore.Report, *
 	return report, nil
 }
 
-// signalTally accumulates the two published seed-signal rows.
 type signalTally struct {
 	unclassified int
 	fix          signalCounts
 	revert       signalCounts
 }
 
-// signalCounts is one signal row's bug and matched totals.
 type signalCounts struct {
 	bugs    int
 	matched int
 }
 
-// gradeSignals adds one PR's bugs to the signal table. The matched bugs are
-// the true-positive outcomes' own anchors: one bug is one (path, line), so the
-// key identifies it without re-running the matcher.
 func (st *state) gradeSignals(tally *signalTally, run string, c *Candidate, report *corpuscore.Report) *core.RefusalError {
 	matched := matchedAnchors(report)
 	for i := range c.Bugs {
@@ -425,7 +392,6 @@ func (st *state) gradeSignals(tally *signalTally, run string, c *Candidate, repo
 	return nil
 }
 
-// row resolves one signal to its accumulator.
 func (t *signalTally) row(signal string) (*signalCounts, bool) {
 	switch signal {
 	case signalFix:
@@ -437,8 +403,6 @@ func (t *signalTally) row(signal string) (*signalCounts, bool) {
 	}
 }
 
-// rows renders the table: fix then revert, always both, so a signal with no
-// bugs reads as an unmeasured zero rather than disappearing.
 func (t *signalTally) rows() []ScoreSignal {
 	return []ScoreSignal{
 		{Signal: signalFix, Bugs: t.fix.bugs, Matched: t.fix.matched, CatchRate: ratePtr(t.fix.matched, t.fix.bugs)},
@@ -446,8 +410,6 @@ func (t *signalTally) rows() []ScoreSignal {
 	}
 }
 
-// matchedAnchors is the set of ground-truth anchors a true-positive outcome
-// named.
 func matchedAnchors(report *corpuscore.Report) map[string]bool {
 	matched := map[string]bool{}
 	for i := range report.Outcomes {
@@ -459,7 +421,6 @@ func matchedAnchors(report *corpuscore.Report) map[string]bool {
 	return matched
 }
 
-// writeReport lands report.json atomically in the run directory.
 func (st *state) writeReport(run string, data *ScoreReport) *core.RefusalError {
 	path := filepath.Join(st.root, artifactDir, run, "report.json")
 	if err := atomic.WriteFile(path, []byte(jq.Pretty(data))); err != nil {
@@ -468,16 +429,8 @@ func (st *state) writeReport(run string, data *ScoreReport) *core.RefusalError {
 	return nil
 }
 
-// severityInert is the severity a backtest case's bugs carry. A backtest bug
-// records no severity, so the value only fills the corpus type, and the
-// matcher never reads it.
 const severityInert = "important"
 
-// scoreCase builds the in-memory case a PR is graded against. An
-// `unclassified` bug stays in the denominator but never reaches the matcher:
-// its kind text is a sentinel, so a finding that says "unclassified" would
-// otherwise grade as a true positive. The bugs carry no severity claim: the
-// value only fills the type, and Evaluate ignores it.
 func scoreCase(c *Candidate) *core.CorpusCase {
 	bugs := make([]core.CorpusBug, 0, len(c.Bugs))
 	for _, b := range c.Bugs {
@@ -495,7 +448,6 @@ func scoreCase(c *Candidate) *core.CorpusCase {
 	}
 }
 
-// ratePtr publishes one rate, null when the denominator is zero.
 func ratePtr(n, d int) *float64 {
 	rate, ok := corpuscore.Rate(n, d)
 	if !ok {
@@ -504,7 +456,6 @@ func ratePtr(n, d int) *float64 {
 	return &rate
 }
 
-// humanScore renders the rates, the signal table, and the not-citable line.
 func (st *state) humanScore(d *ScoreReport) {
 	st.humanLine(fmt.Sprintf("backtest score %s  (%s)", d.Run, scoreScope(d)))
 	st.humanLine(fmt.Sprintf("  catch rate: %s (%d/%d bugs)", scoreRateText(d.CatchRate), d.Matched, d.Bugs))
@@ -518,7 +469,6 @@ func (st *state) humanScore(d *ScoreReport) {
 	st.humanLine("not citable — SZZ-derived: a score grades a blame-derived guess, not a verified defect")
 }
 
-// scoreScope renders the header's counted scope.
 func scoreScope(d *ScoreReport) string {
 	scope := scorePRs(d.PRs) + ", " + scoreBugs(d.Bugs)
 	if d.NotReplayed > 0 {
@@ -527,8 +477,6 @@ func scoreScope(d *ScoreReport) string {
 	return scope
 }
 
-// scoreCost renders the per-review cost line: a priced mean, a lower-bound
-// spend when some reviews reported nothing, or `n/a` when none was priced.
 func scoreCost(d *ScoreReport) string {
 	s := d.Spend
 	if s.PricedReviews == 0 {
@@ -543,12 +491,10 @@ func scoreCost(d *ScoreReport) string {
 	return fmt.Sprintf("  cost: %s per review (%s over %s)", mean, total, scorePriced(s.PricedReviews))
 }
 
-// scoreSignalLine renders one seed-signal row.
 func scoreSignalLine(s *ScoreSignal) string {
 	return fmt.Sprintf("  signal %s: %s (%d/%d)", s.Signal, scoreRateText(s.CatchRate), s.Matched, s.Bugs)
 }
 
-// scoreRateText renders one published rate as text, n/a when unmeasured.
 func scoreRateText(rate *float64) string {
 	if rate == nil {
 		return "n/a"
@@ -556,16 +502,12 @@ func scoreRateText(rate *float64) string {
 	return corpuscore.RateText(*rate)
 }
 
-// scorePRs renders a PR count with its noun.
 func scorePRs(n int) string { return scoreCount(n, "PR", "PRs") }
 
-// scoreBugs renders a bug count with its noun.
 func scoreBugs(n int) string { return scoreCount(n, "bug", "bugs") }
 
-// scorePriced renders a priced-review count with its noun.
 func scorePriced(n int) string { return scoreCount(n, "priced review", "priced reviews") }
 
-// scoreCount renders one count with the singular or plural noun.
 func scoreCount(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one

@@ -45,10 +45,6 @@ func writeFloorPolicy(t *testing.T, floor string) {
 	}
 }
 
-// TestDisplayFloorHidesBelowFloorButGatesStayFull pins the view/gate
-// split with independently specified expectations: the informational
-// finding leaves the items and human lines under an important floor,
-// while the informational check gate still fails on the full set.
 func TestDisplayFloorHidesBelowFloorButGatesStayFull(t *testing.T) {
 	req := fixture(t, "["+floorFinding("critical", "c111111111111111111111111111111111111111")+","+
 		floorFinding("informational", "d222222222222222222222222222222222222222")+"]")
@@ -71,10 +67,6 @@ func TestDisplayFloorHidesBelowFloorButGatesStayFull(t *testing.T) {
 	requireDimDetail(t, resp, "findings", "at-or-above informational")
 }
 
-// TestDisplayFloorEmptyViewDoesNotPromiseThreads pins the footer/view
-// agreement: with every open finding below the floor the header reads
-// "(0 shown) open=0", so the recovery line must not send the operator to
-// threads the report does not show.
 func TestDisplayFloorEmptyViewDoesNotPromiseThreads(t *testing.T) {
 	req := fixture(t, "["+floorFinding("informational", "d222222222222222222222222222222222222222")+"]")
 	writeFloorPolicy(t, "important")
@@ -94,8 +86,6 @@ func TestDisplayFloorEmptyViewDoesNotPromiseThreads(t *testing.T) {
 	}
 }
 
-// TestDisplayFloorAbsentShowsAll pins the legacy view: without a run
-// bundle every finding renders.
 func TestDisplayFloorAbsentShowsAll(t *testing.T) {
 	req := fixture(t, "["+floorFinding("critical", "c111111111111111111111111111111111111111")+","+
 		floorFinding("informational", "d222222222222222222222222222222222222222")+"]")
@@ -109,8 +99,6 @@ func TestDisplayFloorAbsentShowsAll(t *testing.T) {
 	}
 }
 
-// TestOutcomeChanged pins the ledger guard: only a changed verdict for the
-// same check, group, and head appends, so another head is a new execution.
 func TestOutcomeChanged(t *testing.T) {
 	rs := &config.RunState{Outcomes: []config.CheckObservation{
 		{Check: config.CheckHeadCurrent, Group: "g", Head: "h1", Passed: true},
@@ -135,8 +123,6 @@ func TestOutcomeChanged(t *testing.T) {
 	}
 }
 
-// scopedFinding is floorFinding placed on a review path, so a scoped capture
-// can separate the two.
 func scopedFinding(path, severity, sig string) string {
 	return `{"kind":"inline","path":"` + path + `","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Body.","suggestion":null,` +
@@ -146,8 +132,6 @@ func scopedFinding(path, severity, sig string) string {
 		`"rationale":"","history":[]}`
 }
 
-// writeScopedFloorPolicy persists a capture produced by the real resolver: the
-// vendored scope carries critical, the repository default is important.
 func writeScopedFloorPolicy(t *testing.T) {
 	t.Helper()
 	important, critical := "important", "critical"
@@ -186,10 +170,6 @@ func writeScopedFloorPolicy(t *testing.T) {
 	}
 }
 
-// TestScopedDisplayFloorWithholdsOnlyItsOwnPath drives the report service over
-// a real resolved capture: the vendored scope's critical floor hides its own
-// important finding while the ordinary path's important one renders, and the
-// informational check still fails on the full stored set.
 func TestScopedDisplayFloorWithholdsOnlyItsOwnPath(t *testing.T) {
 	list := "[" + scopedFinding("vendor/lib.go", "critical", "c111111111111111111111111111111111111111") +
 		"," + scopedFinding("vendor/lib.go", "important", "e333333333333333333333333333333333333333") +

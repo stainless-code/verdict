@@ -11,8 +11,6 @@ import (
 
 const waitGitLabHead = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-// gitlabWaitHost answers the glab reads pr-wait shares with ready; any other
-// argv fails, so a stray call is visible in calls.
 type gitlabWaitHost struct {
 	mr        string
 	approvals string
@@ -83,10 +81,6 @@ const (
 
 func open(pipeline string) string { return gitlabMR("opened", pipeline) }
 
-// gitlabCheckCases is the check rollup and state matrix. The head pipeline is
-// current when a branch or detached MR pipeline sits on the source head, or a
-// merged-results or merge-train pipeline's merge commit lists that head as a
-// parent; everything else reads as no check yet.
 func gitlabCheckCases() []gitlabCheckCase {
 	head := waitGitLabHead
 	viaMergeCommit := func(status, ref, parent string) gitlabCheckCase {
@@ -141,8 +135,6 @@ func assertGitLabCheckCase(t *testing.T, tc *gitlabCheckCase) {
 	}
 }
 
-// TestWaitGitLabLockedNeverMatchesClosed pins the wait consequence: a locked
-// MR is not closed, so --until closed keeps waiting.
 func TestWaitGitLabLockedNeverMatchesClosed(t *testing.T) {
 	snap, err := readGitLabWait(t, &gitlabWaitHost{mr: gitlabMR("locked", `null`)}, "closed")
 	if err != nil {
@@ -168,7 +160,6 @@ func TestWaitGitLabReviewChangedReadsDiscussionsAndApprovals(t *testing.T) {
 	}
 }
 
-// refusalCode unwraps a typed refusal; the code, not the text, is the contract.
 func refusalCode(t *testing.T, err error) *core.RefusalError {
 	t.Helper()
 	ref, ok := errors.AsType[*core.RefusalError](err)
@@ -199,9 +190,6 @@ func TestWaitGitLabHardFailures(t *testing.T) {
 	}
 }
 
-// TestWaitGitLabRefusalKeepsHostError proves a 403 on a secondary read is not
-// hidden behind a generic message: glab's stderr rides along, folded to one
-// bounded line like the other read errors.
 func TestWaitGitLabRefusalKeepsHostError(t *testing.T) {
 	for _, failOn := range []string{"/approvals", "/discussions", "/repository/commits/"} {
 		mr := gitlabMR("opened", gitlabPipeline("success", "refs/merge-requests/7/merge", mergeCommit))
@@ -214,9 +202,6 @@ func TestWaitGitLabRefusalKeepsHostError(t *testing.T) {
 	}
 }
 
-// TestWaitGitLabReorderIsNotAChange proves the API's list order is not a
-// review change: the same approvers and discussions in another order render
-// the same snapshot strings.
 func TestWaitGitLabReorderIsNotAChange(t *testing.T) {
 	read := func(approvals, discuss string) *WaitSnapshot {
 		t.Helper()
@@ -240,8 +225,6 @@ func TestWaitGitLabReorderIsNotAChange(t *testing.T) {
 	}
 }
 
-// TestWaitGitLabEndToEnd drives the whole verb on a GitLab MR: a pipeline that
-// finishes between observations ends the wait with the condition met.
 func TestWaitGitLabEndToEnd(t *testing.T) {
 	req, _, _ := waitTestRequest(t, "checks-green")
 	host := &gitlabWaitHost{mr: gitlabMR("opened", `{"id":1,"status":"success","sha":"`+waitGitLabHead+`"}`)}
@@ -254,8 +237,6 @@ func TestWaitGitLabEndToEnd(t *testing.T) {
 	}
 }
 
-// TestWaitRefusesUnsupportedProviderBeforeAnyRead proves the refusal comes from
-// the table at request time, not from deep inside a poll.
 func TestWaitRefusesUnsupportedProviderBeforeAnyRead(t *testing.T) {
 	req, host, _ := waitTestRequest(t, "merged")
 	req.Provider = "gitcafe"

@@ -7,7 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// A mined candidate names paths and kinds from the repository's history.
 func TestCandidateLineCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	rec := &forgedline.Recorder{}

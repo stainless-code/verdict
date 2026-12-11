@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestPatchBundleAnswersFromOneRead replaces patch.json after the bundle is
-// pinned: the sig a receipt names and the command that runs still come from
-// the same file, for every caller of the patch path.
 func TestPatchBundleAnswersFromOneRead(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

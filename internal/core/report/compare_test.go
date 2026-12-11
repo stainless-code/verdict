@@ -12,7 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// compareNow is the fixed clock every compare fixture stamps.
 var compareNow = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 
 const (
@@ -20,8 +19,6 @@ const (
 	compareBaseSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
-// compareFullDiff is the reported run's reviewed diff: three files carry
-// hunks, and src/removed.ts is absent because the fix reverted it to base.
 const compareFullDiff = `diff --git a/src/excluded.ts b/src/excluded.ts
 index 1111111..2222222 100644
 --- a/src/excluded.ts
@@ -60,14 +57,10 @@ index 7777777..8888888 100644
  c
 `
 
-// compareReview attests src/seen.ts only, so src/uncovered.ts stays
-// unattested even though the reviewer saw its hunk in the diff.
 const compareReview = `{"schema_version":"1","coverage":[{"file":"src/seen.ts","ranges":"1-3"}]}`
 
 const compareExcluded = `{"schema_version":"1","excluded":[{"path":"src/excluded.ts","rule_id":"builtin:secret","pattern":"*","reason":"default","bytes":120}]}`
 
-// compareBaselineFindings is the prior run: one finding per bucket rule,
-// plus a pathless section finding that can never prove coverage.
 const compareBaselineFindings = `[
  {"kind":"inline","path":"src/kept.ts","side":"RIGHT","line":2,"body":"kept bug","severity":"important","sig":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01","status":"open"},
  {"kind":"inline","path":"src/seen.ts","side":"RIGHT","line":2,"body":"seen bug","severity":"critical","sig":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa02","status":"open"},
@@ -77,21 +70,17 @@ const compareBaselineFindings = `[
  {"kind":"section","heading":"Missing migration note","body":"no location","severity":"informational","sig":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa06","status":"open"}
 ]`
 
-// compareTargetFindings is the reported run: the kept bug persists with a
-// severity and status move, and one finding is new.
 const compareTargetFindings = `[
  {"kind":"inline","path":"src/kept.ts","side":"RIGHT","line":2,"body":"kept bug","severity":"critical","sig":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01","status":"addressed"},
  {"kind":"inline","path":"src/new.ts","side":"RIGHT","line":9,"body":"new bug","severity":"important","sig":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa07","status":"open"}
 ]`
 
-// compareEnv is one fixture pair on disk.
 type compareEnv struct {
 	dir      string
 	target   string
 	baseline string
 }
 
-// writeCompareFile writes one fixture file, creating parents.
 func writeCompareFile(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -102,8 +91,6 @@ func writeCompareFile(t *testing.T, path, body string) {
 	}
 }
 
-// compareFixture builds a provider PR target bundle and a local baseline
-// bundle in a throwaway working directory.
 func compareFixture(t *testing.T) *compareEnv {
 	t.Helper()
 	dir := t.TempDir()
@@ -122,7 +109,6 @@ func compareFixture(t *testing.T) *compareEnv {
 	return env
 }
 
-// runCompare executes one report --compare and returns the response.
 func runCompare(t *testing.T, _ *compareEnv, compare string, flags *Flags) (*Response, *core.RefusalError) {
 	t.Helper()
 	flags.Compare, flags.CompareSet = compare, true
@@ -135,9 +121,6 @@ func runCompare(t *testing.T, _ *compareEnv, compare string, flags *Flags) (*Res
 	})
 }
 
-// TestCompareFourBuckets pins the whole classification: new, persisting with
-// its moves, both resolved proofs, and every not-reviewed reason.
-//
 //nolint:revive,cyclop // one assertion block per bucket
 func TestCompareFourBuckets(t *testing.T) {
 	env := compareFixture(t)
@@ -182,7 +165,6 @@ func TestCompareFourBuckets(t *testing.T) {
 	})
 }
 
-// assertBucket pins one bucket's exact sig:reason order.
 func assertBucket(t *testing.T, name string, rows []core.CompareFinding, want []string) {
 	t.Helper()
 	got := make([]string, 0, len(rows))
@@ -194,10 +176,6 @@ func assertBucket(t *testing.T, name string, rows []core.CompareFinding, want []
 	}
 }
 
-// TestCompareIncrementalDeltaNeverResolves proves an incremental run's
-// reviewed set is its delta: a baseline finding whose file still appears in
-// the full PR diff but not in incremental.diff reads not-reviewed, never
-// resolved.
 func TestCompareIncrementalDeltaNeverResolves(t *testing.T) {
 	env := compareFixture(t)
 	writeCompareFile(t, env.target+"/incremental.diff", `diff --git a/src/new.ts b/src/new.ts
@@ -231,15 +209,9 @@ index 1111111..2222222 100644
 	}
 }
 
-// TestCompareLocalBundleNeverReadsRemovedFromDiff proves a local bundle's
-// narrowed diff proves nothing: the baseline finding whose file is absent is
-// partial-review, not resolved.
-//
 //nolint:revive // one fixture and its bucket assertions read as one block
 func TestCompareLocalBundleNeverReadsRemovedFromDiff(t *testing.T) {
 	env := compareFixture(t)
-	// Move the baseline findings to a local target (no PR.json) so the
-	// provider full-diff proof is unavailable.
 	local := ".verdict/state/local-head"
 	writeCompareFile(t, local+"/source.json", `{"repo":"acme/app","head_sha":"`+compareHeadSHA+`"}`)
 	writeCompareFile(t, local+"/findings.json", compareTargetFindings)
@@ -276,8 +248,6 @@ func TestCompareLocalBundleNeverReadsRemovedFromDiff(t *testing.T) {
 	t.Error("local removed finding missing from not-reviewed")
 }
 
-// TestCompareUnreadableExclusionReceiptDegrades proves a corrupt
-// excluded.json withholds every resolved proof rather than guessing.
 func TestCompareUnreadableExclusionReceiptDegrades(t *testing.T) {
 	env := compareFixture(t)
 	writeCompareFile(t, env.target+"/excluded.json", `{not json`)
@@ -300,8 +270,6 @@ func TestCompareUnreadableExclusionReceiptDegrades(t *testing.T) {
 	}
 }
 
-// TestCompareDisplayFiltersDoNotNarrowTheBuckets proves --status/--kind/
-// --category narrow the ranked list only.
 func TestCompareDisplayFiltersDoNotNarrowTheBuckets(t *testing.T) {
 	env := compareFixture(t)
 	base, ref := runCompare(t, env, env.baseline, &Flags{})
@@ -317,10 +285,6 @@ func TestCompareDisplayFiltersDoNotNarrowTheBuckets(t *testing.T) {
 	}
 }
 
-// TestCompareRefusesBadBaselines pins every typed baseline refusal: missing,
-// symlinked, a file, unrecorded, corrupt, the reported bundle itself, and
-// another repository.
-//
 //nolint:revive // the refusal table is one block
 func TestCompareRefusesBadBaselines(t *testing.T) {
 	env := compareFixture(t)
@@ -334,8 +298,6 @@ func TestCompareRefusesBadBaselines(t *testing.T) {
 	writeCompareFile(t, "not-a-bundle", `plain file`)
 	writeCompareFile(t, ".verdict/state/local-other/findings.json", `[]`)
 	writeCompareFile(t, ".verdict/state/local-other/source.json", `{"repo":"other/repo"}`)
-	// A PR baseline on another host with the same project path: the host check
-	// is the only rule that can refuse it.
 	writeCompareFile(t, ".verdict/state/6301/PR.json",
 		`{"state":"OPEN","headRefOid":"`+compareBaseSHA+`","url":"https://gitlab.com/acme/app/-/merge_requests/7"}`)
 	writeCompareFile(t, ".verdict/state/6301/findings.json", "[]")
@@ -370,9 +332,6 @@ func TestCompareRefusesBadBaselines(t *testing.T) {
 	}
 }
 
-// TestCompareWireOrderAndEmptyArrays pins the --json shape: the object key
-// order, the baseline metadata, and [] rather than null for an empty bucket.
-//
 //nolint:revive // the wire shape reads as one block
 func TestCompareWireOrderAndEmptyArrays(t *testing.T) {
 	env := compareFixture(t)
@@ -398,7 +357,6 @@ func TestCompareWireOrderAndEmptyArrays(t *testing.T) {
 			t.Errorf("compare wire %s\nmissing %s", text, want)
 		}
 	}
-	// An empty bucket must render [] and never null.
 	empty, ref := runCompare(t, env, env.baseline, &Flags{})
 	if ref != nil {
 		t.Fatalf("Run refusal: %v", ref)
@@ -417,9 +375,6 @@ func TestCompareWireOrderAndEmptyArrays(t *testing.T) {
 	}
 }
 
-// TestCompareCountsInvariant proves the tallies describe the stores: every
-// baseline signature lands in exactly one bucket, and new plus persisting is
-// every reported signature.
 func TestCompareCountsInvariant(t *testing.T) {
 	env := compareFixture(t)
 	resp, ref := runCompare(t, env, env.baseline, &Flags{})
@@ -435,8 +390,6 @@ func TestCompareCountsInvariant(t *testing.T) {
 	}
 }
 
-// TestCompareHumanBlock pins the human block's summary line, bucket headings,
-// and per-row reasons.
 func TestCompareHumanBlock(t *testing.T) {
 	env := compareFixture(t)
 	resp, ref := runCompare(t, env, env.baseline, &Flags{})
@@ -459,9 +412,6 @@ func TestCompareHumanBlock(t *testing.T) {
 	}
 }
 
-// TestCompareChunksAttestOnlyClaimedChunks proves a chunked bundle's coverage
-// comes from the claimed chunks whose diffs cover the finding, not from the
-// bundle merely being chunked.
 func TestCompareChunksAttestOnlyClaimedChunks(t *testing.T) {
 	env := compareFixture(t)
 	if err := os.Remove(env.target + "/review.json"); err != nil {
@@ -488,9 +438,6 @@ func TestCompareChunksAttestOnlyClaimedChunks(t *testing.T) {
 	writeCompareFile(t, env.target+"/chunks/manifest.json", `{"chunks":[
  {"name":"chunk-seen","files":["src/seen.ts"],"diff":".verdict/state/6201/chunks/chunk-seen.diff"},
  {"name":"chunk-kept","files":["src/kept.ts"],"diff":".verdict/state/6201/chunks/chunk-kept.diff"}]}`)
-	// Only the seen chunk is claimed, so the already-persisting kept finding
-	// is irrelevant; a baseline-only finding inside the unclaimed kept chunk
-	// must not read resolved through it.
 	writeCompareFile(t, env.target+"/review.json", `{"chunks":["chunk-seen"]}`)
 	writeCompareFile(t, env.baseline+"/findings.json", strings.Replace(compareBaselineFindings,
 		"\n]",
@@ -519,11 +466,6 @@ func TestCompareChunksAttestOnlyClaimedChunks(t *testing.T) {
 	}
 }
 
-// TestCompareCoverageClaimParsing pins the attestation parser: an omitted
-// ranges field widens to a whole-file claim, an explicit null attests nothing
-// (the evaluator's rule), a malformed value attests nothing, and a range list
-// is kept.
-//
 //nolint:revive,cyclop // the claim matrix reads as one assertion block
 func TestCompareCoverageClaimParsing(t *testing.T) {
 	if ranges, whole, ok := coverageClaim(nil, false); !ok || !whole || ranges != nil {
@@ -544,7 +486,6 @@ func TestCompareCoverageClaimParsing(t *testing.T) {
 	}
 }
 
-// TestCompareSideMatching keeps a LEFT anchor out of NEW hunks.
 func TestCompareSideMatching(t *testing.T) {
 	cases := []struct {
 		hunk, finding string
@@ -563,13 +504,11 @@ func TestCompareSideMatching(t *testing.T) {
 	}
 }
 
-// compareReceiptJSON is a 100% stored receipt for one head.
 func compareReceiptJSON(head string) string {
 	return `{"schema_version":"1","head":"` + head + `",` +
 		`"coverage":{"percent":100,"attested":9,"total":9,"files":1,"exempt":0,"gaps":0}}`
 }
 
-// runCompareTarget drives one report run for a chosen target positional.
 func runCompareTarget(t *testing.T, pr, compare string, flags *Flags) (*Response, *core.RefusalError) {
 	t.Helper()
 	flags.Compare, flags.CompareSet = compare, true
@@ -582,8 +521,6 @@ func runCompareTarget(t *testing.T, pr, compare string, flags *Flags) (*Response
 	})
 }
 
-// rowReason finds one signature's bucket row reason.
-//
 //nolint:unparam // each assertion reads the one fixture signature it names
 func rowReason(t *testing.T, rows []core.CompareFinding, sig string) string {
 	t.Helper()
@@ -596,7 +533,6 @@ func rowReason(t *testing.T, rows []core.CompareFinding, sig string) string {
 	return ""
 }
 
-// writeLocalTarget writes a local (non-PR) copy of the reported bundle.
 func writeLocalTarget(t *testing.T, env *compareEnv, slug string) {
 	t.Helper()
 	dir := ".verdict/state/" + slug
@@ -608,9 +544,6 @@ func writeLocalTarget(t *testing.T, env *compareEnv, slug string) {
 	_ = env
 }
 
-// TestComparePRUrlAndLocalBundleInSameRepo proves the repository guard folds a
-// real review URL's project path against the local source.json repo: the pair
-// a fixed-layout PR bundle and a fetch-local bundle actually produce.
 func TestComparePRUrlAndLocalBundleInSameRepo(t *testing.T) {
 	env := compareFixture(t)
 	resp, ref := runCompare(t, env, env.baseline, &Flags{})
@@ -622,8 +555,6 @@ func TestComparePRUrlAndLocalBundleInSameRepo(t *testing.T) {
 	}
 }
 
-// TestCompareLocalBundleVsPRInSameRepo proves the guard works in the other
-// direction too: a local target compared against a fetched PR baseline.
 func TestCompareLocalBundleVsPRInSameRepo(t *testing.T) {
 	env := compareFixture(t)
 	writeLocalTarget(t, env, "local-head")
@@ -639,9 +570,6 @@ func TestCompareLocalBundleVsPRInSameRepo(t *testing.T) {
 	}
 }
 
-// TestCompareLineLessFindingNeedsWholeFileProof proves a finding with a path
-// but no line never reads removed-from-diff while its file is still reviewed:
-// only a whole-file or complete attestation resolves it.
 func TestCompareLineLessFindingNeedsWholeFileProof(t *testing.T) {
 	env := compareFixture(t)
 	lineLess := `[{"kind":"inline","path":"src/seen.ts","side":"RIGHT","body":"line-less bug",` +
@@ -669,8 +597,6 @@ func TestCompareLineLessFindingNeedsWholeFileProof(t *testing.T) {
 	}
 }
 
-// TestCompareIncrementalOutOfHunkIsNotInDelta proves a file the delta touches
-// at another line still reads not-in-incremental-diff, never uncovered-hunk.
 func TestCompareIncrementalOutOfHunkIsNotInDelta(t *testing.T) {
 	env := compareFixture(t)
 	writeCompareFile(t, env.target+"/incremental.diff", `diff --git a/src/seen.ts b/src/seen.ts
@@ -691,8 +617,6 @@ func TestCompareIncrementalOutOfHunkIsNotInDelta(t *testing.T) {
 	}
 }
 
-// TestCompareLocalOutOfHunkIsPartialReview proves a local bundle's narrowed
-// diff never turns a line outside its hunks into removed-from-diff.
 func TestCompareLocalOutOfHunkIsPartialReview(t *testing.T) {
 	env := compareFixture(t)
 	writeLocalTarget(t, env, "local-head")
@@ -711,8 +635,6 @@ func TestCompareLocalOutOfHunkIsPartialReview(t *testing.T) {
 	}
 }
 
-// TestCompareStaleReceiptIsIgnored proves a 100% receipt for another head is
-// no proof at all.
 func TestCompareStaleReceiptIsIgnored(t *testing.T) {
 	env := compareFixture(t)
 	if err := os.Remove(env.target + "/review.json"); err != nil {
@@ -732,8 +654,6 @@ func TestCompareStaleReceiptIsIgnored(t *testing.T) {
 	}
 }
 
-// TestCompareReceiptForCurrentHeadCovers proves the same receipt naming the
-// bundle's own head does stand in for an absent review.json.
 func TestCompareReceiptForCurrentHeadCovers(t *testing.T) {
 	env := compareFixture(t)
 	if err := os.Remove(env.target + "/review.json"); err != nil {
@@ -749,8 +669,6 @@ func TestCompareReceiptForCurrentHeadCovers(t *testing.T) {
 	}
 }
 
-// TestCompareUnusableReviewBlocksReceiptFallback proves a corrupt review.json
-// is present (and attests nothing), so a stored receipt cannot fill in.
 func TestCompareUnusableReviewBlocksReceiptFallback(t *testing.T) {
 	env := compareFixture(t)
 	writeCompareFile(t, env.target+"/review.json", `{not json`)
@@ -768,8 +686,6 @@ func TestCompareUnusableReviewBlocksReceiptFallback(t *testing.T) {
 	}
 }
 
-// TestCompareEmptyCoverageReviewBlocksReceiptFallback proves an explicit
-// empty coverage[] is present evidence of 0%, not an absent attestation.
 func TestCompareEmptyCoverageReviewBlocksReceiptFallback(t *testing.T) {
 	env := compareFixture(t)
 	writeCompareFile(t, env.target+"/review.json", `{"coverage":[]}`)
@@ -784,8 +700,6 @@ func TestCompareEmptyCoverageReviewBlocksReceiptFallback(t *testing.T) {
 	}
 }
 
-// TestCompareNullRangesAttestsNothing proves an explicit "ranges": null is a
-// malformed claim, never a whole-file widening.
 func TestCompareNullRangesAttestsNothing(t *testing.T) {
 	env := compareFixture(t)
 	writeCompareFile(t, env.target+"/review.json",
@@ -799,8 +713,6 @@ func TestCompareNullRangesAttestsNothing(t *testing.T) {
 	}
 }
 
-// writeChunkedTarget makes the reported bundle chunked: one manifest chunk
-// whose diff carries a NEW-only hunk for src/seen.ts.
 func writeChunkedTarget(t *testing.T, env *compareEnv, review string) {
 	t.Helper()
 	writeCompareFile(t, env.target+"/chunks/chunk-seen.diff", `diff --git a/src/seen.ts b/src/seen.ts
@@ -816,8 +728,6 @@ func writeChunkedTarget(t *testing.T, env *compareEnv, review string) {
 	writeCompareFile(t, env.target+"/review.json", review)
 }
 
-// TestCompareChunkedModeIgnoresCoverage proves a chunked bundle's coverage[]
-// claim is ignored, exactly as the evaluator ignores it.
 func TestCompareChunkedModeIgnoresCoverage(t *testing.T) {
 	env := compareFixture(t)
 	writeChunkedTarget(t, env, `{"coverage":[{"file":"src/seen.ts","ranges":"all"}],"chunks":[]}`)
@@ -830,8 +740,6 @@ func TestCompareChunkedModeIgnoresCoverage(t *testing.T) {
 	}
 }
 
-// TestCompareChunkedModeChecksSide proves a claimed chunk's NEW hunks never
-// attest a LEFT anchor.
 func TestCompareChunkedModeChecksSide(t *testing.T) {
 	env := compareFixture(t)
 	writeChunkedTarget(t, env, `{"chunks":["chunk-seen"]}`)
@@ -847,14 +755,9 @@ func TestCompareChunkedModeChecksSide(t *testing.T) {
 	}
 }
 
-// TestCompareChunkManifestPathOutsideChunksIgnored proves the chunk diff path
-// is derived under the bundle's chunks/ directory, never taken from the
-// manifest.
 func TestCompareChunkManifestPathOutsideChunksIgnored(t *testing.T) {
 	env := compareFixture(t)
 	writeChunkedTarget(t, env, `{"chunks":["chunk-seen"]}`)
-	// Point the manifest at full.diff (which does carry the seen hunk) and
-	// remove the derived chunk diff: a manifest path cannot widen the read.
 	if err := os.Remove(env.target + "/chunks/chunk-seen.diff"); err != nil {
 		t.Fatal(err)
 	}
@@ -869,8 +772,6 @@ func TestCompareChunkManifestPathOutsideChunksIgnored(t *testing.T) {
 	}
 }
 
-// TestCompareAbsoluteBaselinePath proves an absolute --compare path under a
-// temp root (macOS /var -> /private/var) reads through its OS ancestors.
 func TestCompareAbsoluteBaselinePath(t *testing.T) {
 	env := compareFixture(t)
 	abs := filepath.Join(env.dir, filepath.FromSlash(env.baseline))
@@ -886,8 +787,6 @@ func TestCompareAbsoluteBaselinePath(t *testing.T) {
 	}
 }
 
-// TestCompareEmptyValueRefuses proves an explicitly empty --compare value is a
-// typed refusal, never a silent no-op.
 func TestCompareEmptyValueRefuses(t *testing.T) {
 	env := compareFixture(t)
 	flags := &Flags{Compare: "", CompareSet: true}
@@ -895,7 +794,6 @@ func TestCompareEmptyValueRefuses(t *testing.T) {
 	if ref == nil || ref.Code != codeBadCompare {
 		t.Fatalf("empty compare value = %v, want %s", ref, codeBadCompare)
 	}
-	// Without the set marker the same zero value means "flag absent".
 	off, ref := Run(context.Background(), &Request{
 		Runtime:   &core.Runtime{Now: func() time.Time { return compareNow }},
 		Repo:      "acme/app",
@@ -911,9 +809,6 @@ func TestCompareEmptyValueRefuses(t *testing.T) {
 	_ = env
 }
 
-// TestCompareURLlessPRUsesPositionalRepo proves a PR bundle without a review
-// URL falls back to the positional's repository, so the cross-repo guard still
-// refuses a different project instead of treating it as unknown.
 func TestCompareURLlessPRUsesPositionalRepo(t *testing.T) {
 	env := compareFixture(t)
 	writeCompareFile(t, env.target+"/PR.json",
@@ -929,8 +824,6 @@ func TestCompareURLlessPRUsesPositionalRepo(t *testing.T) {
 	}
 }
 
-// TestCompareExemptReceiptSkipsGeneratedPaths proves a complete receipt that
-// skipped generated files does not attest a generated path.
 func TestCompareExemptReceiptSkipsGeneratedPaths(t *testing.T) {
 	env := compareFixture(t)
 	if err := os.Remove(env.target + "/review.json"); err != nil {
@@ -970,8 +863,6 @@ func TestCompareExemptReceiptSkipsGeneratedPaths(t *testing.T) {
 	}
 }
 
-// TestCompareReceiptModeMustMatch proves a line receipt cannot stand in for a
-// chunked bundle, and a chunk receipt cannot stand in for a line bundle.
 func TestCompareReceiptModeMustMatch(t *testing.T) {
 	env := compareFixture(t)
 	if err := os.Remove(env.target + "/review.json"); err != nil {

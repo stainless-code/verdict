@@ -21,20 +21,6 @@ func wantRefusal(t *testing.T, cmd, code, message string) {
 	}
 }
 
-// TestCheckRefusalMessages pins the matched fragment each arm quotes — the
-// text an operator reads to see WHY a command was refused. Expected strings
-// are literals (the manual's "quotes the matched fragment" contract), not
-// derived from the gate.
-//
-// Mutants killed (gremlins, internal/core/verify):
-//   - gate_destructive.go:23 CONDITIONALS_NEGATION: row "mid-word"
-//     (mutant overwrites the real fragment with "mid-word-substitution").
-//   - gate_destructive.go:65 CONDITIONALS_NEGATION: row "glob first word".
-//   - gate_destructive.go:92 CONDITIONALS_NEGATION: row "glob later word"
-//     (mutant stops at the non-glob first word and falls back to the generic
-//     "globbed-command-word").
-//   - normalize.go:170 INVERT_NEGATIVES / ARITHMETIC_BASE (grepO limit
-//     -1 -> 1): row "two matches" (second match line is dropped).
 func TestCheckRefusalMessages(t *testing.T) {
 	t.Parallel()
 	const midWord = "mid-word substitution concatenates into a hidden tool word — write the tool word plainly"
@@ -55,8 +41,6 @@ func TestCheckRefusalMessages(t *testing.T) {
 			message: "refusing verifyCmd: matched 'r*' (" + glob + ")",
 		},
 		{
-			// grep -o lists the matches one per line; they are the agent's
-			// command text, so the refusal folds the list onto its one line.
 			name: "two matches", cmd: `git -c protocol.ext.allow=always ls-remote ext::x`, code: "verify-destructive",
 			message: "refusing verifyCmd: matched 'protocol.ext.allow ext::x' " +
 				"(git ext transport executes a local command — fetch fixtures first, run offline)",
@@ -74,17 +58,6 @@ func nestedSubst(depth int) string {
 	return "r" + strings.Repeat("$(echo ", depth) + "m" + strings.Repeat(")", depth) + " -rf x"
 }
 
-// TestCheckNestedSubstitutionHidesToolWord pins that a tool word hidden
-// behind nested command substitution is refused at every nesting depth, not
-// only the first few. Before the fail-closed fix, depth 9+ left unreplaced
-// $(…) spans in the scanned text and the gate returned CLEAN for a command
-// bash expands to `rm -rf x`.
-//
-// Mutants / breaks killed:
-//   - normalize.go:142 CONDITIONALS_NEGATION (`nxt == s` -> `!=`, only one
-//     substitution pass): depth 2 stays `r$(echo ?)` with no glued sentinel.
-//   - deleting the deepSubst arm in checkSentinel (manual break): depths 9
-//     and 10 return CLEAN again.
 func TestCheckNestedSubstitutionHidesToolWord(t *testing.T) {
 	t.Parallel()
 	const midWord = "mid-word substitution concatenates into a hidden tool word — write the tool word plainly"
@@ -108,12 +81,6 @@ func TestCheckNestedSubstitutionHidesToolWord(t *testing.T) {
 	}
 }
 
-// TestCheckNestedSubstitutionBenignStaysClean guards the fix against
-// over-refusal: ordinary nested substitution that does not glue onto a word
-// still executes.
-//
-// Break killed: making deepSubst true unconditionally (manual break) refuses
-// these commands.
 func TestCheckNestedSubstitutionBenignStaysClean(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []string{
@@ -127,13 +94,6 @@ func TestCheckNestedSubstitutionBenignStaysClean(t *testing.T) {
 	}
 }
 
-// TestCheckEveryAbsolutePathIsJudged pins that the absolute-path arm judges
-// every candidate in the command, not just the first one: an allowed
-// /tmp scratch path in front must not shield an escaping path behind it.
-//
-// Mutants killed: gate_escape.go:43 INVERT_NEGATIVES and ARITHMETIC_BASE
-// (FindAllString limit -1 -> 1: only the first path is examined, so every
-// row below is CLEAN under the mutant).
 func TestCheckEveryAbsolutePathIsJudged(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, cmd, matched string }{
@@ -149,20 +109,6 @@ func TestCheckEveryAbsolutePathIsJudged(t *testing.T) {
 	}
 }
 
-// TestCheckAbsolutePathRoot pins the invocation-root comparison from a known
-// working directory: paths under the cwd execute, look-alike siblings and
-// foreign paths refuse, and a cwd of "/" never turns the whole filesystem
-// into "inside the repo". It chdirs, so it is not parallel (service_test.go
-// chdirs the same way).
-//
-// Mutants killed:
-//   - gate_escape.go:48 CONDITIONALS_NEGATION (`err == nil` -> `!=`: the cwd
-//     is never read, lroot stays "", the in-root rows refuse).
-//   - gate_escape.go:75:18 CONDITIONALS_NEGATION (`lroot != ""` -> `==`).
-//   - gate_escape.go:75:33 CONDITIONALS_NEGATION (`lroot != "/"` -> `==`):
-//     the in-root rows refuse.
-//   - dropping the `lroot != "/"` guard (manual break): the "/" cwd subtest
-//     lets `ls /` through (a cwd of "/" would equal the candidate "/").
 func TestCheckAbsolutePathRoot(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the gate matches POSIX absolute paths; Getwd is drive-lettered on Windows")
@@ -201,8 +147,6 @@ func chdirIntoRepoDir(t *testing.T) string {
 
 const absPathDetail = " (absolute path escapes the repo — use repo-relative paths, /tmp for scratch)"
 
-// absAttachedDetail is the same refusal for a path the scanner read out of a
-// value glued to its option (-C/etc): the value it quotes is the path it saw.
 const absAttachedDetail = " (absolute path attaches to an option — separate the value, and use repo-relative paths or /tmp for scratch)"
 
 func wantInsideRootClean(t *testing.T, wd string) {
@@ -222,15 +166,6 @@ func wantOutsideRootRefused(t *testing.T, wd string) {
 	wantRefusal(t, `cat /etc/passwd`, "verify-repo-escape", "refusing verifyCmd: matched '/etc/passwd'"+absPathDetail)
 }
 
-// TestCheckUnreducibleSubstitutionHidesToolWord pins that a `$(` span the
-// body patterns cannot match still refuses when it sits against a word: an
-// inner bare paren (`$( (echo m) )`, `$(case x in (x) … esac)`) makes
-// [reDollarParen] fail, so the bounded loops saw no pass to count and the old
-// depth bound never fired. bash still concatenates the span into a word:
-// `r$( (echo m) ) -rf victim` runs `rm -rf victim`.
-//
-// Break killed: dropping the gluedSpan call in normalize (manual) returns
-// CLEAN for every row here.
 func TestCheckUnreducibleSubstitutionHidesToolWord(t *testing.T) {
 	t.Parallel()
 	const detail = " (substitution the gate cannot reduce sits against a word — write the tool word plainly)"
@@ -250,13 +185,6 @@ func TestCheckUnreducibleSubstitutionHidesToolWord(t *testing.T) {
 	}
 }
 
-// TestCheckUnreducibleSubstitutionBenignStaysClean guards that arm against
-// over-refusal: an unreduced span that touches no word character, arithmetic
-// `$((…))`, an unterminated `$(` inside a pattern argument, and a quoted
-// literal stay clean.
-//
-// Break killed: refusing every surviving `$(`/`${` instead of only a glued
-// one (manual) refuses every row here.
 func TestCheckUnreducibleSubstitutionBenignStaysClean(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []string{
@@ -272,10 +200,6 @@ func TestCheckUnreducibleSubstitutionBenignStaysClean(t *testing.T) {
 	}
 }
 
-// TestCheckAttachedOptionValueMatchesSpaced pins that a value getopt attaches
-// to its short option is judged as the same invocation as the spaced spelling:
-// the arm's contract already refuses `/etc` as a word, and attaching it to
-// `-C`, `-cf`, `-t`, `-o`, `-f`, `-I`, or `-X` must not change the verdict.
 func TestCheckAttachedOptionValueMatchesSpaced(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, attached, spaced string }{
@@ -310,8 +234,6 @@ func TestCheckAttachedOptionValueMatchesSpaced(t *testing.T) {
 	}
 }
 
-// assertAttachedMatchesSpaced holds one row to the row's spaced baseline: the
-// same code and the same quoted fragment.
 func assertAttachedMatchesSpaced(t *testing.T, attached, spaced string) {
 	t.Helper()
 	spacedRef := verifycore.Check(spaced)
@@ -330,8 +252,6 @@ func assertAttachedMatchesSpaced(t *testing.T, attached, spaced string) {
 	}
 }
 
-// TestCheckAttachedOptionValueFragments pins the fragment the headline forms
-// quote, so a refusal names the path the operator can act on.
 func TestCheckAttachedOptionValueFragments(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, cmd, matched string }{
@@ -351,9 +271,6 @@ func TestCheckAttachedOptionValueFragments(t *testing.T) {
 	}
 }
 
-// TestCheckAttachedOptionValueBenignStaysClean guards the split against
-// over-refusal: relative attached values, dot-prefixed values, `=`-joined
-// values, `--` separators, URLs, and the /tmp carve-out still execute.
 func TestCheckAttachedOptionValueBenignStaysClean(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []string{
@@ -380,8 +297,6 @@ func TestCheckAttachedOptionValueBenignStaysClean(t *testing.T) {
 	}
 }
 
-// matchedFragment returns the text a refusal quotes between matched '…' and
-// its trailing detail, so a test can compare two refusals on substance.
 func matchedFragment(t *testing.T, msg string) string {
 	t.Helper()
 	start := strings.Index(msg, "matched '")

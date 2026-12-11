@@ -8,7 +8,6 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// TestReportCleanHeadline pins the published metrics contract.
 func TestReportCleanHeadline(t *testing.T) {
 	for _, tc := range []struct {
 		findings, want string

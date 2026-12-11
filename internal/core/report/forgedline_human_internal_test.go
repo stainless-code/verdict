@@ -7,8 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/forgedline"
 )
 
-// The coverage block names each unattested file of the PR's diff on its own
-// gap line; a path cannot add a line to it.
 func TestCoverageGapCannotForgeLines(t *testing.T) {
 	t.Parallel()
 	percent := 50

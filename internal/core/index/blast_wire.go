@@ -5,13 +5,11 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// List keys shared by every measured list.
 const (
 	keyCount = "count"
 	keyRows  = "rows"
 )
 
-// blastIndexDoc renders the queried tree's index state and coverage.
 func blastIndexDoc(d *Data) *jq.Obj {
 	return jq.NewObj(
 		keyTree, d.Tree,
@@ -21,8 +19,6 @@ func blastIndexDoc(d *Data) *jq.Obj {
 	)
 }
 
-// blastRadiusDoc renders the blast-radius profile: the input, one measured
-// object per list, and the queried tree's index state when one answered.
 func blastRadiusDoc(d *Data) *jq.Obj {
 	b := d.Blast
 	o := jq.NewObj(keyKind, QueryBlastRadius)
@@ -51,7 +47,6 @@ func blastRadiusDoc(d *Data) *jq.Obj {
 	return o
 }
 
-// blastSymbolDoc renders the changed-declaration list.
 func blastSymbolDoc(b *Blast) *jq.Obj {
 	return listReceipt(jq.NewObj(
 		keyCount, nullInt(b.Counts.ChangedSymbols),
@@ -59,8 +54,6 @@ func blastSymbolDoc(b *Blast) *jq.Obj {
 	), len(b.Symbols), measuredHidden(b.Truncated.ChangedSymbols), measuredHidden(nil))
 }
 
-// blastCallerDoc renders the caller list and the candidates it could not
-// attribute.
 func blastCallerDoc(b *Blast) *jq.Obj {
 	return listReceipt(jq.NewObj(
 		keyCount, nullInt(b.Counts.Callers),
@@ -69,8 +62,6 @@ func blastCallerDoc(b *Blast) *jq.Obj {
 	), len(b.Callers), measuredHidden(b.Truncated.Callers), measuredHidden(nil))
 }
 
-// blastTestDoc renders the candidate-test list and the candidates the depth cap
-// hid.
 func blastTestDoc(b *Blast) *jq.Obj {
 	return listReceipt(jq.NewObj(
 		keyCount, nullInt(b.Counts.Tests),
@@ -78,7 +69,6 @@ func blastTestDoc(b *Blast) *jq.Obj {
 	), len(b.Tests), measuredHidden(b.Truncated.Tests), measuredHidden(b.DepthTruncated))
 }
 
-// blastPartnerDoc renders the co-change list with its pair and partner counts.
 func blastPartnerDoc(b *Blast) *jq.Obj {
 	return listReceipt(jq.NewObj(
 		keyCount, b.Counts.CoChanged,
@@ -87,7 +77,6 @@ func blastPartnerDoc(b *Blast) *jq.Obj {
 	), len(b.Partners), measuredHidden(new(b.Truncated.CoChanged)), measuredHidden(nil))
 }
 
-// blastOwnerDoc renders the ownership list.
 func blastOwnerDoc(b *Blast) *jq.Obj {
 	return listReceipt(jq.NewObj(
 		keyCount, b.Counts.Owners,
@@ -95,8 +84,6 @@ func blastOwnerDoc(b *Blast) *jq.Obj {
 	), len(b.Owners), measuredHidden(new(b.Truncated.Owners)), measuredHidden(nil))
 }
 
-// nullInt renders a measured count, or JSON null when the list went
-// unmeasured.
 func nullInt(v *int) any {
 	if v == nil {
 		return nil
@@ -104,7 +91,6 @@ func nullInt(v *int) any {
 	return *v
 }
 
-// nullString renders a non-empty string, or JSON null when absent.
 func nullString(s string) any {
 	if s == "" {
 		return nil
@@ -112,7 +98,6 @@ func nullString(s string) any {
 	return s
 }
 
-// blastSymbolValues renders the changed-declaration rows.
 func blastSymbolValues(rows []SymbolRow) []any {
 	out := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -123,7 +108,6 @@ func blastSymbolValues(rows []SymbolRow) []any {
 	return out
 }
 
-// blastCallerValues renders the caller rows.
 func blastCallerValues(rows []CallerRow) []any {
 	out := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -135,7 +119,6 @@ func blastCallerValues(rows []CallerRow) []any {
 	return out
 }
 
-// blastPartnerValues renders the co-change rows.
 func blastPartnerValues(rows []BlastPartnerRow) []any {
 	out := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -146,7 +129,6 @@ func blastPartnerValues(rows []BlastPartnerRow) []any {
 	return out
 }
 
-// blastOwnerValues renders one ownership row per changed path.
 func blastOwnerValues(rows []Target) []any {
 	out := make([]any, 0, len(rows))
 	for i := range rows {

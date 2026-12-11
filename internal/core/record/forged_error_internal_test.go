@@ -13,15 +13,11 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// forged is a stranger's value that tries to end verdict's `error:` line and
-// start one of its own. forgedJSON is the same bytes as a JSON string body.
 const (
 	forged     = "x\nerror: forged"
 	forgedJSON = `x\nerror: forged`
 )
 
-// assertOneErrorLine renders one refusal through the CLI writer and pins
-// exactly one `error:` line that still names the value.
 func assertOneErrorLine(t *testing.T, err error, named string) {
 	t.Helper()
 	if err == nil {
@@ -41,7 +37,6 @@ func assertOneErrorLine(t *testing.T, err error, named string) {
 	}
 }
 
-// asError keeps a nil *core.RefusalError from becoming a non-nil error.
 func asError(ref *core.RefusalError) error {
 	if ref == nil {
 		return nil
@@ -53,7 +48,6 @@ func TestClaimValuesCannotForgeErrorLine(t *testing.T) {
 	t.Parallel()
 	t.Run("addressed sig", func(t *testing.T) {
 		t.Parallel()
-		// The refusal quotes the first eight runes of the sig.
 		err := (&state{}).applyTriageClaim(jq.NewObj("sig", "a\nerror: forged", fieldStatus, outcomeAddressed))
 		assertOneErrorLine(t, err, "triage claim a error: asks")
 	})
@@ -105,8 +99,6 @@ func TestChunkValuesCannotForgeErrorLine(t *testing.T) {
 	})
 }
 
-// The cost pass names files by chunk, and a chunk's name comes from a manifest
-// or a directory listing the agent can write.
 func TestCostNameValuesCannotForgeErrorLine(t *testing.T) {
 	t.Parallel()
 	t.Run("planned read", func(t *testing.T) {

@@ -8,10 +8,6 @@ import (
 	"testing"
 )
 
-// The published scorecard: docs/benchmark.md republishes the measured table
-// between these markers, and the test fails when the two differ. The header,
-// separator, and column widths are literals the document holds, not a second
-// rendering of the scorecard's own row type.
 const (
 	docsBenchmark      = "docs/benchmark.md"
 	docsScorecardBegin = "<!-- scorecard:begin -->"
@@ -21,8 +17,6 @@ const (
 	docsTableRow       = "| %-27s | %-9s | %-6s | %-7d | %-8d | %-7d |\n"
 )
 
-// assertDocsScorecard fails when the table published in docs/benchmark.md is
-// not the measured one, and under -update republishes it instead.
 func assertDocsScorecard(t *testing.T, rows []scoreCard) {
 	t.Helper()
 	p := repoPath(t, docsBenchmark)
@@ -44,9 +38,6 @@ func assertDocsScorecard(t *testing.T, rows []scoreCard) {
 	}
 }
 
-// renderDocsTable renders the measured rows as the published markdown block, in
-// scorecard order: every count sits beside its rate, so a deleted label or a
-// rate that rose without a note changes a cell the test compares.
 func renderDocsTable(rows []scoreCard) string {
 	var out strings.Builder
 	out.WriteString("\n" + docsTableHeader + "\n")
@@ -59,15 +50,12 @@ func renderDocsTable(rows []scoreCard) string {
 	return out.String() + "\n"
 }
 
-// docsBlock returns the scorecard lines the document publishes between its
-// markers, including the blank lines the markdown formatter keeps around them.
 func docsBlock(t *testing.T, body string) string {
 	t.Helper()
 	beg, end := docsSpan(t, body)
 	return body[beg+len(docsScorecardBegin) : end]
 }
 
-// docsSpan returns the offsets of the two scorecard markers.
 func docsSpan(t *testing.T, body string) (int, int) {
 	t.Helper()
 	beg := strings.Index(body, docsScorecardBegin)
@@ -79,7 +67,6 @@ func docsSpan(t *testing.T, body string) (int, int) {
 	return beg, end
 }
 
-// republishDocs rewrites the published table and logs the lines that moved.
 func republishDocs(t *testing.T, p, body, table string) {
 	t.Helper()
 	beg, end := docsSpan(t, body)
@@ -92,8 +79,6 @@ func republishDocs(t *testing.T, p, body, table string) {
 	}
 }
 
-// tableDiff renders the lines two scorecard tables disagree on, paired by
-// position so a moved row is visible instead of canceling out.
 func tableDiff(published, measured string) []string {
 	old, fresh := lines(published), lines(measured)
 	var out []string
@@ -112,7 +97,6 @@ func tableDiff(published, measured string) []string {
 	return out
 }
 
-// lineAt returns one line of a rendered block, or "" past its end.
 func lineAt(table []string, i int) string {
 	if i < len(table) {
 		return table[i]
@@ -120,8 +104,6 @@ func lineAt(table []string, i int) string {
 	return ""
 }
 
-// repoPath resolves one repository-relative path from this package's test
-// directory.
 func repoPath(t *testing.T, rel string) string {
 	t.Helper()
 	dir, err := os.Getwd()

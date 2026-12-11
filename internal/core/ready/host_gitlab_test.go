@@ -11,8 +11,6 @@ import (
 	readycore "github.com/stainless-code/verdict/internal/core/ready"
 )
 
-// gitlabReadyCommander answers the three GitLab live reads: the merge
-// request, its pipelines, and its discussions.
 type gitlabReadyCommander struct {
 	mr        string
 	pipelines string
@@ -42,8 +40,6 @@ const gitlabHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 const gitlabLongDescription = "A description that is long enough to pass the thin check easily here."
 
-// writeGitLabReadyBundle writes a GitLab bundle over a satisfied capture,
-// so only the live reads can block readiness.
 func writeGitLabReadyBundle(t *testing.T) {
 	t.Helper()
 	_, rs := complianceResolved(t)
@@ -79,8 +75,6 @@ func blockerKinds(blockers []readycore.Blocker) string {
 	return strings.Join(kinds, ",")
 }
 
-// TestReadyGitLabBlocked proves the GitLab read reports the draft,
-// conflict, and failing-pipeline blockers together and fails the gate.
 func TestReadyGitLabBlocked(t *testing.T) {
 	writeGitLabReadyBundle(t)
 	resp := runGitLabReady(t, &gitlabReadyCommander{
@@ -112,8 +106,6 @@ func TestReadyGitLabBlocked(t *testing.T) {
 	}
 }
 
-// TestReadyGitLabClean proves a clean merge request reports ready with no
-// blockers and a passing gate.
 func TestReadyGitLabClean(t *testing.T) {
 	writeGitLabReadyBundle(t)
 	resp := runGitLabReady(t, &gitlabReadyCommander{
@@ -134,8 +126,6 @@ func TestReadyGitLabClean(t *testing.T) {
 	}
 }
 
-// TestReadyGitLabHeadPipelineFallback proves a failed head pipeline still
-// blocks when the pipeline list read is degraded.
 func TestReadyGitLabHeadPipelineFallback(t *testing.T) {
 	writeGitLabReadyBundle(t)
 	resp := runGitLabReady(t, &gitlabReadyCommander{
@@ -158,8 +148,6 @@ func TestReadyGitLabHeadPipelineFallback(t *testing.T) {
 	}
 }
 
-// TestReadyGitLabLockedIsNotClosed proves a merge in progress reads as open:
-// the advisory used to call a locked MR CLOSED, which it is not.
 func TestReadyGitLabLockedIsNotClosed(t *testing.T) {
 	writeGitLabReadyBundle(t)
 	resp := runGitLabReady(t, &gitlabReadyCommander{

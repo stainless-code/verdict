@@ -70,10 +70,6 @@ func (st *state) captureEntryReproduction(entry *jq.Obj, remaining int) int {
 	return used
 }
 
-// draftsEnabled reports whether regression-test drafting retains reproduced
-// artifacts: tests.draft off disables drafting, on-reproduce (and the unset
-// default) keeps the shipped behavior. The fetch-captured resolution is
-// authoritative; bundles without one fall back to the live base config.
 func (st *state) draftsEnabled() bool {
 	if st.run != nil && st.run.Resolved != nil {
 		return st.run.Resolved.Tests == nil || st.run.Resolved.Tests.Draft != "off"
@@ -91,8 +87,6 @@ func (st *state) liveDraftsEnabled() bool {
 	}
 	cfg, ref := config.ParseBase(&config.BaseConfig{Raw: raw, Present: true})
 	if ref != nil {
-		// An unparsable base config already refused on its own path;
-		// drafting keeps the default rather than adding a second refusal.
 		return true
 	}
 	return cfg.Tests == nil || cfg.Tests.Draft != "off"

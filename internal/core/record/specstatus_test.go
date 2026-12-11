@@ -9,28 +9,20 @@ import (
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 )
 
-// specStatusReview renders the evidence fixture's review with fragment as its
-// document tail, so each case carries its own spec_checks rows.
 func specStatusReview(fragment string) string {
 	return evidenceReview(nil, receiptFragment+fragment)
 }
 
-// specChecks renders a spec_checks array with trailing comma, ready to be a
-// review document's tail.
 func specChecks(rows ...string) string {
 	return `"spec_checks":[` + strings.Join(rows, ",") + `],`
 }
 
-// metRow is the first fixture item, met by the quoted NEW line.
 const metRow = `{"item":"- the record must verify quotes","status":"met",` +
 	`"evidence":{"path":"notes.txt","line":2,"quote":"new line"}}`
 
-// unmetRow is the second fixture item, met by nothing the change carries.
 const unmetRow = `{"item":"- the record must receipt every hunk","status":"unmet",` +
 	`"note":"nothing receipts hunks yet"}`
 
-// specStatusBundle writes the fixture bundle with one spec source and the
-// review under test.
 func specStatusBundle(t *testing.T, review string) string {
 	t.Helper()
 	return evidenceBundle(t, review, map[string]string{
@@ -39,9 +31,6 @@ func specStatusBundle(t *testing.T, review string) string {
 	})
 }
 
-// checkSpec writes the fixture bundle with review and runs the shared bundle
-// check record and the merge both call, so a problem assertion cannot disagree
-// with what record would refuse.
 func checkSpec(t *testing.T, review string) recordcore.CheckResult {
 	t.Helper()
 	dir := specStatusBundle(t, review)
@@ -52,10 +41,6 @@ func checkSpec(t *testing.T, review string) recordcore.CheckResult {
 	return res
 }
 
-// specCheckProblems returns every problem whose path names one spec_checks row:
-// the shape checker's (an unwritten note, an unexplained n/a) and the evidence
-// pass's (a requirement nothing implements, evidence on a row that may not cite
-// any), because one list is what the operator reads.
 func specCheckProblems(res recordcore.CheckResult) []recordcore.Problem {
 	all := res.Problems
 	if res.Evidence != nil {
@@ -70,8 +55,6 @@ func specCheckProblems(res recordcore.CheckResult) []recordcore.Problem {
 	return out
 }
 
-// assertSpecProblem proves the problem list carries code at level on path, and
-// returns the problem so a caller can assert its wording.
 func assertSpecProblem(t *testing.T, res recordcore.CheckResult, path, code, level string) recordcore.Problem {
 	t.Helper()
 	for _, p := range specCheckProblems(res) {
@@ -83,9 +66,6 @@ func assertSpecProblem(t *testing.T, res recordcore.CheckResult, path, code, lev
 	return recordcore.Problem{}
 }
 
-// TestRecordUnmetSpecCheckWithholdsApproval proves a requirement the change
-// does not deliver is a recorded outcome, not a refusal: the row verifies, the
-// receipt is not insufficient, and approval withholds naming the item.
 func TestRecordUnmetSpecCheckWithholdsApproval(t *testing.T) {
 	dir := specStatusBundle(t, specStatusReview(specChecks(metRow, unmetRow)))
 	resp, ref := recordEvidence(t, false)
@@ -109,9 +89,6 @@ func TestRecordUnmetSpecCheckWithholdsApproval(t *testing.T) {
 	}
 }
 
-// TestUnmetSpecCheckNamesTheItemAndCarriesNoNote proves the published problem
-// names the item the review failed to deliver, the level is an error, and the
-// agent's own note prose never reaches it: the note is rendered into a log.
 func TestUnmetSpecCheckNamesTheItemAndCarriesNoNote(t *testing.T) {
 	res := checkSpec(t, specStatusReview(specChecks(metRow, unmetRow)))
 	p := assertSpecProblem(t, res, "$.spec_checks[1].status", core.ProblemCodeSpecCheckUnmet, core.ProblemLevelError)
@@ -123,8 +100,6 @@ func TestUnmetSpecCheckNamesTheItemAndCarriesNoNote(t *testing.T) {
 	}
 }
 
-// TestUnmetSpecCheckNeedsNote proves the status that declares a requirement
-// missing must say what is missing: without a note the review refuses.
 func TestUnmetSpecCheckNeedsNote(t *testing.T) {
 	noNote := `{"item":"- the record must receipt every hunk","status":"unmet"}`
 	res := checkSpec(t, specStatusReview(specChecks(metRow, noNote)))
@@ -134,9 +109,6 @@ func TestUnmetSpecCheckNeedsNote(t *testing.T) {
 	}
 }
 
-// TestNASpecCheckWithoutNoteWarnsUntilStrict proves the unexplained `n/a` row
-// records by default and refuses once input is strict: rows already in the wild
-// carry that shape, so it may not break a re-record.
 func TestNASpecCheckWithoutNoteWarnsUntilStrict(t *testing.T) {
 	na := `{"item":"- the record must receipt every hunk","status":"n/a"}`
 	res := checkSpec(t, specStatusReview(specChecks(metRow, na)))
@@ -155,8 +127,6 @@ func TestNASpecCheckWithoutNoteWarnsUntilStrict(t *testing.T) {
 	}
 }
 
-// TestNASpecCheckWithNoteRecords proves a justified `n/a` row is silent: the
-// note is the whole rule, and a row that carries one has nothing to answer for.
 func TestNASpecCheckWithNoteRecords(t *testing.T) {
 	na := `{"item":"- the record must receipt every hunk","status":"n/a",` +
 		`"note":"this change adds no hunk receipts"}`
@@ -169,9 +139,6 @@ func TestNASpecCheckWithNoteRecords(t *testing.T) {
 	}
 }
 
-// TestUnmetSpecCheckRefusesEvidence proves an unmet row may not cite a diff
-// line: nothing in the change implements it, so a quote there is a claim about
-// code that does not exist.
 func TestUnmetSpecCheckRefusesEvidence(t *testing.T) {
 	withEvidence := `{"item":"- the record must receipt every hunk","status":"unmet",` +
 		`"note":"nothing receipts hunks yet",` +
@@ -183,8 +150,6 @@ func TestUnmetSpecCheckRefusesEvidence(t *testing.T) {
 	}
 }
 
-// TestSpecNoteBounds proves the note is one line with a published ceiling: a
-// non-string refuses as a type error, and a note past the cap is out of range.
 func TestSpecNoteBounds(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -205,9 +170,6 @@ func TestSpecNoteBounds(t *testing.T) {
 	}
 }
 
-// TestSpecAbsentBundleOwesNoChecks proves the checklist is demanded only when
-// the bundle names a spec source: a bundle whose context is plain reference
-// material records a review with no spec_checks at all.
 func TestSpecAbsentBundleOwesNoChecks(t *testing.T) {
 	review := evidenceReview(nil, receiptFragment+specChecks())
 	dir := evidenceBundle(t, review, map[string]string{

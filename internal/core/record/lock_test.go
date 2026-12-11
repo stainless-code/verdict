@@ -13,8 +13,6 @@ import (
 
 const recordLockManifest = `{"schema_version":"1","name":"acme/lenses","version":"1.0.0","lenses":[{"id":"perf"}]}`
 
-// writeRecordLockPack writes the repo pack record resolves from its controls
-// snapshot, plus the lock body when non-empty.
 func writeRecordLockPack(t *testing.T, lock string) {
 	t.Helper()
 	testkit.WriteFile(t, ".verdict/packs/lenses/pack.json", recordLockManifest)
@@ -24,7 +22,6 @@ func writeRecordLockPack(t *testing.T, lock string) {
 	}
 }
 
-// lockBodyFor renders one well-formed entry for the record fixture.
 func lockBodyFor(hash string) string {
 	entry := pack.LockEntry{
 		Name: "acme/lenses", Source: "dir:src-packs/lenses", Version: "1.0.0", Hash: hash,
@@ -33,8 +30,6 @@ func lockBodyFor(hash string) string {
 		`"version":"1.0.0","hash":"` + hash + `","sig":"` + pack.LockSig(&entry) + `"}]}`
 }
 
-// TestRecordRefusesMissingLock proves record runs the shared lock check: a
-// repo pack with no verdict.lock entry refuses pack-lock-missing.
 func TestRecordRefusesMissingLock(t *testing.T) {
 	bundle(t, "local-lock-missing", reviewJSON(""))
 	writeRecordLockPack(t, "")
@@ -47,8 +42,6 @@ func TestRecordRefusesMissingLock(t *testing.T) {
 	}
 }
 
-// TestRecordRefusesLockDrift proves a lock whose recorded tree hash differs
-// from the snapshot's pack refuses pack-lock-drift at record.
 func TestRecordRefusesLockDrift(t *testing.T) {
 	bundle(t, "local-lock-drift", reviewJSON(""))
 	wrong := strings.Repeat("0", 64)
@@ -62,9 +55,6 @@ func TestRecordRefusesLockDrift(t *testing.T) {
 	}
 }
 
-// TestRecordRefusesEditedLockSnapshot proves verdict.lock joins the controls
-// inventory: editing the captured lock refuses controls-stale before the lock
-// check can read it, exactly like an edited pack body.
 func TestRecordRefusesEditedLockSnapshot(t *testing.T) {
 	bundle(t, "local-lock-tamper", reviewJSON(""))
 	writeRecordLockPack(t, lockBodyFor(

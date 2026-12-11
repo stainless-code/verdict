@@ -7,19 +7,12 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// aggregateReproductionReview is a two-finder aggregate input carrying one
-// reproduced finding, the shape run's coordinator writes at review.json.
 const aggregateReproductionReview = `{"schema_version":"2","execution":{"id":"execution-A","finders":2},` +
 	`"findings":[{"path":"notes.txt","line":2,"side":"RIGHT","severity":"important",` +
 	`"claim":"A reproduced defect.","quote":"new line","confidence":"high",` +
 	`"rigor":"reproduced","reproduction":{"path":"","command":"false"}}],` +
 	`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`
 
-// TestAggregateReproductionReachesTheStoredEntry proves record captures the
-// reproduction of a two-finder aggregate finding: the aggregate is the only
-// review record reads in S5, so a capture pass wired to the single-pass path
-// alone would store "reproduced" findings with a raw payload and no retained
-// artifact.
 func TestAggregateReproductionReachesTheStoredEntry(t *testing.T) {
 	res := mergeDefectBundle(t, aggregateReproductionReview)
 	if len(res.Entries) != 1 {

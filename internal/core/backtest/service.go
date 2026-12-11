@@ -1,9 +1,6 @@
 // Package backtest mines SZZ bug-introducing PR candidates from a local git
 // clone. It never calls a model and writes a deterministic artifact: the same
-// repository, window, and run id produce byte-identical mine.json. The verb
-// is a candidate generator, not a verdict: a candidate names a merged PR and
-// the lines a later fix blamed on it, and nothing here proves the blame is a
-// real defect.
+// repository, window, and run id produce byte-identical mine.json.
 package backtest
 
 import (
@@ -29,7 +26,6 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-// Refusal codes this verb owns.
 const (
 	codeBadSince         = "bad-since"
 	codeBadUntil         = "bad-until"
@@ -115,7 +111,6 @@ func (d *Data) Wire() *jq.Obj {
 	)
 }
 
-// mineWire renders the nested mine object, or null when absent.
 func mineWire(m *Mine) any {
 	if m == nil {
 		return nil
@@ -264,10 +259,6 @@ func Run(ctx context.Context, req *Request) (resp *Response, ref *core.RefusalEr
 	}, nil
 }
 
-// state carries the injected runtime, the resolved repository root, the user's
-// forwarded safe.directory list, the verb's cancel text, and the warnings. The
-// mine and replay modes share it: everything git-facing reads these fields and
-// nothing here is mine-specific.
 type state struct {
 	req       *Request
 	rt        *core.Runtime
@@ -277,7 +268,6 @@ type state struct {
 	warnings  []string
 }
 
-// carry replays the warnings onto the response or the refusal.
 func (st *state) carry(resp **Response, ref **core.RefusalError) {
 	if *ref != nil {
 		(*ref).Warnings = st.warnings
@@ -287,13 +277,10 @@ func (st *state) carry(resp **Response, ref **core.RefusalError) {
 	}
 }
 
-// refuse builds a typed refusal.
 func (st *state) refuse(code, msg string) *core.RefusalError {
 	return &core.RefusalError{Code: code, Message: core.Msgf("%s", msg)}
 }
 
-// canceled refuses a run whose context is done, so an interrupt reports the
-// cancel (exit 3) rather than whichever step happened to notice it.
 func (st *state) canceled(ctx context.Context) *core.RefusalError {
 	if ctx.Err() == nil {
 		return nil
@@ -301,8 +288,6 @@ func (st *state) canceled(ctx context.Context) *core.RefusalError {
 	return st.refuse(codeCanceled, st.cancelText())
 }
 
-// cancelText is the mode's frozen cancel message: the miner's unless the caller
-// set the mode's own.
 func (st *state) cancelText() string {
 	if st.cancelMsg != "" {
 		return st.cancelMsg
@@ -310,8 +295,6 @@ func (st *state) cancelText() string {
 	return msgCanceled
 }
 
-// gitFailure refuses a failed git step: a canceled run reports the cancel,
-// never the killed child's message.
 func (st *state) gitFailure(ctx context.Context, msg string) *core.RefusalError {
 	if ctx.Err() != nil {
 		return st.refuse(codeCanceled, st.cancelText())
@@ -319,7 +302,6 @@ func (st *state) gitFailure(ctx context.Context, msg string) *core.RefusalError 
 	return st.refuse(codeBacktestFail, msg)
 }
 
-// now reads the injected clock.
 func (st *state) now() time.Time {
 	if st.rt != nil && st.rt.Now != nil {
 		return st.rt.Now()
@@ -327,13 +309,10 @@ func (st *state) now() time.Time {
 	return time.Now()
 }
 
-// timeUTC formats the injected clock to the second.
 func (st *state) timeUTC() string {
 	return st.now().UTC().Format(gitDateLayout)
 }
 
-// commander returns the injected commander, falling back to the separated
-// read runner so a direct caller still runs and stderr stays out of stdout.
 func (st *state) commander() core.Commander {
 	if st.rt != nil && st.rt.Commander != nil {
 		return st.rt.Commander
@@ -341,30 +320,18 @@ func (st *state) commander() core.Commander {
 	return coreexec.Runner{MissingTool: true}
 }
 
-// human writes one human line through the injected observer.
-// humanLine prints one human line, folded to that line: a candidate names
-// paths, refs, and kinds from the repository's history, so a newline in one
-// cannot start a line that reads as verdict's own.
 func (st *state) humanLine(line string) {
 	if st.rt != nil {
 		st.rt.Human(untrusted.Line(line))
 	}
 }
 
-// notARepoStderr is git's own phrasing for a path outside every worktree;
-// every other non-zero rev-parse exit keeps git's line.
 const notARepoStderr = "not a git repository"
 
-// repoRoot resolves the git top level: the checkout outside a repository is a
-// typed not-a-repo, never a silent cwd-relative read. Any other git failure —
-// a checkout owned by another uid is the one an operator hits — is a
-// backtest-failed carrying git's first stderr line, so the cause is named
-// instead of hidden behind not-a-repo.
 func (st *state) repoRoot(ctx context.Context) (string, *core.RefusalError) {
 	return st.resolveRoot(ctx, st.req.RepoRoot)
 }
 
-// resolveRoot resolves one candidate repository path to its git top level.
 func (st *state) resolveRoot(ctx context.Context, root string) (string, *core.RefusalError) {
 	if root == "" {
 		root = "."
@@ -382,10 +349,6 @@ func (st *state) resolveRoot(ctx context.Context, root string) (string, *core.Re
 	return filepath.Clean(strings.TrimSpace(out)), nil
 }
 
-// warn records one warning on the envelope and streams it through the
-// injected progress observer, whose adapter adds the `warn: ` prefix. The
-// same message is recorded once: nested services (a replay's fetch, run, and
-// record) report the same fact through their own warning lists.
 func (st *state) warn(msg string) {
 	if slices.Contains(st.warnings, msg) {
 		return
@@ -396,9 +359,6 @@ func (st *state) warn(msg string) {
 	}
 }
 
-// shallow warns when the window is read from a shallow clone: a boundary
-// commit carries no parents in the clone, so an introducer outside it reads
-// as no-pr. The probe is advisory, so an old git without the flag stays quiet.
 func (st *state) shallow(ctx context.Context) {
 	out, exit, _, err := st.git(ctx, st.root, "rev-parse", "--is-shallow-repository")
 	if err != nil || exit != 0 || strings.TrimSpace(out) != "true" {
@@ -414,8 +374,6 @@ func (st *state) partialClone(ctx context.Context) *core.RefusalError {
 	return nil
 }
 
-// promisorRemote reports whether a remote is flagged as a promisor, which is
-// what makes blame fetch: the flag, not the filter config, is the promise.
 func (st *state) promisorRemote(ctx context.Context) bool {
 	out, exit, _, err := st.git(ctx, st.root, "config", "--type=bool",
 		"--get-regexp", `^remote\..*\.promisor$`)
@@ -435,7 +393,6 @@ func (st *state) partialCloneExtension(ctx context.Context) bool {
 	return err == nil && exit == 0 && strings.TrimSpace(out) != ""
 }
 
-// gitVersion records the exact git that produced the artifact.
 func (st *state) gitVersion(ctx context.Context) (string, *core.RefusalError) {
 	out, exit, stderr, err := st.git(ctx, st.root, "--version")
 	if err != nil {
@@ -451,8 +408,6 @@ func (st *state) gitVersion(ctx context.Context) (string, *core.RefusalError) {
 	return version, nil
 }
 
-// resolveRef resolves one window ref, reporting a cancel as a refusal and a
-// plain miss as unresolved so the caller names the window end it refused.
 func (st *state) resolveRef(ctx context.Context, spec string) (string, bool, *core.RefusalError) {
 	sha, ok := st.revParse(ctx, spec)
 	if ok {
@@ -464,9 +419,6 @@ func (st *state) resolveRef(ctx context.Context, spec string) (string, bool, *co
 	return "", false, nil
 }
 
-// until resolves --until (default HEAD) and requires it to be in HEAD's
-// history, so the mined window never mixes unrelated lines.
-//
 //nolint:revive // the window-resolution ladder is one refusal check per rule
 func (st *state) until(ctx context.Context) (Resolution, *core.RefusalError) {
 	spec := st.req.Until
@@ -504,9 +456,6 @@ func (st *state) until(ctx context.Context) (Resolution, *core.RefusalError) {
 	return Resolution{Spec: spec, SHA: sha, Date: date}, nil
 }
 
-// since resolves --since: a duration is a calendar span back from --until's
-// commit date, a ref is a commit that must be an ancestor of --until.
-//
 //nolint:revive // the window-resolution ladder is one refusal check per rule
 func (st *state) since(ctx context.Context, until Resolution) (Resolution, *core.RefusalError) {
 	spec := st.req.Since
@@ -543,8 +492,6 @@ func (st *state) since(ctx context.Context, until Resolution) (Resolution, *core
 	return Resolution{Spec: spec, SHA: sha, Date: date}, nil
 }
 
-// durationSince turns a calendar span into the newest commit at or before the
-// cutoff, falling back to the history root when the cutoff predates it.
 func (st *state) durationSince(
 	ctx context.Context, spec string, span span, until Resolution,
 ) (Resolution, *core.RefusalError) {
@@ -574,19 +521,15 @@ func (st *state) durationSince(
 	return Resolution{Spec: spec, SHA: sha, Date: date, Cutoff: cutoff}, nil
 }
 
-// span is one parsed duration: an amount and its unit.
 type span struct {
 	unit string
 	n    int
 }
 
-// durationRe matches the accepted duration shapes. A bare `m` never matches.
 var durationRe = regexp.MustCompile(`^([0-9]+)(d|w|mo|y)$`)
 
-// bareMonthRe matches the refused bare-month form.
 var bareMonthRe = regexp.MustCompile(`^[0-9]+m$`)
 
-// parseSpan parses one --since duration.
 func parseSpan(spec string) (span, bool) {
 	match := durationRe.FindStringSubmatch(spec)
 	if match == nil {
@@ -599,7 +542,6 @@ func parseSpan(spec string) (span, bool) {
 	return span{n: n, unit: match[2]}, true
 }
 
-// back moves a commit date by the span.
 func (s span) back(at time.Time) time.Time {
 	switch s.unit {
 	case "d":
@@ -615,10 +557,6 @@ func (s span) back(at time.Time) time.Time {
 	}
 }
 
-// runIDSlug is the one --run rule both verbs apply: the id is one path segment
-// under .verdict/backtest, so it must already be slug-shaped, and it must leave
-// the frame for the bundle name inside fetch-local's name cap — a longer id
-// would let two runs sharing a prefix be cut onto the same bundle.
 func runIDSlug(run string) *core.RefusalError {
 	if readcommon.Slugify(run) != run {
 		return &core.RefusalError{
@@ -634,7 +572,6 @@ func runIDSlug(run string) *core.RefusalError {
 	return nil
 }
 
-// runID resolves the default `<until7>-<since-slug>` id, or validates --run.
 func (st *state) runID(since, until Resolution) (string, *core.RefusalError) {
 	if st.req.Run != "" {
 		if ref := runIDSlug(st.req.Run); ref != nil {
@@ -647,9 +584,6 @@ func (st *state) runID(since, until Resolution) (string, *core.RefusalError) {
 		slug = since.SHA[:shortSHA]
 	}
 	id := until.SHA[:shortSHA] + "-" + slug
-	// A derived id is refused rather than clipped: clipping would silently merge
-	// two windows onto one id. The operator chose the ref, not the id, so the
-	// refusal names --run as the way out.
 	if len(id) > runIDMax {
 		return "", st.refuse(codeBadSlug, fmt.Sprintf(
 			"the run id '%s' from --since is %d bytes; pass --run with at most %d bytes "+
@@ -659,10 +593,8 @@ func (st *state) runID(since, until Resolution) (string, *core.RefusalError) {
 	return id, nil
 }
 
-// hexRe matches a commit id the operator may have passed as --since.
 var hexRe = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
 
-// sinceSlug renders the since side of the default run id.
 func sinceSlug(since Resolution) string {
 	if _, ok := parseSpan(since.Spec); ok {
 		return since.Spec
@@ -673,7 +605,6 @@ func sinceSlug(since Resolution) string {
 	return readcommon.Slugify(since.Spec)
 }
 
-// checkRunDir refuses an existing run whose stored resolution differs.
 func (st *state) checkRunDir(run string, since, until Resolution) *core.RefusalError {
 	path := filepath.Join(st.root, artifactDir, run, "run.json")
 	raw, err := noblock.ReadFile(path)
@@ -695,7 +626,6 @@ func (st *state) checkRunDir(run string, since, until Resolution) *core.RefusalE
 	return nil
 }
 
-// mine collects candidates and skips over the resolved window.
 func (st *state) mine(ctx context.Context, since, until Resolution) ([]Candidate, []Skipped, *core.RefusalError) {
 	seed := newSeed(st, since, until)
 	commits, ref := st.rangeCommits(ctx, since.SHA, until.SHA)
@@ -714,7 +644,6 @@ func (st *state) mine(ctx context.Context, since, until Resolution) ([]Candidate
 	return candidates, skipped, nil
 }
 
-// newSeed builds one empty accumulator.
 func newSeed(st *state, since, until Resolution) *seedState {
 	return &seedState{
 		st: st, since: since, until: until,
@@ -723,9 +652,6 @@ func newSeed(st *state, since, until Resolution) *seedState {
 	}
 }
 
-// rangeCommits lists every commit in since..until, newest first, with parents.
-// A window too large for one capture refuses by name so the operator narrows
-// --since instead of reading a git failure.
 func (st *state) rangeCommits(ctx context.Context, since, until string) ([]commit, *core.RefusalError) {
 	out, exit, stderr, truncated, err := st.gitCapped(ctx, commandOutputCap, st.root,
 		"rev-list", "--parents", since+".."+until)
@@ -750,13 +676,11 @@ func (st *state) rangeCommits(ctx context.Context, since, until string) ([]commi
 	return commits, nil
 }
 
-// commit is one commit id and its parents.
 type commit struct {
 	sha     string
 	parents []string
 }
 
-// data builds the envelope data object.
 func (st *state) data(run string, since, until Resolution, candidates []Candidate, skipped []Skipped) *Data {
 	dir := filepath.Join(st.root, artifactDir, run)
 	runPath := display(st.root, filepath.Join(dir, "run.json"))
@@ -772,8 +696,6 @@ func (st *state) data(run string, since, until Resolution, candidates []Candidat
 	}
 }
 
-// write lands mine.json then run.json atomically; run.json's presence means
-// the deterministic artifact beside it is complete.
 func (st *state) write(data *Data, gitVersion string) *core.RefusalError {
 	dir := filepath.Join(st.root, artifactDir, data.Run)
 	if err := storepath.MkdirAll(dir, dirPerm); err != nil {
@@ -794,8 +716,6 @@ func (st *state) write(data *Data, gitVersion string) *core.RefusalError {
 	return nil
 }
 
-// human renders the header, one line per candidate, the skipped footer, and
-// the not-citable line.
 func (st *state) human(data *Data) {
 	st.humanLine(fmt.Sprintf("backtest mine %s  (%s..%s)",
 		data.Run, humanSide(data.Since), humanSide(data.Until)))
@@ -809,8 +729,6 @@ func (st *state) human(data *Data) {
 	st.humanLine("not citable — SZZ-derived: candidates are blame-derived guesses, not verified defects")
 }
 
-// humanSide renders one window end: a ref keeps its name, a raw commit id
-// collapses to its short form.
 func humanSide(r Resolution) string {
 	if hexRe.MatchString(r.Spec) {
 		return short(r.SHA)
@@ -818,7 +736,6 @@ func humanSide(r Resolution) string {
 	return r.Spec + " " + short(r.SHA)
 }
 
-// candidateLine renders one candidate as one human line.
 func candidateLine(c *Candidate) string {
 	label := short(c.Head)
 	if c.PR != nil {
@@ -832,7 +749,6 @@ func candidateLine(c *Candidate) string {
 		short(c.Head), dateOnly(c.MergedAt), label, c.Reconstruction, strings.Join(bugs, ", "))
 }
 
-// skippedLine renders the skipped-by-reason footer in reason order.
 func skippedLine(skipped []Skipped) string {
 	if len(skipped) == 0 {
 		return "skipped: none"
@@ -853,12 +769,10 @@ func skippedLine(skipped []Skipped) string {
 	return "skipped: " + strings.Join(parts, ", ")
 }
 
-// display renders a path relative to root, slash-form.
 func display(root, path string) string {
 	return readcommon.DisplayPath(root, path)
 }
 
-// short renders a commit id's seven-character form, or "-" when empty.
 func short(sha string) string {
 	if len(sha) < shortSHA {
 		return sha
@@ -866,7 +780,6 @@ func short(sha string) string {
 	return sha[:shortSHA]
 }
 
-// dateOnly renders an RFC 3339 date as its calendar day.
 func dateOnly(date string) string {
 	if len(date) >= len(humanDateLayout) {
 		return date[:len(humanDateLayout)]
@@ -874,7 +787,6 @@ func dateOnly(date string) string {
 	return date
 }
 
-// firstLine returns s before its first newline, trimmed.
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(line)

@@ -16,12 +16,8 @@ import (
 	indexcore "github.com/stainless-code/verdict/internal/core/index"
 )
 
-// updateImpactProxy republishes the proxy table in docs/benchmark.md.
 var updateImpactProxy = flag.Bool("update-impact-proxy", false, "republish the impact-proxy table in docs/benchmark.md")
 
-// impactProxy is one measured ground-truth finding: the path the miner blamed,
-// its language, whether the impact section names that path, and whether any row
-// names a path the diff itself does not.
 type impactProxy struct {
 	Case     string
 	Language string
@@ -30,8 +26,6 @@ type impactProxy struct {
 	Beyond   bool
 }
 
-// impactProxyDoc is the published block: a per-language tally of the findings
-// the impact section names, pinned cell by cell like the corpus scorecard.
 type impactProxyDoc struct {
 	Language string
 	Bugs     int
@@ -39,8 +33,6 @@ type impactProxyDoc struct {
 	Beyond   int
 }
 
-// The published table's markers and literals: docs/benchmark.md republishes
-// the measured rows between them, and the test fails when the two differ.
 const (
 	impactProxyBegin     = "<!-- impact-proxy:begin -->"
 	impactProxyEnd       = "<!-- impact-proxy:end -->"
@@ -50,9 +42,6 @@ const (
 	benchmarkDocs        = "docs/benchmark.md"
 )
 
-// TestImpactProxy measures the recall delta over the backtest's own ground
-// truth: every finding its fixtures and seeds blame is checked against the
-// impact section the same diff produces, per language.
 func TestImpactProxy(t *testing.T) {
 	t.Parallel()
 	rows := measureImpactProxy(t)
@@ -63,9 +52,6 @@ func TestImpactProxy(t *testing.T) {
 	}
 }
 
-// measureImpactProxy runs every ground-truth case: the miner names the bugs,
-// the index answers the same diff, and the section decides which paths it
-// names.
 func measureImpactProxy(t *testing.T) []impactProxy {
 	t.Helper()
 	var out []impactProxy
@@ -77,8 +63,6 @@ func measureImpactProxy(t *testing.T) []impactProxy {
 	return out
 }
 
-// measureSeed measures one fixture family: the miner names its bugs, and each
-// candidate's diff is answered by an index built at its head.
 func measureSeed(t *testing.T, c proxyCase) []impactProxy {
 	t.Helper()
 	seed := c.build(t)
@@ -95,9 +79,6 @@ func measureSeed(t *testing.T, c proxyCase) []impactProxy {
 	return out
 }
 
-// assertSeedCandidate anchors the ground truth to the fixture: every blamed
-// line names the fixture's own fix, and a fixture that pins its PR head is
-// reconstructed at exactly that commit.
 func assertSeedCandidate(t *testing.T, cand *Candidate, seed proxySeed) {
 	t.Helper()
 	for _, bug := range cand.Bugs {
@@ -110,10 +91,6 @@ func assertSeedCandidate(t *testing.T, cand *Candidate, seed proxySeed) {
 	}
 }
 
-// TestImpactProxyCallerReach pins the two cross-package shapes: the hand-off
-// names the caller file for a qualified package call and cannot for a method
-// call, which is the corpus's method-caller gap showing up as lost reach rather
-// than as a missed ground-truth path.
 func TestImpactProxyCallerReach(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -130,8 +107,6 @@ func TestImpactProxyCallerReach(t *testing.T) {
 	}
 }
 
-// assertCallerReach requires one cross-package shape to name (or not name) the
-// caller file the diff never touches.
 func assertCallerReach(t *testing.T, kind crossPackageKind, named bool) {
 	t.Helper()
 	r, since, _ := newCrossPackageRepo(t, kind)
@@ -145,8 +120,6 @@ func assertCallerReach(t *testing.T, kind crossPackageKind, named bool) {
 	}
 }
 
-// measureCandidate measures one mined candidate: its diff, the index built at
-// its head, and one row per blamed path.
 func measureCandidate(t *testing.T, r *repo, cand *Candidate) []impactProxy {
 	t.Helper()
 	impact := impactFor(t, r, cand)
@@ -165,8 +138,6 @@ func measureCandidate(t *testing.T, r *repo, cand *Candidate) []impactProxy {
 	return out
 }
 
-// impactFor builds the candidate's head index and answers its diff, the same
-// hand-off the fetch writes into a bundle's impact.json.
 func impactFor(t *testing.T, r *repo, cand *Candidate) *indexcore.Impact {
 	t.Helper()
 	diff := r.git("diff", cand.Base, cand.Head)
@@ -186,7 +157,6 @@ func impactFor(t *testing.T, r *repo, cand *Candidate) *indexcore.Impact {
 	return impact
 }
 
-// impactPaths lists every path the section renders, in row order.
 func impactPaths(b *indexcore.Blast) []string {
 	var out []string
 	for _, row := range b.Symbols {
@@ -201,7 +171,6 @@ func impactPaths(b *indexcore.Blast) []string {
 	return out
 }
 
-// appendUnique appends one path the list does not carry yet.
 func appendUnique(out []string, p string) []string {
 	if slices.Contains(out, p) {
 		return out
@@ -209,8 +178,6 @@ func appendUnique(out []string, p string) []string {
 	return append(out, p)
 }
 
-// impactLanguage classifies a blamed path by its extension, so the split names
-// the languages the index reads and the files it cannot.
 func impactLanguage(p string) string {
 	switch ext := path.Ext(p); ext {
 	case ".go":
@@ -226,8 +193,6 @@ func impactLanguage(p string) string {
 	}
 }
 
-// tallyImpactProxy folds the measured findings into one row per language, in
-// first-seen language order so the table is deterministic.
 func tallyImpactProxy(rows []impactProxy) []impactProxyDoc {
 	var out []impactProxyDoc
 	for _, row := range rows {
@@ -236,8 +201,6 @@ func tallyImpactProxy(rows []impactProxy) []impactProxyDoc {
 	return out
 }
 
-// tallyRow adds one measured finding to its language's row, opening the row on
-// first sight so the table keeps the languages in fixture order.
 func tallyRow(out []impactProxyDoc, row impactProxy) []impactProxyDoc {
 	at := slices.IndexFunc(out, func(d impactProxyDoc) bool { return d.Language == row.Language })
 	if at < 0 {
@@ -254,9 +217,6 @@ func tallyRow(out []impactProxyDoc, row impactProxy) []impactProxyDoc {
 	return out
 }
 
-// proxySeed is one fixture family's starting point: the repository, the seed
-// ref the miner starts at, the fix commit that later rewrites the blamed line,
-// and the PR head the miner must reconstruct when the fixture pins one.
 type proxySeed struct {
 	r     *repo
 	since string
@@ -264,16 +224,11 @@ type proxySeed struct {
 	head  string
 }
 
-// proxyCase is one ground-truth fixture family: a name for the subtest and the
-// builder that lays its seed out.
 type proxyCase struct {
 	build func(t *testing.T) proxySeed
 	name  string
 }
 
-// impactProxyCases are the fixture families the proxy measures: the miner reads
-// them like any other backtest seed, so the ground truth is the backtest's own,
-// not a second hand-written list.
 func impactProxyCases() []proxyCase {
 	return []proxyCase{
 		{name: "go-merged-fix", build: func(t *testing.T) proxySeed {
@@ -319,9 +274,6 @@ func impactProxyCases() []proxyCase {
 	}
 }
 
-// crossPackageKind selects the caller shape the cross-package fixture carries:
-// a qualified package call the lexical index attributes, or a method call on a
-// value it cannot.
 type crossPackageKind int
 
 const (
@@ -329,11 +281,6 @@ const (
 	crossPackageMethod
 )
 
-// newCrossPackageRepo builds a merged PR that edits one declaration in
-// internal/store with a caller in internal/api, plus a later fix that removes
-// the blamed line so the miner blames it. The two shapes are the point of the
-// pair: a qualified package function call is attributed, and a method call on a
-// value is not.
 func newCrossPackageRepo(t *testing.T, kind crossPackageKind) (*repo, string, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -351,8 +298,6 @@ func newCrossPackageRepo(t *testing.T, kind crossPackageKind) (*repo, string, st
 	return r, base, fix
 }
 
-// crossPackageDecl renders the declaring file for one cross-package shape; with
-// bug set it carries the line the later fix removes.
 func crossPackageDecl(kind crossPackageKind, bug bool) string {
 	if kind == crossPackageMethod {
 		body := "package store\n\ntype Store struct{}\n\nfunc (s *Store) Save(n int) {\n\t_ = n\n}\n"
@@ -367,7 +312,6 @@ func crossPackageDecl(kind crossPackageKind, bug bool) string {
 	return "package store\n\nfunc Save(n int) {\n\t_ = n\n}\n"
 }
 
-// crossPackageCaller renders the caller file for one cross-package shape.
 func crossPackageCaller(kind crossPackageKind) string {
 	if kind == crossPackageMethod {
 		return "package api\n\nimport \"example.com/m/internal/store\"\n\nfunc Run(s *store.Store) {\n\ts.Save(1)\n}\n"
@@ -375,9 +319,6 @@ func crossPackageCaller(kind crossPackageKind) string {
 	return "package api\n\nimport \"example.com/m/internal/store\"\n\nfunc Run() {\n\tstore.Save(1)\n}\n"
 }
 
-// newTextMergedRepo builds a merged PR that edits a file the index does not
-// read, plus a later fix that rewrites the blamed line: a changed path with no
-// declaration is the one ground-truth shape the hand-off cannot name.
 func newTextMergedRepo(t *testing.T) (*repo, string, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -393,7 +334,6 @@ func newTextMergedRepo(t *testing.T) (*repo, string, string) {
 	return r, base, fix
 }
 
-// langKind selects the scanned-language fixture's source.
 type langKind int
 
 const (
@@ -401,8 +341,6 @@ const (
 	langPy
 )
 
-// newLangRepo builds a merged PR whose blamed line sits in a scanned-language
-// declaration, with a test beside it, and a later fix that rewrites the line.
 func newLangRepo(t *testing.T, kind langKind) (*repo, string, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -425,13 +363,10 @@ func newLangRepo(t *testing.T, kind langKind) (*repo, string, string) {
 	return r, base, fix
 }
 
-// langBodies carries one scanned-language fixture: the base tree, the changed
-// files, and the declaration the blame lands in.
 type langBodies struct {
 	base, feature map[string]string
 }
 
-// langFiles renders one scanned-language fixture.
 func langFiles(kind langKind) langBodies {
 	if kind == langPy {
 		return langBodies{
@@ -457,8 +392,6 @@ func langFiles(kind langKind) langBodies {
 	}
 }
 
-// assertImpactProxyDocs fails when the table published in docs/benchmark.md is
-// not the measured one, and under -update republishes it instead.
 func assertImpactProxyDocs(t *testing.T, rows []impactProxyDoc) {
 	t.Helper()
 	p := benchmarkPath(t)
@@ -480,8 +413,6 @@ func assertImpactProxyDocs(t *testing.T, rows []impactProxyDoc) {
 	}
 }
 
-// republishImpactProxy rewrites the published table and logs the lines that
-// moved, so a re-pin is reviewed like code.
 func republishImpactProxy(t *testing.T, p, body, table string) {
 	t.Helper()
 	beg, end := impactProxySpan(t, body)
@@ -494,9 +425,6 @@ func republishImpactProxy(t *testing.T, p, body, table string) {
 	}
 }
 
-// renderImpactProxy renders the measured rows as the published markdown block,
-// carrying the blank line the markdown formatter keeps after the begin marker,
-// so a republish is byte-identical to the document the formatter leaves.
 func renderImpactProxy(rows []impactProxyDoc) string {
 	var out strings.Builder
 	out.WriteString("\n\n" + impactProxyHeader + "\n")
@@ -507,14 +435,12 @@ func renderImpactProxy(rows []impactProxyDoc) string {
 	return out.String() + "\n"
 }
 
-// impactProxyBlock returns the published lines between the proxy markers.
 func impactProxyBlock(t *testing.T, body string) string {
 	t.Helper()
 	beg, end := impactProxySpan(t, body)
 	return body[beg+len(impactProxyBegin) : end]
 }
 
-// impactProxySpan returns the offsets of the two proxy markers.
 func impactProxySpan(t *testing.T, body string) (int, int) {
 	t.Helper()
 	beg := strings.Index(body, impactProxyBegin)
@@ -525,8 +451,6 @@ func impactProxySpan(t *testing.T, body string) (int, int) {
 	return beg, end
 }
 
-// impactProxyDiff renders the lines two proxy tables disagree on, paired by
-// position so a moved row is visible instead of canceling out.
 func impactProxyDiff(published, measured string) []string {
 	old, fresh := impactProxyLines(published), impactProxyLines(measured)
 	var out []string
@@ -545,9 +469,6 @@ func impactProxyDiff(published, measured string) []string {
 	return out
 }
 
-// impactProxyLines splits a rendered block, dropping the empty lines a
-// trailing newline and the formatter's blank separator leave, so a blank line
-// cannot shift every row beneath it into a false pair.
 func impactProxyLines(body string) []string {
 	var out []string
 	for line := range strings.SplitSeq(body, "\n") {
@@ -558,7 +479,6 @@ func impactProxyLines(body string) []string {
 	return out
 }
 
-// lineOrEmpty returns one line of a rendered block, or "" past its end.
 func lineOrEmpty(lines []string, i int) string {
 	if i < len(lines) {
 		return lines[i]
@@ -566,7 +486,6 @@ func lineOrEmpty(lines []string, i int) string {
 	return ""
 }
 
-// benchmarkPath resolves docs/benchmark.md from this package's test directory.
 func benchmarkPath(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()

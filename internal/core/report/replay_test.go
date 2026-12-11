@@ -13,15 +13,11 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// writeCapturedPolicy persists a run capture resolved from cfg, so the replay
-// reads a real typed policy instead of a hand-built one.
 func writeCapturedPolicy(t *testing.T, cfg *core.Config) {
 	t.Helper()
 	captureRun(t, cfg, nil)
 }
 
-// captureRun persists a run capture resolved from cfg and one personal layer,
-// so a replay sees the layers a real fetch recorded.
 func captureRun(t *testing.T, cfg *core.Config, personal *config.PersonalSettings) {
 	t.Helper()
 	resolved, ref := config.Resolve(&config.Inputs{
@@ -36,9 +32,7 @@ func captureRun(t *testing.T, cfg *core.Config, personal *config.PersonalSetting
 		BaseSHA:  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 		Trusted:  true,
 		Resolved: resolved,
-		// A real capture carries the root requirement set beside the
-		// resolution (fetch/runconfig.go), so a replay has to replace it.
-		Root: config.RootSet(cfg, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+		Root:     config.RootSet(cfg, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 	}
 	dir := filepath.Join(".", ".verdict", "state", "5101")
 	if serr := config.WriteRunState(dir, rs); serr != nil {
@@ -51,9 +45,6 @@ func captureRun(t *testing.T, cfg *core.Config, personal *config.PersonalSetting
 	}
 }
 
-// replayOver stores one verified critical security finding, captures cfg, and
-// replays candidate over it. The candidate is written after fixture changes
-// directory, so it lands beside the bundle rather than in the caller's cwd.
 func replayOver(t *testing.T, cfg *core.Config, candidate string) *reportcore.PolicyReplay {
 	t.Helper()
 	req := fixture(t, "["+securityFinding+"]")
@@ -66,7 +57,6 @@ func replayOver(t *testing.T, cfg *core.Config, candidate string) *reportcore.Po
 	return replay
 }
 
-// complianceDimension finds the compliance dimension of one decision.
 func complianceDimension(t *testing.T, decision reportcore.Decision) core.GateDimension {
 	t.Helper()
 	for _, dim := range decision.Dimensions {
@@ -81,9 +71,6 @@ func complianceDimension(t *testing.T, decision reportcore.Decision) core.GateDi
 const strictPolicy = `{"schema_version":"1","requirements":{"block_clauses":[` +
 	`{"name":"security-critical","threshold":"critical","categories":["security"]}]}}`
 
-// TestReplayStricterPolicyFailsTheGate proves a candidate policy that adds a
-// block clause flips the gate the captured policy passed, and names the
-// dimension that changed.
 func TestReplayStricterPolicyFailsTheGate(t *testing.T) {
 	replay := replayOver(t, &core.Config{SchemaVersion: "1"}, strictPolicy)
 
@@ -98,8 +85,6 @@ func TestReplayStricterPolicyFailsTheGate(t *testing.T) {
 	}
 }
 
-// TestReplayLooserPolicyPassesTheGate proves the reverse direction: dropping
-// the captured block clause clears the gate that withheld on it.
 func TestReplayLooserPolicyPassesTheGate(t *testing.T) {
 	strict := &core.Config{
 		SchemaVersion: "1",
@@ -117,10 +102,6 @@ func TestReplayLooserPolicyPassesTheGate(t *testing.T) {
 	}
 }
 
-// TestReplayIdenticalPolicyKeepsDecision proves the derivation is stable: a
-// candidate that resolves to the captured policy changes nothing, so any
-// difference in the other cases comes from the policy rather than from noise
-// in the loader or the gate.
 func TestReplayIdenticalPolicyKeepsDecision(t *testing.T) {
 	replay := replayOver(t, &core.Config{SchemaVersion: "1"}, `{"schema_version":"1"}`)
 
@@ -138,11 +119,6 @@ func TestReplayIdenticalPolicyKeepsDecision(t *testing.T) {
 	}
 }
 
-// TestReplayMovesIncludesAddedAndRemovedDimensions pins the two directions the
-// captured-side-only walk used to hide: a policy that adds a compliance
-// requirement, and one that removes it. Both flip the gate while the shared
-// dimension still reads pass, so an empty change list would contradict the
-// decisions printed beside it.
 func TestReplayMovesIncludesAddedAndRemovedDimensions(t *testing.T) {
 	added := (&reportcore.PolicyReplay{
 		Captured:  reportcore.Decision{GatePassed: true, Approved: true, Dimensions: []core.GateDimension{{ID: "spec", Status: "pass"}}},
@@ -160,10 +136,6 @@ func TestReplayMovesIncludesAddedAndRemovedDimensions(t *testing.T) {
 	}
 }
 
-// TestReplayDropsCapturedRootChecksTheCandidateRemoved proves the candidate's
-// own root requirement set decides: the compliance dimension reads root checks
-// from RunState.Root, so leaving the captured set in place would keep failing a
-// candidate on a check it dropped.
 func TestReplayDropsCapturedRootChecksTheCandidateRemoved(t *testing.T) {
 	captured := &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
 		RequireChecks: []string{"head-current"},
@@ -187,8 +159,6 @@ func TestReplayDropsCapturedRootChecksTheCandidateRemoved(t *testing.T) {
 	}
 }
 
-// refusedReplay requires a replay over a minimal bundle to refuse and returns
-// the refusal.
 func refusedReplay(t *testing.T, flags *reportcore.Flags) *core.RefusalError {
 	t.Helper()
 	req := fixture(t, "["+securityFinding+"]")
@@ -202,9 +172,6 @@ func refusedReplay(t *testing.T, flags *reportcore.Flags) *core.RefusalError {
 	return ref
 }
 
-// TestReplayRefusesGateFlagsAtTheCore pins the core boundary the adapter also
-// enforces: a Go caller naming a gate flag or a baseline gets a typed refusal,
-// never a silently gated comparison.
 func TestReplayRefusesGateFlagsAtTheCore(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -225,10 +192,6 @@ func TestReplayRefusesGateFlagsAtTheCore(t *testing.T) {
 	}
 }
 
-// TestReplayRefusesACandidateItCannotUse pins the three ways a candidate can be
-// unusable. Each must refuse rather than fall back to the captured policy: a
-// replay that quietly answers for the wrong file is worse than no answer, and a
-// strict parse is what keeps a typo'd key from being ignored.
 func TestReplayRefusesACandidateItCannotUse(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -249,14 +212,8 @@ func TestReplayRefusesACandidateItCannotUse(t *testing.T) {
 	}
 }
 
-// refusedCandidate requires a replay over the named candidate file to refuse,
-// and returns the refusal. When it is accepted the diagnostic dumps what the
-// path actually held, so a path or permission mistake in the test reads as one.
 func refusedCandidate(t *testing.T, path, candidate string) *core.RefusalError {
 	t.Helper()
-	// The path is absolute on purpose: fixture() chdirs, and a parallel test in
-	// this package resuming mid-test must not be able to shadow a relative name
-	// with a valid file of its own.
 	policy := filepath.Join(t.TempDir(), path)
 	req := fixture(t, "["+securityFinding+"]")
 	writeCapturedPolicy(t, &core.Config{})
@@ -279,15 +236,7 @@ func refusedCandidate(t *testing.T, path, candidate string) *core.RefusalError {
 	return nil
 }
 
-// TestReplayKeepsTheCapturedPrivacyConflict proves the candidate inherits the
-// personal privacy exclusions the capture recorded: they are personal-only, so
-// resolving the candidate without them erased a conflict that still holds. The
-// captured clause decides whether the conflict applies, so a candidate that
-// drops the clause still clears it.
 func TestReplayKeepsTheCapturedPrivacyConflict(t *testing.T) {
-	// The clause names a category no stored finding carries, so the only way it
-	// can fail compliance is the withheld file: a clause firing on the finding
-	// itself would make this test pass without the exclusions.
 	clause := `"requirements":{"block_clauses":[` +
 		`{"name":"docs-block","threshold":"critical","categories":["docs"]}]}`
 	req := fixture(t, "["+securityFinding+"]")

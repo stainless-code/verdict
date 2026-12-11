@@ -50,8 +50,6 @@ func recordRequest(t *testing.T, c *testkit.Collector, slug string) *recordcore.
 	}
 }
 
-// TestRunRecordData proves a record run returns the typed data in shell key
-// order, writes byte-identical stores, and streams the human summary live.
 func TestRunRecordData(t *testing.T) {
 	bundle(t, "local-rr", reviewJSON(""))
 	c := &testkit.Collector{}
@@ -122,8 +120,6 @@ func checkRecordHuman(t *testing.T, human []string) {
 	}
 }
 
-// TestRunRecordRefusals proves the bundle and input gates refuse typed with
-// the caller's warnings carried, and gate refusals write nothing.
 func TestRunRecordRefusals(t *testing.T) {
 	bundle(t, "local-rf", reviewJSON(""))
 	cases := []struct {
@@ -174,8 +170,6 @@ func checkRecordRefusal(t *testing.T, setup func(t *testing.T), pr, code string)
 	}
 }
 
-// TestRunRecordKBCite proves a live kb cite attaches to the fresh entry and
-// an unknown cite warns the run.
 func TestRunRecordKBCite(t *testing.T) {
 	bundle(t, "local-kb", reviewJSON(`,"kb":["rec-rule"]`))
 	testkit.WriteFile(t, ".verdict/kb.jsonl", `{"id":"rec-rule","status":"active"}`+"\n")
@@ -206,13 +200,9 @@ func TestRunRecordKBCite(t *testing.T) {
 	}
 }
 
-// bundledSecInjection is the kb-recall.json fetch writes when it recalls the
-// built-in sec-injection pack rule into kb.txt.
 const bundledSecInjection = `[{"id":"sec-injection","score":0.5,"hits":0,"judged":0,` +
 	`"severity":"critical","source":"pack:verdict/security@1.1.0"}]` + "\n"
 
-// findingKB reads the single finding's kb cites from the bundle's
-// findings.json, comma-joined.
 func findingKB(t *testing.T, slug string) string {
 	t.Helper()
 	raw, err := os.ReadFile(".verdict/state/" + slug + "/findings.json")
@@ -228,9 +218,6 @@ func findingKB(t *testing.T, slug string) string {
 	return strings.Join(entries[0].KB, ",")
 }
 
-// TestRunRecordKBBundledPackCite proves a pack rule fetch recalled into the
-// bundle's kb.txt is a known cite: it stays on the finding with no warning,
-// with or without a store, while an id the bundle never listed still warns.
 func TestRunRecordKBBundledPackCite(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -250,9 +237,6 @@ func TestRunRecordKBBundledPackCite(t *testing.T) {
 	}
 }
 
-// TestRunRecordKBRetiredStoreRowBeatsBundle proves the store decides first:
-// a rule the store retired stays retired even when the bundle's manifest
-// lists a pack rule with the same id, so the cite warns and drops.
 func TestRunRecordKBRetiredStoreRowBeatsBundle(t *testing.T) {
 	bundle(t, "local-kbr", reviewJSON(`,"kb":["sec-injection"]`))
 	testkit.WriteFile(t, ".verdict/state/local-kbr/kb-recall.json", bundledSecInjection)
@@ -269,10 +253,6 @@ func TestRunRecordKBRetiredStoreRowBeatsBundle(t *testing.T) {
 	}
 }
 
-// TestRunRecordKBWarnsAnUnreadableManifestOnce proves a bundle whose kb.txt
-// has no readable kb-recall.json says so once, at the first cite that falls
-// through to unknown, instead of dropping pack cites silently; a bundle with
-// neither file stays quiet.
 func TestRunRecordKBWarnsAnUnreadableManifestOnce(t *testing.T) {
 	const gap = "kb recall manifest .verdict/state/local-kbg/kb-recall.json is missing or unreadable — " +
 		"pack rules in kb.txt cannot be recognized as cites (re-fetch the bundle)"
@@ -292,8 +272,6 @@ func TestRunRecordKBWarnsAnUnreadableManifestOnce(t *testing.T) {
 	}
 }
 
-// recordGapWarnings records local-kbg (with or without a kb.txt and never a
-// manifest) and counts the gap warning, returning every warning too.
 func recordGapWarnings(t *testing.T, kbTxt bool, gap string) (int, []string) {
 	t.Helper()
 	bundle(t, "local-kbg", reviewJSON(`,"kb":["sec-injection","nope-missing"]`))
@@ -307,7 +285,6 @@ func recordGapWarnings(t *testing.T, kbTxt bool, gap string) (int, []string) {
 	return countOf(c.Warnings, gap), c.Warnings
 }
 
-// countOf counts the exact occurrences of want in lines.
 func countOf(lines []string, want string) int {
 	n := 0
 	for _, line := range lines {
@@ -318,8 +295,6 @@ func countOf(lines []string, want string) int {
 	return n
 }
 
-// checkBundledPackCite records local-kbp and pins the outcome: the bundled
-// pack cite is kept without a warning, the unknown cite warns.
 func checkBundledPackCite(t *testing.T) {
 	t.Helper()
 	c := &testkit.Collector{}
@@ -338,8 +313,6 @@ func checkBundledPackCite(t *testing.T) {
 	}
 }
 
-// TestFindingEntryWireOrder proves fresh inline and section entries render
-// in shell construction order.
 func TestFindingEntryWireOrder(t *testing.T) {
 	inline := &core.FindingEntry{
 		Kind: "inline", Path: "notes.txt", Side: "RIGHT", Line: 3, Anchored: true,
@@ -379,8 +352,6 @@ func TestFindingEntryWireOrder(t *testing.T) {
 	}
 }
 
-// TestFindingEntryUnknownKeys proves unknown store keys survive a typed
-// decode and re-emit byte-identically in file order.
 func TestFindingEntryUnknownKeys(t *testing.T) {
 	entry := `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Usable body.","suggestion":null,"kb":null,` +

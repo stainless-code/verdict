@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// assertCandidate compares a candidate field by field against a literal.
-//
 //nolint:revive // one field-family assertion block reads top to bottom
 func assertCandidate(t *testing.T, got, want *Candidate) {
 	t.Helper()
@@ -36,7 +34,6 @@ func assertCandidate(t *testing.T, got, want *Candidate) {
 	}
 }
 
-// equalPR compares two optional PR numbers.
 func equalPR(a, b *int) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -44,8 +41,6 @@ func equalPR(a, b *int) bool {
 	return *a == *b
 }
 
-// TestMineMergedFix is the canonical end-to-end fixture: a merged PR, a later
-// fix, one anchored bug, and a byte-identical rerun.
 func TestMineMergedFix(t *testing.T) {
 	t.Parallel()
 	b, fix := newMergedFixRepo(t)
@@ -82,7 +77,6 @@ func TestMineMergedFix(t *testing.T) {
 	}
 }
 
-// readMine reads one run's mine.json.
 func readMine(t *testing.T, r *repo, run string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(r.dir, ".verdict", "backtest", run, "mine.json"))
@@ -92,7 +86,6 @@ func readMine(t *testing.T, r *repo, run string) []byte {
 	return raw
 }
 
-// TestMineRevert proves a revert commit seeds the same merged PR.
 func TestMineRevert(t *testing.T) {
 	t.Parallel()
 	b, _ := newRevertRepo(t)
@@ -114,7 +107,6 @@ func TestMineRevert(t *testing.T) {
 	})
 }
 
-// TestMineSquash proves a squash commit is its own PR head.
 func TestMineSquash(t *testing.T) {
 	t.Parallel()
 	r, base, _, _ := newSquashRepo(t)
@@ -136,7 +128,6 @@ func TestMineSquash(t *testing.T) {
 	})
 }
 
-// TestMineDirectPush proves a commit with no containing merge is no-pr.
 func TestMineDirectPush(t *testing.T) {
 	t.Parallel()
 	r, base, _, fix := newDirectRepo(t)
@@ -150,8 +141,6 @@ func TestMineDirectPush(t *testing.T) {
 	}
 }
 
-// TestMineUnaligned proves duplicate line text is skipped, not guessed, and
-// that each duplicated deleted line keeps its own row.
 func TestMineUnaligned(t *testing.T) {
 	t.Parallel()
 	r, base, feature, fix := newUnalignedRepo(t)

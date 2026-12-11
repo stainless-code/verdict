@@ -15,23 +15,15 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// groupCommander answers the two argv shapes group validation issues: the
-// fixed git head probe and the operator's bash -c command. Each result is
-// scripted per test so a nonzero exit and a moved head are distinguishable.
 type groupCommander struct {
-	// onRun acts for the operator's command while it "runs".
-	onRun func()
-	out   string
-	// worktree is the checkout's content tree; empty reads groupTree, the
-	// reviewed commit's, so the content matches unless a test says otherwise.
+	onRun    func()
+	out      string
 	worktree string
 	runs     []*core.Command
 	exit     int
 	timed    bool
-	// missing makes the reviewed commit unresolvable, as when it was never
-	// fetched; stuck makes `git worktree remove` fail, as on a locked tree.
-	missing bool
-	stuck   bool
+	missing  bool
+	stuck    bool
 }
 
 func (c *groupCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
@@ -48,8 +40,6 @@ func (c *groupCommander) Run(_ context.Context, cmd *core.Command) (core.Result,
 	return core.Result{Stdout: c.out, ExitCode: c.exit, TimedOut: c.timed}, nil
 }
 
-// contentAnswer is the scripted deviation from gitAnswer: a checkout whose
-// content is another tree, or a reviewed commit the repository lacks.
 func (c *groupCommander) contentAnswer(argv []string) (core.Result, bool) {
 	_, a, ok := gitcmd.Split(argv)
 	if !ok || len(a) == 0 {
@@ -68,14 +58,10 @@ func (c *groupCommander) contentAnswer(argv []string) (core.Result, bool) {
 
 const (
 	groupHead = "1234567890abcdef1234567890abcdef12345678"
-	// groupTree is the reviewed commit's content tree.
 	groupTree = "6a0a6a0a6a0a6a0a6a0a6a0a6a0a6a0a6a0a6a0a"
 	groupBase = "abcdef1234567890abcdef1234567890abcdef12"
 )
 
-// groupBundle builds the real producer artifacts: a head-policy controls
-// snapshot, a written run state with one capped group, and PR metadata
-// carrying the reviewed head. No patch.json exists anywhere in the tree.
 func groupBundle(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -113,8 +99,6 @@ func groupRequest(root, group, command string, cmdr core.Commander) *verifycore.
 	}
 }
 
-// TestGroupValidationRecordsMatchingReceipt proves the positive path records
-// a receipt bound to the run capture and renders the success next step.
 func TestGroupValidationRecordsMatchingReceipt(t *testing.T) {
 	root := groupBundle(t)
 	cmdr := &groupCommander{out: "ok\n"}
@@ -127,8 +111,6 @@ func TestGroupValidationRecordsMatchingReceipt(t *testing.T) {
 	}
 	dir := filepath.Join(root, ".verdict", "state", "7")
 	requireBoundReceipt(t, dir, "go test ./...")
-	// The one spawn is the command, run in a snapshot outside the checkout —
-	// never the user's checkout.
 	if len(cmdr.runs) != 1 {
 		t.Fatalf("command runs = %d (dir %q), want one", len(cmdr.runs), firstDir(cmdr.runs))
 	}
@@ -142,9 +124,6 @@ func firstDir(runs []*core.Command) string {
 	return runs[0].Dir
 }
 
-// requireBoundReceipt asserts no patch was fabricated and the receipt binds
-// the group, the reviewed head and its content tree, the run capture, and
-// the command.
 func requireBoundReceipt(t *testing.T, dir, command string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(dir, "patch.json")); !os.IsNotExist(err) {
@@ -161,8 +140,6 @@ func requireBoundReceipt(t *testing.T, dir, command string) {
 	}
 }
 
-// runVisibleCase asserts one refusal leaves no receipt, while an executed
-// failure records a receipt and never renders a pass.
 func runVisibleCase(t *testing.T, group, command string, cmdr *groupCommander, wantCode string) {
 	t.Helper()
 	root := groupBundle(t)
@@ -183,8 +160,6 @@ func runVisibleCase(t *testing.T, group, command string, cmdr *groupCommander, w
 	requireFailedReceipt(t, dir, group, resp.Exit)
 }
 
-// requireFailedReceipt asserts an executed failure is recorded and never
-// renders a pass.
 func requireFailedReceipt(t *testing.T, dir, group string, exit int) {
 	t.Helper()
 	receipt, found, rr := verifycore.ReadValidationReceipt(dir, group)
@@ -196,8 +171,6 @@ func requireFailedReceipt(t *testing.T, dir, group string, exit int) {
 	}
 }
 
-// TestGroupValidationFailuresStayVisible proves every failure mode stays
-// visible: a refusal leaves no receipt, an executed failure records one.
 func TestGroupValidationFailuresStayVisible(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -241,8 +214,6 @@ func TestGroupValidationFailuresStayVisible(t *testing.T) {
 	}
 }
 
-// TestGroupValidationRejectsStaleCapture proves a tampered run capture
-// refuses controls-stale before any command runs.
 func TestGroupValidationRejectsStaleCapture(t *testing.T) {
 	root := groupBundle(t)
 	dir := filepath.Join(root, ".verdict", "state", "7")
@@ -272,8 +243,6 @@ func TestGroupValidationRejectsStaleCapture(t *testing.T) {
 	}
 }
 
-// mutatingCommander rewrites the run capture while the command is "running",
-// proving a command run against an older capture is never blessed.
 type mutatingCommander struct {
 	dir string
 	groupCommander
@@ -288,8 +257,6 @@ func (c *mutatingCommander) Run(ctx context.Context, cmd *core.Command) (core.Re
 	return c.groupCommander.Run(ctx, cmd)
 }
 
-// rewriteCapture rewrites one identity field of the real producer run.json,
-// the mutation a mid-command re-fetch would cause.
 func rewriteCapture(dir string) error {
 	path := filepath.Join(dir, "run.json")
 	raw, err := os.ReadFile(path)
@@ -309,9 +276,6 @@ func rewriteCapture(dir string) error {
 	return os.WriteFile(path, next, 0o600)
 }
 
-// TestGroupValidationRejectsCaptureMovedDuringCommand pins the receipt
-// identity to the capture pinned before execution: a capture rewritten while
-// the command ran records unavailable evidence and refuses.
 func TestGroupValidationRejectsCaptureMovedDuringCommand(t *testing.T) {
 	root := groupBundle(t)
 	dir := filepath.Join(root, ".verdict", "state", "7")
@@ -329,14 +293,6 @@ func TestGroupValidationRejectsCaptureMovedDuringCommand(t *testing.T) {
 	}
 }
 
-// TestDeepGapsReadsReceiptsWithoutExecuting proves the record/report
-// visibility surface: missing and stale receipts are reported as gaps, a
-// current receipt is silent, and no command runs to produce the answer.
-//
-// "No command runs" is structural, not asserted: DeepGaps takes no commander
-// and config.RunState carries none, so there is no channel through which it
-// could execute. A run-count assertion here could never fire; the signature is
-// the guard, and a test that pretended otherwise would be decoration.
 func TestDeepGapsReadsReceiptsWithoutExecuting(t *testing.T) {
 	root := groupBundle(t)
 	dir := filepath.Join(root, ".verdict", "state", "7")
@@ -354,8 +310,6 @@ func TestDeepGapsReadsReceiptsWithoutExecuting(t *testing.T) {
 	}
 	requireSingleGap(t, verifycore.DeepGaps(rs, dir, strings.Repeat("9", 40), root), "deep validation stale")
 
-	// A receipt that still says passed after its evidence stopped saying so
-	// is a gap, never a pass.
 	path := filepath.Join(dir, "validation-group-a1.json")
 	current, err := os.ReadFile(path)
 	if err != nil {
@@ -367,8 +321,6 @@ func TestDeepGapsReadsReceiptsWithoutExecuting(t *testing.T) {
 	}
 }
 
-// rewriteReceipt writes raw back to path with the one field the setting
-// names replaced.
 func rewriteReceipt(t *testing.T, path string, raw []byte, setting string) {
 	t.Helper()
 	var doc map[string]any
@@ -389,7 +341,6 @@ func rewriteReceipt(t *testing.T, path string, raw []byte, setting string) {
 	}
 }
 
-// requireSingleGap asserts exactly one gap line carrying the state token.
 func requireSingleGap(t *testing.T, gaps []string, token string) {
 	t.Helper()
 	if len(gaps) != 1 || !strings.Contains(gaps[0], token) {

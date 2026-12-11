@@ -11,8 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// impactDiff is the bundle diff every impact test hands over: it touches the
-// line that declares a.A, so the changed declaration is A and nobody else.
 const impactDiff = "diff --git a/a/ab.go b/a/ab.go\n" +
 	"index 1111111..2222222 100644\n" +
 	"--- a/a/ab.go\n" +
@@ -21,7 +19,6 @@ const impactDiff = "diff --git a/a/ab.go b/a/ab.go\n" +
 	"-func A() {}\n" +
 	"+func A() { _ = 1 }\n"
 
-// impactReq builds one impact hand-off against the fixture.
 func (f *fixture) impactReq(index, head string) *ImpactRequest {
 	return &ImpactRequest{
 		Runtime:  &core.Runtime{Commander: f.request(QueryBuild, nil).Commander, Env: envMap()},
@@ -30,7 +27,6 @@ func (f *fixture) impactReq(index, head string) *ImpactRequest {
 	}
 }
 
-// impact runs one impact hand-off and requires success.
 func (f *fixture) impact(index, head string) *Impact {
 	f.t.Helper()
 	got, ref := ImpactOf(context.Background(), f.impactReq(index, head))
@@ -40,7 +36,6 @@ func (f *fixture) impact(index, head string) *Impact {
 	return got
 }
 
-// impactRefuse runs one impact hand-off and returns its refusal.
 func (f *fixture) impactRefuse(index string) *core.RefusalError {
 	f.t.Helper()
 	_, ref := ImpactOf(context.Background(), f.impactReq(index, ""))
@@ -50,9 +45,6 @@ func (f *fixture) impactRefuse(index string) *core.RefusalError {
 	return ref
 }
 
-// TestImpactNamedRefAnswers proves the hand-off rows: the changed declaration,
-// its callers to the depth cap, and the candidate tests, all read from the
-// index the operator named by ref.
 func TestImpactNamedRefAnswers(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -91,9 +83,6 @@ func TestImpactNamedRefAnswers(t *testing.T) {
 	}
 }
 
-// TestImpactDirFormAnswers proves the directory hand-off: a checkout the
-// operator built an index in answers through its HEAD, with no revision
-// argument.
 func TestImpactDirFormAnswers(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -106,9 +95,6 @@ func TestImpactDirFormAnswers(t *testing.T) {
 	}
 }
 
-// TestImpactStaleNamesTheAnsweredTree proves a named index that answers for
-// another tree warns and keeps its rows: the operator asked for it, so the
-// bundle is never told the rows describe a tree they do not.
 func TestImpactStaleNamesTheAnsweredTree(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -131,8 +117,6 @@ func TestImpactStaleNamesTheAnsweredTree(t *testing.T) {
 	}
 }
 
-// TestImpactUnresolvedHeadWarns proves a bundle head this clone cannot see
-// warns instead of mislabelling the rows, and never refuses.
 func TestImpactUnresolvedHeadWarns(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -151,8 +135,6 @@ func TestImpactUnresolvedHeadWarns(t *testing.T) {
 	}
 }
 
-// TestImpactTruncatesEachList proves the row cap reaches every list and the
-// hidden rows are counted rather than dropped silently.
 func TestImpactTruncatesEachList(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -179,9 +161,6 @@ func TestImpactTruncatesEachList(t *testing.T) {
 	}
 }
 
-// TestImpactRefusals pins every way the hand-off refuses: an empty name, a
-// directory with no store, a revision this clone cannot resolve, a tree the
-// store never built, and a corrupt tree file.
 func TestImpactRefusals(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

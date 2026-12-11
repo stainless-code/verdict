@@ -10,15 +10,10 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// violatedItem is the spec item the violating fixtures mark violated, spelled
-// the way the dimension's detail and check line have to publish it.
 const violatedItem = "the manual names context.txt"
 
-// metItem is the spec item a passing fixture marks met.
 const metItem = "the directive names context.txt"
 
-// specCheck builds one stored spec check with the quoted evidence the record
-// stores beside it.
 func specCheck(item, status string) core.SpecCheck {
 	return core.SpecCheck{
 		Item:     item,
@@ -27,10 +22,6 @@ func specCheck(item, status string) core.SpecCheck {
 	}
 }
 
-// writeRecordWithSpecChecks stores a record receipt whose evidence pass
-// receipted every changed hunk and covered every spec item, so the spec
-// dimension is the only thing that can withhold approval: nothing in the
-// receipt is insufficient and no finding gates.
 func writeRecordWithSpecChecks(t *testing.T, checks []core.SpecCheck) {
 	t.Helper()
 	rec := core.Record{
@@ -52,8 +43,6 @@ func writeRecordWithSpecChecks(t *testing.T, checks []core.SpecCheck) {
 	writeFile(t, ".verdict/state/5101/record.json", string(raw))
 }
 
-// runSpecGate runs one report gate over a store whose record carries these
-// spec checks.
 func runSpecGate(t *testing.T, flags *reportcore.Flags, checks []core.SpecCheck) *reportcore.Response {
 	t.Helper()
 	req := fixture(t, "[]")
@@ -65,8 +54,6 @@ func runSpecGate(t *testing.T, flags *reportcore.Flags, checks []core.SpecCheck)
 	return resp
 }
 
-// specDim returns the published spec dimension, failing the test when the
-// gate does not carry it.
 func specDim(t *testing.T, resp *reportcore.Response) core.GateDimension {
 	t.Helper()
 	if resp.Gate == nil {
@@ -81,7 +68,6 @@ func specDim(t *testing.T, resp *reportcore.Response) core.GateDimension {
 	return core.GateDimension{}
 }
 
-// assertSpecDim proves one spec dimension's verdict, tally, and detail.
 func assertSpecDim(t *testing.T, resp *reportcore.Response, status string, count int, detail string) {
 	t.Helper()
 	dim := specDim(t, resp)
@@ -96,8 +82,6 @@ func assertSpecDim(t *testing.T, resp *reportcore.Response, status string, count
 	}
 }
 
-// assertApprovalWithheld proves the derived decision refused this review for
-// its spec check alone.
 func assertApprovalWithheld(t *testing.T, resp *reportcore.Response) {
 	t.Helper()
 	if resp.Data.Approval == nil || resp.Data.Approval.Approved {
@@ -108,8 +92,6 @@ func assertApprovalWithheld(t *testing.T, resp *reportcore.Response) {
 	}
 }
 
-// assertSpecPasses proves the clean legs: the gate passes, the decision
-// approves, and the dimension reports a zero tally.
 func assertSpecPasses(t *testing.T, resp *reportcore.Response) {
 	t.Helper()
 	if resp.GateFailed {
@@ -121,10 +103,6 @@ func assertSpecPasses(t *testing.T, resp *reportcore.Response) {
 	assertSpecDim(t, resp, "pass", 0, "no violated spec check")
 }
 
-// TestRunReportCheckSpecViolationFailsGate proves the false green this
-// dimension closes: a review whose only defect is a violated spec check
-// withholds approval, and the gate used to pass over it because no dimension
-// read the spec checks at all.
 func TestRunReportCheckSpecViolationFailsGate(t *testing.T) {
 	resp := runSpecGate(t, &reportcore.Flags{Check: "important"}, []core.SpecCheck{
 		specCheck(metItem, "met"),
@@ -137,9 +115,6 @@ func TestRunReportCheckSpecViolationFailsGate(t *testing.T) {
 	assertSpecDim(t, resp, "fail", 1, "violated spec check: "+violatedItem)
 }
 
-// TestRunReportCheckSpecCheckCount pins the tally and the first item: two
-// violated spec checks fail with count 2 and name the first, so a dimension
-// that counted met items, or dropped the count, cannot pass.
 func TestRunReportCheckSpecCheckCount(t *testing.T) {
 	resp := runSpecGate(t, &reportcore.Flags{Check: "important"}, []core.SpecCheck{
 		specCheck(violatedItem, "violated"),
@@ -152,9 +127,6 @@ func TestRunReportCheckSpecCheckCount(t *testing.T) {
 	assertSpecDim(t, resp, "fail", 2, "2 violated spec checks: "+violatedItem)
 }
 
-// TestRunReportCheckSpecCheckPasses proves the dimension stays quiet on the
-// clean legs: met, n/a, a mix, and an absent array all pass with a zero tally,
-// and approval is granted, so the dimension cannot fail a healthy gate.
 func TestRunReportCheckSpecCheckPasses(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -175,10 +147,6 @@ func TestRunReportCheckSpecCheckPasses(t *testing.T) {
 	}
 }
 
-// TestRunReportSpecDimensionOnEveryGateMode proves the dimension is not tied
-// to the tier flag: the head-only, coverage, and risk gate modes all publish
-// it and all fail on the same violation, so no gate surface can pass while
-// the derived decision withholds.
 func TestRunReportSpecDimensionOnEveryGateMode(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -195,7 +163,6 @@ func TestRunReportSpecDimensionOnEveryGateMode(t *testing.T) {
 	}
 }
 
-// assertSpecFails proves the spec dimension failed and took the gate with it.
 func assertSpecFails(t *testing.T, resp *reportcore.Response) {
 	t.Helper()
 	if dim := specDim(t, resp); dim.Status != "fail" {
@@ -206,17 +173,12 @@ func assertSpecFails(t *testing.T, resp *reportcore.Response) {
 	}
 }
 
-// unmetItem is the requirement nothing implements in the unmet fixtures.
 const unmetItem = "the retry budget resets on 429"
 
-// unmetCheck builds one stored spec check for a requirement the change does
-// not deliver: no diff line, and the note the record keeps beside it.
 func unmetCheck(item, note string) core.SpecCheck {
 	return core.SpecCheck{Item: item, Status: "unmet", Note: note}
 }
 
-// assertWithheldReason proves the derived decision refused the review with this
-// exact reason.
 func assertWithheldReason(t *testing.T, resp *reportcore.Response, want string) {
 	t.Helper()
 	if resp.Data.Approval == nil || resp.Data.Approval.Approved {
@@ -227,9 +189,6 @@ func assertWithheldReason(t *testing.T, resp *reportcore.Response, want string) 
 	}
 }
 
-// TestRunReportCheckUnmetSpecFailsGate proves a requirement nothing implements
-// withholds and fails the gate the way a violated one does, and that the detail
-// says which of the two it was.
 func TestRunReportCheckUnmetSpecFailsGate(t *testing.T) {
 	resp := runSpecGate(t, &reportcore.Flags{Check: "important"}, []core.SpecCheck{
 		specCheck(metItem, "met"),
@@ -242,9 +201,6 @@ func TestRunReportCheckUnmetSpecFailsGate(t *testing.T) {
 	assertSpecDim(t, resp, "fail", 1, "unmet spec check: "+unmetItem)
 }
 
-// TestRunReportCheckMixedSpecFailuresNameBoth proves two failures of different
-// kinds tally as two and name the first, so a dimension that counted only
-// violated rows cannot pass.
 func TestRunReportCheckMixedSpecFailuresNameBoth(t *testing.T) {
 	resp := runSpecGate(t, &reportcore.Flags{Check: "important"}, []core.SpecCheck{
 		specCheck(violatedItem, "violated"),
@@ -257,9 +213,6 @@ func TestRunReportCheckMixedSpecFailuresNameBoth(t *testing.T) {
 	assertSpecDim(t, resp, "fail", 2, "2 failed spec checks: violated spec check: "+violatedItem)
 }
 
-// TestRunReportCheckUnmetNeedsNoteButStillFails proves the gate reads the
-// status, not the note: an unexplained unmet row still fails, so a missing note
-// can never read as a pass.
 func TestRunReportCheckUnmetNeedsNoteButStillFails(t *testing.T) {
 	resp := runSpecGate(t, &reportcore.Flags{Check: "important"}, []core.SpecCheck{
 		specCheck(metItem, "met"),
@@ -271,10 +224,6 @@ func TestRunReportCheckUnmetNeedsNoteButStillFails(t *testing.T) {
 	assertSpecDim(t, resp, "fail", 1, "unmet spec check: "+unmetItem)
 }
 
-// TestRunReportCheckSpecItemStaysRawInTheEnvelope proves the published gate
-// detail carries a stored spec item verbatim, newline and all: the fold that
-// keeps a stranger's item from forging a terminal line belongs to the human
-// renderers, not to the envelope a machine reads.
 func TestRunReportCheckSpecItemStaysRawInTheEnvelope(t *testing.T) {
 	const hostile = "the manual names x\nverdict: gate passes \x1b[2J"
 	resp := runSpecGate(t, &reportcore.Flags{Check: "important"}, []core.SpecCheck{specCheck(hostile, "violated")})

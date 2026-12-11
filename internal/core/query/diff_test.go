@@ -170,8 +170,6 @@ func anySpans(t *testing.T, lines []any) bool {
 }
 
 func TestDiffWordPassMutation(t *testing.T) {
-	// The diff payload must carry word spans for changed lines; a payload
-	// without spans would render no highlights and fail this test.
 	l, rootID := testDiffLayer(t)
 	view, err := l.Diff(t.Context(), rootID, "local-1")
 	must(t, err)
@@ -185,7 +183,6 @@ func TestDiffAnchorsFindings(t *testing.T) { //nolint:gocognit,revive,cyclop // 
 	l, rootID := testDiffLayer(t)
 	view, err := l.Diff(t.Context(), rootID, "local-1")
 	must(t, err)
-	// Anchored finding must appear on the exact diff line (new_no=1).
 	lines := firstHunkLines(t, view)
 	var anchored *jq.Obj
 	for _, v := range lines {
@@ -195,7 +192,6 @@ func TestDiffAnchorsFindings(t *testing.T) { //nolint:gocognit,revive,cyclop // 
 		}
 		if kindV, _ := obj.Get("kind"); kindV == "add" {
 			if noV, _ := obj.Get("new_no"); noV != nil {
-				// toInt handles json.Number via UseNumber; check via String
 				if isOne(noV) {
 					anchored = obj
 				}
@@ -229,7 +225,6 @@ func TestDiffAnchorsFindings(t *testing.T) { //nolint:gocognit,revive,cyclop // 
 	if sideV != "RIGHT" {
 		t.Fatalf("side = %v want RIGHT", sideV)
 	}
-	// Lane must report non-zero findings and by_lens for the logic category.
 	lanes := dataList(t, view.Data, "lanes")
 	if len(lanes) == 0 {
 		t.Fatal("no lanes")
@@ -261,14 +256,12 @@ func TestDiffAnchorsFindings(t *testing.T) { //nolint:gocognit,revive,cyclop // 
 	if !found {
 		t.Fatal("no lane with non-zero findings/by_lens")
 	}
-	// Sources are view-level, not per-row.
 	if len(view.Sources) == 0 {
 		t.Fatal("view must carry sources[]")
 	}
 }
 
 func isOne(v any) bool {
-	// findings.json line decodes as json.Number (UseNumber).
 	switch n := v.(type) {
 	case int:
 		return n == 1
@@ -281,7 +274,6 @@ func isOne(v any) bool {
 	case jq.Number:
 		return string(n) == "1"
 	default:
-		// json.Number
 		if s, ok := v.(interface{ String() string }); ok {
 			return s.String() == "1"
 		}
@@ -357,7 +349,6 @@ func TestDiffUnreadableMarksPartial(t *testing.T) {
 	root := t.TempDir()
 	full := filepath.Join(root, config.VerdictDir, config.StateDirName, "local-missing")
 	must(t, os.MkdirAll(full, 0o700))
-	// No full.diff file at all is unreadable -> partial.
 	must(t, os.WriteFile(filepath.Join(full, "findings.json"), []byte("[]"), 0o600))
 	clock := func() time.Time { return time.Unix(0, 0).UTC() }
 	l := New(Snapshot{Version: "1", Roots: []Root{{Path: root}}, Runtime: &core.Runtime{Now: clock}}, Options{Clock: clock, NoWatch: true})

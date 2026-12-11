@@ -16,42 +16,31 @@ import (
 	"testing"
 )
 
-// The fixture corpus this file grades: one small repository per language under
-// testdata/corpus, the hand-labeled edges checked in beside each, and the
-// floors pinned from the last measurement.
 const (
-	corpusRoot   = "testdata/corpus"
-	corpusLabels = "expected.json"
-	corpusFloors = corpusRoot + "/floors.golden"
-	// corpusSuffix marks a fixture source the repository's own gates cannot
-	// build: the Go fixture is a module of its own, and the pre-commit hook
-	// vets the directory of every staged .go file. The seeder strips it.
+	corpusRoot    = "testdata/corpus"
+	corpusLabels  = "expected.json"
+	corpusFloors  = corpusRoot + "/floors.golden"
 	corpusSuffix  = ".txt"
 	corpusGo      = "go"
 	floorUnpinned = "n/a"
 	minNameWidth  = 5
 )
 
-// corpusLanguages are the fixture repositories, in scorecard order.
 var corpusLanguages = []string{corpusGo, "ts", "py"}
 
 var updateFloors = flag.Bool("update", false, "re-pin the index accuracy floors")
 
-// fixtureCorpus is one checked-in repository's hand labels.
 type fixtureCorpus struct {
 	Language string       `json:"language"`
 	Queries  []corpusCase `json:"queries"`
 	Coverage corpusCover  `json:"coverage"`
 }
 
-// corpusCover is the coverage the fixture's build must report; the skipped
-// count is the bail-out total, which only Go can raise.
 type corpusCover struct {
 	Files   int `json:"files"`
 	Skipped int `json:"skipped"`
 }
 
-// corpusCase is one query and the edges a correct index returns for it.
 type corpusCase struct {
 	Name       string       `json:"name"`
 	Kind       string       `json:"kind"`
@@ -66,9 +55,6 @@ type corpusCase struct {
 	Depth      int          `json:"depth"`
 }
 
-// callerEdge is one hand-labeled caller site: where it is, what it does, and
-// how exactly the index can know it. A same-package Go site is exact; a
-// cross-package site and every scanned-language site is lexical.
 type callerEdge struct {
 	Path       string `json:"path"`
 	Kind       string `json:"kind"`
@@ -76,37 +62,29 @@ type callerEdge struct {
 	Line       int    `json:"line"`
 }
 
-// testEdge is one hand-labeled candidate test, its mechanism, and the import
-// hops the walk must report.
 type testEdge struct {
 	Path  string `json:"path"`
 	Via   string `json:"via"`
 	Depth int    `json:"depth"`
 }
 
-// tally is one query's confusion matrix: the edges that matched, the rows
-// reported, and the edges labeled.
 type tally struct {
 	tp       int
 	reported int
 	expected int
 }
 
-// add folds one query's tally into a pooled one.
 func (t *tally) add(other tally) {
 	t.tp += other.tp
 	t.reported += other.reported
 	t.expected += other.expected
 }
 
-// scoreCard is one printed row: a query or a pool, and its tally.
 type scoreCard struct {
 	Name  string
 	Tally tally
 }
 
-// caseScore is one query's score in both scopes, and whether it queried
-// callers.
 type caseScore struct {
 	Name    string
 	All     tally
@@ -114,15 +92,11 @@ type caseScore struct {
 	callers bool
 }
 
-// rate is one precision or recall figure, unset when the denominator is zero.
 type rate struct {
 	value float64
 	set   bool
 }
 
-// TestCorpusAccuracy scores the index against the hand-labeled fixture corpus
-// and fails when any rate drops below its pinned floor. The scorecard prints
-// only measured numbers over fixtures: it is not a real-world rate.
 func TestCorpusAccuracy(t *testing.T) {
 	t.Parallel()
 	var rows []scoreCard
@@ -134,8 +108,6 @@ func TestCorpusAccuracy(t *testing.T) {
 	assertDocsScorecard(t, rows)
 }
 
-// runCorpus seeds one labeled repository into a scratch git repository, builds
-// it, and scores every query plus the language's pooled rows.
 func runCorpus(t *testing.T, lang string) []scoreCard {
 	t.Helper()
 	dir := filepath.Join(corpusRoot, lang)
@@ -155,8 +127,6 @@ func runCorpus(t *testing.T, lang string) []scoreCard {
 	return languageRows(lang, scores)
 }
 
-// loadCorpus reads one repository's labels, refusing a label file that names no
-// query, mixes kinds, or lists one edge twice.
 func loadCorpus(t *testing.T, dir string) *fixtureCorpus {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, corpusLabels))
@@ -176,9 +146,6 @@ func loadCorpus(t *testing.T, dir string) *fixtureCorpus {
 	return &c
 }
 
-// assertCorpusLanguage refuses a label file that declares a language other than
-// the directory it sits in: every label in it is a path relative to that
-// directory, so a copied label set would grade the wrong repository.
 func assertCorpusLanguage(t *testing.T, lang string, c *fixtureCorpus) {
 	t.Helper()
 	if c.Language != lang {
@@ -187,7 +154,6 @@ func assertCorpusLanguage(t *testing.T, lang string, c *fixtureCorpus) {
 	}
 }
 
-// assertLabelled refuses one query whose labels cannot be scored as written.
 func assertLabelled(t *testing.T, dir string, q *corpusCase) {
 	t.Helper()
 	assertLabelKind(t, dir, q)
@@ -212,8 +178,6 @@ func assertLabelKind(t *testing.T, dir string, q *corpusCase) {
 
 func hasTestLabels(q *corpusCase) bool { return len(q.Tests) > 0 || len(q.NotTests) > 0 }
 
-// assertUniqueEdges refuses a query that labels one edge twice: comparison is
-// a set, so a repeat would shrink recall without saying so.
 func assertUniqueEdges(t *testing.T, dir string, q *corpusCase) {
 	t.Helper()
 	seen := make(map[string]bool, len(q.Callers)+len(q.Tests))
@@ -228,7 +192,6 @@ func assertUniqueEdges(t *testing.T, dir string, q *corpusCase) {
 	}
 }
 
-// assertFreshEdge records one labeled edge key, refusing a repeat.
 func assertFreshEdge(t *testing.T, dir, name, key string, seen map[string]bool) {
 	t.Helper()
 	if seen[key] {
@@ -237,9 +200,6 @@ func assertFreshEdge(t *testing.T, dir, name, key string, seen map[string]bool) 
 	seen[key] = true
 }
 
-// seedCorpus writes one labeled repository into the fixture, returning the
-// paths it holds. The label file itself stays out: it is not part of the code
-// under test. A source under corpusSuffix is seeded without it.
 func seedCorpus(t *testing.T, f *fixture, dir string) map[string]bool {
 	t.Helper()
 	s := &seeder{fixture: f, root: dir, files: map[string]bool{}}
@@ -249,14 +209,12 @@ func seedCorpus(t *testing.T, f *fixture, dir string) map[string]bool {
 	return s.files
 }
 
-// seeder copies one corpus directory into a fixture.
 type seeder struct {
 	fixture *fixture
 	files   map[string]bool
 	root    string
 }
 
-// visit copies one corpus file, skipping directories and the label file.
 func (s *seeder) visit(p string, d os.DirEntry, err error) error {
 	if err != nil || d.IsDir() || d.Name() == corpusLabels {
 		return err
@@ -275,8 +233,6 @@ func (s *seeder) visit(p string, d os.DirEntry, err error) error {
 	return nil
 }
 
-// assertLabelledPaths refuses a label naming a path the fixture does not hold:
-// a typo can never match, so it would deflate recall without saying why.
 func assertLabelledPaths(t *testing.T, q *corpusCase, files map[string]bool) {
 	t.Helper()
 	for _, e := range q.Callers {
@@ -290,7 +246,6 @@ func assertLabelledPaths(t *testing.T, q *corpusCase, files map[string]bool) {
 	}
 }
 
-// assertHeld refuses one labeled path the fixture does not hold.
 func assertHeld(t *testing.T, name, p string, files map[string]bool) {
 	t.Helper()
 	if !files[p] {
@@ -298,8 +253,6 @@ func assertHeld(t *testing.T, name, p string, files map[string]bool) {
 	}
 }
 
-// assertCoverage compares the build's indexed and skipped counts with the
-// hand-written expectation.
 func assertCoverage(t *testing.T, lang string, d *Data, want corpusCover) {
 	t.Helper()
 	got := corpusCover{Files: d.Files, Skipped: d.Skipped}
@@ -309,7 +262,6 @@ func assertCoverage(t *testing.T, lang string, d *Data, want corpusCover) {
 	}
 }
 
-// corpusQuery runs one labeled query against the built fixture.
 func (f *fixture) corpusQuery(t *testing.T, q *corpusCase) *Data {
 	t.Helper()
 	req := f.request(q.Kind, nil)
@@ -321,7 +273,6 @@ func (f *fixture) corpusQuery(t *testing.T, q *corpusCase) *Data {
 	return resp.Data
 }
 
-// assess scores one query and checks the counts it publishes beside its rows.
 func assess(t *testing.T, f *fixture, q *corpusCase) caseScore {
 	t.Helper()
 	d := f.corpusQuery(t, q)
@@ -356,7 +307,6 @@ func assertNotNamed(t *testing.T, q *corpusCase, rows []TestRow) {
 	}
 }
 
-// scope selects the sites a caller score covers.
 type scope int
 
 const (
@@ -364,11 +314,8 @@ const (
 	scopeCrossPackage
 )
 
-// keep reports whether one site falls inside the scope, given the declaring
-// package directory.
 func (s scope) keep(p, at string) bool { return s == scopeAll || path.Dir(p) != at }
 
-// scoreCallers compares the labeled caller sites with the reported rows.
 func scoreCallers(q *corpusCase, rows []Row, s scope) tally {
 	want := make(map[string]bool, len(q.Callers))
 	for _, e := range q.Callers {
@@ -385,7 +332,6 @@ func scoreCallers(q *corpusCase, rows []Row, s scope) tally {
 	return score(want, got)
 }
 
-// scoreTests compares the labeled candidate tests with the reported rows.
 func scoreTests(q *corpusCase, rows []TestRow) tally {
 	want := make(map[string]bool, len(q.Tests))
 	for _, e := range q.Tests {
@@ -398,7 +344,6 @@ func scoreTests(q *corpusCase, rows []TestRow) tally {
 	return score(want, got)
 }
 
-// score counts a labeled set against a reported set.
 func score(want, got map[string]bool) tally {
 	out := tally{reported: len(got), expected: len(want)}
 	for key := range got {
@@ -409,20 +354,14 @@ func score(want, got map[string]bool) tally {
 	return out
 }
 
-// edgeKey is one caller site's identity: where it is, what it does, and how
-// exactly the index can know it.
 func edgeKey(p string, line int, kind, resolution string) string {
 	return p + ":" + strconv.Itoa(line) + " " + kind + " " + resolution
 }
 
-// testKey is one candidate test's identity: the file, its mechanism, and the
-// import hops.
 func testKey(p, via string, depth int) string {
 	return p + " " + via + " " + strconv.Itoa(depth)
 }
 
-// languageRows renders one query row each plus the language's pooled caller,
-// cross-package caller, and tests-for rows.
 func languageRows(lang string, scores []caseScore) []scoreCard {
 	rows := make([]scoreCard, 0, len(scores)+3)
 	var all, cross, tests tally
@@ -442,7 +381,6 @@ func languageRows(lang string, scores []caseScore) []scoreCard {
 	)
 }
 
-// renderScorecard renders the measured table.
 func renderScorecard(rows []scoreCard) string {
 	name := minNameWidth
 	for _, r := range rows {
@@ -458,8 +396,6 @@ func renderScorecard(rows []scoreCard) string {
 	return out.String()
 }
 
-// ratio renders one rate at four decimals, or the unpinned marker when the
-// denominator is zero: nothing was labeled or nothing was reported.
 func ratio(tp, denom int) string {
 	if denom == 0 {
 		return floorUnpinned
@@ -467,11 +403,8 @@ func ratio(tp, denom int) string {
 	return strconv.FormatFloat(round4(float64(tp)/float64(denom)), 'f', 4, 64)
 }
 
-// round4 rounds one rate to the four decimals a filled floor holds.
 func round4(v float64) float64 { return math.Round(v*1e4) / 1e4 }
 
-// renderFloors renders the scorecard as the pinned floor file: one line per
-// row, the measured precision and recall, in scorecard order.
 func renderFloors(rows []scoreCard) string {
 	var out strings.Builder
 	for _, r := range rows {
@@ -481,8 +414,6 @@ func renderFloors(rows []scoreCard) string {
 	return out.String()
 }
 
-// assertFloors compares every measured rate with its pinned floor, refusing a
-// row with no floor and a floor with no row. Under -update it re-pins instead.
 func assertFloors(t *testing.T, rows []scoreCard) {
 	t.Helper()
 	rendered := renderFloors(rows)
@@ -515,13 +446,11 @@ func assertFloors(t *testing.T, rows []scoreCard) {
 	}
 }
 
-// floorRow is one line of the pinned floor file.
 type floorRow struct {
 	precision rate
 	recall    rate
 }
 
-// parseFloors reads the pinned floors.
 func parseFloors(t *testing.T, body string) map[string]floorRow {
 	t.Helper()
 	floors := map[string]floorRow{}
@@ -538,7 +467,6 @@ func parseFloors(t *testing.T, body string) map[string]floorRow {
 	return floors
 }
 
-// parseRate reads one pinned rate.
 func parseRate(t *testing.T, text string) rate {
 	t.Helper()
 	if text == floorUnpinned {
@@ -551,7 +479,6 @@ func parseRate(t *testing.T, text string) rate {
 	return rate{value: v, set: true}
 }
 
-// checkFloor fails one measured rate that dropped below its pinned floor.
 func checkFloor(t *testing.T, name, got string, floor rate) {
 	t.Helper()
 	if !floor.set {
@@ -570,11 +497,8 @@ func checkFloor(t *testing.T, name, got string, floor rate) {
 	}
 }
 
-// pinnedText renders one pinned rate.
 func pinnedText(r rate) string { return strconv.FormatFloat(r.value, 'f', 4, 64) }
 
-// repinFloors writes the measured scorecard as the floors and reports every
-// line that moved.
 func repinFloors(t *testing.T, rendered string) {
 	t.Helper()
 	old, err := os.ReadFile(corpusFloors)
@@ -590,7 +514,6 @@ func repinFloors(t *testing.T, rendered string) {
 	t.Logf("floors: pinned %s", corpusFloors)
 }
 
-// floorDiff renders the pinned lines that moved, old then new.
 func floorDiff(oldBody, newBody string) []string {
 	oldLines := lines(oldBody)
 	newLines := lines(newBody)
@@ -614,8 +537,6 @@ func floorDiff(oldBody, newBody string) []string {
 	return out
 }
 
-// lines splits a rendered file, dropping the empty tail a trailing newline
-// leaves and an absent file's single empty line.
 func lines(body string) []string {
 	var out []string
 	for line := range strings.SplitSeq(body, "\n") {

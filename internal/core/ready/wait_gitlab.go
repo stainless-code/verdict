@@ -13,9 +13,6 @@ import (
 
 const keyID = "id"
 
-// gitlab reads one GitLab observation through the same glab reads `ready`
-// uses: the live merge request (state, head, head pipeline) and, for
-// review-changed only, the discussions. It writes no local file.
 func (*WaitProbe) gitlab(ctx context.Context, req *core.ReadRequest, until string) (*WaitSnapshot, error) {
 	st := &state{req: &Request{ReadRequest: *req}, repo: req.Repo, pr: req.Pr}
 	if _, ref := gitlabReadLive(ctx, st); ref != nil {
@@ -42,10 +39,6 @@ func (*WaitProbe) gitlab(ctx context.Context, req *core.ReadRequest, until strin
 	return snapshot, nil
 }
 
-// gitlabWaitChecks reports the merge request's head pipeline as its one check
-// when that pipeline belongs to the current source head; a pipeline for an
-// older head says nothing about it and reads as no check yet, which stays
-// pending exactly like an empty GitHub rollup.
 func gitlabWaitChecks(ctx context.Context, st *state, head string) ([]map[string]any, *core.RefusalError) {
 	pipeline, ok := st.live["head_pipeline"].(map[string]any)
 	if !ok {
@@ -58,26 +51,20 @@ func gitlabWaitChecks(ctx context.Context, st *state, head string) ([]map[string
 	return []map[string]any{{keyID: pipeline[keyID], keyPipelineStatus: pipeline[keyPipelineStatus]}}, nil
 }
 
-// gitlabPipelineCurrent decides whether the head pipeline ran for the MR's
-// current source head. A branch or detached MR pipeline runs on the source
-// head itself, so its sha must equal it. A merged-results or merge-train
-// pipeline (ref refs/merge-requests/<iid>/merge or /train) runs on a synthetic
-// merge commit whose sha is never the head, so it is current only when the head
-// is one of that commit's parents; a merge commit built from an older push does
-// not list the new head, and the read says no check yet.
 func gitlabPipelineCurrent(ctx context.Context, st *state, pipeline map[string]any, head string) (bool, *core.RefusalError) {
 	sha := jq.StrOf(pipeline["sha"])
 	if sha == "" || sha == head {
 		return true, nil
 	}
+	// A merged-results or merge-train pipeline (ref refs/merge-requests/<iid>/merge
+	// or /train) runs on a synthetic merge commit whose sha is never the head, so
+	// it is current only when the head is one of that commit's parents.
 	if !gitlabMergeRef(jq.StrOf(pipeline["ref"]), st.pr) {
 		return false, nil
 	}
 	return gitlabCommitHasParent(ctx, st, sha, head)
 }
 
-// gitlabCommitHasParent reads one commit and reports whether parent is among
-// its parents.
 func gitlabCommitHasParent(ctx context.Context, st *state, sha, parent string) (bool, *core.RefusalError) {
 	stdout, stderr, ok := coreexec.Host(ctx, st.commander(), toolGlab, "api", gitlabCommitPath(st.repo, sha))
 	if !ok {
@@ -96,15 +83,11 @@ func gitlabCommitHasParent(ctx context.Context, st *state, sha, parent string) (
 	return false, nil
 }
 
-// gitlabMergeRef reports a pipeline ref that names this MR's merged-results or
-// merge-train commit.
 func gitlabMergeRef(ref, iid string) bool {
 	rest, ok := strings.CutPrefix(ref, "refs/merge-requests/"+iid+"/")
 	return ok && (rest == "merge" || rest == "train")
 }
 
-// gitlabWaitRead names a failed glab read with its bounded first stderr line,
-// so an auth or permission failure is not hidden behind a generic message.
 func gitlabWaitRead(st *state, what, stderr string) *core.RefusalError {
 	return &core.RefusalError{
 		Code:    waitReadCode,
@@ -112,9 +95,6 @@ func gitlabWaitRead(st *state, what, stderr string) *core.RefusalError {
 	}
 }
 
-// gitlabWaitPipeline classifies one pipeline status as terminal, passed, known.
-// The list is GitLab's full status vocabulary; a status outside it stays
-// unknown, so a new one can never read as finished.
 func gitlabWaitPipeline(check map[string]any) (bool, bool, bool) {
 	switch jq.StrOf(check[keyPipelineStatus]) {
 	case "created", "waiting_for_resource", "preparing", "waiting_for_callback", "pending", "running",
@@ -128,11 +108,6 @@ func gitlabWaitPipeline(check map[string]any) (bool, bool, bool) {
 	return false, false, false
 }
 
-// gitlabWaitReviews renders the review signal as canonical JSON: who approved,
-// and each discussion's id, resolution, and note count. GitLab has no review
-// object, so a new approval, thread, reply, or resolution is what moves it.
-// Both lists are sorted, because the API's order is not part of its contract
-// and a reorder must not read as a change.
 func gitlabWaitReviews(ctx context.Context, st *state) (reviews, threads string, ref *core.RefusalError) {
 	approvals, ref := gitlabReadApprovals(ctx, st)
 	if ref != nil {
@@ -174,8 +149,6 @@ func gitlabThreadRow(m map[string]any) map[string]any {
 	return row
 }
 
-// gitlabReadApprovals lists the usernames that approved the merge request,
-// sorted.
 func gitlabReadApprovals(ctx context.Context, st *state) ([]string, *core.RefusalError) {
 	stdout, stderr, ok := coreexec.Host(ctx, st.commander(), toolGlab, "api", gitlabAPIPath(st.repo, st.pr, "/approvals"))
 	if !ok {

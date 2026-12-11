@@ -13,10 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestBwrapHidesACredentialCreatedDuringTheCommand proves the Linux sandbox,
-// against the real bubblewrap, keeps out what the host writes while the command
-// runs: a credential in a directory that was absent at launch, one in a
-// directory that was there, and one renamed onto a file hidden at launch.
 func TestBwrapHidesACredentialCreatedDuringTheCommand(t *testing.T) {
 	requireBwrap(t)
 	root, home := t.TempDir(), homeOutsideTmp(t)
@@ -44,7 +40,6 @@ func TestBwrapHidesACredentialCreatedDuringTheCommand(t *testing.T) {
 	res := runWrapped(t, sb, env, root, `cat go.fifo >/dev/null; cat "$HOME/visible.txt"; echo; `+
 		`for f in `+strings.Join(late, " ")+`; do `+
 		`if [ "$(cat "$HOME/$f" 2>/dev/null)" = late ]; then echo "$f=readable"; else echo "$f=hidden"; fi; done`)
-	// Releases the writer if the command ended before it opened the fifo.
 	if reader, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
 		defer func() { _ = reader.Close() }()
 	}
@@ -58,8 +53,6 @@ func TestBwrapHidesACredentialCreatedDuringTheCommand(t *testing.T) {
 	}
 }
 
-// writeWhileRunning waits for the command to open fifo, renames a new file
-// onto each of rels under home, then lets the command go on.
 func writeWhileRunning(home, fifo string, rels []string) error {
 	return whileRunning(fifo, func() error {
 		for _, rel := range rels {
@@ -71,8 +64,6 @@ func writeWhileRunning(home, fifo string, rels []string) error {
 	})
 }
 
-// whileRunning waits for the command to open fifo, runs act, then lets the
-// command go on.
 func whileRunning(fifo string, act func() error) (err error) {
 	gate, err := os.OpenFile(fifo, os.O_WRONLY, 0)
 	if err != nil {
@@ -86,8 +77,6 @@ func whileRunning(fifo string, act func() error) (err error) {
 	return act()
 }
 
-// swapSandbox is a prepared sandbox over home, whose launch a test changes the
-// host under, between the plan and the run.
 type swapSandbox struct {
 	sb         *sandbox
 	root, home string
@@ -110,8 +99,6 @@ func prepareSwapSandbox(t *testing.T, home string, env ...string) swapSandbox {
 	return swapSandbox{sb: sb, root: root, home: home, env: env}
 }
 
-// requireNothingRan runs vcmd as verify does and proves the launch was refused
-// for what changed, the command never started.
 func (s swapSandbox) requireNothingRan(t *testing.T, vcmd, changed string) {
 	t.Helper()
 	ran := filepath.Join(s.root, "ran")
@@ -126,7 +113,6 @@ func (s swapSandbox) requireNothingRan(t *testing.T, vcmd, changed string) {
 	}
 }
 
-// relink moves path aside and puts a link to target in its place.
 func relink(t *testing.T, path, target string) {
 	t.Helper()
 	if err := os.Rename(path, path+".was"); err != nil {
@@ -137,9 +123,6 @@ func relink(t *testing.T, path, target string) {
 	}
 }
 
-// TestBwrapRefusesAnEntrySwappedForALink proves an entry listed for a rebuilt
-// directory and made a link to a credential before bwrap bound it starts
-// nothing.
 func TestBwrapRefusesAnEntrySwappedForALink(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)
@@ -150,9 +133,6 @@ func TestBwrapRefusesAnEntrySwappedForALink(t *testing.T) {
 	s.requireNothingRan(t, `cat "$HOME/notes"`, filepath.Join(home, "notes"))
 }
 
-// TestBwrapRefusesAKeyPutAtAnEntrysName proves a hidden file never shows under
-// the name of an entry the view bound back: linked or moved there after the
-// sandbox was planned, and one written since as well as one it found.
 func TestBwrapRefusesAKeyPutAtAnEntrysName(t *testing.T) {
 	requireBwrap(t)
 	for name, put := range map[string]func(t *testing.T, home string){
@@ -181,9 +161,6 @@ func TestBwrapRefusesAKeyPutAtAnEntrysName(t *testing.T) {
 	}
 }
 
-// TestBwrapRefusesACredentialsParentPutAtAnEntrysName proves the same of a
-// directory on the way to a credential path: moved over a directory the view
-// bound back, it would show the credential below that name.
 func TestBwrapRefusesACredentialsParentPutAtAnEntrysName(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)
@@ -196,8 +173,6 @@ func TestBwrapRefusesACredentialsParentPutAtAnEntrysName(t *testing.T) {
 	s.requireNothingRan(t, `cat "$HOME/projects/gh/hosts.yml"`, entry)
 }
 
-// TestBwrapRefusesAnEnvironmentTooLongToStart proves a launch the kernel will
-// not start is a refusal naming why, whichever runner spawns it.
 func TestBwrapRefusesAnEnvironmentTooLongToStart(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)
@@ -215,7 +190,6 @@ func TestBwrapRefusesAnEnvironmentTooLongToStart(t *testing.T) {
 	}
 }
 
-// linkOver renames a second name of the ssh file key over the notes entry.
 func linkOver(t *testing.T, home, key string) {
 	t.Helper()
 	link := filepath.Join(home, "notes.link")
@@ -223,8 +197,6 @@ func linkOver(t *testing.T, home, key string) {
 	mustSandboxFS(t, os.Rename(link, filepath.Join(home, "notes")))
 }
 
-// TestBwrapShowsAFileSavedOverAnEntry proves an ordinary save, a new file
-// renamed over an entry while the sandbox is planned, refuses nothing.
 func TestBwrapShowsAFileSavedOverAnEntry(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)
@@ -240,9 +212,6 @@ func TestBwrapShowsAFileSavedOverAnEntry(t *testing.T) {
 	}
 }
 
-// TestBwrapShowsAFileSavedOverAHeldEntry proves the same of a save after the
-// gate took hold of the entry: the mount shows a file the gate never held,
-// which the path names.
 func TestBwrapShowsAFileSavedOverAHeldEntry(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)
@@ -254,8 +223,6 @@ func TestBwrapShowsAFileSavedOverAHeldEntry(t *testing.T) {
 	}
 }
 
-// runHeldCat prints path, bound back into home, through a gate armed before
-// change runs.
 func runHeldCat(t *testing.T, home, path string, change func()) (core.Result, error) {
 	t.Helper()
 	gate, err := hostsandbox.NewGate([]string{
@@ -272,10 +239,6 @@ func runHeldCat(t *testing.T, home, path string, change func()) (core.Result, er
 	return res, refused
 }
 
-// TestBwrapRefusesALinkToAFileMadeAfterTheListing proves the gate tells the
-// file it listed from one made since. ext4 gives a new file the inode number a
-// removed one had, so a credential written after the listing could pass for the
-// entry it was then linked in place of.
 func TestBwrapRefusesALinkToAFileMadeAfterTheListing(t *testing.T) {
 	requireBwrap(t)
 	home := homeOutsideTmp(t)
@@ -291,8 +254,6 @@ func TestBwrapRefusesALinkToAFileMadeAfterTheListing(t *testing.T) {
 	}
 }
 
-// TestBwrapRefusesAnAncestorSwappedForALink proves a directory above a
-// credential path made a link before bwrap mounted over it starts nothing.
 func TestBwrapRefusesAnAncestorSwappedForALink(t *testing.T) {
 	requireBwrap(t)
 	home, base := homeOutsideTmp(t), homeOutsideTmp(t)
@@ -303,9 +264,6 @@ func TestBwrapRefusesAnAncestorSwappedForALink(t *testing.T) {
 	s.requireNothingRan(t, `cat "$GH_CONFIG_DIR/hosts.yml"`, filepath.Join(base, "state"))
 }
 
-// TestBwrapHidesACredentialWhenItsAncestorIsReplaced proves a credential path
-// outside every home stays hidden when a directory above it is renamed away
-// and made anew while the command runs.
 func TestBwrapHidesACredentialWhenItsAncestorIsReplaced(t *testing.T) {
 	requireBwrap(t)
 	home, base := homeOutsideTmp(t), homeOutsideTmp(t)
@@ -334,8 +292,6 @@ func TestBwrapHidesACredentialWhenItsAncestorIsReplaced(t *testing.T) {
 	}
 }
 
-// replaceAncestor renames the directory above store away and writes a new
-// credential where the old one was.
 func replaceAncestor(base, store string) error {
 	if err := os.Rename(filepath.Join(base, "work"), filepath.Join(base, "work.was")); err != nil {
 		return err
@@ -343,8 +299,6 @@ func replaceAncestor(base, store string) error {
 	return renameOnto(filepath.Join(store, "hosts.yml"))
 }
 
-// releaseWriter opens the fifo's other end until the test ends, freeing a
-// writer still waiting because the command ended before it opened the fifo.
 func releaseWriter(t *testing.T, fifo string) {
 	t.Helper()
 	if reader, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
@@ -352,7 +306,6 @@ func releaseWriter(t *testing.T, fifo string) {
 	}
 }
 
-// renameOnto writes a new file beside path and renames it over it.
 func renameOnto(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -363,7 +316,6 @@ func renameOnto(path string) error {
 	return os.Rename(path+".new", path)
 }
 
-// requireBwrap skips a host whose bubblewrap cannot make the sandbox.
 func requireBwrap(t *testing.T) {
 	t.Helper()
 	ctx, cancel := probeContext()

@@ -25,7 +25,6 @@ type watchFileInfo struct {
 
 func (f watchFileInfo) ModTime() time.Time { return f.modTime }
 
-// TestTickSeesInPlaceWrite checks a bundle-directory mtime change.
 func TestTickSeesInPlaceWrite(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{".verdict/state/1234/post.json": `{"status":"before"}`})
@@ -64,7 +63,6 @@ func TestTickSeesInPlaceWrite(t *testing.T) {
 	}
 }
 
-// TestTickStatCostIncludesChunkDirectories checks the per-tick stat budget.
 func TestTickStatCostIncludesChunkDirectories(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
@@ -90,7 +88,6 @@ func TestTickStatCostIncludesChunkDirectories(t *testing.T) {
 	}
 }
 
-// TestSweepCatchesInPlaceWrite checks entry fingerprints for in-place edits.
 func TestSweepCatchesInPlaceWrite(t *testing.T) {
 	root, _ := fixture(t)
 	layer := New(Snapshot{Roots: []Root{{Path: root}}, Runtime: &core.Runtime{Now: fixedNow}}, Options{
@@ -107,7 +104,6 @@ func TestSweepCatchesInPlaceWrite(t *testing.T) {
 	}
 }
 
-// TestWatchShutdownBounded checks cancellation closes the change stream.
 func TestWatchShutdownBounded(t *testing.T) {
 	root, _ := fixture(t)
 	layer := New(Snapshot{Roots: []Root{{Path: root}}}, Options{Interval: 100 * time.Millisecond, Sweep: time.Second})
@@ -124,18 +120,11 @@ func TestWatchShutdownBounded(t *testing.T) {
 	})
 }
 
-// TestChangesSnapshotsBeforeReturning pins the arming order: the watcher's
-// baseline is taken before Changes returns, so a bundle written once it has
-// returned is reported (a caller that composed before the write would
-// otherwise never learn of it, the baseline on the goroutine absorbing it),
-// and reported once. The first stat, the baseline's, is held until the
-// test releases it: Changes returning while it is held means the baseline
-// is still to be taken.
 func TestChangesSnapshotsBeforeReturning(t *testing.T) {
 	root, _ := fixture(t)
 	synctest.Test(t, func(t *testing.T) {
 		g := newBaselineGate(filepath.Join(root, ".verdict", "state"))
-		defer g.open() // a failed run must not leave the baseline held
+		defer g.open()
 		layer := New(Snapshot{Roots: []Root{{Path: root}}, Runtime: &core.Runtime{Now: fixedNow}}, Options{
 			MaxBundles: 10, Stat: g.stat, ReadDir: os.ReadDir, Clock: fixedNow,
 			Interval: time.Second, Sweep: time.Hour,
@@ -171,8 +160,6 @@ func isClosed(ch <-chan struct{}) bool {
 	}
 }
 
-// wantOneChange wants the next change to be the tick that names bundle 9999,
-// and no other for ten more ticks.
 func wantOneChange(t *testing.T, changes <-chan Change) {
 	t.Helper()
 	got := <-changes
@@ -186,11 +173,6 @@ func wantOneChange(t *testing.T, changes <-chan Change) {
 	}
 }
 
-// baselineGate is a stat that holds the first call after arming (the
-// baseline's) until opened, and, once bumped, moves the state directory's
-// mtime an hour so a write registers whatever the filesystem's clock
-// resolution. Its channels belong to the bubble that makes it, so a held
-// stat counts as durably blocked.
 type baselineGate struct {
 	open     func()
 	started  chan struct{}
@@ -221,10 +203,6 @@ func (g *baselineGate) stat(path string) (os.FileInfo, error) {
 	return watchFileInfo{FileInfo: info, modTime: info.ModTime().Add(time.Hour)}, nil
 }
 
-// TestChangesBaselineHonorsCancellation pins that the baseline walk stops
-// when its context ends: a root change or shutdown that cancels while the
-// snapshot is on a slow volume must not wait out the rest of the walk, and no
-// watcher starts for a canceled subscription.
 func TestChangesBaselineHonorsCancellation(t *testing.T) {
 	root, _ := fixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -243,16 +221,11 @@ func TestChangesBaselineHonorsCancellation(t *testing.T) {
 	if _, open := <-changes; open {
 		t.Fatal("a canceled subscription delivered a change or stayed open")
 	}
-	// The first stat canceled the walk. A full baseline of this fixture (the
-	// state directory, two bundles with their fingerprints, the overrides
-	// directory) makes well over this many calls.
 	if n := calls.Load(); n > 3 {
 		t.Fatalf("the baseline walk made %d stat calls after cancellation, want it to stop", n)
 	}
 }
 
-// TestChangesBaselineStopsBeforeTheOverridesWalk: a root with no bundles still
-// stops at cancellation instead of walking .verdict/overrides.
 func TestChangesBaselineStopsBeforeTheOverridesWalk(t *testing.T) {
 	root := rootWithOverridesOnly(t)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -275,8 +248,6 @@ func TestChangesBaselineStopsBeforeTheOverridesWalk(t *testing.T) {
 	}
 }
 
-// rootWithOverridesOnly is a repo root with an empty state directory and three
-// override files, so the overrides walk is the baseline's only real work.
 func rootWithOverridesOnly(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -294,10 +265,6 @@ func rootWithOverridesOnly(t *testing.T) string {
 	return root
 }
 
-// TestWatchIgnoresStoreOutsideRoot proves the watcher reads the bundle home
-// through the same confinement as the listing: a committed .verdict or
-// .verdict/state symlink into another checkout primes no bundles, and an
-// edit there names none in a tick or a sweep.
 func TestWatchIgnoresStoreOutsideRoot(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks are unavailable in this Windows test environment")
@@ -307,8 +274,6 @@ func TestWatchIgnoresStoreOutsideRoot(t *testing.T) {
 	}
 }
 
-// assertWatchIgnoresLink proves one store link shape primes and reports no
-// outside bundle.
 func assertWatchIgnoresLink(t *testing.T, link string) {
 	t.Helper()
 	outside := t.TempDir()

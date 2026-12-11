@@ -13,11 +13,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// blastKeySep separates the components of a blast-radius sort/identity key; a
-// git path never carries a NUL byte.
 const blastKeySep = "\x00"
 
-// Blast-radius constants.
 const (
 	blastDepth       = 2
 	blastDiffSuffix  = "/full.diff"
@@ -41,16 +38,14 @@ const (
 	blastIndexAbsent = "index: no index for %s: symbol, caller, and test lists are unmeasured — run %s"
 )
 
-// BlastInput is the blast-radius query input: the PR slug or the resolved
-// changed paths, plus the bundle's PR head when the query read one.
+// BlastInput is the blast-radius query input.
 type BlastInput struct {
 	Pr    string
 	Head  string
 	Paths []string
 }
 
-// SymbolRow is one changed declaration: the file, the declared name and kind,
-// and its first line.
+// SymbolRow is one changed declaration.
 type SymbolRow struct {
 	Path string
 	Name string
@@ -59,8 +54,6 @@ type SymbolRow struct {
 }
 
 // CallerRow is one caller reached from a changed symbol within the depth cap.
-// Symbol names the changed declaration the row is reached from, and Depth is
-// 1 for a direct caller or 2 for a caller of a direct caller.
 type CallerRow struct {
 	Symbol     string
 	Path       string
@@ -78,10 +71,8 @@ type BlastPartnerRow struct {
 	Jaccard float64
 }
 
-// BlastCounts is the measured size of each list. The index-derived counts are
-// nil when the index could not answer, never 0. CoChanged counts rows — one
-// (changed path, partner) pair each — while Partners counts the distinct
-// partner paths across them.
+// BlastCounts is the measured size of each list; the index-derived counts are
+// nil when the index could not answer, never 0.
 type BlastCounts struct {
 	ChangedSymbols *int
 	Callers        *int
@@ -102,10 +93,7 @@ type BlastTruncated struct {
 }
 
 // Blast is the blast-radius result: the input, the measured lists, and whether
-// an index answered the symbol, caller, and test lists. unresolved counts the
-// candidate references the caller walk could not attribute, and DepthTruncated
-// the candidate tests the test walk's depth cap hid — nil when no index
-// answered.
+// an index answered.
 type Blast struct {
 	Symbols        []SymbolRow
 	Callers        []CallerRow
@@ -120,8 +108,6 @@ type Blast struct {
 	Indexed        bool
 }
 
-// checkBlastPaths refuses a --paths entry the queried tree does not carry, so a
-// typo never reads as an empty blast radius.
 func checkBlastPaths(entries []treeEntry, paths []string, tree string) *core.RefusalError {
 	for _, p := range paths {
 		if _, ok := entryByPath(entries, p); !ok {
@@ -133,9 +119,6 @@ func checkBlastPaths(entries []treeEntry, paths []string, tree string) *core.Ref
 	return nil
 }
 
-// blastChange is one changed file and the new-side lines the diff touched; all
-// names every declaration in the file instead, and hunkless reports that the
-// diff carried no line hunks, so all was assumed rather than read.
 type blastChange struct {
 	path     string
 	lines    []int
@@ -144,8 +127,6 @@ type blastChange struct {
 	binary   bool
 }
 
-// blastSymbol is one declaration whose span a change touched, with the query
-// target it resolves to.
 type blastSymbol struct {
 	key    string
 	label  string
@@ -161,10 +142,6 @@ func (s *blastSymbol) reachedFrom() string {
 	return s.label
 }
 
-// blastRadius executes `index blast-radius`: the changed declarations, their
-// callers to depth 2, and the candidate tests, co-change partners, and owners
-// for those paths.
-//
 //nolint:revive // the query ladder is one resolution step per rule
 func (st *state) blastRadius(ctx context.Context) (*Response, *core.RefusalError) {
 	limit, ref := st.rowLimit(QueryBlastRadius)
@@ -220,7 +197,6 @@ func (st *state) blastRadius(ctx context.Context) (*Response, *core.RefusalError
 	return st.blastResponse(t, key, commit, stale, blast, limit), nil
 }
 
-// warnHunkless warns about each changed file whose diff named no line hunks.
 func (st *state) warnHunkless(changes []blastChange) {
 	for _, ch := range changes {
 		if ch.hunkless {
@@ -229,7 +205,6 @@ func (st *state) warnHunkless(changes []blastChange) {
 	}
 }
 
-// blastWindowBounds resolves and bounds --commits and --min-count.
 func (st *state) blastWindowBounds() (int, int, *core.RefusalError) {
 	commits, ref := boundedValue(QueryBlastRadius, "--commits", st.req.Commits,
 		DefaultCoChangeCommits, MaxCommitWindow)
@@ -244,8 +219,6 @@ func (st *state) blastWindowBounds() (int, int, *core.RefusalError) {
 	return commits, minCount, nil
 }
 
-// blastInput resolves --pr or --paths into the queried input and the changed
-// declarations' lines.
 func (st *state) blastInput(ctx context.Context) (BlastInput, []blastChange, *core.RefusalError) {
 	if st.req.Pr != "" && len(st.req.Paths) > 0 {
 		return BlastInput{}, nil, &core.RefusalError{Code: codeBadFlags, Message: blastOneInput}
@@ -256,7 +229,6 @@ func (st *state) blastInput(ctx context.Context) (BlastInput, []blastChange, *co
 	return st.bundleInput(ctx)
 }
 
-// pathsInput normalizes the --paths form: no bundle and no network.
 func (st *state) pathsInput() (BlastInput, []blastChange, *core.RefusalError) {
 	if len(st.req.Paths) == 0 {
 		return BlastInput{}, nil, &core.RefusalError{Code: codeBadFlags, Message: blastNoInput}
@@ -282,8 +254,6 @@ func (st *state) pathsInput() (BlastInput, []blastChange, *core.RefusalError) {
 	return BlastInput{Paths: paths}, changes, nil
 }
 
-// bundleInput reads the fetched bundle's full diff: the changed paths and the
-// new-side lines the diff touched, with no host call.
 func (st *state) bundleInput(ctx context.Context) (BlastInput, []blastChange, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return BlastInput{}, nil, &core.RefusalError{Code: "canceled", Message: "canceled before index completed"}
@@ -311,11 +281,6 @@ func (st *state) bundleInput(ctx context.Context) (BlastInput, []blastChange, *c
 	return BlastInput{Pr: st.req.Pr, Head: readcommon.OpenBundle(dir).Head(), Paths: paths}, changes, nil
 }
 
-// blastTree loads the queried tree's index. Explicit --at wins; then the
-// bundle's PR head when the store already holds its tree; then HEAD. A tree
-// with no stored index is not an error — the symbol counts read null — but the
-// key keeps what was typed so the hint names the exact build that answers.
-//
 //nolint:revive // the tree selection ladder is one branch per rule
 func (st *state) blastTree(
 	ctx context.Context, root, head string,
@@ -355,8 +320,6 @@ func (st *state) blastTree(
 	return t, key, commit, false, nil
 }
 
-// bundleTree resolves one bundle head to its stored index, reporting ok=false
-// when the object is not in this clone or its tree was never indexed.
 func (st *state) bundleTree(
 	ctx context.Context, root, head string,
 ) (*treeIndex, string, string, bool, *core.RefusalError) {
@@ -379,8 +342,6 @@ func (st *state) bundleTree(
 	return t, tree, commit, true, nil
 }
 
-// optionalTree reads one tree index, treating an absent index as unmeasured
-// (nil) while a corrupt one still refuses.
 func (st *state) optionalTree(root, tree string) (*treeIndex, *core.RefusalError) {
 	t, ref := readTree(storePath(root), treeRef{tree: tree})
 	if ref == nil {
@@ -392,16 +353,11 @@ func (st *state) optionalTree(root, tree string) (*treeIndex, *core.RefusalError
 	return nil, ref
 }
 
-// headDiffers reports a queried tree that is not HEAD's tree, without the
-// stale warning a deliberate PR-head query would repeat on every run.
 func (st *state) headDiffers(ctx context.Context, root, tree string) bool {
 	head, ref := st.resolveTree(ctx, root, "HEAD")
 	return ref == nil && head != tree
 }
 
-// blastSymbols maps each change to the declarations its span touches, or to
-// every declaration in the file for --paths.
-//
 //nolint:revive // the change-to-declaration matrix reads as one pass
 func blastSymbols(pkgs map[string]*packageInfo, t *treeIndex, changes []blastChange) []blastSymbol {
 	if t == nil {
@@ -433,7 +389,6 @@ func blastSymbols(pkgs map[string]*packageInfo, t *treeIndex, changes []blastCha
 	return out
 }
 
-// indexedPackage returns the package of one readable indexed file.
 func indexedPackage(pkgs map[string]*packageInfo, f *treeFile) (*packageInfo, bool) {
 	if f == nil || f.Oversize || f.Error != "" {
 		return nil, false
@@ -442,8 +397,6 @@ func indexedPackage(pkgs map[string]*packageInfo, f *treeFile) (*packageInfo, bo
 	return pkg, pkg != nil
 }
 
-// changeDecls returns the declarations one change selects: every declaration
-// for --paths, otherwise the declaration owning each touched line.
 func changeDecls(decls []decl, ch blastChange) []decl {
 	if ch.all {
 		return decls
@@ -459,8 +412,6 @@ func changeDecls(decls []decl, ch blastChange) []decl {
 	return out
 }
 
-// enclosingDecl returns the declaration owning line: the last one starting at
-// or before it, with the shard's start lines standing in for the span.
 func enclosingDecl(decls []decl, line int) (decl, bool) {
 	var found decl
 	ok := false
@@ -475,8 +426,6 @@ func enclosingDecl(decls []decl, line int) (decl, bool) {
 	return found, ok
 }
 
-// blastRoots dedupes the changed symbols into query targets, first by path
-// order so the label is deterministic.
 func blastRoots(symbols []blastSymbol) []blastSymbol {
 	var out []blastSymbol
 	seen := map[string]bool{}
@@ -491,11 +440,8 @@ func blastRoots(symbols []blastSymbol) []blastSymbol {
 	return out
 }
 
-// blastKey identifies one query target: a package directory and a name.
 func blastKey(pkg *packageInfo, name string) string { return pkg.dir + blastKeySep + name }
 
-// blastLabel renders one declaration as the qualified symbol a caller query
-// accepts: import path and name, or the directory and name without a module.
 func blastLabel(pkg *packageInfo, name string) string {
 	if pkg.importPath != "" {
 		return pkg.importPath + "." + name
@@ -506,7 +452,6 @@ func blastLabel(pkg *packageInfo, name string) string {
 	return name
 }
 
-// symbolRows publishes the changed declarations.
 func symbolRows(symbols []blastSymbol) []SymbolRow {
 	rows := make([]SymbolRow, 0, len(symbols))
 	for i := range symbols {
@@ -515,8 +460,6 @@ func symbolRows(symbols []blastSymbol) []SymbolRow {
 	return rows
 }
 
-// blastCallers walks the call graph from the changed symbols, depth 1 then
-// depth 2, never re-querying a target and never expanding past the cap.
 func blastCallers(pkgs map[string]*packageInfo, t *treeIndex, roots []blastSymbol) ([]CallerRow, int) {
 	if t == nil || len(roots) == 0 {
 		return nil, 0
@@ -541,9 +484,6 @@ func blastCallers(pkgs map[string]*packageInfo, t *treeIndex, roots []blastSymbo
 	return callerRows(hits), unresolved
 }
 
-// blastDepthRows records one target's caller rows and returns the next depth's
-// targets, skipping a target already visited.
-//
 //nolint:revive // the record-and-expand matrix reads as one pass
 func blastDepthRows(
 	pkgs map[string]*packageInfo, t *treeIndex, hits map[string]callerHit,
@@ -569,21 +509,17 @@ func blastDepthRows(
 	return next
 }
 
-// callerHit is one deduplicated caller row with the root it was reached from.
 type callerHit struct {
 	symbol string
 	row    Row
 	depth  int
 }
 
-// callerHitKey renders one caller row as a fixed-width key: it sorts by depth,
-// path, line, kind, and resolution, and a git path never carries a NUL.
 func callerHitKey(depth int, row Row) string {
 	return strconv.Itoa(depth) + blastKeySep + row.Path + blastKeySep +
 		fmt.Sprintf("%012d", row.Line) + blastKeySep + row.Kind + blastKeySep + row.Resolution
 }
 
-// callerSymbol resolves one caller row to the declaration whose span holds it.
 func callerSymbol(pkgs map[string]*packageInfo, t *treeIndex, row Row) (blastSymbol, bool) {
 	f := findIndexedFile(t, row.Path)
 	pkg, ok := indexedPackage(pkgs, f)
@@ -603,7 +539,6 @@ func callerSymbol(pkgs map[string]*packageInfo, t *treeIndex, row Row) (blastSym
 	}, true
 }
 
-// callerRows publishes the deduplicated hits in depth, path, and line order.
 func callerRows(hits map[string]callerHit) []CallerRow {
 	keys := make([]string, 0, len(hits))
 	for k := range hits {
@@ -621,9 +556,6 @@ func callerRows(hits map[string]callerHit) []CallerRow {
 	return rows
 }
 
-// blastTests collects the candidate tests for every changed symbol, keeping the
-// strongest mechanism per file, and counts the distinct files the walk's depth
-// cap hid. Both are nil when no index answered.
 func blastTests(t *treeIndex, symbols []blastSymbol) ([]TestRow, *int) {
 	if t == nil {
 		return nil, nil
@@ -647,8 +579,6 @@ func blastTests(t *treeIndex, symbols []blastSymbol) ([]TestRow, *int) {
 	return rows, new(len(capped))
 }
 
-// collectSymbolTests keeps the strongest candidate mechanism per test file for
-// one changed symbol, and the files the depth cap hid from it.
 func collectSymbolTests(best map[string]TestRow, capped map[string]bool, t *treeIndex, g *importGraph, sym *blastSymbol) {
 	plan := &testPlan{
 		path: sym.row.Path, dirs: []string{sym.tgt.pkg.dir}, lang: sym.tgt.lang,
@@ -666,8 +596,6 @@ func collectSymbolTests(best map[string]TestRow, capped map[string]bool, t *tree
 	}
 }
 
-// strongerTestRow reports whether one candidate outranks another for the same
-// file: the stronger mechanism, then the shorter walk to it.
 func strongerTestRow(row, cur TestRow) bool {
 	if a, b := viaRank(row.Via), viaRank(cur.Via); a != b {
 		return a < b
@@ -675,9 +603,6 @@ func strongerTestRow(row, cur TestRow) bool {
 	return row.Depth < cur.Depth
 }
 
-// The candidate-test mechanism ranks, strongest first. The transitive walk is
-// the weakest mechanism the list publishes, so every rank it names or does not
-// name outranks it.
 const (
 	rankSamePackage = iota
 	rankReferences
@@ -685,8 +610,6 @@ const (
 	rankTransitiveImport
 )
 
-// viaRank orders the candidate-test mechanisms strongest first; a mechanism
-// this switch does not name ranks as the transitive walk, the weakest.
 func viaRank(via string) int {
 	switch via {
 	case viaSamePackage:
@@ -700,8 +623,6 @@ func viaRank(via string) int {
 	}
 }
 
-// blastPartners reads one co-change window at HEAD and counts the partners of
-// every changed path.
 func (st *state) blastPartners(
 	ctx context.Context, root string, paths []string, commits, minCount int,
 ) ([]BlastPartnerRow, *core.RefusalError) {
@@ -728,8 +649,6 @@ func (st *state) blastPartners(
 	return out, nil
 }
 
-// blastOwners answers every changed path's owners from one CODEOWNERS read at
-// the queried tree.
 func (st *state) blastOwners(
 	ctx context.Context, root string, entries []treeEntry, paths []string,
 ) ([]Target, *core.RefusalError) {
@@ -752,7 +671,6 @@ func (st *state) blastOwners(
 	return out, nil
 }
 
-// blastResponse renders the measured lists, truncating each with its count.
 func (st *state) blastResponse(
 	t *treeIndex, key treeRef, commit string, stale bool, blast *Blast, limit int,
 ) *Response {
@@ -774,8 +692,6 @@ func (st *state) blastResponse(
 	return &Response{At: st.req.TimeUTC(), Next: next, Data: data}
 }
 
-// blastCounts measures the untruncated lists; the index-derived counts are nil
-// when no index answered.
 func blastCounts(blast *Blast, t *treeIndex) BlastCounts {
 	counts := BlastCounts{
 		CoChanged: len(blast.Partners), Partners: partnerPaths(blast.Partners),
@@ -791,7 +707,6 @@ func blastCounts(blast *Blast, t *treeIndex) BlastCounts {
 	return counts
 }
 
-// partnerPaths counts the distinct paths a co-change list names.
 func partnerPaths(rows []BlastPartnerRow) int {
 	seen := make(map[string]bool, len(rows))
 	for _, row := range rows {
@@ -800,8 +715,6 @@ func partnerPaths(rows []BlastPartnerRow) int {
 	return len(seen)
 }
 
-// blastTruncated applies the row limit to every list and reports the hidden
-// rows. An unmeasured list keeps a nil truncation count.
 func blastTruncated(blast *Blast, limit int) BlastTruncated {
 	var truncated BlastTruncated
 	var hidden int
@@ -822,7 +735,6 @@ func blastTruncated(blast *Blast, limit int) BlastTruncated {
 	return truncated
 }
 
-// firstRows keeps the first limit rows and reports how many it hid.
 func firstRows[T any](rows []T, limit int) ([]T, int) {
 	if len(rows) <= limit {
 		return rows, 0
@@ -830,7 +742,6 @@ func firstRows[T any](rows []T, limit int) ([]T, int) {
 	return rows[:limit], len(rows) - limit
 }
 
-// blastHuman renders the measured lists, one compact block per list.
 func (st *state) blastHuman(blast *Blast, key treeRef) {
 	if !blast.Indexed {
 		st.line(fmt.Sprintf(blastIndexAbsent, key.label(), key.buildStep()))
@@ -843,7 +754,6 @@ func (st *state) blastHuman(blast *Blast, key treeRef) {
 	st.blastOwnerLines(blast)
 }
 
-// blastSymbolLines renders the changed declarations.
 func (st *state) blastSymbolLines(blast *Blast, tree string) {
 	if len(blast.Symbols) == 0 {
 		st.line(fmt.Sprintf(blastNoSymbols, len(blast.Input.Paths), tree))
@@ -857,7 +767,6 @@ func (st *state) blastSymbolLines(blast *Blast, tree string) {
 		*blast.Truncated.ChangedSymbols)
 }
 
-// blastCallerLines renders the callers reached within the depth cap.
 func (st *state) blastCallerLines(blast *Blast) {
 	st.line(fmt.Sprintf(blastCallerDepth, *blast.Counts.Callers, blastDepth, *blast.Counts.Unresolved))
 	for _, row := range blast.Callers {
@@ -867,7 +776,6 @@ func (st *state) blastCallerLines(blast *Blast) {
 	st.showingRow("callers", len(blast.Callers), *blast.Counts.Callers, *blast.Truncated.Callers)
 }
 
-// blastTestLines renders the candidate tests.
 func (st *state) blastTestLines(blast *Blast) {
 	st.line(fmt.Sprintf(blastTestsHead, *blast.Counts.Tests))
 	for _, row := range blast.Tests {
@@ -879,7 +787,6 @@ func (st *state) blastTestLines(blast *Blast) {
 	}
 }
 
-// blastPartnerLines renders the co-change pairs and the files they name.
 func (st *state) blastPartnerLines(blast *Blast) {
 	st.line(fmt.Sprintf(blastPartnerHead, blast.Counts.CoChanged, blast.Counts.Partners))
 	for _, row := range blast.Partners {
@@ -889,7 +796,6 @@ func (st *state) blastPartnerLines(blast *Blast) {
 	st.showingRow("co-change pairs", len(blast.Partners), blast.Counts.CoChanged, blast.Truncated.CoChanged)
 }
 
-// blastOwnerLines renders one ownership line per changed path.
 func (st *state) blastOwnerLines(blast *Blast) {
 	st.line(fmt.Sprintf(blastOwnerHead, blast.Counts.Owners))
 	for i := range blast.Owners {
@@ -898,14 +804,12 @@ func (st *state) blastOwnerLines(blast *Blast) {
 	st.showingRow("owner rows", len(blast.Owners), blast.Counts.Owners, blast.Truncated.Owners)
 }
 
-// showingRow names the rows a limit hid.
 func (st *state) showingRow(what string, shown, total, truncated int) {
 	if truncated > 0 {
 		st.line(fmt.Sprintf(blastShowing, shown, total, what, truncated, MaxLimit))
 	}
 }
 
-// blastOwnerText renders one path's owners without inventing an owner.
 func blastOwnerText(t *Target) string {
 	switch {
 	case t.OwnersSource == "":

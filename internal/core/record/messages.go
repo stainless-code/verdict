@@ -1,7 +1,5 @@
 package recordcore
 
-// msgReviewShape names the document every missing or malformed review message
-// asks for, so the four sites that quote it cannot drift apart.
 const msgReviewShape = `{schema_version: "1", findings: [{path, line, severity, claim, quote, confidence}]}`
 
 const (

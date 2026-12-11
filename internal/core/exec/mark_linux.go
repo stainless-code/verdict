@@ -11,11 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// launchMark is what a capped launch's processes cannot leave: the PID
-// namespaces its tree started, the sandbox's among them. Every process in one
-// is the launch's, whatever its parent and group. Each namespace is learned
-// from its first process, which the tree must hold, and is kept open, so no
-// later namespace can answer to its number.
 type launchMark struct{ spaces []*os.File }
 
 func markLaunch(cmd *core.Command) (*core.Command, *launchMark, error) {
@@ -25,8 +20,6 @@ func markLaunch(cmd *core.Command) (*core.Command, *launchMark, error) {
 	return cmd, &launchMark{}, nil
 }
 
-// learn adds the namespace the process pid with identity is the first
-// process of, and reports whether that was news.
 func (m *launchMark) learn(pid int, identity string) bool {
 	if m == nil || !firstOfNamespace(pid) {
 		return false
@@ -36,7 +29,6 @@ func (m *launchMark) learn(pid int, identity string) bool {
 		return false
 	}
 	info, err := space.Stat()
-	// Read after the open, the start time says the namespace was this process's.
 	row, alive := readStat(strconv.Itoa(pid), 1)
 	if err != nil || !alive || row.identity != identity || m.has(info) {
 		_ = space.Close()
@@ -46,8 +38,6 @@ func (m *launchMark) learn(pid int, identity string) bool {
 	return true
 }
 
-// firstOfNamespace reports whether pid is the first process of a PID namespace
-// below the reader's own.
 func firstOfNamespace(pid int) bool {
 	status, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
 	if err != nil {
@@ -71,7 +61,6 @@ func (m *launchMark) has(info fs.FileInfo) bool {
 	})
 }
 
-// holds reports whether pid is in one of the launch's namespaces.
 func (m *launchMark) holds(pid int) bool {
 	if m == nil || len(m.spaces) == 0 {
 		return false
@@ -80,7 +69,6 @@ func (m *launchMark) holds(pid int) bool {
 	return err == nil && m.has(info)
 }
 
-// end has nothing to sweep: a namespace takes its processes with it.
 func (*launchMark) end(context.Context, processReader) (bool, error) { return false, nil }
 
 func (m *launchMark) close() {

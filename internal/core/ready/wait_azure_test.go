@@ -26,8 +26,6 @@ const (
 		"vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" + waProject + "%2F7&$top=101&api-version=7.1-preview.1"
 )
 
-// azureWaitHost answers exact argv lines; any other argv fails and is
-// recorded, so a stray call is visible.
 type azureWaitHost struct {
 	routes map[string]core.Result
 	calls  []string
@@ -87,8 +85,6 @@ func readAzureWait(host *azureWaitHost, until string) (*WaitSnapshot, error) {
 	return (&WaitProbe{}).Read(context.Background(), req, "azure", until)
 }
 
-// TestWaitAzureReadsTheIterationsOnce: one observation reads the newest
-// iteration once for both the head and the checks tied to it.
 func TestWaitAzureReadsTheIterationsOnce(t *testing.T) {
 	t.Parallel()
 	host := waHost()
@@ -143,9 +139,6 @@ func TestWaitAzureChecks(t *testing.T) {
 	}
 }
 
-// TestWaitAzureChecksStayUnknownWhileTheMergeIsComputed: a pull request whose
-// merge is still being computed has checks nobody can tie to its head, which is
-// not a reason to refuse the wait.
 func TestWaitAzureChecksStayUnknownWhileTheMergeIsComputed(t *testing.T) {
 	t.Parallel()
 	host := waHost().set(waPullRoute, core.Result{Stdout: waPullDoc("active", "queued")}).
@@ -166,8 +159,6 @@ func TestWaitAzureNeedsAHeadItCanName(t *testing.T) {
 	}
 }
 
-// TestWaitAzureUnreadChecks: a check read that failed is never green or done,
-// and refuses where the wait is on it.
 func TestWaitAzureUnreadChecks(t *testing.T) {
 	t.Parallel()
 	for _, answer := range []core.Result{
@@ -230,9 +221,6 @@ func TestWaitAzureReviewSignal(t *testing.T) {
 	}
 }
 
-// TestWaitAzureReviewSignalSeesADeletedReply: a soft-deleted reply stays in the
-// comment list, so the total does not move; the signal must, and a reply added
-// beside it must still be seen.
 func TestWaitAzureReviewSignalSeesADeletedReply(t *testing.T) {
 	t.Parallel()
 	reply := func(deleted string) string {
@@ -258,8 +246,6 @@ func TestWaitAzureReviewSignalSeesADeletedReply(t *testing.T) {
 	}
 }
 
-// TestWaitAzureReviewSignalMoves: a vote, a reply, and a resolution each move
-// the signal.
 func TestWaitAzureReviewSignalMoves(t *testing.T) {
 	t.Parallel()
 	base, err := readAzureWait(waReviewBase(), untilReviewChanged)

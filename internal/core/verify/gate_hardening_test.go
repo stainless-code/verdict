@@ -37,8 +37,6 @@ var staticHardeningRefusals = []staticHardeningCase{
 	{"wget input-file clustered", `wget -qi /tmp/verify-fuzz-wgeturls http://127.0.0.1:9/f`, "verify-networked"},
 }
 
-// TestCheckStaticHardeningRefuses pins the codes of the static gate arms that
-// close the STA-315 corpus gaps.
 func TestCheckStaticHardeningRefuses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range staticHardeningRefusals {
@@ -60,8 +58,6 @@ func assertRefusalCode(t *testing.T, cmd, code string) {
 	}
 }
 
-// TestCheckStaticHardeningBenignStaysClean pins the false-positive boundary
-// beside every new arm: the benign spelling executes.
 func TestCheckStaticHardeningBenignStaysClean(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []string{

@@ -83,9 +83,6 @@ func assertMTDCaps(t *testing.T, st *state) {
 	}
 }
 
-// TestMTDHumanFormats pins the three spend shapes the mtd: line renders:
-// priced over-cap spend, an empty month, and unpriced-only receipts.
-// Unknown spend never reads as $0.
 func TestMTDHumanFormats(t *testing.T) {
 	known := 20.0
 	ceiling := 10.0
@@ -139,8 +136,6 @@ func TestMTDShownWhenCapConfigured(t *testing.T) {
 	assertMTDEnvelope(t, st)
 }
 
-// TestMTDShownWhenRunsZero proves the human --cost output keeps the
-// mtd: line even when no usable cost record was recorded for the bundle.
 func TestMTDShownWhenRunsZero(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, ".verdict", "state", "42")
@@ -185,12 +180,6 @@ func TestMTDOmittedWhenNoCap(t *testing.T) {
 	}
 }
 
-// TestReportRunShowsMTDThroughRealLoadOrder proves the monthly ceiling
-// reaches report --cost through the production load order: Run() verifies
-// the captured run.json before attaching MTD, so a real fetch-local-shaped
-// bundle with monthly_budget_usd: 10 and a $20 month-to-date receipt shows
-// non-nil data.cost.mtd (known_usd "20", monthly_cap_usd "10") and the human
-// mtd: line even when runs == 0 (no usable cost record for the bundle).
 func TestReportRunShowsMTDThroughRealLoadOrder(t *testing.T) {
 	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
 	root := t.TempDir()
@@ -203,8 +192,6 @@ func TestReportRunShowsMTDThroughRealLoadOrder(t *testing.T) {
 		Runtime: &core.Runtime{Now: func() time.Time { return now }},
 	}
 	req := &Request{ReadRequest: rr, Flags: Flags{Cost: true}}
-	// OverridesDir points at an absent directory so the run never reads
-	// the checkout this package lives in.
 	req.OverridesDir = filepath.Join(root, ".verdict", "overrides")
 	resp, rref := Run(context.Background(), req)
 	if rref != nil {
@@ -213,8 +200,6 @@ func TestReportRunShowsMTDThroughRealLoadOrder(t *testing.T) {
 	assertMTDRunResponse(t, resp)
 }
 
-// writeMTDRunBundle seeds a fetch-local-shaped bundle with no usable cost
-// record (runs == 0) but a $20 month-to-date receipt in May 2026.
 func writeMTDRunBundle(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -232,8 +217,6 @@ func writeMTDRunBundle(t *testing.T, dir string) {
 	writeCostless(t, dir, "budget.json", `[{"at":"2026-05-10T12:00:00Z","projected_usd":20}]`)
 }
 
-// writeMTDRunPolicy writes the captured run.json carrying
-// monthly_budget_usd: 10, bound to the controls snapshot.
 func writeMTDRunPolicy(t *testing.T, root, dir string) {
 	t.Helper()
 	ceiling := 10.0
@@ -260,9 +243,6 @@ func writeMTDRunPolicy(t *testing.T, root, dir string) {
 	}
 }
 
-// assertMTDRunResponse checks both surfaces of the Run() result: the typed
-// and wire JSON cost blocks carry known_usd "20" with monthly_cap_usd "10",
-// and the human mtd: line survives runs == 0.
 func assertMTDRunResponse(t *testing.T, resp *Response) {
 	t.Helper()
 	assertMTDTyped(t, resp)
@@ -272,8 +252,6 @@ func assertMTDRunResponse(t *testing.T, resp *Response) {
 	assertMTDHumanLine(t, resp)
 }
 
-// assertMTDTyped checks the typed cost block: month, known spend, ceiling,
-// and zero runs.
 func assertMTDTyped(t *testing.T, resp *Response) {
 	t.Helper()
 	if resp.Data.Cost == nil || resp.Data.Cost.Mtd == nil {
@@ -291,7 +269,6 @@ func assertMTDTyped(t *testing.T, resp *Response) {
 	}
 }
 
-// wireMTDCap reads monthly_cap_usd from the JSON wire cost object.
 func wireMTDCap(t *testing.T, resp *Response) float64 {
 	t.Helper()
 	costObj, _ := resp.Data.Wire().Get("cost")
@@ -312,8 +289,6 @@ func wireMTDCap(t *testing.T, resp *Response) float64 {
 	return f
 }
 
-// assertMTDHumanLine checks the mtd: line survives runs == 0 with the
-// ceiling and remainder.
 func assertMTDHumanLine(t *testing.T, resp *Response) {
 	t.Helper()
 	for _, line := range resp.Human {
@@ -356,9 +331,6 @@ func TestMTDUnknownCount(t *testing.T) {
 	}
 }
 
-// TestCostShowsMeasuredSpendNotConsent proves a two-finder run's settled
-// spend receipt reads as measured spend, never as a consented over-budget
-// run, and that its amount prints without the agent CLI's float noise.
 func TestCostShowsMeasuredSpendNotConsent(t *testing.T) {
 	dir := t.TempDir()
 	writeCostless(t, dir, "run.json", `{"execution":{"id":"exec-A","finders":2}}`)
@@ -385,9 +357,6 @@ func TestCostShowsMeasuredSpendNotConsent(t *testing.T) {
 	}
 }
 
-// TestMTDHumanRoundsWithoutHiding pins the mtd: line's money: the agent
-// CLI's float noise rounds away, while a breach of the ceiling and a tiny
-// nonzero remainder stay visible instead of rounding to the ceiling or to 0.
 func TestMTDHumanRoundsWithoutHiding(t *testing.T) {
 	noisy, ceiling, roomy := 1.30604299999999994, 10.0, 8.69395700000000006
 	breach, one, none := 1.00004, 1.0, 0.0
@@ -417,8 +386,6 @@ func TestMTDHumanRoundsWithoutHiding(t *testing.T) {
 	}
 }
 
-// TestMTDLeavesTheRemainderUnknownOverAnUnreadableReceipt proves the report
-// never shows headroom it cannot know.
 func TestMTDLeavesTheRemainderUnknownOverAnUnreadableReceipt(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, ".verdict", "state", "42")

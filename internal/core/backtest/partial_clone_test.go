@@ -32,10 +32,6 @@ func bloblessClone(t *testing.T, src, remote string) string {
 	return dest
 }
 
-// TestMineRefusesBloblessClone proves a partial clone is refused before the
-// blame loop, which would fetch each missing blob on its own: on a cold clone
-// that is one network round-trip per blamed line, so the run never finishes.
-// A promisor remote demoted to false is a whole clone and mines.
 func TestMineRefusesBloblessClone(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

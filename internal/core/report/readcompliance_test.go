@@ -11,8 +11,6 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// writeCompliancePolicy writes a real resolved capture with one critical
-// security block clause and the head-current required check.
 func writeCompliancePolicy(t *testing.T) {
 	t.Helper()
 	writeCompliancePolicyWith(t, &core.BlockClause{
@@ -20,8 +18,6 @@ func writeCompliancePolicy(t *testing.T) {
 	})
 }
 
-// writeCompliancePolicyWith writes a real resolved capture carrying clause and
-// the head-current required check.
 func writeCompliancePolicyWith(t *testing.T, clause *core.BlockClause) {
 	t.Helper()
 	repo := &core.Config{
@@ -54,17 +50,12 @@ func writeCompliancePolicyWith(t *testing.T, clause *core.BlockClause) {
 	}
 }
 
-// securityFinding is an open critical security finding on the clause path,
-// carrying the verified quote standing the evidence pass stamps.
 const securityFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 	`"anchored":true,"body":"Body.","suggestion":null,"inBounds":true,"rigor":"walked",` +
 	`"severity":"critical","category":"security","sig":"c111111111111111111111111111111111111111","sig_version":"1",` +
 	`"verification":{"quote":"verified"},` +
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}`
 
-// TestReportComplianceBlocksOnFullFindings proves report evaluates captured
-// compliance over the unfiltered stored set even when no display floor or
-// check flag is set, and the typed gate dimension fails.
 func TestReportComplianceBlocksOnFullFindings(t *testing.T) {
 	req := fixture(t, "["+securityFinding+"]")
 	writeCompliancePolicy(t)
@@ -85,9 +76,6 @@ func TestReportComplianceBlocksOnFullFindings(t *testing.T) {
 	requireComplianceStatus(t, resp, "fail")
 }
 
-// TestReportComplianceIgnoresUnverifiedFinding proves an unverified finding
-// matching a captured block clause is filtered before EvaluateReadCompliance
-// and never enters compliance blockers.
 func TestReportComplianceIgnoresUnverifiedFinding(t *testing.T) {
 	const unverifiedSecurity = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Body.","suggestion":null,"inBounds":true,"rigor":"walked",` +
@@ -111,10 +99,6 @@ func TestReportComplianceIgnoresUnverifiedFinding(t *testing.T) {
 	}
 }
 
-// TestReportUnverifiedClauseNeverApproves proves R1 on the report side with a
-// clause that only an unverified finding matches: the compliance dimension
-// keeps the eligible view and shows no blocker, while the approval decision
-// reads the unfiltered store and refuses.
 func TestReportUnverifiedClauseNeverApproves(t *testing.T) {
 	const unverifiedInfo = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Body.","suggestion":null,"inBounds":true,"rigor":"walked",` +
@@ -136,8 +120,6 @@ func TestReportUnverifiedClauseNeverApproves(t *testing.T) {
 	requireClauseRefusal(t, resp.Data.Approval)
 }
 
-// requireClauseRefusal proves the approval decision refused the clause it could
-// not gate: withheld, insufficient, with no sig and no clause attached.
 func requireClauseRefusal(t *testing.T, got *core.ApprovalReceipt) {
 	t.Helper()
 	if got == nil {
@@ -151,8 +133,6 @@ func requireClauseRefusal(t *testing.T, got *core.ApprovalReceipt) {
 	}
 }
 
-// requireComplianceStatus asserts the gate failed and the compliance
-// dimension carries the expected status.
 func requireComplianceStatus(t *testing.T, resp *reportcore.Response, want string) {
 	t.Helper()
 	if !resp.GateFailed {
@@ -169,9 +149,6 @@ func requireComplianceStatus(t *testing.T, resp *reportcore.Response, want strin
 	t.Fatalf("gate dimensions = %+v, want a compliance dimension", resp.Gate.Dimensions)
 }
 
-// TestReportCompliancePendingCheckIsUnknownNotPass proves a required check
-// with no observation for the saved head reports unknown, never satisfied,
-// and the gate fails rather than passing.
 func TestReportCompliancePendingCheckIsUnknownNotPass(t *testing.T) {
 	req := fixture(t, "[]")
 	writeCompliancePolicy(t)
@@ -189,8 +166,6 @@ func TestReportCompliancePendingCheckIsUnknownNotPass(t *testing.T) {
 	requireComplianceStatus(t, resp, "unknown")
 }
 
-// TestReportLegacyBundleInventsNoCompliance proves a bundle with no typed
-// policy adds no compliance view or dimension: absence invents nothing.
 func TestReportLegacyBundleInventsNoCompliance(t *testing.T) {
 	req := fixture(t, "["+securityFinding+"]")
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{

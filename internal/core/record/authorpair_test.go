@@ -10,10 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestRecordStampsTheAuthorPair proves record.json carries the fetch
-// fingerprint as `author` and the reviewer models cost.json already names as
-// `review_models`, and that a bundle naming neither stamps null and [] rather
-// than inventing a human author.
 func TestRecordStampsTheAuthorPair(t *testing.T) {
 	bundle(t, "local-pair", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/state/local-pair/author.json",
@@ -35,9 +31,6 @@ func TestRecordStampsTheAuthorPair(t *testing.T) {
 	}
 }
 
-// TestRecordIgnoresNonObjectCostModels proves a models[] entry that is not an
-// object contributes no reviewer name instead of panicking the record: a null
-// entry passes the shared shape gate, and a list of non-objects fails it.
 func TestRecordIgnoresNonObjectCostModels(t *testing.T) {
 	cases := []struct{ name, models, want string }{
 		{name: "local-null-entry", models: `[null,{"name":"gpt-5.1-codex"}]`, want: `["gpt-5.1-codex"]`},
@@ -61,8 +54,6 @@ func assertCostModelsRecord(t *testing.T, slug, models, want string) {
 	}
 }
 
-// TestRecordStampsNoAuthorWithoutAFingerprint holds the absent case to the
-// published null: an unknown author is never guessed as human.
 func TestRecordStampsNoAuthorWithoutAFingerprint(t *testing.T) {
 	bundle(t, "local-nopair", reviewJSON(""))
 	if _, ref := recordcore.Run(context.Background(), recordRequest(t, &testkit.Collector{}, "local-nopair")); ref != nil {

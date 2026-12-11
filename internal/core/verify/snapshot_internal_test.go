@@ -15,7 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// pruneCommander records git calls and answers them all with success.
 type pruneCommander struct{ calls [][]string }
 
 func (c *pruneCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
@@ -23,13 +22,11 @@ func (c *pruneCommander) Run(_ context.Context, cmd *core.Command) (core.Result,
 	return core.Result{}, nil
 }
 
-// isPrune reports a hook-free `git worktree prune`.
 func isPrune(argv []string) bool {
 	_, args, ok := gitcmd.Split(argv)
 	return ok && slices.Equal(args, []string{"worktree", "prune"})
 }
 
-// snapshotDir is the snapshot directory name a run with this deadline makes.
 func snapshotDir(deadline time.Time, suffix string) string {
 	return filepath.Join(os.TempDir(), contenttree.SnapshotPrefix+strconv.FormatInt(deadline.Unix(), 10)+"-"+suffix)
 }
@@ -41,8 +38,6 @@ func mustMkdir(t *testing.T, dir string) {
 	}
 }
 
-// lockedTree makes dir holding one file, then takes write access to dir
-// away, as a command that chmods its tree read-only does.
 func lockedTree(t *testing.T, dir string) {
 	t.Helper()
 	mustMkdir(t, dir)
@@ -54,11 +49,6 @@ func lockedTree(t *testing.T, dir string) {
 	}
 }
 
-// TestSweepRemovesOnlySnapshotsPastTheirDeadline pins the stranded-snapshot
-// sweep: a snapshot (and its staging directory) whose run's deadline has
-// passed is removed even when the command left it read-only, and the
-// registrations are pruned, while a snapshot of a run still inside its
-// deadline — a concurrent verify — is left alone.
 func TestSweepRemovesOnlySnapshotsPastTheirDeadline(t *testing.T) {
 	tmp := t.TempDir()
 	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
@@ -86,10 +76,6 @@ func TestSweepRemovesOnlySnapshotsPastTheirDeadline(t *testing.T) {
 	}
 }
 
-// TestSweepNeverTouchesTheCheckout pins the sweep's candidate rule: a
-// directory named like a long-stranded snapshot is left alone when it sits
-// inside the checkout (TMPDIR pointing into the repository) or is a link,
-// so checkout content a PR names that way is never deleted.
 func TestSweepNeverTouchesTheCheckout(t *testing.T) {
 	root := t.TempDir()
 	tmp := filepath.Join(root, "tmpdir")
@@ -114,19 +100,12 @@ func TestSweepNeverTouchesTheCheckout(t *testing.T) {
 	}
 }
 
-// TestTakeSnapshotRefusesATempRootInsideTheCheckout pins the guard order:
-// verify run from the toplevel (root ".") with TMPDIR inside the checkout —
-// a directory of it, or its .git — refuses before sweeping or making
-// anything there, and leaves a committed snapshot-named directory alone.
 func TestTakeSnapshotRefusesATempRootInsideTheCheckout(t *testing.T) {
 	for _, sub := range []string{"tmpdir", ".git"} {
 		t.Run(sub, func(t *testing.T) { requireTempRootRefused(t, sub) })
 	}
 }
 
-// requireTempRootRefused runs takeSnapshot from a checkout's toplevel with
-// TMPDIR at its sub directory holding a snapshot-named directory, and checks
-// it refuses, runs no git, and deletes nothing.
 func requireTempRootRefused(t *testing.T, sub string) {
 	t.Helper()
 	root := t.TempDir()

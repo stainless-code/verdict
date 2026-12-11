@@ -11,7 +11,6 @@ import (
 	readycore "github.com/stainless-code/verdict/internal/core/ready"
 )
 
-// checksCommander answers ready's reads with one scripted CI result.
 type checksCommander struct {
 	readyCommander
 	checks core.Result
@@ -55,13 +54,10 @@ type checksCase struct {
 	openNode bool
 }
 
-// unread is a CI answer that must block as unknown.
 func unread(name string, result core.Result) checksCase {
 	return checksCase{name: name, result: result, kinds: "signal-unknown", rec: "wait"}
 }
 
-// TestReadyUnreadChecksNeverReadGreen: only an answer counts. A head with no
-// checks, and gh's non-zero exit over a pending or failing one, are answers.
 func TestReadyUnreadChecksNeverReadGreen(t *testing.T) {
 	const fail = `[{"bucket":"fail","name":"build","state":"FAILURE"}]`
 	cases := []checksCase{
@@ -97,8 +93,6 @@ func assertChecksCase(t *testing.T, tc *checksCase) {
 	}
 }
 
-// TestReadyGitLabReadsEveryPipelinePage: a failed pipeline past the first page
-// still blocks.
 func TestReadyGitLabReadsEveryPipelinePage(t *testing.T) {
 	writeGitLabReadyBundle(t)
 	resp := runGitLabReady(t, &gitlabReadyCommander{

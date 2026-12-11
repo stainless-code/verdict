@@ -222,9 +222,6 @@ func (s *waitSession) observe(ctx context.Context) (bool, error) {
 	return s.matched || s.req.Once, nil
 }
 
-// refused decides whether a refused read ends the wait. A bounded wait records
-// an incomplete observation and reads again on the next interval; --once and
-// every hard failure keep the refusal terminal.
 func (s *waitSession) refused(err error) error {
 	incomplete, ok := errors.AsType[*waitIncompleteError](err)
 	if !ok || s.req.Once {
@@ -235,8 +232,6 @@ func (s *waitSession) refused(err error) error {
 	return nil
 }
 
-// done turns a finished poll into its response, refusing when the budget ran
-// out while the last read was still incomplete.
 func (s *waitSession) done(completed bool) (*WaitResponse, *WaitData, *core.RefusalError) {
 	if ref := s.unresolved(); ref != nil {
 		return nil, s.data, ref
@@ -248,9 +243,6 @@ func (s *waitSession) done(completed bool) (*WaitResponse, *WaitData, *core.Refu
 	}, s.data, nil
 }
 
-// unresolved reports a budget that ran out while the last read was still
-// incomplete: no observed state is no state, so the wait refuses instead of
-// claiming a condition it never saw.
 func (s *waitSession) unresolved() *core.RefusalError {
 	if s.pending == nil {
 		return nil

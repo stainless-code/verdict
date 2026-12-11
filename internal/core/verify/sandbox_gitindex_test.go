@@ -10,10 +10,6 @@ import (
 	"testing"
 )
 
-// gitIndexSeeds are real indexes git wrote (testdata/gitindex): versions 2,
-// 3 (an intent-to-add entry sets the extended flags), and 4, SHA-1 and
-// SHA-256, each with the gitlink `lib/sub` among entries sharing its prefix
-// and a cache-tree extension.
 func gitIndexSeeds(tb testing.TB) map[string][]byte {
 	tb.Helper()
 	paths, err := filepath.Glob(filepath.Join("testdata", "gitindex", "*.idx"))
@@ -31,8 +27,6 @@ func gitIndexSeeds(tb testing.TB) map[string][]byte {
 	return seeds
 }
 
-// TestGitlinksFromIndexReadsEverySeed pins the reader against each real
-// index layout.
 func TestGitlinksFromIndexReadsEverySeed(t *testing.T) {
 	for name, data := range gitIndexSeeds(t) {
 		t.Run(name, func(t *testing.T) {
@@ -43,9 +37,6 @@ func TestGitlinksFromIndexReadsEverySeed(t *testing.T) {
 	}
 }
 
-// crashExtendedPastEnd is a 94-byte v3 index whose only entry sets the
-// extended flag with no room left for it: skipping the extra flags word ran
-// the read position past the end, and the name read sliced [76:74].
 func crashExtendedPastEnd() []byte {
 	entry := make([]byte, gitIndexStatLen+gitIndexSHA1Len+gitIndexFlagsLen)
 	binary.BigEndian.PutUint32(entry[gitIndexModeOffset:], 0o100644)
@@ -53,9 +44,6 @@ func crashExtendedPastEnd() []byte {
 	return gitIndexBytes(3, entry, nil)
 }
 
-// crashVarintOverflow is a v4 index whose first name opens with nine
-// continuation bytes: the strip count, decoded in a signed int, overflowed
-// to a negative value and sliced the previous name out of range.
 func crashVarintOverflow() []byte {
 	entry := make([]byte, gitIndexStatLen+gitIndexSHA1Len+gitIndexFlagsLen)
 	binary.BigEndian.PutUint32(entry[gitIndexModeOffset:], 0o100644)
@@ -63,7 +51,6 @@ func crashVarintOverflow() []byte {
 	return gitIndexBytes(gitIndexMaxVersion, entry, name)
 }
 
-// gitIndexBytes assembles a one-entry index with a zeroed SHA-1 trailer.
 func gitIndexBytes(version uint32, entry, name []byte) []byte {
 	data := append([]byte{}, gitIndexSignature...)
 	data = binary.BigEndian.AppendUint32(data, version)
@@ -72,8 +59,6 @@ func gitIndexBytes(version uint32, entry, name []byte) []byte {
 	return append(data, make([]byte, gitIndexSHA1Len)...)
 }
 
-// TestGitlinksFromIndexRefusesTheCrashers keeps both crashers the fuzz
-// target found refused rather than panicking.
 func TestGitlinksFromIndexRefusesTheCrashers(t *testing.T) {
 	for name, data := range map[string][]byte{
 		"extended flags past the end": crashExtendedPastEnd(),
@@ -87,8 +72,6 @@ func TestGitlinksFromIndexRefusesTheCrashers(t *testing.T) {
 	}
 }
 
-// FuzzGitIndex feeds the index reader arbitrary bytes: it must never panic,
-// and whatever it accepts must be a list of non-empty paths without NULs.
 func FuzzGitIndex(f *testing.F) {
 	for _, data := range gitIndexSeeds(f) {
 		f.Add(data)
@@ -102,8 +85,6 @@ func FuzzGitIndex(f *testing.F) {
 	})
 }
 
-// requireWellFormedGitlinks fails on an accepted gitlink that is empty or
-// carries a NUL.
 func requireWellFormedGitlinks(t *testing.T, links []string) {
 	t.Helper()
 	for _, link := range links {
@@ -113,8 +94,6 @@ func requireWellFormedGitlinks(t *testing.T, links []string) {
 	}
 }
 
-// TestSandboxGitlinksRefusesAnOversizedIndex caps the index read: past
-// 64 MiB the reader refuses instead of loading it.
 func TestSandboxGitlinksRefusesAnOversizedIndex(t *testing.T) {
 	index := filepath.Join(t.TempDir(), "index")
 	f, err := os.Create(index)
@@ -127,9 +106,6 @@ func TestSandboxGitlinksRefusesAnOversizedIndex(t *testing.T) {
 	}
 }
 
-// TestGitIndexVarintBoundsItsEncoding pins git's offset varint: each
-// continuation adds one before shifting (0x80 0x00 is 128, not 0), and an
-// encoding longer than five bytes is malformed rather than decoded.
 func TestGitIndexVarintBoundsItsEncoding(t *testing.T) {
 	for _, tc := range []struct {
 		data []byte
@@ -148,8 +124,6 @@ func TestGitIndexVarintBoundsItsEncoding(t *testing.T) {
 	}
 }
 
-// TestGitlinksFromIndexRefusesAnEmptyName keeps an entry with an empty name,
-// which git never writes, from being accepted as part of a valid index.
 func TestGitlinksFromIndexRefusesAnEmptyName(t *testing.T) {
 	entry := make([]byte, gitIndexStatLen+gitIndexSHA1Len+gitIndexFlagsLen)
 	binary.BigEndian.PutUint32(entry[gitIndexModeOffset:], 0o100644)

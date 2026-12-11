@@ -35,9 +35,6 @@ func span(from, to int) []string {
 	return out
 }
 
-// TestCapHistory pins what the cap drops: the oldest runs of the check that is
-// over, counted, never a check's newest executed run — the one --rerun replays
-// — however many stale rows follow it, and never another check's rows.
 func TestCapHistory(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -62,7 +59,6 @@ func TestCapHistory(t *testing.T) {
 	}
 }
 
-// requireCapped caps a history that has already dropped two rows.
 func requireCapped(t *testing.T, runs []core.VerifyRun, want []string, wantDropped int) {
 	t.Helper()
 	h := core.VerifyHistory{SchemaVersion: historySchema, Dropped: 2, Runs: runs}
@@ -72,8 +68,6 @@ func requireCapped(t *testing.T, runs []core.VerifyRun, want []string, wantDropp
 	}
 }
 
-// TestCapHistoryStaysReadable: long commands drop older rows until the file is
-// one verify can read back.
 func TestCapHistoryStaysReadable(t *testing.T) {
 	runs := rows("", "fresh-pass", 1, 15)
 	for i := range runs {
@@ -89,8 +83,6 @@ func TestCapHistoryStaysReadable(t *testing.T) {
 	}
 }
 
-// TestNarrowNeverWidens: what the base controls allow now but the recorded run
-// did not have is withheld, and said.
 func TestNarrowNeverWidens(t *testing.T) {
 	st := &state{req: &Request{}}
 	recorded := &core.VerifyRun{EnvAllowlist: []string{"KEPT", "GONE"}, Shared: []string{"node_modules"}}

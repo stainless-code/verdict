@@ -2,7 +2,6 @@ package indexcore
 
 import "testing"
 
-// TestImportQualifierShadowing checks calls through rebound imports.
 func TestImportQualifierShadowing(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

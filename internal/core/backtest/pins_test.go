@@ -13,22 +13,17 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// pinRecorder records every command the miner spawns.
 type pinRecorder struct {
 	t     *testing.T
 	inner core.Commander
 	calls []recordedCall
 }
 
-// recordedCall is one spawned git command.
 type recordedCall struct {
 	env  map[string]string
 	argv []string
 }
 
-// Run records the command as the miner built it and delegates: the shared
-// hook-free settings ([gitcmd.Argv], [gitcmd.Env]) are required and then
-// taken off, so the pins below stay the miner's own.
 func (r *pinRecorder) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	argv, pairs := hookFreeCall(r.t, cmd)
 	env := make(map[string]string, len(pairs))
@@ -42,9 +37,6 @@ func (r *pinRecorder) Run(ctx context.Context, cmd *core.Command) (core.Result, 
 	return r.inner.Run(ctx, cmd)
 }
 
-// hookFreeCall requires one git call to carry the shared hook-free argv and
-// environment tail, and returns both without them: `git <args>` for a call
-// in the working directory, `git -C <dir> <args>` otherwise.
 func hookFreeCall(t *testing.T, cmd *core.Command) ([]string, []string) {
 	t.Helper()
 	root, args, ok := gitcmd.Split(cmd.Argv)
@@ -63,7 +55,6 @@ func hookFreeCall(t *testing.T, cmd *core.Command) ([]string, []string) {
 	return argv, env
 }
 
-// lastConfigCount is the GIT_CONFIG_COUNT env ends on: the last one wins.
 func lastConfigCount(env []string) int {
 	n := 0
 	for _, pair := range env {
@@ -75,8 +66,6 @@ func lastConfigCount(env []string) int {
 	return n
 }
 
-// withoutHookFreeEnv takes the shared hook-free settings off the end of env,
-// where gitcmd.Env appends them; ok is false when they are not there.
 func withoutHookFreeEnv(env []string) ([]string, bool) {
 	n := lastConfigCount(env)
 	tail := []string{
@@ -90,19 +79,11 @@ func withoutHookFreeEnv(env []string) ([]string, bool) {
 	return env[:len(env)-len(tail)], true
 }
 
-// trustReadArgvs are the two protected-scope safe.directory reads, in order.
-// safe.directory is honored from the command line and these two scopes only,
-// so the read cannot be widened to the repository's own config.
 var trustReadArgvs = [][]string{
 	{"git", "config", "--system", "--null", "--get-all", "safe.directory"},
 	{"git", "config", "--global", "--null", "--get-all", "safe.directory"},
 }
 
-// TestMinePinsEveryGitCall pins the mining git contract: every mining call
-// carries the command-scope pins, diff calls carry the diff flags, and the
-// child environment is rebuilt without the parent's git redirects. The two
-// safe.directory reads run first, with the user's config scopes still live.
-// A dropped pin fails here even where an explicit flag would mask its effect.
 func TestMinePinsEveryGitCall(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)
@@ -146,14 +127,10 @@ func TestMinePinsEveryGitCall(t *testing.T) {
 	}
 }
 
-// isTrustRead reports the safe.directory reads, the only git calls that run
-// with the user's config scopes.
 func isTrustRead(argv []string) bool {
 	return len(argv) > 1 && argv[1] == "config"
 }
 
-// checkPinArgv proves one command carries the pin prefix and, for a show or
-// diff, the diff-flag prefix.
 func checkPinArgv(t *testing.T, name string, argv []string) {
 	t.Helper()
 	wantPins := []string{
@@ -177,7 +154,6 @@ func checkPinArgv(t *testing.T, name string, argv []string) {
 	}
 }
 
-// checkDiffPins proves one diff-family call carries the diff-flag prefix.
 func checkDiffPins(t *testing.T, name string, args []string) {
 	t.Helper()
 	wantDiff := append([]string{args[0]}, diffPins...)
@@ -186,9 +162,6 @@ func checkDiffPins(t *testing.T, name string, args []string) {
 	}
 }
 
-// checkPinEnv proves one command's environment is the rebuilt one: pins
-// present, the parent's git redirects absent, and the caller's benign values
-// kept.
 func checkPinEnv(t *testing.T, name string, env map[string]string, home string) {
 	t.Helper()
 	wantEnv := map[string]string{
@@ -205,8 +178,6 @@ func checkPinEnv(t *testing.T, name string, env map[string]string, home string) 
 	checkNoRedirects(t, name, env)
 }
 
-// checkNoRedirects proves none of git's location or config escape hatches
-// reached the child.
 func checkNoRedirects(t *testing.T, name string, env map[string]string) {
 	t.Helper()
 	for _, key := range []string{
@@ -226,9 +197,6 @@ func checkNoRedirects(t *testing.T, name string, env map[string]string) {
 	}
 }
 
-// checkUserEnv proves one safe.directory read runs with the user's config
-// scopes and overlays live — the test's own files, not the host's — git's
-// location redirects dropped, and the locale and pager pins in place.
 func checkUserEnv(t *testing.T, name string, env map[string]string, home, global string) {
 	t.Helper()
 	wantEnv := map[string]string{
@@ -254,6 +222,4 @@ func checkUserEnv(t *testing.T, name string, env map[string]string, home, global
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*pinRecorder) SimulatesProcesses() bool { return true }

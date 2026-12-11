@@ -22,8 +22,6 @@ func (st *state) applyVerification() error {
 	}
 	for _, item := range decodeVerifyClaims(raw) {
 		st.applyVerificationClaim(item)
-		// A run canceled while it read the graded tree stops here, before
-		// anything is persisted (GO-CONTEXT-02).
 		if st.treeErr != nil {
 			return &core.RefusalError{Code: codeCanceled, Message: "canceled before the merge completed"}
 		}
@@ -81,8 +79,6 @@ type verifyClaim struct {
 func (st *state) applyVerdict(target *jq.Obj, full string, claim verifyClaim) {
 	switch {
 	case claim.verdict == "VERIFIED" && claim.vcmd != "":
-		// The claim is attestation; only the receipt verify wrote is proof,
-		// and it must cover the very content this run grades.
 		tree, treeGap := st.gradedTree()
 		if gap := verifyReceiptGap(st.dir, tree, treeGap, full, claim.vcmd, st.entries); gap != "" {
 			st.warn(fmt.Sprintf(msgClaimUnbacked, readcommon.Prefix(full), gap))
@@ -182,8 +178,6 @@ func (st *state) applyTriageClaim(v *jq.Obj) error {
 	if claim.sig == "" {
 		return nil
 	}
-	// addressed is the one status a rationale cannot buy: it comes only from a
-	// VERIFIED claim backed by the verify receipt (applyVerdict).
 	if claim.status == outcomeAddressed {
 		return &core.RefusalError{Code: codeBadTriageStatus, Message: core.Msgf(
 			msgTriageAddressed, readcommon.Prefix(claim.sig))}
@@ -217,7 +211,6 @@ func isTriageStatus(s string) bool {
 	}
 }
 
-// applyTriageFlip flips one resolved triage claim and credits addressed ones.
 func (st *state) applyTriageFlip(target *jq.Obj, full string, claim triageClaim) {
 	target.Set(fieldStatus, claim.status)
 	target.Set("rationale", claim.reason)
@@ -259,13 +252,6 @@ func stampCredit(st *state, target *jq.Obj) {
 	last.Set("kb_credit", credited)
 }
 
-// verifyReceiptGap names why the bundle's verify receipt does not prove this
-// claim, or returns "" when it does. It reads only verify-receipt.json, which
-// verify alone writes — never patch.json, the agent's own proposal. The
-// receipt must show a passing run of the claim's exact command, for the
-// claim's finding when it names one, on the clean gated head. The bundle owns
-// the receipt, so it was written for this bundle and its root; the head is the
-// binding it can go stale on.
 func verifyReceiptGap(dir, tree, treeGap, full, vcmd string, entries []any) string {
 	receipt, found, problem := verifycore.ReadVerifyReceipt(dir)
 	switch {
@@ -281,8 +267,6 @@ func verifyReceiptGap(dir, tree, treeGap, full, vcmd string, entries []any) stri
 	return receiptBindingGap(&receipt, tree, treeGap, full, vcmd, entries)
 }
 
-// receiptBindingGap checks what the passing run was bound to: the command,
-// the finding, and the head.
 func receiptBindingGap(receipt *core.VerifyReceipt, tree, treeGap, full, vcmd string, entries []any) string {
 	if receipt.Command != vcmd {
 		return fmt.Sprintf("the verify receipt ran %q, not the claim's %q", receipt.Command, vcmd)
@@ -305,9 +289,6 @@ func receiptBindingGap(receipt *core.VerifyReceipt, tree, treeGap, full, vcmd st
 	return ""
 }
 
-// gradedTree resolves, once per run, the tree id of the content this run
-// grades: the tree fetch-local captured for a local bundle, the head
-// commit's tree otherwise. gap names why it is unknown.
 func (st *state) gradedTree() (tree, gap string) {
 	if !st.treeRead {
 		st.treeRead = true
@@ -316,6 +297,4 @@ func (st *state) gradedTree() (tree, gap string) {
 	return st.tree, st.treeGap
 }
 
-// staleGap opens the gap of a passing receipt whose content has moved: the
-// claim is stale, and the finding's history says so.
 const staleGap = core.VerifyStale + ": "

@@ -20,9 +20,6 @@ const validationReceipt = `{"head":"aaaaaaa","posted_at":"2026-01-01T00:00:00Z",
 	`"validation_hash":"9f2b","validation_counts":{"confirmed":1,"rejected":0,"downgraded":0,"unvalidated":0},` +
 	`"validation_mode":"gate","rigor_floors":{"critical":"walked","important":"pointed","informational":"said"}}`
 
-// TestReportValidationProjectsTheStoredReceipt pins the report half of the
-// pass: the receipt a post run wrote is what report repeats, byte for byte,
-// and the flag gates the key.
 func TestReportValidationProjectsTheStoredReceipt(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
 	writeFile(t, reportBundleDir+"/post.json", validationReceipt)
@@ -40,9 +37,6 @@ func TestReportValidationProjectsTheStoredReceipt(t *testing.T) {
 	}
 }
 
-// TestReportValidationTalliesTheArtifact pins the fallback: with no receipt
-// yet, report tallies the artifact against the open findings, hashing the
-// exact bytes the pass wrote.
 func TestReportValidationTalliesTheArtifact(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
 	writeFile(t, reportBundleDir+"/validation.json", validationArtifact)
@@ -59,8 +53,6 @@ func TestReportValidationTalliesTheArtifact(t *testing.T) {
 	}
 }
 
-// TestReportValidationAbsentDegrades pins the clean degrade: no artifact and
-// no receipt warns and adds no key.
 func TestReportValidationAbsentDegrades(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
 	resp := runReportChecked(t, req, &reportcore.Flags{Validation: true})

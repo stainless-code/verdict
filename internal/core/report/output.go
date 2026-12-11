@@ -159,7 +159,6 @@ func collectCitedIDs(cited []any, entry any) []any {
 	return append(cited, list...)
 }
 
-// dedupeValues dedupes values in jq order (unique).
 func dedupeValues(vals []any) []any {
 	sorted := append([]any{}, vals...)
 	slices.SortStableFunc(sorted, readcommon.Cmp)
@@ -215,7 +214,6 @@ func bodyOutput(entry any) string {
 		body = ""
 	}
 	body = strings.ReplaceAll(body, newline, " ")
-	// Cap first, sanitize last: a cut can open a code span.
 	return untrusted.InlineProse(readcommon.PrefixN(body, bodyRunes))
 }
 
@@ -325,7 +323,6 @@ func prFileLines(raw []byte) []string {
 			lines = append(lines, "null (+0/-0)")
 			continue
 		}
-		// One line per file: the caller splits the list on newlines.
 		lines = append(lines, untrusted.Line(jq.Str(fm["path"]))+" (+"+addStr(fm["additions"])+"/-"+addStr(fm["deletions"])+")")
 	}
 	return lines

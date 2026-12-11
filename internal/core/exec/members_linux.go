@@ -2,9 +2,6 @@ package exec
 
 import "os"
 
-// membersLeft reports whether a process of the leader's group still runs. The
-// listing leaves out an exited leader, which kill(2) would still answer for. A
-// group that cannot be listed counts as one with a process left.
 func membersLeft(leader *os.Process) bool {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {

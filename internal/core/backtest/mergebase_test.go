@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// scriptedGit reports one canned result for every git command.
 type scriptedGit struct {
 	err    error
 	out    string
@@ -16,13 +15,10 @@ type scriptedGit struct {
 	exit   int
 }
 
-// Run returns the canned result.
 func (c scriptedGit) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{Stdout: c.out, Stderr: c.stderr, ExitCode: c.exit}, c.err
 }
 
-// TestMergeBaseDistinguishesNoAncestorFromFailure proves only exit 1 reads as
-// "no common ancestor"; a git failure refuses backtest-failed with its stderr.
 func TestMergeBaseDistinguishesNoAncestorFromFailure(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -46,8 +42,6 @@ func TestMergeBaseDistinguishesNoAncestorFromFailure(t *testing.T) {
 	}
 }
 
-// checkMergeBase compares one answer: a code means a refusal carrying the
-// message, an empty code means a base and no refusal.
 func checkMergeBase(t *testing.T, got string, ref *core.RefusalError, want, code, message string) {
 	t.Helper()
 	if code == "" {
@@ -57,7 +51,6 @@ func checkMergeBase(t *testing.T, got string, ref *core.RefusalError, want, code
 	checkRefusal(t, ref, code, message)
 }
 
-// checkNoRefusal expects a base and no refusal.
 func checkNoRefusal(t *testing.T, got string, ref *core.RefusalError, want string) {
 	t.Helper()
 	if ref != nil {
@@ -68,7 +61,6 @@ func checkNoRefusal(t *testing.T, got string, ref *core.RefusalError, want strin
 	}
 }
 
-// checkRefusal expects the named refusal carrying message.
 func checkRefusal(t *testing.T, ref *core.RefusalError, code, message string) {
 	t.Helper()
 	if ref == nil {

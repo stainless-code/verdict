@@ -21,8 +21,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// requireSandboxExec keeps the real-macOS legs honest: they run the shipped
-// mechanism against the host, never a stub.
 func requireSandboxExec(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(sandboxExecPath); err != nil {
@@ -30,15 +28,10 @@ func requireSandboxExec(t *testing.T) {
 	}
 }
 
-// sandboxTestEnv is the child environment the real legs run with: the host
-// PATH (so bash, mktemp, and go resolve) and the fake HOME under test.
 func sandboxTestEnv(home string) []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}
 }
 
-// TestSandboxExecHidesCredentialsAndHostTemp proves the macOS profile against
-// the real Seatbelt engine: credential reads and host /tmp reads/writes fail,
-// while the reviewed root and the per-run private TMPDIR remain usable.
 func TestSandboxExecHidesCredentialsAndHostTemp(t *testing.T) {
 	requireSandboxExec(t)
 	root, home, hostTmp, sibling := sandboxExecHostFixture(t)
@@ -56,9 +49,6 @@ func TestSandboxExecHidesCredentialsAndHostTemp(t *testing.T) {
 	assertPathGone(t, private)
 }
 
-// sandboxExecHostFixture builds the fake HOME under the reviewed root (so the
-// credential denials, not the temp deny, are what hides them) plus one real
-// sibling directory in the shared host /tmp.
 func sandboxExecHostFixture(t *testing.T) (string, string, string, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -78,10 +68,8 @@ func sandboxExecHostFixture(t *testing.T) (string, string, string, string) {
 	return root, home, hostTmp, sibling
 }
 
-// answeringSocket is a unix socket on the host that takes every connection.
 func answeringSocket(t *testing.T) string {
 	t.Helper()
-	// A short path: unix socket names are capped near 100 bytes.
 	dir, err := os.MkdirTemp("", "vs") //nolint:usetesting // see above
 	if err != nil {
 		t.Fatal(err)
@@ -105,8 +93,6 @@ func answeringSocket(t *testing.T) string {
 	return socket
 }
 
-// TestSandboxExecReachesNoHostSocket: a daemon's socket answers outside the
-// sandbox and refuses the verification command, which never reaches it.
 func TestSandboxExecReachesNoHostSocket(t *testing.T) {
 	requireSandboxExec(t)
 	socket := answeringSocket(t)
@@ -125,8 +111,6 @@ func TestSandboxExecReachesNoHostSocket(t *testing.T) {
 	}
 }
 
-// prepareHostSandbox prepares the shipped mechanism against the real host and
-// returns the private TMPDIR it created.
 func prepareHostSandbox(t *testing.T, root string, env []string) (*sandbox, string) {
 	t.Helper()
 	ctx, cancel := probeContext()
@@ -138,7 +122,6 @@ func prepareHostSandbox(t *testing.T, root string, env []string) (*sandbox, stri
 	return sb, strings.TrimPrefix(sb.env[0], "TMPDIR=")
 }
 
-// checkSandboxedCommands runs the denial and allowance legs under Seatbelt.
 func checkSandboxedCommands(t *testing.T, sb *sandbox, env []string, root, hostTmp, sibling string) {
 	t.Helper()
 	for _, tc := range []struct {
@@ -164,8 +147,6 @@ func checkSandboxedCommands(t *testing.T, sb *sandbox, env []string, root, hostT
 	}
 }
 
-// requireDeniedWithErrno proves the denial is the kernel's EPERM/EACCES, not a
-// missing file or a broken command.
 func requireDeniedWithErrno(t *testing.T, sb *sandbox, env []string, root, vcmd string) {
 	t.Helper()
 	res := runWrapped(t, sb, env, root, vcmd)
@@ -178,8 +159,6 @@ func requireDeniedWithErrno(t *testing.T, sb *sandbox, env []string, root, vcmd 
 	}
 }
 
-// requireHostTmpUntouched proves the denied write landed nowhere and the host
-// sibling survived.
 func requireHostTmpUntouched(t *testing.T, hostTmp string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(hostTmp, "written.txt")); !os.IsNotExist(err) {
@@ -190,7 +169,6 @@ func requireHostTmpUntouched(t *testing.T, hostTmp string) {
 	}
 }
 
-// assertPathGone proves a per-run path was removed.
 func assertPathGone(t *testing.T, path string) {
 	t.Helper()
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -198,10 +176,6 @@ func assertPathGone(t *testing.T, path string) {
 	}
 }
 
-// assertGoRunsUnderSeatbelt keeps the profile from breaking the toolchain the
-// reviewed repo runs: with every write outside the root and the private tree
-// denied, `go build` must still succeed through the GOCACHE and GOTMPDIR the
-// wrapper points into the private directory.
 func assertGoRunsUnderSeatbelt(t *testing.T, sb *sandbox, env []string, root string) {
 	t.Helper()
 	if _, err := exec.LookPath("go"); err != nil {
@@ -216,8 +190,6 @@ func assertGoRunsUnderSeatbelt(t *testing.T, sb *sandbox, env []string, root str
 	}
 }
 
-// TestSandboxExecPrivateTmpInsideDeniedHostTmp proves precedence: a private
-// directory under the denied /private/tmp is allowed by the later rule.
 func TestSandboxExecPrivateTmpInsideDeniedHostTmp(t *testing.T) {
 	requireSandboxExec(t)
 	home := t.TempDir()
@@ -234,9 +206,6 @@ func TestSandboxExecPrivateTmpInsideDeniedHostTmp(t *testing.T) {
 	}
 }
 
-// TestSandboxExecEscapesAdversarialPaths proves a quote in HOME or the root
-// is escaped into a working profile, while a newline refuses before any
-// profile is built.
 func TestSandboxExecEscapesAdversarialPaths(t *testing.T) {
 	requireSandboxExec(t)
 	base := t.TempDir()
@@ -270,14 +239,6 @@ func TestSandboxExecEscapesAdversarialPaths(t *testing.T) {
 	}
 }
 
-// TestSandboxExecDeniesKeychainAndPersistence proves the two macOS escapes a
-// read-deny profile leaves open are closed against the real Seatbelt engine:
-// the keychain broker is unreachable, and a write anywhere outside the
-// reviewed root and the private tree — a LaunchAgent, a shell rc file, a
-// sibling directory — fails, while a write inside the root still succeeds.
-// The fake HOME and the sibling live outside every denied temp root (the
-// mechanism's host temp root is a separate directory), so only the keychain
-// and write rules can be what stops them.
 func TestSandboxExecDeniesKeychainAndPersistence(t *testing.T) {
 	requireSandboxExec(t)
 	root, home, sibling := t.TempDir(), t.TempDir(), t.TempDir()
@@ -298,8 +259,6 @@ func TestSandboxExecDeniesKeychainAndPersistence(t *testing.T) {
 	}
 }
 
-// assertPersistenceDenied proves each write outside the root fails with the
-// kernel's EPERM and lands nowhere.
 func assertPersistenceDenied(t *testing.T, sb *sandbox, env []string, root, home, sibling string) {
 	t.Helper()
 	for _, tc := range []struct{ name, cmd, path string }{
@@ -319,10 +278,6 @@ func assertPersistenceDenied(t *testing.T, sb *sandbox, env []string, root, home
 	}
 }
 
-// assertKeychainUnreachable stores a sentinel in a throwaway keychain file
-// inside the reviewed root — readable by path, so only the keychain broker
-// denial can stop the read — proves the unsandboxed control reads it, and
-// proves the sandboxed read does not.
 func assertKeychainUnreachable(t *testing.T, sb *sandbox, env []string, root string) {
 	t.Helper()
 	const sentinel = "verdict-keychain-sentinel"
@@ -337,7 +292,6 @@ func assertKeychainUnreachable(t *testing.T, sb *sandbox, env []string, root str
 	}
 	security("create-keychain", "-p", "verdict-probe", keychain)
 	t.Cleanup(func() {
-		// The test context is already canceled when cleanup runs.
 		if out, err := hostCmd(context.Background(), "/usr/bin/security", "delete-keychain", keychain).CombinedOutput(); err != nil {
 			t.Errorf("security delete-keychain: %v: %s", err, out)
 		}
@@ -352,10 +306,6 @@ func assertKeychainUnreachable(t *testing.T, sb *sandbox, env []string, root str
 	}
 }
 
-// TestSandboxExecDeniesGitControlWrites proves the git control denials against
-// the real Seatbelt engine in a real repository: the hooks, config, and info
-// trees and a new nested `.git` refuse writes, while `git status`, `git
-// diff`, and an ordinary write in the working tree still work.
 func TestSandboxExecDeniesGitControlWrites(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()
@@ -374,9 +324,6 @@ func TestSandboxExecDeniesGitControlWrites(t *testing.T) {
 	assertGitStillWorks(t, sb, env, root)
 }
 
-// TestSandboxExecDeniesSeparateGitDirWrites proves a `.git` file is followed:
-// the git directory it names sits under the root without a `.git` name, and
-// its hooks still refuse writes.
 func TestSandboxExecDeniesSeparateGitDirWrites(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()
@@ -388,11 +335,6 @@ func TestSandboxExecDeniesSeparateGitDirWrites(t *testing.T) {
 	assertGitStillWorks(t, sb, env, root)
 }
 
-// TestSandboxExecReadsALinkedWorktreesGitDir proves the snapshot shape
-// against the real Seatbelt engine: verify runs the command in a linked
-// worktree whose git directory lives in the source checkout, here under a
-// denied host temp root. git must still read that directory, and every
-// write there, and to the source checkout, must still be denied.
 func TestSandboxExecReadsALinkedWorktreesGitDir(t *testing.T) {
 	requireSandboxExec(t)
 	hostTmp := t.TempDir()
@@ -427,8 +369,6 @@ func TestSandboxExecReadsALinkedWorktreesGitDir(t *testing.T) {
 	}
 }
 
-// sandboxGitRepo initializes root as a repository with one committed file and
-// one unstaged change.
 func sandboxGitRepo(t *testing.T, root string, initArgs ...string) {
 	t.Helper()
 	git := func(args ...string) {
@@ -442,15 +382,11 @@ func sandboxGitRepo(t *testing.T, root string, initArgs ...string) {
 	git(append([]string{"init", "-q"}, initArgs...)...)
 	writeSandboxFile(t, filepath.Join(root, "f.txt"), "one\n")
 	git("add", "f.txt")
-	// Signing is pinned off so a developer's commit.gpgsign cannot fail the
-	// fixture before any assertion runs.
 	git("-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",
 		"commit", "-q", "-m", "c")
 	writeSandboxFile(t, filepath.Join(root, "f.txt"), "two\n")
 }
 
-// gitSandbox prepares the shipped mechanism for a repository root, with the
-// host temp root moved aside so only the git rules can deny a write under it.
 func gitSandbox(t *testing.T, root string) (*sandbox, []string) {
 	t.Helper()
 	env := sandboxTestEnv(t.TempDir())
@@ -461,8 +397,6 @@ func gitSandbox(t *testing.T, root string) (*sandbox, []string) {
 	return sb, env
 }
 
-// assertGitStillWorks keeps the denials from breaking the read side of git or
-// an ordinary write in the working tree.
 func assertGitStillWorks(t *testing.T, sb *sandbox, env []string, root string) {
 	t.Helper()
 	for _, tc := range []struct{ cmd, want string }{
@@ -477,11 +411,6 @@ func assertGitStillWorks(t *testing.T, sb *sandbox, env []string, root string) {
 	}
 }
 
-// TestSandboxExecDeniesServiceMediatedChannels proves the Mach default-deny
-// against the real services: `defaults write` cannot get cfprefsd to persist
-// a preference, and the pasteboard can be neither read nor written. The
-// pasteboard leg uses the find pasteboard and restores it, so the operator's
-// clipboard is never touched.
 func TestSandboxExecDeniesServiceMediatedChannels(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()
@@ -492,8 +421,6 @@ func TestSandboxExecDeniesServiceMediatedChannels(t *testing.T) {
 	assertUserLookupAllowed(t, sb, env, root)
 }
 
-// assertUserLookupAllowed pins the one Mach allowlist entry: the passwd
-// lookup still resolves the account name, as os/user and `whoami` need.
 func assertUserLookupAllowed(t *testing.T, sb *sandbox, env []string, root string) {
 	t.Helper()
 	want, code := hostCommand(t, "", "/usr/bin/id", "-un")
@@ -506,17 +433,10 @@ func assertUserLookupAllowed(t *testing.T, sb *sandbox, env []string, root strin
 	}
 }
 
-// assertPreferencesNotPersisted writes a fresh preference domain from inside
-// the sandbox and proves the host cannot read it back.
 func assertPreferencesNotPersisted(t *testing.T, sb *sandbox, env []string, root string) {
 	t.Helper()
-	// A per-process, per-moment suffix: concurrent runs never share a domain,
-	// so one run's cleanup cannot delete another's probe.
 	domain := fmt.Sprintf("dev.verdict.sandboxtest.%d.%d", os.Getpid(), time.Now().UnixNano())
 	t.Cleanup(func() { removePreferenceDomain(t, domain) })
-	// The per-domain write must itself fail for the right reason: cfprefsd is
-	// unreachable. `defaults write -g` exits 0 even when nothing persists, so
-	// only its absence on the host is asserted.
 	res := runWrapped(t, sb, env, root, `defaults write `+domain+` k v`)
 	if res.ExitCode == 0 || !strings.Contains(res.Stdout+res.Stderr, "Could not write domain") {
 		t.Errorf("sandboxed defaults write = exit %d %q, want the cfprefsd denial", res.ExitCode, res.Stdout+res.Stderr)
@@ -529,7 +449,6 @@ func assertPreferencesNotPersisted(t *testing.T, sb *sandbox, env []string, root
 	}
 }
 
-// removePreferenceDomain deletes whatever a failed run persisted.
 func removePreferenceDomain(t *testing.T, domain string) {
 	t.Helper()
 	if _, code := hostCommand(t, "", "/usr/bin/defaults", "read", domain); code == 0 {
@@ -547,9 +466,6 @@ func removePreferenceDomain(t *testing.T, domain string) {
 	}
 }
 
-// assertPasteboardUnreachable puts a sentinel on the find pasteboard from the
-// host, proves the sandbox can neither read nor overwrite it, and restores
-// the pasteboard's previous text.
 func assertPasteboardUnreachable(t *testing.T, sb *sandbox, env []string, root string) {
 	t.Helper()
 	const sentinel = "verdict-pasteboard-sentinel"
@@ -557,8 +473,6 @@ func assertPasteboardUnreachable(t *testing.T, sb *sandbox, env []string, root s
 	t.Cleanup(func() { hostCommand(t, saved, "/usr/bin/pbcopy", "-pboard", "find") })
 	hostCommand(t, sentinel, "/usr/bin/pbcopy", "-pboard", "find")
 	if got, _ := hostCommand(t, "", "/usr/bin/pbpaste", "-pboard", "find"); got != sentinel {
-		// A headless or SSH session has no usable pasteboard server, so the
-		// leg cannot apply; the CI lanes that require the sandbox fail here.
 		if os.Getenv("EVAL_REQUIRE_SANDBOX") == "1" {
 			t.Fatalf("host control read %q from the find pasteboard, want the sentinel", got)
 		}
@@ -579,24 +493,16 @@ func assertPasteboardUnreachable(t *testing.T, sb *sandbox, env []string, root s
 	}
 }
 
-// hostCmdWaitDelay bounds the wait for a captured command's pipes to close
-// after it exits or its context ends (GO-CONC-06).
 const hostCmdWaitDelay = 5 * time.Second
 
-// hostCmd builds one host command whose captured output cannot hold the test
-// past its context: WaitDelay is set on every one.
 func hostCmd(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.WaitDelay = hostCmdWaitDelay
 	return cmd
 }
 
-// hostCommand runs one unsandboxed host command with stdin and returns its
-// combined output and exit code; a spawn failure fails the test.
 func hostCommand(t *testing.T, stdin, name string, args ...string) (string, int) {
 	t.Helper()
-	// Cleanups run after the test context is canceled, so the bound is the
-	// helper's own, like runWrapped's.
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := hostCmd(ctx, name, args...)
@@ -614,12 +520,6 @@ func hostCommand(t *testing.T, stdin, name string, args ...string) (string, int)
 	}
 }
 
-// TestSandboxExecDeniesLaunchChannels proves the launch channels against the
-// real services: neither `open` nor `osascript ... launch` starts an app from
-// inside the sandbox, and `launchctl submit` and `bootstrap` load no job. The
-// app is a throwaway bundle whose executable only appends its arguments to a
-// marker, so a delivered launch is visible and harmless; an unsandboxed
-// control launch run afterwards proves the marker works and bounds the wait.
 func TestSandboxExecDeniesLaunchChannels(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()
@@ -647,9 +547,6 @@ func TestSandboxExecDeniesLaunchChannels(t *testing.T) {
 	assertNoLaunchdJob(t, sb, env, root, marker)
 }
 
-// assertLsopenAloneRefuses runs `open` under a variant of the shipped profile
-// without the Mach default-deny. The shipped profile blocks launches twice
-// over, so only this variant pins lsopen on its own.
 func assertLsopenAloneRefuses(t *testing.T, sb *sandbox, env []string, root, app string) {
 	t.Helper()
 	profile := ""
@@ -668,8 +565,6 @@ func assertLsopenAloneRefuses(t *testing.T, sb *sandbox, env []string, root, app
 	}
 }
 
-// assertNoLaunchdJob proves launchd loads no job for the sandboxed command,
-// through `submit` and through `bootstrap` of a plist inside the root.
 func assertNoLaunchdJob(t *testing.T, sb *sandbox, env []string, root, marker string) {
 	t.Helper()
 	label := fmt.Sprintf("dev.verdict.sandboxtest.%d.%d", os.Getpid(), time.Now().UnixNano())
@@ -691,7 +586,6 @@ func assertNoLaunchdJob(t *testing.T, sb *sandbox, env []string, root, marker st
 	}
 }
 
-// removeLaunchdJob unloads a job a failed run left behind.
 func removeLaunchdJob(t *testing.T, label string) {
 	t.Helper()
 	if _, code := hostCommand(t, "", "/bin/launchctl", "list", label); code == 0 {
@@ -699,7 +593,6 @@ func removeLaunchdJob(t *testing.T, label string) {
 	}
 }
 
-// launchdPlist is a RunAtLoad job that appends to the marker.
 func launchdPlist(label, marker string) string {
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -710,9 +603,6 @@ func launchdPlist(label, marker string) string {
 `
 }
 
-// probeApp builds a background-only app bundle whose executable appends its
-// arguments (or "noargs") to a marker, and unregisters it from LaunchServices
-// when the test ends.
 func probeApp(t *testing.T) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -735,8 +625,6 @@ func probeApp(t *testing.T) (string, string) {
 	return app, marker
 }
 
-// runProfile runs one command under an arbitrary Seatbelt profile, for the
-// variants that prove a single rule on its own.
 func runProfile(t *testing.T, profile string, env []string, root, vcmd string) core.Result {
 	t.Helper()
 	ctx, cancel := probeContext()
@@ -758,8 +646,6 @@ func readMarker(path string) string {
 	return string(raw)
 }
 
-// TestSandboxExecDeniesSignalsToHostProcesses proves the command cannot signal
-// a process it did not start, while it still controls its own children.
 func TestSandboxExecDeniesSignalsToHostProcesses(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()
@@ -781,9 +667,6 @@ func TestSandboxExecDeniesSignalsToHostProcesses(t *testing.T) {
 	}
 }
 
-// TestSandboxExecDeniesADanglingGitdirPointer proves macOS needs no refusal
-// for a `.git` file whose git directory does not exist yet: the profile denies
-// creating it, hooks included, by path.
 func TestSandboxExecDeniesADanglingGitdirPointer(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()
@@ -793,11 +676,6 @@ func TestSandboxExecDeniesADanglingGitdirPointer(t *testing.T) {
 	requireDeniedWithErrno(t, sb, env, root, `mkdir -p meta/hooks`)
 }
 
-// TestSandboxExecDeniesSwappingAnInRootGitdirLink proves macOS covers the
-// shape Linux refuses: `.git` names `gitdir: link`, and `link` is an in-root
-// symlink to a directory outside the root. The command can neither remove or
-// rename the link to put a directory of its own in its place, nor write
-// hooks through it.
 func TestSandboxExecDeniesSwappingAnInRootGitdirLink(t *testing.T) {
 	requireSandboxExec(t)
 	root, outside := t.TempDir(), t.TempDir()
@@ -823,11 +701,6 @@ func TestSandboxExecDeniesSwappingAnInRootGitdirLink(t *testing.T) {
 	}
 }
 
-// TestSandboxExecDeniesTheDotDotPointerEscape reproduces the `..` escape
-// against the real Seatbelt engine and real git: `.git` names `gitdir:
-// a/../g`, which cleans to `g` but resolves `a` first. The command must not
-// be able to create `a` — as a link to `x/evil` (sending git to `x/g`, where
-// it would plant hooks) or as anything else.
 func TestSandboxExecDeniesTheDotDotPointerEscape(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()
@@ -845,11 +718,6 @@ func TestSandboxExecDeniesTheDotDotPointerEscape(t *testing.T) {
 	}
 }
 
-// TestSandboxExecDeniesSwappingAnInRootLinkBehindAnOutsideLink proves the
-// hop-by-hop walk against the real Seatbelt engine: `.git` reaches its git
-// directory through an outside-root link whose target is the in-root link
-// `inlink`. The command must not be able to remove or repoint `inlink` at a
-// directory of its own, where git would run its hooks.
 func TestSandboxExecDeniesSwappingAnInRootLinkBehindAnOutsideLink(t *testing.T) {
 	requireSandboxExec(t)
 	root, outside := t.TempDir(), t.TempDir()
@@ -875,11 +743,6 @@ func TestSandboxExecDeniesSwappingAnInRootLinkBehindAnOutsideLink(t *testing.T) 
 	}
 }
 
-// TestSandboxRefusesAFirmlinkSpelledGitDir pins the identity check against
-// the macOS firmlink alias: `/System/Volumes/Data/private/var/…` names the
-// same directory as `/private/var/…`, but Seatbelt matches only the
-// firmlink-resolved spelling, so a git directory named under the Data
-// volume spelling was neither denied nor refused. It refuses on both paths.
 func TestSandboxRefusesAFirmlinkSpelledGitDir(t *testing.T) {
 	root := t.TempDir()
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, "meta", "git"), 0o755))
@@ -896,12 +759,6 @@ func TestSandboxRefusesAFirmlinkSpelledGitDir(t *testing.T) {
 	requireGitDirsRefusal(t, root, cause)
 }
 
-// TestSandboxExecDeniesGitWritesThroughACaseVariantPointer proves, against
-// the real Seatbelt engine, the shape the identity check accepts: a pointer
-// spelled in another letter case below the root's own spelling (`gitdir:
-// meta/GIT` for `meta/git`). Seatbelt matches path rules case-insensitively
-// on a case-insensitive volume, so the rule in the pointer's spelling denies
-// hooks and config written through the directory's on-disk spelling.
 func TestSandboxExecDeniesGitWritesThroughACaseVariantPointer(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()
@@ -913,18 +770,11 @@ func TestSandboxExecDeniesGitWritesThroughACaseVariantPointer(t *testing.T) {
 	writeSandboxFile(t, filepath.Join(root, ".git"), "gitdir: meta/GIT\n")
 	sb, env := gitSandbox(t, root)
 	defer closeSandbox(t, sb)
-	// Relative to the root (runWrapped starts there), so the directory's
-	// on-disk spelling is used and a TMPDIR with a space needs no quoting.
 	requireDeniedWithErrno(t, sb, env, root, `printf '#!/bin/sh\n' > meta/git/hooks/pre-commit`)
 	requireDeniedWithErrno(t, sb, env, root, `printf x >> meta/git/config`)
 	assertGitStillWorks(t, sb, env, root)
 }
 
-// TestSandboxExecDeniesHardlinkingGitControlFiles keeps the hardlink gap a
-// setup-time one: inside the real sandbox `ln .git/config cfg` is denied
-// (Seatbelt checks a new link against the source's write rules), so the
-// command cannot mint a second name for a protected file at run time, and a
-// checkout that already carries one refuses before anything runs.
 func TestSandboxExecDeniesHardlinkingGitControlFiles(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()
@@ -948,12 +798,6 @@ func TestSandboxExecDeniesHardlinkingGitControlFiles(t *testing.T) {
 	}
 }
 
-// TestSandboxExecDoesNotDenyTheRootForALinkToItsParent pins how a walked
-// in-root link is denied: as the link itself, never as its target. `up`
-// links to the root's parent and the `.git` pointer walks through it, so
-// expanding the link to its realpath emitted a write denial on the parent,
-// which covered the whole reviewed root. The link stays undeletable, and
-// ordinary writes in the root keep working.
 func TestSandboxExecDoesNotDenyTheRootForALinkToItsParent(t *testing.T) {
 	requireSandboxExec(t)
 	root := t.TempDir()

@@ -8,7 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// Unified-diff prefixes blastChanges reads.
 const (
 	blastDiffGit   = "diff --git "
 	blastHunk      = "@@ "
@@ -19,10 +18,6 @@ const (
 	blastHunkParts = 3
 )
 
-// blastChanges reads a unified diff into each file's changed new-side lines:
-// every added line, and both sides of every deleted line because the removed
-// text sat between them. A section with no line hunks (a rename, a mode
-// change) keeps its path and selects every declaration instead.
 func blastChanges(diff string) []blastChange {
 	var out []blastChange
 	cur := -1
@@ -53,14 +48,10 @@ func blastChanges(diff string) []blastChange {
 	return finishBlastChanges(out)
 }
 
-// blastFileHeader reports a "---" or "+++" file header, which only precedes a
-// section's first hunk; inside a hunk the same prefixes are content lines.
 func blastFileHeader(ln string) bool {
 	return strings.HasPrefix(ln, "+++") || strings.HasPrefix(ln, "---")
 }
 
-// openBlastChange appends the section a "diff --git" line names and returns its
-// index; a header with no path opens no section, so its lines are skipped.
 func openBlastChange(out []blastChange, ln string) ([]blastChange, int) {
 	_, p := hunks.HeaderPaths(ln)
 	if p == "" {
@@ -70,9 +61,6 @@ func openBlastChange(out []blastChange, ln string) ([]blastChange, int) {
 	return out, len(out) - 1
 }
 
-// blastHunkSeed reads the new-side line number a hunk's first content line
-// carries. A header whose new-side count is zero names the line before the
-// change, so that hunk's content starts one line later.
 func blastHunkSeed(ln string) int {
 	fields := strings.Fields(ln)
 	if len(fields) < blastHunkParts {
@@ -100,11 +88,6 @@ func blastHunkSeed(ln string) int {
 	return start
 }
 
-// finishBlastChanges orders the files and their lines deterministically, and
-// turns a section the diff gave no line hunks into a whole-file change: a
-// rename or a mode change names no touched line, so every declaration counts
-// and the caller warns that it made that call. A binary section stays empty
-// because the index never parses it.
 func finishBlastChanges(in []blastChange) []blastChange {
 	type section struct {
 		lines  []int
@@ -135,7 +118,6 @@ func finishBlastChanges(in []blastChange) []blastChange {
 	return out
 }
 
-// uniqueLines sorts one file's touched lines and drops the repeats.
 func uniqueLines(lines []int) []int {
 	slices.Sort(lines)
 	out := lines[:0]

@@ -54,8 +54,6 @@ func precisionFeed(fetchedAt string, resolved bool) string {
 
 const modelFixtureFinding = `[]`
 
-// TestTruncatedDiscoveryMakesCostAndPrecisionPartial requires capped roots
-// to keep both views partial.
 func TestTruncatedDiscoveryMakesCostAndPrecisionPartial(t *testing.T) {
 	t.Parallel()
 	workspace := t.TempDir()
@@ -99,7 +97,6 @@ func assertAggregateDiscoveryPartial(t *testing.T, layer *Layer) {
 	}
 }
 
-// TestModelBucketsAreLiterals pins model buckets to the record rollup.
 func TestModelBucketsAreLiterals(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -241,8 +238,6 @@ func assertCostBucket(t *testing.T, got map[string]any, want []any, keys ...stri
 	}
 }
 
-// TestUnknownTokenMeasurementsStayNull preserves null for unmeasured token
-// totals.
 func TestUnknownTokenMeasurementsStayNull(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -298,7 +293,6 @@ func equalJSONValues(got, want []any) bool {
 	return true
 }
 
-// TestUnknownPricesStayNull requires unmeasured price sums to remain null.
 func TestUnknownPricesStayNull(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -317,8 +311,6 @@ func TestUnknownPricesStayNull(t *testing.T) {
 	}, []any{json.Number("2"), json.Number("2"), json.Number("30"), json.Number("5"), json.Number("35"), nil})
 }
 
-// TestAggregateSourcesDistinguishRoots preserves provenance when roots contain
-// the same bundle path.
 func TestAggregateSourcesDistinguishRoots(t *testing.T) {
 	t.Parallel()
 	rootA := t.TempDir()
@@ -375,7 +367,6 @@ func TestAggregateSourcesDistinguishRoots(t *testing.T) {
 	}
 }
 
-// TestMissingCostIsNull pins missing-record handling for aggregate totals.
 func TestMissingCostIsNull(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -396,7 +387,6 @@ func TestMissingCostIsNull(t *testing.T) {
 	}
 }
 
-// TestPrecisionStaleIsLiteral pins stored-feed outcomes and staleness.
 func TestPrecisionStaleIsLiteral(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -461,7 +451,6 @@ func assertTierPrecision(t *testing.T, view *View) {
 	}
 }
 
-// TestCorruptAggregatesAreNotSmaller pins partial handling for corrupt stores.
 func TestCorruptAggregatesAreNotSmaller(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -513,9 +502,6 @@ func assertEmptyScanReceipt(t *testing.T, data map[string]any) {
 	}
 }
 
-// TestPrecisionReadsALinkedFeedAsAbsent proves the precision path reads
-// threads.json the way the detail view does: a link, even one the operator
-// made locally, reads as absent and its target's bytes never shape the view.
 func TestPrecisionReadsALinkedFeedAsAbsent(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

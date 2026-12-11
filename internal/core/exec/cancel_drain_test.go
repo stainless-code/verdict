@@ -15,12 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestCancelEndsDescendantHoldingThePipe proves a context that ends while
-// Wait is still draining a dead leader's pipe ends the descendant holding that
-// pipe at once, grace or not, for both commanders. The bound is under
-// waitDelay, so only an end made at the cancel passes. The watchdog reports
-// the tree it had to end as a decoy timeout, for a deadline and a cancel
-// alike; the runner reports no timeout.
 func TestCancelEndsDescendantHoldingThePipe(t *testing.T) {
 	deadline, cancel := context.DeadlineExceeded, context.Canceled
 	for _, tc := range []struct {
@@ -57,8 +51,6 @@ func assertDrain(t *testing.T, drain *drained, decoy bool) {
 	assertPidDead(t, drain.holder)
 }
 
-// firedContext ends when the test says, with the cause the test picks, so a
-// deadline can land after the leader is gone without racing a timer.
 type firedContext struct {
 	done  chan struct{}
 	cause error
@@ -88,9 +80,6 @@ type drained struct {
 	elapsed time.Duration
 }
 
-// cancelDrain runs a leader that exits at once leaving a pipe-holding
-// descendant, ends the context once the leader is gone, and reports what Run
-// returned and how long it took.
 func cancelDrain(t *testing.T, commander core.Commander, cause error, grace time.Duration) drained {
 	t.Helper()
 	dir := t.TempDir()
@@ -125,16 +114,11 @@ func cancelDrain(t *testing.T, commander core.Commander, cause error, grace time
 	}
 }
 
-// overOrGone reports a leader that has exited, which Run keeps uncollected
-// until its group needs no more signals.
 func overOrGone(t *testing.T, pid int) bool {
 	t.Helper()
 	return !pidAlive(pid) || unreaped(t, pid)
 }
 
-// TestBudgetKillOutranksTheLeftBehindRecord proves a leader the budget hook
-// killed reads as a plain timeout even when the cancel watcher also found its
-// tree to end.
 func TestBudgetKillOutranksTheLeftBehindRecord(t *testing.T) {
 	timedOut, decoy := sweepVerdict(nil, true, true)
 	if !timedOut || decoy {
@@ -142,10 +126,6 @@ func TestBudgetKillOutranksTheLeftBehindRecord(t *testing.T) {
 	}
 }
 
-// TestWatcherLeavesARunningLeaderToTheCancelHook proves the watcher neither
-// ends nor records a leader that is still running when the context ends: the
-// leader is alive to answer afterwards, so a plain timeout is never labeled an
-// orphan kill.
 func TestWatcherLeavesARunningLeaderToTheCancelHook(t *testing.T) {
 	proc := osexec.CommandContext(t.Context(), "bash", "-c", "read -r go")
 	if err := setGroup(proc, false); err != nil {
@@ -178,9 +158,6 @@ func TestWatcherLeavesARunningLeaderToTheCancelHook(t *testing.T) {
 	}
 }
 
-// TestHookEndsTheTreeOfALeaderTheWatcherSawRunning proves a leader that exits
-// between the watcher's look and the hook's still has its tree ended at the
-// cancel: the hook that finds it exited ends and records it.
 func TestHookEndsTheTreeOfALeaderTheWatcherSawRunning(t *testing.T) {
 	skipUnlessUnreapedReads(t)
 	proc, left := startWithSurvivor(t)
@@ -200,14 +177,10 @@ func TestHookEndsTheTreeOfALeaderTheWatcherSawRunning(t *testing.T) {
 	wantSurvivorLeaderExit(t, proc)
 }
 
-// TestWatcherLeavesATreeTheHookClaimed proves a watcher that wakes after the
-// hook stopped a running leader neither records nor signals what is still
-// winding down, so an operator cancel never reads as an orphan kill.
 func TestWatcherLeavesATreeTheHookClaimed(t *testing.T) {
 	proc, left := startWithSurvivor(t)
 	wantSurvivorLeaderExit(t, proc)
 	var owner canceller
-	// A hook that reports success stands for one that signaled a running leader.
 	if err := owner.own(proc, 0, func() error { return nil })(); err != nil {
 		t.Fatal(err)
 	}
@@ -225,9 +198,6 @@ func TestWatcherLeavesATreeTheHookClaimed(t *testing.T) {
 	})
 }
 
-// endForWatcher ends ctx by handing the watcher its signal: the send lands only
-// once the watcher has taken it, so a stop that follows cannot get ahead of it
-// and returns after everything the watcher did with it.
 func endForWatcher(t *testing.T, ctx *firedContext) {
 	t.Helper()
 	testenv.Until(t, func() bool {
@@ -240,7 +210,6 @@ func endForWatcher(t *testing.T, ctx *firedContext) {
 	})
 }
 
-// skipUnlessUnreapedReads skips where [leaderExited] reads no uncollected exit.
 func skipUnlessUnreapedReads(t *testing.T) {
 	t.Helper()
 	switch runtime.GOOS {

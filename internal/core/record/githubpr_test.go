@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// githubBundle is a PR bundle as a GitHub fetch leaves it: PR.json is the
-// host's own record, which names no provider.
 func githubBundle(t *testing.T, prJSON string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -20,9 +18,6 @@ func githubBundle(t *testing.T, prJSON string) {
 	testkit.WriteFile(t, ".verdict/state/5101/review.json", reviewJSON(""))
 }
 
-// TestRecordGitHubPRBundle proves a report-only review of a GitHub PR is
-// checked and stored locally: the dry run writes nothing, the record writes the
-// store and the receipt bound to the fetched head, and no post receipt appears.
 func TestRecordGitHubPRBundle(t *testing.T) {
 	githubBundle(t, `{"number":5101,"state":"OPEN","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",`+
 		`"baseRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`)
@@ -57,8 +52,6 @@ func assertNotWritten(t *testing.T, name string) {
 	}
 }
 
-// TestRecordRefusesAPRRecordWithoutAHead proves a PR.json that is neither a
-// provider record nor a GitHub one still refuses: nothing says what was read.
 func TestRecordRefusesAPRRecordWithoutAHead(t *testing.T) {
 	githubBundle(t, `{"state":"OPEN"}`)
 	req := recordRequest(t, &testkit.Collector{}, "5101")

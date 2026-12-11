@@ -84,8 +84,6 @@ func TestReportRiskMaxRiskPassOffline(t *testing.T) {
 	if resp.GateFailed || resp.Gate == nil || !resp.Gate.Passed {
 		t.Fatalf("expected passing gate, got failed=%v gate=%+v", resp.GateFailed, resp.Gate)
 	}
-	// Every gate mode carries the always-on dimensions, so a --max-risk run
-	// reports risk beside the spec verdict and the receipt that backs the head.
 	dims := resp.Gate.Dimensions
 	if len(dims) != 3 || dims[0].ID != "risk" || dims[1].ID != "spec" || dims[2].ID != "evidence" {
 		t.Fatalf("expected risk, spec, and evidence dimensions, got %+v", dims)
@@ -181,10 +179,6 @@ func reportRiskDiff(additions int) string {
 	return b.String()
 }
 
-// TestReportRiskScore pins the score report --risk publishes: every component
-// echoes its points and weight, the value is the published integer formula,
-// and the human line follows the floor inputs it belongs to.
-//
 //nolint:cyclop,revive // one assertion block per component
 func TestReportRiskScore(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
@@ -228,8 +222,6 @@ func TestReportRiskScore(t *testing.T) {
 	}
 }
 
-// TestReportRiskScoreOnlyUnderRiskFlag proves --max-risk alone (and a plain
-// report) stays byte-identical: the gate reads reported, never the score.
 func TestReportRiskScoreOnlyUnderRiskFlag(t *testing.T) {
 	req := fixture(t, "[]")
 	writeFile(t, ".verdict/state/5101/impact.json", `{"symbols":{"count":1},"callers":{"count":3}}`)

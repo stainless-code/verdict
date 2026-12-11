@@ -32,7 +32,6 @@ const (
 
 func azEnv() map[string]string { return map[string]string{"AZURE_DEVOPS_ORG": azOrg} }
 
-// azPullJSON is one pull request in Azure's shape.
 func azPullJSON(status, merge string, draft bool, head string) string {
 	d := "false"
 	if draft {
@@ -68,7 +67,6 @@ func azStatuses(rows ...string) core.Result {
 	return core.Result{Stdout: `{"count":` + string(rune('0'+len(rows))) + `,"value":[` + strings.Join(rows, ",") + `]}`}
 }
 
-// azHealthy is every read of a clean, open, mergeable pull request.
 func azHealthy() *bbCommander {
 	return &bbCommander{routes: map[string]core.Result{
 		azPullRoute:    {Stdout: azPullJSON("active", "succeeded", false, azHead)},
@@ -117,10 +115,6 @@ func TestReadyAzureClean(t *testing.T) {
 	}
 }
 
-// TestReadyAzureMergeability pins the merge fold: a clean merge and a conflict
-// are answers, a policy rejection is a merge state, and a merge still being
-// computed or one that failed blocks as unknown on a pull request that is not a
-// draft.
 func TestReadyAzureMergeability(t *testing.T) {
 	for _, tc := range []struct {
 		name, status, merge, kinds, mergeable, state string
@@ -154,8 +148,6 @@ func TestReadyAzureStates(t *testing.T) {
 	}
 }
 
-// TestReadyAzureRefusesAShapelessPull: a read that names no state Azure defines
-// is no read, never an open pull request.
 func TestReadyAzureRefusesAShapelessPull(t *testing.T) {
 	for _, answer := range []string{``, `{}`, `[]`, `null`, `{"status":"weird"}`, `{"mergeStatus":"succeeded"}`} {
 		cmdr := azHealthy()
@@ -171,10 +163,6 @@ func TestReadyAzureRefusesAShapelessPull(t *testing.T) {
 	}
 }
 
-// TestReadyAzureCI pins the CI rule (Q4 and Q5): every blocking, enabled policy
-// but the known review ones is a CI row, an unrecognized type is one too, an
-// approved build with no head-tied status is unknown, and a read that did not
-// answer blocks as unknown. An empty answer is no CI blocker.
 func TestReadyAzureCI(t *testing.T) {
 	for _, tc := range []struct {
 		name, kinds    string
@@ -212,8 +200,6 @@ func TestReadyAzureCI(t *testing.T) {
 	}
 }
 
-// TestReadyAzureNamesNoHeadWhileItMoves: a head that is not the newest
-// iteration's source is a pull request in motion, so CI cannot be tied to it.
 func TestReadyAzureNamesNoHeadWhileItMoves(t *testing.T) {
 	cmdr := azHealthy()
 	cmdr.routes[azIterRoute] = azIterations(azOther)
@@ -228,8 +214,6 @@ func TestReadyAzureNamesNoHeadWhileItMoves(t *testing.T) {
 	}
 }
 
-// TestReadyAzureReadsTheIterationsOnce: the head and its CI tie share one
-// iteration read.
 func TestReadyAzureReadsTheIterationsOnce(t *testing.T) {
 	cmdr := azHealthy()
 	mustAzureReady(t, cmdr)
@@ -238,8 +222,6 @@ func TestReadyAzureReadsTheIterationsOnce(t *testing.T) {
 	}
 }
 
-// TestReadyAzureRefusesAnUnreadableThreadRead: a thread list that cannot be
-// read is a refusal, never zero open threads.
 func TestReadyAzureRefusesAnUnreadableThreadRead(t *testing.T) {
 	for name, answer := range map[string]core.Result{
 		"failed": {Stderr: "boom", ExitCode: 1}, "no list": {Stdout: `{}`}, "empty": {}, "count short": {Stdout: `{"count":2,"value":[]}`},

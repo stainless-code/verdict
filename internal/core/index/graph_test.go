@@ -19,10 +19,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// writeGraphFixture writes the three-package candidate-test fixture: a target
-// package with a same-package test, a package that references the symbol
-// through an import edge, a package that only imports the target's package,
-// and a non-test package.
 func writeGraphFixture(f *fixture) {
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/a.go", "package a\n\nfunc Target() {}\n")
@@ -33,7 +29,6 @@ func writeGraphFixture(f *fixture) {
 	f.write("c/c_test.go", "package c\n\nimport (\n\t\"testing\"\n\n\t\"example.com/m/a\"\n)\n\nfunc TestOther(t *testing.T) {\n\ta.Other()\n}\n")
 }
 
-// queryPath runs one index query that names a path.
 func (f *fixture) queryPath(query, p string) *Response {
 	f.t.Helper()
 	req := f.request(query, nil)
@@ -45,7 +40,6 @@ func (f *fixture) queryPath(query, p string) *Response {
 	return resp
 }
 
-// querySymbol runs the fixture's tests-for --symbol query.
 func (f *fixture) querySymbol(symbol string) *Response {
 	f.t.Helper()
 	req := f.request(QueryTestsFor, nil)
@@ -57,17 +51,14 @@ func (f *fixture) querySymbol(symbol string) *Response {
 	return resp
 }
 
-// bodyTree returns HEAD's tree id for refusal messages.
 func (f *fixture) bodyTree() string { return f.run("", "rev-parse", "HEAD^{tree}") }
 
-// emptyCommit adds one commit that changes nothing.
 func (f *fixture) emptyCommit(msg string) {
 	f.t.Helper()
 	f.git("commit", "--allow-empty", "-qm", msg)
 	f.day++
 }
 
-// assertTestRows compares candidate-test rows against literals, in order.
 func assertTestRows(t *testing.T, got, want []TestRow) {
 	t.Helper()
 	if len(got) != len(want) {
@@ -80,7 +71,6 @@ func assertTestRows(t *testing.T, got, want []TestRow) {
 	}
 }
 
-// assertCoChangeRows compares partner rows against literals, including order.
 func assertCoChangeRows(t *testing.T, got, want []CoChangeRow) {
 	t.Helper()
 	if len(got) != len(want) {
@@ -93,7 +83,6 @@ func assertCoChangeRows(t *testing.T, got, want []CoChangeRow) {
 	}
 }
 
-// assertOwners compares one target against literal owners and source.
 func assertOwners(t *testing.T, got *Target, owners []string, source string) {
 	t.Helper()
 	if got == nil {
@@ -104,8 +93,6 @@ func assertOwners(t *testing.T, got *Target, owners []string, source string) {
 	}
 }
 
-// TestTestsForCandidates proves the three via kinds on a literal fixture and
-// that a non-test file never appears as a candidate.
 func TestTestsForCandidates(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -130,10 +117,6 @@ func TestTestsForCandidates(t *testing.T) {
 	}
 }
 
-// TestTestsForRelativeSpecifierImportsPackage proves `imports-module` resolves
-// a relative specifier before comparing it with the declaring package: a test
-// that imports the package directory itself, never the queried file, is a
-// candidate one hop out.
 func TestTestsForRelativeSpecifierImportsPackage(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -147,10 +130,6 @@ func TestTestsForRelativeSpecifierImportsPackage(t *testing.T) {
 	})
 }
 
-// TestTestsForScannedImportPathIgnoresGoModule proves a scanned language's
-// package path is its directory: a TypeScript test importing the declaring
-// package is `imports-module` even when the tree also carries a Go module path,
-// which no TypeScript import names.
 func TestTestsForScannedImportPathIgnoresGoModule(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -164,8 +143,6 @@ func TestTestsForScannedImportPathIgnoresGoModule(t *testing.T) {
 	})
 }
 
-// TestTestsForSymbol proves the symbol form resolves the declaring package and
-// answers the same candidates as the path form.
 func TestTestsForSymbol(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -187,8 +164,6 @@ func TestTestsForSymbol(t *testing.T) {
 	}
 }
 
-// TestTestsForRefusals proves the input shapes refuse instead of answering
-// with an empty list.
 func TestTestsForRefusals(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -230,8 +205,6 @@ func TestTestsForRefusals(t *testing.T) {
 	}
 }
 
-// TestTestsForTruncates proves candidates truncate with a count, never
-// silently.
 func TestTestsForTruncates(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -254,8 +227,6 @@ func TestTestsForTruncates(t *testing.T) {
 	}
 }
 
-// codeownersFixture writes the overlapping-rule fixture: the last matching
-// rule wins, and b/b.go matches only the global rule.
 func codeownersFixture(f *fixture, body string) {
 	f.write("go.mod", "module example.com/m\n")
 	f.write("a/a.go", "package a\n\nfunc Target() {}\n")
@@ -263,8 +234,6 @@ func codeownersFixture(f *fixture, body string) {
 	f.write(".github/CODEOWNERS", body)
 }
 
-// TestOwnersLastMatchWins proves the last matching rule owns the path, across
-// overlapping anchored and segment patterns.
 func TestOwnersLastMatchWins(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -276,8 +245,6 @@ func TestOwnersLastMatchWins(t *testing.T) {
 	assertOwners(t, other, []string{"@everyone"}, ".github/CODEOWNERS")
 }
 
-// TestOwnersLocationPrecedence proves GitHub's search order: .github/CODEOWNERS
-// wins over the root file, which wins over docs/CODEOWNERS.
 func TestOwnersLocationPrecedence(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -300,8 +267,6 @@ func TestOwnersLocationPrecedence(t *testing.T) {
 	assertOwners(t, f.queryPath(QueryOwners, "a/a.go").Data.Target, []string{"@docs"}, "docs/CODEOWNERS")
 }
 
-// TestOwnersAbsentFileIsNull proves an absent CODEOWNERS file reads as no
-// owners, never as an owner named nobody.
 func TestOwnersAbsentFileIsNull(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -319,8 +284,6 @@ func TestOwnersAbsentFileIsNull(t *testing.T) {
 	}
 }
 
-// TestOwnersNoMatchingRule proves a present file with no matching rule names
-// its source and answers no owners.
 func TestOwnersNoMatchingRule(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -332,8 +295,6 @@ func TestOwnersNoMatchingRule(t *testing.T) {
 	}
 }
 
-// TestOwnersReadFromTreeNotWorktree proves the worktree copy is never read: an
-// uncommitted edit does not change the answer.
 func TestOwnersReadFromTreeNotWorktree(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -346,8 +307,6 @@ func TestOwnersReadFromTreeNotWorktree(t *testing.T) {
 	assertOwners(t, f.queryPath(QueryOwners, "a/a.go").Data.Target, []string{"@committed"}, ".github/CODEOWNERS")
 }
 
-// TestOwnersUnsupportedPatternWarns proves a rule shape the matcher cannot
-// evaluate is counted in one warning and never silently changes ownership.
 func TestOwnersUnsupportedPatternWarns(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -362,9 +321,6 @@ func TestOwnersUnsupportedPatternWarns(t *testing.T) {
 	}
 }
 
-// TestOwnersOwnerlessRuleClearsEarlierOwnership proves a rule that names nobody
-// is kept and clears an earlier match: the path reads an empty owner list, not
-// the previous rule's owners and not the no-rule null.
 func TestOwnersOwnerlessRuleClearsEarlierOwnership(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -387,8 +343,6 @@ func TestOwnersOwnerlessRuleClearsEarlierOwnership(t *testing.T) {
 	assertOwners(t, f.queryPath(QueryOwners, "a/a.go").Data.Target, []string{"@everyone"}, ".github/CODEOWNERS")
 }
 
-// TestOwnersInlineCommentAndEscapedHash proves an inline `#` starts a comment
-// after the owners, while `\#` in a pattern names a literal `#`.
 func TestOwnersInlineCommentAndEscapedHash(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -403,9 +357,6 @@ func TestOwnersInlineCommentAndEscapedHash(t *testing.T) {
 	assertOwners(t, f.queryPath(QueryOwners, "a#b.go").Data.Target, []string{"@hash"}, ".github/CODEOWNERS")
 }
 
-// TestOwnersLeadingEscapedHashIsNotEvaluated proves GitHub's CODEOWNERS escape
-// warning holds: `\#` does not turn a comment line into a rule, so it cannot
-// take ownership from an earlier pattern.
 func TestOwnersLeadingEscapedHashIsNotEvaluated(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -421,8 +372,6 @@ func TestOwnersLeadingEscapedHashIsNotEvaluated(t *testing.T) {
 	}
 }
 
-// TestOwnersDirectoryRuleOwnsDescendants proves a directory named without a
-// trailing slash owns every file below it, GitHub's directory-rule form.
 func TestOwnersDirectoryRuleOwnsDescendants(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -432,9 +381,6 @@ func TestOwnersDirectoryRuleOwnsDescendants(t *testing.T) {
 	assertOwners(t, f.queryPath(QueryOwners, "build/logs/error.log").Data.Target, []string{"@logs"}, ".github/CODEOWNERS")
 }
 
-// TestOwnerGlobSemantics pins the documented pattern subset: anchors, segment
-// patterns, `**`, `?`, and directory patterns.
-//
 //nolint:revive // one table row pins one pattern literal
 func TestOwnerGlobSemantics(t *testing.T) {
 	t.Parallel()
@@ -499,9 +445,6 @@ func TestOwnerGlobSemantics(t *testing.T) {
 	}
 }
 
-// TestOwnersAtOldTreeMarksStale proves `--at` answers the requested tree,
-// publishes the staleness bit, and warns with both trees, like every other
-// --at query.
 func TestOwnersAtOldTreeMarksStale(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -530,9 +473,6 @@ func TestOwnersAtOldTreeMarksStale(t *testing.T) {
 	}
 }
 
-// TestOwnersReadsTheFileWhole proves the CODEOWNERS blob is evaluated in full
-// however small the Go parsing cap is: the rule below the cap still owns the
-// path, so no cap-driven truncation can silently change an owner.
 func TestOwnersReadsTheFileWhole(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -547,8 +487,6 @@ func TestOwnersReadsTheFileWhole(t *testing.T) {
 	assertOwners(t, resp.Data.Target, []string{"@go-owner"}, ".github/CODEOWNERS")
 }
 
-// TestTestsForAtOldTreeMarksStale proves `--at` answers the requested tree and
-// marks the envelope stale when it is not HEAD's.
 func TestTestsForAtOldTreeMarksStale(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -579,8 +517,6 @@ func TestTestsForAtOldTreeMarksStale(t *testing.T) {
 	}
 }
 
-// TestOwnerGlobRefusals proves the documented-unsupported shapes never reach
-// the matcher, so a rule using them cannot silently change ownership.
 func TestOwnerGlobRefusals(t *testing.T) {
 	t.Parallel()
 	for _, pattern := range []string{"!a/*", `a\*`, "a[bc].go", `\#secret.go`} {
@@ -590,8 +526,6 @@ func TestOwnerGlobRefusals(t *testing.T) {
 	}
 }
 
-// writeHistoryFixture writes one target file co-changed with b three times, c
-// twice, and d once, over four commits dated one day apart.
 func writeHistoryFixture(f *fixture) {
 	f.write("go.mod", "module example.com/m\n")
 	f.write("a/target.go", "package a\n\nfunc Target() {}\n")
@@ -610,8 +544,6 @@ func writeHistoryFixture(f *fixture) {
 	f.commit("four")
 }
 
-// TestCoChangedPartners proves literal partner counts and jaccard over a known
-// history, and that the window is echoed with its empty commit counted.
 func TestCoChangedPartners(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -635,8 +567,6 @@ func TestCoChangedPartners(t *testing.T) {
 	}
 }
 
-// TestCoChangedMinCountFilters proves a partner below the minimum count is
-// absent from the rows and the partner count.
 func TestCoChangedMinCountFilters(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -655,8 +585,6 @@ func TestCoChangedMinCountFilters(t *testing.T) {
 	}
 }
 
-// TestCoChangedExcludesMerges proves a merge commit is not counted in the
-// window and contributes no co-change.
 func TestCoChangedExcludesMerges(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -677,8 +605,6 @@ func TestCoChangedExcludesMerges(t *testing.T) {
 	})
 }
 
-// TestCoChangedWindowRef proves --since <ref> bounds the window to the commits
-// after that ref.
 func TestCoChangedWindowRef(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -700,8 +626,6 @@ func TestCoChangedWindowRef(t *testing.T) {
 	})
 }
 
-// TestCoChangedWindowDuration proves a --since duration counts back from HEAD's
-// own committer date, not the wall clock.
 func TestCoChangedWindowDuration(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -721,8 +645,6 @@ func TestCoChangedWindowDuration(t *testing.T) {
 	})
 }
 
-// TestCoChangedCacheIsDeterministic proves two runs write byte-identical caches
-// and a corrupt cache is rebuilt rather than read as an empty window.
 func TestCoChangedCacheIsDeterministic(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -755,9 +677,6 @@ func TestCoChangedCacheIsDeterministic(t *testing.T) {
 	})
 }
 
-// TestCoChangedIgnoresPreV2Cache proves a cache written before the schema bump
-// is a miss: its partners are discarded and the window is rewritten at the
-// current schema.
 func TestCoChangedIgnoresPreV2Cache(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -792,7 +711,6 @@ func TestCoChangedIgnoresPreV2Cache(t *testing.T) {
 	}
 }
 
-// snapshotCoChange reads every co-change cache file keyed by name.
 func snapshotCoChange(t *testing.T, root string) map[string]string {
 	t.Helper()
 	dir := filepath.Join(root, ".verdict", "index", "cochange")
@@ -811,7 +729,6 @@ func snapshotCoChange(t *testing.T, root string) map[string]string {
 	return out
 }
 
-// TestCoChangedCacheKeepsTwo proves the cache keeps the two newest windows.
 func TestCoChangedCacheKeepsTwo(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -845,8 +762,6 @@ func TestCoChangedCacheKeepsTwo(t *testing.T) {
 	}
 }
 
-// stampCache pins one cache file's mtime, so prune's order is fixture data
-// rather than the filesystem's clock.
 func stampCache(t *testing.T, root, name string, sec int64) {
 	t.Helper()
 	stamp := time.Unix(sec, 0)
@@ -856,8 +771,6 @@ func stampCache(t *testing.T, root, name string, sec int64) {
 	}
 }
 
-// TestCoChangedShallowWarns proves a depth-limited clone is warned about: its
-// counts are true of the commits present only.
 func TestCoChangedShallowWarns(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -883,8 +796,6 @@ func TestCoChangedShallowWarns(t *testing.T) {
 	}
 }
 
-// shallowClone clones src at depth 1 through the file transport, which honors
-// the depth locally.
 func shallowClone(t *testing.T, src string) string {
 	t.Helper()
 	dest := filepath.Join(t.TempDir(), "shallow")
@@ -897,8 +808,6 @@ func shallowClone(t *testing.T, src string) string {
 	return dest
 }
 
-// TestCoChangedRefusals proves bad bounds and unknown paths refuse with one
-// message each.
 func TestCoChangedRefusals(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -943,8 +852,6 @@ func TestCoChangedRefusals(t *testing.T) {
 	}
 }
 
-// TestCoChangedSinceRefusal proves an unresolvable --since ref refuses as a
-// bad revision instead of counting the whole history.
 func TestCoChangedSinceRefusal(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -957,13 +864,8 @@ func TestCoChangedSinceRefusal(t *testing.T) {
 	}
 }
 
-// cochangeCacheDirName is the cache directory a fixture looks for, spelled as
-// the published layout rather than read from the code under test.
 const cochangeCacheDirName = ".verdict/index/cochange"
 
-// TestCoChangedRenameListsBothPaths proves a rename enters the window as its
-// old and new path, so the new name co-changes with the old one and with
-// everything in that commit.
 func TestCoChangedRenameListsBothPaths(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1002,9 +904,6 @@ func TestCoChangedRenameListsBothPaths(t *testing.T) {
 	}
 }
 
-// TestCoChangedReadsWithoutWriting proves a query on a checkout that carries no
-// index store answers from git and leaves the workspace alone: no .verdict, one
-// warning naming why the cache is absent.
 func TestCoChangedReadsWithoutWriting(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1023,10 +922,6 @@ func TestCoChangedReadsWithoutWriting(t *testing.T) {
 	}
 }
 
-// TestCoChangedUnwritableStoreStillAnswers proves a store that cannot hold the
-// cache costs the answer nothing: the rows are computed and one warning names
-// the cache. A regular file stands where the cache directory belongs, so the
-// write fails whatever the process is allowed to do with permission bits.
 func TestCoChangedUnwritableStoreStillAnswers(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1051,8 +946,6 @@ func TestCoChangedUnwritableStoreStillAnswers(t *testing.T) {
 	}
 }
 
-// seededDecoys fills dir with old JSON files a prune would delete if it
-// followed a symlink, and returns dir.
 func seededDecoys(t *testing.T, dir string, n int) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -1071,7 +964,6 @@ func seededDecoys(t *testing.T, dir string, n int) string {
 	return dir
 }
 
-// assertDecoysIntact reads every seeded decoy back byte for byte.
 func assertDecoysIntact(t *testing.T, dir string, n int) {
 	t.Helper()
 	for i := range n {
@@ -1087,8 +979,6 @@ func assertDecoysIntact(t *testing.T, dir string, n int) {
 	}
 }
 
-// assertSymlinkedCacheSkip proves the query still answered and named the link
-// that kept the cache off disk.
 func assertSymlinkedCacheSkip(t *testing.T, resp *Response, reason string) {
 	t.Helper()
 	assertCoChangeRows(t, resp.Data.CoChangeRows, []CoChangeRow{
@@ -1101,9 +991,6 @@ func assertSymlinkedCacheSkip(t *testing.T, resp *Response, reason string) {
 	}
 }
 
-// TestCoChangedSymlinkedCacheDirWritesNothing proves a symlinked cache
-// directory earns no write and no prune: the rows still answer, every file in
-// the linked directory survives, and one warning names the link.
 func TestCoChangedSymlinkedCacheDirWritesNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1118,8 +1005,6 @@ func TestCoChangedSymlinkedCacheDirWritesNothing(t *testing.T) {
 	assertDecoysIntact(t, outside, 3)
 }
 
-// TestCoChangedSymlinkedStoreWritesNothing proves a symlinked `.verdict/index`
-// earns no cache write or prune inside the directory it points at.
 func TestCoChangedSymlinkedStoreWritesNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1138,9 +1023,6 @@ func TestCoChangedSymlinkedStoreWritesNothing(t *testing.T) {
 	assertDecoysIntact(t, outside, 3)
 }
 
-// TestCoChangedSymlinkedCacheFileWritesNothing proves a symlinked cache file is
-// left in place and the file it points at is never read as a window or
-// overwritten.
 func TestCoChangedSymlinkedCacheFileWritesNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1169,16 +1051,12 @@ func TestCoChangedSymlinkedCacheFileWritesNothing(t *testing.T) {
 	}
 }
 
-// movingHeadCommander performs act once, when the query reaches an argv the
-// move predicate names, so a ref that moves mid-query is visible in what the
-// query reads next.
 type movingHeadCommander struct {
 	act   func()
 	move  func(argv []string) bool
 	moved bool
 }
 
-// Run implements core.Commander.
 func (c *movingHeadCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if !c.moved && c.move(cmd.Argv) {
 		c.moved = true
@@ -1187,17 +1065,12 @@ func (c *movingHeadCommander) Run(ctx context.Context, cmd *core.Command) (core.
 	return coreexec.Runner{}.Run(ctx, cmd)
 }
 
-// movesOnLog triggers the move when the history read starts.
 func movesOnLog(argv []string) bool { return slices.Contains(argv, "log") }
 
-// movesOnTree triggers the move when a tree resolution starts.
 func movesOnTree(argv []string) bool {
 	return slices.ContainsFunc(argv, func(arg string) bool { return strings.HasSuffix(arg, "^{tree}") })
 }
 
-// TestCoChangedPinsTheResolvedCommit proves the window is read from the commit
-// the query resolved: a HEAD that moves before git log runs cannot add its
-// commits to the window or name the cache file.
 func TestCoChangedPinsTheResolvedCommit(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1234,9 +1107,6 @@ func TestCoChangedPinsTheResolvedCommit(t *testing.T) {
 	}
 }
 
-// TestCoChangedReadsThePinnedTree proves the tree the answer reads is the
-// resolved commit's, not a HEAD re-read that may have moved: a CODEOWNERS rule
-// landing after resolution cannot change this answer.
 func TestCoChangedReadsThePinnedTree(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1262,10 +1132,6 @@ func TestCoChangedReadsThePinnedTree(t *testing.T) {
 	assertOwners(t, resp.Data.Target, []string{"@old"}, ".github/CODEOWNERS")
 }
 
-// TestCoChangedShallowCachesNothing proves a depth-limited window is never
-// cached: the cache would survive `git fetch --unshallow` and keep answering
-// with the truncated window. After unshallow the query recomputes the full
-// history and caches it.
 func TestCoChangedShallowCachesNothing(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -1306,9 +1172,6 @@ func TestCoChangedShallowCachesNothing(t *testing.T) {
 	}
 }
 
-// TestCoChangedNonUTF8PathSkipsCache proves a window holding a path JSON cannot
-// round-trip is answered from git's bytes and never cached, so no later hit can
-// disagree with the first run.
 func TestCoChangedNonUTF8PathSkipsCache(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -1339,7 +1202,6 @@ func TestCoChangedNonUTF8PathSkipsCache(t *testing.T) {
 	}
 }
 
-// queryClone runs one co-changed query in a clone at the given minimum count.
 func queryClone(t *testing.T, dir, p string, minCount int) *Response {
 	t.Helper()
 	req := &Request{
@@ -1354,7 +1216,6 @@ func queryClone(t *testing.T, dir, p string, minCount int) *Response {
 	return resp
 }
 
-// gitIn runs one installed-git command in dir and fails on a non-zero exit.
 func gitIn(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
@@ -1365,8 +1226,6 @@ func gitIn(t *testing.T, dir string, args ...string) {
 	}
 }
 
-// TestCoChangedTruncatesPartners proves partner rows truncate with a count,
-// never silently.
 func TestCoChangedTruncatesPartners(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1390,8 +1249,6 @@ func TestCoChangedTruncatesPartners(t *testing.T) {
 	}
 }
 
-// TestCoChangedTieOrder proves partners with the same co-change count sort by
-// path, so equal counts never order by map iteration.
 func TestCoChangedTieOrder(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1413,8 +1270,6 @@ func TestCoChangedTieOrder(t *testing.T) {
 	})
 }
 
-// TestCoChangedEmptyWindow proves `--since HEAD` reads an empty window as zero
-// commits with no bounds, not as an error or a foreign history.
 func TestCoChangedEmptyWindow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1441,8 +1296,6 @@ func TestCoChangedEmptyWindow(t *testing.T) {
 	}
 }
 
-// TestCoChangedTargetOutsideWindow proves a window that never touched the
-// target answers zero target commits and no partners.
 func TestCoChangedTargetOutsideWindow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1462,8 +1315,6 @@ func TestCoChangedTargetOutsideWindow(t *testing.T) {
 	assertCoChangeRows(t, resp.Data.CoChangeRows, nil)
 }
 
-// TestCoChangedNewlinePath proves a partner whose name carries a newline is one
-// row with that literal name, not two rows or a broken record.
 func TestCoChangedNewlinePath(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

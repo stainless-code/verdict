@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestRenderOverviewGate proves the overview gate keeps its two halves
-// apart: a forced-on overview renders a bundle below the size thresholds,
-// the plain toggle still omits it, and a forced-off hides a large bundle.
 func TestRenderOverviewGate(t *testing.T) {
 	t.Parallel()
 	small := overviewFixture(t, "diff --git a/a.go b/a.go\n@@ -1 +1 @@\n-a\n+b\n")

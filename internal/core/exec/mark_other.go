@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// launchMark finds what a sandbox launch started. There is no sandbox here: a
-// job takes its processes with it.
 type launchMark struct{}
 
 func markLaunch(cmd *core.Command) (*core.Command, *launchMark, error) { return cmd, nil, nil }

@@ -12,12 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// Impact hand-off messages. Every one is a rule fetch's manual entry repeats,
-// so the refusal and warning text stays one literal.
-// impactHeadRef and impactCanceled name the revision a directory hand-off
-// reads and the refusal code a canceled context emits; the build and blast
-// paths carry the same literals, and this file's uses go through the constants
-// so the package keeps one occurrence of each.
 const (
 	impactHeadRef         = "HEAD"
 	impactCanceled        = "canceled"
@@ -34,10 +28,6 @@ const (
 
 // ImpactRequest is one impact hand-off: the diff a bundle carries, the index
 // the operator named, and the per-list row cap.
-//
-// The index is handed over explicitly and never discovered: RefOrDir is a
-// revision or a directory the operator already built an index in, and nothing
-// is crawled, built, or refreshed here.
 type ImpactRequest struct { //nolint:govet // field grouping documents the request surface
 	core.ReadRequest
 	// Index is the named hand-off: a revision resolvable in the reviewed
@@ -68,9 +58,6 @@ type Impact struct {
 // A named index that is absent, unresolvable, or corrupt refuses typed; an
 // index that answers for a tree other than the bundle head warns and proceeds,
 // because the operator asked for that index and the rows still describe it.
-// When the head cannot be resolved at all the same warning names what the
-// rows describe, so a remote bundle reviewed from a base checkout is never
-// silently mislabelled.
 func ImpactOf(ctx context.Context, req *ImpactRequest) (*Impact, *core.RefusalError) {
 	st := &state{req: &Request{ReadRequest: req.ReadRequest, Warnings: req.Warnings}}
 	if err := ctx.Err(); err != nil {
@@ -112,16 +99,8 @@ func ImpactOf(ctx context.Context, req *ImpactRequest) (*Impact, *core.RefusalEr
 	return &Impact{Data: data, Index: impactSource(tree), Warnings: st.warnings}, nil
 }
 
-// impactSource renders the provenance label a bundle records for the index its
-// impact rows came from.
 func impactSource(tree string) string { return "index:" + tree }
 
-// impactStore resolves the named hand-off into the git root to resolve in, the
-// index store to read, and the revision the tree comes from. from names the
-// hand-off's own checkout when the operator named a directory, so a missing
-// tree file can point at the build that answers for it. A directory that holds
-// a store is a checkout; anything else is a revision in the reviewed
-// repository.
 func impactStore(index, sourceRoot string) (root, store, at, from string, ref *core.RefusalError) {
 	info, err := os.Stat(index)
 	if errors.Is(err, os.ErrNotExist) {
@@ -153,14 +132,11 @@ func impactStore(index, sourceRoot string) (root, store, at, from string, ref *c
 	return dir, store, impactHeadRef, dir, nil
 }
 
-// isDir reports a readable directory.
 func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
 }
 
-// impactHead resolves the bundle head's tree, reporting ok=false when the head
-// is empty, is not a commit id, or is not in this clone.
 func (st *state) impactHead(ctx context.Context, root, head string) (string, bool) {
 	if !shaRe.MatchString(head) {
 		return "", false
@@ -172,8 +148,6 @@ func (st *state) impactHead(ctx context.Context, root, head string) (string, boo
 	return tree, true
 }
 
-// impactStale warns when the named index does not answer for the bundle head,
-// naming which tree the rows describe, and reports whether it does not.
 func (st *state) impactStale(tree, head, headTree string, headKnown bool) bool {
 	switch {
 	case head == "":
@@ -188,7 +162,6 @@ func (st *state) impactStale(tree, head, headTree string, headKnown bool) bool {
 	return true
 }
 
-// changedPaths lists the diff's changed paths in diff order, deduplicated.
 func changedPaths(changes []blastChange) []string {
 	out := make([]string, 0, len(changes))
 	for _, ch := range changes {
@@ -199,8 +172,6 @@ func changedPaths(changes []blastChange) []string {
 	return out
 }
 
-// impactData assembles the published profile: the blast-radius data the index
-// verb already renders, with the hand-off's own limit and input.
 func impactData(t *treeIndex, tree, commit string, stale bool, blast *Blast, limit int) *Data {
 	blast.Counts = blastCounts(blast, t)
 	blast.Truncated = blastTruncated(blast, limit)

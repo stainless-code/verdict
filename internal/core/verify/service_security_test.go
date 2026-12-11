@@ -12,12 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestVerifyRedactsSecretsAtTheLengthBoundary pins the documented "8+ chars"
-// rule: a secret-named variable's value of exactly 8 bytes is scrubbed from
-// the recorded tail, a 7-byte value is left alone.
-//
-// Mutant killed: service.go:361 CONDITIONALS_BOUNDARY (`len(v) >= secretMinLen`
-// -> `>`): an 8-byte token then reaches patch.json verbatim.
 func TestVerifyRedactsSecretsAtTheLengthBoundary(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf tail"}`)
 	c := &testkit.Collector{}
@@ -33,11 +27,6 @@ func TestVerifyRedactsSecretsAtTheLengthBoundary(t *testing.T) {
 	}
 }
 
-// TestVerifyTimedOutZeroExitIsNotProof pins that a command killed by the
-// watchdog never reads as a passing proof, even if its wait status was 0.
-//
-// Mutant killed: service.go:194 CONDITIONALS_NEGATION (`!timedOut` ->
-// `timedOut`): a timed-out exit-0 run would say "proof holds".
 func TestVerifyTimedOutZeroExitIsNotProof(t *testing.T) {
 	tests := []struct {
 		name string
@@ -74,7 +63,6 @@ type deadlineCommander struct {
 }
 
 func (d *deadlineCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
-	// verify's own git reads are not the watchdog spawn.
 	if res, ok := gitAnswer(cmd, ""); ok {
 		return res, nil
 	}
@@ -84,13 +72,6 @@ func (d *deadlineCommander) Run(ctx context.Context, cmd *core.Command) (core.Re
 	return core.Result{}, nil
 }
 
-// TestVerifyTimeoutIsSeconds pins that --timeout N arms a watchdog of N
-// seconds: the context handed to the commander expires about N seconds out.
-//
-// Mutant killed: service.go:155 ARITHMETIC_BASE (`Duration(timeout)*Second`
-// -> `/`): the deadline collapses to "already expired" and every verify run
-// would be killed at once (a scripted commander that ignores ctx hides this
-// from every other test).
 func TestVerifyTimeoutIsSeconds(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf x"}`)
 	dc := &deadlineCommander{}
@@ -114,9 +95,6 @@ func (c *cancelThenFailCommander) Run(context.Context, *core.Command) (core.Resu
 	return core.Result{}, errors.New("resume suspended verify process: access denied")
 }
 
-// TestVerifyCancelDuringStartRefusesCanceled pins GO-CLI-05 on the start
-// path: a spawn error caused by a caller cancel is a canceled refusal, not
-// a verify-failed one.
 func TestVerifyCancelDuringStartRefusesCanceled(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf x"}`)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -129,9 +107,6 @@ func TestVerifyCancelDuringStartRefusesCanceled(t *testing.T) {
 	}
 }
 
-// TestVerifyTailSanitizesBeforeTheCut pins that the recorded tail is cut from
-// the sanitized capture: a credential the 4,000-byte cut would split leaves no
-// unrecognizable second half at the tail's left edge.
 func TestVerifyTailSanitizesBeforeTheCut(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf tail"}`)
 	const suffix = "secretsuffix1234567890"

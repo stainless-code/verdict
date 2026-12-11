@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestInventoryBudgetSwaps verifies the published refusal or read contract.
 func TestInventoryBudgetSwaps(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "review.json")

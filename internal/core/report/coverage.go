@@ -12,12 +12,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Messages for the coverage read mode.
 const (
 	msgCoverageChunked = "coverage: chunked bundle (%d chunks) — use the chunks[] attestation"
-	// msgCoverageBasis names what the percentage is a percentage of, beside
-	// the number itself: the evaluator scores every hunk span, so a reader who
-	// assumes "changed lines" under-reports their own coverage.
 	msgCoverageBasis   = coverage.Basis
 	msgCoverageNoStore = "coverage: %d%% of " + msgCoverageBasis + " — no review.json yet"
 	msgCoverageHuman   = "coverage: %d%% of " + msgCoverageBasis + " (%d/%d lines, %d files%s)"
@@ -28,13 +24,10 @@ const (
 	msgCoverageBadJSON = "review.json is not readable JSON: %v"
 )
 
-// reviewSuffix names the agent's review artifact inside a bundle.
 const reviewSuffix = "/review.json"
 
-// RunNextCoverage executes `next --coverage`: a pure bundle read that reports
-// how much of the changed diff the agent attested. It never loads
-// findings.json, so it works before record and cannot be blocked by a missing
-// store, and it never touches the network.
+// RunNextCoverage reports how much of the changed diff the agent attested,
+// from the bundle alone.
 func RunNextCoverage(req *core.NextRequest) (*core.NextResponse, *core.RefusalError) {
 	resp := &core.NextResponse{
 		Repo:     req.Repo,
@@ -60,8 +53,6 @@ func RunNextCoverage(req *core.NextRequest) (*core.NextResponse, *core.RefusalEr
 	return resp, nil
 }
 
-// loadCoverageReview reads review.json, treating an absent file as the normal
-// pre-review state and refusing a malformed one instead of guessing.
 func loadCoverageReview(dir string) (*jq.Obj, *core.RefusalError) {
 	raw, err := noblock.ReadFile(dir + reviewSuffix)
 	if err != nil {
@@ -81,7 +72,6 @@ func loadCoverageReview(dir string) (*jq.Obj, *core.RefusalError) {
 	return obj, nil
 }
 
-// coverageReport converts the evaluator summary into the wire payload.
 func coverageReport(sum *coverage.Summary) *core.CoverageReport {
 	out := &core.CoverageReport{
 		Percent:  sum.Percent,
@@ -100,8 +90,6 @@ func coverageReport(sum *coverage.Summary) *core.CoverageReport {
 	return out
 }
 
-// incrementalHumanSuffix names a delta round whose percent credits carried
-// prior lines, mirroring the record surface's body-line suffix.
 func incrementalHumanSuffix(sum *coverage.Summary) string {
 	if sum.Incremental && sum.PriorLines > 0 {
 		return " (incremental)"
@@ -109,10 +97,6 @@ func incrementalHumanSuffix(sum *coverage.Summary) string {
 	return ""
 }
 
-// coverageHuman renders the two blocks: the summary line, then the gaps, one
-// line each with its file path folded (core.Msgf), so the block keeps its own
-// lines and a path cannot add one. A chunked bundle names its chunk count and
-// stops — chunks[] is its attestation.
 func coverageHuman(sum *coverage.Summary, noReview bool) string {
 	var b strings.Builder
 	switch {

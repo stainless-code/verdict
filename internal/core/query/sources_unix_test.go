@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// TestInventoryNeverBlocksOnSwapToFIFO proves the production artifact open is
-// the check: a regular file swapped for a FIFO between the pre-stat and that
-// open is refused at once instead of waiting for a writer that never comes.
 func TestInventoryNeverBlocksOnSwapToFIFO(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "full.diff")
@@ -43,9 +40,6 @@ func TestInventoryNeverBlocksOnSwapToFIFO(t *testing.T) {
 	}
 }
 
-// newSwappingCollector returns a collector whose pre-open hook swaps the
-// regular file for a FIFO, leaving the production reader to be the one
-// exercised.
 func newSwappingCollector(dir string, swap func(string)) *sourceCollector {
 	c := &sourceCollector{
 		root: Root{Path: dir}, rootPath: dir,
@@ -55,7 +49,6 @@ func newSwappingCollector(dir string, swap func(string)) *sourceCollector {
 	return c
 }
 
-// mkfifo replaces one path with a FIFO.
 func mkfifo(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Remove(path); err != nil {
@@ -66,9 +59,6 @@ func mkfifo(t *testing.T, path string) {
 	}
 }
 
-// TestInventoryDoesNotOpenAFIFO proves both inventory paths refuse a special
-// file before opening it: the walk's type check covers the bundle entry, and
-// add's Lstat covers the root override fragment.
 func TestInventoryDoesNotOpenAFIFO(t *testing.T) {
 	t.Parallel()
 	dir, bundleDir := fifoFixture(t)
@@ -80,7 +70,6 @@ func TestInventoryDoesNotOpenAFIFO(t *testing.T) {
 	}
 }
 
-// fifoFixture builds the two special files the inventory paths must skip.
 func fifoFixture(t *testing.T) (string, string) {
 	t.Helper()
 	dir := t.TempDir()

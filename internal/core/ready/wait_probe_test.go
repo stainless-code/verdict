@@ -106,7 +106,6 @@ func TestWaitThreadsPages(t *testing.T) {
 	}
 }
 
-// A thread whose reply list the host cut short fails the observation.
 func TestWaitRejectsTruncatedComments(t *testing.T) {
 	cases := map[string]string{
 		"short list": `{"totalCount":2,"nodes":[{"body":"first"}]}`,
@@ -139,7 +138,6 @@ func TestWaitRejectsHeadRace(t *testing.T) {
 	}
 }
 
-// waitTunnel is the answer an HTTPS proxy prints before the host's own.
 const waitTunnel = "HTTP/1.1 200 Connection established\r\n\r\n"
 
 func TestWaitParsePullStatusLines(t *testing.T) {
@@ -171,7 +169,6 @@ func TestWaitParsePullStatusLines(t *testing.T) {
 	}
 }
 
-// fixedHost answers every call with one raw `gh api --include` document.
 type fixedHost struct{ res core.Result }
 
 func (fixedHost) LookPath(string) error { return nil }
@@ -179,8 +176,6 @@ func (h fixedHost) Run(context.Context, *core.Command) (core.Result, error) {
 	return h.res, nil
 }
 
-// TestWaitPullReadsTheHostsStatusBehindAProxy: gh exits non-zero on a 304 and
-// a 4xx alike, so the exit gate reads the host's own status, not the tunnel's.
 func TestWaitPullReadsTheHostsStatusBehindAProxy(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]string{
@@ -203,7 +198,6 @@ func TestWaitPullReadsTheHostsStatusBehindAProxy(t *testing.T) {
 
 var waitCachedPull = map[string]any{"state": "open", "head": map[string]any{"sha": "cached"}}
 
-// pullAfterExit reads the pull request once, from a gh that exited non-zero.
 func pullAfterExit(t *testing.T, answer string) (map[string]any, *core.RefusalError) {
 	t.Helper()
 	host := fixedHost{core.Result{Stdout: answer, ExitCode: 1}}

@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// Path-class exclusions. Each is a data-only rule the manual publishes.
 var lockfiles = map[string]bool{
 	"bun.lock":          true,
 	"bun.lockb":         true,
@@ -20,7 +19,6 @@ var lockfiles = map[string]bool{
 	"yarn.lock":         true,
 }
 
-// pathClass names the exclusion class a path belongs to, or "".
 func pathClass(p string) string {
 	clean := path.Clean(p)
 	for part := range strings.SplitSeq(clean, "/") {
@@ -39,7 +37,6 @@ func pathClass(p string) string {
 	return ""
 }
 
-// generatedPath reports a generated source or a dependency lockfile.
 func generatedPath(p string) bool {
 	base := path.Base(p)
 	switch {
@@ -56,7 +53,6 @@ func generatedPath(p string) bool {
 	}
 }
 
-// docsTestOnly reports a fix whose every file is documentation or a test.
 func docsTestOnly(paths []string) bool {
 	if len(paths) == 0 {
 		return false
@@ -64,7 +60,6 @@ func docsTestOnly(paths []string) bool {
 	return !slices.ContainsFunc(paths, func(p string) bool { return !docsOrTest(p) })
 }
 
-// docsOrTest reports one documentation or test path.
 func docsOrTest(p string) bool {
 	clean := path.Clean(p)
 	base := path.Base(clean)
@@ -91,8 +86,6 @@ func docsOrTest(p string) bool {
 	}
 }
 
-// blankLine reports a deleted line with no anchor text. A blank line cannot
-// identify the place it was deleted from.
 func blankLine(text string) bool {
 	return strings.TrimSpace(text) == ""
 }

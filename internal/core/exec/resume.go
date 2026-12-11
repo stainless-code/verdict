@@ -8,7 +8,6 @@ const threadReadPause = 5 * time.Millisecond
 
 var errResumeFailed = watchdogError("resume suspended verify process: no thread resumed")
 
-// Retries are free: the child is still suspended and has run no user code.
 func resumePrimaryThread(lookup func() ([]uint32, error), resume func(uint32) bool) error {
 	var last error = errResumeFailed
 	for attempt := range threadReadAttempts {

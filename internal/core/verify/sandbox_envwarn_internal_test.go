@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// TestExposedSecretsWarning pins the decision on every host: only a mechanism
-// that leaves other processes' environments readable warns, only for
-// variables the redactor treats as secrets (secret-shaped name, value of at
-// least 8 bytes), and the warning names them sorted and never carries a value.
 func TestExposedSecretsWarning(t *testing.T) {
 	const ghValue, awsValue = "ghp_0123456789abcdef", "wJalrXUtnFEMI/K7MDENG"
 	environ := []string{
@@ -32,8 +28,6 @@ func TestExposedSecretsWarning(t *testing.T) {
 	}
 }
 
-// checkExposedSecretsWarning requires no warning when wantNames is empty,
-// else one naming exactly wantNames and none of the values or non-secrets.
 func checkExposedSecretsWarning(t *testing.T, got, wantNames string, values ...string) {
 	t.Helper()
 	if wantNames == "" {
@@ -52,10 +46,6 @@ func checkExposedSecretsWarning(t *testing.T, got, wantNames string, values ...s
 	}
 }
 
-// TestExposedSecretsWarningNames pins how names are rendered: a duplicate
-// is listed once, a name outside the env-name shape (a newline, an escape)
-// is counted and never echoed, a name embedding a token shape is redacted,
-// and the list stops at maxNamedSecrets with the rest counted.
 func TestExposedSecretsWarningNames(t *testing.T) {
 	const value = "value-long-enough-1234"
 	token := "ghp_" + strings.Repeat("A1b2C3d4E5", 4)[:36]
@@ -84,8 +74,6 @@ func TestExposedSecretsWarningNames(t *testing.T) {
 	}
 }
 
-// TestExposedSecretsWarningScrubsANameThatIsAnotherSecret: a variable name can
-// equal another variable's secret value; the warning must not print it.
 func TestExposedSecretsWarningScrubsANameThatIsAnotherSecret(t *testing.T) {
 	environ := []string{
 		"GH_TOKEN=sP8vM2qR7xN4cT9k_TOKEN",
@@ -100,8 +88,6 @@ func TestExposedSecretsWarningScrubsANameThatIsAnotherSecret(t *testing.T) {
 	}
 }
 
-// TestExposedSecretsWarningSection pins the manual section each mechanism's
-// warning sends the operator to.
 func TestExposedSecretsWarningSection(t *testing.T) {
 	environ := []string{"GH_TOKEN=ghp_0123456789abcdef"}
 	for mechanism, section := range map[string]string{

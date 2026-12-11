@@ -22,10 +22,6 @@ func anchorComment(path, line, start, side string) *jq.Obj {
 	return m
 }
 
-// TestAnchorPartitionKeepBias proves the keep-biased doctrine: unknown paths
-// move to the body with a warning (GitHub would reject the inline anchor);
-// non-numeric anchors keep with a warning; only provably outside anchors
-// move, and LEFT reads the OLD side.
 func TestAnchorPartitionKeepBias(t *testing.T) {
 	t.Parallel()
 	rows := []hunks.Hunk{{File: "notes.txt", Side: "NEW", Start: 1, End: 3}}
@@ -47,10 +43,6 @@ func TestAnchorPartitionKeepBias(t *testing.T) {
 	}
 }
 
-// checkAnchorPartition classifies one comment and asserts the exact
-// partition: a kept anchor stays inline with nothing moved, and a moved
-// anchor lands in the body only. Checking both lists catches a duplicate
-// (kept and moved) that a one-sided count would miss.
 func checkAnchorPartition(t *testing.T, rows []hunks.Hunk, tc anchorCase) {
 	t.Helper()
 	st := anchorTestState()
@@ -73,11 +65,6 @@ type anchorCase struct {
 	kept bool
 }
 
-// TestBodyOnlyAnchorsMoveEveryFinding proves the inline_anchors gate: a
-// provider that advertises no anchored comment keeps every finding in the body
-// and sends none inline, whether or not the anchor would have validated, and
-// the drop reason names the published reason code so the body explains itself.
-// The keep-biased doctrine holds: nothing is dropped, only the position is.
 func TestBodyOnlyAnchorsMoveEveryFinding(t *testing.T) {
 	t.Parallel()
 	st := anchorTestState()
@@ -102,8 +89,6 @@ func TestBodyOnlyAnchorsMoveEveryFinding(t *testing.T) {
 	}
 }
 
-// TestAnchorSwappedSpan proves inverted spans normalize before the hunk
-// lookup instead of failing the run.
 func TestAnchorSwappedSpan(t *testing.T) {
 	t.Parallel()
 	rows := []hunks.Hunk{{File: "notes.txt", Side: "NEW", Start: 1, End: 3}}
@@ -115,10 +100,6 @@ func TestAnchorSwappedSpan(t *testing.T) {
 	}
 }
 
-// TestAnchorOverflowKeepsWithWarning proves a digit string that does not fit
-// in an int takes the non-numeric anchor path: the comment is kept inline and
-// the exact warning is pinned, never a wrapped span. Leading zeros stay
-// numeric, and a sign stays non-numeric.
 func TestAnchorOverflowKeepsWithWarning(t *testing.T) {
 	t.Parallel()
 	rows := []hunks.Hunk{{File: "notes.txt", Side: "NEW", Start: 1, End: 3}}
@@ -161,8 +142,6 @@ func checkAnchorKept(t *testing.T, rows []hunks.Hunk, line string) {
 	}
 }
 
-// TestAnchorLeftOldSide proves LEFT anchors validate against the OLD side:
-// a line inside an OLD hunk keeps, the same line with no OLD hunk moves.
 func TestAnchorLeftOldSide(t *testing.T) {
 	t.Parallel()
 	old := []hunks.Hunk{{File: "notes.txt", Side: "OLD", Start: 1, End: 3}}
@@ -178,9 +157,6 @@ func TestAnchorLeftOldSide(t *testing.T) {
 	}
 }
 
-// TestAnchorHunkIndexIsBuiltOncePerMerge proves a merge builds the hunk index
-// once, not once per finding. It swaps the builder, so it does not run in
-// parallel.
 func TestAnchorHunkIndexIsBuiltOncePerMerge(t *testing.T) {
 	builds, build := 0, loadHunkRows
 	t.Cleanup(func() { loadHunkRows = build })

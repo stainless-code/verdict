@@ -41,9 +41,6 @@ func snapshotTree(t *testing.T, root string) map[string]string {
 	return files
 }
 
-// TestDryRunWritesNothing proves a clean dry run reports what would record
-// while leaving every byte of the bundle unchanged.
-//
 //nolint:cyclop,gocognit,revive // the dry-run assertions read as one block
 func TestDryRunWritesNothing(t *testing.T) {
 	bundle(t, "local-dry", reviewJSON(""))
@@ -88,8 +85,6 @@ func TestDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-// TestDryRunAndRecordShareProblems proves both modes refuse with byte-identical
-// review-input problems and write nothing.
 func TestDryRunAndRecordShareProblems(t *testing.T) {
 	bad := `{"schema_version":"1","body":"` + checkBody + `","approved":false,` +
 		`"comments":[{"path":"notes.txt","line":2,"body":"x","rigor":"walked","brief":{"outcome":"Reject duplicate deliveries before anything is enqueued.","questions":"why"}}]}`
@@ -111,8 +106,6 @@ func TestDryRunAndRecordShareProblems(t *testing.T) {
 	}
 }
 
-// TestDryRunRefusesTruncatedError proves an error past the 50-problem cap still
-// refuses, with the total count in the message.
 func TestPRBundleDryRun(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

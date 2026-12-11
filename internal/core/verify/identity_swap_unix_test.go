@@ -14,8 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// swapCheckout answers git's two share questions and, the first time, makes the
-// checkout anew.
 type swapCheckout struct {
 	t    *testing.T
 	root string
@@ -27,12 +25,9 @@ func (c *swapCheckout) Run(context.Context, *core.Command) (core.Result, error) 
 		c.done = true
 		testenv.Recreate(c.t, c.root)
 	}
-	// ls-files prints nothing (untracked); check-ignore exits 0 (ignored).
 	return core.Result{}, nil
 }
 
-// TestSharesRefuseACheckoutMadeAgainBetweenTwoEntries proves every entry is
-// checked against the checkout the first one was, not one that replaced it.
 func TestSharesRefuseACheckoutMadeAgainBetweenTwoEntries(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(resolvedTemp(t), "checkout")
@@ -47,17 +42,12 @@ func TestSharesRefuseACheckoutMadeAgainBetweenTwoEntries(t *testing.T) {
 	}
 }
 
-// TestPinShareRefusesAComponentMadeAgain proves each directory on the way to a
-// share is opened as the one its entry named. It is not parallel: it replaces
-// the seam every share passes through.
 func TestPinShareRefusesAComponentMadeAgain(t *testing.T) {
 	for _, swap := range []string{"deps", "deps/inner"} {
 		t.Run(swap, func(t *testing.T) { assertPinShareRefuses(t, swap) })
 	}
 }
 
-// assertPinShareRefuses pins deps/inner while swap is made again between its
-// stat and its open.
 func assertPinShareRefuses(t *testing.T, swap string) {
 	t.Helper()
 	root := resolvedTemp(t)
@@ -83,8 +73,6 @@ func assertPinShareRefuses(t *testing.T, swap string) {
 	}
 }
 
-// TestAGitLocationMadeAgainIsNotProtected proves what the scan allows a link
-// into is the location it listed, not one made since.
 func TestAGitLocationMadeAgainIsNotProtected(t *testing.T) {
 	t.Parallel()
 	dir := resolvedTemp(t)
@@ -106,8 +94,6 @@ func TestAGitLocationMadeAgainIsNotProtected(t *testing.T) {
 	}
 }
 
-// TestABundleMadeAgainRefusesTheReceipt proves the pinned root keeps the
-// bundle's identity its own: a directory made in its place is another one.
 func TestABundleMadeAgainRefusesTheReceipt(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(resolvedTemp(t), "bundle")
@@ -123,7 +109,6 @@ func TestABundleMadeAgainRefusesTheReceipt(t *testing.T) {
 	}
 }
 
-// resolvedTemp is a temp directory under its physical name.
 func resolvedTemp(t *testing.T) string {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())

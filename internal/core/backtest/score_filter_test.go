@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/corpus/corpustest"
 )
 
-// TestScoreFiltersDiffSpelledPhrase proves backtest score grades through the
-// replay bundle's diff: a finding that names only the phrase the diff carries
-// is unmatched, while the same finding names the defect against a control diff.
 func TestScoreFiltersDiffSpelledPhrase(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -45,8 +42,6 @@ func checkScoreFilter(t *testing.T, diff, body string, want int) {
 	}
 }
 
-// writeRaceScoreRun plants one replayed candidate whose mined bug is a race on
-// the fixture's added line.
 func writeRaceScoreRun(t *testing.T, root, bundle string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(root, ".verdict", "backtest", "s1", "prs", "001"), 0o755); err != nil {

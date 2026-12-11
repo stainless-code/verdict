@@ -12,8 +12,7 @@ import (
 	"github.com/stainless-code/verdict/internal/validation"
 )
 
-// ValidationResult is what the shared merge read and applied: the receipt both
-// verbs store, plus the violations post refuses on in gate mode.
+// ValidationResult is what the shared merge read and applied.
 type ValidationResult struct {
 	Hash       *string
 	Floors     core.RigorFloors

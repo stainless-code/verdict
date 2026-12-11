@@ -20,37 +20,22 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// coverageSlug names the local bundle every gate case records into.
 const coverageSlug = "local-cov"
 
-// coverageHead is the head SHA the fixture bundle was fetched at.
 const coverageHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-// coverageTree is the content tree of coverageHead the post tests' git answers.
 const coverageTree = "8888888888888888888888888888888888888888"
 
-// coverageLinePrefix is the one body line a partial attestation adds.
 const coverageLinePrefix = "> ⚠️ coverage:"
 
-// codeCoverageIncomplete is the refusal code the coverage gate raises.
 const codeCoverageIncomplete = "coverage-incomplete"
 
-// coverageDiff changes notes.txt across one hunk on both sides, so the
-// evaluator unions OLD 1-3 with NEW 1-3 and the bundle has three changed
-// lines: `all` attests 3/3 and `1-2` leaves exactly `notes.txt:3` unattested.
 const coverageDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
-// generatedDiff changes only a generated path: the evaluator counts the file
-// exempt and measures nothing, so `percent` must stay null, never 0.
 const generatedDiff = "diff --git a/dist/app.min.js b/dist/app.min.js\nindex 3333333..4444444 100644\n" +
 	"--- a/dist/app.min.js\n+++ b/dist/app.min.js\n@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
-// coverageReview builds one one-comment review for the given path, with extra
-// as the top-level fragment carrying (or omitting) the coverage[] attestation.
-// The review also carries the read receipt the bundle's one changed hunk needs:
-// a review that attests coverage but receipts nothing is insufficient, so the
-// receipts are what let a fixture reach the gate it is testing.
 func coverageReview(path, extra string) string {
 	receipts := `"receipts":[{"hunk":"` + path + `\tNEW\t1\t3","quote":"new line"}],`
 	return `{"schema_version":"1","body":"> [!IMPORTANT]\n> Gate fixture body with enough length to pass.","approved":false,` +
@@ -58,14 +43,10 @@ func coverageReview(path, extra string) string {
 		`"body":"Cited finding here with enough substance.","rigor":"walked","severity":"important"}]}`
 }
 
-// partialCoverage attests lines 1-2 of the three-line notes.txt fixture.
 func partialCoverage() string {
 	return coverageReview("notes.txt", `"coverage":[{"file":"notes.txt","ranges":"1-2"}],`)
 }
 
-// coverageBundle writes the local fixture bundle — source, diff, hunk
-// snapshot, review — and makes it the working directory, so every relative
-// path the merge reads or writes lands in this test's temp tree.
 func coverageBundle(t *testing.T, diff, review string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -78,10 +59,6 @@ func coverageBundle(t *testing.T, diff, review string) {
 	seedControls(t, dir)
 }
 
-// mergeCoverage runs the shared merge over the fixture bundle the way the
-// record and post services do: the normalized review, the bundle's controls
-// snapshot, and the injected runtime. It returns the merged body, the
-// warnings the merge emitted, and the raw error.
 func mergeCoverage(t *testing.T, require bool) (string, []string, error) {
 	t.Helper()
 	dir := ".verdict/state/" + coverageSlug
@@ -114,8 +91,6 @@ func mergeCoverage(t *testing.T, require bool) (string, []string, error) {
 	return res.Body, c.Warnings, merr
 }
 
-// runCoverage runs the record service over the fixture bundle: the full path
-// that would write the findings store, so a refused run's writes are graded.
 func runCoverage(t *testing.T, require, dryRun bool) *core.RefusalError {
 	t.Helper()
 	c := &testkit.Collector{}
@@ -126,7 +101,6 @@ func runCoverage(t *testing.T, require, dryRun bool) *core.RefusalError {
 	return ref
 }
 
-// coverageRefusal unwraps the typed refusal a gate case expects.
 func coverageRefusal(t *testing.T, err error) *core.RefusalError {
 	t.Helper()
 	var ref *core.RefusalError
@@ -139,8 +113,6 @@ func coverageRefusal(t *testing.T, err error) *core.RefusalError {
 	return ref
 }
 
-// coverageWarnings keeps only the warnings the coverage surface emitted, so a
-// case grades the gate's own voice instead of every warning in the run.
 func coverageWarnings(warns []string) []string {
 	var out []string
 	for _, w := range warns {
@@ -151,7 +123,6 @@ func coverageWarnings(warns []string) []string {
 	return out
 }
 
-// coverageBodyLines returns the body's machine-built coverage lines.
 func coverageBodyLines(body string) []string {
 	var out []string
 	for line := range strings.SplitSeq(body, "\n") {
@@ -162,7 +133,6 @@ func coverageBodyLines(body string) []string {
 	return out
 }
 
-// decodeObject decodes one written JSON artifact into its property map.
 func decodeObject(t *testing.T, path string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -176,9 +146,6 @@ func decodeObject(t *testing.T, path string) map[string]any {
 	return doc
 }
 
-// TestMergeCoverageGateRefusesAbsentAttestation pins criterion 1: the opt-in
-// gate refuses a review with no coverage[] key at all, typed, naming the
-// missing attestation rather than a bogus percentage.
 func TestMergeCoverageGateRefusesAbsentAttestation(t *testing.T) {
 	coverageBundle(t, coverageDiff, coverageReview("notes.txt", ""))
 	_, warns, err := mergeCoverage(t, true)
@@ -191,10 +158,6 @@ func TestMergeCoverageGateRefusesAbsentAttestation(t *testing.T) {
 	}
 }
 
-// TestMergeCoverageGateRefusesAnEmptyChunkAttestation proves the opt-in gate
-// grades a chunked bundle on chunks[]: an attestation that names no chunk —
-// the key false — refuses coverage-incomplete instead of passing the gate it
-// would fail.
 func TestMergeCoverageGateRefusesAnEmptyChunkAttestation(t *testing.T) {
 	coverageBundle(t, coverageDiff, coverageReview("notes.txt", `"chunks":false,`))
 	testkit.WriteFile(t, ".verdict/state/"+coverageSlug+"/chunks/manifest.json", `{"chunks":[{"name":"chunk-01"}]}`)
@@ -205,27 +168,17 @@ func TestMergeCoverageGateRefusesAnEmptyChunkAttestation(t *testing.T) {
 	}
 }
 
-// TestMergeCoverageGateRefusesPartialAttestation pins criterion 2's refusal
-// half: a partial attestation refuses and names the unattested ranges, so the
-// operator can act without another verb. Duplicate entries for one file union
-// first, so a repeated claim cannot hide the range it never covered.
 func TestMergeCoverageGateRefusesPartialAttestation(t *testing.T) {
 	coverageBundle(t, coverageDiff, coverageReview("notes.txt",
 		`"coverage":[{"file":"notes.txt","ranges":"1-2"},{"file":"notes.txt","ranges":"2"}],`))
 	_, _, err := mergeCoverage(t, true)
 	ref := coverageRefusal(t, err)
-	// Literal, not a re-render of the message: the basis names what the number
-	// counts, so a shorter "changed lines" phrasing must fail this case.
 	want := "coverage-incomplete: 66% of full hunk spans, both sides and context attested (2/3); unattested: notes.txt:3"
 	if ref.Message != want {
 		t.Errorf("message = %q, want %q", ref.Message, want)
 	}
 }
 
-// TestCoverageRefusalKeepsThePriorStore pins criterion 2's write half: the
-// refusal is raised before any store write, so a refused run leaves the prior
-// findings.json byte-identical and writes no record artifact, with and
-// without --dry-run.
 func TestCoverageRefusalKeepsThePriorStore(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -240,9 +193,6 @@ func TestCoverageRefusalKeepsThePriorStore(t *testing.T) {
 	}
 }
 
-// TestMergeCoverageGateAcceptsComplete pins criterion 3: a 100% attestation
-// merges, and neither the body line nor the summary warning fires — a
-// complete review reads exactly as a legacy one.
 func TestMergeCoverageGateAcceptsComplete(t *testing.T) {
 	coverageBundle(t, coverageDiff, coverageReview("notes.txt", `"coverage":[{"file":"notes.txt","ranges":"all"}],`))
 	body, warns, err := mergeCoverage(t, true)
@@ -257,9 +207,6 @@ func TestMergeCoverageGateAcceptsComplete(t *testing.T) {
 	}
 }
 
-// TestMergeCoveragePartialWarnsOnceAndAddsOneLine pins criterion 6: the
-// default posture — no flag — warns exactly once and adds exactly one body
-// line, and that line sits before the footer the operator reads last.
 func TestMergeCoveragePartialWarnsOnceAndAddsOneLine(t *testing.T) {
 	coverageBundle(t, coverageDiff, partialCoverage())
 	body, warns, err := mergeCoverage(t, false)
@@ -282,9 +229,6 @@ func TestMergeCoveragePartialWarnsOnceAndAddsOneLine(t *testing.T) {
 	}
 }
 
-// TestMergeCoverageAbsentChangesNothing pins criterion 7: a review with no
-// coverage key is the pre-feature review — no body line, no warning, and the
-// summary still reports the attestation absent.
 func TestMergeCoverageAbsentChangesNothing(t *testing.T) {
 	coverageBundle(t, coverageDiff, coverageReview("notes.txt", ""))
 	body, warns, err := mergeCoverage(t, false)
@@ -299,9 +243,6 @@ func TestMergeCoverageAbsentChangesNothing(t *testing.T) {
 	}
 }
 
-// TestCoverageReceiptStoredOnlyWhenAttested pins criterion 8's record half:
-// record.json carries `coverage` only when the attestation was present, and
-// an exempt-only bundle stores `percent: null`, never 0.
 func TestCoverageReceiptStoredOnlyWhenAttested(t *testing.T) {
 	cases := []struct {
 		coverage map[string]any
@@ -347,9 +288,6 @@ func TestCoverageReceiptStoredOnlyWhenAttested(t *testing.T) {
 	}
 }
 
-// postCoverageBundle writes the provider bundle post merges: PR.json states
-// the head/base pair the run state binds, and the diff/review pair is the
-// same coverage fixture record uses.
 func postCoverageBundle(t *testing.T, review string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -361,15 +299,10 @@ func postCoverageBundle(t *testing.T, review string) {
 	seedControls(t, dir)
 }
 
-// postCommanderStub answers the four gh calls a post run makes, routed by the
-// argv substring that identifies each: no case depends on the post package's
-// private filter string.
 type postCommanderStub struct {
 	t *testing.T
 }
 
-// Run answers one scripted gh call; an unrecognized argv fails the test
-// instead of silently reaching a real forge.
 func (c *postCommanderStub) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	c.t.Helper()
 	argv := strings.Join(cmd.Argv, " ")
@@ -391,8 +324,6 @@ func (c *postCommanderStub) Run(_ context.Context, cmd *core.Command) (core.Resu
 	}
 }
 
-// postRequest builds the post request the adapter would pass the service, over
-// the scripted commander and this test's clock.
 func postRequest(t *testing.T, flags postcore.Flags) *postcore.Request {
 	t.Helper()
 	root := ""
@@ -412,9 +343,6 @@ func postRequest(t *testing.T, flags postcore.Flags) *postcore.Request {
 	}
 }
 
-// TestPostCoverageGateIgnoresForce pins criterion 5: post's --force bypasses
-// the binding gates, never the coverage refusal — the gate is raised in the
-// shared merge, so force has nothing to skip.
 func TestPostCoverageGateIgnoresForce(t *testing.T) {
 	postCoverageBundle(t, partialCoverage())
 	_, ref := postcore.Run(context.Background(), postRequest(t, postcore.Flags{
@@ -466,9 +394,6 @@ func assertRangeTypeRefusal(t *testing.T, verb string, ref *core.RefusalError) {
 	}
 }
 
-// TestPostReceiptCarriesCoverageOnlyWhenAttested pins criterion 8's post half:
-// post.json carries `coverage` only when the attestation was present, and the
-// stored receipt is the one the merge measured.
 func TestPostReceiptCarriesCoverageOnlyWhenAttested(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -494,9 +419,6 @@ func TestPostReceiptCarriesCoverageOnlyWhenAttested(t *testing.T) {
 	}
 }
 
-// assertRefusalKeepsPriorStore runs one refused coverage gate and proves the
-// store was not touched: the prior findings.json survives byte for byte and no
-// record.json appears.
 func assertRefusalKeepsPriorStore(t *testing.T, dryRun bool) {
 	t.Helper()
 	coverageBundle(t, coverageDiff, partialCoverage())
@@ -517,8 +439,6 @@ func assertRefusalKeepsPriorStore(t *testing.T, dryRun bool) {
 	}
 }
 
-// assertStoredCoverage checks the stored coverage object for presence and, when
-// present, every expected field. want == nil accepts the object as stored.
 func assertStoredCoverage(t *testing.T, stored map[string]any, wantKey bool, want map[string]any) {
 	t.Helper()
 	cov, present := stored["coverage"]
@@ -539,10 +459,6 @@ func assertStoredCoverage(t *testing.T, stored map[string]any, wantKey bool, wan
 	}
 }
 
-// TestCoverageGateRequiresTheChunkAttestation proves run --require-coverage's
-// gate treats a chunked bundle's absent chunks[] as the coverage gap the
-// default gate fails on, so a repair round asks for it, and accepts a review
-// that carries it.
 func TestCoverageGateRequiresTheChunkAttestation(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

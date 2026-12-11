@@ -16,37 +16,15 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// Runner runs one process with separated stdout/stderr capture for the read,
-// fetch, post, fix, init, and threads verbs: the `gh` reads
-// stdout while probe stderr stages beside the bundle, so the two streams must
-// not mix the way the [Watchdog]'s combined proof capture does. Stdout keeps
-// its head (callers parse it as a complete document) and stderr keeps its tail
-// (the real error survives), both bounded by the runner's cap.
-//
-// Spawn failures come back as errors; completed processes — any exit code —
-// come back as results with the wait code, so callers map non-zero
-// exits to their verb's warn-or-refuse posture instead of unpacking an error
-// (GO-EXEC-05). An over-cap stdout returns [core.OutputCappedError]: the
-// captured head cannot stand in for the whole document. A context deadline
-// that kills the tree records itself in [core.Result.TimedOut], so a caller
-// reads the kill instead of inferring one from the clock. A context that ends
-// after the leader exited, with Run still waiting, ends what the leader left in
-// its tree and records no timeout.
-//
-// The zero value is the read-verb posture: [ReadOutputCap], no missing-tool
-// pre-check, and inherits the caller's stdin. The fetch and scaffold verbs
-// pass their own cap and opt into the pre-check.
+// Runner runs one process with separated stdout and stderr capture. Spawn
+// failures come back as errors; completed processes, any exit code, as results.
+// An over-cap stdout returns [core.OutputCappedError].
 type Runner struct {
-	// Stdin feeds commands that leave [core.Command.Stdin] nil. Nil (the
-	// default) inherits this process's stdin, exactly like os/exec.
+	// Stdin feeds commands that leave [core.Command.Stdin] nil.
 	Stdin io.Reader
-	// OutputCap is the per-stream capture cap for commands that leave
-	// [core.Command.OutputCap] unset; 0 or negative uses [ReadOutputCap].
+	// OutputCap is the default per-stream capture cap; 0 or negative uses [ReadOutputCap].
 	OutputCap int
-	// MissingTool pre-checks argv[0] and returns [core.MissingToolError]
-	// when it does not resolve, so the adapter prints the frozen
-	// `missing: <tool>` line with no envelope. The verbs that can shell out
-	// before any progress output opt in.
+	// MissingTool returns [core.MissingToolError] when argv[0] does not resolve.
 	MissingTool bool
 }
 
@@ -79,7 +57,6 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	proc.WaitDelay = waitDelay
 	if err := childenv.Apply(proc); err != nil {
 		err = fmt.Errorf("%s: %w", argv[0], err)
-		// Callers that read only the streams still show why.
 		return core.Result{Stderr: err.Error()}, err //nolint:wrapcheck // spawn message assembled here
 	}
 	if err := setGroup(proc, cmd.NewSession); err != nil {
@@ -108,8 +85,6 @@ func (r Runner) Run(ctx context.Context, cmd *core.Command) (core.Result, error)
 	return res, err
 }
 
-// waitResult renders one collected process: its streams, its wait code, and
-// the over-cap refusal a truncated stdout earns.
 func waitResult(cmd *core.Command, proc *osexec.Cmd, runErr error,
 	stdout, stderr *boundedBuffer, limit int, timedOut bool,
 ) (core.Result, error) {
@@ -132,9 +107,6 @@ func waitResult(cmd *core.Command, proc *osexec.Cmd, runErr error,
 	return res, nil
 }
 
-// runnerCancel is the Runner's Cancel hook: [cancelHook], plus the end of what
-// an already exited leader left in its group. The [canceller] calls it only
-// while the leader is uncollected, so the group id is still its own.
 func runnerCancel(ctx context.Context, proc *osexec.Cmd, grace time.Duration, expired *atomic.Bool) func() error {
 	cancel := cancelHook(ctx, proc, grace, expired)
 	return func() error {
@@ -146,18 +118,12 @@ func runnerCancel(ctx context.Context, proc *osexec.Cmd, grace time.Duration, ex
 	}
 }
 
-// endLeftBehind ends the tree of an exited leader when the context has ended,
-// before that leader is collected: the Runner has no sweep to end a descendant
-// later.
 func endLeftBehind(ctx context.Context, proc *osexec.Cmd, grace time.Duration) {
 	if ctx.Err() != nil && treeSignalable(proc) {
 		terminateGroup(proc, grace)
 	}
 }
 
-// argv is the argv Run spawns: the tool must resolve when MissingTool is set,
-// and every gh and glab call names the target's host itself, so GH_HOST,
-// GITLAB_HOST and the CLIs' default host cannot route it elsewhere.
 func (r Runner) argv(ctx context.Context, cmd *core.Command) ([]string, error) {
 	if err := r.precheck(cmd.Argv[0]); err != nil {
 		return nil, err
@@ -177,15 +143,10 @@ func (r Runner) argv(ctx context.Context, cmd *core.Command) ([]string, error) {
 	return argv, nil
 }
 
-// childEnviron is the environment the child is about to receive: the
-// command's own Env, else the one it inherits. exec.Cmd.Environ reports it,
-// so the glab endpoint check (core.GlabEndpointConflict) sees what glab will.
 func childEnviron(cmd *core.Command) []string {
 	return (&osexec.Cmd{Env: cmd.Env, Dir: cmd.Dir}).Environ()
 }
 
-// envLookup reads one variable out of an environment list; a later entry
-// wins, as it does for the child.
 func envLookup(env []string) func(string) string {
 	return func(name string) string {
 		value := ""
@@ -198,8 +159,6 @@ func envLookup(env []string) func(string) string {
 	}
 }
 
-// sameEnvName compares variable names the way the OS does: Windows ignores
-// case.
 func sameEnvName(a, b string) bool {
 	if runtime.GOOS == "windows" {
 		return strings.EqualFold(a, b)
@@ -207,8 +166,6 @@ func sameEnvName(a, b string) bool {
 	return a == b
 }
 
-// commandStdin is the command's own stdin when it sets one, else the
-// runner's fallback (nil inherits this process's stdin, like os/exec).
 func commandStdin(cmd *core.Command, fallback io.Reader) io.Reader {
 	if cmd.Stdin != nil {
 		return cmd.Stdin
@@ -216,9 +173,6 @@ func commandStdin(cmd *core.Command, fallback io.Reader) io.Reader {
 	return fallback
 }
 
-// startTree starts proc in its own process group and arms group termination,
-// releasing the group handle on either failure: a spawn error or a Windows
-// job-assignment error leaves nothing for the caller to wait on or kill.
 func startTree(proc *osexec.Cmd) error {
 	if err := proc.Start(); err != nil {
 		releaseTree(proc)
@@ -249,10 +203,7 @@ func (r Runner) captureCap(cmd *core.Command) int {
 	return outputCap(cmd.OutputCap, dflt)
 }
 
-// LookPath reports whether tool resolves, returning
-// [core.MissingToolError] when it does not. Fetch calls it before its
-// first spawn so the missing-tool line precedes any progress output,
-// like every other tool gate.
+// LookPath returns [core.MissingToolError] when tool does not resolve.
 func (Runner) LookPath(tool string) error {
 	if _, err := osexec.LookPath(tool); err != nil {
 		return &core.MissingToolError{Tool: tool}
@@ -260,17 +211,14 @@ func (Runner) LookPath(tool string) error {
 	return nil
 }
 
-// Gh runs ["gh", args...] through cmdr, returning the captured streams.
-// ok is false when the commander is missing, the spawn fails, or gh exits
-// nonzero — callers map that to their verb's warn-or-refuse posture, the
-// way readcommon.Gh's error return mapped before the core move.
+// Gh runs ["gh", args...] through cmdr. ok is false when the commander is nil,
+// the spawn fails, or gh exits nonzero.
 func Gh(ctx context.Context, cmdr core.Commander, args ...string) (stdout, stderr string, ok bool) {
 	return Host(ctx, cmdr, ghBin, args...)
 }
 
-// Host runs one host CLI (gh, glab, az, cafe) with exactly the given argv and
-// the same ok contract as [Gh], so a verb that preflights a non-GitHub host
-// shares one call shape instead of re-deriving it.
+// Host runs one host CLI with exactly the given argv and the same ok contract
+// as [Gh].
 func Host(ctx context.Context, cmdr core.Commander, bin string, args ...string) (stdout, stderr string, ok bool) {
 	if cmdr == nil {
 		return "", "", false
@@ -287,8 +235,6 @@ const (
 	glabBin = "glab"
 )
 
-// pinned is the program to run for argv0: the command's resolved Path when
-// argv0 is still its own Argv[0], else argv0 itself.
 func pinned(cmd *core.Command, argv0 string) string {
 	if cmd.Path != "" && argv0 == cmd.Argv[0] {
 		return cmd.Path

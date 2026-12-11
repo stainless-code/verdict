@@ -11,19 +11,11 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
-// relaunchMarker is in the argv of the one command a [relaunchBwrap] shim
-// meters, so the probes the sandbox runs for itself pass through unmetered.
 const relaunchMarker = "verdict-relaunch-marker"
 
-// bwrapMountRace is what bubblewrap prints when an entry the host removed
-// between its look and its mount fails the launch.
 const bwrapMountRace = "bwrap: Can't bind mount /oldroot/h/x on /newroot/h/x: " +
 	"Unable to mount source on destination: No such file or directory"
 
-// relaunchBwrap puts a `bwrap` first on PATH that ends the first failFirst
-// launches of the metered command the way that race does, before anything
-// starts, and runs the real one for every other. It returns the file counting
-// the metered launches.
 func relaunchBwrap(t *testing.T, failFirst int, message string) (launches string) {
 	t.Helper()
 	bwrapPath, err := exec.LookPath("bwrap")
@@ -67,9 +59,6 @@ func launchCount(t *testing.T, path string) int {
 	return n
 }
 
-// TestBwrapMakesALaunchAgainThatEndedBeforeTheCommandStarted proves a launch
-// bubblewrap failed on a mount, a command never started, is made again and the
-// failure is not the command's output.
 func TestBwrapMakesALaunchAgainThatEndedBeforeTheCommandStarted(t *testing.T) {
 	requireBwrap(t)
 	launches := relaunchBwrap(t, 1, bwrapMountRace)
@@ -87,9 +76,6 @@ func TestBwrapMakesALaunchAgainThatEndedBeforeTheCommandStarted(t *testing.T) {
 	}
 }
 
-// TestBwrapGivesUpOnALaunchThatKeepsEndingBeforeTheCommandStarts proves the
-// launches are bounded: a bubblewrap that cannot build the sandbox is not made
-// again forever.
 func TestBwrapGivesUpOnALaunchThatKeepsEndingBeforeTheCommandStarts(t *testing.T) {
 	requireBwrap(t)
 	launches := relaunchBwrap(t, 1000, bwrapMountRace)
@@ -106,9 +92,6 @@ func TestBwrapGivesUpOnALaunchThatKeepsEndingBeforeTheCommandStarts(t *testing.T
 	}
 }
 
-// TestBwrapDoesNotMakeALaunchAgainThatFailedForAnotherReason proves only a path
-// that vanished is waited out: a bubblewrap that cannot build the sandbox at
-// all fails the same way on the next try, and that failure stands at once.
 func TestBwrapDoesNotMakeALaunchAgainThatFailedForAnotherReason(t *testing.T) {
 	requireBwrap(t)
 	const refusal = "bwrap: No permissions to creating new namespace"
@@ -126,10 +109,6 @@ func TestBwrapDoesNotMakeALaunchAgainThatFailedForAnotherReason(t *testing.T) {
 	}
 }
 
-// TestBwrapDoesNotMakeACommandThatFailedAgain proves a command that started and
-// exited non-zero ran once: only a launch that ran nothing is repeated. The
-// command prints the very report a launch is made again for, so that it started
-// is all that stops the second launch.
 func TestBwrapDoesNotMakeACommandThatFailedAgain(t *testing.T) {
 	requireBwrap(t)
 	launches := relaunchBwrap(t, 0, bwrapMountRace)

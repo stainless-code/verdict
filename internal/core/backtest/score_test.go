@@ -16,14 +16,10 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// scoreRun is the fixture run every scoring case reads.
 const scoreRun = "s1"
 
-// scoreClock pins the response timestamp.
 func scoreClock() time.Time { return time.Date(2024, 2, 1, 12, 0, 0, 0, time.UTC) }
 
-// scoreFixture assembles the checked-in run tree into a temp repository:
-// scoring writes report.json, so the fixture itself stays pristine.
 func scoreFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -32,8 +28,6 @@ func scoreFixture(t *testing.T) string {
 	return root
 }
 
-// copyScoreTree copies every file under src into the same relative path
-// under dst.
 func copyScoreTree(t *testing.T, src, dst string) {
 	t.Helper()
 	walk := func(path string, entry fs.DirEntry, err error) error {
@@ -44,7 +38,6 @@ func copyScoreTree(t *testing.T, src, dst string) {
 	}
 }
 
-// copyScoreEntry copies one walked entry into the mirrored path.
 func copyScoreEntry(src, dst, path string, entry fs.DirEntry, err error) error {
 	if err != nil {
 		return err
@@ -64,7 +57,6 @@ func copyScoreEntry(src, dst, path string, entry fs.DirEntry, err error) error {
 	return os.WriteFile(target, raw, 0o644)
 }
 
-// runScoreOK runs the service against one copied fixture.
 func runScoreOK(t *testing.T, root string, rec *recorder) *ScoreResponse {
 	t.Helper()
 	resp, ref := RunScore(t.Context(), &ScoreRequest{
@@ -77,7 +69,6 @@ func runScoreOK(t *testing.T, root string, rec *recorder) *ScoreResponse {
 	return resp
 }
 
-// readScoreFile reads one artifact a scoring pass wrote.
 func readScoreFile(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -87,14 +78,10 @@ func readScoreFile(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// scoreReportPath is one run's report.json.
 func scoreReportPath(root, run string) string {
 	return filepath.Join(root, ".verdict", "backtest", run, "report.json")
 }
 
-// TestScoreGoldenRun pins report.json and the human lines against the
-// checked-in fixture, and proves the envelope data is the artifact's own
-// object.
 func TestScoreGoldenRun(t *testing.T) {
 	t.Parallel()
 	root := scoreFixture(t)
@@ -111,7 +98,6 @@ func TestScoreGoldenRun(t *testing.T) {
 	}
 }
 
-// scoreRefusalCase is one unscoreable run and the refusal it must produce.
 type scoreRefusalCase struct {
 	name   string
 	run    string
@@ -120,8 +106,6 @@ type scoreRefusalCase struct {
 	part   string
 }
 
-// TestScoreRefusesBadRuns proves each unscoreable run refuses with the code an
-// operator can act on.
 func TestScoreRefusesBadRuns(t *testing.T) {
 	t.Parallel()
 	tests := []scoreRefusalCase{
@@ -146,8 +130,6 @@ func TestScoreRefusesBadRuns(t *testing.T) {
 	}
 }
 
-// checkScoreRefusal proves one refusal's code, named cause, and that no
-// report was written.
 func checkScoreRefusal(t *testing.T, tc scoreRefusalCase) {
 	t.Helper()
 	root := scoreFixture(t)
@@ -169,8 +151,6 @@ func checkScoreRefusal(t *testing.T, tc scoreRefusalCase) {
 	}
 }
 
-// removeScoreRows deletes the replay records, leaving a mined but unreplayed
-// run.
 func removeScoreRows(t *testing.T, root string) {
 	t.Helper()
 	if err := os.RemoveAll(filepath.Join(root, ".verdict", "backtest", scoreRun, "prs")); err != nil {
@@ -178,9 +158,6 @@ func removeScoreRows(t *testing.T, root string) {
 	}
 }
 
-// TestScoreRefusalHintsNameTheBacktestStep proves the two score refusals do
-// not borrow the shared run-mismatch/corrupt-store hints: each printed step
-// rebuilds a backtest artifact and never deletes the run's replay bundles.
 func TestScoreRefusalHintsNameTheBacktestStep(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ code, hint string }{
@@ -200,8 +177,6 @@ func TestScoreRefusalHintsNameTheBacktestStep(t *testing.T) {
 	}
 }
 
-// stripScoreSignal rewrites the mine as one written before bugs recorded a
-// seed signal.
 func stripScoreSignal(t *testing.T, root string) {
 	t.Helper()
 	path := filepath.Join(root, ".verdict", "backtest", scoreRun, "mine.json")
@@ -209,7 +184,6 @@ func stripScoreSignal(t *testing.T, root string) {
 	writeTestFile(t, path, body)
 }
 
-// stripScoreBundle rewrites the first row so it names no bundle.
 func stripScoreBundle(t *testing.T, root string) {
 	t.Helper()
 	path := filepath.Join(root, ".verdict", "backtest", scoreRun, "prs", "001", "replay.json")
@@ -217,8 +191,6 @@ func stripScoreBundle(t *testing.T, root string) {
 	writeTestFile(t, path, body)
 }
 
-// stripScoreBundleToPath rewrites the first row so the bundle it names is a
-// traversal instead of one path element.
 func stripScoreBundleToPath(t *testing.T, root string) {
 	t.Helper()
 	path := filepath.Join(root, ".verdict", "backtest", scoreRun, "prs", "001", "replay.json")
@@ -226,8 +198,6 @@ func stripScoreBundleToPath(t *testing.T, root string) {
 	writeTestFile(t, path, body)
 }
 
-// removeScoreFindings deletes the first row's recorded review, leaving its
-// resume record pointing at a bundle with no findings.
 func removeScoreFindings(t *testing.T, root string) {
 	t.Helper()
 	path := filepath.Join(root, ".verdict", "state", "local-bt-1-s1", "findings.json")
@@ -236,13 +206,11 @@ func removeScoreFindings(t *testing.T, root string) {
 	}
 }
 
-// corruptScoreFindings writes bytes the findings store cannot decode.
 func corruptScoreFindings(t *testing.T, root string) {
 	t.Helper()
 	writeTestFile(t, filepath.Join(root, ".verdict", "state", "local-bt-1-s1", "findings.json"), "{")
 }
 
-// removeScoreDiff deletes the first bundle's reviewed diff.
 func removeScoreDiff(t *testing.T, root string) {
 	t.Helper()
 	if err := os.Remove(filepath.Join(root, ".verdict", "state", "local-bt-1-s1", "full.diff")); err != nil {
@@ -250,7 +218,6 @@ func removeScoreDiff(t *testing.T, root string) {
 	}
 }
 
-// emptyScoreDiff leaves only blank bytes where the reviewed diff should be.
 func emptyScoreDiff(t *testing.T, root string) {
 	t.Helper()
 	writeTestFile(t, filepath.Join(root, ".verdict", "state", "local-bt-1-s1", "full.diff"), "\n\n \t\n")
@@ -285,14 +252,11 @@ func TestScoreNamesReplayForABrokenReplayBundle(t *testing.T) {
 	}
 }
 
-// corruptScoreRow truncates one resume record.
 func corruptScoreRow(t *testing.T, root string) {
 	t.Helper()
 	writeTestFile(t, filepath.Join(root, ".verdict", "backtest", scoreRun, "prs", "001", "replay.json"), "{")
 }
 
-// remineScoreRow rewrites the head a recorded review names, so the mine no
-// longer carries its candidate.
 func remineScoreRow(t *testing.T, root string) {
 	t.Helper()
 	path := filepath.Join(root, ".verdict", "backtest", scoreRun, "prs", "001", "replay.json")
@@ -300,8 +264,6 @@ func remineScoreRow(t *testing.T, root string) {
 	writeTestFile(t, path, body)
 }
 
-// repeatScoreRow copies one resume record beside itself, so two rows name the
-// same candidate.
 func repeatScoreRow(t *testing.T, root string) {
 	t.Helper()
 	src := filepath.Join(root, ".verdict", "backtest", scoreRun, "prs", "001", "replay.json")
@@ -313,7 +275,6 @@ func repeatScoreRow(t *testing.T, root string) {
 	writeTestFile(t, filepath.Join(dst, "replay.json"), body)
 }
 
-// foreignScoreRow rewrites one record's run id, so it belongs to another run.
 func foreignScoreRow(t *testing.T, root string) {
 	t.Helper()
 	path := filepath.Join(root, ".verdict", "backtest", scoreRun, "prs", "001", "replay.json")
@@ -321,10 +282,6 @@ func foreignScoreRow(t *testing.T, root string) {
 	writeTestFile(t, path, body)
 }
 
-// TestScoreUnclassifiedBugIsNotMatchable proves the documented guarantee: a
-// finding that names the sentinel cannot turn an unclassified bug into a true
-// positive. The fixture already carries one at b.go:9, so the probe adds the
-// one finding that would match it.
 func TestScoreUnclassifiedBugIsNotMatchable(t *testing.T) {
 	t.Parallel()
 	root := scoreFixture(t)
@@ -341,8 +298,6 @@ func TestScoreUnclassifiedBugIsNotMatchable(t *testing.T) {
 	}
 }
 
-// addUnclassifiedFinding appends a finding on the unclassified bug's line,
-// naming the sentinel the way the matcher would read it.
 func addUnclassifiedFinding(t *testing.T, root string) {
 	t.Helper()
 	path := filepath.Join(root, ".verdict", "state", "local-bt-2-s1", "findings.json")
@@ -363,9 +318,6 @@ func addUnclassifiedFinding(t *testing.T, root string) {
 	writeTestFile(t, path, body)
 }
 
-// TestScoreEmptyMineReportsZero proves a mined run with no candidates scores
-// as a zero report instead of refusing: replay writes no prs directory for an
-// empty candidate list, so "never replayed" would misread a completed run.
 func TestScoreEmptyMineReportsZero(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -395,8 +347,6 @@ func TestScoreEmptyMineReportsZero(t *testing.T) {
 	}
 }
 
-// TestScoreNoReviewsReportsUnmeasured proves a run whose every row failed
-// writes a report of nulls and counts the candidates it could not score.
 func TestScoreNoReviewsReportsUnmeasured(t *testing.T) {
 	t.Parallel()
 	root := scoreFixture(t)
@@ -422,7 +372,6 @@ func TestScoreNoReviewsReportsUnmeasured(t *testing.T) {
 	}
 }
 
-// checkUnmeasured proves every rate and the spend read null, never zero.
 func checkUnmeasured(t *testing.T, data *ScoreReport) {
 	t.Helper()
 	if data.CatchRate != nil || data.OffTargetPerPR != nil || data.CostPerReviewUSD != nil || data.Spend.USD != nil {
@@ -435,9 +384,6 @@ func checkUnmeasured(t *testing.T, data *ScoreReport) {
 	}
 }
 
-// TestScoreUnpricedReviewsNullTheCost proves a run that priced nothing reports
-// an unknown cost per review and a null spend total, with the unpriced count
-// left as the mark that a later partial sum is a lower bound.
 func TestScoreUnpricedReviewsNullTheCost(t *testing.T) {
 	t.Parallel()
 	root := scoreFixture(t)
@@ -457,8 +403,6 @@ func TestScoreUnpricedReviewsNullTheCost(t *testing.T) {
 	}
 }
 
-// TestScoreIsAPureReadOfTheRun proves scoring writes report.json and nothing
-// else: no bundle, no corpus-* store, no fixture byte touched.
 func TestScoreIsAPureReadOfTheRun(t *testing.T) {
 	t.Parallel()
 	root := scoreFixture(t)
@@ -481,7 +425,6 @@ func TestScoreIsAPureReadOfTheRun(t *testing.T) {
 	}
 }
 
-// scoreTree snapshots every file's bytes under root.
 func scoreTree(t *testing.T, root string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -494,7 +437,6 @@ func scoreTree(t *testing.T, root string) map[string]string {
 	return out
 }
 
-// scoreEntry records one walked file's bytes.
 func scoreEntry(root string, out map[string]string, path string, entry fs.DirEntry, err error) error {
 	if err != nil || entry.IsDir() {
 		return err
@@ -511,7 +453,6 @@ func scoreEntry(root string, out map[string]string, path string, entry fs.DirEnt
 	return nil
 }
 
-// mapsEqual compares two snapshots by key and bytes.
 func mapsEqual(a, b map[string]string) bool {
 	if len(a) != len(b) {
 		return false
@@ -524,8 +465,6 @@ func mapsEqual(a, b map[string]string) bool {
 	return true
 }
 
-// failAllRows rewrites every resume record as an agent failure, the shape a
-// replay writes when no review was recorded.
 func failAllRows(t *testing.T, root string) {
 	t.Helper()
 	dir := filepath.Join(root, ".verdict", "backtest", scoreRun, "prs")
@@ -540,19 +479,12 @@ func failAllRows(t *testing.T, root string) {
 	}
 }
 
-// TestScoreHonorsCancellationDuringThePass proves a cancel after the start
-// check stops the pass: the first row is refused before its review is graded,
-// and a cancel after the last review suppresses the report. The first case
-// carries a missing findings file, so grading it would refuse with
-// backtest-row-stale unless the per-row cancel check fires first.
 func TestScoreHonorsCancellationDuringThePass(t *testing.T) {
 	t.Parallel()
 	t.Run("between reviews", func(t *testing.T) { checkScoreCanceled(t, 2, removeScoreFindings) })
 	t.Run("before the report", func(t *testing.T) { checkScoreCanceled(t, 4, nil) })
 }
 
-// checkScoreCanceled proves one mid-pass cancel refuses with the frozen score
-// text and writes no report.
 func checkScoreCanceled(t *testing.T, after int, mutate func(t *testing.T, root string)) {
 	t.Helper()
 	root := scoreFixture(t)
@@ -571,24 +503,17 @@ func checkScoreCanceled(t *testing.T, after int, mutate func(t *testing.T, root 
 	}
 }
 
-// cancelAfterContext reports cancellation on the Nth Err call, so a test can
-// interrupt a pass without racing a goroutine. It is [context.Background]
-// with Err overridden; no pass in the test reads the other three methods.
 type cancelAfterContext struct {
 	after int
 	calls int
 }
 
-// Deadline implements [context.Context].
 func (c *cancelAfterContext) Deadline() (time.Time, bool) { return time.Time{}, false }
 
-// Done implements [context.Context].
 func (c *cancelAfterContext) Done() <-chan struct{} { return nil }
 
-// Value implements [context.Context].
 func (c *cancelAfterContext) Value(any) any { return nil }
 
-// Err implements [context.Context].
 func (c *cancelAfterContext) Err() error {
 	c.calls++
 	if c.calls >= c.after {
@@ -597,8 +522,6 @@ func (c *cancelAfterContext) Err() error {
 	return nil
 }
 
-// TestScoreCancelReportsTheScoreVerb proves an interrupted pass reports the
-// score's own cancel text and writes no report.
 func TestScoreCancelReportsTheScoreVerb(t *testing.T) {
 	t.Parallel()
 	root := scoreFixture(t)

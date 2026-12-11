@@ -22,7 +22,6 @@ func TestCheckedOutputReceipt(t *testing.T) {
 	}
 }
 
-// truncationReceipt is the exact bytes ScanCut emits on a capped source scan.
 var truncationReceipt = jq.PrettyOrdered(core.Wire(core.ScanCut(true, 100)))
 
 func writeTruncation(t *testing.T) {
@@ -30,9 +29,6 @@ func writeTruncation(t *testing.T) {
 	writeFile(t, ".verdict/state/5101/truncation.json", truncationReceipt)
 }
 
-// TestNextCarriesBundleReceipt proves next restates a truncated bundle's
-// source receipt over its result: the reason survives, returned counts the
-// one finding next serves, and the scan's total and continuation do not.
 func TestNextCarriesBundleReceipt(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
 	writeTruncation(t)
@@ -49,9 +45,6 @@ func TestNextCarriesBundleReceipt(t *testing.T) {
 	}
 }
 
-// TestNextEmptyUnderTruncationSaysSo proves an empty next over a truncated
-// store is a success envelope with truncated:true returned:0 and a next line
-// that stops the caller reading the miss as proof of absence.
 func TestNextEmptyUnderTruncationSaysSo(t *testing.T) {
 	req := fixture(t, "[]")
 	writeTruncation(t)
@@ -71,8 +64,6 @@ func TestNextEmptyUnderTruncationSaysSo(t *testing.T) {
 	}
 }
 
-// TestNextWithoutReceiptStaysLegacy proves a complete store still renders
-// the legacy empty line with no receipt: nothing truncated, nothing added.
 func TestNextWithoutReceiptStaysLegacy(t *testing.T) {
 	req := fixture(t, "[]")
 	resp, ref := reportcore.RunNext(context.Background(), &core.NextRequest{ReadRequest: req})
@@ -87,9 +78,6 @@ func TestNextWithoutReceiptStaysLegacy(t *testing.T) {
 	}
 }
 
-// TestShowReceiptUnderTruncation proves show under a truncated store says so:
-// an unknown sig is a success envelope with truncated:true returned:0 (the
-// sig may exist past the scan cap), and a found sig counts itself.
 func TestShowMissUnderTruncation(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
 	writeTruncation(t)
@@ -123,8 +111,6 @@ func mustShow(t *testing.T, req core.ReadRequest, sig string) *core.ShowResponse
 	return resp
 }
 
-// TestShowUnknownSigWithoutReceiptRefuses proves the legacy refusal survives
-// on a complete store: a miss there is real, not a capped scan.
 func TestShowUnknownSigWithoutReceiptRefuses(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
 	_, ref := reportcore.RunShow(context.Background(), &core.ShowRequest{ReadRequest: req, Sig: "deadbeef"})

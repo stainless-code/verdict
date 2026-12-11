@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestCrossGateFIFOInputNeverBlocks proves a sealed input swapped for a FIFO
-// with no writer is named instead of waited on.
 func TestCrossGateFIFOInputNeverBlocks(t *testing.T) {
 	incompleteBundle(t, crossEntryJSON("important", ""))
 	if err := syscall.Mkfifo(crossStore+"/context.txt", 0o600); err != nil {

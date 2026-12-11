@@ -21,7 +21,6 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// Co-change cache and window constants.
 const (
 	cochangeDirName    = "cochange"
 	cochangeKeep       = 2
@@ -34,19 +33,11 @@ const (
 	floatBits          = 64
 )
 
-// shallowCoChangeWarning is the published warning a depth-limited clone gets:
-// the counts are true of the commits present, not of the full history.
 const shallowCoChangeWarning = "» index: shallow clone: co-change counts see only the commits present; " +
 	"run 'git fetch --unshallow' for the full history"
 
-// coChangeCacheWarning is the one line a query that could not cache its window
-// gets: the cache is an optimization, never a reason to refuse or to write
-// outside a store that already exists.
 const coChangeCacheWarning = "» index: co-change cache not written: "
 
-// coChangeDoc is the cached history window: one bounded git log, in the order
-// git printed it. It carries no timestamp, so the same window writes the same
-// bytes.
 type coChangeDoc struct {
 	SchemaVersion string         `json:"schema_version"`
 	Head          string         `json:"head"`
@@ -55,22 +46,17 @@ type coChangeDoc struct {
 	Commits       int            `json:"commits"`
 }
 
-// windowCommit is one commit in the window and the paths it touched.
 type windowCommit struct {
 	Commit string   `json:"commit"`
 	Paths  []string `json:"paths"`
 }
 
-// windowSpec is the resolved --since form: a computed cutoff date or a commit
-// range, plus the normalized spec the cache validates against.
 type windowSpec struct {
 	cutoff   string
 	revRange string
 	cache    string
 }
 
-// coChanged executes `index co-changed`.
-//
 //nolint:revive // the query ladder is one resolution step per rule
 func (st *state) coChanged(ctx context.Context) (*Response, *core.RefusalError) {
 	commits, limit, minCount, ref := st.coChangeBounds()
@@ -119,7 +105,6 @@ func (st *state) coChanged(ctx context.Context) (*Response, *core.RefusalError) 
 	return st.coChangeResponse(doc, target, rows, targetCommits, limit), nil
 }
 
-// coChangeBounds resolves and bounds --commits, --limit, and --min-count.
 func (st *state) coChangeBounds() (int, int, int, *core.RefusalError) {
 	commits, ref := boundedValue(QueryCoChanged, "--commits", st.req.Commits,
 		DefaultCoChangeCommits, MaxCommitWindow)
@@ -138,8 +123,6 @@ func (st *state) coChangeBounds() (int, int, int, *core.RefusalError) {
 	return commits, limit, minCount, nil
 }
 
-// coChangeSpec resolves --since: a duration is a calendar span back from HEAD's
-// committer date, a ref is a commit whose history is excluded.
 func (st *state) coChangeSpec(ctx context.Context, root, head string) (windowSpec, *core.RefusalError) {
 	spec := strings.TrimSpace(st.req.Since)
 	if spec == "" {
@@ -155,8 +138,6 @@ func (st *state) coChangeSpec(ctx context.Context, root, head string) (windowSpe
 	return windowSpec{revRange: sha + ".." + head, cache: sha}, nil
 }
 
-// coChangeCutoff computes the --since date a duration names, from HEAD's own
-// committer date so the window never depends on the wall clock.
 func (st *state) coChangeCutoff(
 	ctx context.Context, root, head, spec string, span coChangeSpan,
 ) (windowSpec, *core.RefusalError) {
@@ -179,17 +160,13 @@ func (st *state) coChangeCutoff(
 	return windowSpec{cutoff: cutoff, cache: spec}, nil
 }
 
-// coChangeSpan is one parsed duration: an amount and its unit.
 type coChangeSpan struct {
 	unit string
 	n    int
 }
 
-// coChangeSpanRe matches the accepted duration shapes; a bare `m` never
-// matches, so a month is `mo` and a minute cannot be typed by accident.
 var coChangeSpanRe = regexp.MustCompile(`^([0-9]+)(d|w|mo|y)$`)
 
-// parseCoChangeSpan parses one --since duration.
 func parseCoChangeSpan(spec string) (coChangeSpan, bool) {
 	match := coChangeSpanRe.FindStringSubmatch(spec)
 	if match == nil {
@@ -202,7 +179,6 @@ func parseCoChangeSpan(spec string) (coChangeSpan, bool) {
 	return coChangeSpan{n: n, unit: match[2]}, true
 }
 
-// back moves a commit date by the span.
 func (s coChangeSpan) back(at time.Time) time.Time {
 	switch s.unit {
 	case "d":
@@ -218,10 +194,6 @@ func (s coChangeSpan) back(at time.Time) time.Time {
 	}
 }
 
-// warnShallow reports a depth-limited clone: a boundary commit reads as the
-// history root, so co-change counts are true of what is present only. An
-// unreadable probe counts as shallow, so a window nothing proves complete is
-// never cached.
 func (st *state) warnShallow(ctx context.Context, root string) bool {
 	out, exit, _, err := st.git(ctx, root, "rev-parse", "--is-shallow-repository")
 	if err != nil || exit != 0 {
@@ -234,7 +206,6 @@ func (st *state) warnShallow(ctx context.Context, root string) bool {
 	return true
 }
 
-// coChangeWindow reads the bounded window from the cache or from one git log.
 func (st *state) coChangeWindow(
 	ctx context.Context, root, head string, commits int, spec windowSpec, shallow bool,
 ) (*coChangeDoc, *core.RefusalError) {
@@ -257,20 +228,13 @@ func (st *state) coChangeWindow(
 	return doc, nil
 }
 
-// coChangeDir returns one repository's co-change cache directory. Only
-// [state.cacheCoChange] writes there; a read never creates it.
 func coChangeDir(root string) string {
 	return filepath.Join(storePath(root), cochangeDirName)
 }
 
-// cacheCoChange stores one window best-effort. A query is a read: it never
-// creates the index store, and a window that cannot be cached loses the sum of
-// nothing — the rows are already computed — so the cache never fails the
-// query, and one warning line names the reason it is absent.
 func (st *state) cacheCoChange(root, dir, path string, doc *coChangeDoc, shallow bool) {
 	switch {
 	case shallow:
-		// The shallow warning already says why this window is partial.
 	case !utf8Paths(doc.Changes):
 		st.warn(coChangeCacheWarning + "a path in the window is not valid UTF-8")
 	case !storeExists(storePath(root)):
@@ -282,9 +246,6 @@ func (st *state) cacheCoChange(root, dir, path string, doc *coChangeDoc, shallow
 	}
 }
 
-// utf8Paths reports whether every path in the window survives a JSON
-// round-trip unchanged: a non-UTF-8 byte becomes U+FFFD on encode, so a cached
-// window would stop matching the target git actually printed.
 func utf8Paths(commits []windowCommit) bool {
 	for i := range commits {
 		for _, p := range commits[i].Paths {
@@ -296,20 +257,15 @@ func utf8Paths(commits []windowCommit) bool {
 	return true
 }
 
-// storeExists reports whether the index store exists, without creating it.
 func storeExists(store string) bool {
 	info, err := os.Stat(store)
 	return err == nil && info.IsDir()
 }
 
-// coChangePath returns one cache file's path.
 func coChangePath(dir, head string, commits int) string {
 	return filepath.Join(dir, head+"-"+strconv.Itoa(commits)+jsonSuffix)
 }
 
-// readCoChangeCache reads one window cache. A missing, truncated, stale, or
-// foreign cache is a miss: the window is derived data, so rebuilding it is
-// always correct.
 func readCoChangeCache(path, head string, commits int, since string) *coChangeDoc {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -325,10 +281,6 @@ func readCoChangeCache(path, head string, commits int, since string) *coChangeDo
 	return &doc
 }
 
-// coChangeCacheLink names the symlinked component that forbids a cache write,
-// or "" when the write may proceed. A symlinked store, cache directory, or
-// cache file would carry the write or the prune outside the checkout, so the
-// window is skipped like any other the cache cannot hold.
 func coChangeCacheLink(dir, path string) string {
 	switch {
 	case isSymlink(filepath.Dir(dir)):
@@ -341,17 +293,11 @@ func coChangeCacheLink(dir, path string) string {
 	return ""
 }
 
-// isSymlink reports whether path exists and is a symbolic link, without
-// following it.
 func isSymlink(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
-// writeCoChangeCache stores one window and keeps the two newest caches. It
-// creates the cache directory inside an existing store and nothing above it.
-// What it cannot do, it returns as the warning's reason: a cache miss costs the
-// answer nothing, so no caller inspects the cause.
 func writeCoChangeCache(dir, path string, doc *coChangeDoc) string {
 	if reason := coChangeCacheLink(dir, path); reason != "" {
 		return reason
@@ -370,8 +316,6 @@ func writeCoChangeCache(dir, path string, doc *coChangeDoc) string {
 	return ""
 }
 
-// pruneCoChangeCache deletes every cache but the two newest, name-breaking
-// ties so the choice is never map order.
 func pruneCoChangeCache(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -384,14 +328,11 @@ func pruneCoChangeCache(dir string) {
 	}
 }
 
-// cacheCandidate is one prunable cache file with its modification time.
 type cacheCandidate struct {
 	name string
 	mod  int64
 }
 
-// cacheCandidates collects the regular JSON files one cache directory holds. A
-// symlink is skipped, never pruned or written through.
 func cacheCandidates(entries []os.DirEntry) []cacheCandidate {
 	var files []cacheCandidate
 	for _, e := range entries {
@@ -407,8 +348,6 @@ func cacheCandidates(entries []os.DirEntry) []cacheCandidate {
 	return files
 }
 
-// newestCacheFirst orders cache files newest first, name-breaking ties so the
-// choice is never directory order.
 func newestCacheFirst(a, b cacheCandidate) int {
 	if a.mod != b.mod {
 		return cmp.Compare(b.mod, a.mod)
@@ -416,10 +355,6 @@ func newestCacheFirst(a, b cacheCandidate) int {
 	return strings.Compare(b.name, a.name)
 }
 
-// readCoChangeLog reads one bounded history window with a single git log call,
-// pinned to the resolved commit so a ref moving mid-query cannot mix windows.
-// `--no-renames` lists both sides of a rename, so the window holds the names
-// the file had rather than one path the repository's diff config chose.
 func (st *state) readCoChangeLog(
 	ctx context.Context, root, head string, commits int, spec windowSpec,
 ) ([]windowCommit, *core.RefusalError) {
@@ -444,9 +379,6 @@ func (st *state) readCoChangeLog(
 	return parseCoChangeLog(out)
 }
 
-// parseCoChangeLog reads `git log --no-merges --name-only -z` records: each
-// commit is a \x01<sha> header record followed by its NUL-terminated paths.
-//
 //nolint:revive // the record grammar reads as one pass
 func parseCoChangeLog(out string) ([]windowCommit, *core.RefusalError) {
 	var commits []windowCommit
@@ -473,8 +405,6 @@ func parseCoChangeLog(out string) ([]windowCommit, *core.RefusalError) {
 	return commits, nil
 }
 
-// cutCommitHeader splits one commit header record into its object id and the
-// first path name git printed after the header's newline.
 func cutCommitHeader(record string) (string, string, bool) {
 	if !strings.HasPrefix(record, commitHeaderPrefix) {
 		return "", "", false
@@ -490,8 +420,6 @@ func cutCommitHeader(record string) (string, string, bool) {
 	return header, first, true
 }
 
-// coChangePartners counts every path that moved with the target and orders the
-// partners by co-change count, then path.
 func coChangePartners(commits []windowCommit, target string, minCount int) ([]CoChangeRow, int) {
 	partnerCommits, both, targetCommits := countCoChanges(commits, target)
 	rows := partnerRows(both, partnerCommits, targetCommits, minCount)
@@ -504,8 +432,6 @@ func coChangePartners(commits []windowCommit, target string, minCount int) ([]Co
 	return rows, targetCommits
 }
 
-// countCoChanges counts every partner's commits and the commits it shares with
-// the target, plus the target's own commit count.
 func countCoChanges(commits []windowCommit, target string) (map[string]int, map[string]int, int) {
 	partnerCommits := map[string]int{}
 	both := map[string]int{}
@@ -516,8 +442,6 @@ func countCoChanges(commits []windowCommit, target string) (map[string]int, map[
 	return partnerCommits, both, targetCommits
 }
 
-// countCommit counts one commit's partners and reports whether the commit
-// touched the target.
 func countCommit(paths []string, target string, partnerCommits, both map[string]int) int {
 	hasTarget := slices.Contains(paths, target)
 	for _, p := range paths {
@@ -535,7 +459,6 @@ func countCommit(paths []string, target string, partnerCommits, both map[string]
 	return 1
 }
 
-// partnerRows builds one row per partner at or above the minimum count.
 func partnerRows(both, partnerCommits map[string]int, targetCommits, minCount int) []CoChangeRow {
 	var rows []CoChangeRow
 	for p, co := range both {
@@ -549,8 +472,6 @@ func partnerRows(both, partnerCommits map[string]int, targetCommits, minCount in
 	return rows
 }
 
-// coChangeHuman renders the partner header, one row per partner, and the
-// truncation count.
 func (st *state) coChangeHuman(
 	target *Target, all, rows []CoChangeRow, truncated int, window Window, targetCommits int,
 ) {
@@ -575,8 +496,6 @@ func (st *state) coChangeHuman(
 	}
 }
 
-// jaccard is |A∩B|/|A∪B| for the target and one partner, rounded to four
-// decimals so the published ratio is a literal a reader can re-derive.
 func jaccard(both, targetCommits, partnerCommits int) float64 {
 	union := targetCommits + partnerCommits - both
 	if union <= 0 {
@@ -585,7 +504,6 @@ func jaccard(both, targetCommits, partnerCommits int) float64 {
 	return math.Round(float64(both)/float64(union)*jaccardDecimals) / jaccardDecimals
 }
 
-// windowFrom derives the echoed window from the parsed commits.
 func windowFrom(commits []windowCommit) Window {
 	if len(commits) == 0 {
 		return Window{}
@@ -597,7 +515,6 @@ func windowFrom(commits []windowCommit) Window {
 	}
 }
 
-// coChangeResponse renders the partner list, truncating rows with a count.
 func (st *state) coChangeResponse(
 	doc *coChangeDoc, target *Target, rows []CoChangeRow, targetCommits, limit int,
 ) *Response {

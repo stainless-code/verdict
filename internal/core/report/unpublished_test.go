@@ -8,7 +8,6 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// unpublishedSigs are the four store signatures the order leg ranks.
 const (
 	sigTraced   = "a111111111111111111111111111111111111111"
 	sigWalked   = "b222222222222222222222222222222222222222"
@@ -16,9 +15,6 @@ const (
 	sigUntagged = "d444444444444444444444444444444444444444"
 )
 
-// liveSkipDim, specPassDim and evidencePassDim are the dimensions every leg
-// here composes besides the tier: the neutral live skip it asks for, and the
-// two always-on dimensions in wire order.
 var (
 	liveSkipDim     = wantDim{"live_threads", "skip", "live recheck skipped (--live skip)"}
 	specPassDim     = wantDim{"spec", "pass", "no violated spec check"}
@@ -28,9 +24,6 @@ var (
 	}
 )
 
-// unpublishedFinding renders one open anchored inline logic finding carrying
-// raw severity and rigor JSON, so a null or unpublished value survives into
-// the store exactly as recorded.
 func unpublishedFinding(sig, severity, rigor, line string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":` + line + `,` +
 		`"anchored":true,"body":"Usable body here with enough substance.","suggestion":null,` +
@@ -40,8 +33,6 @@ func unpublishedFinding(sig, severity, rigor, line string) string {
 		`"rationale":"","history":[]}`
 }
 
-// unpublishedRun runs one report over a single-finding store, live probe
-// skipped so the leg stays offline, and returns the response.
 func unpublishedRun(t *testing.T, store string, flags *reportcore.Flags) *reportcore.Response {
 	t.Helper()
 	req := fixture(t, store)
@@ -53,8 +44,6 @@ func unpublishedRun(t *testing.T, store string, flags *reportcore.Flags) *report
 	return resp
 }
 
-// assertDimensions proves the exact dimensions, in wire order, and the gate
-// verdict.
 func assertDimensions(t *testing.T, resp *reportcore.Response, wantFail bool, want []wantDim) {
 	t.Helper()
 	if resp.Gate == nil {
@@ -74,9 +63,6 @@ func assertDimensions(t *testing.T, resp *reportcore.Response, wantFail bool, wa
 	}
 }
 
-// TestReportUnpublishedTierNeverGates proves an open anchored inline finding
-// whose severity is null is untagged, not critical: the severity gate counts
-// nothing at the critical threshold, while the finding still shows up.
 func TestReportUnpublishedTierNeverGates(t *testing.T) {
 	store := "[" + unpublishedFinding(sigUntagged, "null", `"walked"`, "2") + "]"
 	resp := unpublishedRun(t, store, &reportcore.Flags{Check: "critical"})
@@ -87,10 +73,6 @@ func TestReportUnpublishedTierNeverGates(t *testing.T) {
 	}
 }
 
-// TestReportUnpublishedRungNeverGates proves a rigor no rung names is not
-// evidence: the category gate needs a recorded rung, so an unknown one leaves
-// the gate passing, and a null rigor counts as ineligible the same way while
-// the baseline gate keeps its severity-only semantics.
 func TestReportUnpublishedRungNeverGates(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -121,9 +103,6 @@ func TestReportUnpublishedRungNeverGates(t *testing.T) {
 	}
 }
 
-// TestReportRanksUnpublishedValues proves the published sort contract for the
-// raw values: an unknown rung (rank -1) sorts ahead of every recorded rung, a
-// null rigor sorts as said, and a null severity sorts past informational.
 func TestReportRanksUnpublishedValues(t *testing.T) {
 	store := "[" + strings.Join([]string{
 		unpublishedFinding(sigNullRung, `"critical"`, "null", "4"),
@@ -154,8 +133,6 @@ func TestReportRanksUnpublishedValues(t *testing.T) {
 	}
 }
 
-// TestReportBasisDefaultsNullRigor proves the rendered provenance line keeps
-// the pointed default for a null rigor instead of reading it as unrecorded.
 func TestReportBasisDefaultsNullRigor(t *testing.T) {
 	store := "[" + unpublishedFinding(sigNullRung, `"critical"`, "null", "2") + "]"
 	resp := unpublishedRun(t, store, &reportcore.Flags{Output: "out.md"})

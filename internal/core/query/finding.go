@@ -14,41 +14,28 @@ import (
 
 // Finding is one stored finding as an interactive surface presents it.
 type Finding struct {
-	// Record is the store record `show` returns, unchanged.
-	Record *jq.Obj
-	// Check is the bundle's patch check when it is this finding's, else nil.
-	Check *FindingCheck
-	// OtherCheck is the sig of the finding patch.json's check names when that
-	// is not this one, else empty.
+	Record     *jq.Obj
+	Check      *FindingCheck
 	OtherCheck string
-	// Rules are the knowledge-base rows the finding's `kb` ids name, in the
-	// finding's order.
-	Rules []RuleRef
+	Rules      []RuleRef
 }
 
 // FindingCheck is the verify command patch.json holds for a finding.
 type FindingCheck struct {
 	Command string
-	// Status is report's `data.patch.verifyStatus`, empty when no run is
-	// claimed.
-	Status string
-	// Named is whether patch.json named this finding (findingSig or sig)
-	// rather than leaving the check unattributed.
-	Named bool
+	Status  string
+	Named   bool
 }
 
 // RuleRef is one KB-ID and the committed row that defines it.
 type RuleRef struct {
-	ID string
-	// Path is root-relative, empty with Line 0 when the root's knowledge base
-	// holds no row for the id.
+	ID   string
 	Path string
 	Line int
 }
 
 // Finding reads one finding for presentation: the record `show` returns, the
-// check `report` grades, and the rows its KB-IDs name. A policy-withheld
-// finding answers not-found, as a copy does. Read-only.
+// check `report` grades, and the rows its KB-IDs name.
 func (l *Layer) Finding(ctx context.Context, rootID, bundle, sig string) (*Finding, error) {
 	stored, err := l.storedRecord(ctx, rootID, bundle, sig)
 	if err != nil {
@@ -75,7 +62,6 @@ func (l *Layer) AcceptRationale(ctx context.Context, rootID, bundle, sig string)
 	return triageRationale(stored.record), nil
 }
 
-// storedFinding is one record a surface may publish, with where it was read.
 type storedFinding struct {
 	resp   *core.ShowResponse
 	record *jq.Obj
@@ -83,8 +69,6 @@ type storedFinding struct {
 	root   Root
 }
 
-// storedRecord resolves one served finding. A sig the store does not hold is
-// not found, not a product refusal.
 func (l *Layer) storedRecord(ctx context.Context, rootID, bundle, sig string) (*storedFinding, error) {
 	root, ok := l.rootByID(rootID)
 	if !ok {
@@ -118,9 +102,6 @@ func (l *Layer) storedRecord(ctx context.Context, rootID, bundle, sig string) (*
 	return &storedFinding{resp: resp, record: rec, dir: dir, root: root}, nil
 }
 
-// readCheck reads the patch check from the composed report, so its status is
-// the one `report`, `serve`, and `acp` show. A patch that names another
-// finding is not this one's check.
 func (l *Layer) readCheck(ctx context.Context, stored *storedFinding, bundle string, out *Finding) error {
 	flags := l.detailFlags()
 	resp, ref, _ := l.cached(ctx, stored.root, bundle, stored.dir, "", &flags)
@@ -149,7 +130,6 @@ func (l *Layer) readCheck(ctx context.Context, stored *storedFinding, bundle str
 	return nil
 }
 
-// ruleRefs places each of a record's KB-IDs in the root's knowledge base.
 func ruleRefs(root Root, rec *jq.Obj) []RuleRef {
 	ids := kbIDs(rec)
 	if len(ids) == 0 {
@@ -167,7 +147,6 @@ func ruleRefs(root Root, rec *jq.Obj) []RuleRef {
 	return out
 }
 
-// kbIDs are the non-empty strings of a record's `kb` list.
 func kbIDs(rec *jq.Obj) []string {
 	value, _ := rec.Get("kb")
 	list, ok := value.([]any)
@@ -183,9 +162,6 @@ func kbIDs(rec *jq.Obj) []string {
 	return ids
 }
 
-// ruleLines maps each KB-ID to its first line in the root's knowledge base.
-// A store that is absent, over its cap, not a regular file, or outside the
-// root places no id: the ids still read, without a link.
 func ruleLines(root Root) map[string]int {
 	path := filepath.Join(root.Path, filepath.FromSlash(kb.File))
 	if !insideRoot(root.Path, path) {
@@ -204,8 +180,6 @@ func ruleLines(root Root) map[string]int {
 	return out
 }
 
-// ruleID is the id one knowledge-base row defines, "" for a line that holds no
-// row.
 func ruleID(row []byte) string {
 	doc, err := jq.DecodeOrdered(row)
 	if err != nil {

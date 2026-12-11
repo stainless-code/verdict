@@ -1,8 +1,5 @@
-// Package recordcore is the record domain service: `record` as a typed
-// (ctx, request) → (response, refusal) call plus the validate_and_merge
-// engine the post verb shares. It owns the merge, the typed
-// findings/record stores, and the atomic writes; internal/record owns argv
-// parsing, stream writes, and exit mapping.
+// Package recordcore is the record domain service: the typed record call
+// and the validate_and_merge engine the post verb shares.
 package recordcore
 
 import (
@@ -35,19 +32,14 @@ import (
 
 const recordCommand = "record"
 
-// MergeParams carries one shared merge invocation: the record and post
-// verbs run the same validate_and_merge core over different bodies (the
-// review body, or the drift-annotated post body with the hosting split
-// hook), persisting to different findings files (dry runs stage to
-// findings.dryrun.json).
+// MergeParams carries one shared merge invocation for the record and post
+// verbs.
 type MergeParams struct { //nolint:govet // field grouping documents the merge contract
 	Dir      string
 	Prov     string
 	HeadFull string
 	Review   *jq.Obj
-	// ReviewRaw is the review file's bytes as the caller read them. The merge
-	// reads the chunk attestation from them and never opens the file itself.
-	// A caller that sets InputChecked may leave it nil.
+	// ReviewRaw is the review file's bytes as the caller read them.
 	ReviewRaw []byte
 	Root      string
 	RepoRoot  string
@@ -66,16 +58,11 @@ type MergeParams struct { //nolint:govet // field grouping documents the merge c
 	Run          *config.RunState
 	HunkRows     []hunks.Hunk
 	InputChecked bool
-	// RequireCoverage is the opt-in gate: absent or partial diff coverage
-	// refuses coverage-incomplete. --force never bypasses it.
+	// RequireCoverage refuses absent or partial diff coverage.
 	RequireCoverage bool
-	// BodyOnlyAnchors sends every finding to the body instead of an inline
-	// anchor: the provider advertises inline_anchors=false, so an anchor would
-	// be refused or silently dropped. Keep-biased: the finding survives, only
-	// the inline position is lost.
+	// BodyOnlyAnchors sends every finding to the body instead of an inline anchor.
 	BodyOnlyAnchors bool
-	// RequireRigor carries post's --require-rigor floors into the shared
-	// merge; record leaves it empty and reads the base policy alone.
+	// RequireRigor carries post's --require-rigor floors into the shared merge.
 	RequireRigor []string
 }
 
@@ -113,11 +100,7 @@ func (in *MergeParams) repoRootPath() string {
 	return in.RepoRoot
 }
 
-// Merge runs the shared validate_and_merge core: the merge engine, the
-// findings write, KB credit staging, and the anchor/findings report. The
-// record verb discards the curated body and finalizes the record artifact;
-// the post verb carries the body into the payload. Errors are typed
-// refusals matched with [errors.As] at the edge.
+// Merge runs the shared validate_and_merge core.
 func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult, error) {
 	if in.Controls == nil {
 		return MergeResult{}, &core.RefusalError{Code: controls.CodeUnavailable, Message: "merge needs a controls snapshot"}
@@ -158,9 +141,6 @@ func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult,
 	if err != nil {
 		return MergeResult{}, agentRefusal(err)
 	}
-	// The evidence checks run before the merge builds entries: the pass stamps
-	// each finding's quote standing, and the entries read that stamp, so the
-	// stored verification and the receipt are one calculation.
 	execution := panelcore.CheckExecution(st.dir, in.Review)
 	evidence := st.checkBundleEvidence()
 	if err := st.validateAndMerge(); err != nil {
@@ -180,8 +160,6 @@ func Merge(ctx context.Context, rt *core.Runtime, in *MergeParams) (MergeResult,
 	}
 	var compliance *config.ReadCompliance
 	if st.run != nil && st.run.Resolved != nil {
-		// The decision reads the UNFILTERED set: clauseSigs has to see an
-		// unverified blocker to refuse it, which a pre-filtered view hides.
 		captured := config.EvaluateReadCompliance(st.run, in.HeadFull, approval.Views(st.entries))
 		compliance = &captured
 	}
@@ -253,25 +231,14 @@ func (st *state) buildRenderInput(
 	}
 }
 
-// diagramBlock renders the agent's evidence-checked behavioral diagram, or ""
-// when there is none — including with the knob off, where the evidence pass
-// never settled one. The block is settled bytes: Render never reads the disk
-// and never re-verifies a quote.
 func (st *state) diagramBlock() string {
 	return st.diagram.Block()
 }
 
-// diagramStatus is the disposition the body carries: absent whenever nothing
-// was settled, which the knob-off merge guarantees whatever the review
-// supplied.
 func (st *state) diagramStatus() diagram.Status {
 	return st.diagram.Status()
 }
 
-// topologyBlock renders the structural topology the body carries, or "" when
-// the knob pair is off or the bundle stays below the size gate. The size gate
-// is never bypassed here: a below-threshold PR posts no diagram even with
-// --overview, which only moves the report's own gate.
 func (st *state) topologyBlock() string {
 	if !st.effective.StructuralTopology() {
 		return ""
@@ -355,15 +322,8 @@ func reportFindings(st *state) {
 	}
 }
 
-// IsBundleReview reports whether path is the bundle's own review.json, the file
-// verdict derives inside dir, as opposed to a path the operator named with
-// --review-file. A bundle file is opened without waiting for a writer; an
-// operator path keeps normal read semantics, so a pipe or /dev/stdin works.
-//
-// Either spelling of the same path counts: the two sides compare as cleaned
-// absolute paths, and then by file identity, so a symlinked parent directory
-// cannot turn the bundle's own file into an operator path. A match only makes
-// the open stricter.
+// IsBundleReview reports whether path is the bundle's own review.json
+// rather than an operator-named path.
 func IsBundleReview(dir, path string) bool {
 	own := dir + reviewSuffix
 	if absPath(path) == absPath(own) {
@@ -374,8 +334,6 @@ func IsBundleReview(dir, path string) bool {
 	return ownErr == nil && err == nil && os.SameFile(ownInfo, info)
 }
 
-// absPath is [filepath.Abs], keeping the cleaned path when the working
-// directory cannot be read.
 func absPath(path string) string {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -384,16 +342,7 @@ func absPath(path string) string {
 	return abs
 }
 
-// LoadReview reads and gates the review.json at path under the agent-input cap:
-// the size cap and the JSON object shape. The open follows who named the path:
-// the bundle's own file ([IsBundleReview]) never waits for a writer and refuses
-// a non-regular file, so a swapped-in FIFO cannot block the verb or the store
-// lock it holds; an operator path reads like any file, a pipe or /dev/stdin
-// included. It also returns the bytes it read, so a caller that hashes or
-// re-inspects the review never opens the path a second time: a pipe answers
-// once. It normalizes first, so post reads the same repaired object record
-// checks and stores; record's dry-run data.normalized is exactly what post
-// merges. record's checker owns content validity.
+// LoadReview reads and gates the review.json at path under the agent-input cap.
 func LoadReview(dir, path string) (review *jq.Obj, raw []byte, err error) {
 	read := readOperatorAgentFile
 	if IsBundleReview(dir, path) {
@@ -413,11 +362,8 @@ func LoadReview(dir, path string) (review *jq.Obj, raw []byte, err error) {
 	return review, raw, nil
 }
 
-// LoadReviewBytes decodes one already-read review.json document and keeps the
-// record path's object and schema refusals. The bytes run through
-// NormalizeReview first: normalization is idempotent, so record's
-// already-normalized input decodes unchanged while post's raw file gains the
-// same repairs record reports.
+// LoadReviewBytes decodes one already-read review.json document after
+// normalizing it.
 func LoadReviewBytes(reviewRaw []byte) (*jq.Obj, error) {
 	normalized, _ := NormalizeReview(reviewRaw)
 	reviewDoc, err := jq.DecodeOrdered(normalized)
@@ -468,7 +414,7 @@ func CountStatus(entries []any, status string) int {
 }
 
 // ReadOptional reads an optional input file; ok is false when missing or
-// unreadable (absent inputs read as absent claims/priors, never failures).
+// unreadable.
 func ReadOptional(path string) ([]byte, bool) {
 	raw, err := noblock.ReadFile(path)
 	if err != nil {
@@ -479,8 +425,6 @@ func ReadOptional(path string) ([]byte, bool) {
 
 const maxAgentBytes = 32 << 20
 
-// readAgentFile reads a bundle-derived agent input without waiting for a
-// writer; a non-regular file is unreadable.
 func readAgentFile(path string) ([]byte, error) {
 	f, err := noblock.OpenRegular(path)
 	if err != nil {
@@ -489,8 +433,6 @@ func readAgentFile(path string) ([]byte, error) {
 	return readAgentHandle(f, path)
 }
 
-// readOperatorAgentFile reads an agent input the operator named, through a
-// plain open so a pipe, a FIFO with a writer, or /dev/stdin reads.
 func readOperatorAgentFile(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -500,7 +442,7 @@ func readOperatorAgentFile(path string) ([]byte, error) {
 }
 
 func readAgentHandle(f *os.File, path string) ([]byte, error) {
-	defer func() { _ = f.Close() }() // read-only handle; the read error rules
+	defer func() { _ = f.Close() }()
 	if fi, statErr := f.Stat(); statErr == nil && fi.Size() > maxAgentBytes {
 		return nil, agentCapRefusal(path)
 	}

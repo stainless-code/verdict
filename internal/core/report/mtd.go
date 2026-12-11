@@ -12,9 +12,6 @@ import (
 
 const mtdFloatBits = 64
 
-// monthToDate builds the MTD block for report --cost when a monthly
-// ceiling is configured in the captured bundle. Nil when no ceiling is
-// set, so the cost envelope stays byte-identical to the pre-cap shape.
 func monthToDate(st *state) *core.ReportMTD {
 	if !hasMonthlyCap(st) {
 		return nil
@@ -61,17 +58,12 @@ func buildMTD(st *state, agg spend.MTD) *core.ReportMTD {
 	if sv.MonthlyPersonalCap != nil {
 		mtd.MonthlyPersonalCap = sv.MonthlyPersonalCap
 	}
-	// What is left under the ceiling is unknown while a receipt is uncounted.
 	if len(agg.Unreadable) == 0 {
 		mtd.RemainingUSD = remainingUSD(mtd.MonthlyCapUSD, agg)
 	}
 	return mtd
 }
 
-// remainingUSD returns ceiling minus known spend, clamped at zero. No
-// receipts at all (empty known with zero unknown) spent nothing, so the
-// full ceiling remains; unpriced receipts with no known spend leave the
-// remainder unknown, never the full ceiling.
 func remainingUSD(ceiling *float64, agg spend.MTD) *float64 {
 	if ceiling == nil {
 		return nil

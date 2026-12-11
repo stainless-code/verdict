@@ -8,8 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/mdoracle"
 )
 
-// TestStoredTextStaysInertInTheCoverageLine puts live Markdown into the file
-// names and ranges the coverage line lists.
 func TestStoredTextStaysInertInTheCoverageLine(t *testing.T) {
 	t.Parallel()
 	for _, value := range mdoracle.Poisons() {

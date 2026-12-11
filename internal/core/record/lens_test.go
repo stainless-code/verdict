@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestBuildEntriesPersistsLens proves one finding's stored lens reaches the
-// entry record writes: the fresh wire carries the key, and a finding that
-// spells none writes no key at all.
 func TestBuildEntriesPersistsLens(t *testing.T) {
 	withLens := jq.NewObj(fieldPath, "notes.txt", fieldLine, 2, "claim", "A defect with enough substance.",
 		fieldQuote, "new line", "confidence", "high", fieldLens, "perf")
@@ -41,9 +38,6 @@ func TestBuildEntriesPersistsLens(t *testing.T) {
 	}
 }
 
-// TestMergeLensUpdatesAndPreserves proves the re-review merge: a spelled
-// incoming lens replaces the prior one, an omitted one keeps it, and a pair
-// that spells none stays lens-free.
 func TestMergeLensUpdatesAndPreserves(t *testing.T) {
 	st := &state{now: "2026-11-13T12:00:00Z", headShort: "aaaaaaa"}
 	prior := jq.NewObj(fieldSig, "abc", fieldLens, "perf", fieldStatus, statusOpen,
@@ -75,8 +69,6 @@ func TestMergeLensUpdatesAndPreserves(t *testing.T) {
 	}
 }
 
-// TestPriorShapeLens proves a corrupt (non-string) lens in the prior store
-// refuses as corrupt-store, while string or absent lenses pass.
 func TestPriorShapeLens(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "findings.json"),

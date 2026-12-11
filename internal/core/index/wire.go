@@ -5,7 +5,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// Published object keys shared by more than one branch.
 const (
 	keyKind   = "kind"
 	keyTree   = "tree"
@@ -91,7 +90,6 @@ func (d *Data) wireData() *jq.Obj {
 	}
 }
 
-// testsForDoc renders the candidate-test profile.
 func testsForDoc(d *Data) *jq.Obj {
 	o := jq.NewObj(keyKind, QueryTestsFor, "query", queryDoc(d), "index", indexDoc(d))
 	if d.Target != nil {
@@ -104,7 +102,6 @@ func testsForDoc(d *Data) *jq.Obj {
 	return o
 }
 
-// coChangedDoc renders the co-change profile with its echoed window.
 func coChangedDoc(d *Data) *jq.Obj {
 	return jq.NewObj(
 		keyKind, QueryCoChanged,
@@ -117,7 +114,6 @@ func coChangedDoc(d *Data) *jq.Obj {
 	)
 }
 
-// queryDoc renders the query input the subcommand read.
 func queryDoc(d *Data) *jq.Obj {
 	if d.Path != "" {
 		return jq.NewObj(keyPath, d.Path)
@@ -125,7 +121,6 @@ func queryDoc(d *Data) *jq.Obj {
 	return jq.NewObj("symbol", d.Symbol)
 }
 
-// indexDoc renders the queried tree's state and file coverage.
 func indexDoc(d *Data) *jq.Obj {
 	return jq.NewObj(
 		keyTree, d.Tree,
@@ -135,8 +130,6 @@ func indexDoc(d *Data) *jq.Obj {
 	)
 }
 
-// targetDoc renders one path's CODEOWNERS answer. A nil owner list is a JSON
-// null, never an owner named nobody.
 func targetDoc(t *Target) *jq.Obj {
 	var owners any
 	if t.Owners != nil {
@@ -149,8 +142,6 @@ func targetDoc(t *Target) *jq.Obj {
 	return jq.NewObj(keyPath, t.Path, "owners", owners, "owners_source", source)
 }
 
-// windowDoc renders the echoed history window; an empty window omits its
-// bounds and keeps its zero count.
 func windowDoc(w Window) *jq.Obj {
 	o := jq.NewObj()
 	if w.First != "" {
@@ -163,12 +154,10 @@ func windowDoc(w Window) *jq.Obj {
 	return o
 }
 
-// shardDoc renders the shard store's count and byte total.
 func shardDoc(d *Data) *jq.Obj {
 	return jq.NewObj("count", d.ShardCount, "bytes", d.ShardBytes)
 }
 
-// treeDocs renders the stored tree rows.
 func treeDocs(rows []TreeRow) []any {
 	out := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -177,7 +166,6 @@ func treeDocs(rows []TreeRow) []any {
 	return out
 }
 
-// rowValues renders the caller rows.
 func rowValues(rows []Row) []any {
 	out := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -192,7 +180,6 @@ func rowValues(rows []Row) []any {
 	return out
 }
 
-// languageValues renders the scanned languages and their file counts.
 func languageValues(rows []LangRow) []any {
 	out := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -201,8 +188,6 @@ func languageValues(rows []LangRow) []any {
 	return out
 }
 
-// testRowValues renders the candidate-test rows and the import hops that
-// reached them.
 func testRowValues(rows []TestRow) []any {
 	out := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -215,7 +200,6 @@ func testRowValues(rows []TestRow) []any {
 	return out
 }
 
-// coChangeRowValues renders the partner rows.
 func coChangeRowValues(rows []CoChangeRow) []any {
 	out := make([]any, 0, len(rows))
 	for _, row := range rows {
@@ -224,7 +208,6 @@ func coChangeRowValues(rows []CoChangeRow) []any {
 	return out
 }
 
-// stringValues renders a string slice as a non-nil JSON array.
 func stringValues(in []string) []any {
 	out := make([]any, 0, len(in))
 	for _, s := range in {

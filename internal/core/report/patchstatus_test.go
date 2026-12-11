@@ -10,10 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestReportSaysWhatThePatchOutcomeIsWorth pins data.patch.verifyStatus:
-// patch.json keeps a verifyExit of 0 after the graded content moved, and the
-// report says stale, never a pass. The key is verdict's: a hand-written one
-// does not survive.
 func TestReportSaysWhatThePatchOutcomeIsWorth(t *testing.T) {
 	const (
 		graded = "1111111111111111111111111111111111111111"
@@ -22,7 +18,6 @@ func TestReportSaysWhatThePatchOutcomeIsWorth(t *testing.T) {
 		forB   = `{"verifyCmd":"npm test","verifyExit":0,"findingSig":"d2222222"}`
 		forC   = `{"verifyCmd":"npm test","verifyExit":0,"findingSig":"c1111111"}`
 	)
-	// sigged is a passing receipt recorded for finding c1111111.
 	sigged := `{"schema_version":"2","command":"npm test","sig":"c1111111","tree":"` + graded +
 		`","at":"2026-01-01T00:00:00Z","exit":0,"timed_out":false}`
 	receipt := func(command, tree, exit string) string {
@@ -70,7 +65,6 @@ func TestReportSaysWhatThePatchOutcomeIsWorth(t *testing.T) {
 	}
 }
 
-// requireVerifyStatus checks the reported patch's status, "" for none.
 func requireVerifyStatus(t *testing.T, patch any, want string) {
 	t.Helper()
 	got, ok := patch.(*jq.Obj)
@@ -82,8 +76,6 @@ func requireVerifyStatus(t *testing.T, patch any, want string) {
 	}
 }
 
-// reportLocalPatch reports a local bundle grading tree graded, holding patch
-// and, unless empty, receipt.
 func reportLocalPatch(t *testing.T, graded, patch, receipt string) *reportcore.Response {
 	t.Helper()
 	req := fixture(t, "[]")
@@ -105,7 +97,6 @@ func reportLocalPatch(t *testing.T, graded, patch, receipt string) *reportcore.R
 	return resp
 }
 
-// requirePatchWarning checks the patch.json warning: want, or none when empty.
 func requirePatchWarning(t *testing.T, warnings []string, want string) {
 	t.Helper()
 	var got []string
@@ -119,7 +110,6 @@ func requirePatchWarning(t *testing.T, warnings []string, want string) {
 	}
 }
 
-// cancelingGit ends the context while the graded tree is being read.
 type cancelingGit struct{ cancel context.CancelFunc }
 
 func (g cancelingGit) Run(ctx context.Context, _ *core.Command) (core.Result, error) {
@@ -127,9 +117,6 @@ func (g cancelingGit) Run(ctx context.Context, _ *core.Command) (core.Result, er
 	return core.Result{}, context.Cause(ctx)
 }
 
-// TestReportCanceledDuringTheTreeReadRefuses: a context that ends while the
-// graded commit's tree is read stops the report; it is not a report with an
-// unproven outcome.
 func TestReportCanceledDuringTheTreeReadRefuses(t *testing.T) {
 	req := fixture(t, "[]")
 	writeFile(t, ".verdict/state/5101/patch.json", `{"verifyCmd":"npm test","verifyExit":0}`)

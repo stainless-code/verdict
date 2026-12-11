@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// TestParseFixHunks pins the old-side line numbers and the header/body split.
 func TestParseFixHunks(t *testing.T) {
 	t.Parallel()
 	diff := `diff --git a/a.go b/a.go
@@ -51,8 +50,6 @@ diff --git a/"odd name.go" b/"odd name.go"
 	}
 }
 
-// TestParseFixHunksMultiHunk pins old-side numbering across hunks, the CRLF
-// byte a Windows file keeps, and the no-newline marker that carries no line.
 func TestParseFixHunksMultiHunk(t *testing.T) {
 	t.Parallel()
 	diff := "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n" +
@@ -69,7 +66,6 @@ func TestParseFixHunksMultiHunk(t *testing.T) {
 	}
 }
 
-// TestParseFixHunksBinary pins the binary marker.
 func TestParseFixHunksBinary(t *testing.T) {
 	t.Parallel()
 	got := parseFixHunks("diff --git a/x.bin b/x.bin\nBinary files a/x.bin and b/x.bin differ\n")
@@ -81,7 +77,6 @@ func TestParseFixHunksBinary(t *testing.T) {
 	}
 }
 
-// TestClassifyKind pins every subject word and every diff rule.
 func TestClassifyKind(t *testing.T) {
 	t.Parallel()
 	tests := []struct { //nolint:govet // test table readability
@@ -119,7 +114,6 @@ func TestClassifyKind(t *testing.T) {
 	}
 }
 
-// TestPathClass pins the vendored/generated path rules.
 func TestPathClass(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -144,7 +138,6 @@ func TestPathClass(t *testing.T) {
 	}
 }
 
-// TestDocsTestOnly pins the whole-fix documentation/test rule.
 func TestDocsTestOnly(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
