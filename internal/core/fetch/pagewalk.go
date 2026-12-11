@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// providerMaxPages caps every provider list walk: a broken or hostile host
-// that repeats its cursor would otherwise page forever, and ten pages is a
-// generous read for every list these hosts serve.
 const (
 	providerMaxPages    = 10
 	forgejoPageSize     = 50
@@ -84,7 +81,6 @@ func (p *indexPager) page(ctx context.Context, cursor string) ([]any, string, er
 	return list, strconv.Itoa(page + 1), nil
 }
 
-// cursorPage parses an internal page cursor (always digits this code wrote).
 func cursorPage(cursor string) (int, bool) {
 	page, err := strconv.Atoi(cursor)
 	if err != nil {
@@ -116,19 +112,11 @@ func jsonArray(raw string) ([]any, error) {
 	return list, nil
 }
 
-// sameOrigin reports whether raw resolves to the same scheme and host as
-// base. Every server-supplied URL is checked before a credential-bearing
-// read: a compromised or malicious response would otherwise move a bearer
-// token or PAT to another host.
 func sameOrigin(base, raw string) bool {
 	_, ok := resolveOnOrigin(base, raw)
 	return ok
 }
 
-// resolveOnOrigin resolves raw against base and reports whether the result
-// keeps base's scheme and host. The resolved URL is the safe fetch target:
-// relative links stay on the trusted origin and absolute links elsewhere
-// are refused.
 func resolveOnOrigin(base, raw string) (string, bool) {
 	if raw == "" {
 		return "", false
@@ -148,10 +136,6 @@ func resolveOnOrigin(base, raw string) (string, bool) {
 	return u.String(), true
 }
 
-// offOriginRefusal refuses a credentialed read of a server-supplied URL
-// outside the configured origin. fetch-failed keeps the shared remediation
-// hint; the message names only the host so a query-string cursor never
-// reaches stderr.
 func offOriginRefusal(provider, raw string) *core.RefusalError {
 	host := "an unknown host"
 	if u, err := url.Parse(raw); err == nil && u.Host != "" {

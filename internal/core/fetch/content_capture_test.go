@@ -18,12 +18,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// editAfterNaming runs git for real and, the moment the bundle's content has
-// been named (`write-tree` returned), rewrites a tracked file — a working
-// tree that moves between the naming and every later read.
 type editAfterNaming struct {
-	path, body string
-	// stage also adds the rewritten file to the index.
+	path, body    string
 	stage, edited bool
 }
 
@@ -48,17 +44,11 @@ func (c *editAfterNaming) rewrite(ctx context.Context) error {
 	return err
 }
 
-// LookPath finds every tool on PATH, as the real commander does.
 func (c *editAfterNaming) LookPath(tool string) error {
 	_, err := exec.LookPath(tool)
 	return err
 }
 
-// TestRunLocalBundleIsTheNamedContent pins that a working-tree bundle's diff,
-// file list, and stats describe exactly the tree source.json names: an edit
-// made right after the content is named — which a later read of the live
-// tree would see, even if it is reverted before the capture ends — never
-// reaches the bundle.
 func TestRunLocalBundleIsTheNamedContent(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -119,9 +109,6 @@ func mustRead(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// commitAfterHeadRead runs git for real and, right after a --base bundle
-// has recorded its head (the `rev-parse HEAD` that follows the merge-base),
-// commits another change — HEAD moving between the record and the reads.
 type commitAfterHeadRead struct {
 	commit    func()
 	sawBase   bool
@@ -147,9 +134,6 @@ func (c *commitAfterHeadRead) LookPath(tool string) error {
 	return err
 }
 
-// TestRunLocalBranchBundleIsTheRecordedHead pins that a --base bundle's diff
-// and content_tree name the same commit: a commit landing right after the
-// head is recorded never reaches the diff.
 func TestRunLocalBranchBundleIsTheRecordedHead(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -199,9 +183,6 @@ func TestRunLocalBranchBundleIsTheRecordedHead(t *testing.T) {
 	}
 }
 
-// TestStagedBundleIsTheNamedContent pins that a staged bundle is read from the
-// tree written when the run began: a `git add` made right after reaches neither
-// its diff nor its file list.
 func TestStagedBundleIsTheNamedContent(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -243,7 +224,6 @@ func TestStagedBundleIsTheNamedContent(t *testing.T) {
 	}
 }
 
-// TestStagedRefs pins the range a staged read uses with and without a HEAD.
 func TestStagedRefs(t *testing.T) {
 	cases := []struct {
 		mode localMode
@@ -259,8 +239,6 @@ func TestStagedRefs(t *testing.T) {
 	}
 }
 
-// scratchRepo makes the working directory a new repository, and returns its git
-// and the path of app.txt in it.
 func scratchRepo(t *testing.T, initArgs ...string) (git func(...string) (string, error), app string) {
 	t.Helper()
 	root := t.TempDir()
@@ -283,7 +261,6 @@ func scratchRepo(t *testing.T, initArgs ...string) (git func(...string) (string,
 	return git, filepath.Join(root, "app.txt")
 }
 
-// fetchLocal runs fetch-local with the real git and returns the bundle.
 func fetchLocal(t *testing.T, flags *LocalFlags) (string, error) {
 	t.Helper()
 	var human, diag bytes.Buffer
@@ -295,8 +272,6 @@ func fetchLocal(t *testing.T, flags *LocalFlags) (string, error) {
 	return filepath.Join(".verdict", "state", "local-mine"), err
 }
 
-// TestStagedReviewOfAnUnmergedIndexIsRefused pins that an index with no tree is
-// refused rather than read live, where it could change between two reads.
 func TestStagedReviewOfAnUnmergedIndexIsRefused(t *testing.T) {
 	git, app := scratchRepo(t)
 	step := func(body string, args ...string) {
@@ -324,8 +299,6 @@ func TestStagedReviewOfAnUnmergedIndexIsRefused(t *testing.T) {
 	}
 }
 
-// TestUnbornSHA256Repository pins that a repository with no commit is diffed
-// against the empty tree of its own object format.
 func TestUnbornSHA256Repository(t *testing.T) {
 	for name, flags := range map[string]LocalFlags{
 		"staged":                      {Staged: true, HeadControls: true},
@@ -337,8 +310,6 @@ func TestUnbornSHA256Repository(t *testing.T) {
 	}
 }
 
-// requireUnbornDiff stages a file in a new SHA-256 repository and requires the
-// bundle flags make to show it.
 func requireUnbornDiff(t *testing.T, flags *LocalFlags) {
 	t.Helper()
 	git, app := scratchRepo(t, "--object-format=sha256")
@@ -355,11 +326,6 @@ func requireUnbornDiff(t *testing.T, flags *LocalFlags) {
 	}
 }
 
-// TestUnbornWorkingTreeReview pins that a plain working-tree review of a
-// repository with no commit diffs against the empty tree of the repository's
-// own object format, as the staged review does: a staged file, a file that is
-// only marked for adding, and a staged file edited since all reach full.diff,
-// and an untracked file stays out, as it does in a repository with commits.
 func TestUnbornWorkingTreeReview(t *testing.T) {
 	for name, initArgs := range map[string][]string{
 		"sha1":   {"--object-format=sha1"},
@@ -397,7 +363,6 @@ func requireUnbornWorkingTree(t *testing.T, initArgs []string, flags *LocalFlags
 	requireUnbornBundleFresh(t, bundle)
 }
 
-// requireUnbornTreeDiff pins what the unborn working-tree bundle's diff lists.
 func requireUnbornTreeDiff(t *testing.T, diff string) {
 	t.Helper()
 	for _, want := range []string{"+++ b/app.txt", "+first line", "+++ b/marked.txt", "+marked line", "+++ b/edited.txt", "+edited line"} {
@@ -410,9 +375,6 @@ func requireUnbornTreeDiff(t *testing.T, diff string) {
 	}
 }
 
-// requireUnbornBundleFresh pins that the bundle's recorded working-tree
-// identity is checkable on a repository with no commit: it matches the tree it
-// was taken from and goes stale when that tree moves.
 func requireUnbornBundleFresh(t *testing.T, bundle string) {
 	t.Helper()
 	root, err := os.Getwd()

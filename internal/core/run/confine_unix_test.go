@@ -15,9 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// committedLinks are the symlinks TestReviewSnapshotHoldsNoSymlinks commits:
-// absolute, climbing out, chained through another link, dangling, and a
-// directory link that stays inside the tree. None reaches a view.
 func committedLinks(resolved string) map[string]string {
 	return map[string]string{
 		"abs":      filepath.Join(resolved, "src"),
@@ -28,10 +25,6 @@ func committedLinks(resolved string) map[string]string {
 	}
 }
 
-// TestReviewSnapshotHoldsNoSymlinks proves a view holds none of the tree's
-// symlinks — whatever they point at — names them in one warning, and a write
-// by a dropped name lands in the view as a plain file, changing nothing of
-// the operator's.
 func TestReviewSnapshotHoldsNoSymlinks(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -54,7 +47,6 @@ func TestReviewSnapshotHoldsNoSymlinks(t *testing.T) {
 	assertWarned(t, resp.Warnings, "pi wrote outside its review artifacts: abs, dangling, dir, esc, hop")
 }
 
-// commitLinks commits committedLinks in root's checkout and returns them.
 func commitLinks(t *testing.T, root string) map[string]string {
 	t.Helper()
 	resolved, err := filepath.EvalSymlinks(root)
@@ -71,8 +63,6 @@ func commitLinks(t *testing.T, root string) map[string]string {
 	return links
 }
 
-// writeThroughLinks writes by every link's name in the view and returns the
-// names that were still links there.
 func writeThroughLinks(t *testing.T, cmd *core.Command, links map[string]string) []string {
 	t.Helper()
 	var kept []string
@@ -85,8 +75,6 @@ func writeThroughLinks(t *testing.T, cmd *core.Command, links map[string]string)
 	return kept
 }
 
-// TestReadPinnedNeverWaitsOnAFIFO proves an artifact swapped for a FIFO after
-// the walk saw a file is refused at once: the read never waits for a writer.
 func TestReadPinnedNeverWaitsOnAFIFO(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -125,10 +113,6 @@ func TestReadPinnedNeverWaitsOnAFIFO(t *testing.T) {
 	}
 }
 
-// TestSharedSnapshotHoldsNoSymlinkAndIsReadOnly proves the shared snapshot
-// every copy is made from — which sits beside each copy, at `../..` — holds
-// none of the tree's symlinks and nothing writable: a committed link to the
-// operator's own source, written through from a copy, changes nothing.
 func TestSharedSnapshotHoldsNoSymlinkAndIsReadOnly(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -155,10 +139,6 @@ func TestSharedSnapshotHoldsNoSymlinkAndIsReadOnly(t *testing.T) {
 	assertCheckoutUntouched(t, root)
 }
 
-// probeSharedSnapshot finds the shared snapshot beside the copy cmd runs in
-// and reports it, every symlink, every writable entry, and every entry the
-// group or others may read in it, after
-// writing through the committed src/escape link as a hostile agent would.
 func probeSharedSnapshot(t *testing.T, cmd *core.Command) []string {
 	t.Helper()
 	var found []string
@@ -172,8 +152,6 @@ func probeSharedSnapshot(t *testing.T, cmd *core.Command) []string {
 	return found
 }
 
-// unsealed names every symlink, every writable entry, and every entry the
-// group or others may read, below dir.
 func unsealed(dir string) []string {
 	var found []string
 	_ = filepath.WalkDir(dir, func(p string, _ os.DirEntry, _ error) error { //nolint:errcheck // reports below
@@ -185,7 +163,6 @@ func unsealed(dir string) []string {
 	return found
 }
 
-// unsealedEntry names one entry when it is a symlink or writable.
 func unsealedEntry(p string, info os.FileInfo) []string {
 	switch {
 	case info.Mode()&os.ModeSymlink != 0:
@@ -198,10 +175,6 @@ func unsealedEntry(p string, info os.FileInfo) []string {
 	return nil
 }
 
-// TestRestoredRewriteOfTheSnapshotRefusesTheNextCopy proves a rewrite of the
-// shared snapshot that restores a file's size, mode, and modification time
-// — chmod u+w, write, chmod u-w, touch — still refuses the next copy: the
-// write moved the file's change time, which no user-space call can set.
 func TestRestoredRewriteOfTheSnapshotRefusesTheNextCopy(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})
@@ -218,8 +191,6 @@ func TestRestoredRewriteOfTheSnapshotRefusesTheNextCopy(t *testing.T) {
 	}
 }
 
-// rewriteRestored rewrites the file at path in place with body, which must be
-// its size, then restores its mode and modification time.
 func rewriteRestored(t *testing.T, path, body string) {
 	t.Helper()
 	before, err := os.Lstat(path)
@@ -241,7 +212,6 @@ func rewriteRestored(t *testing.T, path, body string) {
 	}
 }
 
-// writeInPlace writes body over the file at path without replacing it.
 func writeInPlace(t *testing.T, path, body string) {
 	t.Helper()
 	f, err := os.OpenFile(path, os.O_WRONLY, 0)
@@ -256,9 +226,6 @@ func writeInPlace(t *testing.T, path, body string) {
 	}
 }
 
-// TestSnapshotBaseRefusesALinkedCacheComponent proves a link inside the cache
-// directory where verdict would create its snapshot directory — `verdict`
-// pointing into the checkout — refuses before anything is created through it.
 func TestSnapshotBaseRefusesALinkedCacheComponent(t *testing.T) {
 	t.Parallel()
 	tmp := contenttree.Resolved(t.TempDir())
@@ -278,10 +245,6 @@ func TestSnapshotBaseRefusesALinkedCacheComponent(t *testing.T) {
 	}
 }
 
-// TestSnapshotBaseResolvesALinkAboveAMissingCache proves a cache directory
-// that does not exist yet below a link into the checkout —
-// `<outside>/link/missing`, link pointing at the checkout — refuses before
-// anything is created: the deepest existing ancestor is resolved first.
 func TestSnapshotBaseResolvesALinkAboveAMissingCache(t *testing.T) {
 	t.Parallel()
 	tmp := contenttree.Resolved(t.TempDir())
@@ -302,10 +265,6 @@ func TestSnapshotBaseResolvesALinkAboveAMissingCache(t *testing.T) {
 	}
 }
 
-// TestUnreadableSeedsAreNotReportedDeleted proves a bundle subtree the
-// settlement walk cannot read — the agent made it unreadable — is named as
-// unreadable and never reads as deleted seeds: only a walk that read every
-// directory compares them.
 func TestUnreadableSeedsAreNotReportedDeleted(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -323,9 +282,6 @@ func TestUnreadableSeedsAreNotReportedDeleted(t *testing.T) {
 	assertWarned(t, warnings, ".verdict/state/42/chunks (unreadable)")
 }
 
-// settledWarnings is a run's warnings, whether it recorded or refused the
-// review its fixture writes (a chunked bundle's review owes a chunks[]
-// attestation this fixture does not write).
 func settledWarnings(t *testing.T, resp *core.RunResponse, ref *core.RefusalError) []string {
 	t.Helper()
 	switch {
@@ -337,13 +293,8 @@ func settledWarnings(t *testing.T, resp *core.RunResponse, ref *core.RefusalErro
 	return ref.Warnings
 }
 
-// forgedOutside marks a review planted outside the copy.
 const forgedOutside = "Planted outside the copy."
 
-// TestSettlementIgnoresASwappedStateDirectory proves the copy-back reads only
-// the bundle copy pinned before the agent started: an agent that swaps its
-// copy's .verdict/state for a link to a directory outside, holding a planted
-// review, gets nothing copied back from there, and the swap is named.
 func TestSettlementIgnoresASwappedStateDirectory(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -367,8 +318,6 @@ func TestSettlementIgnoresASwappedStateDirectory(t *testing.T) {
 	assertWarned(t, warnings, "its directory .verdict/state was replaced while the agent ran")
 }
 
-// swapState moves the copy's .verdict/state aside and links outside in its
-// place.
 func swapState(t *testing.T, cwd, outside string) {
 	t.Helper()
 	state := filepath.Join(cwd, ".verdict", "state")

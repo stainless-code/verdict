@@ -6,8 +6,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestPostedCommentCarriesSourcesThenMarker pins the bytes calibrate's tests
-// and evals feed back to the join, so the writer cannot drift from them.
 func TestPostedCommentCarriesSourcesThenMarker(t *testing.T) {
 	t.Parallel()
 	finding := jq.NewObj("path", "notes.txt", "line", 2, "body", "Claim with enough substance.",

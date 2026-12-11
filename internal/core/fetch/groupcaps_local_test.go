@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// stagedGroupCommander scripts a hermetic --staged run over a multi-file diff
-// with its own trusted-base policy.
 func stagedGroupCommander(t *testing.T, diff, files, numstat, policy string) *scriptCommander {
 	t.Helper()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
@@ -27,7 +25,6 @@ func stagedGroupCommander(t *testing.T, diff, files, numstat, policy string) *sc
 	return cmdr
 }
 
-// runStagedGroups runs one fetch-local over the scripted commander.
 func runStagedGroups(t *testing.T, cmdr *scriptCommander) (*Response, error) {
 	t.Helper()
 	dir := t.TempDir()
@@ -38,18 +35,13 @@ func runStagedGroups(t *testing.T, cmdr *scriptCommander) (*Response, error) {
 		localScriptReq(cmdr, &human, &diag, &streamed, nil, LocalFlags{Staged: true}))
 }
 
-// twoGroupPolicy pins a small cap on the a.txt scope and a large one on b.txt.
 const twoGroupPolicy = `{"schema_version":"1","scopes":[` +
 	`{"name":"tiny","include":["a.txt"],"defaults":{"max_bytes":120}},` +
 	`{"name":"roomy","include":["b.txt"],"defaults":{"max_bytes":4096}}]}`
 
-// twoGroupDiff is two independent hunks, one per scope.
 const twoGroupDiff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n" +
 	"diff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-a\n+b\n"
 
-// TestLocalGroupsUnderOwnCapsSucceed proves a whole-diff total over the
-// smallest group cap never refuses a run whose individual groups each fit
-// their own resolved cap — the actual fetch-local pipeline, not a helper.
 func TestLocalGroupsUnderOwnCapsSucceed(t *testing.T) {
 	cmdr := stagedGroupCommander(t, twoGroupDiff, "a.txt\nb.txt\n", "1\t1\ta.txt\n1\t1\tb.txt\n", twoGroupPolicy)
 	resp, err := runStagedGroups(t, cmdr)
@@ -67,8 +59,6 @@ func TestLocalGroupsUnderOwnCapsSucceed(t *testing.T) {
 	}
 }
 
-// TestLocalOversizedGroupRefusesDespiteLargerNeighbour proves a group over its
-// own cap refuses even when another group carries a much larger cap.
 func TestLocalOversizedGroupRefusesDespiteLargerNeighbour(t *testing.T) {
 	policy := `{"schema_version":"1","scopes":[` +
 		`{"name":"tiny","include":["a.txt"],"defaults":{"max_bytes":40}},` +
@@ -81,9 +71,6 @@ func TestLocalOversizedGroupRefusesDespiteLargerNeighbour(t *testing.T) {
 	}
 }
 
-// TestLocalGroupChunkOptInStaysPerGroup proves chunking is armed only for the
-// opted-in over-cap group: a chunk-ineligible neighbor stays whole, and the
-// chunk bytes never cross the group boundary.
 func TestLocalGroupChunkOptInStaysPerGroup(t *testing.T) {
 	policy := `{"schema_version":"1","scopes":[` +
 		`{"name":"big","include":["big-*.txt"],"defaults":{"chunk":true}},` +
@@ -105,14 +92,12 @@ func TestLocalGroupChunkOptInStaysPerGroup(t *testing.T) {
 	}
 }
 
-// bigDiffFile renders one large added file section.
 func bigDiffFile(path string, size int) string {
 	body := strings.Repeat("+0123456789abcdef\n", size/len("+0123456789abcdef\n")+1)
 	return "diff --git a/" + path + " b/" + path + "\n--- a/" + path + "\n+++ b/" + path +
 		"\n@@ -0,0 +1 @@\n" + body
 }
 
-// readLocalRunJSON reads the persisted local run bundle.
 func readLocalRunJSON(t *testing.T) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(".verdict", "state", "local-mine", "run.json"))

@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestBuildPostCommentsMarksInline proves every posted inline comment carries
-// verdict's hidden finding marker as its final line, and that a comment with
-// no sig (an unmatchable entry) posts unmarked rather than mislinked.
 func TestBuildPostCommentsMarksInline(t *testing.T) {
 	t.Parallel()
 	sig := strings.Repeat("a", 40)

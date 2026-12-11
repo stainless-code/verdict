@@ -248,10 +248,6 @@ func TestCoordinatorRecoversARetiredCapture(t *testing.T) {
 		[]string{"x-finder-1", "x-finder-2"}, []string{"x-cross-1", "x-cross-2"})
 }
 
-// TestRetiredCaptureFailsClosedOnAnUninspectablePath proves the recovery treats
-// only a confirmed absence as a retired artifact: where the lookup itself fails
-// - here every artifact path resolves inside a plain file - the capture stays
-// damaged instead of reading as retired and starting over on top of evidence.
 func TestRetiredCaptureFailsClosedOnAnUninspectablePath(t *testing.T) {
 	t.Parallel()
 	bundle := filepath.Join(t.TempDir(), "local-damaged")
@@ -277,16 +273,10 @@ func TestCoordinatorRefusesADamagedCapture(t *testing.T) {
 	}
 }
 
-// TestSupersedeRetiresOrphanedPhaseWithNoActiveExecution proves a phase
-// directory no execution marker accounts for is retired, not refused: the old
-// code let phaseDirectory fail with "cannot create fresh phase directory",
-// which names the symptom and leaves the operator to delete artifacts by hand.
 func TestSupersedeRetiresOrphanedPhaseWithNoActiveExecution(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
 	req.FindersRaw = "2"
-	// A partial run nothing marks: no launcher record, and a capture that names
-	// no finders, exactly what a re-fetch over a partial run leaves behind.
 	writeCapture(t, commander.dir, `{"schema_version":"1","finders":0}`)
 	writeUnder(t, filepath.Join(commander.dir, "x-finder-2"), "review.json", `{"changed":true}`)
 	if _, ref := TwoFinders(t.Context(), req); ref != nil {
@@ -303,11 +293,6 @@ func TestSupersedeRetiresOrphanedPhaseWithNoActiveExecution(t *testing.T) {
 	assertCoordinatorArtifacts(t, commander.dir)
 }
 
-// TestSupersedeRetiresAnInterruptedPriorRunAfterRefetch proves the shape the
-// damaged-capture refusal used to trap: an in-progress execution whose launcher
-// record and both finder phases survived, and a re-fetch that reset run.json to
-// no finders and no execution reference. The artifacts themselves record the
-// execution, so they are retired and the replacement run proceeds.
 func TestSupersedeRetiresAnInterruptedPriorRunAfterRefetch(t *testing.T) {
 	t.Parallel()
 	req, commander := completedExecution(t)
@@ -334,9 +319,6 @@ func TestSupersedeRetiresAnInterruptedPriorRunAfterRefetch(t *testing.T) {
 	assertCoordinatorArtifacts(t, commander.dir)
 }
 
-// refetchedCapture rewrites run.json the way fetch's persistRunBundle does over
-// an existing bundle: a brand-new capture with no execution reference and no
-// finder count, while every artifact of the interrupted execution stays put.
 func refetchedCapture(t *testing.T, dir string) {
 	t.Helper()
 	capture, _, err := config.ReadRunState(dir)
@@ -349,8 +331,6 @@ func refetchedCapture(t *testing.T, dir string) {
 	}
 }
 
-// retiredLocation names the one retirement a bundle holds, failing when the
-// bundle published none or several.
 func retiredLocation(t *testing.T, dir string) string {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(dir, supersededDir))
@@ -376,12 +356,6 @@ func readPhaseBytes(t *testing.T, path string) []byte {
 	return raw
 }
 
-// TestNextHeadReviewIgnoresEarlierTwoFinderPost is the stale-receipt false
-// fail end to end: a two-finder review posted at the first head, a retirement
-// and a re-fetch for the next commit, then a review of the new head. The
-// earlier post.json still carries its finder summary, but it is bound to the
-// earlier head, so neither a hand-recorded review nor a `run --finders 1`
-// review of the new head inherits a cross requirement from it.
 func TestNextHeadReviewIgnoresEarlierTwoFinderPost(t *testing.T) {
 	t.Parallel()
 	for _, launch := range []bool{false, true} {
@@ -393,8 +367,6 @@ func TestNextHeadReviewIgnoresEarlierTwoFinderPost(t *testing.T) {
 	}
 }
 
-// reviewNextHead reviews the new head by hand or through `run --finders 1`,
-// records it, and requires a sufficient review whose evidence passes.
 func reviewNextHead(t *testing.T, launch bool) {
 	t.Helper()
 	req, dir := nextHeadBundle(t)
@@ -436,8 +408,6 @@ func gateDimension(gate *core.ReportGate, id string) core.GateDimension {
 	return core.GateDimension{ID: id, Status: "absent"}
 }
 
-// nextHeadBundle leaves a bundle at a new head whose only record of the
-// earlier two-finder review is the post.json receipt bound to the earlier one.
 func nextHeadBundle(t *testing.T) (*core.RunRequest, string) {
 	t.Helper()
 	req, previous := completedExecution(t)
@@ -451,7 +421,7 @@ func nextHeadBundle(t *testing.T) (*core.RunRequest, string) {
 		t.Fatal(err)
 	}
 	writeUnder(t, dir, "post.json", string(raw))
-	singleFinderRun(t, req, dir) // the next commit's review retires the execution
+	singleFinderRun(t, req, dir)
 	writeUnder(t, dir, "source.json", `{"head_sha":"cccccccccccccccccccccccccccccccccccccccc","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`)
 	refetchedCapture(t, dir)
 	return req, dir

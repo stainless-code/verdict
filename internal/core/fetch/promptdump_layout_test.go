@@ -9,17 +9,11 @@ import (
 	skillfs "github.com/stainless-code/verdict"
 )
 
-// reviewPayloadPaths is the literal trust order the bundle file promises.
-// It is typed here, not read from the function under test, so a dropped or
-// reordered payload file fails the assembly test.
 var reviewPayloadPaths = []string{
 	"prompts/handoff/role-method.md", "prompts/handoff/findings-contract.md",
 	"prompts/handoff/capability-map.md",
 }
 
-// TestReviewProcedureFromEmbeddedPayload pins the review assembly against the
-// embedded files and proves a bundle-shaped directory on disk cannot change
-// it: an installed user runs from a repo with no procedure/ checkout.
 func TestReviewProcedureFromEmbeddedPayload(t *testing.T) {
 	dir := t.TempDir()
 	plantProcedureDecoys(t, dir)
@@ -45,8 +39,6 @@ func TestReviewProcedureFromEmbeddedPayload(t *testing.T) {
 	}
 }
 
-// plantProcedureDecoys writes different bytes at every path the old disk
-// reader consulted, so a fallback to the working directory is observable.
 func plantProcedureDecoys(t *testing.T, dir string) {
 	t.Helper()
 	paths := append([]string{"PROCEDURE.md", "prompts/system.md", "prompts/review.md", "prompts/diagrams.md"},

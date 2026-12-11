@@ -43,13 +43,7 @@ type Flags struct {
 	NoRepoLayer bool `json:"-"`
 }
 
-// Request is the fetch service invocation: the read runtime and
-// positionals, the resolved options, the render configuration, the JSON-mode
-// flag, the warnings the adapter already accumulated (prefs), and the human
-// and diagnostic streams the adapter routes (the prompt dump owns stdout
-// under --show-prompts, so the service never touches [os.Stdout] itself).
-// SettingsPath is the operator settings file the personal layer reads
-// (empty reads no personal layer).
+// Request is the fetch service invocation.
 type Request struct { //nolint:govet // field grouping documents the request surface
 	core.ReadRequest
 	Flags Flags
@@ -70,12 +64,8 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 	Diag             io.Writer
 }
 
-// Response carries the fetch outcome: the envelope identity, the typed
-// data, and the accumulated warnings. Human lines stream live to the
-// request's Human writer (they interleave with warnings on the diagnostic
-// stream), so the response carries no rendered lines; the prompt dump rides
-// in Data.PromptDump for the adapter to own on stdout (human mode) or in
-// the envelope (JSON mode).
+// Response carries the fetch outcome: the envelope identity, the typed data,
+// and the accumulated warnings.
 type Response struct { //nolint:govet // field grouping documents the response surface
 	Repo     string
 	Pr       string
@@ -123,8 +113,7 @@ type LocalFlags struct {
 	Preview bool
 }
 
-// LocalRequest is the fetch-local service invocation. SettingsPath
-// carries the operator settings file like the fetch request.
+// LocalRequest is the fetch-local service invocation.
 type LocalRequest struct { //nolint:govet // field grouping documents the request surface
 	core.ReadRequest
 	Flags LocalFlags

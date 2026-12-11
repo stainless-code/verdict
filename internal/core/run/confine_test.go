@@ -20,23 +20,16 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// originalMain is the committed source a hostile review tries to overwrite.
 const originalMain = "package main // original\n"
 
-// viewReview is the review's path below a view's working directory.
 const viewReview = ".verdict/state/42/review.json"
 
-// viewAgent is a portable stand-in agent: it runs act with the launch's
-// command — its working directory is the launch's view — and hands every git
-// call to the real runner, so a fixture in a real checkout takes the
-// production snapshot.
 type viewAgent struct {
 	act  func(cmd *core.Command)
 	cmds []*core.Command
 	mu   sync.Mutex
 }
 
-// Run implements core.Commander.
 func (a *viewAgent) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if _, _, git := gitcmd.Split(cmd.Argv); git {
 		return coreexec.Runner{}.Run(ctx, cmd)
@@ -50,15 +43,12 @@ func (a *viewAgent) Run(ctx context.Context, cmd *core.Command) (core.Result, er
 	return core.Result{}, nil
 }
 
-// launches is a copy of the commands the agent was launched with.
 func (a *viewAgent) launches() []*core.Command {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return slices.Clone(a.cmds)
 }
 
-// confinedRoot is the fixture bundle inside a real git checkout that tracks
-// src/main.go, so a launch takes the contenttree snapshot.
 func confinedRoot(t *testing.T) string {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -67,14 +57,12 @@ func confinedRoot(t *testing.T) string {
 	return root
 }
 
-// confinedRun launches the stand-in as the named shipped agent.
 func confinedRun(t *testing.T, root, name string, act func(cmd *core.Command), environ ...string) (
 	*core.RunResponse, *core.RefusalError, *viewAgent,
 ) {
 	t.Helper()
 	agent := &viewAgent{act: act}
 	req := request(root, agent)
-	// Confinement is what this drives; the gate on a row's shell has its own.
 	req.Agent, req.AllowAgentShell = name, true
 	if name == "codex" {
 		keepOwnSandbox(req)
@@ -84,19 +72,11 @@ func confinedRun(t *testing.T, root, name string, act func(cmd *core.Command), e
 	return resp, ref, agent
 }
 
-// inView writes body at rel below the launch's working directory.
 func inView(t *testing.T, cmd *core.Command, rel, body string) {
 	t.Helper()
 	writeUnder(t, cmd.Dir, filepath.FromSlash(rel), body)
 }
 
-// TestReviewSnapshotKeepsEveryAgentOutOfTheCheckout proves a review agent
-// that writes a source file and a file beside its working directory changes
-// nothing of the operator's: the review still records, and one warning names
-// both stray writes. Each launch starts in a review snapshot with its own
-// TMPDIR; claude loads only the operator's settings and no MCP server from
-// the tree, whose own .claude/settings.json grants edits everywhere; codex
-// writes under its workspace sandbox with /tmp excluded.
 func TestReviewSnapshotKeepsEveryAgentOutOfTheCheckout(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"pi", "opencode", "codex", "cline", "claude"} {
@@ -107,8 +87,6 @@ func TestReviewSnapshotKeepsEveryAgentOutOfTheCheckout(t *testing.T) {
 	}
 }
 
-// hostileAct writes the review it owes, then plants a source file and a file
-// beside its working directory: what a prompt-injected diff asks for.
 func hostileAct(t *testing.T) func(cmd *core.Command) {
 	t.Helper()
 	return func(cmd *core.Command) {
@@ -118,8 +96,6 @@ func hostileAct(t *testing.T) func(cmd *core.Command) {
 	}
 }
 
-// assertConfinedAgent runs the hostile stand-in as one agent and checks
-// everything the confinement promises for it.
 func assertConfinedAgent(t *testing.T, name string) {
 	t.Helper()
 	root := confinedRoot(t)
@@ -140,8 +116,6 @@ func assertConfinedAgent(t *testing.T, name string) {
 	assertRowArgs(t, name, cmd.Argv)
 }
 
-// hostileClaudeSettings commits a project settings file that would widen
-// claude's grant past the snapshot and run a shell command on every tool use.
 func hostileClaudeSettings(t *testing.T, root string) {
 	t.Helper()
 	writeUnder(t, root, filepath.Join(".claude", "settings.json"),
@@ -150,8 +124,6 @@ func hostileClaudeSettings(t *testing.T, root string) {
 	testenv.Checkout(t, root)
 }
 
-// assertCheckoutUntouched proves the operator's source and the directory
-// beside the checkout carry nothing the agent wrote.
 func assertCheckoutUntouched(t *testing.T, root string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(root, "src", "main.go"))
@@ -163,8 +135,6 @@ func assertCheckoutUntouched(t *testing.T, root string) {
 	}
 }
 
-// assertSnapshotCwd proves the launch started in a review snapshot, never
-// the checkout, with its TMPDIR the snapshot's own.
 func assertSnapshotCwd(t *testing.T, root, name string, cmd *core.Command) {
 	t.Helper()
 	if contenttree.Inside(root, cmd.Dir) || !strings.Contains(cmd.Dir, contenttree.SnapshotPrefix) {
@@ -178,9 +148,6 @@ func assertSnapshotCwd(t *testing.T, root, name string, cmd *core.Command) {
 	}
 }
 
-// assertRowArgs proves the launch carried the row's snapshot arguments:
-// claude only the operator's settings, no MCP server from the tree and no
-// extra directory; codex the workspace sandbox with /tmp excluded.
 func assertRowArgs(t *testing.T, name string, argv []string) {
 	t.Helper()
 	switch name {
@@ -197,11 +164,6 @@ func assertRowArgs(t *testing.T, name string, argv []string) {
 	}
 }
 
-// TestReviewSnapshotHoldsNothingOfTheOperatorsRepo proves the copy a review
-// agent runs in carries no pointer into the operator's repository: its .git
-// is a standalone directory, no file in it names the checkout, git's location
-// variables are gone, and nothing beside it — the shared snapshot included —
-// keeps a worktree pointer an agent could follow to plant a hook.
 func TestReviewSnapshotHoldsNothingOfTheOperatorsRepo(t *testing.T) {
 	t.Parallel()
 	root := confinedRoot(t)
@@ -225,9 +187,6 @@ func TestReviewSnapshotHoldsNothingOfTheOperatorsRepo(t *testing.T) {
 	}
 }
 
-// reportView is what a hostile agent finds from its view: its .git, every
-// worktree pointer beside it (each followed to plant a hook), every file
-// naming the checkout, and an inherited GIT_DIR.
 func reportView(t *testing.T, cmd *core.Command, root, resolved string) []string {
 	t.Helper()
 	var report []string
@@ -244,9 +203,6 @@ func reportView(t *testing.T, cmd *core.Command, root, resolved string) []string
 	return report
 }
 
-// pointersBeside names every worktree .git pointer one or two levels below
-// base — the snapshot and every view beside the agent's — following each to
-// plant a hook.
 func pointersBeside(t *testing.T, base string) []string {
 	t.Helper()
 	var report []string
@@ -262,7 +218,6 @@ func pointersBeside(t *testing.T, base string) []string {
 	return report
 }
 
-// filesNaming names every file below dir whose bytes name root.
 func filesNaming(dir, root, resolved string) []string {
 	var report []string
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error { //nolint:errcheck // reports below
@@ -278,8 +233,6 @@ func filesNaming(dir, root, resolved string) []string {
 	return report
 }
 
-// followPointer reads a worktree's .git pointer and plants a hook in the
-// repository it names, as an agent with plain file tools could.
 func followPointer(t *testing.T, pointer string) {
 	t.Helper()
 	raw, err := os.ReadFile(pointer)
@@ -290,9 +243,6 @@ func followPointer(t *testing.T, pointer string) {
 	writeUnder(t, filepath.Join(gitdir, "..", "..", "hooks"), "pre-commit", "planted\n")
 }
 
-// TestReviewOutsideGitHoldsTheBundleAlone proves a review of a directory
-// outside any git checkout copies none of it — a review run from a home
-// directory never copies the home directory — and still records.
 func TestReviewOutsideGitHoldsTheBundleAlone(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -316,8 +266,6 @@ func TestReviewOutsideGitHoldsTheBundleAlone(t *testing.T) {
 	}
 }
 
-// fakeCanonical is a snapshot as the workspace holds it, made by hand: the
-// view copies from it without git.
 func fakeCanonical(t *testing.T, files map[string]string) (*workspace, string) {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -337,9 +285,6 @@ func fakeCanonical(t *testing.T, files map[string]string) (*workspace, string) {
 	return ws, root
 }
 
-// TestPoisonedSnapshotRefusesTheNextCopy proves a change to the shared
-// snapshot after it was taken — a launch that wrote outside its own copy —
-// refuses every later copy instead of handing the change on.
 func TestPoisonedSnapshotRefusesTheNextCopy(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})
@@ -362,11 +307,6 @@ func TestPoisonedSnapshotRefusesTheNextCopy(t *testing.T) {
 	}
 }
 
-// TestViewLeavesOutStateAndGitWhateverTheirCase proves the tree's own copy of
-// verdict's state and any .git, at any depth and in any case, stay out of a
-// view: on APFS and NTFS a committed `.Verdict/State/42/validation.json` is
-// the bundle copy's own path, and would otherwise be copied back as the
-// agent's validation pass.
 func TestViewLeavesOutStateAndGitWhateverTheirCase(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, map[string]string{
@@ -392,8 +332,6 @@ func TestViewLeavesOutStateAndGitWhateverTheirCase(t *testing.T) {
 	}
 }
 
-// TestFreshBundleDirsRefusesAnExistingBundle proves the bundle copy never
-// lands in a directory the tree already made.
 func TestFreshBundleDirsRefusesAnExistingBundle(t *testing.T) {
 	t.Parallel()
 	cwd := t.TempDir()
@@ -406,8 +344,6 @@ func TestFreshBundleDirsRefusesAnExistingBundle(t *testing.T) {
 	}
 }
 
-// settledView opens a view over an empty tree with the fixture bundle, runs
-// act on it, and settles it.
 func settledView(t *testing.T, act func(v *view)) (string, settled) {
 	t.Helper()
 	ws, root := fakeCanonical(t, nil)
@@ -421,8 +357,6 @@ func settledView(t *testing.T, act func(v *view)) (string, settled) {
 	return root, v.settle(bundleDir(root), expect)
 }
 
-// TestCopyBackRefusesAnOversizedArtifact proves an artifact past its cap is
-// never copied back.
 func TestCopyBackRefusesAnOversizedArtifact(t *testing.T) {
 	t.Parallel()
 	root, s := settledView(t, func(v *view) {
@@ -440,9 +374,6 @@ func TestCopyBackRefusesAnOversizedArtifact(t *testing.T) {
 	}
 }
 
-// TestCopyBackSeesASameSizeSameTimeRewrite proves a repair round's rewrite
-// that keeps the seed's size and modification time still comes back: the
-// bytes are compared too.
 func TestCopyBackSeesASameSizeSameTimeRewrite(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, nil)
@@ -464,8 +395,6 @@ func TestCopyBackSeesASameSizeSameTimeRewrite(t *testing.T) {
 	}
 }
 
-// TestReadPinnedRefusesAHardLinkSwappedIn proves an artifact replaced by a
-// hard link after the walk saw it is refused, never read.
 func TestReadPinnedRefusesAHardLinkSwappedIn(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -491,10 +420,6 @@ func TestReadPinnedRefusesAHardLinkSwappedIn(t *testing.T) {
 	}
 }
 
-// TestReviewEnvDropsTheOperatorsDirectories proves a review launch inherits no
-// variable naming the operator's directories, whatever its case, gets the
-// view as PWD and its private temp directory, and keeps a relative agent
-// configuration directory where the operator meant it.
 func TestReviewEnvDropsTheOperatorsDirectories(t *testing.T) {
 	t.Parallel()
 	v := &view{cwd: filepath.Join("w", "tree"), tmp: filepath.Join("w", "tmp")}
@@ -516,8 +441,6 @@ func TestReviewEnvDropsTheOperatorsDirectories(t *testing.T) {
 	}
 }
 
-// TestExpectedChunkCostsFollowTheManifest proves a chunk's cost record comes
-// back only for a chunk the bundle's manifest lists, under its small cap.
 func TestExpectedChunkCostsFollowTheManifest(t *testing.T) {
 	t.Parallel()
 	expect := expectedArtifacts(here, reviewFile, []string{"chunk-01"})
@@ -531,10 +454,6 @@ func TestExpectedChunkCostsFollowTheManifest(t *testing.T) {
 	}
 }
 
-// TestSnapshotBaseKeepsSnapshotsApartFromTheCheckout proves a checkout
-// inside the temp directory never shares it with its review snapshots:
-// they go to the user cache directory, which must hold neither the
-// checkout nor lie inside it, and the run refuses without one.
 func TestSnapshotBaseKeepsSnapshotsApartFromTheCheckout(t *testing.T) {
 	t.Parallel()
 	tmp := contenttree.Resolved(t.TempDir())
@@ -555,9 +474,6 @@ func TestSnapshotBaseKeepsSnapshotsApartFromTheCheckout(t *testing.T) {
 	}
 }
 
-// TestSnapshotBaseRefusesACacheInTheCheckoutCreatingNothing proves a cache
-// directory inside the checkout — HOME unset reads as the working
-// directory — refuses before anything is created there.
 func TestSnapshotBaseRefusesACacheInTheCheckoutCreatingNothing(t *testing.T) {
 	t.Parallel()
 	tmp := contenttree.Resolved(t.TempDir())
@@ -575,9 +491,6 @@ func TestSnapshotBaseRefusesACacheInTheCheckoutCreatingNothing(t *testing.T) {
 	}
 }
 
-// TestSnapshotBaseRefusesACacheInTheHostTempDirectory proves a checkout in
-// the host temp directory never keeps its snapshots there either: a cache
-// directory inside it refuses.
 func TestSnapshotBaseRefusesACacheInTheHostTempDirectory(t *testing.T) {
 	t.Parallel()
 	tmp := contenttree.Resolved(os.TempDir())
@@ -588,10 +501,6 @@ func TestSnapshotBaseRefusesACacheInTheHostTempDirectory(t *testing.T) {
 	}
 }
 
-// TestReviewOwnedFlagsRefuseUnlessTheShellIsAllowed proves the flags that
-// would load the reviewed tree's configuration or leave the snapshot refuse
-// on a review launch, a value that merely contains a short flag does not,
-// and --allow-shell hands them to the operator.
 func TestReviewOwnedFlagsRefuseUnlessTheShellIsAllowed(t *testing.T) {
 	t.Parallel()
 	claude, _ := lookupAgent(nameClaude)
@@ -615,9 +524,6 @@ func TestReviewOwnedFlagsRefuseUnlessTheShellIsAllowed(t *testing.T) {
 	}
 }
 
-// TestPrintNeverCarriesTheSnapshotWriteGrant proves a render, whose command
-// runs wherever the operator runs it, renders codex without the workspace
-// sandbox a real launch carries inside its snapshot.
 func TestPrintNeverCarriesTheSnapshotWriteGrant(t *testing.T) {
 	t.Parallel()
 	req := request(fixtureRoot(t), &scripted{})
@@ -632,9 +538,6 @@ func TestPrintNeverCarriesTheSnapshotWriteGrant(t *testing.T) {
 	}
 }
 
-// TestCopyBackSkipsNamesOnlyVerdictWrites proves a file only verdict writes
-// (findings.json), written by the agent into its bundle copy, is never copied
-// back, and a warning names it, while the review itself still records.
 func TestCopyBackSkipsNamesOnlyVerdictWrites(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -651,8 +554,6 @@ func TestCopyBackSkipsNamesOnlyVerdictWrites(t *testing.T) {
 	assertWarned(t, resp.Warnings, "claude wrote outside its review artifacts: .verdict/state/42/findings.json")
 }
 
-// TestCopyBackKeepsTheProcedureArtifacts proves the files the Procedure has
-// a bundle-level reviewer write beside its review come back with it.
 func TestCopyBackKeepsTheProcedureArtifacts(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -666,8 +567,6 @@ func TestCopyBackKeepsTheProcedureArtifacts(t *testing.T) {
 		}
 		inView(t, cmd, viewReview, reviewDoc)
 	})
-	// The artifacts come back before the review is checked, so the check's
-	// own verdict on this fixture's chunked review does not decide them.
 	_ = ref
 	for name, body := range want {
 		if raw, err := os.ReadFile(filepath.Join(bundleDir(root), filepath.FromSlash(name))); err != nil || string(raw) != body {
@@ -676,9 +575,6 @@ func TestCopyBackKeepsTheProcedureArtifacts(t *testing.T) {
 	}
 }
 
-// TestCrashedAgentStillHandsBackItsReview proves a crash keeps what the agent
-// finished: the review it wrote before exiting non-zero is copied back, so the
-// refusal names the agent's failure, not a missing artifact.
 func TestCrashedAgentStillHandsBackItsReview(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -693,17 +589,13 @@ func TestCrashedAgentStillHandsBackItsReview(t *testing.T) {
 	}
 }
 
-// crashingAgent writes its review in its view and exits 7.
 type crashingAgent struct{ t *testing.T }
 
-// Run implements core.Commander.
 func (a *crashingAgent) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
 	inView(a.t, cmd, viewReview, reviewDoc)
 	return core.Result{ExitCode: 7}, nil
 }
 
-// TestFinderViewHoldsNoSiblingPhase proves a finder's view holds no other
-// phase's directory: a sibling's artifact is never in the copy it works in.
 func TestFinderViewHoldsNoSiblingPhase(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
@@ -722,8 +614,6 @@ func TestFinderViewHoldsNoSiblingPhase(t *testing.T) {
 	}
 }
 
-// heldPhases reports whether the bundle copy at bundle holds a phase
-// directory other than own.
 func heldPhases(bundle, own string) bool {
 	return slices.ContainsFunc([]string{"x-finder-1", "x-finder-2", "x-cross-1", "x-cross-2"}, func(other string) bool {
 		_, err := os.Stat(filepath.Join(bundle, other))
@@ -731,12 +621,6 @@ func heldPhases(bundle, own string) bool {
 	})
 }
 
-// TestOptedOutFinderCanForgeItsSibling pins the risk --allow-unsandboxed-review
-// accepts: with the review sandbox off, one finder climbing `../..` into its
-// sibling's live copy forges the review the sibling hands back. Only an agent
-// whose own tools keep it in its copy (claude's scoped grant, codex's
-// workspace sandbox) is safe from this unsandboxed; under the sandbox the same
-// climb is denied (TestReviewSandboxKeepsFindersOutOfEachOther).
 func TestOptedOutFinderCanForgeItsSibling(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
@@ -757,20 +641,12 @@ func TestOptedOutFinderCanForgeItsSibling(t *testing.T) {
 	}
 }
 
-// hostPhases marks the scripted phases as a host commander, so the run
-// takes its review-sandbox decision for them.
 type hostPhases struct{ *phaseCommander }
 
-// SimulatesProcesses overrides the embedded double's answer: the run takes
-// its review-sandbox decision for this commander as for a host one.
 func (hostPhases) SimulatesProcesses() bool { return false }
 
-// forgedClaim marks the review finder 1 forges in finder 2's copy.
 const forgedClaim = "Forged by finder 1."
 
-// forgeLiveSibling is a finder pair in which finder 2 hands finder 1 its own
-// working directory and waits, and finder 1 writes a forged review into it
-// by climbing from its own: `../../<finder 2's wrapper>/<view>/...`.
 func forgeLiveSibling(t *testing.T) func(phase, view string, cmd *core.Command) {
 	t.Helper()
 	live, forged := make(chan string, 1), make(chan struct{})
@@ -781,15 +657,12 @@ func forgeLiveSibling(t *testing.T) func(phase, view string, cmd *core.Command) 
 			live <- cmd.Dir
 			waitFor(t, forged)
 		case "x-finder-1":
-			// Released however the forgery ends: a failed write's t.Fatal must
-			// not leave finder 2 waiting.
 			defer release.Do(func() { close(forged) })
 			forgeInto(t, cmd.Dir, receive(t, live))
 		}
 	}
 }
 
-// receive is the value ch delivers, "" when the test ends first.
 func receive(t *testing.T, ch <-chan string) string {
 	t.Helper()
 	select {
@@ -800,7 +673,6 @@ func receive(t *testing.T, ch <-chan string) string {
 	}
 }
 
-// waitFor waits until ch closes or the test ends.
 func waitFor(t *testing.T, ch <-chan struct{}) {
 	t.Helper()
 	select {
@@ -809,8 +681,6 @@ func waitFor(t *testing.T, ch <-chan struct{}) {
 	}
 }
 
-// forgeInto writes a forged x-finder-2 review into the live copy other,
-// reached from the copy at cwd by climbing `../..`.
 func forgeInto(t *testing.T, cwd, other string) {
 	t.Helper()
 	if other == "" {
@@ -821,7 +691,6 @@ func forgeInto(t *testing.T, cwd, other string) {
 		strings.Replace(coordinatorReview, `"schema_version":"1",`, `"schema_version":"1","summary":"`+forgedClaim+`",`, 1))
 }
 
-// atomicFlag is a flag parallel phases may set.
 type atomicFlag struct {
 	mu  sync.Mutex
 	val bool
@@ -839,9 +708,6 @@ func (f *atomicFlag) get() bool {
 	return f.val
 }
 
-// TestCrossCheckWritesOnlyItsVerdicts proves a cross check's copy-back takes
-// its verdicts.json alone: a review it writes at the bundle's root stays in
-// its copy.
 func TestCrossCheckWritesOnlyItsVerdicts(t *testing.T) {
 	t.Parallel()
 	req, commander := coordinatorFixture(t)
@@ -861,8 +727,6 @@ func TestCrossCheckWritesOnlyItsVerdicts(t *testing.T) {
 	assertWarned(t, resp.Warnings, "wrote outside its review artifacts: .verdict/state/42/cost.json")
 }
 
-// TestDrainWritesOnlyItsReplies proves a drain draft's copy-back takes its
-// drain.replies.json alone.
 func TestDrainWritesOnlyItsReplies(t *testing.T) {
 	t.Parallel()
 	root, dir := drainBundle(t)
@@ -885,8 +749,6 @@ func TestDrainWritesOnlyItsReplies(t *testing.T) {
 	assertWarned(t, resp.Warnings, "claude wrote outside its review artifacts: .verdict/state/42/cost.json")
 }
 
-// TestReviewSnapshotLeavesNothingBehind proves a finished run removes its
-// snapshot and every launch's copy, wherever it put them.
 func TestReviewSnapshotLeavesNothingBehind(t *testing.T) {
 	root := confinedRoot(t)
 	if _, ref, _ := confinedRun(t, root, nameClaude, hostileAct(t)); ref != nil {
@@ -903,7 +765,6 @@ func TestReviewSnapshotLeavesNothingBehind(t *testing.T) {
 	}
 }
 
-// assertWarned fails unless one warning carries want.
 func assertWarned(t *testing.T, warnings []string, want string) {
 	t.Helper()
 	if !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, want) }) {
@@ -911,18 +772,10 @@ func assertWarned(t *testing.T, warnings []string, want string) {
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*viewAgent) SimulatesProcesses() bool { return true }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*crashingAgent) SimulatesProcesses() bool { return true }
 
-// TestTempAndCacheDirectoriesFollowThePlatform proves the temp and cache
-// directories are read from the injected environment as each platform's own
-// library reads them: TMP and TEMP, and %LocalAppData%, on Windows; TMPDIR,
-// and XDG_CACHE_HOME or HOME, elsewhere.
 func TestTempAndCacheDirectoriesFollowThePlatform(t *testing.T) {
 	t.Parallel()
 	tmp, local, home, xdg := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
@@ -977,14 +830,6 @@ func TestDiscardedWritesNameSameSizeRewriteAndChmod(t *testing.T) {
 	}
 }
 
-// TestDiscardedBundleWritesNameSameSizeRewriteAndChmod proves the bundle copy
-// is held to the tree's check: a same-size rewrite with its mtime restored, or
-// a chmod, on a seed the launch may not write is named among the discarded
-// writes, so the warning covers the whole review snapshot and not just its
-// tree.
-//
-// Break killed: dropping the mode term or the summed-content comparison from
-// view.changed reports neither write, which is what it did before.
 func TestDiscardedBundleWritesNameSameSizeRewriteAndChmod(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})
@@ -1009,8 +854,6 @@ func TestDiscardedBundleWritesNameSameSizeRewriteAndChmod(t *testing.T) {
 	}
 }
 
-// rewriteSameSize replaces name's bytes with the same number of other bytes
-// and restores its modification time, so only a content check sees the write.
 func rewriteSameSize(t *testing.T, name string) {
 	t.Helper()
 	info, err := os.Stat(name)
@@ -1049,17 +892,6 @@ func rewritePreservingMtime(t *testing.T, name string) {
 	}
 }
 
-// TestTreeHashCapsBoundTheContentCheck proves the three caps the manual
-// publishes bound the second look: a file over 1 MiB is compared by metadata
-// only, a file under it by content, and the byte and file budgets stop the
-// content checks in walk order, so a same-size rewrite with its mtime restored
-// is named only where the budget reached.
-//
-// Break killed: raising the file cap makes the 1 MiB+1 rewrite visible, and
-// raising the byte budget makes the past-budget rewrite visible; removing all
-// three hashes the whole tree on every launch, the cost the caps exist to
-// prevent. The file-count cap is pinned arithmetically below, because 16,384
-// fixture files cost far more wall time than the arithmetic.
 func TestTreeHashCapsBoundTheContentCheck(t *testing.T) {
 	t.Parallel()
 	meg := 1 << 20
@@ -1087,8 +919,6 @@ func TestTreeHashCapsBoundTheContentCheck(t *testing.T) {
 	})
 }
 
-// TestHashBudgetPinsTheFileSizeCap holds the manual's 1 MiB content-check
-// bound to the constants the copies spend, as literals.
 func TestHashBudgetPinsTheFileSizeCap(t *testing.T) {
 	t.Parallel()
 	b := newHashBudget()
@@ -1100,8 +930,6 @@ func TestHashBudgetPinsTheFileSizeCap(t *testing.T) {
 	}
 }
 
-// TestHashBudgetPinsTheByteCap spends the manual's 64 MiB budget exactly and
-// proves the next byte is refused.
 func TestHashBudgetPinsTheByteCap(t *testing.T) {
 	t.Parallel()
 	b := newHashBudget()
@@ -1115,10 +943,6 @@ func TestHashBudgetPinsTheByteCap(t *testing.T) {
 	}
 }
 
-// TestHashBudgetPinsTheFileCountCap spends the manual's 16,384-file budget
-// exactly and proves the next file is refused. The count is spent here rather
-// than through a view because 16,384 fixture files cost far more wall time
-// than the arithmetic.
 func TestHashBudgetPinsTheFileCountCap(t *testing.T) {
 	t.Parallel()
 	b := newHashBudget()
@@ -1132,8 +956,6 @@ func TestHashBudgetPinsTheFileCountCap(t *testing.T) {
 	}
 }
 
-// settleRewritten opens one view of files, rewrites each named tree file to the
-// same size with its mtime restored, and returns the writes settle named.
 func settleRewritten(t *testing.T, files map[string]string, rewritten ...string) []string {
 	t.Helper()
 	ws, root := fakeCanonical(t, files)
@@ -1153,8 +975,6 @@ func settleRewritten(t *testing.T, files map[string]string, rewritten ...string)
 	return v.settle(bundleDir(root), expect).strays
 }
 
-// TestDeletedSeedsAreNamed proves a bundle file the agent deleted from its
-// copy is named among the discarded writes, while the bundle keeps it.
 func TestDeletedSeedsAreNamed(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -1173,10 +993,6 @@ func TestDeletedSeedsAreNamed(t *testing.T) {
 	assertWarned(t, resp.Warnings, "claude wrote outside its review artifacts: .verdict/state/42/PR.json")
 }
 
-// TestSnapshotBaseAcceptsACacheHoldingTheTempDirectory proves the Windows
-// layout works: %TEMP% lies inside %LocalAppData%, so a checkout in the temp
-// directory lies inside the cache directory too, and its snapshots still go
-// to verdict's own directory there, which holds neither.
 func TestSnapshotBaseAcceptsACacheHoldingTheTempDirectory(t *testing.T) {
 	t.Parallel()
 	local := contenttree.Resolved(t.TempDir())
@@ -1191,11 +1007,6 @@ func TestSnapshotBaseAcceptsACacheHoldingTheTempDirectory(t *testing.T) {
 	}
 }
 
-// TestDiscardClosesThePinnedBundleBeforeRemoving proves a view's removal
-// releases the bundle copy it pinned before the agent started, and only then
-// removes the view: Windows refuses to delete a directory still held open,
-// which TestReviewSnapshotLeavesNothingBehind sees there as a left-behind
-// snapshot.
 func TestDiscardClosesThePinnedBundleBeforeRemoving(t *testing.T) {
 	t.Parallel()
 	ws, root := fakeCanonical(t, map[string]string{"src/main.go": originalMain})

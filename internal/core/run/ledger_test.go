@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// TestMonthlyCapRefusesAnUnreadableReceiptDespiteConsent proves a ceiling is
-// never enforced over a scan that could not count a receipt, whichever bundle
-// holds it: consent approves spend over a limit, not spend nobody can read.
 func TestMonthlyCapRefusesAnUnreadableReceiptDespiteConsent(t *testing.T) {
 	t.Parallel()
 	root, _, proj := setupMonthlyBundle(t, "", `[{"at":"2026-05-01T12:00:00Z","projected_usd":1,"execution_id":"mtd-1"}]`)
@@ -29,8 +26,6 @@ func TestMonthlyCapRefusesAnUnreadableReceiptDespiteConsent(t *testing.T) {
 	}
 }
 
-// TestSpendRefusesToAppendToABrokenLedger proves run's own receipt writer
-// refuses the same way and leaves the ledger as it found it.
 func TestSpendRefusesToAppendToABrokenLedger(t *testing.T) {
 	t.Parallel()
 	state, dir := spendState(t)
@@ -48,8 +43,6 @@ func TestSpendRefusesToAppendToABrokenLedger(t *testing.T) {
 	}
 }
 
-// TestSpendNeverWritesALedgerItCouldNotReadBack proves run's writer holds the
-// rendered ledger to the reader's rules too.
 func TestSpendNeverWritesALedgerItCouldNotReadBack(t *testing.T) {
 	t.Parallel()
 	state, dir := spendState(t)

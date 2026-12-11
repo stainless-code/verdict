@@ -10,7 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// jsonString renders s as a JSON string literal for a hand-built stream line.
 func jsonString(s string) string {
 	raw, err := json.Marshal(s)
 	if err != nil {
@@ -19,8 +18,6 @@ func jsonString(s string) string {
 	return string(raw)
 }
 
-// piStream is one pi `--mode json` capture ending in stopReason, optionally
-// printing a complete findings block before it failed.
 func piStream(stop, errorMessage string) string {
 	lines := []string{
 		`{"type":"session","version":3,"id":"s-1","timestamp":"2026-12-05T20:00:00.000Z","cwd":"/work"}`,
@@ -35,9 +32,6 @@ func piStream(stop, errorMessage string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// TestPiFailedStreamIsNotSalvaged proves a pi run whose own stream reports a
-// failed response refuses as the agent failure print mode would have exited
-// with, instead of salvaging the findings block an earlier message printed.
 func TestPiFailedStreamIsNotSalvaged(t *testing.T) { //nolint:revive // the refusal and its missing artifact read as one block
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -61,9 +55,6 @@ func TestPiFailedStreamIsNotSalvaged(t *testing.T) { //nolint:revive // the refu
 	}
 }
 
-// TestPiFailureTextIsRedactedAndFolded proves pi's own error text reaches the
-// refusal as untrusted text: a credential it quotes is redacted and its line
-// breaks cannot start a line that reads as verdict's.
 func TestPiFailureTextIsRedactedAndFolded(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -82,9 +73,6 @@ func TestPiFailureTextIsRedactedAndFolded(t *testing.T) {
 	}
 }
 
-// TestPiStreamUsageLimitIsClassified proves a usage limit pi reports only in
-// the failed response is still classified, so the operator gets the reset or
-// other-agent hint — while a limit an earlier, recovered response hit is not.
 func TestPiStreamUsageLimitIsClassified(t *testing.T) {
 	t.Parallel()
 	const limit = "You have hit your ChatGPT usage limit. Try again later."
@@ -102,8 +90,6 @@ func TestPiStreamUsageLimitIsClassified(t *testing.T) {
 	}
 }
 
-// TestPiCleanStreamStillRuns proves the failure signal does not touch a
-// stream whose last response stopped cleanly.
 func TestPiCleanStreamStillRuns(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -116,7 +102,6 @@ func TestPiCleanStreamStillRuns(t *testing.T) {
 	assertArtifact(t, bundleDir(root), salvagedFinding)
 }
 
-// piZeroCostStream is a clean pi capture whose provider reports a zero total.
 func piZeroCostStream() string {
 	return `{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":` +
 		jsonString(fenced(salvagedFinding)) + `}],"usage":{"input":1200,"output":180,"totalTokens":1380,` +
@@ -124,10 +109,6 @@ func piZeroCostStream() string {
 		`{"type":"agent_settled","aborted":false}` + "\n"
 }
 
-// TestPiZeroCostIsNotAFreeRun proves a pi round that reported a zero cost is
-// never booked as measured $0: the spawn reports no spend at all, so a cap
-// sees unknown spend rather than free rounds, and the run itself still
-// succeeds.
 func TestPiZeroCostIsNotAFreeRun(t *testing.T) {
 	t.Parallel()
 	req := request(t.TempDir(), &scripted{res: core.Result{Stdout: piZeroCostStream()}})
@@ -149,9 +130,6 @@ func TestPiZeroCostIsNotAFreeRun(t *testing.T) {
 	assertArtifact(t, bundleDir(root), salvagedFinding)
 }
 
-// TestPiTruncatedCaptureIsNotClean proves a pi run whose stdout verdict never
-// saw whole — a commander that cannot tap, and a capped capture — is a failed
-// agent: the dropped bytes may have held the failure.
 func TestPiTruncatedCaptureIsNotClean(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)

@@ -17,26 +17,15 @@ const (
 	gitlabStart = "cccccccccccccccccccccccccccccccccccccccc"
 )
 
-// gitlabTestDiff is the reviewed hunk the position tests read: new line 1 is
-// unchanged, new line 2 is added, and old line 2 is the removed line.
 const gitlabTestDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
-// gitlabBlankContextDiff has a truly empty context line: git renders a blank
-// context line as an empty string with no leading space, so a line map that
-// skips it shifts every new-side number after it by one.
 const gitlabBlankContextDiff = "diff --git a/blank.txt b/blank.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/blank.txt\n+++ b/blank.txt\n@@ -1,4 +1,4 @@\n top\n\n-old line\n+new line\n tail\n"
 
-// gitlabTestRenameDiff is the renamed-file hunk: GitLab wants the pre-change
-// path beside the post-change one.
 const gitlabTestRenameDiff = "diff --git a/old.go b/new.go\nsimilarity index 90%\nrename from old.go\nrename to new.go\n" +
 	"--- a/old.go\n+++ b/new.go\n@@ -1,2 +1,2 @@\n top\n-gone\n+added\n"
 
-// The exact argv a GitLab post fires. Every one is asserted, never assumed:
-// the endpoint, the method, the content type, and the stdin body are the
-// contract. The `--header` is not decoration: glab marks a `--input` body as
-// JSON nowhere, so a header-less write is refused with 415 by GitLab.
 const (
 	gitlabPRArgv          = "glab\x00api\x00projects/acme%2Fapp/merge_requests/7"
 	gitlabJSONHeader      = "--header\x00Content-Type: application/json"
@@ -47,18 +36,14 @@ const (
 	gitlabUserArgv        = "glab\x00api\x00user"
 )
 
-// gitlabMRJSON is the merge-request read the diff refs come from.
 const gitlabMRJSON = `{"iid":7,"state":"opened","web_url":"https://gl.example/acme/app/-/merge_requests/7",` +
 	`"sha":"` + gitlabHead + `","diff_refs":{"base_sha":"` + gitlabBase + `","start_sha":"` + gitlabStart + `",` +
 	`"head_sha":"` + gitlabHead + `"}}`
 
-// gitlabBundleReview is the review the Run-path tests post: one added-line
-// finding, so the payload body and comments are non-empty.
 const gitlabBundleReview = `{"schema_version":"1","body":"> ✅ Looks good — minor note below.","approved":false,` +
 	`"comments":[{"path":"notes.txt","line":2,"side":"RIGHT","body":"Consider clarifying this line.",` +
 	`"rigor":"pointed","severity":"informational"}]}`
 
-// gitlabCommander scripts the reads and writes a GitLab post fires.
 func gitlabCommander(t *testing.T) *scriptCommander {
 	t.Helper()
 	return &scriptCommander{t: t, out: map[string]scriptResult{
@@ -71,8 +56,6 @@ func gitlabCommander(t *testing.T) *scriptCommander {
 	}}
 }
 
-// gitlabBundleDir writes the reviewed diff into a scratch bundle directory and
-// returns it.
 func gitlabBundleDir(t *testing.T, diff string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -82,7 +65,6 @@ func gitlabBundleDir(t *testing.T, diff string) string {
 	return dir
 }
 
-// countCalls counts the calls that fired one exact argv.
 func countCalls(cmdr *scriptCommander, key string) int {
 	n := 0
 	for _, call := range cmdr.calls {
@@ -93,7 +75,6 @@ func countCalls(cmdr *scriptCommander, key string) int {
 	return n
 }
 
-// callKeys renders the fired argv list for a readable failure message.
 func callKeys(cmdr *scriptCommander) []string {
 	out := make([]string, 0, len(cmdr.calls))
 	for _, call := range cmdr.calls {
@@ -102,7 +83,6 @@ func callKeys(cmdr *scriptCommander) []string {
 	return out
 }
 
-// gitlabStdinDoc decodes one posted body from the commander's stdin log.
 func gitlabStdinDoc(t *testing.T, cmdr *scriptCommander, i int) map[string]any {
 	t.Helper()
 	if i >= len(cmdr.stdin) {
@@ -115,8 +95,6 @@ func gitlabStdinDoc(t *testing.T, cmdr *scriptCommander, i int) map[string]any {
 	return doc
 }
 
-// gitlabPostedNote returns the summary-note body a run posted: the posted
-// bodies are in call order, and only the note carries the review marker.
 func gitlabPostedNote(t *testing.T, cmdr *scriptCommander) string {
 	t.Helper()
 	for _, raw := range cmdr.stdin {
@@ -128,8 +106,6 @@ func gitlabPostedNote(t *testing.T, cmdr *scriptCommander) string {
 	return ""
 }
 
-// markedReviewBody returns the review body a posted stdin document carries,
-// when it carries the payload marker.
 func markedReviewBody(raw string) (string, bool) {
 	if raw == "" {
 		return "", false
@@ -145,7 +121,6 @@ func markedReviewBody(raw string) (string, bool) {
 	return body, true
 }
 
-// gitlabPositionCase is one anchor and the position fields it must produce.
 type gitlabPositionCase struct {
 	comment  *jq.Obj
 	name     string
@@ -156,11 +131,6 @@ type gitlabPositionCase struct {
 	bodyPath string
 }
 
-// TestGitLabPositionMapping proves the payload's anchors become the position
-// GitLab documents: both paths from the diff (so a rename anchors its
-// pre-change path), the MR's three diff SHAs, a new-side line for an added
-// line, both numbers for an unchanged line, and only the old number for a
-// removed line.
 func TestGitLabPositionMapping(t *testing.T) {
 	t.Parallel()
 	cases := []gitlabPositionCase{
@@ -180,9 +150,6 @@ func TestGitLabPositionMapping(t *testing.T) {
 			oldPath: "notes.txt", oldLine: float64(2), newLine: nil,
 		},
 		{
-			// The blank context line is new 2 / old 2. Skipping it in the line
-			// map makes new 2 read as the added line (no old_line) and pushes
-			// every number after it one down, so this row fails on the bug.
 			name: "blank context line keeps its old number", diff: gitlabBlankContextDiff,
 			comment: jq.NewObj("path", "blank.txt", "line", 2, "side", "RIGHT", "body", "B"),
 			oldPath: "blank.txt", oldLine: float64(2), newLine: float64(2), bodyPath: "blank.txt",
@@ -210,9 +177,6 @@ func TestGitLabPositionMapping(t *testing.T) {
 	}
 }
 
-// TestGitLabPostApprovesOnlyOnApproval proves the approval is the last write
-// and covers the reviewed head by SHA, while a comment review never approves
-// and a host whose capability carries no approve writes no approval at all.
 func TestGitLabPostApprovesOnlyOnApproval(t *testing.T) {
 	t.Parallel()
 	cases := []approveLegCase{
@@ -233,8 +197,6 @@ func TestGitLabPostApprovesOnlyOnApproval(t *testing.T) {
 	}
 }
 
-// approveLegCase is one verdict event, the capability table it runs against,
-// and the receipt state it must produce.
 type approveLegCase struct {
 	name     string
 	event    string
@@ -243,8 +205,6 @@ type approveLegCase struct {
 	approves bool
 }
 
-// assertApproveLeg posts one verdict and pins the approval write: exactly one
-// approve call as the last write when the host advertises it, none otherwise.
 func assertApproveLeg(t *testing.T, tc *approveLegCase) {
 	t.Helper()
 	cmdr := gitlabCommander(t)
@@ -263,8 +223,6 @@ func assertApproveLeg(t *testing.T, tc *approveLegCase) {
 	assertGitLabReceipt(t, attempt.posted, tc.state)
 }
 
-// assertApproveCalls pins the approval write count and, when one fired, that it
-// was the last write the run made.
 func assertApproveCalls(t *testing.T, cmdr *scriptCommander, approves bool) {
 	t.Helper()
 	want := 0
@@ -282,8 +240,6 @@ func assertApproveCalls(t *testing.T, cmdr *scriptCommander, approves bool) {
 	}
 }
 
-// assertGitLabReceipt pins the accepted receipt: the verdict state and the note
-// identity the envelope publishes.
 func assertGitLabReceipt(t *testing.T, posted, state string) {
 	t.Helper()
 	receipt := decodePostedPayload(t, posted)
@@ -300,8 +256,6 @@ func assertGitLabReceipt(t *testing.T, posted, state string) {
 	}
 }
 
-// TestGitLabPostFollowUpPartIsNoteOnly proves a body-split part (an empty
-// comments array) lands as the summary note alone, never as a discussion.
 func TestGitLabPostFollowUpPartIsNoteOnly(t *testing.T) {
 	t.Parallel()
 	cmdr := gitlabCommander(t)
@@ -318,10 +272,6 @@ func TestGitLabPostFollowUpPartIsNoteOnly(t *testing.T) {
 	}
 }
 
-// TestGitLabPostWarnings proves the mapping gaps the payload hits are said out
-// loud instead of silently dropped: a multi-line anchor flattened onto its end
-// line, and a finding that never became a discussion. The request-changes gap
-// is a capability, so the service warns about it before any write.
 func TestGitLabPostWarnings(t *testing.T) {
 	t.Parallel()
 	cmdr := gitlabCommander(t)
@@ -347,8 +297,6 @@ func TestGitLabPostWarnings(t *testing.T) {
 	}
 }
 
-// gitlabBareBundle writes the provider marker and reviewed diff a submit-only
-// test needs, without the merge inputs a full Run requires.
 func gitlabBareBundle(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -361,9 +309,6 @@ func gitlabBareBundle(t *testing.T) string {
 	return dir
 }
 
-// TestGitLabPostFailureStopsWithoutReplay proves a transient failure after
-// some discussions landed refuses instead of replaying them: the retry the
-// single-call GitHub path documents would duplicate every landed thread.
 func TestGitLabPostFailureStopsWithoutReplay(t *testing.T) {
 	t.Parallel()
 	dir := gitlabBareBundle(t)
@@ -397,8 +342,6 @@ func TestGitLabPostFailureStopsWithoutReplay(t *testing.T) {
 	}
 }
 
-// TestGitLabPostFailureSidecar proves a refused discussion puts the host's own
-// words in the documented sidecar, which the refusal quotes back.
 func TestGitLabPostFailureSidecar(t *testing.T) {
 	t.Parallel()
 	dir := gitlabBareBundle(t)
@@ -424,8 +367,6 @@ func TestGitLabPostFailureSidecar(t *testing.T) {
 	}
 }
 
-// TestGitLabPostFailureWithoutStderr proves a silent non-zero exit still
-// refuses with a readable reason instead of quoting an empty sidecar.
 func TestGitLabPostFailureWithoutStderr(t *testing.T) {
 	t.Parallel()
 	dir := gitlabBareBundle(t)
@@ -445,10 +386,6 @@ func TestGitLabPostFailureWithoutStderr(t *testing.T) {
 	}
 }
 
-// TestGitLabRecheckCountsResolvableOpen proves the live-thread count uses
-// GitLab's own resolution pair: only a resolvable root note that is not
-// resolved counts, system notes and plain MR comments never do, and every
-// paged array is read.
 func TestGitLabRecheckCountsResolvableOpen(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -485,8 +422,6 @@ func TestGitLabRecheckCountsResolvableOpen(t *testing.T) {
 	}
 }
 
-// writeGitLabBundle writes the bundle a GitLab fetch leaves plus the review
-// the agent wrote.
 func writeGitLabBundle(t *testing.T, provider, review string) {
 	t.Helper()
 	dir := ".verdict/state/7"
@@ -504,9 +439,6 @@ func writeGitLabBundle(t *testing.T, provider, review string) {
 	seedPostControls(t, dir, gitlabBase)
 }
 
-// TestRunPostGitLabSubmits proves the whole verb posts to GitLab: the bundle's
-// own provider picks the argv (never gh), the discussion and the summary note
-// land, and the receipt and envelope carry the accepted review.
 func TestRunPostGitLabSubmits(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeGitLabBundle(t, "gitlab", gitlabBundleReview)
@@ -521,9 +453,6 @@ func TestRunPostGitLabSubmits(t *testing.T) {
 	assertGitLabRunWrites(t, cmdr)
 }
 
-// TestRunPostGitLabApprovesWhenBound proves a bound approval reaches GitLab's
-// own reads and approve call: the live-thread recheck and the authorship read
-// run on glab, and the approval names the reviewed head.
 func TestRunPostGitLabApprovesWhenBound(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeGitLabBundle(t, "gitlab", `{"schema_version":"1","body":"> ✅ Ship it.","approved":true,"comments":[],`+
@@ -546,12 +475,6 @@ func TestRunPostGitLabApprovesWhenBound(t *testing.T) {
 	assertGitLabApprovalCalls(t, cmdr)
 }
 
-// TestRunPostGitLabRefusesRepostFromFetchedMarker proves the repeat guard the
-// fetched record feeds works on GitLab too: a summary note carrying this
-// payload's marker refuses the second run before any write fires. The marker
-// keys on the exact payload (body, anchors, reviewed head), never on a diff
-// position, so a re-review of a moved diff stays a different payload on
-// purpose.
 func TestRunPostGitLabRefusesRepostFromFetchedMarker(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeGitLabBundle(t, "gitlab", gitlabBundleReview)
@@ -570,8 +493,6 @@ func TestRunPostGitLabRefusesRepostFromFetchedMarker(t *testing.T) {
 	}
 }
 
-// TestRunPostRefusesHostWithoutSubmit proves the capability gate still refuses
-// the hosts whose submit path is not implemented, before any read fires.
 func TestRunPostRefusesHostWithoutSubmit(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeGitLabBundle(t, "gitcafe", gitlabBundleReview)
@@ -590,8 +511,6 @@ func TestRunPostRefusesHostWithoutSubmit(t *testing.T) {
 	}
 }
 
-// assertGitLabPosition posts one anchor and pins the position GitLab receives:
-// both paths from the diff, the MR's three SHAs, and the old/new line pair.
 func assertGitLabPosition(t *testing.T, tc *gitlabPositionCase) {
 	t.Helper()
 	cmdr := gitlabCommander(t)
@@ -612,8 +531,6 @@ func assertGitLabPosition(t *testing.T, tc *gitlabPositionCase) {
 	assertPositionFields(t, pos, tc)
 }
 
-// assertGitLabWriteOrder pins the three writes one positioned payload makes and
-// the order they land in: the MR read, the discussion, then the summary note.
 func assertGitLabWriteOrder(t *testing.T, cmdr *scriptCommander) {
 	t.Helper()
 	if got := callKeys(cmdr); len(got) != 3 || got[0] != strings.Join(strings.Split(gitlabPRArgv, "\x00"), " ") {
@@ -624,7 +541,6 @@ func assertGitLabWriteOrder(t *testing.T, cmdr *scriptCommander) {
 	}
 }
 
-// assertPositionFields pins the thirteen position fields GitLab validates.
 func assertPositionFields(t *testing.T, pos map[string]any, tc *gitlabPositionCase) {
 	t.Helper()
 	want := map[string]any{
@@ -650,8 +566,6 @@ func assertPositionFields(t *testing.T, pos map[string]any, tc *gitlabPositionCa
 	}
 }
 
-// assertOpenCount pins one recheck payload: a readable page counts, an
-// unreadable one errors instead of counting zero.
 func assertOpenCount(t *testing.T, raw string, want int, bad bool) {
 	t.Helper()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{gitlabRecheckArgv: {stdout: raw}}}
@@ -664,7 +578,6 @@ func assertOpenCount(t *testing.T, raw string, want int, bad bool) {
 	}
 }
 
-// assertGitLabRunData pins the envelope a posted comment review returns.
 func assertGitLabRunData(t *testing.T, resp *Response) {
 	t.Helper()
 	if resp.Data.Event != eventComment || resp.Data.CommitID != gitlabHead {
@@ -678,8 +591,6 @@ func assertGitLabRunData(t *testing.T, resp *Response) {
 	}
 }
 
-// assertGitLabRunWrites pins the writes a comment review makes: one discussion,
-// no approval, one receipt, and exactly one marker on disk.
 func assertGitLabRunWrites(t *testing.T, cmdr *scriptCommander) {
 	t.Helper()
 	for _, call := range cmdr.calls {
@@ -701,8 +612,6 @@ func assertGitLabRunWrites(t *testing.T, cmdr *scriptCommander) {
 	}
 }
 
-// assertGitLabApprovalCalls pins the three reads and writes a bound approval
-// makes, once each, all of them on glab.
 func assertGitLabApprovalCalls(t *testing.T, cmdr *scriptCommander) {
 	t.Helper()
 	for key, want := range map[string]int{gitlabRecheckArgv: 2, gitlabUserArgv: 1, gitlabApproveArgv: 1} {
@@ -717,9 +626,6 @@ func assertGitLabApprovalCalls(t *testing.T, cmdr *scriptCommander) {
 	}
 }
 
-// refetchThenRepost turns the landed note into the fetched record, drops the
-// local receipt and markers, and runs the verb again: the repeat guard must
-// hold on the live record alone.
 func dropLocalRecord(t *testing.T) {
 	t.Helper()
 	for _, marker := range globMarkers(t) {

@@ -11,15 +11,14 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// BitbucketPR is one pull request's live read surface for the gates: the same
-// transport, paging rule, and head rule post uses.
+// BitbucketPR is one pull request's live read surface for the gates.
 type BitbucketPR struct {
 	cmdr Commander
 	auth curlauth.Credential
 	base string
 }
 
-// OpenBitbucket validates the target before the credential is ever attached.
+// OpenBitbucket validates the target before the credential is attached.
 func OpenBitbucket(cmdr Commander, env map[string]string, repo, pr string) (*BitbucketPR, *core.RefusalError) {
 	auth, base, ref := bitbucket.Resolve(env, repo, pr)
 	if ref != nil {
@@ -36,8 +35,7 @@ type BitbucketPull struct {
 	Head string
 }
 
-// Pull reads the pull request and names its head in full. err is the pull
-// request read alone: a head that cannot be resolved leaves Head empty.
+// Pull reads the pull request and names its head in full.
 func (b *BitbucketPR) Pull(ctx context.Context) (pull BitbucketPull, stderr string, err error) {
 	raw, stderr, err := bitbucketRead(ctx, b.cmdr, b.auth, b.base)
 	if err != nil {
@@ -55,13 +53,12 @@ func (b *BitbucketPR) Pull(ctx context.Context) (pull BitbucketPull, stderr stri
 	return pull, stderr, nil
 }
 
-// Commit names one commit in full, as a head is named.
+// Commit names one commit in full.
 func (b *BitbucketPR) Commit(ctx context.Context, hash string) (string, error) {
 	return bitbucketCommitHash(ctx, b.cmdr, b.auth, b.base, hash)
 }
 
-// List reads every page of one list under the pull request. A failed, capped,
-// or unreadable page is an error, never a short list.
+// List reads every page of one list under the pull request.
 func (b *BitbucketPR) List(ctx context.Context, path string) ([]map[string]any, string, error) {
 	return bitbucketList(ctx, b.cmdr, b.auth, b.base, b.base+path)
 }
@@ -71,8 +68,6 @@ func (b *BitbucketPR) RepoList(ctx context.Context, path string) ([]map[string]a
 	return bitbucketList(ctx, b.cmdr, b.auth, b.base, bitbucket.RepoBase(b.base)+path)
 }
 
-// bitbucketList follows the server-supplied next URL while it stays on the API
-// origin.
 func bitbucketList(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base, url string,
 ) ([]map[string]any, string, error) {
@@ -96,8 +91,6 @@ func bitbucketList(
 	return nil, "", shapeError("bitbucket pagination exceeded limit")
 }
 
-// bitbucketReadPage reads one page and the next url it names. A page that is
-// not a page, or a next url that leaves the API origin, is no answer.
 func bitbucketReadPage(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base, url string,
 ) (page []map[string]any, next, stderr string, err error) {
@@ -115,7 +108,6 @@ func bitbucketReadPage(
 	return page, next, stderr, nil
 }
 
-// bitbucketHeadRead names the head of one pull request read in full.
 func bitbucketHeadRead(ctx context.Context, cmdr Commander, auth curlauth.Credential, base, pull string) (string, error) {
 	return bitbucketCommitHash(ctx, cmdr, auth, base, bitbucket.DecodePull(pull).Source.Commit.Hash)
 }
@@ -131,8 +123,6 @@ func bitbucketCommitHash(ctx context.Context, cmdr Commander, auth curlauth.Cred
 	return full, nil
 }
 
-// bitbucketThreadWrite posts one write against a comment. Every part of the
-// target is checked before the credential is staged.
 func bitbucketThreadWrite(
 	ctx context.Context, cmdr Commander, env map[string]string, repo, pr, commentID string,
 	request func(base string, id int) (url, body string),
@@ -163,8 +153,7 @@ func bitbucketThreadWrite(
 	return answer, res, nil
 }
 
-// resolveThread resolves one top-level comment. A conflict is a thread that is
-// already resolved, which is what was asked for.
+// Bitbucket answers 409 for a thread that is already resolved.
 func (bitbucketHost) resolveThread(ctx context.Context, cmdr Commander, env map[string]string,
 	repo, pr, threadID string,
 ) error {
@@ -196,9 +185,8 @@ func (bitbucketHost) replyThread(ctx context.Context, cmdr Commander, env map[st
 	return replyID(answer.body)
 }
 
-// bitbucketThreadRefusal names a refused thread write. Bitbucket answers a
-// comment that is not top level with 403, which reads like a missing
-// permission, so the sentence names both.
+// Bitbucket answers a comment that is not top level with 403, which reads like
+// a missing permission.
 func bitbucketThreadRefusal(what, commentID string, res core.Result, answer bitbucketHTTP) *core.RefusalError {
 	reason := bitbucketFailureReason(res, answer)
 	if answer.status == http.StatusForbidden {

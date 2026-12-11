@@ -13,8 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// TestALinkToNothingIsNoAbsentSnapshotFile proves a bundle, or a directory in
-// it, linked to nothing refuses instead of being recorded as absent.
 func TestALinkToNothingIsNoAbsentSnapshotFile(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
@@ -35,7 +33,6 @@ func TestALinkToNothingIsNoAbsentSnapshotFile(t *testing.T) {
 	}
 }
 
-// refusesSnapshot fails unless neither snapshot read accepts name below dir.
 func refusesSnapshot(t *testing.T, dir, name string) {
 	t.Helper()
 	if digest, ref := snapshotFileDigest(dir, name); ref == nil {
@@ -46,8 +43,6 @@ func refusesSnapshot(t *testing.T, dir, name string) {
 	}
 }
 
-// TestALinkToNothingIsNoMissingSpendLedger proves spend receipts linked to
-// nothing are not read as none spent.
 func TestALinkToNothingIsNoMissingSpendLedger(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -59,8 +54,6 @@ func TestALinkToNothingIsNoMissingSpendLedger(t *testing.T) {
 	}
 }
 
-// TestASeedChangingUnderTheOpenIsRetried proves the open's own refusal of a
-// seed that went away is the rewrite openSeed retries, not a failed launch.
 func TestASeedChangingUnderTheOpenIsRetried(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

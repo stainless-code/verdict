@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// splitPostState is a settled state whose post sends a head, two follow-up
-// parts, and one inline comment. last ends the final part.
 func splitPostState(t *testing.T, last string) *state {
 	t.Helper()
 	var warnings []string
@@ -27,15 +25,9 @@ func splitPostState(t *testing.T, last string) *state {
 	return st
 }
 
-// TestRenderedCommentsAreTheCommentsPosted proves the dry-run lists every
-// comment the real post sends, in posting order and byte for byte: the digest
-// covers all of them, so a confirm dialog that showed the head alone would pin
-// text the operator never read.
 func TestRenderedCommentsAreTheCommentsPosted(t *testing.T) { //nolint:revive // one flow asserts the labels, the texts, and the posted parity
 	st := splitPostState(t, "END")
 	st.buildPayloads()
-	// buildPayloads derives the inline comments from the merge; this state has
-	// none, so the one the real post would carry is set after it.
 	st.comments = []any{jq.NewObj("path", "notes.txt", "line", jq.Number("2"), "side", "RIGHT", "body", "Inline text.")}
 	got := st.renderedComments()
 	want := []struct{ label, text string }{
@@ -65,9 +57,6 @@ func TestRenderedCommentsAreTheCommentsPosted(t *testing.T) { //nolint:revive //
 	}
 }
 
-// TestRenderedHashCoversEveryFollowUp proves a change confined to the last
-// follow-up part moves the content digest the confirmed post is pinned to, and
-// equal content digests equally.
 func TestRenderedHashCoversEveryFollowUp(t *testing.T) {
 	digest := func(last string) string {
 		st := splitPostState(t, last)
@@ -83,10 +72,6 @@ func TestRenderedHashCoversEveryFollowUp(t *testing.T) {
 	}
 }
 
-// TestPostedDigestCoversTheMarkerAndTheEvent proves the pinned digest is taken
-// over the final payloads, not over the body before the review marker is
-// appended: the event and the head, which the content digest never covered,
-// move it.
 func TestPostedDigestCoversTheMarkerAndTheEvent(t *testing.T) {
 	digest := func(mutate func(*state)) string {
 		st := splitPostState(t, "END")
@@ -103,9 +88,6 @@ func TestPostedDigestCoversTheMarkerAndTheEvent(t *testing.T) {
 	}
 }
 
-// TestDryRunAndRealPostPinTheSameBytes proves the preview's digest is the
-// digest of what a real post of the same state hands the host: the dry run
-// builds the marker it will not send, so the two modes agree byte for byte.
 func TestDryRunAndRealPostPinTheSameBytes(t *testing.T) {
 	built := func(dry bool) *state {
 		st := splitPostState(t, "END")
@@ -125,7 +107,6 @@ func TestDryRunAndRealPostPinTheSameBytes(t *testing.T) {
 	}
 }
 
-// bundleSnapshot maps every file under dir to its bytes.
 func bundleSnapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -143,9 +124,6 @@ func bundleSnapshot(t *testing.T, dir string) map[string]string {
 	return out
 }
 
-// TestNoPersistDryRunWritesNothing proves the re-render a confirmed submit runs
-// leaves the bundle byte for byte as it found it, while the CLI's own dry run
-// (the preview) still stages findings.dryrun.json as it always did.
 func TestNoPersistDryRunWritesNothing(t *testing.T) { //nolint:revive // one flow asserts the staged file, the pin, and the untouched bundle
 	t.Chdir(t.TempDir())
 	postBundle(t, postReview)

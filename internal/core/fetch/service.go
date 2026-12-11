@@ -28,14 +28,10 @@ import (
 // well.
 const CodeFetchFailed = "fetch-failed"
 
-// msgReadFailed formats an unreadable input artifact; the read sites share
-// one literal so the message never drifts.
 const msgReadFailed = "could not read %s: %v"
 
-// codeCanceled names the cancel refusal the adapter exits 3 on.
 const codeCanceled = "canceled"
 
-// msgCanceledFetch is the frozen pre/post-cancel refusal message.
 const msgCanceledFetch = "canceled before fetch completed"
 
 // Commander is the exec seam every fetch spawn goes through: gh, glab,
@@ -90,8 +86,6 @@ func (st *state) dispatch(ctx context.Context, s *session, req *Request) (*Respo
 	return resp, nil
 }
 
-// build runs one remote fetch after the provider resolves; dispatch owns the
-// cleanup a refusal needs.
 func (st *state) build(ctx context.Context, ctx2 *fetchRunCtx, s *session, req *Request, f *Flags) (*Response, error) {
 	files, err := collectContextInputs(f.Context, f.Spec)
 	if err != nil {
@@ -122,7 +116,6 @@ func (st *state) build(ctx context.Context, ctx2 *fetchRunCtx, s *session, req *
 	return st.response(ctx2, req, data, next)
 }
 
-// previewed answers a --preview run: the preview, priced.
 func (st *state) previewed(
 	ctx context.Context, ctx2 *fetchRunCtx, s *session, req *core.ReadRequest,
 ) (*Response, error) {
@@ -132,11 +125,6 @@ func (st *state) previewed(
 	return previewResponse(ctx2, st.warnings, req.Repo, req.Pr, req.TimeUTC()), nil
 }
 
-// appendExplicitIssues folds the --issue sources into the context set. The
-// flag sources were already collected and capped, so only the combined set is
-// re-checked: an explicit issue shares --spec's posture, and --spec refusals
-// still land before any bundle write. A canceled context travels as its own
-// error, so the cancel refusal wins over a warning-only set.
 func appendExplicitIssues(ctx context.Context, ctx2 *fetchRunCtx, f *Flags, files []contextFile) ([]contextFile, error) {
 	issueFiles, err := collectExplicitIssues(ctx, ctx2, f)
 	if err != nil {
@@ -175,8 +163,6 @@ func (st *state) backend(
 		return runProvider(ctx, ctx2, req, f, budget)
 	}
 	if f.PublicRead {
-		// A public read has no gh and no checkout, but every write, gate, and
-		// envelope after the reads is the shared provider tail.
 		return runProvider(ctx, ctx2, req, f, budget)
 	}
 	return runGitHub(ctx, ctx2, req, f, budget)
@@ -206,8 +192,6 @@ func RunLocal(ctx context.Context, req *LocalRequest) (*Response, error) {
 	return resp, nil
 }
 
-// buildLocal runs one fetch-local after the session exists; RunLocal owns the
-// cleanup a refusal needs.
 func (st *state) buildLocal(ctx context.Context, ctx2 *fetchRunCtx, s *session, req *LocalRequest) (*Response, error) {
 	files, err := collectContextInputs(req.Flags.Context, req.Flags.Spec)
 	if err != nil {
@@ -239,19 +223,15 @@ func (st *state) buildLocal(ctx context.Context, ctx2 *fetchRunCtx, s *session, 
 	return resp, nil
 }
 
-// state carries one fetch run: the request plus the warnings accumulated
-// before the response or refusal.
 type state struct {
 	req      *Request
 	warnings []string
 }
 
-// newState seeds a fetch run with the adapter's warnings.
 func newState(req *Request) *state {
 	return &state{req: req, warnings: append([]string{}, req.Warnings...)}
 }
 
-// newLocalState seeds a fetch-local run with the adapter's warnings.
 func newLocalState(req *LocalRequest) *state {
 	return &state{req: &Request{
 		ReadRequest: req.ReadRequest,
@@ -263,16 +243,11 @@ func newLocalState(req *LocalRequest) *state {
 	}, warnings: append([]string{}, req.Warnings...)}
 }
 
-// withWarnings attaches the accumulated warnings to a refusal so the
-// adapter's envelope stays byte-identical to a success run's warning list.
 func (st *state) withWarnings(ref *core.RefusalError) *core.RefusalError {
 	ref.Warnings = st.warnings
 	return ref
 }
 
-// fail maps a run error: a missing tool keeps its frozen line, a canceled
-// context refuses as canceled at once, and everything else goes through
-// finalizeErr's typed/generic mapping.
 func (st *state) fail(ctx context.Context, err error, s *session) error {
 	if mt, ok := errors.AsType[*core.MissingToolError](err); ok {
 		return mt
@@ -283,11 +258,6 @@ func (st *state) fail(ctx context.Context, err error, s *session) error {
 	return st.finalizeErr(err, s)
 }
 
-// finalizeErr maps a run error: typed refusals carry the warnings and any
-// retry hint from the last exhausted transient call, the missing-tool kind
-// passes through untouched (the adapter renders the frozen line with no
-// envelope), and anything else becomes a fetch-failed refusal at the
-// boundary.
 func (st *state) finalizeErr(err error, s *session) error {
 	if ref, ok := errors.AsType[*core.RefusalError](err); ok {
 		attachRetryAt(ref, s)
@@ -301,14 +271,12 @@ func (st *state) finalizeErr(err error, s *session) error {
 	return st.withWarnings(ref)
 }
 
-// attachRetryAt copies a retryable failure's envelope hint onto a refusal.
 func attachRetryAt(ref *core.RefusalError, s *session) {
 	if s != nil && ref.RetryAt == "" {
 		ref.RetryAt = s.retryAt
 	}
 }
 
-// response builds the typed success response.
 func (st *state) response(ctx2 *fetchRunCtx, req *Request, data *core.FetchData, next string) (*Response, error) {
 	if err := finishTruncation(data); err != nil {
 		return nil, err
@@ -324,8 +292,6 @@ func (st *state) response(ctx2 *fetchRunCtx, req *Request, data *core.FetchData,
 	}, nil
 }
 
-// session builds the injected session: the adapter's streams, the render
-// configuration, the clock, and a warning-collecting progress observer.
 func (st *state) session() (*session, *core.RefusalError) {
 	cmdr, ref := st.commander()
 	if ref != nil {
@@ -346,8 +312,6 @@ func (st *state) session() (*session, *core.RefusalError) {
 	}, nil
 }
 
-// runtimePackFS returns the injected skill FS the built-in lens pack reads,
-// or nil when the caller supplied none.
 func (st *state) runtimePackFS() fs.FS {
 	if st.req.Runtime == nil {
 		return nil
@@ -355,8 +319,6 @@ func (st *state) runtimePackFS() fs.FS {
 	return st.req.PackFS
 }
 
-// commander resolves the injected commander, refusing when the caller set
-// none or a transport without the look-path seam.
 func (st *state) commander() (Commander, *core.RefusalError) {
 	raw := st.runtimeCommander()
 	cmdr, ok := raw.(Commander)
@@ -368,7 +330,6 @@ func (st *state) commander() (Commander, *core.RefusalError) {
 	return cmdr, nil
 }
 
-// runtimeCommander returns the injected command runner (nil when unset).
 func (st *state) runtimeCommander() core.Commander {
 	rt := st.req.Runtime
 	if rt == nil {
@@ -377,7 +338,6 @@ func (st *state) runtimeCommander() core.Commander {
 	return rt.Commander
 }
 
-// clock returns the injected clock, defaulting to the wall clock.
 func (st *state) clock() func() time.Time {
 	if rt := st.req.Runtime; rt != nil && rt.Now != nil {
 		return rt.Now
@@ -385,7 +345,6 @@ func (st *state) clock() func() time.Time {
 	return time.Now
 }
 
-// environ returns the injected environment snapshot.
 func (st *state) environ() map[string]string {
 	if rt := st.req.Runtime; rt != nil && rt.Env != nil {
 		return rt.Env
@@ -393,7 +352,6 @@ func (st *state) environ() map[string]string {
 	return map[string]string{}
 }
 
-// progress returns the injected progress observer (nil when unset).
 func (st *state) progress() core.Progress {
 	if rt := st.req.Runtime; rt != nil {
 		return rt.Progress
@@ -401,7 +359,6 @@ func (st *state) progress() core.Progress {
 	return nil
 }
 
-// discardNil guards adapter streams that tests leave unset.
 func discardNil(w io.Writer) io.Writer {
 	if w == nil {
 		return io.Discard
@@ -422,23 +379,17 @@ type session struct {
 	iso            *isolation
 	controls       *controls.Snapshot
 	Effective      core.Effective
-	// repoRoot is the reviewed repository root every bundle path
-	// anchors to, resolved once per run from the request.
-	repoRoot string
-	packFS   fs.FS
-	retryAt  string
-	privacy  config.PrivacyView
-	JSONMode bool
+	repoRoot       string
+	packFS         fs.FS
+	retryAt        string
+	privacy        config.PrivacyView
+	JSONMode       bool
 }
 
-// display renders a bundle path for the human stream: repository-relative
-// when the bundle lives under the run's root, so the operator-facing line
-// never carries an absolute local path.
 func (s *session) display(dir string) string {
 	return readcommon.DisplayPath(s.repoRoot, dir)
 }
 
-// nowUTC renders the session clock in the feed's fetched_at format.
 func (s *session) nowUTC() string {
 	if s.Now == nil {
 		return core.NowUTC(time.Now())
@@ -446,7 +397,6 @@ func (s *session) nowUTC() string {
 	return core.NowUTC(s.Now())
 }
 
-// retryTime formats the session clock plus a wait for the refusal envelope.
 func (s *session) retryTime(wait time.Duration) string {
 	now := time.Now()
 	if s.Now != nil {
@@ -462,43 +412,19 @@ func (s *session) Warn(msg string) {
 	}
 }
 
-// needTool requires the tool on PATH: a missing tool refuses with the
-// missing-tool kind (the adapter prints the frozen `missing: <tool>` line
-// with no envelope).
 func (s *session) needTool(tool string) error {
 	//nolint:wrapcheck // the seam error passes through by design; the adapter maps its kinds
 	return s.commander.LookPath(tool)
 }
 
-// run spawns one git command in the process working directory with the
-// runner's stdin default, capturing both streams. It names the working
-// directory, not repoRoot: repoRoot is where the bundle lands, which verdict
-// demo points at a temp dir while git reads the operator's checkout. A
-// missing binary or a spawn failure returns the seam error with streams
-// attached; a completed process with a non-zero wait code returns the same
-// shell-visible failure text, and callers map both to the fetch
-// warn-or-refuse posture.
 func (s *session) run(ctx context.Context, args ...string) (core.Result, error) {
 	return s.runIn(ctx, "", args...)
 }
 
-// runIn is run against another repository: the isolated checkout or a
-// temporary clone. Every call is hook-free and fsmonitor-free, and a diff
-// runs no external diff or textconv driver ([gitcmd.Argv]). Clean and
-// process filters stay on: a working-tree status, diff, or stash create must
-// hash a file as git itself does, or an LFS-tracked file reads as changed.
-// Either is a driver the operator configured, run on the operator's own
-// checkout (git-lfs's clean step stores the object locally and fetches
-// nothing). The
-// one call that writes a working tree from reviewed content, the isolated
-// checkout, turns every filter off ([checkoutOptions]).
 func (s *session) runIn(ctx context.Context, root string, args ...string) (core.Result, error) {
 	return s.spawn(ctx, &core.Command{Argv: gitcmd.Argv(root, args...), Env: gitcmd.Env(nil)})
 }
 
-// runStdin runs a host tool with an explicit child stdin: a non-empty
-// document replaces the runner's default, and every retry gets a fresh
-// reader over it.
 func (s *session) runStdin(ctx context.Context, bin, stdin string, args ...string) (core.Result, error) {
 	cmd := &core.Command{Argv: append([]string{bin}, args...)}
 	if stdin != "" {
@@ -507,7 +433,6 @@ func (s *session) runStdin(ctx context.Context, bin, stdin string, args ...strin
 	return s.spawn(ctx, cmd)
 }
 
-// spawn runs cmd, turning a non-zero exit into the shell-visible failure.
 func (s *session) spawn(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	bin := cmd.Argv[0]
 	res, err := s.commander.Run(ctx, cmd)
@@ -520,37 +445,20 @@ func (s *session) spawn(ctx context.Context, cmd *core.Command) (core.Result, er
 	return res, nil
 }
 
-// ghFetch runs gh with exactly the given argv and the shared bounded
-// transient retry. The caller owns the error sidecars and the
-// warn-or-refuse posture.
 func (s *session) ghFetch(ctx context.Context, args ...string) (core.Result, error) {
 	return s.fetchWithRetry(ctx, "gh", args, "")
 }
 
-// curlFetch runs curl with the credential on its stdin and the same bounded
-// transient retry as gh (providers share one backoff contract). The caller
-// owns the error sidecars and the warn-or-refuse posture.
 func (s *session) curlFetch(ctx context.Context, auth curlauth.Credential, flags ...string) (core.Result, error) {
 	argv, stdin := auth.StdinArgv(flags...)
 	return s.fetchWithRetry(ctx, binCurl, argv, stdin)
 }
 
-// curlPublic runs curl with no credential document at all: the anonymous
-// transport a public host read uses, sharing the same bounded retry so a
-// rate-limited page behaves like any other transient failure. --disable leads
-// the argv so the operator's curlrc can never add a header (an Authorization
-// one would turn an anonymous read into a credentialed one).
 func (s *session) curlPublic(ctx context.Context, flags ...string) (core.Result, error) {
 	argv := append([]string{flagCurlDisable}, flags...)
 	return s.fetchWithRetry(ctx, binCurl, argv, "")
 }
 
-// fetchWithRetry runs one tool with the shared bounded transient retry:
-// secondary rate limits and the host's internal-error retry note run up to
-// retry.MaxAttempts attempts with the attempt-based sleep. A missing binary
-// never retries. Fetch is read-only, so a retry cannot write twice; the bundle
-// lands only after a success.
-//
 //nolint:revive // the bounded retry loop branches are the retry contract
 func (s *session) fetchWithRetry(ctx context.Context, bin string, args []string, stdin string) (core.Result, error) {
 	var res core.Result
@@ -576,9 +484,6 @@ func (s *session) fetchWithRetry(ctx context.Context, bin string, args []string,
 	return res, err
 }
 
-// awaitRetry waits before the next attempt. The last attempt records the
-// refusal's retry_at and reports exhaustion; a canceled wait returns the
-// context error.
 func (s *session) awaitRetry(ctx context.Context, wait time.Duration, attempt int) (bool, error) {
 	if attempt >= retry.MaxAttempts-1 {
 		s.retryAt = s.retryTime(wait)
@@ -591,8 +496,6 @@ func (s *session) awaitRetry(ctx context.Context, wait time.Duration, attempt in
 	return false, nil
 }
 
-// missing reports whether err is the missing-tool kind the adapter renders
-// with no envelope.
 func (s *session) missing(err error) bool {
 	_, ok := errors.AsType[*core.MissingToolError](err)
 	return ok

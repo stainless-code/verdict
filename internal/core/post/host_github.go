@@ -9,20 +9,14 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// queryResolveThread is GitHub's one resolve mutation: the thread id is a
-// GraphQL variable, never interpolated into the document.
 const queryResolveThread = `mutation($threadId:ID!){resolveReviewThread(input:{threadId:$threadId}){thread{id isResolved}}}`
 
-// githubHost is the `gh` host: one atomic review write, and the GraphQL reads
-// the drift, authorship, and recheck gates need. GitHub's own CLI carries the
-// token, so the host needs no local prerequisite gate.
 type githubHost struct{}
 
 func (githubHost) tool() string { return toolGH }
 
 func (githubHost) auth(map[string]string) *core.RefusalError { return nil }
 
-// post submits one payload as GitHub's single atomic review.
 func (githubHost) post(ctx context.Context, cmdr Commander, _ map[string]string,
 	_ core.HostCapabilities, repo, pr, dir, payload string,
 ) postAttempt {
@@ -45,8 +39,6 @@ func (githubHost) selfLogin(ctx context.Context, cmdr Commander, _ map[string]st
 	return threadscore.Identity{Login: login}, err
 }
 
-// resolveThread closes one review thread with GitHub's GraphQL mutation and
-// holds the answer to the state the call asked for.
 func (githubHost) resolveThread(ctx context.Context, cmdr Commander, _ map[string]string,
 	_, _, threadID string,
 ) error {
@@ -65,7 +57,6 @@ func (githubHost) resolveThread(ctx context.Context, cmdr Commander, _ map[strin
 	return nil
 }
 
-// githubResolveArgv is the one GraphQL call that closes a review thread.
 func githubResolveArgv(threadID string) []string {
 	return []string{
 		toolGH, cmdAPI, "graphql",
@@ -74,8 +65,6 @@ func githubResolveArgv(threadID string) []string {
 	}
 }
 
-// githubResolved reads the mutation's post-condition: the thread it answered
-// with must be resolved.
 func githubResolved(stdout string) bool {
 	doc, err := jq.Decode([]byte(stdout))
 	if err != nil {

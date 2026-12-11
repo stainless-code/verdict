@@ -13,8 +13,6 @@ func forgejoReviewsPage(page int) string {
 	return forgejoReadPrefix + "-i\x00" + forgejoAPI + "/reviews?limit=50&page=" + strconv.Itoa(page)
 }
 
-// forgejoReviewList renders one review page as `curl -i` returns it; total
-// counts the drafts the host filtered out of rows.
 func forgejoReviewList(total int, rows string) scriptResult {
 	return scriptResult{stdout: "HTTP/2 200 \r\ncontent-type: application/json\r\n" +
 		"x-total-count: " + strconv.Itoa(total) + "\r\n\r\n" + rows}
@@ -51,8 +49,6 @@ func TestForgejoRecheckReadsPastAHiddenPage(t *testing.T) {
 	}
 }
 
-// TestForgejoRecheckFollowsACappedPageSize: a server may answer fewer rows
-// than the limit asked for, so the limit says nothing about the page count.
 func TestForgejoRecheckFollowsACappedPageSize(t *testing.T) {
 	t.Parallel()
 	open, calls, err := forgejoRecheck(t, map[string]scriptResult{
@@ -65,8 +61,6 @@ func TestForgejoRecheckFollowsACappedPageSize(t *testing.T) {
 	}
 }
 
-// TestForgejoRecheckRefusesAListWithNoTotal: with no total there is no end to
-// trust, so nothing is counted.
 func TestForgejoRecheckRefusesAListWithNoTotal(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]string{
@@ -115,8 +109,6 @@ func TestForgejoRecheckCountsOneThreadPerConversation(t *testing.T) {
 	}
 }
 
-// TestForgejoPublicationReadsPastAHiddenPage keeps a prior publication visible
-// to the duplicate check.
 func TestForgejoPublicationReadsPastAHiddenPage(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
@@ -131,7 +123,7 @@ func TestForgejoPublicationReadsPastAHiddenPage(t *testing.T) {
 }
 
 // TestForgejoReadsReviewCommentsOnce: the endpoint takes no page and answers
-// the whole list, so paging it would never end.
+// the whole list.
 func TestForgejoReadsReviewCommentsOnce(t *testing.T) {
 	t.Parallel()
 	comments := "[" + strings.Repeat(`{"id":9,"path":"a.go","position":3},`, 59) + `{"id":9}]`
@@ -149,8 +141,6 @@ func TestForgejoReadsReviewCommentsOnce(t *testing.T) {
 	}
 }
 
-// TestForgejoThreadsKeepTheHostsStderr: a comment read that succeeds can still
-// say something, and the sidecar the gates stage it into must carry it.
 func TestForgejoThreadsKeepTheHostsStderr(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{

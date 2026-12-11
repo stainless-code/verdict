@@ -10,8 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// linePart is one line-range slice of a file over its cap: the plan unit that
-// is smaller than a file.
 type linePart struct {
 	text     string
 	old      hunks.Span
@@ -21,8 +19,6 @@ type linePart struct {
 	of       int
 }
 
-// describe names the part by the file's own line numbers, the words both
-// checklists carry.
 func (p *linePart) describe() string {
 	words := []string{fmt.Sprintf("slice %d/%d", p.index, p.of)}
 	if p.added != (hunks.Span{}) {
@@ -52,8 +48,6 @@ func spanJSON(s hunks.Span) any {
 	return jq.NewObj("start", s.Start, "end", s.End)
 }
 
-// oversized reports the files over maxBytes among members (every file when
-// members is nil). blocked names the first that cannot be sliced, with why.
 func oversized(table []fileSlice, members map[string]bool, maxBytes int64) (paths []string, blocked string) {
 	for i := range table {
 		if (members != nil && !members[table[i].path]) || table[i].size <= maxBytes {
@@ -67,9 +61,6 @@ func oversized(table []fileSlice, members map[string]bool, maxBytes int64) (path
 	return paths, ""
 }
 
-// sliceOversized replaces each file over its own cap with its line-range
-// parts, so the packer plans them like any other unit. It reads the table the
-// privacy exclusions already filtered, so a part never carries withheld text.
 func sliceOversized(table []fileSlice, limits []groupLimit, maxBytes int64) []fileSlice {
 	out := make([]fileSlice, 0, len(table))
 	for _, file := range table {
@@ -82,8 +73,6 @@ func sliceOversized(table []fileSlice, limits []groupLimit, maxBytes int64) []fi
 	return out
 }
 
-// partsOf returns the plan units of one file. A file that cannot be sliced
-// stays whole: the cap gate already refused it.
 func partsOf(file fileSlice, capBytes int64) []fileSlice {
 	if file.size <= capBytes {
 		return []fileSlice{file}
@@ -104,7 +93,6 @@ func partsOf(file fileSlice, capBytes int64) []fileSlice {
 	return out
 }
 
-// pathBytes totals the sections of the named paths.
 func pathBytes(table []fileSlice, paths []string) (total int64) {
 	for i := range table {
 		if slices.Contains(paths, table[i].path) {
@@ -114,7 +102,6 @@ func pathBytes(table []fileSlice, paths []string) (total int64) {
 	return total
 }
 
-// sliceNames renders the oversized paths a refusal offers to slice.
 func sliceNames(paths []string) string {
 	shown := paths[:min(len(paths), numShownPaths)]
 	safe := make([]string, len(shown))
@@ -128,8 +115,6 @@ func sliceNames(paths []string) string {
 	return names
 }
 
-// offerSlices turns an over-cap refusal into one whose first step is the
-// chunked re-run that slices the named files.
 func offerSlices(ref *core.RefusalError, table []fileSlice, paths []string) {
 	total := pathBytes(table, paths)
 	if len(paths) == 0 {
@@ -149,7 +134,6 @@ func offerSlices(ref *core.RefusalError, table []fileSlice, paths []string) {
 	)}, ref.Candidates...)
 }
 
-// slicedFiles lists the paths the plan carries as parts, in plan order.
 func slicedFiles(plan []chunkEntry) []any {
 	var out []any
 	for _, ch := range plan {
@@ -162,8 +146,6 @@ func slicedFiles(plan []chunkEntry) []any {
 	return out
 }
 
-// chunkMembers renders one chunk's file list and, when it holds any, the line
-// ranges it carries.
 func chunkMembers(ch chunkEntry) (files, parts []any) {
 	files = make([]any, len(ch.members))
 	for j, m := range ch.members {
@@ -175,7 +157,6 @@ func chunkMembers(ch chunkEntry) (files, parts []any) {
 	return files, parts
 }
 
-// sliceSection renders the bundle checklist's slice rows, one per part.
 func sliceSection(plan []chunkEntry) string {
 	var sb strings.Builder
 	sb.WriteString("## slices (a file over the cap, reviewed as line ranges: read every listed chunk)\n")
@@ -189,7 +170,6 @@ func sliceSection(plan []chunkEntry) string {
 	return sb.String()
 }
 
-// announceSlices tells the operator which files became line ranges.
 func announceSlices(plan []chunkEntry) []string {
 	var out []string
 	for _, ch := range plan {

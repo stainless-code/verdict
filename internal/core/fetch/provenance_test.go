@@ -279,9 +279,6 @@ func TestFetchLocalProvenanceOverCapAndCharCap(t *testing.T) {
 	assertKBCapEquals(t, &r3, 90)
 }
 
-// assertBundleDigestsMatchDisk proves the receipt's bundle rows hash the bytes
-// they name. Goldens scrub these digests so they stay clock-independent, so
-// this relationship is the only place the value itself is checked.
 func assertBundleDigestsMatchDisk(t *testing.T, bundleDir string, r *core.ProvenanceReceipt) {
 	t.Helper()
 	rows := 0
@@ -298,11 +295,6 @@ func assertBundleDigestsMatchDisk(t *testing.T, bundleDir string, r *core.Proven
 	}
 }
 
-// TestFetchBundleDigestsCoverThreadsAndBudget closes the gap the provenance
-// goldens leave: the golden scrub blanks the digest of threads.json and
-// budget.json, so this consented PR fixture — threads.json from the thread
-// read, budget.json from the consented blind receipt — is the only place their
-// value is checked against disk.
 func TestFetchBundleDigestsCoverThreadsAndBudget(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -326,8 +318,6 @@ func TestFetchBundleDigestsCoverThreadsAndBudget(t *testing.T) {
 	}
 }
 
-// assertBundleRowNamed proves the receipt carries a bundle row for one named
-// artifact, so the digest check above cannot quietly skip it.
 func assertBundleRowNamed(t *testing.T, r *core.ProvenanceReceipt, name string) {
 	t.Helper()
 	for i := range r.Inputs {

@@ -33,13 +33,9 @@ func TestContextExplicitAndFenced(t *testing.T) {
 	}
 }
 
-// TestSameSourceUnderBothFlagsCountsOnce proves R12: one document passed to
-// --context and --spec is one collected source, so it counts once against the
-// byte cap and lands with the spec role.
 func TestSameSourceUnderBothFlagsCountsOnce(t *testing.T) {
 	dir := contextTempDir(t)
 	input := filepath.Join(dir, "spec.md")
-	// 700,000 bytes is under the cap once and over it twice.
 	writeContextFixture(t, input, strings.Repeat("x", 700000))
 	files, err := collectContextInputs([]string{input}, []string{input})
 	if err != nil {
@@ -53,9 +49,6 @@ func TestSameSourceUnderBothFlagsCountsOnce(t *testing.T) {
 	}
 }
 
-// TestContextRefusalNamesItsCodeOnce proves R12: a nested collection failure
-// keeps the refusal it was built with, so the envelope's own context-invalid
-// code is not repeated inside the message.
 func TestContextRefusalNamesItsCodeOnce(t *testing.T) {
 	dir := contextTempDir(t)
 	writeContextFixture(t, filepath.Join(dir, "notes.go"), "package notes")

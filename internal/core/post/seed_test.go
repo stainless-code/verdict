@@ -7,9 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/controls"
 )
 
-// seedPostControls snapshots the sandbox's controls into the bundle and
-// writes the run bundle that binds them: a snapshot without its run bundle
-// is a deleted bundle, not a legacy one, and post refuses that pairing.
 func seedPostControls(t *testing.T, bundleDir, base string) {
 	t.Helper()
 	snap, ref := controls.Resolve(t.Context(), nil, &controls.Request{BundleDir: bundleDir, BaseSHA: base, AllowHead: true})

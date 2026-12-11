@@ -12,10 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// localRenamePolicy is the trusted-base typed policy for the rename
-// regression: an old-path-only clause and defaults ride the legacy scope,
-// a distinct new-path scope carries its own defaults, and the root clause
-// covers every path. Only the old path names the critical clause.
 const localRenamePolicy = `{"schema_version":"1",` +
 	`"defaults":{"display_min_severity":"important"},` +
 	`"requirements":{"block_clauses":[{"name":"root-any","threshold":"informational","paths":["**"]}]},` +
@@ -24,17 +20,12 @@ const localRenamePolicy = `{"schema_version":"1",` +
 	`"requirements":{"block_clauses":[{"name":"legacy-rule","threshold":"critical"}]}},` +
 	`{"name":"newzone","include":["new/**"],"defaults":{"display_min_severity":"informational"}}]}`
 
-// localRenameOldPath and localRenameNewPath are the two sides of the real
-// staged rename Git records in the fixtures.
 const (
 	localRenameOldPath = "old/secret.go"
 	localRenameNewPath = "new/secret.go"
 	localRenameDeleted = "victim.go"
 )
 
-// realGitRepo returns a fresh repository sandbox with Git's own plumbing, so
-// every fixture byte is what the producer reads on a real checkout. The child
-// environment is the pinned hermetic test one.
 func realGitRepo(t *testing.T) (dir string, git func(...string) string, write func(string, string)) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -70,8 +61,6 @@ func realGitRepo(t *testing.T) (dir string, git func(...string) string, write fu
 	return dir, git, write
 }
 
-// commitBase commits the fixture tree, moves the old path to the new one, and
-// leaves the rename staged for the caller's edit.
 func commitBase(t *testing.T, dir string, git func(...string) string, base string) {
 	t.Helper()
 	git("init", "-q")
@@ -84,10 +73,6 @@ func commitBase(t *testing.T, dir string, git func(...string) string, base strin
 	_ = base
 }
 
-// stagedRenameFixture builds a real repository, stages a real rename with a
-// content edit plus a real deletion, and returns Git's own staged diff, the
-// --no-renames file list the producer reads, and its numstat. Nothing here is
-// canned: every byte comes from Git.
 func stagedRenameFixture(t *testing.T) (string, string, string) {
 	t.Helper()
 	dir, git, write := realGitRepo(t)
@@ -100,8 +85,6 @@ func stagedRenameFixture(t *testing.T) (string, string, string) {
 	return git("diff", "--cached"), git("diff", "--no-renames", "--name-only", "--cached"), git("diff", "--numstat", "--cached")
 }
 
-// stagedPureRename builds a real repository and stages a rename with no
-// content change, returning Git's staged diff and the --no-renames list.
 func stagedPureRename(t *testing.T) (string, string) {
 	t.Helper()
 	dir, git, write := realGitRepo(t)
@@ -110,12 +93,6 @@ func stagedPureRename(t *testing.T) (string, string) {
 	return git("diff", "--cached"), git("diff", "--no-renames", "--name-only", "--cached")
 }
 
-// TestLocalRenameJoinsOldPathPolicy proves the local producer carries the
-// rename identity Git recorded: the captured new-path resolution keeps the old
-// path beside it, so the old-path-only clause and the new-path scope both
-// apply, the old-path provenance is recorded, no ghost old-path file or group
-// survives, and one open critical finding on the new path blocks on both
-// clauses. A real staged rename and deletion supply the bytes.
 func TestLocalRenameJoinsOldPathPolicy(t *testing.T) {
 	diff, listed, numstat := stagedRenameFixture(t)
 	if !strings.Contains(diff, "rename from "+localRenameOldPath) || !strings.Contains(diff, "rename to "+localRenameNewPath) {
@@ -131,10 +108,6 @@ func TestLocalRenameJoinsOldPathPolicy(t *testing.T) {
 	assertRenameBlockers(t, rs)
 }
 
-// TestListedInputsPureRenameKeepsIdentity proves a rename with no content
-// change still resolves as one joined file: the old-side list entry folds into
-// the new path, so an old-only clause keeps applying and no ghost file stands
-// alone. A real staged pure rename supplies the bytes.
 func TestListedInputsPureRenameKeepsIdentity(t *testing.T) {
 	diff, listed := stagedPureRename(t)
 	if !strings.Contains(diff, "rename from "+localRenameOldPath) || strings.Contains(diff, "@@ ") {
@@ -151,8 +124,6 @@ func TestListedInputsPureRenameKeepsIdentity(t *testing.T) {
 	}
 }
 
-// capturedLocalRunState reads the run bundle a staged local run persisted: the
-// same record report and gate later evaluate.
 func capturedLocalRunState(t *testing.T) *config.RunState {
 	t.Helper()
 	rs, found, err := config.ReadRunState(filepath.Join(".verdict", "state", "local-mine"))
@@ -165,7 +136,6 @@ func capturedLocalRunState(t *testing.T) *config.RunState {
 	return rs
 }
 
-// fileResolution finds one captured file resolution by path.
 func fileResolution(t *testing.T, rs *config.RunState, path string) config.FileResolution {
 	t.Helper()
 	for i := range rs.Resolved.Files {
@@ -177,7 +147,6 @@ func fileResolution(t *testing.T, rs *config.RunState, path string) config.FileR
 	return config.FileResolution{}
 }
 
-// clauseNames lists one file's accumulated clause names.
 func clauseNames(file *config.FileResolution) []string {
 	names := make([]string, 0, len(file.Requirements.Clauses))
 	for i := range file.Requirements.Clauses {
@@ -186,7 +155,6 @@ func clauseNames(file *config.FileResolution) []string {
 	return names
 }
 
-// clauseSources lists one named clause's recorded provenances.
 func clauseSources(file *config.FileResolution, name string) []string {
 	for i := range file.Requirements.Clauses {
 		if file.Requirements.Clauses[i].Clause.Name == name {
@@ -196,9 +164,6 @@ func clauseSources(file *config.FileResolution, name string) []string {
 	return nil
 }
 
-// assertRenameFiles pins the captured file set: the rename is one file holding
-// both paths and both clauses, the deletion survives on its own, and no ghost
-// old-path entry stands alone.
 func assertRenameFiles(t *testing.T, rs *config.RunState) {
 	t.Helper()
 	paths := make([]string, 0, len(rs.Resolved.Files))
@@ -215,9 +180,6 @@ func assertRenameFiles(t *testing.T, rs *config.RunState) {
 	}
 }
 
-// assertRenameIdentity pins the renamed file's joined identity: both paths,
-// both clauses, both scopes, the old-path provenance, and the new scope's
-// winning defaults.
 func assertRenameIdentity(t *testing.T, rs *config.RunState) {
 	t.Helper()
 	renamed := fileResolution(t, rs, localRenameNewPath)
@@ -239,9 +201,6 @@ func assertRenameIdentity(t *testing.T, rs *config.RunState) {
 	}
 }
 
-// assertRenameGroups pins the plan: one group holds the renamed file with both
-// scopes, the deletion keeps its own group, and no ghost group stands for the
-// old path alone.
 func assertRenameGroups(t *testing.T, rs *config.RunState) {
 	t.Helper()
 	groups := rs.Resolved.Plan.Groups
@@ -265,7 +224,6 @@ func assertRenameGroups(t *testing.T, rs *config.RunState) {
 	}
 }
 
-// renameGroupIndex returns the plan group holding the renamed file, or -1.
 func renameGroupIndex(groups []config.PlanGroup) int {
 	for i := range groups {
 		if slices.Contains(groups[i].Files, localRenameNewPath) {
@@ -275,8 +233,6 @@ func renameGroupIndex(groups []config.PlanGroup) int {
 	return -1
 }
 
-// assertRenameBlockers pins compliance: one open critical finding on the new
-// path meets both applicable clauses through the captured resolution.
 func assertRenameBlockers(t *testing.T, rs *config.RunState) {
 	t.Helper()
 	got := config.EvaluateReadCompliance(rs, localTestHead, []config.FindingView{{

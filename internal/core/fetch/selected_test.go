@@ -20,9 +20,6 @@ const (
 	selectedSigTwo = "1123456789abcdef0123456789abcdef01234567"
 )
 
-// reactionComments is the review-comment payload GitHub returns: verdict's
-// root comment per finding (body built from the real marker), one reply, and
-// one human comment that carries no marker.
 func reactionComments() string {
 	return `[` +
 		reactionComment("1001", "verdict-bot", "Fix the boundary."+"\n\n"+threadscore.FindingMarker(selectedSigOne), "") + `,` +
@@ -44,14 +41,11 @@ func reactionComment(id, login, body, replyTo string) string {
 		`"user":{"login":"` + login + `","type":"User"}}`
 }
 
-// reaction scripts one comment's slurped 👍 reaction page.
 func reaction(id, login string) (string, scriptResult) {
 	return "gh\x00api\x00repos/o/r/pulls/comments/" + id + "/reactions\x00--paginate\x00--slurp",
 		scriptResult{stdout: `[[{"content":"+1","user":{"login":"` + login + `","type":"User"}}]]`}
 }
 
-// fetchSelectedBundle runs one fetch with the given comment payload and
-// reaction calls scripted, returning the bundle dir.
 func fetchSelectedBundle(t *testing.T, comments string, reactions map[string]scriptResult) string {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -59,7 +53,6 @@ func fetchSelectedBundle(t *testing.T, comments string, reactions map[string]scr
 	return filepath.Join(".verdict", "state", "7")
 }
 
-// runSelectedFetch fetches into the current directory's bundle.
 func runSelectedFetch(t *testing.T, comments string, reactions map[string]scriptResult) {
 	t.Helper()
 	cmdr := fetchHappyCommander(t)
@@ -89,9 +82,6 @@ func readSelected(t *testing.T, dir string) (map[string]any, bool) {
 	return m, true
 }
 
-// TestFetchWritesSelectedSigs pins the selection fetch records: only the root
-// verdict comment reacted 👍 selects its sig, and the file carries the
-// provenance fix scopes the round with.
 func TestFetchWritesSelectedSigs(t *testing.T) {
 	oneKey, oneRes := reaction("1001", "alice")
 	twoKey, twoRes := reaction("1002", "alice")
@@ -120,8 +110,6 @@ func TestFetchWritesSelectedSigs(t *testing.T) {
 	}
 }
 
-// TestFetchSelectedSkipsBotsAndSelf pins the exclusion rules: a bot's 👍 and
-// verdict's own 👍 on its comment select nothing, so no empty claim lands.
 func TestFetchSelectedSkipsBotsAndSelf(t *testing.T) {
 	botKey, botRes := reaction("1001", "automation[bot]")
 	selfKey, selfRes := reaction("1001", "verdict-bot")
@@ -132,9 +120,6 @@ func TestFetchSelectedSkipsBotsAndSelf(t *testing.T) {
 	}
 }
 
-// TestFetchSelectedDropsStaleClaim proves a re-fetch after the reactions were
-// removed stops claiming a scope: the previous selection is deleted, never
-// left behind to scope a fix round nobody asked for.
 func TestFetchSelectedDropsStaleClaim(t *testing.T) {
 	oneKey, oneRes := reaction("1001", "alice")
 	dir := fetchSelectedBundle(t, reactionComments(), map[string]scriptResult{oneKey: oneRes})
@@ -148,8 +133,6 @@ func TestFetchSelectedDropsStaleClaim(t *testing.T) {
 	}
 }
 
-// TestFetchSelectedKeepsClaimOnFailedRead proves a failed reaction read never
-// narrows a selection the operator is working from.
 func TestFetchSelectedKeepsClaimOnFailedRead(t *testing.T) {
 	oneKey, oneRes := reaction("1001", "alice")
 	dir := fetchSelectedBundle(t, reactionComments(), map[string]scriptResult{oneKey: oneRes})

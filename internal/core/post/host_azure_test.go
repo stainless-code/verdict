@@ -21,11 +21,6 @@ const (
 	azureOrg  = "https://dev.azure.com/acme"
 	azureBase = azureOrg + "/acme/_apis/git/repositories/app/pullRequests/7"
 
-	// The exact argv an Azure post fires. Every one is a literal: a rename in
-	// the submit path fails here instead of following the helper that built
-	// it. Reads and writes both state the Azure DevOps resource a token is
-	// bought for; writes stage the body in a private 0600 file, so its path is
-	// the BODY placeholder rather than a random temp name.
 	azureReadPrefix    = "az\x00rest\x00--method\x00get\x00--resource\x00499b84ac-1321-427f-aa17-267ca6975798\x00--url\x00"
 	azurePullRoute     = azureReadPrefix + azureBase + "?api-version=7.1"
 	azureThreadsRoute  = azureReadPrefix + azureBase + "/threads?api-version=7.1"
@@ -36,21 +31,15 @@ const (
 		"\x00--headers\x00Content-Type=application/json\x00--body\x00@" + bodyPlaceholder
 )
 
-// azureTestDiff is the reviewed change: one modified file with both sides
-// indexed, one deleted file with an OLD row alone, and one added file with a
-// NEW row alone.
 const azureTestDiff = "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n" +
 	" top\n-old line\n+new line\n bottom\n" +
 	"diff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\n--- a/gone.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n" +
 	"diff --git a/added.txt b/added.txt\nnew file mode 100644\n--- /dev/null\n+++ b/added.txt\n@@ -0,0 +1,2 @@\n+x\n+y\n"
 
-// azureEnv is the environment an Azure post resolves its organization from.
 func azureEnv() map[string]string {
 	return map[string]string{azure.EnvOrg: azureOrg}
 }
 
-// azurePostDir writes the bundle files an Azure post reads and returns the
-// directory: the provider marker, the reviewed diff, and its hunk index.
 func azurePostDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -67,17 +56,14 @@ func azurePostDir(t *testing.T) string {
 	return dir
 }
 
-// azurePayload renders one hosted payload with the given event and comments.
 func azurePayload(event, comments string) string {
 	return `{"body":"> ✅ Looks good","event":"` + event + `","commit_id":"` + azureHead + `","comments":[` + comments + `]}`
 }
 
-// azurePRJSON is the pull read the head comes from.
 func azurePRJSON(head string) string {
 	return `{"pullRequestId":7,"lastMergeSourceCommit":{"commitId":"` + head + `"}}`
 }
 
-// azureCreatedAnswer renders one created thread in Azure's own shape.
 func azureCreatedAnswer(id int) string {
 	return `{"id":` + intStr(id) + `,"publishedDate":"2026-11-02T12:00:00Z",` +
 		`"lastUpdatedDate":"2026-11-02T12:00:00Z","status":"active",` +
@@ -85,8 +71,6 @@ func azureCreatedAnswer(id int) string {
 		`"author":{"id":"guid","displayName":"rev","uniqueName":"rev"}}]}`
 }
 
-// azureCommander scripts the reads and the writes an Azure post fires. The
-// anchored and summary writes share one argv, so they share one answer.
 func azureCommander(t *testing.T) *scriptCommander {
 	t.Helper()
 	return &scriptCommander{t: t, out: map[string]scriptResult{
@@ -97,14 +81,12 @@ func azureCommander(t *testing.T) *scriptCommander {
 	}}
 }
 
-// azurePost runs one payload through the Azure writer.
 func azurePost(t *testing.T, cmdr Commander, dir, payload string) postAttempt {
 	t.Helper()
 	return azureHost{}.post(context.Background(), cmdr, azureEnv(),
 		core.CapabilitiesFor(providerAzure), "acme/app", "7", dir, payload)
 }
 
-// azureWriteDocs decodes every thread write's request body.
 func azureWriteDocs(t *testing.T, cmdr *scriptCommander) []map[string]any {
 	t.Helper()
 	var out []map[string]any
@@ -121,9 +103,6 @@ func azureWriteDocs(t *testing.T, cmdr *scriptCommander) []map[string]any {
 	return out
 }
 
-// TestAzureInlineThread proves one finding becomes one anchored thread with
-// the right-side position Azure requires, with the created page on the link
-// list.
 func TestAzureInlineThread(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -151,10 +130,6 @@ func TestAzureInlineThread(t *testing.T) {
 	assertAzureRoutes(t, cmdr)
 }
 
-// TestAzureSummaryThread proves the body becomes one general thread — no
-// threadContext, so Azure reads it as a pull-request comment — and that the
-// receipt names that thread.
-//
 //nolint:revive // the receipt matrix reads as one block
 func TestAzureSummaryThread(t *testing.T) {
 	t.Parallel()
@@ -190,7 +165,6 @@ func TestAzureSummaryThread(t *testing.T) {
 	}
 }
 
-// azureThreadContent reads the opening comment's content of one thread body.
 func azureThreadContent(doc map[string]any) string {
 	comments := jq.Elements(doc[fieldComments])
 	if len(comments) == 0 {
@@ -199,8 +173,6 @@ func azureThreadContent(doc map[string]any) string {
 	return jq.StrOf(conformanceMap(comments[0])["content"])
 }
 
-// assertAzureRoutes proves every call the run made is one the pinned route set
-// names, so a stray host call cannot hide behind a passing count.
 func assertAzureRoutes(t *testing.T, cmdr *scriptCommander) {
 	t.Helper()
 	for i, call := range cmdr.calls {
@@ -212,8 +184,6 @@ func assertAzureRoutes(t *testing.T, cmdr *scriptCommander) {
 	}
 }
 
-// assertAzureAnchor checks one thread body's threadContext.
-//
 //nolint:revive // the anchor matrix reads as one assertion block
 func assertAzureAnchor(t *testing.T, doc map[string]any, path, side string, line int) {
 	t.Helper()
@@ -246,7 +216,6 @@ func assertAzureAnchor(t *testing.T, doc map[string]any, path, side string, line
 	}
 }
 
-// otherAzureSide names the side an anchor must not carry.
 func otherAzureSide(side string) string {
 	if side == "right" {
 		return "left"
@@ -254,7 +223,6 @@ func otherAzureSide(side string) string {
 	return "right"
 }
 
-// decodeAzureReceipt decodes one accepted review object.
 func decodeAzureReceipt(t *testing.T, posted string) map[string]any {
 	t.Helper()
 	var doc map[string]any
@@ -264,8 +232,6 @@ func decodeAzureReceipt(t *testing.T, posted string) map[string]any {
 	return doc
 }
 
-// TestAzureLeftAnchor proves a deleted file's old side anchors through the
-// leftFile pair, which is the only place Azure says where an old line lives.
 func TestAzureLeftAnchor(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -282,10 +248,6 @@ func TestAzureLeftAnchor(t *testing.T) {
 	assertAzureAnchor(t, docs[0], "gone.txt", "left", 2)
 }
 
-// TestAzureWithheldAndFlattened proves the three anchor losses: a finding
-// with no numeric line is withheld, an anchor whose side the change does not
-// have on that file is withheld, and a multi-line range lands on its end
-// line. Every loss is counted in a warning, and nothing is mis-anchored.
 func TestAzureWithheldAndFlattened(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -317,9 +279,6 @@ func TestAzureWithheldAndFlattened(t *testing.T) {
 	}
 }
 
-// TestAzureBodyStagingRefuses proves a body that cannot be staged refuses
-// locally, before any call: the review may not exist, so reporting a lost
-// write would send the operator looking for one.
 func TestAzureBodyStagingRefuses(t *testing.T) {
 	dir := azurePostDir(t)
 	blocked := filepath.Join(dir, "not-a-dir")
@@ -345,9 +304,6 @@ func TestAzureBodyStagingRefuses(t *testing.T) {
 	}
 }
 
-// TestAzureAuthFailureBeforeWrite proves a 401 on the head read refuses with
-// the host's own words and no write: the review cannot exist, so the operator
-// is never sent looking for one.
 func TestAzureAuthFailureBeforeWrite(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -373,9 +329,6 @@ func TestAzureAuthFailureBeforeWrite(t *testing.T) {
 	}
 }
 
-// TestAzureMidwayFailureIsPartial proves a write that fails after an earlier
-// thread landed reports partial with the count: a replay is a known duplicate
-// instead of a surprise, and the host's own reason is the one recorded.
 func TestAzureMidwayFailureIsPartial(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -403,9 +356,6 @@ func TestAzureMidwayFailureIsPartial(t *testing.T) {
 	}
 }
 
-// TestAzureLostAnswerIsPartial proves a write that never answered reports the
-// may-exist warning once an earlier thread landed: `az` died, so the review
-// may be half-written and the operator checks the PR before re-running.
 func TestAzureLostAnswerIsPartial(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -425,14 +375,10 @@ func TestAzureLostAnswerIsPartial(t *testing.T) {
 	}
 }
 
-// azureFailCommander scripts the nth `az rest` write: the reads come from the
-// shared script, and the write at `failAt` answers with the given stderr or —
-// with spawn — with a spawn error, which is the path where `az` never
-// answered at all.
 type azureFailCommander struct {
 	*scriptCommander
 	stderr string
-	failAt int // 1-based write ordinal; 0 fails nothing
+	failAt int
 	writes int
 	spawn  bool
 }
@@ -452,10 +398,6 @@ func (c *azureFailCommander) Run(ctx context.Context, cmd *core.Command) (core.R
 	return core.Result{ExitCode: 1, Stderr: c.stderr}, nil
 }
 
-// TestAzureBodyFileIsPrivate proves the staged request body has mode 0600
-// while the write runs and is gone afterwards, and that no credential rides
-// an argv: the review text is readable only by its owner, and no path outlives
-// the call.
 func TestAzureBodyFileIsPrivate(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -474,8 +416,6 @@ func TestAzureBodyFileIsPrivate(t *testing.T) {
 	assertAzureArgvClean(t, watcher.calls, secret)
 }
 
-// assertAzureBodiesPrivate checks every staged body was 0600 while its write
-// ran and is gone afterwards.
 func assertAzureBodiesPrivate(t *testing.T, watcher *azureBodyWatcher) {
 	t.Helper()
 	if len(watcher.paths) == 0 {
@@ -491,8 +431,6 @@ func assertAzureBodiesPrivate(t *testing.T, watcher *azureBodyWatcher) {
 	}
 }
 
-// assertAzureArgvClean checks no argv verdict fired carries the secret an
-// operator exported for the fetch path.
 func assertAzureArgvClean(t *testing.T, calls [][]string, secret string) {
 	t.Helper()
 	for _, call := range calls {
@@ -502,7 +440,6 @@ func assertAzureArgvClean(t *testing.T, calls [][]string, secret string) {
 	}
 }
 
-// azureBodyWatcher records every staged body file's mode while its write runs.
 type azureBodyWatcher struct {
 	*scriptCommander
 	paths []string
@@ -530,9 +467,6 @@ func (c *azureBodyWatcher) Run(ctx context.Context, cmd *core.Command) (core.Res
 	return c.scriptCommander.Run(ctx, cmd)
 }
 
-// TestAzureStaleHeadRefuses proves the head guard: a thread carries no
-// commit pin, so a pull that moved since fetch refuses the whole post before
-// any write.
 func TestAzureStaleHeadRefuses(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -552,8 +486,6 @@ func TestAzureStaleHeadRefuses(t *testing.T) {
 	}
 }
 
-// TestAzureNoCommitRefuses proves a payload without the reviewed head is
-// refused before the read: Azure would anchor on whatever head is live.
 func TestAzureNoCommitRefuses(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -572,8 +504,6 @@ func TestAzureNoCommitRefuses(t *testing.T) {
 	}
 }
 
-// TestAzureUnknownEventRefuses proves a payload whose event Azure has no
-// write for is refused before any call instead of posting silently.
 func TestAzureUnknownEventRefuses(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -590,15 +520,10 @@ func TestAzureUnknownEventRefuses(t *testing.T) {
 	}
 }
 
-// azureTargetCase is one target-gate refusal: the environment and position the
-// gate reads, and the code and phrase the refusal must carry.
 type azureTargetCase struct {
 	name, org, repo, pr, code, contains string
 }
 
-// TestAzureTargetRefusals proves the organization and target gates refuse
-// typed before any call: no organization, a non-https, credential-bearing, or
-// off-allowlist URL, a traversing repo, and a non-numeric pull id.
 func TestAzureTargetRefusals(t *testing.T) {
 	t.Parallel()
 	for _, tc := range azureTargetCases() {
@@ -609,7 +534,6 @@ func TestAzureTargetRefusals(t *testing.T) {
 	}
 }
 
-// azureTargetCases are the refusals the two gates owe the operator.
 func azureTargetCases() []azureTargetCase {
 	return []azureTargetCase{
 		{"missing org", "", "acme/app", "7", azure.CodeAuthMissing, "AZURE_DEVOPS_ORG"},
@@ -623,8 +547,6 @@ func azureTargetCases() []azureTargetCase {
 	}
 }
 
-// assertAzureTargetRefusal drives one refusal through the shared gate and the
-// writer: the code is the gate's, the sentence the writer's, and no call fires.
 func assertAzureTargetRefusal(t *testing.T, tc *azureTargetCase) {
 	t.Helper()
 	dir := azurePostDir(t)
@@ -645,8 +567,6 @@ func assertAzureTargetRefusal(t *testing.T, tc *azureTargetCase) {
 	}
 }
 
-// assertAzureRefusal checks one local refusal names the gap and echoes no
-// value it rejected.
 func assertAzureRefusal(t *testing.T, message, contains string) {
 	t.Helper()
 	if !strings.Contains(message, contains) {
@@ -659,8 +579,6 @@ func assertAzureRefusal(t *testing.T, message, contains string) {
 	}
 }
 
-// TestAzureAuthGate proves the reader half gates the environment before any
-// call, with the shared refusal code.
 func TestAzureAuthGate(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{}}
@@ -673,11 +591,6 @@ func TestAzureAuthGate(t *testing.T) {
 	}
 }
 
-// TestAzureReads proves the drift read, the identity read, and the
-// open-thread recheck: only anchored threads that are still active or
-// pending count, so a merge notice, a vote, a resolved thread, a deleted
-// thread, and verdict's own summary thread are all skipped while an anchored
-// code-change thread counts.
 func TestAzureReads(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -719,8 +632,6 @@ func TestAzureReads(t *testing.T) {
 	}
 }
 
-// TestAzureRecheckUnreadable proves a failed read leaves the count unknown
-// instead of short, and records the host's words in the sidecar.
 func TestAzureRecheckUnreadable(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -739,9 +650,6 @@ func TestAzureRecheckUnreadable(t *testing.T) {
 	}
 }
 
-// TestAzureUnreadableHunkIndex proves an unreadable bundle hunk index
-// refuses before any write, rather than withholding every anchor as a side
-// mismatch.
 func TestAzureUnreadableHunkIndex(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -766,9 +674,6 @@ func TestAzureUnreadableHunkIndex(t *testing.T) {
 	}
 }
 
-// TestAzureDuplicatePayloadRefuses proves the duplicate-post refusal: a
-// general thread already carrying the same payload marker refuses with
-// duplicate-payload and no write.
 func TestAzureDuplicatePayloadRefuses(t *testing.T) {
 	t.Parallel()
 	dir := azurePostDir(t)
@@ -795,10 +700,6 @@ func TestAzureDuplicatePayloadRefuses(t *testing.T) {
 	}
 }
 
-// TestAzureSummaryCRUD proves the summary seam: the list reads the general
-// threads a summary can live in, the create posts one, and the update
-// patches the opening comment of the thread the handle names.
-//
 //nolint:cyclop,revive // the summary matrix reads as one block
 func TestAzureSummaryCRUD(t *testing.T) {
 	t.Parallel()
@@ -842,8 +743,6 @@ func TestAzureSummaryCRUD(t *testing.T) {
 	}
 }
 
-// TestAzureSummaryIDGate proves the handle is two positive integer ids: a
-// crafted handle cannot address another endpoint or another comment.
 func TestAzureSummaryIDGate(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -877,9 +776,6 @@ func TestAzureSummaryIDGate(t *testing.T) {
 	}
 }
 
-// TestAzurePublicationSplits proves the live-content read: an anchored
-// thread is a remote comment, a general thread carrying the marker is a
-// review, and a system notice is neither.
 func TestAzurePublicationSplits(t *testing.T) {
 	t.Parallel()
 	cmdr := azureCommander(t)
@@ -908,8 +804,6 @@ func TestAzurePublicationSplits(t *testing.T) {
 	}
 }
 
-// TestAzureHostSeam proves the provider switch returns the az writer, the
-// resolver and replier the thread writes go through, and the summary seam.
 func TestAzureHostSeam(t *testing.T) {
 	t.Parallel()
 	writer, reader, resolver := hostFor(providerAzure)

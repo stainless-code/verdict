@@ -10,10 +10,8 @@ import (
 	"testing"
 )
 
-// otherSecret marks the files no seeding may copy.
 const otherSecret = "another-agents-secret"
 
-// hardLinkOrSkip gives target a second name, name.
 func hardLinkOrSkip(t *testing.T, target, name string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
@@ -25,8 +23,6 @@ func hardLinkOrSkip(t *testing.T, target, name string) {
 	}
 }
 
-// TestSeedPathRefusesAHardLinkedSeed proves a seed, the login database, or its
-// log that is another credential file under a second name is never copied.
 func TestSeedPathRefusesAHardLinkedSeed(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, agent, path, want string }{
@@ -58,9 +54,6 @@ func TestSeedPathRefusesAHardLinkedSeed(t *testing.T) {
 	}
 }
 
-// TestSeedPathRefusesWhatItCannotSeedFrom proves every other way a path
-// seeding reads can be unusable earns the seed refusal and its own remedy,
-// never the agent binary's.
 func TestSeedPathRefusesWhatItCannotSeedFrom(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -107,14 +100,8 @@ func TestSeedPathRefusesWhatItCannotSeedFrom(t *testing.T) {
 	}
 }
 
-// seedSwap is one path a launch reads, swapped for a link to another agent's
-// files after its check and before its open.
 type seedSwap struct{ name, agent, swap string }
 
-// TestSeedingRefusesAPathSwappedForALink proves a link that lands between a
-// step's check and its open is refused, not followed: the state directory, a
-// directory on the way to a seed, the seed, the login database, and its log.
-// It is not parallel: it replaces the seam every seeding passes through.
 func TestSeedingRefusesAPathSwappedForALink(t *testing.T) {
 	restore := seedStepOpening
 	defer func() { seedStepOpening = restore }()
@@ -129,8 +116,6 @@ func TestSeedingRefusesAPathSwappedForALink(t *testing.T) {
 	}
 }
 
-// assertSwapRefused seeds tc's agent with the swap staged and proves the
-// refusal, and that nothing of the other files reached the throwaway home.
 func assertSwapRefused(t *testing.T, tc seedSwap) {
 	t.Helper()
 	home, other, tmp := mustResolve(t, t.TempDir()), mustResolve(t, t.TempDir()), t.TempDir()
@@ -138,7 +123,6 @@ func assertSwapRefused(t *testing.T, tc seedSwap) {
 	writeUnder(t, home, ".codex/auth.json", `{"mine":true}`)
 	writeUnder(t, home, ".local/share/opencode/opencode.db-wal", "")
 	swapped := filepath.Join(home, filepath.FromSlash(tc.swap))
-	// The other side mirrors the layout, so a followed link would find files.
 	plantOtherSide(t, other)
 
 	target := filepath.Join(other, filepath.Base(swapped))
@@ -164,17 +148,12 @@ func assertSwapRefused(t *testing.T, tc seedSwap) {
 	assertNothingSeededFrom(t, tmp, otherSecret)
 }
 
-// TestSeedingRefusesALinkThatPassesForWhatWasSeen proves the match with what
-// was seen before an open is not enough: a filesystem can give a later file the
-// same inode number. With that match granted, a link put in the seed's place,
-// or its directory's, to a sibling is still refused. It is not parallel: it
-// replaces seams every seeding passes through.
+// A filesystem can give a later file the same inode number.
 func TestSeedingRefusesALinkThatPassesForWhatWasSeen(t *testing.T) {
 	same, step := sameAsSeen, seedStepOpening
 	t.Cleanup(func() { sameAsSeen, seedStepOpening = same, step })
 	sameAsSeen = func(fs.FileInfo, fs.FileInfo) bool { return true }
 	for _, tc := range []struct{ swap, target string }{
-		// Inside the directory the open is confined to, where a link is followed.
 		{swap: "state/auth.json", target: "other.json"},
 		{swap: "state", target: "other"},
 	} {
@@ -182,8 +161,6 @@ func TestSeedingRefusesALinkThatPassesForWhatWasSeen(t *testing.T) {
 	}
 }
 
-// assertPassedOffLinkRefused seeds from state/auth.json while swap becomes a
-// link to target, and proves nothing was opened through it.
 func assertPassedOffLinkRefused(t *testing.T, swap, target string) {
 	t.Helper()
 	home := mustResolve(t, t.TempDir())
@@ -207,8 +184,6 @@ func assertPassedOffLinkRefused(t *testing.T, swap, target string) {
 	}
 }
 
-// plantOtherSide fills other with a login database and the files a followed
-// link would reach.
 func plantOtherSide(t *testing.T, other string) {
 	t.Helper()
 	plantOpencodeDB(t, other)
@@ -218,7 +193,6 @@ func plantOtherSide(t *testing.T, other string) {
 	}
 }
 
-// assertNothingSeededFrom fails when any file below tmp holds canary.
 func assertNothingSeededFrom(t *testing.T, tmp, canary string) {
 	t.Helper()
 	err := filepath.WalkDir(tmp, func(path string, d fs.DirEntry, err error) error {
@@ -236,9 +210,6 @@ func assertNothingSeededFrom(t *testing.T, tmp, canary string) {
 	}
 }
 
-// renameDirOver stages, each time seeding reaches path and up to times, another
-// directory holding auth.json renamed into its place. It is not for parallel
-// tests: it replaces the seam every seeding passes through.
 func renameDirOver(t *testing.T, path string, times int) {
 	t.Helper()
 	restore := seedStepOpening
@@ -260,9 +231,6 @@ func renameDirOver(t *testing.T, path string, times int) {
 	}
 }
 
-// TestSeedingRetriesADirectoryRenamedOver proves a state directory another is
-// renamed over while it is opened is opened again, and refused only when that
-// happens at every attempt.
 func TestSeedingRetriesADirectoryRenamedOver(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -285,8 +253,6 @@ func TestSeedingRetriesADirectoryRenamedOver(t *testing.T) {
 	}
 }
 
-// TestLoginDatabaseAndLogComeFromOneDirectory proves a database directory
-// renamed after the database is opened cannot leave its log behind.
 func TestLoginDatabaseAndLogComeFromOneDirectory(t *testing.T) {
 	restore := seedStepOpening
 	t.Cleanup(func() { seedStepOpening = restore })
@@ -312,8 +278,6 @@ func TestLoginDatabaseAndLogComeFromOneDirectory(t *testing.T) {
 	}
 }
 
-// relinkWhenOpening moves swapped aside and links it to target just before it
-// is opened.
 func relinkWhenOpening(t *testing.T, swapped, target string) func(string) {
 	t.Helper()
 	return func(at string) {

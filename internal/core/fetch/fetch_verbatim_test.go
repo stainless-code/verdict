@@ -2,8 +2,6 @@ package fetchcore
 
 import "testing"
 
-// TestCafeFullDiffVerbatim pins the cafe full.diff join against the
-// provider's patch bytes exactly.
 func TestCafeFullDiffVerbatim(t *testing.T) {
 	t.Parallel()
 	two := []any{

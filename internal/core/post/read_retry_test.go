@@ -41,9 +41,6 @@ func (s *retryCommander) Run(_ context.Context, cmd *core.Command) (core.Result,
 
 const retryHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-// TestReadRetryLiveSHA proves the drift read honors a secondary rate limit:
-// a 403 retry-after hint and a reset marker retry, then the third attempt's
-// head lands with every attempt using the exact same argv.
 func TestReadRetryLiveSHA(t *testing.T) {
 	t.Parallel()
 	cmdr := &retryCommander{t: t, results: []retryResult{
@@ -62,8 +59,6 @@ func TestReadRetryLiveSHA(t *testing.T) {
 		[]string{"gh", "api", "repos/acme/app/pulls/7", "--jq", ".head.sha"})
 }
 
-// TestReadRetryAuthorship proves the authorship read retries a 429 carrying
-// a retry-after hint, then uses the successful attempt's login.
 func TestReadRetryAuthorship(t *testing.T) {
 	t.Parallel()
 	cmdr := &retryCommander{t: t, results: []retryResult{
@@ -80,9 +75,6 @@ func TestReadRetryAuthorship(t *testing.T) {
 	assertRetryCalls(t, cmdr, 2, []string{"gh", "api", "user", "--jq", ".login"})
 }
 
-// TestReadRetryRecheck proves the live-thread recheck retries a 403 carrying
-// a retry-after hint instead of downgrading a bindable APPROVE: the second
-// attempt's thread payload is counted and the staged stderr stays empty.
 func TestReadRetryRecheck(t *testing.T) {
 	t.Parallel()
 	cmdr := &retryCommander{t: t, results: []retryResult{
@@ -103,8 +95,6 @@ func TestReadRetryRecheck(t *testing.T) {
 	}
 }
 
-// TestReadRetryFailsFast proves a plain 403 (no rate-limit signal) never
-// retries: the first failure is the result.
 func TestReadRetryFailsFast(t *testing.T) {
 	t.Parallel()
 	cmdr := &retryCommander{t: t, results: []retryResult{
@@ -117,8 +107,6 @@ func TestReadRetryFailsFast(t *testing.T) {
 		[]string{"gh", "api", "repos/acme/app/pulls/7", "--jq", ".head.sha"})
 }
 
-// TestReadRetryBounded proves the read retry stops at three attempts even
-// when every response carries a retry hint, then returns the last error.
 func TestReadRetryBounded(t *testing.T) {
 	t.Parallel()
 	limited := retryResult{stderr: "HTTP 429: secondary rate limit exceeded, retry-after: 0", fail: true}
@@ -130,8 +118,6 @@ func TestReadRetryBounded(t *testing.T) {
 		[]string{"gh", "api", "repos/acme/app/pulls/7", "--jq", ".head.sha"})
 }
 
-// TestPostRetryAtOnExhaustion proves an exhausted retryable post carries the
-// next retry time onto its typed refusal, using the injected clock.
 func TestPostRetryAtOnExhaustion(t *testing.T) {
 	t.Parallel()
 	limited := retryResult{stderr: "HTTP 429: secondary rate limit exceeded, retry-after: 0", fail: true}
@@ -150,8 +136,6 @@ func TestPostRetryAtOnExhaustion(t *testing.T) {
 	}
 }
 
-// TestPostRetryCanceledDuringBackoff proves cancellation ends the wait at
-// once and refuses as canceled instead of sleeping through the hint.
 func TestPostRetryCanceledDuringBackoff(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -171,8 +155,6 @@ func TestPostRetryCanceledDuringBackoff(t *testing.T) {
 	}
 }
 
-// cancelRetryCommander cancels the run inside its first failed spawn, so the
-// backoff sees a dead context before it can sleep.
 type cancelRetryCommander struct {
 	cancel context.CancelFunc
 	stderr string
@@ -187,8 +169,6 @@ func (c *cancelRetryCommander) Run(context.Context, *core.Command) (core.Result,
 
 func (c *cancelRetryCommander) LookPath(string) error { return nil }
 
-// assertRetryCalls proves the attempt count and that every attempt ran the
-// exact same argv.
 func assertRetryCalls(t *testing.T, cmdr *retryCommander, want int, argv []string) {
 	t.Helper()
 	if len(cmdr.calls) != want {
@@ -201,7 +181,6 @@ func assertRetryCalls(t *testing.T, cmdr *retryCommander, want int, argv []strin
 	}
 }
 
-// readRetrySidecar reads one staged sidecar.
 func readRetrySidecar(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -211,8 +190,6 @@ func readRetrySidecar(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// cancelAfterCommander cancels the run's context once the nth call returns,
-// so a leg can observe what the retry loop does after its final attempt.
 type cancelAfterCommander struct {
 	*retryCommander
 	cancel context.CancelFunc
@@ -227,10 +204,6 @@ func (c *cancelAfterCommander) Run(ctx context.Context, cmd *core.Command) (core
 	return res, err
 }
 
-// TestReadRetryFinalAttemptNeverWaits proves the exhausted read returns the
-// last attempt's own failure instead of sleeping first: a context canceled as
-// the third attempt returns must still surface "gh: exit status 1", where a
-// loop that waited after the final attempt would surface the cancellation.
 func TestReadRetryFinalAttemptNeverWaits(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())

@@ -10,22 +10,12 @@ import (
 
 const providerGitHub = "github"
 
-// providerGitLab is the second host with a submit path: GitLab carries a
-// review as one discussion per finding, one summary note, and an approve.
 const providerGitLab = "gitlab"
 
-// providerForgejo is the third host with a submit path: one atomic review over
-// the REST API, because Forgejo ships no CLI.
 const providerForgejo = "forgejo"
 
-// providerBitbucket is the fourth host with a submit path: inline comments,
-// the summary comment, then the approval last, because Bitbucket Cloud
-// takes no atomic review.
 const providerBitbucket = "bitbucket"
 
-// providerAzure is the fifth host with a submit path: one anchored thread per
-// finding, then the general thread carrying the body, over `az rest`. Azure
-// takes no review event, so it carries no verdict write.
 const providerAzure = "azure"
 
 func typedPostItems(entries []any) []core.FindingItem {
@@ -68,9 +58,6 @@ func strOrNilPost(v any) *string {
 	return nil
 }
 
-// postDiagramValue projects the settled behavioral diagram into the dry-run
-// receipt: null when no block is drawn, else the state plus the fields
-// evidence.diagram stores.
 func postDiagramValue(dstat *diagram.Status) *core.PostDiagram {
 	return dstat.Post()
 }

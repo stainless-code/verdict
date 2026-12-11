@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 )
 
-// TestScrubSecrets proves the recorded output tail drops the operator's own
-// secret values - the environment's and the argument ones the argv redactor
-// hid - while leaving the rest of the output intact.
 func TestScrubSecrets(t *testing.T) {
 	t.Parallel()
 	environ := []string{"GH_TOKEN=ghp_examplevalue", "PATH=/usr/bin"}
@@ -30,10 +27,6 @@ func TestScrubSecrets(t *testing.T) {
 	}
 }
 
-// TestScrubSecretsKeepsItsPolicy proves what the launcher's scrub owns now
-// that the matching lives in [envsecret.ScrubValues]: environment values under
-// a secret-shaped name, argument secrets the argv redactor hid, and an empty
-// argument value that must not shred the tail.
 func TestScrubSecretsKeepsItsPolicy(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -44,16 +37,12 @@ func TestScrubSecretsKeepsItsPolicy(t *testing.T) {
 		args    []string
 	}{
 		{
-			// The operator named the flag, so the value is a credential by
-			// construction: no length gate, unlike the environment path.
 			name: "argument-secret-below-the-environment-floor",
 			text: "arg[3]=short",
 			args: []string{"short"},
 			want: "arg[3]=" + redactedValue,
 		},
 		{
-			// Environment and argument values both reach the one scrubber, and
-			// the overlap between them is resolved there.
 			name:    "environment-and-argument-overlap",
 			text:    "token=secretvalueEXTRA",
 			environ: []string{"API_KEY=secretvalue"},
@@ -83,9 +72,6 @@ func TestScrubSecretsKeepsItsPolicy(t *testing.T) {
 	}
 }
 
-// TestDirectiveNamesTheArtifact pins the prompt's contract: the subject, the
-// bundle, the exact review file, and the boundary. The local variant names
-// source.json instead of PR.json.
 func TestDirectiveNamesTheArtifact(t *testing.T) {
 	t.Parallel()
 	pr := directive("acme/app", "42", ".verdict/state/42", ".verdict/state/42/review.json", false, false,
@@ -108,11 +94,6 @@ func TestDirectiveNamesTheArtifact(t *testing.T) {
 	}
 }
 
-// pipelineDirective is the whole-pipeline directive for a PR bundle, byte for
-// byte: the built-in default declares no lens, no model hint, and no budget, so
-// every sentence here is fixed text. It is one literal on purpose — a permuted
-// Sprintf argument degrades a sentence into nonsense and every substring pin
-// below survives it.
 const pipelineDirective = "Review acme/app PR 42 and write exactly one review file.\n\n" +
 	"Read `.verdict/state/42/procedure.md` first; it is the authoritative Procedure for this review " +
 	"(an installed skill may be older). Then the bundle at .verdict/state/42: PR.json, " +
@@ -127,10 +108,6 @@ const pipelineDirective = "Review acme/app PR 42 and write exactly one review fi
 	"The review pipeline is recipe default@1.0.0 (builtin): lenses none; synthesize; dedupe; rank. " +
 	"These are declarations, not selections: verdict launched this one process and never chose a model.\n"
 
-// TestDirectiveIsByteExact pins the whole-pipeline directive against that
-// literal. Every other pin in this package is a substring, and a bundle and
-// metadata file swapped in the argument list reads as "the bundle at PR.json:
-// .verdict/state/42" while all of them still pass.
 func TestDirectiveIsByteExact(t *testing.T) {
 	t.Parallel()
 	got := directive("acme/app", "42", ".verdict/state/42", ".verdict/state/42/review.json", false, false,
@@ -140,12 +117,6 @@ func TestDirectiveIsByteExact(t *testing.T) {
 	}
 }
 
-// TestDirectiveKeepsAPercentPathLiteral proves neither directive is a format
-// string assembled from data: a checkout path may contain %s, %d, and %%, and
-// must reach the agent byte for byte with the write instruction intact. A
-// bundle under a directory literally named "%s" used to consume the artifact
-// argument of directive's outer Sprintf and render "Write %!s(MISSING) with
-// ...".
 func TestDirectiveKeepsAPercentPathLiteral(t *testing.T) {
 	t.Parallel()
 	bundle := "/checkouts/%s/%d/100%%/42"
@@ -164,8 +135,6 @@ func TestDirectiveKeepsAPercentPathLiteral(t *testing.T) {
 	}
 }
 
-// TestStageDirectivesKeepThePercentPathLiteral pins the two write instructions:
-// stage 1 creates the placeholder, and stage 2 preserves what it replaced.
 func TestStageDirectivesKeepThePercentPathLiteral(t *testing.T) {
 	t.Parallel()
 	bundle := "/checkouts/%s/%d/100%%/42"
@@ -199,8 +168,6 @@ func TestStageDirectivesKeepThePercentPathLiteral(t *testing.T) {
 	}
 }
 
-// assertAgentTableFields checks the fields every row must carry. Five vendors
-// configure a model in their own settings, not on the CLI.
 func assertAgentTableFields(t *testing.T, table []string) {
 	t.Helper()
 	noModel := map[string]bool{"bob": true, "forge": true, "jazz": true, "rovodev": true, "zcode": true}
@@ -215,8 +182,6 @@ func assertAgentTableFields(t *testing.T, table []string) {
 	}
 }
 
-// TestAgentTableIsSortedAndUnique keeps the data table honest: duplicate or
-// unsorted rows would make the known-name list a lie.
 func TestAgentTableIsSortedAndUnique(t *testing.T) {
 	t.Parallel()
 	table := tableNames()

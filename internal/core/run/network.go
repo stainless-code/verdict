@@ -16,14 +16,8 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// minUnprivilegedPort is the lowest port the relay can listen on: it holds no
-// capability inside its namespace.
 const minUnprivilegedPort = 1024
 
-// ownNetwork resolves what a Linux launch's proxy allows, what it chains
-// through, and the binary the sandbox runs as its relay. env is the launch's
-// and host the operator's: a proxy there that cannot be chained refuses here,
-// so --print says what a launch would do.
 func (b *reviewBox) ownNetwork(def *agentcatalog.Launch, extra, env, host []string) error {
 	chain, err := upstreamEnv(def, env, host)
 	if err := cmp.Or(err, relayable(b.loopbackPorts)); err != nil {
@@ -45,11 +39,6 @@ func (b *reviewBox) ownNetwork(def *agentcatalog.Launch, extra, env, host []stri
 	return nil
 }
 
-// upstreamEnv is the environment whose proxy the launch's own proxy chains
-// through: the operator's, or, where they set no HTTPS proxy and the agent
-// takes one from its settings, that setting — which the relay's variables
-// would otherwise override inside the sandbox. It refuses one that cannot be
-// chained.
 func upstreamEnv(def *agentcatalog.Launch, env, host []string) ([]string, error) {
 	value := settingProxy(def, env)
 	if value == "" || slices.ContainsFunc(host, setsHTTPSProxy) {
@@ -63,16 +52,11 @@ func upstreamEnv(def *agentcatalog.Launch, env, host []string) ([]string, error)
 	return chain, nil
 }
 
-// setsHTTPSProxy reports either spelling, empty included: a client that fills
-// in only an unset variable leaves an empty one alone.
 func setsHTTPSProxy(entry string) bool {
 	name, _, _ := strings.Cut(entry, inlineValue)
 	return name == "HTTPS_PROXY" || name == "https_proxy"
 }
 
-// settingProxy reads the proxy from the file the launch's throwaway home is
-// seeded from, "" when it names none. A file that cannot be read safely names
-// none here and refuses the launch when it is copied.
 func settingProxy(def *agentcatalog.Launch, env []string) string {
 	at := def.ProxySetting
 	if at == nil {
@@ -88,7 +72,6 @@ func settingProxy(def *agentcatalog.Launch, env []string) string {
 	return strings.TrimSpace(value)
 }
 
-// seededSetting is the proxy's file as the copy would keep it, that key alone.
 func seededSetting(v agentcatalog.EphemeralVar, at agentcatalog.SeedKey, env []string) []byte {
 	home, ok := hostsandbox.Home(env)
 	if !ok || !filepath.IsAbs(home) {
@@ -110,7 +93,6 @@ func seededSetting(v agentcatalog.EphemeralVar, at agentcatalog.SeedKey, env []s
 	return filterSeed(at.File, raw, []string{at.Key})
 }
 
-// relayable reports a listed port the relay could not listen on.
 func relayable(ports []int) error {
 	for _, port := range ports {
 		if port < minUnprivilegedPort {
@@ -121,11 +103,6 @@ func relayable(ports []int) error {
 	return nil
 }
 
-// network opens one launch's way out of its network namespace: a proxy of its
-// own, a copy of the box that passes on its descriptor, and the environment
-// that points the agent's clients at the relay. closeNetwork ends the proxy
-// and, for a named agent, warns about what it turned away. A box that shares
-// no namespace comes back as it was.
 func (st *state) network(ctx context.Context, box *reviewBox, env []string,
 ) (launch *reviewBox, launchEnv []string, closeNetwork func(agent string), err error) {
 	if box.relayBinary == "" {
@@ -166,8 +143,6 @@ func (st *state) warnTurnedAway(agent string, refused []string, overflowed int) 
 	}
 }
 
-// wrappedLaunch is one launch inside its own network: the box that passes on
-// the proxy's descriptor, the argv it wraps, and the environment.
 type wrappedLaunch struct {
 	box   *reviewBox
 	close func(agent string)
@@ -175,8 +150,6 @@ type wrappedLaunch struct {
 	env   []string
 }
 
-// wrapLaunch opens the launch's network and wraps its argv in the box that
-// passes it on. The result's close is the caller's to run when err is nil.
 func (st *state) wrapLaunch(ctx context.Context, box *reviewBox, env []string,
 	wrap func(*reviewBox) ([]string, error),
 ) (*wrappedLaunch, error) {

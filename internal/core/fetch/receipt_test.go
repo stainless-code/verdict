@@ -7,10 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 )
 
-// TestReceiptSummaryNamesOnlyRealAmounts pins the human receipt against a
-// consented blind run: with no projection and no ceiling it printed
-// `projected $  vs budget $` right after the sibling line that says a blind run
-// has no ceiling, implying a budget the operator never set.
 func TestReceiptSummaryNamesOnlyRealAmounts(t *testing.T) {
 	cases := []struct{ name, est, tier, budget, want string }{
 		{"armed", "3", "standard", "0.50", "projected $3 standard vs budget $0.50"},
@@ -28,8 +24,6 @@ func TestReceiptSummaryNamesOnlyRealAmounts(t *testing.T) {
 	}
 }
 
-// TestGroupReceiptOmitsAnAbsentPersonalCeiling pins the grouped line: consent
-// over a group guard without a personal ceiling rendered `vs personal $`.
 func TestGroupReceiptOmitsAnAbsentPersonalCeiling(t *testing.T) {
 	report := &config.GroupSpendReport{
 		Total:      "5",

@@ -9,7 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/linksweep"
 )
 
-// TestSpendWritersRefuseALinkedStoreDirectory sweeps run's two spend writes.
 func TestSpendWritersRefuseALinkedStoreDirectory(t *testing.T) {
 	at := func(root string) *state {
 		return &state{req: &core.RunRequest{RepoRoot: root}}
@@ -36,8 +35,6 @@ func TestSpendWritersRefuseALinkedStoreDirectory(t *testing.T) {
 	})
 }
 
-// TestRetirementRefusesALinkedStoreDirectory sweeps the move that retires an
-// earlier execution's artifacts.
 func TestRetirementRefusesALinkedStoreDirectory(t *testing.T) {
 	linksweep.Run(t, "internal/core/run.retireArtifacts", linksweep.Writer{
 		Write: func(_ context.Context, root string) string {

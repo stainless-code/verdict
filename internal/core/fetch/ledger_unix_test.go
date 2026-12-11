@@ -21,8 +21,6 @@ func TestReceiptRefusesALinkedLedger(t *testing.T) {
 	}
 }
 
-// refusesLinkedLedger links budget.json to target beside a real ledger, and
-// pins the refusal and the untouched link.
 func refusesLinkedLedger(t *testing.T, target string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -61,8 +59,6 @@ func TestReceiptRefusesAnUnreadableLedger(t *testing.T) {
 	}
 }
 
-// TestAReceiptLockLinkedAwayRefusesAndCreatesNothing proves the receipt never
-// creates a file through a planted lock, and gives the lock's remedy only.
 func TestAReceiptLockLinkedAwayRefusesAndCreatesNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -82,8 +78,6 @@ func TestAReceiptLockLinkedAwayRefusesAndCreatesNothing(t *testing.T) {
 	}
 }
 
-// TestAReceiptThatCannotBeWrittenRefuses proves a failed write refuses the run
-// and leaves the recorded spend as it was.
 func TestAReceiptThatCannotBeWrittenRefuses(t *testing.T) {
 	t.Parallel()
 	if os.Geteuid() == 0 {
@@ -91,7 +85,6 @@ func TestAReceiptThatCannotBeWrittenRefuses(t *testing.T) {
 	}
 	dir := t.TempDir()
 	writeLedgerFile(t, dir, spentLedger)
-	// The lock file exists, so only the atomic write's new file is denied.
 	if err := os.WriteFile(filepath.Join(dir, "budget.json.lock"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +101,6 @@ func TestAReceiptThatCannotBeWrittenRefuses(t *testing.T) {
 	}
 }
 
-// restore reopens a directory a test closed, so its cleanup can remove it.
 func restore(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.Chmod(dir, 0o700); err != nil {

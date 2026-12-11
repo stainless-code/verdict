@@ -14,7 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
-// brokenSandbox is a host whose sandbox check ends the given way.
 type brokenSandbox struct {
 	*hostScripted
 	probe func(ctx context.Context) (core.Result, error)
@@ -27,9 +26,6 @@ func (f brokenSandbox) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	return f.hostScripted.Run(ctx, cmd)
 }
 
-// TestLinuxReviewRefusesWhenTheSandboxCheckDoesNotPass: bubblewrap is there,
-// so the launch was meant to be sandboxed. claude would otherwise run in the
-// host's network on a check that was only slow.
 func TestLinuxReviewRefusesWhenTheSandboxCheckDoesNotPass(t *testing.T) {
 	t.Parallel()
 	linuxOnly(t)
@@ -56,7 +52,6 @@ func TestLinuxReviewRefusesWhenTheSandboxCheckDoesNotPass(t *testing.T) {
 	}
 }
 
-// probeAfter runs the check against a host that answers it after wait.
 func probeAfter(t *testing.T, wait time.Duration) (why string) {
 	t.Helper()
 	req, cmdr := sandboxRequest(t, "claude", lookEverything)
@@ -72,8 +67,6 @@ func probeAfter(t *testing.T, wait time.Duration) (why string) {
 	return why
 }
 
-// TestSandboxCheckAnsweringLateDoesNotPass: a success that arrives after the
-// deadline proves nothing about a launch that has one.
 func TestSandboxCheckAnsweringLateDoesNotPass(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -86,7 +79,6 @@ func TestSandboxCheckAnsweringLateDoesNotPass(t *testing.T) {
 	})
 }
 
-// secondProbe records the deadline each check was given.
 func secondProbe(t *testing.T, deadlines *[]time.Duration) core.Commander {
 	t.Helper()
 	_, cmdr := sandboxRequest(t, "claude", lookEverything)
@@ -98,8 +90,6 @@ func secondProbe(t *testing.T, deadlines *[]time.Duration) core.Commander {
 	}}
 }
 
-// TestSecondSandboxCheckHasItsOwnDeadline: what the first one used is not
-// taken from the one that names the cause.
 func TestSecondSandboxCheckHasItsOwnDeadline(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

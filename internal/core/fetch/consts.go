@@ -1,10 +1,6 @@
 package fetchcore
 
-// Shared literals for the fetch verbs: jq wire keys, bundle path suffixes,
-// provider argv tokens, refusal codes, and numeric gates, each named once so
-// no call site repeats a literal.
 const (
-	// JSON wire keys (jq object fields).
 	keyAdds        = "adds"
 	keyAdditions   = "additions"
 	keyAuthor      = "author"
@@ -43,18 +39,14 @@ const (
 	keyTitle       = "title"
 	keyURL         = "url"
 
-	// fullDiffFile names the whole-diff artifact in next-step text and dumps.
 	fullDiffFile = "full.diff"
 
-	// planFile names the combined plan section inside the prompt dump.
 	planFile = "plan.txt"
 
-	suffixChunks        = "/chunks/"
-	suffixChunkManifest = "/chunks/manifest.json"
-	suffixDiffErr       = "/.diff.err"
-	suffixFullDiff      = "/full.diff"
-	// suffixIncremental and suffixIncrementalNote name the delta marker a
-	// --base-sha/--since fetch writes and the note explaining its absence.
+	suffixChunks          = "/chunks/"
+	suffixChunkManifest   = "/chunks/manifest.json"
+	suffixDiffErr         = "/.diff.err"
+	suffixFullDiff        = "/full.diff"
 	suffixIncremental     = "/incremental.diff"
 	suffixIncrementalNote = "/incremental.diff.note"
 	suffixRawDiff         = "/full.raw.diff"
@@ -70,7 +62,6 @@ const (
 	suffixReviewsJSON     = "/reviews.json"
 	suffixThreadsJSON     = "/threads.json"
 
-	// Provider binaries and argv tokens.
 	binAz              = "az"
 	binCurl            = "curl"
 	binGlab            = "glab"
@@ -95,7 +86,6 @@ const (
 	flagResource       = "--resource"
 	flagVerify         = "--verify"
 
-	// Subcommands and git nouns.
 	gitCmdDiff        = "diff"
 	gitCmdRevParse    = "rev-parse"
 	gitCmdWorktree    = "worktree"
@@ -112,7 +102,6 @@ const (
 	modeStash         = "stash"
 	modeStaged        = "staged"
 
-	// Providers, states, and misc values.
 	providerAzure     = "azure"
 	providerBitbucket = "bitbucket"
 	providerCafe      = "cafe"
@@ -129,7 +118,6 @@ const (
 	statusModified    = "modified"
 	noteKindDiff      = "DiffNote"
 
-	// Thread feed keys and side labels.
 	keyLine        = "line"
 	keySide        = "side"
 	sideLeft       = "LEFT"
@@ -143,7 +131,6 @@ const (
 	dblQuote       = "\""
 	pathSep        = "/"
 
-	// Refusal codes.
 	codeAuthMissing    = "auth-missing"
 	codeBadProvider    = "bad-provider"
 	codeThreadsFailed  = "threads-failed"
@@ -152,7 +139,6 @@ const (
 	codeBadSlug        = "bad-slug"
 	codeWorktreeFailed = "worktree-failed"
 
-	// Messages and message formats.
 	msgUnreadablePR   = "unreadable %s/PR.json (re-fetch the PR)"
 	msgWorktreeCommit = "verdict fetch-local --worktree target"
 	msgWriteFullDiff  = "could not write %s/full.diff: %v"
@@ -160,7 +146,6 @@ const (
 	msgWriteReviews   = "could not write %s/reviews.json: %v"
 	noChunkRef        = "(no readable chunk diff ref)"
 
-	// Numeric gates.
 	numBase10           = 10
 	numBitSize          = 64
 	numExcerpt          = 200
@@ -188,10 +173,6 @@ const (
 	diffSuffix     = ".diff"
 )
 
-// Public GitHub reads (verdict demo's URL form): the anonymous REST root, the
-// diff media type, the list page size, the files sub-resource and its receipt,
-// the anonymous hourly request budget, and the one warning the token-only
-// thread read emits.
 const (
 	publicAPIHost        = "https://api.github.com/"
 	publicDiffAccept     = "Accept:application/vnd.github.v3.diff"
@@ -204,14 +185,10 @@ const (
 )
 
 const (
-	// publicPerPage is the list page size the anonymous API is asked for.
-	publicPerPage = 100
-	// publicRateLimit is the anonymous hourly request budget per IP.
+	publicPerPage   = 100
 	publicRateLimit = 60
 )
 
-// Issue sources in the context set: the count cap on auto-discovered issues,
-// the per-document byte cap, and the one GraphQL page size.
 const (
 	issueMaxLinked  = 5
 	issueMaxBytes   = 64 << 10
@@ -219,14 +196,11 @@ const (
 	issueExt        = ".md"
 )
 
-// Issue reference kinds: the two shapes --issue resolves through.
 const (
 	issueKindBare   = "bare"
 	issueKindGitHub = "github"
 )
 
-// Issue warning reasons. Each names one outcome class a read can reach; none
-// of them ever carries a response body or a credential.
 const (
 	reasonHostError      = "host-error"
 	reasonMissingTool    = "missing-tool"
@@ -242,8 +216,6 @@ const (
 	reasonRateLimited    = "rate-limited"
 )
 
-// Issue surface messages: the refusal texts --issue refuses with and the
-// typed warnings it emits, each with its token and reason spelled once.
 const (
 	msgIssueWhitespace      = "--issue %s: whitespace is not an issue reference"
 	msgIssueUnrecognized    = "--issue %s: unrecognized issue reference (want owner/repo#12, #12, or a GitHub issue URL)"

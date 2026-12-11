@@ -15,9 +15,7 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// ThreadsRequest carries one threads refresh invocation: the shared read
-// runtime plus the provider override. The verb re-reads only the provider's
-// thread surface, so it never touches the diff or the rest of the bundle.
+// ThreadsRequest carries one threads refresh invocation.
 //
 //nolint:govet // field order documents the request grammar
 type ThreadsRequest struct {
@@ -29,9 +27,7 @@ type ThreadsRequest struct {
 	DryRun  bool `json:"dryRun,omitempty"`
 }
 
-// ThreadsResponse carries the refresh outcome: envelope identity, the typed
-// data profile, and accumulated warnings. Human lines stream through the
-// runtime progress observer.
+// ThreadsResponse carries the refresh outcome.
 type ThreadsResponse struct {
 	Data     *ThreadsData
 	Resolve  *ThreadsResolveData
@@ -42,8 +38,7 @@ type ThreadsResponse struct {
 	Warnings []string
 }
 
-// ThreadsData is the threads verb's --json data profile: what was refreshed
-// and a machine-readable tally over the feed.
+// ThreadsData is the threads verb's --json data profile.
 type ThreadsData struct {
 	Receipt   *core.Truncation `json:"-"`
 	Dir       string           `json:"dir"`
@@ -82,8 +77,6 @@ type threadsRun struct {
 	warnings []string
 }
 
-// openBundle resolves the request's bundle under the shared name guard and
-// proves the fetch that created it left a PR record beside it.
 func (st *threadsRun) openBundle() (string, *core.RefusalError) {
 	dir, ref := readcommon.ResolveBundleDir(st.req.RepoRootPath(), st.req.Pr)
 	if ref != nil {
@@ -98,10 +91,7 @@ func (st *threadsRun) openBundle() (string, *core.RefusalError) {
 	return dir, nil
 }
 
-// RunThreads executes `threads <owner/repo> <pr> [--provider <name>]`:
-// re-read the provider's review conversations and rewrite only
-// .verdict/state/<pr>/threads.json. Human progress streams through the runtime
-// observer; the adapter renders the envelope.
+// RunThreads executes `threads <owner/repo> <pr> [--provider <name>]`.
 func RunThreads(ctx context.Context, req *ThreadsRequest) (*ThreadsResponse, *core.RefusalError) {
 	st := &threadsRun{req: req, warnings: append([]string{}, req.Warnings...)}
 	if ctx.Err() != nil {
@@ -139,8 +129,6 @@ func RunThreads(ctx context.Context, req *ThreadsRequest) (*ThreadsResponse, *co
 	}, nil
 }
 
-// read re-reads the provider feed. An empty failed read refuses instead of
-// erasing a good prior feed; a partial read warns and keeps what it got.
 func (st *threadsRun) read(
 	ctx context.Context, s *session, dir, provider, head string,
 ) ([]threadscore.Thread, bool, *core.RefusalError) {
@@ -167,7 +155,6 @@ func (st *threadsRun) read(
 	return feed, truncated, nil
 }
 
-// write rewrites the feed and builds the data profile.
 func (st *threadsRun) write(
 	dir, provider, head string, truncated bool, feed []threadscore.Thread,
 ) (*ThreadsData, *core.RefusalError) {
@@ -211,7 +198,6 @@ func threadsNext(open int) string {
 	return "address open threads with prompts/address-reviews.md"
 }
 
-// threadsProvider validates the provider override, defaulting to github.
 func threadsProvider(provider string) string {
 	if provider == "" {
 		return providerGitHub
@@ -224,10 +210,6 @@ func threadsProvider(provider string) string {
 	}
 }
 
-// readThreadsSource re-reads one provider's thread surface and normalizes it.
-// truncated reports an incomplete read (a later page failed or a host cap was
-// hit); err reports a total failure the caller must not paper over with an
-// empty feed.
 func readThreadsSource(
 	ctx context.Context, s *session, req *ThreadsRequest, provider, head string,
 ) ([]threadscore.Thread, bool, error) {
@@ -253,9 +235,6 @@ func readThreadsSource(
 	}
 }
 
-// cafeThreadFeed re-reads GitCafe's reviews and comments pages. A read that
-// yields no thread at all refuses with both causes; a partial read keeps what
-// arrived and reports itself truncated, so the feed never looks complete.
 func cafeThreadFeed(ctx context.Context, s *session, repo, pr string) ([]threadscore.Thread, bool, error) {
 	revs, revTruncated, revErr := fetchCafePages(cafeReviewsPage(ctx, s, repo, pr))
 	cmts, cmtTruncated, cmtErr := fetchCafePages(cafeCommentsPage(ctx, s, repo, pr))
@@ -266,7 +245,6 @@ func cafeThreadFeed(ctx context.Context, s *session, repo, pr string) ([]threads
 	return feed, revTruncated || cmtTruncated, nil
 }
 
-// forgejoThreadFeed re-reads Forgejo reviews and their inline comments.
 func forgejoThreadFeed(
 	ctx context.Context, s *session, repo, pr, head string,
 ) ([]threadscore.Thread, bool, error) {
@@ -280,9 +258,6 @@ func forgejoThreadFeed(
 	return feed, revErr != nil || !complete, revErr
 }
 
-// bitbucketThreadFeed re-reads the comment pages. A page that cannot be read,
-// or a walk the page cap or a repeated cursor cut short, fails the refresh, so
-// the previous feed stays; only a complete feed replaces it.
 func bitbucketThreadFeed(ctx context.Context, s *session, repo, pr string) ([]threadscore.Thread, bool, error) {
 	auth, base, ref := bitbucket.Resolve(s.env, repo, pr)
 	if ref != nil {
@@ -298,10 +273,7 @@ func bitbucketThreadFeed(ctx context.Context, s *session, repo, pr string) ([]th
 	return threadscore.FromBitbucket(comments), false, nil
 }
 
-// azureThreadFeed re-reads the Azure thread list.
 func azureThreadFeed(ctx context.Context, s *session, repo, pr string) ([]threadscore.Thread, bool, error) {
-	// A refresh reads the thread list alone, so it needs neither the PR clone
-	// nor a git credential.
 	target, err := azureTarget(s.env, repo, pr)
 	if err != nil {
 		return nil, true, err
@@ -313,11 +285,6 @@ func azureThreadFeed(ctx context.Context, s *session, repo, pr string) ([]thread
 	return threadscore.FromAzure(decodeThreadPayload(raw)), truncated, nil
 }
 
-// azureThreadsRead reads the thread document and returns its list as one JSON
-// array. The whole `{count, value}` document is read, not just the list, so a
-// `count` that disagrees with the rows is seen. A read that exited zero but
-// did not answer with a whole list (a null body, a bare array, a cut capture,
-// or text) is an error, never a pull request with no threads.
 func azureThreadsRead(ctx context.Context, s *session, target azure.Target) (string, bool, error) {
 	args := []string{
 		"rest", "--method", "get", flagResource, azureResource,
@@ -337,8 +304,6 @@ func azureThreadsRead(ctx context.Context, s *session, target azure.Target) (str
 	return list, false, nil
 }
 
-// azureThreadList reads the list out of the thread document: a list of
-// objects whose length is the document's own `count`, when it gives one.
 func azureThreadList(stdout string) (string, error) {
 	var doc struct {
 		Count *int            `json:"count"`
@@ -360,9 +325,6 @@ func azureThreadList(stdout string) (string, error) {
 	return string(doc.Value), nil
 }
 
-// allObjects reports a list whose every element is a JSON object. A scalar
-// among the threads would be dropped by the feed, leaving a short list that
-// still reads as complete.
 func allObjects(rows []any) bool {
 	return !slices.ContainsFunc(rows, func(row any) bool {
 		_, ok := row.(map[string]any)
@@ -370,8 +332,6 @@ func allObjects(rows []any) bool {
 	})
 }
 
-// session builds the refresh session: the injected commander, clock, env, and
-// warning sink.
 func (st *threadsRun) session() (*session, *core.RefusalError) {
 	s, ref := threadSession(st.req.ReadRequest, st.progress(), &st.warnings)
 	if ref != nil {
@@ -380,7 +340,6 @@ func (st *threadsRun) session() (*session, *core.RefusalError) {
 	return s, nil
 }
 
-// progress returns the injected progress observer (nil when unset).
 func (st *threadsRun) progress() core.Progress {
 	if st.req.Runtime != nil {
 		return st.req.Progress
@@ -388,14 +347,12 @@ func (st *threadsRun) progress() core.Progress {
 	return nil
 }
 
-// human streams one human output line through the progress observer.
 func (st *threadsRun) human(line string) {
 	if st.req.Runtime != nil {
 		st.req.Human(line)
 	}
 }
 
-// warn records and streams one warning.
 func (st *threadsRun) warn(msg string) {
 	st.warnings = append(st.warnings, msg)
 	if st.req.Runtime != nil {
@@ -403,7 +360,6 @@ func (st *threadsRun) warn(msg string) {
 	}
 }
 
-// withWarnings attaches the accumulated warnings to a refusal.
 func (st *threadsRun) withWarnings(ref *core.RefusalError) *core.RefusalError {
 	ref.Warnings = st.warnings
 	return ref

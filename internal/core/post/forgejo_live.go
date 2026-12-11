@@ -107,11 +107,6 @@ func (f *ForgejoPR) Reactions(ctx context.Context, commentID string) ([]forgejo.
 	return reactions, nil
 }
 
-// replyThread answers one conversation. The root comment is read again first,
-// because the write needs the review it belongs to and the line it hangs on,
-// and a thread that moved or went away since the feed was written must not be
-// answered into the wrong place. Every part of the target is checked before the
-// credential is staged.
 func (forgejoHost) replyThread(ctx context.Context, cmdr Commander, env map[string]string,
 	repo, pr, rootID, _, body string,
 ) (string, error) {
@@ -146,7 +141,6 @@ func (forgejoHost) replyThread(ctx context.Context, cmdr Commander, env map[stri
 	return replyID(answer.body)
 }
 
-// forgejoReplyAt is where a reply lands: the review and the line of the root.
 type forgejoReplyAt struct {
 	review string
 	path   string
@@ -164,9 +158,6 @@ func (t *forgejoReplyAt) payload(body string) string {
 	return obj.MarshalPretty()
 }
 
-// forgejoReplyTarget finds the root comment among the live conversations. A
-// root that is not there, or that names no review, file, or line, is a refusal:
-// a reply with no anchor would open a new thread instead of answering one.
 func forgejoReplyTarget(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base, rootID string,
 ) (forgejoReplyAt, error) {
@@ -200,7 +191,6 @@ func forgejoRootTarget(root map[string]any, rootID string) (forgejoReplyAt, erro
 	return at, nil
 }
 
-// forgejoThreadRefusal names a refused thread write.
 func forgejoThreadRefusal(what, commentID, reason string) *core.RefusalError {
 	return &core.RefusalError{Code: codeThreadsFailed, Message: core.Msgf("forgejo %s %s: %s", what, commentID, reason)}
 }

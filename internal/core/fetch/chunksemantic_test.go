@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// pathsOf lists the paths of a table in order.
 func pathsOf(table []fileSlice) []string {
 	out := make([]string, len(table))
 	for i := range table {
@@ -22,7 +21,6 @@ func pathsOf(table []fileSlice) []string {
 	return out
 }
 
-// diffOrder builds a table from paths in the order a diff would carry them.
 func diffOrder(paths ...string) []fileSlice {
 	out := make([]fileSlice, len(paths))
 	for i, p := range paths {
@@ -31,10 +29,6 @@ func diffOrder(paths ...string) []fileSlice {
 	return out
 }
 
-// TestSemanticOrderPairsInterleavedModules pins the ordering itself: two
-// packages are interleaved in the table the diff produced, and the semantic
-// order puts each package's implementation and test file together, in package
-// order. This is what keeps coupled files in one chunk.
 func TestSemanticOrderPairsInterleavedModules(t *testing.T) {
 	table := diffOrder(
 		"internal/core/fetch/chunkwrite.go",
@@ -55,10 +49,6 @@ func TestSemanticOrderPairsInterleavedModules(t *testing.T) {
 	}
 }
 
-// TestSemanticOrderPairsEveryEcosystem pins the implementation/test pairing for
-// the three naming conventions this repository reviews: Go's `_test` suffix,
-// TypeScript's `.test` and Python's `test_` prefix, each beside the file it
-// exercises and before the next stem.
 func TestSemanticOrderPairsEveryEcosystem(t *testing.T) {
 	table := diffOrder(
 		"pkg/foo_test.go",
@@ -85,10 +75,6 @@ func TestSemanticOrderPairsEveryEcosystem(t *testing.T) {
 	}
 }
 
-// TestSemanticOrderKeepsSubsystemsAdjacent pins the directory order: sorted by
-// path segments, so `engine` sorts before its own subpackages and before
-// `engine-extras`, which a byte comparison would place first (`-` sorts below
-// `/`). The repository root sorts first, as the empty prefix.
 func TestSemanticOrderKeepsSubsystemsAdjacent(t *testing.T) {
 	table := diffOrder(
 		"engine-extras/plugin.go",
@@ -109,9 +95,6 @@ func TestSemanticOrderKeepsSubsystemsAdjacent(t *testing.T) {
 	}
 }
 
-// TestPackChunksKeepsPackageTogether is the chunking payoff: two packages whose
-// files the diff interleaved still pack one package per chunk when each pair
-// fits, because the ordering runs before the greedy pack.
 func TestPackChunksKeepsPackageTogether(t *testing.T) {
 	table := []fileSlice{
 		{path: "pkg/a/x.go", size: 40},
@@ -135,17 +118,10 @@ func TestPackChunksKeepsPackageTogether(t *testing.T) {
 	}
 }
 
-// TestPackChunksWithLimitsNeverMixesGroups pins the per-group contract: a
-// group's members are packed together at that group's own cap, no chunk holds
-// two groups, and a group split by its cap is never joined by a neighbor's
-// files.
 func TestPackChunksWithLimitsNeverMixesGroups(t *testing.T) {
 	limits, table := groupedFixture()
 	plan := packChunksWithLimits(semanticOrder(table), limits, 512000, true)
 	assertGroupsIsolated(t, plan, limits)
-	// The small group's two 60-byte files do not fit one 100-byte chunk, so it
-	// takes two; the wide group's two fit one. Neither group spills into the
-	// other.
 	if small := countGroupChunks(plan, "small"); small != 2 || len(plan) != 3 {
 		t.Fatalf("chunks = %d (%d small), want 3 with the small group in 2: %+v", len(plan), small, plan)
 	}
@@ -157,8 +133,6 @@ func TestPackChunksWithLimitsNeverMixesGroups(t *testing.T) {
 	}
 }
 
-// assertGroupsIsolated fails when a chunk mixes two config groups or holds more
-// bytes than its own group's cap.
 func assertGroupsIsolated(t *testing.T, plan []chunkEntry, limits []groupLimit) {
 	t.Helper()
 	for _, chunk := range plan {
@@ -172,7 +146,6 @@ func assertGroupsIsolated(t *testing.T, plan []chunkEntry, limits []groupLimit) 
 	}
 }
 
-// countGroupChunks counts the planned chunks whose one group is id.
 func countGroupChunks(plan []chunkEntry, id string) int {
 	count := 0
 	for _, chunk := range plan {
@@ -183,8 +156,6 @@ func countGroupChunks(plan []chunkEntry, id string) int {
 	return count
 }
 
-// groupedFixture is the two-group table: the small group's files interleave
-// with the wide group's in diff order, and the small group caps at 100 bytes.
 func groupedFixture() ([]groupLimit, []fileSlice) {
 	limits := []groupLimit{
 		{ID: "small", MaxBytes: 100, Files: map[string]bool{"a/one.go": true, "b/two.go": true}},
@@ -198,8 +169,6 @@ func groupedFixture() ([]groupLimit, []fileSlice) {
 	}
 }
 
-// chunkGroupsOf lists the config groups one chunk's members belong to, in
-// member order.
 func chunkGroupsOf(chunk chunkEntry) []string {
 	var ids []string
 	for _, member := range chunk.members {
@@ -210,7 +179,6 @@ func chunkGroupsOf(chunk chunkEntry) []string {
 	return ids
 }
 
-// groupOfPath names the group the two-group fixture puts one path in.
 func groupOfPath(p string) string {
 	switch p {
 	case "a/one.go", "b/two.go":
@@ -220,7 +188,6 @@ func groupOfPath(p string) string {
 	}
 }
 
-// chunkCap reports the cap one group runs at.
 func chunkCap(limits []groupLimit, id string) int64 {
 	for i := range limits {
 		if limits[i].ID == id {
@@ -230,9 +197,6 @@ func chunkCap(limits []groupLimit, id string) int64 {
 	return 0
 }
 
-// TestSemanticOrderIsDeterministic pins the two determinism claims: the same
-// table packs the same way on every call, and a table whose separators are
-// Windows spellings orders exactly like the forward-slash one.
 func TestSemanticOrderIsDeterministic(t *testing.T) {
 	posix := diffOrder("pkg/a/x_test.go", "pkg/b/y.go", "pkg/a/x.go")
 	windows := diffOrder(`pkg\a\x_test.go`, `pkg\b\y.go`, `pkg\a\x.go`)
@@ -251,18 +215,12 @@ func TestSemanticOrderIsDeterministic(t *testing.T) {
 	}
 }
 
-// sortedSections sorts a copy of sections, so two orderings of the same
-// sections compare equal.
 func sortedSections(sections []string) []string {
 	out := slices.Clone(sections)
 	slices.Sort(out)
 	return out
 }
 
-// TestSliceChunksWritesSectionsInManifestOrder proves the chunk payload matches
-// its checklist: each chunk holds its members' sections in the manifest's
-// order, byte for byte, and every `full.diff` section appears exactly once
-// across the chunks.
 func TestSliceChunksWritesSectionsInManifestOrder(t *testing.T) {
 	t.Parallel()
 	full := orderedDiffFixture
@@ -278,29 +236,20 @@ func TestSliceChunksWritesSectionsInManifestOrder(t *testing.T) {
 	if !slices.Equal(gots, want) {
 		t.Fatalf("chunk sections = %q, want %q", gots, want)
 	}
-	// No hunk is lost: the chunks carry exactly the diff's sections, once each,
-	// byte for byte — only their order moved.
 	if !slices.Equal(sortedSections(gots), sortedSections(fullSections)) {
 		t.Fatalf("chunk sections = %q, want the full diff's sections %q", gots, fullSections)
 	}
 }
 
-// orderedDiffFixture is a two-package diff whose sections arrive in diff order
-// (b before a) and whose a-package pair must be written first.
 const orderedDiffFixture = "diff --git a/pkg/b/y.go b/pkg/b/y.go\n--- a/pkg/b/y.go\n+++ b/pkg/b/y.go\n@@ -1 +1 @@\n-a\n+b\n" +
 	"diff --git a/pkg/a/x.go b/pkg/a/x.go\n--- a/pkg/a/x.go\n+++ b/pkg/a/x.go\n@@ -1 +1 @@\n-c\n+d\n" +
 	"diff --git a/pkg/a/x_test.go b/pkg/a/x_test.go\n--- a/pkg/a/x_test.go\n+++ b/pkg/a/x_test.go\n@@ -1 +1 @@\n-e\n+f\n"
 
-// writtenChunks plans and slices one diff into a temp bundle exactly as
-// maybeWriteChunks does at the whole-diff cap, and returns the plan and the
-// chunks directory.
 func writtenChunks(t *testing.T, full string) ([]chunkEntry, string) {
 	t.Helper()
 	return plannedChunks(t, full, 10_000)
 }
 
-// plannedChunks is writtenChunks at an explicit cap, so a test can force a
-// multi-chunk split.
 func plannedChunks(t *testing.T, full string, maxBytes int64) ([]chunkEntry, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -319,9 +268,6 @@ func plannedChunks(t *testing.T, full string, maxBytes int64) ([]chunkEntry, str
 	return plan, cdir
 }
 
-// assertPayloadOrder fails unless each chunk diff carries its sections in the
-// order the plan names them, which is what the manifest and its checklist
-// publish.
 func assertPayloadOrder(t *testing.T, plan []chunkEntry, cdir string) {
 	t.Helper()
 	for i := range plan {
@@ -341,8 +287,6 @@ func assertPayloadOrder(t *testing.T, plan []chunkEntry, cdir string) {
 	}
 }
 
-// chunkSectionsOf reads every planned chunk diff and returns its sections in
-// chunk order.
 func chunkSectionsOf(t *testing.T, plan []chunkEntry, cdir string) []string {
 	t.Helper()
 	var out []string
@@ -357,11 +301,6 @@ func chunkSectionsOf(t *testing.T, plan []chunkEntry, cdir string) []string {
 	return out
 }
 
-// TestSliceChunksKeepsByteOrderForAnUnterminatedDiff is the fallback: a diff
-// whose last section has no trailing newline cannot be reordered without
-// gluing that section's last line to the next chunk's first header, so a
-// multi-chunk split keeps the diff's own order, the unterminated section stays
-// last, and the ordered concatenation is still the input, byte for byte.
 func TestSliceChunksKeepsByteOrderForAnUnterminatedDiff(t *testing.T) {
 	t.Parallel()
 	full := "diff --git a/pkg/b/y.go b/pkg/b/y.go\n--- a/pkg/b/y.go\n+++ b/pkg/b/y.go\n@@ -1 +1 @@\n-a\n+b\n" +
@@ -369,9 +308,6 @@ func TestSliceChunksKeepsByteOrderForAnUnterminatedDiff(t *testing.T) {
 	if chunkOrderAllowed(full) {
 		t.Fatal("an unterminated diff was read as reorderable")
 	}
-	// 100 bytes fits one section of this fixture but not two, so the diff
-	// really splits and the unterminated section has a following chunk to
-	// corrupt.
 	plan, cdir := plannedChunks(t, full, 100)
 	if len(plan) != 2 {
 		t.Fatalf("plan has %d chunks, want 2", len(plan))
@@ -392,11 +328,8 @@ func TestSliceChunksKeepsByteOrderForAnUnterminatedDiff(t *testing.T) {
 	}
 }
 
-// diffHeaderPrefix opens every diff section, spelled here so a test's
-// expectation does not read the constant the implementation matches.
 const diffHeaderPrefix = "diff --git "
 
-// chunkDiffsOf concatenates the planned chunk diffs in chunk order.
 func chunkDiffsOf(t *testing.T, plan []chunkEntry, cdir string) string {
 	t.Helper()
 	var joined strings.Builder
@@ -410,14 +343,8 @@ func chunkDiffsOf(t *testing.T, plan []chunkEntry, cdir string) string {
 	return joined.String()
 }
 
-// withheldSentinel marks the bytes a privacy exclusion must keep out of every
-// chunk payload.
 const withheldSentinel = "PRIVACY-EXCLUDED-SENTINEL"
 
-// withheldChunkFixture is a multi-package diff with three kinds of section: a
-// plainly excluded file, an excluded rename whose new path collides with a kept
-// section's path (the shape a post-filter keyed by path would mis-route), and
-// the kept package files. Both excluded sections carry the sentinel.
 const withheldChunkFixture = "diff --git a/secret/plan.md b/secret/plan.md\n" +
 	"--- a/secret/plan.md\n+++ b/secret/plan.md\n@@ -1 +1 @@\n-" + withheldSentinel + "\n+kept plan\n" +
 	"diff --git a/old/hidden.go b/pkg/a/hidden.go\n" +
@@ -430,15 +357,8 @@ const withheldChunkFixture = "diff --git a/secret/plan.md b/secret/plan.md\n" +
 	"--- a/pkg/a/x_test.go\n+++ b/pkg/a/x_test.go\n@@ -3 +3 @@\n-e\n+f\n" +
 	"diff --git a/pkg/b/y.go b/pkg/b/y.go\n--- a/pkg/b/y.go\n+++ b/pkg/b/y.go\n@@ -4 +4 @@\n-g\n+h\n"
 
-// withheldChunkExclusions drops the plain exclusion and the rename by its old
-// endpoint, leaving the pkg files.
 var withheldChunkExclusions = []string{"secret/**", "old/**"}
 
-// TestMaybeWriteChunksWithholdsExcludedSections is the privacy regression:
-// payloads are sliced from the diff the exclusions already filtered, so a
-// withheld section never reaches a chunk file, an excluded rename whose new
-// path collides with a kept section cannot mis-route one, and every kept
-// section survives byte for byte in semantic order.
 func TestMaybeWriteChunksWithholdsExcludedSections(t *testing.T) {
 	t.Parallel()
 	dir := writeDiffBundle(t, withheldChunkFixture)
@@ -458,8 +378,6 @@ func TestMaybeWriteChunksWithholdsExcludedSections(t *testing.T) {
 	assertChunkConcat(t, dir, chunks, config.WithoutExcludedSections(withheldChunkFixture, withheldChunkExclusions))
 }
 
-// assertChunkFileCount fails unless the bundle wrote one diff per manifest
-// chunk.
 func assertChunkFileCount(t *testing.T, dir string, want int) {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(dir, "chunks", "*.diff"))
@@ -471,8 +389,6 @@ func assertChunkFileCount(t *testing.T, dir string, want int) {
 	}
 }
 
-// assertNoWithheldBytes fails when a chunk diff carries a withheld section or
-// its sentinel, and proves each checklist lists that chunk's manifest files.
 func assertNoWithheldBytes(t *testing.T, dir string, chunks []chunkManifestEntry) {
 	t.Helper()
 	for _, chunk := range chunks {
@@ -487,7 +403,6 @@ func assertNoWithheldBytes(t *testing.T, dir string, chunks []chunkManifestEntry
 	}
 }
 
-// assertChunkConcat fails unless the chunk diffs in order hold exactly want.
 func assertChunkConcat(t *testing.T, dir string, chunks []chunkManifestEntry, want string) {
 	t.Helper()
 	var joined strings.Builder
@@ -499,7 +414,6 @@ func assertChunkConcat(t *testing.T, dir string, chunks []chunkManifestEntry, wa
 	}
 }
 
-// readChunkBody reads one chunk's diff text.
 func readChunkBody(t *testing.T, dir, name string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "chunks", name+".diff"))
@@ -509,9 +423,6 @@ func readChunkBody(t *testing.T, dir, name string) string {
 	return string(raw)
 }
 
-// TestMaybeWriteChunksAllSectionsWithheld proves the degenerate case: when
-// every section is withheld there is nothing to slice, so no chunk file is
-// written, nothing panics, and the manifest publishes a valid empty list.
 func TestMaybeWriteChunksAllSectionsWithheld(t *testing.T) {
 	t.Parallel()
 	dir := writeDiffBundle(t, withheldChunkFixture)
@@ -531,13 +442,11 @@ func TestMaybeWriteChunksAllSectionsWithheld(t *testing.T) {
 	}
 }
 
-// chunkManifestEntry is one manifest chunk as a test reads it.
 type chunkManifestEntry struct {
 	name  string
 	files []string
 }
 
-// readChunkManifest decodes the chunked bundle's manifest into its chunk list.
 func readChunkManifest(t *testing.T, dir string) []chunkManifestEntry {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "chunks", "manifest.json"))
@@ -559,7 +468,6 @@ func readChunkManifest(t *testing.T, dir string) []chunkManifestEntry {
 	return out
 }
 
-// manifestChunk reads one manifest chunk entry.
 func manifestChunk(t *testing.T, chunk any) chunkManifestEntry {
 	t.Helper()
 	entry, ok := jq.AsMap(chunk)
@@ -573,7 +481,6 @@ func manifestChunk(t *testing.T, chunk any) chunkManifestEntry {
 	return chunkManifestEntry{name: jq.Str(entry["name"]), files: files}
 }
 
-// manifestFiles flattens every manifest chunk's file list, in chunk order.
 func manifestFiles(chunks []chunkManifestEntry) []string {
 	var out []string
 	for _, chunk := range chunks {
@@ -582,8 +489,6 @@ func manifestFiles(chunks []chunkManifestEntry) []string {
 	return out
 }
 
-// assertTOCFiles fails unless one chunk's checklist lists exactly its manifest
-// files, in the same order.
 func assertTOCFiles(t *testing.T, dir string, chunk chunkManifestEntry) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "chunks", chunk.name+".toc.txt"))
@@ -607,8 +512,6 @@ func assertTOCFiles(t *testing.T, dir string, chunk chunkManifestEntry) {
 	}
 }
 
-// writeDiffBundle writes one diff as a bundle's full.diff and returns the
-// bundle directory.
 func writeDiffBundle(t *testing.T, diff string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -618,9 +521,6 @@ func writeDiffBundle(t *testing.T, diff string) string {
 	return dir
 }
 
-// TestSemanticOrderTieBreaksOnOriginalBytes pins the final key: two spellings
-// of one path normalize to the same directory and stem, so the original bytes
-// decide, and the result never depends on the order the table arrived in.
 func TestSemanticOrderTieBreaksOnOriginalBytes(t *testing.T) {
 	t.Parallel()
 	posix := diffOrder("pkg/foo.go")
@@ -630,14 +530,11 @@ func TestSemanticOrderTieBreaksOnOriginalBytes(t *testing.T) {
 	if got := pathsOf(forward); !slices.Equal(got, pathsOf(backward)) {
 		t.Fatalf("input order changed the result: forward %q, backward %q", got, pathsOf(backward))
 	}
-	// `/` (0x2f) sorts below `\` (0x5c), so the forward-slash spelling leads.
 	if got, want := pathsOf(forward), []string{"pkg/foo.go", `pkg\foo.go`}; !slices.Equal(got, want) {
 		t.Fatalf("tie-break order = %q, want %q", got, want)
 	}
 }
 
-// runsFixture is a diff whose config groups alternate A, B, A and whose last
-// section is unterminated: the shape that must not be reordered.
 const runsFixture = "diff --git a/pkg/a/one.go b/pkg/a/one.go\n" +
 	"--- a/pkg/a/one.go\n+++ b/pkg/a/one.go\n@@ -1 +1 @@\n-a\n+first\n" +
 	"diff --git a/pkg/b/two.go b/pkg/b/two.go\n" +
@@ -645,11 +542,6 @@ const runsFixture = "diff --git a/pkg/a/one.go b/pkg/a/one.go\n" +
 	"diff --git a/pkg/a/three.go b/pkg/a/three.go\n" +
 	"--- a/pkg/a/three.go\n+++ b/pkg/a/three.go\n@@ -1 +1 @@\n-c\n+last"
 
-// TestPackChunkRunsKeepOrderedGroupRunsTogether is the alternating-group
-// regression: hoisting the later A section ahead of B would move the
-// unterminated section out of the final chunk, and concatenating the chunks
-// would glue its last line to the next header. Contiguous runs keep every
-// section where the diff put it.
 func TestPackChunkRunsKeepOrderedGroupRunsTogether(t *testing.T) {
 	t.Parallel()
 	if chunkOrderAllowed(runsFixture) {
@@ -678,8 +570,6 @@ func TestPackChunkRunsKeepOrderedGroupRunsTogether(t *testing.T) {
 	}
 }
 
-// plannedGroupChunks plans and slices one diff at explicit per-group caps, so a
-// test can drive the grouped packer the way maybeWriteChunks does.
 func plannedGroupChunks(t *testing.T, full string, limits []groupLimit) ([]chunkEntry, string) {
 	t.Helper()
 	plan, _, _ := chunkPlanFor(chunkFileTableText(full), limits, 1000, "flag", chunkOrderAllowed(full))

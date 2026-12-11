@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestReviewSandboxRefusesAKeyUnderAStatePathsName proves a state file the
-// launch shows is never another name of a hidden one: a path rule cannot see
-// it, so the mount is checked.
 func TestReviewSandboxRefusesAKeyUnderAStatePathsName(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)

@@ -15,8 +15,6 @@ import (
 	"github.com/stainless-code/verdict/internal/spend"
 )
 
-// claudeResult is the `claude -p --output-format json` result object carrying
-// text as its final message and usd as its total cost.
 func claudeResult(t *testing.T, text, usd string) string {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{
@@ -29,21 +27,16 @@ func claudeResult(t *testing.T, text, usd string) string {
 	return string(body)
 }
 
-// measured is one measurement.
 func measured(usd, by string) agentusage.Measurement {
 	return agentusage.Measurement{USD: usd, PricedBy: by}
 }
 
-// spent records the spend a launch reported per attempt.
 type spent struct{ rows []string }
 
 func (s *spent) on(attempt int, usd, pricedBy string) {
 	s.rows = append(s.rows, strings.Join([]string{string(rune('0' + attempt)), usd, pricedBy}, " "))
 }
 
-// TestMeasuredLaunchReadsTheCLIsOwnCost proves a measuring launch requests
-// the row's structured output, reports the CLI's own cost for the attempt,
-// and still salvages the review the agent printed inside that structure.
 func TestMeasuredLaunchReadsTheCLIsOwnCost(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -64,8 +57,6 @@ func TestMeasuredLaunchReadsTheCLIsOwnCost(t *testing.T) {
 	assertArtifact(t, bundleDir(root), salvagedFinding)
 }
 
-// TestPlainLaunchKeepsItsArgv proves a launch that measures nothing leaves
-// the agent's argv and output mode untouched.
 func TestPlainLaunchKeepsItsArgv(t *testing.T) {
 	t.Parallel()
 	cmdr := &scripted{res: core.Result{Stdout: fenced(salvagedFinding)}}
@@ -77,8 +68,6 @@ func TestPlainLaunchKeepsItsArgv(t *testing.T) {
 	}
 }
 
-// TestOperatorOutputModeWins proves an operator's own --output-format after
-// `--` keeps the launch on their mode: nothing is requested or measured.
 func TestOperatorOutputModeWins(t *testing.T) {
 	t.Parallel()
 	cmdr := &scripted{res: core.Result{Stdout: fenced(salvagedFinding)}}
@@ -95,8 +84,6 @@ func TestOperatorOutputModeWins(t *testing.T) {
 	}
 }
 
-// TestDispatchMeasuresTheSpawn proves the fix launch returns its measured
-// spend when the request measures.
 func TestDispatchMeasuresTheSpawn(t *testing.T) {
 	t.Parallel()
 	req := request(t.TempDir(), &scripted{res: core.Result{Stdout: claudeResult(t, "done", "0.3")}})
@@ -107,10 +94,6 @@ func TestDispatchMeasuresTheSpawn(t *testing.T) {
 	}
 }
 
-// TestSettledExecutionCountsTowardTheMonthlyCeiling proves a two-finder
-// execution whose every spawn was measured prices its spend receipt with the
-// measured total, which the monthly ceiling then counts; one unmeasured spawn
-// leaves the projection in place.
 func TestSettledExecutionCountsTowardTheMonthlyCeiling(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -146,8 +129,6 @@ func TestSettledExecutionCountsTowardTheMonthlyCeiling(t *testing.T) {
 	}
 }
 
-// flagRejecter is an agent CLI too old for the structured-output flag: it
-// refuses any argv carrying it and otherwise prints the review.
 type flagRejecter struct {
 	out   string
 	argvs [][]string
@@ -161,9 +142,6 @@ func (f *flagRejecter) Run(_ context.Context, cmd *core.Command) (core.Result, e
 	return core.Result{Stdout: f.out}, nil
 }
 
-// TestRejectedUsageFlagRetriesWithoutIt proves an agent CLI that rejects the
-// structured-output flag never fails the run: the spawn is retried once
-// without it, the caller is told, and the run measures nothing further.
 func TestRejectedUsageFlagRetriesWithoutIt(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -185,9 +163,6 @@ func TestRejectedUsageFlagRetriesWithoutIt(t *testing.T) {
 	assertArtifact(t, bundleDir(root), salvagedFinding)
 }
 
-// TestOnlyAStartFailureIsFree proves a fix launch is "never started" — zero
-// spend — only on the commander's typed start failure; any other error comes
-// from a process that ran and spent, so it measures nothing.
 func TestOnlyAStartFailureIsFree(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -211,9 +186,6 @@ func TestOnlyAStartFailureIsFree(t *testing.T) {
 	}
 }
 
-// TestExecutionThatNeverStartedSettlesToZero proves a two-finder execution
-// whose launches all failed to start settles its receipt at zero instead of
-// keeping the projection of spend that never happened.
 func TestExecutionThatNeverStartedSettlesToZero(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -232,8 +204,6 @@ func TestExecutionThatNeverStartedSettlesToZero(t *testing.T) {
 	}
 }
 
-// TestSpawnModelReadsCodexConfig proves a codex launch that names no model
-// is priced for the model its own config.toml selects.
 func TestSpawnModelReadsCodexConfig(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -252,9 +222,6 @@ func TestSpawnModelReadsCodexConfig(t *testing.T) {
 	}
 }
 
-// TestTruncatedCaptureIsNeverMeasured proves a commander that cannot tap
-// stdout and hands back a tail-capped capture measures nothing: a partial
-// stream is unknown spend, never a partial total reported as measured.
 func TestTruncatedCaptureIsNeverMeasured(t *testing.T) {
 	t.Parallel()
 	res := core.Result{Stdout: claudeResult(t, fenced(salvagedFinding), "0.25"), StdoutTruncated: true}
@@ -262,8 +229,6 @@ func TestTruncatedCaptureIsNeverMeasured(t *testing.T) {
 	req.MeasureSpend = true
 	got := &spent{}
 	req.OnSpend = got.on
-	// The review printed inside the cut stream is lost with it, so the run
-	// refuses; the point is what it measured.
 	if _, ref := Run(t.Context(), req); ref == nil {
 		t.Error("a review lost in a cut stream did not refuse")
 	}
@@ -272,10 +237,6 @@ func TestTruncatedCaptureIsNeverMeasured(t *testing.T) {
 	}
 }
 
-// TestPostStartErrorStillMeasuresItsStdout proves a spawn that started and
-// then failed is priced from the complete stdout a non-tapping commander
-// handed back with the error, never dropped to a lower projection; a cut
-// capture stays unpriced.
 func TestPostStartErrorStillMeasuresItsStdout(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -299,6 +260,4 @@ func TestPostStartErrorStillMeasuresItsStdout(t *testing.T) {
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*flagRejecter) SimulatesProcesses() bool { return true }

@@ -1,7 +1,3 @@
-// The parity harness drives one thread story through every gate on every host
-// that has gates, so two verbs cannot disagree about the same pull request. A
-// host that turns a gate on adds its fixtures under testdata/hostparity and its
-// routes below.
 package postcore_test
 
 import (
@@ -47,14 +43,11 @@ type parityStory struct {
 	Unreadable  int             `json:"unreadable"`
 }
 
-// parityRoutes answers exact argv lines. Anything else is a failed read, so a
-// verb that asks differently fails the harness.
 type parityRoutes map[string]core.Result
 
 type parityHost struct {
-	t      *testing.T
-	routes parityRoutes
-	// endless answers a thread walk that never reaches a last page.
+	t       *testing.T
+	routes  parityRoutes
 	endless func(line string) (core.Result, bool)
 	calls   []string
 }
@@ -76,31 +69,17 @@ func (h *parityHost) Run(_ context.Context, cmd *core.Command) (core.Result, err
 	return core.Result{Stderr: "unrouted", ExitCode: 1}, nil
 }
 
-// parityWire is one host's own shapes: its fixtures as routes, and the key its
-// pr-wait rows keep a thread's resolution under.
 type parityWire struct {
-	routes func(t *testing.T, story *parityStory) parityRoutes
-	// threadPages names the routes a failed or short thread read hits.
+	routes      func(t *testing.T, story *parityStory) parityRoutes
 	threadPages func() []string
-	// forge rewrites the fixtures so another account with the same display
-	// name wrote every marked root.
-	forge func(stdout string) string
-	// endless is set on a host whose pages verdict walks itself.
-	endless func(line string) (core.Result, bool)
-	// unsignalled are last pages that do not say they are the last one.
+	forge       func(stdout string) string
+	endless     func(line string) (core.Result, bool)
 	unsignalled map[string]string
-	// ids maps a story id onto the host's own, for a host whose ids are numbers.
-	ids map[string]string
-	// readable rewrites the thread pages so the node whose resolution cannot be
-	// read reads as open. It is set on a host whose pr-wait refuses an
-	// unreadable resolution instead of carrying it through.
-	readable func(stdout string) string
-	// signalPage names the route whose answer carries the paging signal, when
-	// that is not the last thread page.
+	ids         map[string]string
+	readable    func(stdout string) string
 	signalPage  func() string
 	resolvedKey string
-	// ci names the route ready's CI read hits.
-	ci string
+	ci          string
 }
 
 var parityWires = map[string]parityWire{
@@ -108,8 +87,6 @@ var parityWires = map[string]parityWire{
 		routes: forgejoParity, resolvedKey: "resolved", threadPages: forgejoThreadPages, signalPage: forgejoSignalPage,
 		ci:  forgejoRead + "-i " + forgejoRepo + "/commits/" + parityNewHead + "/status?limit=50&page=1",
 		ids: map[string]string{"A": "101", "B": "102", "C": "103", "D": "105", "G": "108"},
-		// Every comment of the story is on one of these two reviews. Forgejo
-		// logins are unique, so the forgery is another account's comment.
 		forge: func(stdout string) string {
 			return strings.ReplaceAll(stdout, `"login": "verdict-bot"`, `"login": "mallory"`)
 		},
@@ -147,11 +124,9 @@ var parityWires = map[string]parityWire{
 				`"comments":[{"id":1,"content":"x"}]}]}`,
 			"no list": `{"count":0}`,
 		},
-		// Another account carries the same display name; only the id tells them apart.
 		forge: func(stdout string) string {
 			return strings.ReplaceAll(stdout, `"id": "u-bot"`, `"id": "u-mallory"`)
 		},
-		// The fixture's one unreadable node carries a status Azure does not define.
 		readable: func(stdout string) string {
 			return strings.ReplaceAll(stdout, `"status": "weird"`, `"status": "active"`)
 		},
@@ -166,9 +141,7 @@ var parityWires = map[string]parityWire{
 			"rows that are no comment": `{"values":[null]}`,
 			"no rows":                  `{"pagelen":100}`,
 		},
-		// Another account carries the same nickname; only the uuid tells them apart.
 		forge: func(stdout string) string { return strings.ReplaceAll(stdout, "{u-bot}", "{u-mallory}") },
-		// The fixture's one unreadable node writes its resolution as false.
 		readable: func(stdout string) string {
 			return strings.ReplaceAll(stdout, `"resolution": false`, `"resolution": null`)
 		},
@@ -184,7 +157,6 @@ const (
 
 func azureThreadPages() []string { return []string{azureRead + azureBase + "/threads?api-version=7.1"} }
 
-// azureEvaluationsLine is the policy read ready's CI answer comes from.
 func azureEvaluationsLine() string {
 	return azureRead + azureOrg + "/acme/_apis/policy/evaluations?artifactId=vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F" +
 		azureProject + "%2F7&$top=101&api-version=7.1-preview.1"
@@ -229,7 +201,6 @@ const (
 	bitbucketAPI    = bitbucketRepo + "/pullrequests/7"
 )
 
-// bitbucketLastPage is a last page of one comment with the given paging.
 func bitbucketLastPage(paging string) string {
 	return `{"values":[{"id":109,"content":{"raw":"x"},"inline":{"path":"a.go","to":1}}],` + paging + `}`
 }
@@ -241,7 +212,6 @@ func bitbucketThreadPages() []string {
 	}
 }
 
-// endlessBitbucket hands out a fresh next URL on every page.
 func endlessBitbucket() func(string) (core.Result, bool) {
 	pages := 0
 	return func(line string) (core.Result, bool) {
@@ -284,8 +254,6 @@ const (
 	forgejoPull = forgejoRepo + "/pulls/7"
 )
 
-// forgejoReviewsPage is one page of the review list, which `-i` reads for the
-// total in its header.
 func forgejoReviewsPage(page int) string {
 	return forgejoRead + "-i " + forgejoPull + "/reviews?limit=50&page=" + strconv.Itoa(page)
 }
@@ -294,8 +262,6 @@ func forgejoThreadPages() []string {
 	return []string{forgejoRead + forgejoPull + "/reviews/301/comments", forgejoRead + forgejoPull + "/reviews/302/comments"}
 }
 
-// forgejoSignalPage is the review list's last page, the one that says whether
-// the walk is over.
 func forgejoSignalPage() string { return forgejoReviewsPage(2) }
 
 func forgejoParity(t *testing.T, story *parityStory) parityRoutes {
@@ -321,13 +287,11 @@ func forgejoParity(t *testing.T, story *parityStory) parityRoutes {
 	}
 }
 
-// githubLastPage is one page holding one thread, with the given paging signal.
 func githubLastPage(pageInfo string) string {
 	return `{"data":{"repository":{"pullRequest":{"reviewThreads":{` + pageInfo +
 		`"nodes":[{"id":"t9","isResolved":true}]}}}}}`
 }
 
-// endlessGitHub hands out a fresh cursor on every page.
 func endlessGitHub() func(string) (core.Result, bool) {
 	pages := 0
 	return func(line string) (core.Result, bool) {
@@ -349,7 +313,6 @@ func fixture(t *testing.T, name string) string {
 	return string(raw)
 }
 
-// parityDir is absolute because every case runs from its own bundle directory.
 var parityDir = func() string {
 	dir, err := filepath.Abs(filepath.Join("testdata", "hostparity"))
 	if err != nil {
@@ -428,7 +391,6 @@ func gitlabParity(t *testing.T, story *parityStory) parityRoutes {
 	}
 }
 
-// writeParityBundle writes one posted review carrying the story's findings.
 func writeParityBundle(t *testing.T, provider string, story *parityStory) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -492,8 +454,6 @@ func loadStory(t *testing.T) *parityStory {
 	return story
 }
 
-// gated lists the hosts with a gate verb. Turning one on without fixtures
-// fails the harness.
 func gated() []string {
 	hosts := slices.Concat(core.ReadyProviders(), core.PRWaitProviders(), core.CalibrateProviders())
 	slices.Sort(hosts)
@@ -517,7 +477,6 @@ func TestHostParity(t *testing.T) {
 	}
 }
 
-// assertCounts drives the three counting gates over one story.
 func assertCounts(t *testing.T, provider string, host *parityHost, story *parityStory) {
 	t.Helper()
 	assertReady(t, host, story)
@@ -567,8 +526,6 @@ func reportCount(t *testing.T, host *parityHost) int {
 	return -1
 }
 
-// assertWaitRows reads the pr-wait observation and checks it carries the same
-// resolution for every inline thread.
 func assertWaitRows(t *testing.T, provider string, host *parityHost, story *parityStory, wire *parityWire) {
 	t.Helper()
 	req := parityRequest(host)
@@ -595,7 +552,6 @@ func assertWaitRows(t *testing.T, provider string, host *parityHost, story *pari
 	assertRows(t, resolved, wire.hostIDs(story.ResolvedIDs), true)
 }
 
-// hostIDs renders story ids as the host spells them.
 func (w *parityWire) hostIDs(ids []string) []string {
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
@@ -616,7 +572,6 @@ func assertRows(t *testing.T, resolved map[string]bool, ids []string, want bool)
 	}
 }
 
-// calibrateOutcomes maps each finding's sig to its live outcome.
 func calibrateOutcomes(t *testing.T, host *parityHost) (map[string]string, *core.RefusalError) {
 	t.Helper()
 	resp, ref := calibratecore.Run(t.Context(), &calibratecore.Request{ReadRequest: parityRequest(host)})
@@ -654,8 +609,6 @@ func assertCalibrate(t *testing.T, host *parityHost, story *parityStory) {
 	}
 }
 
-// signalLine is the route whose answer carries the paging signal: the host's
-// own page when it names one, else the last thread page.
 func (w *parityWire) signalLine(last string) string {
 	if w.signalPage != nil {
 		return w.signalPage()
@@ -663,7 +616,6 @@ func (w *parityWire) signalLine(last string) string {
 	return last
 }
 
-// shortReads are the ways a thread read can come back short.
 func shortReads(wire *parityWire) map[string]func(*parityHost) {
 	last := func(h *parityHost) (string, core.Result) {
 		pages := wire.threadPages()
@@ -705,7 +657,6 @@ func shortReads(wire *parityWire) map[string]func(*parityHost) {
 	return cases
 }
 
-// TestHostParityShortReadFailsEveryGate: a short list is never counted.
 func TestHostParityShortReadFailsEveryGate(t *testing.T) {
 	story := loadStory(t)
 	for _, provider := range gated() {
@@ -763,8 +714,6 @@ func assertFailedCIBlocks(t *testing.T, provider string, story *parityStory) {
 	}
 }
 
-// TestHostParityForeignMarkerSettlesNothing: anyone can copy a marker and a
-// display name.
 func TestHostParityForeignMarkerSettlesNothing(t *testing.T) {
 	story := loadStory(t)
 	for _, provider := range core.CalibrateProviders() {
@@ -789,7 +738,6 @@ func assertForeignMarker(t *testing.T, provider string, story *parityStory) {
 	}
 }
 
-// rewriteThreadPages makes every thread page readable.
 func rewriteThreadPages(t *testing.T, host *parityHost, wire *parityWire) {
 	t.Helper()
 	changed := false

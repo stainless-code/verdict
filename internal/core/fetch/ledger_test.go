@@ -21,7 +21,6 @@ import (
 
 const spentLedger = "[\n  {\n    \"at\": \"2026-01-01T00:00:00Z\",\n    \"projected_usd\": 9\n  }\n]\n"
 
-// consentReceipt writes one armed receipt into dir.
 func consentReceipt(dir string) (*core.RefusalError, string) {
 	return writeArmed(context.Background(), dir, &budgetState{receiptNeeded: true, estTier: "standard"})
 }
@@ -33,14 +32,11 @@ func writeArmed(ctx context.Context, dir string, st *budgetState) (*core.Refusal
 	return ref, human.String()
 }
 
-// paddedLedger is a readable one-row ledger short bytes under the read limit.
 func paddedLedger(short int) string {
 	const open, closing = `[{"a":"`, `"}]`
 	return open + strings.Repeat("x", int(jq.MaxCostBytes)-len(open)-len(closing)-short) + closing
 }
 
-// requireUnrecorded pins record-failed naming why, with the ledger left as it
-// was.
 func requireUnrecorded(t *testing.T, ref *core.RefusalError, dir, why, before string) {
 	t.Helper()
 	if ref == nil || ref.Code != "record-failed" || !strings.Contains(ref.Message, why) {
@@ -51,8 +47,6 @@ func requireUnrecorded(t *testing.T, ref *core.RefusalError, dir, why, before st
 	}
 }
 
-// TestReceiptNeverWritesALedgerTheNextReadRefuses proves the rendered ledger is
-// held to the reader's rules before it replaces the file.
 func TestReceiptNeverWritesALedgerTheNextReadRefuses(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -72,9 +66,6 @@ func TestReceiptNeverWritesALedgerTheNextReadRefuses(t *testing.T) {
 	}
 }
 
-// TestACanceledFetchRecordsNoReceipt proves the wait for the ledger's lock
-// ends with the run: another writer holds the lock, and the cancel arrives
-// while the fetch is waiting for it.
 func TestACanceledFetchRecordsNoReceipt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -93,8 +84,6 @@ func TestACanceledFetchRecordsNoReceipt(t *testing.T) {
 	}
 }
 
-// cancelWhileWaiting starts the receipt against a held lock, cancels it once it
-// is waiting, and pins the canceled refusal. It runs inside a synctest bubble.
 func cancelWhileWaiting(t *testing.T, dir string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -105,7 +94,7 @@ func cancelWhileWaiting(t *testing.T, dir string) {
 		defer close(done)
 		ref, human = writeArmed(ctx, dir, &budgetState{receiptNeeded: true, estTier: "standard"})
 	}()
-	synctest.Wait() // parked between two looks at the held lock
+	synctest.Wait()
 	select {
 	case <-done:
 		t.Fatalf("receipt = %v before the cancel, want it waiting for the lock", ref)
@@ -122,7 +111,6 @@ func cancelWhileWaiting(t *testing.T, dir string) {
 	}
 }
 
-// staleBundle seeds the files an earlier fetch left beside the ledger.
 func staleBundle(t *testing.T, dir string) {
 	t.Helper()
 	for _, name := range []string{"PR.json", "full.diff", "controls.json", "incremental.diff", "incremental.diff.note"} {
@@ -132,7 +120,6 @@ func staleBundle(t *testing.T, dir string) {
 	}
 }
 
-// bundleFiles reads every file in dir by name.
 func bundleFiles(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -159,8 +146,6 @@ func requireSameBundle(t *testing.T, dir string, before map[string]string) {
 	}
 }
 
-// requireRefusedUntouched pins a refusal that names the ledger and changes no
-// file in the bundle.
 func requireRefusedUntouched(t *testing.T, err error, code, dir string, before map[string]string) {
 	t.Helper()
 	if ref := requireRefusal(t, err, code); !strings.Contains(ref.Message, "budget.json") {
@@ -169,7 +154,6 @@ func requireRefusedUntouched(t *testing.T, err error, code, dir string, before m
 	requireSameBundle(t, dir, before)
 }
 
-// refusedLedgers are the ledgers a consented fetch cannot append to.
 func refusedLedgers() map[string]struct{ body, code string } {
 	return map[string]struct{ body, code string }{
 		"unreadable": {"{not json", "spend-unreadable"},
@@ -177,8 +161,6 @@ func refusedLedgers() map[string]struct{ body, code string } {
 	}
 }
 
-// TestARefusedConsentedFetchLeavesTheBundleUntouched proves the ledger is
-// checked before the fetch writes or removes anything in an existing bundle.
 func TestARefusedConsentedFetchLeavesTheBundleUntouched(t *testing.T) {
 	for name, tc := range refusedLedgers() {
 		t.Run(name, func(t *testing.T) {
@@ -191,8 +173,6 @@ func TestARefusedConsentedFetchLeavesTheBundleUntouched(t *testing.T) {
 	}
 }
 
-// TestARefusedConsentedLocalFetchLeavesTheBundleUntouched is the fetch-local
-// order.
 func TestARefusedConsentedLocalFetchLeavesTheBundleUntouched(t *testing.T) {
 	for name, tc := range refusedLedgers() {
 		t.Run(name, func(t *testing.T) {
@@ -205,8 +185,6 @@ func TestARefusedConsentedLocalFetchLeavesTheBundleUntouched(t *testing.T) {
 	}
 }
 
-// TestCostEstimateReadsABundleNamedLikeACheckout proves history is skipped only
-// for what is a checkout, not for a name.
 func TestCostEstimateReadsABundleNamedLikeACheckout(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -272,8 +250,6 @@ func writeLedgerFile(t *testing.T, dir, body string) {
 	}
 }
 
-// requireUncounted pins the refusal for a ledger nothing can count, and that
-// nothing was announced as recorded.
 func requireUncounted(t *testing.T, ref *core.RefusalError, human, why string) {
 	t.Helper()
 	if ref == nil || ref.Code != "spend-unreadable" {
@@ -306,9 +282,6 @@ func TestReceiptRefusesABrokenLedger(t *testing.T) {
 	}
 }
 
-// strictSettings chdirs into a fresh root whose settings require a known
-// estimate, so a consented run with no history records a receipt, and seeds
-// bundle name's ledger with body.
 func strictSettings(t *testing.T, name, body string) (settings, dir string) {
 	t.Helper()
 	root := t.TempDir()
@@ -325,8 +298,6 @@ func strictSettings(t *testing.T, name, body string) (settings, dir string) {
 	return settings, dir
 }
 
-// seededPRBundle puts body in PR 7's ledger and returns a consented fetch of
-// it that needs a receipt.
 func seededPRBundle(t *testing.T, body string) (*Request, string) {
 	t.Helper()
 	settings, dir := strictSettings(t, "7", body)
@@ -338,8 +309,6 @@ func seededPRBundle(t *testing.T, body string) (*Request, string) {
 	return req, dir
 }
 
-// TestConsentedFetchRefusesABrokenLedgerBeforeTheBundle proves a consented run
-// records nothing and builds no bundle over a ledger it cannot read.
 func TestConsentedFetchRefusesABrokenLedgerBeforeTheBundle(t *testing.T) {
 	req, dir := seededPRBundle(t, "{not json")
 	_, err := Run(context.Background(), req)
@@ -357,7 +326,6 @@ func requireNamedLedger(t *testing.T, ref *core.RefusalError) {
 	}
 }
 
-// requireNoBundle fails when the run built past the spend gate.
 func requireNoBundle(t *testing.T, dir string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(dir, "procedure.md")); !os.IsNotExist(err) {
@@ -375,7 +343,6 @@ func TestConsentedFetchAppendsToAReadableLedger(t *testing.T) {
 	}
 }
 
-// seededLocalBundle is [seededPRBundle] for fetch-local.
 func seededLocalBundle(t *testing.T, body string) (*LocalRequest, string) {
 	t.Helper()
 	settings, dir := strictSettings(t, "local-mine", body)
@@ -387,7 +354,6 @@ func seededLocalBundle(t *testing.T, body string) (*LocalRequest, string) {
 	return req, dir
 }
 
-// TestConsentedLocalFetchRefusesABrokenLedger is the fetch-local gate.
 func TestConsentedLocalFetchRefusesABrokenLedger(t *testing.T) {
 	req, dir := seededLocalBundle(t, "{not json")
 	_, err := RunLocal(context.Background(), req)
@@ -395,8 +361,6 @@ func TestConsentedLocalFetchRefusesABrokenLedger(t *testing.T) {
 	requireNoBundle(t, dir)
 }
 
-// TestCostEstimateNamesAnUnreadableLedger proves history the estimate cannot
-// read is said, not silently dropped.
 func TestCostEstimateNamesAnUnreadableLedger(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

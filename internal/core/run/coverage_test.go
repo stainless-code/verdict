@@ -14,26 +14,17 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// coveredReviewDoc is repairReviewDoc with the diff-coverage attestation
-// record --require-coverage accepts: the one changed file, whole.
 const coveredReviewDoc = `{"schema_version":"1","summary":"> ✅ no findings Reviewed the diff.","findings":[],` +
 	`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new"}],"coverage":[{"file":"notes.txt","ranges":"all"}]}`
 
-// msgNoCoverage is record's own coverage-incomplete message for a review with
-// no attestation, which run must end with verbatim.
 const msgNoCoverage = "coverage-incomplete: no coverage[] attestation in review.json on a non-chunked bundle"
 
-// coverageRequest is a repair request that requires coverage.
 func coverageRequest(root string, cmdr *sequenced, rounds string) *core.RunRequest {
 	req := repairRequest(root, cmdr, rounds, &collector{})
 	req.RequireCoverage = true
 	return req
 }
 
-// TestRequireCoverageRepairsAMissingAttestation proves --require-coverage
-// turns record's coverage refusal into a repair item: round 1 omits
-// coverage[], the round-2 prompt names coverage-incomplete, and round 2's
-// attested review succeeds. The round-1 directive states the requirement.
 func TestRequireCoverageRepairsAMissingAttestation(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -73,11 +64,6 @@ func TestRequireCoverageCountsOmittedRangeErrors(t *testing.T) {
 	}
 }
 
-// TestCoverageIncompleteGapJoinsTheCappedList proves the missing-attestation
-// arm answers to the same cap as the malformed-attestation one: a check already
-// at the cap keeps 50 listed problems, counts the gap as omitted, and counts
-// every error, so the refusal's count and its overflow agree with what it
-// shows.
 func TestCoverageIncompleteGapJoinsTheCappedList(t *testing.T) {
 	t.Parallel()
 	dir := bundleDir(repairFixture(t))
@@ -91,9 +77,6 @@ func TestCoverageIncompleteGapJoinsTheCappedList(t *testing.T) {
 	assertCappedCoverageRefusal(t, recordcore.ReviewRefusal(check, false))
 }
 
-// cappedShapeCheck is a check already listing every place the cap keeps: one
-// path error per finding, the state a review anchoring every finding outside
-// the diff reaches.
 func cappedShapeCheck() recordcore.CheckResult {
 	problems := make([]core.Problem, core.ProblemCap)
 	for i := range problems {
@@ -107,8 +90,6 @@ func cappedShapeCheck() recordcore.CheckResult {
 	return recordcore.CheckResult{Problems: problems, Errors: core.ProblemCap}
 }
 
-// assertCappedCoverageRefusal pins the refusal a full list earns: the cap's
-// places, the gap behind them, and every problem counted.
 func assertCappedCoverageRefusal(t *testing.T, ref *core.RefusalError) {
 	t.Helper()
 	if ref == nil || ref.Code != recordcore.CodeBadReviewInput {
@@ -122,9 +103,6 @@ func assertCappedCoverageRefusal(t *testing.T, ref *core.RefusalError) {
 	}
 }
 
-// TestWithoutRequireCoverageAnUnattestedReviewPasses pins the default: the
-// same unattested review succeeds in one round and the directive says nothing
-// about coverage.
 func TestWithoutRequireCoverageAnUnattestedReviewPasses(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -137,9 +115,6 @@ func TestWithoutRequireCoverageAnUnattestedReviewPasses(t *testing.T) {
 	}
 }
 
-// TestRequireCoverageRefusesLikeRecord proves a review that never attests
-// ends the way record --require-coverage would: coverage-incomplete with
-// record's message, after the rounds (no progress) and in a one-shot alike.
 func TestRequireCoverageRefusesLikeRecord(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -165,13 +140,8 @@ func TestRequireCoverageRefusesLikeRecord(t *testing.T) {
 	}
 }
 
-// reviewGrantFlag is the claude row's review-write grant for repairFixture's
-// bundle, spelled from the repository root the agent starts in.
 const reviewGrantFlag = "--allowedTools=Edit(./.verdict/state/42/**/*.json)"
 
-// TestRepairRoundsCarryTheScopedReviewGrant proves every claude review round
-// carries the write grant for its own bundle, once, beside the shell
-// restriction, and ahead of the directive.
 func TestRepairRoundsCarryTheScopedReviewGrant(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -186,9 +156,6 @@ func TestRepairRoundsCarryTheScopedReviewGrant(t *testing.T) {
 	}
 }
 
-// TestFinderAndCrossLaunchesGrantOnlyTheirOwnDirectory proves each of a
-// two-finder run's four launches carries one grant, scoped to that launch's
-// own directory under the bundle: no launch can write another's artifact.
 func TestFinderAndCrossLaunchesGrantOnlyTheirOwnDirectory(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
@@ -205,9 +172,6 @@ func TestFinderAndCrossLaunchesGrantOnlyTheirOwnDirectory(t *testing.T) {
 	}
 }
 
-// TestOperatorToolFlagDropsTheReviewGrant proves the operator's own tool
-// permission flag after `--` replaces verdict's grant as it replaces the
-// restriction: the only --allowedTools in the argv is the operator's.
 func TestOperatorToolFlagDropsTheReviewGrant(t *testing.T) {
 	t.Parallel()
 	for _, argv := range spawnedArgvs(t, "Read,Write", false) {
@@ -217,7 +181,6 @@ func TestOperatorToolFlagDropsTheReviewGrant(t *testing.T) {
 	}
 }
 
-// grantsOf is every joined --allowedTools argument before the directive.
 func grantsOf(argv []string) []string {
 	var grants []string
 	for _, arg := range argv[:len(argv)-1] {
@@ -228,11 +191,6 @@ func grantsOf(argv []string) []string {
 	return grants
 }
 
-// TestRulePath pins the rule spelling and every way a grant could widen:
-// relative inside the agent's working directory, `//` absolute outside it,
-// and no grant for the state root itself, a directory that holds the working
-// directory, a symlink that resolves outside the state root, a filesystem
-// root, a missing directory, or a path the rule syntax would read as syntax.
 func TestRulePath(t *testing.T) {
 	t.Parallel()
 	root := rulePathFixture(t)
@@ -263,9 +221,6 @@ func TestRulePath(t *testing.T) {
 	assertAbsoluteRulePaths(t)
 }
 
-// rulePathFixture is a resolved temp root holding repo/.verdict/state with a
-// bundle (and a directory inside it), three bundles named with rule syntax,
-// another checkout, and a directory outside the repository.
 func rulePathFixture(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -284,14 +239,9 @@ func rulePathFixture(t *testing.T) string {
 	return root
 }
 
-// assertOutsideCwdRulePath pins the `//` grant a launch from another checkout
-// gets for the bundle.
 func assertOutsideCwdRulePath(t *testing.T, checkout, state, bundle string) {
 	t.Helper()
 	got, why := rulePath(checkout, state, bundle)
-	// The temp root is the host's: a TMPDIR holding a space or another rule
-	// metacharacter gets no grant, which is the same rule doing its job. The
-	// spelling itself is pinned on synthetic paths in assertAbsoluteRulePaths.
 	if spelled := absoluteRulePath(bundle); strings.Trim(spelled, rulePathSafe) != "" {
 		if got != "" || why != rulePathSyntax {
 			t.Errorf("outside cwd under an unsafe temp root: rulePath = %q, %q; want no grant, %q", got, why, rulePathSyntax)
@@ -303,9 +253,6 @@ func assertOutsideCwdRulePath(t *testing.T, checkout, state, bundle string) {
 	}
 }
 
-// assertSymlinkRulePath proves a symlink under the state root that resolves
-// outside it gets no grant. A platform that cannot create the link has
-// nothing to grant through it.
 func assertSymlinkRulePath(t *testing.T, root, repo, state string) {
 	t.Helper()
 	link := filepath.Join(state, "link")
@@ -317,11 +264,8 @@ func assertSymlinkRulePath(t *testing.T, root, repo, state string) {
 	}
 }
 
-// rulePathSyntax is the reason a path with a rule metacharacter gets.
 const rulePathSyntax = "its path holds a character the permission-rule syntax reads as syntax"
 
-// assertAbsoluteRulePaths pins the `//` spelling: a POSIX path keeps its
-// slashes, a drive letter takes the /c form, and a root or UNC share has none.
 func assertAbsoluteRulePaths(t *testing.T) {
 	t.Helper()
 	cases := map[string]string{"/": "", "/repo/x": "//repo/x", "/repo/.verdict/state/42": "//repo/.verdict/state/42"}
@@ -338,9 +282,6 @@ func assertAbsoluteRulePaths(t *testing.T) {
 	}
 }
 
-// TestRequireCoverageKeepsTheEvidenceRefusal proves the coverage item never
-// changes which refusal another gap earns: a review missing both a hunk
-// receipt and coverage still ends review-insufficient, as without the flag.
 func TestRequireCoverageKeepsTheEvidenceRefusal(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -351,14 +292,9 @@ func TestRequireCoverageKeepsTheEvidenceRefusal(t *testing.T) {
 	}
 }
 
-// coverageContract is the findings contract's attestation line, the shape
-// record and gate check.
 const coverageContract = "Attest what you read — the default `gate` needs it: top-level `coverage[]` holds " +
 	"`{\"file\":\"<path>\",\"ranges\":\"all\"}` per changed file, `[]` if none."
 
-// TestFinderProcedureAsksForTheAttestation proves every finder is asked for
-// the coverage attestation the default gate requires, and a chunked bundle's
-// finder for its chunks[] attestation too.
 func TestFinderProcedureAsksForTheAttestation(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -380,10 +316,6 @@ func TestFinderProcedureAsksForTheAttestation(t *testing.T) {
 	}
 }
 
-// TestTwoFindersRequireCoverageRefusesAnUnattestedUnion proves the default
-// topology enforces --require-coverage on the union: neither finder attests,
-// so the run refuses coverage-incomplete — never review-insufficient — before
-// any cross check spends.
 func TestTwoFindersRequireCoverageRefusesAnUnattestedUnion(t *testing.T) {
 	t.Parallel()
 	req, phases := coordinatorFixture(t)
@@ -397,9 +329,6 @@ func TestTwoFindersRequireCoverageRefusesAnUnattestedUnion(t *testing.T) {
 	}
 }
 
-// TestTwoFindersRequireCoverageAcceptsTheUnion proves one finder's attestation
-// carries the union: the finder that attests nothing is not a failed phase,
-// so the execution completes rather than reading partial.
 func TestTwoFindersRequireCoverageAcceptsTheUnion(t *testing.T) {
 	t.Parallel()
 	req, phases := coordinatorFixture(t)
@@ -414,8 +343,6 @@ func TestTwoFindersRequireCoverageAcceptsTheUnion(t *testing.T) {
 	}
 }
 
-// unmetSpecCoordinatorDoc is coordinatorReview plus the two spec rows the spec
-// context enumerates: one met with a diff line, one unmet with its note.
 const unmetSpecCoordinatorDoc = `{"schema_version":"1","findings":[` + coordinatorFinding + `],` +
 	fixtureReceipts + `,"spec_checks":[` +
 	`{"item":"- the record must verify quotes","status":"met",` +
@@ -423,11 +350,6 @@ const unmetSpecCoordinatorDoc = `{"schema_version":"1","findings":[` + coordinat
 	`{"item":"- the record must receipt every hunk","status":"unmet",` +
 	`"note":"the receipts table is not wired yet"}]}`
 
-// TestTwoFindersHandOffBesideUnmetSpecRow proves a finder whose only error
-// left is an unmet spec row stands, both reviews reach the union, and the
-// execution completes, each finder warning under its own name and promising the
-// union, never record. With --require-coverage only finder 1 attests, so finder
-// 2 stands through the soft coverage gap: that gap is the union's to settle.
 func TestTwoFindersHandOffBesideUnmetSpecRow(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -444,8 +366,6 @@ func TestTwoFindersHandOffBesideUnmetSpecRow(t *testing.T) {
 	}
 }
 
-// checkFinderHandOffs runs two finders that each leave an unmet spec row, only
-// finder 1 attesting coverage, and checks the execution and both warnings.
 func checkFinderHandOffs(t *testing.T, requireCoverage bool) {
 	t.Helper()
 	const handOff = ": repair stopped after round 2/2: review.json is byte-identical to round 1 (no progress); " +
@@ -478,9 +398,6 @@ func checkFinderHandOffs(t *testing.T, requireCoverage bool) {
 	}
 }
 
-// TestResumeSealsRequireCoverage proves --require-coverage is sealed in the
-// launcher record: resuming with the flag as it was continues, and flipping it
-// either way is a different run, refused resume-drift before any agent starts.
 func TestResumeSealsRequireCoverage(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -499,8 +416,6 @@ func TestResumeSealsRequireCoverage(t *testing.T) {
 	}
 }
 
-// checkResumeSeal interrupts one execution launched with first, resumes it
-// with second, and checks the resume drifts exactly when drift says.
 func checkResumeSeal(t *testing.T, first, second, drift bool) {
 	t.Helper()
 	req, commander := resumeFixture(t, "local-resume-coverage")
@@ -519,10 +434,6 @@ func checkResumeSeal(t *testing.T, first, second, drift bool) {
 	}
 }
 
-// TestRunRefusesBundleSymlink proves a launch never writes through a symlinked
-// managed path: an untrusted checkout whose .verdict/state/<bundle> points
-// elsewhere would aim the agent's write grant there, so run refuses it the
-// way record and post do, before any agent starts.
 func TestRunRefusesBundleSymlink(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -542,10 +453,6 @@ func TestRunRefusesBundleSymlink(t *testing.T) {
 	assertSpawns(t, cmdr, 0)
 }
 
-// TestReviewGrantYieldsToOperatorPermissions pins when the operator's `--`
-// tail owns the grant's question: a permission mode, a permission bypass, an
-// allow list, an extra directory, or a whole tool set drops it, wherever the
-// spelling sits; an unrelated flag keeps it.
 func TestReviewGrantYieldsToOperatorPermissions(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -560,9 +467,6 @@ func TestReviewGrantYieldsToOperatorPermissions(t *testing.T) {
 		{pass: []string{"--allowedTools=Read"}},
 		{pass: []string{"--tools", "Read"}},
 		{pass: []string{"--model", "opus"}, grant: true},
-		// Wherever a grant-dropping spelling sits — after a flag that takes no
-		// value, or as another option's operand — the grant drops: the safe
-		// direction.
 		{pass: []string{"--verbose", "--allowedTools=Read"}},
 		{pass: []string{"--verbose", "--add-dir", "/tmp"}},
 		{pass: []string{"--append-system-prompt", "--permission-mode"}},
@@ -574,8 +478,6 @@ func TestReviewGrantYieldsToOperatorPermissions(t *testing.T) {
 	}
 }
 
-// TestRunWarnsWhenTheGrantIsDropped proves a launch whose bundle path the
-// rule syntax cannot carry says so instead of failing silently later.
 func TestRunWarnsWhenTheGrantIsDropped(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -598,9 +500,6 @@ func TestRunWarnsWhenTheGrantIsDropped(t *testing.T) {
 	}
 }
 
-// TestRepairRefusalCountsWhatItLists proves a refusal left with a shape error
-// and the coverage gap counts the errors it lists: the coverage item leaves
-// both, so "N error(s)" and the problem list agree.
 func TestRepairRefusalCountsWhatItLists(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -623,9 +522,6 @@ func TestRepairRefusalCountsWhatItLists(t *testing.T) {
 	}
 }
 
-// TestStageRenderStatesTheCoverageRequirement proves a --print --stage render
-// under --require-coverage carries the same requirement paragraph a launch
-// does, and every directive's review document names coverage.
 func TestStageRenderStatesTheCoverageRequirement(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)
@@ -642,10 +538,6 @@ func TestStageRenderStatesTheCoverageRequirement(t *testing.T) {
 	}
 }
 
-// TestRunRefusesASymlinkedReviewArtifact is the round-2 repro: a change that
-// checks in .verdict/state/42/review.json as a link to ../../../src/main.go
-// would aim claude's scoped write at that source file. run refuses before any
-// agent starts, and the source file is untouched.
 func TestRunRefusesASymlinkedReviewArtifact(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -665,10 +557,6 @@ func TestRunRefusesASymlinkedReviewArtifact(t *testing.T) {
 	}
 }
 
-// TestRunNeverReadsAReviewThroughALink proves the post-exit check does not
-// follow a link the launch left behind: a review.json that is a symlink to a
-// well-formed review elsewhere is not an artifact, so the run refuses instead
-// of grading bytes from outside the bundle.
 func TestRunNeverReadsAReviewThroughALink(t *testing.T) {
 	t.Parallel()
 	root := repairFixture(t)
@@ -686,11 +574,6 @@ func TestRunNeverReadsAReviewThroughALink(t *testing.T) {
 	}
 }
 
-// TestRunRefusesAnUnsafeBundleEntry proves the pre-launch walk covers the whole
-// bundle, since the agent's write grant does: a symlinked cost.json or
-// validation.json, and a review.json hard-linked to a source file, each refuse
-// artifact-path-unsafe before any agent starts, and the source file keeps its
-// bytes.
 func TestRunRefusesAnUnsafeBundleEntry(t *testing.T) {
 	t.Parallel()
 	for name, plant := range map[string]func(t *testing.T, bundle, source string) error{
@@ -708,8 +591,6 @@ func TestRunRefusesAnUnsafeBundleEntry(t *testing.T) {
 	}
 }
 
-// assertUnsafeBundleRefused plants one entry in a fresh bundle, then proves the
-// launch refuses before any spawn and the source file is untouched.
 func assertUnsafeBundleRefused(t *testing.T, plant func(t *testing.T, bundle, source string) error) {
 	t.Helper()
 	root := repairFixture(t)
@@ -728,9 +609,6 @@ func assertUnsafeBundleRefused(t *testing.T, plant func(t *testing.T, bundle, so
 	}
 }
 
-// TestArtifactReadsNeverFollowALink proves the readers after exit open the
-// artifact without following a link, so a link swapped in after the Lstat
-// check is refused rather than read.
 func TestArtifactReadsNeverFollowALink(t *testing.T) {
 	t.Parallel()
 	bundle := t.TempDir()
@@ -741,8 +619,6 @@ func TestArtifactReadsNeverFollowALink(t *testing.T) {
 	if err := os.Symlink(filepath.Join(outside, reviewFile), filepath.Join(bundle, reviewFile)); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}
-	// A symlinked phase directory: the leaf is a regular file, the link is
-	// one component up.
 	if err := os.Symlink(outside, filepath.Join(bundle, "x-cross-1")); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}
@@ -751,7 +627,6 @@ func TestArtifactReadsNeverFollowALink(t *testing.T) {
 	}
 }
 
-// assertNoReadThroughLink proves both artifact readers refuse path.
 func assertNoReadThroughLink(t *testing.T, bundle, path string) {
 	t.Helper()
 	args := &launchArgs{abs: path, artifact: reviewFile, target: launchTarget{evidence: bundle}}
@@ -763,9 +638,6 @@ func assertNoReadThroughLink(t *testing.T, bundle, path string) {
 	}
 }
 
-// TestRunRefusesAHardLinkedArtifact proves the walk refuses a review.json
-// hard-linked to a source file, on every platform that can make the link
-// (unix and NTFS): the agent's write would land in the source.
 func TestRunRefusesAHardLinkedArtifact(t *testing.T) {
 	t.Parallel()
 	assertUnsafeBundleRefused(t, func(t *testing.T, bundle, source string) error {

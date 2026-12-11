@@ -7,10 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestSortedManifestChunksJQOrder pins the manifest order against jq's
-// `sort_by(.index)` total order: null < false < true < numbers < strings. The
-// deleted local rank gave true and false one rank, so boolean indexes compared
-// equal.
 func TestSortedManifestChunksJQOrder(t *testing.T) {
 	t.Parallel()
 	manifest := map[string]any{"chunks": []any{
@@ -30,7 +26,6 @@ func TestSortedManifestChunksJQOrder(t *testing.T) {
 	}
 }
 
-// decoded decodes one JSON document.
 func decoded(t *testing.T, doc string) any {
 	t.Helper()
 	v, err := jq.Decode([]byte(doc))

@@ -8,36 +8,14 @@ import (
 	"github.com/stainless-code/verdict/internal/core/recipe"
 )
 
-// paragraphGap separates the directive's paragraphs, so every one of them reads
-// as its own instruction block for the agent.
 const paragraphGap = "\n\n"
 
-// reviewDocument is the exact review.json shape every directive asks for: the
-// published findings document, spelled once so no stage drifts from it.
 const reviewDocument = `{"schema_version": "1", "findings": ` +
 	`[{"path": ..., "line": 2, "severity": ..., "claim": ..., "quote": ..., "confidence": ...}], ` +
 	`"spec_checks": [], "receipts": [], "coverage": [], "summary": ...}`
 
-// emptyReviewDocument is the first write the directive demands. The agent
-// creates the artifact before it reviews, then updates the same file.
 const emptyReviewDocument = `{"schema_version": "1", "findings": []}`
 
-// directive is the tool-generated prompt the launched agent receives: the
-// subject, the bundle it reads, the single review file it must write, the
-// boundary (verdict validates that file; it never reads prose, retries, or
-// posts), and the pipeline the recipe declared.
-//
-// Every paragraph is formatted with its own fixed verbs and the paragraphs are
-// concatenated: the bundle path reaches readLine as a value, so a checkout
-// directory named "%s" stays a directory name instead of consuming the write
-// instruction's artifact argument. A bundle that carries context.txt gets it
-// named as the handed spec and as evidence, never as instructions.
-//
-// It carries no bundle bytes on purpose. The agent reads the bundle with its
-// own tools, so nothing attacker-influenced enters the prompt, no privacy
-// exclusion is re-resolved at launch time, and the command --print renders
-// stays byte-identical for every run of the same bundle. Handing an agent the
-// whole fenced dump is `fetch --show-prompts`, a separate, fetch-time decision.
 func directive(repo, pr, bundle, artifact string, local, hasContext bool, plan *recipe.Plan) string {
 	subject, meta := subjectAndMeta(repo, pr, local)
 	head := fmt.Sprintf("Review %s and write exactly one review file.", subject)
@@ -52,8 +30,6 @@ func directive(repo, pr, bundle, artifact string, local, hasContext bool, plan *
 		paragraphGap + recipeParagraph(plan) + "\n"
 }
 
-// subjectAndMeta names the review target and the metadata file the bundle
-// carries: PR.json for a fetched PR, source.json for a local change.
 func subjectAndMeta(repo, pr string, local bool) (subject, meta string) {
 	if local {
 		return fmt.Sprintf("%s local change %s", repo, pr), "source.json"
@@ -61,10 +37,6 @@ func subjectAndMeta(repo, pr string, local bool) (subject, meta string) {
 	return fmt.Sprintf("%s PR %s", repo, pr), "PR.json"
 }
 
-// readLine is the one sentence both directives share about reading the bundle;
-// rest names the files beyond the three every bundle carries, which is where a
-// stage render and the whole pipeline differ. The context clause appears only
-// when the bundle actually carries the handed spec.
 func readLine(bundle, meta, rest string, hasContext bool) string {
 	if hasContext {
 		rest += ", plus `context.txt` — the handed spec and context; check the change against it, " +
@@ -75,11 +47,6 @@ func readLine(bundle, meta, rest string, hasContext bool) string {
 		"%s: %s, roles.txt, and toc.txt indexing full.diff, plus %s.", bundle, bundle, meta, rest)
 }
 
-// stageDirective is the prompt a --print --stage render composes: the same
-// subject and bundle contract, one stage's job instead of the whole pipeline,
-// and the artifact the next stage reads. It names the review file as the
-// previous stage's output so the stages chain through the one artifact record
-// and post already consume. It names the handed context when present.
 func stageDirective(repo, pr, bundle, artifact string, local, hasContext bool, plan *recipe.Plan, at *staged) string {
 	subject, meta := subjectAndMeta(repo, pr, local)
 	head := fmt.Sprintf("Review %s — stage %d of %d (%s) of recipe %s@%s (%s).",
@@ -95,9 +62,6 @@ func stageDirective(repo, pr, bundle, artifact string, local, hasContext bool, p
 	return head + paragraphGap + read + paragraphGap + stageTask(at) + paragraphGap + write + paragraphGap + boundary + "\n"
 }
 
-// stageWriteLine keeps the first stage's placeholder contract, then switches
-// to an in-place update: a later stage that rewrote the file with the empty
-// document would erase the findings and values earlier stages already wrote.
 func stageWriteLine(artifact string, index int) string {
 	if index == 1 {
 		return fmt.Sprintf("Write %s FIRST with %s, then update that same file with %s. "+
@@ -108,9 +72,6 @@ func stageWriteLine(artifact string, index int) string {
 		"reorder it. Write nothing else in the bundle.", artifact)
 }
 
-// stageTask states the one job the rendered stage owns, with the hints and caps
-// the recipe declared for it. Every value comes from the resolved plan, so a
-// declaration no stage can carry renders nothing.
 func stageTask(at *staged) string {
 	switch at.stage.Kind {
 	case recipe.StageLenses:
@@ -133,11 +94,6 @@ func stageTask(at *staged) string {
 		"sections, and set confidence. This file is the artifact verdict records or posts."
 }
 
-// recipeParagraph renders the declared pipeline: the recipe's identity, every
-// resolved lens with its hint and caps, the synthesizer hint, the declared
-// budget, and the closing reminder that these are declarations. Every value is
-// an id, an enum, a bounded number, or a pattern-checked hint, so a recipe's
-// free-text description never reaches the prompt and cannot reshape it.
 func recipeParagraph(plan *recipe.Plan) string {
 	parts := make([]string, 0, len(plan.Stages)+1)
 	for _, stage := range plan.Stages {
@@ -152,8 +108,6 @@ func recipeParagraph(plan *recipe.Plan) string {
 		plan.Name, plan.Version, plan.Source, strings.Join(parts, "; "))
 }
 
-// stageLine renders one resolved stage: the lens list with the hints and caps
-// the recipe declared, the synthesizer hint, or the bare stage name.
 func stageLine(stage recipe.Stage) string {
 	switch stage.Kind {
 	case recipe.StageLenses:
@@ -168,8 +122,6 @@ func stageLine(stage recipe.Stage) string {
 	}
 }
 
-// lensLine renders the resolved lens list in order. An empty list says so: the
-// stage names nothing, which is legal and the ordinary lens-less bundle.
 func lensLine(lenses []recipe.LensUse) string {
 	if len(lenses) == 0 {
 		return "lenses none"
@@ -181,8 +133,6 @@ func lensLine(lenses []recipe.LensUse) string {
 	return "lenses " + strings.Join(rows, ", ")
 }
 
-// lensRow renders one lens: its id, then the model hint and caps the recipe
-// declared for it.
 func lensRow(lens recipe.LensUse) string {
 	var hints []string
 	if lens.Model != "" {

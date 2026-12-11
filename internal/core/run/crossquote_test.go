@@ -9,8 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// crossLocateDiff changes a.go in two hunks, NEW lines 1-6 and 30-31, with a
-// gap between them.
 const crossLocateDiff = "diff --git a/a.go b/a.go\n" +
 	"--- a/a.go\n" +
 	"+++ b/a.go\n" +
@@ -26,9 +24,6 @@ const crossLocateDiff = "diff --git a/a.go b/a.go\n" +
 	" close the session cleanly\n" +
 	"+report the final status\n"
 
-// TestCrossQuoteProblemLocatesQuote proves a cross-check quote refused for its
-// text or its line ends with the same answer a finding quote gets, under the
-// unchanged code, and that no other refusal and no unknown side get one.
 func TestCrossQuoteProblemLocatesQuote(t *testing.T) {
 	t.Parallel()
 	const mismatch = `quote does not match full.diff at "a.go":`
@@ -85,9 +80,6 @@ func TestCrossQuoteProblemLocatesQuote(t *testing.T) {
 	}
 }
 
-// TestCrossQuoteUnknownSideHasNoLocation proves a side that is neither one, an
-// empty one included, is refused without a location: both sides are matched, so
-// there is no cited side to answer for.
 func TestCrossQuoteUnknownSideHasNoLocation(t *testing.T) {
 	t.Parallel()
 	idx := evidence.IndexDiff([]byte(crossLocateDiff))

@@ -29,12 +29,8 @@ const (
 	methodPost = "POST"
 	methodPut  = "PUT"
 
-	// postErrSuffix is the sidecar that carries the forge's own stderr, so a
-	// post-failed refusal quotes the host instead of an empty reason.
 	postErrSuffix = "/.post.err"
 
-	// recheckErrSuffix is the sidecar that carries the failed live-thread
-	// read, so a downgrade names what the host said.
 	recheckErrSuffix = "/.recheck.err"
 )
 
@@ -71,8 +67,6 @@ func runReadRetry(ctx context.Context, cmdr Commander, cmd *core.Command) (core.
 	return res, jq.Sealed("read retry", res.ExitFailure(cmd.Argv[0]))
 }
 
-// rewindStdin replays a seekable stdin, so a retried read sends the same
-// document its first attempt did.
 func rewindStdin(cmd *core.Command) error {
 	if seeker, ok := cmd.Stdin.(io.Seeker); ok {
 		if _, err := seeker.Seek(0, io.SeekStart); err != nil {
@@ -89,9 +83,6 @@ func awaitRead(ctx context.Context, cmdr Commander, wait time.Duration) error {
 	return ctx.Err()
 }
 
-// pause is a retry's backoff, and the only way post waits. A wait the context
-// cuts short stops the run as a stopped command does, so cmdr's [stopWatch]
-// records it the same way.
 func pause(ctx context.Context, cmdr Commander, wait time.Duration) bool {
 	if retry.Sleep(ctx, wait) {
 		return true
@@ -170,14 +161,6 @@ func navField(v any, key string) (any, bool) {
 
 const recheckReasonBytes = 120
 
-// postAttempt is one submission attempt's outcome. posted is the accepted
-// receipt object on success; errText is the forge's own words, which the
-// retry policy classifies. message is the operator sentence a local refusal
-// reports instead of the generic post-failed reason, and it ends the retry,
-// because a refusal made before any write cannot improve by repeating it.
-// partial marks a run whose payload already landed in part, so replaying the
-// whole payload would duplicate it. warnings are the progress notes the
-// refusal carries back to the operator.
 type postAttempt struct {
 	posted      string
 	errText     string
@@ -188,9 +171,6 @@ type postAttempt struct {
 	ok          bool
 }
 
-// postFailure records one failed attempt: the reason lands in the .post.err
-// sidecar the refusal quotes, and the attempt carries it for the retry
-// policy.
 func postFailure(dir, reason string, partial bool, warnings []string) postAttempt {
 	if werr := atomic.WriteErrSidecar(dir+postErrSuffix, []byte(reason)); werr != nil {
 		return postAttempt{}
@@ -198,9 +178,6 @@ func postFailure(dir, reason string, partial bool, warnings []string) postAttemp
 	return postAttempt{errText: reason, partial: partial, warnings: warnings}
 }
 
-// postRefusal records one attempt that refused before the host accepted a
-// write. The sentence is the whole refusal message, so it does not read inside
-// msgPostFailed's reason slot.
 func postRefusal(dir, message string, warnings []string) postAttempt {
 	if werr := atomic.WriteErrSidecar(dir+postErrSuffix, []byte(message)); werr != nil {
 		return postAttempt{}
@@ -208,9 +185,6 @@ func postRefusal(dir, message string, warnings []string) postAttempt {
 	return postAttempt{errText: message, message: message, warnings: warnings}
 }
 
-// postAccepted records one accepted attempt and the last call's stderr, so a
-// successful run clears (or keeps the advisory text of) the sidecar exactly
-// like the single-call path did.
 func postAccepted(dir, posted, stderr string, warnings []string) postAttempt {
 	if werr := atomic.WriteErrSidecar(dir+postErrSuffix, []byte(stderr)); werr != nil {
 		return postAttempt{}
@@ -218,9 +192,6 @@ func postAccepted(dir, posted, stderr string, warnings []string) postAttempt {
 	return postAttempt{posted: posted, ok: true, warnings: warnings}
 }
 
-// failureReason prefers the forge's stderr and falls back to the sealed
-// error's own words or the exit status, so a refusal never quotes an empty
-// sidecar.
 func failureReason(res core.Result, err error) string {
 	if res.Stderr != "" {
 		return res.Stderr
@@ -231,8 +202,6 @@ func failureReason(res core.Result, err error) string {
 	return fmt.Sprintf("exit %d with no stderr", res.ExitCode)
 }
 
-// hostLabel names a provider the way its users write it; the retry and
-// authorship warnings read the same on every host that can post.
 func hostLabel(provider string) string {
 	switch provider {
 	case providerGitHub:
@@ -250,7 +219,6 @@ func hostLabel(provider string) string {
 	}
 }
 
-// githubReviewArgv is the single atomic review submit GitHub takes.
 func githubReviewArgv(repo, pr string) []string {
 	return []string{
 		toolGH, cmdAPI, "repos/" + repo + "/pulls/" + pr + "/reviews",
@@ -258,7 +226,6 @@ func githubReviewArgv(repo, pr string) []string {
 	}
 }
 
-// postOnce submits one payload to the bundle's host through the host seam.
 func postOnce(ctx context.Context, cmdr Commander, provider string, env map[string]string,
 	repo, pr, dir, payload string,
 ) postAttempt {
@@ -293,8 +260,6 @@ func (st *state) submit(ctx context.Context) (*Response, *core.RefusalError) {
 	return st.successResponse(obj, posted), nil
 }
 
-// finishSummary never refuses: the review is already accepted, and losing its
-// receipt would force a duplicate review on the retry.
 func (st *state) finishSummary(ctx context.Context, cmdr Commander, obj *jq.Obj) {
 	if st.summaryMode() != summaryComment {
 		return
@@ -339,9 +304,6 @@ func (st *state) postOneWithRetry(ctx context.Context, cmdr Commander, payload s
 		}
 		wait, canRetry := retry.Delay(last.errText, attempt)
 		if last.partial {
-			// A replayed payload would post the landed part twice; the
-			// refusal names it instead of retrying it. GitHub's single
-			// call keeps the documented lost-response retry.
 			canRetry = false
 		}
 		if !canRetry {
@@ -424,8 +386,6 @@ func headReason(dir string) string {
 
 const postErrHeadBytes = 300
 
-// orderedString reads one string field from an ordered JSON object,
-// reporting "" when the key is missing or not a string.
 func orderedString(obj *jq.Obj, key string) string {
 	v, ok := obj.Get(key)
 	if !ok {
@@ -437,8 +397,6 @@ func orderedString(obj *jq.Obj, key string) string {
 	return ""
 }
 
-// orderedStringPtr reads one string field, reporting nil unless the key
-// carries a string.
 func orderedStringPtr(obj *jq.Obj, key string) *string {
 	v, ok := obj.Get(key)
 	if !ok {
@@ -498,19 +456,12 @@ func writePostReceipt(st *state, obj *jq.Obj) error {
 	return nil
 }
 
-// stampSecretOverride records the value shapes --allow-secret-values published,
-// so a receipt proves the override and what it let through; a post that
-// published none writes nothing.
 func stampSecretOverride(st *state, receipt *core.Post) {
 	if st.secretShapes != nil {
 		receipt.SecretShapesAllowed = st.secretShapes
 	}
 }
 
-// stampProvenance copies the bundle triple onto the receipt: tool_version stays
-// the posting binary's version, prompts_hash prefers the bundle's recorded
-// Procedure hash, and model comes from the bundle's latest cost record. A
-// decode failure is sealed, never silently dropped.
 func stampProvenance(st *state, receipt *core.Post) error {
 	prov, err := jq.DecodeOrdered([]byte(provenance.BundleProvenance(st.req.RootPath(), st.dir)))
 	if err != nil {

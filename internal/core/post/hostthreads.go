@@ -18,9 +18,8 @@ import (
 )
 
 // HostThreads reads every thread on one pull request through the host's own
-// CLI or API. ready, pr-wait, the approval recheck, calibrate, and report
-// --live all read through it. A failed, capped, or truncated read is an error,
-// never a short list. stderr is the host's own diagnosis.
+// CLI or API. A failed, capped, or truncated read is an error, never a short
+// list. stderr is the host's own diagnosis.
 func HostThreads(
 	ctx context.Context, cmdr Commander, env map[string]string, provider, repo, pr string,
 ) (threads []threadscore.Live, stderr string, err error) {
@@ -56,8 +55,6 @@ func MarkOwn(
 	return nil
 }
 
-// recheckThreads counts the open threads the approval guard compares, staging
-// the host's diagnosis beside the bundle.
 func recheckThreads(
 	ctx context.Context, cmdr Commander, env map[string]string, provider, repo, pr, dir string,
 ) (int, string, error) {
@@ -72,7 +69,6 @@ func recheckThreads(
 	return open, "", nil
 }
 
-// threadPageLimit bounds one GitHub thread walk.
 const threadPageLimit = 100
 
 var (
@@ -80,8 +76,6 @@ var (
 	errThreadsTooLarge = shapeError("the thread list is larger than the capture limit")
 )
 
-// readThreadsDoc runs one gh or glab thread read. A capture cut at its cap is
-// refused outright rather than left to whether the remainder still parses.
 func readThreadsDoc(ctx context.Context, cmdr Commander, argv []string) (core.Result, error) {
 	res, err := runReadRetry(ctx, cmdr, &core.Command{Argv: argv})
 	if err == nil && res.StdoutTruncated {
@@ -148,7 +142,6 @@ func (gitlabHost) threads(
 	if err != nil {
 		return nil, res.Stderr, jq.Sealed("slurp gitlab discussions", err)
 	}
-	// An empty list still arrives as an array, so no document is no answer.
 	if len(docs) == 0 {
 		return nil, res.Stderr, errRecheckShape
 	}
@@ -163,8 +156,6 @@ func (gitlabHost) threads(
 	return threadscore.LiveGitLab(discussions), res.Stderr, nil
 }
 
-// threads reads each submitted review's comments: a pending review's are a
-// draft nobody has seen.
 func (forgejoHost) threads(
 	ctx context.Context, cmdr Commander, env map[string]string, repo, pr string,
 ) ([]threadscore.Live, string, error) {
@@ -175,9 +166,6 @@ func (forgejoHost) threads(
 	return forgejoLiveThreads(ctx, cmdr, auth, base)
 }
 
-// forgejoLiveThreads reads every submitted review's conversations. A review
-// list or a comment list that cannot be read to its end is an error, never a
-// shorter list of threads.
 func forgejoLiveThreads(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base string,
 ) ([]threadscore.Live, string, error) {
@@ -188,8 +176,6 @@ func forgejoLiveThreads(
 	return threadscore.LiveForgejo(comments), stderr, nil
 }
 
-// forgejoSubmittedComments reads the comments of every submitted review, in
-// review order. The unsubmitted drafts are skipped: nobody else sees them.
 func forgejoSubmittedComments(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base string,
 ) ([]map[string]any, string, error) {
@@ -213,7 +199,6 @@ func forgejoSubmittedComments(
 	return out, joinNotes(notes), nil
 }
 
-// joinNotes keeps the host's own words from every read that said something.
 func joinNotes(notes []string) string {
 	return strings.Join(slices.DeleteFunc(notes, func(note string) bool { return note == "" }), "\n")
 }

@@ -11,7 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// diffFixture builds a two-file diff with known per-file byte sizes.
 func diffFixture() string {
 	var sb strings.Builder
 	sb.WriteString("diff --git a/one.txt b/one.txt\n")
@@ -21,7 +20,6 @@ func diffFixture() string {
 	return sb.String()
 }
 
-// TestChunkFileTableSizes exercises the fetch helper.
 func TestChunkFileTableSizes(t *testing.T) {
 	t.Parallel()
 	fixture := diffFixture()
@@ -40,7 +38,6 @@ func TestChunkFileTableSizes(t *testing.T) {
 	}
 }
 
-// TestChunkPlanOK exercises the fetch helper.
 func TestChunkPlanOK(t *testing.T) {
 	t.Parallel()
 	path := writeTemp(t, "full.diff", diffFixture())
@@ -60,7 +57,6 @@ func TestChunkPlanOK(t *testing.T) {
 	}
 }
 
-// TestPackChunksNextFit exercises the fetch helper.
 func TestPackChunksNextFit(t *testing.T) {
 	t.Parallel()
 	table := []fileSlice{{size: 60, path: "a"}, {size: 60, path: "b"}, {size: 60, path: "c"}}
@@ -75,24 +71,16 @@ func TestPackChunksNextFit(t *testing.T) {
 	if len(plan[0].members) != 2 || plan[0].members[0].path != "a" {
 		t.Fatalf("first chunk = %+v, want [a b]", plan[0].members)
 	}
-	// A second pack over the same input must be identical, not merely the same
-	// total: three equal 60-byte slices give any two-member chunk estSize 120,
-	// so comparing estSize alone would pass a packer whose member order came
-	// from map iteration. Compare the members themselves.
 	again := packChunks(table, 120)
 	if !slices.EqualFunc(plan, again, sameChunk) {
 		t.Fatalf("repack differs:\nfirst %+v\nagain %+v", plan, again)
 	}
 }
 
-// sameChunk reports whether two planned chunks hold the same name, bytes, and
-// members in the same order. Any nondeterministic packer fails it on the first
-// reorder, which is the property TestPackChunksNextFit pins.
 func sameChunk(a, b chunkEntry) bool {
 	return a.name == b.name && a.estSize == b.estSize && slices.Equal(a.members, b.members)
 }
 
-// TestSuggestSplits exercises the fetch helper.
 func TestSuggestSplits(t *testing.T) {
 	t.Parallel()
 	fixture := diffFixture()
@@ -122,7 +110,6 @@ func TestSuggestSplits(t *testing.T) {
 	}
 }
 
-// TestRound4 exercises the fetch helper.
 func TestRound4(t *testing.T) {
 	t.Parallel()
 	if got := readcommon.Round4(1.0 / 3.0); got != 0.3333 {
@@ -133,7 +120,6 @@ func TestRound4(t *testing.T) {
 	}
 }
 
-// TestPickEstimateTier exercises the fetch helper.
 func TestPickEstimateTier(t *testing.T) {
 	t.Parallel()
 	recs := []costRec{
@@ -145,13 +131,11 @@ func TestPickEstimateTier(t *testing.T) {
 	if !ok || tier != "cheap" || runs != 2 || stat.mean != "2" {
 		t.Fatalf("pick = %s/%d/%s/%v, want cheap/2/2/true", tier, runs, stat.mean, ok)
 	}
-	// Ties break toward the deeper tier.
 	tied := []costRec{{tier: "cheap", usd: "1", has: true}, {tier: "deep", usd: "9", has: true}}
 	tier, _, _, _ = pickEstimateTier(tied, "", false)
 	if tier != "deep" {
 		t.Fatalf("tie pick = %s, want deep", tier)
 	}
-	// Unpriced tier reads unknown.
 	unpriced := []costRec{{tier: "standard"}}
 	_, _, stat, ok = pickEstimateTier(unpriced, "", false)
 	if !ok || stat.mean != "" {
@@ -162,9 +146,6 @@ func TestPickEstimateTier(t *testing.T) {
 	}
 }
 
-// TestPickEstimateTierMeasured proves a handed usage record prices
-// the run and names its free-form source, while the self-reported value stays
-// the fallback for runs with no measured twin.
 func TestPickEstimateTierMeasured(t *testing.T) {
 	t.Parallel()
 	measured := big.NewRat(3, 4)
@@ -184,9 +165,6 @@ func TestPickEstimateTierMeasured(t *testing.T) {
 	}
 }
 
-// TestEstimateObjectBasis proves the measured basis keys are additive-only:
-// a self-reported estimate keeps the legacy object, a measured one names its
-// source, and a partial split reads mixed.
 func TestEstimateObjectBasis(t *testing.T) {
 	t.Parallel()
 	st := &budgetState{estUSD: "1.5", estRuns: 2}
@@ -209,8 +187,6 @@ func TestEstimateObjectBasis(t *testing.T) {
 	}
 }
 
-// TestRecordBasisMixed proves a partly measured tier reads mixed, never
-// measured.
 func TestRecordBasisMixed(t *testing.T) {
 	t.Parallel()
 	st := &budgetState{}
@@ -223,7 +199,6 @@ func TestRecordBasisMixed(t *testing.T) {
 	}
 }
 
-// TestPromptNonceShape exercises the fetch helper.
 func TestPromptNonceShape(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
@@ -235,8 +210,6 @@ func TestPromptNonceShape(t *testing.T) {
 		if !isLowerHex(n) {
 			t.Fatalf("nonce %q is not lowercase hex", n)
 		}
-		// A fence tag the model can predict is not a fence: each draw must
-		// be fresh (64 bits of entropy makes a repeat a red flag).
 		if seen[n] {
 			t.Fatalf("nonce %q repeated", n)
 		}
@@ -244,7 +217,6 @@ func TestPromptNonceShape(t *testing.T) {
 	}
 }
 
-// isLowerHex reports whether s is all [0-9a-f].
 func isLowerHex(s string) bool {
 	for i := range len(s) {
 		c := s[i]
@@ -255,7 +227,6 @@ func isLowerHex(s string) bool {
 	return true
 }
 
-// TestFenceSectionNewlineGuard exercises the fetch helper.
 func TestFenceSectionNewlineGuard(t *testing.T) {
 	t.Parallel()
 	without := fenceSection("abc123", "full.diff", writeTemp(t, "a.diff", "line\n"))
@@ -265,14 +236,12 @@ func TestFenceSectionNewlineGuard(t *testing.T) {
 	if strings.Count(without, "\n") != 3 {
 		t.Fatalf("fence has %d lines, want 3", strings.Count(without, "\n"))
 	}
-	// A file without a trailing newline gains one before the close marker.
 	unterminated := fenceSection("abc123", "full.diff", writeTemp(t, "b.diff", "line"))
 	if !strings.Contains(unterminated, "line\n<<<END UNTRUSTED nonce=abc123>>>\n") {
 		t.Fatalf("unterminated fence = %q", unterminated)
 	}
 }
 
-// TestScopeMatch exercises the fetch helper.
 func TestScopeMatch(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -291,19 +260,12 @@ func TestScopeMatch(t *testing.T) {
 		{"*.[ch]", "x.go", false},
 		{"*[!0-9]*", "a1", true},
 		{"*[!0-9]*", "1", false},
-		// `^` negates a class the same way `!` does.
 		{"[^a]", "b", true},
 		{"[^a]", "a", false},
-		// A `]` in the first body position is a member, not the close.
 		{"[]a]", "a", true},
 		{"[]a]", "b", false},
-		// A `-` before the close is a member, never a range: `[+-]` holds
-		// two chars, it does not span '+' (43) through ']' (93).
 		{"[+-]", "+", true},
 		{"[+-]", "A", false},
-		// Unterminated constructs read as "no match", never as a panic:
-		// a missing close, and a trailing backslash inside or outside a
-		// class, all leave the pattern unusable.
 		{"[ab", "a", false},
 		{"[a-", "a", false},
 		{`[a\`, "a", false},
@@ -322,7 +284,6 @@ func TestScopeMatch(t *testing.T) {
 	}
 }
 
-// TestSensPathReasons exercises the fetch helper.
 func TestSensPathReasons(t *testing.T) {
 	t.Parallel()
 	if got := sensPathReasons("config/.env"); len(got) != 1 || got[0] != "filename" {
@@ -342,9 +303,6 @@ func TestSensPathReasons(t *testing.T) {
 	}
 }
 
-// TestSensAllHitsContentShape pins the fetch side of the shared value-shape
-// table: an added line carrying a credential is a content hit, an added line
-// naming a credential variable is not.
 func TestSensAllHitsContentShape(t *testing.T) {
 	t.Parallel()
 	dirty := "diff --git a/src/a.go b/src/a.go\n@@ -1 +1 @@\n+const id = \"AKIAIOSFODNN7EXAMPLE\"\n"
@@ -357,9 +315,6 @@ func TestSensAllHitsContentShape(t *testing.T) {
 	}
 }
 
-// TestSensAllHitsQuotedHeader proves the sensitive section walk reads
-// headers through the shared quote/space-safe parser: a C-quoted file with
-// spaces still flags under its decoded path.
 func TestSensAllHitsQuotedHeader(t *testing.T) {
 	t.Parallel()
 	raw := "diff --git \"a/my key.pem\" \"b/my key.pem\"\n@@ -1 +1 @@\n+x\n"
@@ -369,7 +324,6 @@ func TestSensAllHitsQuotedHeader(t *testing.T) {
 	}
 }
 
-// TestDedupeHits exercises the fetch helper.
 func TestDedupeHits(t *testing.T) {
 	t.Parallel()
 	got := dedupeHits([]sensHit{
@@ -384,7 +338,6 @@ func TestDedupeHits(t *testing.T) {
 	}
 }
 
-// TestRolesForPaths exercises the fetch helper.
 func TestRolesForPaths(t *testing.T) {
 	t.Parallel()
 	got := rolesForPaths([]string{"src/a.go", "README.md"})
@@ -392,7 +345,6 @@ func TestRolesForPaths(t *testing.T) {
 	if got != want {
 		t.Fatalf("roles = %q, want %q", got, want)
 	}
-	// The degenerate single-empty-line input.
 	if got := rolesForPathsText(""); got != "## source\n- \n" {
 		t.Fatalf("empty roles = %q", got)
 	}
@@ -401,7 +353,6 @@ func TestRolesForPaths(t *testing.T) {
 	}
 }
 
-// TestLocalSlug exercises the fetch helper.
 func TestLocalSlug(t *testing.T) {
 	t.Parallel()
 	if got := localSlug("My Fix_2"); got != "my-fix-2" {
@@ -418,7 +369,6 @@ func TestLocalSlug(t *testing.T) {
 	}
 }
 
-// TestNumOrZero exercises the fetch helper.
 func TestNumOrZero(t *testing.T) {
 	t.Parallel()
 	if numOrZero("12") != 12 || numOrZero("-") != 0 || numOrZero("") != 0 || numOrZero("12x") != 0 {
@@ -429,8 +379,6 @@ func TestNumOrZero(t *testing.T) {
 	}
 }
 
-// TestIntOrZero exercises the local numstat helper: leading zeros parse and
-// an overflow reads zero instead of a wrapped count.
 func TestIntOrZero(t *testing.T) {
 	t.Parallel()
 	if intOrZero("12") != 12 || intOrZero("007") != 7 || intOrZero("") != 0 || intOrZero("12x") != 0 {
@@ -441,7 +389,6 @@ func TestIntOrZero(t *testing.T) {
 	}
 }
 
-// TestCafeItems exercises the fetch helper.
 func TestCafeItems(t *testing.T) {
 	t.Parallel()
 	items := cafeItems(`{"data":{"items":[{"path":"a"}]}}`)
@@ -453,7 +400,6 @@ func TestCafeItems(t *testing.T) {
 	}
 }
 
-// TestMergeAdd exercises the fetch helper.
 func TestMergeAdd(t *testing.T) {
 	t.Parallel()
 	merged, ok := mergeAdd([]any{[]any{1.0}, []any{2.0}})
@@ -471,7 +417,6 @@ func TestMergeAdd(t *testing.T) {
 	}
 }
 
-// TestUpstreamRefusalSignal exercises the fetch helper.
 func TestUpstreamRefusalSignal(t *testing.T) {
 	t.Parallel()
 	if upstreamDiffRefusal("api error: diff too large to be rendered") == nil {

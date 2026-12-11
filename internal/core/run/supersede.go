@@ -32,10 +32,6 @@ func (st *state) launchSelected(ctx context.Context, args *launchArgs, rounds in
 	return st.invoke(ctx, args, rounds)
 }
 
-// maybeSupersede retires a prior execution before a replacement launch writes
-// its own phases. A render continues nothing, a drain launch writes its own
-// artifact, and a --resume invocation continues the recorded execution in
-// place, so none of the three retires anything.
 func (st *state) maybeSupersede(args *launchArgs) *core.RefusalError {
 	if st.req.Print || st.drainDigest != "" || st.req.Resume {
 		return nil
@@ -43,11 +39,6 @@ func (st *state) maybeSupersede(args *launchArgs) *core.RefusalError {
 	return st.supersede(args.target.evidence)
 }
 
-// supersede retires whatever a previous execution left before a replacement
-// launch writes its own phases. Three shapes reach it: an active execution with
-// its capture (the ordinary re-run), an active execution whose capture a
-// re-fetch reset (an interrupted run), and stale phase directories with no
-// active execution behind them at all (a partial run, or a re-fetch over one).
 func (st *state) supersede(dir string) *core.RefusalError {
 	if !panelcore.CheckExecution(dir, nil).Active {
 		return st.retireInactive(dir)
@@ -78,8 +69,6 @@ func (st *state) supersede(dir string) *core.RefusalError {
 	return nil
 }
 
-// retireInactive clears the phases no active execution accounts for, then
-// states a one-finder launch's count; a two-finder launch captures its own.
 func (st *state) retireInactive(dir string) *core.RefusalError {
 	if ref := retireInactivePhases(dir); ref != nil || st.twoFinders {
 		return ref
@@ -87,12 +76,6 @@ func (st *state) retireInactive(dir string) *core.RefusalError {
 	return st.captureOneFinder(dir)
 }
 
-// captureOneFinder states a fresh one-finder launch in run.json, as the
-// retirement paths below already do. The count is the newest statement about
-// the capture: it outranks an earlier two-finder receipt and the execution
-// references a retired run left behind. A capture that cannot be read keeps
-// the launch going unstated, which leaves the cross requirement to whatever
-// evidence remains rather than declaring it away.
 func (st *state) captureOneFinder(dir string) *core.RefusalError {
 	captured, unreadable := readFinderCapture(dir)
 	if unreadable != nil {
@@ -112,30 +95,17 @@ func (st *state) captureOneFinder(dir string) *core.RefusalError {
 	return nil
 }
 
-// executionArtifacts names the automatic artifacts a captured execution writes
-// beside its record: retirement moves them, and a live one among them means the
-// capture is damaged rather than retired. The capture's active marker moves
-// last, so a retirement interrupted halfway still leaves an execution the next
-// run can recognize instead of an active marker with no evidence behind it.
 var executionArtifacts = []string{
 	"x-finder-1", "x-finder-2", "x-cross-1", "x-cross-2", verificationDir,
 	"review.json", "cost.json", "launcher.json",
 }
 
-// phaseArtifacts are the execution's phase directories alone: their presence
-// without an active execution is what poisons a re-run.
 var phaseArtifacts = []string{"x-finder-1", "x-finder-2", "x-cross-1", "x-cross-2", verificationDir}
 
-// refetchCapture reports the shape a re-fetch leaves behind: it rewrites
-// run.json with no execution reference and no finder count, while the prior
-// execution's launcher record and phase directories stay on disk.
 func refetchCapture(captured *config.RunState) bool {
 	return captured.Execution == nil && captured.Finders == 0 && captured.Superseded == ""
 }
 
-// retireRefetchedCapture retires an interrupted execution a re-fetch reset. It
-// is the same retirement the ordinary re-run performs; only the evidence that
-// an execution happened is gone, and the artifacts themselves are the record.
 func (st *state) retireRefetchedCapture(dir string, captured *config.RunState) *core.RefusalError {
 	count, source, ref := st.finderPolicy(captured)
 	if ref != nil {
@@ -152,10 +122,6 @@ func (st *state) retireRefetchedCapture(dir string, captured *config.RunState) *
 	return nil
 }
 
-// retireInactivePhases retires phase directories that survive an execution no
-// marker accounts for. Left in place they make the replacement launch fail
-// with "cannot create fresh phase directory", which names the symptom and not
-// the cause, and leaves the operator to hand-edit the bundle.
 func retireInactivePhases(dir string) *core.RefusalError {
 	stale, err := stalePhaseArtifacts(dir)
 	if err != nil {
@@ -172,9 +138,6 @@ func retireInactivePhases(dir string) *core.RefusalError {
 	return nil
 }
 
-// stalePhaseArtifacts reports whether any phase directory is on disk. The
-// lookup runs through an opened root without following links, so a swapped
-// symlink cannot make the question about a directory outside the bundle.
 func stalePhaseArtifacts(dir string) (bool, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -193,9 +156,6 @@ func stalePhaseArtifacts(dir string) (bool, error) {
 	return false, nil
 }
 
-// retirementLocation retires the captured execution and names where it went. A
-// capture that already published its retirement keeps that location, so a
-// replacement that failed after the move starts over instead of stalling.
 func retirementLocation(captured *config.RunState, dir string) (string, *core.RefusalError) {
 	if captured.Execution != nil {
 		location, err := retireArtifacts(dir)
@@ -214,14 +174,8 @@ func damagedCapture() error {
 	return jq.NewErrf("automatic artifacts have no captured execution; restore run.json")
 }
 
-// supersededDir holds the executions earlier replacement runs retired.
 const supersededDir = "x-superseded"
 
-// retiredCapture reports whether a capture that lost its execution reference is
-// an already-retired one. A replacement launch can abort after the retirement
-// published, and re-running it then has to start over instead of asking for a
-// hand repair; a capture with no retirement marker or a live artifact is a
-// damaged execution and keeps its refusal.
 func retiredCapture(captured *config.RunState, dir string) bool {
 	if captured.Superseded == "" {
 		return false

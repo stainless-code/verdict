@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestRunLocalRefusesSymlinkedBundleDir proves fetch-local refuses a bundle
-// directory that is a symlink before the first write: controls.json, the diff,
-// and its sidecar would otherwise land in the link's target, outside the bundle
-// home.
 func TestRunLocalRefusesSymlinkedBundleDir(t *testing.T) {
 	target := symlinkedBundleTarget(t, "local-mine")
 	cmdr := stagedLocalCommander(t, cleanStagedDiff)
@@ -25,8 +21,6 @@ func TestRunLocalRefusesSymlinkedBundleDir(t *testing.T) {
 	assertSymlinkedBundleRefused(t, err, "local-mine", target)
 }
 
-// TestRunGitHubRefusesSymlinkedBundleDir proves the same refusal on the PR
-// fetch: the bundle directory is checked before the run's first write.
 func TestRunGitHubRefusesSymlinkedBundleDir(t *testing.T) {
 	target := symlinkedBundleTarget(t, "7")
 	cmdr := fetchHappyCommander(t)
@@ -36,9 +30,6 @@ func TestRunGitHubRefusesSymlinkedBundleDir(t *testing.T) {
 	assertSymlinkedBundleRefused(t, err, "7", target)
 }
 
-// symlinkedBundleTarget chdirs into a fresh root whose state home carries name
-// as a symlink to a sibling directory, returning the link target a bundle write
-// would land in.
 func symlinkedBundleTarget(t *testing.T, name string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -57,7 +48,6 @@ func symlinkedBundleTarget(t *testing.T, name string) string {
 	return target
 }
 
-// assertSymlinkedBundleRefused pins the typed refusal and the untouched target.
 func assertSymlinkedBundleRefused(t *testing.T, err error, name, target string) {
 	t.Helper()
 	ref, ok := errors.AsType[*core.RefusalError](err)

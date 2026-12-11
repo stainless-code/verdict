@@ -16,11 +16,6 @@ import (
 
 const suffixSelected = "/selected.json"
 
-// writeSelected records the reaction-scoped fix selection beside the bundle:
-// the finding sigs whose posted root comment carries a human 👍. A failed
-// reaction read keeps whatever selection the previous fetch wrote — a partial
-// read must never narrow the scope — and no 👍 at all leaves no file, because
-// an empty selection would claim a scope nobody asked for.
 func writeSelected(ctx context.Context, r *session, dir, repo, pr, inlineBody string) *core.RefusalError {
 	comments, ok := decodeComments(inlineBody)
 	if !ok {
@@ -51,8 +46,6 @@ func writeSelected(ctx context.Context, r *session, dir, repo, pr, inlineBody st
 	return nil
 }
 
-// discardSelected removes a stale selection so a bundle never keeps claiming
-// a scope the current reactions no longer name.
 func discardSelected(dir string) *core.RefusalError {
 	path := dir + suffixSelected
 	if err := storepath.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -62,8 +55,6 @@ func discardSelected(dir string) *core.RefusalError {
 	return nil
 }
 
-// decodeComments reads the review-comment array fetch already wrote to
-// inline.json; an unreadable body reports false so the selection is untouched.
 func decodeComments(body string) ([]any, bool) {
 	doc, err := jq.Decode([]byte(body))
 	if err != nil {
@@ -73,8 +64,6 @@ func decodeComments(body string) ([]any, bool) {
 	return comments, ok
 }
 
-// reactionRead reads one paginated GitHub endpoint through the run's bounded
-// host client, flattening every page.
 func (s *session) reactionRead(ctx context.Context, endpoint string) ([]any, bool) {
 	res, err := s.ghFetch(ctx, ghCmdAPI, endpoint, flagPaginate, "--slurp")
 	if err != nil {

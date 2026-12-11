@@ -10,15 +10,13 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// AzurePR is one pull request's live read surface for the gates: the same
-// `az rest` transport, completeness rules and org allowlist post uses.
+// AzurePR is one pull request's live read surface for the gates.
 type AzurePR struct {
 	cmdr   Commander
 	target azure.Target
 }
 
-// OpenAzure validates the target before any `az` call is spawned or any token
-// is bought: the organization allowlist runs first.
+// OpenAzure validates the target before any `az` call is spawned.
 func OpenAzure(cmdr Commander, env map[string]string, repo, pr string) (*AzurePR, *core.RefusalError) {
 	target, ref := azure.Resolve(env, repo, pr)
 	if ref != nil {
@@ -27,9 +25,7 @@ func OpenAzure(cmdr Commander, env map[string]string, repo, pr string) (*AzurePR
 	return &AzurePR{cmdr: cmdr, target: target}, nil
 }
 
-// Pull reads the pull request. A state the host does not define is an error,
-// never a default. stderr is the host's own words for the caller that stages
-// them.
+// Pull reads the pull request.
 func (a *AzurePR) Pull(ctx context.Context) (doc azure.PullDoc, stderr string, err error) {
 	raw, stderr, err := azureRead(ctx, a.cmdr, a.target.PullURL())
 	if err != nil {
@@ -42,10 +38,8 @@ func (a *AzurePR) Pull(ctx context.Context) (doc azure.PullDoc, stderr string, e
 	return doc, stderr, nil
 }
 
-// Head names the head the gates compare: the commit the merge was last
-// computed for, and only while it is also the newest iteration's source.
-// A pull request in motion has no head, which reads as an empty string and
-// never as an error.
+// Head names the head the gates compare. A pull request in motion has no head,
+// which reads as an empty string and never as an error.
 func (a *AzurePR) Head(ctx context.Context, doc *azure.PullDoc) (head string, latest azure.Iteration, err error) {
 	latest, err = a.latestIteration(ctx)
 	if err != nil {
@@ -68,7 +62,7 @@ func (a *AzurePR) latestIteration(ctx context.Context) (azure.Iteration, error) 
 
 // CI reads the statuses and the policy evaluations of one pull request and
 // folds them onto checks. unknown is the reason the whole read cannot be
-// trusted, when it cannot. A failed, cut or shapeless read is an error.
+// trusted.
 func (a *AzurePR) CI(ctx context.Context, doc *azure.PullDoc) (checks []azure.Check, unknown string, err error) {
 	latest, err := a.latestIteration(ctx)
 	if err != nil {
@@ -77,9 +71,7 @@ func (a *AzurePR) CI(ctx context.Context, doc *azure.PullDoc) (checks []azure.Ch
 	return a.CIAt(ctx, doc, latest)
 }
 
-// CIAt is CI for a caller that already read the newest iteration, which is
-// what Head returns. The head is still tied here: the document's head must be
-// that iteration's source, or nothing is read.
+// CIAt is CI for a caller that already read the newest iteration.
 func (a *AzurePR) CIAt(ctx context.Context, doc *azure.PullDoc, latest azure.Iteration) (checks []azure.Check, unknown string, err error) {
 	if why := azure.CIUnknown(doc, latest); why != "" {
 		return nil, why, nil
@@ -136,15 +128,12 @@ func (a *AzurePR) Reviewers(ctx context.Context) ([]azure.Reviewer, error) {
 	return rows, nil
 }
 
-// Threads reads every thread as the host gives it, for a caller that matches
-// on the raw rows.
+// Threads reads every thread as the host gives it.
 func (a *AzurePR) Threads(ctx context.Context) ([]map[string]any, error) {
 	return azureThreadList(ctx, a.cmdr, a.target)
 }
 
-// ChangedFiles lists the files the commits between two heads touched. Only
-// whole commit ids reach the URL, and a compare the host says it cut short is
-// an error.
+// ChangedFiles lists the files the commits between two heads touched.
 func (a *AzurePR) ChangedFiles(ctx context.Context, from, to string) ([]string, error) {
 	url, ok := a.target.DiffURL(from, to)
 	if !ok {
@@ -161,14 +150,8 @@ func (a *AzurePR) ChangedFiles(ctx context.Context, from, to string) ([]string, 
 	return files, nil
 }
 
-// azureThreadStatusFixed is the status a resolve writes: the documented
-// "resolved" value.
 const azureThreadStatusFixed = "fixed"
 
-// resolveThread closes one thread as fixed. Every part of the target is
-// checked before the first `az` call, so a bad org, project, repository, pull
-// request or thread id never costs a token. The answer is read back: a write
-// the host acknowledged with another status is not a resolve.
 func (azureHost) resolveThread(ctx context.Context, cmdr Commander, env map[string]string,
 	repo, pr, threadID string,
 ) error {
@@ -190,15 +173,12 @@ func (azureHost) resolveThread(ctx context.Context, cmdr Commander, env map[stri
 	return nil
 }
 
-// showsFixed reports an answer that names this thread and says it is fixed.
 func showsFixed(stdout, threadID string) bool {
 	var answer map[string]any
 	return json.Unmarshal([]byte(stdout), &answer) == nil &&
 		azure.ThreadID(answer) == threadID && azure.Status(answer) == azureThreadStatusFixed
 }
 
-// replyThread answers one thread's root comment. The thread and the comment it
-// answers are both checked before the first `az` call.
 func (azureHost) replyThread(ctx context.Context, cmdr Commander, env map[string]string,
 	repo, pr, rootID, threadID, body string,
 ) (string, error) {
@@ -222,8 +202,6 @@ func (azureHost) replyThread(ctx context.Context, cmdr Commander, env map[string
 	return replyID(res.Stdout)
 }
 
-// azureThreadTarget resolves the pull position and builds one thread URL
-// under it.
 func azureThreadTarget(
 	env map[string]string, repo, pr, threadID string, build func(azure.Target, string) (string, bool),
 ) (string, *core.RefusalError) {
@@ -238,7 +216,6 @@ func azureThreadTarget(
 	return url, nil
 }
 
-// azureThreadRefusal names a refused thread write.
 func azureThreadRefusal(what, threadID, reason string) *core.RefusalError {
 	return &core.RefusalError{Code: codeThreadsFailed, Message: core.Msgf("azure %s %s: %s", what, threadID, reason)}
 }

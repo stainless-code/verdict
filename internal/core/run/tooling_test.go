@@ -9,23 +9,15 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// optIn gives a request the opt-ins its agent reviews only on, a
-// settings-defined one included, for tests of what happens after that.
 func optIn(req *core.RunRequest) {
 	def, ok := lookupAgent(req.Agent)
 	req.AllowShell = !ok || def.Tooling.Refusal() != ""
 	req.AllowAgentShell = true
 }
 
-// openCodeAgent is the settings that deny opencode's model its shell, set
-// beside the tooling switches in the same variable.
 const openCodeAgent = `"agent":{"verdict-review":{"mode":"primary","permission":{"bash":"deny","task":"deny"}}},` +
 	`"default_agent":"verdict-review"`
 
-// TestReviewTurnsAgentToolingOff pins each row's tooling switch, set over
-// whatever the operator's environment says, on the launch and on the identity
-// probe, which is not sandboxed. A settings object keeps the operator's other
-// keys.
 func TestReviewTurnsAgentToolingOff(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -69,8 +61,6 @@ func TestReviewTurnsAgentToolingOff(t *testing.T) {
 	}
 }
 
-// TestAllowShellLeavesAgentToolingAlone proves the opt-in hands the CLI its
-// own tooling back with the shell.
 func TestAllowShellLeavesAgentToolingAlone(t *testing.T) {
 	t.Parallel()
 	for agent, have := range map[string]string{
@@ -90,7 +80,6 @@ func TestAllowShellLeavesAgentToolingAlone(t *testing.T) {
 	}
 }
 
-// toolingRun reviews as agent with the operator's environment holding have.
 func toolingRun(t *testing.T, name, probeMatch, have string, shell bool) *probingAgent {
 	t.Helper()
 	root := confinedRoot(t)
@@ -105,9 +94,6 @@ func toolingRun(t *testing.T, name, probeMatch, have string, shell bool) *probin
 	return agent
 }
 
-// TestReviewDeniesClaudeItsLanguageServers pins the two flags that keep
-// claude from starting one: the denial names the tool, and the write grant
-// covers no file a language server serves.
 func TestReviewDeniesClaudeItsLanguageServers(t *testing.T) {
 	t.Parallel()
 	argv := toolingRun(t, "claude", "", "UNRELATED=1", false).launches()[0].Argv
@@ -121,8 +107,6 @@ func TestReviewDeniesClaudeItsLanguageServers(t *testing.T) {
 	}
 }
 
-// TestReviewRefusesSettingsThatCannotBeSwitched proves a settings variable
-// verdict cannot turn tooling off in stops the review: nothing starts.
 func TestReviewRefusesSettingsThatCannotBeSwitched(t *testing.T) {
 	t.Parallel()
 	for _, have := range []string{`[1]`, `null`, `{"lsp":`, `{} {}`, `{/* JSONC */}`} {
@@ -150,8 +134,6 @@ func assertUnswitchable(t *testing.T, have string) {
 	}
 }
 
-// TestSettingsOffKeepsNestedOrder proves the operator's other values keep
-// their own key order, which a permission table reads as precedence.
 func TestSettingsOffKeepsNestedOrder(t *testing.T) {
 	t.Parallel()
 	got, err := settingsOff(`{"permission": {"z": "deny", "a": "allow"}, "n": 12345678901234567890}`, []string{"lsp"})
@@ -161,8 +143,6 @@ func TestSettingsOffKeepsNestedOrder(t *testing.T) {
 	}
 }
 
-// TestEnvValueReadsTheEntryAChildWould pins the last entry winning, and the
-// name's case counting only where the platform reads it.
 func TestEnvValueReadsTheEntryAChildWould(t *testing.T) {
 	t.Parallel()
 	env := []string{"NAME=first", "NAME=second", "name=third"}
@@ -174,12 +154,9 @@ func TestEnvValueReadsTheEntryAChildWould(t *testing.T) {
 	}
 }
 
-// TestReviewNeedsAnOptInForToolingNothingTurnsOff pins the refusal, before
-// anything starts, its identity probe included.
 func TestReviewNeedsAnOptInForToolingNothingTurnsOff(t *testing.T) {
 	t.Parallel()
 	const tail = "; a review with the shell denied starts no tooling that runs code from the reviewed tree"
-	// Every verb takes both opt-ins, so a row that needs both says so at once.
 	const shell = " (its model also has a shell a review cannot deny, which needs --allow-agent-shell)"
 	for _, tc := range []struct {
 		agent string
@@ -226,9 +203,6 @@ func assertLaunches(t *testing.T, name string, shell, printOnly bool, want int) 
 	}
 }
 
-// TestAllowAgentToolingAcceptsTheRowAndNothingElse proves the narrow opt-in
-// launches a refused row with a warning, keeping its shell denial and every
-// switch another row has.
 func TestAllowAgentToolingAcceptsTheRowAndNothingElse(t *testing.T) {
 	t.Parallel()
 	bob := toolingOptInRun(t, "bob", "UNRELATED=1")
@@ -266,7 +240,6 @@ func toolingOptInRun(t *testing.T, name, have string) toolingOptIn {
 	return toolingOptIn{agent: agent, warnings: resp.Warnings}
 }
 
-// optInRun reviews as name, a shipped row or the settings-defined "local".
 func optInRun(t *testing.T, name string, shell, printOnly bool) (*core.RefusalError, *probingAgent) {
 	t.Helper()
 	root := confinedRoot(t)

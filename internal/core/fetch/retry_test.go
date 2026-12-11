@@ -12,9 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/retry"
 )
 
-// TestFetchRetriesInternalError proves fetch now shares post's transient set:
-// gh's internal-error retry note runs the full attempt budget instead of
-// failing on the first call.
 func TestFetchRetriesInternalError(t *testing.T) {
 	t.Parallel()
 	const argv = "gh\x00api\x00user"
@@ -39,8 +36,6 @@ func TestFetchRetriesInternalError(t *testing.T) {
 	}
 }
 
-// TestFetchRetryAtOnExhaustion proves an exhausted retryable fetch carries
-// the next retry time onto its typed refusal, using the injected clock.
 func TestFetchRetryAtOnExhaustion(t *testing.T) {
 	t.Parallel()
 	const argv = "gh\x00api\x00user"
@@ -66,8 +61,6 @@ func TestFetchRetryAtOnExhaustion(t *testing.T) {
 	}
 }
 
-// TestFetchRetryCanceledDuringBackoff proves cancellation ends the wait at
-// once and maps to the cancel refusal instead of a fetch-failed one.
 func TestFetchRetryCanceledDuringBackoff(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -91,26 +84,20 @@ func TestFetchRetryCanceledDuringBackoff(t *testing.T) {
 	}
 }
 
-// cancelCommander cancels the run inside its first failed spawn, so the
-// backoff sees a dead context before it can sleep.
 type cancelCommander struct {
 	cancel context.CancelFunc
 	stderr string
 	calls  int
 }
 
-// Run cancels and reports one retryable failure.
 func (c *cancelCommander) Run(context.Context, *core.Command) (core.Result, error) {
 	c.calls++
 	c.cancel()
 	return core.Result{Stderr: c.stderr}, errors.New("exit 1")
 }
 
-// LookPath reports every tool present.
 func (c *cancelCommander) LookPath(string) error { return nil }
 
-// TestFetchDoesNotRetryPlainFailure proves a plain auth failure still fails
-// on the first attempt: only the shared transient set retries.
 func TestFetchDoesNotRetryPlainFailure(t *testing.T) {
 	t.Parallel()
 	const argv = "gh\x00api\x00user"

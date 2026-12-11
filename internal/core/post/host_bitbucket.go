@@ -17,37 +17,22 @@ import (
 )
 
 // Bitbucket Cloud has no CLI: every read and write is one API call through
-// `curl`, like Forgejo. The write replays three primitives in GitLab's
-// order — one inline comment per finding, the summary comment, then the
-// approval last — because Bitbucket takes no atomic review and its
-// approval carries no commit pin.
+// `curl`. It takes no atomic review, and its approval carries no commit pin.
 const (
-	// bitbucketSideLeft is the payload's old-side marker (`side: "LEFT"`).
 	bitbucketSideLeft = "LEFT"
 
-	// bitbucketFlagFollow tells a paged comment read to follow the next
-	// URL's redirect, matching the fetch comment walk.
 	bitbucketFlagFollow = "-sfL"
 
-	// fieldID is the comment row's numeric id, as the wire spells it.
 	fieldID = "id"
 
-	// bitbucketStateCommented is the receipt state a Bitbucket approval
-	// that did not fire records.
 	bitbucketStateCommented = "commented"
 
-	// bitbucketStatusOKMin and bitbucketStatusOKMax bound a 2xx answer.
 	bitbucketStatusOKMin = 200
 	bitbucketStatusOKMax = 299
 
-	// bitbucketMaxCommentPages bounds the comment-list walk so a next
-	// cursor that never stops cannot loop forever.
 	bitbucketMaxCommentPages = 1000
 )
 
-// Bitbucket-specific refusals. A reason recorded through postFailure reads
-// inside msgPostFailed; a sentence recorded through postRefusal is the
-// whole message.
 const (
 	msgBitbucketPayload     = "bitbucket post payload unreadable"
 	msgBitbucketLost        = "bitbucket did not answer — the review may exist; check the PR before re-running"
@@ -70,26 +55,18 @@ const (
 		"or nothing; a request for changes posts as findings plus a summary note"
 )
 
-// bitbucketHost is the `curl` host for Bitbucket Cloud.
 type bitbucketHost struct{}
 
 func (bitbucketHost) tool() string { return toolCurl }
 
-// auth gates the environment before the first call.
 func (bitbucketHost) auth(env map[string]string) *core.RefusalError {
 	return bitbucket.Auth(env)
 }
 
-// bitbucketRefusalOf re-states the shared package's refusal as this
-// package's own, so the published code and the operator sentence cross
-// the seam unchanged and stay inspectable without a wrap.
 func bitbucketRefusalOf(ref *core.RefusalError) *core.RefusalError {
 	return &core.RefusalError{Code: ref.Code, Message: core.Msgf("%s", core.Trusted(ref.Message))}
 }
 
-// bitbucketPostPayload is the part of the hosted payload a Bitbucket
-// write reads: the summary body, the binding event, the reviewed head,
-// and the inline findings that survive the anchor rules.
 type bitbucketPostPayload struct {
 	body     string
 	event    string
@@ -99,8 +76,6 @@ type bitbucketPostPayload struct {
 	warnings []string
 }
 
-// bitbucketComment is one finding reduced to what a Bitbucket comment
-// needs: a path, a body, and the line on one side.
 type bitbucketComment struct {
 	path  string
 	body  string
@@ -109,17 +84,11 @@ type bitbucketComment struct {
 	start int
 }
 
-// bitbucketHTTP is one `curl -i` answer: the status code and whatever
-// follows the headers. Bitbucket writes answer 201, and the approval
-// answers 204 with no body.
 type bitbucketHTTP struct {
 	body   string
 	status int
 }
 
-// post replays one payload: inline comments, the summary comment, then
-// the approval last. Nothing there is atomic, so a mid-way failure names
-// what landed and is never replayed.
 func (bitbucketHost) post(ctx context.Context, cmdr Commander, env map[string]string,
 	caps core.HostCapabilities, repo, pr, dir, payload string,
 ) postAttempt {
@@ -156,8 +125,6 @@ func (bitbucketHost) post(ctx context.Context, cmdr Commander, env map[string]st
 	return resAttempt
 }
 
-// bitbucketPostHead runs the pre-write guards: the reviewed commit, a
-// known event, and — for an approval — a live head that still matches.
 func bitbucketPostHead(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base string,
 	part *bitbucketPostPayload, dir string,
@@ -179,11 +146,6 @@ func bitbucketPostHead(
 	return live, postAttempt{}, true
 }
 
-// bitbucketCheckHead holds the live head to what the payload reviewed: an
-// approval needs a whole head equal to it, and any post needs the bundle and
-// the host to spell the head the same way, because the duplicate check
-// compares heads exactly. The publication read is held to the same spelling by
-// [bitbucketHeadSpelling], so the two reads and the bundle name one head.
 func bitbucketCheckHead(part *bitbucketPostPayload, head, dir string) (postAttempt, bool) {
 	if part.event == eventApprove && !bitbucket.WholeHash(head) {
 		return postRefusal(dir, msgBitbucketHeadUnknown, part.warnings), false
@@ -198,10 +160,6 @@ func bitbucketCheckHead(part *bitbucketPostPayload, head, dir string) (postAttem
 	return postAttempt{}, true
 }
 
-// bitbucketHeadSpelling refuses two heads spelled unlike each other, one
-// abbreviated and one whole: a hash prefix is never matched, so a duplicate
-// check could not tell whether a comment already landed. Two heads spelled the
-// same way compare exactly, and a moved head is the drift check's.
 func bitbucketHeadSpelling(bundle, live string) *core.RefusalError {
 	if bitbucket.WholeHash(bundle) == bitbucket.WholeHash(live) {
 		return nil
@@ -209,16 +167,11 @@ func bitbucketHeadSpelling(bundle, live string) *core.RefusalError {
 	return &core.RefusalError{Code: codePostFailed, Message: msgBitbucketHeadSpelling}
 }
 
-// bitbucketPR is the slice of one PR read a post needs: the live head
-// the approval is pinned to, and the page URL the receipt records.
 type bitbucketPR struct {
 	head    string
 	htmlURL string
 }
 
-// bitbucketPRRead reads the live PR once and hands back the head with the
-// page URL, so a caller that owns the .post.err sidecar can record the
-// host's own words.
 func bitbucketPRRead(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential,
 	base, dir string, warnings []string,
@@ -242,8 +195,6 @@ func bitbucketPRRead(
 	return bitbucketPR{head: head, htmlURL: bitbucket.DecodePullHTML(raw)}, postAttempt{}, true
 }
 
-// shortOrUnknown shortens one SHA for an operator sentence. The live head is
-// the host's text, so it is folded onto the sentence's line.
 func shortOrUnknown(sha string) string {
 	if sha == "" {
 		return "unknown"
@@ -251,9 +202,6 @@ func shortOrUnknown(sha string) string {
 	return untrusted.Line(readcommon.ShortSHA(sha))
 }
 
-// bitbucketInlineComments posts one anchored comment per finding in
-// payload order and stops at the first failure; the caller's retry
-// policy reads the landed count instead of replaying it.
 func bitbucketInlineComments(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base string,
 	part *bitbucketPostPayload, dir string, warnings []string,
@@ -271,8 +219,6 @@ func bitbucketInlineComments(
 	return len(part.comments), links, postAttempt{}, true
 }
 
-// bitbucketInlineBody renders one inline comment: a new-side `to` or an
-// old-side `from`, never both.
 func bitbucketInlineBody(c bitbucketComment) string {
 	inline := jq.NewObj(fieldPath, c.path)
 	if c.left {
@@ -283,8 +229,6 @@ func bitbucketInlineBody(c bitbucketComment) string {
 	return jq.NewObj("content", jq.NewObj("raw", c.body), "inline", inline).MarshalPretty()
 }
 
-// bitbucketInlineLink reads the created comment's page back into the
-// summary links.
 func bitbucketInlineLink(c bitbucketComment, created *bitbucket.Comment) summaryInlineLink {
 	link := summaryInlineLink{Path: c.path, Line: c.line, Body: c.body}
 	if created.Links.HTML.Href != "" {
@@ -293,9 +237,6 @@ func bitbucketInlineLink(c bitbucketComment, created *bitbucket.Comment) summary
 	return link
 }
 
-// bitbucketSummaryLeg posts the summary comment that carries the review
-// body, after the inline comments landed. An empty body posts nothing:
-// a follow-up part carries its own header and no marker to restore.
 func bitbucketSummaryLeg(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base string,
 	part *bitbucketPostPayload, posted int, dir string, warnings []string,
@@ -312,11 +253,6 @@ func bitbucketSummaryLeg(
 	return created, postAttempt{}, true
 }
 
-// bitbucketApproveLeg performs the approval a bound APPROVE payload
-// carries, and only on a host whose capability advertises it: a host
-// that cannot approve has already warned that the verdict did not bind.
-// The PR head was read above, so an approval never lands on a head this
-// review never covered.
 func bitbucketApproveLeg(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base string,
 	caps core.HostCapabilities, part *bitbucketPostPayload, dir string, warnings []string,
@@ -331,10 +267,6 @@ func bitbucketApproveLeg(
 	return true, postAttempt{}, true
 }
 
-// bitbucketApproveCall submits the binding approval. Bitbucket takes no
-// commit pin, so the caller pinned the head by reading the PR first; a
-// head that moved since the read still fails the approval rather than
-// covering unreviewed code.
 func bitbucketApproveCall(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, base, dir string,
 	warnings []string, landed, total int,
@@ -361,9 +293,6 @@ func bitbucketApproveCall(
 	return answer, postAttempt{}, true
 }
 
-// bitbucketCommentWrite posts one comment document and decodes the
-// created comment. A failure is partial once any earlier write landed,
-// so a replay never duplicates the landed prefix.
 func bitbucketCommentWrite(
 	ctx context.Context, cmdr Commander, auth curlauth.Credential, url, body, dir string,
 	warnings []string, landed, total int,
@@ -393,13 +322,10 @@ func bitbucketCommentWrite(
 	return created, postAttempt{}, true
 }
 
-// bitbucketOK reports a 2xx answer.
 func bitbucketOK(status int) bool {
 	return status >= bitbucketStatusOKMin && status <= bitbucketStatusOKMax
 }
 
-// bitbucketProgress names what a stopped replay already wrote, so a
-// re-run is a known duplicate instead of a surprise.
 func bitbucketProgress(landed, total int) []string {
 	if landed == 0 {
 		return nil
@@ -408,9 +334,6 @@ func bitbucketProgress(landed, total int) []string {
 		"bitbucket post stopped after %d of %d anchored comment(s) — a re-run reposts them", landed, total)}
 }
 
-// bitbucketFailureReason prefers the host's own message, then its
-// stderr, then the status line, so a refusal never quotes an empty
-// reason.
 func bitbucketFailureReason(res core.Result, answer bitbucketHTTP) string {
 	if message := bitbucketMessage(answer.body); message != "" {
 		return message
@@ -421,8 +344,6 @@ func bitbucketFailureReason(res core.Result, answer bitbucketHTTP) string {
 	return "HTTP " + strconv.Itoa(answer.status)
 }
 
-// bitbucketMessage reads the `message` or `error` field of a Bitbucket
-// error body.
 func bitbucketMessage(body string) string {
 	doc, err := jq.Decode([]byte(body))
 	if err != nil {
@@ -439,8 +360,7 @@ func bitbucketMessage(body string) string {
 }
 
 // parseBitbucketResponse reads the status code out of the last status line of
-// one `curl -i` document, so a proxy's tunnel answer never stands for the
-// host's.
+// one `curl -i` document: a proxy's tunnel answer comes first.
 func parseBitbucketResponse(raw string) (bitbucketHTTP, bool) {
 	head, body := curlauth.FinalResponse(strings.ReplaceAll(raw, "\r\n", "\n"))
 	fields := strings.Fields(strings.SplitN(head, "\n", 2)[0])
@@ -454,11 +374,9 @@ func parseBitbucketResponse(raw string) (bitbucketHTTP, bool) {
 	return bitbucketHTTP{status: status, body: body}, true
 }
 
-// bitbucketMethodArgv is one write a Bitbucket post makes: an explicit
-// method, both headers, and the JSON body on stdin. `-i` carries the
-// status line and the host's own error body on stdout where `-f` would
-// throw both away on 4xx. The credential comes from a 0600 file because
-// stdin already carries the body.
+// bitbucketMethodArgv is one write a Bitbucket post makes. `-i` carries the
+// status line and the host's own error body where `-f` would throw both away
+// on 4xx.
 func bitbucketMethodArgv(auth curlauth.Credential, method, url string) (argv []string, cleanup func(), err error) {
 	argv, cleanup, err = auth.FileArgv(curlShowStatus, curlInclude, "-H", curlJSONHeader,
 		curlRequest, method, curlDataBinary, curlStdin, url)
@@ -468,22 +386,16 @@ func bitbucketMethodArgv(auth curlauth.Credential, method, url string) (argv []s
 	return append([]string{toolCurl}, argv...), cleanup, nil
 }
 
-// bitbucketReadArgv is one authenticated GET, in fetch's shape: curl
-// reads the credential from stdin.
 func bitbucketReadArgv(auth curlauth.Credential, url string) (argv []string, stdin string) {
 	argv, stdin = auth.StdinArgv("-sf", url)
 	return append([]string{toolCurl}, argv...), stdin
 }
 
-// bitbucketFollowArgv is one authenticated GET that follows the next
-// URL's redirect.
 func bitbucketFollowArgv(auth curlauth.Credential, url string) (argv []string, stdin string) {
 	argv, stdin = auth.StdinArgv(bitbucketFlagFollow, url)
 	return append([]string{toolCurl}, argv...), stdin
 }
 
-// bitbucketCall runs one Bitbucket write and seals a spawn failure; the
-// caller reports the result's own stdout and stderr.
 func bitbucketCall(ctx context.Context, cmdr Commander, argv []string, body string) (core.Result, error) {
 	cmd := &core.Command{Argv: argv}
 	if body != "" {
@@ -496,9 +408,6 @@ func bitbucketCall(ctx context.Context, cmdr Commander, argv []string, body stri
 	return res, nil
 }
 
-// bitbucketRead runs one authenticated GET and hands back the body with
-// the host's stderr, so a caller that owns the recheck sidecar records
-// the host's own words.
 func bitbucketRead(ctx context.Context, cmdr Commander, auth curlauth.Credential, url string) (body, stderr string, err error) {
 	if cmdr == nil {
 		return "", errNoCommander.Error(), errNoCommander
@@ -507,8 +416,6 @@ func bitbucketRead(ctx context.Context, cmdr Commander, auth curlauth.Credential
 	return bitbucketCapture(ctx, cmdr, argv, stdin)
 }
 
-// bitbucketCapture runs one read. A capture cut at its cap is refused outright
-// rather than left to whether the remainder still parses.
 func bitbucketCapture(ctx context.Context, cmdr Commander, argv []string, stdin string) (body, stderr string, err error) {
 	res, err := runReadRetry(ctx, cmdr, &core.Command{Argv: argv, Stdin: strings.NewReader(stdin)})
 	if err != nil {
@@ -520,7 +427,6 @@ func bitbucketCapture(ctx context.Context, cmdr Commander, argv []string, stdin 
 	return res.Stdout, res.Stderr, nil
 }
 
-// bitbucketFollowRead runs one authenticated GET that follows redirects.
 func bitbucketFollowRead(ctx context.Context, cmdr Commander, auth curlauth.Credential, url string) (body, stderr string, err error) {
 	if cmdr == nil {
 		return "", errNoCommander.Error(), errNoCommander
@@ -529,8 +435,6 @@ func bitbucketFollowRead(ctx context.Context, cmdr Commander, auth curlauth.Cred
 	return bitbucketCapture(ctx, cmdr, argv, stdin)
 }
 
-// bitbucketSelfLogin reads the login the authorship gate compares
-// against.
 func bitbucketSelfLogin(ctx context.Context, cmdr Commander, auth curlauth.Credential) (threadscore.Identity, error) {
 	raw, _, err := bitbucketRead(ctx, cmdr, auth, bitbucket.UserURL())
 	if err != nil {
@@ -543,14 +447,11 @@ func bitbucketSelfLogin(ctx context.Context, cmdr Commander, auth curlauth.Crede
 	return threadscore.Identity{Login: user.Login(), ID: user.UUID, ByID: true}, nil
 }
 
-// bitbucketCommentList reads every comments page.
 func bitbucketCommentList(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) ([]map[string]any, error) {
 	items, _, err := bitbucketList(ctx, cmdr, auth, base, bitbucket.CommentsURL(base))
 	return items, err
 }
 
-// liveSHA reads the PR's current head from the same payload fetch
-// records, so the drift check costs one read and no new logic.
 func (bitbucketHost) liveSHA(ctx context.Context, cmdr Commander, env map[string]string, repo, pr string) (string, error) {
 	auth, base, ref := bitbucket.Resolve(env, repo, pr)
 	if ref != nil {
@@ -563,8 +464,6 @@ func (bitbucketHost) liveSHA(ctx context.Context, cmdr Commander, env map[string
 	return bitbucketHeadRead(ctx, cmdr, auth, base, raw)
 }
 
-// selfLogin reads the token user's login, which the authorship gate
-// compares against the bundle author.
 func (bitbucketHost) selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (threadscore.Identity, error) {
 	auth, _, ref := bitbucket.APIBase(env)
 	if ref != nil {
@@ -573,8 +472,6 @@ func (bitbucketHost) selfLogin(ctx context.Context, cmdr Commander, env map[stri
 	return bitbucketSelfLogin(ctx, cmdr, auth)
 }
 
-// bitbucketCommentSkipped reports a deleted or unsubmitted comment: a
-// draft never counts as a thread.
 func bitbucketCommentSkipped(m map[string]any) bool {
 	if deleted, ok := m["deleted"].(bool); ok && deleted {
 		return true
@@ -583,13 +480,6 @@ func bitbucketCommentSkipped(m map[string]any) bool {
 	return ok && pending
 }
 
-// publication reads one paged comment list and splits it into the
-// duplicate-check reviews (general comments, whose bodies carry the
-// payload marker) and the inline comments the missing check pairs
-// against. An inline anchor carries no host head, so a non-outdated
-// anchor reads on the live head — which is the reviewed head on a
-// same-head repost — while an outdated anchor is stale and stays
-// unpaired so the repost lands instead of reading as duplicate.
 func (bitbucketHost) publication(ctx context.Context, cmdr Commander, env map[string]string, repo, pr string) (remotePublication, error) {
 	auth, base, ref := bitbucket.Resolve(env, repo, pr)
 	if ref != nil {
@@ -599,8 +489,6 @@ func (bitbucketHost) publication(ctx context.Context, cmdr Commander, env map[st
 	if err != nil {
 		return remotePublication{}, err
 	}
-	// An unresolved head keeps the host's own spelling, which is what a bundle
-	// captured under the same failure recorded.
 	head, herr := bitbucketHeadRead(ctx, cmdr, auth, base, raw)
 	if herr != nil {
 		head = bitbucket.DecodePull(raw).Source.Commit.Hash
@@ -614,8 +502,6 @@ func (bitbucketHost) publication(ctx context.Context, cmdr Commander, env map[st
 	return remote, nil
 }
 
-// bitbucketPublication splits one comment list into reviews and remote
-// comments in the shapes the shared duplicate and missing checks read.
 func bitbucketPublication(items []map[string]any, head string) remotePublication {
 	var remote remotePublication
 	for _, m := range items {
@@ -624,8 +510,6 @@ func bitbucketPublication(items []map[string]any, head string) remotePublication
 	return remote
 }
 
-// bitbucketPublicationItem routes one comment row to its side of the
-// publication.
 func bitbucketPublicationItem(remote *remotePublication, m map[string]any, head string) {
 	if bitbucketCommentSkipped(m) {
 		return
@@ -639,10 +523,6 @@ func bitbucketPublicationItem(remote *remotePublication, m map[string]any, head 
 	remote.reviews = append(remote.reviews, bitbucketReviewOf(m))
 }
 
-// translateBitbucketInline maps one Bitbucket inline row onto the
-// remote-comment shape the missing check pairs: a new-side `to` or an
-// old-side `from` becomes path, side, and line, and the body stays the
-// raw content. An outdated anchor stays unpaired.
 func translateBitbucketInline(m map[string]any, head string) (map[string]any, bool) {
 	inline, ok := m["inline"].(map[string]any)
 	if !ok || inline == nil || bitbucketInlineOutdated(inline) {
@@ -663,15 +543,11 @@ func translateBitbucketInline(m map[string]any, head string) (map[string]any, bo
 	return translated, true
 }
 
-// bitbucketInlineOutdated reports a stale anchor: the host moved it off
-// its line, so it stays unpaired for the repost.
 func bitbucketInlineOutdated(inline map[string]any) bool {
 	outdated, ok := inline["outdated"].(bool)
 	return ok && outdated
 }
 
-// bitbucketInlinePlaceable reads the anchor's place on the file: a path,
-// a side, and a 1-based line, or unplaceable.
 func bitbucketInlinePlaceable(inline map[string]any, body string) (string, string, int, bool) {
 	path, ok := inline["path"].(string)
 	if !ok || path == "" || body == "" {
@@ -684,8 +560,6 @@ func bitbucketInlinePlaceable(inline map[string]any, body string) (string, strin
 	return path, side, line, true
 }
 
-// bitbucketInlineSide reads the anchored line and its side: a new-side
-// `to` or an old-side `from`.
 func bitbucketInlineSide(inline map[string]any) (string, int) {
 	if to, ok := inline["to"].(float64); ok && to > 0 {
 		return "RIGHT", int(to)
@@ -697,9 +571,6 @@ func bitbucketInlineSide(inline map[string]any) (string, int) {
 	return "LEFT", int(from)
 }
 
-// bitbucketReviewOf maps one general comment onto the live-review
-// shape: the body carries the payload marker, and the marker head is
-// the reviewed head.
 func bitbucketReviewOf(m map[string]any) liveReview {
 	body := bitbucket.CommentBody(m)
 	_, head, _ := reviewMarker(body)
@@ -709,7 +580,6 @@ func bitbucketReviewOf(m map[string]any) liveReview {
 	}
 }
 
-// bitbucketCommentURL reads the comment's page URL.
 func bitbucketCommentURL(m map[string]any) string {
 	links, ok := m["links"].(map[string]any)
 	if !ok || links == nil {
@@ -726,7 +596,6 @@ func bitbucketCommentURL(m map[string]any) string {
 	return href
 }
 
-// strOf reads one string field, reporting "" when absent.
 func strOf(v any) string {
 	if s, ok := v.(string); ok {
 		return s
@@ -734,9 +603,6 @@ func strOf(v any) string {
 	return ""
 }
 
-// bitbucketReceiptObject is the accepted review in the receipt shape
-// post.json carries, matching what every host records: the summary
-// comment id, the verdict state, and the pull-request page.
 func bitbucketReceiptObject(pr *bitbucketPR, summary *bitbucket.Comment, approved bool) string {
 	state := bitbucketStateCommented
 	if approved {
@@ -799,8 +665,6 @@ func (bitbucketHost) updateSummaryComment(ctx context.Context, cmdr Commander, e
 	return bitbucketSummaryWrite(ctx, cmdr, auth, methodPut, base+bitbucket.CommentsPath+"/"+commentID, body)
 }
 
-// decodeBitbucketSummary translates one general comment row into the
-// summary shape pickSummaryTarget reads.
 func decodeBitbucketSummary(m map[string]any) (summaryRemoteComment, bool) {
 	id := bitbucket.CommentID(m)
 	if id == "" {
@@ -879,15 +743,6 @@ func (bitbucketHost) postedInlineURLs(ctx context.Context, cmdr Commander, env m
 	return out, nil
 }
 
-// parseBitbucketPayload reads the hosted payload and applies the v1
-// anchor rules: a finding with no placeable anchor cannot be placed and
-// is withheld, a LEFT anchor on a file the change deletes is withheld,
-// and a multi-line range is flattened to its end line. Every loss is
-// counted into an envelope warning, so a shorter review never lands
-// silently. newSide is the set of paths the change leaves at head; the
-// caller reads it first and refuses an unreadable bundle hunk index
-// before any write, rather than withholding every LEFT anchor as a
-// deleted file.
 func parseBitbucketPayload(payload string, newSide map[string]bool) (bitbucketPostPayload, bool) {
 	doc, err := jq.DecodeOrdered([]byte(payload))
 	if err != nil {
@@ -916,16 +771,12 @@ func parseBitbucketPayload(payload string, newSide map[string]bool) (bitbucketPo
 	return part, true
 }
 
-// bitbucketLosses is what the anchor rules withheld from one payload,
-// counted by rule.
 type bitbucketLosses struct {
 	dropped int
 	deleted int
 	multi   int
 }
 
-// bitbucketClass is what the anchor rules decide about one payload
-// comment.
 type bitbucketClass int
 
 const (
@@ -934,10 +785,6 @@ const (
 	bitbucketDelete
 )
 
-// bitbucketKeptComments applies the v1 anchor rules in order: a finding
-// with no placeable anchor cannot be placed at all, a LEFT anchor on a
-// file the change deletes cannot resolve, and a multi-line range is
-// flattened to its end line by the caller that writes the anchor.
 func bitbucketKeptComments(raw []any, newSide map[string]bool) ([]bitbucketComment, bitbucketLosses) {
 	kept := make([]bitbucketComment, 0, len(raw))
 	var losses bitbucketLosses
@@ -958,10 +805,6 @@ func bitbucketKeptComments(raw []any, newSide map[string]bool) ([]bitbucketComme
 	return kept, losses
 }
 
-// classifyBitbucketComment decides one payload comment: no placeable
-// anchor is dropped, a LEFT anchor on a path with no new-side row is a
-// deleted file, and everything else keeps the line the merge already
-// validated.
 func classifyBitbucketComment(raw any, newSide map[string]bool) (bitbucketComment, bitbucketClass) {
 	comment, ok := bitbucketCommentOf(raw)
 	switch {
@@ -974,9 +817,6 @@ func classifyBitbucketComment(raw any, newSide map[string]bool) (bitbucketCommen
 	}
 }
 
-// bitbucketCommentOf reduces one payload comment, reporting false when
-// the anchor cannot be placed: Bitbucket needs a path, a body, and a
-// 1-based line.
 func bitbucketCommentOf(raw any) (bitbucketComment, bool) {
 	m, ok := raw.(*jq.Obj)
 	if !ok || m == nil {
@@ -995,8 +835,6 @@ func bitbucketCommentOf(raw any) (bitbucketComment, bool) {
 	return comment, true
 }
 
-// bitbucketPath drops the diff's a/ or b/ prefix: Bitbucket matches a
-// comment path against the tree, where the prefix never appears.
 func bitbucketPath(path string) string {
 	for _, prefix := range []string{"a/", "b/"} {
 		if rest, ok := strings.CutPrefix(path, prefix); ok {
@@ -1006,10 +844,6 @@ func bitbucketPath(path string) string {
 	return path
 }
 
-// bitbucketNewSidePaths is the set of paths the change leaves at head,
-// read from the bundle's hunk index: a path with no NEW row exists only
-// on the old side. An unreadable index is an error, never an empty set:
-// an empty set would withhold every LEFT anchor as a deleted file.
 func bitbucketNewSidePaths(dir string) (map[string]bool, error) {
 	hs, err := hunks.Load(dir)
 	if err != nil {
@@ -1024,8 +858,6 @@ func bitbucketNewSidePaths(dir string) (map[string]bool, error) {
 	return paths, nil
 }
 
-// bitbucketAnchorWarnings states the anchor losses this payload takes,
-// one sentence per rule that fired.
 func bitbucketAnchorWarnings(losses bitbucketLosses) []string {
 	var warnings []string
 	for _, loss := range []struct {

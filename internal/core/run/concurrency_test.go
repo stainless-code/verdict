@@ -14,17 +14,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// phaseBarrierBound is how long one half of a pair waits for the other to enter
-// before the commander reports that the coordinator serialized them. It only
-// elapses on a serialized coordinator, and failing there beats hanging the
-// suite's own timeout.
 const phaseBarrierBound = 10 * time.Second
 
-// barrierCommander makes each phase pair overlap on purpose and lets the test
-// choose which half finishes first. Each half announces that it is inside the
-// launch, waits for its partner to be inside too, and the delayed half also
-// waits for the partner's launch to return, so the two workers' writes and
-// binds land in either order.
 type barrierCommander struct {
 	*phaseCommander
 	delay    map[string]string
@@ -51,7 +42,6 @@ func (b *barrierCommander) Run(ctx context.Context, cmd *core.Command) (core.Res
 	return result, err
 }
 
-// signal closes one phase's gate exactly once, whoever gets there first.
 func (b *barrierCommander) signal(gates map[string]chan struct{}, phase string) {
 	b.mu.Lock()
 	gate, ok := gates[phase]
@@ -67,8 +57,6 @@ func (b *barrierCommander) signal(gates map[string]chan struct{}, phase string) 
 	}
 }
 
-// await blocks until the named gate is closed, failing the test instead of
-// hanging when the coordinator never runs the two phases at once.
 func (b *barrierCommander) await(gates map[string]chan struct{}, name, phase string) {
 	b.mu.Lock()
 	gate, ok := gates[name]
@@ -84,8 +72,6 @@ func (b *barrierCommander) await(gates map[string]chan struct{}, name, phase str
 	}
 }
 
-// phasePartner names the phase a launch must overlap with: the other finder,
-// or the other cross check.
 func phasePartner(phase string) string {
 	switch phase {
 	case "x-finder-1":
@@ -100,8 +86,6 @@ func phasePartner(phase string) string {
 	return ""
 }
 
-// concurrentArtifacts is what one concurrent execution must produce, reduced to
-// the documents whose order a fan-in decides.
 type concurrentArtifacts struct {
 	findings  string
 	checks    string
@@ -110,9 +94,6 @@ type concurrentArtifacts struct {
 	artifacts []string
 }
 
-// boundArtifacts is every artifact both finders and both cross checks bind into
-// the launcher record. The digests move with the bundle's absolute paths and
-// launch timings; the set is the part a fan-in order must never change.
 var boundArtifacts = []string{
 	"PR.json", "context.txt", "controls.json", "full.diff", "hunks.tsv", "procedure.md", "review.json",
 	"roles.txt", "run.json", "source.json", "toc.txt", "verification/plan.json",
@@ -144,8 +125,6 @@ func TestCoordinatorRunsFindersAndCrossConcurrently(t *testing.T) {
 	}
 }
 
-// assertConcurrentOrder runs one finish order and compares it with the first
-// order's documents: the second execution must produce the very same ones.
 func assertConcurrentOrder(t *testing.T, index int, delay map[string]string, first *concurrentArtifacts) {
 	t.Helper()
 	got, warnings := runConcurrentExecution(t, delay)
@@ -160,9 +139,6 @@ func assertConcurrentOrder(t *testing.T, index int, delay map[string]string, fir
 	assertReplayedWarnings(t, warnings)
 }
 
-// runConcurrentExecution runs one two-finder execution whose phases overlap by
-// construction, and returns the documents the fan-in decides plus the warnings
-// the run reported.
 func runConcurrentExecution(t *testing.T, delay map[string]string) (concurrentArtifacts, []string) {
 	t.Helper()
 	req, base := coordinatorFixture(t)
@@ -180,9 +156,6 @@ func runConcurrentExecution(t *testing.T, delay map[string]string) (concurrentAr
 	return captureConcurrentArtifacts(t, base.dir), response.Warnings
 }
 
-// captureConcurrentArtifacts reduces one execution to the documents a fan-in
-// order would move: the aggregate review, the plan's checks, the cross
-// verdicts, and the manifest's artifact digests and failures.
 func captureConcurrentArtifacts(t *testing.T, dir string) concurrentArtifacts {
 	t.Helper()
 	review := readPhaseObject(t, filepath.Join(dir, "review.json"))
@@ -198,16 +171,11 @@ func captureConcurrentArtifacts(t *testing.T, dir string) concurrentArtifacts {
 	}
 }
 
-// sameConcurrent reports whether two executions produced the same documents.
 func sameConcurrent(a, b *concurrentArtifacts) bool {
 	return a.findings == b.findings && a.checks == b.checks && a.results == b.results &&
 		a.failures == b.failures && slices.Equal(a.artifacts, b.artifacts)
 }
 
-// artifactKeys lists the artifact paths the launcher record binds, sorted so
-// the comparison never depends on the map's iteration order. The record keys
-// them with the platform separator, so the collected paths are normalized to
-// slashes before they meet the literals below.
 func artifactKeys(t *testing.T, manifest *jq.Obj) []string {
 	t.Helper()
 	artifacts, ok := readcommon.FieldOf(manifest, "artifacts").(*jq.Obj)
@@ -222,9 +190,6 @@ func artifactKeys(t *testing.T, manifest *jq.Obj) []string {
 	return keys
 }
 
-// assertReplayedWarnings proves the two phases' buffered warnings came back in
-// index order, whatever order their launches finished in: each phase's own
-// `.run.out` is a directory, so each reports itself.
 func assertReplayedWarnings(t *testing.T, warnings []string) {
 	t.Helper()
 	if len(warnings) != 2 {
@@ -238,6 +203,4 @@ func assertReplayedWarnings(t *testing.T, warnings []string) {
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*barrierCommander) SimulatesProcesses() bool { return true }

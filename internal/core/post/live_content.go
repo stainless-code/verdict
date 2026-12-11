@@ -10,9 +10,6 @@ import (
 )
 
 type remotePublication struct {
-	// head is the head a host that resolves one read its comments against, ""
-	// where a comment row carries its own. The duplicate check compares it to
-	// the bundle's head exactly, so refreshRemote holds the two to one spelling.
 	head     string
 	reviews  []liveReview
 	comments []map[string]any

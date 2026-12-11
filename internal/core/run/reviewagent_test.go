@@ -12,10 +12,8 @@ import (
 	"github.com/stainless-code/verdict/internal/agentcatalog"
 )
 
-// launchName is the suffix a launch puts on verdict's review agent.
 var launchName = regexp.MustCompile(`verdict-review-[a-z2-7]{8}`)
 
-// unnamed is env with that suffix gone, for a test that pins the settings.
 func unnamed(env []string) []string {
 	out := make([]string, len(env))
 	for i, kv := range env {
@@ -24,7 +22,6 @@ func unnamed(env []string) []string {
 	return out
 }
 
-// reviewSettings is what a launch's settings variable says.
 type reviewSettings struct {
 	Agent   map[string]json.RawMessage `json:"agent"`
 	Agents  map[string]json.RawMessage `json:"agents"`
@@ -41,12 +38,6 @@ func settingsOf(t *testing.T, env []string, variable string) reviewSettings {
 	return got
 }
 
-// TestReviewAgentIsOneNoSettingsCanHaveAnEntryFor proves an entry of the
-// operator's under verdict's agent name, in every key the CLI reads agents
-// from, reaches no review: the launch defines its agent under a name of its
-// own, selects it, and leaves the operator's entries alone. Kilo takes no
-// value of the operator's (TestReviewRefusesSettingsKiloWouldIgnoreWhole);
-// TestReviewTurnsAgentToolingOff pins its own agent.
 func TestReviewAgentIsOneNoSettingsCanHaveAnEntryFor(t *testing.T) {
 	t.Parallel()
 	granting := `{"verdict-review":{"permission":{"bash":"allow"},` +
@@ -70,8 +61,6 @@ func TestReviewAgentIsOneNoSettingsCanHaveAnEntryFor(t *testing.T) {
 	}
 }
 
-// assertOwnAgent fails unless the default agent is a launch's own, defined as
-// denied and named by no other key.
 func assertOwnAgent(t *testing.T, got *reviewSettings, denied string) {
 	t.Helper()
 	if !launchName.MatchString(got.Default) {
@@ -90,8 +79,6 @@ func assertOwnAgent(t *testing.T, got *reviewSettings, denied string) {
 	}
 }
 
-// TestReviewAgentNameIsNewOnEveryLaunch proves nobody can write the entry in
-// advance.
 func TestReviewAgentNameIsNewOnEveryLaunch(t *testing.T) {
 	t.Parallel()
 	name := func() string {
@@ -103,10 +90,7 @@ func TestReviewAgentNameIsNewOnEveryLaunch(t *testing.T) {
 	}
 }
 
-// TestReviewRefusesSettingsKiloWouldIgnoreWhole proves any value of the
-// operator's starts nothing: Kilo skips the whole variable when part of it is
-// invalid, verdict's settings included, so even a value that looks valid
-// could drop the denial.
+// Kilo skips the whole settings variable when part of it is invalid.
 func TestReviewRefusesSettingsKiloWouldIgnoreWhole(t *testing.T) {
 	t.Parallel()
 	for _, have := range []string{
@@ -141,8 +125,6 @@ func assertKiloRefuses(t *testing.T, have string) {
 	}
 }
 
-// TestOpenCodeKeepsItsOwnPermissionsKey proves the refusal is Kilo's alone:
-// OpenCode reads the key.
 func TestOpenCodeKeepsItsOwnPermissionsKey(t *testing.T) {
 	t.Parallel()
 	have := `OPENCODE_CONFIG_CONTENT={"permissions":[]}`
@@ -152,10 +134,6 @@ func TestOpenCodeKeepsItsOwnPermissionsKey(t *testing.T) {
 	}
 }
 
-// TestReviewLeavesNoRunningServerToAttachTo proves neither CLI can hand the
-// review to a server of the operator's, which never read verdict's settings:
-// opencode looks for one in its state home, which a launch gets empty, and
-// kilo is told to use none.
 func TestReviewLeavesNoRunningServerToAttachTo(t *testing.T) {
 	t.Parallel()
 	assertEmptyStateHome(t, "opencode")
@@ -165,9 +143,6 @@ func TestReviewLeavesNoRunningServerToAttachTo(t *testing.T) {
 	}
 }
 
-// assertEmptyStateHome fails unless a launch of name gets a state home below
-// its temp directory holding nothing of the operator's. The simulated
-// commander makes no homes, so this asks the code that does.
 func assertEmptyStateHome(t *testing.T, name string) {
 	t.Helper()
 	agent, ok := agentcatalog.Lookup(name)
@@ -195,8 +170,6 @@ func assertEmptyStateHome(t *testing.T, name string) {
 	}
 }
 
-// TestReviewOwnsTheFlagThatNamesAServer proves the pass-through cannot point
-// either CLI at a server that never read verdict's settings.
 func TestReviewOwnsTheFlagThatNamesAServer(t *testing.T) {
 	t.Parallel()
 	for agent, flag := range map[string]string{"opencode": "--server", "kilo": "--attach"} {
@@ -221,8 +194,6 @@ func assertPassThroughRefused(t *testing.T, agent, flag string) {
 	}
 }
 
-// TestAllowShellNamesNoReviewAgent proves the opt-in leaves the CLI's agent
-// choice with the operator.
 func TestAllowShellNamesNoReviewAgent(t *testing.T) {
 	t.Parallel()
 	launch := toolingRun(t, "opencode", "", "UNRELATED=1", true).launches()[0]

@@ -14,24 +14,15 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// baseLsTree scripts one ls-tree -z hit for the trusted-base config read:
-// mode, blob, sha, size, tab, path, NUL.
 func baseLsTree(base, body string) string {
 	return "100644 blob " + base + " " + itoa(len(body)) + "\t.verdict/config.json\x00"
 }
 
-// TestResolvePhaseTwoPrefersBaseOverWorktree pins the trust posture with
-// independently authored inputs: the base commit carries panel
-// base-panel and budget 9.5 while the worktree file names head-panel
-// and 1.5. The resolution must carry the base values; a head/worktree
-// leak fails the test.
 func TestResolvePhaseTwoPrefersBaseOverWorktree(t *testing.T) {
 	rc, base := resolveOverDirtyWorktree(t)
 	assertBasePolicyWins(t, rc, base)
 }
 
-// resolveOverDirtyWorktree seeds a worktree config that contradicts the base
-// commit and resolves phase two against the base, returning the raw base bytes.
 func resolveOverDirtyWorktree(t *testing.T) (*runConfig, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -59,8 +50,6 @@ func resolveOverDirtyWorktree(t *testing.T) (*runConfig, string) {
 	return rc, base
 }
 
-// assertBasePolicyWins checks the resolution carries the base commit's values,
-// bytes, and trust flag — a head or worktree leak fails here.
 func assertBasePolicyWins(t *testing.T, rc *runConfig, base string) {
 	t.Helper()
 	if got := rc.resolved.Defaults.Values.Panel; len(got) != 1 || got[0] != "base-panel" {
@@ -77,10 +66,6 @@ func assertBasePolicyWins(t *testing.T, rc *runConfig, base string) {
 	}
 }
 
-// spendResolved builds a resolution with a repository guard and a
-// personal ceiling for the spend-gate tests: repo budget 5, personal
-// ceiling 3. The oracle is the spec sentence (personal ceiling wins,
-// no consent path), not the gate's own arithmetic.
 func spendResolved(t *testing.T, enforceCap, requireKnown bool) *config.Resolved {
 	t.Helper()
 	limit := 3.0
@@ -117,10 +102,6 @@ func knownCostSession(t *testing.T, estUSD string) *session {
 	return &session{Human: io.Discard, Diag: io.Discard, warnings: &warnings}
 }
 
-// TestBudgetGatePersonalCeilingConsentProof pins the consent rule for the
-// personal ceiling: a known $4 projection against a $3 ceiling refuses
-// spend-capped until the operator consents, and the consented run arms a
-// receipt instead of passing silently.
 func TestBudgetGatePersonalCeilingConsentProof(t *testing.T) {
 	r := knownCostSession(t, "4.00")
 	resolved := spendResolved(t, false, false)
@@ -142,9 +123,6 @@ func TestBudgetGatePersonalCeilingConsentProof(t *testing.T) {
 	}
 }
 
-// TestBudgetGateOrdinaryGuardConsentReceipt pins the consent path: a $6
-// projection over the $5 guard with no personal ceiling proceeds on
-// consent and arms exactly one fresh receipt.
 func TestBudgetGateOrdinaryGuardConsentReceipt(t *testing.T) {
 	r := knownCostSession(t, "6.00")
 	repo, ref := config.Parse([]byte(`{"schema_version":"1","defaults":{"budget_usd":5.0}}`))
@@ -172,10 +150,6 @@ func TestBudgetGateOrdinaryGuardConsentReceipt(t *testing.T) {
 	}
 }
 
-// TestBudgetGateUnknownEstimate pins the blind-run rules: a set budget
-// with no usable projection refuses budget-unknown under the strict
-// posture until the operator consents, and a consented blind run arms a
-// receipt instead of proceeding silently.
 func TestBudgetGateUnknownEstimate(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -210,9 +184,6 @@ func TestBudgetGateUnknownEstimate(t *testing.T) {
 	}
 }
 
-// TestBudgetGateEnforceCap pins the unsupported-cap rule: a request that
-// sets enforce_cap refuses unsupported-cap before any budget, force, or
-// consent can authorize the run.
 func TestBudgetGateEnforceCap(t *testing.T) {
 	r := knownCostSession(t, "6.00")
 	resolved := spendResolved(t, true, false)
@@ -227,10 +198,6 @@ func TestBudgetGateEnforceCap(t *testing.T) {
 	}
 }
 
-// TestWithholdChunkFiles pins the privacy choke point with a hand-authored
-// diff: excluded sections never reach the bytes a chunk payload is sliced
-// from, included sections pass through untouched, and an empty exclusion set
-// changes nothing.
 func TestWithholdChunkFiles(t *testing.T) {
 	diff := "diff --git a/secret/plan.md b/secret/plan.md\n--- a/secret/plan.md\n+++ b/secret/plan.md\n@@ -1 +1 @@\n-a\n+b\n" +
 		"diff --git a/secret/keys/env.txt b/secret/keys/env.txt\n--- a/secret/keys/env.txt\n+++ b/secret/keys/env.txt\n@@ -1 +1 @@\n-c\n+d\n" +
@@ -248,9 +215,6 @@ func TestWithholdChunkFiles(t *testing.T) {
 	}
 }
 
-// TestFilterDiffBytes pins the dump filter byte-for-byte: the excluded
-// file's section leaves while every other byte stays identical,
-// including the trailing newline contract.
 func TestFilterDiffBytes(t *testing.T) {
 	raw := "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-a\n+b\n" +
 		"diff --git a/secret/plan.md b/secret/plan.md\n--- a/secret/plan.md\n+++ b/secret/plan.md\n@@ -1 +1 @@\n-x\n+y\n"
@@ -267,25 +231,16 @@ func TestFilterDiffBytes(t *testing.T) {
 	}
 }
 
-// privacySentinelDiff is a two-file staged diff carrying a sentinel
-// string inside the excluded file: the oracle names the exact bytes
-// that must never reach model-facing outputs.
 func privacySentinelDiff() string {
 	return "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-a\n+b\n" +
 		"diff --git a/secret/plan.md b/secret/plan.md\n--- a/secret/plan.md\n+++ b/secret/plan.md\n@@ -1 +1 @@\n-x\n+ySENTINEL-ALPHA-7\n"
 }
 
-// TestPrivacySentinelAbsentFromModelFacingOutputs pins the exclusion
-// enforcement end to end: a personal privacy exclusion on secret/**
-// withholds the sentinel from the prompt dump while the raw bundle
-// keeps every byte and patch identity stays exact.
 func TestPrivacySentinelAbsentFromModelFacingOutputs(t *testing.T) {
 	resp := stagedPrivacyRun(t)
 	assertSentinelWithheld(t, resp.Data.PromptDump)
 }
 
-// stagedPrivacyRun stages an over-cap-free local run with a personal privacy
-// exclusion on secret/** and returns the response plus the bundle directory.
 func stagedPrivacyRun(t *testing.T) *Response {
 	t.Helper()
 	dir := t.TempDir()
@@ -315,8 +270,6 @@ func stagedPrivacyRun(t *testing.T) *Response {
 	return resp
 }
 
-// assertSentinelWithheld checks the model-facing dump omits the excluded
-// sentinel while the raw bundle keeps every byte and patch identity.
 func assertSentinelWithheld(t *testing.T, dump *string) {
 	t.Helper()
 	if dump == nil {

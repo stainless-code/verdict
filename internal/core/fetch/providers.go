@@ -55,9 +55,6 @@ func runProvider(
 	return providerTail(ctx, ctx2, req, f, budget, &fc, chunkActive, incBase, incremental)
 }
 
-// providerTail owns the writes after the provider bundle: the shared stores,
-// the unsupported-host note, the identity record, the chunk plan, and the
-// envelope tail.
 func providerTail(
 	ctx context.Context, ctx2 *fetchRunCtx, req *Request, f *Flags,
 	budget *budgetState, fc *fetchCap, chunkActive bool, incBase string, incremental bool,
@@ -82,9 +79,6 @@ func providerTail(
 	return fetchTail(ctx, ctx2, req, f, budget, fc, chunkJSON, incBase)
 }
 
-// providerIncrementalNote writes the unsupported-host note when a provider
-// that did not own the compare still received --base-sha/--since. A
-// non-delta fetch clears any leftover delta and note instead.
 func providerIncrementalNote(r *session, dir string, f *Flags, incremental bool) *core.RefusalError {
 	if !f.HasBase || f.BaseSHA == "" {
 		return clearNonDeltaDelta(dir, f)
@@ -95,7 +89,6 @@ func providerIncrementalNote(r *session, dir string, f *Flags, incremental bool)
 	return writeIncrementalNote(r, dir, "--base-sha/--since is not supported for provider "+f.Provider)
 }
 
-// providerCap owns the provider cap gate and hunk index write.
 func providerCap(r *session, res *config.Resolved, dir string, chunkFlag bool) (fetchCap, bool, error) {
 	fc := resolveFetchCap(r, res)
 	chunkActive, ref := checkDiffSize(r, res, dir+suffixFullDiff, fc, chunkFlag)
@@ -108,7 +101,6 @@ func providerCap(r *session, res *config.Resolved, dir string, chunkFlag bool) (
 	return fc, chunkActive, nil
 }
 
-// writeProviderBundle owns the shared bundle stores after the diff gates.
 func writeProviderBundle(ctx2 *fetchRunCtx) error {
 	r, dir := ctx2.runner, ctx2.dir
 	if err := writeProviderTOC(ctx2); err != nil {
@@ -130,9 +122,6 @@ func writeProviderBundle(ctx2 *fetchRunCtx) error {
 	return nil
 }
 
-// fetchProviderBundle runs one provider's read; incremental reports whether
-// the adapter owns the --base-sha step (GitLab today) instead of the shared
-// unsupported-host note.
 func fetchProviderBundle(
 	ctx context.Context, ctx2 *fetchRunCtx, req *Request, f *Flags,
 ) (incBase string, incremental bool, err error) {
@@ -157,13 +146,10 @@ func fetchProviderBundle(
 	}
 }
 
-// cliFetch runs a provider CLI through the shared bounded transient retry
-// (the same contract as the gh reads).
 func (s *session) cliFetch(ctx context.Context, bin string, args ...string) (core.Result, error) {
 	return s.fetchWithRetry(ctx, bin, args, "")
 }
 
-// fetchGitLab mirrors the gitlab backend.
 func fetchGitLab(
 	ctx context.Context, ctx2 *fetchRunCtx, req *Request, f *Flags,
 ) (string, error) {
@@ -189,9 +175,6 @@ func fetchGitLab(
 	return gitlabIncremental(ctx, r, dir, pid, f)
 }
 
-// gitlabReads owns the GitLab view and changes reads: the MR metadata, the
-// diffs-or-changes payload (empty on total failure), and the project id the
-// thread read pages by.
 func gitlabReads(ctx context.Context, r *session, dir, repo, pr string) (meta, changes, pid string, err error) {
 	metaRes, merr := r.cliFetch(ctx, binGlab, "mr", "view", pr, flagRepo, repo, "-F", keyJSON)
 	if werr := writeErrFile(dir+suffixMetaErr, metaRes.Stderr); werr != nil {
@@ -208,8 +191,6 @@ func gitlabReads(ctx context.Context, r *session, dir, repo, pr string) (meta, c
 	return metaRes.Stdout, gitlabChanges(ctx, r, repo, pr, pid), pid, nil
 }
 
-// gitlabProjectID resolves the numeric project id the note/discussion reads
-// page by (the path is escaped as one segment, never with a trailing newline).
 func gitlabProjectID(ctx context.Context, r *session, repo string) (string, error) {
 	pidRes, err := r.cliFetch(ctx, binGlab, ghCmdAPI, gitlabProjects+url.PathEscape(repo), "--jq", ".id")
 	if err != nil {
@@ -229,9 +210,6 @@ func gitlabChanges(ctx context.Context, r *session, _, pr, pid string) string {
 	return "{\"changes\":[]}\n"
 }
 
-// gitlabReadable passes a changed-file payload through, warning when it holds
-// no readable diff list: a 200 with a body that is neither one JSON document
-// nor adjacent page arrays must not read as a merge request with no files.
 func gitlabReadable(r *session, payload string) string {
 	if _, ok := gitlabChangeEntries(payload); !ok {
 		r.Warn("gitlab changed-file payload unreadable — PR.json carries no file list; the bundle may under-cover")
@@ -239,7 +217,6 @@ func gitlabReadable(r *session, payload string) string {
 	return payload
 }
 
-// gitlabDiff owns the `glab mr diff` read with its raw flag.
 func gitlabDiff(ctx context.Context, r *session, dir, repo, pr string) error {
 	fmt.Fprint(r.Human, core.Msgf("» glab mr diff -> %s/full.diff\n", r.display(dir)))
 	diffRes, err := r.cliFetch(ctx, binGlab, "mr", gitCmdDiff, pr, flagRepo, repo, "--raw")
@@ -255,8 +232,6 @@ func gitlabDiff(ctx context.Context, r *session, dir, repo, pr string) error {
 	return nil
 }
 
-// gitlabDiffFail owns the failed-diff fork: the empty truncation lands
-// first, then the typed refusal carries glab's excerpt.
 func gitlabDiffFail(dir, stderr string) error {
 	if ref := truncateEmpty(dir + suffixFullDiff); ref != nil {
 		return ref
@@ -264,9 +239,6 @@ func gitlabDiffFail(dir, stderr string) error {
 	return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("glab mr diff failed: %s", headBytes(stderr, numExcerpt))}
 }
 
-// gitlabIncremental owns the --base-sha compare: the comparison API's
-// per-file diffs join into the bundle's incremental.diff, or the run
-// continues with the unavailability note GitHub writes.
 func gitlabIncremental(ctx context.Context, r *session, dir, pid string, f *Flags) (string, error) {
 	if !f.HasBase || f.BaseSHA == "" {
 		if ref := clearStaleIncremental(dir); ref != nil {
@@ -286,8 +258,6 @@ func gitlabIncremental(ctx context.Context, r *session, dir, pid string, f *Flag
 	return gitlabIncrementalWrite(r, dir, f.BaseSHA, res.Stdout)
 }
 
-// gitlabIncrementalFail keeps the failed-compare fork: glab's stderr lands in
-// the sidecar, then the note explains the absent delta.
 func gitlabIncrementalFail(r *session, dir, stderr string) error {
 	if werr := writeErrFile(dir+"/.compare.err", stderr); werr != nil {
 		return werr
@@ -298,8 +268,6 @@ func gitlabIncrementalFail(r *session, dir, stderr string) error {
 	return nil
 }
 
-// gitlabIncrementalWrite converts an exit-zero compare payload: an unreadable
-// document reads unavailable, and a readable one lands as the delta bytes.
 func gitlabIncrementalWrite(r *session, dir, base, payload string) (string, error) {
 	entries, ok := gitlabCompareEntries(payload)
 	if !ok {
@@ -317,13 +285,10 @@ func gitlabIncrementalWrite(r *session, dir, base, payload string) (string, erro
 	return base, nil
 }
 
-// gitlabComparePath is the project-scoped comparison endpoint.
 func gitlabComparePath(pid, base, head string) string {
 	return gitlabProjects + pid + "/repository/compare?from=" + base + "&to=" + head
 }
 
-// gitlabCompareEntries reads the compare document's diffs[] array: a missing
-// member or a non-array reads unreadable rather than an empty comparison.
 func gitlabCompareEntries(raw string) ([]any, bool) {
 	doc, err := jq.Decode([]byte(raw))
 	if err != nil {
@@ -347,8 +312,6 @@ func gitlabCompareEntries(raw string) ([]any, bool) {
 	return arr, true
 }
 
-// gitlabThreads owns the paged note-list read, the DiffNote split, and the
-// authoritative discussions read the feed is built from.
 func gitlabThreads(ctx context.Context, r *session, dir, pid, pr, head string) error {
 	notes, truncated := gitlabNotes(ctx, r, pid, pr)
 	inlineDoc, reviewsDoc := splitGitLabNotes(notes)
@@ -366,10 +329,6 @@ func gitlabThreads(ctx context.Context, r *session, dir, pid, pr, head string) e
 	return nil
 }
 
-// gitlabNotes pages the MR notes (per_page=100, stop on a short page): `glab
-// mr note list` has no page flags, so the walk reads the notes endpoint
-// directly. A single complete page returns verbatim; a failed page or the
-// page cap warns instead of writing an empty/partial list silently.
 func gitlabNotes(ctx context.Context, r *session, pid, pr string) (string, bool) {
 	body, truncated, err := indexPageWalk(ctx, gitlabNotePageSize,
 		func(ctx context.Context, page int) (string, error) {
@@ -407,9 +366,6 @@ func splitGitLabNotes(notes string) (inline, reviews any) {
 	return in, rev
 }
 
-// gitlabNoteList owns the note-list shape gate: arrays pass, maps read
-// their notes (or discussions) member, and anything else — including a
-// scalar element — reads failure.
 func gitlabNoteList(notes string) ([]any, bool) {
 	doc, err := jq.Decode([]byte(notes))
 	if err != nil {
@@ -437,8 +393,6 @@ func gitlabNoteMember(m map[string]any) ([]any, bool) {
 	return nil, false
 }
 
-// noteArrayValid gates the note-array shape: nulls and objects pass, a
-// scalar fails.
 func noteArrayValid(arr []any) bool {
 	for _, e := range arr {
 		if e == nil {
@@ -462,7 +416,6 @@ func isDiffNote(e any) bool {
 	return slices.ContainsFunc(jq.Elements(m["notes"]), noteTypeDiff)
 }
 
-// noteTypeDiff handles one nested note's type test (plain or ordered object).
 func noteTypeDiff(n any) bool {
 	if nm, ok := n.(map[string]any); ok && jq.StrOf(nm["type"]) == noteKindDiff {
 		return true
@@ -475,9 +428,6 @@ func noteTypeDiff(n any) bool {
 	return false
 }
 
-// diffNumstatMap parses `git apply --numstat` output into
-// a path → {adds, dels} map (rename/binary edges approximate; the API file
-// list stays authoritative).
 func diffNumstatMap(ctx context.Context, s *session, fullDiff string) map[string]map[string]int64 {
 	out := map[string]map[string]int64{}
 	res, err := s.run(ctx, "apply", "--numstat", fullDiff)
@@ -494,8 +444,6 @@ func diffNumstatMap(ctx context.Context, s *session, fullDiff string) map[string
 	return out
 }
 
-// numOrZero reads a count, mapping a dash or empty field to 0: a
-// plain-digit field parses, anything else (including an overflow) reads zero.
 func numOrZero(s string) int64 {
 	if s == "" || s == "-" {
 		return 0
@@ -510,7 +458,6 @@ func numOrZero(s string) int64 {
 	return n
 }
 
-// fetchGitCafe mirrors the gitcafe backend.
 func fetchGitCafe(ctx context.Context, ctx2 *fetchRunCtx, req *Request) error {
 	r, dir, repo, pr := ctx2.runner, ctx2.dir, req.Repo, req.Pr
 	if err := r.needTool(providerCafe); err != nil {
@@ -543,7 +490,6 @@ func fetchGitCafe(ctx context.Context, ctx2 *fetchRunCtx, req *Request) error {
 	return writePRJSON(dir, "GitCafe PR", pr, doc, normErr)
 }
 
-// cafeMeta owns the `cafe pr view` read with its stderr sidecar.
 func cafeMeta(ctx context.Context, r *session, dir, repo, pr string) (core.Result, error) {
 	metaRes, err := r.cliFetch(ctx, providerCafe, ghCmdPR, "view", pr, flagRepo, repo, flagJSON)
 	if werr := writeErrFile(dir+suffixMetaErr, metaRes.Stderr); werr != nil {
@@ -556,8 +502,6 @@ func cafeMeta(ctx context.Context, r *session, dir, repo, pr string) (core.Resul
 	return metaRes, nil
 }
 
-// cafeDiff owns the `cafe pr diff` read: the joined full.diff lands,
-// warning when structured hunks go unrendered or no hunks index.
 func cafeDiff(ctx context.Context, r *session, dir, repo, pr string) (core.Result, error) {
 	itemsRes, err := r.cliFetch(ctx, providerCafe, ghCmdPR, gitCmdDiff, pr, flagRepo, repo, "--patch", flagJSON)
 	if werr := writeErrFile(dir+suffixDiffErr, itemsRes.Stderr); werr != nil {
@@ -586,7 +530,6 @@ func cafeDiff(ctx context.Context, r *session, dir, repo, pr string) (core.Resul
 	return itemsRes, nil
 }
 
-// cafeReviewsPage builds the review-page fetcher for the cursor loop.
 func cafeReviewsPage(ctx context.Context, r *session, repo, pr string) func(string) (core.Result, error) {
 	return func(cursor string) (core.Result, error) {
 		args := []string{ghCmdPR, "reviews", pr, flagRepo, repo, flagJSON}
@@ -597,7 +540,6 @@ func cafeReviewsPage(ctx context.Context, r *session, repo, pr string) func(stri
 	}
 }
 
-// cafeCommentsPage builds the comment-page fetcher for the cursor loop.
 func cafeCommentsPage(ctx context.Context, r *session, repo, pr string) func(string) (core.Result, error) {
 	return func(cursor string) (core.Result, error) {
 		args := []string{ghCmdPR, "comments", pr, flagRepo, repo, "--filter", "all", flagJSON}
@@ -608,8 +550,6 @@ func cafeCommentsPage(ctx context.Context, r *session, repo, pr string) func(str
 	}
 }
 
-// cafeItems owns the items normalization: arrays pass, envelopes read
-// .data.items // .items, anything else reads empty.
 func cafeItems(stdout string) []any {
 	doc, err := jq.Decode([]byte(stdout))
 	if err != nil {
@@ -626,8 +566,6 @@ func cafeItems(stdout string) []any {
 	return []any{}
 }
 
-// envelopeItems reads `.data.items // .items`: the first present member at
-// either depth.
 func envelopeItems(m map[string]any) ([]any, bool) {
 	if d, has := m[keyData]; has {
 		if items, found := itemList(d); found {
@@ -637,7 +575,6 @@ func envelopeItems(m map[string]any) ([]any, bool) {
 	return itemList(m)
 }
 
-// itemList reads one value's items member (ok=false when not an object).
 func itemList(v any) ([]any, bool) {
 	m, ok := jq.AsMap(v)
 	if !ok {
@@ -649,15 +586,11 @@ func itemList(v any) ([]any, bool) {
 	return nil, false
 }
 
-// diffEntryPaths names one provider diff entry's header sides.
 type diffEntryPaths struct {
 	old string
 	new string
 }
 
-// joinFullDiff joins per-file patches under one `diff --git` header each: a
-// patch without a hunk header keeps its header alone, and a missing newline
-// never gains bytes.
 func joinFullDiff(
 	entries []any, paths func(map[string]any) diffEntryPaths, patch func(map[string]any) string,
 ) string {
@@ -688,9 +621,6 @@ func cafeFullDiff(items []any) string {
 	return joinFullDiff(items, cafeEntryPaths, patchOf)
 }
 
-// gitlabCompareDiff joins the compare API's per-file diffs into the
-// incremental unified diff; renames keep both sides, and a dev-null side
-// falls back to the surviving path so every section carries a usable header.
 func gitlabCompareDiff(entries []any) string {
 	return joinFullDiff(entries, gitlabComparePaths, gitlabComparePatch)
 }
@@ -713,8 +643,6 @@ func gitlabComparePatch(m map[string]any) string {
 	return ""
 }
 
-// cafeUnhandledHunks owns the structured-hunks count: patch without @@
-// but a non-null hunks field.
 func cafeUnhandledHunks(items []any) int {
 	n := 0
 	for _, e := range items {
@@ -730,7 +658,6 @@ func cafeUnhandledHunks(items []any) int {
 	return n
 }
 
-// patchOf reads a provider entry's patch text ("" when absent).
 func patchOf(m map[string]any) string {
 	if p, ok := m["patch"].(string); ok {
 		return p
@@ -738,7 +665,6 @@ func patchOf(m map[string]any) string {
 	return ""
 }
 
-// hasHunkHeader reports whether the diff carries a `@@` hunk header.
 func hasHunkHeader(diff string) bool {
 	for _, line := range splitLines(diff) {
 		if strings.HasPrefix(line, "@@") {
@@ -776,8 +702,6 @@ func cafeAccumulate(call func(cursor string) (core.Result, error)) ([]any, bool,
 	return acc, true, nil
 }
 
-// cafePage handles one page read: a failed call reports the call's error so the
-// walk can stop on it (the pages already read are kept by the caller).
 func cafePage(call func(cursor string) (core.Result, error), cursor string) (string, error) {
 	res, err := call(cursor)
 	if err != nil {
@@ -786,8 +710,6 @@ func cafePage(call func(cursor string) (core.Result, error), cursor string) (str
 	return res.Stdout, nil
 }
 
-// cafePageItems reads `.data.items // .items`: the page items, or ok=false
-// when the page carries no item list, which is not an empty one.
 func cafePageItems(page string) ([]any, bool) {
 	doc, err := jq.Decode([]byte(page))
 	if err != nil {
@@ -804,7 +726,6 @@ func cafePageItems(page string) ([]any, bool) {
 	return nil, false
 }
 
-// plainAll converts ordered objects to plain maps for rendering.
 func plainAll(in []any) []any {
 	out := make([]any, len(in))
 	for i, e := range in {
@@ -828,7 +749,6 @@ func cafeCursor(stdout string) string {
 	return ""
 }
 
-// cursorNext reads `.data.next // .next // empty`.
 func cursorNext(m map[string]any) (string, bool) {
 	if d, has := m[keyData]; has {
 		if dm, ok := jq.AsMap(d); ok {
@@ -840,8 +760,6 @@ func cursorNext(m map[string]any) (string, bool) {
 	return cafeNext(m)
 }
 
-// cafeNext owns the cursor-member read: a string passes through, any
-// other non-null value renders, and a missing member reads absent.
 func cafeNext(m map[string]any) (string, bool) {
 	n, has := m["next"]
 	if !has || n == nil {
@@ -853,7 +771,6 @@ func cafeNext(m map[string]any) (string, bool) {
 	return jq.R(n), true
 }
 
-// plainValue converts ordered objects to plain maps for compact rendering.
 func plainValue(e any) any {
 	if om, ok := e.(*jq.Obj); ok {
 		return objFields(om)
@@ -889,10 +806,6 @@ func forgejoAuth(ctx2 *fetchRunCtx) (auth curlauth.Credential, api string, err e
 	return forgejoAuthFor(ctx2.env, ctx2.repo, ctx2.pr)
 }
 
-// forgejoAuthFor is forgejoAuth over an explicit environment and positionals:
-// the threads refresh has no fetchRunCtx but needs the same gate. The gate and
-// the URL shape are the shared wire contract in internal/forgejo, so a read and
-// a write can never resolve the host differently.
 func forgejoAuthFor(env map[string]string, repo, pr string) (auth curlauth.Credential, api string, err error) {
 	auth, api, ref := forgejo.Resolve(env, repo, pr)
 	if ref != nil {
@@ -901,7 +814,6 @@ func forgejoAuthFor(env map[string]string, repo, pr string) (auth curlauth.Crede
 	return auth, api, nil
 }
 
-// forgejoMeta owns the PR read with its stderr sidecar.
 func forgejoMeta(ctx context.Context, r *session, dir string, auth curlauth.Credential, api string) (core.Result, error) {
 	metaRes, err := r.curlFetch(ctx, auth, flagCurlFail, api)
 	if werr := writeErrFile(dir+suffixMetaErr, metaRes.Stderr); werr != nil {
@@ -945,8 +857,6 @@ func forgejoDiffURL(metaStdout string) string {
 	return ""
 }
 
-// forgejoDiffFallback owns the metadata-URL fallback with its stderr
-// sidecar and empty-diff truncation on total failure.
 func forgejoDiffFallback(ctx context.Context, r *session, dir string, auth curlauth.Credential, api, metaStdout string) error {
 	diffURL := forgejoDiffURL(metaStdout)
 	if diffURL != "" && !sameOrigin(api, diffURL) {
@@ -969,7 +879,6 @@ func forgejoDiffFallback(ctx context.Context, r *session, dir string, auth curla
 	return nil
 }
 
-// forgejoFiles owns the paged file-list read, defaulting to [] on failure.
 func forgejoFiles(ctx context.Context, r *session, auth curlauth.Credential, api string) string {
 	body, truncated, err := forgejoListRead(ctx, r, auth, api+"/files")
 	warnPaging(r, providerForgejo, "file list", err, truncated)
@@ -983,18 +892,12 @@ func forgejoFiles(ctx context.Context, r *session, auth curlauth.Credential, api
 	return body
 }
 
-// forgejoList pages one Forgejo list endpoint (limit=50, stop on a short
-// page). A single complete page returns verbatim, so existing bundles stay
-// byte-identical; a failed page or the page cap warns instead of returning
-// the first page silently.
 func forgejoList(ctx context.Context, r *session, auth curlauth.Credential, base, what string) string {
 	body, truncated, err := forgejoListRead(ctx, r, auth, base)
 	warnPaging(r, providerForgejo, what, err, truncated)
 	return body
 }
 
-// forgejoListRead pages one Forgejo list endpoint and hands back the partial
-// body, truncation, and page error so a caller can decide warn-vs-refuse.
 func forgejoListRead(
 	ctx context.Context, r *session, auth curlauth.Credential, base string,
 ) (body string, truncated bool, err error) {
@@ -1009,9 +912,6 @@ func forgejoListRead(
 		})
 }
 
-// forgejoReviewListRead walks the review list, reading each page with its
-// headers because only they say where it ends. A single page keeps its bytes;
-// a failed walk hands back what arrived.
 func forgejoReviewListRead(
 	ctx context.Context, r *session, auth curlauth.Credential, api string,
 ) (body string, uncountable bool, err error) {
@@ -1070,8 +970,6 @@ func forgejoThreads(ctx context.Context, r *session, dir string, auth curlauth.C
 	return nil
 }
 
-// writeForgejoReviews writes reviews.json and reports a page lost on the way.
-// A list with no end to trust writes nothing.
 func writeForgejoReviews(
 	ctx context.Context, r *session, dir string, auth curlauth.Credential, api string,
 ) (revs string, lost bool, err error) {
@@ -1091,8 +989,6 @@ func writeForgejoReviews(
 func forgejoInline(ctx context.Context, r *session, api string, auth curlauth.Credential, revs string) (string, bool) {
 	doc, err := jq.Decode([]byte(revs))
 	if err != nil {
-		// Undecodable revs feed no ids; the empty stream still merges
-		// to [].
 		return jq.Pretty([]any{}), true
 	}
 	var ids []string
@@ -1145,7 +1041,6 @@ func forgejoCommentDocs(ctx context.Context, r *session, api string, auth curlau
 	return docs, complete
 }
 
-// forgejoID renders a review id for the URL.
 func forgejoID(e any) string {
 	if m, ok := e.(map[string]any); ok {
 		if id, has := m[keyID]; has {
@@ -1162,8 +1057,6 @@ func forgejoID(e any) string {
 	return nullStr
 }
 
-// jsonArrayOrEmpty decodes an array payload: arrays pass, anything else
-// reads empty.
 func jsonArrayOrEmpty(raw string) []any {
 	doc, err := jq.Decode([]byte(raw))
 	if err != nil {
@@ -1176,8 +1069,6 @@ func jsonArrayOrEmpty(raw string) []any {
 	return arr
 }
 
-// forgejoState owns the state fold: merged wins, open/closed pass, and
-// anything else reads unknown.
 func forgejoState(meta map[string]any) string {
 	merged := false
 	if mv, has := meta[stateMerged]; has && mv == true {
@@ -1194,8 +1085,6 @@ func forgejoState(meta map[string]any) string {
 	}
 }
 
-// forgejoDraft owns the draft read: the member wins, else the WIP title
-// markers decide.
 func forgejoDraft(meta map[string]any) any {
 	draft := meta[keyDraft]
 	if draft == nil {
@@ -1205,8 +1094,6 @@ func forgejoDraft(meta map[string]any) any {
 	return draft
 }
 
-// mergeAdd concatenates arrays across pieces; an empty stream reads [].
-// Anything else fails the fold, because a mixed-shape add has no meaning.
 func mergeAdd(docs []any) (any, bool) {
 	if len(docs) == 0 {
 		return []any{}, true
@@ -1256,9 +1143,6 @@ func fetchBitbucket(ctx context.Context, ctx2 *fetchRunCtx, req *Request) error 
 	return writePRJSON(dir, "Bitbucket PR", pr, doc, normErr)
 }
 
-// bitbucketCapturedHead names the head the bundle records. An answer with no
-// state or head commit is not a pull request. A head that cannot be resolved
-// is recorded as the host abbreviated it, which no approval accepts.
 func bitbucketCapturedHead(
 	ctx context.Context, r *session, auth curlauth.Credential, base, meta string,
 ) (string, *core.RefusalError) {
@@ -1278,18 +1162,13 @@ func bitbucketCapturedHead(
 	return head, nil
 }
 
-// refusalErr hands a refusal on as an error with its published code intact; a
-// wrap would bury the code the operator reads.
 func refusalErr(ref *core.RefusalError) error { return ref }
 
-// bitbucketAuthFor is the token/user-password gate alone, for a caller that
-// holds no pull position.
 func bitbucketAuthFor(env map[string]string) (curlauth.Credential, *core.RefusalError) {
 	auth, _, ref := bitbucket.APIBase(env)
 	return auth, ref
 }
 
-// bitbucketMeta owns the PR read with its stderr sidecar.
 func bitbucketMeta(ctx context.Context, r *session, dir string, auth curlauth.Credential, base string) (string, *core.RefusalError) {
 	metaRes, err := r.curlFetch(ctx, auth, flagCurlFail, base)
 	if werr := writeErrFile(dir+suffixMetaErr, metaRes.Stderr); werr != nil {
@@ -1357,8 +1236,6 @@ func bitbucketPages(ctx context.Context, r *session, auth curlauth.Credential, f
 	return out, err != nil || truncated, nil
 }
 
-// bitbucketWalk follows one list. truncated is a page cap or a repeated
-// cursor; err is a page that was refused or could not be read.
 func bitbucketWalk(ctx context.Context, r *session, auth curlauth.Credential, first string) ([]any, bool, error) {
 	out, truncated, _, err := pageWalk(ctx, first, providerMaxPages,
 		func(ctx context.Context, u string) ([]any, string, error) {
@@ -1382,7 +1259,6 @@ func bitbucketWalk(ctx context.Context, r *session, auth curlauth.Credential, fi
 	return out, truncated, err
 }
 
-// bitbucketWarnPaging surfaces a partial or early-stopped page walk.
 func bitbucketWarnPaging(r *session, err error, truncated bool) {
 	switch {
 	case err != nil:
@@ -1393,10 +1269,6 @@ func bitbucketWarnPaging(r *session, err error, truncated bool) {
 	}
 }
 
-// bitbucketPage fetches and decodes one page. A failed call or a body that is
-// not a JSON object is an error, never an empty page: the walk then stops with
-// the pages it has and the caller warns and marks the read truncated, instead
-// of reading a failed diffstat or comment list as "no files" / "no threads".
 func bitbucketPage(ctx context.Context, r *session, auth curlauth.Credential, u string) (map[string]any, error) {
 	res, err := r.curlFetch(ctx, auth, flagCurlFollowFail, u)
 	if err != nil {
@@ -1431,8 +1303,6 @@ func splitBitbucketComments(cm []any) (inline, reviews []any) {
 	return in, rev
 }
 
-// noteObjectsValid gates the element shape: a non-object element reads
-// both files empty.
 func noteObjectsValid(list []any) bool {
 	for _, e := range list {
 		if e == nil {
@@ -1449,7 +1319,6 @@ func noteObjectsValid(list []any) bool {
 	return true
 }
 
-// bitbucketInline owns the inline-thread test: an `inline` member set.
 func bitbucketInline(e any) bool {
 	m := objOrMap(e)
 	if m == nil {
@@ -1459,8 +1328,6 @@ func bitbucketInline(e any) bool {
 	return present && m["inline"] != nil
 }
 
-// azureConn carries the resolved Azure connection: the allowlisted target,
-// token, and the PR metadata stdout.
 type azureConn struct {
 	tok    string
 	meta   string
@@ -1493,8 +1360,6 @@ func fetchAzure(ctx context.Context, ctx2 *fetchRunCtx, req *Request) error {
 	return writePRJSON(dir, "Azure PR", pr, doc, normErr)
 }
 
-// azureTarget resolves the allowlisted organization, repository, and number
-// every Azure call is built from.
 func azureTarget(env map[string]string, repo, pr string) (azure.Target, error) {
 	target, ref := azure.Resolve(env, repo, pr)
 	if ref != nil {
@@ -1537,8 +1402,6 @@ func azureMergeMissing(remote, hs, bs string) bool {
 	return remote == "" || hs == "" || bs == ""
 }
 
-// azureToken owns the token resolution: the PAT env wins, else the az
-// login token, else a typed refusal.
 func azureToken(ctx context.Context, r *session, ctx2 *fetchRunCtx) (string, error) {
 	tok, _ := ctx2.env["AZURE_DEVOPS_EXT_PAT"]
 	if tok == "" {
@@ -1561,16 +1424,12 @@ func azureCloneInit(ctx context.Context, r *session) (string, error) {
 		return "", &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("azure temp clone init failed: %v", err)}
 	}
 	if res, err := r.run(ctx, "init", "-q", tmp); err != nil {
-		// No stderr redirect on the init call: git's own text reaches the
-		// terminal, each line tagged.
 		fmt.Fprint(r.Human, untrusted.Passthrough(gitTag, res.Stderr))
 		return "", &core.RefusalError{Code: CodeFetchFailed, Message: "azure temp clone init failed"}
 	}
 	return tmp, nil
 }
 
-// azureCloneAuth owns the clone auth header: the PAT as a Basic header
-// appended to the temp clone config.
 func azureCloneAuth(tmp, tok string) error {
 	enc := base64Token(tok)
 	cfg, err := os.OpenFile(tmp+"/.git/config", os.O_APPEND|os.O_WRONLY, gitConfigMode)
@@ -1608,8 +1467,6 @@ func azureCloneDiff(ctx context.Context, r *session, dir, tmp string, conn *azur
 	return nil
 }
 
-// azureDiffFail owns the failed-diff fork: the empty truncation lands
-// first, then the typed refusal.
 func azureDiffFail(dir, stderr string) error {
 	if ref := truncateEmpty(dir + suffixFullDiff); ref != nil {
 		return ref
@@ -1622,7 +1479,6 @@ func azureDiffFail(dir, stderr string) error {
 // derive a resource from the URL and refuses to run without one stated.
 const azureResource = "499b84ac-1321-427f-aa17-267ca6975798"
 
-// azureAPI is one authenticated `az rest` read under the pull request.
 func azureAPI(target azure.Target, path, query, format string) []string {
 	return []string{
 		"rest", "--method", "get", flagResource, azureResource,
@@ -1668,7 +1524,6 @@ func azureChanges(ctx context.Context, r *session, conn *azureConn) string {
 	return jq.Pretty(items)
 }
 
-// azureIterationID reads the PR's latest iteration id ("" on failure).
 func azureIterationID(ctx context.Context, r *session, conn *azureConn) string {
 	iterArgs := azureAPI(conn.target, "/iterations?api-version=7.1",
 		"max_by(value, &id).id", "tsv")
@@ -1679,7 +1534,6 @@ func azureIterationID(ctx context.Context, r *session, conn *azureConn) string {
 	return strings.TrimRight(res.Stdout, newline)
 }
 
-// azureChangePage fetches and decodes one `$top`/`$skip` change-entry page.
 func azureChangePage(
 	ctx context.Context, r *session, conn *azureConn, iid, cursor string,
 ) ([]any, string, error) {
@@ -1704,7 +1558,6 @@ func azureChangePage(
 	return list, strconv.Itoa(skip + azureChangePageSize), nil
 }
 
-// azureMergeRef owns the merge-commit/remote read: empty when absent.
 func azureMergeRef(meta string) (remote, hs, bs string) {
 	doc, err := jq.Decode([]byte(meta))
 	if err != nil {
@@ -1720,7 +1573,6 @@ func azureMergeRef(meta string) (remote, hs, bs string) {
 	return remote, hs, bs
 }
 
-// nestedStr reads a two-level string field ("" when absent or non-string).
 func nestedStr(m map[string]any, outer, inner string) string {
 	if o, ok := m[outer].(map[string]any); ok {
 		return strOrEmpty(o, inner)
@@ -1767,7 +1619,6 @@ func splitAzureThreads(raw string) (inline, reviews []any) {
 	return in, rev
 }
 
-// azureInline owns the inline-thread test: a `threadContext` member set.
 func azureInline(e any) bool {
 	m := objOrMap(e)
 	if m == nil {
@@ -1799,7 +1650,6 @@ func writeProviderTOC(ctx2 *fetchRunCtx) error {
 	return writeTocRoles(ctx2, title, total, statLines, withHunks, omitted)
 }
 
-// providerName reads the bundle provider for the toc title.
 func providerName(dir string) string {
 	raw, err := noblock.ReadFile(dir + suffixPRJSON)
 	if err != nil {
@@ -1846,7 +1696,6 @@ func providerStat(prJSON string) (string, []string) {
 	return total, lines
 }
 
-// numOrEmpty renders a stat count with `// 0` defaults via jq rendering.
 func numOrEmpty(v any) any {
 	if v == nil {
 		return 0
@@ -1905,8 +1754,6 @@ func normDoc(raw string) (map[string]any, error) {
 	return m, nil
 }
 
-// normStr reads a string field with fallbacks ("" when absent or
-// non-string; hosts send strings, so exotic scalars read empty).
 func normStr(m map[string]any, keys ...string) string {
 	for _, k := range keys {
 		if v, has := m[k]; has {
@@ -1918,7 +1765,6 @@ func normStr(m map[string]any, keys ...string) string {
 	return ""
 }
 
-// nestedMap reads a nested object field (nil when absent or non-object).
 func nestedMap(m map[string]any, key string) map[string]any {
 	if v, has := m[key]; has {
 		if nm, ok := v.(map[string]any); ok {
@@ -1954,8 +1800,6 @@ func renderStats(f float64) any {
 	return f
 }
 
-// prSpec is one provider's normalized PR values; buildPR emits the one
-// ordered PR.json record from it.
 type prSpec struct {
 	Provider string
 	Number   any
@@ -1973,8 +1817,6 @@ type prSpec struct {
 	Files    []any
 }
 
-// buildPR builds the single PR.json record: a nil draft reads false, while
-// nil label and file slices read [] so every provider emits the keys.
 func buildPR(spec *prSpec) *jq.Obj {
 	files := spec.Files
 	if files == nil {
@@ -2010,8 +1852,6 @@ func buildPR(spec *prSpec) *jq.Obj {
 	)
 }
 
-// prLabels normalizes host label rows: strings and objects carrying a name
-// both read as label names, so the trigger predicate sees one shape.
 func prLabels(raw any) []any {
 	var out []any
 	for _, entry := range jq.Elements(raw) {
@@ -2038,8 +1878,6 @@ func prFileRow(path string, status, additions, deletions any) *jq.Obj {
 		keyAdditions, additions, keyDeletions, deletions)
 }
 
-// fileRows normalizes a provider file list: non-object entries drop and an
-// empty list stays [].
 func fileRows(entries []any, row func(map[string]any) *jq.Obj) []any {
 	files := make([]any, 0, len(entries))
 	for _, e := range entries {
@@ -2065,8 +1903,6 @@ var providerStates = map[string]map[string]string{
 	providerAzure:     {stateActive: stateOpen, "abandoned": stateClosed, "completed": stateMerged},
 }
 
-// providerState folds a provider's wire state through providerStates; an
-// unknown state reads "unknown".
 func providerState(provider, state string) string {
 	if mapped, ok := providerStates[provider][state]; ok {
 		return mapped
@@ -2120,8 +1956,6 @@ func gitlabChangeEntries(raw string) ([]any, bool) {
 	return gitlabChangeSlurp(raw)
 }
 
-// gitlabChangePage reads one decoded diffs document: a bare array is the page
-// list, and the `changes` envelope wraps the same rows.
 func gitlabChangePage(doc any) ([]any, bool) {
 	if arr, ok := doc.([]any); ok {
 		return arr, true
@@ -2133,8 +1967,6 @@ func gitlabChangePage(doc any) ([]any, bool) {
 	return elementsOrEmpty(m["changes"]), true
 }
 
-// gitlabChangeSlurp concatenates the per-page arrays of a paginated list; a
-// stream holding anything but arrays is unreadable rather than partial.
 func gitlabChangeSlurp(raw string) ([]any, bool) {
 	docs, err := jq.DecodeSlurp(strings.NewReader(raw))
 	if err != nil {
@@ -2302,8 +2134,6 @@ func normalizeBitbucket(metaRaw string, ds []any) (*jq.Obj, error) {
 		Title: normStr(meta, keyTitle), Body: body,
 		BaseRef: normStr(nestedMap(dest, modeBranch), keyName), HeadRef: normStr(nestedMap(src, modeBranch), keyName),
 		BaseSHA: normStr(nestedMap(dest, "commit"), "hash"), HeadSHA: normStr(nestedMap(src, "commit"), "hash"),
-		// The key chain stops at the first string (even ""), so nickname is
-		// authoritative and display_name never wins.
 		Author: normStr(nestedMap(meta, keyAuthor), "nickname"), Labels: prLabels(meta[keyLabels]),
 		URL:   normStr(nestedMap(nestedMap(meta, "links"), "html"), "href"),
 		State: providerState(providerBitbucket, normStr(meta, keyState)),
@@ -2333,10 +2163,8 @@ func normalizeAzure(metaRaw, changesRaw string, ns map[string]map[string]int64) 
 		HeadRef: strings.TrimPrefix(normStr(meta, "sourceRefName"), "refs/heads/"),
 		BaseSHA: normStr(nestedMap(meta, "lastMergeTargetCommit"), keyCommitID),
 		HeadSHA: normStr(nestedMap(meta, "lastMergeSourceCommit"), keyCommitID),
-		// The key chain stops at the first string (even ""), so uniqueName is
-		// authoritative and displayName never wins.
-		Author: normStr(nestedMap(meta, "createdBy"), "uniqueName"),
-		Labels: prLabels(meta[keyLabels]), URL: normStr(meta, keyURL),
+		Author:  normStr(nestedMap(meta, "createdBy"), "uniqueName"),
+		Labels:  prLabels(meta[keyLabels]), URL: normStr(meta, keyURL),
 		State: providerState(providerAzure, normStr(meta, keyStatus)),
 		Draft: meta["isDraft"], Files: files,
 	}), nil

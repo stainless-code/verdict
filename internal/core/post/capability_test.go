@@ -9,10 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestVerdictGap proves the capability table decides a binding verdict: a host
-// that carries both events posts what was asked, and a host missing one
-// degrades with the matching message. Every row flips a capability away from
-// the shipped table, so a gate that stops consulting the flag fails here.
 func TestVerdictGap(t *testing.T) {
 	t.Parallel()
 	both := core.HostCapabilities{Provider: "both", Fetch: true, Post: true, Approve: true, RequestChanges: true}
@@ -49,11 +45,6 @@ func TestVerdictGap(t *testing.T) {
 	}
 }
 
-// TestWithholdRecordsThePublishedReason proves the receipt records the cause
-// the capability table publishes, not a second vocabulary: a withheld
-// capability lands with its published code and the event the run asked for,
-// one entry per capability however often a gate revisits it, and nothing at all
-// for a capability the host carries.
 func TestWithholdRecordsThePublishedReason(t *testing.T) {
 	t.Parallel()
 	caps := core.HostCapabilities{Provider: "approve-only", Fetch: true, Post: true, Approve: true, InlineAnchors: true}
@@ -69,11 +60,6 @@ func TestWithholdRecordsThePublishedReason(t *testing.T) {
 	}
 }
 
-// TestRunPostGitLabWarnsOnRequestChanges proves the capability reaches the
-// operator: a bound request-changes review on GitLab keeps the requested event,
-// posts the discussions and summary note, fires no approve call, and warns that
-// the verdict did not bind. Turning gitlab's request_changes capability on
-// would drop the warning and fail this test.
 func TestRunPostGitLabWarnsOnRequestChanges(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeGitLabBundle(t, providerGitLab, gitlabBundleReview)

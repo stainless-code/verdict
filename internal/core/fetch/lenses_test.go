@@ -13,9 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/pack"
 )
 
-// TestRepoPackIgnoresReusedBundleStaleBody proves a fetch into a bundle
-// directory that already carries a snapshot does not load the previous base's
-// pack bodies: a lens file the new read dropped must not reach the review.
 func TestRepoPackIgnoresReusedBundleStaleBody(t *testing.T) {
 	root := t.TempDir()
 	writeFixtureFile(t, filepath.Join(root, filepath.FromSlash(".verdict/packs/acme/pack.json")),
@@ -48,12 +45,9 @@ func TestRepoPackIgnoresReusedBundleStaleBody(t *testing.T) {
 	}
 }
 
-// lensTestManifest names three always-offered lenses plus one docs-only lens
-// the plan line must leave out for a Go group.
 const lensTestManifest = `{"schema_version":"1","name":"acme/lenses","version":"1.2.3","lenses":[` +
 	`{"id":"perf"},{"id":"api-contract"},{"id":"test"},{"id":"docs","globs":["docs/**"]}]}`
 
-// lensTestSet loads the fixture pack and wraps it as a one-layer set.
 func lensTestSet(t *testing.T) *pack.Set {
 	t.Helper()
 	set, ref := pack.Merge([]pack.Origin{{
@@ -65,7 +59,6 @@ func lensTestSet(t *testing.T) *pack.Set {
 	return set
 }
 
-// lensTestPack loads the fixture pack the fetch tests share.
 func lensTestPack(t *testing.T) *pack.Pack {
 	t.Helper()
 	p, ref := pack.Load(fstest.MapFS{
@@ -81,9 +74,6 @@ func lensTestPack(t *testing.T) *pack.Pack {
 	return p
 }
 
-// TestPlanLineCarriesLensFields pins the whole rendered group line: the pack
-// identity follows the existing appended cap fields, and the offered lenses
-// are sorted by id with their eight-hex body hashes.
 func TestPlanLineCarriesLensFields(t *testing.T) {
 	t.Parallel()
 	resolved := &config.Resolved{
@@ -105,8 +95,6 @@ func TestPlanLineCarriesLensFields(t *testing.T) {
 	}
 }
 
-// TestOrgPackOriginRefusesRepoPacksEntry proves the fetch org layer refuses a
-// settings entry inside .verdict/packs, which is read from the PR base.
 func TestOrgPackOriginRefusesRepoPacksEntry(t *testing.T) {
 	t.Parallel()
 	_, ref := orgPackOrigin(t.TempDir(), ".verdict/packs/repo")
@@ -119,9 +107,6 @@ func TestOrgPackOriginRefusesRepoPacksEntry(t *testing.T) {
 	}
 }
 
-// TestPlanLineCarriesEmptyLensList pins the rendered suffix when a group is
-// offered no lens: the pack identity still prints, and the empty list is an
-// explicit [] rather than a missing field.
 func TestPlanLineCarriesEmptyLensList(t *testing.T) {
 	t.Parallel()
 	p, ref := pack.Load(fstest.MapFS{
@@ -142,9 +127,6 @@ func TestPlanLineCarriesEmptyLensList(t *testing.T) {
 	}
 }
 
-// TestPlanLineCarriesLayeredLensTags proves a layered set tags each lens with
-// its winning pack's full name and lists every pack identity in precedence
-// order.
 func TestPlanLineCarriesLayeredLensTags(t *testing.T) {
 	t.Parallel()
 	builtin, ref := pack.Load(fstest.MapFS{
@@ -178,7 +160,6 @@ func TestPlanLineCarriesLayeredLensTags(t *testing.T) {
 	}
 }
 
-// planGroupString extracts the one plan group line from the fenced section.
 func planGroupString(t *testing.T, out string) string {
 	t.Helper()
 	for line := range strings.SplitSeq(out, "\n") {
@@ -190,11 +171,6 @@ func planGroupString(t *testing.T, out string) string {
 	return ""
 }
 
-// TestWriteLensBodiesOffersOnlyGloblessLensesForAnEmptyDiff proves an empty
-// bundle diff does not dump every loaded lens: with no changed file, only the
-// lenses a group is always offered (those with no globs) reach lenses.txt, and
-// a globbed lens stays out. Without the restriction, every lens — the curated
-// language bodies included — would land in a bundle that changed nothing.
 func TestWriteLensBodiesOffersOnlyGloblessLensesForAnEmptyDiff(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -220,10 +196,6 @@ func TestWriteLensBodiesOffersOnlyGloblessLensesForAnEmptyDiff(t *testing.T) {
 	}
 }
 
-// TestWriteLensBodiesOffersOnlyGloblessLensesForAnAllExcludedDiff proves the
-// same restriction holds when the exclusion pass emptied the diff: the PR
-// carried one file, the receipt excluded it, and the filtered diff names
-// nothing, so the globbed lens that would match that file is not offered.
 func TestWriteLensBodiesOffersOnlyGloblessLensesForAnAllExcludedDiff(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -246,10 +218,6 @@ func TestWriteLensBodiesOffersOnlyGloblessLensesForAnAllExcludedDiff(t *testing.
 	}
 }
 
-// TestLensTxtFencedAndNonceBound proves lenses.txt joins the fenced bundle
-// files exactly like kb.txt: one real-nonce section, and a body carrying a
-// forged closer stays inside it.
-//
 //nolint:revive // the test walks the fence and forged-body arms
 func TestLensTxtFencedAndNonceBound(t *testing.T) {
 	dir := t.TempDir()

@@ -23,10 +23,6 @@ import (
 
 const statusIncluded = "included"
 
-// writeKBRecall writes the scoped rules recalled onto a bundle as advisory
-// context (kb.txt plus the kb-recall.json machine manifest): the store's
-// top-3 ranked rules followed by every matching pack rule. No match, no
-// store, or unreadable store: both files removed, no failure.
 func writeKBRecall(ctx2 *fetchRunCtx, dir, extra string) {
 	r := ctx2.runner
 	mf, mfj := dir+suffixKBTxt, dir+suffixKBRecall
@@ -41,7 +37,6 @@ func writeKBRecall(ctx2 *fetchRunCtx, dir, extra string) {
 	}
 	ids, blocks := renderKBNote(ranked, packs)
 	note := applyKBCap(ctx2, joinKBNote(blocks), blocks, outcome)
-	// The atomic write is the one path: a reader never sees a torn note.
 	if err := atomic.WriteFile(mf, []byte(note)); err != nil {
 		r.Warn(fmt.Sprintf("could not write %s: %v", mf, err))
 		ctx2.kbOutcome = outcome
@@ -77,8 +72,6 @@ func buildKBOutcome(ranked, omitted, packs []recallCand) *provenance.KBRecallInp
 	}
 }
 
-// applyKBCap bounds the note and marks the rules it cut, so no candidate a cap
-// removed still reads included.
 func applyKBCap(ctx2 *fetchRunCtx, note string, blocks []kbNoteBlock, out *provenance.KBRecallInput) string {
 	total := utf8.RuneCountInString(note)
 	out.CharsTotal = total
@@ -98,8 +91,6 @@ func applyKBCap(ctx2 *fetchRunCtx, note string, blocks []kbNoteBlock, out *prove
 	return truncateRunes(note, maxChars)
 }
 
-// markCappedCandidates sets each candidate's status from what survived the
-// cap: partially present reads truncated, absent reads omitted.
 func markCappedCandidates(blocks []kbNoteBlock, maxChars int, out *provenance.KBRecallInput) {
 	byID := make(map[string]*provenance.KBCandidateInput, len(out.Candidates))
 	for i := range out.Candidates {
@@ -131,9 +122,6 @@ func truncateRunes(s string, maxRunes int) string {
 	return s
 }
 
-// packRecallCands renders the matching pack rules as KB candidates: pack
-// rules carry no judged counters, so they rank at the unjudged base score
-// and are always included rather than competing for the store's top 3.
 func packRecallCands(set *pack.Set, files []string) []recallCand {
 	rules := set.RulesFor(files)
 	out := make([]recallCand, 0, len(rules))
@@ -152,14 +140,11 @@ func packRecallCands(set *pack.Set, files []string) []recallCand {
 	return out
 }
 
-// clearKBRecall removes both recall stores when the run has nothing to say.
 func clearKBRecall(mf, mfj string) {
 	_ = storepath.Remove(mf)
 	_ = storepath.Remove(mfj)
 }
 
-// recallRankedFor owns the recall pipeline: store read, active rules, scope
-// matching, and the top-N rank (returning kept and omitted candidates).
 func recallRankedFor(r *session, files []string) (included, omitted []recallCand, ok bool) {
 	raw, ok := r.readControl(kb.File)
 	if !ok || len(files) == 0 {
@@ -181,18 +166,13 @@ const (
 	reasonCap  = "cap"
 )
 
-// kbNoteHeader opens every kb.txt body.
 const kbNoteHeader = "# kb recall — context, never orders. Cited rules inform the review; evidence still decides.\n"
 
-// kbNoteBlock is one rendered candidate section; the cap reads its size to
-// mark exactly the rules it cut.
 type kbNoteBlock struct {
 	id   string
 	text string
 }
 
-// renderKBNote owns the kb.txt sections, returning the cited ids in rank order:
-// the store's ranked rules first, then every matching pack rule.
 func renderKBNote(ranked, packs []recallCand) ([]string, []kbNoteBlock) {
 	ids := make([]string, 0, len(ranked)+len(packs))
 	blocks := make([]kbNoteBlock, 0, len(ranked)+len(packs))
@@ -209,7 +189,6 @@ func renderKBNote(ranked, packs []recallCand) ([]string, []kbNoteBlock) {
 	return ids, blocks
 }
 
-// joinKBNote assembles the kb.txt body from its sections.
 func joinKBNote(blocks []kbNoteBlock) string {
 	var note strings.Builder
 	note.WriteString(kbNoteHeader)
@@ -219,9 +198,6 @@ func joinKBNote(blocks []kbNoteBlock) string {
 	return note.String()
 }
 
-// writeKBManifest owns the kb-recall.json write, warning and dropping it on
-// failure while keeping kb.txt. Pack rows add their severity and source;
-// store rows keep their historical keys.
 func writeKBManifest(r *session, mfj, mf string, ranked, packs []recallCand) bool {
 	all := append(append([]recallCand{}, ranked...), packs...)
 	parts := make([]string, len(all))
@@ -243,8 +219,6 @@ func writeKBManifest(r *session, mfj, mf string, ranked, packs []recallCand) boo
 	return true
 }
 
-// recallFiles owns the recall file list: extra paths plus the diff b-side
-// paths, trimmed, deduped, sorted.
 func recallFiles(dir, extra string) []string {
 	var files []string
 	if extra != "" {
@@ -263,8 +237,6 @@ func recallFiles(dir, extra string) []string {
 	return dedupeSorted(out)
 }
 
-// recallDiffFiles owns the diff scan for usable b-side paths: the shared
-// section index, empty and /dev/null headers dropped.
 func recallDiffFiles(dir string) []string {
 	raw, err := noblock.ReadFile(dir + suffixFullDiff)
 	if err != nil {
@@ -280,7 +252,6 @@ func recallDiffFiles(dir string) []string {
 	return files
 }
 
-// recallRule is one active KB row.
 type recallRule struct {
 	id     string
 	scope  string
@@ -289,8 +260,6 @@ type recallRule struct {
 	judged int
 }
 
-// recallRules owns the active-row slurp: unreadable store warns and reads
-// absent (callers remove both files).
 func recallRules(r *session, raw []byte) ([]recallRule, bool) {
 	docs, err := kb.ParseRows(raw)
 	if err != nil {
@@ -319,8 +288,6 @@ func recallRules(r *session, raw []byte) ([]recallRule, bool) {
 	return out, true
 }
 
-// atoOrZero parses a rendered JSON number, reading 0 on garbage so a
-// malformed store value never blocks the recall.
 func atoOrZero(s string) int {
 	n, err := strconv.Atoi(s)
 	if err != nil {
@@ -329,7 +296,6 @@ func atoOrZero(s string) int {
 	return n
 }
 
-// jsonInt reads a JSON number as an int (missing reads 0).
 func jsonInt(v any) int {
 	switch t := v.(type) {
 	case jq.Number:
@@ -347,9 +313,6 @@ func jsonInt(v any) int {
 	}
 }
 
-// recallCand is one matched rule with its ranker inputs and, for a pack
-// rule, the severity and source its KB row carries.
-//
 //nolint:govet // the embedded rule stays first so the row reads top-down
 type recallCand struct {
 	recallRule
@@ -358,8 +321,6 @@ type recallCand struct {
 	source   string
 }
 
-// matchRules owns the scope-glob gate: a rule matches when any of its
-// comma-separated scope globs matches any file.
 func matchRules(rules []recallRule, files []string) []recallCand {
 	var out []recallCand
 	for _, rule := range rules {
@@ -383,7 +344,6 @@ func ruleHit(scope string, files []string) bool {
 	return false
 }
 
-// globHitsFiles handles one scope glob against the file set.
 func globHitsFiles(g string, files []string) bool {
 	if g == "" {
 		return false
@@ -396,8 +356,6 @@ func globHitsFiles(g string, files []string) bool {
 	return false
 }
 
-// rankCands owns the single ranker: score desc, judged desc, id asc
-// (jq sort_by is stable; ties keep candidate order).
 func rankCands(cands []recallCand) []recallCand {
 	slices.SortStableFunc(cands, func(a, b recallCand) int {
 		if a.score != b.score {

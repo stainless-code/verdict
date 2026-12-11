@@ -10,8 +10,6 @@ import (
 	skillfs "github.com/stainless-code/verdict"
 )
 
-// TestBundleFactsPresentAndAbsent pins each presence read against literal
-// bundle files. An empty rules file is absent: it carries no fact to explain.
 func TestBundleFactsPresentAndAbsent(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -39,8 +37,6 @@ func TestBundleFactsPresentAndAbsent(t *testing.T) {
 	}
 }
 
-// TestWriteBundleProcedureUsesFacts proves the bundle writer assembles the
-// same bytes the fact table promises, and that each ref lands beside it.
 func TestWriteBundleProcedureUsesFacts(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -90,8 +86,6 @@ func assertNoRefBodies(t *testing.T, dump string) {
 	}
 }
 
-// TestPromptDumpListsRefsWithoutBodies keeps the assembled reading list lean:
-// it names every pull ref on one trusted line but never prints ref bytes.
 func TestPromptDumpListsRefsWithoutBodies(t *testing.T) {
 	t.Parallel()
 	var out strings.Builder
@@ -120,9 +114,6 @@ func writeFactFile(t *testing.T, dir, name, body string) {
 	}
 }
 
-// TestBundleFactsSpecRole proves the spec fact reads the context manifest: a
-// role: spec source turns the checklist method on, and supporting context that
-// is not a spec leaves it off.
 func TestBundleFactsSpecRole(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -137,9 +128,6 @@ func TestBundleFactsSpecRole(t *testing.T) {
 	}
 }
 
-// TestWriteBundleProcedureCarriesTheSpecSection proves the bundle writer's
-// bytes: procedure.md ends with the checklist method the fact asked for, not
-// with the context section a context-only bundle gets.
 func TestWriteBundleProcedureCarriesTheSpecSection(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

@@ -8,21 +8,14 @@ import (
 	threadscore "github.com/stainless-code/verdict/internal/core/threads"
 )
 
-// codeThreadsFailed is the refusal every resolve-path failure reports when
-// the host did not name a narrower cause.
 const codeThreadsFailed = "threads-failed"
 
-// hostWriter is the write half of one code host: the tool the submit path
-// spawns and the call that lands one payload.
 type hostWriter interface {
 	tool() string
 	post(ctx context.Context, cmdr Commander, env map[string]string,
 		caps core.HostCapabilities, repo, pr, dir, payload string) postAttempt
 }
 
-// hostReader is the read half: the live head the drift check compares, the
-// authenticated account the authorship gates compare, the review threads, and
-// the local gate that runs before any call.
 type hostReader interface {
 	publication(ctx context.Context, cmdr Commander, env map[string]string, repo, pr string) (remotePublication, error)
 	liveSHA(ctx context.Context, cmdr Commander, env map[string]string, repo, pr string) (string, error)
@@ -31,9 +24,6 @@ type hostReader interface {
 	auth(env map[string]string) *core.RefusalError
 }
 
-// hostResolver is the resolve half: the one call that closes a review thread.
-// A host with no documented resolve endpoint returns a nil resolver, and its
-// thread_resolution capability stays false.
 type hostResolver interface {
 	resolveThread(ctx context.Context, cmdr Commander, env map[string]string,
 		repo, pr, threadID string) error
@@ -44,11 +34,6 @@ type hostReplier interface {
 		repo, pr, rootID, threadID, body string) (string, error)
 }
 
-// hostFor is the post path's only provider switch: every host behavior a verb
-// reaches goes through the triple it returns. A provider outside the switch
-// gets GitHub's writer and reader, because checkBundle refuses a host it
-// cannot post to before any call is built, and no resolver, because a host
-// without its own resolve endpoint must not advertise thread_resolution.
 func hostFor(provider string) (hostWriter, hostReader, hostResolver) {
 	switch provider {
 	case providerGitHub:

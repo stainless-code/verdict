@@ -39,7 +39,6 @@ func TestEstimateRecsWarnsWithSlashPaths(t *testing.T) {
 	}
 }
 
-// costState writes one bundle's cost.json list under the run's root.
 func costState(t *testing.T, root, bundle, body string) {
 	t.Helper()
 	path := filepath.Join(root, ".verdict", "state", bundle, "cost.json")
@@ -51,9 +50,6 @@ func costState(t *testing.T, root, bundle, body string) {
 	}
 }
 
-// resolvedEffort builds the resolved view the estimator reads: the layer that
-// chose the effort tier is the whole difference between an explicit request
-// and the builtin default.
 func resolvedEffort(tier, layer string) *config.Resolved {
 	return &config.Resolved{Defaults: config.ResolvedDefaults{
 		Values:  config.EffectiveDefaults{Effort: tier},
@@ -61,9 +57,6 @@ func resolvedEffort(tier, layer string) *config.Resolved {
 	}}
 }
 
-// TestCostEstimateHonorsResolvedEffort proves the projection follows the
-// operator's resolved effort tier, not the historical most-used tier, and
-// that absent or unusable selections keep their documented behavior.
 func TestCostEstimateHonorsResolvedEffort(t *testing.T) {
 	t.Parallel()
 	history := `[{"effort":"deep","est_usd":9.00},{"effort":"deep","est_usd":11.00},` +
@@ -93,8 +86,6 @@ func TestCostEstimateHonorsResolvedEffort(t *testing.T) {
 	}
 }
 
-// assertEstimate measures one history through the estimator and checks the
-// tier and projection the resolution asks for.
 func assertEstimate(t *testing.T, records string, res *config.Resolved, wantTier, wantUSD string) {
 	t.Helper()
 	root := t.TempDir()
@@ -109,8 +100,6 @@ func assertEstimate(t *testing.T, records string, res *config.Resolved, wantTier
 	}
 }
 
-// requireKnownNoBudget resolves the require-known posture with no ordinary
-// budget and no personal ceiling: the strict spend policy alone.
 func requireKnownNoBudget(t *testing.T) *config.Resolved {
 	t.Helper()
 	repo, ref := config.Parse([]byte(`{"schema_version":"1","defaults":{}}`))
@@ -127,8 +116,6 @@ func requireKnownNoBudget(t *testing.T) *config.Resolved {
 	return resolved
 }
 
-// explicitEffortHistory seeds one measured history and resolves a repository
-// effort tier, so a caller can drive the estimator through a real layer origin.
 func explicitEffortHistory(t *testing.T, effort, cost string) (*session, *config.Resolved) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -151,11 +138,6 @@ func explicitEffortHistory(t *testing.T, effort, cost string) (*session, *config
 	return r, resolved
 }
 
-// TestBudgetGateRequireKnownWithoutBudgetRefuses pins the D7§8 rule that the
-// strict posture alone gates the run: with no USD ceiling anywhere and no
-// usable projection, the gate refuses budget-unknown instead of returning
-// early, and a fresh consent records a receipt that states the reason
-// without inventing a ceiling.
 func TestBudgetGateRequireKnownWithoutBudgetRefuses(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -184,8 +166,6 @@ func TestBudgetGateRequireKnownWithoutBudgetRefuses(t *testing.T) {
 	assertBlindReceipt(t, r, &budget, dir)
 }
 
-// assertBlindReceipt writes the armed receipt and checks it states the reason
-// without attributing the run to a ceiling it never had.
 func assertBlindReceipt(t *testing.T, r *session, budget *budgetState, dir string) {
 	t.Helper()
 	if ref := writeBudgetReceipt(t.Context(), r, budget, dir, "2026-01-02T03:04:05Z"); ref != nil {
@@ -204,10 +184,6 @@ func assertBlindReceipt(t *testing.T, r *session, budget *budgetState, dir strin
 	}
 }
 
-// TestBudgetGateExplicitEffortEstimatesWithoutCeiling pins that an explicitly
-// resolved effort tier alone asks the estimator, and that a known projection
-// with no monetary guard is reported as a projection — never compared against,
-// or attributed to, a budget that does not exist.
 func TestBudgetGateExplicitEffortEstimatesWithoutCeiling(t *testing.T) {
 	r, resolved := explicitEffortHistory(t, "deep",
 		`[{"effort":"standard","est_usd":2.00,"models":[]},{"effort":"deep","est_usd":9.00,"models":[]}]`)
@@ -218,7 +194,6 @@ func TestBudgetGateExplicitEffortEstimatesWithoutCeiling(t *testing.T) {
 	if err := budgetGate(r, &budget, resolved, false); err != nil {
 		t.Fatalf("explicit-effort gate = %v, want nil: a projection is not a guard", err)
 	}
-	// The recorded history says 9.00; the projection carries the parsed mean.
 	if budget.estTier != "deep" || budget.estUSD != "9" {
 		t.Errorf("projection = tier %q $%q, want the deep tier's $9", budget.estTier, budget.estUSD)
 	}
@@ -230,9 +205,6 @@ func TestBudgetGateExplicitEffortEstimatesWithoutCeiling(t *testing.T) {
 	}
 }
 
-// TestBudgetGateBuiltinEffortKeepsNoBudgetBehaviour pins the compatibility
-// half: with no guard, no policy, and no explicit effort tier, the gate
-// measures nothing, exactly as before policy could reach the estimator.
 func TestBudgetGateBuiltinEffortKeepsNoBudgetBehaviour(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var warnings []string
@@ -254,9 +226,6 @@ func TestBudgetGateBuiltinEffortKeepsNoBudgetBehaviour(t *testing.T) {
 	}
 }
 
-// TestCostEstimateReadsMeasuredSpendReceipts proves a settled two-finder
-// spend receipt is a comparable past run, priced by what its spawns measured,
-// and that it replaces the same execution's self-reported cost record.
 func TestCostEstimateReadsMeasuredSpendReceipts(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -284,7 +253,6 @@ func TestCostEstimateReadsMeasuredSpendReceipts(t *testing.T) {
 	}
 }
 
-// writeLedger writes one bundle's budget.json under the run's root.
 func writeLedger(t *testing.T, root, bundle, body string) {
 	t.Helper()
 	path := filepath.Join(root, ".verdict", "state", bundle, "budget.json")
@@ -296,7 +264,6 @@ func writeLedger(t *testing.T, root, bundle, body string) {
 	}
 }
 
-// estimateFor runs the estimator over root and returns its state.
 func estimateFor(t *testing.T, root string) budgetState {
 	t.Helper()
 	r := &session{repoRoot: root, Human: io.Discard, warnings: new([]string)}
@@ -307,7 +274,6 @@ func estimateFor(t *testing.T, root string) budgetState {
 	return st
 }
 
-// invocationRow renders one settled or unsettled invocation receipt.
 func invocationRow(inv, at, usd, pricedBy string) string {
 	exec, _, _ := strings.Cut(inv, "@")
 	row := `{"at":"` + at + `","execution_id":"` + exec + `","scope":"invocation","invocation_id":"` + inv +
@@ -318,9 +284,6 @@ func invocationRow(inv, at, usd, pricedBy string) string {
 	return row + "}"
 }
 
-// TestCostEstimateCountsAResumedExecutionOnce proves every invocation of a
-// resumed execution prices one run: the sample is their sum, not two runs at
-// half the price each.
 func TestCostEstimateCountsAResumedExecutionOnce(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -333,9 +296,6 @@ func TestCostEstimateCountsAResumedExecutionOnce(t *testing.T) {
 	}
 }
 
-// TestCostEstimateKeepsAPartlySettledExecutionUnknown proves an execution
-// with an unsettled invocation is a run whose measured part is only a lower
-// bound, never a fully priced sample.
 func TestCostEstimateKeepsAPartlySettledExecutionUnknown(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -348,9 +308,6 @@ func TestCostEstimateKeepsAPartlySettledExecutionUnknown(t *testing.T) {
 	}
 }
 
-// TestCostEstimateDropsAnUnidentifiedSelfReportItsReceiptOwns proves a
-// cost.json record naming no execution, written after a measured invocation
-// receipt, is that run's self-report and is not sampled a second time.
 func TestCostEstimateDropsAnUnidentifiedSelfReportItsReceiptOwns(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -363,8 +320,6 @@ func TestCostEstimateDropsAnUnidentifiedSelfReportItsReceiptOwns(t *testing.T) {
 	}
 }
 
-// TestCostEstimateIgnoresLoopSpawnReceipts proves a loop's per-spawn
-// receipts are single launches, not comparable review runs.
 func TestCostEstimateIgnoresLoopSpawnReceipts(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -377,9 +332,6 @@ func TestCostEstimateIgnoresLoopSpawnReceipts(t *testing.T) {
 	}
 }
 
-// TestNearCapEstimateRefusesExactly proves the guards compare the exact mean,
-// not its four-decimal display: 1.00004 rounds to 1 but still exceeds a $1
-// budget and a $1 personal ceiling, and the refusal prints it rounded up.
 func TestNearCapEstimateRefusesExactly(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -402,10 +354,6 @@ func TestNearCapEstimateRefusesExactly(t *testing.T) {
 	}
 }
 
-// TestPartlySettledExecutionOwnsItsCostRecord proves a cost.json written
-// after a partly settled execution, with or without its execution_id, is that
-// execution's self-report: the run counts once, at least its measured $0.50,
-// so the lower bound still breaks a $0.40 budget instead of halving to $0.25.
 func TestPartlySettledExecutionOwnsItsCostRecord(t *testing.T) {
 	t.Parallel()
 	for name, record := range map[string]string{
@@ -431,9 +379,6 @@ func TestPartlySettledExecutionOwnsItsCostRecord(t *testing.T) {
 	}
 }
 
-// TestLowerBoundComparesExactly proves the known lower bound stays exact:
-// $0.1 and $0.2 average exactly $0.15, which does not break a $0.15 budget,
-// where float64 summed them to 0.15000000000000002 and refused.
 func TestLowerBoundComparesExactly(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -450,9 +395,6 @@ func TestLowerBoundComparesExactly(t *testing.T) {
 	}
 }
 
-// TestBreachPrintsMoneyForALongExactMean proves a mean whose exact fraction
-// is too long to print as a literal still reads as rounded-up money in the
-// refusal, never as a raw num/denom fraction.
 func TestBreachPrintsMoneyForALongExactMean(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -466,10 +408,6 @@ func TestBreachPrintsMoneyForALongExactMean(t *testing.T) {
 	}
 }
 
-// TestMeasuredRunWithoutReadableTimeOwnsItsCostRecord proves a measured
-// invocation whose at is missing or unreadable still owns its execution's
-// cost.json, named or not: the run counts once, at least its measured $0.50,
-// and the lower bound still breaks a $0.40 budget.
 func TestMeasuredRunWithoutReadableTimeOwnsItsCostRecord(t *testing.T) {
 	t.Parallel()
 	for atName, at := range map[string]string{"missing": "", "invalid": `"at":"yesterday",`} {
@@ -485,8 +423,6 @@ func TestMeasuredRunWithoutReadableTimeOwnsItsCostRecord(t *testing.T) {
 	}
 }
 
-// assertUntimedRunOwnsRecord seeds a measured invocation carrying at (empty
-// for none) beside a cost record and proves the run counts once.
 func assertUntimedRunOwnsRecord(t *testing.T, at, record string) {
 	t.Helper()
 	root := t.TempDir()

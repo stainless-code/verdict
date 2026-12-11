@@ -19,10 +19,6 @@ func postFailCommander(t *testing.T, res scriptResult) *scriptCommander {
 	return cmdr
 }
 
-// TestRunPostFailedCarriesStderrHead proves the typed post-failed refusal
-// quotes the forge's own stderr (flattened) instead of an empty reason, and
-// caps it at the documented 300 bytes.
-//
 //nolint:gocognit,revive // legs assert the refusal, receipt, and projection fields inline
 func TestRunPostFailedCarriesStderrHead(t *testing.T) {
 	cases := []struct {
@@ -86,10 +82,6 @@ func writeProvenanceFixture(t *testing.T) {
 	}
 }
 
-// TestRunReceiptProvenanceTriple proves post.json carries the bundle's
-// provenance triple (version, prompt-set hash, cost model) instead of empty
-// fields, and the real-post envelope carries the same triple.
-//
 //nolint:revive // legs assert the refusal, receipt, and projection fields inline
 func TestRunReceiptProvenanceTriple(t *testing.T) {
 	dir := t.TempDir()
@@ -125,9 +117,6 @@ func TestRunReceiptProvenanceTriple(t *testing.T) {
 	}
 }
 
-// TestRunSuccessNextLine proves the real-post envelope's next line follows
-// the open-finding count in both directions.
-//
 //nolint:revive // legs assert the refusal, receipt, and projection fields inline
 func TestRunSuccessNextLine(t *testing.T) {
 	cases := []struct {
@@ -164,8 +153,6 @@ func TestRunSuccessNextLine(t *testing.T) {
 	}
 }
 
-// TestPostRetryWarningNumbering proves the transient-error warning counts the
-// attempt that is about to be retried (1 then 2 of 2).
 func TestPostRetryWarningNumbering(t *testing.T) {
 	t.Parallel()
 	limited := retryResult{stderr: "HTTP 429: secondary rate limit exceeded, retry-after: 0", fail: true}
@@ -191,9 +178,6 @@ func TestPostRetryWarningNumbering(t *testing.T) {
 	}
 }
 
-// TestRecheckCountsEveryThreadNotReportedResolved proves the approval recheck
-// follows the shared rule: only an explicit true is resolved, so a node with no
-// flag, or no shape at all, counts open.
 func TestRecheckCountsEveryThreadNotReportedResolved(t *testing.T) {
 	t.Parallel()
 	nodes := []any{
@@ -208,8 +192,6 @@ func TestRecheckCountsEveryThreadNotReportedResolved(t *testing.T) {
 	}
 }
 
-// TestPostCountsTally proves the preflight/envelope tallies count each status
-// exactly once over the merged entries.
 func TestPostCountsTally(t *testing.T) {
 	t.Parallel()
 	entries := []any{
@@ -229,9 +211,6 @@ func TestPostCountsTally(t *testing.T) {
 	}
 }
 
-// TestTypedPostItemsProjection proves the typed envelope summary carries each
-// entry's sig, status, anchored flag, and locator, and skips non-objects.
-//
 //nolint:revive // legs assert the refusal, receipt, and projection fields inline
 func TestTypedPostItemsProjection(t *testing.T) {
 	t.Parallel()
@@ -261,9 +240,6 @@ func TestTypedPostItemsProjection(t *testing.T) {
 	}
 }
 
-// TestPostDiagramValue proves the dry-run diagram disposition: absent reads
-// null, and a drawn or omitted block carries the state plus exactly the
-// fields evidence.diagram stores.
 func TestPostDiagramValue(t *testing.T) {
 	t.Parallel()
 	if got := postDiagramValue(&diagram.Status{State: diagram.StatusAbsent}); got != nil {
@@ -287,10 +263,6 @@ func TestPostDiagramValue(t *testing.T) {
 	}
 }
 
-// TestDecodeProvenanceTyped proves the typed provenance reader honors the
-// triple: a missing cost record reads a nil model, a present one reads its
-// model, and an unreadable bundle reads nil.
-//
 //nolint:revive // legs assert the refusal, receipt, and projection fields inline
 func TestDecodeProvenanceTyped(t *testing.T) {
 	dir := t.TempDir()
@@ -318,10 +290,6 @@ func TestDecodeProvenanceTyped(t *testing.T) {
 	}
 }
 
-// TestRunDryRunFooterDisposition proves the dry-run envelope reports the
-// footer as null when the knobs disable it and as the rendered block
-// otherwise, so a reader can tell "off" from "rendered nothing".
-//
 //nolint:gocognit,revive // legs assert the refusal, receipt, and projection fields inline
 func TestRunDryRunFooterDisposition(t *testing.T) {
 	for _, tc := range []struct {
@@ -365,8 +333,6 @@ func TestRunDryRunFooterDisposition(t *testing.T) {
 	}
 }
 
-// TestSplitHelpersLiteralOracle proves the split helpers' rendered bytes: the
-// follow-up header, the continuation note, and the dry-run split note.
 func TestSplitHelpersLiteralOracle(t *testing.T) {
 	t.Parallel()
 	if got, want := splitFollowHead(2, 3),
@@ -389,9 +355,6 @@ func TestSplitHelpersLiteralOracle(t *testing.T) {
 	}
 }
 
-// TestSplitBodyKeepsExactFitChunk proves a part that a chunk fills exactly to
-// the budget stays packed: the fit test is strict, so the greedy packer never
-// splits a part it could keep, and every part stays within budget.
 func TestSplitBodyKeepsExactFitChunk(t *testing.T) {
 	t.Parallel()
 	parts := splitBody("aaaa\n\nbbb\n\ncccc", 9)
@@ -409,8 +372,6 @@ func TestSplitBodyKeepsExactFitChunk(t *testing.T) {
 	}
 }
 
-// TestRuneChunksCutOnBoundaries proves the over-long-paragraph fallback cuts
-// on rune boundaries and loses no bytes.
 func TestRuneChunksCutOnBoundaries(t *testing.T) {
 	t.Parallel()
 	parts := unitChunks(strings.Repeat("⚠", 4), nil, 7)
@@ -427,9 +388,6 @@ func TestRuneChunksCutOnBoundaries(t *testing.T) {
 	}
 }
 
-// TestPreviewDryRunLines proves the human dry-run preview names the body size,
-// the comment keys, the footer block, and the diagram line — and that an
-// absent diagram is not announced.
 func TestPreviewDryRunLines(t *testing.T) {
 	t.Parallel()
 	var human []string
@@ -442,8 +400,6 @@ func TestPreviewDryRunLines(t *testing.T) {
 	st.previewDryRun("---\n\n<!-- verdict-footer -->\n> Reviewed with Verdict")
 	want := []string{
 		"dry-run: payload NOT posted. body chars: 17, payload comment keys: path,line,body",
-		// The footer renders the repository's attribution template, so each
-		// of its lines is tagged and folded; a blank line drops.
 		"footer preview:\n  | ---\n  | <!-- verdict-footer -->\n  | > Reviewed with Verdict",
 		"diagram: rewritten — two blocks collapsed",
 	}
@@ -463,9 +419,6 @@ func TestPreviewDryRunLines(t *testing.T) {
 	}
 }
 
-// TestBuildPostCommentsSigShortfall proves a kept comment past the sig list
-// posts unmarked instead of tripping the index guard, and that the embedded
-// count only counts real suggestions.
 func TestBuildPostCommentsSigShortfall(t *testing.T) {
 	t.Parallel()
 	kept := []any{
@@ -493,7 +446,6 @@ func TestBuildPostCommentsSigShortfall(t *testing.T) {
 	}
 }
 
-// globMarkers lists the armed duplicate markers in the test bundle.
 func globMarkers(t *testing.T) []string {
 	t.Helper()
 	matches, err := filepath.Glob(".verdict/state/7/.posted_*")
@@ -503,7 +455,6 @@ func globMarkers(t *testing.T) []string {
 	return matches
 }
 
-// commentBody returns the posted body of one built comment.
 func commentBody(t *testing.T, comment any) string {
 	t.Helper()
 	obj, ok := comment.(*jq.Obj)

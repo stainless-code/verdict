@@ -13,7 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// sensNameSet lists the exact secret-adjacent basenames.
 var sensNameSet = map[string]bool{
 	".env": true, ".envrc": true, ".netrc": true, ".npmrc": true,
 	".pypirc": true, ".pgpass": true, ".htpasswd": true,
@@ -21,20 +20,16 @@ var sensNameSet = map[string]bool{
 	"id_ecdsa": true, "id_ed25519": true,
 }
 
-// sensEnvExempt lists the .env.* suffixes held for examples and templates.
 var sensEnvExempt = map[string]bool{
 	"example": true, "sample": true, "template": true,
 	"dist": true, "defaults": true,
 }
 
-// sensExtSet lists the secret-adjacent extensions.
 var sensExtSet = map[string]bool{
 	"pem": true, "key": true, "p12": true, "pfx": true,
 	"keystore": true, "jks": true, "ppk": true,
 }
 
-// sensPathReasons collects the filename/extension reasons for
-// one path, in shell order (filename first).
 func sensPathReasons(path string) []string {
 	base := path
 	if _, after, ok := strings.CutLast(path, pathSep); ok {
@@ -67,15 +62,11 @@ func sensExtReason(lb string) []string {
 	return nil
 }
 
-// sensHit is one path/reason hit.
 type sensHit struct {
 	path   string
 	reason string
 }
 
-// sensEmitSection writes the filename/extension reasons for
-// the section's old/new paths plus the content reason on the new path when
-// an added line carries a secret shape.
 func sensEmitSection(lines []string, f *hunks.File, last int) []sensHit {
 	var out []sensHit
 	if f.StartLine < 1 || f.StartLine > len(lines) {
@@ -129,12 +120,7 @@ func sensExtraHits(extra string) []sensHit {
 	return hits
 }
 
-// writeSensitiveManifest writes the advisory
-// flagged-path list with a stderr warning naming the first few. No hits:
-// no file, no warning.
 func writeSensitiveManifest(r *session, dir, extra string) *core.RefusalError {
-	// A missing or empty diff carries no sensitive paths; the manifest
-	// from a previous run (if any) is stale and goes.
 	raw := readOptional(dir + suffixRawDiff)
 	if raw == "" {
 		raw = readOptional(dir + suffixFullDiff)
@@ -162,8 +148,6 @@ func writeSensitiveManifest(r *session, dir, extra string) *core.RefusalError {
 	return nil
 }
 
-// sensAllHits owns the section walk: extra paths first, then each section's
-// path and content reasons, with the trailing section ending at EOF.
 func sensAllHits(raw, extra string) []sensHit {
 	lines := splitLines(raw)
 	hits := sensExtraHits(extra)
@@ -178,7 +162,6 @@ func sensAllHits(raw, extra string) []sensHit {
 	return hits
 }
 
-// warnSensitive owns the capped advisory line naming the flagged paths.
 func warnSensitive(r *session, dir string, flagged []string) {
 	shown := flagged
 	more := ""
@@ -199,8 +182,6 @@ func dedupeHits(hits []sensHit) []string {
 	return out
 }
 
-// collectHitReasons folds hits into per-path reasons in first-seen order,
-// skipping empty and /dev/null paths.
 func collectHitReasons(hits []sensHit) (map[string][]string, []string) {
 	reasons := map[string][]string{}
 	seen := map[string]map[string]bool{}
@@ -218,7 +199,6 @@ func collectHitReasons(hits []sensHit) (map[string][]string, []string) {
 	return reasons, order
 }
 
-// addHitReason records a path's reason once, in first-seen order.
 func addHitReason(seen map[string]bool, reasons *map[string][]string, h sensHit) {
 	if seen[h.reason] {
 		return

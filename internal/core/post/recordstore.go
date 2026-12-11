@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/noblock"
 )
 
-// storedRecord is the part of record.json post reads: the decision record
-// stored, and the inputs it read, so post publishes that decision instead of
-// a second opinion and can prove nothing moved between the two verbs.
 type storedRecord struct {
 	Approval     *core.ApprovalReceipt
 	Head         string
@@ -19,13 +16,8 @@ type storedRecord struct {
 	ReviewSHA256 string
 }
 
-// recordFile is the completed-record artifact record writes beside the bundle.
 const recordFile = "/record.json"
 
-// loadStoredRecord reads the bundle's record.json. ok is false when the
-// bundle carries no record, or a record written before the approval receipt
-// existed: an unrecorded review decides from post's own merge, and a record
-// with no decision is not a decision to republish.
 func loadStoredRecord(dir string) (storedRecord, bool) {
 	raw, err := noblock.ReadFile(dir + recordFile)
 	if err != nil {
@@ -51,10 +43,6 @@ func loadStoredRecord(dir string) (storedRecord, bool) {
 	return out, true
 }
 
-// checkRecordFresh refuses a record whose review, diff, or head moved since it
-// was written, rather than silently recomputing over a review the operator
-// never recorded. It runs ahead of the merge, which persists findings.json, so
-// a stale record refuses with nothing written.
 func (st *state) checkRecordFresh() *core.RefusalError {
 	record, ok := loadStoredRecord(st.dir)
 	if !ok {
@@ -68,17 +56,12 @@ func (st *state) checkRecordFresh() *core.RefusalError {
 	return nil
 }
 
-// adoptStoredApproval publishes record's decision. The record is the one verb
-// that decides, so post reads its receipt rather than keeping the second
-// opinion its own merge computed.
 func (st *state) adoptStoredApproval() {
 	if st.recorded != nil {
 		st.merged.Approval = st.recorded
 	}
 }
 
-// fileSHA256 hashes one bundle artifact's bytes, the same way record stamps the
-// diff it read. The open never waits for a writer.
 func fileSHA256(path string) string {
 	raw, err := noblock.ReadFile(path)
 	if err != nil {
@@ -87,7 +70,6 @@ func fileSHA256(path string) string {
 	return bytesSHA256(raw)
 }
 
-// bytesSHA256 hashes bytes already read, the same way record stamps a file.
 func bytesSHA256(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])

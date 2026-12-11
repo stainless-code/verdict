@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// TestBitbucketTokenNeverReachesArgv proves the bearer token stays in the curl
-// config stdin: the argv is the same five literals whatever the token carries.
 func TestBitbucketTokenNeverReachesArgv(t *testing.T) {
 	t.Parallel()
 	token := "tok\"en\\"
@@ -31,8 +29,6 @@ func TestBitbucketTokenNeverReachesArgv(t *testing.T) {
 	assertNoCredential(t, cmdr.calls[0], token, "Bearer", "Authorization")
 }
 
-// TestBitbucketPasswordNeverReachesArgv proves the user/password pair travels
-// as curl's quoted `user` directive, not `-u user:pass` on the argv.
 func TestBitbucketPasswordNeverReachesArgv(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"BITBUCKET_USERNAME": "u\"ser", "BITBUCKET_PASSWORD": "p\\ass"}
@@ -56,8 +52,6 @@ func TestBitbucketPasswordNeverReachesArgv(t *testing.T) {
 	assertNoCredential(t, cmdr.calls[0], env["BITBUCKET_USERNAME"], env["BITBUCKET_PASSWORD"], "-u")
 }
 
-// TestForgejoTokenNeverReachesArgv proves the Forgejo read shares the same
-// stdin config path, so the token is absent from the spawned argv.
 func TestForgejoTokenNeverReachesArgv(t *testing.T) {
 	t.Parallel()
 	token := "tok\"en\\"
@@ -84,8 +78,6 @@ func TestForgejoTokenNeverReachesArgv(t *testing.T) {
 	assertNoCredential(t, cmdr.calls[0], token, "Authorization")
 }
 
-// TestBitbucketAuthRefusesLineBreak proves a credential carrying CR or LF
-// refuses before any curl spawn.
 func TestBitbucketAuthRefusesLineBreak(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -111,7 +103,6 @@ func TestBitbucketAuthRefusesLineBreak(t *testing.T) {
 	}
 }
 
-// assertLineBreakRefused pins one refused credential gate.
 func assertLineBreakRefused(t *testing.T, env map[string]string, want string) {
 	t.Helper()
 	auth, ref := bitbucketAuthFor(env)

@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// TestScanDiffRefusesUnreadableFile proves an unreadable file refuses the whole
-// scan instead of silently shrinking the review. It is unix-only: Windows has
-// no permission bit that revokes read access for the owner.
 func TestScanDiffRefusesUnreadableFile(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a 0000 file, so the refusal cannot fire")

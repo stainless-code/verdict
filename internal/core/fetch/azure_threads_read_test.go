@@ -13,8 +13,6 @@ const azureThreadsCall = "az\x00rest\x00--method\x00get\x00--resource\x00499b84a
 
 var azureThreadsTarget = azure.Target{Org: "https://example.invalid", Project: "acme", Repo: "app", PR: 7}
 
-// azureUnreadableThreads are the answers an exit-0 `az rest` can give that are
-// not the thread list: none may read as a pull request with no threads.
 var azureUnreadableThreads = map[string]string{
 	"empty": ``, "null": `null`, "not json": `<html>`, "cut document": `{"count":1,"value":[{"id":1},{"id":`,
 	"a bare array": `[{"id":1,"comments":[]}]`, "no list": `{"count":0}`, "a null list": `{"value":null}`,
@@ -23,9 +21,6 @@ var azureUnreadableThreads = map[string]string{
 	"scalars":                `{"value":[1,2]}`, "a scalar among threads": `{"value":[{"id":1,"comments":[]},7]}`, "a null row": `{"value":[null]}`,
 }
 
-// TestAzureThreadsReadRefusesWhatIsNotAList: the threads verb reports a read
-// that answered with something else as an error, so the feed is marked
-// truncated instead of passing for an empty one.
 func TestAzureThreadsReadRefusesWhatIsNotAList(t *testing.T) {
 	t.Parallel()
 	for name, answer := range azureUnreadableThreads {
@@ -35,8 +30,6 @@ func TestAzureThreadsReadRefusesWhatIsNotAList(t *testing.T) {
 	}
 }
 
-// TestAzureThreadsReadAcceptsAWholeList: a document whose count matches its
-// rows reads as that list.
 func TestAzureThreadsReadAcceptsAWholeList(t *testing.T) {
 	t.Parallel()
 	for answer, want := range map[string]string{
@@ -55,9 +48,6 @@ func readAzureThreadsAnswer(t *testing.T, answer string) (string, bool, error) {
 	return azureThreadsRead(context.Background(), s, azureThreadsTarget)
 }
 
-// TestAzureFetchThreadsMarkAnUnreadableAnswerTruncated: the same answers
-// reach threads.json as a truncated feed with a warning, never as a complete
-// empty one.
 func TestAzureFetchThreadsMarkAnUnreadableAnswerTruncated(t *testing.T) {
 	t.Parallel()
 	for name, answer := range azureUnreadableThreads {
@@ -74,8 +64,6 @@ func TestAzureFetchThreadsMarkAnUnreadableAnswerTruncated(t *testing.T) {
 	}
 }
 
-// TestAzureThreadsReadRefusesATruncatedCapture: a capture cut at its cap is not
-// a shorter list.
 func TestAzureThreadsReadRefusesATruncatedCapture(t *testing.T) {
 	t.Parallel()
 	cmdr := &truncatedCommander{stdout: `{"count":1,"value":[{"id":1,"comments":[]}]}`}

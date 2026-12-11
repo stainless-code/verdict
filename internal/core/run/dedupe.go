@@ -15,31 +15,18 @@ import (
 )
 
 const (
-	crossSameAs   = "same_as"
-	crossOrigin   = "origin"
-	unionFindings = "findings"
-	findingPath   = "path"
-	findingLine   = "line"
-	// findingStartLine and findingSide complete the anchor the guard compares.
+	crossSameAs      = "same_as"
+	crossOrigin      = "origin"
+	unionFindings    = "findings"
+	findingPath      = "path"
+	findingLine      = "line"
 	findingStartLine = "start_line"
 	findingSide      = "side"
 	crossVerdict     = "verdict"
 	crossConfirmed   = "confirmed"
-	// shortSigLen is how much of a signature a warning prints: enough to find
-	// it in review.json, short enough to keep the line readable.
-	shortSigLen = 12
+	shortSigLen      = 12
 )
 
-// The union merges exact signatures only, and two finders never word one
-// defect identically, so a real duplicate reaches the cross phase as two
-// findings. A checker that confirms the other finder's candidate may name one
-// of its own findings as the same issue; the coordinator folds that pair into
-// one finding after the cross phase. The checker's word alone never merges: the
-// pair must sit on one file and side at overlapping or adjacent lines, so a bad
-// same_as is ignored and named rather than collapsing two distinct bugs.
-
-// unionIndex is the frozen union keyed by signature: each finding row in union
-// order and the finders the plan records as its origins.
 type unionIndex struct {
 	rows       map[string]*jq.Obj
 	origins    map[string][]string
@@ -67,9 +54,6 @@ func indexUnion(review, plan *jq.Obj) *unionIndex {
 	return u
 }
 
-// ownFindings lists the findings only checker reported. The checker runs in a
-// fresh process and cannot recall its own review, so the request carries the
-// signatures a same_as may name.
 func ownFindings(plan, review *jq.Obj, checker string) []any {
 	u := indexUnion(review, plan)
 	out := []any{}
@@ -82,8 +66,6 @@ func ownFindings(plan, review *jq.Obj, checker string) []any {
 	return out
 }
 
-// ownFinding is one request row: the signature, the whole anchor the guard
-// compares, and the claim.
 func ownFinding(signature string, row *jq.Obj) *jq.Obj {
 	own := jq.NewObj(crossSig, signature, findingPath, readcommon.FieldOf(row, findingPath))
 	for _, key := range []string{findingStartLine, findingLine, findingSide} {
@@ -99,13 +81,10 @@ func soleOrigin(origins []string, finder string) bool {
 	return len(origins) == 1 && origins[0] == finder
 }
 
-// sameAsPair is one accepted duplicate: the candidate a checker confirmed and
-// the checker's own finding it named as the same issue.
 type sameAsPair struct {
 	checked, own, checker string
 }
 
-// crossVerdicts is each recorded cross verdict keyed by signature and checker.
 type crossVerdicts map[[2]string]string
 
 func indexVerdicts(results []any) crossVerdicts {
@@ -117,10 +96,6 @@ func indexVerdicts(results []any) crossVerdicts {
 	return out
 }
 
-// sameAsPairs reads every same_as the cross rows carry, in plan order rather
-// than the order an agent wrote its rows, and keeps the ones both checks and
-// the anchors support. Each ignored one is named with why. Two checkers naming
-// the same pair from either side is agreement, not a second merge.
 func (u *unionIndex) sameAsPairs(results []any) ([]sameAsPair, []string) {
 	var pairs []sameAsPair
 	var notes []string
@@ -139,8 +114,6 @@ func (u *unionIndex) sameAsPairs(results []any) ([]sameAsPair, []string) {
 	return pairs, notes
 }
 
-// pairRow judges one cross row's same_as: accepted, ignored with a note, or
-// silent when the row carries none or repeats a pair already accepted.
 func (u *unionIndex) pairRow(row any, verdicts crossVerdicts, partner map[string]string) (sameAsPair, string, bool) {
 	named := jq.StrOf(readcommon.FieldOf(row, crossSameAs))
 	if named == "" {
@@ -160,8 +133,6 @@ func (u *unionIndex) pairRow(row any, verdicts crossVerdicts, partner map[string
 	return pair, "", true
 }
 
-// canonical orders the cross rows by the union's finding order, then checker,
-// so the pairing never depends on the order an agent listed its rows.
 func (u *unionIndex) canonical(results []any) []any {
 	rank := make(map[string]int, len(u.order))
 	for i, signature := range u.order {
@@ -177,7 +148,6 @@ func (u *unionIndex) canonical(results []any) []any {
 	return out
 }
 
-// finderID names finder index the way every phase record spells it.
 func finderID(index int) string { return fmt.Sprintf("finder-%d", index+1) }
 
 func otherFinder(finder string) string {
@@ -210,8 +180,6 @@ func (u *unionIndex) sameAsProblem(row any, pair sameAsPair, verdicts crossVerdi
 	return anchorProblem(u.rows[pair.checked], u.rows[pair.own])
 }
 
-// anchorProblem is the deterministic guard on a checker's same_as: one file,
-// one side, and line spans that overlap or touch.
 func anchorProblem(checked, own *jq.Obj) string {
 	checkedPath, ownPath := jq.StrOf(readcommon.FieldOf(checked, findingPath)), jq.StrOf(readcommon.FieldOf(own, findingPath))
 	if checkedPath != ownPath {
@@ -232,9 +200,6 @@ func anchorProblem(checked, own *jq.Obj) string {
 	return ""
 }
 
-// lineSpan reads a finding's start_line through line. Discovery treats a zero
-// start_line as absent, so it does here: a zero would stretch the span over
-// the whole file and overlap every finding in it.
 func lineSpan(row *jq.Obj) (int, int, bool) {
 	end, ok := jq.IntOf(readcommon.FieldOf(row, findingLine))
 	if !ok || end < 1 {
@@ -254,8 +219,6 @@ func spanText(start, end int) string {
 	return fmt.Sprintf("lines %d-%d", start, end)
 }
 
-// shortSig cuts by rune: same_as is agent text, and a byte cut could split a
-// character in the warning.
 func shortSig(signature string) string {
 	if runes := []rune(signature); len(runes) > shortSigLen {
 		return string(runes[:shortSigLen])
@@ -263,10 +226,6 @@ func shortSig(signature string) string {
 	return signature
 }
 
-// dedupe folds every accepted same_as pair into one finding and republishes the
-// aggregate review, plan and receipt bindings. Without a pair the frozen union
-// stands byte for byte. A resumed run re-derives the union and reuses the
-// verified rows, so it reaches the same merge.
 func (c *coordinator) dedupe() *core.RefusalError {
 	results := jq.Elements(readcommon.FieldOf(c.binding, crossResults))
 	u := indexUnion(c.review, c.plan)
@@ -299,8 +258,6 @@ func (c *coordinator) dedupe() *core.RefusalError {
 	return c.republishUnion()
 }
 
-// republishUnion writes the merged review and plan over the frozen union and
-// points the receipt binding at them.
 func (c *coordinator) republishUnion() *core.RefusalError {
 	if ref := writeCoordinator(c.dir, reviewFile, c.review); ref != nil {
 		return ref
@@ -314,8 +271,6 @@ func (c *coordinator) republishUnion() *core.RefusalError {
 	return c.bind(reviewFile, planPath)
 }
 
-// findingQuoteVerified checks a finding's quote the way record does, over the
-// start_line through line window.
 func findingQuoteVerified(idx *evidence.DiffIndex, row *jq.Obj) bool {
 	line, _ := jq.IntOf(readcommon.FieldOf(row, findingLine))
 	start, _ := jq.IntOf(readcommon.FieldOf(row, findingStartLine))
@@ -325,17 +280,11 @@ func findingQuoteVerified(idx *evidence.DiffIndex, row *jq.Obj) bool {
 	}).Verified()
 }
 
-// mergedFinding is one folded pair: the signature that stays, the one that
-// folds into it, the row the merged finding carries, and the checker that
-// named the pair.
 type mergedFinding struct {
 	row                    *jq.Obj
 	kept, dropped, checker string
 }
 
-// mergePairs picks each pair's surviving row: the better-evidenced quote wins,
-// the confirmed candidate breaks a tie, and the merged finding carries the
-// higher severity of the two.
 func (u *unionIndex) mergePairs(pairs []sameAsPair, verified func(*jq.Obj) bool) []mergedFinding {
 	out := make([]mergedFinding, 0, len(pairs))
 	for _, pair := range pairs {
@@ -350,12 +299,8 @@ func (u *unionIndex) mergePairs(pairs []sameAsPair, verified func(*jq.Obj) bool)
 	return out
 }
 
-// rigorRungs orders the evidence rungs a finding may claim, weakest first.
 var rigorRungs = []string{"said", "pointed", "walked", "ran", "reproduced"}
 
-// foldStronger carries what the dropped finding knew better onto the
-// survivor: the higher severity, a category the survivor left out (compliance
-// clauses gate on it), and a higher rigor rung with the reproduction behind it.
 func foldStronger(row, dropped *jq.Obj) {
 	severity := readcommon.FieldOf(dropped, unionSeverity)
 	if core.TierRank(severity) < core.TierRank(readcommon.FieldOf(row, unionSeverity)) {
@@ -376,7 +321,6 @@ func foldStronger(row, dropped *jq.Obj) {
 	}
 }
 
-// survivors maps each dropped signature to the one it folded into.
 func survivors(merged []mergedFinding) map[string]string {
 	out := make(map[string]string, len(merged))
 	for _, m := range merged {
@@ -385,8 +329,6 @@ func survivors(merged []mergedFinding) map[string]string {
 	return out
 }
 
-// mergedOrder is the union's finding order after the fold: severity first,
-// then signature, exactly as the union sorts.
 func mergedOrder(u *unionIndex, merged []mergedFinding) ([]string, map[string]*jq.Obj) {
 	rows := make(map[string]*jq.Obj, len(u.rows))
 	maps.Copy(rows, u.rows)
@@ -425,8 +367,6 @@ func mergedReview(review *jq.Obj, u *unionIndex, merged []mergedFinding) *jq.Obj
 	return out
 }
 
-// rekeySpecChecks points a spec check that cited a folded finding at the
-// survivor, so a violated spec item keeps its cross-checked finding.
 func rekeySpecChecks(specs []any, u *unionIndex, folded map[string]string) []any {
 	out := make([]any, 0, len(specs))
 	for _, spec := range specs {
@@ -449,9 +389,6 @@ func rekeySpecChecks(specs []any, u *unionIndex, folded map[string]string) []any
 	return out
 }
 
-// mergedPlan moves the dropped finding's directed check and origin onto the
-// survivor, which then carries both finders like an exact-signature duplicate,
-// and records which pair folded and who named it.
 func mergedPlan(plan *jq.Obj, u *unionIndex, merged []mergedFinding) *jq.Obj {
 	order, _ := mergedOrder(u, merged)
 	folded := survivors(merged)
@@ -480,8 +417,6 @@ func mergedPlan(plan *jq.Obj, u *unionIndex, merged []mergedFinding) *jq.Obj {
 	return out
 }
 
-// groupChecks keys the plan's directed checks by the finding they land on
-// after the fold.
 func groupChecks(checks []any, folded map[string]string) map[string][]any {
 	out := map[string][]any{}
 	for _, check := range checks {
@@ -500,8 +435,6 @@ func groupChecks(checks []any, folded map[string]string) map[string][]any {
 	return out
 }
 
-// groupOrigins keys the plan's finder origins by the finding they land on
-// after the fold.
 func groupOrigins(sources []any, folded map[string]string) map[string][]any {
 	out := map[string][]any{}
 	for _, source := range sources {
@@ -520,8 +453,6 @@ func byFinder(key string) func(a, b any) int {
 	}
 }
 
-// rekeyResults points the dropped finding's check at the survivor, so the
-// receipt holds both directed checks for the one merged finding.
 func rekeyResults(results []any, merged []mergedFinding) {
 	folded := survivors(merged)
 	for _, row := range results {

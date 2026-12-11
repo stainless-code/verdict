@@ -7,10 +7,6 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 )
 
-// TestPricesOnlySettingsKeepTheCapturedGuard proves a settings file that only
-// prices models yields no policy at all: an empty policy would replace the
-// captured personal limit and known-estimate guard a resume was admitted
-// under, so a price would widen what the run may spend.
 func TestPricesOnlySettingsKeepTheCapturedGuard(t *testing.T) {
 	t.Parallel()
 	priced := config.PersonalSpend{Prices: map[string]agentcatalog.PriceOverride{

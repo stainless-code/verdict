@@ -20,8 +20,6 @@ import (
 
 const slicedBundle = ".verdict/state/local-mine"
 
-// wideAdds is one hunk adding 100 wide lines between two context lines: about
-// 210 KB, so two such hunks fit one chunk and three do not.
 func wideAdds(oldStart, newStart int) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "@@ -%d,2 +%d,102 @@\n before\n", oldStart, newStart)
@@ -58,9 +56,6 @@ func readText(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// TestOversizedFileSlicesOnHunkBoundaries proves a single file over the cap is
-// reviewed as line-range slices: every chunk stays under the cap, hunks keep
-// their own headers, and the manifest and both checklists name each range.
 func TestOversizedFileSlicesOnHunkBoundaries(t *testing.T) {
 	t.Chdir(t.TempDir())
 	resp, _, err := runLocalStagedDiff(t, threeHunkDiff("big.go"), nil, nil, true)
@@ -135,8 +130,6 @@ func normalizeJSON(t *testing.T, v any) any {
 	return doc
 }
 
-// TestOversizedFileRefusalOffersTheSlice proves the cap refusal names slicing
-// as the next step when slicing would carry the review.
 func TestOversizedFileRefusalOffersTheSlice(t *testing.T) {
 	t.Chdir(t.TempDir())
 	diff := threeHunkDiff("big.go")
@@ -164,8 +157,6 @@ func TestOversizedFileRefusalOffersTheSlice(t *testing.T) {
 	}
 }
 
-// TestOverriddenCapNeverOffersSlicing proves an explicit cap, which turns
-// chunking off, is not answered with an offer that would refuse again.
 func TestOverriddenCapNeverOffersSlicing(t *testing.T) {
 	t.Chdir(t.TempDir())
 	_, _, err := runLocalStagedDiff(t, threeHunkDiff("big.go"),
@@ -176,8 +167,6 @@ func TestOverriddenCapNeverOffersSlicing(t *testing.T) {
 	}
 }
 
-// TestSlicingNeverCarriesWithheldContent proves the privacy filter runs before
-// slicing: an oversized excluded file yields no slice and no payload bytes.
 func TestSlicingNeverCarriesWithheldContent(t *testing.T) {
 	dir := t.TempDir()
 	diff := threeHunkDiff("private/notes.go") + threeHunkDiff("big.go")
@@ -204,8 +193,6 @@ func assertNamesNowhere(t *testing.T, dir, withheld string, files []string) {
 	}
 }
 
-// TestUnsliceableFileKeepsTheRefusal proves a file with one line larger than
-// the cap still refuses, says why, and writes no chunks.
 func TestUnsliceableFileKeepsTheRefusal(t *testing.T) {
 	t.Chdir(t.TempDir())
 	diff := fileHeader("data.json") + "@@ -0,0 +1 @@\n+" + strings.Repeat("x", DefaultDiffCap) + "\n"
@@ -219,8 +206,6 @@ func TestUnsliceableFileKeepsTheRefusal(t *testing.T) {
 	}
 }
 
-// TestSliceOfferSkipsWithheldFiles proves the refusal never promises to review
-// a file a personal privacy exclusion keeps out of every chunk.
 func TestSliceOfferSkipsWithheldFiles(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -240,10 +225,6 @@ func TestSliceOfferSkipsWithheldFiles(t *testing.T) {
 	}
 }
 
-// runWithWithheldWideFile runs RunLocal over a sliceable over-cap file beside a
-// privacy-excluded one no slice could carry. listed is the changed-file list:
-// naming both files drives the per-group gate, naming neither drives the
-// whole-diff one.
 func runWithWithheldWideFile(t *testing.T, listed string, chunk bool) (*Response, string, error) {
 	t.Helper()
 	dir := t.TempDir()
@@ -264,9 +245,6 @@ func runWithWithheldWideFile(t *testing.T, listed string, chunk bool) (*Response
 	return resp, diag.String(), err
 }
 
-// TestWithheldFileNeverDecidesTheSliceGate proves the cap gate judges the files
-// the chunk writer will plan: a withheld one cannot veto chunking or suppress
-// the offer for the rest.
 func TestWithheldFileNeverDecidesTheSliceGate(t *testing.T) {
 	for _, tc := range []struct{ name, listed string }{
 		{name: "per-group", listed: "big.go\nprivate/blob.json\n"},
@@ -306,10 +284,6 @@ func assertKeptFileOffered(t *testing.T, listed string) {
 	}
 }
 
-// TestOverCapRefusalNeverNamesAWithheldFile proves every part of the refusal
-// reads the diff the privacy exclusions already filtered: the message, the
-// printed candidates, and the candidates the envelope carries never name a file
-// that is withheld, wherever it ranks by size.
 func TestOverCapRefusalNeverNamesAWithheldFile(t *testing.T) {
 	for _, tc := range []struct{ name, listed string }{
 		{name: "per-group", listed: "big.go\nprivate/blob.json\n"},
@@ -334,9 +308,6 @@ func requireNoWithheldName(t *testing.T, listed string) {
 	}
 }
 
-// runWithOnlyWithheldWideFile runs RunLocal over one over-cap file a privacy
-// exclusion withholds and nothing else. listed is the changed-file list: naming
-// the file drives the per-group gate, naming another drives the whole-diff one.
 func runWithOnlyWithheldWideFile(t *testing.T, listed string) (string, error) {
 	t.Helper()
 	dir := t.TempDir()
@@ -356,9 +327,6 @@ func runWithOnlyWithheldWideFile(t *testing.T, listed string) (string, error) {
 	return diag.String(), err
 }
 
-// TestOverCapRefusalWhenOnlyWithheldFilesAreOver proves a refusal whose excess
-// is all in withheld files says so, offers nothing, and never tells the
-// operator to ignore a file that is already excluded.
 func TestOverCapRefusalWhenOnlyWithheldFilesAreOver(t *testing.T) {
 	for _, tc := range []struct{ name, listed string }{
 		{name: "per-group", listed: "private/blob.json\n"},
@@ -376,7 +344,6 @@ func TestOverCapRefusalWhenOnlyWithheldFilesAreOver(t *testing.T) {
 	}
 }
 
-// requireNoneOf fails for each of bad that text carries.
 func requireNoneOf(t *testing.T, text string, bad ...string) {
 	t.Helper()
 	for _, b := range bad {
@@ -386,7 +353,6 @@ func requireNoneOf(t *testing.T, text string, bad ...string) {
 	}
 }
 
-// requireAllOf fails for each of want that text lacks.
 func requireAllOf(t *testing.T, text string, want ...string) {
 	t.Helper()
 	for _, w := range want {
@@ -396,8 +362,6 @@ func requireAllOf(t *testing.T, text string, want ...string) {
 	}
 }
 
-// TestRangeSplitCountsOnlyKeptBytes proves the half-split estimate leaves out
-// the bytes of a withheld file.
 func TestRangeSplitCountsOnlyKeptBytes(t *testing.T) {
 	kept := len(threeHunkDiff("big.go"))
 	for _, tc := range []struct{ name, listed string }{
@@ -419,8 +383,6 @@ func TestRangeSplitCountsOnlyKeptBytes(t *testing.T) {
 	}
 }
 
-// TestSliceWriteFailureNamesItsChunk proves a sliced plan that cannot be
-// written blames the chunk holding the unplaceable member.
 func TestSliceWriteFailureNamesItsChunk(t *testing.T) {
 	t.Parallel()
 	plan := []chunkEntry{
@@ -434,8 +396,6 @@ func TestSliceWriteFailureNamesItsChunk(t *testing.T) {
 	}
 }
 
-// TestSectionAtTheCapStaysWhole proves an unterminated section of exactly the
-// cap is measured by its own bytes, as the slicer and record measure it.
 func TestSectionAtTheCapStaysWhole(t *testing.T) {
 	t.Parallel()
 	diff := fileHeader("f") + "@@ -0,0 +1,2 @@\n+a\n+b"
@@ -449,8 +409,6 @@ func TestSectionAtTheCapStaysWhole(t *testing.T) {
 	}
 }
 
-// TestSliceCandidateNamesAtMostTenFiles proves the envelope's slice candidate
-// stays bounded and says how many files it leaves out.
 func TestSliceCandidateNamesAtMostTenFiles(t *testing.T) {
 	t.Parallel()
 	var table []fileSlice
@@ -473,8 +431,6 @@ func TestSliceCandidateNamesAtMostTenFiles(t *testing.T) {
 	}
 }
 
-// TestSliceOfferChecksEveryGroup proves the first over-cap group offers
-// chunking only when the re-run would clear the groups behind it too.
 func TestSliceOfferChecksEveryGroup(t *testing.T) {
 	t.Parallel()
 	effort := "deep"
@@ -505,8 +461,6 @@ func TestSliceOfferChecksEveryGroup(t *testing.T) {
 	}
 }
 
-// TestJoinedProviderPatchSlices proves the blank separator a joined provider
-// patch leaves after a file does not make that file unsliceable.
 func TestJoinedProviderPatchSlices(t *testing.T) {
 	t.Parallel()
 	big := wideAdds(10, 10) + wideAdds(500, 600) + wideAdds(900, 1100)

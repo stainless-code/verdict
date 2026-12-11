@@ -17,12 +17,8 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-// cliFileCap is the hosting CLI's file-list cap: a list arriving exactly
-// here triggers provider paging.
 const cliFileCap = 100
 
-// providerFileCeiling is the provider listing ceiling the paged fetch
-// serves.
 const providerFileCeiling = 3000
 
 // upstreamFileLimit is the host's own diff refusal threshold in files:
@@ -52,9 +48,6 @@ func runGitHub(
 	return githubTail(ctx, ctx2, req, f, dir, budget)
 }
 
-// githubTail owns everything after the exclusion filter: the cap gate, the
-// bundle build, and the envelope tail. A preview already has its payload, so
-// the tail stops here — no bundle, no model, nothing written.
 func githubTail(
 	ctx context.Context, ctx2 *fetchRunCtx, req *Request, f *Flags, dir string, budget *budgetState,
 ) (*core.FetchData, string, error) {
@@ -84,15 +77,11 @@ func githubFetch(ctx context.Context, ctx2 *fetchRunCtx, r *session, dir, repo, 
 	return pageFileList(ctx, ctx2, dir, repo, pr)
 }
 
-// ghTag and gitTag lead each line of a host CLI's stderr that reaches the
-// human stream, so none can pass for verdict's own `error:` line.
 const (
 	ghTag  = "  gh: "
 	gitTag = "  git: "
 )
 
-// githubView owns the `gh pr view` read: PR.json lands beside the
-// bundle, and gh's own stderr reaches the terminal, each line tagged.
 func githubView(ctx context.Context, r *session, dir, repo, pr string) *core.RefusalError {
 	fmt.Fprint(r.Human, core.Msgf("» gh pr view %s#%s\n", repo, pr))
 	viewRes, err := r.ghFetch(ctx, ghCmdPR, "view", pr, "--repo", repo,
@@ -112,8 +101,6 @@ func githubView(ctx context.Context, r *session, dir, repo, pr string) *core.Ref
 	return nil
 }
 
-// githubDiff owns the diff read with its API fallback: the CLI diff
-// first, then the API diff, refusing only when both fail.
 func githubDiff(ctx context.Context, r *session, dir, repo, pr string) *core.RefusalError {
 	fmt.Fprint(r.Human, core.Msgf("» gh pr diff -> %s/full.diff\n", r.display(dir)))
 	diffRes, err := r.ghFetch(ctx, ghCmdPR, gitCmdDiff, pr, "--repo", repo)
@@ -127,7 +114,6 @@ func githubDiff(ctx context.Context, r *session, dir, repo, pr string) *core.Ref
 	return nil
 }
 
-// githubAPIDiff owns the API diff fallback after a CLI diff failure.
 func githubAPIDiff(ctx context.Context, r *session, dir, repo, pr, cliStderr string) *core.RefusalError {
 	fmt.Fprintln(r.Human, "gh pr diff failed, trying API diff")
 	apiRes, apiErr := r.ghFetch(ctx, ghCmdAPI, apiReposPrefix+repo+"/pulls/"+pr, flagH, "Accept: application/vnd.github.diff")
@@ -181,8 +167,6 @@ func githubBundle(
 	return chunkJSON, incBase, nil
 }
 
-// githubMiddle owns the bundle middle: context lines, the claim store,
-// the sensitive manifest, recall, and the review threads.
 func githubMiddle(ctx context.Context, ctx2 *fetchRunCtx, dir, repo, pr string) error {
 	r := ctx2.runner
 	if ref := emitContext(ctx2); ref != nil {
@@ -204,11 +188,6 @@ func githubMiddle(ctx context.Context, ctx2 *fetchRunCtx, dir, repo, pr string) 
 	return nil
 }
 
-// githubReviews owns the review reads: reviews.json and inline.json land as
-// raw API bodies, and threads.json comes from the authoritative GraphQL
-// reviewThreads read (REST carries no resolution). A failed read writes []
-// but warns: a silent empty list would read as "no prior threads" on a
-// re-review.
 func githubReviews(ctx context.Context, r *session, dir, repo, pr string) *core.RefusalError {
 	fmt.Fprintln(r.Human, "» reviews + inline comments")
 	truncated := false
@@ -235,9 +214,6 @@ func githubReviews(ctx context.Context, r *session, dir, repo, pr string) *core.
 		truncated || feedTruncated, feed)
 }
 
-// githubInline writes inline.json and, when the comment read succeeded, the
-// reaction-scoped selection beside it. false reports a failed read, which
-// leaves any previous selection in place instead of narrowing it.
 func githubInline(ctx context.Context, r *session, dir, repo, pr string) (bool, *core.RefusalError) {
 	body, readOK := emptyJSONArray, true
 	if res, err := r.ghFetch(ctx, ghCmdAPI, apiReposPrefix+repo+"/pulls/"+pr+"/comments", flagPaginate); err == nil {
@@ -255,12 +231,6 @@ func githubInline(ctx context.Context, r *session, dir, repo, pr string) (bool, 
 	return true, writeSelected(ctx, r, dir, repo, pr, body)
 }
 
-// clearStaleIncremental drops a leftover delta and its note on a non-delta
-// fetch: a subsequent full-diff round must grade against the full hunks
-// alone, never credit stale prior line numbers against shifted hunks.
-// A removal that fails with not-exist is the expected case; any other failure
-// refuses the fetch, because a delta left behind makes an ordinary round grade
-// as incremental. The note is best-effort: it explains a delta that is gone.
 func clearStaleIncremental(dir string) *core.RefusalError {
 	_ = storepath.Remove(dir + suffixIncrementalNote)
 	err := storepath.Remove(dir + suffixIncremental)
@@ -273,8 +243,6 @@ func clearStaleIncremental(dir string) *core.RefusalError {
 	}
 }
 
-// githubIncremental owns the --base-sha compare: the incremental diff
-// and its note land beside the bundle, or the run continues without one.
 func githubIncremental(ctx context.Context, r *session, dir, repo string, f *Flags) (string, error) {
 	incBase := nullStr
 	if !f.HasBase || f.BaseSHA == "" {
@@ -302,8 +270,6 @@ func githubIncremental(ctx context.Context, r *session, dir, repo string, f *Fla
 	return f.BaseSHA, nil
 }
 
-// githubIncrementalFail owns the failed-compare fork: the stderr
-// sidecar lands, then the unavailability note names the cause.
 func githubIncrementalFail(r *session, dir, stderr string) error {
 	if werr := writeErrFile(dir+"/.compare.err", stderr); werr != nil {
 		return werr
@@ -314,8 +280,6 @@ func githubIncrementalFail(r *session, dir, stderr string) error {
 	return nil
 }
 
-// writeIncrementalNote writes the unavailability note beside the bundle, names
-// it on the human stream, and drops any stale delta it explains away.
 func writeIncrementalNote(r *session, dir, reason string) *core.RefusalError {
 	head := reason
 	if len(head) > compareErrHeadBytes {
@@ -325,14 +289,11 @@ func writeIncrementalNote(r *session, dir, reason string) *core.RefusalError {
 	if werr := atomic.WriteFile(dir+"/incremental.diff.note", []byte(note+newline)); werr != nil {
 		return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf("could not write %s/incremental.diff.note: %v", dir, werr)}
 	}
-	// The file keeps the host's text as it came; the human line folds it.
 	fmt.Fprintln(r.Human, core.Msgf("incrementalUnavailable: %s", strings.TrimRight(head, newline)))
 	_ = storepath.Remove(dir + "/incremental.diff")
 	return nil
 }
 
-// writeGitHubTOC owns the GitHub write_toc_roles call: the PR title line,
-// the gh files stat, and the coverage manifest.
 func writeGitHubTOC(ctx context.Context, ctx2 *fetchRunCtx) error {
 	total, statLines := githubStat(ctx, ctx2)
 	withHunks, derr := diffFiles(ctx2.dir+suffixFullDiff, ctx2.dir)
@@ -379,11 +340,6 @@ func fetchPrepare(ctx2 *fetchRunCtx, req *Request, f *Flags) (*budgetState, stri
 		ctx2.runner.Warn(warn)
 	}
 	ctx2.runner.privacy = rc.resolved.Privacy
-	// The budget resolves over the full policy, which only exists after phase
-	// two: phase one carries flags, environment, and personal settings but no
-	// repository layer, so a tracked budget_usd read here would be missed and
-	// the whole-run guard would silently not arm. phaseTwo fills this state in
-	// over the resolved plan before gating.
 	budget := budgetState{}
 	dir, ref := bundleStageDir(ctx2, req)
 	if ref != nil {
@@ -402,8 +358,6 @@ func fetchPrepare(ctx2 *fetchRunCtx, req *Request, f *Flags) (*budgetState, stri
 	return &budget, dir, nil
 }
 
-// clearNonDeltaDelta drops a stale delta on a fetch that carries no --base-sha
-// compare; an incremental fetch keeps whatever the compare wrote.
 func clearNonDeltaDelta(dir string, f *Flags) *core.RefusalError {
 	if f.HasBase && f.BaseSHA != "" {
 		return nil
@@ -411,9 +365,6 @@ func clearNonDeltaDelta(dir string, f *Flags) *core.RefusalError {
 	return clearStaleIncremental(dir)
 }
 
-// bundleStageDir prepares where a run stages its reads: the throwaway preview
-// directory, or the bundle directory the state store owns. A preview creates
-// neither the state directory nor the bundle directory.
 func bundleStageDir(ctx2 *fetchRunCtx, req *Request) (string, *core.RefusalError) {
 	if ctx2.preview {
 		scratch, ref := previewScratch()
@@ -433,10 +384,6 @@ func bundleStageDir(ctx2 *fetchRunCtx, req *Request) (string, *core.RefusalError
 	return dir, ensureBundleState(req.RepoRootPath())
 }
 
-// phaseTwo resolves the full repository policy over the actual captured file
-// list once the base commit and raw diff are known, then gates the spend once
-// on the shared budget state. Group caps and chunking read this resolution,
-// and the tail receipt reuses the same state instead of a discarded shadow.
 func phaseTwo(
 	ctx context.Context, ctx2 *fetchRunCtx, req *Request, f *Flags,
 	dir string, budget *budgetState,
@@ -453,10 +400,6 @@ func phaseTwo(
 		return nil
 	}
 	*budget = resolveBudget(ctx2.runner, resolved)
-	// A preview reports the budget tier its own classification resolves; it
-	// never spends, so the spend gate's refusal would only hide the preview
-	// behind an estimate for a run the operator asked not to start. This is
-	// the remote twin of the local preview's localBudgetGates skip.
 	if ctx2.preview {
 		return nil
 	}
@@ -486,8 +429,6 @@ func prExtraPaths(prJSON string) string {
 	return strings.Join(out, newline)
 }
 
-// extraPathsOf owns the per-file extra-path read: the path plus any
-// previous filename (renames), skipped when the entry is not an object.
 func extraPathsOf(f any) []string {
 	fm, ok := f.(map[string]any)
 	if !ok {
@@ -502,12 +443,6 @@ func extraPathsOf(f any) []string {
 
 var upstreamRefusalRe = regexp.MustCompile(`(?i)too large|not rendered|300 files?|maximum.*?files?`)
 
-// upstreamDiffRefusal names an upstream the host refused: when both diff
-// reads fail and the
-// host names its own refusal, surface the typed upstream refusal with the
-// range-narrowing recovery hint — never the byte-cap refusal and never a
-// generic fetch failure. Anything else reads nil (the caller refuses
-// fetch-failed).
 func upstreamDiffRefusal(combined string) *core.RefusalError {
 	if !upstreamRefusalRe.MatchString(combined) {
 		return nil

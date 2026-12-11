@@ -14,27 +14,20 @@ import (
 )
 
 const (
-	hostRepo = "o/r"
-	hostPR   = "7"
-	// gitlabAPI is the project-scoped API path the diffs read walks.
-	gitlabAPI = "glab\x00api\x00projects/11/merge_requests/7/"
-	// forgejoAPI is the pull-scoped API base the review reads walk.
+	hostRepo   = "o/r"
+	hostPR     = "7"
+	gitlabAPI  = "glab\x00api\x00projects/11/merge_requests/7/"
 	forgejoAPI = "https://example.invalid/api/v1/repos/o/r/pulls/7"
 )
 
-// hostRequest is the fetch request every host fixture answers.
 func hostRequest() *Request { return &Request{Repo: hostRepo, Pr: hostPR} }
 
-// hostCtx builds a provider run context over a scripted commander: the bundle
-// directory, the owner/repo positional, and the PR number.
 func hostCtx(t *testing.T, cmdr Commander, dir string) *fetchRunCtx {
 	t.Helper()
 	s, _ := newTestSession(cmdr)
 	return &fetchRunCtx{runner: s, repo: hostRepo, pr: hostPR, dir: dir}
 }
 
-// hostObj decodes one bundle record written by a run, failing on a missing or
-// malformed file.
 func hostObj(t *testing.T, path string) *jq.Obj {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -52,8 +45,6 @@ func hostObj(t *testing.T, path string) *jq.Obj {
 	return obj
 }
 
-// hostField renders one record field the way jq -r would, so an expectation
-// reads as one literal ("main", "true", "3").
 func hostField(t *testing.T, obj *jq.Obj, key string) string {
 	t.Helper()
 	v, ok := obj.Get(key)
@@ -63,7 +54,6 @@ func hostField(t *testing.T, obj *jq.Obj, key string) string {
 	return jq.R(v)
 }
 
-// hostFiles lists the file rows as `path:status:adds:dels`.
 func hostFiles(t *testing.T, obj *jq.Obj) []string {
 	t.Helper()
 	v, _ := obj.Get(keyFiles)
@@ -80,14 +70,12 @@ func hostFiles(t *testing.T, obj *jq.Obj) []string {
 	return out
 }
 
-// hostGet reads one record field, nil when absent.
 func hostGet(t *testing.T, path, key string) any {
 	t.Helper()
 	v, _ := hostObj(t, path).Get(key)
 	return v
 }
 
-// hostTruncated reads the feed's truncated flag the way jq -r would.
 func hostTruncated(t *testing.T, dir string) string {
 	t.Helper()
 	o := hostObj(t, dir+suffixThreadsJSON)
@@ -97,7 +85,6 @@ func hostTruncated(t *testing.T, dir string) string {
 	return hostField(t, o, "truncated")
 }
 
-// assertWarning fails unless one warning carries substr.
 func assertWarning(t *testing.T, warnings []string, substr string) {
 	t.Helper()
 	for _, w := range warnings {
@@ -108,7 +95,6 @@ func assertWarning(t *testing.T, warnings []string, substr string) {
 	t.Fatalf("warnings = %q, want one carrying %q", warnings, substr)
 }
 
-// assertPR compares a normalized PR record against one host leg's literals.
 func assertPR(t *testing.T, pr *jq.Obj, fields map[string]string, files []string) {
 	t.Helper()
 	for key, want := range fields {
@@ -121,8 +107,6 @@ func assertPR(t *testing.T, pr *jq.Obj, fields map[string]string, files []string
 	}
 }
 
-// gitlabScripts scripts one complete GitLab read; diffs is the payload
-// `glab api --paginate` emits (one JSON array per page, adjacent).
 func gitlabScripts(dir, diffs string) map[string]scriptResult {
 	return map[string]scriptResult{
 		"glab\x00mr\x00view\x007\x00-R\x00o/r\x00-F\x00json": {stdout: `{"iid":7,"title":"T","description":"B",` +
@@ -139,8 +123,6 @@ func gitlabScripts(dir, diffs string) map[string]scriptResult {
 	}
 }
 
-// gitlabPRFiles runs one GitLab read and returns PR.json's file rows plus the
-// warnings the run raised.
 func gitlabPRFiles(t *testing.T, dir, diffs string) ([]string, []string) {
 	t.Helper()
 	ctx := hostCtx(t, &scriptCommander{t: t, out: gitlabScripts(dir, diffs)}, dir)
@@ -150,10 +132,6 @@ func gitlabPRFiles(t *testing.T, dir, diffs string) ([]string, []string) {
 	return hostFiles(t, hostObj(t, dir+suffixPRJSON)), *ctx.runner.warnings
 }
 
-// TestGitLabMultiPageDiffsKeepEveryFile proves a paginated diff list stays
-// whole. `glab api --paginate` emits one adjacent JSON array per page — not a
-// single document — and dropping that payload left PR.json with no files at
-// all, so a coverage manifest claimed the MR touched nothing.
 func TestGitLabMultiPageDiffsKeepEveryFile(t *testing.T) {
 	t.Parallel()
 	const pageA = `[{"old_path":"a.go","new_path":"a.go"}]`
@@ -177,8 +155,6 @@ func TestGitLabMultiPageDiffsKeepEveryFile(t *testing.T) {
 	}
 }
 
-// assertGitLabDiffFiles reads one diffs payload and checks the file rows and
-// the absence of a read warning.
 func assertGitLabDiffFiles(t *testing.T, diffs string, files []string) {
 	t.Helper()
 	got, warnings := gitlabPRFiles(t, t.TempDir(), diffs)
@@ -190,8 +166,6 @@ func assertGitLabDiffFiles(t *testing.T, diffs string, files []string) {
 	}
 }
 
-// TestGitLabChangedFileReadFailureWarns proves a failed diffs+changes read is
-// visible instead of leaving a PR.json that reads like a file-less MR.
 func TestGitLabChangedFileReadFailureWarns(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -209,9 +183,6 @@ func TestGitLabChangedFileReadFailureWarns(t *testing.T) {
 	}
 }
 
-// TestGitLabPRFallbacks pins the field fallbacks the MR record depends on: the
-// head SHA prefers the MR sha and falls back to the diff ref, the number
-// prefers iid over id, and the base SHA prefers base_sha over start_sha.
 func TestGitLabPRFallbacks(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -236,8 +207,6 @@ func TestGitLabPRFallbacks(t *testing.T) {
 	}
 }
 
-// assertGitLabFallback checks one MR payload against the expected number and
-// SHAs.
 func assertGitLabFallback(t *testing.T, meta, number, baseSHA, headSHA string) {
 	t.Helper()
 	pr, err := normalizeGitLab(meta, `[]`, nil)
@@ -251,7 +220,6 @@ func assertGitLabFallback(t *testing.T, meta, number, baseSHA, headSHA string) {
 	}
 }
 
-// cafeReviewCall renders the reviews page call for one cursor.
 func cafeReviewCall(cursor string) string {
 	call := "cafe\x00pr\x00reviews\x007\x00-R\x00o/r\x00--json"
 	if cursor == "" {
@@ -260,8 +228,6 @@ func cafeReviewCall(cursor string) string {
 	return call + "\x00--cursor\x00" + cursor
 }
 
-// cafeScripts is the rest of one GitCafe read: the PR view, the diff, and the
-// comments page; extra adds the reviews pages under test.
 func cafeScripts(extra map[string]scriptResult) map[string]scriptResult {
 	out := map[string]scriptResult{
 		"cafe\x00pr\x00view\x007\x00-R\x00o/r\x00--json": {stdout: `{"data":{"resource":{"number":7,"title":"T",` +
@@ -277,8 +243,6 @@ func cafeScripts(extra map[string]scriptResult) map[string]scriptResult {
 	return out
 }
 
-// cafeReviewPage is one reviews page holding the given review ids and naming
-// the next cursor ("" ends the walk).
 func cafeReviewPage(ids []string, next string) scriptResult {
 	rows := jsonRows(len(ids), func(i int) string {
 		return fmt.Sprintf(`{"id":%q,"body":"review","author":{"handle":"rev"}}`, ids[i])
@@ -286,8 +250,6 @@ func cafeReviewPage(ids []string, next string) scriptResult {
 	return scriptResult{stdout: fmt.Sprintf(`{"data":{"items":%s},"next":%q}`, rows, next)}
 }
 
-// cafeCappedReviews is the 20-page walk a host cap ends: every page is full
-// and names a live cursor, so the walk stops at cafeMaxPages.
 func cafeCappedReviews() map[string]scriptResult {
 	out := map[string]scriptResult{}
 	cursor := ""
@@ -298,7 +260,6 @@ func cafeCappedReviews() map[string]scriptResult {
 	return out
 }
 
-// cafeFetch runs one GitCafe read and returns the warnings it raised.
 func cafeFetch(t *testing.T, dir string, extra map[string]scriptResult) []string {
 	t.Helper()
 	ctx := hostCtx(t, &scriptCommander{t: t, out: cafeScripts(extra)}, dir)
@@ -308,10 +269,6 @@ func cafeFetch(t *testing.T, dir string, extra map[string]scriptResult) []string
 	return *ctx.runner.warnings
 }
 
-// TestGitCafeIncompletePagingWarnsAndTruncates proves a reviews walk that stops
-// early is reported twice over — an envelope warning and truncated:true in
-// threads.json — for all three ways the walk ends early: a failed page, an
-// unreadable page, and the cursor cap.
 func TestGitCafeIncompletePagingWarnsAndTruncates(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -341,8 +298,6 @@ func TestGitCafeIncompletePagingWarnsAndTruncates(t *testing.T) {
 	}
 }
 
-// assertCafePagingIncomplete checks that one incomplete reviews walk warns, is
-// marked truncated, and still wrote a readable reviews record.
 func assertCafePagingIncomplete(t *testing.T, out map[string]scriptResult) {
 	t.Helper()
 	dir := t.TempDir()
@@ -355,8 +310,6 @@ func assertCafePagingIncomplete(t *testing.T, out map[string]scriptResult) {
 	}
 }
 
-// TestGitCafeFailedPageKeepsReadPages proves the walk keeps what it read: a
-// failed or unreadable second page must not collapse the feed to nothing.
 func TestGitCafeFailedPageKeepsReadPages(t *testing.T) {
 	t.Parallel()
 	for name, second := range map[string]scriptResult{
@@ -370,8 +323,6 @@ func TestGitCafeFailedPageKeepsReadPages(t *testing.T) {
 	}
 }
 
-// assertCafeKeepsFirstReview runs a walk whose second page is the given
-// result and checks the first page's review survives into threads.json.
 func assertCafeKeepsFirstReview(t *testing.T, second scriptResult) {
 	t.Helper()
 	dir := t.TempDir()
@@ -390,8 +341,6 @@ func assertCafeKeepsFirstReview(t *testing.T, second scriptResult) {
 
 const forgejoSummaryReview = `[{"id":1,"body":"summary","user":{"login":"rev"}}]`
 
-// TestForgejoLostReviewPageTruncatesFeed proves a review walk that lost a page
-// reaches threads.json, not just the envelope.
 func TestForgejoLostReviewPageTruncatesFeed(t *testing.T) {
 	t.Parallel()
 	comments := forgejoCall(forgejoAPI + "/reviews/1/comments")
@@ -406,8 +355,6 @@ func TestForgejoLostReviewPageTruncatesFeed(t *testing.T) {
 	}, "true", true)
 }
 
-// TestForgejoFetchRefusesPastTheReviewPageCap: fetch writes no feed from a
-// review list it cannot reach the end of.
 func TestForgejoFetchRefusesPastTheReviewPageCap(t *testing.T) {
 	t.Parallel()
 	out := map[string]scriptResult{}
@@ -421,8 +368,6 @@ func TestForgejoFetchRefusesPastTheReviewPageCap(t *testing.T) {
 	}
 }
 
-// assertForgejoFeed reads the reviews feed and checks its truncated flag and
-// whether the run warned.
 func assertForgejoFeed(t *testing.T, name string, out map[string]scriptResult, truncated string, warned bool) {
 	t.Helper()
 	dir := t.TempDir()
@@ -439,10 +384,6 @@ func assertForgejoFeed(t *testing.T, name string, out map[string]scriptResult, t
 	}
 }
 
-// TestNormalizeProviderPRFields proves every hosted PR normalizes to the one
-// PR.json shape the manual promises: the same keys, per-host value sources, and
-// the file-stat rollup. The expectations are literals read off each API's own
-// payload shape.
 func TestNormalizeProviderPRFields(t *testing.T) {
 	t.Parallel()
 	for name, leg := range map[string]func(*testing.T){
@@ -495,7 +436,6 @@ func gitcafePRLeg(t *testing.T) {
 		keyProvider: "gitcafe", keyNumber: "9", keyTitle: "CF", keyBody: "body",
 		keyBaseRef: "main", keyHeadRef: "feat", keyBaseSHA: "base111", keyHeadSHA: "head222",
 		keyAuthor: "alice", keyURL: "https://cafe.example/o/r/7",
-		// The payload omits draft, so the shared default renders false.
 		keyState: "merged", keyDraft: "false", keyAdditions: "5", keyDeletions: "2",
 	}, []string{"a.go:modified:4:2", "b.go:modified:1:0"})
 }
@@ -563,10 +503,6 @@ func azurePRLeg(t *testing.T) {
 	}, []string{"a.go:edit:7:4"})
 }
 
-// TestProviderStateFold pins each host's wire state onto the shared
-// open|closed|merged|unknown vocabulary the manual documents, including the
-// unmapped fallback. Forgejo is absent: it folds state and its merged flag in
-// forgejoState, pinned by TestForgejoStateAndDraft.
 func TestProviderStateFold(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -591,9 +527,6 @@ func TestProviderStateFold(t *testing.T) {
 	}
 }
 
-// TestForgejoStateAndDraft pins the two folds Forgejo does not share with the
-// other hosts: merged wins over state, and a WIP title marks a draft only when
-// the payload carries no draft field of its own.
 func TestForgejoStateAndDraft(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -617,9 +550,6 @@ func TestForgejoStateAndDraft(t *testing.T) {
 	}
 }
 
-// TestGitLabUnreadableChangedFilePayloadWarns proves a changed-file read that
-// exits 0 with a body that is not a diff list is visible: it must not read as
-// a merge request that touched no files.
 func TestGitLabUnreadableChangedFilePayloadWarns(t *testing.T) {
 	t.Parallel()
 	for name, payload := range map[string]string{
@@ -639,12 +569,8 @@ func TestGitLabUnreadableChangedFilePayloadWarns(t *testing.T) {
 	}
 }
 
-// bitbucketNextURL is the second diffstat/comments page the host names.
 const bitbucketNextURL = testBitbucketFirst + "&cursor=2"
 
-// TestBitbucketFailedPageWarnsAndTruncates proves a failed Bitbucket page is
-// not read as an empty one: a first-page failure and a later-page failure both
-// warn and report truncation, and the later failure keeps the page it read.
 func TestBitbucketFailedPageWarnsAndTruncates(t *testing.T) {
 	t.Parallel()
 	failed := scriptResult{stderr: "curl: (22) The requested URL returned error: 500", fail: true}
@@ -667,8 +593,6 @@ func TestBitbucketFailedPageWarnsAndTruncates(t *testing.T) {
 	}
 }
 
-// assertBitbucketPartial walks one scripted page list and checks it kept the
-// expected items, reported truncation, and warned.
 func assertBitbucketPartial(t *testing.T, out map[string]scriptResult, items int) {
 	t.Helper()
 	s, warns := newTestSession(&scriptCommander{t: t, out: out})
@@ -685,8 +609,6 @@ func assertBitbucketPartial(t *testing.T, out map[string]scriptResult, items int
 	assertWarning(t, *warns, "bitbucket paging stopped on an unreadable page")
 }
 
-// TestBitbucketFailedCommentsMarkThreadsTruncated proves the failure reaches
-// threads.json, the artifact a re-review trusts, not only the envelope.
 func TestBitbucketFailedCommentsMarkThreadsTruncated(t *testing.T) {
 	t.Parallel()
 	const base = "https://api.bitbucket.org/2.0/repositories/o/r/pullrequests/7"
@@ -703,8 +625,6 @@ func TestBitbucketFailedCommentsMarkThreadsTruncated(t *testing.T) {
 	}
 }
 
-// TestAzureIterationFailureWarns proves a failed iteration read is visible
-// instead of leaving a PR.json that reads like a file-less pull request.
 func TestAzureIterationFailureWarns(t *testing.T) {
 	t.Parallel()
 	conn := &azureConn{target: azure.Target{Org: "https://example.invalid", Project: "acme", Repo: "app", PR: 7}}

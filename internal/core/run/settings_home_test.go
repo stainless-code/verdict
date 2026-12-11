@@ -2,8 +2,6 @@ package run
 
 import "testing"
 
-// Dispatch takes operator-defined agents, which are commands, and pricing its
-// table from the settings file.
 func TestARelativeHomeNamesNoAgentsOrPrices(t *testing.T) {
 	base := t.TempDir()
 	t.Chdir(base)

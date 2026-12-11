@@ -22,9 +22,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// hostScripted is a scripted commander that says it starts host processes,
-// so the run service takes its review-sandbox decision for it; it spawns no
-// agent. A call led by a sandbox runner is the mechanism's probe.
 type hostScripted struct {
 	argvs [][]string
 	scripted
@@ -32,12 +29,8 @@ type hostScripted struct {
 	probeExit int
 }
 
-// SimulatesProcesses overrides the embedded double's answer: the run takes
-// its review-sandbox decision for this commander as for a host one.
 func (*hostScripted) SimulatesProcesses() bool { return false }
 
-// Run records every non-git argv, answers the probe, and otherwise behaves
-// as the embedded script.
 func (h *hostScripted) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if _, _, git := gitcmd.Split(cmd.Argv); !git {
 		h.argvs = append(h.argvs, cmd.Argv)
@@ -49,14 +42,10 @@ func (h *hostScripted) Run(ctx context.Context, cmd *core.Command) (core.Result,
 	return h.scripted.Run(ctx, cmd)
 }
 
-// isProbe reports the sandbox mechanism's no-op: the wrapper around `true`
-// or the macOS smoke script.
 func isProbe(argv []string) bool {
 	return len(argv) > 1 && (argv[len(argv)-1] == "true" || argv[len(argv)-1] == reviewProbeScript)
 }
 
-// lookNoSandbox resolves every agent but no sandbox runner: a host with no
-// OS sandbox, whatever it runs on.
 func lookNoSandbox(name string) (string, error) {
 	if name == "bwrap" || name == "/usr/bin/sandbox-exec" {
 		return "", exec.ErrNotFound
@@ -64,8 +53,6 @@ func lookNoSandbox(name string) (string, error) {
 	return "/opt/agents/" + name, nil
 }
 
-// sandboxRequest is a one-finder launch of agent through a host commander
-// that writes the review the launch owes.
 func sandboxRequest(t *testing.T, agent string, look func(string) (string, error)) (*core.RunRequest, *hostScripted) {
 	t.Helper()
 	root := fixtureRoot(t)
@@ -75,21 +62,13 @@ func sandboxRequest(t *testing.T, agent string, look func(string) (string, error
 	req.Agent = agent
 	req.LookPath = look
 	req.UnsandboxedOptOut = true
-	// These tests are about the sandbox: the gate on a row's shell comes
-	// before it, and has its own (shell_refusal_test.go).
 	req.AllowAgentShell = true
 	req.Environ = append(req.Environ, "HOME="+t.TempDir())
 	return req, cmdr
 }
 
-// lookEverything resolves every agent and every sandbox runner: a host whose
-// OS sandbox is present.
 func lookEverything(name string) (string, error) { return "/opt/agents/" + name, nil }
 
-// TestReviewWithoutSandboxRefusesEveryAgent proves a host with no OS sandbox
-// refuses review-sandbox-unavailable for every row verdict would sandbox —
-// claude among them, with or without --allow-shell, and whatever its own
-// settings allow — names both remedies, and starts nothing.
 func TestReviewWithoutSandboxRefusesEveryAgent(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -110,8 +89,6 @@ func TestReviewWithoutSandboxRefusesEveryAgent(t *testing.T) {
 	}
 }
 
-// remedyByGOOS is the first remedy a refusal names on each host that runs the
-// suite, as an operator reads it.
 var remedyByGOOS = map[string]string{
 	"linux": "install bubblewrap and let it create user and network namespaces",
 	"darwin": "fix the Seatbelt failure above: check that /usr/bin/sandbox-exec exists and runs, and that " +
@@ -119,8 +96,6 @@ var remedyByGOOS = map[string]string{
 	"windows": "no review sandbox exists on windows; review on macOS or Linux",
 }
 
-// TestSandboxRemedyNamesWhatFixesTheHost pins the remedy text per GOOS, and
-// that a verb with no opt-out names only the host's own fix.
 func TestSandboxRemedyNamesWhatFixesTheHost(t *testing.T) {
 	t.Parallel()
 	for goos, want := range map[string]string{
@@ -143,9 +118,6 @@ func TestSandboxRemedyNamesWhatFixesTheHost(t *testing.T) {
 	}
 }
 
-// TestReviewWithoutSandboxClaudeOptOutRunsBare proves the one way claude runs
-// on a host with no OS sandbox is the operator's opt-out: it launches bare,
-// warned, and publishes the unsandboxed posture.
 func TestReviewWithoutSandboxClaudeOptOutRunsBare(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "claude", lookNoSandbox)
@@ -160,9 +132,6 @@ func TestReviewWithoutSandboxClaudeOptOutRunsBare(t *testing.T) {
 	}
 }
 
-// TestReviewWithoutSandboxPrintReportsUnavailable proves a --print render on a
-// host with no OS sandbox reports the unavailable posture for claude and
-// refuses nothing, spawning nothing.
 func TestReviewWithoutSandboxPrintReportsUnavailable(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "claude", lookNoSandbox)
@@ -174,8 +143,6 @@ func TestReviewWithoutSandboxPrintReportsUnavailable(t *testing.T) {
 	}
 }
 
-// assertUnavailable fails unless ref is review-sandbox-unavailable and its
-// message carries want.
 func assertUnavailable(t *testing.T, ref *core.RefusalError, want string) {
 	t.Helper()
 	if ref == nil || ref.Code != "review-sandbox-unavailable" || !strings.Contains(ref.Message, want) {
@@ -183,9 +150,6 @@ func assertUnavailable(t *testing.T, ref *core.RefusalError, want string) {
 	}
 }
 
-// TestReviewOptOutRunsUnwrappedAndWarns proves --allow-unsandboxed-review
-// runs the refused row bare, warns naming the risk, and publishes the
-// unsandboxed posture.
 func TestReviewOptOutRunsUnwrappedAndWarns(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "pi", lookNoSandbox)
@@ -197,7 +161,6 @@ func TestReviewOptOutRunsUnwrappedAndWarns(t *testing.T) {
 	assertPosture(t, resp, "none", "unsandboxed")
 }
 
-// runBoxed runs req and fails on a refusal.
 func runBoxed(t *testing.T, req *core.RunRequest) *core.RunResponse {
 	t.Helper()
 	resp, ref := Run(t.Context(), req)
@@ -207,14 +170,10 @@ func runBoxed(t *testing.T, req *core.RunRequest) *core.RunResponse {
 	return resp
 }
 
-// keepOwnSandbox gives the opt-out Linux needs to leave codex in its own
-// sandbox, the launch a test is about; macOS runs it there without one.
 func keepOwnSandbox(req *core.RunRequest) {
 	req.AllowUnsandboxedReview = runtime.GOOS == "linux"
 }
 
-// assertUnwrapped fails unless the launch ran the agent itself, no wrapper
-// before it.
 func assertUnwrapped(t *testing.T, cmdr *hostScripted, agent string) {
 	t.Helper()
 	if cmdr.cmd == nil || cmdr.cmd.Argv[0] != agent {
@@ -222,10 +181,6 @@ func assertUnwrapped(t *testing.T, cmdr *hostScripted, agent string) {
 	}
 }
 
-// TestReviewWithoutSandboxCodexRunsInItsOwnSandboxAndWarns proves codex —
-// which confines its own review writes in a sandbox of its own — still runs
-// on a host with no OS sandbox (on Linux only on the opt-out), warned that
-// verdict confines nothing of its reads.
 func TestReviewWithoutSandboxCodexRunsInItsOwnSandboxAndWarns(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "codex", lookNoSandbox)
@@ -238,10 +193,6 @@ func TestReviewWithoutSandboxCodexRunsInItsOwnSandboxAndWarns(t *testing.T) {
 	assertPosture(t, resp, "none", "self-sandboxed")
 }
 
-// TestCodexSkipsTheReviewSandboxForItsOwn proves codex is never wrapped in
-// verdict's sandbox while its workspace-write sandbox applies, even where the
-// host has one (a nested Seatbelt profile fails), and that nothing is
-// probed for it. On Linux that takes the opt-out.
 func TestCodexSkipsTheReviewSandboxForItsOwn(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "codex", lookEverything)
@@ -255,8 +206,6 @@ func TestCodexSkipsTheReviewSandboxForItsOwn(t *testing.T) {
 	assertPosture(t, resp, "none", "self-sandboxed")
 }
 
-// TestReviewSandboxProbeFailureRefuses proves a mechanism that fails its
-// no-op refuses an unconfined row before any agent starts, naming why.
 func TestReviewSandboxProbeFailureRefuses(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
@@ -266,8 +215,6 @@ func TestReviewSandboxProbeFailureRefuses(t *testing.T) {
 	cmdr.probeExit = 1
 	_, ref := Run(t.Context(), req)
 	assertUnavailable(t, ref, "could not create the sandbox (exit 1: bwrap: setting up uid map")
-	// Linux probes once more without the network, to tell a host with no
-	// sandbox from one that only cannot make a network.
 	probes := 1
 	if runtime.GOOS == "linux" {
 		probes = 2
@@ -277,9 +224,6 @@ func TestReviewSandboxProbeFailureRefuses(t *testing.T) {
 	}
 }
 
-// TestReviewSandboxPrintShowsTheWrapper proves --print reports the posture a
-// launch would take and the wrapper it would run under, with the per-launch
-// paths as placeholders, and probes nothing.
 func TestReviewSandboxPrintShowsTheWrapper(t *testing.T) {
 	t.Parallel()
 	req, cmdr := sandboxRequest(t, "pi", lookEverything)
@@ -302,8 +246,6 @@ func TestReviewSandboxPrintShowsTheWrapper(t *testing.T) {
 	}
 }
 
-// printedWrapper is the literal shape each mechanism's rendered wrapper
-// carries: its runner, the placeholders bound writable, and its tail.
 var printedWrapper = map[string]struct {
 	mechanism string
 	parts     []string
@@ -323,7 +265,6 @@ var printedWrapper = map[string]struct {
 	}},
 }
 
-// assertPosture checks the published review-sandbox posture.
 func assertPosture(t *testing.T, resp *core.RunResponse, mechanism, posture string) {
 	t.Helper()
 	box := resp.Data.Sandbox
@@ -332,7 +273,6 @@ func assertPosture(t *testing.T, resp *core.RunResponse, mechanism, posture stri
 	}
 }
 
-// assertWarning fails unless one warning carries want.
 func assertWarning(t *testing.T, warnings []string, want string) {
 	t.Helper()
 	if !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, want) }) {
@@ -340,10 +280,6 @@ func assertWarning(t *testing.T, warnings []string, want string) {
 	}
 }
 
-// TestReviewSandboxPolicyErrorRefusesOutright proves a sandbox policy that
-// cannot be built refuses the launch even for claude: a relocation variable
-// that makes the agent's state the whole filesystem is a policy error, never a
-// reason to drop the sandbox.
 func TestReviewSandboxPolicyErrorRefusesOutright(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
@@ -358,10 +294,6 @@ func TestReviewSandboxPolicyErrorRefusesOutright(t *testing.T) {
 	}
 }
 
-// TestClaudeRefusesWithoutSandboxWhateverItsSettings proves claude's own
-// settings never buy it an unsandboxed review on a host with no sandbox:
-// settings with no write rule, a write rule of any shape, and settings that
-// cannot be parsed all refuse, and the opt-out runs it bare.
 func TestClaudeRefusesWithoutSandboxWhateverItsSettings(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, settings string }{
@@ -385,11 +317,6 @@ func TestClaudeRefusesWithoutSandboxWhateverItsSettings(t *testing.T) {
 	}
 }
 
-// TestCodexOperatorSandboxSpellingsVoidItsOwn proves every spelling of a
-// codex flag that decides its sandbox — an attached short operand, a config
-// override, a profile — counts as the operator owning its permissions:
-// codex is then neither self-sandboxed nor confined on its own, so a host
-// with no sandbox refuses it.
 func TestCodexOperatorSandboxSpellingsVoidItsOwn(t *testing.T) {
 	t.Parallel()
 	for _, pass := range [][]string{
@@ -418,9 +345,6 @@ func TestCodexOperatorSandboxSpellingsVoidItsOwn(t *testing.T) {
 	}
 }
 
-// TestReviewSandboxRefusalNamesTheOptOutOnlyWhereItExists proves a verb
-// without --allow-unsandboxed-review (demo, drain, backtest) never tells the
-// operator to pass it.
 func TestReviewSandboxRefusalNamesTheOptOutOnlyWhereItExists(t *testing.T) {
 	t.Parallel()
 	req, _ := sandboxRequest(t, "pi", lookNoSandbox)
@@ -431,9 +355,6 @@ func TestReviewSandboxRefusalNamesTheOptOutOnlyWhereItExists(t *testing.T) {
 	}
 }
 
-// TestStateEntriesResolveRelativeRelocations proves a relative relocation
-// variable names the directory the agent will use — resolved where verdict
-// runs, as its launch environment resolves it — not HOME's default.
 func TestStateEntriesResolveRelativeRelocations(t *testing.T) {
 	t.Parallel()
 	def, _ := lookupAgent("claude")
@@ -451,7 +372,6 @@ func TestStateEntriesResolveRelativeRelocations(t *testing.T) {
 	}
 }
 
-// resolvedTestCwd avoids [filepath.Abs], which preserves symlink aliases.
 func resolvedTestCwd(t *testing.T) string {
 	t.Helper()
 	cwd, err := os.Getwd()
@@ -465,12 +385,6 @@ func resolvedTestCwd(t *testing.T) string {
 	return resolved
 }
 
-// TestSeatbeltReviewProfileShape pins the macOS profile's order and the
-// rules a reviewer relies on, on every OS (the profile is plain text): the
-// socket, preference, pasteboard, and keychain channels closed; a writable
-// prefix matching files of its own directory alone; a data directory's own
-// entry pinned; read-only state and the credential table denied after the
-// writable allows.
 func TestSeatbeltReviewProfileShape(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -497,7 +411,6 @@ func TestSeatbeltReviewProfileShape(t *testing.T) {
 		`(deny file-read* (subpath "/private/tmp"))`,
 		`(deny file-read* (regex "^/w/verdict-snapshot-"))`,
 		`(allow file-read* file-write* (subpath "/w/verdict-snapshot-1-2"))`,
-		// The credential entry, and every name beside it that starts with its name.
 		`/\\.ssh[^/]*(/|$)"))`,
 		`(allow file-read* file-write* (subpath "` + sessions + `"))`,
 		`auth\\.json[^/]*$"))`,
@@ -510,12 +423,7 @@ func TestSeatbeltReviewProfileShape(t *testing.T) {
 	}
 }
 
-// TestSeatbeltReviewProfileDeniesLoopback pins the rule that keeps a review
-// launch off the operator's local services — a dev server, an admin panel, a
-// Docker API, none of which needs a credential file to be worth reaching.
-// Seatbelt applies the last matching rule, so the denial must come after
-// every allow the profile carries, and only the ports settings lists may be
-// re-opened after it.
+// Seatbelt applies the last matching rule.
 func TestSeatbeltReviewProfileDeniesLoopback(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -540,9 +448,6 @@ func TestSeatbeltReviewProfileDeniesLoopback(t *testing.T) {
 	}
 }
 
-// TestSeatbeltReviewProfileAllowsListedLoopbackPorts pins the operator
-// allowance: the ports settings lists are re-opened after the denial, in the
-// order the file names them, and the profile allows no other address.
 func TestSeatbeltReviewProfileAllowsListedLoopbackPorts(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -568,11 +473,6 @@ func TestSeatbeltReviewProfileAllowsListedLoopbackPorts(t *testing.T) {
 	}
 }
 
-// TestSeatbeltProfileDeniesLoopbackForEveryRow proves no shipped row is
-// exempt from the loopback denial: every row's profile carries it with no
-// allow after it until a launch adds its own server's port (opencode's), so a
-// row whose client dials a server of its own cannot silently widen the rule
-// back to the whole loopback.
 func TestSeatbeltProfileDeniesLoopbackForEveryRow(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -588,8 +488,6 @@ func TestSeatbeltProfileDeniesLoopbackForEveryRow(t *testing.T) {
 	}
 }
 
-// assertRowDeniesLoopback checks one row's profile: the denial once, and no
-// address rule after it.
 func assertRowDeniesLoopback(t *testing.T, name, profile string) {
 	t.Helper()
 	if got := strings.Count(profile, seatbeltLoopbackDenial); got != 1 {
@@ -600,10 +498,6 @@ func assertRowDeniesLoopback(t *testing.T, name, profile string) {
 	}
 }
 
-// TestSeatbeltProfileAllowsOnlyTheLaunchsServerPort proves the one allow a
-// row's own server adds: after the denial and the operator's listed ports, the
-// port verdict chose for this launch, as one `localhost:<port>` rule and
-// nothing wider (no `*`, no address of its own), with no rule after it.
 func TestSeatbeltProfileAllowsOnlyTheLaunchsServerPort(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -629,8 +523,6 @@ func TestSeatbeltProfileAllowsOnlyTheLaunchsServerPort(t *testing.T) {
 	}
 }
 
-// shippedRowProfile renders the macOS profile one shipped row's launch gets,
-// through the same decision path a review takes.
 func shippedRowProfile(t *testing.T, def *agentcatalog.Launch) string {
 	t.Helper()
 	st := &state{req: &core.RunRequest{}}
@@ -646,8 +538,6 @@ func shippedRowProfile(t *testing.T, def *agentcatalog.Launch) string {
 	return profile
 }
 
-// TestSeatbeltMachAllowlistIsMinimal pins the services every macOS review
-// launch may look up: a new one is a security decision, not a default.
 func TestSeatbeltMachAllowlistIsMinimal(t *testing.T) {
 	t.Parallel()
 	want := []string{
@@ -667,8 +557,6 @@ func TestSeatbeltMachAllowlistIsMinimal(t *testing.T) {
 	}
 }
 
-// TestSeatbeltReviewProfileKeepsClaudesKeychain proves the keychain brokers
-// stay reachable only to a launch whose own state is the keychain.
 func TestSeatbeltReviewProfileKeepsClaudesKeychain(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -682,10 +570,6 @@ func TestSeatbeltReviewProfileKeepsClaudesKeychain(t *testing.T) {
 	}
 }
 
-// TestBwrapReviewArgvShape pins the Linux argv's order on every OS: the
-// runner by its resolved path, the hidden temp and runtime roots, the
-// credential table, the launch's own directory, the data paths writable and
-// the config read-only, and the hidden roots remounted read-only last.
 func TestBwrapReviewArgvShape(t *testing.T) {
 	t.Parallel()
 	home, err := filepath.EvalSymlinks(t.TempDir())
@@ -700,7 +584,6 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A login inside a read-only state directory, and the agent's own login.
 	inside := filepath.Join(plugins, "auth.json")
 	own := filepath.Join(home, "own-login")
 	writeUnder(t, plugins, "auth.json", "login")
@@ -739,9 +622,6 @@ func TestBwrapReviewArgvShape(t *testing.T) {
 	}
 }
 
-// TestHiddenRootsSkipALinkedVarRun proves /var/run is hidden only when it is
-// a real directory: a link to /run is covered by /run, and bwrap refuses to
-// mount over a link.
 func TestHiddenRootsSkipALinkedVarRun(t *testing.T) {
 	t.Parallel()
 	modes := map[string]os.FileMode{
@@ -753,8 +633,6 @@ func TestHiddenRootsSkipALinkedVarRun(t *testing.T) {
 	}
 }
 
-// TestReviewEnvDropsSocketVariables proves a review launch inherits no
-// variable naming a socket out of the sandbox, whatever its case.
 func TestReviewEnvDropsSocketVariables(t *testing.T) {
 	t.Parallel()
 	got := stripSocketEnv([]string{
@@ -767,9 +645,6 @@ func TestReviewEnvDropsSocketVariables(t *testing.T) {
 	}
 }
 
-// assertRebuilt fails unless the argv rebuilds dir, which holds a login, and
-// never binds it from the host, where the login could be replaced under the
-// mount over it.
 func assertRebuilt(t *testing.T, argv []string, dir string) {
 	t.Helper()
 	if !hasArgs(argv, "--tmpfs", dir) && !hasArgs(argv, "--dir", dir) {
@@ -782,7 +657,6 @@ func assertRebuilt(t *testing.T, argv []string, dir string) {
 	}
 }
 
-// hasArgs reports whether argv holds args one after another.
 func hasArgs(argv []string, args ...string) bool {
 	for i := range max(0, len(argv)-len(args)+1) {
 		if slices.Equal(argv[i:i+len(args)], args) {
@@ -792,8 +666,6 @@ func hasArgs(argv []string, args ...string) bool {
 	return false
 }
 
-// assertInOrder fails unless every part appears in s, each after the one
-// before it.
 func assertInOrder(t *testing.T, s string, parts []string) {
 	t.Helper()
 	at := 0
@@ -807,10 +679,8 @@ func assertInOrder(t *testing.T, s string, parts []string) {
 	}
 }
 
-// TestClaudeScratchFollowsTheLaunchTMPDIR proves claude's own scratch
-// variable points at the launch's private TMPDIR, under verdict's sandbox
-// where the wrapper closes the host's /tmp (claude otherwise makes
-// /tmp/claude-<uid>) and on the opted-out bare launch alike.
+// claude otherwise makes /tmp/claude-<uid>, and the wrapper closes the
+// host's /tmp.
 func TestClaudeScratchFollowsTheLaunchTMPDIR(t *testing.T) {
 	t.Parallel()
 	t.Run("bare", func(t *testing.T) {
@@ -826,8 +696,6 @@ func TestClaudeScratchFollowsTheLaunchTMPDIR(t *testing.T) {
 	})
 }
 
-// assertClaudeScratch launches claude wrapped in verdict's sandbox, or bare on
-// the opt-out, and checks its scratch variable names the launch's TMPDIR.
 func assertClaudeScratch(t *testing.T, wrapped bool) {
 	t.Helper()
 	look := lookNoSandbox
@@ -846,7 +714,6 @@ func assertClaudeScratch(t *testing.T, wrapped bool) {
 	}
 }
 
-// hostsandboxEnv is the last value env gives name.
 func hostsandboxEnv(env []string, name string) string {
 	value := ""
 	for _, kv := range env {
@@ -857,10 +724,6 @@ func hostsandboxEnv(env []string, name string) string {
 	return value
 }
 
-// TestCodexWrappedOnMacOSIsToldToDropItsOwnSandbox proves codex, wrapped in
-// verdict's macOS sandbox because the operator's `--` decides its
-// permissions, is warned that its own sandbox fails nested — unless the
-// operator turned it off.
 func TestCodexWrappedOnMacOSIsToldToDropItsOwnSandbox(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -881,10 +744,6 @@ func TestCodexWrappedOnMacOSIsToldToDropItsOwnSandbox(t *testing.T) {
 	}
 }
 
-// TestBinaryInAHiddenRootStaysAlone proves the agent binary's read allow
-// re-opens its directory only when that directory is not a hidden temp
-// root or the snapshots' own directory: there the binary alone is allowed
-// (macOS) or bound (Linux), by its path and the file it resolves to.
 func TestBinaryInAHiddenRootStaysAlone(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -912,9 +771,6 @@ func TestBinaryInAHiddenRootStaysAlone(t *testing.T) {
 	}
 }
 
-// TestBwrapBindsABinaryInAHiddenRootAlone is the Linux half: bwrap binds
-// the binary alone when its directory is a hidden root, its directory when
-// it sits below one.
 func TestBwrapBindsABinaryInAHiddenRootAlone(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -926,8 +782,6 @@ func TestBwrapBindsABinaryInAHiddenRootAlone(t *testing.T) {
 	}
 }
 
-// TestStateChecksRefuseALinkedRelocationRoot proves the state checks refuse
-// a relocation root that is a symlink.
 func TestStateChecksRefuseALinkedRelocationRoot(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -948,10 +802,6 @@ func TestStateChecksRefuseALinkedRelocationRoot(t *testing.T) {
 	}
 }
 
-// TestStateChecksRefuseCredentialNesting proves the state checks refuse a
-// catalog state path strictly inside a credential directory, and a writable
-// directory holding a credential the row does not name as its own login,
-// while one it names stays allowed.
 func TestStateChecksRefuseCredentialNesting(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -972,10 +822,6 @@ func TestStateChecksRefuseCredentialNesting(t *testing.T) {
 	}
 }
 
-// TestMakeStateDirsMakesCodeDirsInsideData proves the code directories a
-// writable data directory holds, and the directories the CLI makes at
-// startup under read-only state, exist before the launch — so on Linux the
-// agent cannot create one as its own and each is bound read-only.
 func TestMakeStateDirsMakesCodeDirsInsideData(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -998,9 +844,6 @@ func TestMakeStateDirsMakesCodeDirsInsideData(t *testing.T) {
 	}
 }
 
-// TestTrustEnvPointsKeychainlessLaunchesAtTheSystemBundle proves a macOS
-// launch that cannot reach the keychain brokers gets SSL_CERT_FILE unless the
-// operator chose one, and the keychain's own agent does not.
 func TestTrustEnvPointsKeychainlessLaunchesAtTheSystemBundle(t *testing.T) {
 	t.Parallel()
 	if _, err := os.Stat(systemCABundle); err != nil {
@@ -1019,9 +862,6 @@ func TestTrustEnvPointsKeychainlessLaunchesAtTheSystemBundle(t *testing.T) {
 	}
 }
 
-// TestKeychainIsOnlyTheCatalogLogin proves only a catalog row whose state
-// is exactly HOME's login keychain counts as owning the keychain: an
-// operator's prefs entry, or a path that merely ends the same way, does not.
 func TestKeychainIsOnlyTheCatalogLogin(t *testing.T) {
 	t.Parallel()
 	own := statePath{path: filepath.Join("/h", keychainState)}
@@ -1037,10 +877,7 @@ func TestKeychainIsOnlyTheCatalogLogin(t *testing.T) {
 	}
 }
 
-// TestSeatbeltPinsFollowEveryAllow proves a writable directory's pin comes
-// after every allow: a prefix entry beside it (codex's `.tmp*` beside
-// `.tmp`) matches the directory itself, and Seatbelt applies the last
-// matching rule.
+// Seatbelt applies the last matching rule.
 func TestSeatbeltPinsFollowEveryAllow(t *testing.T) {
 	t.Parallel()
 	posixOnly(t)
@@ -1058,9 +895,6 @@ func TestSeatbeltPinsFollowEveryAllow(t *testing.T) {
 	}
 }
 
-// TestRelocationToHomeRefuses proves a relocation variable naming HOME
-// itself refuses, whichever list it moves: claude's data under
-// CLAUDE_CONFIG_DIR=$HOME, opencode's read-only data under XDG_DATA_HOME=$HOME.
 func TestRelocationToHomeRefuses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ agent, name string }{
@@ -1077,9 +911,6 @@ func TestRelocationToHomeRefuses(t *testing.T) {
 	}
 }
 
-// TestStartupDirsFailClosed proves a startup or read-only directory that
-// cannot be made as a directory of its own refuses the launch: a file or a
-// link where it should be.
 func TestStartupDirsFailClosed(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -1099,9 +930,6 @@ func TestStartupDirsFailClosed(t *testing.T) {
 	}
 }
 
-// TestProjectSlugMatchesTheCLI pins the project directory name: the
-// working directory's real path with every character but an ASCII letter or
-// digit a dash, and none past the length the CLI shortens.
 func TestProjectSlugMatchesTheCLI(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "My.Proj_dir x")
@@ -1121,11 +949,6 @@ func TestProjectSlugMatchesTheCLI(t *testing.T) {
 	}
 }
 
-// TestCodexReviewOwnedFlagsVoidItsOwnSandbox proves a codex flag verdict
-// owns on a review launch — a working directory, a worktree, an approval
-// reviewer, trusted hooks — which --allow-shell lets through, counts as the
-// operator deciding its permissions: on a host with no sandbox codex then
-// refuses instead of running in its own sandbox.
 func TestCodexReviewOwnedFlagsVoidItsOwnSandbox(t *testing.T) {
 	t.Parallel()
 	for _, pass := range [][]string{{"-C", "elsewhere"}, {"--worktree"}, {"--dangerously-bypass-hook-trust"}} {
@@ -1139,9 +962,6 @@ func TestCodexReviewOwnedFlagsVoidItsOwnSandbox(t *testing.T) {
 	}
 }
 
-// TestEphemeralHomesSitInThePrivateTmp proves the throwaway homes are made
-// in the launch's private temp directory and seeded through no link, so the
-// launch never reports them as its own stray writes.
 func TestEphemeralHomesSitInThePrivateTmp(t *testing.T) {
 	t.Parallel()
 	home, tmp := t.TempDir(), t.TempDir()
@@ -1172,11 +992,6 @@ func TestEphemeralHomesSitInThePrivateTmp(t *testing.T) {
 	}
 }
 
-// TestEphemeralSeedRefusesALinkedSeedFile proves a seed that is a link
-// refuses the launch whatever its target — absolute, a sibling name, a
-// relative one that climbs with `..` and stays below the state directory, or
-// one that names nothing — with the remedy each case can follow; nothing is
-// seeded from it.
 func TestEphemeralSeedRefusesALinkedSeedFile(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -1197,9 +1012,6 @@ func TestEphemeralSeedRefusesALinkedSeedFile(t *testing.T) {
 	}
 }
 
-// assertLinkedSeedRefused plants opencode's login as a link with target (empty
-// for a sibling's absolute path) and proves the launch refuses it, names the
-// seed with want, and seeds nothing.
 func assertLinkedSeedRefused(t *testing.T, target, want string) {
 	t.Helper()
 	home, tmp := mustResolve(t, t.TempDir()), t.TempDir()
@@ -1222,9 +1034,6 @@ func assertLinkedSeedRefused(t *testing.T, target, want string) {
 	}
 }
 
-// plantLinkedSeed writes opencode's login below home as a link to a sibling,
-// with target as the link should read (empty for the sibling's absolute
-// path), and returns the seed path.
 func plantLinkedSeed(t *testing.T, home, target string) string {
 	t.Helper()
 	data := filepath.Join(home, ".local", "share")
@@ -1239,9 +1048,6 @@ func plantLinkedSeed(t *testing.T, home, target string) string {
 	return seed
 }
 
-// TestReviewRefusesALinkedSeed proves the launch refusal a review reports for
-// a linked seed names the seed and carries the seed remedy, not the binary's,
-// and starts nothing.
 func TestReviewRefusesALinkedSeed(t *testing.T) {
 	t.Parallel()
 	home, seed := plantLinkedCodexSeed(t)
@@ -1255,9 +1061,6 @@ func TestReviewRefusesALinkedSeed(t *testing.T) {
 	}
 }
 
-// TestTwoFindersRefuseALinkedSeed proves the default two-finder launch reports
-// the seed's own refusal: both finders stop on the same seed, so the run has
-// nothing to judge and is not an evidence gap.
 func TestTwoFindersRefuseALinkedSeed(t *testing.T) {
 	t.Parallel()
 	home, seed := plantLinkedCodexSeed(t)
@@ -1271,9 +1074,6 @@ func TestTwoFindersRefuseALinkedSeed(t *testing.T) {
 	}
 }
 
-// TestTwoFindersRefuseASandboxPolicy proves the default two-finder launch
-// reports the sandbox policy's own refusal when it refuses both finders,
-// rather than an evidence gap the operator cannot act on.
 func TestTwoFindersRefuseASandboxPolicy(t *testing.T) {
 	t.Parallel()
 	req, cmdr := capturedTwoFinder(t, "codex", lookNoSandbox)
@@ -1287,9 +1087,6 @@ func TestTwoFindersRefuseASandboxPolicy(t *testing.T) {
 	}
 }
 
-// capturedTwoFinder is a two-finder launch of agent over a captured run: the
-// coordinator fans out over one fetch, so it needs run.json where a one-finder
-// launch reads the bundle as it stands.
 func capturedTwoFinder(t *testing.T, agent string, look func(string) (string, error)) (*core.RunRequest, *hostScripted) {
 	t.Helper()
 	req, cmdr := sandboxRequest(t, agent, look)
@@ -1298,8 +1095,6 @@ func capturedTwoFinder(t *testing.T, agent string, look func(string) (string, er
 	return req, cmdr
 }
 
-// plantLinkedCodexSeed writes codex's login below a fresh home as a link to a
-// sibling and returns the home and the seed path.
 func plantLinkedCodexSeed(t *testing.T) (home, seed string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -1315,8 +1110,6 @@ func plantLinkedCodexSeed(t *testing.T) (home, seed string) {
 	return home, seed
 }
 
-// assertSeedPathRefusal proves ref is the linked seed's refusal: it names the
-// seed, carries the seed remedy, and no longer offers the binary's.
 func assertSeedPathRefusal(t *testing.T, ref *core.RefusalError, seed string) {
 	t.Helper()
 	if ref == nil || ref.Code != "seed-path-unsafe" {
@@ -1328,8 +1121,6 @@ func assertSeedPathRefusal(t *testing.T, ref *core.RefusalError, seed string) {
 	assertSeedHint(t, core.RefusalHint(ref))
 }
 
-// assertSeedHint proves the refusal's hint sends the operator to the remedy
-// its message gives for the path, not to the binary.
 func assertSeedHint(t *testing.T, hint string) {
 	t.Helper()
 	if want := "try: apply the fix the message gives for the path it names, then re-run"; hint != want {
@@ -1337,11 +1128,6 @@ func assertSeedHint(t *testing.T, hint string) {
 	}
 }
 
-// TestSwappedSeedKeepsARewriteApartFromALink proves a leaf the agent CLI
-// renamed over is not reported as a link: a different regular file is the
-// rewrite to retry — the non-unix open reports its own identity mismatch
-// through the same path — while a leaf that is a link now earns the refusal,
-// and any other failure keeps its own error.
 func TestSwappedSeedKeepsARewriteApartFromALink(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -1373,9 +1159,6 @@ func TestSwappedSeedKeepsARewriteApartFromALink(t *testing.T) {
 	assertSwapped(t, root, "gone.json", current, refused, refused)
 }
 
-// assertSwapped proves swappedSeed names what the leaf at rel is now, given the
-// leaf before the open: the rewrite for a different regular file, the link
-// refusal for a link, and the error it came with otherwise.
 func assertSwapped(t *testing.T, root *os.Root, rel string, before fs.FileInfo, err, want error) {
 	t.Helper()
 	if got := swappedSeed(root, rel, before, err); !errors.Is(got, want) {
@@ -1383,9 +1166,6 @@ func assertSwapped(t *testing.T, root *os.Root, rel string, before fs.FileInfo, 
 	}
 }
 
-// TestOpenSeedRetryingRetriesARewrite proves an in-place rewrite is retried a
-// bounded number of times and, when every attempt races, refuses as changed
-// rather than as a link.
 func TestOpenSeedRetryingRetriesARewrite(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1413,14 +1193,6 @@ func TestOpenSeedRetryingRetriesARewrite(t *testing.T) {
 	}
 }
 
-// TestOpenSeedRetriesARewriteProvenByItsOwnPath proves openSeed's own wiring,
-// not just the retry helper: a leaf its identity check reports as rewritten is
-// opened again, and a link that lands mid-open is refused as a link instead of
-// being reported as a rewrite. The identity check is the seam, because a test
-// cannot stage the rename inside the open window.
-//
-// It stays sequential: it swaps a package-level check other tests in this
-// package read through openSeed.
 func TestOpenSeedRetriesARewriteProvenByItsOwnPath(t *testing.T) {
 	dir := mustResolve(t, t.TempDir())
 	writeUnder(t, dir, "auth.json", "login")
@@ -1435,8 +1207,6 @@ func TestOpenSeedRetriesARewriteProvenByItsOwnPath(t *testing.T) {
 	t.Run("a link mid-open refuses as a link", func(t *testing.T) { checkSeedLinkMidOpen(t, root, dir) })
 }
 
-// checkSeedRetried reports every attempt but the last as a rewrite and proves
-// openSeed opens the seed on its last attempt.
 func checkSeedRetried(t *testing.T, root *os.Root) {
 	t.Helper()
 	attempts := 0
@@ -1451,8 +1221,6 @@ func checkSeedRetried(t *testing.T, root *os.Root) {
 	_ = f.Close()
 }
 
-// checkSeedLinkMidOpen replaces the seed with a link during the identity check
-// and proves openSeed refuses it as a link.
 func checkSeedLinkMidOpen(t *testing.T, root *os.Root, dir string) {
 	t.Helper()
 	sameAsSeen = func(fs.FileInfo, fs.FileInfo) bool {
@@ -1464,7 +1232,6 @@ func checkSeedLinkMidOpen(t *testing.T, root *os.Root, dir string) {
 	}
 }
 
-// stageSeedLink replaces path with a link to a sibling that is not there.
 func stageSeedLink(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Remove(path); err != nil {
@@ -1475,10 +1242,6 @@ func stageSeedLink(t *testing.T, path string) {
 	}
 }
 
-// TestEphemeralSeedRefusesALinkedSource proves seeding refuses a real
-// directory reached through a symlink — opencode's data directory linked to
-// another agent's — whether the link is the directory itself or one above
-// it.
 func TestEphemeralSeedRefusesALinkedSource(t *testing.T) {
 	t.Parallel()
 	for _, link := range []string{
@@ -1500,8 +1263,6 @@ func TestEphemeralSeedRefusesALinkedSource(t *testing.T) {
 	}
 }
 
-// TestEphemeralSeedRefusesALinkedRelocation proves a relocation variable
-// that names a symlink refuses, rather than seeding from wherever it points.
 func TestEphemeralSeedRefusesALinkedRelocation(t *testing.T) {
 	t.Parallel()
 	home, target := t.TempDir(), t.TempDir()
@@ -1515,10 +1276,6 @@ func TestEphemeralSeedRefusesALinkedRelocation(t *testing.T) {
 	}
 }
 
-// TestPiSeedKeepsNoExtensionOrCommand proves pi's throwaway agent directory
-// gets its login and models as they are, and its settings with only the
-// model and network keys: no extension, package, skill, or command setting
-// reaches a review.
 func TestPiSeedKeepsNoExtensionOrCommand(t *testing.T) {
 	t.Parallel()
 	home, tmp := t.TempDir(), t.TempDir()
@@ -1543,10 +1300,6 @@ func TestPiSeedKeepsNoExtensionOrCommand(t *testing.T) {
 	}
 }
 
-// TestEveryReviewLaunchGetsItsThrowawayHome proves a row's throwaway homes
-// apply to every review launch, not only to one verdict's sandbox wraps:
-// codex in its own sandbox gets its CODEX_HOME in the launch's private
-// TMPDIR, as pi does under the opt-out.
 func TestEveryReviewLaunchGetsItsThrowawayHome(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1568,10 +1321,6 @@ func TestEveryReviewLaunchGetsItsThrowawayHome(t *testing.T) {
 	}
 }
 
-// TestCodexConfigSeedKeepsModelKeysAlone proves the seeded config.toml keeps
-// only the model, provider, and connection keys: MCP servers, notify and
-// hook commands, profiles, features, project trust, sandbox settings, dotted
-// and quoted keys, and multi-line values are all dropped.
 func TestCodexConfigSeedKeepsModelKeysAlone(t *testing.T) {
 	t.Parallel()
 	home, tmp := t.TempDir(), t.TempDir()
@@ -1626,11 +1375,6 @@ path = "evil"
 	}
 }
 
-// TestBinaryLinkTargetStaysReachable proves an agent binary that is a link
-// into another hidden directory — a test binary under /tmp, a version
-// manager's shim — stays runnable: bwrap binds back, and Seatbelt allows
-// reading, the target's directory as well as the link's, so exec through the
-// link finds the file.
 func TestBinaryLinkTargetStaysReachable(t *testing.T) {
 	t.Parallel()
 	hidden := t.TempDir()
@@ -1657,8 +1401,6 @@ func TestBinaryLinkTargetStaysReachable(t *testing.T) {
 	}
 }
 
-// posixOnly skips a test of the Seatbelt or bwrap shape on Windows: both
-// take POSIX paths, and neither runs there.
 func posixOnly(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -1666,9 +1408,6 @@ func posixOnly(t *testing.T) {
 	}
 }
 
-// TestBwrapRefusesAWritablePathACredentialCanAppearIn proves a writable bind
-// is never of a directory a credential is reached through: replacing the link
-// there with the store would show it to the launch.
 func TestBwrapRefusesAWritablePathACredentialCanAppearIn(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -1697,9 +1436,6 @@ func TestBwrapRefusesAWritablePathACredentialCanAppearIn(t *testing.T) {
 	}
 }
 
-// TestATooLongSandboxLaunchIsThePolicysRefusal proves a bwrap launch the kernel
-// will not start never reads as a host without a sandbox, which a
-// self-confining row would answer by running bare.
 func TestATooLongSandboxLaunchIsThePolicysRefusal(t *testing.T) {
 	t.Parallel()
 	box := &reviewBox{mechanism: hostsandbox.BwrapTool}

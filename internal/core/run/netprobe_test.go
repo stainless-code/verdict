@@ -17,9 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMain also answers as the two processes a real Linux launch starts from
-// this binary: the sandbox's relay, and behind it the stand-in agent of the
-// network test.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == egress.RelayFlag {
 		os.Exit(egress.Relay(os.Args[2:], os.Stderr))
@@ -31,8 +28,6 @@ func TestMain(m *testing.M) {
 	os.Exit(testenv.Main(m))
 }
 
-// The variables that turn this test binary into the review agent: what it
-// should try to reach from inside the sandbox.
 const (
 	envProbeAbstract = "VERDICT_TEST_NET_ABSTRACT"
 	envProbeLoopback = "VERDICT_TEST_NET_LOOPBACK"
@@ -40,12 +35,9 @@ const (
 	envProbeCA       = "VERDICT_TEST_NET_CA"
 	envProbeSocket   = "VERDICT_TEST_NET_SOCKET"
 	envProbeKey      = "VERDICT_TEST_NET_KEY"
-	// envProbeLogins is a list of login files to try to read.
-	envProbeLogins = "VERDICT_TEST_NET_LOGINS"
+	envProbeLogins   = "VERDICT_TEST_NET_LOGINS"
 )
 
-// probePlanted tries the socket, the key, and the login files a test planted,
-// when it did.
 func probePlanted(dial func(name, network, address string)) {
 	if socket := os.Getenv(envProbeSocket); socket != "" {
 		dial("socket", "unix", socket)
@@ -59,8 +51,6 @@ func probePlanted(dial func(name, network, address string)) {
 	}
 }
 
-// netProbeAgent is the stand-in agent: it reports what the sandbox let it
-// reach and writes the review the launch owes.
 func netProbeAgent() int {
 	dial := func(name, network, address string) {
 		conn, err := net.DialTimeout(network, address, 5*time.Second) //nolint:noctx // a short-lived probe process

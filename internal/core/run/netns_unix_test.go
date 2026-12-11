@@ -20,9 +20,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// requireOwnNetwork skips where no review sandbox has a network of its own.
-// CI's Linux lane may not skip: a lane that did would report the boundary
-// proven without running it.
 func requireOwnNetwork(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "linux" {
@@ -39,7 +36,6 @@ func requireOwnNetwork(t *testing.T) {
 	}
 }
 
-// bannerListener answers every connection with banner.
 func bannerListener(t *testing.T, network, address, banner string) net.Listener {
 	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), network, address)
@@ -60,9 +56,6 @@ func bannerListener(t *testing.T, network, address, banner string) net.Listener 
 	return ln
 }
 
-// upstreamTo is the operator's own egress proxy, which sends every CONNECT to
-// the stub provider: verdict must chain through it, and the suite stays
-// offline.
 func upstreamTo(t *testing.T, provider string, asked chan<- string) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +79,6 @@ func upstreamTo(t *testing.T, provider string, asked chan<- string) *httptest.Se
 	return server
 }
 
-// assertReached checks what the stand-in agent reported from inside.
 func assertReached(t *testing.T, log string) {
 	t.Helper()
 	for _, want := range []string{
@@ -99,7 +91,6 @@ func assertReached(t *testing.T, log string) {
 	}
 }
 
-// assertAsked proves want is the one thing that left the machine.
 func assertAsked(t *testing.T, asked <-chan string, want string) {
 	t.Helper()
 	select {
@@ -115,11 +106,6 @@ func assertAsked(t *testing.T, asked <-chan string, want string) {
 	}
 }
 
-// TestLinuxReviewHasItsOwnNetwork is the boundary itself: from inside a real
-// review launch, an abstract-namespace socket and a loopback service of the
-// host are unreachable, a listed loopback port still answers, TLS to the
-// agent's provider completes through verdict's proxy, and any other host is
-// refused and named in a warning.
 func TestLinuxReviewHasItsOwnNetwork(t *testing.T) {
 	t.Parallel()
 	requireOwnNetwork(t)
@@ -129,23 +115,17 @@ func TestLinuxReviewHasItsOwnNetwork(t *testing.T) {
 	assertAsked(t, probe.asked, "CONNECT api.anthropic.com:443")
 }
 
-// probedReview is what one probing launch reported, warned, and asked the
-// operator's proxy.
 type probedReview struct {
 	asked    <-chan string
 	log      string
 	warnings []string
 }
 
-// probeReview runs the stand-in agent as a real review launch. sandboxSettings
-// are further members of the settings file's sandbox object.
 func probeReview(t *testing.T, sandboxSettings string, env ...string) probedReview {
 	t.Helper()
 	return probeReviewAs(t, "pi", visibleTempDir(t), sandboxSettings, env...)
 }
 
-// probeReviewAs is probeReview as another row, under the home the caller
-// planted.
 func probeReviewAs(t *testing.T, name, home, sandboxSettings string, env ...string) probedReview {
 	t.Helper()
 	abstract := "@verdict-test-" + strconv.Itoa(os.Getpid()) + "-" + filepath.Base(t.TempDir()) + "-" + t.Name()

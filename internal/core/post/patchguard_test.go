@@ -30,9 +30,6 @@ const patchGuardDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..22222
 const patchGuardOtherDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old line\n+other line\n bottom\n"
 
-// patchGuardCommander answers `git patch-id --stable` for the fixture
-// diffs and fails anything else exactly like an unavailable git: unknown
-// input cannot be recomputed, so it stays unverified.
 type patchGuardCommander struct {
 	ids map[string]string
 }
@@ -51,7 +48,6 @@ func (c *patchGuardCommander) Run(_ context.Context, cmd *core.Command) (core.Re
 
 var errPatchGuardNoGit = errors.New("cannot compute patch id")
 
-// guardCommander owns the canned diff-to-id map for guard fixtures.
 func guardCommander() core.Commander {
 	return &patchGuardCommander{ids: map[string]string{
 		patchGuardDiff:      patchGuardPatch,
@@ -59,25 +55,17 @@ func guardCommander() core.Commander {
 	}}
 }
 
-// patchGuardState builds a guard test state over the canonical pair
-// whose injected commander recomputes the fixture identities.
 func patchGuardState(flags Flags, warnings *[]string) *state {
 	p := postTestState(".verdict/state/1648", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", flags, warnings)
 	p.req.Commander = guardCommander()
 	return p
 }
 
-// patchGuardBundle writes one coherent bundle: full.diff bytes bound to a
-// matching identity at the given head, a PR record carrying the head, base,
-// and repository URL, and an optional completed post receipt stamped with
-// the same patch.
 func patchGuardBundle(t *testing.T, bundle, patch, kind, head, diff string, posted bool) {
 	t.Helper()
 	patchGuardBundleAt(t, bundle, patch, kind, head, diff, "https://github.com/acme/app/pull/"+bundle, posted)
 }
 
-// patchGuardBundleAt is patchGuardBundle with an explicit PR record URL,
-// for the cross-repository regression.
 func patchGuardBundleAt(t *testing.T, bundle, patch, kind, head, diff, url string, posted bool) {
 	t.Helper()
 	dir := ".verdict/state/" + bundle
@@ -115,8 +103,6 @@ func patchJSON(patch string) string {
 	return `"` + patch + `"`
 }
 
-// patchGuardPair writes the canonical sibling pair: the current bundle at
-// cur and a completed same-patch sibling at sib.
 func patchGuardPair(t *testing.T, cur, sib string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -125,9 +111,6 @@ func patchGuardPair(t *testing.T, cur, sib string) {
 	patchGuardBundle(t, "1649", patchGuardPatch, "git-patch-id", sib, patchGuardDiff, true)
 }
 
-// TestPatchGuardRefusesSamePatchNewSHA proves the sibling completed-post
-// scan refuses the same patch at a new SHA, naming the prior bundle and
-// --force.
 func TestPatchGuardRefusesSamePatchNewSHA(t *testing.T) {
 	const cur = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	patchGuardPair(t, cur, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
@@ -142,8 +125,6 @@ func TestPatchGuardRefusesSamePatchNewSHA(t *testing.T) {
 	}
 }
 
-// TestPatchGuardForceRecords proves --force posts through and records the
-// reason, prior bundle, and prior head in the forced audit.
 func TestPatchGuardForceRecords(t *testing.T) {
 	const cur, sib = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	patchGuardPair(t, cur, sib)
@@ -155,8 +136,6 @@ func TestPatchGuardForceRecords(t *testing.T) {
 	assertForcedPatch(t, forced)
 }
 
-// assertForcedPatch proves the recorded audit entry names the fired guard
-// with the sibling bundle and head.
 func assertForcedPatch(t *testing.T, forced *state) {
 	t.Helper()
 	if len(forced.forced) != 1 {
@@ -174,8 +153,6 @@ func assertForcedPatch(t *testing.T, forced *state) {
 	}
 }
 
-// patchGuardProceeds runs the guard over a fresh bundle pair and proves it
-// proceeds, optionally proving the legacy warning.
 func patchGuardProceeds(t *testing.T, setup func(t *testing.T), wantWarn string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -191,7 +168,6 @@ func patchGuardProceeds(t *testing.T, setup func(t *testing.T), wantWarn string)
 	}
 }
 
-// TestPatchGuardDifferentPatch proves a different patch posts normally.
 func TestPatchGuardDifferentPatch(t *testing.T) {
 	patchGuardProceeds(t, func(t *testing.T) {
 		t.Helper()
@@ -200,7 +176,6 @@ func TestPatchGuardDifferentPatch(t *testing.T) {
 	}, "")
 }
 
-// TestPatchGuardKindMismatch proves a kind mismatch never matches.
 func TestPatchGuardKindMismatch(t *testing.T) {
 	patchGuardProceeds(t, func(t *testing.T) {
 		t.Helper()
@@ -209,8 +184,6 @@ func TestPatchGuardKindMismatch(t *testing.T) {
 	}, "")
 }
 
-// TestPatchGuardLegacy proves a bundle without identity warns and proceeds
-// with the SHA-only dedupe.
 func TestPatchGuardLegacy(t *testing.T) {
 	patchGuardProceeds(t, func(t *testing.T) {
 		t.Helper()
@@ -220,8 +193,6 @@ func TestPatchGuardLegacy(t *testing.T) {
 	}, "patch identity unavailable — dedupe by SHA only")
 }
 
-// TestPatchGuardMalformedIdentity proves a malformed identity warns and
-// proceeds instead of refusing.
 func TestPatchGuardMalformedIdentity(t *testing.T) {
 	patchGuardProceeds(t, func(t *testing.T) {
 		t.Helper()
@@ -234,8 +205,6 @@ func TestPatchGuardMalformedIdentity(t *testing.T) {
 	}, "patch identity unavailable — dedupe by SHA only")
 }
 
-// TestPatchGuardMalformedSibling proves a malformed sibling receipt cannot
-// block a post.
 func TestPatchGuardMalformedSibling(t *testing.T) {
 	patchGuardProceeds(t, func(t *testing.T) {
 		t.Helper()
@@ -249,8 +218,6 @@ func TestPatchGuardMalformedSibling(t *testing.T) {
 	}, "")
 }
 
-// TestPatchGuardUnpostedSibling proves an unposted bundle never blocks,
-// even with the same patch id.
 func TestPatchGuardUnpostedSibling(t *testing.T) {
 	patchGuardProceeds(t, func(t *testing.T) {
 		t.Helper()
@@ -259,7 +226,6 @@ func TestPatchGuardUnpostedSibling(t *testing.T) {
 	}, "")
 }
 
-// TestPatchGuardDryRunSkips proves a dry run never refuses on patch id.
 func TestPatchGuardDryRunSkips(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -272,9 +238,6 @@ func TestPatchGuardDryRunSkips(t *testing.T) {
 	}
 }
 
-// TestPatchGuardStaleBytesProceeds proves a same-patch sibling cannot block
-// when the current identity no longer binds the bundle bytes: the guard
-// warns and falls back to SHA dedupe instead of trusting stored strings.
 func TestPatchGuardStaleBytesProceeds(t *testing.T) {
 	patchGuardProceeds(t, func(t *testing.T) {
 		t.Helper()
@@ -286,8 +249,6 @@ func TestPatchGuardStaleBytesProceeds(t *testing.T) {
 	}, "patch identity unavailable — dedupe by SHA only")
 }
 
-// TestPatchGuardInvalidIdentityProceeds proves an algorithm-invalid patch
-// id warns and proceeds instead of matching.
 func TestPatchGuardInvalidIdentityProceeds(t *testing.T) {
 	patchGuardProceeds(t, func(t *testing.T) {
 		t.Helper()
@@ -304,9 +265,6 @@ func TestPatchGuardInvalidIdentityProceeds(t *testing.T) {
 	}, "patch identity unavailable — dedupe by SHA only")
 }
 
-// incompleteReceipts owns the receipts that prove no publication: a bare
-// patch stub, a pending review, and a dry-run marker, all naming the same
-// patch the sibling scan would otherwise match.
 func incompleteReceipts() map[string]string {
 	return map[string]string{
 		"two-field": `{"patch_id":"` + patchGuardPatch + `","patch_id_kind":"git-patch-id"}`,
@@ -319,8 +277,6 @@ func incompleteReceipts() map[string]string {
 	}
 }
 
-// TestPatchGuardIncompleteReceiptProceeds proves two-field, pending, and
-// dry-run sibling receipts prove no publication and never block.
 func TestPatchGuardIncompleteReceiptProceeds(t *testing.T) {
 	for name, receipt := range incompleteReceipts() {
 		t.Run(name, func(t *testing.T) {
@@ -332,8 +288,6 @@ func TestPatchGuardIncompleteReceiptProceeds(t *testing.T) {
 	}
 }
 
-// incompleteReceiptBundle writes the canonical pair with a crafted sibling
-// receipt in place of a completed publication.
 func incompleteReceiptBundle(t *testing.T, receipt string) {
 	t.Helper()
 	patchGuardBundle(t, "1648", patchGuardPatch, "git-patch-id", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", patchGuardDiff, false)
@@ -343,8 +297,6 @@ func incompleteReceiptBundle(t *testing.T, receipt string) {
 	}
 }
 
-// TestPatchGuardCrossRepoSiblingProceeds proves a same-patch receipt from a
-// foreign repository never blocks: patch identity stays inside one repo.
 func TestPatchGuardCrossRepoSiblingProceeds(t *testing.T) {
 	patchGuardProceeds(t, func(t *testing.T) {
 		t.Helper()
@@ -354,9 +306,6 @@ func TestPatchGuardCrossRepoSiblingProceeds(t *testing.T) {
 	}, "")
 }
 
-// TestPatchGuardSameSHAWinsFirst proves guard order: a bundle already
-// posted at the same head refuses already-posted even with a same-patch
-// sibling waiting, and --force records both bypassed guards in guard order.
 func TestPatchGuardSameSHAWinsFirst(t *testing.T) {
 	const cur = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	const sib = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -385,10 +334,6 @@ func TestPatchGuardSameSHAWinsFirst(t *testing.T) {
 	}
 }
 
-// TestPatchGuardTamperedClaimProceeds proves a hex-valid but unrecomputable
-// current patch claim never blocks: coherent hashes and head plus a sibling
-// receipt matching the tampered strings still warn and fall back to SHA
-// dedupe, because the claim does not reproduce the raw input.
 func TestPatchGuardTamperedClaimProceeds(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -412,8 +357,6 @@ func TestPatchGuardTamperedClaimProceeds(t *testing.T) {
 	}
 }
 
-// TestPatchGuardEmptyReceiptProceeds proves an empty review object proves
-// no publication even when every other receipt field is well-formed.
 func TestPatchGuardEmptyReceiptProceeds(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -431,8 +374,6 @@ func TestPatchGuardEmptyReceiptProceeds(t *testing.T) {
 	}
 }
 
-// TestPatchGuardInvalidHeadTimeProceeds proves non-head/non-time receipt
-// metadata proves no publication.
 func TestPatchGuardInvalidHeadTimeProceeds(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -450,8 +391,6 @@ func TestPatchGuardInvalidHeadTimeProceeds(t *testing.T) {
 	}
 }
 
-// TestPatchGuardRawUnreadableProceeds proves a present-but-unreadable raw
-// diff invalidates verification instead of certifying the filtered bytes.
 func TestPatchGuardRawUnreadableProceeds(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// assertSeedPathCase launches agent with env and proves the whole refusal a
-// seeding path earns: its code, its message naming the path and the remedy,
-// its hint, and that nothing started. The launch opts out of the sandbox, so
-// seeding is what refuses on every host.
 func assertSeedPathCase(t *testing.T, agent, want string, env ...string) {
 	t.Helper()
 	req, cmdr := sandboxRequest(t, agent, lookNoSandbox)
@@ -36,7 +32,6 @@ func assertSeedPathCase(t *testing.T, agent, want string, env ...string) {
 	}
 }
 
-// symlinkOrSkip links name to target, skipping where links need privileges.
 func symlinkOrSkip(t *testing.T, target, name string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -50,9 +45,6 @@ func symlinkOrSkip(t *testing.T, target, name string) {
 	}
 }
 
-// TestSeedPathRefusesALinkedLoginDatabase proves a linked opencode database,
-// or a linked log beside it, refuses naming the file and a remedy that keeps
-// the database with its log.
 func TestSeedPathRefusesALinkedLoginDatabase(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -94,8 +86,6 @@ func TestSeedPathRefusesALinkedLoginDatabase(t *testing.T) {
 	}
 }
 
-// TestSeedPathRefusesALinkedDirectory proves a directory on the way to a seed
-// that is a link, or no directory at all, refuses naming it.
 func TestSeedPathRefusesALinkedDirectory(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -137,16 +127,11 @@ func TestSeedPathRefusesALinkedDirectory(t *testing.T) {
 	}
 }
 
-// stateRootCase is one linked state directory below a fresh home: the link,
-// the default directory the refusal names beside it, and whether CODEX_HOME
-// names the link or its target is missing.
 type stateRootCase struct {
 	name, link, root, want string
 	relocated, dangling    bool
 }
 
-// assertLinkedStateRoot plants tc's link and proves codex's refusal, with
-// {link} and {root} in the wanted message naming the two paths.
 func assertLinkedStateRoot(t *testing.T, tc *stateRootCase) {
 	t.Helper()
 	home, target := mustResolve(t, t.TempDir()), t.TempDir()
@@ -163,9 +148,6 @@ func assertLinkedStateRoot(t *testing.T, tc *stateRootCase) {
 	assertSeedPathCase(t, "codex", want, env...)
 }
 
-// TestSeedPathRefusesALinkedStateRoot proves a state directory that is a
-// link — the one a relocation variable names, the default one, or a directory
-// above the default — refuses naming the link and both ways out of it.
 func TestSeedPathRefusesALinkedStateRoot(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []stateRootCase{
@@ -197,9 +179,6 @@ func TestSeedPathRefusesALinkedStateRoot(t *testing.T) {
 	}
 }
 
-// TestSeedPathRefusesALinkAboveTheStateRoot proves a link above the default
-// state directory names both: the link to replace and the directory the
-// variable would name.
 func TestSeedPathRefusesALinkAboveTheStateRoot(t *testing.T) {
 	t.Parallel()
 	home, target := mustResolve(t, t.TempDir()), t.TempDir()
@@ -211,8 +190,6 @@ func TestSeedPathRefusesALinkAboveTheStateRoot(t *testing.T) {
 		"HOME="+home)
 }
 
-// TestSeedPathRefusesADirectorySeed proves a directory where a seed or the
-// login database should be refuses naming it and the regular file it takes.
 func TestSeedPathRefusesADirectorySeed(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

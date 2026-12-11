@@ -20,9 +20,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// scriptCommander is a hermetic Commander: canned stdout/stderr per exact
-// argv, every call logged for argv/stdin/stream assertions. Unmatched argv
-// fails the test (no network, no real forge).
 type scriptCommander struct {
 	out     map[string]scriptResult
 	t       *testing.T
@@ -38,17 +35,11 @@ type scriptResult struct {
 	fail   bool
 }
 
-// configPlaceholder stands in for the one curl config path a write stages under
-// a fresh private temp dir, whose name changes every call. bodyPlaceholder does
-// the same for the request body file an `az rest` write stages.
 const (
 	configPlaceholder = "CONFIG"
 	bodyPlaceholder   = "BODY"
 )
 
-// routeKey renders one argv for the canned lookup, replacing a `--config`
-// credential file operand with [configPlaceholder] and a `--body @file` operand
-// with [bodyPlaceholder].
 func routeKey(argv []string) string {
 	out := append([]string{}, argv...)
 	for i := 0; i+1 < len(out); i++ {
@@ -88,8 +79,6 @@ func (s *scriptCommander) Run(_ context.Context, cmd *core.Command) (core.Result
 	return out, nil
 }
 
-// readConfig reads the credential file a call names, so a test can assert its
-// content while the call is still running.
 func (s *scriptCommander) readConfig(argv []string) string {
 	s.t.Helper()
 	for i := 0; i+1 < len(argv); i++ {
@@ -106,8 +95,6 @@ func (s *scriptCommander) readConfig(argv []string) string {
 	return ""
 }
 
-// readBody reads the request body file a call names, so a test can assert its
-// content while the call is still running.
 func (s *scriptCommander) readBody(argv []string) string {
 	s.t.Helper()
 	for i := 0; i+1 < len(argv); i++ {
@@ -126,7 +113,6 @@ func (s *scriptCommander) readBody(argv []string) string {
 
 func (s *scriptCommander) LookPath(string) error { return nil }
 
-// testProgress collects streamed warnings.
 type testProgress struct {
 	warnings *[]string
 	human    *[]string
@@ -144,7 +130,6 @@ func (p testProgress) Diag(string) {}
 
 var postTestTime = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 
-// postTestReq builds a post request over a scripted commander.
 func postTestReq(cmdr Commander, flags Flags, warnings *[]string, human *[]string) *Request {
 	root := ""
 	return &Request{
@@ -171,7 +156,6 @@ func writeTestFile(path, content string) error {
 	return os.WriteFile(path, []byte(testenv.MaybeFindingsReview(path, content)), 0o644)
 }
 
-// postTestState builds a minimal state for guard unit tests.
 func postTestState(dir, commitID string, flags Flags, warnings *[]string) *state {
 	root := ""
 	req := &Request{
@@ -196,9 +180,6 @@ func refusalCode(err error) (string, bool) {
 	return "", false
 }
 
-// TestFinalizerGuard proves the single-review finality: a completed post on
-// the same SHA refuses naming the advance form and the override; new SHAs,
-// missing records, and --force proceed.
 func TestFinalizerGuard(t *testing.T) {
 	t.Parallel()
 	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -229,8 +210,6 @@ func TestFinalizerGuard(t *testing.T) {
 	}
 }
 
-// finalizerCase is one single-review finality leg (force rides separately,
-// keeping the table narrow).
 type finalizerCase struct {
 	name      string
 	postJSON  string
@@ -240,8 +219,6 @@ type finalizerCase struct {
 	wantPiece string
 }
 
-// checkFinalizerCase runs one finalizer leg and asserts code and warnings.
-//
 //nolint:revive,cyclop // table legs assert code, message, and warnings inline
 func checkFinalizerCase(t *testing.T, tc *finalizerCase) {
 	t.Helper()
@@ -278,8 +255,6 @@ func checkFinalizerCase(t *testing.T, tc *finalizerCase) {
 	}
 }
 
-// TestFinalizerAlreadyPostedNamesOverride proves the refusal names --force
-// alongside the advance form.
 func TestFinalizerAlreadyPostedNamesOverride(t *testing.T) {
 	t.Parallel()
 	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -301,7 +276,6 @@ func TestFinalizerAlreadyPostedNamesOverride(t *testing.T) {
 	}
 }
 
-// postSplitState builds a minimal state for split unit tests.
 func postSplitState(warnings *[]string) *state {
 	root := ""
 	req := &Request{
@@ -316,8 +290,6 @@ func postSplitState(warnings *[]string) *state {
 	return &state{req: req, warnings: *warnings, controls: &controls.Snapshot{Dir: "no-snapshot"}}
 }
 
-// TestSplitPreFooterPassthrough proves bodies that fit with their footer
-// pass through untouched and unwarned.
 func TestSplitPreFooterPassthrough(t *testing.T) {
 	t.Parallel()
 	var warnings []string
@@ -334,8 +306,6 @@ func TestSplitPreFooterPassthrough(t *testing.T) {
 	}
 }
 
-// TestSplitPreFooterSplits proves an over-limit body splits with a
-// continuation note, warning loudly instead of trimming.
 func TestSplitPreFooterSplits(t *testing.T) {
 	t.Parallel()
 	var warnings []string
@@ -360,8 +330,6 @@ func TestSplitPreFooterSplits(t *testing.T) {
 	}
 }
 
-// TestSplitPreFooterMultibyte proves the split keeps every part inside the
-// hosting limit on rune boundaries.
 func TestSplitPreFooterMultibyte(t *testing.T) {
 	t.Parallel()
 	var warnings []string
@@ -377,8 +345,6 @@ func TestSplitPreFooterMultibyte(t *testing.T) {
 	}
 }
 
-// assertSplitPart proves one split part fits the hosting limit on a rune
-// boundary.
 func assertSplitPart(t *testing.T, part string) {
 	t.Helper()
 	if len(part) > hostingBodyLimit {
@@ -389,7 +355,6 @@ func assertSplitPart(t *testing.T, part string) {
 	}
 }
 
-// TestSplitBodyParagraphs proves the chunker prefers paragraph boundaries.
 func TestSplitBodyParagraphs(t *testing.T) {
 	t.Parallel()
 	joined := strings.Repeat("a", 100) + "\n\n" + strings.Repeat("b", 100)
@@ -408,8 +373,6 @@ func TestSplitBodyParagraphs(t *testing.T) {
 	}
 }
 
-// TestSplitBodyRuneFallback proves over-long paragraphs fall back to rune
-// chunks without losing a byte.
 func TestSplitBodyRuneFallback(t *testing.T) {
 	t.Parallel()
 	single := strings.Repeat("e", 101)
@@ -427,8 +390,6 @@ func TestSplitBodyRuneFallback(t *testing.T) {
 	}
 }
 
-// TestSplitFollowPayload proves follow-up payloads post as COMMENT reviews
-// with an empty (not null) comments array and a continuation header.
 func TestSplitFollowPayload(t *testing.T) {
 	t.Parallel()
 	got := postPayload(splitFollowHead(2, 2)+"rest", eventComment, commitIDValue("abc"), []any{})
@@ -439,8 +400,6 @@ func TestSplitFollowPayload(t *testing.T) {
 	}
 }
 
-// TestReviewID proves the follow-up progress line reads the accepted id,
-// and stays silent when the response carries none.
 func TestReviewID(t *testing.T) {
 	t.Parallel()
 	if id := reviewID(`{"id":101,"state":"commented"}`); id != "101" {
@@ -451,8 +410,6 @@ func TestReviewID(t *testing.T) {
 	}
 }
 
-// TestFollowRefusal proves a partial post refuses typed, naming the landed
-// first review and the missing part.
 func TestFollowRefusal(t *testing.T) {
 	t.Parallel()
 	p := postSplitState(&[]string{})
@@ -467,7 +424,6 @@ func TestFollowRefusal(t *testing.T) {
 	}
 }
 
-// projectCommentFixture builds a fenced-suggestion comment.
 func projectCommentFixture() *jq.Obj {
 	m := jq.NewObj(fieldPath, "a.txt", fieldLine, 3, "side", "RIGHT",
 		fieldBody, "seen", fieldSuggestion, "fix();", fieldStartLine, nil)
@@ -475,9 +431,6 @@ func projectCommentFixture() *jq.Obj {
 	return m
 }
 
-// TestProjectCommentProjection proves the payload projection: suggestion
-// fences fold into body, nulls drop, unknown keys never ship.
-//
 //nolint:revive // projection asserts every shipped and dropped key inline
 func TestProjectCommentProjection(t *testing.T) {
 	t.Parallel()
@@ -503,8 +456,6 @@ func TestProjectCommentProjection(t *testing.T) {
 	}
 }
 
-// TestProjectCommentCounts proves the embedded count and the dry-run key
-// summary over projected comments.
 func TestProjectCommentCounts(t *testing.T) {
 	t.Parallel()
 	m := projectCommentFixture()
@@ -525,10 +476,6 @@ func mustGet(m *jq.Obj) any {
 	return v
 }
 
-// TestPostRecheckMalformed proves the recheck downgrade signal for malformed
-// live threads: garbage payloads and missing node lists error (callers
-// downgrade to COMMENT), writing the gh stderr into .recheck.err.
-//
 //nolint:revive // malformed legs assert the reason and sidecar inline
 func TestPostRecheckMalformed(t *testing.T) {
 	t.Parallel()
@@ -562,8 +509,6 @@ func TestPostRecheckMalformed(t *testing.T) {
 	}
 }
 
-// TestRunBadApprove proves a bad --approve value refuses typed before any
-// spawn.
 func TestRunBadApprove(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -579,7 +524,6 @@ func TestRunBadApprove(t *testing.T) {
 	}
 }
 
-// TestRunCanceled proves a dead context refuses before any spawn.
 func TestRunCanceled(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -597,7 +541,6 @@ func TestRunCanceled(t *testing.T) {
 	}
 }
 
-// postBundle writes a minimal GitHub bundle plus review for Run tests.
 func postBundle(t *testing.T, review string) {
 	t.Helper()
 	head := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -618,15 +561,11 @@ func postBundle(t *testing.T, review string) {
 	seedPostControls(t, dir, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 }
 
-// postReview is the review both Run-path tests post: one inline comment, so
-// the payload body and comments are non-empty, plus the read receipt for the
-// fixture bundle's one changed hunk, so the evidence checks are satisfied.
 const postReview = `{"schema_version":"1","body":"> ✅ Looks good — minor note below.","approved":false,` +
 	`"comments":[{"path":"notes.txt","line":2,"side":"RIGHT","body":"Consider clarifying this line.",` +
 	`"rigor":"pointed","severity":"informational"}],` +
 	`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]}`
 
-// decodePostedPayload decodes one reviews-POST stdin body.
 func decodePostedPayload(t *testing.T, raw string) map[string]any {
 	t.Helper()
 	var doc map[string]any
@@ -649,8 +588,6 @@ func decodeFindingsStore(t *testing.T, path string) []map[string]any {
 	return entries
 }
 
-// postCommander scripts the post happy path: the live-SHA read, the
-// authorship read, the empty thread recheck, and the reviews POST.
 func postCommander(t *testing.T) *scriptCommander {
 	t.Helper()
 	threads := ghThreadsKey("7")
@@ -667,11 +604,6 @@ func postCommander(t *testing.T) *scriptCommander {
 	return &scriptCommander{t: t, out: out}
 }
 
-// TestRunDryRun proves the dry-run path builds the payload behind the
-// commander seam: the exact live-sha/authorship/recheck argv fire with no
-// POST, the findings file carries the merged comment, and the typed data
-// carries the envelope inputs.
-//
 //nolint:gocognit,revive,cyclop // dry-run asserts argv, stores, and streams inline
 func TestRunDryRun(t *testing.T) {
 	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -738,9 +670,6 @@ func TestRunDryRun(t *testing.T) {
 	}
 }
 
-// dryRunSplitReview anchors two comments inside the diff hunk and one outside
-// it, so a dry run reports a tally whose two counts differ — a swap cannot pass
-// as the right number.
 const dryRunSplitReview = `{"schema_version":"1","body":"> ✅ Looks good — minor notes below.","approved":false,` +
 	`"comments":[{"path":"notes.txt","line":1,"side":"RIGHT","body":"Consider clarifying this line.",` +
 	`"rigor":"pointed","severity":"informational"},` +
@@ -749,11 +678,6 @@ const dryRunSplitReview = `{"schema_version":"1","body":"> ✅ Looks good — mi
 	`{"path":"notes.txt","line":99,"side":"RIGHT","body":"This anchor sits outside every hunk.",` +
 	`"rigor":"pointed","severity":"informational"}]}`
 
-// TestRunDryRunAnchorsReachJSONPayload proves the anchor tally reaches the
-// --dry-run JSON payload, not only the human preflight line: two kept and one
-// moved anchor render as data.anchors 2/1 in the bytes a `post --dry-run
-// --json` prints. The counts differ, so a swapped, dropped, or hard-coded
-// tally fails instead of reading as a clean run.
 func TestRunDryRunAnchorsReachJSONPayload(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -785,11 +709,6 @@ func TestRunDryRunAnchorsReachJSONPayload(t *testing.T) {
 	}
 }
 
-// TestRunSubmit proves the submit path POSTs the payload with one trailing
-// newline on stdin and the review's body, event, commit, and comments: the
-// exact reviews argv fires, the marker and receipt land, and the typed data
-// carries the accepted review.
-//
 //nolint:gocognit,revive,cyclop // submit asserts POST stdin, the marker, and the receipt inline
 func TestRunSubmit(t *testing.T) {
 	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -853,7 +772,6 @@ func TestRunSubmit(t *testing.T) {
 	}
 }
 
-// postedReviews counts the review POSTs the commander saw.
 func postedReviews(cmdr *scriptCommander) int {
 	n := 0
 	for _, c := range cmdr.calls {
@@ -864,8 +782,6 @@ func postedReviews(cmdr *scriptCommander) int {
 	return n
 }
 
-// pinnedPost runs one real post of the postReview bundle, with review text
-// optionally edited, pinned to hash, and counts the host POSTs it made.
 func pinnedPost(t *testing.T, review, hash string) (*core.RefusalError, int) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -878,7 +794,6 @@ func pinnedPost(t *testing.T, review, hash string) (*core.RefusalError, int) {
 	return ref, postedReviews(cmdr)
 }
 
-// previewedHash is the dry-run content digest of the postReview bundle.
 func previewedHash(t *testing.T) string {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -892,9 +807,6 @@ func previewedHash(t *testing.T) string {
 	return preview.Data.RenderedHash
 }
 
-// TestPinnedDigestIsTheDigestOfTheBytesTheHostReceived proves the preview pins
-// what the host is handed: the digest the dry run reports equals the digest of
-// the exact review POST body the commander received, marker and all.
 func TestPinnedDigestIsTheDigestOfTheBytesTheHostReceived(t *testing.T) {
 	t.Chdir(t.TempDir())
 	postBundle(t, postReview)
@@ -923,8 +835,6 @@ func TestPinnedDigestIsTheDigestOfTheBytesTheHostReceived(t *testing.T) {
 	}
 }
 
-// TestRunSubmitPostsThePinnedContent proves a real post renders to the same
-// digest the dry-run did, so pinning the preview's hash does not refuse it.
 func TestRunSubmitPostsThePinnedContent(t *testing.T) {
 	ref, posted := pinnedPost(t, postReview, previewedHash(t))
 	if ref != nil || posted != 1 {
@@ -932,9 +842,6 @@ func TestRunSubmitPostsThePinnedContent(t *testing.T) {
 	}
 }
 
-// TestRunSubmitRefusesChangedContent proves the pin binds the post: the review
-// text changed after the preview read it, so the post refuses
-// post-content-changed before any host call and leaves no receipt.
 func TestRunSubmitRefusesChangedContent(t *testing.T) {
 	hash := previewedHash(t)
 	ref, posted := pinnedPost(t, strings.Replace(postReview, "Looks good", "Looks bad", 1), hash)

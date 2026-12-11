@@ -13,10 +13,6 @@ import (
 	"testing"
 )
 
-// attachServerStandIn is a stand-in opencode for the wrapper script alone: its
-// `serve` prints the readiness line, ignores its standard input as opencode
-// 2.5.1's does, and on SIGTERM either exits (the default) or, with
-// STUB_IGNORE_TERM set, keeps running; its `run` exits 7.
 const attachServerStandIn = "#!/bin/sh\n" +
 	"if [ \"$1\" = serve ]; then\n" +
 	"  if [ -n \"$STUB_IGNORE_TERM\" ]; then trap '' TERM; else trap 'exit 0' TERM; fi\n" +
@@ -25,9 +21,6 @@ const attachServerStandIn = "#!/bin/sh\n" +
 	"fi\n" +
 	"exit 7\n"
 
-// runAttachScript runs the wrapper script for the shipped opencode row around
-// the stand-in, outside any sandbox, with a private TMPDIR, and returns that
-// directory, the script's exit code, and the server's pid.
 func runAttachScript(t *testing.T, env ...string) (dir string, code, pid int) {
 	t.Helper()
 	bin := plantStub(t, "opencode", attachServerStandIn)
@@ -53,21 +46,13 @@ func runAttachScript(t *testing.T, env ...string) (dir string, code, pid int) {
 	return dir, code, pid
 }
 
-// exists reports whether path exists.
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
 }
 
-// gone reports whether no process has pid any more.
 func gone(pid int) bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) }
 
-// TestAttachScriptEndsTheServerWithSIGTERM pins the graceful path: once the
-// client exits, the script ends the server with SIGTERM and finds it exited,
-// so the SIGKILL fallback leaves no `killed` marker, the server is gone when
-// the script returns, and the client's exit status is the script's. The
-// stand-in ignores a closed stdin as opencode 2.5.1 does, so closing the pipe
-// alone would leave it running until the fallback.
 func TestAttachScriptEndsTheServerWithSIGTERM(t *testing.T) {
 	t.Parallel()
 	dir, code, pid := runAttachScript(t)
@@ -85,8 +70,6 @@ func TestAttachScriptEndsTheServerWithSIGTERM(t *testing.T) {
 	}
 }
 
-// TestAttachScriptKillsAServerThatIgnoresSIGTERM pins the fallback: a server
-// that outlasts the grace is killed, marked, and gone when the script returns.
 func TestAttachScriptKillsAServerThatIgnoresSIGTERM(t *testing.T) {
 	t.Parallel()
 	dir, code, pid := runAttachScript(t, "STUB_IGNORE_TERM=1")

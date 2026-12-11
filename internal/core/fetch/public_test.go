@@ -15,13 +15,10 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// publicCall is the exact anonymous curl argv one read fires: no --config, no
-// credential, the fail-and-follow flags the other providers use.
 func publicCall(url string) string {
 	return strings.Join([]string{"curl", flagCurlDisable, flagCurlPublicFail, url}, "\x00")
 }
 
-// testkitDiff is the shared three-line fixture diff with one replaced line.
 func testkitDiff() string {
 	return "diff --git a/notes.txt b/notes.txt\n" +
 		"index 1111111..2222222 100644\n" +
@@ -34,27 +31,21 @@ func testkitDiff() string {
 		" bottom\n"
 }
 
-// publicDiffCall is the diff read's argv, which also carries the media type.
 func publicDiffCall() string {
 	return strings.Join(
 		[]string{"curl", flagCurlDisable, flagCurlPublicFail, flagH, publicDiffAccept, publicTestBase}, "\x00")
 }
 
-// publicTestBase is the anonymous API root for the fixture repository.
 const publicTestBase = "https://api.github.com/repos/acme/app/pulls/7"
 
-// publicMetaDoc is the anonymous PR document the REST read serves.
 const publicMetaDoc = `{"number":7,"title":"Retry the upload","body":"Adds a retry.",` +
 	`"state":"open","draft":false,"html_url":"https://github.com/acme/app/pull/7",` +
 	`"user":{"login":"mate"},"labels":[{"name":"bug"},{"name":"infra"}],` +
 	`"base":{"ref":"main","sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},` +
 	`"head":{"ref":"feat/retry","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}`
 
-// publicFilesDoc is the one page of changed files the listing serves.
 const publicFilesDoc = `[{"filename":"notes.txt","status":"modified","additions":1,"deletions":1}]`
 
-// publicRunCtx is the fetch run a public read works inside: the temp bundle
-// directory, the positionals, and the scripted commander.
 func publicRunCtx(t *testing.T, cmdr Commander) (*fetchRunCtx, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -62,8 +53,6 @@ func publicRunCtx(t *testing.T, cmdr Commander) (*fetchRunCtx, string) {
 	return &fetchRunCtx{runner: s, dir: dir, repo: "acme/app", pr: "7"}, dir
 }
 
-// TestPublicGitHubBackend proves the anonymous read's exact argv, the artifacts
-// it writes, and the one read that needs a token (thread resolution).
 func TestPublicGitHubBackend(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
@@ -83,8 +72,6 @@ func TestPublicGitHubBackend(t *testing.T) {
 	assertPublicSidecars(t, ctx2, dir)
 }
 
-// assertPublicArgv proves every anonymous read fires without a credential and
-// in the documented order.
 func assertPublicArgv(t *testing.T, cmdr *scriptCommander) {
 	t.Helper()
 	want := []string{
@@ -109,8 +96,6 @@ func assertPublicArgv(t *testing.T, cmdr *scriptCommander) {
 	}
 }
 
-// assertPublicPRJSON proves the anonymous document normalized into the one
-// PR.json record every provider shares.
 func assertPublicPRJSON(t *testing.T, dir string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, "PR.json"))
@@ -129,8 +114,6 @@ func assertPublicPRJSON(t *testing.T, dir string) {
 	assertPublicFileRow(t, m)
 }
 
-// assertPublicFileRow proves the normalized file row: one changed path with the
-// status the listing reported.
 func assertPublicFileRow(t *testing.T, m map[string]any) {
 	t.Helper()
 	files := jq.Elements(m[keyFiles])
@@ -148,8 +131,6 @@ func assertPublicFileRow(t *testing.T, m map[string]any) {
 	}
 }
 
-// publicPRFields are the literals the anonymous document has to normalize into:
-// the same keys every provider's PR.json carries.
 var publicPRFields = map[string]string{
 	keyProvider: providerGitHub,
 	keyTitle:    "Retry the upload",
@@ -162,8 +143,6 @@ var publicPRFields = map[string]string{
 	keyURL:      "https://github.com/acme/app/pull/7",
 }
 
-// assertPublicPRFields proves every normalized PR.json field against its
-// literal.
 func assertPublicPRFields(t *testing.T, m map[string]any) {
 	t.Helper()
 	for field, want := range publicPRFields {
@@ -173,16 +152,12 @@ func assertPublicPRFields(t *testing.T, m map[string]any) {
 	}
 }
 
-// assertPublicSidecars proves the diff, the file-list receipt, the two raw
-// lists, and the truncated thread feed all landed.
 func assertPublicSidecars(t *testing.T, ctx2 *fetchRunCtx, dir string) {
 	t.Helper()
 	if got := readOptional(dir + suffixFullDiff); got != testkitDiff() {
 		t.Errorf("full.diff = %q, want the served diff", got)
 	}
 	assertPublicFilesource(t, dir)
-	// The two lists carry different ids so a swapped write fails here: the
-	// review list and the inline-comment list are not interchangeable.
 	assertListIDs(t, readOptional(dir+suffixReviewsJSON), "reviews.json", 1)
 	assertListIDs(t, readOptional(dir+suffixInlineJSON), "inline.json", 2)
 	threads := readOptional(dir + suffixThreadsJSON)
@@ -192,7 +167,6 @@ func assertPublicSidecars(t *testing.T, ctx2 *fetchRunCtx, dir string) {
 	assertWarning(t, *ctx2.runner.warnings, msgPublicThreads)
 }
 
-// assertListIDs proves one raw list sidecar holds exactly the served entry.
 func assertListIDs(t *testing.T, raw, name string, want int) {
 	t.Helper()
 	doc, err := jq.Decode([]byte(raw))
@@ -213,8 +187,6 @@ func assertListIDs(t *testing.T, raw, name string, want int) {
 	}
 }
 
-// assertPublicFilesource proves the listing receipt names the anonymous API and
-// its page size, so the coverage receipt matches the other providers'.
 func assertPublicFilesource(t *testing.T, dir string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, publicFilesourceFile))
@@ -234,10 +206,6 @@ func assertPublicFilesource(t *testing.T, dir string) {
 	}
 }
 
-// TestPublicFailedFilePageMarksTheListCut proves a file-list page that could
-// not be read is recorded as an incomplete scan: the warning names the page and
-// both receipts (the listing's and PR.json's) carry the cut, so a consumer
-// never reads a partial checklist as the whole change.
 func TestPublicFailedFilePageMarksTheListCut(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
@@ -260,7 +228,6 @@ func TestPublicFailedFilePageMarksTheListCut(t *testing.T) {
 	assertReceiptCut(t, dir+"/PR.json", "PR.json")
 }
 
-// assertReceiptCut proves one JSON receipt carries the incomplete-scan block.
 func assertReceiptCut(t *testing.T, path, name string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -280,10 +247,6 @@ func assertReceiptCut(t *testing.T, path, name string) {
 	}
 }
 
-// TestPublicMetaShape proves a document that is not a pull request refuses
-// before it normalizes: the anonymous read has no host client validating the
-// answer, so an empty body or a page missing the number or a commit must not
-// produce a bundle. A complete document, with optional fields absent, passes.
 func TestPublicMetaShape(t *testing.T) {
 	t.Parallel()
 	if err := publicMetaShape(mustDoc(t, `{"number":7,"base":{"sha":"bbbb"},"head":{"sha":"aaaa"}}`)); err != nil {
@@ -304,8 +267,6 @@ func TestPublicMetaShape(t *testing.T) {
 	}
 }
 
-// assertMalformedRefused proves one malformed document refuses at the shape
-// check and never normalizes into a bundle.
 func assertMalformedRefused(t *testing.T, doc string) {
 	t.Helper()
 	err := publicMetaShape(mustDoc(t, doc))
@@ -320,7 +281,6 @@ func assertMalformedRefused(t *testing.T, doc string) {
 	}
 }
 
-// mustDoc decodes one test document into the map shape the normalizer reads.
 func mustDoc(t *testing.T, raw string) map[string]any {
 	t.Helper()
 	doc, err := normDoc(raw)
@@ -330,15 +290,11 @@ func mustDoc(t *testing.T, raw string) map[string]any {
 	return doc
 }
 
-// TestPublicCurlKeepsStderr proves the anonymous read's flag set keeps curl's
-// own error line: a silent -sfL leaves nothing on stderr for a 403, 404, or
-// 429, so publicRefusal could never name the real cause.
 func TestPublicCurlKeepsStderr(t *testing.T) {
 	t.Parallel()
 	if !strings.Contains(flagCurlPublicFail, "S") || !strings.Contains(flagCurlPublicFail, "f") {
 		t.Errorf("flagCurlPublicFail = %q, want both -S (show errors) and -f (fail on status)", flagCurlPublicFail)
 	}
-	// The production line a real curl prints for a 404 classifies as not-found.
 	ref := publicRefusal("curl: (22) The requested URL returned error: 404", "GitHub PR")
 	if !strings.Contains(ref.Message, "missing or private") {
 		t.Errorf("message = %q, want the real curl line classified as not-found", ref.Message)
@@ -353,9 +309,6 @@ func TestPublicCurlKeepsStderr(t *testing.T) {
 	}
 }
 
-// TestPublicRefusalAdvice proves the refusal names the cause it actually hit: a
-// 404 is a missing or private pull request and never carries the hourly-cap
-// advice, while 403, 429, and the host's own rate-limit note do.
 func TestPublicRefusalAdvice(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -400,8 +353,6 @@ func TestPublicRefusalAdvice(t *testing.T) {
 	}
 }
 
-// assertRefusalAdvice proves one failure's message names what it must and
-// carries no remedy belonging to another cause.
 func assertRefusalAdvice(t *testing.T, stderr string, want, verboten []string) {
 	t.Helper()
 	ref := publicRefusal(stderr, "GitHub PR")
@@ -420,8 +371,6 @@ func assertRefusalAdvice(t *testing.T, stderr string, want, verboten []string) {
 	}
 }
 
-// fullPageDoc renders one full (per_page) listing page: the walk only sees a
-// short page as the end, so a page of exactly publicPerPage keeps it going.
 func fullPageDoc(start int) string {
 	rows := make([]string, 0, publicPerPage)
 	for i := range publicPerPage {
@@ -430,9 +379,6 @@ func fullPageDoc(start int) string {
 	return "[" + strings.Join(rows, ",") + "]"
 }
 
-// TestPublicFileWalkExhaustedIsTruncated proves a listing that runs to the page
-// ceiling without a short page is recorded as truncated: every page read
-// cleanly, so nothing else would mark the >1000-file PR as a partial checklist.
 func TestPublicFileWalkExhaustedIsTruncated(t *testing.T) {
 	t.Parallel()
 	out := map[string]scriptResult{}
@@ -453,9 +399,6 @@ func TestPublicFileWalkExhaustedIsTruncated(t *testing.T) {
 	assertReceiptCut(t, dir+publicFilesourceFile, "filesource.json")
 }
 
-// TestPublicListWalkExhaustedWarns proves an exhausted review/comment list walk
-// is never silent: the walk stops at the page ceiling and warns that the list
-// is incomplete, so a truncated thread feed cannot read as the whole list.
 func TestPublicListWalkExhaustedWarns(t *testing.T) {
 	t.Parallel()
 	out := map[string]scriptResult{}
@@ -477,9 +420,6 @@ func TestPublicListWalkExhaustedWarns(t *testing.T) {
 	}
 }
 
-// TestPublicMergedState proves a merged pull request records "merged": the list
-// endpoint says "closed" and carries the fact in `merged`, so reading state
-// alone would file every merged PR as closed.
 func TestPublicMergedState(t *testing.T) {
 	t.Parallel()
 	const mergedDoc = `{"number":7,"title":"Retry the upload","state":"closed","merged":true,` +
@@ -492,7 +432,6 @@ func TestPublicMergedState(t *testing.T) {
 	if got, _ := doc.Get(keyState); jq.StrOf(got) != stateMerged {
 		t.Errorf("state = %v, want %q", got, stateMerged)
 	}
-	// A closed PR that never merged still reads closed.
 	closed, err := normalizeGitHubPublic(
 		`{"number":7,"state":"closed","merged":false,"base":{"sha":"b"},"head":{"sha":"a"}}`, nil, false)
 	if err != nil {
@@ -503,10 +442,6 @@ func TestPublicMergedState(t *testing.T) {
 	}
 }
 
-// TestPublicCancelIsNotARateLimit proves a stopped context is the cancel
-// refusal, not the anonymous-cap story: the meta read and the diff read both
-// fail once the context is done, and neither may claim the hourly cap or offer
-// `gh auth login` as the remedy for a read the operator stopped.
 func TestPublicCancelIsNotARateLimit(t *testing.T) {
 	t.Parallel()
 	reads := map[string]func(context.Context, *fetchRunCtx) error{
@@ -526,8 +461,6 @@ func TestPublicCancelIsNotARateLimit(t *testing.T) {
 	}
 }
 
-// assertCancelRefusal proves one read stopped by a done context answers the
-// cancel refusal, never the anonymous-cap story.
 func assertCancelRefusal(t *testing.T, read func(context.Context, *fetchRunCtx) error) {
 	t.Helper()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
@@ -549,9 +482,6 @@ func assertCancelRefusal(t *testing.T, read func(context.Context, *fetchRunCtx) 
 	}
 }
 
-// TestPublicPagingStopsOnCancel proves the two paged reads surface the cancel
-// instead of writing a short list: the first page fails with a done context, so
-// the walk refuses rather than recording an empty reviews.json.
 func TestPublicPagingStopsOnCancel(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{
@@ -574,8 +504,6 @@ func TestPublicPagingStopsOnCancel(t *testing.T) {
 	}
 }
 
-// TestPublicGitHubBackendNeedsCurl proves the anonymous transport is required:
-// without curl the read is the missing-tool kind, not a refusal about a host.
 func TestPublicGitHubBackendNeedsCurl(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{}, tools: map[string]bool{}}
@@ -590,9 +518,6 @@ func TestPublicGitHubBackendNeedsCurl(t *testing.T) {
 	}
 }
 
-// TestFetchProviderBundleDispatchesPublicRead proves the provider switch sends
-// a github run with PublicRead set to the anonymous backend (and not to the
-// unknown-provider refusal, which is what github takes without the flag).
 func TestFetchProviderBundleDispatchesPublicRead(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, out: map[string]scriptResult{}, tools: map[string]bool{}}
@@ -610,9 +535,6 @@ func TestFetchProviderBundleDispatchesPublicRead(t *testing.T) {
 	}
 }
 
-// TestPublicBackendSelection proves the fetch backend routes a github run with
-// PublicRead to the shared provider tail instead of the gh path: the gh path
-// would gate on gh, and this commander has no gh at all.
 func TestPublicBackendSelection(t *testing.T) {
 	t.Parallel()
 	cmdr := &scriptCommander{t: t, tools: map[string]bool{binCurl: true}, out: map[string]scriptResult{
@@ -622,9 +544,6 @@ func TestPublicBackendSelection(t *testing.T) {
 	st := &state{req: &Request{Repo: "acme/app", Pr: "7"}}
 	_, _, err := st.backend(context.Background(), ctx2, st.req,
 		&Flags{Provider: providerGitHub, PublicRead: true}, &budgetState{})
-	// The gh path gates on gh before anything else, and this commander has none;
-	// the public path asks curl first, so a fetch-failed from the anonymous read
-	// is the proof the shared provider tail was reached.
 	ref, ok := errors.AsType[*core.RefusalError](err)
 	if !ok || ref.Code != CodeFetchFailed || !strings.Contains(ref.Message, "public API") {
 		t.Fatalf("backend err = %v, want the anonymous read's own refusal", err)
@@ -634,10 +553,6 @@ func TestPublicBackendSelection(t *testing.T) {
 	}
 }
 
-// TestNoRepoLayerReadsAbsentControls proves the two postures on one unreadable
-// base: the optional read records an honest empty snapshot, and the shipped
-// strict read still refuses controls-unavailable. A demo run must never relax
-// the refusal a real fetch depends on.
 func TestNoRepoLayerReadsAbsentControls(t *testing.T) {
 	t.Parallel()
 	const base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -661,10 +576,6 @@ func TestNoRepoLayerReadsAbsentControls(t *testing.T) {
 	}
 }
 
-// TestOptionalControlsIgnoreACloneHoldingTheBase proves the optional posture is
-// not "a listing that happens to fail": with a git that answers the base as a
-// real repository would (verdict demo's URL form run inside a clone holding the
-// PR's base commit), the snapshot stays empty and git is never asked.
 func TestOptionalControlsIgnoreACloneHoldingTheBase(t *testing.T) {
 	t.Parallel()
 	const base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -686,7 +597,6 @@ func TestOptionalControlsIgnoreACloneHoldingTheBase(t *testing.T) {
 	}
 }
 
-// failGit scripts the snapshot's one listing as a checkout-less run's failure.
 func failGit(t *testing.T, dir, base string) *scriptCommander {
 	t.Helper()
 	return &scriptCommander{t: t, out: map[string]scriptResult{
@@ -697,7 +607,6 @@ func failGit(t *testing.T, dir, base string) *scriptCommander {
 	}}
 }
 
-// assertAbsentControls proves one snapshot holds no control at all.
 func assertAbsentControls(t *testing.T, s *session, reason string) {
 	t.Helper()
 	if used := s.controls.Used(); used != 0 {
@@ -708,9 +617,6 @@ func assertAbsentControls(t *testing.T, s *session, reason string) {
 	}
 }
 
-// TestNoRepoLayerCancelIsNotAnAbsentLayer proves a stopped optional read is the
-// cancel, never an absent repository layer: the listing failure must not be
-// swallowed into an empty snapshot when the operator interrupted the read.
 func TestNoRepoLayerCancelIsNotAnAbsentLayer(t *testing.T) {
 	t.Parallel()
 	const base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -733,9 +639,6 @@ func TestNoRepoLayerCancelIsNotAnAbsentLayer(t *testing.T) {
 	}
 }
 
-// TestReadBaseOptionalReadsNoPolicy proves the configuration read follows the
-// same posture: the optional sibling answers "no repository policy" without
-// touching git, while the shipped reader refuses the same unreadable base.
 func TestReadBaseOptionalReadsNoPolicy(t *testing.T) {
 	t.Parallel()
 	const base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -759,10 +662,6 @@ func TestReadBaseOptionalReadsNoPolicy(t *testing.T) {
 	}
 }
 
-// TestOptionalBaseIgnoresACloneHoldingTheBaseCommit proves the optional posture
-// is not a read that happens to fail: with a git that answers the base commit
-// (a local clone holding it), the URL form still resolves no base policy, so a
-// demo never adopts the checkout's controls for someone else's pull request.
 func TestOptionalBaseIgnoresACloneHoldingTheBaseCommit(t *testing.T) {
 	t.Parallel()
 	const base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

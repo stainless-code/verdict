@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// pricedHome is a HOME whose operator settings price two models: the table
-// verdict ships is gone, so this is the only price codex spend has.
 func pricedHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -23,9 +21,6 @@ func pricedHome(t *testing.T) string {
 	return home
 }
 
-// TestUnpriceableNamesWhatNoMeasurementCanPrice pins which launches a cost
-// cap can be enforced over: a CLI that reports its own cost, and codex on a
-// model named by -m/--model or its config.toml and priced by the operator.
 func TestUnpriceableNamesWhatNoMeasurementCanPrice(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -89,8 +84,6 @@ func TestUnpriceableNamesWhatNoMeasurementCanPrice(t *testing.T) {
 	}
 }
 
-// TestUnpriceableFixShowsTheSettingsSnippet proves the capped refusal names
-// the exact settings key and row that would price the model it runs.
 func TestUnpriceableFixShowsTheSettingsSnippet(t *testing.T) {
 	t.Parallel()
 	req := &core.RunRequest{Agent: "codex", PassThrough: []string{"-m", "gpt-5.2"}}
@@ -113,11 +106,6 @@ func TestUnpriceableFixShowsTheSettingsSnippet(t *testing.T) {
 	}
 }
 
-// TestRunRefusesAnUnpriceableLaunchUnderAStrictCeiling proves a run whose
-// monthly ceiling requires a known estimate refuses budget-unpriceable before
-// launching anything when its agent cannot be priced (pi, codex with no
-// model), while claude proceeds, consent accepts the unknown spend, and
-// neither a ceiling alone nor require_known_estimate alone refuses.
 func TestRunRefusesAnUnpriceableLaunchUnderAStrictCeiling(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -149,9 +137,6 @@ func TestRunRefusesAnUnpriceableLaunchUnderAStrictCeiling(t *testing.T) {
 	}
 }
 
-// TestAdmittedPriceStillMeasuresTheSpawn proves the price a launch was
-// admitted under prices its spawn: settings edited between the preflight and
-// the measurement must not leave an admitted launch's spend unknown.
 func TestAdmittedPriceStillMeasuresTheSpawn(t *testing.T) {
 	t.Parallel()
 	home := pricedHome(t)
@@ -162,7 +147,6 @@ func TestAdmittedPriceStillMeasuresTheSpawn(t *testing.T) {
 	req.Env["HOME"] = home
 	req.Agent, req.MeasureSpend, req.AllowAgentShell = "codex", true, true
 	req.PassThrough = []string{"-m", "gpt-5"}
-	// Admission runs after the preflight and before the spawn is tapped.
 	req.Admit = func(context.Context, int) *core.RefusalError {
 		if err := os.Remove(filepath.Join(home, ".config", "verdict", "settings.json")); err != nil {
 			t.Error(err)
@@ -171,17 +155,12 @@ func TestAdmittedPriceStillMeasuresTheSpawn(t *testing.T) {
 	}
 	spends := &spent{}
 	req.OnSpend = spends.on
-	// The scripted codex writes no review, so the run itself refuses; the
-	// spawn's spend is what is under test.
 	_, ref := Run(t.Context(), req)
 	if got := strings.Join(spends.rows, ";"); got != "1 1.25 "+spend.PricedTokens {
 		t.Fatalf("spend = %q (refusal %v), want 1.25 priced from the admitted table", got, ref)
 	}
 }
 
-// TestUnpriceableFixRemovesTheOutputOverride proves a launch refused for
-// choosing its own output format is told to stop choosing it, and is asked for
-// a price only when its model still has none.
 func TestUnpriceableFixRemovesTheOutputOverride(t *testing.T) {
 	t.Parallel()
 	const drop = "; or drop the cap and bound it"
@@ -212,8 +191,6 @@ func TestUnpriceableFixRemovesTheOutputOverride(t *testing.T) {
 	}
 }
 
-// TestUnpricedWarningFoldsTheModelName proves the uncapped warning treats the
-// launch's model name as outside text, as the refusal does.
 func TestUnpricedWarningFoldsTheModelName(t *testing.T) {
 	t.Parallel()
 	req := request(fixtureRoot(t), &scripted{res: core.Result{Stdout: `{"type":"turn.completed","usage":` +

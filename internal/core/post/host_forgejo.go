@@ -16,9 +16,7 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-// Forgejo has no CLI: every read and write is one API call through `curl`. The
-// write is a single atomic review, so the anchor mapping, the event spelling,
-// and the post-condition on the answer are the whole submit path.
+// Forgejo has no CLI: every read and write is one API call through `curl`.
 const (
 	toolCurl       = "curl"
 	curlFail       = "-sf"
@@ -29,17 +27,12 @@ const (
 	curlStdin      = "@-"
 	curlJSONHeader = "Content-Type: application/json"
 
-	// forgejoSideLeft is the payload's old-side marker (`side: "LEFT"`).
 	forgejoSideLeft = "LEFT"
 
-	// statusMin and statusMax bound what a status line can carry before the
-	// parsed number is a status code at all.
 	statusMin = 100
 	statusMax = 599
 )
 
-// Forgejo-specific refusals. A reason recorded through postFailure reads inside
-// msgPostFailed; a sentence recorded through postRefusal is the whole message.
 const (
 	msgForgejoPayload      = "forgejo post payload unreadable"
 	msgForgejoLost         = "forgejo did not answer — the review may exist; check the PR before re-running"
@@ -63,28 +56,18 @@ const (
 		"unsubmitted draft could not be ruled out — nothing was written"
 )
 
-// forgejoHost is the `curl` host: Forgejo ships no CLI, so a read is one
-// authenticated GET and a write is one authenticated POST.
 type forgejoHost struct{}
 
 func (forgejoHost) tool() string { return toolCurl }
 
-// auth gates the environment before the first call: no other host reads its
-// credentials from an environment verdict owns.
 func (forgejoHost) auth(env map[string]string) *core.RefusalError {
 	return forgejo.Auth(env)
 }
 
-// forgejoRefusal re-states the shared package's refusal as this package's own,
-// so the published code and the operator sentence cross the seam unchanged and
-// stay inspectable without a wrap.
 func forgejoRefusal(ref *core.RefusalError) *core.RefusalError {
 	return &core.RefusalError{Code: ref.Code, Message: core.Msgf("%s", core.Trusted(ref.Message))}
 }
 
-// forgejoPostPayload is the part of the hosted payload a Forgejo write reads:
-// the review body and event, the reviewed commit, and the inline findings that
-// survive the anchor rules.
 type forgejoPostPayload struct {
 	body     string
 	event    string
@@ -94,8 +77,6 @@ type forgejoPostPayload struct {
 	warnings []string
 }
 
-// forgejoComment is one finding reduced to what a Forgejo review comment needs:
-// a path, a body, and the line on one side.
 type forgejoComment struct {
 	path  string
 	body  string
@@ -104,15 +85,11 @@ type forgejoComment struct {
 	start int
 }
 
-// forgejoHTTP is one `curl -i` answer: the status code and whatever follows the
-// headers.
 type forgejoHTTP struct {
 	body   string
 	status int
 }
 
-// post reads the payload, refuses what Forgejo cannot place locally, checks for
-// a pre-existing draft, and then submits the one review.
 func (forgejoHost) post(ctx context.Context, cmdr Commander, env map[string]string,
 	_ core.HostCapabilities, repo, pr, dir, payload string,
 ) postAttempt {
@@ -137,10 +114,6 @@ func (forgejoHost) post(ctx context.Context, cmdr Commander, env map[string]stri
 	return forgejoSubmit(ctx, cmdr, auth, url, &part, dir, warnings)
 }
 
-// forgejoSubmit makes the one write and holds it to the answer: the created
-// review's state must be the state the run asked for, because Forgejo creates a
-// PENDING draft with a 200 when the event is not one it knows, and a draft is
-// feedback nobody sees.
 func forgejoSubmit(ctx context.Context, cmdr Commander, auth curlauth.Credential, url string,
 	part *forgejoPostPayload, dir string, warnings []string,
 ) postAttempt {
@@ -174,9 +147,7 @@ func forgejoSubmit(ctx context.Context, cmdr Commander, auth curlauth.Credential
 
 // forgejoDraftGate refuses a PR whose token user already holds an unsubmitted
 // review: Forgejo attaches each new comment to that draft and submits the whole
-// thing, so verdict would publish someone's in-progress review under its own
-// body. A review list that cannot be read fails closed — the risk it guards
-// against is exactly the one that would go unnoticed.
+// thing.
 func forgejoDraftGate(ctx context.Context, cmdr Commander, auth curlauth.Credential, url, dir string,
 	warnings *[]string,
 ) (postAttempt, bool) {
@@ -197,8 +168,7 @@ func forgejoDraftGate(ctx context.Context, cmdr Commander, auth curlauth.Credent
 }
 
 // forgejoLandedWarning names what a failed write may already have created:
-// Forgejo creates one comment per entry before submitting, so a failure on a
-// later step leaves comments on an unsubmitted review.
+// Forgejo creates one comment per entry before submitting.
 func forgejoLandedWarning(n int) []string {
 	if n == 0 {
 		return nil
@@ -206,8 +176,6 @@ func forgejoLandedWarning(n int) []string {
 	return []string{fmt.Sprintf(msgForgejoPartial, n)}
 }
 
-// forgejoFailureReason prefers the host's own message, then its stderr, then
-// the status line, so a refusal never quotes an empty reason.
 func forgejoFailureReason(res core.Result, answer forgejoHTTP) string {
 	if message := forgejoMessage(answer.body); message != "" {
 		return message
@@ -218,7 +186,6 @@ func forgejoFailureReason(res core.Result, answer forgejoHTTP) string {
 	return "HTTP " + strconv.Itoa(answer.status)
 }
 
-// forgejoMessage reads the `message` field of a Forgejo error body.
 func forgejoMessage(body string) string {
 	doc, err := jq.Decode([]byte(body))
 	if err != nil {
@@ -232,9 +199,7 @@ func forgejoMessage(body string) string {
 }
 
 // parseForgejoResponse reads the status code out of the last status line of one
-// `curl -i` document, so a proxy's tunnel answer never stands for the host's. A
-// line feed and a CRLF document parse the same, and a response with headers but
-// no body is a valid answer.
+// `curl -i` document: a proxy's tunnel answer comes first.
 func parseForgejoResponse(raw string) (forgejoHTTP, bool) {
 	head, body := curlauth.FinalResponse(strings.ReplaceAll(raw, "\r\n", "\n"))
 	fields := strings.Fields(strings.SplitN(head, "\n", 2)[0])
@@ -248,10 +213,9 @@ func parseForgejoResponse(raw string) (forgejoHTTP, bool) {
 	return forgejoHTTP{status: status, body: body}, true
 }
 
-// forgejoWriteArgv is the one write a Forgejo post makes: an explicit method,
-// both headers, and the JSON body on stdin. `-i` carries the status line and
-// the host's own error body on stdout where `-f` would throw both away on 4xx.
-// The credential comes from a 0600 file because stdin already carries the body.
+// forgejoWriteArgv is the one write a Forgejo post makes. `-i` carries the
+// status line and the host's own error body where `-f` would throw both away
+// on 4xx.
 func forgejoWriteArgv(auth curlauth.Credential, url string) (argv []string, cleanup func(), err error) {
 	return forgejoMethodArgv(auth, methodPost, url)
 }
@@ -265,15 +229,11 @@ func forgejoMethodArgv(auth curlauth.Credential, method, url string) (argv []str
 	return append([]string{toolCurl}, argv...), cleanup, nil
 }
 
-// forgejoReadArgv is one authenticated GET, in fetch's shape: curl reads the
-// credential from stdin.
 func forgejoReadArgv(auth curlauth.Credential, args ...string) (argv []string, stdin string) {
 	argv, stdin = auth.StdinArgv(append([]string{curlFail}, args...)...)
 	return append([]string{toolCurl}, argv...), stdin
 }
 
-// forgejoCall runs one Forgejo write and seals a spawn failure; the caller
-// reports the result's own stdout and stderr.
 func forgejoCall(ctx context.Context, cmdr Commander, argv []string, body string) (core.Result, error) {
 	cmd := &core.Command{Argv: argv}
 	if body != "" {
@@ -286,9 +246,6 @@ func forgejoCall(ctx context.Context, cmdr Commander, argv []string, body string
 	return res, nil
 }
 
-// forgejoRead runs one authenticated GET and hands back the body with the
-// host's stderr, so a caller that owns the recheck sidecar records the host's
-// own words. args are the URL, after any extra curl flag.
 func forgejoRead(ctx context.Context, cmdr Commander, auth curlauth.Credential, args ...string) (body, stderr string, err error) {
 	if cmdr == nil {
 		return "", errNoCommander.Error(), errNoCommander
@@ -304,8 +261,6 @@ func forgejoRead(ctx context.Context, cmdr Commander, auth curlauth.Credential, 
 	return res.Stdout, res.Stderr, nil
 }
 
-// forgejoSelfLogin reads the login the draft check and the authorship gate
-// compare against.
 func forgejoSelfLogin(ctx context.Context, cmdr Commander, auth curlauth.Credential, userURL string) (string, error) {
 	raw, _, err := forgejoRead(ctx, cmdr, auth, userURL)
 	if err != nil {
@@ -318,7 +273,6 @@ func forgejoSelfLogin(ctx context.Context, cmdr Commander, auth curlauth.Credent
 	return user.Login, nil
 }
 
-// forgejoReviews reads every review for the draft check and the recheck.
 func forgejoReviews(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) ([]forgejo.Review, error) {
 	pages, err := forgejoReviewPages(ctx, cmdr, auth, base)
 	if err != nil {
@@ -335,8 +289,8 @@ func forgejoReviews(ctx context.Context, cmdr Commander, auth curlauth.Credentia
 	return out, nil
 }
 
-// forgejoReviewPages walks the review list, reading each page with its headers
-// because only they say where the list ends.
+// forgejoReviewPages walks the review list; only the headers say where it
+// ends.
 func forgejoReviewPages(ctx context.Context, cmdr Commander, auth curlauth.Credential, base string) ([]string, error) {
 	pages, _, err := forgejo.WalkReviews(func(page int) (string, error) {
 		raw, _, err := forgejoRead(ctx, cmdr, auth, curlInclude, forgejo.ReviewPageURL(base, page))
@@ -348,9 +302,6 @@ func forgejoReviewPages(ctx context.Context, cmdr Commander, auth curlauth.Crede
 	return pages, nil
 }
 
-// forgejoPostPayload renders CreatePullReviewOptions: one comment per finding,
-// anchored by file line number on the side the finding states. A multi-line
-// range is flattened to its end line, and extra_lines_count stays unset.
 func (part *forgejoPostPayload) requestBody() string {
 	comments := make([]any, 0, len(part.comments))
 	for _, c := range part.comments {
@@ -370,11 +321,6 @@ func (part *forgejoPostPayload) requestBody() string {
 	).MarshalPretty()
 }
 
-// parseForgejoPayload reads the hosted payload and applies the v1 anchor rules:
-// a finding with no numeric line cannot be placed and is withheld, a LEFT
-// anchor on a file the change deletes is withheld, and a multi-line range is
-// flattened to its end line. Every loss is counted into an envelope warning, so
-// a shorter review never lands silently.
 func parseForgejoPayload(dir, payload string) (forgejoPostPayload, bool) {
 	doc, err := jq.DecodeOrdered([]byte(payload))
 	if err != nil {
@@ -398,15 +344,12 @@ func parseForgejoPayload(dir, payload string) (forgejoPostPayload, bool) {
 	return part, true
 }
 
-// forgejoLosses is what the anchor rules withheld from one payload, counted by
-// rule.
 type forgejoLosses struct {
 	dropped int
 	deleted int
 	multi   int
 }
 
-// forgejoClass is what the anchor rules decide about one payload comment.
 type forgejoClass int
 
 const (
@@ -415,10 +358,6 @@ const (
 	forgejoDelete
 )
 
-// forgejoKeptComments applies the v1 anchor rules in order: a finding with no
-// numeric line cannot be placed at all, a LEFT anchor on a file the change
-// deletes cannot resolve, and a multi-line range is flattened to its end line
-// by the caller that writes the position.
 func forgejoKeptComments(raw []any, newSide map[string]bool) ([]forgejoComment, forgejoLosses) {
 	kept := make([]forgejoComment, 0, len(raw))
 	var losses forgejoLosses
@@ -439,9 +378,6 @@ func forgejoKeptComments(raw []any, newSide map[string]bool) ([]forgejoComment, 
 	return kept, losses
 }
 
-// classifyForgejoComment decides one payload comment: no placeable anchor is
-// dropped, a LEFT anchor on a path with no new-side row is a deleted file, and
-// everything else keeps the line the merge already validated.
 func classifyForgejoComment(raw any, newSide map[string]bool) (forgejoComment, forgejoClass) {
 	comment, ok := forgejoCommentOf(raw)
 	switch {
@@ -454,8 +390,6 @@ func classifyForgejoComment(raw any, newSide map[string]bool) (forgejoComment, f
 	}
 }
 
-// forgejoCommentOf reduces one payload comment, reporting false when the anchor
-// cannot be placed: Forgejo needs a path, a body, and a 1-based line.
 func forgejoCommentOf(raw any) (forgejoComment, bool) {
 	m, ok := raw.(*jq.Obj)
 	if !ok || m == nil {
@@ -474,8 +408,6 @@ func forgejoCommentOf(raw any) (forgejoComment, bool) {
 	return comment, true
 }
 
-// forgejoPath drops the diff's a/ or b/ prefix: Forgejo matches a comment path
-// against the tree, where the prefix never appears.
 func forgejoPath(path string) string {
 	for _, prefix := range []string{"a/", "b/"} {
 		if rest, ok := strings.CutPrefix(path, prefix); ok {
@@ -485,8 +417,6 @@ func forgejoPath(path string) string {
 	return path
 }
 
-// forgejoNewSidePaths is the set of paths the change leaves at head, read from
-// the bundle's hunk index: a path with no NEW row exists only on the old side.
 func forgejoNewSidePaths(dir string) map[string]bool {
 	hs, err := hunks.Load(dir)
 	if err != nil {
@@ -501,8 +431,6 @@ func forgejoNewSidePaths(dir string) map[string]bool {
 	return paths
 }
 
-// forgejoAnchorWarnings states the anchor losses this payload takes, one
-// sentence per rule that fired.
 func forgejoAnchorWarnings(losses forgejoLosses) []string {
 	var warnings []string
 	for _, loss := range []struct {
@@ -520,10 +448,8 @@ func forgejoAnchorWarnings(losses forgejoLosses) []string {
 	return warnings
 }
 
-// forgejoEvent maps verdict's payload event onto the one Forgejo spells
-// differently: sending APPROVE creates a PENDING draft with a 200, so the
-// approval must go out as APPROVED. An event outside the three is unknown, and
-// the caller refuses rather than guess.
+// forgejoEvent maps verdict's payload event onto Forgejo's: sending APPROVE
+// creates a PENDING draft with a 200, so the approval goes out as APPROVED.
 func forgejoEvent(event string) string {
 	switch event {
 	case eventApprove:
@@ -537,8 +463,6 @@ func forgejoEvent(event string) string {
 	}
 }
 
-// forgejoReceiptObject is the accepted review in the receipt shape post.json
-// carries, matching what every host records.
 func forgejoReceiptObject(review *forgejo.Review) string {
 	obj := jq.NewObj(
 		"id", review.ID,
@@ -549,8 +473,6 @@ func forgejoReceiptObject(review *forgejo.Review) string {
 	return strings.TrimRight(jq.PrettyOrdered(obj), newline)
 }
 
-// liveSHA reads the PR's current head from the same payload fetch records, so
-// the drift check costs one read and no new logic.
 func (forgejoHost) liveSHA(ctx context.Context, cmdr Commander, env map[string]string, repo, pr string) (string, error) {
 	auth, base, ref := forgejo.Resolve(env, repo, pr)
 	if ref != nil {
@@ -563,8 +485,6 @@ func (forgejoHost) liveSHA(ctx context.Context, cmdr Commander, env map[string]s
 	return forgejo.DecodePull(raw).Head.SHA, nil
 }
 
-// selfLogin reads the token user's login, which the authorship gate compares
-// against the bundle author.
 func (forgejoHost) selfLogin(ctx context.Context, cmdr Commander, env map[string]string) (threadscore.Identity, error) {
 	auth, api, ref := forgejo.APIBase(env)
 	if ref != nil {
@@ -581,9 +501,7 @@ func (forgejoHost) listSummaryComments(ctx context.Context, cmdr Commander, env 
 	if ref != nil {
 		return nil, forgejoRefusal(ref)
 	}
-	// The list takes no page or limit and answers every comment, so one read is
-	// the whole list; a paged walk would only ask the host for a window it
-	// ignores.
+	// The list takes no page or limit and answers every comment.
 	raw, _, err := forgejoRead(ctx, cmdr, auth, forgejo.IssueCommentsURL(base))
 	if err != nil {
 		return nil, err

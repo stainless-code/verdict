@@ -12,16 +12,10 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// unmarkedConfig is a repository configuration without its format marker:
-// the parser refuses it after fetch-local already wrote controls and the diff.
 const unmarkedConfig = `{"defaults":{"chunk":false}}`
 
-// unmarkedConfigRefusal is the refusal it earns, naming the file it read.
 const unmarkedConfigRefusal = `.verdict/config.json: schema_version: missing format marker, want the string "1"`
 
-// TestRunLocalBadConfigRefusalNamesFileAndLeavesNoBundle proves a config
-// parse refusal names the file it read and removes the bundle directory the
-// refused run created, so no half-written local-<name> is left behind.
 func TestRunLocalBadConfigRefusalNamesFileAndLeavesNoBundle(t *testing.T) {
 	t.Chdir(t.TempDir())
 	_, _, err := runLocalStagedDiff(t, capTestDiff, nil,
@@ -34,10 +28,6 @@ func TestRunLocalBadConfigRefusalNamesFileAndLeavesNoBundle(t *testing.T) {
 	}
 }
 
-// TestRunLocalBadConfigRefusalKeepsExistingBundle proves a refused re-fetch
-// never deletes a bundle directory that existed before the run: the prior
-// bundle's files stay, and so do the files the refused run wrote before it
-// refused (controls.json here), exactly as before this cleanup existed.
 func TestRunLocalBadConfigRefusalKeepsExistingBundle(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const prior = ".verdict/state/local-mine/findings.json"
@@ -61,9 +51,6 @@ func TestRunLocalBadConfigRefusalKeepsExistingBundle(t *testing.T) {
 	}
 }
 
-// TestRunGitHubBadConfigRefusalLeavesNoBundle proves the PR fetch matches
-// fetch-local: the refusal names the config file and the bundle directory the
-// refused run created is gone.
 func TestRunGitHubBadConfigRefusalLeavesNoBundle(t *testing.T) {
 	t.Chdir(t.TempDir())
 	cmdr := fetchHappyCommander(t)
@@ -79,9 +66,6 @@ func TestRunGitHubBadConfigRefusalLeavesNoBundle(t *testing.T) {
 	}
 }
 
-// hookCommander runs hook once, just before the first spawn whose argv
-// contains match: the seam where another fetch of the same bundle name acts
-// in the middle of this run.
 type hookCommander struct {
 	*scriptCommander
 	hook  func()
@@ -97,8 +81,6 @@ func (h *hookCommander) Run(ctx context.Context, cmd *core.Command) (core.Result
 	return h.scriptCommander.Run(ctx, cmd)
 }
 
-// runLocalHooked runs the unmarked-config fetch-local with hook firing on the
-// first spawn that names match.
 func runLocalHooked(t *testing.T, match string, hook func()) error {
 	t.Helper()
 	cmdr := stagedLocalCommander(t, capTestDiff)
@@ -111,10 +93,6 @@ func runLocalHooked(t *testing.T, match string, hook func()) error {
 	return err
 }
 
-// TestRunLocalRefusalKeepsABundleAnotherRunCreated proves the cleanup only
-// removes what this run's own create made: a concurrent run that creates the
-// bundle after this one resolved the name, but before this one creates it,
-// keeps its bundle when this run refuses.
 func TestRunLocalRefusalKeepsABundleAnotherRunCreated(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const theirs = ".verdict/state/local-mine/source.json"
@@ -134,10 +112,6 @@ func TestRunLocalRefusalKeepsABundleAnotherRunCreated(t *testing.T) {
 	}
 }
 
-// TestRunLocalRefusalWarnsWhenTheBundleCannotBeRemoved proves a leaf swapped
-// for a symlink after the create is never written or removed through: the next
-// write refuses, and the refusal says the cleanup failed instead of staying
-// silent.
 func TestRunLocalRefusalWarnsWhenTheBundleCannotBeRemoved(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -165,7 +139,6 @@ func TestRunLocalRefusalWarnsWhenTheBundleCannotBeRemoved(t *testing.T) {
 	}
 }
 
-// requireNothingIn fails when anything was written into dir.
 func requireNothingIn(t *testing.T, dir string) {
 	t.Helper()
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
@@ -173,10 +146,6 @@ func requireNothingIn(t *testing.T, dir string) {
 	}
 }
 
-// TestRunGitHubRefusalAfterCreateLeavesNoBundle proves a refusal on the step
-// right after the bundle leaf is created (the state home's ignore layer is a
-// symlink) still removes the leaf: the run records the bundle the moment it
-// creates it.
 func TestRunGitHubRefusalAfterCreateLeavesNoBundle(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)

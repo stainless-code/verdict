@@ -22,12 +22,9 @@ const (
 	keyRevoke      = 3
 	keyLink        = 8
 	keyRead        = 11
-	// ownerAll lets any process of the key's owner read it, whatever its
-	// session, so the test does not depend on the thread that forks.
-	ownerAll = 0x3f3f0000
+	ownerAll       = 0x3f3f0000
 )
 
-// readKey is the stand-in agent's attempt on a key, by its serial number.
 func readKey(serial string) string {
 	key, err := strconv.Atoi(serial)
 	if err != nil {
@@ -42,9 +39,6 @@ func readKey(serial string) string {
 	return "read " + string(buf[:n])
 }
 
-// plantKey puts a key where a login stored in the keyring would be. It is
-// made in this thread's session keyring, where alone its owner may set it, and
-// then linked into the user's.
 func plantKey(t *testing.T) string {
 	t.Helper()
 	runtime.LockOSThread()
@@ -75,7 +69,6 @@ func plantKey(t *testing.T) string {
 	return serial
 }
 
-// plantDaemonSocket is a daemon's socket where the review sandbox shows it.
 func plantDaemonSocket(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(visibleTempDir(t), "s")
@@ -97,9 +90,6 @@ func assertLog(t *testing.T, log string, want ...string) {
 	}
 }
 
-// TestLinuxReviewReachesNoHostSocket: a socket with a path belongs to no
-// network namespace, and no mount hides a kernel keyring. The launch still
-// reaches its provider.
 func TestLinuxReviewReachesNoHostSocket(t *testing.T) {
 	t.Parallel()
 	requireOwnNetwork(t)
@@ -114,8 +104,6 @@ func TestLinuxReviewReachesNoHostSocket(t *testing.T) {
 	}
 }
 
-// TestLinuxReviewUnixSocketsAreTheOperatorsToOpen: the settings file opens
-// them, with a warning, and leaves the keyring and the network closed.
 func TestLinuxReviewUnixSocketsAreTheOperatorsToOpen(t *testing.T) {
 	t.Parallel()
 	requireOwnNetwork(t)
@@ -126,8 +114,6 @@ func TestLinuxReviewUnixSocketsAreTheOperatorsToOpen(t *testing.T) {
 	assertWarning(t, probe.warnings, "sandbox.review_unix_sockets")
 }
 
-// TestLinuxReviewRefusesWithoutTheFilter: a bubblewrap that cannot load it is
-// not a missing sandbox, which would run a self-confining agent bare.
 func TestLinuxReviewRefusesWithoutTheFilter(t *testing.T) {
 	t.Parallel()
 	root := confinedRoot(t)
@@ -152,8 +138,6 @@ func TestLinuxReviewRefusesWithoutTheFilter(t *testing.T) {
 	}
 }
 
-// TestPlantedKeyEndsWithItsTest: the session keyring can outlive the test
-// process, and every key left in it counts against the user's quota.
 func TestPlantedKeyEndsWithItsTest(t *testing.T) {
 	t.Parallel()
 	var serial string

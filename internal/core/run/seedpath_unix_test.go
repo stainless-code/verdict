@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// TestSeedPathRefusesASpecialFile proves a FIFO or a socket where a seed, the
-// login database, or its log should be refuses naming it, without waiting on
-// it and without the open's own error.
 func TestSeedPathRefusesASpecialFile(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, agent, path, want string }{
@@ -40,8 +37,6 @@ func TestSeedPathRefusesASpecialFile(t *testing.T) {
 	}
 }
 
-// assertSpecialFileRefused plants a special file at rel below a home holding
-// opencode's data and proves agent's refusal, want naming its path.
 func assertSpecialFileRefused(t *testing.T, plant func(*testing.T, string), agent, rel, want string) {
 	t.Helper()
 	home := mustResolve(t, t.TempDir())
@@ -55,7 +50,6 @@ func assertSpecialFileRefused(t *testing.T, plant func(*testing.T, string), agen
 	assertSeedPathCase(t, agent, fmt.Sprintf(want, path), "HOME="+home)
 }
 
-// plantFIFO makes a FIFO at path.
 func plantFIFO(t *testing.T, path string) {
 	t.Helper()
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
@@ -73,8 +67,6 @@ func plantSocket(t *testing.T, path string) {
 	}
 }
 
-// TestSeedPathRefusesAStateDirectoryThatIsAFIFO proves a FIFO where the state
-// directory should be refuses without waiting for a writer.
 func TestSeedPathRefusesAStateDirectoryThatIsAFIFO(t *testing.T) {
 	t.Parallel()
 	home := mustResolve(t, t.TempDir())
@@ -84,8 +76,6 @@ func TestSeedPathRefusesAStateDirectoryThatIsAFIFO(t *testing.T) {
 		"or move it aside and sign in again", "HOME="+home)
 }
 
-// TestSeedPathRefusesAnUnreadableSeed proves a login the launch may not read
-// refuses naming it, never the agent binary.
 func TestSeedPathRefusesAnUnreadableSeed(t *testing.T) {
 	t.Parallel()
 	home := mustResolve(t, t.TempDir())

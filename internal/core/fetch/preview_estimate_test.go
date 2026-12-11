@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// TestFetchLocalPreviewCarriesEstimate proves a preview prices the run it
-// describes with no budget configured: a caller that confirms a run needs the
-// figure before anything is spent or written.
 func TestFetchLocalPreviewCarriesEstimate(t *testing.T) {
 	for _, tc := range []struct {
 		name, history, want string
@@ -34,8 +31,6 @@ func TestFetchLocalPreviewCarriesEstimate(t *testing.T) {
 	}
 }
 
-// stagedPreview is the wire form of one staged preview in the working
-// directory.
 func stagedPreview(t *testing.T) string {
 	t.Helper()
 	var human, diag bytes.Buffer
@@ -49,7 +44,6 @@ func stagedPreview(t *testing.T) string {
 	return resp.Data.Preview.Wire().MarshalCompact()
 }
 
-// seedCostHistory leaves one earlier bundle's cost records, or none for "".
 func seedCostHistory(t *testing.T, repoDir, history string) {
 	t.Helper()
 	if history == "" {

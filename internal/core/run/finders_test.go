@@ -93,10 +93,6 @@ func TestCapturedSingleFinderDefault(t *testing.T) {
 	}
 }
 
-// TestOutdatedCaptureRefusesBundleOutdated pins the removed unverified-capture
-// read: a run.json an older verdict wrote, without the integrity binding,
-// refuses bundle-outdated with its re-fetch fix, never the record failure whose
-// hint sends the operator to the bundle directory's permissions.
 func TestOutdatedCaptureRefusesBundleOutdated(t *testing.T) {
 	t.Parallel()
 	root := fixtureRoot(t)

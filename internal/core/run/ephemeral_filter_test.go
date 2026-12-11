@@ -2,9 +2,6 @@ package run
 
 import "testing"
 
-// TestKeepTOMLKeysDropsMultiLineStringContents proves a multi-line string is
-// string content to its closing delimiter: a table header or an allowed key
-// spelled inside it never reaches the seeded copy, in either quote form.
 func TestKeepTOMLKeysDropsMultiLineStringContents(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -27,10 +24,6 @@ func TestKeepTOMLKeysDropsMultiLineStringContents(t *testing.T) {
 	}
 }
 
-// TestKeepTOMLKeysDropsMultiLineArrayContents proves a value that opens an
-// array and closes lines later is dropped whole: lines inside it are array
-// content, never keys or table headers, and the array may itself hold a
-// multi-line string.
 func TestKeepTOMLKeysDropsMultiLineArrayContents(t *testing.T) {
 	t.Parallel()
 	raw := "notify = [\n" +
@@ -47,9 +40,6 @@ func TestKeepTOMLKeysDropsMultiLineArrayContents(t *testing.T) {
 	}
 }
 
-// TestKeepTOMLKeysScansEveryValueShape proves one scan decides where every
-// value ends: valid configuration around a value is kept whatever the value
-// spells, and nothing spelled inside one ever reaches the seeded copy.
 func TestKeepTOMLKeysScansEveryValueShape(t *testing.T) {
 	t.Parallel()
 	const (

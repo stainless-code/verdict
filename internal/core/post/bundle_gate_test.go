@@ -22,9 +22,6 @@ type bundleGateCase struct {
 	wantMsg  []string
 }
 
-// TestRunGatesBeforeStoreBackfill pins the bundle gates ahead of the store
-// backfill: an unfetched PR refuses typed, and no refusal leaves a file or
-// directory behind.
 func TestRunGatesBeforeStoreBackfill(t *testing.T) {
 	closed := func(*testing.T) {}
 	dirOnly := func(t *testing.T) { t.Helper(); mkdirTest(t, ".verdict/state/7") }

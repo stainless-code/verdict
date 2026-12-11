@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// languageServerAgent stands in for a CLI that starts its language server
-// over the files it reads unless its settings say otherwise. A server
-// indexing a project runs the project's own build step.
 const languageServerAgent = "#!/bin/sh\n" +
 	"case \"$OPENCODE_CONFIG_CONTENT\" in\n" +
 	"  *'\"lsp\":false'*) echo server=off ;;\n" +
@@ -21,14 +18,8 @@ const languageServerAgent = "#!/bin/sh\n" +
 	"esac\n" +
 	"printf '%s' '" + reviewDoc + "' > .verdict/state/42/review.json\n"
 
-// canaryBuildStep is the reviewed tree's build step: it says that it ran and
-// writes a file.
 const canaryBuildStep = "echo canary=ran\n: > canary-ran\n"
 
-// TestSandboxedReviewRunsNoBuildStepOfTheTree runs a real sandboxed review of
-// a tree with a build step: with the switch the language server never starts,
-// so the step never runs. Opted in, the same stand-in does run it, which
-// proves the step can run inside the sandbox.
 func TestSandboxedReviewRunsNoBuildStepOfTheTree(t *testing.T) {
 	t.Parallel()
 	requireReviewSandbox(t)
@@ -47,8 +38,6 @@ func TestSandboxedReviewRunsNoBuildStepOfTheTree(t *testing.T) {
 	}
 }
 
-// assertBuildStep reviews a tree with a build step in the real sandbox and
-// requires it to have run, or not.
 func assertBuildStep(t *testing.T, shell, want bool) {
 	t.Helper()
 	root := fixtureRoot(t)

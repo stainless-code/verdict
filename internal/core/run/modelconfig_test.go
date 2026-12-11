@@ -8,15 +8,9 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// codexOwnSandbox is what a codex review launch carries to run in its own
-// sandbox, spelled as the agent receives it.
 const codexOwnSandbox = "--sandbox workspace-write -c sandbox_workspace_write.exclude_slash_tmp=true " +
 	"-c sandbox_workspace_write.writable_roots=[]"
 
-// TestModelConfigOverrideKeepsCodexsSandbox proves an override that only sets
-// codex's reasoning effort reaches codex after verdict's own sandbox flags,
-// and a render of it reports codex's own sandbox. On Linux codex is in that
-// sandbox only on the opt-out.
 func TestModelConfigOverrideKeepsCodexsSandbox(t *testing.T) {
 	t.Parallel()
 	pass := []string{"-c", "model_reasoning_effort=high"}
@@ -49,9 +43,6 @@ func TestModelConfigOverrideKeepsCodexsSandbox(t *testing.T) {
 	})
 }
 
-// TestCodexModelConfigKeysKeepItsSandbox proves every model, provider, and
-// connection setting passes as `-c` or `--config` without taking codex out of
-// its own sandbox, alone or several at once.
 func TestCodexModelConfigKeysKeepItsSandbox(t *testing.T) {
 	t.Parallel()
 	for _, pass := range [][]string{
@@ -96,10 +87,6 @@ func TestCodexModelConfigKeysKeepItsSandbox(t *testing.T) {
 	}
 }
 
-// TestCodexOtherConfigStillDecidesItsSandbox proves every other key, every
-// spelling verdict cannot check, and a profile still count as the operator
-// deciding codex's permissions: on a host with no sandbox codex then refuses
-// instead of running in its own.
 func TestCodexOtherConfigStillDecidesItsSandbox(t *testing.T) {
 	t.Parallel()
 	override := func(pairs ...string) []string {
@@ -194,8 +181,6 @@ func TestCodexOtherConfigStillDecidesItsSandbox(t *testing.T) {
 	}
 }
 
-// TestPrintShowsCodexModelSettings proves a render shows a codex override of
-// a model setting.
 func TestPrintShowsCodexModelSettings(t *testing.T) {
 	t.Parallel()
 	for _, pass := range [][]string{
@@ -213,9 +198,6 @@ func TestPrintShowsCodexModelSettings(t *testing.T) {
 	}
 }
 
-// TestPrintRefusesOtherOverrides proves a render refuses a codex connection
-// setting (its value can carry a credential), any other key, an unsafe value,
-// and `-c` on a row where it is not a config override, echoing no value.
 func TestPrintRefusesOtherOverrides(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -242,7 +224,6 @@ func TestPrintRefusesOtherOverrides(t *testing.T) {
 	}
 }
 
-// assertQuietRefusal fails unless ref is bad-flags carrying none of values.
 func assertQuietRefusal(t *testing.T, ref *core.RefusalError, values ...string) {
 	t.Helper()
 	if ref == nil || ref.Code != "bad-flags" {

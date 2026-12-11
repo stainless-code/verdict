@@ -16,10 +16,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// The three secret sections below name the shapes STA-478 protects: the
-// environment document, a TLS key pair, and an SSH private key. Each is written
-// as a literal so a defect in the built-in list reproduces here as a mismatch,
-// not as agreement with itself.
 const (
 	envSection     = "diff --git a/.env b/.env\n--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-A=1\n+A=2\n"
 	pemSection     = "diff --git a/certs/server.pem b/certs/server.pem\n--- a/certs/server.pem\n+++ b/certs/server.pem\n@@ -1 +1 @@\n-a\n+b\n"
@@ -27,10 +23,6 @@ const (
 	renamedSection = "diff --git a/.env b/safe.txt\n--- a/.env\n+++ b/safe.txt\n@@ -1 +1 @@\n-A=1\n+A=2\n"
 )
 
-// TestSecretExclusionsSurviveEveryOverride proves the withholding floor: a
-// negation in the ignore file, a CLI negation, and the --no-default-excludes
-// opt-out all leave every secret section withheld, and a rename out of a
-// secret path is withheld too.
 func TestSecretExclusionsSurviveEveryOverride(t *testing.T) {
 	raw := envSection + pemSection + idRSASection + renamedSection + keptSection
 	negations, err := exclude.ParseIgnore([]byte("!.env\n!**/*.pem\n!**/id_rsa\n!safe.txt\n"), "ignore")
@@ -42,8 +34,6 @@ func TestSecretExclusionsSurviveEveryOverride(t *testing.T) {
 	assertSecretFloor(t, raw, nil, cliNegations(t))
 }
 
-// cliNegations parses the same negations under the CLI source, so the receipt
-// ids name the layer the operator typed them in.
 func cliNegations(t *testing.T) []exclude.Rule {
 	t.Helper()
 	rules, err := exclude.ParseIgnore([]byte("!.env\n!**/*.pem\n!**/id_rsa\n!safe.txt\n"), "cli")
@@ -53,8 +43,6 @@ func cliNegations(t *testing.T) []exclude.Rule {
 	return rules
 }
 
-// assertSecretFloor proves one override combination keeps only the test
-// section and receipts every secret path as the built-in floor.
 func assertSecretFloor(t *testing.T, raw string, defaults, explicit []exclude.Rule) {
 	t.Helper()
 	filtered, receipt := excludedDiff(raw, defaults, explicit, nil)
@@ -81,9 +69,6 @@ func assertSecretFloor(t *testing.T, raw string, defaults, explicit []exclude.Ru
 	}
 }
 
-// TestSecretExclusionsKeepEnvTemplates proves the deliberate exception: the
-// five documented `.env` template spellings are key-name documentation and stay
-// reviewable at any depth, while the value-carrying spellings do not.
 func TestSecretExclusionsKeepEnvTemplates(t *testing.T) {
 	for path, wantIn := range map[string]bool{
 		".env":                false,
@@ -102,8 +87,6 @@ func TestSecretExclusionsKeepEnvTemplates(t *testing.T) {
 	}
 }
 
-// assertTemplateReviewable proves one path is kept or withheld by the built-in
-// secret set alone: no policy default, no ignore file, no attributes.
 func assertTemplateReviewable(t *testing.T, path string, wantIn bool) {
 	t.Helper()
 	section := "diff --git a/" + path + " b/" + path + "\n--- a/" + path + "\n+++ b/" + path +
@@ -120,10 +103,6 @@ func assertTemplateReviewable(t *testing.T, path string, wantIn bool) {
 	}
 }
 
-// TestFetchPreviewLeavesNoBundle proves two promises at once: the preview
-// reports the same exclusion the run would apply, and it writes nothing — the
-// reviewed repository has no .verdict tree afterwards and the staging
-// directory it used is gone.
 func TestFetchPreviewLeavesNoBundle(t *testing.T) {
 	repoDir := t.TempDir()
 	staging := t.TempDir()
@@ -158,9 +137,6 @@ func TestFetchPreviewLeavesNoBundle(t *testing.T) {
 	assertNoBundleWritten(t, repoDir, staging)
 }
 
-// TestFetchPreviewJSONEnvelope proves the --json shape: one envelope whose data
-// is the preview payload alone, with the withheld section, the byte totals, and
-// the resolved tier.
 func TestFetchPreviewJSONEnvelope(t *testing.T) {
 	repoDir := t.TempDir()
 	staging := t.TempDir()
@@ -175,7 +151,6 @@ func TestFetchPreviewJSONEnvelope(t *testing.T) {
 	assertNoBundleWritten(t, repoDir, staging)
 }
 
-// assertPreviewTotals proves the payload's scalars and its single included row.
 func assertPreviewTotals(t *testing.T, wire *previewWire) {
 	t.Helper()
 	if wire.SchemaVersion != "1" || wire.Files != 1 {
@@ -190,7 +165,6 @@ func assertPreviewTotals(t *testing.T, wire *previewWire) {
 	}
 }
 
-// assertPreviewBudgetWire proves the classifier decision reached the wire.
 func assertPreviewBudgetWire(t *testing.T, budget previewWireBudget) {
 	t.Helper()
 	if budget.Tier != "light" || budget.Finders != 1 || budget.CrossCheck != "off" ||
@@ -199,7 +173,6 @@ func assertPreviewBudgetWire(t *testing.T, budget previewWireBudget) {
 	}
 }
 
-// runPreview drives one preview fetch through the scripted commander.
 func runPreview(t *testing.T, cmdr *scriptCommander) *Response {
 	t.Helper()
 	var human, diag bytes.Buffer
@@ -213,7 +186,6 @@ func runPreview(t *testing.T, cmdr *scriptCommander) *Response {
 	return resp
 }
 
-// decodePreview renders the wire payload the envelope carries and decodes it.
 func decodePreview(t *testing.T, resp *Response) previewWire {
 	t.Helper()
 	wire := jq.PrettyOrdered(resp.Data.Wire())
@@ -226,8 +198,6 @@ func decodePreview(t *testing.T, resp *Response) previewWire {
 	return doc.Preview
 }
 
-// assertPreviewExcludedWire proves the withheld row carries the secret floor's
-// path, rule, pattern, reason, bytes, and rename source.
 func assertPreviewExcludedWire(t *testing.T, rows []previewWireRow) {
 	t.Helper()
 	if len(rows) != 1 {
@@ -243,8 +213,6 @@ func assertPreviewExcludedWire(t *testing.T, rows []previewWireRow) {
 	}
 }
 
-// assertNoBundleWritten proves the preview left the reviewed repository and the
-// staging root untouched: no .verdict tree, and no scratch directory behind.
 func assertNoBundleWritten(t *testing.T, repoDir, staging string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(repoDir, ".verdict")); !os.IsNotExist(err) {
@@ -263,7 +231,6 @@ func assertNoBundleWritten(t *testing.T, repoDir, staging string) {
 	}
 }
 
-// previewRows renders the included rows as path|role|bytes literals.
 func previewRows(p *core.PreviewData) []string {
 	var out []string
 	for _, f := range p.Included {
@@ -272,7 +239,6 @@ func previewRows(p *core.PreviewData) []string {
 	return out
 }
 
-// previewExcludedRows renders the withheld rows as path|rule|reason literals.
 func previewExcludedRows(p *core.PreviewData) []string {
 	var out []string
 	for _, e := range p.Excluded {
@@ -281,9 +247,6 @@ func previewExcludedRows(p *core.PreviewData) []string {
 	return out
 }
 
-// TestReviewedRowsMergeOnePath proves a path with two diff sections is one
-// reviewed file whose bytes both sections count, so a repeated section can
-// neither duplicate a row nor inflate the count the budget compares.
 func TestReviewedRowsMergeOnePath(t *testing.T) {
 	repeated := fetchTestDiff() + fetchTestDiff()
 	included, files := reviewedRows(repeated)
@@ -298,8 +261,6 @@ func TestReviewedRowsMergeOnePath(t *testing.T) {
 	}
 }
 
-// TestFetchLocalPreviewLeavesNoBundle proves the local verb's preview: the diff
-// comes from git, every exclusion applies, and no bundle directory is created.
 func TestFetchLocalPreviewLeavesNoBundle(t *testing.T) {
 	repoDir := t.TempDir()
 	staging := t.TempDir()
@@ -329,15 +290,11 @@ func TestFetchLocalPreviewLeavesNoBundle(t *testing.T) {
 	assertNoBundleWritten(t, repoDir, staging)
 }
 
-// TestSecretDefaultsReceipt proves the receipt always names the floor rule,
-// with the policy defaults and without them.
 func TestSecretDefaultsReceipt(t *testing.T) {
 	assertReceiptDefaults(t, false, "default:secret,default:generated,default:attribute")
 	assertReceiptDefaults(t, true, "default:secret")
 }
 
-// assertReceiptDefaults runs one exclusion pass in a fresh directory and
-// checks the receipt's defaults list.
 func assertReceiptDefaults(t *testing.T, off bool, want string) {
 	t.Helper()
 	dir := physicalTempDir(t)
@@ -362,8 +319,6 @@ func assertReceiptDefaults(t *testing.T, off bool, want string) {
 	}
 }
 
-// previewWire is the decoded --json preview payload. The field order is
-// irrelevant to the decoder and chosen for alignment.
 type previewWire struct { //nolint:govet // decoded field order reads with the wire
 	Included      []previewWireFile `json:"included"`
 	Excluded      []previewWireRow  `json:"excluded"`
@@ -374,14 +329,12 @@ type previewWire struct { //nolint:govet // decoded field order reads with the w
 	Budget        previewWireBudget `json:"budget"`
 }
 
-// previewWireFile is one decoded included row.
 type previewWireFile struct { //nolint:govet // decoded field order reads with the wire
 	Bytes int    `json:"bytes"`
 	Path  string `json:"path"`
 	Role  string `json:"role"`
 }
 
-// previewWireRow is one decoded withheld row.
 type previewWireRow struct {
 	OldPath *string `json:"old_path"`
 	Path    string  `json:"path"`
@@ -391,7 +344,6 @@ type previewWireRow struct {
 	Bytes   int     `json:"bytes"`
 }
 
-// previewWireBudget is the decoded classifier decision.
 type previewWireBudget struct { //nolint:govet // decoded field order reads with the wire
 	Reasons    []string `json:"reasons"`
 	Finders    int      `json:"finders"`
@@ -399,19 +351,11 @@ type previewWireBudget struct { //nolint:govet // decoded field order reads with
 	CrossCheck string   `json:"cross_check"`
 }
 
-// vendorSection and authSection are the two policy-withheld paths the PR's own
-// file list also names in the test below.
 const (
 	vendorSection = "diff --git a/vendor/lib.go b/vendor/lib.go\n--- a/vendor/lib.go\n+++ b/vendor/lib.go\n@@ -1 +1 @@\n-a\n+b\n"
 	authSection   = "diff --git a/auth/login.go b/auth/login.go\n--- a/auth/login.go\n+++ b/auth/login.go\n@@ -1 +1 @@\n-a\n+b\n"
 )
 
-// TestFetchPreviewReadsOnlyTheFilteredDiff proves the preview never re-includes
-// a withheld path from the PR's own file list. The staging pass writes PR.json
-// before the exclusion filter runs, so PR.json names every file the PR touched,
-// `.env` and the policy-excluded paths among them; a preview that read it would
-// report a secret as reviewed and classify the review from the PR instead of
-// from the diff the reviewer would get.
 func TestFetchPreviewReadsOnlyTheFilteredDiff(t *testing.T) {
 	repoDir := t.TempDir()
 	staging := t.TempDir()
@@ -436,8 +380,6 @@ func TestFetchPreviewReadsOnlyTheFilteredDiff(t *testing.T) {
 	assertNoBundleWritten(t, repoDir, staging)
 }
 
-// assertFilteredPreview proves the payload covers the filter's output alone:
-// PR.json names four files, three of them withheld, and the review reads one.
 func assertFilteredPreview(t *testing.T, preview *core.PreviewData) {
 	t.Helper()
 	if got := previewRows(preview); !slices.Equal(got, []string{"a.txt|docs|69"}) {
@@ -454,16 +396,11 @@ func assertFilteredPreview(t *testing.T, preview *core.PreviewData) {
 	if got := previewExcludedRows(preview); !slices.Equal(got, wantExcluded) {
 		t.Fatalf("excluded = %v; want %v", got, wantExcluded)
 	}
-	// The classifier sees one documentation row. Counting the PR's list would
-	// read four files with source paths in them, so it could not report a
-	// docs-only light tier.
 	if preview.Budget.Tier != "light" || !slices.Equal(preview.Budget.Reasons, []string{"docs-or-test-only"}) {
 		t.Fatalf("budget = %+v; want light/docs-or-test-only from the filtered diff", preview.Budget)
 	}
 }
 
-// prListingHiddenFiles is a PR record whose file list still names every path
-// the filter withholds.
 func prListingHiddenFiles() string {
 	return `{"number":7,"title":"T","body":"B","baseRefName":"main","headRefName":"feat",` +
 		`"headRefOid":"` + fetchTestHead + `","baseRefOid":"` + fetchTestBase + `",` +
@@ -475,10 +412,6 @@ func prListingHiddenFiles() string {
 		`"additions":4,"deletions":4,"isDraft":false,"reviewDecision":"","state":"OPEN"}`
 }
 
-// TestFetchPreviewKeepsWarnings proves the preview carries the warnings the run
-// raised before the filter. Dropping them would hide why a preview's numbers
-// differ from a full fetch, and the operator would lose the signal that the
-// controls were resolved from a snapshot rather than the base revision.
 func TestFetchPreviewKeepsWarnings(t *testing.T) {
 	repoDir := t.TempDir()
 	staging := t.TempDir()

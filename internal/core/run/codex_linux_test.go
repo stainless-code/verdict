@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// TestLinuxCodexReadsNoKeyringAndNoHiddenLogin drives a default codex review
-// through the real sandbox: the commands it runs find the kernel keyring
-// closed and the other logins hidden, with codex's own sandbox off so the two
-// do not nest. No opt-out is passed.
 func TestLinuxCodexReadsNoKeyringAndNoHiddenLogin(t *testing.T) {
 	t.Parallel()
 	requireOwnNetwork(t)

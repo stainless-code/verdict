@@ -12,16 +12,10 @@ import (
 )
 
 // Dispatch launches the request's agent once with directive as its whole
-// prompt: the same agent resolution (shipped rows plus the operator's prefs
-// definitions), PATH probe, environment, working directory, and watchdog a
-// review launch uses, but no review directive, no read-only restriction, and
-// no artifact contract. The self-review loop's fix phase is the caller: the
-// agent edits the working tree, so nothing in the bundle is asserted.
-//
-// A refusal is the one a review launch would report for the same process
-// outcome (canceled, agent-spawn-failed, agent-timeout, agent-failed), so a
-// caller surfaces the run verb's wording unchanged. With req.Print set the
-// argv is resolved and returned without spawning anything.
+// prompt, with no review directive, read-only restriction, or artifact
+// contract. A refusal is the one a review launch would report for the same
+// process outcome. With req.Print set the argv is resolved and returned
+// without spawning anything.
 func Dispatch(
 	ctx context.Context, req *core.RunRequest, agents []config.PersonalAgent, directive string,
 ) (Dispatched, *core.RefusalError) {
@@ -45,9 +39,7 @@ func Dispatch(
 }
 
 // Dispatched is what one directive launch did: the argv, whether an agent
-// process started at all (spend happened, or the launch never did), and —
-// when the request measured spend and the CLI reported it — the spawn's
-// measured USD and how it was priced.
+// process started, and the spawn's measured USD when the CLI reported it.
 type Dispatched struct {
 	USD      string
 	PricedBy string
@@ -55,8 +47,6 @@ type Dispatched struct {
 	Ran      bool
 }
 
-// dispatchArgs resolves the agent, the watchdog budget, and the argv. The
-// PATH probe is skipped for a render, which spawns nothing.
 func (st *state) dispatchArgs(ctx context.Context, directive string) (*launchArgs, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return nil, st.refuse(codeCanceled, msgCanceled)
@@ -80,10 +70,6 @@ func (st *state) dispatchArgs(ctx context.Context, directive string) (*launchArg
 	return args, nil
 }
 
-// dispatchSpawn runs the directive under the watchdog and measures it. No
-// artifact is asserted: a present, regular, fresh state makes the shared
-// verdict answer for the process outcome alone. Ran is false only for a
-// launch whose process provably never existed.
 func (st *state) dispatchSpawn(ctx context.Context, args *launchArgs, directive string) (Dispatched, *core.RefusalError) {
 	spawn, err := st.spawnAgent(ctx, args, directive)
 	out := Dispatched{Ran: !neverStarted(spawn.res, err)}
@@ -93,7 +79,6 @@ func (st *state) dispatchSpawn(ctx context.Context, args *launchArgs, directive 
 	return out, st.verdict(ctx, args, spawn, err, artifactState{exists: true, regular: true, fresh: true})
 }
 
-// admit runs the request's admission hook before one spawn.
 func (st *state) admit(ctx context.Context, attempt int) *core.RefusalError {
 	if st.req.Admit == nil {
 		return nil
@@ -101,29 +86,9 @@ func (st *state) admit(ctx context.Context, attempt int) *core.RefusalError {
 	return st.req.Admit(ctx, attempt)
 }
 
-// AuthorizeSpawn admits one launch run does not price — the self-review
-// loop's review attempts and fix spawns — and writes its receipt. Run
-// authorizes a priced S5 execution itself; these launches carry no
-// projection, so the repository's monthly ceiling is enforced against
-// month-to-date known spend alone, and require_known_estimate refuses them
-// with or without a ceiling: an unpriced launch can never meet it.
-//
-// Admission appends one budget.json row for the launch (execution_id is
-// launchID, scope spawn, projected_usd null) under the same monthly lock and
-// ledger writer run's own spend receipt uses, so the month-to-date scan
-// counts the spawn — as unknown spend until [PriceSpawn] records an amount.
-// The row carries the admission time, so it counts in the month it was
-// admitted; a spawn row is covered only by a recorded receipt naming its own
-// launch, never by the bundle's unidentified cost.json.
-//
-// dir is the fetched bundle: its run.json carries the effective ceiling after
-// repository and personal precedence. A bundle without one falls back to the
-// operator's personal policy. model is the model the spawn runs (see
-// SpawnModel), recorded so a projection compares like with like. The
-// returned warnings are the ones the check
-// raised (an unreadable month-to-date scan, unknown-cost receipts). A cancel
-// or deadline that lands while admission waits for a lock is the canceled
-// refusal, never a record failure.
+// AuthorizeSpawn admits one launch run does not price and writes its receipt.
+// dir is the fetched bundle, model the model the spawn runs. A cancel or
+// deadline that lands while admission waits for a lock is the canceled refusal.
 func AuthorizeSpawn(
 	ctx context.Context, req *core.RunRequest, dir, launchID, model string,
 ) ([]string, *core.RefusalError) {
@@ -143,14 +108,10 @@ func (st *state) authorizeSpawn(ctx context.Context, dir, launchID, model string
 	if !spend.ValidLimit(policy.MonthlyCap) {
 		return nil, st.refuse(codeBadFlags, "monthly spend ceiling must be a finite nonnegative USD amount")
 	}
-	// No consent flag reaches a loop spawn: require_known_estimate is absolute
-	// here, the way a priced run without --consent-over-budget treats it.
 	if policy.RequireKnown && policy.MonthlyCap == "" {
 		return nil, st.refuse("budget-unknown", "an agent spawn has no known price — the operator settings "+
 			"require a known estimate, so the loop cannot launch it")
 	}
-	// The lock spans the scan and the append, as it does for run: two loops
-	// must not both admit against the same month-to-date.
 	unlock, ref := st.acquireMonthlyLock(ctx)
 	if ref != nil {
 		return st.warnings, ref
@@ -167,11 +128,7 @@ func (st *state) authorizeSpawn(ctx context.Context, dir, launchID, model string
 }
 
 // PriceSpawn records one admitted spawn's amount on the ledger row
-// [AuthorizeSpawn] wrote for it, so the month-to-date scan counts the amount
-// instead of an unknown. source names where the amount came from: the
-// agent's own report, the review's cost.json, or a launch that never started
-// (zero). A row that is missing is left alone: the spawn stays unknown,
-// never free.
+// [AuthorizeSpawn] wrote for it. A missing row is left alone.
 func PriceSpawn(ctx context.Context, req *core.RunRequest, dir, launchID, usd, source string) *core.RefusalError {
 	st := &state{req: req}
 	if !spend.ValidLimit(usd) || usd == "" {
@@ -185,7 +142,6 @@ func PriceSpawn(ctx context.Context, req *core.RunRequest, dir, launchID, usd, s
 	})
 }
 
-// priceRow sets the amount on the ledger row the launch owns.
 func priceRow(row any, launchID, usd, source string) {
 	obj, ok := row.(*jq.Obj)
 	if !ok {
@@ -197,7 +153,6 @@ func priceRow(row any, launchID, usd, source string) {
 	}
 }
 
-// spawnPolicy is the policy one unpriced spawn is admitted under.
 func (st *state) spawnPolicy(dir string) (spend.Policy, *core.RefusalError) {
 	captured, _, err := config.ReadRunState(dir)
 	if err != nil {
@@ -212,14 +167,10 @@ func (st *state) spawnPolicy(dir string) (spend.Policy, *core.RefusalError) {
 	return spend.Policy{}, nil
 }
 
-// personalFloatBits renders a personal spend amount without inventing digits.
 const personalFloatBits = 64
 
 // Personal reads the operator-defined agents and the personal spend policy
-// from the prefs file only. A repository config can never define an agent:
-// the typed repo parser refuses the key, and this read addresses only the
-// XDG/HOME settings path. Every verb that launches an agent reads them here,
-// so a settings.json agent resolves the same way everywhere.
+// from the prefs file only; a repository config can never define an agent.
 func Personal(env map[string]string) ([]config.PersonalAgent, *spend.Policy, *core.RefusalError) {
 	prefs, ref := config.LoadPersonal(config.SettingsPath(env["HOME"], env["XDG_CONFIG_HOME"]))
 	if ref != nil {
@@ -228,10 +179,6 @@ func Personal(env map[string]string) ([]config.PersonalAgent, *spend.Policy, *co
 	return prefs.Agents, personalPolicy(prefs.Spend), nil
 }
 
-// personalPolicy is the policy the settings file states, nil when it states
-// none. A price is not a policy: a non-nil one replaces the guards a resumed
-// execution captured, so a prices-only file would drop its personal limit and
-// known-estimate rule.
 func personalPolicy(settings config.PersonalSpend) *spend.Policy {
 	if settings.BudgetUSD == nil && settings.MonthlyBudgetUSD == nil &&
 		!settings.RequireKnownEstimate && !settings.EnforceCap {

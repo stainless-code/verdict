@@ -12,8 +12,6 @@ import (
 	draincore "github.com/stainless-code/verdict/internal/core/drain"
 )
 
-// firstReadPath matches the opening clause of a procedure-first directive.
-// The file name is captured, never spelled out in the expectation.
 var firstReadPath = regexp.MustCompile("(?m)^Read `([^`]+)` first;")
 
 func parseFirstReadPath(t *testing.T, text string) string {
@@ -25,8 +23,6 @@ func parseFirstReadPath(t *testing.T, text string) string {
 	return match[1]
 }
 
-// bundleDisplay renders the fixture bundle the way the run directive does:
-// relative to the reviewed repository root.
 func bundleDisplay(t *testing.T, root, dir string) string {
 	t.Helper()
 	rel, err := filepath.Rel(root, dir)
@@ -54,8 +50,6 @@ func embeddedDrainProcedure(t *testing.T) []byte {
 	return out
 }
 
-// TestDrainDirectiveNamesBundleProcedureFile applies the same F1-class check
-// to the drain prompt, whose Procedure is written by the drain plan.
 func TestDrainDirectiveNamesBundleProcedureFile(t *testing.T) {
 	t.Parallel()
 	root, dir := drainBundle(t)

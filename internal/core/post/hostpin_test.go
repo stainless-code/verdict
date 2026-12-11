@@ -10,10 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestPinBundleHost pins where a post's host calls go: always to the host the
-// bundle was fetched from. A target naming another host refuses naming both;
-// a typed pair (no host on the context) takes the bundle's; Forgejo, which has
-// no CLI to pin, refuses when FORGEJO_HOST names another host.
 func TestPinBundleHost(t *testing.T) {
 	t.Parallel()
 	const ghPR = `{"url":"https://github.com/acme/app/pull/5"}`
@@ -121,9 +117,6 @@ func checkPinRefusal(t *testing.T, ref *core.RefusalError, names []string) {
 	}
 }
 
-// TestPinBundleHostReadsThePostsOwnSnapshot pins that the host comes from the
-// record snapshot post already read its other fields from, so a PR.json
-// rewritten mid-post cannot move the pin.
 func TestPinBundleHostReadsThePostsOwnSnapshot(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

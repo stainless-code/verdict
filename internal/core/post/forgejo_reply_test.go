@@ -9,8 +9,6 @@ import (
 const forgejoReplyRoute = "curl\x00--config\x00" + configPlaceholder + "\x00-sS\x00-i\x00" +
 	"-H\x00Content-Type: application/json\x00-X\x00POST\x00--data-binary\x00@-\x00" + forgejoAPI + "/reviews/301/comments"
 
-// forgejoReplyCommander scripts one submitted review (301) holding one thread
-// whose root is comment 11, with the reply write answering as given.
 func forgejoReplyCommander(t *testing.T, root, write string) *scriptCommander {
 	t.Helper()
 	return &scriptCommander{t: t, out: map[string]scriptResult{
@@ -66,8 +64,6 @@ func TestForgejoReplyReadsTheHostsStatusBehindAProxy(t *testing.T) {
 	}
 }
 
-// TestForgejoReplyRefusesBeforeAnyWrite pins that a target it cannot place, or
-// cannot validate, never reaches the host with the token.
 func TestForgejoReplyRefusesBeforeAnyWrite(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, repo, pr, root, rootID string }{

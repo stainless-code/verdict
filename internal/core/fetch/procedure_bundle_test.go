@@ -13,9 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// embeddedReviewBytes builds the bundle Procedure from the embedded payload
-// paths directly, so a dropped or reordered assembly file cannot pass by
-// feeding the test its own expectation.
 func embeddedReviewBytes(t *testing.T) []byte {
 	t.Helper()
 	var out []byte
@@ -32,8 +29,6 @@ func embeddedReviewBytes(t *testing.T) []byte {
 	return out
 }
 
-// fetchWithProcedure runs one hermetic fetch of either kind and returns its
-// response and the bundle dir in display form.
 func fetchWithProcedure(t *testing.T, kind string, show bool) (*Response, string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -102,8 +97,6 @@ func assertDumpStartsWithProcedure(t *testing.T, kind, dir string, resp *Respons
 	}
 }
 
-// TestFetchBundlesCarryProcedureFromBinary proves both fetch kinds persist the
-// binary's review Procedure under the same atomic writer as their other files.
 func TestFetchBundlesCarryProcedureFromBinary(t *testing.T) {
 	want := embeddedReviewBytes(t)
 	for _, kind := range []string{"fetch", "fetch-local"} {
@@ -114,9 +107,6 @@ func TestFetchBundlesCarryProcedureFromBinary(t *testing.T) {
 	}
 }
 
-// TestShowPromptsDumpStartsWithBundleProcedure pins the prefix contract: the
-// printed dump opens with exactly the bytes written into the bundle, before
-// the trust boundary and the untrusted fences.
 func TestShowPromptsDumpStartsWithBundleProcedure(t *testing.T) {
 	want := embeddedReviewBytes(t)
 	for _, kind := range []string{"fetch", "fetch-local"} {
@@ -127,9 +117,6 @@ func TestShowPromptsDumpStartsWithBundleProcedure(t *testing.T) {
 	}
 }
 
-// TestWriteBundleRefsFilesystemErrorIsFetchFailed keeps a disk error out of
-// the embedded-payload refusal: a blocked refs/ path is an operator filesystem
-// problem, not a missing Procedure file from a bad install.
 func TestWriteBundleRefsFilesystemErrorIsFetchFailed(t *testing.T) {
 	dir := t.TempDir()
 	refs := filepath.Join(dir, "refs")
@@ -152,9 +139,6 @@ func TestWriteBundleRefsFilesystemErrorIsFetchFailed(t *testing.T) {
 	}
 }
 
-// withMissingReviewProcedure swaps the smallest seam in fetch: a package-level
-// func var that tests set to simulate a broken embedded payload. Production
-// always calls skillfs.ReviewProcedure through the same var.
 func withMissingReviewProcedure(t *testing.T, path string) {
 	t.Helper()
 	saved := reviewProcedure
@@ -164,9 +148,6 @@ func withMissingReviewProcedure(t *testing.T, path string) {
 	}
 }
 
-// TestMissingEmbeddedReviewProcedureRefusesFetchLocal proves both the preamble
-// and a sibling payload file refuse typed through the real fetch-local path,
-// and that a partial Procedure never lands in the bundle.
 func TestMissingEmbeddedReviewProcedureRefusesFetchLocal(t *testing.T) {
 	for _, path := range []string{"prompts/handoff/role-method.md", "prompts/handoff/capability-map.md"} {
 		t.Run(path, func(t *testing.T) { assertMissingReviewProcedureRefusal(t, path) })

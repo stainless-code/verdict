@@ -127,8 +127,6 @@ func TestFetchExclusionOverrides(t *testing.T) {
 		ignore     []string
 		off        bool
 	}{
-		// A built-in secret path stays out even with the policy defaults off:
-		// .env is the withholding floor, not a default.
 		{name: "no-defaults", want: keptSection, off: true},
 		{name: "ordered-cli", ignore: []string{"**", "!app_test.go"}, want: keptSection},
 		{name: "cli-without-defaults", ignore: []string{"app_test.go"}, off: true, want: ""},

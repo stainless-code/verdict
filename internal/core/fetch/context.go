@@ -43,13 +43,10 @@ type contextEntry struct {
 type contextFile struct {
 	source string
 	role   string
-	// ext overrides the raw copy's extension for a source composed in
-	// memory: an issue document is Markdown whatever its URL ends with.
-	ext  string
-	body []byte
+	ext    string
+	body   []byte
 }
 
-// copyExt is the extension the raw copy under context/ takes.
 func (f contextFile) copyExt() string {
 	if f.ext != "" {
 		return f.ext
@@ -69,20 +66,14 @@ type contextReader struct {
 	directory bool
 }
 
-// contextRefusal builds the context-invalid refusal for one failed
-// context input.
 func contextRefusal(format string, args ...any) error {
 	return &core.RefusalError{Code: "context-invalid", Message: core.Msgf(format, args...)}
 }
 
-// contextWriteFailure builds the fetch-failed refusal for one failed write of
-// the bundle's context artifacts.
 func contextWriteFailure(format string, args ...any) error {
 	return &core.RefusalError{Code: CodeFetchFailed, Message: core.Msgf(format, args...)}
 }
 
-// resolvedContextInput returns the absolute path displayed for a context
-// operand, falling back to the operand when the working directory is gone.
 func resolvedContextInput(input string) string {
 	if absolute, err := filepath.Abs(input); err == nil {
 		return absolute
@@ -90,8 +81,6 @@ func resolvedContextInput(input string) string {
 	return input
 }
 
-// inputFailure names the --context or --spec operand as typed and, when it
-// differs, its absolute resolution in a context-invalid refusal.
 func (r *contextReader) inputFailure(format string, args ...any) error {
 	flag := r.flag
 	if flag == "" {
@@ -108,9 +97,6 @@ func collectContext(inputs []string) ([]contextFile, error) {
 	return collectContextInputs(inputs, nil)
 }
 
-// collectContextInputs reads and validates --context and --spec inputs,
-// deduplicates sources (with spec winning when a source is passed to both),
-// and enforces A1's 150-item cap across spec blocks before any bundle write.
 func collectContextInputs(contextInputs, specInputs []string) ([]contextFile, error) {
 	reader := new(contextReader)
 	if err := reader.readInputs(contextInputs, contextFlagName, contextRoleContext); err != nil {
@@ -126,7 +112,6 @@ func collectContextInputs(contextInputs, specInputs []string) ([]contextFile, er
 	return files, nil
 }
 
-// readInputs validates and collects one flag's operand list with its role.
 func (r *contextReader) readInputs(inputs []string, flag, role string) error {
 	r.flag, r.role = flag, role
 	sorted := slices.Clone(inputs)
@@ -139,20 +124,16 @@ func (r *contextReader) readInputs(inputs []string, flag, role string) error {
 	return nil
 }
 
-// dedupeContextFiles sorts by source and compacts duplicates; if the same
-// source appeared under both --context and --spec, role "spec" wins.
 func dedupeContextFiles(files []contextFile) []contextFile {
 	slices.SortFunc(files, func(a, b contextFile) int {
 		if c := strings.Compare(a.source, b.source); c != 0 {
 			return c
 		}
-		return strings.Compare(b.role, a.role) // "spec" sorts before "context"
+		return strings.Compare(b.role, a.role)
 	})
 	return slices.CompactFunc(files, func(a, b contextFile) bool { return a.source == b.source })
 }
 
-// checkSpecItemCap enforces A1's hard cap of 150 checklist items across all
-// spec sources, refusing spec-too-large before fetch writes anything.
 func checkSpecItemCap(files []contextFile) error {
 	var blocks []evidence.SpecBlock
 	for i, f := range files {
@@ -202,9 +183,6 @@ func (r *contextReader) read(input string) error {
 	return nil
 }
 
-// walkFailure keeps a refusal one collected file already built. Wrapping it
-// again would print the context-invalid code a second time inside the message
-// the envelope already prefixes with that code.
 func (r *contextReader) walkFailure(err error) error {
 	if _, ok := errors.AsType[*core.RefusalError](err); ok {
 		return err
@@ -247,8 +225,6 @@ func (r *contextReader) readFile(p string, d fs.DirEntry) error {
 	return nil
 }
 
-// readBody reads one collected file, capped at the bytes the run may still
-// spend so an oversized document cannot be pulled into memory whole.
 func (r *contextReader) readBody(p string) ([]byte, error) {
 	f, err := readcommon.OpenRegularNoSymlinkIn(r.root, p)
 	if err != nil {
@@ -262,8 +238,6 @@ func (r *contextReader) readBody(p string) ([]byte, error) {
 	return body, nil
 }
 
-// sourceOf renders the source path one collected file is attributed to: the
-// input itself, or the file's path under a walked directory.
 func (r *contextReader) sourceOf(p string) string {
 	source := r.input
 	if r.directory {
@@ -272,7 +246,6 @@ func (r *contextReader) sourceOf(p string) string {
 	return filepath.ToSlash(source)
 }
 
-// effectiveRole is the role the manifest publishes for this reader's files.
 func (r *contextReader) effectiveRole() string {
 	if r.role == "" {
 		return contextRoleContext
@@ -280,10 +253,6 @@ func (r *contextReader) effectiveRole() string {
 	return r.role
 }
 
-// markFile records one collected file path and reports whether it is new to
-// this run. The same document passed to --context and --spec is one document:
-// it counts once against the byte and file caps, so a duplicate operand can
-// never refuse a bundle on its own size.
 func (r *contextReader) markFile(p string) bool {
 	source := r.resolved
 	if r.directory {
@@ -300,8 +269,6 @@ func (r *contextReader) markFile(p string) bool {
 	return true
 }
 
-// checkFile validates one collected file. The file cap reads only the paths
-// this run has not counted yet, so a duplicate never trips it.
 func (r *contextReader) checkFile(p string, d fs.DirEntry, newFile bool) error {
 	if !d.Type().IsRegular() {
 		return r.inputFailure("context requires regular files")
@@ -394,9 +361,6 @@ func saveContext(root *os.Root, files []contextFile, at string) error {
 	return nil
 }
 
-// contextFeed names the context text file in the run directive when the
-// bundle carries one, so an issue-only bundle names it too: the operator's
-// flags are not the only way context reaches a bundle any more.
 func contextFeed(dir string) string {
 	if !nonEmptyFile(dir + "/context.txt") {
 		return ""
@@ -404,9 +368,6 @@ func contextFeed(dir string) string {
 	return " + " + dir + "/context.txt"
 }
 
-// contextTOCSection indexes the manifest's source names in toc.txt, marking
-// spec rows with `[spec]`. Each name is escaped so a source cannot start a
-// section or forge a fence.
 func contextTOCSection(entries []readcommon.ContextEntry) string {
 	var sb strings.Builder
 	sb.WriteString("## context\n")
@@ -420,8 +381,6 @@ func contextTOCSection(entries []readcommon.ContextEntry) string {
 	return sb.String()
 }
 
-// appendContextSection adds the context index to a bundle that carries the
-// manifest. A bundle without context writes no section.
 func appendContextSection(dir string) error {
 	entries := readcommon.ContextEntries(dir)
 	if len(entries) == 0 {
