@@ -101,12 +101,45 @@ func TestReviewWithoutSandboxRefusesEveryAgent(t *testing.T) {
 			req, cmdr := sandboxRequest(t, tc.agent, lookNoSandbox)
 			req.AllowShell = tc.shell
 			_, ref := Run(t.Context(), req)
-			assertUnavailable(t, ref, "install bubblewrap on Linux and let it create user and network namespaces, "+
-				"or pass --allow-unsandboxed-review to review without the sandbox")
+			assertUnavailable(t, ref, remedyByGOOS[runtime.GOOS]+", or pass --allow-unsandboxed-review to review "+
+				"without the sandbox")
 			if cmdr.calls != 0 || cmdr.probes != 0 {
 				t.Errorf("agent runs = %d, probes = %d; want nothing started after the refusal", cmdr.calls, cmdr.probes)
 			}
 		})
+	}
+}
+
+// remedyByGOOS is the first remedy a refusal names on each host that runs the
+// suite, as an operator reads it.
+var remedyByGOOS = map[string]string{
+	"linux": "install bubblewrap and let it create user and network namespaces",
+	"darwin": "fix the Seatbelt failure above: check that /usr/bin/sandbox-exec exists and runs, and that " +
+		"verdict is not already inside another sandbox",
+	"windows": "no review sandbox exists on windows; review on macOS or Linux",
+}
+
+// TestSandboxRemedyNamesWhatFixesTheHost pins the remedy text per GOOS, and
+// that a verb with no opt-out names only the host's own fix.
+func TestSandboxRemedyNamesWhatFixesTheHost(t *testing.T) {
+	t.Parallel()
+	for goos, want := range map[string]string{
+		"linux": "install bubblewrap and let it create user and network namespaces",
+		"darwin": "fix the Seatbelt failure above: check that /usr/bin/sandbox-exec exists and runs, and that " +
+			"verdict is not already inside another sandbox",
+		"windows": "no review sandbox exists on windows; review on macOS or Linux",
+		"plan9":   "no review sandbox exists on plan9; review on macOS or Linux",
+	} {
+		if got := sandboxRemedy(goos); got != want {
+			t.Errorf("sandboxRemedy(%q) = %q, want %q", goos, got, want)
+		}
+	}
+	req, _ := sandboxRequest(t, "claude", lookNoSandbox)
+	req.UnsandboxedOptOut = false
+	_, ref := Run(t.Context(), req)
+	assertUnavailable(t, ref, "; "+remedyByGOOS[runtime.GOOS])
+	if strings.Contains(ref.Message, flagAllowUnsandboxed) {
+		t.Errorf("message = %q, want no opt-out on a verb without it", ref.Message)
 	}
 }
 
@@ -775,17 +808,41 @@ func assertInOrder(t *testing.T, s string, parts []string) {
 }
 
 // TestClaudeScratchFollowsTheLaunchTMPDIR proves claude's own scratch
-// variable points at the launch's private TMPDIR, inside its wrapper: claude
-// otherwise makes /tmp/claude-<uid>, which the sandbox closes.
+// variable points at the launch's private TMPDIR, under verdict's sandbox
+// where the wrapper closes the host's /tmp (claude otherwise makes
+// /tmp/claude-<uid>) and on the opted-out bare launch alike.
 func TestClaudeScratchFollowsTheLaunchTMPDIR(t *testing.T) {
 	t.Parallel()
-	req, cmdr := sandboxRequest(t, "claude", lookNoSandbox)
-	req.AllowUnsandboxedReview = true
+	t.Run("bare", func(t *testing.T) {
+		t.Parallel()
+		assertClaudeScratch(t, false)
+	})
+	t.Run("sandboxed", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+			t.Skipf("%s has no review sandbox to wrap a launch", runtime.GOOS)
+		}
+		assertClaudeScratch(t, true)
+	})
+}
+
+// assertClaudeScratch launches claude wrapped in verdict's sandbox, or bare on
+// the opt-out, and checks its scratch variable names the launch's TMPDIR.
+func assertClaudeScratch(t *testing.T, wrapped bool) {
+	t.Helper()
+	look := lookNoSandbox
+	if wrapped {
+		look = lookEverything
+	}
+	req, cmdr := sandboxRequest(t, "claude", look)
+	req.AllowUnsandboxedReview = !wrapped
 	runBoxed(t, req)
+	if got := cmdr.cmd.Argv[0] != "claude"; got != wrapped {
+		t.Errorf("argv = %q, want wrapped = %t", cmdr.cmd.Argv, wrapped)
+	}
 	tmpdir := hostsandboxEnv(cmdr.cmd.Env, "TMPDIR")
-	if got := hostsandboxEnv(cmdr.cmd.Env, "CLAUDE_CODE_TMPDIR"); got == "" || got != tmpdir ||
-		filepath.Dir(got) != filepath.Dir(cmdr.cmd.Dir) {
-		t.Errorf("CLAUDE_CODE_TMPDIR = %q, TMPDIR = %q, cwd = %q; want the launch's private TMPDIR", got, tmpdir, cmdr.cmd.Dir)
+	if got := hostsandboxEnv(cmdr.cmd.Env, "CLAUDE_CODE_TMPDIR"); got == "" || got != tmpdir {
+		t.Errorf("CLAUDE_CODE_TMPDIR = %q, TMPDIR = %q; want the launch's private TMPDIR", got, tmpdir)
 	}
 }
 

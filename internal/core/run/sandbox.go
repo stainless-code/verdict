@@ -555,12 +555,26 @@ func (st *state) noBox(def *agentcatalog.Launch, owned bool, why string) *core.R
 	if owned {
 		reason = ": your `--` arguments decide its permissions"
 	}
-	remedy := "install bubblewrap on Linux and let it create user and network namespaces"
+	remedy := sandboxRemedy(runtime.GOOS)
 	if st.req.UnsandboxedOptOut {
 		remedy += ", or pass " + flagAllowUnsandboxed + " " + optOutEffect(def, owned)
 	}
 	return st.refuse(codeReviewSandboxUnavailable, fmt.Sprintf("review sandbox unavailable: %s — %s does not "+
 		"review unsandboxed%s; %s", why, def.Name, reason, remedy))
+}
+
+// sandboxRemedy names what fixes a host of goos that cannot sandbox a review:
+// bubblewrap and its namespaces on Linux, the Seatbelt probe's own failure on
+// macOS, and on every other host that no sandbox exists to fix.
+func sandboxRemedy(goos string) string {
+	switch goos {
+	case goosLinux:
+		return "install bubblewrap and let it create user and network namespaces"
+	case "darwin":
+		return "fix the Seatbelt failure above: check that " + hostsandbox.SandboxExecPath +
+			" exists and runs, and that verdict is not already inside another sandbox"
+	}
+	return "no review sandbox exists on " + goos + "; review on macOS or Linux"
 }
 
 // optOutEffect says what the opt-out does for def: a row with its own sandbox

@@ -5463,9 +5463,9 @@ beyond the wrapper (further up with `..`, or to an absolute path) is neither
 discarded nor seen by the copy: the review sandbox blocks it on macOS and
 Linux, and `claude`'s (while your own Claude settings allow no write tool)
 and `codex`'s own tools keep them in their copy
-(below); on Windows, where a review runs only under
-`--allow-unsandboxed-review`, and under that opt-out nothing blocks it for
-another agent. A crashed or timed-out agent's valid artifacts are copied
+(below). A run with `--allow-unsandboxed-review` blocks nothing for another
+agent, and Windows has no OS sandbox verdict can apply, so a review there runs
+only under that opt-out or, for `codex`, in its own sandbox. A crashed or timed-out agent's valid artifacts are copied
 back the same way, so salvage, repair rounds, and `--resume` read the bundle
 exactly as before. The loop's fix phase is the one launch that runs in your
 checkout: editing it is its job.
@@ -5505,9 +5505,9 @@ there (`../outside.txt` resolves to the copy's wrapper, and further `..`
 leaves it); nothing comes back from the copy but the expected artifacts.
 Writes beyond its wrapper — through `..` or an absolute path — are not
 discarded by the copy: the review sandbox (below) blocks them on macOS and
-Linux. Where it is not active — Windows, which has no OS sandbox verdict can
-apply and so reviews only under `--allow-unsandboxed-review`, or any run with
-that opt-out — `claude` (without
+Linux. Where it is not active — a run with `--allow-unsandboxed-review`, or
+`codex` in its own sandbox off Linux; Windows, which has no OS sandbox verdict
+can apply, reviews only one of those ways — `claude` (without
 `--allow-shell`, through its scoped `Edit` grant, and only while your own Claude settings allow no write tool, which `--allow-unsandboxed-review` does not check)
 and `codex` (its workspace sandbox, rooted at the copy) still stay in their
 copy through their own tools, but any other agent runs as your user, and one that climbs out with
@@ -6245,14 +6245,17 @@ own sandbox there (above) and still runs, warned that its reads are not
 confined. A `bwrap` that is installed but does not pass its probe refuses the
 same way, whether the probe fails, cannot start, or does not finish in time
 (Ubuntu 24.04 restricts the unprivileged user namespaces `bwrap` needs unless
-`kernel.apparmor_restrict_unprivileged_userns=0`). The refusal names the
-remedies: install `bubblewrap` and let it create user and network namespaces,
-or pass `--allow-unsandboxed-review`, which a verb that has it names.
+`kernel.apparmor_restrict_unprivileged_userns=0`). The refusal names what
+fixes the host: on Linux, installing `bubblewrap` and allowing user and network
+namespaces; on macOS, the Seatbelt probe's own failure, with what to check
+(`/usr/bin/sandbox-exec` present and runnable, and verdict not already inside
+another sandbox); on Windows, that no review sandbox exists there. A verb with
+`--allow-unsandboxed-review` names it too.
 
 `--allow-unsandboxed-review` (on `run` and
 `loop`) runs every review launch without the sandbox, warned — the operator's
 choice for a pull request they trust, and the one way to review on a host that
-cannot sandbox. Without the sandbox only `claude` (its
+cannot sandbox (`codex` off Linux aside: it keeps its own sandbox). Without the sandbox only `claude` (its
 scoped `Edit` grant, its shell denied, and only while your own Claude settings allow no write tool, which `--allow-unsandboxed-review` does not check: an `Edit` allow
 rule there lets an opted-out claude write outside its copy too) and `codex`
 (its own workspace sandbox) are kept in their copy by their own tools; the opt-out accepts that
@@ -6263,8 +6266,10 @@ your checkout, anything your user can write — and read your credential files.
 verify's alone and never touches the review. Every launch through verdict's
 own process runners is sandboxed; only a test double that says it simulates
 its processes is not. The sandbox is probed once per execution, before any
-agent starts; `--print` probes nothing and reports the posture a launch would
-take in `data.sandbox` (`mechanism`: `sandbox-exec`, `bwrap`, or `none`;
+agent starts; `--print` probes nothing, so it reports `unavailable` only for a
+host with no mechanism to probe, and `sandboxed` where a launch would still
+refuse because its probe fails (a macOS Seatbelt failure, say). It reports the
+posture a launch would take in `data.sandbox` (`mechanism`: `sandbox-exec`, `bwrap`, or `none`;
 `posture`: `sandboxed`, `self-sandboxed`, `unsandboxed`, or `unavailable`;
 and the `wrapper` argv with `{snapshot}` standing for the per-launch
 directory and, on Linux, `{host-view}` for the directories it rebuilds), as

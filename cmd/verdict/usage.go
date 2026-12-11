@@ -126,8 +126,8 @@ func usageText() string {
 		"    sandbox (Windows, Linux without bwrap) every agent but codex off Linux refuses\n" +
 		"    review-sandbox-unavailable, claude included, and codex there runs in its own sandbox, warned; a\n" +
 		"    policy that cannot be built, or a bwrap that fails its check, refuses all;\n" +
-		"    --allow-unsandboxed-review runs every\n" +
-		"    launch without it (codex, which also needs --allow-agent-shell, then keeps its own unless\n" +
+		"    --allow-unsandboxed-review runs every launch without it (codex, which also needs\n" +
+		"    --allow-agent-shell, then keeps its own unless\n" +
 		"    your arguments after -- set its sandbox or approvals).\n" +
 		"    Without --allow-shell a review also starts no tooling of the agent's own that runs code from\n" +
 		"    the reviewed tree (language servers, formatters, installs): claude, kilo, opencode and qwen\n" +

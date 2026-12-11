@@ -422,8 +422,9 @@ var publishedSemantics = map[string]string{
 	// author ids: additive optional author_id on a thread and a comment, and
 	// optional drain posted[].resolve_by_hand. Nothing existing changed.
 	// sandbox posture prose: data.sandbox.posture's `unsandboxed` is now the
-	// opt-out alone, as a host with no sandbox refuses. Description only.
-	"envelope.schema.json": "298a7eecfba3503b6a15a13d3f2f47fe0da71acb3653ceb0601a73c78e40407c",
+	// opt-out alone, as a host with no sandbox refuses, and unavailable names the
+	// render that cannot probe. Description only.
+	"envelope.schema.json": "00b9f148d046b1d98cd30c6fa3f45f4c44dd4df272fd5462cc799d9425984832",
 	// Repair brief: additive $defs/brief + $defs/briefSite and a nullable
 	// entry.brief (optional; no existing property, required key, or type
 	// changed).
