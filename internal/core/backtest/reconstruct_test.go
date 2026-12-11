@@ -2,9 +2,6 @@ package backtest
 
 import "testing"
 
-// newTitledFeatureRepo merges a feature branch whose own commit is titled like
-// a squash landing, `(#12)`. The title alone must not make that commit a squash
-// PR head: it is inside the merged PR, not on the first-parent line.
 func newTitledFeatureRepo(t *testing.T) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
@@ -20,8 +17,6 @@ func newTitledFeatureRepo(t *testing.T) (*repo, string) {
 	return r, base
 }
 
-// TestMineTitledFeatureCommitIsNotASquashLanding proves a `(#N)` title inside a
-// merged PR reconstructs through the merge, not as its own squash PR.
 func TestMineTitledFeatureCommitIsNotASquashLanding(t *testing.T) {
 	t.Parallel()
 	r, base := newTitledFeatureRepo(t)

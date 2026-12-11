@@ -10,13 +10,9 @@ import (
 	"github.com/stainless-code/verdict/internal/hunks"
 )
 
-// coverageDiff changes notes.txt across one hunk on both sides, so the
-// evaluator unions OLD 1-3 with NEW 1-3 into three changed lines.
 const coverageDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
-// generatedDiff changes only a generated path: nothing is measurable, so
-// `percent` must stay null, never 0.
 const generatedDiff = "diff --git a/dist/app.min.js b/dist/app.min.js\nindex 3333333..4444444 100644\n" +
 	"--- a/dist/app.min.js\n+++ b/dist/app.min.js\n@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
@@ -25,17 +21,12 @@ const generatedTypeScriptDiff = coverageDiff +
 	"index 3333333..4444444 100644\n--- a/clients/ts/src/refusal-codes.gen.ts\n" +
 	"+++ b/clients/ts/src/refusal-codes.gen.ts\n@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
-// coverageReview builds a review over path whose body clears the degenerate
-// floor, with extra as the top-level fragment carrying coverage[].
 func coverageReview(path, extra string) string {
 	return `{"schema_version":"1","body":"> [!IMPORTANT]\n> Next coverage fixture with enough body.","approved":false,` +
 		extra + `"comments":[{"path":"` + path + `","line":2,"side":"RIGHT",` +
 		`"body":"Cited finding here with enough substance.","rigor":"walked","severity":"important"}]}`
 }
 
-// coverageNextRequest writes bundle 5101 from the given bundle-relative files
-// and returns the `next --coverage` request over it. Each case states exactly
-// the tree it needs, so a missing store is the fixture, not an accident.
 func coverageNextRequest(t *testing.T, files map[string]string) *core.NextRequest {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -48,9 +39,6 @@ func coverageNextRequest(t *testing.T, files map[string]string) *core.NextReques
 	}
 }
 
-// coverageFiles is the measured fixture: the diff, its hunk snapshot, and the
-// review (an empty review writes no review.json — the pre-review state).
-// findings.json is deliberately absent — the read mode must work before record.
 func coverageFiles(review string) map[string]string {
 	files := map[string]string{
 		"full.diff": coverageDiff,
@@ -62,8 +50,6 @@ func coverageFiles(review string) map[string]string {
 	return files
 }
 
-// percentOf renders a nullable percent for a failure message: a pointer
-// printed with %v is an address, which hides the value that failed.
 func percentOf(rep *core.CoverageReport) string {
 	if rep == nil || rep.Percent == nil {
 		return "null"
@@ -71,9 +57,6 @@ func percentOf(rep *core.CoverageReport) string {
 	return strconv.Itoa(*rep.Percent)
 }
 
-// TestRunNextCoverageBeforeRecord pins criterion 9's pre-record leg: the
-// coverage read answers with no findings.json in the bundle, so it works
-// before record and cannot be blocked by a missing store.
 func TestRunNextCoverageBeforeRecord(t *testing.T) {
 	req := coverageNextRequest(t, coverageFiles(coverageReview("notes.txt", `"coverage":[{"file":"notes.txt","ranges":"1-2"}],`)))
 	resp, ref := reportcore.RunNextCoverage(req)
@@ -86,9 +69,6 @@ func TestRunNextCoverageBeforeRecord(t *testing.T) {
 	assertPartialCoverage(t, resp)
 }
 
-// TestRunNextCoverageMissingReview pins criterion 9's pre-review leg: an
-// absent review.json is the normal first state, so the read reports 0% and
-// succeeds instead of refusing like a corrupt one.
 func TestRunNextCoverageMissingReview(t *testing.T) {
 	resp, ref := reportcore.RunNextCoverage(coverageNextRequest(t, coverageFiles("")))
 	if ref != nil {
@@ -106,9 +86,6 @@ func TestRunNextCoverageMissingReview(t *testing.T) {
 	}
 }
 
-// TestRunNextCoverageRefusesCorruptReview keeps the missing-review leg from
-// widening: a review.json that exists but does not decode is a typed refusal,
-// never a 0% reading.
 func TestRunNextCoverageRefusesCorruptReview(t *testing.T) {
 	files := coverageFiles("")
 	files["review.json"] = "{broken"
@@ -156,9 +133,6 @@ func TestRunNextCoverageRefusesArrayRanges(t *testing.T) {
 	}
 }
 
-// TestRunNextCoverageChunked pins criterion 9's chunked leg: a chunked bundle
-// reports its chunk count and is not evaluated, because chunks[] is its
-// attestation.
 func TestRunNextCoverageChunked(t *testing.T) {
 	files := coverageFiles(coverageReview("notes.txt", `"coverage":[{"file":"notes.txt","ranges":"all"}],`))
 	files["chunks/manifest.json"] = `{"chunks":[{"name":"chunks/01.diff"},{"name":"chunks/02.diff"}]}`
@@ -180,8 +154,6 @@ func TestRunNextCoverageChunked(t *testing.T) {
 	}
 }
 
-// TestRunNextCoverageNothingMeasured pins criterion 4's receipt half: an
-// exempt-only bundle reads as unmeasured (`percent: null`), not as 0%.
 func TestRunNextCoverageNothingMeasured(t *testing.T) {
 	files := map[string]string{
 		"full.diff":   generatedDiff,
@@ -205,9 +177,6 @@ func TestRunNextCoverageNothingMeasured(t *testing.T) {
 	}
 }
 
-// TestRunNextCoverageCompleteNamesTheEmptyGapList pins the complete leg: a
-// 100% reading still states that nothing is unattested, so a reader never
-// confuses an empty list with a missing one.
 func TestRunNextCoverageCompleteNamesTheEmptyGapList(t *testing.T) {
 	req := coverageNextRequest(t, coverageFiles(coverageReview("notes.txt", `"coverage":[{"file":"notes.txt","ranges":"all"}],`)))
 	resp, ref := reportcore.RunNextCoverage(req)
@@ -223,8 +192,6 @@ func TestRunNextCoverageCompleteNamesTheEmptyGapList(t *testing.T) {
 	}
 }
 
-// assertPartialCoverage pins the measured reading for the 2-of-3 fixture: the
-// percentage, the counts, the single gap, and the rendered human block.
 func assertPartialCoverage(t *testing.T, resp *core.NextResponse) {
 	t.Helper()
 	rep := resp.Coverage

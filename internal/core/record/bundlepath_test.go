@@ -9,11 +9,6 @@ import (
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 )
 
-// TestIsBundleReviewComparesFilesNotSpellings pins which paths count as the
-// bundle's own review.json: any spelling of that file, and nothing else.
-//
-// Break killed: a textual comparison reads the absolute and symlinked spellings
-// as operator paths, which open without the FIFO guard.
 func TestIsBundleReviewComparesFilesNotSpellings(t *testing.T) { //nolint:revive // one table of spellings and its symlink row
 	root := t.TempDir()
 	t.Chdir(root)

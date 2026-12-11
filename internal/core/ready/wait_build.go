@@ -13,8 +13,6 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	if err := ctx.Err(); err != nil {
 		return nil, &core.RefusalError{Code: codeCanceled, Message: "canceled before ready completed"}
 	}
-	// The gate precedes the wait: a filtered-out PR must never spend a live
-	// poll, and a wait that times out must not skip the decision receipt.
 	if ref := filterGate(req); ref != nil {
 		return nil, ref
 	}

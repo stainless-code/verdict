@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// TestBundleStampContentBudget bounds hashes across the bundle and chunks.
 func TestBundleStampContentBudget(t *testing.T) {
 	for _, nested := range []bool{false, true} {
 		t.Run(strconv.FormatBool(nested), func(t *testing.T) { checkStampBudget(t, nested) })

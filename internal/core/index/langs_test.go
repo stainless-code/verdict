@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// writeScannedFixture writes one repository holding a TypeScript, a
-// JavaScript, and a Python slice, plus files the index must not scan.
 func writeScannedFixture(f *fixture) {
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("util.ts", "export function target(a: number) { return a; }\n")
@@ -21,8 +19,6 @@ func writeScannedFixture(f *fixture) {
 	f.write("NOTES.md", "target()\n")
 }
 
-// TestBuildIndexesScannedLanguages proves the scanned file set, the per-file
-// language, and the language breakdown a build reports.
 func TestBuildIndexesScannedLanguages(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -47,9 +43,6 @@ func TestBuildIndexesScannedLanguages(t *testing.T) {
 	}
 }
 
-// TestCallersTypeScriptRows proves a TypeScript call and attribute site in the
-// declaring directory are lexical rows, and that the same name elsewhere is
-// not attributed.
 func TestCallersTypeScriptRows(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -68,8 +61,6 @@ func TestCallersTypeScriptRows(t *testing.T) {
 	})
 }
 
-// TestCallersPythonRows proves a Python call in the declared module's package
-// is a lexical row with its attribute sites.
 func TestCallersPythonRows(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -87,7 +78,6 @@ func TestCallersPythonRows(t *testing.T) {
 	})
 }
 
-// callersOf runs one caller query for a symbol.
 func callersOf(t *testing.T, f *fixture, symbol string) *Response {
 	t.Helper()
 	req := f.request(QueryCallers, nil)
@@ -99,10 +89,6 @@ func callersOf(t *testing.T, f *fixture, symbol string) *Response {
 	return resp
 }
 
-// TestCallersPythonRespectsDeclarationKind proves an attribute site is
-// attributed by declaration kind, not by name: `log.save(...)` on a receiver is
-// not a caller of the module-level `save`, `log.write(...)` still names the
-// method `write`, and an attribute site naming a class is still a row.
 func TestCallersPythonRespectsDeclarationKind(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -125,11 +111,6 @@ func TestCallersPythonRespectsDeclarationKind(t *testing.T) {
 	})
 }
 
-// TestTestsForScannedLanguages proves the candidate test set for a TypeScript
-// and a Python source file: a test in the same directory, a test elsewhere that
-// imports the file, and a test that names nothing the tree holds — that one is
-// still a candidate at one hop, because its own package imports the declaring
-// one.
 func TestTestsForScannedLanguages(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -153,9 +134,6 @@ func TestTestsForScannedLanguages(t *testing.T) {
 	})
 }
 
-// TestTestsForUnresolvedSpecifierIsNoEdge proves a scanned specifier naming no
-// indexed directory or file contributes no import edge: a test whose only
-// import is missing is not a candidate for a package it never names.
 func TestTestsForUnresolvedSpecifierIsNoEdge(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -166,10 +144,6 @@ func TestTestsForUnresolvedSpecifierIsNoEdge(t *testing.T) {
 	assertTestRows(t, f.queryPath(QueryTestsFor, "util.ts").Data.TestRows, nil)
 }
 
-// TestSharedBlobParsesPerLanguage proves two paths holding identical bytes in
-// two languages are each parsed in their own language, that the store caches
-// neither under the shared blob, and that those parses are reported as parses
-// rather than as cache reuse — the shared paths are read again on every build.
 func TestSharedBlobParsesPerLanguage(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -202,11 +176,8 @@ func TestSharedBlobParsesPerLanguage(t *testing.T) {
 	}
 }
 
-// buildCount is one build's expected parse and reuse counts.
 type buildCount struct{ parsed, reused int }
 
-// assertBuildCounts rebuilds the fixture once per expectation and compares the
-// reported counts.
 func assertBuildCounts(t *testing.T, f *fixture, want []buildCount) {
 	t.Helper()
 	for i, w := range want {
@@ -218,9 +189,6 @@ func assertBuildCounts(t *testing.T, f *fixture, want []buildCount) {
 	}
 }
 
-// assertScannedFile compares one stored file against its literal path and
-// language, and proves the shared blob was parsed as that language's own call
-// site.
 func assertScannedFile(t *testing.T, got *treeFile, path, lang, call string) {
 	t.Helper()
 	if got.Path != path || got.Language != lang {
@@ -231,8 +199,6 @@ func assertScannedFile(t *testing.T, got *treeFile, path, lang, call string) {
 	}
 }
 
-// TestScannedFileRefusal proves a query naming an unscanned path refuses with
-// the shipped message.
 func TestScannedFileRefusal(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -245,8 +211,6 @@ func TestScannedFileRefusal(t *testing.T) {
 	assertRefusal(t, ref, "bad-flags", "index tests-for: NOTES.md is not an indexed source file at "+f.bodyTree())
 }
 
-// TestTestPathNamesEveryLanguageRule pins the test-file naming rule of every
-// scanned language.
 func TestTestPathNamesEveryLanguageRule(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -273,9 +237,6 @@ func TestTestPathNamesEveryLanguageRule(t *testing.T) {
 	}
 }
 
-// writeMixedLanguageFixture writes one Go and one Python package in a single
-// directory, each declaring Target and each holding its own test and its own
-// call site.
 func writeMixedLanguageFixture(f *fixture) {
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("pkg/main.go", "package pkg\n\nfunc Target() {}\n")
@@ -284,9 +245,6 @@ func writeMixedLanguageFixture(f *fixture) {
 	f.write("pkg/test_mod.py", "from .mod import Target\n\nTarget()\n")
 }
 
-// TestCandidatesStayInsideOneLanguage proves a mixed directory does not cross
-// languages: the Python test is not a candidate for the Go file beside it, nor
-// the Go test for the Python file.
 func TestCandidatesStayInsideOneLanguage(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -301,10 +259,6 @@ func TestCandidatesStayInsideOneLanguage(t *testing.T) {
 	})
 }
 
-// TestImportEdgeStaysInsideOneLanguage proves the language-family gate holds
-// for every mechanism a candidate can arrive by, not only the same-package arm:
-// a test file importing the queried one across a language family is never a
-// candidate, in either directory, and blast-radius inherits the answer.
 func TestImportEdgeStaysInsideOneLanguage(t *testing.T) {
 	t.Parallel()
 	const goTarget = "package pkg\n\nfunc Target() {}\n"
@@ -372,8 +326,6 @@ func TestImportEdgeStaysInsideOneLanguage(t *testing.T) {
 	}
 }
 
-// TestCallersStayInsideOneLanguage proves a call in one language is not a
-// caller of another language's declaration that happens to share a directory.
 func TestCallersStayInsideOneLanguage(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -392,10 +344,6 @@ func TestCallersStayInsideOneLanguage(t *testing.T) {
 	assertRows(t, resp.Data.Rows, nil)
 }
 
-// TestTestsForPythonSubmoduleImport proves `from lib import mod`, which names
-// the module and the submodule in one statement, is an import of `lib/mod.py`,
-// and that the same statement naming another submodule is only an import of the
-// declaring package: a candidate test, never a reference to this file.
 func TestTestsForPythonSubmoduleImport(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -412,9 +360,6 @@ func TestTestsForPythonSubmoduleImport(t *testing.T) {
 	})
 }
 
-// TestRenameAcrossLanguagesReparses proves a shard cached for one language is
-// not reused for another: renaming a file from `.py` to `.ts` keeps its bytes,
-// so only the recorded language can tell the build to read it again.
 func TestRenameAcrossLanguagesReparses(t *testing.T) {
 	t.Parallel()
 	const src = "function target(a) { return a; }\n"

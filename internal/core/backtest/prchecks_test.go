@@ -6,15 +6,11 @@ import (
 	"testing"
 )
 
-// bigPRFiles and bigPRLine size the bulk branch so the PR diff clears fetch's
-// 512,000-byte cap while the fix that later deletes the buggy line stays tiny.
 const (
 	bigPRFiles = 600
 	bigPRLine  = 1024
 )
 
-// bigPRRepo builds a merged PR whose diff is over the fetch cap and whose
-// branch also introduces the canonical missing-check bug.
 func bigPRRepo(t *testing.T) (r *repo, base, feature, merge, fix string) {
 	t.Helper()
 	r = newRepo(t)
@@ -33,7 +29,6 @@ func bigPRRepo(t *testing.T) (r *repo, base, feature, merge, fix string) {
 	return r, base, feature, merge, fix
 }
 
-// TestMineLargePRDiff proves a PR over fetch's diff cap is one skipped row.
 func TestMineLargePRDiff(t *testing.T) {
 	t.Parallel()
 	r, base, feature, _, fix := bigPRRepo(t)
@@ -50,9 +45,6 @@ func TestMineLargePRDiff(t *testing.T) {
 	}
 }
 
-// TestMineSinceAncestorBeforeLargePR proves the since check answers before the
-// PR diff is read: a PR that both landed at --since and clears the cap reads
-// ancestor-of-since, never large-pr-diff.
 func TestMineSinceAncestorBeforeLargePR(t *testing.T) {
 	t.Parallel()
 	r, _, feature, merge, fix := bigPRRepo(t)

@@ -20,9 +20,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// The two-finder fixtures below state one finding, one cross check, and one
-// recorded execution. The sig and claim are the plan's own identity, so a
-// changed claim cannot silently pass the bound plan.
 const (
 	crossSig    = "1fd35ceaaa1fc0a98e1486617b35249c646ee577"
 	crossBase   = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -44,8 +41,6 @@ func digestOf(raw string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// crossEntryJSON is one stored finding: quote verified and the given cross
-// suffix, so the only standing it can carry is the one the panel derives.
 func crossEntryJSON(severity, cross string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":1,` +
 		`"anchored":true,"body":"Usable body.","suggestion":null,` +
@@ -55,13 +50,12 @@ func crossEntryJSON(severity, cross string) string {
 		`"rationale":"","history":[],"verification":{"quote":"verified"` + cross + `}}`
 }
 
-// crossBundleBase writes the PR, the store, and a current evidence receipt.
 func crossBundleBase(t *testing.T, entry string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
 	writeFile(t, crossStore+"/PR.json",
 		`{"state":"OPEN","headRefOid":"`+storeHeadSHA+`","baseRefOid":"`+crossBase+`"}`)
-	writeFile(t, crossStore+"/findings.json", "["+entry+"]") // an empty entry is an empty store
+	writeFile(t, crossStore+"/findings.json", "["+entry+"]")
 	writeRecordWithEvidence(t, &core.EvidenceReceipt{
 		Head:       storeHeadSHA,
 		DiffSHA256: digestOf(crossDiff),
@@ -70,7 +64,6 @@ func crossBundleBase(t *testing.T, entry string) {
 	})
 }
 
-// writeCrossCapture writes the typed run capture and the controls it needs.
 func writeCrossCapture(t *testing.T, rs *config.RunState) {
 	t.Helper()
 	rs.BaseSHA, rs.Trusted = crossBase, true
@@ -84,8 +77,6 @@ func writeCrossCapture(t *testing.T, rs *config.RunState) {
 	}
 }
 
-// crossBundle writes a live two-finder bundle the report can decide: the
-// captured run, and the manifest and receipt bound to the reviewed bytes.
 func crossBundle(t *testing.T, entry string) {
 	t.Helper()
 	crossBundleBase(t, entry)
@@ -108,9 +99,6 @@ func crossBundle(t *testing.T, entry string) {
 	})
 }
 
-// incompleteBundle writes the live two-finder bundle as a run leaves it when
-// its cross check exhausted its rounds: the manifest is partial and names the
-// failed phase, and the receipt holds no row for the finding.
 func incompleteBundle(t *testing.T, entry string) {
 	t.Helper()
 	crossBundleBase(t, entry)
@@ -132,8 +120,6 @@ func incompleteBundle(t *testing.T, entry string) {
 	sealResume(t)
 }
 
-// sealResume adds the resume block an interrupted run records: the digest of
-// every input it sealed, as the bundle stands now.
 func sealResume(t *testing.T) {
 	t.Helper()
 	sealed := func(name string) string {
@@ -167,10 +153,6 @@ func editLauncher(t *testing.T, old, replacement string) {
 	writeFile(t, launcher, strings.Replace(string(raw), old, replacement, 1))
 }
 
-// TestCrossGateIncompleteExecutionNeverReadsAsNoFindings proves an open
-// in-tier finding an incomplete execution left unchecked is counted by the
-// findings dimension as unknown, never reported as absent, while the evidence
-// dimension still fails and names the incomplete execution.
 func TestCrossGateIncompleteExecutionNeverReadsAsNoFindings(t *testing.T) {
 	incompleteBundle(t, crossEntryJSON("important", ""))
 	resp := runCross(t)
@@ -204,7 +186,6 @@ func TestCrossIncompleteNamesTheExecutionEvidenceError(t *testing.T) {
 		ref.Problems[0].Level != "error" || ref.Problems[1].Level != "warning") {
 		t.Errorf("problems = %+v, want the execution error followed by a receipt warning", ref.Problems)
 	}
-	// A stored receipt may predate the execution problem and still list a warning first.
 	receipt := check.Evidence.Receipt
 	receipt.Gaps = []string{"hunk notes.txt\tNEW\t1\t1 has no matched receipt", "execution: " + gap}
 	writeRecordWithEvidence(t, receipt)
@@ -212,12 +193,6 @@ func TestCrossIncompleteNamesTheExecutionEvidenceError(t *testing.T) {
 		"review-insufficient: execution: "+gap+" blocking cross check missing, unverified or contested")
 }
 
-// TestCrossGateIncompleteExecutionResumesInEveryMode proves any execution that
-// stopped before it finished leaves the gate failed and marked for `run
-// --resume`, whichever dimensions were asked for: a finding below the tier,
-// outside the category, or absent from the store still reads unknown rather
-// than absent, a missing aggregate plan or panel receipt is the same stopped
-// run, and a gate on the head alone still names the recovery.
 func TestCrossGateIncompleteExecutionResumesInEveryMode(t *testing.T) {
 	tier := reportcore.Flags{Check: "important", Live: "skip"}
 	for _, tc := range []struct {
@@ -253,9 +228,6 @@ func TestCrossGateIncompleteExecutionResumesInEveryMode(t *testing.T) {
 	}
 }
 
-// assertResumeGate runs the gate over the stopped execution the bundle holds
-// and requires it failed, marked for resume, and — when the gate asked for
-// findings — reading them unknown.
 func assertResumeGate(t *testing.T, flags *reportcore.Flags, findings bool) {
 	t.Helper()
 	req := crossRequest()
@@ -275,10 +247,6 @@ func assertResumeGate(t *testing.T, flags *reportcore.Flags, findings bool) {
 	}
 }
 
-// TestCrossGateDriftRestartsNamingTheInput proves a stopped execution whose
-// sealed inputs moved — which leaves its own artifact bindings intact — is
-// marked for a fresh run naming what moved, never for a resume that would
-// refuse on it, and the evidence problem offers no resume either.
 func TestCrossGateDriftRestartsNamingTheInput(t *testing.T) {
 	prompts := provenance.PromptsHash()
 	for _, tc := range []struct {
@@ -339,8 +307,6 @@ func TestCrossGateDriftRestartsNamingTheInput(t *testing.T) {
 	}
 }
 
-// assertDriftGate pins a gate and an evidence problem that both name the
-// moved input and send the operator to a fresh run.
 func assertDriftGate(t *testing.T, resp *reportcore.Response, want string) {
 	t.Helper()
 	if !resp.GateFailed || resp.Gate == nil || resp.Gate.Resume || resp.Gate.Blocked != "" ||
@@ -353,10 +319,6 @@ func assertDriftGate(t *testing.T, resp *reportcore.Response, want string) {
 	}
 }
 
-// TestCrossGateUnreadableInputIsNamedNotDrift proves a sealed input that is not
-// a readable regular file blocks the resume by name: it is never read as
-// absent, which would send the operator to a fresh run that throws away the
-// finished phases.
 func TestCrossGateUnreadableInputIsNamedNotDrift(t *testing.T) {
 	for _, tc := range []struct {
 		make func(t *testing.T, path string)
@@ -384,9 +346,6 @@ func TestCrossGateUnreadableInputIsNamedNotDrift(t *testing.T) {
 	}
 }
 
-// TestCrossGateUnreadableReceiptIsNamedNotDrift proves a provenance receipt
-// that yields no prompts hash stays an input to restore even when other things
-// moved too: this binary's own hash shows nothing about the sealed prompts.
 func TestCrossGateUnreadableReceiptIsNamedNotDrift(t *testing.T) {
 	const unreadable = "provenance.json cannot be read"
 	const noHash = "provenance.json records no prompts_hash"
@@ -395,7 +354,6 @@ func TestCrossGateUnreadableReceiptIsNamedNotDrift(t *testing.T) {
 		name, receipt, sealed, want string
 		contextMoved                bool
 	}{
-		// An empty receipt stands for the directory the test puts in its place.
 		{name: "directory", want: unreadable, sealed: "sealed"},
 		{name: "not JSON", receipt: "{", want: unreadable, sealed: "sealed"},
 		{name: "not an object", receipt: "[]", want: unreadable, sealed: "sealed"},
@@ -415,8 +373,6 @@ func TestCrossGateUnreadableReceiptIsNamedNotDrift(t *testing.T) {
 	}
 }
 
-// writeReceipt puts content, or a directory when content is empty, where the
-// bundle's provenance receipt belongs.
 func writeReceipt(t *testing.T, content string) {
 	t.Helper()
 	path := crossStore + "/provenance.json"
@@ -444,10 +400,6 @@ func assertBlockedGate(t *testing.T, resp *reportcore.Response, want string) {
 	}
 }
 
-// TestCrossGatePartialExecutionResumeRefusesNeverPasses proves a stopped
-// execution whose gap --resume refuses — here a manifest whose plan binding no
-// longer matches — still reads its findings unknown, never "no open findings",
-// and marks the gate for a fresh run naming the gap instead of a resume.
 func TestCrossGatePartialExecutionResumeRefusesNeverPasses(t *testing.T) {
 	incompleteBundle(t, crossEntryJSON("informational", ""))
 	tamperManifest(t, `"plan_sha256":"`)
@@ -461,11 +413,6 @@ func TestCrossGatePartialExecutionResumeRefusesNeverPasses(t *testing.T) {
 	}
 }
 
-// TestCrossGateStoppedExecutionGapsAreNamed proves a stopped manifest reads
-// partial whatever else is missing, and that a missing plan is resumable only
-// while the manifest's other bindings hold: a missing diff, or a missing plan
-// beside a binding mismatch, marks the gate for a fresh run naming the gap,
-// with findings unknown, never a pass.
 func TestCrossGateStoppedExecutionGapsAreNamed(t *testing.T) {
 	for _, tc := range []struct {
 		prepare func(t *testing.T)
@@ -493,8 +440,6 @@ func TestCrossGateStoppedExecutionGapsAreNamed(t *testing.T) {
 	}
 }
 
-// assertRestartGate requires the gate failed, marked for a fresh run naming
-// gap rather than a resume, with its findings unknown.
 func assertRestartGate(t *testing.T, gap string) {
 	t.Helper()
 	resp := runCross(t)
@@ -506,8 +451,6 @@ func assertRestartGate(t *testing.T, gap string) {
 	}
 }
 
-// tamperManifest breaks one binding the manifest records, so it no longer
-// matches the bundle it names.
 func tamperManifest(t *testing.T, key string) {
 	t.Helper()
 	launcher := crossStore + "/launcher.json"
@@ -518,9 +461,6 @@ func tamperManifest(t *testing.T, key string) {
 	writeFile(t, launcher, strings.Replace(string(raw), key, key+"0", 1))
 }
 
-// TestCrossGateCompleteExecutionNeverResumes proves the resume marker belongs
-// to a stopped run alone: the finished execution the other cross tests use
-// gates without it.
 func TestCrossGateCompleteExecutionNeverResumes(t *testing.T) {
 	crossBundle(t, crossEntryJSON("important", ""))
 	if resp := runCross(t); resp.Gate == nil || resp.Gate.Resume {
@@ -535,8 +475,6 @@ func removeFile(t *testing.T, path string) {
 	}
 }
 
-// recordedBundle writes the same finding with no live capture at all, but the
-// stored record still states the two finders that recorded it.
 func recordedBundle(t *testing.T, entry string) {
 	t.Helper()
 	crossBundleBase(t, entry)
@@ -556,10 +494,6 @@ func runCross(t *testing.T) *reportcore.Response {
 	return resp
 }
 
-// TestCrossGateFailsStrippedCrossAfterRecordedExecution proves a finding whose
-// cross stamp was stripped still cannot gate as a manual finding: the stored
-// record states the two-finder capture that requires the stamp, no bound
-// artifact remains to restore it, and the evidence dimension fails on it.
 func TestCrossGateFailsStrippedCrossAfterRecordedExecution(t *testing.T) {
 	recordedBundle(t, crossEntryJSON("important", ""))
 	resp := runCross(t)
@@ -573,9 +507,6 @@ func TestCrossGateFailsStrippedCrossAfterRecordedExecution(t *testing.T) {
 		"review-insufficient: execution: captured execution artifacts missing blocking cross check missing, unverified or contested")
 }
 
-// TestCrossGateIgnoresForgedStamp proves a stored confirmed stamp is not
-// evidence: with no bound artifact behind it, the finding stays ineligible and
-// the approval stays insufficient.
 func TestCrossGateIgnoresForgedStamp(t *testing.T) {
 	recordedBundle(t, crossEntryJSON("important", `,"cross":{"execution_id":"execution-A","status":"confirmed",`+
 		`"expected":["finder-2"],"checks":[{"checker":"finder-2","verdict":"confirmed","quote_status":"verified"}]}`))
@@ -590,10 +521,6 @@ func TestCrossGateIgnoresForgedStamp(t *testing.T) {
 		"review-insufficient: execution: captured execution artifacts missing blocking cross check missing, unverified or contested")
 }
 
-// TestCrossGateRestoresStrippedCrossFromBindings proves the recompute: the
-// same stripped finding, with its bound receipt intact, becomes an eligible
-// gating finding again, so the gate fails on the finding rather than on
-// missing evidence and the approval withholds without claiming insufficiency.
 func TestCrossGateRestoresStrippedCrossFromBindings(t *testing.T) {
 	crossBundle(t, crossEntryJSON("important", ""))
 	resp := runCross(t)
@@ -613,9 +540,6 @@ func TestCrossGateRestoresStrippedCrossFromBindings(t *testing.T) {
 	}
 }
 
-// TestCrossGateManualCaptureNeedsNoCross proves the opt-out is untouched: a
-// one-finder capture keeps quote-only eligibility, so the same finding with
-// no cross stamp neither gates nor withholds below the tier.
 func TestCrossGateManualCaptureNeedsNoCross(t *testing.T) {
 	crossBundleBase(t, crossEntryJSON("informational", ""))
 	writeCrossCapture(t, &config.RunState{Finders: 1})

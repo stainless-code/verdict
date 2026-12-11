@@ -34,10 +34,8 @@ type Discovery struct {
 
 // DiscoveryOptions bounds a repository scan.
 type DiscoveryOptions struct {
-	ReadDir func(*os.Root, string) ([]os.DirEntry, error)
-	Now     time.Time
-	// Verb names the caller actually running at the head of every scan
-	// warning; empty reads as serve.
+	ReadDir                    func(*os.Root, string) ([]os.DirEntry, error)
+	Now                        time.Time
 	Verb                       string
 	Depth, MaxVisits, MaxRepos int
 }
@@ -48,10 +46,6 @@ type walkItem struct {
 	depth int
 }
 
-// scanWarning is one discovery warning in its stored form: the text
-// without the caller's name, with Verb marking the lines that take the
-// running caller's prefix when rendered. Path-led gitignore lines and
-// their summary store Verb false and render exactly as written.
 type scanWarning struct {
 	Text string `json:"text"`
 	Verb bool   `json:"verb,omitempty"`
@@ -68,8 +62,6 @@ type discoveryWalk struct {
 	result   Discovery
 }
 
-// addWarning records one warning rendered for this walk's caller and, in
-// stored form, without that caller's name.
 func (w *discoveryWalk) addWarning(text string, verb bool) {
 	rendered := text
 	if verb {
@@ -185,7 +177,6 @@ func (w *discoveryWalk) visit(item walkItem, stack *[]walkItem) bool {
 		&ignoreWarnings, &w.result.SkippedPatterns,
 	)...)
 	for _, warning := range ignoreWarnings {
-		// Path-led: stored and rendered exactly as written, never prefixed.
 		w.addWarning(warning, false)
 	}
 	if w.recordRepositories(item, entries) {
@@ -300,8 +291,6 @@ func displayPath(root, rel string) string {
 	return filepath.Join(root, rel)
 }
 
-// renderScanWarnings renders stored warnings for one caller: only the
-// lines marked Verb take that caller's prefix.
 func renderScanWarnings(stored []scanWarning, verb string) []string {
 	if len(stored) == 0 {
 		return nil

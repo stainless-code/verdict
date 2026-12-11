@@ -31,9 +31,6 @@ func fixtureGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// writeTriggerBundle produces a real PR bundle whose snapshot was resolved
-// from a committed base, then drifts the worktree config to prove the base
-// bytes are the policy the gate reads.
 func writeTriggerBundle(t *testing.T, cfg string) (bundle, root, base string) {
 	t.Helper()
 	root = t.TempDir()
@@ -138,8 +135,6 @@ func TestReadyFilterRefusesUnknownBaseConfigKey(t *testing.T) {
 func TestReadyFilterRefusesHeadPolicySnapshot(t *testing.T) {
 	cfg := `{"schema_version":"1","trigger":{"paths_include":["src/**"]}}`
 	dir, root, base := writeTriggerBundle(t, cfg)
-	// The PR's own worktree is never the trusted base, even when a fetch
-	// explicitly allowed a head snapshot.
 	if _, ref := controls.Resolve(t.Context(), coreexec.Runner{}, &controls.Request{
 		BundleDir: dir, Root: root, BaseSHA: base, AllowHead: true,
 	}); ref != nil {

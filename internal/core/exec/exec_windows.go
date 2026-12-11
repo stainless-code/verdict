@@ -18,27 +18,17 @@ import (
 )
 
 const (
-	// createSuspended is CREATE_SUSPENDED: the primary thread starts
-	// suspended and runs no user-mode code until it is resumed.
-	createSuspended = 0x00000004
-	// th32csSnapThread is TH32CS_SNAPTHREAD.
-	th32csSnapThread = 0x00000004
-	// threadSuspendResume is THREAD_SUSPEND_RESUME, enough for ResumeThread.
-	threadSuspendResume = 0x0002
-	// resumeFailed is ResumeThread's (DWORD)-1 failure return.
-	resumeFailed = 0xFFFFFFFF
-	// jobObjectExtendedLimitInformation is JOBOBJECTINFOCLASS 9.
-	jobObjectExtendedLimitInformation = 9
-	// jobObjectBasicAccountingInformation is JOBOBJECTINFOCLASS 1.
+	createSuspended                     = 0x00000004
+	th32csSnapThread                    = 0x00000004
+	threadSuspendResume                 = 0x0002
+	resumeFailed                        = 0xFFFFFFFF
+	jobObjectExtendedLimitInformation   = 9
 	jobObjectBasicAccountingInformation = 1
-	// jobLimitKillOnJobClose terminates survivors when the last job handle
-	// closes (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE).
-	jobLimitKillOnJobClose = 0x2000
+	jobLimitKillOnJobClose              = 0x2000
 	// processSetQuota is required by AssignProcessToJobObject alongside
 	// PROCESS_TERMINATE.
 	processSetQuota = 0x0100
-	// forcedExitCode is the exit status TerminateJobObject records.
-	forcedExitCode = 1
+	forcedExitCode  = 1
 )
 
 var (
@@ -53,46 +43,32 @@ var (
 	procResumeThread            = syscall.NewLazyDLL("kernel32.dll").NewProc("ResumeThread")
 )
 
-// win32Call runs one Win32 proc and returns its first result word. A proc
-// reports failure through that word — a NULL handle, FALSE, or (DWORD)-1 —
-// and its third Call return is GetLastError, meaningful only after a failure.
-// Callers read the word with win32OK, resumeOK, or a NULL-handle test.
+// win32Call runs one Win32 proc and returns its first result word.
 //
-// It takes handles and integers, never a pointer. A pointer converted to
-// uintptr stays valid across a call only under unsafe's rule (4), which here
-// rests on the //go:uintptrescapes directive of Proc.Call and LazyProc.Call:
-// it covers a conversion written in their own argument list. Converted on the
-// way into this wrapper, the object is not kept alive and may stay on a stack
-// that moves, leaving the kernel to write through the old address. A call that
-// passes a pointer goes to the proc directly; internal/archtest enforces it.
+// It takes handles and integers, never a pointer: a pointer converted to
+// uintptr on the way into this wrapper is not kept alive (unsafe rule 4 holds
+// only for a conversion in Proc.Call's own argument list), so a call that
+// passes one goes to the proc directly. internal/archtest enforces it.
 func win32Call(proc *syscall.LazyProc, args ...uintptr) uintptr {
 	r, _, _ := proc.Call(args...) //nolint:errcheck // GetLastError, ruled by the result word
 	return r
 }
 
-// win32OK reads a BOOL result. BOOL is a 32-bit int and the x64 ABI leaves
-// the upper half of the return register undefined, so only the low 32 bits
-// carry the verdict.
+// BOOL is 32-bit and the x64 ABI leaves the upper half of the return register
+// undefined.
 func win32OK(r uintptr) bool {
 	return uint32(r) != 0 //nolint:gosec // G115: the 32-bit narrowing is the contract
 }
 
-// resumeOK reads ResumeThread's DWORD result: only (DWORD)-1 fails, any other
-// value is the thread's previous suspend count. Reading the full word would
-// call a failure with junk in the upper half a resumed thread.
+// Only (DWORD)-1 fails; any other value is the thread's previous suspend count.
 func resumeOK(r uintptr) bool {
 	return uint32(r) != resumeFailed //nolint:gosec // G115: the 32-bit narrowing is the contract
 }
 
-// closeHandle releases a handle whose operation has already returned its
-// verdict. A failed close is not actionable: the handle is closed or leaked
-// to process exit, where the job object's kill-on-close still runs.
 func closeHandle(h syscall.Handle) {
 	_ = syscall.CloseHandle(h) //nolint:errcheck // cleanup; the caller's outcome already rules
 }
 
-// pid32 narrows a process id to the DWORD a Win32 call takes. A Windows
-// process id is a DWORD, so the int already holds a value that fits.
 func pid32(pid int) uint32 {
 	return uint32(pid) //nolint:gosec // G115: Windows pids are 32-bit; os keeps one in an int
 }
@@ -116,9 +92,6 @@ type jobExtendedLimit struct {
 	PeakJobMemoryUsed     uintptr
 }
 
-// jobBasicLimit mirrors JOBOBJECT_BASIC_LIMIT_INFORMATION. The field order
-// is the Win32 ABI SetInformationJobObject reads, so it cannot be reordered
-// to save padding.
 type jobBasicLimit struct { //nolint:govet // fieldalignment: the Win32 ABI fixes the field order
 	PerProcessUserTimeLimit int64
 	PerJobUserTimeLimit     int64
@@ -161,9 +134,6 @@ type tree struct {
 
 var trees sync.Map
 
-// createJobObject makes the job a launch's whole tree dies with. It is a
-// seam only because a test cannot make the kernel refuse one on demand;
-// nothing else may replace it.
 var createJobObject = func() (syscall.Handle, error) {
 	handle, _, callErr := procCreateJobObject.Call(0, 0)
 	if handle == 0 {
@@ -182,15 +152,11 @@ var createJobObject = func() (syscall.Handle, error) {
 	return syscall.Handle(handle), nil
 }
 
-// jobError carries GetLastError, meaningful because the call failed.
 func jobError(step string, callErr error) error {
 	errno, _ := errors.AsType[syscall.Errno](callErr)
 	return &core.JobObjectError{Step: step, Errno: errno}
 }
 
-// setGroup refuses a launch whose job object could not be created, because
-// without it a cancel has no tree to end: the taskkill fallback names the
-// leader's pid, which a descendant that outlives it escapes.
 func setGroup(cmd *osexec.Cmd, _ bool) error {
 	handle, err := createJobObject()
 	if err != nil {
@@ -233,7 +199,7 @@ func (tr *tree) attach(cmd *osexec.Cmd) error {
 	if err != nil {
 		return jobError("open the process for job assignment", err)
 	}
-	defer closeHandle(handle) // the assignment error already rules
+	defer closeHandle(handle)
 	r, _, callErr := procAssignProcessToJob.Call(uintptr(tr.handle), uintptr(handle))
 	if !win32OK(r) {
 		return jobError("assign the process to the job object", callErr)
@@ -253,8 +219,6 @@ func armStarted(cmd *osexec.Cmd) error {
 	}
 	if err != nil {
 		if killErr := cmd.Process.Kill(); killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
-			// A failed kill leaves the suspended child alive; Wait would block
-			// forever on a process that can never run.
 			//nolint:wrapcheck,errorlint // the job error stays on the chain; %v seals the kill error (GO-ERRORS-03)
 			return fmt.Errorf("%w; kill child process: %v", err, killErr)
 		}
@@ -264,15 +228,9 @@ func armStarted(cmd *osexec.Cmd) error {
 	return nil
 }
 
-// resumeProcess resumes the suspended primary thread of pid. os/exec closes
-// the primary thread handle CreateProcess returns, so the thread is found by
-// enumerating a Toolhelp thread snapshot for pid's threads. That is the
-// documented route (NtResumeProcess is not): a CREATE_SUSPENDED process has
-// exactly one thread, suspend count 1, and the caller still holds the
-// process handle, so the pid cannot have been recycled and ResumeThread once
-// per owned thread leaves it running.
-// A snapshot taken under load has missed the child's thread (STA-415), so
-// the lookup is retried.
+// os/exec closes the primary thread handle CreateProcess returns, so the thread
+// is found through a Toolhelp snapshot, which under load has missed the child's
+// thread (STA-415); the lookup is retried.
 func resumeProcess(pid uint32) error {
 	return resumePrimaryThread(func() ([]uint32, error) { return snapshotThreads(pid) }, resumeThread)
 }
@@ -282,7 +240,7 @@ func snapshotThreads(pid uint32) ([]uint32, error) {
 	if err != nil {
 		return nil, watchdogError("snapshot verify process threads: " + err.Error())
 	}
-	defer closeHandle(snap) // the snapshot read already rules
+	defer closeHandle(snap)
 	return threadsOf(snap, pid), nil
 }
 
@@ -307,7 +265,7 @@ func resumeThread(id uint32) bool {
 	if th == 0 {
 		return false
 	}
-	defer closeHandle(syscall.Handle(th)) // the resume result already rules
+	defer closeHandle(syscall.Handle(th))
 	prev := win32Call(procResumeThread, th)
 	return resumeOK(prev)
 }
@@ -346,13 +304,8 @@ func killGroup(cmd *osexec.Cmd) error {
 	return taskkillTree(cmd.Process.Pid)
 }
 
-// terminateGroup ends the job object at once, grace or not: a graceful stop on
-// Windows needs a console control event a windowless job cannot be handed, so
-// the tree is killed the way every verb's tree is.
-//
-// The process handle is held across the kill, so the pid the taskkill fallback
-// names cannot be reused under it. Once Wait has released the handle only the
-// job, which names no pid, is ended, with whatever the leader left in it.
+// A graceful stop on Windows needs a console control event a windowless job
+// cannot be handed, so grace is ignored.
 func terminateGroup(cmd *osexec.Cmd, _ time.Duration) {
 	if cmd.Process == nil {
 		return
@@ -365,13 +318,7 @@ func terminateGroup(cmd *osexec.Cmd, _ time.Duration) {
 	}
 }
 
-// leaderExited reports whether the command's leader has exited, asked through
-// the handle os holds for it, which no reused pid can answer. Wait releases
-// that handle only after the exit, so a released one reads as exited.
-//
-// An exiting process publishes its exit code before its object signals, and
-// from then on no kill changes what it exited with. Such a leader counts as
-// exited, after a wait for the signal so the job has stopped counting it.
+// An exiting process publishes its exit code before its object signals.
 func leaderExited(p *os.Process) bool {
 	exited := false
 	err := p.WithHandle(func(handle uintptr) {
@@ -386,16 +333,10 @@ func leaderExited(p *os.Process) bool {
 }
 
 const (
-	// exitCodeUnset is STILL_ACTIVE. A process that exits with that very value
-	// is still seen once its object signals.
-	exitCodeUnset = 259
-	// teardownPatience bounds, in milliseconds, the wait for an exiting
-	// leader's object.
+	exitCodeUnset    = 259
 	teardownPatience = 1000
 )
 
-// treeSignalable reports whether the job still holds a process. An empty job
-// has no survivor to end, or to report as one.
 func treeSignalable(cmd *osexec.Cmd) bool {
 	tr := treeFor(cmd)
 	return tr != nil && tr.active()
@@ -425,8 +366,7 @@ func sweepOrphans(cmd *osexec.Cmd) bool {
 	return true
 }
 
-// TrimTail strips the trailing CR-LF pairs a Windows child leaves on a
-// captured last line, matching unix's shell-substitution trim.
+// TrimTail strips trailing CR-LF pairs, as unix's shell-substitution trim does.
 func TrimTail(s string) string {
 	return strings.TrimRight(s, "\r\n")
 }
@@ -447,7 +387,7 @@ func releaseTree(cmd *osexec.Cmd) {
 	}
 	tr.closed = true
 	if tr.handle != 0 {
-		closeHandle(tr.handle) // final kill-on-close; no recovery path
+		closeHandle(tr.handle)
 		tr.handle = 0
 	}
 }

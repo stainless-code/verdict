@@ -12,12 +12,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// hog is a perl program that leaves its session and parent at once, then holds
-// 400 MiB.
 const hog = `fork and exit; setsid; fork and exit; my $x = "a" x (400<<20); sleep 60`
 
-// ancestryLost lists the processes with no parent below the leader's own
-// children, as a listing shows a tree whose parents ended while it was read.
 func ancestryLost(ctx context.Context) ([]processRow, error) {
 	rows, err := processTable(ctx)
 	ours := map[int]bool{os.Getpid(): true}
@@ -34,8 +30,6 @@ func ancestryLost(ctx context.Context) ([]processRow, error) {
 	return rows, err
 }
 
-// TestMemoryCapCountsTheNamespace pins that a process of the sandbox's PID
-// namespace is counted with nothing but the namespace to tie it to the launch.
 func TestMemoryCapCountsTheNamespace(t *testing.T) {
 	if err := testenv.BwrapProbe(t.Context()); err != nil {
 		testenv.SkipMechanismf(t, "bubblewrap cannot run here: %v", err)
@@ -59,8 +53,7 @@ func TestMemoryCapCountsTheNamespace(t *testing.T) {
 	}
 }
 
-// firstThreadExits leaves a process whose first thread is over while another
-// holds 400 MiB: /proc lists such a process as a zombie with no memory.
+// /proc lists such a process as a zombie with no memory.
 const firstThreadExits = `
 import ctypes, os, threading, time
 def hold():
@@ -94,8 +87,6 @@ func TestMemoryCapCountsAProcessWhoseFirstThreadExited(t *testing.T) {
 	}
 }
 
-// TestNoKillByNumberWithoutAPidfd pins that a kernel with no pidfds gets no
-// kill for a process verdict could only name by its number.
 func TestNoKillByNumberWithoutAPidfd(t *testing.T) {
 	child := osexec.CommandContext(t.Context(), "/bin/sleep", "30")
 	if err := child.Start(); err != nil {

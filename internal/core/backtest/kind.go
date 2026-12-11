@@ -2,9 +2,6 @@ package backtest
 
 import "strings"
 
-// The eight published corpus kinds plus the honest fallback. A kind is a
-// deterministic guess from the fix subject first, then the fix diff; the
-// manual publishes every word and pattern below.
 const (
 	kindAuthBypass    = "auth-bypass"
 	kindMissingErr    = "missing-error-check"
@@ -17,13 +14,11 @@ const (
 	kindUnclassified  = "unclassified"
 )
 
-// kindRule names one kind and the subject words that classify it.
 type kindRule struct {
 	kind  string
 	words []string
 }
 
-// subjectKinds is the ordered subject rule table: first match wins.
 var subjectKinds = []kindRule{
 	{kind: kindAuthBypass, words: []string{"auth", "authoriz", "authentic", "permission", "privilege", "bypass", "admin", "role"}},
 	{kind: kindPathTraversal, words: []string{"traversal", "zip slip", "path escape", "directory traversal", "confine", "path join"}},
@@ -35,8 +30,6 @@ var subjectKinds = []kindRule{
 	{kind: kindMissingErr, words: []string{"error", "err", "unchecked", "ignored", "handle failure"}},
 }
 
-// classifyKind classifies one fix: the subject table first, then the diff
-// table, then unclassified.
 func classifyKind(subject string, deleted, added []string) string {
 	lower := strings.ToLower(subject)
 	for _, rule := range subjectKinds {
@@ -47,7 +40,6 @@ func classifyKind(subject string, deleted, added []string) string {
 	return diffKind(deleted, added)
 }
 
-// diffKind is the ordered diff rule table: first matching kind wins.
 func diffKind(deleted, added []string) string {
 	switch {
 	case anyContains(added, "err != nil", "err == nil"):
@@ -71,13 +63,11 @@ func diffKind(deleted, added []string) string {
 	}
 }
 
-// offByOneDiff recognizes a bound comparison tightened from <= to <.
 func offByOneDiff(deleted, added []string) bool {
 	return anyContains(deleted, "<=") && anyContains(deleted, "len(") &&
 		anyContains(added, "<") && anyContains(added, "len(")
 }
 
-// injectionDiff recognizes escaping or a parameterized query in the fix.
 func injectionDiff(added []string) bool {
 	if anyContains(added, "html.EscapeString", "strconv.Quote") {
 		return true
@@ -92,7 +82,6 @@ func injectionDiff(added []string) bool {
 	return false
 }
 
-// anyWordStart reports whether any token appears at a word start in s.
 func anyWordStart(s string, tokens []string) bool {
 	for _, token := range tokens {
 		if hasWordStart(s, token) {
@@ -102,7 +91,6 @@ func anyWordStart(s string, tokens []string) bool {
 	return false
 }
 
-// anyWordStartLine reports whether any line carries any token at a word start.
 func anyWordStartLine(lines []string, tokens ...string) bool {
 	for _, line := range lines {
 		lower := strings.ToLower(line)
@@ -113,7 +101,6 @@ func anyWordStartLine(lines []string, tokens ...string) bool {
 	return false
 }
 
-// anyContains reports whether any line carries any needle.
 func anyContains(lines []string, needles ...string) bool {
 	for _, line := range lines {
 		for _, needle := range needles {
@@ -125,8 +112,6 @@ func anyContains(lines []string, needles ...string) bool {
 	return false
 }
 
-// hasWordStart reports whether token appears in s after a non-word byte (or at
-// the start), so `race` never matches inside `trace`.
 func hasWordStart(s, token string) bool {
 	if token == "" {
 		return false
@@ -145,7 +130,6 @@ func hasWordStart(s, token string) bool {
 	return false
 }
 
-// wordByte reports a byte that continues a word.
 func wordByte(b byte) bool {
 	return b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }

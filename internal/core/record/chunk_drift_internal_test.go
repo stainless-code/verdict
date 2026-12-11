@@ -11,10 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestSameDiffSections pins the drift comparison: a regrouped chunk map (the
-// same file sections in another order) is not drift, while a lost, doubled, or
-// edited section is. The ordered concatenation is no longer the invariant —
-// semantic chunk membership moves sections — so this is what the warning reads.
 func TestSameDiffSections(t *testing.T) {
 	t.Parallel()
 	const (
@@ -46,10 +42,6 @@ func TestSameDiffSections(t *testing.T) {
 	}
 }
 
-// TestConcatEqualsToleratesWithheldSections pins the record's view of a bundle
-// whose privacy exclusions withheld a section: the chunks carry the filtered
-// diff, so the same chunk map is drift only when the exclusions say none were
-// dropped.
 func TestConcatEqualsToleratesWithheldSections(t *testing.T) {
 	t.Parallel()
 	const (
@@ -72,9 +64,6 @@ func TestConcatEqualsToleratesWithheldSections(t *testing.T) {
 	}
 }
 
-// TestConcatEqualsReadsSlicedSections pins drift detection for a file cut into
-// line ranges: its parts match the section at the recorded cap, an edited part
-// does not, and the same parts without the manifest's record are drift.
 func TestConcatEqualsReadsSlicedSections(t *testing.T) {
 	t.Parallel()
 	const header = "diff --git a/f b/f\n--- a/f\n+++ b/f\n"
@@ -97,7 +86,6 @@ func TestConcatEqualsReadsSlicedSections(t *testing.T) {
 	}
 }
 
-// writeRecordFile writes one record-test fixture file.
 func writeRecordFile(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
@@ -105,9 +93,6 @@ func writeRecordFile(t *testing.T, path, body string) {
 	}
 }
 
-// TestPrivacyExclusionsReadCapturedConfig pins how the chunk comparison learns
-// about withheld sections: from the run state the fetch captured, and not at
-// all when the bundle carries none.
 func TestPrivacyExclusionsReadCapturedConfig(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), ".verdict", "state", "7")
@@ -125,9 +110,6 @@ func TestPrivacyExclusionsReadCapturedConfig(t *testing.T) {
 	}
 }
 
-// TestEmptyChunkManifestAllowedWhenAllSectionsWithheld is the all-withheld
-// bundle: the fetch wrote a valid manifest with no chunks, and record accepts
-// it because the privacy exclusions left full.diff with nothing to slice.
 func TestEmptyChunkManifestAllowedWhenAllSectionsWithheld(t *testing.T) {
 	t.Parallel()
 	dir := withheldBundle(t, secretsOnly)
@@ -154,9 +136,6 @@ func TestEmptyChunkManifestAllowedWhenAllSectionsWithheld(t *testing.T) {
 	}
 }
 
-// TestEmptyChunkManifestRefusedWhenSectionsRemain keeps the refusal honest: one
-// retained section means the empty chunk list is a missing snapshot, not a
-// withheld one.
 func TestEmptyChunkManifestRefusedWhenSectionsRemain(t *testing.T) {
 	t.Parallel()
 	dir := withheldBundle(t, keptSectionText+secretsOnly)
@@ -175,19 +154,14 @@ func TestEmptyChunkManifestRefusedWhenSectionsRemain(t *testing.T) {
 	}
 }
 
-// refetchLine is the re-fetch hint the manifest refusals quote.
 const refetchLine = "verdict fetch-local acme/app 7 --chunk -- <paths>"
 
-// secretsOnly is a diff whose only section the captured exclusions withhold.
 const secretsOnly = "diff --git a/secret/plan.md b/secret/plan.md\n" +
 	"--- a/secret/plan.md\n+++ b/secret/plan.md\n@@ -1 +1 @@\n-a\n+b\n"
 
-// keptSectionText is a section the captured exclusions keep.
 const keptSectionText = "diff --git a/notes.txt b/notes.txt\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-c\n+d\n"
 
-// withheldBundle writes a bundle whose run state withholds secret/** and whose
-// full.diff is diff.
 func withheldBundle(t *testing.T, diff string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -202,8 +176,6 @@ func withheldBundle(t *testing.T, diff string) string {
 	return dir
 }
 
-// writeEmptyChunkManifest writes the manifest a fully withheld fetch leaves:
-// schema 1, no chunks, and no chunk files.
 func writeEmptyChunkManifest(t *testing.T, dir string) string {
 	t.Helper()
 	cdir := filepath.Join(dir, "chunks")
@@ -215,8 +187,6 @@ func writeEmptyChunkManifest(t *testing.T, dir string) string {
 	return path
 }
 
-// emptyManifestRefusal reads an empty manifest and returns the refusal it
-// states at the given allowEmpty gate.
 func emptyManifestRefusal(t *testing.T, manifest string, allowEmpty bool) *core.RefusalError {
 	t.Helper()
 	_, _, err := readChunkManifest(manifest, refetchLine, allowEmpty)

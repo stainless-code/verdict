@@ -2,11 +2,6 @@
 
 package verifycore
 
-// These tests build the darwin and linux mechanisms from POSIX path
-// literals. Neither mechanism exists on Windows, where --sandbox refuses
-// sandbox-unavailable before any profile or argv is built; that refusal is
-// pinned cross-platform by TestSandboxMechanismRefusesHostsWithoutOne.
-
 import (
 	"context"
 	"os"
@@ -21,9 +16,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
-// TestSandboxMechanismBuildsTheSeatbeltProfile pins the macOS shape: the
-// network denial survives, the credential table and shared host temp roots
-// are denied, and the private TMPDIR plus the reviewed root are allowed.
 func TestSandboxMechanismBuildsTheSeatbeltProfile(t *testing.T) {
 	home := t.TempDir()
 	root := t.TempDir()
@@ -34,8 +26,6 @@ func TestSandboxMechanismBuildsTheSeatbeltProfile(t *testing.T) {
 	checkSeatbeltMechanism(t, mech, root, home)
 }
 
-// checkSeatbeltMechanism asserts the tool, the profile rules, and the private
-// TMPDIR lifecycle of one prepared macOS mechanism.
 func checkSeatbeltMechanism(t *testing.T, mech *sandbox, root, home string) {
 	t.Helper()
 	defer closeSandbox(t, mech)
@@ -54,7 +44,6 @@ func checkSeatbeltMechanism(t *testing.T, mech *sandbox, root, home string) {
 	}
 }
 
-// requireSandboxExecPrefix pins the shipped executable and profile argv.
 func requireSandboxExecPrefix(t *testing.T, mech *sandbox) {
 	t.Helper()
 	if mech.tool != "sandbox-exec" || mech.mechanism != sandboxMechanismSandboxExec {
@@ -65,16 +54,12 @@ func requireSandboxExecPrefix(t *testing.T, mech *sandbox) {
 	}
 }
 
-// wantSeatbeltHeader is the literal start of every generated profile: the
-// network denial, the Mach default-deny with its one allow, and the blanket
-// write denial the later allows carve out of.
 const wantSeatbeltHeader = `(version 1)(allow default)(deny network*)` +
 	`(deny mach-lookup)(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))` +
 	`(deny lsopen)(deny appleevent-send)(deny job-creation)(deny distributed-notification-post)` +
 	`(deny signal)(allow signal (target same-sandbox))` +
 	`(deny file-write* (subpath "/"))`
 
-// checkSeatbeltProfileRules pins the literal rules the profile must carry.
 func checkSeatbeltProfileRules(t *testing.T, profile, root, home string) {
 	t.Helper()
 	if !strings.HasPrefix(profile, wantSeatbeltHeader) {
@@ -99,15 +84,10 @@ func checkSeatbeltProfileRules(t *testing.T, profile, root, home string) {
 	}
 }
 
-// credentialDenial is the literal rule that hides the credential path rel,
-// written as the regular expression spells it, and every name beside it that
-// starts with its name.
 func credentialDenial(home, rel string) string {
 	return `(deny file-read* file-write* (regex "^` + strings.ReplaceAll(home, "+", `\\+`) + `/` + rel + `[^/]*(/|$)"))`
 }
 
-// checkPrivateTempEnv proves TMPDIR/TMP/TEMP/GOTMPDIR and the toolchain
-// caches point into one fresh per-run directory and returns it.
 func checkPrivateTempEnv(t *testing.T, mech *sandbox) string {
 	t.Helper()
 	if len(mech.env) == 0 {
@@ -127,9 +107,6 @@ func checkPrivateTempEnv(t *testing.T, mech *sandbox) string {
 	return private
 }
 
-// TestSandboxExecProfileOrdersCredentialDenialsLast proves a reviewed root
-// under HOME cannot re-expose a credential path: the deny rules come after
-// every allow, so the last matching rule wins.
 func TestSandboxExecProfileOrdersCredentialDenialsLast(t *testing.T) {
 	profile, ref := sandboxExecProfile(&sandboxProfileInputs{
 		credentials: []string{"/nonexistent-home/.ssh"}, gitDirs: []string{"/nonexistent-home/repo/.git"},
@@ -156,12 +133,6 @@ func TestSandboxExecProfileOrdersCredentialDenialsLast(t *testing.T) {
 	}
 }
 
-// TestSandboxCredentialLocationsCoverEveryHomeAndRelocation pins the start of
-// the shared table both platforms hide, in its mount order, under the child
-// HOME, the host HOME, and the account home, then its relocation variables
-// from the child and the host environments (a relative or empty value names
-// nothing). The catalog's logins follow, none of them excepted for verify.
-// Paths are literals, never rebuilt from the table.
 func TestSandboxCredentialLocationsCoverEveryHomeAndRelocation(t *testing.T) {
 	in := sandboxInputs{
 		childEnv: []string{
@@ -203,8 +174,6 @@ func TestSandboxCredentialLocationsCoverEveryHomeAndRelocation(t *testing.T) {
 	}
 }
 
-// wantHomeBlock fails unless got holds table under home as one unbroken run,
-// and, somewhere, logins only the catalog declares.
 func wantHomeBlock(t *testing.T, got []string, home string, table []string) {
 	t.Helper()
 	block := make([]string, 0, len(table))
@@ -222,7 +191,6 @@ func wantHomeBlock(t *testing.T, got []string, home string, table []string) {
 	}
 }
 
-// wantInOrder fails unless got holds every path of want, in want's order.
 func wantInOrder(t *testing.T, got, want []string) {
 	t.Helper()
 	rest := got
@@ -235,7 +203,6 @@ func wantInOrder(t *testing.T, got, want []string) {
 	}
 }
 
-// Raw home spellings must survive until the resolver walks their links.
 func TestSandboxCredentialHomesPreserveRawSpellings(t *testing.T) {
 	in := sandboxInputs{childEnv: []string{"HOME=/h/same/"}, hostEnv: []string{"HOME=/h/same"}, accountHome: "/h/same"}
 	homes, ref := in.homes()
@@ -244,8 +211,6 @@ func TestSandboxCredentialHomesPreserveRawSpellings(t *testing.T) {
 	}
 }
 
-// closeSandbox releases one prepared mechanism and fails the test when its
-// private state survives.
 func closeSandbox(t *testing.T, sb *sandbox) {
 	t.Helper()
 	if err := sb.close(); err != nil {
@@ -253,8 +218,6 @@ func closeSandbox(t *testing.T, sb *sandbox) {
 	}
 }
 
-// TestSandboxHomeUsesTheLastHOME follows os/exec: the last of duplicate
-// entries is what the child sees, so it is the home whose credentials hide.
 func TestSandboxHomeUsesTheLastHOME(t *testing.T) {
 	in := sandboxInputs{childEnv: []string{"HOME=/h/first", "HOME=/h/last"}}
 	homes, ref := in.homes()
@@ -263,14 +226,8 @@ func TestSandboxHomeUsesTheLastHOME(t *testing.T) {
 	}
 }
 
-// probeHangBound is how long one real sandbox probe, a cold Go build included,
-// may run before it is canceled as hung. A loaded machine stays far inside it.
 const probeHangBound = 5 * time.Minute
 
-// probeContext bounds one probe by a cancel, not a deadline: once a deadline
-// exists the watchdog notices a finished child only at its next one-second
-// poll, which would add that second to every probe. It does not derive from the
-// test's context, which is already canceled when a cleanup runs.
 func probeContext() (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
 	timer := time.AfterFunc(probeHangBound, cancel)
@@ -280,8 +237,6 @@ func probeContext() (context.Context, context.CancelFunc) {
 	}
 }
 
-// runWrapped runs one command under the shipped sandbox and returns its
-// captured result.
 func runWrapped(t *testing.T, sb *sandbox, env []string, root, vcmd string) core.Result {
 	t.Helper()
 	ctx, cancel := probeContext()
@@ -308,7 +263,6 @@ func writeSandboxFile(t *testing.T, path, body string) {
 	}
 }
 
-// homeOutsideTmp is a new home the sandbox's own /tmp does not already hide.
 func homeOutsideTmp(t *testing.T) string {
 	t.Helper()
 	base, err := os.UserCacheDir()

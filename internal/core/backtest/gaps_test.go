@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestMineMergeSeed proves a merge commit whose subject matches a seed rule is
-// counted as merge-seed, never mined as an ordinary fix.
 func TestMineMergeSeed(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t)
@@ -27,8 +25,6 @@ func TestMineMergeSeed(t *testing.T) {
 	}
 }
 
-// TestMineBlankLine proves a deleted whitespace-only line is its own row: it
-// cannot anchor, so it never reaches blame.
 func TestMineBlankLine(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t)
@@ -51,8 +47,6 @@ func TestMineBlankLine(t *testing.T) {
 	}
 }
 
-// TestMineRevertOfRevertIsNotASeed proves the revert-of-revert exemption: the
-// commit is not a seed, so it contributes neither a candidate nor a skip.
 func TestMineRevertOfRevertIsNotASeed(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t)
@@ -67,9 +61,6 @@ func TestMineRevertOfRevertIsNotASeed(t *testing.T) {
 	}
 }
 
-// TestSeedSignalFollowsTheSeedRule proves the signal names the rule that
-// accepted the commit: a `Revert "Revert ..."` subject seeds only through its
-// body, so it is a fix, not a revert.
 func TestSeedSignalFollowsTheSeedRule(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ subject, body, signal string }{
@@ -87,8 +78,6 @@ func TestSeedSignalFollowsTheSeedRule(t *testing.T) {
 	}
 }
 
-// TestMineMultiHunkFix proves one fix commit with two hunks anchors both
-// deleted lines at their own old-side positions.
 func TestMineMultiHunkFix(t *testing.T) {
 	t.Parallel()
 	r, base, fix := twoHunkRepo(t)
@@ -112,9 +101,6 @@ func TestMineMultiHunkFix(t *testing.T) {
 	}
 }
 
-// TestMineRenameOff proves --no-renames is in force: a pure rename is read as
-// a deletion of the old path, whose line anchors at the PR head, not as a
-// rename with no hunks.
 func TestMineRenameOff(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t)
@@ -137,8 +123,6 @@ func TestMineRenameOff(t *testing.T) {
 	}
 }
 
-// TestMineCRLFDeletion proves a CRLF file's deleted line keeps its bytes
-// through the parse and still anchors at the PR head.
 func TestMineCRLFDeletion(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t)
@@ -161,8 +145,6 @@ func TestMineCRLFDeletion(t *testing.T) {
 	}
 }
 
-// TestMineDeletedLinePatternChars proves a deleted line whose text starts with
-// `-` and carries regex characters is searched literally, not as a pattern.
 func TestMineDeletedLinePatternChars(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t)

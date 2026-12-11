@@ -12,8 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// swapProgress rewrites bundle inputs on the first human line, which the merge
-// prints after it has decided and before record.json is written.
 type swapProgress struct {
 	core.Progress
 	swap func()
@@ -27,9 +25,6 @@ func (p *swapProgress) Human(line string) {
 	p.Progress.Human(line)
 }
 
-// TestRecordHashesTheBytesItDecidedFrom proves record.json is bound to the
-// review and diff the decision came from: a file replaced mid-run must leave
-// post refusing record-stale, never carrying the old approval to new bytes.
 func TestRecordHashesTheBytesItDecidedFrom(t *testing.T) {
 	githubBundle(t, `{"number":5101,"state":"OPEN","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",`+
 		`"baseRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`)

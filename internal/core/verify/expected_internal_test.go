@@ -2,10 +2,6 @@ package verifycore
 
 import "testing"
 
-// TestExpectedCheckKeepsItsAttribution pins the gate's binding: a check read
-// with a finding name never runs once patch.json drops the name (its receipt
-// would carry no sig and could back another finding), while a check that was
-// unattributed when read still runs unchanged.
 func TestExpectedCheckKeepsItsAttribution(t *testing.T) {
 	t.Parallel()
 	const finding, command = "c111111111111111111111111111111111111111", "go test ./..."

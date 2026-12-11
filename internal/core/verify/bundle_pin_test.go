@@ -19,9 +19,6 @@ const (
 	otherBundle  = ".verdict/state/other"
 )
 
-// TestVerifyRefusesSymlinkedBundle pins that verify resolves its bundle like
-// every writing verb: a .verdict/state/<pr> symlink refuses before anything
-// runs, so no receipt lands where the link points.
 func TestVerifyRefusesSymlinkedBundle(t *testing.T) {
 	t.Chdir(t.TempDir())
 	outside := t.TempDir()
@@ -45,11 +42,6 @@ func TestVerifyRefusesSymlinkedBundle(t *testing.T) {
 	}
 }
 
-// TestVerifyBundleSwappedMidRun pins the bundle as verify opened it: a command
-// that moves the bundle away and puts a symlink to another bundle, or a fresh
-// directory, in its place leaves no receipt anywhere — not in the other
-// bundle, not in the moved original (its earlier pass is dropped before the
-// command starts) — and verify refuses.
 func TestVerifyBundleSwappedMidRun(t *testing.T) {
 	for _, tc := range []struct {
 		replace func(t *testing.T)
@@ -76,10 +68,6 @@ func replaceWithDirectory(t *testing.T) {
 	}
 }
 
-// trySwap is the hostile command's first move: rename the bundle away. On
-// Windows the handle verify holds on the pinned directory makes the rename
-// itself fail (a sharing violation), so the swap never happens; it reports
-// that instead of failing, and any other platform must complete the rename.
 func trySwap(t *testing.T, dir string) (blocked bool) {
 	t.Helper()
 	err := os.Rename(dir, dir+".moved")
@@ -92,11 +80,6 @@ func trySwap(t *testing.T, dir string) (blocked bool) {
 	return false
 }
 
-// checkSwapLeavesNoReceipt runs verify with a command that moves the bundle
-// away and calls replace in its place, then requires the refusal and no
-// receipt in the other bundle, the moved original, or the replacement. Where
-// the pinned handle blocks the rename (Windows), the bundle never moved: the
-// other bundle still gets no receipt and no moved copy exists.
 func checkSwapLeavesNoReceipt(t *testing.T, replace func(t *testing.T)) {
 	t.Helper()
 	bundle(t, `{"verifyCmd":"printf ok"}`)
@@ -119,7 +102,6 @@ func checkSwapLeavesNoReceipt(t *testing.T, replace func(t *testing.T)) {
 	requireNoReceipt(t, otherBundle, pinnedBundle+".moved", pinnedBundle)
 }
 
-// requireNoReceipt fails for every dir that holds a verify receipt.
 func requireNoReceipt(t *testing.T, dirs ...string) {
 	t.Helper()
 	for _, dir := range dirs {
@@ -129,9 +111,6 @@ func requireNoReceipt(t *testing.T, dirs ...string) {
 	}
 }
 
-// TestVerifyReceiptKeepsSigReadFirst pins that a command stripping findingSig
-// from patch.json cannot widen its own receipt: the receipt names the finding
-// verify read before the command ran.
 func TestVerifyReceiptKeepsSigReadFirst(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok","findingSig":"c123456789abcdef"}`)
 	cmdr := &scriptCommander{res: core.Result{Stdout: "ok"}, onRun: func() {
@@ -143,9 +122,6 @@ func TestVerifyReceiptKeepsSigReadFirst(t *testing.T) {
 	checkReceiptFile(t, "c123456789abcdef")
 }
 
-// TestVerifyUnrecordableRunLeavesNoReceipt pins that a command corrupting
-// patch.json refuses the record with no receipt left: the earlier pass was
-// dropped before the command ran, so it cannot outlive this run.
 func TestVerifyUnrecordableRunLeavesNoReceipt(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok"}`)
 	testkit.WriteFile(t, pinnedBundle+"/verify-receipt.json", receiptAt(""))
@@ -161,10 +137,6 @@ func TestVerifyUnrecordableRunLeavesNoReceipt(t *testing.T) {
 	}
 }
 
-// TestVerifyGroupBundleSwappedMidRun pins group validation the same way: a
-// command that moves the bundle away and symlinks it to a directory outside
-// the repository leaves no validation receipt there or in the moved original.
-// On Windows the pinned handle blocks the rename, and nothing lands outside.
 func TestVerifyGroupBundleSwappedMidRun(t *testing.T) {
 	root := groupBundle(t)
 	dir := filepath.Join(root, ".verdict", "state", "7")
@@ -182,7 +154,6 @@ func TestVerifyGroupBundleSwappedMidRun(t *testing.T) {
 	requireNoGroupReceipt(t, outside, dir+".moved")
 }
 
-// replaceWith puts a symlink to target where the bundle was.
 func replaceWith(t *testing.T, target, dir string) {
 	t.Helper()
 	if err := os.Symlink(target, dir); err != nil {
@@ -190,7 +161,6 @@ func replaceWith(t *testing.T, target, dir string) {
 	}
 }
 
-// requireNoGroupReceipt fails for every dir that holds the group receipt.
 func requireNoGroupReceipt(t *testing.T, dirs ...string) {
 	t.Helper()
 	for _, d := range dirs {
@@ -200,9 +170,6 @@ func requireNoGroupReceipt(t *testing.T, dirs ...string) {
 	}
 }
 
-// TestVerifyRefusesEscapingPatchSymlink pins that patch.json is read through
-// the pinned bundle: a patch.json symlinked to a file outside the bundle
-// refuses before any command runs, never executing the verifyCmd it names.
 func TestVerifyRefusesEscapingPatchSymlink(t *testing.T) {
 	t.Chdir(t.TempDir())
 	outside := filepath.Join(t.TempDir(), "patch.json")
@@ -223,9 +190,6 @@ func TestVerifyRefusesEscapingPatchSymlink(t *testing.T) {
 	}
 }
 
-// TestVerifyGroupTailSanitizesBeforeTheCut pins the group receipt's tail like
-// the patch path's: the whole capture is sanitized before the cut, so a
-// credential straddling the cut never leaves its second half in the tail.
 func TestVerifyGroupTailSanitizesBeforeTheCut(t *testing.T) {
 	root := groupBundle(t)
 	const suffix = "secretsuffix1234567890"
@@ -243,9 +207,6 @@ func TestVerifyGroupTailSanitizesBeforeTheCut(t *testing.T) {
 	}
 }
 
-// TestVerifyGroupRefusesOtherContent pins deep-group validation to content:
-// a checkout whose tree is not the reviewed commit's — uncommitted edits
-// included — refuses before the command runs and writes no receipt.
 func TestVerifyGroupRefusesOtherContent(t *testing.T) {
 	root := groupBundle(t)
 	cmdr := &groupCommander{out: "ok\n", worktree: strings.Repeat("0d1f", 10)}
@@ -259,9 +220,6 @@ func TestVerifyGroupRefusesOtherContent(t *testing.T) {
 	requireNoGroupReceipt(t, filepath.Join(root, ".verdict", "state", "7"))
 }
 
-// TestVerifyGroupRefusalCarriesCleanupWarning pins that a refusal raised
-// after the snapshot exists still carries the warning its cleanup leaves:
-// the cleanup runs after the refusal is built, and its warning must reach it.
 func TestVerifyGroupRefusalCarriesCleanupWarning(t *testing.T) {
 	root := groupBundle(t)
 	cmdr := &groupCommander{out: "ok\n", worktree: strings.Repeat("0d1f", 10), stuck: true}
@@ -272,8 +230,6 @@ func TestVerifyGroupRefusalCarriesCleanupWarning(t *testing.T) {
 	requireCleanupWarning(t, ref.Warnings)
 }
 
-// requireCleanupWarning checks a run's warnings name the failed snapshot
-// cleanup.
 func requireCleanupWarning(t *testing.T, warnings []string) {
 	t.Helper()
 	if !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, "snapshot cleanup") }) {
@@ -281,9 +237,6 @@ func requireCleanupWarning(t *testing.T, warnings []string) {
 	}
 }
 
-// TestReadValidationReceiptRejectsTrailingData pins the strict read: a
-// passing group receipt followed by another value is unreadable, never the
-// first value alone.
 func TestReadValidationReceiptRejectsTrailingData(t *testing.T) {
 	root := groupBundle(t)
 	if _, ref := verifycore.Run(context.Background(), groupRequest(root, "group-a1", "go test ./...",

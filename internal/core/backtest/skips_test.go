@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// newPartialRepo lands one PR that adds a buggy main.go line and a vendored
-// file, then a fix that deletes both: the main.go line anchors, and the
-// vendored line must still be counted.
 func newPartialRepo(t *testing.T) (r *repo, base, fix string) {
 	t.Helper()
 	r = newRepo(t)
@@ -25,9 +22,6 @@ func newPartialRepo(t *testing.T) (r *repo, base, fix string) {
 	return r, base, fix
 }
 
-// TestMinePartialAnchorKeepsCandidateAndCountsDrops proves one fix can yield a
-// candidate and a skipped row at once: the anchorable line is a bug, and the
-// excluded line is counted with its own position.
 func TestMinePartialAnchorKeepsCandidateAndCountsDrops(t *testing.T) {
 	t.Parallel()
 	r, base, fix := newPartialRepo(t)

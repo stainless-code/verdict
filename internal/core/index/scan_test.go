@@ -5,13 +5,11 @@ import (
 	"testing"
 )
 
-// scanFile parses one source string as one language, uncapped.
 func scanFile(t *testing.T, lang language, src string) shard {
 	t.Helper()
 	return parseShard("blob", []byte(src), lang, 5000)
 }
 
-// assertImports compares one shard's imports against literals, in order.
 func assertImports(t *testing.T, got, want []importEntry) {
 	t.Helper()
 	if len(got) != len(want) {
@@ -24,7 +22,6 @@ func assertImports(t *testing.T, got, want []importEntry) {
 	}
 }
 
-// assertDecls compares one shard's declarations against literals, in order.
 func assertDecls(t *testing.T, got, want []decl) {
 	t.Helper()
 	if len(got) != len(want) {
@@ -37,7 +34,6 @@ func assertDecls(t *testing.T, got, want []decl) {
 	}
 }
 
-// assertRefs compares one shard's references against literals, in order.
 func assertRefs(t *testing.T, got, want []ref) {
 	t.Helper()
 	if len(got) != len(want) {
@@ -50,8 +46,6 @@ func assertRefs(t *testing.T, got, want []ref) {
 	}
 }
 
-// assertScannedPositions proves every recorded position names a byte inside the
-// file the scanner read.
 func assertScannedPositions(t *testing.T, s *shard, src string) {
 	t.Helper()
 	lines := bytes.Split([]byte(src), []byte("\n"))
@@ -63,7 +57,6 @@ func assertScannedPositions(t *testing.T, s *shard, src string) {
 	}
 }
 
-// assertPosition checks one position against the file's real bounds.
 func assertPosition(t *testing.T, what string, line, col int, lines [][]byte) {
 	t.Helper()
 	if line < 1 || line > len(lines) {

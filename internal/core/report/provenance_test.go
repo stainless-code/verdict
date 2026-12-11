@@ -19,8 +19,6 @@ const (
 	reportLearnings = "- Never skip closing errors\n"
 )
 
-// bundleTruncation is the bundle's own capped-source receipt: the fetch
-// returned 7 of 9 rows. Both report and post must copy these counts.
 const bundleTruncation = `{
   "truncated": true,
   "truncation_reason": "response_cap",
@@ -30,8 +28,6 @@ const bundleTruncation = `{
 }
 `
 
-// writeReportProvenance writes a receipt through the real producer so the
-// fixture keeps the shape fetch emits.
 func writeReportProvenance(t *testing.T) {
 	t.Helper()
 	if err := os.MkdirAll(reportBundleDir, 0o755); err != nil {

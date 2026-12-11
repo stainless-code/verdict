@@ -12,10 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// The coverage dimension reads the receipt `record` and `post` already store
-// beside the head it was made at — never review.json. A gate that re-evaluated
-// the attestation would publish a number the store does not hold, so it could
-// disagree with the receipt the merge is audited against.
 const (
 	chunksManifest  = "/chunks/manifest.json"
 	coverageWarn    = "warn"
@@ -28,16 +24,9 @@ const (
 	fieldExempt     = "exempt"
 	fieldGaps       = "gaps"
 	coverageAdvise  = " — coverage is advisory (--coverage warn)"
-	// fullPercent is a fully attested measurement; the evaluator shares the
-	// denominator.
-	fullPercent = 100
+	fullPercent     = 100
 )
 
-// storedCoverage is the receipt found in the bundle's store: the head a
-// receipt names, and the attestation when that receipt carries one. A chunked
-// bundle stores chunk_coverage where a non-chunked one stores coverage, so at
-// most one is ever set. head is the last head seen, so an absent or stale
-// receipt can say which head it did describe.
 type storedCoverage struct {
 	sum    *core.CoverageSummary
 	chunks *core.ChunkCoverage
@@ -45,9 +34,6 @@ type storedCoverage struct {
 	found  bool
 }
 
-// readStoredCoverage reads post.json then record.json — the precedence the
-// report's lead record already uses — and keeps the receipt that names the
-// gated head, with its summary when one is stored.
 func readStoredCoverage(dir, head string) storedCoverage {
 	var out storedCoverage
 	for _, suffix := range []string{readcommon.PostSuffix, readcommon.RecordSuffix} {
@@ -63,9 +49,6 @@ func readStoredCoverage(dir, head string) storedCoverage {
 	return out
 }
 
-// mergeReceipt folds one receipt into what is kept: a receipt naming another
-// head is remembered only for its name, a matching one marks the head found,
-// and its attestation wins.
 func mergeReceipt(kept, next storedCoverage, head string) storedCoverage {
 	if head == "" || next.head != head {
 		kept.head = next.head
@@ -81,9 +64,6 @@ func mergeReceipt(kept, next storedCoverage, head string) storedCoverage {
 	return kept
 }
 
-// receiptAt decodes one stored receipt. A missing, unreadable, or non-object
-// document is no receipt at all: the dimension reads it as absent rather than
-// guessing at a partial summary.
 func receiptAt(path string) (storedCoverage, bool) {
 	raw, err := noblock.ReadFile(path)
 	if err != nil {
@@ -107,12 +87,10 @@ func receiptAt(path string) (storedCoverage, bool) {
 	return out, true
 }
 
-// chunkCoverageOf reads the stored receipt's chunk attestation.
 func chunkCoverageOf(m map[string]any) *core.ChunkCoverage {
 	return &core.ChunkCoverage{Attested: intAt(m, fieldAttested), Total: intAt(m, fieldTotal)}
 }
 
-// summaryOf reads the stored receipt's measured fields.
 func summaryOf(m map[string]any) *core.CoverageSummary {
 	return &core.CoverageSummary{
 		Percent:  percentAt(m),
@@ -123,7 +101,6 @@ func summaryOf(m map[string]any) *core.CoverageSummary {
 	}
 }
 
-// percentAt separates an unmeasured run (percent null) from a measured zero.
 func percentAt(m map[string]any) *int {
 	f, ok := readcommon.NumVal(m[fieldPercent])
 	if !ok {
@@ -145,10 +122,6 @@ func coverageIdentity(st *state) string {
 	return risk.CoverageIdentity(st.dir, st.headSHA)
 }
 
-// gateCoverageCheck is the coverage dimension: the stored receipt for the
-// gated head, complete or not. The posture decides what a shortfall costs —
-// `require` (the default) fails the gate, `warn` prints one warning and leaves
-// the dimension neutral so it can never fail the gate.
 func gateCoverageCheck(st *state) core.GateDimension {
 	status, detail, count := coverageVerdict(st, readStoredCoverage(st.dir, coverageIdentity(st)))
 	if status == dimFail || status == dimUnknown {
@@ -157,9 +130,6 @@ func gateCoverageCheck(st *state) core.GateDimension {
 	return core.GateDimension{ID: dimCoverage, Status: status, Count: count, Detail: detail}
 }
 
-// coveragePosture applies --coverage to a shortfall: require keeps the failing
-// verdict, warn downgrades it to a neutral skip with one warning line naming
-// the same detail, so an advisory posture never reads as a clean pass.
 func coveragePosture(st *state, status, detail string, count *int) core.GateDimension {
 	if st.flags.Coverage == coverageWarn {
 		st.warn("coverage: " + detail + coverageAdvise)
@@ -171,10 +141,6 @@ func coveragePosture(st *state, status, detail string, count *int) core.GateDime
 	return core.GateDimension{ID: dimCoverage, Status: status, Count: count, Detail: detail}
 }
 
-// coverageVerdict maps the stored receipt to one verdict, its human detail,
-// and the failing tally. Absent and unprovable receipts read unknown (never a
-// pass): the gate fails closed on what the store cannot show. A chunked bundle
-// is graded on its chunk attestation, since chunks[] is its only attestation.
 func coverageVerdict(st *state, cov storedCoverage) (string, string, *int) {
 	if isRegular(st.dir + chunksManifest) {
 		return chunkVerdict(st, cov)
@@ -202,7 +168,6 @@ func receiptShortfall(st *state, cov storedCoverage) string {
 	return ""
 }
 
-// rangeVerdict grades a non-chunked bundle on its measured line receipt.
 func rangeVerdict(st *state, cov storedCoverage) (string, string, *int) {
 	if gap := receiptShortfall(st, cov); gap != "" {
 		return dimUnknown, gap, nil
@@ -214,10 +179,6 @@ func rangeVerdict(st *state, cov storedCoverage) (string, string, *int) {
 	return receiptVerdict(cov.sum)
 }
 
-// chunkVerdict grades a chunked bundle on its stored chunk attestation. A
-// receipt written before that key existed reads unknown, never a pass: the
-// gate reports what the store holds, so it cannot assume the chunks[] it no
-// longer keeps were complete.
 func chunkVerdict(st *state, cov storedCoverage) (string, string, *int) {
 	if gap := receiptShortfall(st, cov); gap != "" {
 		return dimUnknown, gap, nil
@@ -229,8 +190,6 @@ func chunkVerdict(st *state, cov storedCoverage) (string, string, *int) {
 	return chunkReceiptVerdict(cov.chunks)
 }
 
-// chunkReceiptVerdict grades one stored chunk attestation: every manifest chunk
-// claimed passes, and any shortfall fails naming the chunks still unattested.
 func chunkReceiptVerdict(c *core.ChunkCoverage) (string, string, *int) {
 	if c.Total == 0 {
 		return dimUnknown, "stored chunk attestation names no chunk to grade", nil
@@ -242,9 +201,6 @@ func chunkReceiptVerdict(c *core.ChunkCoverage) (string, string, *int) {
 	return dimPass, strconv.Itoa(c.Attested) + "/" + strconv.Itoa(c.Total) + " chunk(s) attested", new(0)
 }
 
-// receiptVerdict grades one stored summary: a measured bundle passes only at
-// 100%, a bundle with nothing non-exempt to measure passes outright, and a
-// partial one fails naming the range count and the basis.
 func receiptVerdict(sum *core.CoverageSummary) (string, string, *int) {
 	if sum.Total == 0 {
 		return dimPass, unmeasuredDetail(sum.Exempt), new(0)
@@ -260,8 +216,6 @@ func receiptVerdict(sum *core.CoverageSummary) (string, string, *int) {
 	return dimPass, strconv.Itoa(fullPercent) + "% of " + coverage.Basis + " attested" + linesDetail(sum), new(0)
 }
 
-// unmeasuredDetail names an exempt-only bundle: nothing was measurable, so
-// there is nothing to attest.
 func unmeasuredDetail(exempt int) string {
 	if exempt > 0 {
 		return "nothing changed to measure (" + strconv.Itoa(exempt) + " file(s) exempt)"
@@ -269,7 +223,6 @@ func unmeasuredDetail(exempt int) string {
 	return "nothing changed to measure"
 }
 
-// linesDetail renders the attested/total line count beside the percentage.
 func linesDetail(sum *core.CoverageSummary) string {
 	return " (" + strconv.Itoa(sum.Attested) + "/" + strconv.Itoa(sum.Total) + " lines)"
 }

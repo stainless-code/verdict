@@ -15,8 +15,7 @@ import (
 )
 
 const (
-	storeHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	// storeTree is the content tree fetch-local recorded for the bundle.
+	storeHead  = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	storeTree  = "7777777777777777777777777777777777777777"
 	storeBase  = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	storeShort = "aaaaaaa"
@@ -39,9 +38,6 @@ func writeStoreBundle(t *testing.T, slug, review string) {
 	testkit.WriteFile(t, ".verdict/state/"+slug+"/review.json", review)
 }
 
-// toolReceipt renders the verify-receipt.json `verdict verify` writes: the
-// command it ran, the finding sig patch.json named ("" for none), and the
-// content tree it ran on ("" when it could not snapshot one).
 func toolReceipt(cmd, sig, tree string, exit int, timedOut bool) string {
 	doc := map[string]any{"schema_version": "2", "command": cmd, "at": "2026-01-01T00:00:00Z", "exit": exit, "timed_out": timedOut}
 	if sig != "" {
@@ -57,9 +53,6 @@ func toolReceipt(cmd, sig, tree string, exit int, timedOut bool) string {
 	return string(raw)
 }
 
-// writeVerifyReceipt writes the receipt a passing `verdict verify` run of
-// `go test ./...` leaves on the content tree: what a VERIFIED claim needs
-// before it flips.
 func writeVerifyReceipt(t *testing.T, dir, tree string) {
 	t.Helper()
 	testkit.WriteFile(t, dir+"/verify-receipt.json", toolReceipt("go test ./...", "", tree, 0, false))
@@ -78,8 +71,6 @@ func storeEntries(t *testing.T, slug string) []map[string]any {
 	return entries
 }
 
-// bySig indexes decoded store entries by sig, failing on a duplicate sig
-// (the store is a set keyed by sig — a twin is the dedup bug, not a detail).
 func bySig(t *testing.T, entries []map[string]any) map[string]map[string]any {
 	t.Helper()
 	out := make(map[string]map[string]any, len(entries))
@@ -120,12 +111,6 @@ func hasWarning(warns []string, want string) bool {
 	return false
 }
 
-// TestRunRecordInputShapeRefusals is the fail-closed input gate the manual
-// promises: every misshapen agent input refuses typed `bad-review-input`, a
-// present-but-corrupt findings.json refuses `corrupt-store`, and nothing is
-// written (no findings.json, no record.json). Each row names the exact
-// refusal message, so a row cannot pass by tripping a different gate.
-//
 //nolint:revive // the table is the refusal matrix; each row names its gate
 func TestRunRecordInputShapeRefusals(t *testing.T) {
 	finding := func(extra string) string {
@@ -188,10 +173,6 @@ func TestRunRecordInputShapeRefusals(t *testing.T) {
 	}
 }
 
-// checkShapeRefusal runs one refusal case and asserts the typed code, the
-// message naming the gate, and that no store artifact was written. A prior
-// findings.json fixture is the one artifact that predates the run.
-//
 //nolint:revive // one refusal asserts the code, the gate message, and the unwritten artifacts inline
 func checkShapeRefusal(t *testing.T, slug, code, wantErr string, priorStore bool) {
 	t.Helper()
@@ -216,8 +197,6 @@ func checkShapeRefusal(t *testing.T, slug, code, wantErr string, priorStore bool
 	}
 }
 
-// refusalNames reports whether the refusal, or one of its review-input
-// problems, names want.
 func refusalNames(ref *core.RefusalError, want string) bool {
 	if strings.Contains(ref.Message, want) {
 		return true
@@ -230,10 +209,6 @@ func refusalNames(ref *core.RefusalError, want string) bool {
 	return false
 }
 
-// TestRunRecordRefusesOversizeVerification proves the 32 MiB agent-input cap
-// reaches verification.json too: a padded-but-valid claims file over the cap
-// refuses bad-review-input instead of being parsed, and the run writes
-// nothing.
 func TestRunRecordRefusesOversizeVerification(t *testing.T) {
 	writeStoreBundle(t, "local-cap",
 		`{"schema_version":"1","body":"`+storeBody+`","approved":false,"comments":[]}`)
@@ -242,10 +217,6 @@ func TestRunRecordRefusesOversizeVerification(t *testing.T) {
 	checkShapeRefusal(t, "local-cap", "bad-review-input", "32 MiB agent-input cap", false)
 }
 
-// TestRunRecordArtifactValues pins the record artifact the read verbs trust:
-// every scalar comes from the bundle, never from an empty default. The oracle
-// for diff_sha256 is the shasum literal above.
-//
 //nolint:revive // every record.json field asserts inline against its oracle
 func TestRunRecordArtifactValues(t *testing.T) {
 	review := `{"schema_version":"1","body":"` + storeBody + `","approved":false,` +
@@ -300,8 +271,6 @@ func TestRunRecordArtifactValues(t *testing.T) {
 	}
 }
 
-// readRecord decodes a bundle's record.json as the reader sees it: a map of
-// wire keys, so the assertions cannot inherit the writer's Go types.
 func readRecord(t *testing.T, slug string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(".verdict/state/" + slug + "/record.json")
@@ -315,13 +284,8 @@ func readRecord(t *testing.T, slug string) map[string]any {
 	return rec
 }
 
-// TestRunRecordSigContract pins sig_version 1 as the manual defines it: the
-// lowercase SHA-1 of `path + "\n" + heading + "\n" + body` with every
-// whitespace run squashed to one space. The expected digests were taken with
-// `tr -s '[:space:]' ' ' | sed … | shasum -a 1`, not from the code under test.
 func TestRunRecordSigContract(t *testing.T) {
 	const (
-		// sha1("notes.txt Cited finding here with enough substance.")
 		inlineSig = "101d0761051f365731b9b857810c9b3603c50208"
 	)
 	review := `{"schema_version":"1","body":"` + storeBody + `\n\n### Watch\n\nProse under the watch heading.",` +
@@ -354,23 +318,11 @@ func sigsOf(entries map[string]map[string]any) []string {
 	return out
 }
 
-// TestRunRecordPriorMerge proves the re-post merge contract on a store that
-// already holds history: a re-reported finding keeps its sig (one entry, not
-// a twin), keeps the operator's status and firstSeen, advances lastSeen, and
-// keeps unknown keys; an unreported prior entry survives untouched; and a
-// genuinely new finding lands after the prior block.
-//
-// The store is deliberately ordered so the expected output is not the prior
-// order and not the review order: [prior inline, prior section, new inline].
-//
 //nolint:revive // the store assertions are the contract, kept in one legible block
 func TestRunRecordPriorMerge(t *testing.T) {
 	const (
-		// sha1("notes.txt Cited finding here with enough substance.")
-		priorSig = "101d0761051f365731b9b857810c9b3603c50208"
-		// sha1("notes.txt Second inline finding body for the store.")
-		newSig = "cec2c320fb7d7983e6271674e0f6af6718374758"
-		// priorOnlySig is an entry the delta review never mentions again.
+		priorSig     = "101d0761051f365731b9b857810c9b3603c50208"
+		newSig       = "cec2c320fb7d7983e6271674e0f6af6718374758"
 		priorOnlySig = "ffffffffffffffffffffffffffffffffffffffff"
 	)
 	prior := `[` +
@@ -429,11 +381,6 @@ func TestRunRecordPriorMerge(t *testing.T) {
 	}
 }
 
-// TestRunRecordDeltaReopen proves the delta-run rule: an addressed finding on
-// a path the incremental diff touches goes back to open, with the reopen on
-// the record. The prior entry is the only entry, so a run that drops the
-// prior store cannot pass.
-//
 //nolint:revive // the reopen assertions walk the history inline
 func TestRunRecordDeltaReopen(t *testing.T) {
 	const addressedSig = "cccccccccccccccccccccccccccccccccccccccc"
@@ -476,11 +423,6 @@ func TestRunRecordDeltaReopen(t *testing.T) {
 	}
 }
 
-// TestRunRecordFenceDemotion proves the suggestion rule: a suggestion that
-// carries a fence cannot render as a fenced block, so the comment is demoted
-// to the body (anchored false) with its suggestion text intact; a plain
-// suggestion stays inline and anchored, and never warns.
-//
 //nolint:gocognit,revive // the two legs assert anchor, suggestion, and warn inline
 func TestRunRecordFenceDemotion(t *testing.T) {
 	tests := []struct {
@@ -540,12 +482,6 @@ func mustJSON(t *testing.T, s string) string {
 	return string(raw)
 }
 
-// TestRunRecordKeepsFetchSnapshot proves the fetch-time artifact survives the
-// run untouched: hunks.tsv is what post/record validate anchors against, so a
-// merge that deletes or regenerates it destroys the pinned snapshot the
-// operator fetched. The fixture pre-seeds a snapshot whose row differs from
-// anything full.diff would derive (NEW 1-99, not 1-3), so a rebuild from the
-// diff is as visible as a deletion.
 func TestRunRecordKeepsFetchSnapshot(t *testing.T) {
 	const pinned = "notes.txt\tNEW\t1\t99\n"
 	writeStoreBundle(t, "local-snap",
@@ -567,23 +503,12 @@ func TestRunRecordKeepsFetchSnapshot(t *testing.T) {
 	}
 }
 
-// TestRunRecordAuthorityClaims pins the manual's authority rule —
-// "the script disposes, the agent proposes, the human vetoes": a bare
-// resolved[] sig records a history claim and never flips status; addressed
-// needs a VERIFIED claim with a verify command backed by a receipt for the
-// graded content; NOT VERIFIED reopens; anything else only logs a revalidation
-// event.
-//
 //nolint:gocognit,revive // the authority matrix asserts status and history inline
 func TestRunRecordAuthorityClaims(t *testing.T) {
 	const (
-		// sha1("notes.txt Cited finding here with enough substance.")
-		sig = "101d0761051f365731b9b857810c9b3603c50208"
-		// comment re-reports the finding so the run has an entry to flip.
+		sig     = "101d0761051f365731b9b857810c9b3603c50208"
 		comment = `{"path":"notes.txt","line":2,"body":"Cited finding here with enough substance."}`
 	)
-	// addressedPrior is a bundle that already carries the finding as
-	// addressed, for the re-open legs.
 	addressedPrior := `[{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,"anchored":true,` +
 		`"body":"Cited finding here with enough substance.","suggestion":null,"kb":[],` +
 		`"inBounds":true,"rigor":"walked","severity":"important","sig":"` + sig + `",` +
@@ -610,16 +535,11 @@ func TestRunRecordAuthorityClaims(t *testing.T) {
 			wantStatus: "addressed", wantEvent: "addressed", wantNote: "go test ./...",
 		},
 		{
-			// A hand-written claim with no verify receipt is attestation
-			// nobody observed: it only logs, however well-formed it is.
 			name:       "verified-without-receipt-only-logs",
 			claims:     `[{"sig":"` + sig + `","verdict":"VERIFIED","verifyCmd":"go test ./..."}]`,
 			wantStatus: "open", wantEvent: "revalidation", wantNote: "VERIFIED: go test ./...",
 		},
 		{
-			// The manual's evidence tuple is {sig, verdict, verifyCmd}: a
-			// VERIFIED claim naming no command proves nothing reproducible, so
-			// it only logs even with a passing receipt.
 			name:       "verified-without-verify-cmd-only-logs",
 			claims:     `[{"sig":"` + sig + `","verdict":"VERIFIED"}]`,
 			receipt:    true,
@@ -686,18 +606,10 @@ func lastHistory(t *testing.T, events []any) (string, string) {
 	return event, note
 }
 
-// TestRunRecordClaimsAllApplyInOneRun proves the claim kinds compose: two
-// verification claims and a triage claim in the same run each land on their
-// own finding. A run that stops after the first successful claim silently
-// drops the rest of the operator's claims, leaving a finding at its prior
-// status while the envelope reads as if every claim applied.
 func TestRunRecordClaimsAllApplyInOneRun(t *testing.T) {
 	const (
-		// sha1("notes.txt Cited finding here with enough substance.")
-		verifiedSig = "101d0761051f365731b9b857810c9b3603c50208"
-		// sha1("notes.txt Second inline finding body for the store.")
-		triagedSig = "cec2c320fb7d7983e6271674e0f6af6718374758"
-		// sha1("notes.txt Third inline finding body for the store.")
+		verifiedSig       = "101d0761051f365731b9b857810c9b3603c50208"
+		triagedSig        = "cec2c320fb7d7983e6271674e0f6af6718374758"
 		secondVerifiedSig = "8767c19ed9e1d2f5139277832aa7e7bb4507d448"
 	)
 	review := `{"schema_version":"1","body":"` + storeBody + `","approved":false,"comments":[` +
@@ -730,19 +642,10 @@ func TestRunRecordClaimsAllApplyInOneRun(t *testing.T) {
 	}
 }
 
-// TestRunRecordTriageRationaleFloor pins the triage claim gates the manual
-// states: a rationale at the floor flips the status, one rune short keeps the
-// prior status with a warn, and an unknown sig is ignored with a warn. A run
-// that flips on a short rationale writes a status the operator never
-// justified.
-//
 //nolint:revive // the three gates assert inline
 func TestRunRecordTriageRationaleFloor(t *testing.T) {
 	const (
-		// sha1("notes.txt Cited finding here with enough substance.")
-		sig = "101d0761051f365731b9b857810c9b3603c50208"
-		// rationaleFloor is exactly minRationaleRunes (30) runes;
-		// rationaleShort is one short of it.
+		sig            = "101d0761051f365731b9b857810c9b3603c50208"
 		rationaleFloor = "By design: the gate is the rul"
 		rationaleShort = "By design: the gate is the ru"
 	)
@@ -782,13 +685,8 @@ func TestRunRecordTriageRationaleFloor(t *testing.T) {
 	}
 }
 
-// TestRunRecordTriageCannotAddress pins that a rationale cannot buy
-// addressed: record refuses a triage[] claim for it, however long its
-// rationale, and writes nothing — addressed comes only from a VERIFIED claim
-// backed by a verify receipt.
 func TestRunRecordTriageCannotAddress(t *testing.T) {
 	const (
-		// sha1("notes.txt Cited finding here with enough substance.")
 		sig       = "101d0761051f365731b9b857810c9b3603c50208"
 		rationale = "Fixed in the follow-up commit; the boundary check now covers it."
 	)
@@ -804,7 +702,6 @@ func TestRunRecordTriageCannotAddress(t *testing.T) {
 	}
 }
 
-// problemText joins a refusal's problems for a substring check.
 func problemText(ref *core.RefusalError) string {
 	var b strings.Builder
 	for _, p := range ref.Problems {
@@ -813,11 +710,6 @@ func problemText(ref *core.RefusalError) string {
 	return b.String()
 }
 
-// TestRunRecordReceiptSigResolvesUniquely pins that a receipt's sig resolves
-// the way every claim sig does — against the store, unique or nothing. Two
-// stored findings share the receipt's 8-character prefix, so it names
-// neither and backs no claim; the full sig of the other finding backs no
-// claim on this one.
 func TestRunRecordReceiptSigResolvesUniquely(t *testing.T) {
 	const (
 		sigA = "1111111122222222222222222222222222222222"
@@ -833,8 +725,6 @@ func TestRunRecordReceiptSigResolvesUniquely(t *testing.T) {
 	}
 }
 
-// checkSharedPrefixReceipt stores two open findings, claims the first
-// VERIFIED beside a receipt naming receiptSig, and requires it stays open.
 func checkSharedPrefixReceipt(t *testing.T, sigA, sigB, receiptSig, wantWarn string) {
 	t.Helper()
 	entry := func(sig, body string) string {
@@ -861,14 +751,9 @@ func checkSharedPrefixReceipt(t *testing.T, sigA, sigB, receiptSig, wantWarn str
 	}
 }
 
-// TestRunRecordTriageClaimsCompose proves every triage claim in one run lands:
-// two claims on two findings both flip. A run that stops at the first success
-// silently drops the rest of the operator's triage.
 func TestRunRecordTriageClaimsCompose(t *testing.T) {
 	const (
-		// sha1("notes.txt Cited finding here with enough substance.")
-		firstSig = "101d0761051f365731b9b857810c9b3603c50208"
-		// sha1("notes.txt Second inline finding body for the store.")
+		firstSig  = "101d0761051f365731b9b857810c9b3603c50208"
 		secondSig = "cec2c320fb7d7983e6271674e0f6af6718374758"
 		rationale = "By design: the gate is the rul"
 	)
@@ -892,25 +777,17 @@ func TestRunRecordTriageClaimsCompose(t *testing.T) {
 	}
 }
 
-// TestRunRecordVerifiedNeedsReceipt pins the receipt rule: a VERIFIED claim
-// with a verify command flips only when verify-receipt.json — written by
-// `verdict verify` alone — shows exit 0, no timeout, the claim's command and
-// finding, and a content tree equal to the graded content's. Every other
-// receipt keeps the finding open, logs the claim, and warns with the reason.
 func TestRunRecordVerifiedNeedsReceipt(t *testing.T) {
 	const (
-		// sha1("notes.txt Cited finding here with enough substance.")
 		sig    = "101d0761051f365731b9b857810c9b3603c50208"
 		claims = `[{"sig":"` + sig + `","verdict":"VERIFIED","verifyCmd":"go test ./..."}]`
 		cmd    = "go test ./..."
 		tree   = storeTree
 		tail   = " — run verdict verify on the content this run grades, then land the claim again"
-		// forged is the outcome an agent can write into patch.json, the file
-		// it is told to write, without running anything.
 		forged = `{"verifyCmd":"go test ./...","verifyExit":0,"timedOut":false,"tree":"` + tree + `"}`
 	)
 	tests := []struct {
-		name, receipt, patch, wantStatus, wantWarn string // "" receipt/patch: none written; "" warn: none wanted
+		name, receipt, patch, wantStatus, wantWarn string
 	}{
 		{name: "receipt-on-graded-content-flips", receipt: toolReceipt(cmd, "", tree, 0, false), wantStatus: "addressed"},
 		{name: "receipt-for-this-sig-flips", receipt: toolReceipt(cmd, sig[:8], tree, 0, false), wantStatus: "addressed"},
@@ -952,8 +829,6 @@ func TestRunRecordVerifiedNeedsReceipt(t *testing.T) {
 			wantWarn: `VERIFIED claim for 101d0761 not applied (the verify receipt is unreadable: json: unknown field "extra")` + tail,
 		},
 		{
-			// A passing receipt with a second value after it is a damaged
-			// file, never the first value alone.
 			name: "trailing-data", receipt: toolReceipt(cmd, "", tree, 0, false) + `{"exit":0}`, wantStatus: "open",
 			wantWarn: "VERIFIED claim for 101d0761 not applied (the verify receipt is unreadable: " +
 				"trailing data after the receipt object)" + tail,
@@ -966,9 +841,6 @@ func TestRunRecordVerifiedNeedsReceipt(t *testing.T) {
 	}
 }
 
-// checkReceiptLeg records one VERIFIED claim beside the given tool receipt
-// and patch.json ("" writes neither) and checks the status, the warning, and
-// the logged claim.
 func checkReceiptLeg(t *testing.T, sig, claims, receipt, patch, wantStatus, wantWarn string) {
 	t.Helper()
 	slug := "local-vc"
@@ -991,8 +863,6 @@ func checkReceiptLeg(t *testing.T, sig, claims, receipt, patch, wantStatus, want
 	checkReceiptWarn(t, c.Warnings, entry, wantWarn)
 }
 
-// checkReceiptWarn proves an unbacked claim warns with its reason and lands
-// in history as a revalidation, and a backed one does not warn.
 func checkReceiptWarn(t *testing.T, warnings []string, entry map[string]any, wantWarn string) {
 	t.Helper()
 	if wantWarn == "" {
@@ -1012,14 +882,3 @@ func checkReceiptWarn(t *testing.T, warnings []string, entry map[string]any, wan
 		t.Errorf("last history = %q/%q, want the claim logged as a revalidation", event, note)
 	}
 }
-
-// TestRunRecordAnchorNormalization pins the anchor range normalizer on the
-// three shapes the manual calls out: a non-numeric anchor stays inline with a
-// warning, a reversed span is normalized before the hunk check (so a span
-// that is outside moves to the body), and a line 0 is outside like any other
-// uncontained anchor.
-//
-// The review lists the moved comments first, so the expected store order
-// (kept comments, then the moved ones) is not the input order: a merge that
-// keeps input order fails below.
-//

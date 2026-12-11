@@ -60,8 +60,6 @@ type watchState struct {
 	mu    sync.Mutex
 }
 
-// newWatchState snapshots every root. A canceled ctx stops the walk between
-// roots and bundles; the partial state is then never used.
 func newWatchState(ctx context.Context, layer *Layer) *watchState {
 	w := &watchState{layer: layer, roots: map[string]rootWatch{}}
 	for _, root := range layer.roots {
@@ -89,7 +87,6 @@ func (w *watchState) primeRoot(ctx context.Context, root Root) rootWatch {
 	return state
 }
 
-// primeBundles snapshots every listed bundle until ctx is canceled.
 func (w *watchState) primeBundles(ctx context.Context, root Root, bundles map[string]bundleWatch) {
 	names, err := w.bundleNames(root)
 	if err != nil {
@@ -121,8 +118,6 @@ func (w *watchState) statMark(path string) dirMark {
 	return dirMark{mtime: info.ModTime().UnixNano(), ok: true}
 }
 
-// bundleNames lists the root's bundles through the layer's confined store
-// gate: a home outside the served root watches no bundles at all.
 func (w *watchState) bundleNames(root Root) ([]string, error) {
 	entries, err := w.layer.readStore(root)
 	if err != nil {
@@ -390,7 +385,6 @@ func (l *Layer) evictBundles(root string, names []string) {
 // reads the bundles after it returns sees every write the watcher will not
 // report, and a write after it returns is always reported: no write can land
 // between the caller's read and a baseline taken later on the goroutine.
-// The snapshot walks the state directories, so Changes does I/O.
 func (l *Layer) Changes(ctx context.Context) <-chan Change {
 	out := make(chan Change, changeBufferSize)
 	if l.noWatch {

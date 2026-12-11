@@ -18,9 +18,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Evidence bundle inputs, the manifest role that turns a context source into
-// requirements, the warning bound record prints, and the JSONPaths the evidence
-// problems address.
 const (
 	hunkIndexSuffix   = "/hunks.tsv"
 	contextTextSuffix = "/context.txt"
@@ -38,8 +35,6 @@ const (
 	specQuotePath     = "$.spec_checks[%d].evidence.quote"
 )
 
-// Evidence messages. Every sentence names the exact bundle fact the agent has
-// to change, because it is also the repair problem text.
 const (
 	msgEvidenceDrift         = "hunks.tsv disagrees with full.diff (hunk-index-drift); receipts were checked against the diff"
 	msgQuoteMismatch         = "finding %d quote does not match full.diff at %s:%d (%s)"
@@ -72,8 +67,6 @@ const (
 	fixSpecNoEvidence = `delete the row's "evidence" object and say why in "note"`
 )
 
-// checkBundleEvidence uses the same evidence pass as the bundle checker so the
-// receipt and the decision agree about what the bundle proves.
 func (st *state) checkBundleEvidence() *evidencePass {
 	pass := collectEvidence(st.dir, st.review, st.effective.AnchoredDiagram())
 	st.diagram = pass.diagram
@@ -85,8 +78,6 @@ func (st *state) checkBundleEvidence() *evidencePass {
 	return pass
 }
 
-// evidenceOutcome keeps the complete problem list so the checker can count
-// every error before capping what it shows.
 type evidenceOutcome struct {
 	receipt  *core.EvidenceReceipt
 	problems []Problem
@@ -104,17 +95,12 @@ func collectEvidence(dir string, review *jq.Obj, diagrams bool) *evidencePass {
 	return pass
 }
 
-// addExecutionProblem puts the execution error first so the receipt's approval
-// reason names it even when warnings precede it or the list is full.
 func (p *evidencePass) addExecutionProblem(execution *panelcore.Execution) {
 	if problem := execution.EvidenceProblem(); problem != nil {
 		p.problems = slices.Insert(p.problems, 0, *problem)
 	}
 }
 
-// phaseEvidenceOf runs the evidence pass over normalized review bytes. Bytes
-// that do not decode carry no findings to verify, so the checker's own
-// invalid-json problem stands alone and the evidence half is empty.
 func phaseEvidenceOf(dir string, normalized []byte, discovery bool) evidenceOutcome {
 	doc, err := jq.DecodeOrdered(normalized)
 	if err != nil {
@@ -135,8 +121,6 @@ func phaseEvidenceOf(dir string, normalized []byte, discovery bool) evidenceOutc
 	return evidenceOutcome{receipt: pass.result(), problems: pass.problems}
 }
 
-// evidencePass carries one pass: the parsed bundle bytes, the review document,
-// and the outcomes the receipt and problem list are built from.
 type evidencePass struct {
 	review    *jq.Obj
 	idx       *evidence.DiffIndex
@@ -154,9 +138,6 @@ type evidencePass struct {
 	unkeyable bool
 }
 
-// newEvidencePass reads the bundle bytes: full.diff parsed once into the A2
-// line index, the hunks.tsv drift check, the reviewed head and diff digest, and
-// the captured run state that carries spec_coverage_min and the block clauses.
 func newEvidencePass(dir string, review *jq.Obj) *evidencePass {
 	diff, err := noblock.ReadFile(dir + diffSuffix)
 	pass := &evidencePass{
@@ -166,7 +147,6 @@ func newEvidencePass(dir string, review *jq.Obj) *evidencePass {
 		run:    bundleRunState(dir),
 		idx:    evidence.IndexDiff(diff),
 	}
-	// An unreadable diff has no digest, so no record can read as fresh over it.
 	if err == nil {
 		pass.sha = sha256Hex(diff)
 	}
@@ -174,8 +154,6 @@ func newEvidencePass(dir string, review *jq.Obj) *evidencePass {
 	return pass
 }
 
-// bundleRunState reads the run state the bundle pinned, or nil when it pinned
-// none: an unpinned bundle carries no captured policy to enforce.
 func bundleRunState(dir string) *config.RunState {
 	rs, found, err := config.ReadRunState(dir)
 	if err != nil || !found {
@@ -184,8 +162,6 @@ func bundleRunState(dir string) *config.RunState {
 	return rs
 }
 
-// hunkIndexDrift reports whether the fetch-time hunks.tsv snapshot disagrees
-// with full.diff. A missing snapshot asserts nothing, so it never drifts.
 func hunkIndexDrift(dir string, diff []byte) bool {
 	rows, err := hunks.Load(dir)
 	if err != nil || len(rows) == 0 {
@@ -194,16 +170,6 @@ func hunkIndexDrift(dir string, diff []byte) bool {
 	return evidence.HasHunkIndexDrift(diff, rows)
 }
 
-// classifyGating marks the findings that would block approval on their own:
-// severity at or above the approval tier, or named by a captured block clause.
-// Only a gated finding's evidence gap withholds approval; the rest stay
-// warnings.
-//
-// The severity leg skips a finding the merge will withhold — an excluded path
-// or a suppression receipt — because a withheld finding is invisible to the
-// decision, which is what decides whether the hunk receipts are still owed. A
-// finding a clause names keeps gating whatever withholds it: the decision's
-// clause leg reads the unfiltered set, so that finding can still block.
 func (p *evidencePass) classifyGating() {
 	findings := reviewdoc.Findings(p.review)
 	p.gating = make([]bool, len(findings))
@@ -221,10 +187,6 @@ func (p *evidencePass) classifyGating() {
 	}
 }
 
-// clauseNamed returns the finding views a captured block clause names, keyed by
-// their locator fields. It reads the same clause table the merge reads, so a
-// clause naming an informational finding still makes that finding gate its
-// evidence.
 func (p *evidencePass) clauseNamed(findings []any) map[string]bool {
 	if p.run == nil || p.run.Resolved == nil {
 		return nil
@@ -243,8 +205,6 @@ func (p *evidencePass) clauseNamed(findings []any) map[string]bool {
 	return named
 }
 
-// findingViewOf adapts one review finding to the compliance shape. A review
-// finding is open until a triage claim settles it, which happens later.
 func findingViewOf(m *jq.Obj) config.FindingView {
 	path, _ := m.Get(fieldPath)
 	category, _ := m.Get(fieldCategory)
@@ -257,20 +217,15 @@ func findingViewOf(m *jq.Obj) config.FindingView {
 	}
 }
 
-// findingViewKey identifies one finding by the fields a clause reads.
 func findingViewKey(m *jq.Obj) string {
 	view := findingViewOf(m)
 	return findingViewKeyOf(&view)
 }
 
-// findingViewKeyOf renders the clause-relevant fields as one map key.
 func findingViewKeyOf(view *config.FindingView) string {
 	return view.Path + "\x00" + view.Category + "\x00" + view.Severity + "\x00" + view.Status
 }
 
-// checkQuotes verifies every finding's quote and stamps the standing S4 stores
-// in place of S1's constant unchecked write. The mismatch reason stays in the
-// receipt; the enum carries only verified or unverified.
 func (p *evidencePass) checkQuotes() {
 	findings := reviewdoc.Findings(p.review)
 	p.quotes = make([]core.EvidenceQuote, 0, len(findings))
@@ -283,8 +238,6 @@ func (p *evidencePass) checkQuotes() {
 	}
 }
 
-// checkOneQuote verifies and stamps one finding, adding its problem when the
-// quote does not verify.
 func (p *evidencePass) checkOneQuote(index int, m *jq.Obj) {
 	req := findingQuoteRequest(m)
 	res := evidence.MatchQuote(p.idx, req)
@@ -337,10 +290,6 @@ func translatedAnchor(req evidence.QuoteRequest, res evidence.QuoteResult) (lo, 
 	return res.MatchFrom, res.MatchFrom
 }
 
-// quoteMessage names the line and the machine reason the quote failed, then
-// where the quote does sit when that tells the repair whether the line number
-// or the text is wrong. A finding that wrote an unknown side gets no location:
-// the side the matcher defaults to must not answer for it.
 func (p *evidencePass) quoteMessage(
 	index int, m *jq.Obj, req evidence.QuoteRequest, res evidence.QuoteResult,
 ) string {
@@ -355,8 +304,6 @@ func (p *evidencePass) quoteMessage(
 	return msg + QuoteWhereabouts(p.idx, req, res.Reason, req.Path)
 }
 
-// unknownSide reports whether the finding wrote a side that is neither one. An
-// absent side means RIGHT, so it is known.
 func unknownSide(m *jq.Obj) bool {
 	side, _ := m.Get(fieldSide)
 	return side != nil && side != evidence.SideRight && side != evidence.SideLeft
@@ -384,8 +331,6 @@ func QuoteWhereabouts(idx *evidence.DiffIndex, req evidence.QuoteRequest, reason
 	return where + fmt.Sprintf(msgQuoteNearestOf, loc.Matches)
 }
 
-// quoteFix states the repair for the reason: a text mismatch re-quotes the
-// line, and a non-checkable anchor moves to the diff.
 func quoteFix(reason string) string {
 	if core.QuoteProblemCode(reason) == core.ProblemCodeQuoteMismatch {
 		return fixQuoteMismatch
@@ -393,8 +338,6 @@ func quoteFix(reason string) string {
 	return fixQuoteAnchor
 }
 
-// gatingLevel is error for a finding that would gate and warning for one that
-// never could: a warning never withholds approval.
 func (p *evidencePass) gatingLevel(index int) string {
 	if index < len(p.gating) && p.gating[index] {
 		return core.ProblemLevelError
@@ -402,10 +345,6 @@ func (p *evidencePass) gatingLevel(index int) string {
 	return core.ProblemLevelWarning
 }
 
-// quoteLevel is gatingLevel with one carve-out: a quote the bundle cannot check
-// at all, because the path is not in full.diff, stays a warning. The reviewer
-// has no repair but deleting a finding worth reporting, and an unverified
-// finding never gates on its own, so the escalation would only silence it.
 func (p *evidencePass) quoteLevel(index int, res evidence.QuoteResult) string {
 	if res.Reason == evidence.ReasonPathNotInBundle {
 		return core.ProblemLevelWarning
@@ -413,8 +352,6 @@ func (p *evidencePass) quoteLevel(index int, res evidence.QuoteResult) string {
 	return p.gatingLevel(index)
 }
 
-// canonicalSide publishes the side the matcher actually reads: an absent side
-// means RIGHT, and an unknown side reads as RIGHT too.
 func canonicalSide(side string) string {
 	if side == evidence.SideLeft {
 		return evidence.SideLeft
@@ -422,15 +359,12 @@ func canonicalSide(side string) string {
 	return evidence.SideRight
 }
 
-// intField reads one integer field, zero when it is absent or not a number.
 func intField(m *jq.Obj, key string) int {
 	value, _ := m.Get(key)
 	n, _ := jq.IntOf(value)
 	return n
 }
 
-// checkReceipts verifies the receipts and, when nothing else already withholds
-// approval, requires a matched receipt for every non-exempt changed hunk.
 func (p *evidencePass) checkReceipts() {
 	rows := reviewdoc.ReceiptsTyped(p.review)
 	inputs := make([]evidence.ReceiptInput, len(rows))
@@ -442,9 +376,6 @@ func (p *evidencePass) checkReceipts() {
 	p.unkeyableDiffProblem()
 }
 
-// unkeyableDiffProblem reports a diff whose hunks carry no receipt key at all:
-// a path with a tab or newline cannot be written as a hunks.tsv row, so full
-// coverage of zero keys would certify a bundle nobody could read.
 func (p *evidencePass) unkeyableDiffProblem() {
 	if p.idx.HunkCount() == 0 || p.receipts.Total > 0 || p.receipts.Exempt > 0 {
 		return
@@ -453,9 +384,6 @@ func (p *evidencePass) unkeyableDiffProblem() {
 	p.add(receiptsPath, core.ProblemCodeReceiptMissing, core.ProblemLevelError, msgReceiptsUnkeyable, fixReceiptKeys)
 }
 
-// receiptProblems reports the receipt shortfall and every receipt that does not
-// verify. A gated run reports them as warnings: they are stored and shaped, but
-// findings already withhold the approval.
 func (p *evidencePass) receiptProblems() {
 	level := p.receiptLevel()
 	for _, key := range p.receipts.Missing {
@@ -467,8 +395,6 @@ func (p *evidencePass) receiptProblems() {
 	}
 }
 
-// receiptLevel is error while receipts are the last thing withholding approval
-// and warning once the findings already do.
 func (p *evidencePass) receiptLevel() string {
 	if p.needsReceipts() {
 		return core.ProblemLevelError
@@ -476,13 +402,10 @@ func (p *evidencePass) receiptLevel() string {
 	return core.ProblemLevelWarning
 }
 
-// needsReceipts reports whether a matched receipt per hunk is the only thing
-// still withholding approval: no gating finding and no spec check that failed.
 func (p *evidencePass) needsReceipts() bool {
 	return !p.anyGating() && !reviewdoc.HasSpecFailure(p.review)
 }
 
-// anyGating reports whether any finding would withhold approval on its own.
 func (p *evidencePass) anyGating() bool {
 	for _, gating := range p.gating {
 		if gating {
@@ -492,8 +415,6 @@ func (p *evidencePass) anyGating() bool {
 	return false
 }
 
-// receiptProblem adds the problem for one receipt that does not verify. A
-// duplicate row whose hunk another receipt already covers stays a warning.
 func (p *evidencePass) receiptProblem(check *evidence.ReceiptCheck) {
 	level := p.receiptLevel()
 	if check.Matched || check.Reason == "" {
@@ -515,12 +436,6 @@ func (p *evidencePass) receiptProblem(check *evidence.ReceiptCheck) {
 	}
 }
 
-// checkDiagram settles the review's optional behavioral diagram against the
-// pinned diff: every node and edge quote runs through the same A2 matcher the
-// spec checks answer to, an unverified element is dropped, and a diagram whose
-// verified fraction falls under [diagram.MinVerifiedPercent] is omitted whole.
-// Nothing here withholds approval — a diagram is decoration, and its outcome is
-// the receipt's counts plus at most one block or one line in the body.
 func (p *evidencePass) checkDiagram() {
 	if p.review == nil {
 		return
@@ -537,12 +452,6 @@ func (p *evidencePass) checkDiagram() {
 	p.diagram = diagram.Settle(p.idx, diagramRequest(m))
 }
 
-// diagramRequest decodes the diagram object field by field. A value of the
-// wrong JSON type reads as its zero value rather than discarding the block:
-// a malformed node or edge still counts as supplied and then fails
-// verification, so the receipt's arithmetic stays honest and one bad field
-// costs one element, never the picture. The shape checker has already warned
-// about every such field.
 func diagramRequest(m *jq.Obj) *core.ReviewDiagram {
 	req := &core.ReviewDiagram{Type: objString(m, fieldType), Title: objString(m, fieldTitle)}
 	for _, item := range objArray(m, fieldNodes) {
@@ -561,8 +470,6 @@ func diagramRequest(m *jq.Obj) *core.ReviewDiagram {
 	return req
 }
 
-// diagramEvidence decodes one element's quote in the spec_checks shape. A
-// line that is not an integer reads as 0, which no quote verifies against.
 func diagramEvidence(el *jq.Obj) core.SpecEvidence {
 	anchor := asObj(objGet(el, fieldEvidence))
 	ev := core.SpecEvidence{Path: objString(anchor, fieldPath), Quote: objString(anchor, fieldQuote)}
@@ -572,7 +479,6 @@ func diagramEvidence(el *jq.Obj) core.SpecEvidence {
 	return ev
 }
 
-// asObj returns v as an object, or nil when it is anything else.
 func asObj(v any) *jq.Obj {
 	if m, ok := v.(*jq.Obj); ok {
 		return m
@@ -580,7 +486,6 @@ func asObj(v any) *jq.Obj {
 	return nil
 }
 
-// objGet reads one key from an object that may be nil.
 func objGet(m *jq.Obj, key string) any {
 	if m == nil {
 		return nil
@@ -589,7 +494,6 @@ func objGet(m *jq.Obj, key string) any {
 	return v
 }
 
-// objString reads one string field, or "" when it is absent or not a string.
 func objString(m *jq.Obj, key string) string {
 	if s, ok := objGet(m, key).(string); ok {
 		return s
@@ -597,7 +501,6 @@ func objString(m *jq.Obj, key string) string {
 	return ""
 }
 
-// objArray reads one array field, or nil when it is absent or not an array.
 func objArray(m *jq.Obj, key string) []any {
 	if items, ok := objGet(m, key).([]any); ok {
 		return items
@@ -605,8 +508,6 @@ func objArray(m *jq.Obj, key string) []any {
 	return nil
 }
 
-// checkSpec verifies the checklist when the bundle carries spec sources. A
-// bundle without a spec role has no checklist, so nothing is required of it.
 func (p *evidencePass) checkSpec() {
 	blocks := specBlocks(p.dir)
 	if len(blocks) == 0 {
@@ -629,9 +530,6 @@ func (p *evidencePass) checkSpec() {
 	p.specProblems(&cov)
 }
 
-// specProblems reports every check that does not verify and every enumerated
-// item no check covers. Coverage below the threshold is that shortfall, so it
-// needs no second problem.
 func (p *evidencePass) specProblems(cov *evidence.SpecCoverage) {
 	for i := range cov.Checks {
 		p.specProblem(&cov.Checks[i])
@@ -643,10 +541,6 @@ func (p *evidencePass) specProblems(cov *evidence.SpecCoverage) {
 	}
 }
 
-// specUnmetProblem reports a requirement the review grades as not implemented.
-// The row is valid — it needs no diff line, precisely because nothing in the
-// diff implements it — so the status itself is the finding, and approval
-// withholds on it through the spec-failure list.
 func (p *evidencePass) specUnmetProblem(check *evidence.SpecCheckResult) {
 	if !check.Valid || check.Status != evidence.SpecStatusUnmet {
 		return
@@ -655,9 +549,6 @@ func (p *evidencePass) specUnmetProblem(check *evidence.SpecCheckResult) {
 	p.add(problem.Path, problem.Code, problem.Level, problem.Message, problem.Fix)
 }
 
-// specProblem adds one invalid check's problem: an unknown item, non-code
-// evidence, a quote that does not match the cited code, or evidence on a row
-// whose status has no diff line to cite.
 func (p *evidencePass) specProblem(check *evidence.SpecCheckResult) {
 	if check.Valid {
 		return
@@ -684,9 +575,6 @@ func (p *evidencePass) specProblem(check *evidence.SpecCheckResult) {
 	}
 }
 
-// specNotCodeMessage names the cited path and says which way it fails A8b: a
-// test-output path is named as such, a path the diff does not carry is named as
-// absent, and an ambiguous one is named as matching several diff sections.
 func (p *evidencePass) specNotCodeMessage(check *evidence.SpecCheckResult) string {
 	path := p.specEvidencePath(check.Index)
 	switch check.QuoteReason {
@@ -699,8 +587,6 @@ func (p *evidencePass) specNotCodeMessage(check *evidence.SpecCheckResult) strin
 	}
 }
 
-// specEvidencePath is the path one spec check cites, empty when the review
-// carries no row at that index.
 func (p *evidencePass) specEvidencePath(index int) string {
 	rows := reviewdoc.SpecChecksTyped(p.review)
 	if index < len(rows) {
@@ -709,7 +595,6 @@ func (p *evidencePass) specEvidencePath(index int) string {
 	return ""
 }
 
-// specMismatchMessage names the cited code location and the failure reason.
 func (p *evidencePass) specMismatchMessage(check *evidence.SpecCheckResult) string {
 	rows := reviewdoc.SpecChecksTyped(p.review)
 	if check.Index < len(rows) {
@@ -718,9 +603,6 @@ func (p *evidencePass) specMismatchMessage(check *evidence.SpecCheckResult) stri
 	return fmt.Sprintf(msgSpecMismatch, check.Item, "", 0)
 }
 
-// coverageMin is the captured spec threshold, falling back to the built-in
-// default when the pinned config carries no positive percentage: a captured
-// zero would silently disable the rule the operator believes is enforced.
 func (p *evidencePass) coverageMin() int {
 	if p.run != nil && p.run.Resolved != nil {
 		if captured := p.run.Resolved.Defaults.Values.SpecCoverageMin; captured > 0 {
@@ -730,9 +612,6 @@ func (p *evidencePass) coverageMin() int {
 	return evidence.DefaultSpecCoverageMin
 }
 
-// specBlocks returns the context.txt blocks whose manifest role is spec, in
-// file order, indexed by their position in the file. A bundle with no spec
-// source yields no block and therefore no checklist.
 func specBlocks(dir string) []evidence.SpecBlock {
 	raw, err := noblock.ReadFile(dir + contextTextSuffix)
 	if err != nil {
@@ -749,10 +628,6 @@ func specBlocks(dir string) []evidence.SpecBlock {
 	return blocks
 }
 
-// specSources returns the source name of every context.txt block whose manifest
-// role is spec, in context.json order. The renderer names them, so a reader of
-// the body knows what the checklist graded the change against. A bundle with no
-// spec source yields nothing, and nothing about the body moves.
 func specSources(dir string) []string {
 	var sources []string
 	for _, entry := range readcommon.ContextEntries(dir) {
@@ -763,7 +638,6 @@ func specSources(dir string) []string {
 	return sources
 }
 
-// contextRoles maps each manifest source to its role.
 func contextRoles(dir string) map[string]string {
 	entries := readcommon.ContextEntries(dir)
 	roles := make(map[string]string, len(entries))
@@ -773,15 +647,11 @@ func contextRoles(dir string) map[string]string {
 	return roles
 }
 
-// contextBlock is one fenced context.txt block: the source line the fetch
-// writer put first, and the file bytes behind it.
 type contextBlock struct {
 	source string
 	body   string
 }
 
-// parseContextBlocks splits context.txt on its untrusted fences. The first
-// content line of each block is the source name the manifest keys.
 func parseContextBlocks(text string) []contextBlock {
 	const (
 		openPrefix  = "<<<UNTRUSTED "
@@ -804,7 +674,6 @@ func parseContextBlocks(text string) []contextBlock {
 	return blocks
 }
 
-// contextBlockOf turns one block's collected lines into its source and body.
 func contextBlockOf(lines []string) contextBlock {
 	if len(lines) == 0 {
 		return contextBlock{}
@@ -812,11 +681,6 @@ func contextBlockOf(lines []string) contextBlock {
 	return contextBlock{source: lines[0], body: strings.Join(lines[1:], newline)}
 }
 
-// result assembles the receipt. Insufficiency is exactly the presence of a
-// problem that blocks the evidence, among all of them: every level is set at
-// its emission site from the gating decision, so the receipt cannot disagree
-// with the problems the agent would be shown. An unmet row withholds through
-// the decision's spec-failure list instead — see [core.Problem.BlocksEvidence].
 func (p *evidencePass) result() *core.EvidenceReceipt {
 	listed, omitted := core.ListProblems(p.problems)
 	return &core.EvidenceReceipt{
@@ -832,9 +696,6 @@ func (p *evidencePass) result() *core.EvidenceReceipt {
 	}
 }
 
-// gapList is every listed gap sentence, errors first: the decision names the
-// first gap as its reason, and a warning may never speak for a refusal. The
-// hunks.tsv drift sentence follows the errors.
 func (p *evidencePass) gapList(listed []Problem) []string {
 	out := make([]string, 0, len(listed))
 	var warnings []string
@@ -855,8 +716,6 @@ func (p *evidencePass) gapList(listed []Problem) []string {
 	return append(out, warnings...)
 }
 
-// insufficient reports whether any evidence problem blocks: only an error
-// withholds approval.
 func (p *evidencePass) insufficient() bool {
 	for i := range p.problems {
 		if p.problems[i].BlocksEvidence() {
@@ -866,7 +725,6 @@ func (p *evidencePass) insufficient() bool {
 	return false
 }
 
-// receiptSummary renders the receipt coverage for the receipt.
 func (p *evidencePass) receiptSummary() core.EvidenceReceipts {
 	return core.EvidenceReceipts{
 		Total:    p.receipts.Total,
@@ -876,7 +734,6 @@ func (p *evidencePass) receiptSummary() core.EvidenceReceipts {
 	}
 }
 
-// specSummary renders the checklist coverage for the receipt.
 func (p *evidencePass) specSummary() core.EvidenceSpec {
 	if p.spec == nil {
 		return core.EvidenceSpec{Met: true}
@@ -889,9 +746,6 @@ func (p *evidencePass) specSummary() core.EvidenceSpec {
 	}
 }
 
-// add records one problem in the level the emission site decided. The pass
-// keeps every one: the verdict reads them all, and only the lists built from
-// them are capped.
 func (p *evidencePass) add(path, code, level, message, fix string) {
 	p.problems = append(p.problems, Problem{
 		Path:    path,

@@ -11,10 +11,6 @@ import (
 	"time"
 )
 
-// setGroup starts the child as the leader of a process group of its own, or,
-// with session, of a session of its own (and so of its group, the group id
-// its pid either way): the group kill and sweep reach it the same way, and a
-// new session has no controlling terminal.
 func setGroup(cmd *osexec.Cmd, session bool) error {
 	if session {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -37,18 +33,8 @@ func killGroup(cmd *osexec.Cmd) error {
 	return nil
 }
 
-// terminatePoll is the gap between two liveness reads while a grace period
-// runs out.
 const terminatePoll = 25 * time.Millisecond
 
-// terminateGroup ends one process group. A zero grace keeps the posture every
-// verb but the agent launcher has: SIGKILL the group at once. A positive grace
-// asks the whole group to stop with SIGTERM — the group, because signaling one
-// pid would leave the agent's own children running — and escalates to SIGKILL
-// only when the group is still there at the end of it. ESRCH ends the wait
-// immediately, so a child that honors the stop signal costs no grace at all. A
-// group that emptied inside its grace is signaled no further. The caller holds
-// the leader uncollected ([heldLeader]), so the group id is still its own.
 func terminateGroup(cmd *osexec.Cmd, grace time.Duration) {
 	if cmd.Process == nil {
 		return
@@ -59,16 +45,10 @@ func terminateGroup(cmd *osexec.Cmd, grace time.Duration) {
 	_ = killGroup(cmd) //nolint:errcheck // no process left to report a kill failure to
 }
 
-// signalStop asks the whole group to stop, reporting whether the signal was
-// delivered: a group that is already gone needs no escalation either.
 func signalStop(cmd *osexec.Cmd) bool {
 	return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) == nil
 }
 
-// groupOutlived reports whether the process group still has a process when the
-// grace period runs out ([membersLeft]). The poll is a plain sleep, not a
-// context wait: the escalation and the orphan sweep must happen whether or not
-// a caller is still listening.
 func groupOutlived(leader *os.Process, grace time.Duration) bool {
 	deadline := time.Now().Add(grace)
 	for {
@@ -83,8 +63,6 @@ func groupOutlived(leader *os.Process, grace time.Duration) bool {
 	}
 }
 
-// sweepOrphans ends what still runs in an exited leader's group once
-// sweepGrace is over.
 func sweepOrphans(cmd *osexec.Cmd) bool {
 	if cmd.Process == nil || !groupOutlived(cmd.Process, sweepGrace) {
 		return false
@@ -104,7 +82,7 @@ func waitStatusOf(exitErr *osexec.ExitError) (waitStatus, bool) {
 	return waitStatus{status: ws.ExitStatus()}, true
 }
 
-// TrimTail matches shell command substitution: strip trailing newlines.
+// TrimTail strips trailing newlines, as shell command substitution does.
 func TrimTail(s string) string {
 	return strings.TrimRight(s, "\n")
 }

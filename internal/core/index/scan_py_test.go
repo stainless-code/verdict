@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// pyDeclSource is one Python file carrying every declaration and import form
-// the scanner records, written one line per element.
 var pyDeclSource = strings.Join([]string{
 	`# leading comment`,
 	`import os, sys as system`,
@@ -41,8 +39,6 @@ var pyDeclSource = strings.Join([]string{
 	`lam = lambda v: v + 1`,
 }, "\n")
 
-// TestScanPythonDeclarations proves `def`, `async def`, and `class` at every
-// indent, each method qualified by its class, and each import binding.
 func TestScanPythonDeclarations(t *testing.T) {
 	t.Parallel()
 	s := scanFile(t, langPython, pyDeclSource)
@@ -65,8 +61,6 @@ func TestScanPythonDeclarations(t *testing.T) {
 	})
 }
 
-// TestScanPythonCallSites proves the call and attribute sites of the same file,
-// including the two inside its f-strings.
 func TestScanPythonCallSites(t *testing.T) {
 	t.Parallel()
 	s := scanFile(t, langPython, pyDeclSource)
@@ -80,8 +74,6 @@ func TestScanPythonCallSites(t *testing.T) {
 	})
 }
 
-// TestScanPythonTripleQuotes proves a triple-quoted body and a comment never
-// declare or call anything, at top level and inside a function.
 func TestScanPythonTripleQuotes(t *testing.T) {
 	t.Parallel()
 	src := strings.Join([]string{
@@ -101,8 +93,6 @@ func TestScanPythonTripleQuotes(t *testing.T) {
 	assertRefs(t, s.Refs, []ref{{Name: "helper", Kind: KindCall, Line: 10, Col: 12}})
 }
 
-// TestScanPythonNestedScopes proves a class in a class, a function in a
-// method, and a later method's indent all resolve to the right receiver.
 func TestScanPythonNestedScopes(t *testing.T) {
 	t.Parallel()
 	src := strings.Join([]string{
@@ -136,8 +126,6 @@ func TestScanPythonNestedScopes(t *testing.T) {
 	})
 }
 
-// TestScanPythonContinuations proves a bracketed or backslashed line keeps
-// reading one statement, and that the line after it starts a new one.
 func TestScanPythonContinuations(t *testing.T) {
 	t.Parallel()
 	src := strings.Join([]string{
@@ -161,7 +149,6 @@ func TestScanPythonContinuations(t *testing.T) {
 	})
 }
 
-// TestScanPythonRefCap proves the per-file cap truncates and says so.
 func TestScanPythonRefCap(t *testing.T) {
 	t.Parallel()
 	s := parseShard("blob", []byte("a()\nb()\nc()\n"), langPython, 2)
@@ -173,8 +160,6 @@ func TestScanPythonRefCap(t *testing.T) {
 	}
 }
 
-// FuzzScanPython proves the scanner survives any bytes, records only positions
-// inside the file, and terminates.
 func FuzzScanPython(f *testing.F) {
 	f.Add(pyDeclSource)
 	f.Add("f\"{a(b)}\"\n")
@@ -187,9 +172,6 @@ func FuzzScanPython(f *testing.F) {
 	})
 }
 
-// TestScanPythonFStringEscapedBraces proves `{{` and `}}` are literal text: an
-// escaped pair never opens an interpolation, and the pair around an expression
-// never swallows it.
 func TestScanPythonFStringEscapedBraces(t *testing.T) {
 	t.Parallel()
 	src := strings.Join([]string{
@@ -209,9 +191,6 @@ func TestScanPythonFStringEscapedBraces(t *testing.T) {
 	})
 }
 
-// TestScanPythonRawStringEscapedQuote proves a backslash still guards the quote
-// in a raw string: `r'[\'"]'` is one literal, so the declarations and calls
-// after it are read at their own lines.
 func TestScanPythonRawStringEscapedQuote(t *testing.T) {
 	t.Parallel()
 	src := strings.Join([]string{

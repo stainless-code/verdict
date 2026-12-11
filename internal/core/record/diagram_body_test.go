@@ -11,26 +11,19 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// diagramReview is one clean review over bundle()'s diff carrying the named
-// diagram block, with the receipt that diff requires.
 func diagramReview(diagram string) string {
 	return `{"schema_version":"1","summary":"Behavior diagram probe.","findings":[],` +
 		`"receipts":[{"hunk":"notes.txt\tNEW\t1\t3","quote":"new line"}]` + diagram + `}`
 }
 
-// anchoredReview is the diagram every body case starts from: one node and one
-// edge, both quoting the changed line the bundle carries.
 const anchoredReview = `,"diagram":{"type":"sequence","title":"Record flow",` +
 	`"nodes":[{"id":"a","label":"Caller","evidence":{"path":"notes.txt","line":2,"quote":"new line"}},` +
 	`{"id":"b","label":"Service","evidence":{"path":"notes.txt","line":3,"quote":"bottom"}}],` +
 	`"edges":[{"from":"a","to":"b","label":"calls","evidence":{"path":"notes.txt","line":2,"quote":"new line"}}]}`
 
-// forgedReview is the same shape with every quote the diff does not carry.
 const forgedReview = `,"diagram":{"type":"flow",` +
 	`"nodes":[{"id":"a","label":"Caller","evidence":{"path":"notes.txt","line":2,"quote":"forged line"}}]}`
 
-// runDiagram records one bundle carrying the named block and returns the
-// response. anchored is the knob value the request runs with.
 func runDiagram(t *testing.T, name, slug, diagram, anchored string) *recordcore.Response {
 	t.Helper()
 	bundle(t, slug, diagramReview(diagram))
@@ -44,8 +37,6 @@ func runDiagram(t *testing.T, name, slug, diagram, anchored string) *recordcore.
 	return resp
 }
 
-// TestRecordBodyCarriesTheVerifiedDiagram proves the knob is the whole gate and
-// that the body carries the verified block with the counts the receipt stores.
 func TestRecordBodyCarriesTheVerifiedDiagram(t *testing.T) {
 	resp := runDiagram(t, "anchored", "local-anchored", anchoredReview, core.FlagOn)
 	bodyContains(t, resp.Body,
@@ -59,7 +50,6 @@ func TestRecordBodyCarriesTheVerifiedDiagram(t *testing.T) {
 	if got := resp.Data.Evidence.Diagram; got == nil || *got != want {
 		t.Errorf("evidence.diagram = %+v, want the settled 3/3 sequence receipt %+v", got, want)
 	}
-	// record.json persists the same receipt, so a later reader never re-guesses.
 	raw, err := os.ReadFile(".verdict/state/local-anchored/record.json")
 	if err != nil {
 		t.Fatal(err)
@@ -68,10 +58,6 @@ func TestRecordBodyCarriesTheVerifiedDiagram(t *testing.T) {
 		`"diagram":{"type":"sequence","title":"Record flow","supplied":3,"verified":3,"dropped":0}`)
 }
 
-// TestRecordBodyOmitsTheDiagramWithTheKnobOff proves the opt-in default is
-// total: with the knob off nothing is settled, so the body draws nothing and
-// neither the response nor record.json carries a diagram receipt — the bytes
-// a review without the field would produce.
 func TestRecordBodyOmitsTheDiagramWithTheKnobOff(t *testing.T) {
 	resp := runDiagram(t, "knob off", "local-diagramoff", anchoredReview, core.FlagOff)
 	if strings.Contains(resp.Body, "Behavior flow") || strings.Contains(resp.Body, "```mermaid") {
@@ -89,9 +75,6 @@ func TestRecordBodyOmitsTheDiagramWithTheKnobOff(t *testing.T) {
 	}
 }
 
-// TestRecordBodyOmitsAForgedDiagram proves a diagram the diff cannot prove is
-// left out whole with one note, and that the run still records: a diagram never
-// fails a review.
 func TestRecordBodyOmitsAForgedDiagram(t *testing.T) {
 	resp := runDiagram(t, "forged", "local-forged", forgedReview, core.FlagOn)
 	const want = "> Behavioral diagram omitted: none of the 1 supplied elements anchored (each did not verify or was malformed)"
@@ -107,8 +90,6 @@ func TestRecordBodyOmitsAForgedDiagram(t *testing.T) {
 	}
 }
 
-// TestRecordBodyOmitsAnOutOfScopeType proves a type outside the vocabulary
-// renders the note, records no type, and never refuses the review.
 func TestRecordBodyOmitsAnOutOfScopeType(t *testing.T) {
 	diagram := `,"diagram":{"type":"gantt","nodes":[{"id":"a","label":"A",` +
 		`"evidence":{"path":"notes.txt","line":2,"quote":"new line"}}]}`
@@ -122,9 +103,6 @@ func TestRecordBodyOmitsAnOutOfScopeType(t *testing.T) {
 	}
 }
 
-// TestRecordBodyDropsOnlyTheMalformedElement proves the decoder is per element:
-// a node whose line is the wrong JSON type counts as supplied and drops, while
-// the rest of the diagram still verifies and renders.
 func TestRecordBodyDropsOnlyTheMalformedElement(t *testing.T) {
 	diagram := `,"diagram":{"type":"flow","nodes":[` +
 		`{"id":"a","label":"Caller","evidence":{"path":"notes.txt","line":2,"quote":"new line"}},` +
@@ -148,9 +126,6 @@ func TestRecordBodyDropsOnlyTheMalformedElement(t *testing.T) {
 	}
 }
 
-// TestRecordBodyNotesAnUnreadableDiagram proves a diagram value that is not an
-// object leaves one honest line and a receipt, never silence and never a
-// refusal.
 func TestRecordBodyNotesAnUnreadableDiagram(t *testing.T) {
 	resp := runDiagram(t, "unreadable", "local-unreadable", `,"diagram":"sequenceDiagram\n  A->>B: hi"`, core.FlagOn)
 	const want = "> Behavioral diagram omitted: the diagram value is not an object"
@@ -166,7 +141,6 @@ func TestRecordBodyNotesAnUnreadableDiagram(t *testing.T) {
 	}
 }
 
-// bodyContains fails the test for every wanted fragment text does not carry.
 func bodyContains(t *testing.T, text string, wants ...string) {
 	t.Helper()
 	for _, want := range wants {

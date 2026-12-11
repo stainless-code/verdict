@@ -33,10 +33,8 @@ const (
 	sigOpen = "e555555555555555555555555555555555555555"
 )
 
-// fixedNow pins every composed timestamp.
 func fixedNow() time.Time { return time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC) }
 
-// newLayer builds one layer over dir with the spec's default options.
 func newLayer(dir string) *Layer {
 	return New(Snapshot{
 		Version: "1.2.3",
@@ -45,7 +43,6 @@ func newLayer(dir string) *Layer {
 	}, Options{Check: "critical", MaxBundles: 10})
 }
 
-// finding renders one store entry.
 func finding(sig, status, severity, rigor string) string {
 	return fmt.Sprintf(`{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,`+
 		`"anchored":true,"body":"Usable body here with enough substance.","suggestion":null,`+
@@ -54,28 +51,22 @@ func finding(sig, status, severity, rigor string) string {
 		rigor, severity, sig, status)
 }
 
-// prDoc renders a GitHub-shaped PR.json.
 func prDoc() string {
 	return fmt.Sprintf(`{"state":"OPEN","headRefOid":%q,"baseRefOid":%q,`+
 		`"author":{"login":"teammate"},"url":"https://github.com/acme/app/pull/1234"}`,
 		headA, headB)
 }
 
-// sourceDoc renders a local bundle source.json for the prior range review: the
-// fixture's baseline bundle sits at headB.
 func sourceDoc() string {
 	return fmt.Sprintf(`{"schema_version":"1","kind":"range","repo":"acme/app","slug":"work",`+
 		`"head_ref":"v2","base_sha":%q,"head_sha":%q,"dirty":false}`, headB, headB)
 }
 
-// postDoc renders a completed post receipt.
 func postDoc(head string, id int) string {
 	return fmt.Sprintf(`{"schema_version":"1","review":{"id":%d},"head":%q,"model":"m1",`+
 		`"posted_at":"2026-01-01T00:00:00Z","confidence":null,"security_summary":null}`, id, head)
 }
 
-// fullDiff is the fixture's raw diff, present in the bundle but consumed by
-// no composed read: the inventory still carries it.
 const fullDiff = `diff --git a/notes.txt b/notes.txt
 index 1111111..2222222 100644
 --- a/notes.txt
@@ -87,7 +78,6 @@ index 1111111..2222222 100644
  bottom
 `
 
-// writeFiles writes relpath->content fixtures under dir.
 func writeFiles(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	for rel, content := range files {
@@ -101,7 +91,6 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-// fixture reads the two-bundle root the count test pins.
 func fixture(t *testing.T) (string, map[string]string) {
 	t.Helper()
 	files := map[string]string{
@@ -124,7 +113,6 @@ func fixture(t *testing.T) (string, map[string]string) {
 	return dir, files
 }
 
-// wireMap decodes an ordered object into a number-faithful map.
 func wireMap(t *testing.T, obj interface{ MarshalCompact() string }) map[string]any {
 	t.Helper()
 	var out map[string]any
@@ -136,7 +124,6 @@ func wireMap(t *testing.T, obj interface{ MarshalCompact() string }) map[string]
 	return out
 }
 
-// asMap asserts one decoded object.
 func asMap(t *testing.T, value any) map[string]any {
 	t.Helper()
 	out, ok := value.(map[string]any)
@@ -146,7 +133,6 @@ func asMap(t *testing.T, value any) map[string]any {
 	return out
 }
 
-// asList asserts one decoded array.
 func asList(t *testing.T, value any) []any {
 	t.Helper()
 	out, ok := value.([]any)
@@ -156,7 +142,6 @@ func asList(t *testing.T, value any) []any {
 	return out
 }
 
-// asString asserts one decoded string.
 func asString(t *testing.T, value any) string {
 	t.Helper()
 	out, ok := value.(string)
@@ -166,7 +151,6 @@ func asString(t *testing.T, value any) string {
 	return out
 }
 
-// rowLiteral is one hand-written inbox row expectation.
 type rowLiteral struct { //nolint:govet // literal expectation row
 	bundle    string
 	open      string
@@ -177,8 +161,6 @@ type rowLiteral struct { //nolint:govet // literal expectation row
 	model     any
 }
 
-// TestInboxCountsAreLiterals pins hand-written counts for two bundles. A
-// flipped finding status in the fixture must move one of these literals.
 func TestInboxCountsAreLiterals(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -207,7 +189,6 @@ func TestInboxCountsAreLiterals(t *testing.T) {
 	}
 }
 
-// assertRowLiteral compares one inbox row with its literal expectation.
 func assertRowLiteral(t *testing.T, row map[string]any, want *rowLiteral) {
 	t.Helper()
 	got := []any{row["bundle"], row["open"], row["deferred"], row["addressed"], row["terminal"], row["head"], row["model"]}
@@ -225,7 +206,6 @@ func assertRowLiteral(t *testing.T, row map[string]any, want *rowLiteral) {
 	}
 }
 
-// assertPortfolio compares the rollup with hand-written literals.
 func assertPortfolio(t *testing.T, counts map[string]any, want map[string]string) {
 	t.Helper()
 	for key, value := range want {
@@ -235,9 +215,6 @@ func assertPortfolio(t *testing.T, counts map[string]any, want map[string]string
 	}
 }
 
-// TestCorruptStoreIsNullNotZero proves INV-1 at the query layer: the corrupt
-// row keeps null counts, the portfolio is null and partial, and the detail
-// returns a typed refusal.
 func TestCorruptStoreIsNullNotZero(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -265,7 +242,6 @@ func TestCorruptStoreIsNullNotZero(t *testing.T) {
 	}
 }
 
-// assertCorruptRow proves every numeric count is null, never zero.
 func assertCorruptRow(t *testing.T, row map[string]any) {
 	t.Helper()
 	for _, key := range []string{"open", "deferred", "addressed", "terminal"} {
@@ -275,7 +251,6 @@ func assertCorruptRow(t *testing.T, row map[string]any) {
 	}
 }
 
-// assertCorruptError proves the one tolerated failure row.
 func assertCorruptError(t *testing.T, errs []any) {
 	t.Helper()
 	if len(errs) != 1 {
@@ -287,8 +262,6 @@ func assertCorruptError(t *testing.T, errs []any) {
 	}
 }
 
-// TestSourcesCoverEveryRead pins the source set to the fixture files the test
-// wrote, with literal paths and independently computed hashes.
 func TestSourcesCoverEveryRead(t *testing.T) {
 	t.Parallel()
 	dir, files := fixture(t)
@@ -328,8 +301,6 @@ func TestSourcesCoverEveryRead(t *testing.T) {
 	}
 }
 
-// TestCacheInvalidatesOnOverrideEdit proves a policy edit under the served
-// root re-composes instead of serving the entry built before it.
 func TestCacheInvalidatesOnOverrideEdit(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -348,9 +319,6 @@ func TestCacheInvalidatesOnOverrideEdit(t *testing.T) {
 	}
 }
 
-// TestCacheInvalidatesOnSameSizeOverrideRewrite proves an override fragment is
-// fingerprinted by its bytes: a rewrite that restores the old size and mtime
-// still re-composes instead of serving the entry built before it.
 func TestCacheInvalidatesOnSameSizeOverrideRewrite(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -369,8 +337,6 @@ func TestCacheInvalidatesOnSameSizeOverrideRewrite(t *testing.T) {
 	}
 }
 
-// rewriteKeepingStat replaces one file's bytes in place and restores the
-// original mtime, so only the content differs from the file it replaces.
 func rewriteKeepingStat(t *testing.T, path, content string) {
 	t.Helper()
 	info, err := os.Stat(path)
@@ -392,9 +358,6 @@ func rewriteKeepingStat(t *testing.T, path, content string) {
 	}
 }
 
-// TestCacheBypassesUnreadableOverride proves a fragment the stamp cannot read
-// never serves the entry built while it was readable: the reader's own refusal
-// shows instead.
 func TestCacheBypassesUnreadableOverride(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -423,7 +386,6 @@ func TestCacheBypassesUnreadableOverride(t *testing.T) {
 	}
 }
 
-// setMode sets one file's mode or fails the test.
 func setMode(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
 	if err := os.Chmod(path, mode); err != nil {
@@ -431,7 +393,6 @@ func setMode(t *testing.T, path string, mode os.FileMode) {
 	}
 }
 
-// restoreMode puts one file's mode back when the test ends.
 func restoreMode(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
 	t.Cleanup(func() {
@@ -441,8 +402,6 @@ func restoreMode(t *testing.T, path string, mode os.FileMode) {
 	})
 }
 
-// TestCacheSkipsOverCapOverride proves an over-cap fragment yields no stamp the
-// cache could trust: the request composes and stores nothing.
 func TestCacheSkipsOverCapOverride(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -459,8 +418,6 @@ func TestCacheSkipsOverCapOverride(t *testing.T) {
 	}
 }
 
-// TestCacheStampCoversBundleInputs proves the stamp moves for an in-place edit
-// of each artifact class the composition reads.
 func TestCacheStampCoversBundleInputs(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -483,8 +440,6 @@ func TestCacheStampCoversBundleInputs(t *testing.T) {
 	}
 }
 
-// TestCacheInvalidatesThroughSymlinkedStore proves the stamp follows a
-// symlinked findings.json to the bytes the report reader opens.
 func TestCacheInvalidatesThroughSymlinkedStore(t *testing.T) {
 	t.Parallel()
 	dir, files := fixture(t)
@@ -526,8 +481,6 @@ func TestCacheInvalidatesThroughSymlinkedStore(t *testing.T) {
 	}
 }
 
-// TestCacheInvalidatesThroughSymlinkedChunks proves a linked chunks directory
-// is recursed into by both the stamp and the inventory.
 func TestCacheInvalidatesThroughSymlinkedChunks(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -560,10 +513,6 @@ func TestCacheInvalidatesThroughSymlinkedChunks(t *testing.T) {
 	}
 }
 
-// TestCacheInvalidatesThroughSymlinkedOverride proves a linked override
-// fragment's target edit re-composes instead of serving the old stamp. The
-// target sits in the repository: a fragment linked out of it refuses
-// (TestOverrideLinkedOutsideRepoRefuses).
 func TestCacheInvalidatesThroughSymlinkedOverride(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -586,9 +535,6 @@ func TestCacheInvalidatesThroughSymlinkedOverride(t *testing.T) {
 	}
 }
 
-// symlinkOrSkip links target at link, skipping the test where the platform
-// refuses symlinks. A link path that already exists is the fixture's own bug,
-// not a platform limit, so it fails instead of skipping the proof silently.
 func symlinkOrSkip(t *testing.T, target, link string) {
 	t.Helper()
 	err := os.Symlink(target, link)
@@ -600,7 +546,6 @@ func symlinkOrSkip(t *testing.T, target, link string) {
 	}
 }
 
-// writeCostTokens writes one chunk cost record with the given input tokens.
 func writeCostTokens(t *testing.T, path string, tokens int) {
 	t.Helper()
 	body := fmt.Sprintf(`[{"models":[{"input_tokens":%d,"output_tokens":1}]}]`, tokens)
@@ -609,7 +554,6 @@ func writeCostTokens(t *testing.T, path string, tokens int) {
 	}
 }
 
-// reportValue walks one decoded detail report field.
 func reportValue(t *testing.T, view *View, keys ...string) any {
 	t.Helper()
 	current := wireMap(t, view.Data)["report"]
@@ -619,7 +563,6 @@ func reportValue(t *testing.T, view *View, keys ...string) any {
 	return current
 }
 
-// assertSourcePresent fails unless the view ledgered path.
 func assertSourcePresent(t *testing.T, view *View, path string) {
 	t.Helper()
 	for _, source := range view.Sources {
@@ -630,8 +573,6 @@ func assertSourcePresent(t *testing.T, view *View, path string) {
 	t.Errorf("sources = %v, want a row for %s", view.Sources, path)
 }
 
-// TestInventoryReportsAnOverCapArtifact proves a file past the per-artifact
-// cap is named in a warning and marks the view partial instead of vanishing.
 func TestInventoryReportsAnOverCapArtifact(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -658,8 +599,6 @@ func TestInventoryReportsAnOverCapArtifact(t *testing.T) {
 	}
 }
 
-// TestInventoryChargesOverCapReadsToTheBudget proves many oversized artifacts
-// stop at the byte budget instead of being attempted one by one.
 func TestInventoryChargesOverCapReadsToTheBudget(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -688,9 +627,6 @@ func TestInventoryChargesOverCapReadsToTheBudget(t *testing.T) {
 	}
 }
 
-// TestInventoryReportsAnUnlistableDirectory proves a directory the walk cannot
-// enumerate leaves the view partial with the directory named, instead of
-// reporting its artifacts absent.
 func TestInventoryReportsAnUnlistableDirectory(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -720,9 +656,6 @@ func TestInventoryReportsAnUnlistableDirectory(t *testing.T) {
 	}
 }
 
-// TestInventoryCapsReadsAtTheBudgetLeft proves one read never asks for more
-// than the budget has left: a file that grows after its size check cannot
-// overrun the walk, and the failed read is charged the cap it asked for.
 func TestInventoryCapsReadsAtTheBudgetLeft(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -755,10 +688,6 @@ func TestInventoryCapsReadsAtTheBudgetLeft(t *testing.T) {
 	}
 }
 
-// TestInventoryBoundsAHugeDirectory proves enumeration reads only one batch:
-// a chunks directory several caps deep yields the source cap, reports
-// truncation, and never materializes the whole directory. A few caps prove the
-// bound; every further file only costs the filesystem time on a busy machine.
 func TestInventoryBoundsAHugeDirectory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -774,7 +703,6 @@ func TestInventoryBoundsAHugeDirectory(t *testing.T) {
 	}
 }
 
-// writeChunkEntries fills chunks with count supported cost files.
 func writeChunkEntries(t *testing.T, chunks string, count int) {
 	t.Helper()
 	if err := os.MkdirAll(chunks, 0o755); err != nil {
@@ -788,7 +716,6 @@ func writeChunkEntries(t *testing.T, chunks string, count int) {
 	}
 }
 
-// assertBoundedBatch proves enumeration stops one entry past the cap.
 func assertBoundedBatch(t *testing.T, dir string) {
 	t.Helper()
 	entries, more, err := readcommon.ReadDirLimit(dir, maxInventoryEntries+dirReadSlack)
@@ -801,7 +728,6 @@ func assertBoundedBatch(t *testing.T, dir string) {
 	}
 }
 
-// sparseFile creates a sparse regular file of size bytes.
 func sparseFile(t *testing.T, path string, size int64) {
 	t.Helper()
 	f, err := os.Create(path)
@@ -817,7 +743,6 @@ func sparseFile(t *testing.T, path string, size int64) {
 	}
 }
 
-// sourceBytes reads one artifact row's bytes from a decoded detail view.
 func sourceBytes(t *testing.T, data map[string]any, name string) any {
 	t.Helper()
 	for _, row := range asList(t, data["artifacts"]) {
@@ -830,9 +755,6 @@ func sourceBytes(t *testing.T, data map[string]any, name string) any {
 	return nil
 }
 
-// TestCacheRecomposesAfterAnInventoryReadIsRestored proves a failed inventory
-// read is not pinned: once access returns, the artifact reappears even though
-// only the file's mode moved.
 func TestCacheRecomposesAfterAnInventoryReadIsRestored(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -865,7 +787,6 @@ func TestCacheRecomposesAfterAnInventoryReadIsRestored(t *testing.T) {
 	}
 }
 
-// artifactPresent reads one artifact row's presence from a decoded detail view.
 func artifactPresent(t *testing.T, data map[string]any, name string) bool {
 	t.Helper()
 	for _, row := range asList(t, data["artifacts"]) {
@@ -883,8 +804,6 @@ func artifactPresent(t *testing.T, data map[string]any, name string) bool {
 	return false
 }
 
-// TestCacheDoesNotPinRefusals proves a refusal is never stored: the refused
-// request leaves the cache empty, and the permission fix composes cleanly.
 func TestCacheDoesNotPinRefusals(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -914,8 +833,6 @@ func TestCacheDoesNotPinRefusals(t *testing.T) {
 	}
 }
 
-// TestCacheStampIncludesModeBits proves a chmod that leaves a file's bytes
-// alone still moves the stamp, for a bundle artifact and for an override.
 func TestCacheStampIncludesModeBits(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -943,8 +860,6 @@ func TestCacheStampIncludesModeBits(t *testing.T) {
 	}
 }
 
-// flipMode toggles one file's group-read bit, so the new mode differs under any
-// umask.
 func flipMode(t *testing.T, path string) {
 	t.Helper()
 	info, err := os.Stat(path)
@@ -956,7 +871,6 @@ func flipMode(t *testing.T, path string) {
 	}
 }
 
-// detailStamp reads the cache stamp for the fixture bundle.
 func detailStamp(t *testing.T, dir, root string) stamp {
 	t.Helper()
 	s, _ := bundleStamp(
@@ -966,7 +880,6 @@ func detailStamp(t *testing.T, dir, root string) stamp {
 	return s
 }
 
-// assertDetailRefusal fails unless a detail refuses with code.
 func assertDetailRefusal(t *testing.T, layer *Layer, root, code string) {
 	t.Helper()
 	_, err := layer.Detail(context.Background(), root, "1234")
@@ -976,8 +889,6 @@ func assertDetailRefusal(t *testing.T, layer *Layer, root, code string) {
 	}
 }
 
-// TestCanceledListingStopsWalking proves a canceled request composes no row and
-// reports partial, so its totals are null rather than a silently smaller sum.
 func TestCanceledListingStopsWalking(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -995,8 +906,6 @@ func TestCanceledListingStopsWalking(t *testing.T) {
 	}
 }
 
-// TestCanceledDetailFingerprintsNothing proves a request canceled before the
-// call reads no cache stamp: the seam counts zero fingerprint calls.
 func TestCanceledDetailFingerprintsNothing(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -1016,8 +925,6 @@ func TestCanceledDetailFingerprintsNothing(t *testing.T) {
 	}
 }
 
-// TestCanceledComposeSkipsInventory proves a canceled request hashes no
-// inventory: the report refuses and the bundle's files are never read.
 func TestCanceledComposeSkipsInventory(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -1033,15 +940,12 @@ func TestCanceledComposeSkipsInventory(t *testing.T) {
 	}
 }
 
-// canceledContext is a context canceled before any request work starts.
 func canceledContext() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	return ctx
 }
 
-// TestCacheDoesNotPinCancellation proves a request-scoped cancellation is not
-// stored: the next request with a live context composes normally.
 func TestCacheDoesNotPinCancellation(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -1059,9 +963,6 @@ func TestCacheDoesNotPinCancellation(t *testing.T) {
 	}
 }
 
-// TestCacheDoesNotStoreACanceledInventory proves a successful composition whose
-// inventory was skipped is never cached: the next request walks its own ledger
-// instead of serving an empty sources[].
 func TestCacheDoesNotStoreACanceledInventory(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -1089,8 +990,6 @@ func TestCacheDoesNotStoreACanceledInventory(t *testing.T) {
 	assertSourcePresent(t, view, ".verdict/state/1234/full.diff")
 }
 
-// TestCacheKeepsCompositionsPerBundle proves the cap is counted in bundles,
-// not compositions: an inbox and a detail for one bundle coexist.
 func TestCacheKeepsCompositionsPerBundle(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -1118,8 +1017,6 @@ func TestCacheKeepsCompositionsPerBundle(t *testing.T) {
 	}
 }
 
-// TestCacheEvictsByBundleAtTheCap proves a new bundle evicts one whole bundle
-// instead of clearing every composition.
 func TestCacheEvictsByBundleAtTheCap(t *testing.T) {
 	t.Parallel()
 	dirA, _ := fixture(t)
@@ -1150,7 +1047,6 @@ func TestCacheEvictsByBundleAtTheCap(t *testing.T) {
 	}
 }
 
-// assertSourceHashes compares every path's hash with the fixture content.
 func assertSourceHashes(t *testing.T, got, want map[string]string) {
 	t.Helper()
 	for rel, content := range want {
@@ -1161,8 +1057,6 @@ func assertSourceHashes(t *testing.T, got, want map[string]string) {
 	}
 }
 
-// TestInventoryCapsAndReportsTruncation proves a bundle past the entry budget
-// stops hashing, reports partial with a warning, and still ledgers the store.
 func TestInventoryCapsAndReportsTruncation(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1189,8 +1083,6 @@ func TestInventoryCapsAndReportsTruncation(t *testing.T) {
 	assertInventoryReceipt(t, view)
 }
 
-// assertTruncatedInventory pins the partial flag, warning, store row, and
-// supported-artifact filter of a capped inventory.
 func assertTruncatedInventory(t *testing.T, view *View) {
 	t.Helper()
 	data := wireMap(t, view.Data)
@@ -1212,7 +1104,6 @@ func assertTruncatedInventory(t *testing.T, view *View) {
 	}
 }
 
-// TestSourceCollectorBudgets pins both cuts directly.
 func TestSourceCollectorBudgets(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1235,7 +1126,6 @@ func TestSourceCollectorBudgets(t *testing.T) {
 	}
 }
 
-// assertSourceBudget pins one collector cut.
 func assertSourceBudget(t *testing.T, dir, path string, maxEntries int, maxBytes int64, wantSources int) {
 	t.Helper()
 	c := &sourceCollector{
@@ -1252,8 +1142,6 @@ func assertSourceBudget(t *testing.T, dir, path string, maxEntries int, maxBytes
 	}
 }
 
-// TestShowDoesNotInventoryTheBundle proves the byte-identical show route does
-// not hash an inventory it cannot render.
 func TestShowDoesNotInventoryTheBundle(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -1266,8 +1154,6 @@ func TestShowDoesNotInventoryTheBundle(t *testing.T) {
 	}
 }
 
-// TestShowTruncatedMissCarriesPartialNext proves a show miss over a truncated
-// bundle emits null item/fix, the receipt, and the partial-results next hint.
 func TestShowTruncatedMissCarriesPartialNext(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -1290,8 +1176,6 @@ func TestShowTruncatedMissCarriesPartialNext(t *testing.T) {
 	}
 }
 
-// TestDetailReportDirIsRootRelative proves the served report data keeps the
-// CLI's portable bundle path.
 func TestDetailReportDirIsRootRelative(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -1314,8 +1198,6 @@ func TestDetailReportDirIsRootRelative(t *testing.T) {
 	}
 }
 
-// TestBundleAmbiguous proves a bare name that resolves to a local sibling is
-// refused instead of reading the sibling.
 func TestBundleAmbiguous(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1352,17 +1234,12 @@ func TestBundleAmbiguous(t *testing.T) {
 	}
 }
 
-// guardRefusedNames are bundle directories the shared guard refuses: the
-// names serve's old route regex accepted and the CLI refused.
 var guardRefusedNames = []string{
 	"NUL", "nul", "NuL", "nul.txt", "CON", "con.json", "PRN", "AUX",
 	"COM1", "com9", "LPT1", "lpt9", "123.", "1234.", "a.", "1234..",
 	"com1.txt", "1.",
 }
 
-// TestDetailRefusesNamesTheSharedGuardRefuses proves the route and the CLI
-// answer one rule: every divergent name reaches the shared refusal, never a
-// bundle read and never a spurious not-found.
 func TestDetailRefusesNamesTheSharedGuardRefuses(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows cannot create a DOS-device or trailing-dot directory; the shared guard is tested on every OS by internal/config")
@@ -1383,7 +1260,6 @@ func TestDetailRefusesNamesTheSharedGuardRefuses(t *testing.T) {
 	}
 }
 
-// assertGuardRefusal pins the shared guard's code and line on the layer.
 func assertGuardRefusal(t *testing.T, layer *Layer, root, name string) {
 	t.Helper()
 	_, err := layer.Detail(context.Background(), root, name)
@@ -1397,9 +1273,6 @@ func assertGuardRefusal(t *testing.T, layer *Layer, root, name string) {
 	}
 }
 
-// TestBundleListingUsesTheSharedGuard proves a directory no verb can address
-// never becomes an inbox row, while the names the old regex refused remain
-// addressable.
 func TestBundleListingUsesTheSharedGuard(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows cannot create a DOS-device or trailing-dot directory; the shared guard is tested on every OS by internal/config")
@@ -1437,8 +1310,6 @@ func TestBundleListingUsesTheSharedGuard(t *testing.T) {
 	}
 }
 
-// TestSharedGuardNamesAreAddressable proves the other direction: names the old
-// regex refused resolve through the CLI's own guard.
 func TestSharedGuardNamesAreAddressable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1462,7 +1333,6 @@ func TestSharedGuardNamesAreAddressable(t *testing.T) {
 	}
 }
 
-// mustAbs makes dir absolute the way New does.
 func mustAbs(t *testing.T, dir string) string {
 	t.Helper()
 	abs, err := filepath.Abs(dir)
@@ -1472,8 +1342,6 @@ func mustAbs(t *testing.T, dir string) string {
 	return abs
 }
 
-// TestBundleRepoKeepsGitLabSubgroups proves the envelope names the full
-// project path on every host, not the first two URL segments.
 func TestBundleRepoKeepsGitLabSubgroups(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, url, want string }{
@@ -1504,8 +1372,6 @@ func TestBundleRepoKeepsGitLabSubgroups(t *testing.T) {
 	}
 }
 
-// TestDetailRefusesSymlinkedThreadFeed proves a feed symlink reads as absence,
-// the same rule the inventory applies.
 func TestDetailRefusesSymlinkedThreadFeed(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -1532,8 +1398,6 @@ func TestDetailRefusesSymlinkedThreadFeed(t *testing.T) {
 	}
 }
 
-// TestOverridesDirSeam proves the composed rRun judges the served root's
-// override fragments, not the launch directory's.
 func TestOverridesDirSeam(t *testing.T) {
 	dir, _ := fixture(t)
 	writeFiles(t, dir, map[string]string{
@@ -1548,8 +1412,6 @@ func TestOverridesDirSeam(t *testing.T) {
 	}
 }
 
-// TestRootIDNormalizesWindowsSpellings pins one identity across the spellings
-// Windows hands a path and two distinct identities for two roots.
 func TestRootIDNormalizesWindowsSpellings(t *testing.T) {
 	t.Parallel()
 	const want = "b23cb163a14d"
@@ -1564,8 +1426,6 @@ func TestRootIDNormalizesWindowsSpellings(t *testing.T) {
 	}
 }
 
-// TestSourceScanRefusesRawReads proves internal/core/query never opens an
-// artifact outside the capped reader.
 func TestSourceScanRefusesRawReads(t *testing.T) {
 	t.Parallel()
 	entries, err := os.ReadDir(".")
@@ -1585,13 +1445,11 @@ func TestSourceScanRefusesRawReads(t *testing.T) {
 	}
 }
 
-// scannableFile reports whether one entry is a production Go file.
 func scannableFile(entry os.DirEntry) bool {
 	name := entry.Name()
 	return !entry.IsDir() && strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go")
 }
 
-// scanForRawReads fails on one production file's raw artifact read.
 func scanForRawReads(t *testing.T, name string) {
 	t.Helper()
 	raw, err := os.ReadFile(name)
@@ -1605,8 +1463,6 @@ func scanForRawReads(t *testing.T, name string) {
 	}
 }
 
-// TestBundleFilterIsPortable proves the listing filter shares the config
-// glob gate.
 func TestBundleFilterIsPortable(t *testing.T) {
 	t.Parallel()
 	if ValidBundleGlob("../..") || ValidBundleGlob("/abs") || ValidBundleGlob("a//b") {
@@ -1630,9 +1486,6 @@ func assertInventoryReceipt(t *testing.T, view *View) {
 	}
 }
 
-// TestOverrideLinkedOutsideRepoRefuses proves an override fragment linked out
-// of the repository refuses the composition, and its target's digest and size
-// never reach the served source inventory.
 func TestOverrideLinkedOutsideRepoRefuses(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)

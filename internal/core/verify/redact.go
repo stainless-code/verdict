@@ -5,16 +5,9 @@ import (
 	"strings"
 )
 
-// SanitizeTail is the one output scrub every recorded tail shares: the secret
-// environment values, credential shapes (tokens, bearer and authorization
-// headers, userinfo URLs), and terminal control sequences. The launcher's
-// failure messages call it so a refusal never prints what verify's own tail
-// would hide.
+// SanitizeTail is the one output scrub every recorded tail shares.
 func SanitizeTail(tail string, environ []string) string { return sanitizeTail(tail, environ) }
 
-// Control sequences are stripped first: an escape placed inside a credential
-// (`sk-\x1b[0mant-…`) would otherwise hide it from the redactors, and stripping
-// it afterwards would rejoin the credential in the clean output.
 func sanitizeTail(tail string, environ []string) string {
 	return redactShapes(redactSecrets(stripControlChars(tail), environ))
 }
@@ -66,10 +59,9 @@ func redactShapesRegexp(tail string) string {
 }
 
 const (
-	escByte = 0x1b // ESC opens every escape sequence
-	belByte = 0x07 // BEL terminates an OSC string
-	delByte = 0x7f // DEL sits above the C0 range
-	// CSI parameters run up to the first byte in the final-byte range.
+	escByte      = 0x1b
+	belByte      = 0x07
+	delByte      = 0x7f
 	csiFinalLow  = 0x40
 	csiFinalHigh = 0x7e
 )
@@ -124,8 +116,6 @@ func skipEscape(s string) string {
 	return s[last+1:]
 }
 
-// skipCSI returns the index of a CSI sequence's final byte, or the last byte
-// of s when the sequence never ends.
 func skipCSI(s string, from int) int {
 	for j := from; j < len(s); j++ {
 		if s[j] >= csiFinalLow && s[j] <= csiFinalHigh {
@@ -135,9 +125,6 @@ func skipCSI(s string, from int) int {
 	return len(s) - 1
 }
 
-// skipOSC returns the index of the byte closing an OSC string (BEL or the
-// two-byte ST), the line break that ends it when it never closes on its
-// line, or the last byte of s.
 func skipOSC(s string, from int) int {
 	for j := from; j < len(s); j++ {
 		switch {
@@ -146,10 +133,6 @@ func skipOSC(s string, from int) int {
 		case strings.HasPrefix(s[j:], "\x1b\\"):
 			return j + 1
 		case s[j] == '\n':
-			// An OSC that never closes ends at the line break, so one
-			// stray introducer cannot blank the rest of the capture. The
-			// break goes with it: keeping it would split a credential the
-			// escape was planted in, and the redactors match one line.
 			return j
 		}
 	}

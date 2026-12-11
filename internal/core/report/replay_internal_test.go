@@ -9,10 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core/approval"
 )
 
-// TestCandidateOutcomesRekeysByFileSet pins the re-key: the same files under a
-// different group digest keep their recorded observation, a file set the
-// candidate groups differently keeps the captured id, and the root scope is
-// never rewritten.
 func TestCandidateOutcomesRekeysByFileSet(t *testing.T) {
 	captured := &config.Resolved{Plan: config.Plan{Groups: []config.PlanGroup{
 		{ID: "captured-a", Files: []string{"a.go"}},
@@ -41,8 +37,6 @@ func TestCandidateOutcomesRekeysByFileSet(t *testing.T) {
 	}
 }
 
-// assertCandidateCoverage replays one candidate minimum and checks the flag,
-// the untouched sufficiency verdict, and the untouched shared receipt.
 func assertCandidateCoverage(t *testing.T, receipt *core.EvidenceReceipt, percent, want int, met bool) {
 	t.Helper()
 	resolved := &config.Resolved{Defaults: config.ResolvedDefaults{Values: config.EffectiveDefaults{SpecCoverageMin: percent}}}
@@ -58,9 +52,6 @@ func assertCandidateCoverage(t *testing.T, receipt *core.EvidenceReceipt, percen
 	}
 }
 
-// TestCandidateCoverageReDecidesOnlyTheFlag pins the narrow half of the
-// coverage finding: a candidate minimum re-decides the descriptive min/met
-// pair, never the captured sufficiency verdict, and never the shared receipt.
 func TestCandidateCoverageReDecidesOnlyTheFlag(t *testing.T) {
 	receipt := &core.EvidenceReceipt{
 		Spec:         core.EvidenceSpec{Total: 10, Covered: 8, Min: 80, Met: true},

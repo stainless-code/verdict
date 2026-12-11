@@ -9,7 +9,6 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// categoryFinding renders one whole-store finding carrying raw category JSON.
 func categoryFinding(sig, severity, cat string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":true,"body":"Usable body here with enough substance.","suggestion":null,` +
@@ -25,8 +24,6 @@ const (
 	catSigUntagged = "cccccccccccccccccccccccccccccccccccccccc"
 )
 
-// wantCategoryCounts is the whole-store tally for the three-finding fixture:
-// one security, one style, one untagged, every other key zero.
 func wantCategoryCounts() map[string]int {
 	return map[string]int{
 		"logic": 0, "edge-case": 0, "security": 1, "performance": 0,
@@ -34,7 +31,6 @@ func wantCategoryCounts() map[string]int {
 	}
 }
 
-// checkCategoryCounts asserts the whole-store by_category tally.
 func checkCategoryCounts(t *testing.T, resp *reportcore.Response) {
 	t.Helper()
 	if !reflect.DeepEqual(resp.Data.Counts.ByCategory, wantCategoryCounts()) {
@@ -50,8 +46,6 @@ func categoryStore() string {
 	}, ",") + "]"
 }
 
-// TestReportCategoryFilter proves --category narrows the ranked display to
-// the gated class while the whole-store counts keep every bucket.
 func TestReportCategoryFilter(t *testing.T) {
 	req := fixture(t, categoryStore())
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{
@@ -69,8 +63,6 @@ func TestReportCategoryFilter(t *testing.T) {
 	checkCategoryCounts(t, resp)
 }
 
-// TestReportByCategoryKeys proves the unfiltered human and JSON surfaces
-// carry every published key plus untagged with zero defaults.
 func TestReportByCategoryKeys(t *testing.T) {
 	req := fixture(t, categoryStore())
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{ReadRequest: req})
@@ -93,8 +85,6 @@ func TestReportByCategoryKeys(t *testing.T) {
 	checkCategoryCounts(t, resp)
 }
 
-// TestReportCheckCategoryGate proves the AND gate: only findings in the
-// category at-or-above the tier fail it, and the check lines name the class.
 func TestReportCheckCategoryGate(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -111,8 +101,6 @@ func TestReportCheckCategoryGate(t *testing.T) {
 	}
 }
 
-// runCategoryGate runs one critical-tier gate inside a category and proves the
-// verdict plus the category the findings dimension names.
 func runCategoryGate(t *testing.T, category string, failed bool) {
 	t.Helper()
 	req := fixture(t, categoryStore())
@@ -131,9 +119,6 @@ func runCategoryGate(t *testing.T, category string, failed bool) {
 	}
 }
 
-// TestReportBadCategoryRefusal proves the service refuses an unknown
-// category filter in core, so direct Go API, MCP, and service callers get
-// the typed bad-category refusal instead of a silently passing gate.
 func TestReportBadCategoryRefusal(t *testing.T) {
 	req := fixture(t, categoryStore())
 	_, ref := reportcore.Run(context.Background(), &reportcore.Request{
@@ -148,8 +133,6 @@ func TestReportBadCategoryRefusal(t *testing.T) {
 	}
 }
 
-// eligibilityFinding renders one gate-eligibility probe entry: an open
-// important security finding with raw anchored/rigor JSON.
 func eligibilityFinding(sig, anchored, rigor string) string {
 	return `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 		`"anchored":` + anchored + `,"body":"Usable body here with enough substance.","suggestion":null,` +
@@ -159,8 +142,6 @@ func eligibilityFinding(sig, anchored, rigor string) string {
 		`"rationale":"","history":[]}`
 }
 
-// runEligibilityGate runs one important-tier security-category gate over
-// a single-finding store and returns whether the gate failed.
 func runEligibilityGate(t *testing.T, store string) bool {
 	t.Helper()
 	req := fixture(t, store)
@@ -174,10 +155,6 @@ func runEligibilityGate(t *testing.T, store string) bool {
 	return resp.GateFailed
 }
 
-// TestReportCategoryGateEligibility proves the category gate still requires
-// an anchor and a recorded evidence rung: unanchored or missing/invalid
-// rigor never counts, while every published rung (said included) gates an
-// anchored finding.
 func TestReportCategoryGateEligibility(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -203,10 +180,6 @@ func TestReportCategoryGateEligibility(t *testing.T) {
 	}
 }
 
-// TestReportBaselineGateIgnoresEligibility proves the gate without a
-// category keeps its severity-only semantics: an unanchored said finding
-// still fails it, so the anchor/rigor intersection only narrows the
-// category-gated path.
 func TestReportBaselineGateIgnoresEligibility(t *testing.T) {
 	store := "[" + eligibilityFinding("dddddddddddddddddddddddddddddddddddddddd", "false", `"said"`) + "]"
 	req := fixture(t, store)
@@ -222,8 +195,6 @@ func TestReportBaselineGateIgnoresEligibility(t *testing.T) {
 	}
 }
 
-// TestReportSarifCategory proves the SARIF export carries the category in
-// properties.category without changing the rule id or level.
 func TestReportSarifCategory(t *testing.T) {
 	req := fixture(t, categoryStore())
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{
@@ -248,8 +219,6 @@ func TestReportSarifCategory(t *testing.T) {
 	}
 }
 
-// checkFilteredItems proves the ranked display holds only the security
-// finding and drops the group line under a filter.
 func checkFilteredItems(t *testing.T, resp *reportcore.Response) {
 	t.Helper()
 	if len(resp.Data.Items) != 1 {

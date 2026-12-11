@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// TestTheKernelRecordNamesTheProcess pins where each field is read from.
 func TestTheKernelRecordNamesTheProcess(t *testing.T) {
 	t.Parallel()
 	rows, err := processTable(t.Context())
@@ -31,8 +30,6 @@ func TestTheKernelRecordNamesTheProcess(t *testing.T) {
 	}
 }
 
-// requireIdentityOfThisRun requires identity to be this process's: the unique
-// id the kernel also gives on its own, then a start time within this run.
 func requireIdentityOfThisRun(t *testing.T, identity string) {
 	t.Helper()
 	var alone [56]byte
@@ -53,10 +50,6 @@ func requireIdentityOfThisRun(t *testing.T, identity string) {
 	}
 }
 
-// TestAReplacementStartedAtTheSameTimeIsNotTheMember pins that the start time
-// is not the identity: it is read off the wall clock, so a clock set back gives
-// a later process the member's. The member's record is made from the
-// replacement's, with only the unique id of an earlier process.
 func TestAReplacementStartedAtTheSameTimeIsNotTheMember(t *testing.T) {
 	t.Parallel()
 	child := osexec.CommandContext(t.Context(), "/bin/sleep", "30")
@@ -86,8 +79,6 @@ func TestAReplacementStartedAtTheSameTimeIsNotTheMember(t *testing.T) {
 	}
 }
 
-// TestAMemberKeepsItsIdentityAcrossAnExec pins that a member which execs is
-// still ended: were its identity to change with the program, it would escape.
 func TestAMemberKeepsItsIdentityAcrossAnExec(t *testing.T) {
 	t.Parallel()
 	pid, stdin, exited := startThatExecs(t)

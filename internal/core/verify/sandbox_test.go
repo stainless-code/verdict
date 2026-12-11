@@ -17,13 +17,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// wantProbeScript is the macOS probe body, a literal expectation: the probe
-// must exercise bash, mktemp, the private TMPDIR, and a read of the working
-// directory before the real command runs.
 const wantProbeScript = `p=$(mktemp "$TMPDIR/verdict-probe.XXXXXX") && printf ok > "$p" && test -s "$p" && rm -f "$p" && test -r .`
 
-// sandboxCommander scripts one result per spawn in call order, so the probe
-// and the wrapped command stay distinguishable.
 type sandboxCommander struct {
 	calls   []*core.Command
 	results []core.Result
@@ -45,8 +40,6 @@ func (c *sandboxCommander) Run(_ context.Context, cmd *core.Command) (core.Resul
 	return core.Result{}, nil
 }
 
-// sandboxHomeFixture builds credential paths of both kinds the wrapper hides
-// and returns their home.
 func sandboxHomeFixture(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -73,8 +66,6 @@ func sandboxRequest(env []string, cmdr core.Commander) *verifycore.Request {
 		Runtime: &core.Runtime{Now: testkit.FixedNow, Progress: &testkit.Collector{}, Commander: cmdr},
 		Repo:    "acme/app", Pr: "5201",
 	}
-	// The account home is pinned to the fake HOME so the credential mounts
-	// stay a literal expectation on every host.
 	req := &verifycore.Request{
 		ReadRequest: read,
 		TimeoutRaw:  "10",
@@ -86,8 +77,6 @@ func sandboxRequest(env []string, cmdr core.Commander) *verifycore.Request {
 	return req
 }
 
-// wantVarRunMount mirrors the host fact the wrapper reads, so a supported
-// platform that symlinks /var/run keeps the literal expectation.
 func wantVarRunMount() []string {
 	if info, err := os.Lstat("/var/run"); err == nil && info.IsDir() {
 		return []string{"--tmpfs", "/var/run"}
@@ -112,10 +101,6 @@ func requireSandboxHost(t *testing.T) {
 	}
 }
 
-// wantProbeArgv is the exact Linux bwrap probe on a snapshot root; Darwin
-// builds its profile from the host paths and is checked structurally instead.
-// The test seam's snapshot (fakeCheckout) is a `.git` file naming an in-root
-// `.gitadmin` git directory, so both are pinned read-only over the root bind.
 func wantProbeArgv(root, home string) []string {
 	argv := []string{
 		"bwrap",
@@ -165,7 +150,6 @@ func wantProbeArgv(root, home string) []string {
 	)
 }
 
-// wantRunArgv is the same flags around `bash -c`, a literal expectation.
 func wantRunArgv(root, home, vcmd string) []string {
 	argv := wantProbeArgv(root, home)
 	return append(argv[:len(argv)-1], "bash", "-c", vcmd)
@@ -180,10 +164,6 @@ func envValue(env []string, name string) string {
 	return ""
 }
 
-// checkSeatbeltProfile pins the generated macOS rules against literal inputs:
-// network, every Mach service but one, and every write denied up front, the
-// shared host temp roots denied, the reviewed root and the private TMPDIR
-// allowed, and every credential path under HOME denied.
 func checkSeatbeltProfile(t *testing.T, profile, root, home string) {
 	t.Helper()
 	const header = `(version 1)(allow default)(deny network*)` +
@@ -209,8 +189,6 @@ func checkSeatbeltProfile(t *testing.T, profile, root, home string) {
 	}
 }
 
-// checkSeatbeltPair validates one probe/command pair that shares a profile and
-// a private TMPDIR.
 func checkSeatbeltPair(t *testing.T, probe, run *core.Command, root, home, vcmd string) {
 	t.Helper()
 	profile := requireSeatbeltProbe(t, probe, root, home)
@@ -218,7 +196,6 @@ func checkSeatbeltPair(t *testing.T, probe, run *core.Command, root, home, vcmd 
 	requireSeatbeltPrivateEnv(t, probe, run, profile)
 }
 
-// requireSeatbeltProbe pins the probe argv and returns its profile.
 func requireSeatbeltProbe(t *testing.T, probe *core.Command, root, home string) string {
 	t.Helper()
 	if len(probe.Argv) != 6 || probe.Argv[0] != "/usr/bin/sandbox-exec" || probe.Argv[1] != "-p" {
@@ -232,7 +209,6 @@ func requireSeatbeltProbe(t *testing.T, probe *core.Command, root, home string) 
 	return profile
 }
 
-// requireSeatbeltRun pins the wrapped command to the probe's profile.
 func requireSeatbeltRun(t *testing.T, run *core.Command, profile, vcmd string) {
 	t.Helper()
 	if len(run.Argv) != 6 || run.Argv[2] != profile {
@@ -243,8 +219,6 @@ func requireSeatbeltRun(t *testing.T, run *core.Command, profile, vcmd string) {
 	}
 }
 
-// requireSeatbeltPrivateEnv pins one private TMPDIR across TMPDIR/TMP/TEMP and
-// proves the profile allows it.
 func requireSeatbeltPrivateEnv(t *testing.T, probe, run *core.Command, profile string) {
 	t.Helper()
 	private := envValue(probe.Env, "TMPDIR")
@@ -264,8 +238,6 @@ func requireSeatbeltPrivateEnv(t *testing.T, probe, run *core.Command, profile s
 	}
 }
 
-// assertPrivateGone proves the per-run temp directory is cleaned up when the
-// verify call returns.
 func assertPrivateGone(t *testing.T, cmdr *sandboxCommander) {
 	t.Helper()
 	if len(cmdr.calls) == 0 {
@@ -280,9 +252,6 @@ func assertPrivateGone(t *testing.T, cmdr *sandboxCommander) {
 	}
 }
 
-// TestSandboxWrapsVerifyCommand pins the exact bwrap argv on Linux and the
-// generated Seatbelt profile on macOS: the probe and the command share the
-// mechanism, and the command still runs as `bash -c` inside the wrapper.
 func TestSandboxWrapsVerifyCommand(t *testing.T) {
 	requireSandboxHost(t)
 	root, home, resp, cmdr := runSandboxedVerify(t, "printf ok", nil)
@@ -291,12 +260,6 @@ func TestSandboxWrapsVerifyCommand(t *testing.T) {
 	assertPrivateGone(t, cmdr)
 }
 
-// TestSandboxPatchModeUsesThePhysicalRoot pins patch mode to group mode's
-// root handling: for a checkout reached through a symlink (`current ->
-// checkouts/app`, the repo root arriving as the literal spelling), the
-// sandbox is built on the snapshot, spelled physically, so every mount and
-// rule names one spelling and none names the link, whose spelling would
-// split the walks from the binds.
 func TestSandboxPatchModeUsesThePhysicalRoot(t *testing.T) {
 	requireSandboxHost(t)
 	base := t.TempDir()
@@ -319,14 +282,11 @@ func TestSandboxPatchModeUsesThePhysicalRoot(t *testing.T) {
 	}
 }
 
-// runSandboxedVerify drives one sandboxed patch run in a fresh bundle.
 func runSandboxedVerify(t *testing.T, vcmd string, results []core.Result) (string, string, *verifycore.Response, *sandboxCommander) {
 	t.Helper()
 	return runSandboxedVerifyAt(t, t.TempDir(), vcmd, results)
 }
 
-// runSandboxedVerifyAt drives one sandboxed patch run in a fresh bundle at
-// root, which may be a symlink to the checkout.
 func runSandboxedVerifyAt(t *testing.T, root, vcmd string, results []core.Result) (string, string, *verifycore.Response, *sandboxCommander) {
 	t.Helper()
 	t.Chdir(root)
@@ -347,16 +307,12 @@ func runSandboxedVerifyAt(t *testing.T, root, vcmd string, results []core.Result
 	if ref != nil {
 		t.Fatalf("Run refusal: %v", ref)
 	}
-	// The sandbox is built on the snapshot the command runs in, spelled
-	// physically (/var -> /private/var on macOS) as every mount and rule
-	// names it; the last spawn ran there.
 	if n := len(cmdr.calls); n > 0 {
 		return cmdr.calls[n-1].Dir, home, resp, cmdr
 	}
 	return "", home, resp, cmdr
 }
 
-// checkSandboxSpawn compares both spawns with the literal argv shapes.
 func checkSandboxSpawn(t *testing.T, cmdr *sandboxCommander, root, home, vcmd string) {
 	t.Helper()
 	if len(cmdr.calls) != 2 {
@@ -367,15 +323,12 @@ func checkSandboxSpawn(t *testing.T, cmdr *sandboxCommander, root, home, vcmd st
 	} else {
 		checkBwrapSpawn(t, cmdr, root, home, vcmd)
 	}
-	// The probe and the command run in the snapshot checkout the sandbox is
-	// built on, never the user's checkout or the caller's cwd.
 	if cmdr.calls[0].Dir != root || cmdr.calls[1].Dir != root {
 		t.Errorf("patch-mode dirs = %q, %q, want the snapshot %q", cmdr.calls[0].Dir, cmdr.calls[1].Dir, root)
 	}
 	requireSnapshotDir(t, root, ".")
 }
 
-// checkBwrapSpawn pins the exact Linux bwrap probe and command argv.
 func checkBwrapSpawn(t *testing.T, cmdr *sandboxCommander, root, home, vcmd string) {
 	t.Helper()
 	if got := comparableArgv(cmdr.calls[0].Argv); !slices.Equal(got, wantProbeArgv(root, home)) {
@@ -386,8 +339,6 @@ func checkBwrapSpawn(t *testing.T, cmdr *sandboxCommander, root, home, vcmd stri
 	}
 }
 
-// comparableArgv is a spawned argv less the view of a temp directory outside
-// the replaced roots, which [testenv.OwnView] explains.
 func comparableArgv(argv []string) []string {
 	if testenv.InReplacedRoot(os.TempDir()) {
 		return argv
@@ -395,8 +346,6 @@ func comparableArgv(argv []string) []string {
 	return testenv.OwnView(argv, "")
 }
 
-// checkSandboxRecord asserts the outcome names the sandbox and its mechanism
-// on both surfaces.
 func checkSandboxRecord(t *testing.T, resp *verifycore.Response, mechanism string) {
 	t.Helper()
 	if !resp.Data.Sandboxed {
@@ -421,8 +370,6 @@ func checkSandboxRecord(t *testing.T, resp *verifycore.Response, mechanism strin
 	}
 }
 
-// TestSandboxProbeFailureRefusesWithoutRunning proves a host that cannot
-// enforce the sandbox runs nothing and leaves the prior proof untouched.
 func TestSandboxProbeFailureRefusesWithoutRunning(t *testing.T) {
 	requireSandboxHost(t)
 	before, cmdr, ref := runProbeFailure(t)
@@ -432,8 +379,6 @@ func TestSandboxProbeFailureRefusesWithoutRunning(t *testing.T) {
 	assertPrivateGone(t, cmdr)
 }
 
-// runProbeFailure seeds a sentinel-writing command and a mechanism spawn
-// failure on the probe.
 func runProbeFailure(t *testing.T) ([]byte, *sandboxCommander, *core.RefusalError) {
 	t.Helper()
 	root := t.TempDir()
@@ -452,8 +397,6 @@ func runProbeFailure(t *testing.T) ([]byte, *sandboxCommander, *core.RefusalErro
 	return before, cmdr, ref
 }
 
-// checkProbeRefusal asserts the typed refusal carries the mechanism cause and
-// the request warnings.
 func checkProbeRefusal(t *testing.T, ref *core.RefusalError) {
 	t.Helper()
 	if ref == nil || ref.Code != "sandbox-unavailable" {
@@ -467,7 +410,6 @@ func checkProbeRefusal(t *testing.T, ref *core.RefusalError) {
 	}
 }
 
-// checkProbeOnlySpawn proves the probe ran alone, before any command spawn.
 func checkProbeOnlySpawn(t *testing.T, cmdr *sandboxCommander) {
 	t.Helper()
 	if len(cmdr.calls) != 1 {
@@ -484,8 +426,6 @@ func checkProbeOnlySpawn(t *testing.T, cmdr *sandboxCommander) {
 	}
 }
 
-// checkNothingWritten asserts the refusal left the proof and the sentinel
-// untouched.
 func checkNothingWritten(t *testing.T, before []byte) {
 	t.Helper()
 	after, err := os.ReadFile(".verdict/state/5201/patch.json")
@@ -500,8 +440,6 @@ func checkNothingWritten(t *testing.T, before []byte) {
 	}
 }
 
-// TestSandboxWithoutHomeRefuses proves the credential paths are never left
-// exposed: no child HOME means no verified hiding place, so nothing spawns.
 func TestSandboxWithoutHomeRefuses(t *testing.T) {
 	requireSandboxHost(t)
 	root := t.TempDir()
@@ -522,8 +460,6 @@ func TestSandboxWithoutHomeRefuses(t *testing.T) {
 	}
 }
 
-// TestSandboxFlagsAreMutuallyExclusive proves the caller must state one
-// boundary: both flags refuse bad-flags before anything spawns or is written.
 func TestSandboxFlagsAreMutuallyExclusive(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -551,8 +487,6 @@ func TestSandboxFlagsAreMutuallyExclusive(t *testing.T) {
 	checkNothingWritten(t, before)
 }
 
-// TestSandboxNetworkOnlyOnLinux wraps with unshare and labels the run, while
-// every other host refuses the Linux-only opt-in without spawning.
 func TestSandboxNetworkOnlyOnLinux(t *testing.T) {
 	root, cmdr, resp, ref := runNetworkOnlyRequest(t)
 	if runtime.GOOS != "linux" {
@@ -566,8 +500,6 @@ func TestSandboxNetworkOnlyOnLinux(t *testing.T) {
 	checkNetworkOnlyRun(t, cmdr, resp)
 }
 
-// runNetworkOnlyRequest drives one patch run with only the network-only
-// opt-in set.
 func runNetworkOnlyRequest(t *testing.T) (string, *sandboxCommander, *verifycore.Response, *core.RefusalError) {
 	t.Helper()
 	root := t.TempDir()
@@ -582,8 +514,6 @@ func runNetworkOnlyRequest(t *testing.T) (string, *sandboxCommander, *verifycore
 	return root, cmdr, resp, ref
 }
 
-// requireNetworkOnlyRefusal proves a non-Linux host refuses the opt-in with
-// the Linux mechanism named and spawns nothing.
 func requireNetworkOnlyRefusal(t *testing.T, ref *core.RefusalError, cmdr *sandboxCommander) {
 	t.Helper()
 	if ref == nil || ref.Code != "sandbox-unavailable" {
@@ -597,8 +527,6 @@ func requireNetworkOnlyRefusal(t *testing.T, ref *core.RefusalError, cmdr *sandb
 	}
 }
 
-// checkNetworkOnlyRun pins the unshare argv and the metadata that keeps the
-// weaker boundary visible.
 func checkNetworkOnlyRun(t *testing.T, cmdr *sandboxCommander, resp *verifycore.Response) {
 	t.Helper()
 	requireUnshareArgv(t, cmdr)
@@ -606,7 +534,6 @@ func checkNetworkOnlyRun(t *testing.T, cmdr *sandboxCommander, resp *verifycore.
 	requireNetworkOnlyPatch(t)
 }
 
-// requireUnshareArgv pins the exact network-only probe and command argv.
 func requireUnshareArgv(t *testing.T, cmdr *sandboxCommander) {
 	t.Helper()
 	prefix := []string{"unshare", "--user", "--map-root-user", "--net", "--"}
@@ -618,9 +545,6 @@ func requireUnshareArgv(t *testing.T, cmdr *sandboxCommander) {
 	}
 }
 
-// requireNetworkOnlyRecord pins the data fields and the warning a reader needs
-// to tell the network-only run from the full shape: the mechanism is named,
-// and `sandboxed` stays false because it means the full shape.
 func requireNetworkOnlyRecord(t *testing.T, resp *verifycore.Response) {
 	t.Helper()
 	if resp.Data.Sandboxed || resp.Data.SandboxMechanism != "unshare-net" {
@@ -631,7 +555,6 @@ func requireNetworkOnlyRecord(t *testing.T, resp *verifycore.Response) {
 	}
 }
 
-// requireNetworkOnlyPatch pins the mechanism in the stored patch record.
 func requireNetworkOnlyPatch(t *testing.T) {
 	t.Helper()
 	raw, err := os.ReadFile(".verdict/state/5201/patch.json")
@@ -652,8 +575,6 @@ func hasNetworkOnlyWarning(warnings []string) bool {
 	return false
 }
 
-// groupSandboxCommander answers the git head probes and records every spawn,
-// so the probe's place between the head read and the wrapped command shows.
 type groupSandboxCommander struct {
 	runs []*core.Command
 }
@@ -669,8 +590,6 @@ func (c *groupSandboxCommander) Run(_ context.Context, cmd *core.Command) (core.
 	return core.Result{Stdout: "ok\n"}, nil
 }
 
-// TestSandboxGroupValidationWrapsTheOperatorCommand proves the deep-group
-// path uses the same wrapper and records sandboxed on the receipt.
 func TestSandboxGroupValidationWrapsTheOperatorCommand(t *testing.T) {
 	requireSandboxHost(t)
 	root, home, resp, cmdr := runSandboxedGroup(t)
@@ -695,9 +614,6 @@ func runSandboxedGroup(t *testing.T) (string, string, *verifycore.Response, *gro
 	return root, home, resp, cmdr
 }
 
-// checkGroupCommandArgv asserts the two spawns are the sandbox probe and the
-// wrapped operator command, both in the snapshot of the reviewed content
-// outside the checkout — the root the sandbox is built on.
 func checkGroupCommandArgv(t *testing.T, root, home string, cmdr *groupSandboxCommander) {
 	t.Helper()
 	if len(cmdr.runs) != 2 {
@@ -714,8 +630,6 @@ func checkGroupCommandArgv(t *testing.T, root, home string, cmdr *groupSandboxCo
 	}
 }
 
-// checkGroupReceipt asserts the response and receipt both carry sandboxed and
-// the mechanism.
 func checkGroupReceipt(t *testing.T, root string, resp *verifycore.Response, mechanism string) {
 	t.Helper()
 	if !resp.Data.Sandboxed || resp.Data.SandboxMechanism != mechanism {
@@ -731,9 +645,6 @@ func checkGroupReceipt(t *testing.T, root string, resp *verifycore.Response, mec
 	}
 }
 
-// TestUnsandboxedRunClearsAStaleSandboxClaim proves the record describes the
-// latest run: a sandboxed run followed by an unsandboxed one cannot leave
-// `sandboxed: true` standing, nor a stale mechanism.
 func TestUnsandboxedRunClearsAStaleSandboxClaim(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -755,9 +666,6 @@ func TestUnsandboxedRunClearsAStaleSandboxClaim(t *testing.T) {
 	}
 }
 
-// credentialDenial is the literal rule that hides the credential path rel,
-// written as the regular expression spells it, and every name beside it that
-// starts with its name.
 func credentialDenial(home, rel string) string {
 	return `(deny file-read* file-write* (regex "^` + strings.ReplaceAll(home, "+", `\\+`) + `/` + rel + `[^/]*(/|$)"))`
 }

@@ -15,40 +15,20 @@ import (
 	"github.com/stainless-code/verdict/internal/gitcmd"
 )
 
-// Git index modes a tracked entry that is not a plain file carries.
 const (
 	modeSymlink = "120000"
 	modeGitlink = "160000"
 )
 
-// gateTimeout bounds one git call the trust gate makes.
 const gateTimeout = 10 * time.Second
 
-// trustGate decides, once per served root and index state, whether the
-// root's verdict data may be read at all.
-//
-// Threat model: the content under review is the repository's committed
-// tree, and git records a committed symlink exactly, as a tracked entry with
-// mode 120000. Any tracked symlink (or gitlink) at or under .verdict marks
-// the root's verdict data untrusted, and every reader the layer and the
-// watcher run over that root refuses. A link the operator made locally
-// (untracked, or in a root with no git checkout) is the operator's own and
-// is trusted; the static checks (storeOutside, insideRoot) still apply. A
-// root inside a checkout whose git call fails refuses: unverifiable is not
-// trusted. A link swapped in after a check needs a live local writer, who
-// can already read the target, and is out of scope.
 type trustGate struct {
-	// base is the gate's own lifetime: its cached answer is shared across
-	// requests, so no one request's cancel may poison it; every call is
-	// still bounded by gateTimeout.
 	base  context.Context //nolint:containedctx // see above: the cache outlives any request
 	roots map[string]gateState
 	run   func(ctx context.Context, root string, args ...string) (*core.Result, error)
 	mu    sync.Mutex
 }
 
-// gateState is one root's cached verdict: the index file it was computed
-// from, that file's stamp, and the refusal (nil when trusted).
 type gateState struct {
 	ref   *core.RefusalError
 	index string
@@ -75,13 +55,8 @@ func runGit(ctx context.Context, root string, args ...string) (*core.Result, err
 	return &res, err
 }
 
-// gate is the process's trust gate: its cache is keyed by root and index
-// stamp, so every layer over the same root shares one answer.
 var gate = newTrustGate()
 
-// rootTrust is the gate every reader of a root's verdict data passes: the
-// store listing, every bundle resolution, and the watcher. The cached
-// refusal carries no caller name, so each reader prefixes its own verb.
 func (l *Layer) rootTrust(root Root) *core.RefusalError {
 	raw := gate.check(root.Path)
 	if raw == nil {
@@ -115,7 +90,6 @@ func (g *trustGate) check(root string) *core.RefusalError {
 	return state.ref
 }
 
-// indexPath names the index file git reads for root.
 func (g *trustGate) indexPath(root string) (string, *core.RefusalError) {
 	res, ref := g.git(root, "rev-parse", "--git-path", "index")
 	if ref != nil {
@@ -128,12 +102,9 @@ func (g *trustGate) indexPath(root string) (string, *core.RefusalError) {
 	return index, nil
 }
 
-// scan lists the tracked entries at or under .verdict and refuses the first
-// symlink or gitlink. The pathspec matches a tracked .verdict link itself,
-// whose children git would not list, and matches case-insensitively: on a
-// case-insensitive filesystem a tracked .Verdict is the directory the
-// readers open as .verdict.
 func (g *trustGate) scan(root string) *core.RefusalError {
+	// Case-insensitive: on a case-insensitive filesystem a tracked .Verdict is
+	// the directory the readers open as .verdict.
 	res, ref := g.git(root, "--icase-pathspecs", "ls-files", "-s", "-z", "--", config.VerdictDir)
 	if ref != nil {
 		return ref
@@ -153,7 +124,6 @@ func (g *trustGate) scan(root string) *core.RefusalError {
 	return nil
 }
 
-// git runs one gate call, refusing typed when it cannot answer.
 func (g *trustGate) git(root string, args ...string) (*core.Result, *core.RefusalError) {
 	res, err := g.run(g.base, root, args...)
 	sub := gitcmd.Subcommand(gitcmd.Argv(root, args...))
@@ -173,7 +143,6 @@ func gateFailure(sub, cause string) *core.RefusalError {
 		"cannot verify this checkout's .verdict holds no tracked symlink — git %s failed: %s", sub, cause)}
 }
 
-// stampIndex reads the index file's identity for the cache.
 func stampIndex(path string) indexStamp {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -182,8 +151,6 @@ func stampIndex(path string) indexStamp {
 	return indexStamp{mod: info.ModTime().UnixNano(), size: info.Size(), present: true}
 }
 
-// insideCheckout reports a .git entry at root or any ancestor: a root with
-// none holds no committed content.
 func insideCheckout(root string) bool {
 	dir := root
 	for {

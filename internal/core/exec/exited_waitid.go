@@ -10,28 +10,21 @@ import (
 )
 
 const (
-	// idPID is waitid's P_PID: the id argument names one process.
-	idPID = 1
-	// cldExited through cldDumped are the si_code values of a process that is
-	// over: it exited, was killed, or dumped core.
+	idPID     = 1
 	cldExited = 1
 	cldDumped = 3
 )
 
-// siginfo is the siginfo_t waitid fills, 128 bytes so it covers the struct of
-// either kernel. Only si_code is read, which Linux and macOS both keep in the
-// third word on the shipped architectures.
+// siginfo is 128 bytes to cover either kernel's siginfo_t; Linux and macOS both
+// keep si_code in the third word.
 type siginfo struct {
 	_    [2]int32
 	code int32
 	_    [29]int32
 }
 
-// leaderExited reports whether the command's leader has exited, reaped or not.
-// WNOWAIT reads the state and collects nothing, so the status stays for
-// os/exec's Wait. A stopped leader has not exited: macOS reports one although
-// only exits were asked for (https://go.dev/issue/19314), so si_code decides. A
-// state that cannot be read leaves the leader counted as running.
+// macOS reports a stopped leader although only exits were asked for
+// (https://go.dev/issue/19314), so si_code decides.
 func leaderExited(p *os.Process) bool {
 	if errors.Is(p.Signal(syscall.Signal(0)), os.ErrProcessDone) {
 		return true

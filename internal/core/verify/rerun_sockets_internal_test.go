@@ -11,8 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
-// TestReplayOpensNoSocketsItsRecordKeptShut: a record without the field kept
-// them shut, as one made before the field existed counts too.
 func TestReplayOpensNoSocketsItsRecordKeptShut(t *testing.T) {
 	t.Parallel()
 	shut := core.VerifyRun{SandboxMechanism: "bwrap"}
@@ -41,8 +39,6 @@ func TestReplayOpensNoSocketsItsRecordKeptShut(t *testing.T) {
 	}
 }
 
-// replayWithSetting is a sandboxed re-run by an operator whose settings have
-// verify's unix socket allowance as given.
 func replayWithSetting(t *testing.T, open bool) *Request {
 	t.Helper()
 	home := t.TempDir()
@@ -59,7 +55,6 @@ func replayWithSetting(t *testing.T, open bool) *Request {
 	return req
 }
 
-// requireBroaderSockets wants no refusal for "", else one naming check.
 func requireBroaderSockets(t *testing.T, ref *core.RefusalError, check string) {
 	t.Helper()
 	if check == "" {
@@ -73,9 +68,6 @@ func requireBroaderSockets(t *testing.T, ref *core.RefusalError, check string) {
 	}
 }
 
-// TestReplayHoldsTheRulesEachWrapperTook pins the check made after each
-// wrapper is built: a setting opened after the up-front check still refuses a
-// check its record kept shut.
 func TestReplayHoldsTheRulesEachWrapperTook(t *testing.T) {
 	t.Parallel()
 	open := &sandbox{rules: hostsandbox.Rules{UnixSockets: true}}

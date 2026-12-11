@@ -25,11 +25,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Run executes `record <owner/repo> <pr|local-slug>`: bundle gates, the
-// shared merge, the record artifact, and the findings report. It never
-// writes stdout/stderr or exits; human lines stream through the runtime
-// progress observer, stores go through the shared atomic path, and the
-// envelope inputs come back in the response for the adapter to render.
+// Run executes `record <owner/repo> <pr|local-slug>` and returns the typed
+// response or refusal.
 //
 //nolint:revive // the gate order is the service contract
 func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
@@ -84,12 +81,6 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	return st.finalize(ctx, dir, prov, headFull, now, &res)
 }
 
-// verifyRunState binds the bundle to its typed evidence through the
-// same integrity check post enforces: a deleted or tampered run bundle
-// refuses controls-stale instead of silently degrading to no policy.
-// Record is not a binding action, so a bare bundle with no typed evidence
-// warns and proceeds; a run.json an older verdict
-// wrote refuses bundle-outdated.
 func (st *svc) verifyRunState(dir string) (*config.RunState, *core.RefusalError) {
 	rs, ref := config.VerifyRunState(dir)
 	if ref != nil {
@@ -102,9 +93,6 @@ func (st *svc) verifyRunState(dir string) (*config.RunState, *core.RefusalError)
 	return rs, nil
 }
 
-// warnLensUsage preserves incomplete, over-cap, and unbound lens evidence
-// as visible warnings on a record that stays available: record never
-// certifies compliance, and silence is reported as unknown, not zero.
 func (st *svc) warnLensUsage(dir string, rs *config.RunState) {
 	usage := config.ReadLensUsage(rs, dir)
 	for _, violation := range usage.Violations() {
@@ -112,8 +100,6 @@ func (st *svc) warnLensUsage(dir string, rs *config.RunState) {
 	}
 }
 
-// warnDeepValidation surfaces each deep group's receipt standing on a record
-// that stays available: record never certifies validation it cannot read.
 func (st *svc) warnDeepValidation(dir string, rs *config.RunState) {
 	head := ""
 	if st.store != nil {
@@ -132,8 +118,6 @@ func (st *svc) checkInputs(dir string) (CheckResult, *core.RefusalError) {
 		}
 		return CheckResult{}, &core.RefusalError{Code: codeMissingReviewFile, Message: core.Msgf(msgReviewMissing, dir+"/review.json")}
 	}
-	// The receipt is bound to these bytes: re-reading the file after the merge
-	// would stamp a review the decision never saw.
 	st.reviewSHA = sha256Hex(raw)
 	st.normalized, st.repairs = NormalizeReview(raw)
 	res, ref := checkNormalized(dir, st.normalized, st.repairs)
@@ -151,10 +135,6 @@ func (st *svc) addCheckWarnings(check CheckResult) {
 	}
 }
 
-// addEvidenceWarnings prints one warning per evidence gap, bounded, with a
-// count when the bundle carries more. Record never refuses on insufficient
-// evidence: the receipt withholds the approval, so the operator reads every gap
-// and the findings still record.
 func (st *svc) addEvidenceWarnings(ev *core.EvidenceReceipt) {
 	if ev == nil {
 		return
@@ -179,17 +159,11 @@ func (st *svc) addWarning(msg string) {
 	}
 }
 
-// CodeBadReviewInput is the shared refusal code for a review the
-// published checker refuses. Run reuses it, so their verdicts agree.
+// CodeBadReviewInput is the shared refusal code for a review the published
+// checker refuses.
 const CodeBadReviewInput = codeBadReviewInput
 
 // ReviewRefusal turns one checker result into the typed problem-list refusal.
-// Record and run both call it, so neither can fork the problem vocabulary.
-// ReviewRefusal refuses a document the shape check rejects. The evidence half
-// of the check is not this refusal's: a review can be perfectly shaped and
-// still lack evidence, and that gap is `review-insufficient`, which record
-// records without refusing. Errors - EvidenceErrors is therefore the shape
-// count, and EvidenceProblems never reach the problem list here.
 func ReviewRefusal(check CheckResult, strict bool) *core.RefusalError {
 	problems := make([]core.Problem, len(check.Problems))
 	copy(problems, check.Problems)
@@ -215,11 +189,6 @@ func reviewRefusal(check CheckResult, strict bool) *core.RefusalError {
 	return ReviewRefusal(check, strict)
 }
 
-// strictRecord decides whether warnings refuse the run: the --strict flag,
-// the fetch-time strict_input snapshot, or REVIEW_STRICT_INPUT=1 in the
-// record request's own environment. The environment leg matters because the
-// snapshot only captures fetch time, while CLI record, dry run, MCP, and SDK
-// callers all carry their runtime env into this request.
 func strictRecord(req *Request, snap *controls.Snapshot) bool {
 	if req.Strict {
 		return true
@@ -230,9 +199,6 @@ func strictRecord(req *Request, snap *controls.Snapshot) bool {
 	return runtimeStrictInput(req.Runtime)
 }
 
-// runtimeStrictInput mirrors the fetch-time REVIEW_STRICT_INPUT reading: a
-// blank value leaves the snapshot in charge, any other value wins, and only
-// "1" promotes.
 func runtimeStrictInput(rt *core.Runtime) bool {
 	if rt == nil {
 		return false
@@ -283,9 +249,6 @@ func (st *svc) loadInputs(ctx context.Context, dir string) (*jq.Obj, *core.Refus
 	return review, nil
 }
 
-// checkoutRoot is the checkout a local bundle's freshness check reads: the
-// reviewed repository root, or the caller-named checkout when the bundle lives
-// elsewhere (verdict demo). A remote bundle never reaches it.
 func (st *svc) checkoutRoot() string {
 	if st.req.RepoLayerRoot != "" {
 		return st.req.RepoLayerRoot
@@ -304,12 +267,6 @@ func (st *svc) checkLocalFresh(ctx context.Context, dir string) *core.RefusalErr
 	return st.withWarnings(ref)
 }
 
-// mergeAndName merges the review and then applies the cost-name plan validated
-// before it. Planning comes first so a missing panel, a contradiction, or an
-// unpriceable shape refuses while the bundle is untouched: a refused record
-// leaves no findings behind for a later `fix` to consume. Applying writes
-// nothing on a dry run. The returned pass is what the warning scan skips: a
-// planned file's nameless entries are the repair message's, in both modes.
 func (st *svc) mergeAndName(
 	ctx context.Context, dir, prov, headFull string, review *jq.Obj,
 ) (MergeResult, *costNamePass, *core.RefusalError) {
@@ -418,10 +375,6 @@ func recordFailed(err error) *core.RefusalError {
 	return &core.RefusalError{Code: codeRecordFailed, Message: core.Msgf("record failed: %v", err)}
 }
 
-// identityCommander returns the injected command runner for patch identity
-// recomputation, or nil when the request carries none: without a runner the
-// algorithm claim cannot be recomputed, so git-kind identities stay
-// unstamped instead of trusted.
 func (st *svc) identityCommander() core.Commander {
 	if st.req == nil || st.req.Runtime == nil {
 		return nil
@@ -476,15 +429,9 @@ func (st *svc) finalize(ctx context.Context, dir, prov, headFull, now string, re
 			Code: codeRecordFailed, Message: core.Msgf("could not write %s/record.json: %v", dir, err),
 		})
 	}
-	// The receipt above is already durable: a prior-coverage.json write
-	// failure must not fail a committed record, so it warns instead of
-	// refusing. The stale prior is then discarded, because the next
-	// incremental round must grade against the full hunks rather than credit
-	// ranges this record could not save.
 	if err := coverage.PersistPrior(dir, res.Coverage); err != nil {
 		st.addWarning(discardPriorWarning(dir, err))
 	}
-	// Only a local bundle has nowhere to post: a PR bundle was just not posted.
 	posting, next := "post stays refused (no PR target)",
 		"report or triage the local bundle; post stays refused (no PR target)"
 	if prov != providerLocal {
@@ -566,10 +513,6 @@ func normalizedObject(raw []byte) any {
 	return doc
 }
 
-// discardPriorWarning describes a failed prior write and the discard that
-// follows it: the record stands, and the next incremental round grades against
-// the full hunks with no prior credit. A prior the discard could not remove is
-// named too, since that stale file is what the next round would trust.
 func discardPriorWarning(dir string, err error) string {
 	msg := fmt.Sprintf(msgPriorDiscarded, dir, err)
 	if cerr := coverage.ClearPrior(dir); cerr != nil {
@@ -643,8 +586,6 @@ func resolveProvider(dir string, store *readcommon.Bundle) (string, *core.Refusa
 	if prov := store.Provider(); prov != "" {
 		return prov, nil
 	}
-	// A GitHub fetch writes the host's own PR record, which names no provider;
-	// its head is what says the record was read at all.
 	if store.Head() != "" {
 		return providerGitHub, nil
 	}
@@ -677,10 +618,6 @@ func checkBundleFiles(dir, prov string) *core.RefusalError {
 	return nil
 }
 
-// identityHead resolves the head the fetch wrote into identity.json: the
-// local source record head (empty for a dirty worktree) or the PR record
-// head. resolveHead's "dirty"/"unknown" display defaults never match a
-// written identity, so they cannot verify here.
 func identityHead(dir, prov string, store *readcommon.Bundle) string {
 	if prov == providerLocal {
 		return readcommon.JSONStr(dir+sourceSuffix, "head_sha")

@@ -19,10 +19,8 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// memoryHelper selects what the re-executed test binary does.
 const memoryHelper = "VERDICT_MEMORY_HELPER"
 
-// TestMemoryHelperProcess is the child of the tests below, not a test.
 func TestMemoryHelperProcess(*testing.T) {
 	switch os.Getenv(memoryHelper) {
 	case "hog":
@@ -39,7 +37,6 @@ func TestMemoryHelperProcess(*testing.T) {
 			os.Exit(3)
 		}
 		os.Stdout.WriteString(strconv.Itoa(child.Process.Pid) + "\n")
-		// Long enough for the sampler to see the child under this process.
 		time.Sleep(time.Second)
 		os.Exit(0)
 	case "exit":
@@ -110,8 +107,6 @@ func running(t *testing.T, pid int) bool {
 	return slices.ContainsFunc(rows, func(row processRow) bool { return row.pid == pid })
 }
 
-// readsOnce lists the processes for the first call, the preflight, and fails
-// every one after it.
 func readsOnce() processReader {
 	var calls atomic.Int32
 	return func(ctx context.Context) ([]processRow, error) {
@@ -148,8 +143,6 @@ func TestAnUnreadableEndIsUnmeasured(t *testing.T) {
 	}
 }
 
-// TestAReusedNumberIsNotTheMember pins that a later process given a member's
-// number is neither counted nor signaled.
 func TestAReusedNumberIsNotTheMember(t *testing.T) {
 	t.Parallel()
 	w := &memoryWatch{root: 1000, members: map[int]member{500: {identity: "then", pgid: 500}}}
@@ -186,8 +179,6 @@ func TestAReusedNumberIsNotTheMember(t *testing.T) {
 	}
 }
 
-// TestTheTotalCountsWhatIsSwappedOut pins that memory a member has pushed to
-// swap stays in the total.
 func TestTheTotalCountsWhatIsSwappedOut(t *testing.T) {
 	t.Parallel()
 	w := &memoryWatch{root: 1000, swapped: func(pid int) int64 { return int64(pid) }}
@@ -197,8 +188,6 @@ func TestTheTotalCountsWhatIsSwappedOut(t *testing.T) {
 	}
 }
 
-// TestTheFirstSampleIsTakenAtOnce pins that a tree is read before the first
-// tick: it can pass its cap, or leave its leader's tree, within one.
 func TestTheFirstSampleIsTakenAtOnce(t *testing.T) {
 	t.Parallel()
 	proc := osexec.CommandContext(t.Context(), "/bin/sleep", "30")
@@ -218,7 +207,6 @@ func TestTheFirstSampleIsTakenAtOnce(t *testing.T) {
 			if calls.Add(1) > 1 {
 				return nil, nil
 			}
-			// A number no process has, so nothing here is signaled.
 			return []processRow{{pid: math.MaxInt32, pgid: proc.Process.Pid, rss: 2, identity: "then"}}, nil
 		},
 	})
@@ -230,7 +218,6 @@ func TestTheFirstSampleIsTakenAtOnce(t *testing.T) {
 	}
 }
 
-// TestLeftRunning pins what each way of ending a launch's leftovers reads as.
 func TestLeftRunning(t *testing.T) {
 	t.Parallel()
 	broken := watchdogError("no listing")

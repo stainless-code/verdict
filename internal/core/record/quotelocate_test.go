@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// locateDiff changes notes.txt in two hunks, NEW lines 1-24 and 40-42, with a
-// gap between them. `retry the upload once` sits on lines 2 and 20, and the
-// other file carries the one text notes.txt never does.
 var locateDiff = "diff --git a/notes.txt b/notes.txt\n" +
 	"--- a/notes.txt\n" +
 	"+++ b/notes.txt\n" +
@@ -39,7 +36,6 @@ var locateDiff = "diff --git a/notes.txt b/notes.txt\n" +
 	"-before\n" +
 	"+text only the other file carries\n"
 
-// locateFiller renders the context lines from through to, each unique.
 func locateFiller(from, to int) string {
 	var sb strings.Builder
 	for n := from; n <= to; n++ {
@@ -48,9 +44,6 @@ func locateFiller(from, to int) string {
 	return sb.String()
 }
 
-// TestRecordEvidenceTextDiffersLocatesQuote proves a text-differs problem says
-// where the quoted text sits on the cited side, and that saying so accepts
-// nothing: the quote stays unverified under the same code and reason.
 func TestRecordEvidenceTextDiffersLocatesQuote(t *testing.T) {
 	const head = "finding 1 quote does not match full.diff at notes.txt:"
 	const nowhere = " (text-differs) — quote matches no line in notes.txt"
@@ -150,9 +143,6 @@ func TestRecordEvidenceTextDiffersLocatesQuote(t *testing.T) {
 	}
 }
 
-// TestRecordEvidenceUnplacedLineLocatesQuote proves a cited line outside every
-// hunk gets the same ending under its own code and reason, and that a line
-// nothing can search gets none.
 func TestRecordEvidenceUnplacedLineLocatesQuote(t *testing.T) {
 	const head = "finding 1 at notes.txt:"
 	const refused = " cannot be checked from the bundle (line-not-in-bundle)"
@@ -203,9 +193,6 @@ func TestRecordEvidenceUnplacedLineLocatesQuote(t *testing.T) {
 	}
 }
 
-// TestCheckBundleUnknownSideHasNoLocation proves a finding that wrote a side
-// that is neither one is told nothing about where its quote sits: there is no
-// cited side to search, and the matcher's default must not answer for it.
 func TestCheckBundleUnknownSideHasNoLocation(t *testing.T) {
 	tests := []struct {
 		name string
@@ -232,17 +219,12 @@ func TestCheckBundleUnknownSideHasNoLocation(t *testing.T) {
 	}
 }
 
-// locateFinding renders one important notes.txt finding; quote is a JSON string
-// body.
 func locateFinding(line int, side, quote string) string {
 	return fmt.Sprintf(`{"path":"notes.txt","line":%d,"side":%q,"severity":"important",`+
 		`"claim":"A defect the diff carries.","quote":"%s","confidence":"high","rigor":"pointed"}`,
 		line, side, quote)
 }
 
-// requireLocated records finding over locateDiff and asserts its quote stays
-// unverified for reason, said as want in the receipt and, under code, in the
-// problem list.
 func requireLocated(t *testing.T, finding, reason, code, want string) {
 	t.Helper()
 	dir := evidenceBundle(t, evidenceReview([]string{finding}, ""), nil)
@@ -259,8 +241,6 @@ func requireLocated(t *testing.T, finding, reason, code, want string) {
 	requireQuoteProblem(t, dir, code, want)
 }
 
-// requireQuoteProblem asserts the checker's first evidence problem, from the
-// list the repair loop re-prompts with, carries code and says want.
 func requireQuoteProblem(t *testing.T, dir, code, want string) {
 	t.Helper()
 	review, err := os.ReadFile(dir + "/review.json")

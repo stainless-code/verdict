@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestThreadFeedVanishes verifies the published refusal or read contract.
 func TestThreadFeedVanishes(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "threads.json")

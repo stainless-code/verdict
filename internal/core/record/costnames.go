@@ -17,8 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Refusal codes for the cost-name repair. The family is closed: every code
-// here is emitted below and registered in core's refusal set.
 const (
 	codeCostModelsNotArray   = "cost-models-not-array"
 	codeCostPanelUnresolved  = "cost-panel-unresolved"
@@ -27,28 +25,18 @@ const (
 	codeCostRecordUnreadable = "cost-unreadable"
 )
 
-// detailSep joins a file name to the reason it refused, one shape for every
-// message so an operator can read the location straight off the line.
 const detailSep = ": "
 
 // CostNamePlan is one planned rewrite: the decoded document it came from,
-// the file it belongs to, and how many entries gain a name. Planning every
-// file before writing any keeps the pass all-or-nothing, so a refusal never
-// leaves half a bundle named.
+// the file it belongs to, and how many entries gain a name.
 type CostNamePlan struct {
 	path     string
 	rendered []byte
 	gains    int
 	entries  int
-	// seen is the file as planning found it. The write refuses when the file
-	// changed since: a producer that finished a cost update between planning
-	// and writing would be overwritten by the older snapshot, and the run would
-	// still report that no token count changed.
-	seen fileStamp
+	seen     fileStamp
 }
 
-// fileStamp identifies the bytes planning read, so the write can prove it is
-// replacing the file it named rather than a newer one.
 type fileStamp struct {
 	modUnixNano int64
 	size        int64
@@ -58,20 +46,16 @@ type fileStamp struct {
 // from panel, rewriting each file in place. Panel order is synthesizer
 // first, then lenses, so an entry takes the panel name of its seat. Each
 // record is named on its own: a document holding several records gives every
-// record the same panel, never a slice of it, because one record's seats say
-// nothing about another's.
+// record the same panel, never a slice of it.
 //
 // An entry that already names its seat keeps that name; a name that sits on
 // the wrong seat, repeats, or comes from outside the panel is a
-// contradiction and refuses, because a repair must never silently
-// reattribute spend. An object-shaped models field, a non-object entry, and
-// an undecodable record all refuse with nothing written.
+// contradiction and refuses. An object-shaped models field, a non-object
+// entry, and an undecodable record all refuse with nothing written.
 //
-// dryRun plans and validates the same pass without touching a byte, so
-// `record --dry-run --cost-names` proves the repair before it lands. found
+// dryRun plans and validates the same pass without touching a byte. found
 // reports whether the bundle carried any cost record at all and entries how
-// many models[] entries those records hold, so a caller can tell "nothing to
-// name" from "no entries to name" from "already named".
+// many models[] entries those records hold.
 //
 // The pass is idempotent: a second run changes no byte and reports zero
 // names gained.
@@ -85,26 +69,19 @@ func NameCostModels(dir string, panel []string, dryRun bool) (named, entries int
 }
 
 // PlanCostNames decodes every cost record and returns the rewrites the pass
-// would make, writing nothing. Planning is separate from writing so a caller
-// can refuse before it touches the bundle at all: `record` plans before its
-// merge, then applies after it, so a cost-name refusal never leaves findings
-// behind.
+// would make, writing nothing.
 func PlanCostNames(dir string, panel []string) ([]CostNamePlan, int, bool, *core.RefusalError) {
 	plans, entries, found, ref := planCostNames(dir, panel)
 	return plans, entries, found, oneLine(ref)
 }
 
 // ApplyCostNames performs planned rewrites, or counts them on a dry run. It is
-// the only half that writes, so every refusal it can raise is a write failure
-// mid-pass and says which files are already on disk.
+// the only half that writes.
 func ApplyCostNames(plans []CostNamePlan, dryRun bool) (int, *core.RefusalError) {
 	named, ref := writePlans(plans, dryRun)
 	return named, oneLine(ref)
 }
 
-// oneLine folds a whole cost refusal: every sentence of this pass is one line,
-// and the file names it quotes come from the chunk manifest and the chunks
-// directory, which the agent writes.
 func oneLine(ref *core.RefusalError) *core.RefusalError {
 	if ref != nil {
 		ref.Message = core.Msgf("%s", ref.Message)
@@ -112,8 +89,6 @@ func oneLine(ref *core.RefusalError) *core.RefusalError {
 	return ref
 }
 
-// writtenFiles lists what a failed pass already rewrote, so the refusal can
-// point at the files on disk instead of describing them.
 func writtenFiles(written []string) string {
 	if len(written) == 0 {
 		return ""
@@ -124,7 +99,6 @@ func writtenFiles(written []string) string {
 	return " (" + strings.Join(written, ", ") + " were rewritten before the failure and are kept)"
 }
 
-// writePlans performs the planned rewrites, or counts them on a dry run.
 func writePlans(plans []CostNamePlan, dryRun bool) (int, *core.RefusalError) {
 	renamed := 0
 	written := make([]string, 0, len(plans))
@@ -142,8 +116,6 @@ func writePlans(plans []CostNamePlan, dryRun bool) (int, *core.RefusalError) {
 	return renamed, nil
 }
 
-// applyPlan writes one planned rewrite, or counts it on a dry run, reporting
-// how many entries the file gains.
 func applyPlan(plan *CostNamePlan, dryRun bool) (int, *core.RefusalError) {
 	if plan.gains == 0 || dryRun {
 		return plan.gains, nil
@@ -154,8 +126,6 @@ func applyPlan(plan *CostNamePlan, dryRun bool) (int, *core.RefusalError) {
 	return plan.gains, nil
 }
 
-// stampOf reads the size and modification time that identify a cost file's
-// current bytes.
 func stampOf(path string) (fileStamp, *core.RefusalError) {
 	info, err := fs.Stat(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 	if err != nil {
@@ -167,10 +137,6 @@ func stampOf(path string) (fileStamp, *core.RefusalError) {
 	return fileStamp{modUnixNano: info.ModTime().UnixNano(), size: info.Size()}, nil
 }
 
-// renderPlan renders a planned rewrite and checks it against the spend
-// reader's cap. It runs at plan time, not write time: pretty-printing can grow
-// a near-cap record past the cap, and a caller that plans before its merge must
-// hear that refusal before anything is merged.
 func renderPlan(path string, doc any) ([]byte, *core.RefusalError) {
 	rendered := []byte(jq.PrettyOrdered(doc))
 	if int64(len(rendered)) > jq.MaxCostBytes {
@@ -184,10 +150,6 @@ func renderPlan(path string, doc any) ([]byte, *core.RefusalError) {
 	return rendered, nil
 }
 
-// writePlan rewrites one cost file from the bytes planning already rendered and
-// cap-checked, keeping its modification time: the measured-usage join attaches
-// the session whose window brackets that stamp, so a repair that moved it would
-// silently drop a paid measurement.
 func writePlan(plan *CostNamePlan) *core.RefusalError {
 	now, ref := stampOf(plan.path)
 	if ref != nil {
@@ -211,8 +173,6 @@ func writePlan(plan *CostNamePlan) *core.RefusalError {
 	return nil
 }
 
-// planCostNames decodes every cost record and records the rewrite each one
-// needs, refusing on the first that cannot be named correctly.
 func planCostNames(dir string, panel []string) ([]CostNamePlan, int, bool, *core.RefusalError) {
 	files := readcommon.CostFiles(dir)
 	plans := make([]CostNamePlan, 0, len(files))
@@ -233,7 +193,6 @@ func planCostNames(dir string, panel []string) ([]CostNamePlan, int, bool, *core
 	return plans, entries, found, nil
 }
 
-// planCostFile plans one cost file, reporting false when it holds no record.
 func planCostFile(path string, panel []string) (CostNamePlan, bool, *core.RefusalError) {
 	doc, ref := decodeCostFile(path)
 	if ref != nil || doc == nil {
@@ -258,8 +217,6 @@ func planCostFile(path string, panel []string) (CostNamePlan, bool, *core.Refusa
 	return plan, true, nil
 }
 
-// decodeCostFile reads and decodes one cost record, returning a nil document
-// when the file is not there at all.
 func decodeCostFile(path string) (any, *core.RefusalError) {
 	raw, err := jq.CappedFile(path, jq.MaxCostBytes)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -287,10 +244,6 @@ func decodeCostFile(path string) (any, *core.RefusalError) {
 	return doc, nil
 }
 
-// nameCostDocument names the records of one cost file, which holds either a
-// single record object or an array of them. Every record is named on its own
-// from the whole panel: an array document is a list of runs or groups, so
-// flattening their entries would put one record's seats on another's spend.
 func nameCostDocument(path string, doc any, panel []string) (gained, entries int, ref *core.RefusalError) {
 	records, ok := readcommon.CostRecordObjects(doc)
 	if !ok {
@@ -314,10 +267,6 @@ func nameCostDocument(path string, doc any, panel []string) (gained, entries int
 	return gained, entries, nil
 }
 
-// recordPositions numbers each record by its place in the document, so a
-// refusal points at the element the operator sees: skipping null records must
-// not renumber the records after them. A single-object document has one
-// position and no number at all (recordName omits it when total is one).
 func recordPositions(doc any, records int) (positions []int, total int) {
 	arr, isArr := doc.([]any)
 	if !isArr {
@@ -332,7 +281,6 @@ func recordPositions(doc any, records int) (positions []int, total int) {
 	return positions, len(arr)
 }
 
-// checkPanel refuses a panel that cannot address seats one to one.
 func checkPanel(path string, panel []string) *core.RefusalError {
 	if len(panel) == 0 {
 		return &core.RefusalError{
@@ -356,7 +304,6 @@ func checkPanel(path string, panel []string) *core.RefusalError {
 	return nil
 }
 
-// repeatedName reports the first name a panel lists twice.
 func repeatedName(panel []string) (string, bool) {
 	seen := make(map[string]bool, len(panel))
 	for _, name := range panel {
@@ -368,8 +315,6 @@ func repeatedName(panel []string) (string, bool) {
 	return "", true
 }
 
-// nameRecord names one record's entries from the panel, refusing when the
-// record has no one-to-one seat mapping.
 func nameRecord(path string, index, total int, rec *jq.Obj, panel []string) (gained, found int, ref *core.RefusalError) {
 	entries, ref := recordEntries(path, rec)
 	if ref != nil {
@@ -402,8 +347,6 @@ func nameRecord(path string, index, total int, rec *jq.Obj, panel []string) (gai
 	return gained, found, nil
 }
 
-// recordEntries reads one record's models array, refusing any shape the
-// reader cannot price as entry objects.
 func recordEntries(path string, rec *jq.Obj) ([]*jq.Obj, *core.RefusalError) {
 	raw, ok := rec.Get("models")
 	if !ok || raw == nil {
@@ -424,7 +367,6 @@ func recordEntries(path string, rec *jq.Obj) ([]*jq.Obj, *core.RefusalError) {
 	return entries, nil
 }
 
-// notArrayRefusal refuses a models field the reader cannot attribute.
 func notArrayRefusal(path, what string) *core.RefusalError {
 	return &core.RefusalError{
 		Code: codeCostModelsNotArray,
@@ -433,8 +375,6 @@ func notArrayRefusal(path, what string) *core.RefusalError {
 	}
 }
 
-// recordName names the record a refusal is about, so a multi-record file
-// points at the record that failed rather than the whole file.
 func recordName(path string, index, total int) string {
 	if total <= 1 {
 		return filepath.Base(path)
@@ -442,8 +382,6 @@ func recordName(path string, index, total int) string {
 	return fmt.Sprintf("%s record %d", filepath.Base(path), index+1)
 }
 
-// shapeRefusal refuses a document the reader cannot price, naming the shape it
-// found so the operator knows what to delete rather than guessing.
 func shapeRefusal(path string, doc any) *core.RefusalError {
 	what := "the document is a JSON " + jsonKind(doc) + ", not a record object or an array of them"
 	if arr, isArr := doc.([]any); isArr {
@@ -462,8 +400,6 @@ func shapeRefusal(path string, doc any) *core.RefusalError {
 	}
 }
 
-// jsonKind names a decoded JSON value's type, so a refusal can say what it
-// found instead of assuming the common case.
 func jsonKind(value any) string {
 	switch value.(type) {
 	case *jq.Obj:
@@ -480,7 +416,6 @@ func jsonKind(value any) string {
 	return "number"
 }
 
-// costName reads an entry's model name, empty when it has none.
 func costName(entry *jq.Obj) string {
 	if raw, ok := entry.Get("name"); ok {
 		if name, ok := raw.(string); ok {
@@ -490,7 +425,6 @@ func costName(entry *jq.Obj) string {
 	return ""
 }
 
-// seatRefusal reports a name that cannot describe the seat it occupies.
 func seatRefusal(who string, index int, got, want string) *core.RefusalError {
 	return &core.RefusalError{
 		Code: codeCostEntryContradict,
@@ -499,18 +433,12 @@ func seatRefusal(who string, index int, got, want string) *core.RefusalError {
 	}
 }
 
-// costNamePass is one planned repair: every file validated, nothing written,
-// plus the counts the warning needs once it lands.
 type costNamePass struct {
 	plans   []CostNamePlan
 	entries int
 	found   bool
 }
 
-// planCostNames resolves the panel and validates every cost record, writing
-// nothing. It runs before the merge so a missing panel, a contradiction, or a
-// shape the reader cannot price refuses while the bundle is still untouched:
-// a refusal after the merge would leave findings a later `fix` could consume.
 func (st *svc) planCostNames(dir string) (*costNamePass, *core.RefusalError) {
 	if !st.req.Flags.CostNames {
 		return nil, nil
@@ -540,8 +468,6 @@ func (st *svc) planCostNames(dir string) (*costNamePass, *core.RefusalError) {
 	return &costNamePass{plans: plans, entries: entries, found: found}, nil
 }
 
-// applyCostNames writes the planned rewrites, or counts them on a dry run, and
-// reports what the pass did.
 func (st *svc) applyCostNames(pass *costNamePass) *core.RefusalError {
 	if pass == nil {
 		return nil
@@ -554,7 +480,6 @@ func (st *svc) applyCostNames(pass *costNamePass) *core.RefusalError {
 	return nil
 }
 
-// costNameWarning says what the pass did, or would do on a dry run.
 func costNameWarning(named, entries int, found, dryRun bool) string {
 	switch {
 	case !found:
@@ -570,11 +495,6 @@ func costNameWarning(named, entries int, found, dryRun bool) string {
 	return fmt.Sprintf("cost names: named %d models[] entries from the panel; no token count changed", named)
 }
 
-// pinnedPanel reads the panel the bundle was fetched under. Most bundles pin
-// none: the panel came from a one-shot invocation, so the flag's own list is
-// the source in practice. conflict is set when the resolved scopes pin panels
-// that differ: a cost record does not say which scope wrote it, so one pinned
-// list would put the default seats' names on another panel's spend.
 func pinnedPanel(dir string) (panel []string, conflict string) {
 	rs, ok, err := config.ReadRunState(dir)
 	if err != nil || !ok || rs.Resolved == nil {
@@ -587,16 +507,12 @@ func pinnedPanel(dir string) (panel []string, conflict string) {
 	return pin.panel, pin.addScopes(rs.Resolved.Files)
 }
 
-// panelPin tracks the one panel a bundle pins, and who pinned it, so a second
-// differing pin can name both sides of the disagreement.
 type panelPin struct {
 	verb  string
 	by    string
 	panel []string
 }
 
-// addScopes folds every resolved scope into the pin, returning the first
-// conflict it meets.
 func (p *panelPin) addScopes(files []config.FileResolution) string {
 	for i := range files {
 		if conflict := p.addScope(&files[i]); conflict != "" {
@@ -606,11 +522,6 @@ func (p *panelPin) addScopes(files []config.FileResolution) string {
 	return ""
 }
 
-// addScope folds one scope's panel into the pin. A scope that pins nothing, or
-// pins what is already pinned, agrees. When the defaults pin nothing the first
-// scope to pin is adopted and the rest are compared against it: scopes that
-// agree name one panel, and refusing them would be a false conflict over a
-// decision they did not make.
 func (p *panelPin) addScope(file *config.FileResolution) string {
 	scoped := file.Defaults.Values.Panel
 	if len(scoped) == 0 || samePanel(scoped, p.panel) {
@@ -624,7 +535,6 @@ func (p *panelPin) addScope(file *config.FileResolution) string {
 		" while " + p.by + p.verb + " " + panelList(p.panel)
 }
 
-// scopeName names the resolved scope a conflicting panel came from.
 func scopeName(file *config.FileResolution) string {
 	if len(file.Scopes) > 0 {
 		return strings.Join(file.Scopes, ",")
@@ -632,12 +542,10 @@ func scopeName(file *config.FileResolution) string {
 	return file.Path
 }
 
-// panelList renders a panel the way the flag takes it.
 func panelList(panel []string) string {
 	return "[" + strings.Join(panel, ", ") + "]"
 }
 
-// samePanel reports whether two panels name the same seats in the same order.
 func samePanel(a, b []string) bool {
 	if len(a) != len(b) {
 		return false

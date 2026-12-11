@@ -26,12 +26,10 @@ const (
 	bbPullRoute     = bbRead + bbPull
 )
 
-// bbCommander answers exact argv lines; anything else is a failed read.
 type bbCommander struct {
 	routes map[string]core.Result
-	// once names routes that answer a single time; a repeat is a failed read.
-	once  map[string]bool
-	calls []string
+	once   map[string]bool
+	calls  []string
 }
 
 func (*bbCommander) LookPath(string) error { return nil }
@@ -84,12 +82,10 @@ func bbStatus(key, state, commit string) string {
 	return `{"key":"` + key + `","state":"` + state + `","links":{"commit":{"href":"` + bbAPI + `/commit/` + commit + `"}}}`
 }
 
-// bbStatusWith is one status with the given members beside its commit link.
 func bbStatusWith(members, commit string) string {
 	return `{"links":{"commit":{"href":"` + bbAPI + `/commit/` + commit + `"}}` + members + `}`
 }
 
-// bbHealthy is every read of a clean, open pull request.
 func bbHealthy() *bbCommander {
 	return &bbCommander{routes: map[string]core.Result{
 		bbPullRoute:     {Stdout: bbPullJSON("OPEN", false, bbHead)},
@@ -141,8 +137,6 @@ func TestReadyBitbucketClean(t *testing.T) {
 	}
 }
 
-// TestReadyBitbucketMergeChecks pins the Q3 rule: git mergeability the host
-// could not establish blocks, and is never read as the absence of a conflict.
 func TestReadyBitbucketMergeChecks(t *testing.T) {
 	const unknown = "signal-unknown"
 	for _, tc := range []bbMergeCase{
@@ -193,14 +187,11 @@ func TestReadyBitbucketMergeChecks(t *testing.T) {
 	}
 }
 
-// bbMergeCase is one merge-checks answer and what ready makes of it.
 type bbMergeCase struct {
 	name, kinds, mergeable, mergeState string
 	checks                             core.Result
 }
 
-// checkBitbucketMerge holds one answer to its verdict, and to never saying the
-// conflict is treated as absent when mergeability is unknown.
 func checkBitbucketMerge(t *testing.T, tc *bbMergeCase) {
 	t.Helper()
 	cmdr := bbHealthy()
@@ -232,8 +223,6 @@ func TestReadyBitbucketDraftAndClosed(t *testing.T) {
 	}
 }
 
-// TestReadyBitbucketRefusesAShapelessPull: a read that names no state or draft
-// flag is no read, never an open pull request that is not a draft.
 func TestReadyBitbucketRefusesAShapelessPull(t *testing.T) {
 	for _, answer := range []string{
 		``, `{}`, `[]`, `null`, `{"state":"OPEN"}`, `{"draft":false}`, `{"state":"WEIRD","draft":false}`,
@@ -252,8 +241,6 @@ func TestReadyBitbucketRefusesAShapelessPull(t *testing.T) {
 	}
 }
 
-// TestReadyBitbucketCI pins the statuses rule: only the head's own count, and
-// a status that cannot be tied to a commit is no status.
 func TestReadyBitbucketCI(t *testing.T) {
 	const other = "cccccccccccccccccccccccccccccccccccccccc"
 	for _, tc := range []struct {
@@ -308,10 +295,6 @@ func TestReadyBitbucketCI(t *testing.T) {
 	}
 }
 
-// TestReadyBitbucketStatusNamesTheHeadsAbbreviation: a status binds to the
-// head by resolution, never by writing the same abbreviation. The head's own
-// read resolved; the status's read does not, so the status is not the head's
-// and the CI read is unknown, never a head that passed.
 func TestReadyBitbucketStatusNamesTheHeadsAbbreviation(t *testing.T) {
 	commit := bbRead + bbAPI + "/commit/" + bbShort
 	cmdr := bbHealthy()
@@ -325,8 +308,6 @@ func TestReadyBitbucketStatusNamesTheHeadsAbbreviation(t *testing.T) {
 	}
 }
 
-// TestReadyBitbucketResolvesAnAbbreviationOnce: statuses that name one
-// abbreviation cost one commit read, beside the one that named the head.
 func TestReadyBitbucketResolvesAnAbbreviationOnce(t *testing.T) {
 	commit := bbRead + bbAPI + "/commit/" + bbShort
 	cmdr := bbHealthy()
@@ -339,8 +320,6 @@ func TestReadyBitbucketResolvesAnAbbreviationOnce(t *testing.T) {
 	}
 }
 
-// TestReadyBitbucketUnresolvedHead: CI cannot be tied to a head that was never
-// named in full, so the advisory says so instead of reading no checks.
 func TestReadyBitbucketUnresolvedHead(t *testing.T) {
 	cmdr := bbHealthy()
 	cmdr.routes[bbPullRoute] = core.Result{Stdout: bbPullJSON("OPEN", false, bbShort)}

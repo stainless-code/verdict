@@ -17,12 +17,7 @@ func (l *Layer) RootByID(id string) (string, bool) {
 // ResolveBundle maps a route root id and bundle name onto their served
 // paths: the root must be one this process serves, and the bundle resolves
 // through the same confinement as a read — the shared bundle-name guard,
-// the discovered set, and the sibling check. ErrNotFound addresses a root
-// or bundle outside the served set. A write goes no further: the bundle's
-// physical directory must sit inside the served root, and no managed
-// component may be a symlink — a symlinked `.verdict` or `.verdict/state`
-// that leaves the root refuses typed instead of letting the caller write
-// through the link.
+// the discovered set, and the sibling check.
 func (l *Layer) ResolveBundle(rootID, bundle string) (string, string, error) {
 	root, ok := l.rootByID(rootID)
 	if !ok {

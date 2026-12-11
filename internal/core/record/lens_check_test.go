@@ -9,15 +9,11 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// lensReview renders one review carrying one finding whose comment spells
-// the given extra keys.
 func lensReview(extra string) string {
 	return `{"schema_version":"1","summary":"A short summary of the clean review.","findings":[` +
 		checkComment(extra) + `]}`
 }
 
-// TestCheckReviewLensAcceptsValidLens proves one optional lens spelled in
-// the canonical grammar checks clean: no error, no warning.
 func TestCheckReviewLensAcceptsValidLens(t *testing.T) {
 	for _, tc := range []struct{ name, lens string }{
 		{"short slug", "perf"},
@@ -33,9 +29,6 @@ func TestCheckReviewLensAcceptsValidLens(t *testing.T) {
 	}
 }
 
-// TestCheckReviewLensRefusesMalformedLens proves every malformed spelling
-// refuses at the lens key: a non-string, the empty string, and ids outside
-// the lowercase slug grammar.
 func TestCheckReviewLensRefusesMalformedLens(t *testing.T) {
 	for _, tc := range []struct{ name, extra, code string }{
 		{"non-string", `,"lens":7`, core.ProblemCodeWrongType},
@@ -54,8 +47,6 @@ func TestCheckReviewLensRefusesMalformedLens(t *testing.T) {
 	}
 }
 
-// hasLensProblem reports whether res carries one problem at a `.lens` path
-// with the given code.
 func hasLensProblem(res recordcore.CheckResult, code string) bool {
 	for _, p := range res.Problems {
 		if strings.HasSuffix(p.Path, ".lens") && p.Code == code {
@@ -65,8 +56,6 @@ func hasLensProblem(res recordcore.CheckResult, code string) bool {
 	return false
 }
 
-// TestNormalizeDropsNullLens proves a spelled null lens is trivia the
-// normalizer drops, so the checker and the store see no lens at all.
 func TestNormalizeDropsNullLens(t *testing.T) {
 	normalized, repairs := recordcore.NormalizeReview([]byte(lensReview(`,"rigor":"pointed","lens":null`)))
 	if !hasRepairAt(repairs, ".lens") {
@@ -78,8 +67,6 @@ func TestNormalizeDropsNullLens(t *testing.T) {
 	}
 }
 
-// hasRepairAt reports whether repairs carries one problem at a path with the
-// given suffix.
 func hasRepairAt(repairs []recordcore.Problem, suffix string) bool {
 	for _, p := range repairs {
 		if strings.HasSuffix(p.Path, suffix) {
@@ -89,7 +76,6 @@ func hasRepairAt(repairs []recordcore.Problem, suffix string) bool {
 	return false
 }
 
-// normalizedFinding decodes one normalized review's first finding.
 func normalizedFinding(t *testing.T, normalized []byte) *jq.Obj {
 	t.Helper()
 	doc, err := jq.DecodeOrdered(normalized)

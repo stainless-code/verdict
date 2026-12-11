@@ -10,10 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/hostsandbox"
 )
 
-// TestRemovePrivateDirRestoresPermissions proves a child that strips its own
-// scratch tree of permissions cannot strand it on the host, and that the
-// cleanup never follows a symlink out of the tree to re-permission a host
-// directory.
 func TestRemovePrivateDirRestoresPermissions(t *testing.T) {
 	private, outside := lockedPrivateTree(t)
 	if err := hostsandbox.RemovePrivateDir(private); err != nil {
@@ -31,8 +27,6 @@ func TestRemovePrivateDirRestoresPermissions(t *testing.T) {
 	}
 }
 
-// lockedPrivateTree builds a private tree whose nested directories lost their
-// write bit, plus a symlink to a read-only host directory outside it.
 func lockedPrivateTree(t *testing.T) (string, string) {
 	t.Helper()
 	private := filepath.Join(t.TempDir(), "private")

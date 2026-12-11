@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// globPathRepo lands a merged PR that adds a glob-shaped path, then fixes its
-// line.
 func globPathRepo(t *testing.T) (r *repo, base string) {
 	t.Helper()
 	r = newRepo(t)
@@ -22,8 +20,6 @@ func globPathRepo(t *testing.T) (r *repo, base string) {
 	return r, base
 }
 
-// colonPathRepo lands a merged PR that adds a colon-leading path, then fixes
-// its line.
 func colonPathRepo(t *testing.T) (r *repo, base string) {
 	t.Helper()
 	r = newRepo(t)
@@ -39,8 +35,6 @@ func colonPathRepo(t *testing.T) (r *repo, base string) {
 	return r, base
 }
 
-// TestMineLiteralGlobPaths proves blame and grep read a glob-shaped path as a
-// file name, not as a glob: the deleted line anchors at the PR head.
 func TestMineLiteralGlobPaths(t *testing.T) {
 	t.Parallel()
 	r, base := globPathRepo(t)
@@ -64,8 +58,6 @@ func TestMineLiteralGlobPaths(t *testing.T) {
 	})
 }
 
-// TestMineLiteralColonPath proves blame and grep read a colon-leading path as
-// a file name, not as pathspec magic.
 func TestMineLiteralColonPath(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {

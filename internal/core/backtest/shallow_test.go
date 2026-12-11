@@ -13,10 +13,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// shallowWarningLiteral is the published warning a depth-limited clone gets.
 const shallowWarningLiteral = "shallow clone: an introducer at the clone boundary reads as no-pr; run 'git fetch --unshallow' for the full history"
 
-// shallowClone clones src at depth 1, returning the clone path.
 func shallowClone(t *testing.T, src string) string {
 	t.Helper()
 	dest := filepath.Join(t.TempDir(), "shallow")
@@ -29,9 +27,6 @@ func shallowClone(t *testing.T, src string) string {
 	return dest
 }
 
-// TestMineShallowCloneWarns proves a boundary-limited clone warns on the
-// envelope and through the progress observer, because its boundary introducers
-// read as no-pr.
 func TestMineShallowCloneWarns(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)

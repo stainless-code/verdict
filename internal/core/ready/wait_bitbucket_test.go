@@ -17,13 +17,10 @@ const (
 	wbPull  = wbAPI + "/pullrequests/7"
 )
 
-// bitbucketWaitHost answers exact argv lines; any other argv fails and is
-// recorded, so a stray call is visible.
 type bitbucketWaitHost struct {
 	routes map[string]core.Result
-	// once names routes that answer a single time; a repeat is a failed read.
-	once  map[string]bool
-	calls []string
+	once   map[string]bool
+	calls  []string
 }
 
 func (*bitbucketWaitHost) LookPath(string) error { return nil }
@@ -117,8 +114,6 @@ func TestWaitBitbucketChecks(t *testing.T) {
 	}
 }
 
-// TestWaitBitbucketUnreadChecks: a statuses read that failed is never green or
-// done, and refuses where the wait is on it.
 func TestWaitBitbucketUnreadChecks(t *testing.T) {
 	t.Parallel()
 	for _, answer := range []core.Result{
@@ -127,8 +122,6 @@ func TestWaitBitbucketUnreadChecks(t *testing.T) {
 		{Stdout: `{"values":[{"state":"SUCCESSFUL"}]}`},
 		{Stdout: `{"values":[],"next":7}`},
 		{Stdout: ``},
-		// A state the host does not define is no reading, so a new one can
-		// never read as finished or as a pass.
 		wbRows(wbStatus("a", "PAUSED", wbHead)),
 		wbRows(`{"key":"a","links":{"commit":{"href":"` + wbAPI + `/commit/` + wbHead + `"}}}`),
 		wbRows(`{"key":"a","state":null,"links":{"commit":{"href":"` + wbAPI + `/commit/` + wbHead + `"}}}`),
@@ -137,8 +130,6 @@ func TestWaitBitbucketUnreadChecks(t *testing.T) {
 	}
 }
 
-// checkUnreadChecks holds one unreadable statuses answer to both outcomes: a
-// refusal where the wait is on the checks, unknown checks everywhere else.
 func checkUnreadChecks(t *testing.T, answer core.Result) {
 	t.Helper()
 	for _, until := range []string{untilChecksGreen, untilChecksDone} {
@@ -154,9 +145,6 @@ func checkUnreadChecks(t *testing.T, answer core.Result) {
 	}
 }
 
-// TestWaitBitbucketStatusNamesTheHeadsAbbreviation: a status that writes the
-// head's abbreviation is bound by resolving it, so one that does not resolve
-// can never read as the head's green.
 func TestWaitBitbucketStatusNamesTheHeadsAbbreviation(t *testing.T) {
 	t.Parallel()
 	commit := "curl --config - -sf " + wbAPI + "/commit/" + wbShort
@@ -170,7 +158,6 @@ func TestWaitBitbucketStatusNamesTheHeadsAbbreviation(t *testing.T) {
 	}
 }
 
-// TestWaitBitbucketHead: a head that is not named in full is a read to retry.
 func TestWaitBitbucketHead(t *testing.T) {
 	t.Parallel()
 	host := wbHost().set(wbPullRoute, core.Result{Stdout: wbPullDoc("OPEN", wbShort, `[]`)})
@@ -207,15 +194,12 @@ func wbComment(id int, extra string) string {
 const wbParticipants = `[{"user":{"uuid":"{b}"},"approved":false,"state":null},` +
 	`{"user":{"uuid":"{a}"},"approved":true,"state":"approved"}]`
 
-// wbReviewBase is a pull request with two participants and two threads, one of
-// them resolved.
 func wbReviewBase() *bitbucketWaitHost {
 	return wbHost().
 		set(wbPullRoute, core.Result{Stdout: wbPullDoc("OPEN", wbHead, wbParticipants)}).
 		set(wbCommentsRoute, wbRows(wbComment(1, ``), wbComment(2, `,"resolution":{"type":"comment_resolution"}`)))
 }
 
-// wbReviewMutations are the changes a review wait must see.
 func wbReviewMutations() map[string]func(*bitbucketWaitHost) {
 	const resolved = `,"resolution":{"type":"comment_resolution"}`
 	return map[string]func(*bitbucketWaitHost){
@@ -257,7 +241,6 @@ func TestWaitBitbucketReviewSignal(t *testing.T) {
 	}
 }
 
-// checkReviewMoved holds one change to the rule that it moves the signal.
 func checkReviewMoved(t *testing.T, name string, host *bitbucketWaitHost, first *WaitSnapshot) {
 	t.Helper()
 	next, err := readBitbucketWait(host, untilReviewChanged)
@@ -266,8 +249,6 @@ func checkReviewMoved(t *testing.T, name string, host *bitbucketWaitHost, first 
 	}
 }
 
-// TestWaitBitbucketUnreadReviewSignal: a review signal that cannot be read in
-// full is no signal, so it can never read as unchanged.
 func TestWaitBitbucketUnreadReviewSignal(t *testing.T) {
 	t.Parallel()
 	for name, host := range map[string]*bitbucketWaitHost{

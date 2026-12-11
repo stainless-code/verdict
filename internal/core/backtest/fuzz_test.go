@@ -2,9 +2,6 @@ package backtest
 
 import "testing"
 
-// FuzzParseFixHunks proves arbitrary `git show -U0` bytes cannot panic the
-// parser, that any deleted line it emits is positionable, and that one path's
-// old-line numbers strictly increase in emission order.
 func FuzzParseFixHunks(f *testing.F) {
 	for _, seed := range []string{
 		"",
@@ -30,8 +27,6 @@ func FuzzParseFixHunks(f *testing.F) {
 	})
 }
 
-// checkParsedHunks asserts the parser's placement invariant: every emitted
-// deleted line has a path and a positive line, and each path's lines increase.
 func checkParsedHunks(t *testing.T, got fixDiff) {
 	t.Helper()
 	last := map[string]int{}
@@ -40,7 +35,6 @@ func checkParsedHunks(t *testing.T, got fixDiff) {
 	}
 }
 
-// checkDeletedLine checks one emitted line and records its position.
 func checkDeletedLine(t *testing.T, i int, line diffLine, last map[string]int) {
 	t.Helper()
 	if line.Path == "" {

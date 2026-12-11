@@ -37,10 +37,6 @@ var severityTiers = "[" + strings.Join([]string{
 	entryJSON("7777777777777777777777777777777777777777", "section", "open", `"important"`, `"body"`),
 }, ",") + "]"
 
-// TestRunReportCheckTierGate pins the tier dimension for all three tiers plus
-// the passing leg. Each expected detail names the exact count, so a gate that
-// counts non-open findings, positional findings, or off-by-one cannot pass.
-//
 //nolint:revive // the tier matrix asserts the count, the detail, and the exit inline
 func TestRunReportCheckTierGate(t *testing.T) {
 	tests := []struct {
@@ -93,9 +89,6 @@ func TestRunReportCheckTierGate(t *testing.T) {
 	}
 }
 
-// TestRunReportGateRunKeepsTheAdvisoryNext proves a run that composes the gate
-// leaves report's own next step alone: the merge hint belongs to the gate verb,
-// which words it from its dimensions.
 func TestRunReportGateRunKeepsTheAdvisoryNext(t *testing.T) {
 	below := "[" + entryJSON("1111111111111111111111111111111111111111", "inline", "open", `"informational"`, "true") + "]"
 	atFloor := "[" + entryJSON("2222222222222222222222222222222222222222", "inline", "open", `"important"`, "true") + "]"
@@ -135,11 +128,6 @@ func assertGateNext(t *testing.T, resp *reportcore.Response, gateFailed bool, wa
 	}
 }
 
-// TestRunReportCompletenessGate pins the HEAD-reviewed dimension: a matching
-// post passes, and a missing, head-less, or stale post fails with its typed
-// cause naming the re-fetch command. The combined case proves one run fails on
-// either dimension.
-//
 //nolint:cyclop,gocognit,revive // each dimension asserts its typed detail inline
 func TestRunReportCompletenessGate(t *testing.T) {
 	tests := []struct {
@@ -216,10 +204,6 @@ func TestRunReportCompletenessGate(t *testing.T) {
 	})
 }
 
-// TestRunReportPostedHeadRefetchCommand pins the stale-head recovery command
-// per host: a host whose fetch owns the compare re-fetches incrementally and
-// still names itself off the GitHub default, while a host without that
-// support names only its provider.
 func TestRunReportPostedHeadRefetchCommand(t *testing.T) {
 	tests := []struct {
 		provider string
@@ -305,13 +289,6 @@ func threadsPage(open, resolved int) string {
 		strings.Join(nodes, ",") + `]}}}}}`
 }
 
-// TestRunReportLiveGate pins the third gate dimension: more live open threads
-// than local open findings fails the gate, an equal count passes (the
-// boundary), an unreachable lookup reads neutral under --live auto and fails
-// closed under --live strict, and the explicit skip plus the local-bundle
-// structural skip stay neutral without touching the network. Advisory runs
-// never probe at all.
-//
 //nolint:gocognit,cyclop,revive // the live matrix asserts calls, dimensions, warns, and the exit inline
 func TestRunReportLiveGate(t *testing.T) {
 	oneOpen := "[" + entryJSON("1111111111111111111111111111111111111111", "inline", "open", `"important"`, "true") + "]"
@@ -487,12 +464,6 @@ func containsLine(lines []string, want string) bool {
 	return false
 }
 
-// TestRunReportCounts pins the counts the envelope publishes: kind and
-// anchoring tallies run over the whole store, while the verdict tallies run
-// over the displayed (filtered) ranking. Every tally below has a distinct
-// value, so an off-by-one, a swapped pair, or a store-wide/displayed mix-up
-// cannot pass.
-//
 //nolint:gocognit,revive // both tallies assert inline so the store-wide/filtered split is visible
 func TestRunReportCounts(t *testing.T) {
 	findings := "[" + strings.Join([]string{
@@ -543,12 +514,6 @@ func TestRunReportCounts(t *testing.T) {
 	})
 }
 
-// TestRunReportEnvelopeDefaults pins the envelope's empty-shaped defaults on
-// a clean, panel-less bundle: no output artifact, no panel source, an empty
-// (never null) panel member list, no completeness block, and the "nothing to
-// address" next step in both the envelope and the human tail. Reporting
-// "wrote" or "address open threads" on a clean run misdirects the operator.
-//
 //nolint:revive // the defaults assert inline
 func TestRunReportEnvelopeDefaults(t *testing.T) {
 	req := fixture(t, "[]")
@@ -579,10 +544,6 @@ func TestRunReportEnvelopeDefaults(t *testing.T) {
 	}
 }
 
-// liveThreadCommander scripts the per-host reads a live probe issues, keyed by
-// the argv tail after the tool name. An unscripted call answers with an empty
-// success, so a leg that forgets a fixture fails on the payload rather than on
-// a hidden default.
 type liveThreadCommander struct {
 	script map[string]core.Result
 	calls  []string
@@ -594,20 +555,14 @@ func (c *liveThreadCommander) Run(_ context.Context, cmd *core.Command) (core.Re
 	return c.script[key], nil
 }
 
-// gitlabDiscussions is the one glab read a GitLab live probe issues.
 const gitlabDiscussions = "api projects/acme%2Fapp/merge_requests/5101/discussions?per_page=100 --paginate"
 
-// The GitCafe reads a partial page walk issues: a full first page naming a
-// second cursor, then a comments page, then the failing second page.
 const (
 	gitcafeReviews     = "pr reviews 5101 -R acme/app --json"
 	gitcafeReviewsNext = "pr reviews 5101 -R acme/app --json --cursor c2"
 	gitcafeComments    = "pr comments 5101 -R acme/app --filter all --json"
 )
 
-// gitlabDiscussion renders one discussion whose first note resolution state is
-// resolved. An open note carries no resolved key, the shape GitLab serves for
-// a discussion nobody resolved.
 func gitlabDiscussion(id string, resolved bool) string {
 	flag := ""
 	if resolved {
@@ -618,7 +573,6 @@ func gitlabDiscussion(id string, resolved bool) string {
 		`"head_sha":"` + storeHeadSHA + `"}}]}`
 }
 
-// writeHostBundle rewrites the fixture's PR.json for another host.
 func writeHostBundle(t *testing.T, provider string) {
 	t.Helper()
 	writeFile(t, ".verdict/state/5101/PR.json",
@@ -626,10 +580,6 @@ func writeHostBundle(t *testing.T, provider string) {
 			`","head_sha":"`+storeHeadSHA+`","baseRefOid":"`+strings.Repeat("b", 40)+`"}`)
 }
 
-// TestRunReportLiveProviderRead pins the host read: a GitLab bundle's live
-// dimension reads that host's discussions through the shared read instead of
-// skipping the dimension, and the completeness recovery command still names
-// the provider rather than the GitHub default.
 func TestRunReportLiveProviderRead(t *testing.T) {
 	req := fixture(t, "["+entryJSON("1111111111111111111111111111111111111111", "inline", "open", `"important"`, "true")+"]")
 	writeHostBundle(t, "gitlab")
@@ -658,12 +608,6 @@ func TestRunReportLiveProviderRead(t *testing.T) {
 	}
 }
 
-// TestRunReportLiveOtherProviderGate pins the live dimension on a non-GitHub
-// bundle across hosts: an open discussion fails the gate, a resolved one
-// passes, a failed read warns neutral under --live auto and fails closed under
-// --live strict, and a page walk that stopped early counts as an unread
-// surface rather than a clean one.
-//
 //nolint:revive // the matrix asserts calls, dimensions, warns, and the exit inline
 func TestRunReportLiveOtherProviderGate(t *testing.T) {
 	failGitLab := map[string]core.Result{
@@ -757,11 +701,6 @@ func TestRunReportLiveOtherProviderGate(t *testing.T) {
 	}
 }
 
-// TestRunReportGateData pins the typed result report --json publishes as
-// data.gate: one dimension per requested flag in wire order, a skip neutral, a
-// failed or unknown dimension failing the block, and no gate block at all on
-// an advisory run.
-//
 //nolint:cyclop,gocognit,revive // each leg asserts the dimensions, the status, and the count inline
 func TestRunReportGateData(t *testing.T) {
 	tests := []struct {
@@ -790,8 +729,6 @@ func TestRunReportGateData(t *testing.T) {
 			wantCount: []int{1, -1, 0, 0}, wantFail: true,
 		},
 		{
-			// R11: --require-head without --max-severity still carries the
-			// evidence dimension, which passes only on a receipt for the head.
 			name: "head-only-missing", findings: "[]", live: "skip", complete: true,
 			wantIDs: []string{"head", "live_threads", "spec", "evidence"}, wantStat: []string{"unknown", "skip", "pass", "pass"},
 			wantCount: []int{-1, -1, 0, 0}, wantFail: true,
@@ -809,8 +746,6 @@ func TestRunReportGateData(t *testing.T) {
 			wantCount: []int{-1, -1, 0, 0}, wantFail: false,
 		},
 		{
-			// R11: no receipt means no passing gate, whatever dimension the
-			// operator asked for.
 			name: "head-pass-without-receipt", findings: "[]", post: `{"head":"` + storeHeadSHA + `"}`,
 			live: "skip", complete: true, noRecord: true,
 			wantIDs: []string{"head", "live_threads", "spec", "evidence"}, wantStat: []string{"pass", "skip", "pass", "unknown"},
@@ -873,11 +808,6 @@ func TestRunReportGateData(t *testing.T) {
 	})
 }
 
-// TestRunReportBadTierRefusal proves the service refuses an unpublished gate
-// tier in core, so the CLI, MCP, and Go SDK share one rule. Without it an
-// unknown tier read as "critical only" in the gate and as the untagged rank
-// everywhere else, so the same run passed and failed depending on the entry
-// point.
 func TestRunReportBadTierRefusal(t *testing.T) {
 	store := "[" + entryJSON("1111111111111111111111111111111111111111", "inline", "open", `"informational"`, "true") + "]"
 	req := fixture(t, store)
@@ -897,9 +827,6 @@ func TestRunReportBadTierRefusal(t *testing.T) {
 	}
 }
 
-// wantUntaggedCounts builds the expected whole-store counts for a fixture
-// whose entries carry no category: every published key zero, untagged holding
-// the whole store.
 func wantUntaggedCounts(inline, section, anchored, unanchored, untagged int) core.ReportCounts {
 	return core.ReportCounts{
 		Inline: inline, Section: section, Anchored: anchored, Unanchored: unanchored,

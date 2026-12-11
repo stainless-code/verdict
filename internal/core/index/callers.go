@@ -10,26 +10,22 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// packageInfo groups one directory's indexed files.
 type packageInfo struct {
 	dir        string
 	importPath string
 	files      []*treeFile
 }
 
-// callerResults is the query's measured outcome.
 type callerResults struct {
 	rows       []Row
 	unresolved int
 }
 
-// coverage counts the tree's indexed and skipped files.
 type coverage struct {
 	files   int
 	skipped int
 }
 
-// callers executes `index callers`.
 func (st *state) callers(ctx context.Context) (*Response, *core.RefusalError) {
 	limit, ref := st.rowLimit(QueryCallers)
 	if ref != nil {
@@ -56,13 +52,10 @@ func (st *state) callers(ctx context.Context) (*Response, *core.RefusalError) {
 	return st.callersResponse(t, commit, stale, results, limit), nil
 }
 
-// queryRef resolves the query's tree and commit. A raw tree SHA has no
-// commit to report, which is not an error.
 func (st *state) queryRef(ctx context.Context, root string) (string, string, *core.RefusalError) {
 	return st.queryRefAt(ctx, root, st.queryAt())
 }
 
-// queryAt is the revision a query verb reads: --at, else HEAD.
 func (st *state) queryAt() string {
 	if at := st.req.At; at != "" {
 		return at
@@ -70,7 +63,6 @@ func (st *state) queryAt() string {
 	return impactHeadRef
 }
 
-// queryRefAt resolves one explicit revision to its tree and commit.
 func (st *state) queryRefAt(ctx context.Context, root, at string) (string, string, *core.RefusalError) {
 	tree, ref := st.resolveTree(ctx, root, at)
 	if ref != nil {
@@ -86,7 +78,6 @@ func (st *state) queryRefAt(ctx context.Context, root, at string) (string, strin
 	return tree, commit, nil
 }
 
-// warnStale marks a query for a tree that is not HEAD's.
 func (st *state) warnStale(ctx context.Context, root, tree string) bool {
 	head, ref := st.resolveTree(ctx, root, "HEAD")
 	if ref != nil || head == tree {
@@ -96,7 +87,6 @@ func (st *state) warnStale(ctx context.Context, root, tree string) bool {
 	return true
 }
 
-// packageMap groups a tree's files by directory and collects declarations.
 func packageMap(t *treeIndex) map[string]*packageInfo {
 	pkgs := make(map[string]*packageInfo)
 	for i := range t.Files {
@@ -105,7 +95,6 @@ func packageMap(t *treeIndex) map[string]*packageInfo {
 	return pkgs
 }
 
-// addPackageFile adds one tree file to its directory's package.
 func addPackageFile(pkgs map[string]*packageInfo, t *treeIndex, f *treeFile) {
 	if f.Oversize || f.Error != "" {
 		return
@@ -120,7 +109,6 @@ func addPackageFile(pkgs map[string]*packageInfo, t *treeIndex, f *treeFile) {
 	pkg.files = append(pkg.files, f)
 }
 
-// importPathOf renders one package directory's import path.
 func importPathOf(module, dir string) string {
 	switch {
 	case module == "":
@@ -132,7 +120,6 @@ func importPathOf(module, dir string) string {
 	}
 }
 
-// target is one package declaring the queried symbol.
 type target struct {
 	pkg      *packageInfo
 	name     string
@@ -141,9 +128,6 @@ type target struct {
 	exported bool
 }
 
-// resolveTargets resolves a qualified or bare symbol to its declaring
-// packages.
-//
 //nolint:revive // the query resolution matrix reads as one block
 func resolveTargets(pkgs map[string]*packageInfo, symbol string) ([]target, *core.RefusalError) {
 	symbol = strings.TrimSpace(symbol)
@@ -179,7 +163,6 @@ func resolveTargets(pkgs map[string]*packageInfo, symbol string) ([]target, *cor
 	return targets, nil
 }
 
-// splitSymbol cuts one symbol into its optional package qualifier and name.
 func splitSymbol(symbol string) (string, string) {
 	if qualifier, name, ok := strings.CutLast(symbol, "."); ok {
 		return qualifier, name
@@ -187,7 +170,6 @@ func splitSymbol(symbol string) (string, string) {
 	return "", symbol
 }
 
-// sortedDirs returns the package directories in stable order.
 func sortedDirs(pkgs map[string]*packageInfo) []string {
 	dirs := make([]string, 0, len(pkgs))
 	for dir := range pkgs {
@@ -197,9 +179,6 @@ func sortedDirs(pkgs map[string]*packageInfo) []string {
 	return dirs
 }
 
-// matchingPackages resolves a qualifier against directory names, import
-// paths, and import-path suffixes, refusing when nothing or more than one
-// directory matches.
 func matchingPackages(pkgs map[string]*packageInfo, dirs []string, qualifier string) ([]string, *core.RefusalError) {
 	var exact []string
 	var byBase []string
@@ -227,8 +206,6 @@ func matchingPackages(pkgs map[string]*packageInfo, dirs []string, qualifier str
 	}
 }
 
-// queryCallers walks every package once per target: exact matches inside the
-// declaring package, lexical matches through an import edge elsewhere.
 func queryCallers(pkgs map[string]*packageInfo, targets []target) callerResults {
 	var out callerResults
 	seen := map[Row]bool{}
@@ -252,8 +229,6 @@ type referenceSite struct {
 	col  int
 }
 
-// collectFileRefs folds one file's matching references into the result set.
-//
 //nolint:revive // the query resolution matrix reads as one block
 func collectFileRefs(out *callerResults, seen map[Row]bool, seenUnresolved map[referenceSite]bool, tgt target, same bool, f *treeFile) {
 	for _, r := range f.Refs {
@@ -280,7 +255,6 @@ func collectFileRefs(out *callerResults, seen map[Row]bool, seenUnresolved map[r
 	}
 }
 
-// sortRows orders caller rows by path, line, and kind.
 func sortRows(rows []Row) {
 	slices.SortFunc(rows, func(a, b Row) int {
 		if c := strings.Compare(a.Path, b.Path); c != 0 {
@@ -293,11 +267,6 @@ func sortRows(rows []Row) {
 	})
 }
 
-// resolveRef classifies one matching reference. It reports false when the
-// reference cannot name the target at all; a true row with the unresolved
-// resolution is a candidate that needs type information, counted and not
-// rendered. A file in another language family shares nothing but a directory
-// with the declaration, so it is not a candidate.
 func resolveRef(tgt target, samePkg bool, f *treeFile, r ref) (Row, bool) {
 	lang := fileLanguage(f)
 	if !lang.sameFamily(tgt.lang) {
@@ -309,9 +278,6 @@ func resolveRef(tgt target, samePkg bool, f *treeFile, r ref) (Row, bool) {
 	return resolveGoRef(tgt, samePkg, f, r)
 }
 
-// resolveGoRef attributes one reference to a Go declaration: a bare name only
-// inside the declaring package, a qualified name by import path, and a selector
-// written on a value as a counted candidate.
 func resolveGoRef(tgt target, samePkg bool, f *treeFile, r ref) (Row, bool) {
 	if !r.Selector {
 		return resolveBareRef(samePkg, f, r)
@@ -322,11 +288,6 @@ func resolveGoRef(tgt target, samePkg bool, f *treeFile, r ref) (Row, bool) {
 	return resolveQualifiedRef(tgt, f, r)
 }
 
-// resolveValueSelector classifies a selector written on a value (`s.Save`): no
-// import edge names the declaration's package, so the site is a candidate that
-// type information would settle, never a row. Only an exported method can be
-// named this way from outside the declaring package: a value cannot carry a
-// package-level function, and another package cannot name an unexported one.
 func resolveValueSelector(tgt target, samePkg bool, r ref) (Row, bool) {
 	if !samePkg && (tgt.kind != wordMethod || !tgt.exported) {
 		return Row{}, false
@@ -337,11 +298,6 @@ func resolveValueSelector(tgt target, samePkg bool, r ref) (Row, bool) {
 	return Row{}, false
 }
 
-// resolveScannedRef classifies one reference a lexical scanner produced. A
-// scanned language has no object identity to check and no module resolution to
-// follow, so a name found in the declaring directory is a lexical row and a
-// name found anywhere else is not attributed at all. Python records each
-// declaration's kind, so a site cannot land on a declaration it could not name.
 func resolveScannedRef(lang language, tgt target, samePkg bool, f *treeFile, r ref) (Row, bool) {
 	if !samePkg {
 		return Row{}, false
@@ -355,10 +311,6 @@ func resolveScannedRef(lang language, tgt target, samePkg bool, f *treeFile, r r
 	return Row{Path: f.Path, Line: r.Line, Kind: r.Kind, Resolution: resolutionLexical}, true
 }
 
-// pySiteNamesDecl reports whether one recorded Python site can name a
-// declaration of the target's kind: an attribute site is written on a receiver,
-// so it names a method or a class, never a module-level function, while a bare
-// call never names a method, which needs that receiver.
 func pySiteNamesDecl(site ref, decl string, imported bool) bool {
 	if site.Kind == KindMethod {
 		return decl == KindMethod || decl == wordType || (decl == wordFunc && imported)
@@ -366,7 +318,6 @@ func pySiteNamesDecl(site ref, decl string, imported bool) bool {
 	return decl != KindMethod
 }
 
-// tsSiteNamesDecl reports whether a TypeScript site can name the declaration.
 func tsSiteNamesDecl(site ref, decl string, imported bool) bool {
 	if site.Kind == KindMethod {
 		return decl == KindMethod || decl == wordType || (decl == wordFunc && imported)
@@ -374,8 +325,6 @@ func tsSiteNamesDecl(site ref, decl string, imported bool) bool {
 	return decl != KindMethod
 }
 
-// importedQualifier reports whether a dotted site's receiver is bound by an
-// import in the source file.
 func importedQualifier(f *treeFile, site ref) bool {
 	if site.Qualifier == "" {
 		return false
@@ -388,8 +337,6 @@ func importedQualifier(f *treeFile, site ref) bool {
 	return false
 }
 
-// resolveBareRef classifies a name written without a qualifier: only the
-// declaring package can see it.
 func resolveBareRef(samePkg bool, f *treeFile, r ref) (Row, bool) {
 	if !samePkg {
 		return Row{}, false
@@ -400,8 +347,6 @@ func resolveBareRef(samePkg bool, f *treeFile, r ref) (Row, bool) {
 	return Row{Path: f.Path, Line: r.Line, Kind: r.Kind, Resolution: resolutionExact}, true
 }
 
-// resolveQualifiedRef classifies a name reached through an import qualifier:
-// a lexical row only when the edge names the declaring package.
 func resolveQualifiedRef(tgt target, f *treeFile, r ref) (Row, bool) {
 	ipath, ok := importPathFor(&shard{Imports: f.Imports}, r.Qualifier)
 	if !ok || ipath != tgt.pkg.importPath || !tgt.exported {
@@ -413,7 +358,6 @@ func resolveQualifiedRef(tgt target, f *treeFile, r ref) (Row, bool) {
 	return Row{Path: f.Path, Line: r.Line, Kind: r.Kind, Resolution: resolutionLexical}, true
 }
 
-// callersResponse renders the query outcome, truncating rows with a count.
 func (st *state) callersResponse(t *treeIndex, commit string, stale bool, results callerResults, limit int) *Response {
 	rows := results.rows
 	truncated := 0
@@ -438,7 +382,6 @@ func (st *state) callersResponse(t *treeIndex, commit string, stale bool, result
 	return st.callerData(t, commit, stale, cov, results, rows, truncated, limit)
 }
 
-// callerData assembles the query's data profile.
 func (st *state) callerData(
 	t *treeIndex, commit string, stale bool, cov coverage, results callerResults,
 	rows []Row, truncated, limit int,
@@ -459,9 +402,6 @@ func (st *state) callerData(
 	}
 }
 
-// languageCounts counts the tree's indexed files per scanned language, so the
-// breakdown adds up to files_indexed: a skipped file is not a file any
-// language was read for.
 func languageCounts(t *treeIndex) []LangRow {
 	counts := map[string]int{}
 	for i := range t.Files {
@@ -483,7 +423,6 @@ func languageCounts(t *treeIndex) []LangRow {
 	return rows
 }
 
-// coverageOf counts a tree's fully indexed and skipped files.
 func coverageOf(t *treeIndex) coverage {
 	var cov coverage
 	for i := range t.Files {

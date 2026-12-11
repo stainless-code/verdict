@@ -12,7 +12,6 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// writeResolvedCapture writes the real resolved run bundle for one capture.
 func writeResolvedCapture(t *testing.T, resolved *config.Resolved) {
 	t.Helper()
 	rs := &config.RunState{
@@ -31,7 +30,6 @@ func writeResolvedCapture(t *testing.T, resolved *config.Resolved) {
 	}
 }
 
-// resolveCapture resolves one repository configuration over the fixture file.
 func resolveCapture(t *testing.T, repo *core.Config, personal *config.PersonalSettings) *config.Resolved {
 	t.Helper()
 	resolved, ref := config.Resolve(&config.Inputs{
@@ -44,9 +42,6 @@ func resolveCapture(t *testing.T, repo *core.Config, personal *config.PersonalSe
 	return resolved
 }
 
-// TestReportCleanNoOpenRequirementPassesWithNoPriorPost proves the no-open
-// check is decided from the current findings: a clean typed capture passes
-// the gate with no prior post and no appended outcome.
 func TestReportCleanNoOpenRequirementPassesWithNoPriorPost(t *testing.T) {
 	req := fixture(t, "[]")
 	repo := &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
@@ -68,9 +63,6 @@ func TestReportCleanNoOpenRequirementPassesWithNoPriorPost(t *testing.T) {
 	}
 }
 
-// TestReportDeepGroupWithoutReceiptNeverPasses proves a deep-only group is
-// required work: a missing receipt leaves compliance unknown and the gate
-// failing instead of passing from an empty finding list.
 func TestReportDeepGroupWithoutReceiptNeverPasses(t *testing.T) {
 	req := fixture(t, "[]")
 	deep := "deep"
@@ -94,10 +86,6 @@ func TestReportDeepGroupWithoutReceiptNeverPasses(t *testing.T) {
 	}
 }
 
-// TestReportWarnsEachProfileGapOnce pins the single warning: the compliance
-// line already names the gap with its requirement prefix, so the standalone
-// profile warning must not repeat it and make one missing receipt read as two
-// separate defects.
 func TestReportWarnsEachProfileGapOnce(t *testing.T) {
 	req := fixture(t, "[]")
 	deep := "deep"
@@ -124,9 +112,6 @@ func TestReportWarnsEachProfileGapOnce(t *testing.T) {
 	}
 }
 
-// TestReportWarnsEachLensGapOnce pins the same single-warning rule on the
-// attestation path: the capped group's gap reaches the operator through the
-// compliance line, not twice.
 func TestReportWarnsEachLensGapOnce(t *testing.T) {
 	req := fixture(t, "[]")
 	capped := "capped"
@@ -155,8 +140,6 @@ func TestReportWarnsEachLensGapOnce(t *testing.T) {
 	}
 }
 
-// TestReportCappedGroupWithoutAttestationNeverPasses proves a max_lenses-only
-// group counts as required work: absent attestation stays unknown, not pass.
 func TestReportCappedGroupWithoutAttestationNeverPasses(t *testing.T) {
 	req := fixture(t, "[]")
 	capped := "capped"
@@ -181,9 +164,6 @@ func TestReportCappedGroupWithoutAttestationNeverPasses(t *testing.T) {
 	}
 }
 
-// TestReportPrivacyConflictNeverPassesFromEmptyFindings proves a withheld
-// required path is unmet even when the stored finding list is empty, and the
-// conflict names path and rule without content.
 func TestReportPrivacyConflictNeverPassesFromEmptyFindings(t *testing.T) {
 	req := fixture(t, "[]")
 	repo := &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{

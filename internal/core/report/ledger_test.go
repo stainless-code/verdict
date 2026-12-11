@@ -9,8 +9,6 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// reportPlan selects head-current and no-live-threads for the bundle's one
-// file, so a display run has every reason to touch the check ledger.
 func reportPlan() config.Plan {
 	return config.Plan{Status: config.PendingStatus, Groups: []config.PlanGroup{{
 		ID: "ledger-group", Label: "deep-review", Profile: "deep-review", Depth: "standard",
@@ -19,7 +17,6 @@ func reportPlan() config.Plan {
 	}}}
 }
 
-// writeReportRunState seeds the typed bundle the report verifies.
 func writeReportRunState(t *testing.T) {
 	t.Helper()
 	dir := ".verdict/state/5101"
@@ -45,10 +42,6 @@ func writeReportRunState(t *testing.T) {
 	}
 }
 
-// TestReportNeverRecordsCheckOutcomes pins the display boundary: a report that
-// passes the postpublication completeness dimension never appends check
-// evidence, so a completed post can never stand in for a live head-current
-// evaluation, and a display run cannot certify a requirement.
 func TestReportNeverRecordsCheckOutcomes(t *testing.T) {
 	req := fixture(t, "[]")
 	writeFile(t, ".verdict/state/5101/post.json", `{"head":"`+storeHeadSHA+`"}`)

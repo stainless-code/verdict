@@ -16,18 +16,13 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-// mentionZWSP is the escape the recorded body must carry.
 const mentionZWSP = "\u200b"
 
-// mentionHead is the head SHA the mention fixtures were fetched at.
 const mentionHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-// mentionDiff changes notes.txt across one hunk, so the fixture body has a
-// real reviewed range and the merge never falls back to unchecked anchors.
 const mentionDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
-// mentionReviewJSON writes one review.json around body.
 func mentionReviewJSON(t *testing.T, body string) string {
 	t.Helper()
 	return jq.NewObj(
@@ -38,7 +33,6 @@ func mentionReviewJSON(t *testing.T, body string) string {
 	).MarshalPretty()
 }
 
-// mentionBundle writes the local fixture bundle and returns its directory.
 func mentionBundle(t *testing.T, slug, body string) string {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -52,8 +46,6 @@ func mentionBundle(t *testing.T, slug, body string) string {
 	return dir
 }
 
-// mergeMentionBody runs the shared merge over one reviewed body the way the
-// record and post services do, and returns the body it constructed.
 func mergeMentionBody(t *testing.T, slug, body string) string {
 	t.Helper()
 	dir := mentionBundle(t, slug, body)
@@ -89,18 +81,12 @@ func mergeMentionBody(t *testing.T, slug, body string) string {
 	return res.Body
 }
 
-// mentionBody is the recorded-body shape under test: a mention in the summary
-// prose, one in a section heading, an address that is not a mention, and the
-// code shapes the escape must leave byte-identical.
 func mentionBody() string {
 	return "> [!IMPORTANT]\n> Ping @alice about the retry loop before merging.\n\n" +
 		"### Ask @alice-b2\n\nWrite to user@example.com, not `@carol`:\n\n" +
 		"```go\nnotify(@dave)\n```\n"
 }
 
-// TestMergeNeutralizesMentionsOnce proves the merge constructs the recorded
-// body with every prose mention escaped, no code or address rewritten, and the
-// result already a fixed point: re-scanning the merged body rewrites nothing.
 func TestMergeNeutralizesMentionsOnce(t *testing.T) {
 	merged := mergeMentionBody(t, "local-mention-merge", mentionBody())
 	if strings.Contains(merged, "@alice") {
@@ -142,16 +128,10 @@ func TestRecordNeutralizesBodyMentions(t *testing.T) {
 	}
 }
 
-// mentionCommentBody is the inline finding under test: a mention in prose, an
-// address that is not a mention, and a suggestion whose bytes are code.
 const mentionCommentBody = "Ping @bob-abc about the retry loop; write to user@example.com.\n"
 
-// mentionSuggestion is a code replacement: the escape must never enter it,
-// because a zero-width space inside code is a silent edit to the patch.
 const mentionSuggestion = "notify(@dave)\n"
 
-// mergeMentionEntry runs the merge over a review carrying one inline finding
-// and returns its entries blob.
 func mergeMentionEntry(t *testing.T, slug, commentBody string) string {
 	t.Helper()
 	dir := mentionBundle(t, slug, "prose only")
@@ -189,10 +169,6 @@ func mergeMentionEntry(t *testing.T, slug, commentBody string) string {
 	return jq.NewObj("entries", res.Entries).MarshalPretty()
 }
 
-// TestRecordNeutralizesFindingBodies proves a mention inside a finding body is
-// escaped at construction. That body is published as its own inline comment and
-// never passes through the review prose, so an escape applied only to the prose
-// leaves a live notification. The suggestion is code and must stay verbatim.
 func TestRecordNeutralizesFindingBodies(t *testing.T) {
 	blob := mergeMentionEntry(t, "local-mention-finding", mentionCommentBody)
 	if strings.Contains(blob, "@bob-abc") {
@@ -209,12 +185,6 @@ func TestRecordNeutralizesFindingBodies(t *testing.T) {
 	}
 }
 
-// TestRecordFindingSignatureCoversTheEscape proves the escape happens before
-// the entry is signed. Merging a body that still carries the mention and one
-// that arrives already escaped must produce byte-identical entries: the
-// signature is computed over the escaped bytes either way. A signature taken
-// before the escape would hash the raw body for the first input and the escaped
-// body for the second, so the two would drift.
 func TestRecordFindingSignatureCoversTheEscape(t *testing.T) {
 	raw := mergeMentionEntry(t, "local-mention-sig-raw", mentionCommentBody)
 	escaped := mergeMentionEntry(t, "local-mention-sig-esc",

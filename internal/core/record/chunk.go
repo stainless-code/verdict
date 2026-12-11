@@ -69,10 +69,6 @@ type chunk struct {
 	files []string
 }
 
-// readChunkManifest parses the chunk list. An empty list is valid only when
-// the privacy exclusions left no section to slice (allowEmpty), which is the
-// empty manifest a fetch writes after withholding everything; any other empty
-// list is the missing snapshot it claims to be.
 func readChunkManifest(manifest, refetch string, allowEmpty bool) ([]chunk, []string, error) {
 	schema, manMap := manifestSchema(manifest)
 	if schema != "1" {
@@ -91,9 +87,6 @@ func readChunkManifest(manifest, refetch string, allowEmpty bool) ([]chunk, []st
 	return chunks, names, nil
 }
 
-// noRetainedSections reports whether the privacy exclusions leave full.diff
-// with no file section at all, so the empty chunk list a fetch wrote is the
-// whole truth. A missing or unreadable diff keeps the strict reading.
 func noRetainedSections(dir string, exclusions []string) bool {
 	raw, err := noblock.ReadFile(dir + "/full.diff")
 	if err != nil {
@@ -147,8 +140,6 @@ func parseChunk(m map[string]any) chunk {
 	return chunk{name: chunkName(m["name"]), index: m["index"], diff: diff, files: chunkFiles(m)}
 }
 
-// slicedCaps maps each file the manifest records as sliced to the byte cap it
-// was cut at.
 func slicedCaps(manifest string) map[string]int64 {
 	_, doc := manifestSchema(manifest)
 	out := map[string]int64{}
@@ -184,9 +175,6 @@ func slicedPaths(caps map[string]int64) map[string]bool {
 	return out
 }
 
-// slicedView rewrites the diff the way the fetch cut it: each section the
-// manifest records as sliced becomes its parts, so drift is still judged byte
-// for byte.
 func slicedView(diffText string, caps map[string]int64) string {
 	if len(caps) == 0 {
 		return diffText
@@ -200,9 +188,6 @@ func slicedView(diffText string, caps map[string]int64) string {
 	return sb.String()
 }
 
-// cutSection returns one section's parts joined. A section the manifest does
-// not name, or that no longer slices, stays whole and a recorded one then reads
-// as drift.
 func cutSection(section string, caps map[string]int64) string {
 	header, _, _ := strings.Cut(section, "\n")
 	_, path := hunks.HeaderPaths(header)
@@ -406,9 +391,6 @@ func concatEquals(paths []string, target string, exclusions []string, sliced map
 	if err != nil {
 		return false
 	}
-	// The chunk payloads carry the diff the privacy exclusions already
-	// filtered, so the comparison reads that same view: full.diff keeps every
-	// section for patch identity, and a withheld one is not drift.
 	kept := slicedView(config.WithoutExcludedSections(string(want), exclusions), sliced)
 	total, ok := concatSize(paths)
 	if !ok || total != len(kept) {
@@ -421,9 +403,6 @@ func concatEquals(paths []string, target string, exclusions []string, sliced map
 	return sameDiffSections(got, kept)
 }
 
-// privacyExclusions reads the personal exclusion globs the fetch withheld from
-// every model-facing export. A bundle with no captured run state records none,
-// so its chunks are compared against full.diff unchanged.
 func privacyExclusions(dir string) []string {
 	rs, found, err := config.ReadRunState(dir)
 	if err != nil || !found || rs == nil || rs.Resolved == nil {
@@ -432,12 +411,6 @@ func privacyExclusions(dir string) []string {
 	return rs.Resolved.Privacy.Exclusions
 }
 
-// sameDiffSections compares two diffs as their leading bytes plus the multiset
-// of file sections: chunk membership follows the semantic file order (a
-// package's files and their tests share a chunk), so the ordered concatenation
-// is not the diff's own order — what the record still proves is that every
-// section appears exactly as often, and byte-identically. A lost, doubled, or
-// edited section fails; the total byte count is compared by the caller.
 func sameDiffSections(got, want string) bool {
 	if got == want {
 		return true
@@ -486,9 +459,6 @@ func concatRead(paths []string, total int) (string, bool) {
 	return sb.String(), true
 }
 
-// chunkCheckNames returns the manifest's chunk names for the review checker:
-// an unreadable or empty manifest leaves the checker silent so the merge's
-// pinned-snapshot refusal keeps its own code.
 func chunkCheckNames(dir string) ([]string, string) {
 	manifest := dir + "/chunks/manifest.json"
 	if !exists(manifest) {

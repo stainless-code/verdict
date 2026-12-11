@@ -7,9 +7,6 @@ import (
 	readycore "github.com/stainless-code/verdict/internal/core/ready"
 )
 
-// TestReadyGitLabUnreadableThreadsBlock proves a discussion whose resolution
-// cannot be read blocks readiness, while the discussions GitLab does not
-// resolve (plain comments, system notes) neither block nor warn.
 func TestReadyGitLabUnreadableThreadsBlock(t *testing.T) {
 	cases := []struct {
 		name    string

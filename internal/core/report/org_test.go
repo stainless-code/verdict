@@ -8,9 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// TestReportShowsGoverningOrgPack proves report names the central pack
-// version that governed the run, in both the human line and the JSON data.
-//
 //nolint:revive // the seed, run, and assert sequence reads as one scenario
 func TestReportShowsGoverningOrgPack(t *testing.T) {
 	req := fixture(t, "[]")
@@ -44,8 +41,6 @@ func TestReportShowsGoverningOrgPack(t *testing.T) {
 	}
 }
 
-// TestReportWithoutOrgPinKeepsLegacyShape proves a bundle with no pin
-// carries no org_pack data and no extra human line.
 func TestReportWithoutOrgPinKeepsLegacyShape(t *testing.T) {
 	req := fixture(t, "[]")
 	resp := runReportChecked(t, req, &reportcore.Flags{})

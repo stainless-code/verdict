@@ -8,7 +8,6 @@ import (
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 )
 
-// TestRecordRefusesBundleSymlink verifies the bundle refusal.
 func TestRecordRefusesBundleSymlink(t *testing.T) {
 	for _, fixture := range []struct{ component, tail string }{
 		{".verdict", "state/42"},

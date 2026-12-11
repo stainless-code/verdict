@@ -8,10 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestReplayCommanderIsSandboxedLikeItsInner proves the replay's rooted
-// wrapper forwards the sandbox decision: around the production runners a
-// replayed review is OS-sandboxed (before, the wrapper made every backtest
-// review bare), and around a test double it is not.
 func TestReplayCommanderIsSandboxedLikeItsInner(t *testing.T) {
 	for _, tc := range []struct {
 		inner core.Commander

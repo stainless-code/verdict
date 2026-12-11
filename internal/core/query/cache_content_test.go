@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestBundleStampSmallRewrite verifies the published refusal or read contract.
 func TestBundleStampSmallRewrite(t *testing.T) {
 	root := t.TempDir()
 	dir := root

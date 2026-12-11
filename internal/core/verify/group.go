@@ -17,8 +17,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Codes the explicit group-validation mode adds. Patch mode keeps its own
-// codes and behavior byte for byte.
 const (
 	codeBadGroupValidation = "bad-group-validation"
 	codeNoRunBundle        = "no-run-bundle"
@@ -27,8 +25,6 @@ const (
 	validationSchema       = "2"
 )
 
-// receiptNamePrefix and receiptSuffix frame the per-group receipt file: one
-// file per group, so a later group can never overwrite an earlier verdict.
 const (
 	receiptNamePrefix = "validation-"
 	receiptSuffix     = ".json"
@@ -36,15 +32,8 @@ const (
 	maxGroupIDLen     = 64
 )
 
-// RunGroup performs deep group-validation mode: it proves the captured run
-// bundle still matches its controls, resolves the requested stable group,
-// pins the reviewed head and the capture identity to the checked-out head
-// before executing, runs the operator's explicit command in the canonical
-// reviewed root through the shared allowlist and watchdog, and records a
-// tool-produced receipt bound to the run, the group, and both heads. It
-// never reads, writes, or fabricates patch.json, and every outcome of an
-// executed command leaves a receipt — a success is never left standing as
-// the latest completion after a later failure.
+// RunGroup performs deep group-validation mode and records a receipt bound
+// to the run, the group, and both heads.
 func RunGroup(ctx context.Context, req *Request, dir, now string) (resp *Response, ref *core.RefusalError) {
 	st := &state{req: req, warnings: append([]string{}, req.Warnings...)}
 	if ref := sandboxFlagsRefusal(req); ref != nil {
@@ -57,16 +46,11 @@ func RunGroup(ctx context.Context, req *Request, dir, now string) (resp *Respons
 	if ref := st.prepareEnv(dir, run.rs.BaseSHA); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	// The command runs in a snapshot of the checkout's content, which must be
-	// the reviewed commit's tree; nothing done to the checkout while it runs
-	// changes what it tested.
 	snap, ref := st.takeSnapshot(ctx, run.commander, run.root, run.timeout)
 	if ref != nil {
 		return nil, st.withWarnings(ref)
 	}
 	run.snap = snap
-	// A backstop for the refusal paths; the run removes it as soon as the
-	// command ends, so a cleanup warning reaches the response.
 	defer func() { st.finishSnapshot(ctx, run.snap, ref) }()
 	if resp, ref, done := st.replayStale(ctx, run.commander, dir, now, snap.content.Tree); done {
 		return resp, ref
@@ -81,8 +65,6 @@ func RunGroup(ctx context.Context, req *Request, dir, now string) (resp *Respons
 	return st.executeValidation(ctx, dir, now, req, run)
 }
 
-// bindSandbox prepares the opt-in wrapper before any receipt exists, so an
-// unenforceable sandbox refuses without inventing evidence.
 func (st *state) bindSandbox(ctx context.Context, run *validationRun) *core.RefusalError {
 	sb, ref := st.sandboxed(ctx, run.commander, run.workDir, run.workDir)
 	if ref != nil {
@@ -92,31 +74,21 @@ func (st *state) bindSandbox(ctx context.Context, run *validationRun) *core.Refu
 	return nil
 }
 
-// validationRun pins the facts a receipt must certify: the stable group, the
-// capture identity verified before execution, the canonical reviewed root,
-// the reviewed head, and the command budget.
 type validationRun struct {
-	commander core.Commander
-	sandbox   *sandbox
-	// snap is the snapshot the command runs in; nil once removed.
+	commander    core.Commander
+	sandbox      *sandbox
 	snap         *snapshot
 	rs           *config.RunState
 	group        config.PlanGroup
 	receiptPath  string
 	root         string
 	reviewedHead string
-	// tree is the reviewed content's tree id, proven equal to the checkout's
-	// content before anything ran; workDir is its snapshot checkout.
-	tree    string
-	workDir string
-	git     contenttree.Git
-	timeout int
+	tree         string
+	workDir      string
+	git          contenttree.Git
+	timeout      int
 }
 
-// prepareValidation performs every pre-execution check in the gate order the
-// contract fixes: both-or-neither, canonical root, pinned capture, timeout,
-// allowlist, commander, reviewed head, then the checked-out head. A refusal
-// here means nothing ran, so no receipt is invented.
 func (st *state) prepareValidation(ctx context.Context, dir string, req *Request) (*validationRun, *core.RefusalError) {
 	run, ref := st.validationInputs(dir, req)
 	if ref != nil {
@@ -129,8 +101,6 @@ func (st *state) prepareValidation(ctx context.Context, dir string, req *Request
 	return run, nil
 }
 
-// validationInputs proves the request shape, canonical root, pinned capture,
-// budget, allowlist, and commander. Nothing executes here.
 func (st *state) validationInputs(dir string, req *Request) (*validationRun, *core.RefusalError) {
 	if req.Group == "" || req.Command == "" {
 		return nil, &core.RefusalError{Code: codeBadGroupValidation, Message: core.Msgf(
@@ -156,8 +126,6 @@ func (st *state) validationInputs(dir string, req *Request) (*validationRun, *co
 	return run, nil
 }
 
-// pinnedRun canonicalizes the reviewed root and pins the capture, receipt
-// path, and requested stable group.
 func (st *state) pinnedRun(dir string, req *Request) (*validationRun, *core.RefusalError) {
 	root, ref := canonicalRoot(req.RepoRootPath())
 	if ref != nil {
@@ -170,7 +138,6 @@ func (st *state) pinnedRun(dir string, req *Request) (*validationRun, *core.Refu
 	return &validationRun{group: group, receiptPath: receiptPath, rs: rs, root: root}, nil
 }
 
-// validationTimeout parses the operator budget into a positive second count.
 func validationTimeout(raw string) (int, *core.RefusalError) {
 	timeout, ok := parseTimeout(raw)
 	if !ok {
@@ -180,17 +147,12 @@ func validationTimeout(raw string) (int, *core.RefusalError) {
 	return timeout, nil
 }
 
-// bindReviewedHead pins the reviewed head from bundle metadata and proves the
-// checkout is on it before anything runs.
 func bindReviewedHead(ctx context.Context, run *validationRun, dir string) *core.RefusalError {
 	reviewedHead := readcommon.OpenBundle(dir).Head()
 	if reviewedHead == "" {
 		return &core.RefusalError{Code: codeHeadMismatch, Message: core.Msgf(
 			"bundle %s carries no reviewed head to bind validation to (re-fetch it)", dir)}
 	}
-	// The receipt certifies content, so the checkout's content — committed or
-	// not — must be the reviewed commit's tree; HEAD itself does not matter.
-	// The snapshot the command runs in is what gets compared (RunGroup).
 	want, err := run.git.Commit(ctx, reviewedHead)
 	if errors.Is(err, contenttree.ErrUnresolved) {
 		return &core.RefusalError{Code: codeHeadMismatch, Message: core.Msgf(
@@ -205,9 +167,6 @@ func bindReviewedHead(ctx context.Context, run *validationRun, dir string) *core
 	return nil
 }
 
-// otherContent refuses a snapshot whose content is not the reviewed commit's.
-// Content a filter driver handles never is, however clean the checkout, so
-// that refusal names the driver (git-lfs) instead of asking for a checkout.
 func otherContent(run *validationRun, filtered []contenttree.Filtered) *core.RefusalError {
 	if len(filtered) > 0 {
 		return &core.RefusalError{Code: codeHeadMismatch, Message: core.Msgf(
@@ -219,7 +178,6 @@ func otherContent(run *validationRun, filtered []contenttree.Filtered) *core.Ref
 			"other changes; validation certifies the reviewed content only", run.root, readcommon.ShortSHA(run.reviewedHead))}
 }
 
-// executeValidation runs the pinned command once and records its outcome.
 func (st *state) executeValidation(ctx context.Context, dir, now string, req *Request,
 	run *validationRun,
 ) (*Response, *core.RefusalError) {
@@ -230,9 +188,6 @@ func (st *state) executeValidation(ctx context.Context, dir, now string, req *Re
 		SandboxMechanism: run.sandbox.name(), Shared: sharedRels(st.shared), EnvAllowlist: st.allowed,
 	}
 	st.notePosture(run.sandbox)
-	// Pin the bundle before the command can touch it, as the patch path does:
-	// the receipt is written only through this root, and a command that moves
-	// or replaces the bundle directory leaves no receipt anywhere.
 	bundle, ref := openBundle(dir)
 	if ref != nil {
 		st.releaseSandbox(run.sandbox)
@@ -273,8 +228,6 @@ func (st *state) executeValidation(ctx context.Context, dir, now string, req *Re
 	return st.groupResponse(dir, run.receiptPath, &receipt), nil
 }
 
-// warnOutcomes surfaces the run and head failures, then any non-passing
-// status with its reason, after the receipt that records them is written.
 func (st *state) warnOutcomes(receipt *core.ValidationReceipt, outcomes ...*core.RefusalError) {
 	for _, outcome := range outcomes {
 		if outcome != nil {
@@ -286,14 +239,9 @@ func (st *state) warnOutcomes(receipt *core.ValidationReceipt, outcomes ...*core
 	}
 }
 
-// applyExecution stamps the captured execution facts. A cancellation or a
-// watchdog timeout is recorded as such even when the injected runner returns
-// nil error, so the receipt can never claim a pass for a stopped command.
 func (st *state) applyExecution(ctx context.Context, req *Request,
 	receipt *core.ValidationReceipt, res core.Result, runRef *core.RefusalError,
 ) {
-	// Sanitize the whole capture before cutting, as the patch path does: a cut
-	// first could leave a credential's unrecognizable second half in the tail.
 	receipt.OutputTail = coreexec.TrimTail(lastBytes(sanitizeTail(res.Stdout+res.Stderr, req.Environ), tailCap))
 	receipt.Exit = res.ExitCode
 	receipt.TimedOut = res.TimedOut
@@ -307,10 +255,6 @@ func (st *state) applyExecution(ctx context.Context, req *Request,
 	}
 }
 
-// applyPostChecks re-reads the capture after execution and classifies the
-// final status from the recorded facts: a later failure always replaces an
-// earlier success. The command ran in a snapshot, so the checkout's head and
-// tree no longer bear on what it tested.
 func (st *state) applyPostChecks(dir string, run *validationRun, receipt *core.ValidationReceipt) {
 	if ref := st.recheckCapture(dir, run.rs); ref != nil {
 		receipt.Status = statusUnavailable
@@ -319,8 +263,6 @@ func (st *state) applyPostChecks(dir string, run *validationRun, receipt *core.V
 	classifyReceipt(receipt)
 }
 
-// classifyReceipt derives the final status only from recorded facts: a clean
-// exit passes, and anything else fails with the real exit named.
 func classifyReceipt(receipt *core.ValidationReceipt) {
 	if receipt.Status == "" {
 		receipt.Status = statusFailed
@@ -334,7 +276,6 @@ func classifyReceipt(receipt *core.ValidationReceipt) {
 	receipt.Passed = receipt.Status == statusPassed
 }
 
-// Receipt status tokens: only statusPassed can approve a deep group.
 const (
 	statusPassed      = "passed"
 	statusFailed      = "failed"
@@ -343,7 +284,6 @@ const (
 	statusStaleHead   = "stale-head"
 )
 
-// present renders the command-presence half of the both-or-neither refusal.
 func present(command string) string {
 	if command == "" {
 		return "missing"
@@ -351,15 +291,9 @@ func present(command string) string {
 	return "set"
 }
 
-// CanonicalRoot is the shared physical-root resolution the deep gate uses:
-// receipt identity and gate comparison both name the same checkout however
-// the caller spelled it, and a resolution failure is an error, not a fallback.
+// CanonicalRoot is the shared physical-root resolution the deep gate uses.
 func CanonicalRoot(root string) (string, *core.RefusalError) { return canonicalRoot(root) }
 
-// canonicalRoot resolves the physical reviewed root: the receipt identity and
-// the command working directory both name the same checkout whether the
-// caller passed the root or a subdirectory, and a symlinked or relative path
-// canonicalizes once. A resolution failure refuses instead of falling back.
 func canonicalRoot(root string) (string, *core.RefusalError) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
@@ -373,9 +307,6 @@ func canonicalRoot(root string) (string, *core.RefusalError) {
 	return physical, nil
 }
 
-// recheckCapture re-verifies the capture after the command and compares the
-// identity pinned before it: a bundle re-fetched or edited mid-command never
-// has the fresh command blessed as evidence for the older capture.
 func (st *state) recheckCapture(dir string, pinned *config.RunState) *core.RefusalError {
 	after, ref := config.VerifyRunState(dir)
 	if ref != nil {
@@ -389,7 +320,6 @@ func (st *state) recheckCapture(dir string, pinned *config.RunState) *core.Refus
 	return nil
 }
 
-// afterInputs reads a re-verified bundle's digest, tolerating absence.
 func afterInputs(rs *config.RunState) string {
 	if rs == nil {
 		return ""
@@ -397,8 +327,6 @@ func afterInputs(rs *config.RunState) string {
 	return rs.InputsSHA256
 }
 
-// pinGroup proves the bundle's captured run state, returns the requested
-// stable group, and pins the capture identity the receipt must bind.
 func (st *state) pinGroup(dir, groupID string) (config.PlanGroup, string, *config.RunState, *core.RefusalError) {
 	rs, ref := config.VerifyRunState(dir)
 	if ref != nil {
@@ -414,9 +342,6 @@ func (st *state) pinGroup(dir, groupID string) (config.PlanGroup, string, *confi
 	return group, path, rs, nil
 }
 
-// verifiedRun refuses a missing bundle or a missing plan before any group is
-// resolved; VerifyRunState already refused a capture without integrity
-// provenance.
 func verifiedRun(rs *config.RunState, dir string) *core.RefusalError {
 	if rs == nil || rs.Resolved == nil {
 		return &core.RefusalError{Code: codeNoRunBundle, Message: core.Msgf(
@@ -425,8 +350,6 @@ func verifiedRun(rs *config.RunState, dir string) *core.RefusalError {
 	return nil
 }
 
-// findPinnedGroup resolves the requested stable id to its plan group and
-// confined receipt path, listing known ids when the request is unknown.
 func findPinnedGroup(rs *config.RunState, dir, groupID string) (config.PlanGroup, string, *core.RefusalError) {
 	groups := rs.Resolved.Plan.Groups
 	for i := range groups {
@@ -449,8 +372,6 @@ func findPinnedGroup(rs *config.RunState, dir, groupID string) (config.PlanGroup
 		"run %s has no plan group %q (groups: %v)", rs.Name, groupID, ids)}
 }
 
-// receiptPath renders the per-group receipt path, refusing any identity that
-// could escape the bundle directory.
 func receiptPath(dir, groupID string) (string, bool) {
 	if groupID == "" || len(groupID) > maxGroupIDLen {
 		return "", false
@@ -465,9 +386,6 @@ func receiptPath(dir, groupID string) (string, bool) {
 	return filepath.Join(dir, receiptNamePrefix+groupID+receiptSuffix), true
 }
 
-// writeValidationReceipt persists a group receipt atomically through the
-// pinned bundle, after one last identity check: the evidence is the file
-// itself, so a failed or timed-out run is recorded, never dropped.
 func (b *bundleHandle) writeValidationReceipt(name string, receipt *core.ValidationReceipt) *core.RefusalError {
 	if ref := b.unchanged(); ref != nil {
 		return ref
@@ -482,9 +400,8 @@ func (b *bundleHandle) writeValidationReceipt(name string, receipt *core.Validat
 	return nil
 }
 
-// ReadValidationReceipt loads one group receipt with strict capped parsing:
-// an absent file reports found false, and malformed bytes refuse instead of
-// degrading to a pass.
+// ReadValidationReceipt loads one group receipt with strict capped parsing;
+// an absent file reports found false.
 func ReadValidationReceipt(dir, groupID string) (core.ValidationReceipt, bool, *core.RefusalError) {
 	path, ok := receiptPath(dir, groupID)
 	if !ok {
@@ -520,19 +437,14 @@ func ReadValidationReceipt(dir, groupID string) (core.ValidationReceipt, bool, *
 }
 
 // ReceiptCurrent reports whether the receipt certifies this exact run,
-// group, and head: anything else is stale evidence, never a pass.
+// group, and head.
 func ReceiptCurrent(r *core.ValidationReceipt, run, inputsSHA, group, head string) bool {
-	// The execution facts are re-derived on read: a receipt claiming a pass
-	// while recording a nonzero exit, a timeout, or a non-passing status is
-	// contradictory evidence and never approves.
 	return r.Passed && r.Status == statusPassed && r.Exit == 0 && !r.TimedOut &&
 		r.ReviewedHead != "" && r.Tree != "" &&
 		r.Run == run && r.InputsSHA256 == inputsSHA &&
 		r.Group == group && r.ReviewedHead == head
 }
 
-// groupResponse renders the group-mode outcome; only a matching head and a
-// zero exit may carry the success next step.
 func (st *state) groupResponse(dir, receiptPath string, receipt *core.ValidationReceipt) *Response {
 	next := "validation failed or unavailable — fix it, or report the failure; do not claim a pass"
 	if receipt.Passed {
@@ -559,9 +471,7 @@ func (st *state) groupResponse(dir, receiptPath string, receipt *core.Validation
 }
 
 // DeepGaps describes each deep plan group's validation standing for a
-// read-only surface (record/report): present, missing, failed, unavailable,
-// timed out, stale head, or stale capture. It reads receipts and never
-// executes anything, so a gap is visible evidence, not a manufactured pass.
+// read-only surface.
 func DeepGaps(rs *config.RunState, dir, head, root string) []string {
 	if rs == nil || rs.Resolved == nil {
 		return nil
@@ -579,8 +489,6 @@ func DeepGaps(rs *config.RunState, dir, head, root string) []string {
 	return gaps
 }
 
-// deepGap classifies one deep group as a visible gap, reporting false when a
-// current passing receipt covers it.
 func deepGap(rs *config.RunState, dir, root, head string, group *config.PlanGroup) (string, bool) {
 	if group.Depth != "deep" {
 		return "", false
@@ -594,7 +502,6 @@ func deepGap(rs *config.RunState, dir, root, head string, group *config.PlanGrou
 		validationGapDetail(state, &receipt, ref, group.ID), true
 }
 
-// groupDesc names a group in human lines without trusting its label as an id.
 func groupDesc(group *config.PlanGroup) string {
 	if group.Label == "" {
 		return group.ID
@@ -602,12 +509,6 @@ func groupDesc(group *config.PlanGroup) string {
 	return group.Label + " (id " + group.ID + ")"
 }
 
-// validationState classifies one group receipt for read-only surfaces without
-// deciding approval: pending (no receipt), unreadable, stale (another head,
-// run, capture, or root), contradictory (it says passed but ReceiptCurrent
-// rejects its evidence: a failing exit, a timeout, no tree), its recorded
-// unavailable, timeout, or failed status, or passed (a current successful
-// receipt).
 func validationState(r *core.ValidationReceipt, found bool, ref *core.RefusalError, rs *config.RunState, group, head, root string) string {
 	switch {
 	case ref != nil:
@@ -621,13 +522,11 @@ func validationState(r *core.ValidationReceipt, found bool, ref *core.RefusalErr
 	case r.Run != rs.Name || r.InputsSHA256 != rs.InputsSHA256 || r.RepoRoot != root:
 		return "stale"
 	case r.Status == statusPassed:
-		// Only ReceiptCurrent may call a receipt passed.
 		return "contradictory"
 	}
 	return r.Status
 }
 
-// validationGapDetail explains one classified gap and the step that fixes it.
 func validationGapDetail(state string, r *core.ValidationReceipt, ref *core.RefusalError, group string) string {
 	switch state {
 	case "unreadable":

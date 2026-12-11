@@ -21,7 +21,6 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-// strZero renders a zero count so every cost line spells it identically.
 const strZero = "0"
 
 func buildResponse(st *state) *Response {
@@ -49,8 +48,6 @@ func buildResponse(st *state) *Response {
 	return resp
 }
 
-// orgPackHuman renders the governing central pack version, empty when no
-// org pin governed the run.
 func orgPackHuman(org *core.OrgPackInfo) string {
 	if org == nil {
 		return ""
@@ -192,8 +189,6 @@ func envelopeItem(item readcommon.Ranked) core.FindingItem {
 	return f
 }
 
-// viewRanked returns the display-filtered ranked set the views render,
-// falling back to the full set for states built without the floor pass.
 func viewRanked(st *state) []readcommon.Ranked {
 	if st.view != nil {
 		return st.view
@@ -201,8 +196,6 @@ func viewRanked(st *state) []readcommon.Ranked {
 	return st.ranked
 }
 
-// viewOpen counts the open findings in the display-filtered view for
-// the human summary line; gates keep their own full-set tallies.
 func viewOpen(view []readcommon.Ranked) int {
 	n := 0
 
@@ -214,9 +207,6 @@ func viewOpen(view []readcommon.Ranked) int {
 	return n
 }
 
-// viewEntries flattens the display-filtered view for the payload counts
-// and items: the floor withholds below-floor findings from the view
-// while every gate keeps reading the full ranked set.
 func viewEntries(st *state) []any {
 	view := viewRanked(st)
 	entries := make([]any, 0, len(view))
@@ -296,7 +286,6 @@ func costTier(byTier *jq.Obj, tier string) core.CostTier {
 	}
 }
 
-// keyRuns names the rollup's runs field (frozen wire key).
 const (
 	keyRuns        = "runs"
 	costNumberBase = 10
@@ -343,9 +332,6 @@ func finalizeHuman(st *state, view []readcommon.Ranked, lines []string) []string
 	if st.flags.Output != "" {
 		return append(lines, "wrote "+st.flags.Output)
 	}
-	// The footer follows the view the header reports: with a display floor the
-	// rendered list can be empty while the store still holds open findings, and
-	// "address open threads" beside "(0 shown) open=0" read as a contradiction.
 	return append(lines, "next: "+nextStep(viewOpen(view)))
 }
 
@@ -371,11 +357,6 @@ func appendHumanTail(st *state, lines []string) []string {
 	return append(lines, extraHuman(st)...)
 }
 
-// complianceHuman names the captured compliance verdict before any display
-// filter: blockers fail, pending or unverified work stays unknown, and only a
-// fully satisfied capture passes.
-// extraHuman appends the captured compliance verdict, empty when the bundle
-// carries no typed policy.
 func extraHuman(st *state) []string {
 	if line := complianceHuman(st); line != "" {
 		return []string{line}
@@ -451,9 +432,6 @@ func sigHuman(entry any) string {
 	return jq.Str(readcommon.FieldOf(entry, "sig"))
 }
 
-// categoryHuman renders the whole-store category group line: every non-zero
-// category in wire order, untagged last when non-zero. Empty when the store
-// holds no findings, so empty stores print exactly today's lines.
 func categoryHuman(counts map[string]int) string {
 	parts := make([]string, 0, len(core.CategoryValues)+1)
 	for _, c := range core.CategoryValues {
@@ -516,8 +494,6 @@ func costHuman(st *state) []string {
 	return lines
 }
 
-// appendMeasured adds the bundle's measured spend line when any receipt the
-// agent CLIs priced exists.
 func appendMeasured(lines []string, cost *jq.Obj) []string {
 	usd, ok := jqVal(cost, readcommon.KeyMeasuredUSD).(jq.Number)
 	if !ok {
@@ -543,9 +519,6 @@ func mtdHuman(mtd *core.ReportMTD) string {
 	return fmt.Sprintf("mtd: %s %s of $%s ceiling %s", mtd.Month, known, ceiling, counts)
 }
 
-// mtdSpend renders the month's known leg: a dollar amount when spend is
-// known, "unknown" when unpriced receipts exist, and $0 when nothing was
-// recorded.
 func mtdSpend(mtd *core.ReportMTD, ceiling string) string {
 	if mtd.KnownUSD != nil {
 		return "known $" + visibleUSD(strconv.FormatFloat(*mtd.KnownUSD, 'f', -1, mtdFloatBits), ceiling)
@@ -556,9 +529,6 @@ func mtdSpend(mtd *core.ReportMTD, ceiling string) string {
 	return "known $" + strZero
 }
 
-// visibleUSD rounds an amount for a person without letting the rounding hide
-// what matters: a breach of ceiling (when one is set) or a nonzero amount
-// both round up rather than read as within the ceiling or as zero.
 func visibleUSD(amount, ceiling string) string {
 	if ceiling != "" {
 		if shown := spend.DisplayBreach(amount, ceiling); shown != strZero {
@@ -594,10 +564,6 @@ func tierRuns(byTier *jq.Obj, tier string) string {
 	return jqStr(obj, keyRuns)
 }
 
-// consentedReceipts keeps the ledger rows an operator's
-// --consent-over-budget wrote. run settles a spend receipt into the same
-// ledger for every two-finder execution, consented or not, and those are
-// spend, not consent.
 func consentedReceipts(receipts []any) []any {
 	var out []any
 	for _, row := range receipts {
@@ -608,7 +574,6 @@ func consentedReceipts(receipts []any) []any {
 	return out
 }
 
-// fieldAbsent stands in for a receipt field the row does not carry.
 const fieldAbsent = "?"
 
 func receiptField(latest any, key string) string {
@@ -638,7 +603,6 @@ func receiptFieldFromObj(latest any, key string) string {
 	return jq.Str(v)
 }
 
-// Dimension ids and statuses of the gate verb's envelope.
 const (
 	dimFindings   = "findings"
 	dimHead       = "head"
@@ -654,8 +618,6 @@ const (
 	dimEvidence   = "evidence"
 )
 
-// gateTail composes the requested dimensions once into the typed result the
-// gate verb publishes. A skip stays neutral; fail and unknown fail.
 func gateTail(st *state) (bool, *core.ReportGate) {
 	dims := gateChecks(st)
 	failed := false
@@ -667,11 +629,6 @@ func gateTail(st *state) (bool, *core.ReportGate) {
 	return failed, stoppedGate(st, &core.ReportGate{Passed: !failed, Dimensions: dims})
 }
 
-// stoppedGate marks a gate over a two-finder execution that stopped short:
-// resumable; blocked on an input that could not be read; or not resumable, with
-// what a fresh run has to replace. An incomplete execution earns the resume
-// only when no sealed input has moved, because a resume over a drifted bundle
-// refuses instead of continuing it.
 func stoppedGate(st *state, gate *core.ReportGate) *core.ReportGate {
 	switch {
 	case st.execution.Incomplete():
@@ -684,15 +641,8 @@ func stoppedGate(st *state, gate *core.ReportGate) *core.ReportGate {
 	return gate
 }
 
-// gateDimensions is the ceiling on one run's gate checks: findings, head,
-// coverage, live, compliance, risk, spec, evidence.
 const gateDimensions = 8
 
-// gateChecks evaluates the dimensions this run asked for, in wire order. The
-// spec and evidence dimensions are always on: the derived approval withholds on
-// a violated spec check, so a gate that passed over one would certify a review
-// the decision refuses, and a gate that passed without a receipt for the gated
-// head would certify a review nothing checked.
 func gateChecks(st *state) []core.GateDimension {
 	specs := []struct {
 		build   func(*state) core.GateDimension
@@ -716,11 +666,6 @@ func gateChecks(st *state) []core.GateDimension {
 	return checks
 }
 
-// gateSpecCheck grades the spec checks the stored record judged: a review the
-// decision withholds over cannot pass a gate, so the first failed item names
-// itself and the count tallies them all. A failed check is one the code
-// violates or one nothing implements; the detail says which, because the two
-// are different work for the author.
 func gateSpecCheck(st *state) core.GateDimension {
 	failures := st.specFailures
 	if len(failures) == 0 {
@@ -737,9 +682,6 @@ func gateSpecCheck(st *state) core.GateDimension {
 	return core.GateDimension{ID: dimSpec, Status: dimFail, Count: new(len(failures)), Detail: detail}
 }
 
-// specFailureDetail words one failing spec check for the gate line: a violated
-// row keeps the sentence it has always carried, and an unmet row says nothing
-// implements the requirement.
 func specFailureDetail(failure core.SpecFailure) string {
 	if failure.Status == "unmet" {
 		return "unmet spec check: " + failure.Item
@@ -747,8 +689,6 @@ func specFailureDetail(failure core.SpecFailure) string {
 	return "violated spec check: " + failure.Item
 }
 
-// allViolatedSpecFailures reports whether every failure is a violated row, so
-// the tally keeps the wording a violations-only gate has always printed.
 func allViolatedSpecFailures(failures []core.SpecFailure) bool {
 	for _, failure := range failures {
 		if failure.Status != "violated" {
@@ -772,10 +712,6 @@ func gateRiskCheck(st *state) core.GateDimension {
 	return core.GateDimension{ID: dimRisk, Status: dimFail, Detail: detail}
 }
 
-// gateComplianceCheck evaluates captured requirements: a blocking finding
-// fails, unverified provenance or a pending required check is unknown, and
-// only a fully satisfied capture passes. An absent policy adds no dimension,
-// so legacy bundles keep their exact gate.
 func gateComplianceCheck(st *state) core.GateDimension {
 	comp := st.compliance
 	if comp == nil {
@@ -785,9 +721,6 @@ func gateComplianceCheck(st *state) core.GateDimension {
 	return core.GateDimension{ID: dimCompliance, Status: status, Count: new(count), Detail: detail}
 }
 
-// complianceVerdict maps the captured compliance state to one gate verdict:
-// blockers and privacy conflicts fail, while unverified provenance, required
-// profile work, and pending checks stay unknown — never a pass.
 func complianceVerdict(comp *config.ReadCompliance, gaps []string, head string) (string, string, int) {
 	switch {
 	case len(comp.Blockers) > 0:
@@ -815,7 +748,6 @@ func complianceVerdict(comp *config.ReadCompliance, gaps []string, head string) 
 	}
 }
 
-// pendingDetail names the first required check still pending.
 func pendingDetail(comp *config.ReadCompliance, head string) string {
 	first := comp.Pending[0]
 	detail := fmt.Sprintf("%d required check(s) pending for head %s", len(comp.Pending), readcommon.ShortSHA(head))
@@ -825,9 +757,6 @@ func pendingDetail(comp *config.ReadCompliance, head string) string {
 	return detail + " — unknown, never a pass"
 }
 
-// gateTierCheck counts the open findings that gate. An incomplete execution
-// leaves every finding it cross-checks unsettled, so none gates and none can
-// be said to be absent: those findings read unknown, never a pass.
 func gateTierCheck(st *state) core.GateDimension {
 	n := tierHits(readcommon.VisibleFindings(st.entries), st.flags.Check, st.flags.Category)
 	if n > 0 {
@@ -845,9 +774,6 @@ func gateTierCheck(st *state) core.GateDimension {
 	}
 }
 
-// incompleteFindings is the findings dimension of an execution that stopped
-// before it settled its cross checks, resumable or not: none of its findings
-// can gate yet, so none can be said to be absent either, whatever their tier.
 func incompleteFindings(st *state) core.GateDimension {
 	pending := gatePendingCross(st)
 	detail := fmt.Sprintf("%d open finding(s) at-or-above %s%s await the cross checks of an incomplete "+
@@ -859,8 +785,6 @@ func incompleteFindings(st *state) core.GateDimension {
 	return core.GateDimension{ID: dimFindings, Status: dimUnknown, Count: new(pending), Detail: detail}
 }
 
-// inCategory names the gated category in a dimension detail, empty when the
-// gate spans every category.
 func inCategory(st *state) string {
 	if st.flags.Category == "" {
 		return ""
@@ -880,8 +804,6 @@ func gateCompletenessCheck(st *state) core.GateDimension {
 	return core.GateDimension{ID: dimHead, Status: completenessStatus(st), Detail: completenessDetail(st, short)}
 }
 
-// completenessStatus separates a stale post (a definite fail) from a missing
-// or headless post record (unknown: nothing recorded the head).
 func completenessStatus(st *state) string {
 	if isRegular(st.dir+"/post.json") && st.compPosted != "" {
 		return dimFail
@@ -889,9 +811,6 @@ func completenessStatus(st *state) string {
 	return dimUnknown
 }
 
-// completenessDetail words the head dimension for the gate's line: the typed
-// cause and the re-fetch command that advances it, so the recovery survives
-// without the report check line that used to carry it.
 func completenessDetail(st *state, short string) string {
 	refetch := refetchCommand(st.dir, st.req.ReadRequest, st.compPosted)
 	switch {
@@ -956,11 +875,6 @@ func tierHits(entries []any, tier, category string) int {
 	return n
 }
 
-// tierHit reports whether one open finding meets the gate tier inside the
-// gated category: an empty category gates every class. A category gate
-// narrows the class without substituting for anchor or rigor, so it also
-// requires an anchored finding with a recorded evidence rung; the baseline
-// gate without a category keeps its severity-only semantics.
 func tierHit(e any, threshold int, category string) bool {
 	if readcommon.StatusOf(e) != statusOpen {
 		return false
@@ -977,10 +891,6 @@ func tierHit(e any, threshold int, category string) bool {
 	return category == "" || gateEligible(e)
 }
 
-// gateEligible reports whether one category-matched entry carries the anchor
-// and rigor the gate still requires: an inline anchor plus a recorded rung.
-// Every published rung counts, said included — the category gate sets no
-// minimum rung — and an absent, null, or unknown rigor never gates.
 func gateEligible(e any) bool {
 	if !inlineAnchored(e, true) {
 		return false
@@ -1025,9 +935,6 @@ func reportReceipt(st *state) *core.Truncation {
 	return readcommon.BundleTruncation(st.dir).ForResult(len(viewRanked(st)))
 }
 
-// validationHuman renders the pass: the tally and the exact-file hash on top,
-// then one row per judged finding with the verdict, the severity move, and the
-// validator's reason flattened to one line.
 func validationHuman(st *state) []string {
 	data := st.validation
 	if data == nil {

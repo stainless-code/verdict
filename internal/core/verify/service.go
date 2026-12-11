@@ -44,10 +44,6 @@ func corruptStoreRefusal(dir string) *core.RefusalError {
 	}
 }
 
-// preflightRefusal rejects the request shapes that outrank every gate: a
-// canceled context and the mutually exclusive sandbox flags. Checking the
-// flags here keeps bad-flags dominant over a later verify-destructive or
-// bundle refusal.
 func preflightRefusal(ctx context.Context, req *Request) *core.RefusalError {
 	if ref := sandboxFlagsRefusal(req); ref != nil {
 		return ref
@@ -62,25 +58,17 @@ func preflightRefusal(ctx context.Context, req *Request) *core.RefusalError {
 	return nil
 }
 
-// deepGroup reports whether the request asks for deep group validation, which
-// takes the group path instead of the ordinary patch path.
 func deepGroup(req *Request) bool {
 	return req.Group != "" || req.Command != ""
 }
 
-// Run executes the verify verb: bundle gates, the allowlist gate, the
-// watchdog spawn, and the patch record. It never writes stdout/stderr or
-// exits; human lines stream through the runtime progress observer, stores
-// go through the shared atomic path, and the envelope inputs come back in
-// the response for the adapter to render.
+// Run executes the verify verb and returns the envelope inputs for the adapter
+// to render.
 func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	st := &state{req: req, warnings: append([]string{}, req.Warnings...)}
 	if ref := preflightRefusal(ctx, req); ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	// verify writes into the bundle, so it resolves it like every other
-	// writing verb: a symlinked bundle directory refuses instead of steering
-	// the receipt outside the repository.
 	dir, ref := readcommon.ResolveWritableBundleDir(req.RepoRootPath(), req.Pr)
 	if ref != nil {
 		return nil, st.withWarnings(ref)
@@ -91,9 +79,6 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	case deepGroup(req):
 		return RunGroup(ctx, req, dir, req.TimeUTC())
 	}
-	// Pin the bundle before reading anything from it: patch.json is read
-	// through the root, so a symlink escaping the bundle refuses here, before
-	// any command runs, and every later write lands in this same directory.
 	bundle, ref := openPatchBundle(dir)
 	if ref != nil {
 		return nil, st.withWarnings(ref)
@@ -119,14 +104,10 @@ type state struct {
 	req      *Request
 	warnings []string
 	env      []string
-	// share is the base configuration's verify.share list; shared is what
-	// this run resolved and exposed from it.
-	share  []string
-	shared []sharedDir
-	// allowed is the environment names this run passes on top of the default
-	// allowlist; differs is how a replay's posture departs from its record.
-	allowed []string
-	differs []string
+	share    []string
+	shared   []sharedDir
+	allowed  []string
+	differs  []string
 }
 
 func (st *state) withWarnings(ref *core.RefusalError) *core.RefusalError {
@@ -151,9 +132,6 @@ func (st *state) runtime() *core.Runtime {
 	return st.req.Runtime
 }
 
-// prepareExecute checks the runtime can run the command, resolves the child
-// environment from the bundle's base, and refuses a damaged history before
-// anything runs: this run could not be added to it.
 func (st *state) prepareExecute(bundle *bundleHandle) (core.Commander, *core.RefusalError) {
 	commander := st.commander()
 	if commander == nil {
@@ -178,15 +156,10 @@ func (st *state) execute(
 	if ref != nil {
 		return nil, ref
 	}
-	// The command runs in a snapshot of the content, and the receipt names
-	// that content's tree: what record and post compare with the tree they
-	// grade, whatever happens to the user's checkout meanwhile.
 	snap, ref := st.takeSnapshot(ctx, commander, st.req.RepoRootPath(), timeout)
 	if ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	// A backstop for the refusal paths; the run removes it as soon as the
-	// command ends, so a cleanup warning reaches the response.
 	defer func() { st.finishSnapshot(ctx, snap, ref) }()
 	runRoot, tree := snap.dir, snap.content.Tree
 	if resp, ref, done := st.replayStale(ctx, commander, bundle.dir, now, tree); done {
@@ -196,9 +169,6 @@ func (st *state) execute(
 	if ref != nil {
 		return nil, st.withWarnings(ref)
 	}
-	// The previous receipt goes before the command starts, so a run that
-	// fails, aborts, or cannot record never leaves an earlier pass; the sig
-	// was read when the bundle was pinned, before the command could edit it.
 	if ref := bundle.dropReceipt(ReceiptFile); ref != nil {
 		st.releaseSandbox(sb)
 		return nil, st.withWarnings(ref)
@@ -232,9 +202,6 @@ func (st *state) commander() core.Commander {
 	return commander
 }
 
-// sandboxed prepares the opt-in wrapper, or returns nil for an unwrapped run.
-// The full flag and the network-only opt-in are exclusive, and only the
-// network-only path carries the no-mount warning the caller must see.
 func (st *state) sandboxed(ctx context.Context, commander core.Commander, workDir, root string) (*sandbox, *core.RefusalError) {
 	if ref := sandboxFlagsRefusal(st.req); ref != nil {
 		return nil, ref
@@ -242,17 +209,12 @@ func (st *state) sandboxed(ctx context.Context, commander core.Commander, workDi
 	if !st.req.Sandbox && !st.req.SandboxNetworkOnly {
 		return nil, nil
 	}
-	// The physical root, as group mode already passes: patch mode reaches
-	// here with the literal repo root (often "."), which may be a symlink,
-	// and every mount and rule below is decided against one spelling.
 	literal := root
 	root, ref := canonicalRoot(root)
 	if ref != nil {
 		return nil, ref
 	}
 	if workDir == literal {
-		// The command runs at the root; give it the same physical spelling
-		// the mounts and rules use.
 		workDir = root
 	}
 	sb, ref := prepareSandbox(ctx, commander, workDir, root, st.sandboxInputs(), st.req.SandboxNetworkOnly)
@@ -267,9 +229,6 @@ func (st *state) sandboxed(ctx context.Context, commander core.Commander, workDi
 	return sb, nil
 }
 
-// warnSandboxLimits surfaces what the wrapper leaves exposed: the
-// network-only mode's missing isolation, and verdict's own secrets wherever
-// the command can read other processes' environments.
 func (st *state) warnSandboxLimits(sb *sandbox) {
 	if sb.networkOnly {
 		st.human("» sandbox: network-only (unshare --net) — no mount, filesystem, or PID isolation")
@@ -283,9 +242,6 @@ func (st *state) warnSandboxLimits(sb *sandbox) {
 	}
 }
 
-// sandboxInputs is what the credential table resolves against: the child
-// environment, the snapshotted verdict environment (a relocation variable the
-// allowlist drops still names a store on disk), and the account home.
 func (st *state) sandboxInputs() sandboxInputs {
 	account := st.req.accountHome
 	if account == "" {
@@ -294,9 +250,6 @@ func (st *state) sandboxInputs() sandboxInputs {
 	return sandboxInputs{childEnv: st.childEnv(), hostEnv: st.req.Environ, accountHome: account, shared: &st.shared}
 }
 
-// releaseSandbox removes the mechanism's private state as soon as the command
-// is done, and warns when any of it survived, so a stranded directory is
-// visible in the same response instead of silently left behind.
 func (st *state) releaseSandbox(sb *sandbox) {
 	if err := sb.close(); err != nil {
 		st.warn("sandbox cleanup: the private directory could not be fully removed (" + err.Error() +
@@ -304,9 +257,6 @@ func (st *state) releaseSandbox(sb *sandbox) {
 	}
 }
 
-// sandboxFlagsRefusal keeps the two sandbox opt-ins mutually exclusive: the
-// caller states the exact boundary they accept instead of one flag silently
-// winning over the other.
 func sandboxFlagsRefusal(req *Request) *core.RefusalError {
 	if !req.Sandbox || !req.SandboxNetworkOnly {
 		return nil
@@ -315,8 +265,6 @@ func sandboxFlagsRefusal(req *Request) *core.RefusalError {
 		"--sandbox enforces the full bwrap/sandbox-exec shape, --sandbox-network-only accepts network isolation alone; pass one"}
 }
 
-// commandDir is where the verify command runs: the repo root, spelled
-// physically for a wrapped run so it matches the mounts and the probe.
 func commandDir(root string, sb *sandbox) string {
 	if sb == nil {
 		return root
@@ -364,8 +312,6 @@ func (st *state) record(ctx context.Context, bundle *bundleHandle, now string, r
 ) (*Response, *core.RefusalError) {
 	dir := bundle.dir
 	combined := res.Stdout + res.Stderr
-	// Sanitize the whole capture before cutting: a cut first could leave the
-	// unrecognizable second half of a credential at the tail's left edge.
 	tail := coreexec.TrimTail(lastBytes(sanitizeTail(combined, st.req.Environ), tailCap))
 	st.human(core.Msgf("» exit=%d timed_out=%s", res.ExitCode, strconv.FormatBool(res.TimedOut)))
 	if ref := bundle.unchanged(); ref != nil {
@@ -415,9 +361,6 @@ func (st *state) response(dir, now string, exit int, timedOut bool, tail string,
 	}
 }
 
-// recordPatch merges the outcome into patch.json. A replayed command may no
-// longer be the one patch.json proposes; its outcome is written there only
-// while it is.
 func (st *state) recordPatch(bundle *bundleHandle, receipt *core.VerifyReceipt, res core.Result, tail string,
 	sb *sandbox,
 ) *core.RefusalError {
@@ -428,8 +371,6 @@ func (st *state) recordPatch(bundle *bundleHandle, receipt *core.VerifyReceipt, 
 	return recordOutcome(bundle, receipt.At, res.ExitCode, res.TimedOut, tail, sb)
 }
 
-// recordProof adds the run to the history, then writes its receipt: a run the
-// history cannot take leaves no receipt to be graded.
 func (st *state) recordProof(ctx context.Context, bundle *bundleHandle, receipt *core.VerifyReceipt, status string,
 	sb *sandbox,
 ) *core.RefusalError {
@@ -444,7 +385,6 @@ func (st *state) recordProof(ctx context.Context, bundle *bundleHandle, receipt 
 	return bundle.writeReceipt(receipt)
 }
 
-// runStatus is the status of a run that executed.
 func runStatus(passed bool) string {
 	if passed {
 		return core.VerifyFreshPass
@@ -452,7 +392,6 @@ func runStatus(passed bool) string {
 	return core.VerifyFail
 }
 
-// proposes reports whether patch.json still names command as its verifyCmd.
 func proposes(bundle *bundleHandle, command string) bool {
 	raw, err := bundle.read(patchFile)
 	vcmd, ref := verifyCmdOf(bundle.dir, raw, err)
@@ -463,9 +402,6 @@ func (st *state) childEnv() []string {
 	return st.env
 }
 
-// expectedRefusal holds the run to the check a caller's gate accepted, judged
-// on the snapshot the run and its receipt use: the same command, and no
-// finding named but the expected one.
 func expectedRefusal(want *ExpectedCheck, dir, sig, vcmd string) *core.RefusalError {
 	if want == nil {
 		return nil
@@ -481,9 +417,6 @@ func expectedRefusal(want *ExpectedCheck, dir, sig, vcmd string) *core.RefusalEr
 	return nil
 }
 
-// attributionRefusal holds the snapshot's finding name to the gate's: a
-// check read as named keeps its name, and a name it carries is the
-// expected finding's.
 func attributionRefusal(want *ExpectedCheck, dir, sig string) *core.RefusalError {
 	if sig == "" {
 		if !want.Named {
@@ -505,17 +438,11 @@ func attributionRefusal(want *ExpectedCheck, dir, sig string) *core.RefusalError
 	return nil
 }
 
-// verifyCmdOf is one patch.json read's verifyCmd with `jq -r` semantics: a
-// missing or null verifyCmd reads empty (refusing no-verify-cmd, the
-// fallback a corrupt store gets); any other
-// non-string renders the way jq -r would print it.
 func verifyCmdOf(dir string, raw []byte, err error) (string, *core.RefusalError) {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return "", missingPatchRefusal(dir)
 	case err != nil:
-		// A patch.json the pinned root will not open (a symlink out of the
-		// bundle, a directory, a FIFO) is a damaged store, never a command.
 		return "", corruptStoreRefusal(dir)
 	}
 	doc, err := jq.Decode(raw)
@@ -548,8 +475,6 @@ func parseTimeout(s string) (int, bool) {
 	return n, true
 }
 
-// recordOutcome merges the watchdog result into patch.json, preserving key
-// order (existing keys keep position, new keys append).
 func recordOutcome(bundle *bundleHandle, now string, exit int, timedOut bool, tail string, sb *sandbox) *core.RefusalError {
 	dir := bundle.dir
 	raw, err := bundle.read(patchFile)
@@ -568,8 +493,6 @@ func recordOutcome(bundle *bundleHandle, now string, exit int, timedOut bool, ta
 	m.Set("verifiedAt", now)
 	m.Set("timedOut", timedOut)
 	m.Set("verifiedTail", tail)
-	// Both keys describe this run alone: `sandboxed` only for the full shape,
-	// the mechanism for any wrapper, and neither survives from an earlier run.
 	if sb.full() {
 		m.Set("sandboxed", true)
 	} else {
@@ -586,11 +509,8 @@ func recordOutcome(bundle *bundleHandle, now string, exit int, timedOut bool, ta
 	return nil
 }
 
-// raw output can carry a printed credential, so it is owner-only like .run.out.
 const verifyOutputMode = 0o600
 
-// recordTimeoutMarker writes the run's timeout marker, emptying it after a
-// run that did not time out.
 func recordTimeoutMarker(bundle *bundleHandle, marker string) *core.RefusalError {
 	if err := atomic.WriteFileIn(bundle.root, verifyTimeoutName, []byte(marker)); err != nil {
 		return failed(err)
@@ -621,24 +541,10 @@ func lastBytes(s string, n int) string {
 	return s
 }
 
-// redactSecrets returns the recorded tail with every secret-named environment
-// variable's value — when 8+ chars — replaced literally. The full .verify.out
-// keeps raw output for operator debugging; only the tail is filtered.
-//
-// The matching is [envsecret.ScrubValues], shared with the launcher's tail
-// scrub so two overlapping credentials are hidden in one pass rather than
-// leaking whichever tail survived the first replacement. What lives here is
-// only the policy: environment values under a secret-shaped name, and the
-// 8-character floor that keeps a short value from shredding the tail.
 func redactSecrets(tail string, environ []string) string {
 	return envsecret.ScrubValues(tail, secretValues(environ))
 }
 
-// secretValues collects the environment values the redactor hides: the value
-// of every secret-shaped variable that is long enough to be a credential. The
-// tail is matched after its control characters are stripped, so a value that
-// itself carries one (a token read from a CRLF file keeps its \r) is listed in
-// its stripped form too.
 func secretValues(environ []string) []string {
 	var values []string
 	for _, kv := range environ {
@@ -649,9 +555,6 @@ func secretValues(environ []string) []string {
 	return values
 }
 
-// secretEntry splits one NAME=value entry and reports whether the redactor
-// treats it as a secret: a secret-shaped name with a credential-length value.
-// The sandbox warning shares this rule, so it names exactly what gets redacted.
 func secretEntry(kv string) (name, value string, ok bool) {
 	name, value, found := strings.Cut(kv, "=")
 	if !found || len(value) < secretMinLen || !envsecret.IsSecret(name) {
@@ -660,8 +563,6 @@ func secretEntry(kv string) (name, value string, ok bool) {
 	return name, value, true
 }
 
-// withStripped appends value and, when stripping control characters changes
-// it and leaves a credential-length remainder, the stripped form as well.
 func withStripped(values []string, value string) []string {
 	values = append(values, value)
 	if clean := stripControlChars(value); clean != value && len(clean) >= secretMinLen {
@@ -670,9 +571,8 @@ func withStripped(values []string, value string) []string {
 	return values
 }
 
-// StripControlledSecrets returns secrets plus the control-stripped form of
-// each one that a control character changes, for matching text that already
-// went through [SanitizeTail].
+// StripControlledSecrets returns secrets plus the control-stripped form of each
+// one a control character changes.
 func StripControlledSecrets(secrets []string) []string {
 	var out []string
 	for _, v := range secrets {
@@ -685,5 +585,4 @@ const secretMinLen = 8
 
 const redacted = envsecret.Redacted
 
-// tailCap is the recorded tail size (tail -c 4000).
 const tailCap = 4000

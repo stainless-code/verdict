@@ -24,7 +24,6 @@ func pidReport(file string) string {
 	return `echo $! > '` + file + `'`
 }
 
-// leaderReport writes the shell's own process id.
 func leaderReport(file string) string {
 	return `echo $$ > '` + file + `'`
 }
@@ -34,8 +33,6 @@ func pidAlive(pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-// TestWatchdogRun proves the watchdog contract: argv runs, combined streams
-// come back in Stdout, the wait code maps, and a clean run is not a timeout.
 func TestWatchdogRun(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -54,8 +51,6 @@ func TestWatchdogRun(t *testing.T) {
 	}
 }
 
-// TestWatchdogExitCode proves nonzero exits come back as results, not
-// errors.
 func TestWatchdogExitCode(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -68,8 +63,6 @@ func TestWatchdogExitCode(t *testing.T) {
 	}
 }
 
-// TestWatchdogCapsCombinedOutput proves a child that writes past the
-// combined cap is truncated to the documented tail, with the marker.
 func TestWatchdogCapsCombinedOutput(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -92,9 +85,6 @@ func TestWatchdogCapsCombinedOutput(t *testing.T) {
 	}
 }
 
-// TestWatchdogNoisyChildStaysBounded pins the OOM vector: `yes` as a
-// verifyCmd runs until the watchdog kills it, and the capture holds at most
-// the cap instead of growing with the child.
 func TestWatchdogNoisyChildStaysBounded(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
 	defer cancel()
@@ -114,8 +104,6 @@ func TestWatchdogNoisyChildStaysBounded(t *testing.T) {
 	}
 }
 
-// TestRunnerExit3IsData pins the GO-EXEC-05 rule: a completed process with a
-// non-zero exit comes back as a result, never as a Go error.
 func TestRunnerExit3IsData(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -128,9 +116,6 @@ func TestRunnerExit3IsData(t *testing.T) {
 	}
 }
 
-// TestRunnerStreamsStaySeparate proves the runner keeps stdout and stderr
-// apart: fetch parses stdout as a document while probe stderr stages beside
-// the bundle.
 func TestRunnerStreamsStaySeparate(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -143,8 +128,6 @@ func TestRunnerStreamsStaySeparate(t *testing.T) {
 	}
 }
 
-// TestBothRunnersPassExtraFiles pins descriptor 3 for each: a held sandbox
-// launch reports and waits on descriptors it inherits.
 func TestBothRunnersPassExtraFiles(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -173,9 +156,6 @@ func assertExtraFile(ctx context.Context, t *testing.T, cmdr core.Commander) {
 	}
 }
 
-// TestRunnerStdin documents the one stdin quirk: a command that carries
-// a reader uses it (post's payload), and a nil command reader falls back to
-// the runner's Stdin, which itself defaults to inheriting this process's.
 func TestRunnerStdin(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -191,9 +171,6 @@ func TestRunnerStdin(t *testing.T) {
 	})
 }
 
-// TestRunnerMissingTool proves the MissingTool pre-check is opt-in: with it
-// the frozen core.MissingToolError drives the `missing: <tool>` line, and
-// without it the spawn failure surfaces as a plain error.
 func TestRunnerMissingTool(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -227,9 +204,6 @@ func assertRunnerStdout(ctx context.Context, t *testing.T, runner Runner, cmd *c
 	}
 }
 
-// TestRunnerCapsStdout proves an over-cap read refuses instead of returning
-// a truncated document as success, and that the runner's cap is the default
-// for commands that carry none.
 func TestRunnerCapsStdout(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -268,9 +242,6 @@ func assertOutputCapped(t *testing.T, res core.Result, err error, limit, deliver
 	}
 }
 
-// TestRunnerKeepsTwentyMiBDiff proves the fetch cap leaves the documented
-// 20 MiB diff intact, so the existing cap/chunk decision still sees the
-// whole payload.
 func TestRunnerKeepsTwentyMiBDiff(t *testing.T) {
 	const diffBytes = 20 << 20
 	tctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
@@ -293,15 +264,6 @@ const holdSeconds = "9"
 
 const returnBound = 6 * time.Second
 
-// TestRunnerCancelDoesNotWaitForPipeHolders pins the Ctrl-C hang: the
-// context ends, the child is killed, but a grandchild keeps the stdout pipe
-// open. Run must give up on the pipe after WaitDelay instead of blocking
-// until the grandchild exits (found by running `verdict fetch` against a gh
-// that spawned a long-lived helper: SIGINT took 18s to exit 3). The context
-// ends only once the child has reported its helper, because a deadline that
-// runs from the call is spent by a machine that starts the child late, and a
-// context that ended before the start refuses the spawn instead of killing a
-// running child.
 func TestRunnerCancelDoesNotWaitForPipeHolders(t *testing.T) {
 	tctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -321,8 +283,6 @@ func TestRunnerCancelDoesNotWaitForPipeHolders(t *testing.T) {
 	testenv.Until(t, func() bool { return pidFileComplete(pidFile) })
 	canceledAt := time.Now()
 	cancel()
-	// Bounded like every other wait: a Run that never returns fails here,
-	// instead of holding the test until the package timeout.
 	var got outcome
 	testenv.Until(t, func() bool {
 		select {
@@ -344,18 +304,11 @@ func TestRunnerCancelDoesNotWaitForPipeHolders(t *testing.T) {
 	}
 }
 
-// pidFileComplete reports whether the fixture child has finished writing its
-// pid: the line ends with a newline, so a read between the write's bytes never
-// passes for a short pid.
 func pidFileComplete(pidFile string) bool {
 	raw, err := os.ReadFile(pidFile)
 	return err == nil && strings.HasSuffix(string(raw), "\n")
 }
 
-// TestRunnerExitZeroWithLingeringPipeHolder pins the other WaitDelay arm: a
-// child that exits 0 while a background helper still holds stdout is a
-// completed process, not a spawn failure. The captured output is returned
-// and the exit code stays 0.
 func TestRunnerExitZeroWithLingeringPipeHolder(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -387,8 +340,6 @@ func killReportedPid(pidFile string) {
 	}
 }
 
-// reportedPid reads the pid one fixture child wrote, failing when the child
-// never got far enough to write it.
 func reportedPid(t *testing.T, pidFile string) int {
 	t.Helper()
 	raw, err := os.ReadFile(pidFile)
@@ -402,10 +353,6 @@ func reportedPid(t *testing.T, pidFile string) int {
 	return pid
 }
 
-// TestWatchdogGracePeriodLetsTheChildExitCleanly proves the opt-in shutdown:
-// the group is asked to stop with SIGTERM, this child catches it, writes its
-// marker and exits 0, and the watchdog still reports the run as timed out
-// without ever escalating to SIGKILL.
 func TestWatchdogGracePeriodLetsTheChildExitCleanly(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "terminated")
 	tctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
@@ -431,8 +378,6 @@ func TestWatchdogGracePeriodLetsTheChildExitCleanly(t *testing.T) {
 	}
 }
 
-// TestWatchdogGracePeriodEscalatesToSigkill proves a group that ignores SIGTERM
-// is killed at the end of the grace period, grandchildren included.
 func TestWatchdogGracePeriodEscalatesToSigkill(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
 	tctx, cancel := context.WithTimeout(t.Context(), 700*time.Millisecond)
@@ -458,9 +403,6 @@ func TestWatchdogGracePeriodEscalatesToSigkill(t *testing.T) {
 	testenv.Until(t, func() bool { return !pidAlive(pid) })
 }
 
-// TestWatchdogCancelBeforeTheDeadlineIsNotATimeout proves a budgeted run the
-// operator cancels well inside its budget ends without claiming the watchdog
-// fired.
 func TestWatchdogCancelBeforeTheDeadlineIsNotATimeout(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "started")
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -492,8 +434,6 @@ func TestWatchdogCancelBeforeTheDeadlineIsNotATimeout(t *testing.T) {
 	}
 }
 
-// manualDeadline is a context that expires as a deadline does, at the moment
-// the test closes it.
 type manualDeadline chan struct{}
 
 func (manualDeadline) Deadline() (time.Time, bool) { return time.Time{}, false }
@@ -511,9 +451,6 @@ func (d manualDeadline) Err() error {
 
 func (manualDeadline) Value(any) any { return nil }
 
-// heldDeadline is a manualDeadline whose expired Err waits for release. The
-// Cancel hook reads Err before it looks at the leader, so the test holds the
-// hook there while the leader exits.
 type heldDeadline struct {
 	manualDeadline
 	asked   func()
@@ -534,8 +471,6 @@ type runOutcome struct {
 	res core.Result
 }
 
-// startRun runs script through commander in the background, reading args as
-// "$1" onward.
 func startRun(ctx context.Context, commander core.Commander, stdin io.Reader,
 	script string, args ...string,
 ) <-chan runOutcome {
@@ -551,8 +486,6 @@ func startRun(ctx context.Context, commander core.Commander, stdin io.Reader,
 	return done
 }
 
-// heldInput is a stdin that ends only when its channel closes. os/exec waits
-// for the copy, so Wait cannot return before then.
 type heldInput <-chan struct{}
 
 func (h heldInput) Read([]byte) (int, error) {
@@ -560,9 +493,6 @@ func (h heldInput) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
-// TestRunnerCancelAfterTheLeaderExitedEndsItsGroup proves a cancel that lands
-// after the leader exited, while Run still waits, ends the descendant left in
-// the leader's group and records no timeout.
 func TestRunnerCancelAfterTheLeaderExitedEndsItsGroup(t *testing.T) {
 	dir := t.TempDir()
 	leaderFile := filepath.Join(dir, "leader.pid")
@@ -606,13 +536,8 @@ func awaitResult(t *testing.T, done <-chan runOutcome) core.Result {
 	return o.res
 }
 
-// psBound ends one ps(1) probe that stalls, so [testenv.Until] gets its turn
-// to retry or to fail.
 const psBound = 2 * time.Second
 
-// procState is ps(1)'s state column for pid, a witness that is not the code
-// under test. It is empty when ps lists nothing and when ps fails, so only a
-// state it names proves anything.
 func procState(t *testing.T, pid int) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), psBound)
@@ -626,16 +551,11 @@ func procState(t *testing.T, pid int) string {
 	return strings.TrimSpace(string(out))
 }
 
-// unreaped reports that pid has exited and nothing has collected it.
 func unreaped(t *testing.T, pid int) bool {
 	t.Helper()
 	return strings.HasPrefix(procState(t, pid), "Z")
 }
 
-// TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout drives the order
-// os/exec allows: the deadline passes under a running leader, the leader exits
-// on its own, and only then does the Cancel hook look. The run keeps the
-// leader's exit and records no kill.
 func TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout(t *testing.T) {
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "leader.pid")
@@ -671,9 +591,6 @@ func TestWatchdogLeaderThatExitsAtTheDeadlineIsNotATimeout(t *testing.T) {
 	}
 }
 
-// TestCancelHookClaimsAStoppedLeader proves a stopped child still counts as
-// running when its budget ends, though macOS reports it to a waitid that asked
-// for exits alone.
 func TestCancelHookClaimsAStoppedLeader(t *testing.T) {
 	proc := startLeader(t, `kill -STOP $$`)
 	t.Cleanup(func() { _ = killGroup(proc) }) //nolint:errcheck // best-effort reap; the hook normally killed it
@@ -691,10 +608,6 @@ func TestCancelHookClaimsAStoppedLeader(t *testing.T) {
 	}
 }
 
-// TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill proves the budget claims
-// only a child that is still running: the leader exits, a descendant holds the
-// output open, and the deadline passes during that wait. The run reads as the
-// leader's own exit with its survivor swept, not as a watchdog kill.
 func TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill(t *testing.T) {
 	dir := t.TempDir()
 	leaderFile := filepath.Join(dir, "leader.pid")
@@ -713,15 +626,10 @@ func TestWatchdogDeadlineAfterTheLeaderExitedIsNotAKill(t *testing.T) {
 	assertPidDead(t, holderFile)
 }
 
-// shellQuote wraps one fixture path in single quotes for the child's shell.
 func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
-// TestRunnerBothStreamsPastCapDoNotDeadlock proves a child that floods stdout
-// and stderr at once, both far past the cap and both larger than a pipe
-// buffer, still finishes: the capture discards the surplus without ever
-// pushing back on the child. Stdout keeps its head, stderr its tail.
 func TestRunnerBothStreamsPastCapDoNotDeadlock(t *testing.T) {
 	tctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -746,9 +654,6 @@ func TestRunnerBothStreamsPastCapDoNotDeadlock(t *testing.T) {
 	}
 }
 
-// TestWatchdogOperatorCancelIsNotATimeout proves a cancel with no deadline
-// stops the run promptly and does not read as a timeout, on both the watchdog
-// and the runner.
 func TestWatchdogOperatorCancelIsNotATimeout(t *testing.T) {
 	for _, tc := range []struct {
 		run  func(context.Context, *core.Command) (core.Result, error)
@@ -766,8 +671,6 @@ func TestWatchdogOperatorCancelIsNotATimeout(t *testing.T) {
 	}
 }
 
-// runThenCancel cancels a child once its marker file shows it is running, and
-// returns the result, failing if Run does not return within returnBound.
 func runThenCancel(t *testing.T, run func(context.Context, *core.Command) (core.Result, error)) core.Result {
 	t.Helper()
 	marker := filepath.Join(t.TempDir(), "started")
@@ -802,16 +705,10 @@ func runThenCancel(t *testing.T, run func(context.Context, *core.Command) (core.
 	return core.Result{}
 }
 
-// TestNewSessionHasNoTerminalAndDiesWithItsTree proves a NewSession launch
-// leads a session of its own — no controlling terminal to push input into —
-// and that the watchdog's group kill still reaches its whole tree: a
-// grandchild sleeping past the budget dies with it, no orphan left.
 func TestNewSessionHasNoTerminalAndDiesWithItsTree(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
 	tctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
-	// The PID file goes to the script as "$1", so a path with a space stays
-	// one word.
 	script := `sleep 30 & echo $! > "$1"; ps -o sess=,pgid= -p $$; ps -o tty= -p $$; wait`
 	res, err := Watchdog{}.Run(tctx, &core.Command{
 		Argv: []string{"/bin/sh", "-c", script, "sh", pidFile}, Env: os.Environ(), NewSession: true,
@@ -830,9 +727,6 @@ func TestNewSessionHasNoTerminalAndDiesWithItsTree(t *testing.T) {
 	assertPidDead(t, pidFile)
 }
 
-// TestUncollectedLeaderIsNotItsOwnSurvivor proves a cancel that finds a leader
-// exited and not yet collected, with nothing left behind, records no orphan:
-// the leader alone still answers for its group until Wait takes it.
 func TestUncollectedLeaderIsNotItsOwnSurvivor(t *testing.T) {
 	skipUnlessUnreapedReads(t)
 	proc := startLeader(t, "exit 0")

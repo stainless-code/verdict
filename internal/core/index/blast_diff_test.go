@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// TestBlastChangesReadNewSideLines pins the diff scan: added lines, the two
-// sides of a deletion, context that moves the pointer without marking, a rename
-// with no hunk, a binary section, a C-quoted path, a no-newline marker, CRLF
-// lines, a deleted file, and a new file.
-//
 //nolint:revive // the diff-fixture table reads as one block
 func TestBlastChangesReadNewSideLines(t *testing.T) {
 	t.Parallel()
@@ -154,9 +149,6 @@ index 0000000..1234567
 	}
 }
 
-// TestBlastHunkSeed pins the new-side seed reader, including the zero-count
-// header whose change sits after its start line, and a header the parser
-// cannot read.
 func TestBlastHunkSeed(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

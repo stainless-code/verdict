@@ -33,10 +33,6 @@ func normalize(raw string) *gateText {
 	g.csbare = bareOf(g.flat, true)
 	g.adj, g.deepSubst = adjOf(g.scan)
 	g.unreduced = gluedSpan(g.adj)
-	// The flattened texts lose the newline command separator, and the gate
-	// reads one command per line: keep unflattened texts for segmentation —
-	// a de-quoted pair for whole-text greps, a quote-preserving pair for the
-	// arms that must keep one shell word one word.
 	joined := joinContinuations(raw)
 	g.seg, g.segExact = g.bare, g.csbare
 	g.qseg, g.qsegExact = g.scan, scanOf(raw)
@@ -49,8 +45,6 @@ func normalize(raw string) *gateText {
 	return g
 }
 
-// joinContinuations drops each unescaped backslash-newline pair: bash reads it
-// as a line continuation, not as a command separator.
 func joinContinuations(raw string) string {
 	if !strings.Contains(raw, "\\\n") {
 		return raw
@@ -178,7 +172,6 @@ func bareOf(s string, upper bool) string {
 	return squeezeSpaces(s)
 }
 
-// squeezeSpaces collapses space runs, mirroring `tr -s ' '`.
 func squeezeSpaces(s string) string {
 	if !strings.Contains(s, "  ") {
 		return s

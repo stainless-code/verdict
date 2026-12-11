@@ -9,11 +9,6 @@ import (
 	"strings"
 )
 
-// shard is one content-addressed parse result. It carries no file path: the
-// bytes depend on the blob alone, so a rename reuses the shard. RefsPerFile
-// records the parse cap the shard was built under: a shard parsed with a
-// lower cap holds a truncated reference list, so it is not reusable when the
-// cap rises.
 type shard struct {
 	SchemaVersion string        `json:"schema_version"`
 	Blob          string        `json:"blob"`
@@ -27,13 +22,11 @@ type shard struct {
 	RefsTruncated bool          `json:"refs_truncated,omitempty"`
 }
 
-// importEntry is one import and the name it is bound to in the file.
 type importEntry struct {
 	Path string `json:"path"`
 	Name string `json:"name"`
 }
 
-// decl is one package-level declaration.
 type decl struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
@@ -42,7 +35,6 @@ type decl struct {
 	Exported bool   `json:"exported,omitempty"`
 }
 
-// ref is one identifier use that could name a declaration.
 type ref struct {
 	Name       string `json:"name"`
 	Kind       string `json:"kind"`
@@ -65,8 +57,6 @@ const (
 	delRune      = 0x7f
 )
 
-// builtins are the predeclared names an identifier can carry without naming a
-// declaration; recording them would bury real rows in noise.
 var builtins = map[string]bool{
 	"true": true, "false": true, "nil": true, "iota": true,
 	"len": true, "cap": true, "make": true, wordNew: true, "append": true,
@@ -81,10 +71,6 @@ var builtins = map[string]bool{
 	"any": true,
 }
 
-// parseShard parses one blob into its shard under its file's language. A file
-// that does not parse is a shard carrying the parser's error: it stays
-// content-addressed and truthful instead of disappearing from the coverage
-// count.
 func parseShard(blob string, src []byte, lang language, maxRefs int) shard {
 	if lang != langGo {
 		return scanShard(blob, src, lang, maxRefs)
@@ -110,23 +96,18 @@ func parseShard(blob string, src []byte, lang language, maxRefs int) shard {
 	return out
 }
 
-// newShard starts one content-addressed parse result.
 func newShard(blob string, lang language, maxRefs int) shard {
 	return shard{SchemaVersion: "1", Blob: blob, Language: string(lang), RefsPerFile: maxRefs}
 }
 
-// refBuffer accumulates one file's references under the per-file cap: past it
-// every reference is dropped and the shard records that it is incomplete.
 type refBuffer struct {
 	refs      []ref
 	limit     int
 	truncated bool
 }
 
-// newRefBuffer starts one buffer under a cap.
 func newRefBuffer(limit int) refBuffer { return refBuffer{limit: limit} }
 
-// add appends one reference unless the cap is reached.
 func (b *refBuffer) add(r ref) {
 	if b.truncated || len(b.refs) >= b.limit {
 		b.truncated = true
@@ -135,7 +116,6 @@ func (b *refBuffer) add(r ref) {
 	b.refs = append(b.refs, r)
 }
 
-// collector walks one parsed file and records declarations and references.
 type collector struct {
 	fset       *token.FileSet
 	out        *shard
@@ -145,8 +125,6 @@ type collector struct {
 	refs       refBuffer
 }
 
-// collectImports records the file's imports and their bound names.
-//
 //nolint:revive // one branch per AST node kind keeps the mapping auditable
 func (c *collector) collectImports(file *ast.File) {
 	for _, imp := range file.Imports {
@@ -167,8 +145,6 @@ func (c *collector) collectImports(file *ast.File) {
 	}
 }
 
-// collectDecls records every package-level declaration.
-//
 //nolint:revive // one branch per AST node kind keeps the mapping auditable
 func (c *collector) collectDecls(file *ast.File) {
 	c.pkgObjects = map[*ast.Object]bool{} //nolint:staticcheck // see collector.pkgObjects
@@ -194,8 +170,6 @@ func (c *collector) collectDecls(file *ast.File) {
 	}
 }
 
-// recordGenDecl records the names of one var, const, or type group.
-//
 //nolint:revive // one branch per AST node kind keeps the mapping auditable
 func (c *collector) recordGenDecl(decl *ast.GenDecl) {
 	for _, spec := range decl.Specs {
@@ -215,7 +189,6 @@ func (c *collector) recordGenDecl(decl *ast.GenDecl) {
 	}
 }
 
-// recordDecl adds one declaration and marks its name as handled.
 func (c *collector) recordDecl(name *ast.Ident, kind, recv string) {
 	c.skip[name.Pos()] = true
 	c.out.Decls = append(c.out.Decls, decl{
@@ -224,7 +197,6 @@ func (c *collector) recordDecl(name *ast.Ident, kind, recv string) {
 	})
 }
 
-// typeName returns the base name of a receiver type expression.
 func typeName(expr ast.Expr) string {
 	switch t := expr.(type) {
 	case *ast.Ident:
@@ -240,7 +212,6 @@ func typeName(expr ast.Expr) string {
 	}
 }
 
-// collectTypeRefs records the type references in every declaration signature.
 func (c *collector) collectTypeRefs(file *ast.File) {
 	for _, d := range file.Decls {
 		switch decl := d.(type) {
@@ -253,7 +224,6 @@ func (c *collector) collectTypeRefs(file *ast.File) {
 	}
 }
 
-// collectFuncTypes records one function declaration's type references.
 func (c *collector) collectFuncTypes(decl *ast.FuncDecl) {
 	if decl.Recv != nil {
 		for _, f := range decl.Recv.List {
@@ -263,7 +233,6 @@ func (c *collector) collectFuncTypes(decl *ast.FuncDecl) {
 	c.funcType(decl.Type)
 }
 
-// collectGenTypes records one var, const, or type group's type references.
 func (c *collector) collectGenTypes(decl *ast.GenDecl) {
 	for _, spec := range decl.Specs {
 		switch s := spec.(type) {
@@ -277,7 +246,6 @@ func (c *collector) collectGenTypes(decl *ast.GenDecl) {
 	}
 }
 
-// funcType records a function signature's type references.
 func (c *collector) funcType(ft *ast.FuncType) {
 	if ft == nil {
 		return
@@ -287,7 +255,6 @@ func (c *collector) funcType(ft *ast.FuncType) {
 	c.fieldList(ft.Results)
 }
 
-// fieldList records one parameter, result, or type-parameter list.
 func (c *collector) fieldList(list *ast.FieldList) {
 	if list == nil {
 		return
@@ -300,9 +267,6 @@ func (c *collector) fieldList(list *ast.FieldList) {
 	}
 }
 
-// typeExpr records type references below one type expression. It is one
-// branch per AST node kind, which keeps the mapping auditable.
-//
 //nolint:gocognit,revive,cyclop // one branch per AST node kind keeps the mapping auditable
 func (c *collector) typeExpr(expr ast.Expr, record bool) {
 	if expr == nil {
@@ -364,8 +328,6 @@ func (c *collector) typeExpr(expr ast.Expr, record bool) {
 	}
 }
 
-// structFields records struct or interface fields, separating embeds.
-//
 //nolint:revive // one branch per AST node kind keeps the mapping auditable
 func (c *collector) structFields(list *ast.FieldList, record bool) {
 	if list == nil {
@@ -386,7 +348,6 @@ func (c *collector) structFields(list *ast.FieldList, record bool) {
 	}
 }
 
-// embedExpr records one embedded type name.
 func (c *collector) embedExpr(expr ast.Expr) {
 	switch t := expr.(type) {
 	case *ast.Ident:
@@ -406,8 +367,6 @@ func (c *collector) embedExpr(expr ast.Expr) {
 	}
 }
 
-// embedSelector records one embedded qualified type through an import edge,
-// or an unresolved method-shaped field.
 func (c *collector) embedSelector(t *ast.SelectorExpr) {
 	if x, ok := t.X.(*ast.Ident); ok {
 		if _, ok := c.aliases[x.Name]; ok && !c.isLocal(x) {
@@ -418,8 +377,6 @@ func (c *collector) embedSelector(t *ast.SelectorExpr) {
 	c.record(t.Sel.Name, KindEmbed, t.Sel.Pos(), "", true, true)
 }
 
-// walk records calls, selectors, and value references across the file.
-//
 //nolint:revive // one branch per AST node kind keeps the mapping auditable
 func (c *collector) walk(file *ast.File) {
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -451,7 +408,6 @@ func (c *collector) walk(file *ast.File) {
 	})
 }
 
-// markArgs marks any type expressions carried inside a callee shape.
 func (c *collector) markArgs(expr ast.Expr) {
 	switch f := expr.(type) {
 	case *ast.IndexExpr:
@@ -464,7 +420,6 @@ func (c *collector) markArgs(expr ast.Expr) {
 	}
 }
 
-// callee records one call target.
 func (c *collector) callee(expr ast.Expr, generic bool) {
 	switch f := expr.(type) {
 	case *ast.Ident:
@@ -483,8 +438,6 @@ func (c *collector) callee(expr ast.Expr, generic bool) {
 	}
 }
 
-// calleeIdent records a bare call target, ignoring builtins and names the
-// function scope shadows.
 func (c *collector) calleeIdent(f *ast.Ident, generic bool) {
 	c.skip[f.Pos()] = true
 	if !builtins[f.Name] && f.Name != blankName && !c.isLocal(f) {
@@ -492,8 +445,6 @@ func (c *collector) calleeIdent(f *ast.Ident, generic bool) {
 	}
 }
 
-// calleeSelector records a qualified call target through an import edge, or a
-// method call on a value.
 func (c *collector) calleeSelector(f *ast.SelectorExpr, generic bool) {
 	c.skip[f.Sel.Pos()] = true
 	if x, ok := f.X.(*ast.Ident); ok {
@@ -506,7 +457,6 @@ func (c *collector) calleeSelector(f *ast.SelectorExpr, generic bool) {
 	c.record(f.Sel.Name, KindMethod, f.Sel.Pos(), "", true, true)
 }
 
-// selector records one non-call selector use.
 func (c *collector) selector(expr *ast.SelectorExpr) {
 	if c.skip[expr.Sel.Pos()] {
 		return
@@ -522,7 +472,6 @@ func (c *collector) selector(expr *ast.SelectorExpr) {
 	c.record(expr.Sel.Name, KindValueRef, expr.Sel.Pos(), "", true, true)
 }
 
-// ident records one bare identifier value use.
 func (c *collector) ident(expr *ast.Ident) {
 	if c.skip[expr.Pos()] || expr.Name == blankName || builtins[expr.Name] {
 		return
@@ -541,7 +490,6 @@ func (c *collector) isLocal(ident *ast.Ident) bool {
 	return ident.Obj != nil && !c.pkgObjects[ident.Obj]
 }
 
-// record appends one reference under the per-file cap.
 func (c *collector) record(name, kind string, pos token.Pos, qualifier string, selector, unresolved bool) {
 	position := c.fset.Position(pos)
 	c.refs.add(ref{
@@ -550,7 +498,6 @@ func (c *collector) record(name, kind string, pos token.Pos, qualifier string, s
 	})
 }
 
-// importPathFor returns the import path bound to qualifier in one shard.
 func importPathFor(s *shard, qualifier string) (string, bool) {
 	for _, imp := range s.Imports {
 		if imp.Name == qualifier {
@@ -560,9 +507,6 @@ func importPathFor(s *shard, qualifier string) (string, bool) {
 	return "", false
 }
 
-// quotePath returns a human-safe rendering of a repository path: a path with
-// control bytes or fence material is quoted, so one row can never break the
-// line-oriented output contract.
 func quotePath(p string) string {
 	if !strings.ContainsFunc(p, unsafePathRune) {
 		return p
@@ -570,7 +514,6 @@ func quotePath(p string) string {
 	return strconv.Quote(p)
 }
 
-// unsafePathRune reports bytes that must not reach the human stream raw.
 func unsafePathRune(r rune) bool {
 	return r < spaceRune || r == delRune || r == '`' || r == '\\'
 }

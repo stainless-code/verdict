@@ -32,8 +32,6 @@ func repairCodes(problems []recordcore.Problem) []string {
 	return out
 }
 
-// repairCase is one row of the repair table: the input bytes, the
-// normalized bytes, and the warning codes the caller receives.
 type repairCase struct {
 	name  string
 	in    string
@@ -41,8 +39,6 @@ type repairCase struct {
 	codes []string
 }
 
-// repairCases pins every repair code: the input bytes, the normalized bytes,
-// and the warning the caller receives.
 func repairCases() []repairCase {
 	base := `{"schema_version":"1","summary":"` + normalizeBody + `","findings":[]}`
 	return []repairCase{
@@ -108,8 +104,6 @@ func repairCases() []repairCase {
 	}
 }
 
-// TestNormalizeReviewRepairs runs the repair table: input normalizes to the
-// pinned bytes with one warning per rewrite, and normalizing twice is stable.
 func TestNormalizeReviewRepairs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range repairCases() {
@@ -120,7 +114,6 @@ func TestNormalizeReviewRepairs(t *testing.T) {
 	}
 }
 
-// checkRepairCase proves one repair input normalizes, warns, and stays fixed.
 func checkRepairCase(t *testing.T, tc repairCase) {
 	t.Helper()
 	got, repairs := recordcore.NormalizeReview([]byte(tc.in))
@@ -137,7 +130,6 @@ func checkRepairCase(t *testing.T, tc repairCase) {
 	}
 }
 
-// checkRepairWarnings proves every repair is a complete warning.
 func checkRepairWarnings(t *testing.T, repairs []recordcore.Problem) {
 	t.Helper()
 	for i := range repairs {
@@ -147,20 +139,16 @@ func checkRepairWarnings(t *testing.T, repairs []recordcore.Problem) {
 	}
 }
 
-// repairComplete reports whether a repair carries the full warning shape.
 func repairComplete(p *recordcore.Problem) bool {
 	return p.Level == core.ProblemLevelWarning && p.Message != "" && p.Fix != "" && p.Path != ""
 }
 
-// neverCase is one row of the never-repaired table: an input NormalizeReview
-// must return untouched, and the checker code it still reports.
 type neverCase struct {
 	name string
 	in   string
 	code string
 }
 
-// neverCases pins the shapes that stay errors.
 func neverCases() []neverCase {
 	return []neverCase{
 		{name: "unparsable", in: `{broken`, code: core.ProblemCodeInvalidJSON},
@@ -171,7 +159,6 @@ func neverCases() []neverCase {
 	}
 }
 
-// TestNormalizeReviewNeverRepairs runs the never-repaired table.
 func TestNormalizeReviewNeverRepairs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range neverCases() {
@@ -182,8 +169,6 @@ func TestNormalizeReviewNeverRepairs(t *testing.T) {
 	}
 }
 
-// checkNeverRepaired proves one unrecoverable input passes through untouched
-// and still reports its checker error.
 func checkNeverRepaired(t *testing.T, tc neverCase) {
 	t.Helper()
 	got, repairs := recordcore.NormalizeReview([]byte(tc.in))
@@ -202,8 +187,6 @@ func checkNeverRepaired(t *testing.T, tc neverCase) {
 	}
 }
 
-// TestNormalizeReviewPartialChunksStayErrors proves chunk coverage is not a
-// repair: the normalized document still reaches the checker's error.
 func TestNormalizeReviewPartialChunksStayErrors(t *testing.T) {
 	t.Parallel()
 	in := checkReview(`,"chunks":["a"]`)
@@ -219,8 +202,6 @@ func TestNormalizeReviewPartialChunksStayErrors(t *testing.T) {
 	}
 }
 
-// TestNormalizeReviewIdempotentProperty proves normalize(normalize(x)) is
-// byte-identical for a spread of repairable and unrepairable documents.
 func TestNormalizeReviewIdempotentProperty(t *testing.T) {
 	t.Parallel()
 	inputs := []string{
@@ -240,8 +221,6 @@ func TestNormalizeReviewIdempotentProperty(t *testing.T) {
 	}
 }
 
-// TestRecordNormalizesWeakModelShapes proves the record path applies the
-// repairs, reports them, and records the default rigor provenance.
 func TestRecordNormalizesWeakModelShapes(t *testing.T) {
 	review := "```json\n" + `{"schema_version":"1","summary":"` + normalizeBody + `",` +
 		`"resolved":"a1b2","findings":[{"file":"notes.txt","line":2,"claim":"A finding with enough substance.",` +
@@ -262,8 +241,6 @@ func TestRecordNormalizesWeakModelShapes(t *testing.T) {
 	checkRecordedRepairs(t)
 }
 
-// checkDryRunRepairs proves the dry run carries the normalized object and
-// one repair per applied rewrite.
 func checkDryRunRepairs(t *testing.T, resp *recordcore.Response) {
 	t.Helper()
 	if resp.Data.Normalized == nil || len(resp.Data.Repairs) == 0 {
@@ -280,8 +257,6 @@ func checkDryRunRepairs(t *testing.T, resp *recordcore.Response) {
 	}
 }
 
-// checkRecordedRepairs proves the record wrote model rigor provenance and
-// the repairs list.
 func checkRecordedRepairs(t *testing.T) {
 	t.Helper()
 	raw, err := readFile(".verdict/state/local-norm/findings.json")
@@ -300,8 +275,6 @@ func checkRecordedRepairs(t *testing.T) {
 	}
 }
 
-// TestRecordStrictRefusesRepairs proves strict input promotes every repair to
-// an error and refuses before writing.
 func TestRecordStrictRefusesRepairs(t *testing.T) {
 	review := "```json\n" + `{"schema_version":"1","summary":"` + normalizeBody + `",` +
 		`"findings":[{"file":"notes.txt","line":2,"claim":"A finding with enough substance.","quote":"new line","confidence":"high","severity":"important","rung":"traced"}]}` + "\n```"
@@ -325,15 +298,12 @@ func TestRecordStrictRefusesRepairs(t *testing.T) {
 	}
 }
 
-// strictCase is one repair input that must record by default and refuse
-// once strict input promotes its warning to an error.
 type strictCase struct {
 	name string
 	in   string
 	code string
 }
 
-// strictCases covers every repair family with a strict refusal.
 func strictCases() []strictCase {
 	base := `{"schema_version":"1","summary":"` + normalizeBody + `","findings":[]}`
 	comment := func(fields string) string {
@@ -350,8 +320,6 @@ func strictCases() []strictCase {
 	}
 }
 
-// TestRecordStrictRefusesEachRepair proves every repair family, clean under
-// default input, refuses once strict input promotes its warning to an error.
 func TestRecordStrictRefusesEachRepair(t *testing.T) {
 	for _, tc := range strictCases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -360,8 +328,6 @@ func TestRecordStrictRefusesEachRepair(t *testing.T) {
 	}
 }
 
-// checkStrictCase proves one repair input records by default and refuses
-// under strict input with its repair promoted to an error.
 func checkStrictCase(t *testing.T, tc strictCase) {
 	t.Helper()
 	slug := "local-strict-" + tc.name
@@ -385,7 +351,6 @@ func checkStrictCase(t *testing.T, tc strictCase) {
 	}
 }
 
-// strictPromoted reports whether the repair code refused as an error.
 func strictPromoted(problems []recordcore.Problem, code string) bool {
 	for _, p := range problems {
 		if p.Code == code && p.Level == core.ProblemLevelError {
@@ -395,10 +360,6 @@ func strictPromoted(problems []recordcore.Problem, code string) bool {
 	return false
 }
 
-// TestRecordStrictEnvAtRecordTime proves REVIEW_STRICT_INPUT=1 in the record
-// request's runtime env promotes warnings at record time, even when the
-// bundle was fetched without it: the same review records by default and
-// refuses once the env is set.
 func TestRecordStrictEnvAtRecordTime(t *testing.T) {
 	review := "```json\n" + `{"schema_version":"1","summary":"` + normalizeBody + `",` +
 		`"findings":[{"path":"notes.txt","line":2,"claim":"A finding with enough substance.","quote":"new line","confidence":"high","severity":"important","rung":"traced"}]}` + "\n```"
@@ -427,10 +388,6 @@ func readFile(path string) (string, error) {
 	return string(raw), err
 }
 
-// TestNormalizeReviewRepairsUseFinalIndexes proves dedupe settles before kept
-// repairs are reported: a dropped duplicate reports only its own dedupe
-// repair, and every surviving repair points at its final index, so all
-// paths resolve in the normalized review.
 func TestNormalizeReviewRepairsUseFinalIndexes(t *testing.T) {
 	t.Parallel()
 	in := `{"schema_version":"1","summary":"` + normalizeBody + `","findings":[` +
@@ -467,10 +424,6 @@ func TestNormalizeReviewRepairsUseFinalIndexes(t *testing.T) {
 	}
 }
 
-// TestNormalizeReviewDroppedCommentReportsOnlyDedupe proves a dropped
-// duplicate's own alias and synonym repairs are discarded: normalization-
-// equivalent comments dedupe, the survivor keeps key-ordered repairs, and
-// the dropped comment reports one trivia repair.
 func TestNormalizeReviewDroppedCommentReportsOnlyDedupe(t *testing.T) {
 	t.Parallel()
 	in := `{"schema_version":"1","summary":"` + normalizeBody + `","findings":[` +
@@ -504,9 +457,6 @@ func TestNormalizeReviewDroppedCommentReportsOnlyDedupe(t *testing.T) {
 	}
 }
 
-// TestNormalizeReviewCommentRepairsInKeyOrder proves one comment's repairs
-// follow the document: an enum on an earlier key sorts before aliases on
-// later keys, instead of grouping alias rewrites first.
 func TestNormalizeReviewCommentRepairsInKeyOrder(t *testing.T) {
 	t.Parallel()
 	in := `{"schema_version":"1","summary":"` + normalizeBody + `","findings":[` +

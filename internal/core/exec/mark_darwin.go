@@ -16,15 +16,7 @@ import (
 	"github.com/stainless-code/verdict/internal/storepath"
 )
 
-// macOS has no process namespace: a process that starts a session of its own
-// and loses its parent is in no group, session or tree of its launch. A
-// sandbox-exec launch is therefore marked, with two empty files and two rules
-// at the end of its profile, one allowing the first and one denying the
-// second. Every child inherits the profile and can neither drop nor change it,
-// and no other profile tells the two files apart.
 type launchMark struct {
-	// check is the kernel's answer for one process and path ([sandboxCheck]); a
-	// test replaces it.
 	check                func(pid int, path string) uintptr
 	dir, allowed, denied string
 }
@@ -33,32 +25,23 @@ const (
 	markPrefix = "verdict-mark-"
 	markPerm   = 0o600
 
-	// sandboxFilterPath and sandboxNoReport are sandbox_check's filter type
-	// for a path and its flag that logs no violation.
 	sandboxFilterPath = 1
 	sandboxNoReport   = 1 << 30
 	sandboxAllowed    = 0
 	sandboxDenied     = 1
 
-	// profileAt is where `sandbox-exec -p` takes its profile.
 	profileAt = 2
 
-	// sweepPasses bounds the rounds that stop what a launch left running.
 	sweepPasses = 20
 )
 
-// libSystemCall is the runtime's own call into libSystem.
-//
 //go:linkname libSystemCall syscall.syscall6
 func libSystemCall(fn, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, errno syscall.Errno)
 
 //go:cgo_import_dynamic libc_sandbox_check sandbox_check "/usr/lib/libSystem.B.dylib"
 
-// sandboxCheckAddr is the trampoline in mark_darwin_$GOARCH.s.
 var sandboxCheckAddr uintptr
 
-// markLaunch returns cmd with its sandbox-exec profile marked, and the mark.
-// Any other command is returned as it is, with no mark.
 func markLaunch(cmd *core.Command) (*core.Command, *launchMark, error) {
 	if len(cmd.Argv) <= profileAt || cmd.Argv[0] != hostsandbox.SandboxExecPath || cmd.Argv[1] != "-p" {
 		return cmd, nil, nil
@@ -100,8 +83,6 @@ func newMark() (*launchMark, error) {
 	return m, nil
 }
 
-// rules are the profile's last: no earlier rule overrides them, and the
-// launch can neither change the two files nor move a directory above them.
 func (m *launchMark) rules() (string, error) {
 	allowed, err := markLiteral(m.allowed)
 	if err != nil {
@@ -138,15 +119,6 @@ func markLiteral(path string) (string, error) {
 	return quoted, nil
 }
 
-// holds reports whether the process pid runs under this launch's profile.
-//
-// The two answers are two calls, and a process can be given a profile between
-// them: another launch's sandbox-exec, forked from the same parent, reads as
-// unrestricted and then as denied everywhere under the temp directory, which
-// is "allowed, then denied" — this profile's own pair. A profile is only ever
-// added to a process, never taken away, so the denial is asked first: a change
-// between the two calls can then only turn an allowance into a denial, which
-// the second call refuses, and never a denial into the allowance it needs.
 func (m *launchMark) holds(pid int) bool {
 	return m != nil && m.answer(pid, m.denied) == sandboxDenied && m.answer(pid, m.allowed) == sandboxAllowed
 }
@@ -158,8 +130,6 @@ func (m *launchMark) answer(pid int, path string) uintptr {
 	return sandboxCheck(pid, path)
 }
 
-// sandboxCheck asks the kernel whether pid may read path: [sandboxAllowed],
-// [sandboxDenied], or neither when it cannot say.
 func sandboxCheck(pid int, path string) uintptr {
 	operation, err := syscall.BytePtrFromString("file-read-data")
 	if err != nil {
@@ -180,9 +150,6 @@ func sandboxCheck(pid int, path string) uintptr {
 	return result & math.MaxUint32
 }
 
-// end stops and then kills every process of the launch still running, and
-// reports whether there was one. Stopping first keeps one from forking ahead
-// of the sweep. An error means some may be running yet.
 func (m *launchMark) end(ctx context.Context, read processReader) (bool, error) {
 	if m == nil {
 		return false, nil
@@ -204,15 +171,12 @@ func (m *launchMark) end(ctx context.Context, read processReader) (bool, error) 
 	return true, watchdogError("the sandbox kept starting processes while they were being ended")
 }
 
-// kill ends the stopped processes.
 func (m *launchMark) kill(stopped map[int]bool) {
 	for pid := range stopped {
 		signalIf(pid, syscall.SIGKILL, func() bool { return m.holds(pid) })
 	}
 }
 
-// stop stops the processes of the launch not yet in stopped, and reports
-// whether it found one.
 func (m *launchMark) stop(ctx context.Context, read processReader, stopped map[int]bool) (bool, error) {
 	rows, err := readProcesses(ctx, read)
 	if err != nil {
@@ -228,11 +192,10 @@ func (m *launchMark) stop(ctx context.Context, read processReader, stopped map[i
 	return found, nil
 }
 
-// learn has nothing to add on macOS: the profile is the whole mark.
 func (*launchMark) learn(int, string) bool { return false }
 
 func (m *launchMark) close() {
 	if m != nil {
-		_ = storepath.RemoveAll(m.dir) // a leftover holds two empty files
+		_ = storepath.RemoveAll(m.dir)
 	}
 }

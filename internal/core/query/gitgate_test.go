@@ -1,10 +1,5 @@
 package query
 
-// The git-index trust gate: a symlink the repository commits at or under
-// .verdict refuses the root's verdict data on every read path, while a link
-// the operator made locally keeps serving. Canary targets carry a finding
-// signature no fixture uses, so a view that read through a link shows it.
-
 import (
 	"context"
 	"errors"
@@ -21,10 +16,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// canarySig marks the outside store a link would serve.
 const canarySig = "c0ffee0000000000000000000000000000000000"
 
-// git runs one git command in dir with the test environment.
 func git(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
@@ -36,7 +29,6 @@ func git(t *testing.T, dir string, args ...string) {
 	}
 }
 
-// gitFixture is the standard fixture inside a fresh checkout.
 func gitFixture(t *testing.T) string {
 	t.Helper()
 	dir, _ := fixture(t)
@@ -44,8 +36,6 @@ func gitFixture(t *testing.T) string {
 	return dir
 }
 
-// canaryTarget writes an outside copy of what rel would hold, carrying the
-// canary finding, and returns the path the link points at.
 func canaryTarget(t *testing.T, rel string) string {
 	t.Helper()
 	outside := t.TempDir()
@@ -68,7 +58,6 @@ func canaryTarget(t *testing.T, rel string) string {
 	return filepath.Join(outside, filepath.Base(rel))
 }
 
-// trackLink replaces rel with a link to target and stages it in the index.
 func trackLink(t *testing.T, dir, rel, target string) {
 	t.Helper()
 	path := filepath.Join(dir, filepath.FromSlash(rel))
@@ -82,9 +71,6 @@ func trackLink(t *testing.T, dir, rel, target string) {
 	git(t, dir, "add", "-f", "--", filepath.FromSlash(rel))
 }
 
-// TestGitGateRefusesTrackedLinks proves a tracked symlink at each position
-// under .verdict refuses the root on the detail, listing, and aggregate paths,
-// keeps the watcher silent, and never serves the canary behind it.
 func TestGitGateRefusesTrackedLinks(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -103,7 +89,6 @@ func TestGitGateRefusesTrackedLinks(t *testing.T) {
 	}
 }
 
-// assertRootRefused proves every read path refuses the root, naming rel.
 func assertRootRefused(t *testing.T, layer *Layer, dir, rel string) {
 	t.Helper()
 	view, err := layer.Detail(context.Background(), RootID(mustAbs(t, dir)), "1234")
@@ -118,8 +103,6 @@ func assertRootRefused(t *testing.T, layer *Layer, dir, rel string) {
 	}
 }
 
-// assertAggregatesRefused proves the listing and aggregate views carry the
-// refusal as an error row and never the canary.
 func assertAggregatesRefused(t *testing.T, layer *Layer) {
 	t.Helper()
 	for name, read := range map[string]func() (*View, error){
@@ -137,8 +120,6 @@ func assertAggregatesRefused(t *testing.T, layer *Layer) {
 	}
 }
 
-// TestGitGateRefusesATrackedInRootLink proves the gate fails closed on any
-// tracked link, even one whose target stays inside the checkout.
 func TestGitGateRefusesATrackedInRootLink(t *testing.T) {
 	t.Parallel()
 	dir := gitFixture(t)
@@ -147,8 +128,6 @@ func TestGitGateRefusesATrackedInRootLink(t *testing.T) {
 	assertRootRefused(t, newLayer(dir), dir, ".verdict/state/1234/findings.json")
 }
 
-// TestGitGateServesAnUntrackedLocalLink proves a link the operator made and
-// never committed is the operator's own: the root keeps serving through it.
 func TestGitGateServesAnUntrackedLocalLink(t *testing.T) {
 	t.Parallel()
 	dir := gitFixture(t)
@@ -167,10 +146,6 @@ func TestGitGateServesAnUntrackedLocalLink(t *testing.T) {
 	}
 }
 
-// TestBundleLookupNeverWalksARelayToTheRoot proves a bundle holding a link
-// back to the checkout root costs no walk of the checkout: the lookup reads
-// no directory outside the store, and a link elsewhere in the checkout,
-// unrelated to the bundle, does not refuse it.
 func TestBundleLookupNeverWalksARelayToTheRoot(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -194,10 +169,6 @@ func TestBundleLookupNeverWalksARelayToTheRoot(t *testing.T) {
 	}
 }
 
-// physicallyWithin reports whether path resolves to base or below it. Both
-// sides are resolved first, so a link (the relay back to the root) is judged
-// by where it lands, and Windows' 8.3 short names and slash spellings compare
-// equal to their long forms. A path that does not resolve is not within.
 func physicallyWithin(base, path string) bool {
 	realBase, err := filepath.EvalSymlinks(base)
 	if err != nil {
@@ -211,8 +182,6 @@ func physicallyWithin(base, path string) bool {
 	return err == nil && !filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// TestGitGateServesARootBehindALinkedAncestor proves a checkout reached
-// through a linked ancestor directory (macOS /tmp is /private/tmp) serves.
 func TestGitGateServesARootBehindALinkedAncestor(t *testing.T) {
 	t.Parallel()
 	checkout := gitFixture(t)
@@ -223,9 +192,6 @@ func TestGitGateServesARootBehindALinkedAncestor(t *testing.T) {
 	}
 }
 
-// TestGitGateFailsClosedOnABrokenCheckout proves a root inside a checkout
-// git cannot read refuses, naming the git failure, instead of serving
-// unverified data.
 func TestGitGateFailsClosedOnABrokenCheckout(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -237,10 +203,6 @@ func TestGitGateFailsClosedOnABrokenCheckout(t *testing.T) {
 	}
 }
 
-// TestGitGateRefusesACaseVariantTrackedLink proves the gate matches .verdict
-// case-insensitively: on a case-insensitive filesystem a tracked .Verdict is
-// the very directory the readers open as .verdict, so a link committed there
-// refuses the root like one under .verdict.
 func TestGitGateRefusesACaseVariantTrackedLink(t *testing.T) {
 	t.Parallel()
 	dir := gitFixture(t)
@@ -252,7 +214,6 @@ func TestGitGateRefusesACaseVariantTrackedLink(t *testing.T) {
 	assertRootRefused(t, newLayer(dir), dir, rel)
 }
 
-// caseInsensitive reports whether dir's filesystem folds case.
 func caseInsensitive(t *testing.T, dir string) bool {
 	t.Helper()
 	probe := filepath.Join(dir, "case-probe")

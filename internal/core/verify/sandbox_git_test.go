@@ -11,9 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestSandboxGitDirsFollowsPointers pins the resolved control locations: a
-// plain `.git` directory, a `.git` file naming a git directory (relative to
-// the root), and the commondir a linked worktree's git directory names.
 func TestSandboxGitDirsFollowsPointers(t *testing.T) {
 	plain := t.TempDir()
 	mustSandboxFS(t, os.Mkdir(filepath.Join(plain, ".git"), 0o755))
@@ -38,17 +35,8 @@ func TestSandboxGitDirsFollowsPointers(t *testing.T) {
 	}
 }
 
-// TestSandboxArgvMakesGitControlReadOnly pins the Linux shape: every git
-// control directory inside the reviewed root gets a read-only bind right
-// after the writable root bind (so it wins), and one outside the root is
-// bound read-only again after the private /tmp and /run mounts, which would
-// otherwise hide a checkout's git directory that lives under them (the
-// snapshot verify runs in keeps its git directory in the source checkout).
 func TestSandboxArgvMakesGitControlReadOnly(t *testing.T) {
 	root := t.TempDir()
-	// git writes a pointer in its canonical spelling: links resolved (/var is
-	// one on macOS) and, on Windows, the long name of an 8.3 alias such as
-	// RUNNER~1, which is how the walk then reads and binds it.
 	physical, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -57,9 +45,6 @@ func TestSandboxArgvMakesGitControlReadOnly(t *testing.T) {
 	mustSandboxFS(t, os.MkdirAll(gitdir, 0o755))
 	mustSandboxFS(t, os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: meta/worktrees/wt\n"), 0o600))
 	mustSandboxFS(t, os.WriteFile(filepath.Join(gitdir, "commondir"), []byte(physical+"\n"), 0o600))
-	// The git directory sits under the top-level `meta`, so `meta` is what
-	// gets pinned: a bind of the deep directory alone would leave `meta`
-	// renamable and replaceable by a link.
 	requireWholeArgv(t, root, []string{
 		"--bind", root, root,
 		"--ro-bind", filepath.Join(root, ".git"), filepath.Join(root, ".git"),
@@ -68,10 +53,6 @@ func TestSandboxArgvMakesGitControlReadOnly(t *testing.T) {
 	})
 }
 
-// TestSandboxArgvRefusesARootWithoutGitDir pins the Linux refusal for a root
-// with no `.git`: bwrap could protect `<root>/.git` only by creating a mount
-// point in the host tree, so the run refuses instead of leaving the path
-// creatable.
 func TestSandboxArgvRefusesARootWithoutGitDir(t *testing.T) {
 	root := t.TempDir()
 	argv, ref := bwrapArgv(root, homeInputs(t.TempDir()))
@@ -86,11 +67,6 @@ func TestSandboxArgvRefusesARootWithoutGitDir(t *testing.T) {
 	}
 }
 
-// TestSandboxArgvRefusesUnprotectableGitPointers pins every `.git` pointer
-// shape bwrap cannot make read-only: a `gitdir:` target or commondir that
-// does not exist (the command could create it, hooks included), a `.git`
-// file with no pointer line, and a git directory that is the root itself.
-// Each refuses with its own cause instead of being skipped.
 func TestSandboxArgvRefusesUnprotectableGitPointers(t *testing.T) {
 	t.Run("missing gitdir target", func(t *testing.T) {
 		root := t.TempDir()
@@ -118,13 +94,6 @@ func TestSandboxArgvRefusesUnprotectableGitPointers(t *testing.T) {
 	})
 }
 
-// TestSandboxRefusesAGitDirThatIsOrHoldsTheRoot pins the shared refusal for
-// a git directory the writable root would expose, on both platforms: a
-// linked checkout whose commondir is the root itself (its hooks and config
-// would sit in the writable tree), and a root that is a subdirectory of its
-// own git directory (a checkout at `<gitdir>/hooks` makes the hooks
-// writable). macOS used to keep only strict descendants of the root, so the
-// first shape got no rule at all and the second wrote hooks freely.
 func TestSandboxRefusesAGitDirThatIsOrHoldsTheRoot(t *testing.T) {
 	t.Run("commondir is the root", func(t *testing.T) {
 		root := t.TempDir()
@@ -146,10 +115,6 @@ func TestSandboxRefusesAGitDirThatIsOrHoldsTheRoot(t *testing.T) {
 	})
 }
 
-// TestSandboxArgvRefusesAPointerWalkingThroughAMissingComponent pins the
-// `..` escape: `gitdir: a/../g` cleans to `g`, but git resolves `a` first, so
-// a command that creates `a` as a link sends git elsewhere. A missing in-root
-// component on the raw walk refuses, for the gitdir and the commondir alike.
 func TestSandboxArgvRefusesAPointerWalkingThroughAMissingComponent(t *testing.T) {
 	t.Run("gitdir a/../g", func(t *testing.T) {
 		root := t.TempDir()
@@ -167,9 +132,6 @@ func TestSandboxArgvRefusesAPointerWalkingThroughAMissingComponent(t *testing.T)
 	})
 }
 
-// TestSandboxArgvPinsEveryDirectoryAPointerWalks keeps `gitdir: a/../g` with
-// `a` a real directory working, and sound: both `a` and `g` are pinned
-// read-only, so `a` cannot later become a link that sends git elsewhere.
 func TestSandboxArgvPinsEveryDirectoryAPointerWalks(t *testing.T) {
 	root := t.TempDir()
 	mustSandboxFS(t, os.Mkdir(filepath.Join(root, "a"), 0o755))
@@ -183,8 +145,6 @@ func TestSandboxArgvPinsEveryDirectoryAPointerWalks(t *testing.T) {
 	})
 }
 
-// requireWholeArgv checks the whole bwrap argv for root: the fixed shape, the
-// view of an empty home, and binds between them.
 func requireWholeArgv(t *testing.T, root string, binds []string) {
 	t.Helper()
 	home := t.TempDir()
@@ -192,7 +152,6 @@ func requireWholeArgv(t *testing.T, root string, binds []string) {
 	if ref != nil {
 		t.Fatalf("bwrapArgv: %v", ref)
 	}
-	// The wrapper's own spelling of home: links resolved.
 	physical, err := hostsandbox.ResolvePath(home)
 	mustSandboxFS(t, err)
 	if got, want := testenv.OwnView(argv, physical), wantBwrapArgv(t, home, binds...); !slices.Equal(got, want) {
@@ -200,7 +159,6 @@ func requireWholeArgv(t *testing.T, root string, binds []string) {
 	}
 }
 
-// gitDirs is sandboxGitDirs for a layout that must not refuse.
 func gitDirs(t *testing.T, root string) []string {
 	t.Helper()
 	dirs, ref := sandboxGitDirs(root)
@@ -210,10 +168,6 @@ func gitDirs(t *testing.T, root string) []string {
 	return dirs
 }
 
-// TestSandboxGitPointerKeepsGitsWhitespace pins git's own pointer format:
-// only trailing CR and LF are stripped, so a git directory whose name ends in
-// a space is the one protected — on Linux pinned, on macOS denied by path —
-// not a trimmed neighbor.
 func TestSandboxGitPointerKeepsGitsWhitespace(t *testing.T) {
 	root := t.TempDir()
 	spaced := filepath.Join(root, "g ")
@@ -231,8 +185,6 @@ func TestSandboxGitPointerKeepsGitsWhitespace(t *testing.T) {
 	}
 }
 
-// TestSandboxGitPointerRefusesAnOverCapPointer keeps a pointer file larger
-// than the cap from being parsed by its prefix.
 func TestSandboxGitPointerRefusesAnOverCapPointer(t *testing.T) {
 	root := t.TempDir()
 	mustSandboxFS(t, os.Mkdir(filepath.Join(root, "g"), 0o755))
@@ -243,8 +195,6 @@ func TestSandboxGitPointerRefusesAnOverCapPointer(t *testing.T) {
 	}
 }
 
-// requireGitRefusal asserts the Linux argv refuses sandbox-unavailable with
-// the literal cause as its message prefix.
 func requireGitRefusal(t *testing.T, root, cause string) {
 	t.Helper()
 	argv, ref := bwrapArgv(root, homeInputs(t.TempDir()))
@@ -256,8 +206,6 @@ func requireGitRefusal(t *testing.T, root, cause string) {
 	}
 }
 
-// requireGitDirsRefusal asserts the macOS git walk refuses
-// sandbox-unavailable with the literal cause as its message prefix.
 func requireGitDirsRefusal(t *testing.T, root, cause string) {
 	t.Helper()
 	dirs, ref := sandboxGitDirs(root)
@@ -274,8 +222,6 @@ func writeGitPointer(t *testing.T, path, body string) {
 	mustSandboxFS(t, os.WriteFile(path, []byte(body), 0o600))
 }
 
-// gitRoot is a reviewed root with a plain `.git` directory, the shape the
-// Linux mechanism accepts.
 func gitRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()

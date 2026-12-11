@@ -19,7 +19,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// readyCommander answers the three live reads ready performs.
 type readyCommander struct {
 	head      string
 	mergeable string
@@ -52,7 +51,6 @@ func (c *readyCommander) Run(_ context.Context, cmd *core.Command) (core.Result,
 	return core.Result{Stderr: "unstubbed", ExitCode: 1}, nil
 }
 
-// writeReadyBundle writes the PR bundle and the typed capture for one run.
 func writeReadyBundle(t *testing.T, rs *config.RunState) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -87,8 +85,6 @@ func write(t *testing.T, path, body string) {
 	}
 }
 
-// complianceResolved builds a genuine resolution carrying one critical
-// security clause and the head-current required check.
 func complianceResolved(t *testing.T) (*config.Resolved, *config.RunState) {
 	t.Helper()
 	repo := &core.Config{
@@ -116,9 +112,6 @@ func complianceResolved(t *testing.T) (*config.Resolved, *config.RunState) {
 	return resolved, rs
 }
 
-// TestReadyCapturedComplianceBlocks proves ready reflects captured policy in
-// its boolean and blockers: a pending required check and an open critical
-// finding block readiness, and --check fails.
 func TestReadyCapturedComplianceBlocks(t *testing.T) {
 	_, rs := complianceResolved(t)
 	bundle := writeReadyBundle(t, rs)
@@ -147,8 +140,6 @@ func TestReadyCapturedComplianceBlocks(t *testing.T) {
 	}
 }
 
-// TestReadySatisfiedCaptureStaysReady proves a fully observed capture with no
-// blocking finding stays ready and --check does not fail.
 func TestReadySatisfiedCaptureStaysReady(t *testing.T) {
 	resolved, rs := complianceResolved(t)
 	rs.Outcomes = []config.CheckObservation{{
@@ -172,9 +163,6 @@ func TestReadySatisfiedCaptureStaysReady(t *testing.T) {
 	}
 }
 
-// TestReadyUnverifiedFindingIsNoComplianceBlocker proves R4: a stored finding
-// whose quote does not verify never becomes a readiness blocker, the same rule
-// that keeps it out of a post's compliance gate.
 func TestReadyUnverifiedFindingIsNoComplianceBlocker(t *testing.T) {
 	resolved, rs := complianceResolved(t)
 	rs.Outcomes = []config.CheckObservation{{
@@ -203,25 +191,18 @@ func TestReadyUnverifiedFindingIsNoComplianceBlocker(t *testing.T) {
 	}
 }
 
-// unverifiedSecurityFinding is the same finding with the standing the evidence
-// pass stamps when it cannot verify the quote.
 const unverifiedSecurityFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 	`"anchored":true,"body":"Body.","suggestion":null,"inBounds":true,"rigor":"walked",` +
 	`"severity":"critical","category":"security","sig":"d111111111111111111111111111111111111111","sig_version":"1",` +
 	`"verification":{"quote":"unverified"},` +
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}`
 
-// securityFinding is the open critical finding the captured clauses block. It
-// carries the verified quote standing record stamps, because readiness reads
-// the same verified view a post does: an unverified finding is refused at the
-// approval decision, never as a compliance blocker.
 const securityFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 	`"anchored":true,"body":"Body.","suggestion":null,"inBounds":true,"rigor":"walked",` +
 	`"severity":"critical","category":"security","sig":"c111111111111111111111111111111111111111","sig_version":"1",` +
 	`"verification":{"quote":"verified"},` +
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}`
 
-// resolveReadyCapture resolves one repository configuration over notes.txt.
 func resolveReadyCapture(t *testing.T, repo *core.Config, personal *config.PersonalSettings) *config.Resolved {
 	t.Helper()
 	resolved, ref := config.Resolve(&config.Inputs{
@@ -234,7 +215,6 @@ func resolveReadyCapture(t *testing.T, repo *core.Config, personal *config.Perso
 	return resolved
 }
 
-// readyWithCapture runs ready over a real captured run with no findings.
 func readyWithCapture(t *testing.T, resolved *config.Resolved) *readycore.Response {
 	t.Helper()
 	rs := &config.RunState{
@@ -254,9 +234,6 @@ func readyWithCapture(t *testing.T, resolved *config.Resolved) *readycore.Respon
 	return resp
 }
 
-// readyOverStore runs ready on a freshly fetched bundle whose captured policy
-// states one block clause and no required check; seed writes the findings
-// store, or leaves it absent as a bundle nothing has reviewed does.
 func readyOverStore(t *testing.T, seed func(path string)) *readycore.Response {
 	t.Helper()
 	resolved := resolveReadyCapture(t, &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
@@ -280,8 +257,6 @@ func readyOverStore(t *testing.T, seed func(path string)) *readycore.Response {
 	return resp
 }
 
-// TestReadyUnreviewedBundleIsNotBlocked proves a bundle with no findings store
-// yet reads as not reviewed: nothing to nudge the author about.
 func TestReadyUnreviewedBundleIsNotBlocked(t *testing.T) {
 	resp := readyOverStore(t, nil)
 	if !resp.Ready || resp.GateFailed || len(resp.Data.Blockers) != 0 {
@@ -296,8 +271,6 @@ func TestReadyUnreviewedBundleIsNotBlocked(t *testing.T) {
 	}
 }
 
-// TestReadyUnreadableStoreBlocksWithItsRefusal proves a store that exists but
-// cannot be read fails closed and names its own refusal, not the capture's.
 func TestReadyUnreadableStoreBlocksWithItsRefusal(t *testing.T) {
 	const corrupt = "findings store .verdict/state/5201/findings.json is unreadable or" +
 		" not a findings array (re-run post/record to rebuild, or restore the file)"
@@ -343,9 +316,6 @@ func seedOutdatedStore(t *testing.T, path string) {
 	write(t, path, `[{"sig":"s","status":"open","verification":[]}]`)
 }
 
-// assertStoreBlocks holds resp to one blocker that carries the store's own
-// refusal, and to a failed gate: record and post refuse the same store, so a
-// review spent on it could never be recorded.
 func assertStoreBlocks(t *testing.T, resp *readycore.Response, detail string) {
 	t.Helper()
 	if resp.Ready || !resp.GateFailed {
@@ -368,10 +338,6 @@ func assertStoreBlocks(t *testing.T, resp *readycore.Response, detail string) {
 	}
 }
 
-// TestReadyUnverifiedCaptureLeavesTheGateOpen proves the other half of the
-// unknown: a capture that no longer verifies (here, run.json deleted from its
-// snapshot) is compliance-unknown, which the fetch before the review redoes,
-// so --check passes and the recommendation stays review.
 func TestReadyUnverifiedCaptureLeavesTheGateOpen(t *testing.T) {
 	resp := readyOverStore(t, func(path string) {
 		if err := os.Remove(filepath.Join(filepath.Dir(path), "run.json")); err != nil {
@@ -393,8 +359,6 @@ func TestReadyUnverifiedCaptureLeavesTheGateOpen(t *testing.T) {
 	}
 }
 
-// TestReadyDeepGroupWithoutReceiptBlocks proves a deep-only group is required
-// work: readiness fails with a profile-work blocker instead of passing.
 func TestReadyDeepGroupWithoutReceiptBlocks(t *testing.T) {
 	deep := "deep"
 	resolved := resolveReadyCapture(t, &core.Config{
@@ -412,9 +376,6 @@ func TestReadyDeepGroupWithoutReceiptBlocks(t *testing.T) {
 	}
 }
 
-// TestReadyRecommendsWhoeverOwnsTheBlockers proves a PR held back only by work
-// the review itself still owes asks for the review, and one blocker the author
-// owns turns that into a nudge. Neither reads as ready.
 func TestReadyRecommendsWhoeverOwnsTheBlockers(t *testing.T) {
 	deep := "deep"
 	captures := map[string]*core.Config{
@@ -438,8 +399,6 @@ func TestReadyRecommendsWhoeverOwnsTheBlockers(t *testing.T) {
 	}
 }
 
-// assertRecommendation runs ready on a never-reviewed bundle captured under
-// repo and holds it to exactly the blocker kinds and the advice named.
 func assertRecommendation(t *testing.T, repo *core.Config, mergeable string, kinds []string, rec, next string) {
 	t.Helper()
 	writeReadyBundle(t, &config.RunState{
@@ -480,7 +439,6 @@ func (h *humanLines) Human(line string) { *h = append(*h, line) }
 func (h *humanLines) Warn(string)       {}
 func (h *humanLines) Diag(string)       {}
 
-// TestReadyPrivacyConflictBlocks proves withheld required review blocks ready.
 func TestReadyPrivacyConflictBlocks(t *testing.T) {
 	resolved := resolveReadyCapture(t, &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
 		BlockClauses: []core.BlockClause{{Name: "secret", Threshold: "critical", Paths: []string{"notes.txt"}}},
@@ -541,8 +499,6 @@ func TestReadyWithholdsOnPriorPanelRefutation(t *testing.T) {
 	}
 }
 
-// checkGateCommanders are the live states an author, or nobody, can clear:
-// each must fail the --check gate whether or not the review owes work.
 var checkGateCommanders = map[string]struct {
 	cmdr *readyCommander
 	rec  string
@@ -555,14 +511,11 @@ var checkGateCommanders = map[string]struct {
 	"closed request": {&readyCommander{state: "CLOSED"}, "wait"},
 }
 
-// runReadyCheck runs ready --check over a fresh bundle captured under repo.
 func runReadyCheck(t *testing.T, repo *core.Config, cmdr *readyCommander) *readycore.Response {
 	t.Helper()
 	return runReady(t, repo, cmdr, true)
 }
 
-// runReady runs ready, gated or advisory, over a fresh bundle captured
-// under repo.
 func runReady(t *testing.T, repo *core.Config, cmdr *readyCommander, check bool) *readycore.Response {
 	t.Helper()
 	writeReadyBundle(t, &config.RunState{
@@ -580,10 +533,6 @@ func runReady(t *testing.T, repo *core.Config, cmdr *readyCommander, check bool)
 	return resp
 }
 
-// TestReadyCheckPassesWhenOnlyTheReviewIsOwed proves the gate follows the
-// recommendation: a fresh bundle that requires head-current has no check
-// outcome yet, which only the review can supply, so it must reach the review
-// rather than fail the step that guards it. The full answer stays in `ready`.
 func TestReadyCheckPassesWhenOnlyTheReviewIsOwed(t *testing.T) {
 	repo := &core.Config{SchemaVersion: "1", Requirements: &core.ConfigRequirements{
 		RequireChecks: []string{"head-current"},
@@ -600,9 +549,6 @@ func TestReadyCheckPassesWhenOnlyTheReviewIsOwed(t *testing.T) {
 	}
 }
 
-// TestReadyCheckStillFailsWhatTheAuthorOrTheHostOwns proves the other
-// direction: each of these keeps the gate failed, alone and beside the pending
-// check the review owes.
 func TestReadyCheckStillFailsWhatTheAuthorOrTheHostOwns(t *testing.T) {
 	for name, tc := range checkGateCommanders {
 		t.Run(name+"/alone", func(t *testing.T) {
@@ -616,8 +562,6 @@ func TestReadyCheckStillFailsWhatTheAuthorOrTheHostOwns(t *testing.T) {
 	}
 }
 
-// assertCheckGateFails holds one --check run to a failed gate and the
-// recommendation that explains it.
 func assertCheckGateFails(t *testing.T, repo *core.Config, cmdr *readyCommander, rec string) {
 	t.Helper()
 	resp := runReadyCheck(t, repo, cmdr)
@@ -630,8 +574,6 @@ func assertCheckGateFails(t *testing.T, repo *core.Config, cmdr *readyCommander,
 	}
 }
 
-// TestReadyAdvisoryNeverFailsTheGate proves the gate belongs to --check: a
-// draft pull request is not ready, and the plain run still reports success.
 func TestReadyAdvisoryNeverFailsTheGate(t *testing.T) {
 	resp := runReady(t, &core.Config{SchemaVersion: "1"}, &readyCommander{draft: true}, false)
 	if resp.GateFailed || resp.Ready {

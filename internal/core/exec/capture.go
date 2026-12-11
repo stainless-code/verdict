@@ -7,16 +7,11 @@ import (
 )
 
 const (
-	// VerifyOutputCap bounds the combined watchdog capture at 1 MiB. Verify
-	// records a redacted tail, so the capture keeps the last bytes.
+	// VerifyOutputCap bounds the combined watchdog capture at 1 MiB.
 	VerifyOutputCap = 1 << 20
-	// ReadOutputCap bounds each read-verb stream at 4 MiB. Reads parse stdout
-	// as a complete document, so the capture keeps the head; stderr keeps its
-	// tail so the real error survives.
+	// ReadOutputCap bounds each read-verb stream at 4 MiB.
 	ReadOutputCap = 4 << 20
-	// FetchOutputCap bounds each fetch stream at 64 MiB. A 20 MiB diff must
-	// still chunk successfully; an over-cap stdout is a typed error rather
-	// than a silently truncated bundle.
+	// FetchOutputCap bounds each fetch stream at 64 MiB.
 	FetchOutputCap = 64 << 20
 )
 
@@ -104,8 +99,7 @@ func (b *boundedBuffer) Truncated() bool {
 	return b.truncated
 }
 
-// Seen reports how many bytes the stream delivered, kept even when the cap
-// dropped them, so an over-cap refusal can name the overrun.
+// Seen reports how many bytes the stream delivered, including dropped ones.
 func (b *boundedBuffer) Seen() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -114,9 +108,6 @@ func (b *boundedBuffer) Seen() int {
 
 func (b *boundedBuffer) Limit() int { return b.limit }
 
-// truncationNotice renders the marker that replaces the dropped bytes. The
-// word `truncated` is part of the contract: verify's recorded proof and the
-// stream sidecars both carry this line.
 func truncationNotice(mode captureMode, limit int) string {
 	kept := "last"
 	if mode == captureHead {

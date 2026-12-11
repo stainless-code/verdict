@@ -11,13 +11,9 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestSandboxHidesCopiesBesideACredential reads, through the real mechanism,
-// what a refresh or a backup leaves beside a credential: a file, a directory,
-// and a link with the copy kept elsewhere.
 func TestSandboxHidesCopiesBesideACredential(t *testing.T) {
 	root := t.TempDir()
 	writeSandboxFile(t, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
-	// Outside the checkout: on Linux one holding a credential path is refused.
 	home := homeOutsideTmp(t)
 	for _, rel := range []string{".netrc", ".netrc.backup", ".ssh.old/id_rsa", "notes/kept"} {
 		writeSandboxFile(t, filepath.Join(home, filepath.FromSlash(rel)), "secret")

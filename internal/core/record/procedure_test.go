@@ -18,8 +18,6 @@ var (
 	sentenceBreaks = regexp.MustCompile(`\.\s+`)
 )
 
-// procedureText reads one Procedure file with its line wraps and shell comment
-// margins folded away, so a sentence reads as one.
 func procedureText(t *testing.T, raw []byte) string {
 	t.Helper()
 	return strings.Join(strings.Fields(commentMargin.ReplaceAllString(string(raw), "")), " ")
@@ -34,9 +32,6 @@ func procedureFile(t *testing.T, name string) []byte {
 	return raw
 }
 
-// TestReportOnlyWritesTheReviewEverywhere proves the report-only mode and the
-// two Procedures an agent reads beside it agree: report-only writes
-// review.json, then records and renders it, and never posts.
 func TestReportOnlyWritesTheReviewEverywhere(t *testing.T) {
 	t.Parallel()
 	bundleProcedure, err := skillfs.ReviewProcedure()
@@ -77,7 +72,6 @@ func assertReportOnlySteps(t *testing.T, ci string) {
 	}
 }
 
-// routerRow is the PROCEDURE.md table row that starts with prefix, "" for none.
 func routerRow(t *testing.T, prefix string) string {
 	t.Helper()
 	for line := range strings.Lines(string(procedureFile(t, "PROCEDURE.md"))) {
@@ -88,10 +82,6 @@ func routerRow(t *testing.T, prefix string) string {
 	return ""
 }
 
-// TestProcedureNamesOnlyVersionsRecordAccepts holds every sentence that names a
-// schema_version for review.json to what record takes: a sentence that also
-// names `execution` describes the aggregate review, and any other describes the
-// review an agent writes.
 func TestProcedureNamesOnlyVersionsRecordAccepts(t *testing.T) {
 	t.Parallel()
 	named := checkProcedureVersions(t)
@@ -105,8 +95,6 @@ func TestProcedureNamesOnlyVersionsRecordAccepts(t *testing.T) {
 	}
 }
 
-// checkProcedureVersions checks every Procedure sentence an agent reads and
-// returns the files that name a version.
 func checkProcedureVersions(t *testing.T) []string {
 	t.Helper()
 	paths, err := skillfs.Paths()
@@ -137,8 +125,6 @@ func checkFileVersions(t *testing.T, name string) []string {
 	return named
 }
 
-// checkVersion runs record's check over a review carrying version, in the shape
-// sentence describes.
 func checkVersion(t *testing.T, name, sentence, version string) {
 	t.Helper()
 	execution := ""

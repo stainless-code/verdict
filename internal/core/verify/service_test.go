@@ -17,31 +17,20 @@ import (
 )
 
 type scriptCommander struct {
-	got []*core.Command
-	err error
-	// onRun acts for the verify command while it "runs": a swapped bundle, an
-	// edited patch.json.
+	got   []*core.Command
+	err   error
 	onRun func()
-	// tree is the content tree the snapshot reads answer; empty answers
-	// patchTree. git calls never land in got, which keeps the spawned verify
-	// command at got[0].
-	tree string
-	res  core.Result
-	gits int
+	tree  string
+	res   core.Result
+	gits  int
 }
 
 const (
-	// patchHead is the commit a fake reports as checked out.
-	patchHead = "fedcba9876543210fedcba9876543210fedcba98"
-	// patchTree is the content tree a fake's snapshot reads name.
-	patchTree = "7ee7ee7ee7ee7ee7ee7ee7ee7ee7ee7ee7ee7ee7"
-	// snapshotCommit is the commit-tree id a fake answers.
+	patchHead      = "fedcba9876543210fedcba9876543210fedcba98"
+	patchTree      = "7ee7ee7ee7ee7ee7ee7ee7ee7ee7ee7ee7ee7ee7"
 	snapshotCommit = "5aa95aa95aa95aa95aa95aa95aa95aa95aa95aa9"
 )
 
-// gitAnswer plays git for verify's own reads: the checked-out head, the
-// snapshot's tree and commit, and a `worktree add` that leaves a checkout
-// with a .git (the sandbox inspects it), so a test scripts only the command.
 func gitAnswer(cmd *core.Command, tree string) (core.Result, bool) {
 	_, a, ok := gitcmd.Split(cmd.Argv)
 	if !ok || len(a) == 0 {
@@ -63,9 +52,6 @@ func gitAnswer(cmd *core.Command, tree string) (core.Result, bool) {
 	return core.Result{}, true
 }
 
-// fakeCheckout leaves what `worktree add` would: a `gitdir:` file naming an
-// admin directory, which verify checks and the sandbox follows. The admin
-// directory sits inside the checkout so removing the snapshot removes it.
 func fakeCheckout(dest string) {
 	admin := filepath.Join(dest, ".gitadmin")
 	if err := os.MkdirAll(admin, 0o755); err != nil {
@@ -119,8 +105,6 @@ func verifyRequest(c *testkit.Collector, cmdr *scriptCommander, timeout string, 
 	}
 }
 
-// TestVerifySuccess proves the happy path: the child argv, the ordered
-// patch write, the envelope data, and the streamed human lines.
 func TestVerifySuccess(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok"}`)
 	c, cmdr := &testkit.Collector{}, &scriptCommander{res: core.Result{Stdout: "ok", ExitCode: 0}}
@@ -183,8 +167,6 @@ func checkVerifyStores(t *testing.T) {
 	}
 }
 
-// receiptAt is the receipt a run of `printf ok` on the patchTree content
-// leaves, naming sig when patch.json named one.
 func receiptAt(sig string) string {
 	sigLine := ""
 	if sig != "" {
@@ -195,9 +177,6 @@ func receiptAt(sig string) string {
 		"\n  \"exit\": 0,\n  \"timed_out\": false\n}\n"
 }
 
-// checkReceiptFile proves verify wrote its tool-only receipt beside
-// patch.json: the command it ran, the sig patch.json named, and the content
-// tree it ran on.
 func checkReceiptFile(t *testing.T, sig string) {
 	t.Helper()
 	if got, want := string(readProofFile(t, ".verdict/state/5201/verify-receipt.json")), receiptAt(sig); got != want {
@@ -205,8 +184,6 @@ func checkReceiptFile(t *testing.T, sig string) {
 	}
 }
 
-// TestVerifyNoColor proves the JSON-mode NO_COLOR default reaches the
-// child only when absent.
 func TestVerifyNoColor(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -240,8 +217,6 @@ func checkNoColor(t *testing.T, environ []string, want string) {
 	}
 }
 
-// TestVerifyRedaction proves secret values never reach the recorded tail
-// while .verify.out keeps raw output.
 func TestVerifyRedaction(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf tail"}`)
 	c, cmdr := &testkit.Collector{}, &scriptCommander{res: core.Result{Stdout: "leak:supersecretvalue123:done"}}
@@ -281,8 +256,6 @@ func TestVerifyOutputOwnerOnly(t *testing.T) {
 	}
 }
 
-// TestVerifyTimeout proves a timed-out run records timedOut with the
-// seconds marker.
 func TestVerifyTimeout(t *testing.T) {
 	bundle(t, `{"verifyCmd":"sleep 30"}`)
 	c, cmdr := &testkit.Collector{}, &scriptCommander{res: core.Result{Stdout: "partial", ExitCode: 137, TimedOut: true}}
@@ -326,8 +299,6 @@ func readProofFile(t *testing.T, path string) []byte {
 	return raw
 }
 
-// TestVerifyCancelKeepsPriorProof pins that a canceled re-verify leaves every
-// proof file untouched.
 func TestVerifyCancelKeepsPriorProof(t *testing.T) {
 	bundle(t, `{"verifyCmd":"sleep 30","verifyExit":0,"verifiedAt":"2026-11-01T12:00:00Z","timedOut":false,"verifiedTail":"ok"}`)
 	testkit.WriteFile(t, ".verdict/state/5201/.verify.out", "ok")
@@ -347,10 +318,6 @@ func TestVerifyCancelKeepsPriorProof(t *testing.T) {
 	}
 }
 
-// TestVerifyWithoutSnapshot pins a checkout git cannot snapshot (not a
-// repository): verify refuses and runs nothing. It never falls back to the
-// checkout itself, where the command could change what it is credited with
-// testing, so a PR that breaks the snapshot cannot force a degraded run.
 func TestVerifyWithoutSnapshot(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok"}`)
 	cmdr := &notRepoCommander{res: core.Result{Stdout: "ok"}}
@@ -369,8 +336,6 @@ func TestVerifyWithoutSnapshot(t *testing.T) {
 	}
 }
 
-// notRepoCommander answers every git read the way git does outside a
-// repository and scripts the command.
 type notRepoCommander struct {
 	got []*core.Command
 	res core.Result
@@ -384,11 +349,6 @@ func (c *notRepoCommander) Run(_ context.Context, cmd *core.Command) (core.Resul
 	return c.res, nil
 }
 
-// TestVerifyRunsInSnapshot pins where the command runs and what the receipt
-// binds: a snapshot of the content in a private directory outside the
-// checkout — never the user's checkout, so nothing done there while it runs
-// changes what it tested — with the content tree and the finding sig
-// patch.json names.
 func TestVerifyRunsInSnapshot(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok","findingSig":"c123456789abcdef"}`)
 	cmdr := &scriptCommander{res: core.Result{Stdout: "ok"}}
@@ -405,9 +365,6 @@ func TestVerifyRunsInSnapshot(t *testing.T) {
 	checkReceiptFile(t, "c123456789abcdef")
 }
 
-// requireSnapshotDir checks dir is a verify snapshot: a private
-// verdict-snapshot-* directory under the physical host temp root, outside
-// the checkout at root.
 func requireSnapshotDir(t *testing.T, dir, root string) {
 	t.Helper()
 	tmp, err := filepath.EvalSymlinks(os.TempDir())
@@ -426,8 +383,6 @@ func requireSnapshotDir(t *testing.T, dir, root string) {
 	}
 }
 
-// removeFailsCommander is a scriptCommander whose `git worktree remove`
-// fails, as it does on a locked or busy checkout.
 type removeFailsCommander struct{ scriptCommander }
 
 func (c *removeFailsCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
@@ -437,9 +392,6 @@ func (c *removeFailsCommander) Run(ctx context.Context, cmd *core.Command) (core
 	return c.scriptCommander.Run(ctx, cmd)
 }
 
-// TestVerifySnapshotCleanupWarningReachesTheResponse pins that the snapshot
-// is removed before the response is built: a cleanup failure is a warning
-// on the returned response, not one emitted after it was assembled.
 func TestVerifySnapshotCleanupWarningReachesTheResponse(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok"}`)
 	cmdr := &removeFailsCommander{scriptCommander{res: core.Result{Stdout: "ok"}}}
@@ -454,10 +406,6 @@ func TestVerifySnapshotCleanupWarningReachesTheResponse(t *testing.T) {
 	}
 }
 
-// TestVerifyRefusalCarriesCleanupWarning pins the patch path's refusals after
-// the snapshot exists: here the previous receipt cannot be cleared (a
-// directory sits at its path), and the snapshot's failed cleanup still
-// reaches the refusal's warnings.
 func TestVerifyRefusalCarriesCleanupWarning(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok"}`)
 	testkit.WriteFile(t, ".verdict/state/5201/verify-receipt.json/blocker", "x")
@@ -471,8 +419,6 @@ func TestVerifyRefusalCarriesCleanupWarning(t *testing.T) {
 	requireCleanupWarning(t, ref.Warnings)
 }
 
-// TestVerifySuccessClearsStaleMarker pins that a successful re-verify empties
-// the previous run's timeout marker.
 func TestVerifySuccessClearsStaleMarker(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok"}`)
 	testkit.WriteFile(t, ".verdict/state/5201/.verify.timeout", "timeout after 2s\n")
@@ -485,8 +431,6 @@ func TestVerifySuccessClearsStaleMarker(t *testing.T) {
 	}
 }
 
-// TestVerifyDecoy proves a sweep-fired run records the orphan marker with
-// the exit intact.
 func TestVerifyDecoy(t *testing.T) {
 	bundle(t, `{"verifyCmd":"(sleep 30 &)"}`)
 	c, cmdr := &testkit.Collector{}, &scriptCommander{res: core.Result{ExitCode: 0, TimedOut: true, Decoy: true}}
@@ -503,8 +447,6 @@ func TestVerifyDecoy(t *testing.T) {
 	}
 }
 
-// TestVerifyRefusals proves the bundle, input, timeout, and gate refusals
-// stay typed, carry warnings, and write no outcome.
 func TestVerifyRefusals(t *testing.T) {
 	bundle(t, `{"verifyCmd":"printf ok"}`)
 	cases := []struct {

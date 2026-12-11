@@ -12,10 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// forgejo reads one Forgejo observation through the same reads `ready` uses:
-// the live pull request (state, head), its commit statuses, and, for
-// review-changed only, the reviews and the comment threads. It writes no local
-// file. The mergeable flag is not read into the snapshot: nothing waits on it.
 func (*WaitProbe) forgejo(ctx context.Context, req *core.ReadRequest, until string) (*WaitSnapshot, error) {
 	st := &state{req: &Request{ReadRequest: *req}, repo: req.Repo, pr: req.Pr}
 	pr, doc, _, ref := forgejoReadPull(ctx, st)
@@ -37,9 +33,6 @@ func (*WaitProbe) forgejo(ctx context.Context, req *core.ReadRequest, until stri
 	return snapshot, nil
 }
 
-// forgejoWaitFillChecks tallies the head's statuses into the snapshot. A read
-// that failed refuses only when the wait is for the checks; any other wait
-// carries the checks as unknown.
 func forgejoWaitFillChecks(
 	ctx context.Context, st *state, pr *postcore.ForgejoPR, snapshot *WaitSnapshot, until string,
 ) error {
@@ -60,18 +53,10 @@ func forgejoWaitFillChecks(
 	return nil
 }
 
-// forgejoWaitStatus classifies one commit status as terminal, passed, known.
-// The vocabulary is Forgejo's own; a state outside it stays unknown, so a new
-// one can never read as finished.
 func forgejoWaitStatus(check map[string]any) (bool, bool, bool) {
 	return forgejo.CheckVerdict(jq.StrOf(check[keyStatusState]))
 }
 
-// forgejoWaitReviews renders the review signal as canonical JSON: every
-// submitted review with its state, time, and whether it went stale or was
-// dismissed, and each thread's resolution and comment count. A new approval,
-// change request, dismissal, comment, reply, or resolution is what moves it.
-// Both lists are sorted, because the API's order is not part of its contract.
 func forgejoWaitReviews(ctx context.Context, st *state, pr *postcore.ForgejoPR) (reviews, threads string, ref *core.RefusalError) {
 	list, err := pr.Reviews(ctx)
 	if err != nil {
@@ -95,8 +80,6 @@ func forgejoWaitReviews(ctx context.Context, st *state, pr *postcore.ForgejoPR) 
 	return jq.Compact(forgejoReviewRows(list)), jq.Compact(rows), nil
 }
 
-// forgejoReviewRows keeps the submitted reviews: an unsubmitted draft is not
-// feedback anyone has seen.
 func forgejoReviewRows(list []forgejo.Review) []map[string]any {
 	kept := make([]forgejo.Review, 0, len(list))
 	for i := range list {

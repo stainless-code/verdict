@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// blastFixture writes the known call graph: A and B in package a, Top calling
-// both from a file that also carries an unresolved Top method call, a cycle in
-// its own file, and callers at depth 1, 2, and 3.
 func writeBlastFixture(f *fixture) {
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/ab.go", "package a\n\nfunc A() {}\n\nfunc B() {}\n")
@@ -28,7 +25,6 @@ func writeBlastFixture(f *fixture) {
 	f.write(".github/CODEOWNERS", "*       @everyone\n/a/*    @a-owner\na/*.go  @go-owner\n")
 }
 
-// blastRun executes one blast-radius query against the fixture.
 func blastRun(t *testing.T, f *fixture, mutate func(*Request)) *Response {
 	t.Helper()
 	req := f.request(QueryBlastRadius, nil)
@@ -40,7 +36,6 @@ func blastRun(t *testing.T, f *fixture, mutate func(*Request)) *Response {
 	return resp
 }
 
-// blastRefuse executes one blast-radius query and returns its refusal.
 func blastRefuse(t *testing.T, f *fixture, mutate func(*Request)) *core.RefusalError {
 	t.Helper()
 	req := f.request(QueryBlastRadius, nil)
@@ -52,7 +47,6 @@ func blastRefuse(t *testing.T, f *fixture, mutate func(*Request)) *core.RefusalE
 	return ref
 }
 
-// assertSymbolRows compares changed declarations against literals, in order.
 func assertSymbolRows(t *testing.T, got []SymbolRow, want ...SymbolRow) {
 	t.Helper()
 	if !slices.Equal(got, want) {
@@ -60,7 +54,6 @@ func assertSymbolRows(t *testing.T, got []SymbolRow, want ...SymbolRow) {
 	}
 }
 
-// assertCallerRows compares caller rows against literals, in order.
 func assertCallerRows(t *testing.T, got []CallerRow, want ...CallerRow) {
 	t.Helper()
 	if !slices.Equal(got, want) {
@@ -68,7 +61,6 @@ func assertCallerRows(t *testing.T, got []CallerRow, want ...CallerRow) {
 	}
 }
 
-// assertPartnerRows compares co-change rows against literals, in order.
 func assertPartnerRows(t *testing.T, got []BlastPartnerRow, want ...BlastPartnerRow) {
 	t.Helper()
 	if !slices.Equal(got, want) {
@@ -76,9 +68,6 @@ func assertPartnerRows(t *testing.T, got []BlastPartnerRow, want ...BlastPartner
 	}
 }
 
-// TestBlastPathsWalksDepthTwo proves the --paths input: every declaration in
-// the file is a changed symbol, callers at depth 1 and 2 appear, and the known
-// depth-3 caller never does.
 func TestBlastPathsWalksDepthTwo(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -120,10 +109,6 @@ func TestBlastPathsWalksDepthTwo(t *testing.T) {
 	}
 }
 
-// TestBlastCountsTheDepthCappedTests proves the candidate-test list reports
-// the tests the transitive walk's depth cap hid instead of stopping at the
-// last row: the test four package hops out is counted once for every changed
-// symbol of its target file and never named.
 func TestBlastCountsTheDepthCappedTests(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -147,8 +132,6 @@ func TestBlastCountsTheDepthCappedTests(t *testing.T) {
 	}
 }
 
-// TestBlastCycleTerminates proves a two-node call cycle answers once per edge
-// instead of growing a row chain.
 func TestBlastCycleTerminates(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -162,8 +145,6 @@ func TestBlastCycleTerminates(t *testing.T) {
 	)
 }
 
-// TestBlastTruncatesEveryList proves the row limit truncates each list and
-// reports the hidden rows instead of dropping them silently.
 func TestBlastTruncatesEveryList(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -189,8 +170,6 @@ func TestBlastTruncatesEveryList(t *testing.T) {
 	}
 }
 
-// TestBlastPRReadsBundleDiff proves --pr takes the changed paths and lines from
-// the fetched bundle's full.diff and reports the bundle head.
 func TestBlastPRReadsBundleDiff(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -220,8 +199,6 @@ func TestBlastPRReadsBundleDiff(t *testing.T) {
 	}
 }
 
-// TestBlastPRFallsBackToHEAD proves a bundle head the store does not hold is
-// named once and the query answers from HEAD instead of refusing.
 func TestBlastPRFallsBackToHEAD(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -246,9 +223,6 @@ func TestBlastPRFallsBackToHEAD(t *testing.T) {
 	}
 }
 
-// TestBlastDeletionAnchorsStayAboveTheRemovedLine proves a deletion marks the
-// declaration it emptied, never the one that follows: deleting A's last body
-// line must not name B.
 func TestBlastDeletionAnchorsStayAboveTheRemovedLine(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -271,9 +245,6 @@ func TestBlastDeletionAnchorsStayAboveTheRemovedLine(t *testing.T) {
 	)
 }
 
-// TestBlastRenameOnlySectionNamesEveryDeclaration proves a hunk-less section
-// reads as a whole-file change and warns, so a rename is never mistaken for a
-// file that changed nothing.
 func TestBlastRenameOnlySectionNamesEveryDeclaration(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -300,8 +271,6 @@ func TestBlastRenameOnlySectionNamesEveryDeclaration(t *testing.T) {
 	}
 }
 
-// TestBlastStaleBundleHead proves a bundle head whose tree is indexed answers
-// from that tree and reads stale when HEAD has moved past it.
 func TestBlastStaleBundleHead(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -335,10 +304,6 @@ func TestBlastStaleBundleHead(t *testing.T) {
 	)
 }
 
-// TestBlastNullCountsWithoutIndex proves an absent index reads the symbol,
-// caller, and test counts as null (never 0) while the git-measured lists still
-// answer.
-//
 //nolint:revive // the count matrix reads as one block
 func TestBlastNullCountsWithoutIndex(t *testing.T) {
 	t.Parallel()
@@ -378,11 +343,6 @@ func TestBlastNullCountsWithoutIndex(t *testing.T) {
 	}
 }
 
-// TestBlastMissingIndexNamesTheBuildCommand proves the absent-index hint names
-// the tree the operator asked for and the exact build that answers for it, the
-// way the callers and tests-for refusals do: "run verdict index build" alone
-// loses the checkout a --from hand-off read. The hand-off leg chdirs, so the
-// test stays serial.
 func TestBlastMissingIndexNamesTheBuildCommand(t *testing.T) {
 	f := newFixture(t)
 	writeBlastFixture(f)
@@ -393,10 +353,6 @@ func TestBlastMissingIndexNamesTheBuildCommand(t *testing.T) {
 		assertAbsentIndex(t, resp, label, "verdict index build --at HEAD",
 			"run verdict index build --at HEAD, then re-run")
 	})
-	// The hand-off names the checkout as given, so this leg hands it over as
-	// `.`: a temp dir spelling (a drive letter and backslashes on Windows) needs
-	// shell quoting, and an expectation built from it would be rebuilt from the
-	// renderer under test.
 	t.Run("checkout hand-off", func(t *testing.T) {
 		t.Chdir(f.dir)
 		resp := blastRun(t, f, func(r *Request) {
@@ -408,10 +364,6 @@ func TestBlastMissingIndexNamesTheBuildCommand(t *testing.T) {
 	})
 }
 
-// TestBlastRawTreeHintOmitsAnUnrunnableBuild proves the absent-index hint keeps
-// the words, not a command, when the hand-off named the tree itself: `index
-// build --at <tree SHA>` reads as the recovery it is not, because build
-// resolves a commit and refuses every tree SHA with bad-at.
 func TestBlastRawTreeHintOmitsAnUnrunnableBuild(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -422,14 +374,10 @@ func TestBlastRawTreeHintOmitsAnUnrunnableBuild(t *testing.T) {
 		r.At = tree
 		r.Paths = []string{"a/ab.go"}
 	})
-	// A raw tree SHA keeps no ref, so label() reads as the tree alone, and the
-	// step names the commit that would answer instead.
 	assertAbsentIndex(t, resp, "no index for tree "+tree,
 		"verdict index build at a commit whose tree is "+tree,
 		"run verdict index build at a commit whose tree is "+tree+", then re-run")
 
-	// The command the hint withholds is the one build refuses: proving the
-	// refusal keeps the words in the hint from drifting back into a dead --at.
 	buildReq := f.request(QueryBuild, nil)
 	buildReq.At = tree
 	if _, ref := Run(context.Background(), buildReq); ref == nil || ref.Code != "bad-at" {
@@ -437,8 +385,6 @@ func TestBlastRawTreeHintOmitsAnUnrunnableBuild(t *testing.T) {
 	}
 }
 
-// assertAbsentIndex pins the three surfaces an absent index reaches: the
-// warning, the human line, and the next step.
 func assertAbsentIndex(t *testing.T, resp *Response, label, step, next string) {
 	t.Helper()
 	if want := "» index: " + label + ": symbol, caller, and test counts are unmeasured"; !slices.Contains(resp.Warnings, want) {
@@ -452,9 +398,6 @@ func assertAbsentIndex(t *testing.T, resp *Response, label, step, next string) {
 	}
 }
 
-// TestBlastCoChangePartners proves the reused co-change window and its bound:
-// the default minimum count keeps both partners, and a higher one drops the
-// rarer partner.
 func TestBlastCoChangePartners(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -487,9 +430,6 @@ func TestBlastCoChangePartners(t *testing.T) {
 	)
 }
 
-// TestBlastCoChangeCountsPairsAndPartners proves count counts rows while
-// partners counts the files they name: two changed paths sharing one partner
-// report two pairs over one partner file.
 func TestBlastCoChangeCountsPairsAndPartners(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -518,7 +458,6 @@ func TestBlastCoChangeCountsPairsAndPartners(t *testing.T) {
 	}
 }
 
-// TestBlastRefusals pins the query's input refusals.
 func TestBlastRefusals(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -577,8 +516,6 @@ func TestBlastRefusals(t *testing.T) {
 	}
 }
 
-// TestBlastWindowBounds pins the published bounds of --commits, --min-count,
-// and --limit.
 func TestBlastWindowBounds(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -603,10 +540,6 @@ func TestBlastWindowBounds(t *testing.T) {
 	}
 }
 
-// TestBlastTestsKeepStrongestMechanism proves one test file reached two ways
-// keeps the strongest mechanism: a same-package test of one changed package
-// stays same-package even when the other changed package reaches it only
-// transitively.
 func TestBlastTestsKeepStrongestMechanism(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

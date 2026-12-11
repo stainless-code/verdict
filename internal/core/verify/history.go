@@ -16,17 +16,12 @@ import (
 
 const (
 	// HistoryFile is the tool-only record of every verify run in the bundle.
-	HistoryFile   = "verify-history.json"
-	historySchema = "1"
-	// historyPerCheck is how many runs one check (the patch path, or one deep
-	// group) keeps.
+	HistoryFile      = "verify-history.json"
+	historySchema    = "1"
 	historyPerCheck  = 20
 	codeCorruptStore = "corrupt-store"
 )
 
-// history reads the bundle's run history through the pinned root: empty when
-// there is none, and a refusal when the file exists but cannot be read, so a
-// damaged history is never overwritten with a shorter one.
 func (b *bundleHandle) history() (core.VerifyHistory, *core.RefusalError) {
 	h := core.VerifyHistory{SchemaVersion: historySchema, Runs: []core.VerifyRun{}}
 	raw, err := b.read(HistoryFile)
@@ -50,8 +45,6 @@ func (b *bundleHandle) history() (core.VerifyHistory, *core.RefusalError) {
 	return h, nil
 }
 
-// readableRun holds a row to what --rerun reads from it. A stale row of a
-// group the plan no longer has ran on no tree.
 func readableRun(r *core.VerifyRun) bool {
 	if r.Command == "" || !knownMechanism(r.SandboxMechanism) {
 		return false
@@ -70,10 +63,7 @@ func (b *bundleHandle) corruptHistory(problem string) *core.RefusalError {
 		"verify history %s/%s is unreadable (%s) — move the file aside, then re-run", b.dir, HistoryFile, problem)}
 }
 
-// appendHistory adds one run under the history's lock, so parallel group
-// validations of one bundle never lose each other's rows.
 func (st *state) appendHistory(ctx context.Context, b *bundleHandle, run *core.VerifyRun) *core.RefusalError {
-	// The run happened, so a canceled context still records it.
 	unlock, err := storelock.AcquireContext(context.WithoutCancel(ctx),
 		filepath.Join(b.dir, HistoryFile), storelock.DefaultWait)
 	if err != nil {
@@ -99,7 +89,6 @@ func (st *state) appendHistory(ctx context.Context, b *bundleHandle, run *core.V
 	return nil
 }
 
-// warnDropped says what the caps removed on this append, and in all.
 func (st *state) warnDropped(dropped, inAll int) {
 	if dropped == 0 {
 		return
@@ -117,10 +106,6 @@ func (b *bundleHandle) unwritten(err error) *core.RefusalError {
 		"could not write %s/%s: %v", b.dir, HistoryFile, err)}
 }
 
-// capHistory drops the oldest runs past the per-check count, and then past the
-// size verify can read back, and renders the result. It never drops the row
-// just appended nor a check's newest executed run, which --rerun replays.
-// problem says why it cannot.
 func capHistory(h *core.VerifyHistory) (raw []byte, dropped int, problem string) {
 	runs, droppable := capPerCheck(h.Runs, keptRows(h.Runs))
 	appended, total := len(h.Runs), h.Dropped+len(h.Runs)
@@ -141,8 +126,6 @@ func capHistory(h *core.VerifyHistory) (raw []byte, dropped int, problem string)
 	}
 }
 
-// capPerCheck drops each check's oldest rows past historyPerCheck, and says
-// which of the rest may still go.
 func capPerCheck(all []core.VerifyRun, keep map[int]bool) (runs []core.VerifyRun, droppable []bool) {
 	count := map[string]int{}
 	for i := range all {
@@ -158,7 +141,6 @@ func capPerCheck(all []core.VerifyRun, keep map[int]bool) (runs []core.VerifyRun
 	return runs, droppable
 }
 
-// keptRows marks the rows no cap may drop.
 func keptRows(runs []core.VerifyRun) map[int]bool {
 	keep := map[int]bool{len(runs) - 1: true}
 	seen := map[string]bool{}

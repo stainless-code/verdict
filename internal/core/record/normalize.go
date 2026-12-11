@@ -11,12 +11,8 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// NormalizeReview repairs the mechanical review.json shapes weak models emit:
-// a whole-document code fence, prose around the object, scalars where a string
-// array belongs, common key aliases, enum synonyms and case, and trivial
-// bytes. It is pure and deterministic, and applying it twice is byte-identical
-// to applying it once. Every rewrite comes back as a warning problem; a
-// document it cannot recover is returned as-is for CheckReview to refuse.
+// NormalizeReview repairs the mechanical review.json shapes weak models
+// emit, reporting each rewrite as a warning problem.
 func NormalizeReview(review []byte) ([]byte, []Problem) {
 	original := review
 	text := string(review)
@@ -52,8 +48,6 @@ func NormalizeReview(review []byte) ([]byte, []Problem) {
 	return []byte(jq.PrettyOrdered(obj)), repairs
 }
 
-// attempted returns the bytes the next check should read: the recovered text
-// when a repair changed it, else the original document.
 func attempted(original, text []byte, repairs []Problem) []byte {
 	if len(repairs) == 0 {
 		return original
@@ -71,8 +65,6 @@ func stripBOM(text string, repairs []Problem) (string, []Problem) {
 	return strings.TrimPrefix(text, "\ufeff"), repairs
 }
 
-// wholeDocumentFence unwraps exactly one ```json or ``` fence around the whole
-// document. A fence with prose outside it is left to extraction.
 func wholeDocumentFence(text string) (string, bool) {
 	trimmed := strings.TrimSpace(text)
 	firstNL := strings.IndexByte(trimmed, '\n')
@@ -94,12 +86,6 @@ func wholeDocumentFence(text string) (string, bool) {
 	return inner, true
 }
 
-// extractObject returns the one balanced top-level object that parses. The
-// scan is one pass tracking brace depth and string state, so only `{` at
-// depth 0 outside strings can open a candidate: an object nested inside
-// another candidate is never returned, and an unbalanced run of braces
-// costs linear time. More than one parseable top-level object is ambiguous
-// and stays an invalid-json refusal.
 func extractObject(text string) (string, bool) {
 	s := &objectScanner{start: -1}
 	for i := range len(text) {
@@ -111,8 +97,6 @@ func extractObject(text string) (string, bool) {
 	return s.found[0], true
 }
 
-// objectScanner walks agent bytes once, collecting the balanced top-level
-// objects that parse.
 type objectScanner struct {
 	found    []string
 	start    int
@@ -121,7 +105,6 @@ type objectScanner struct {
 	inString bool
 }
 
-// step folds one byte into the scan, closing a top-level candidate.
 func (s *objectScanner) step(text string, i int) {
 	c := text[i]
 	if s.inString {
@@ -141,8 +124,6 @@ func (s *objectScanner) step(text string, i int) {
 	}
 }
 
-// close folds one closing brace, collecting the candidate when depth returns
-// to zero outside strings. A stray brace at depth zero is prose, not JSON.
 func (s *objectScanner) close(text string, i int) {
 	if s.depth == 0 {
 		return
@@ -157,7 +138,6 @@ func (s *objectScanner) close(text string, i int) {
 	s.start = -1
 }
 
-// scanStringByte folds one byte of a JSON string into the escape state.
 func scanStringByte(c byte, escaped, inString bool) (bool, bool) {
 	switch {
 	case escaped:
@@ -222,11 +202,8 @@ func normalizeComments(parent *jq.Obj, v any) []Problem {
 	return repairs
 }
 
-// findingBaseFmt points a repair at one finding by index.
 const findingBaseFmt = "$.findings[%d]"
 
-// markDropped reports which normalized findings duplicate an earlier one,
-// in first-seen order.
 func markDropped(works []commentWork) []bool {
 	seen := map[string]bool{}
 	dropped := make([]bool, len(works))
@@ -243,9 +220,6 @@ func markDropped(works []commentWork) []bool {
 	return dropped
 }
 
-// commentWork is one comment normalized on a clone: the drop decision sees
-// the repaired shape, and a dropped comment's own repairs are discarded so
-// it reports only its dedupe repair.
 type commentWork struct {
 	clone   *jq.Obj
 	repairs []Problem
@@ -255,9 +229,6 @@ type commentWork struct {
 	raw     bool
 }
 
-// normalizeCommentClones normalizes every object comment on a clone,
-// recording its repairs against the original index and its key order for
-// the final document-order sort. Non-object items are kept verbatim.
 func normalizeCommentClones(items []any) []commentWork {
 	works := make([]commentWork, 0, len(items))
 	for i, item := range items {
@@ -279,8 +250,6 @@ func normalizeCommentClones(items []any) []commentWork {
 	return works
 }
 
-// commentKeyOrder maps one comment's original keys through the alias table
-// so repairs sort by document position even after a rename.
 func commentKeyOrder(m *jq.Obj) []string {
 	order := make([]string, 0, len(m.Keys))
 	for _, key := range m.Keys {
@@ -293,9 +262,6 @@ func commentKeyOrder(m *jq.Obj) []string {
 	return order
 }
 
-// finalCommentRepairs repoints one kept comment's repairs at its final index
-// and sorts them in key order, so every path resolves in the normalized
-// review and repairs read in document order.
 func finalCommentRepairs(w *commentWork, final int) []Problem {
 	origBase := fmt.Sprintf(findingBaseFmt, w.orig)
 	finalBase := fmt.Sprintf(findingBaseFmt, final)
@@ -304,8 +270,6 @@ func finalCommentRepairs(w *commentWork, final int) []Problem {
 	return repairs
 }
 
-// rebaseRepairs moves repair paths from one finding index to another. The
-// bracketed prefix keeps $.findings[1] from matching $.findings[10].
 func rebaseRepairs(repairs []Problem, origBase, finalBase string) []Problem {
 	if origBase == finalBase {
 		return repairs
@@ -321,8 +285,6 @@ func rebaseRepairs(repairs []Problem, origBase, finalBase string) []Problem {
 	return repairs
 }
 
-// sortCommentRepairs orders one comment's repairs by their key's document
-// position, keeping same-key repairs (alias before synonym) stable.
 func sortCommentRepairs(repairs []Problem, base string, order []string) {
 	pos := make(map[string]int, len(order))
 	for i, key := range order {
@@ -335,9 +297,6 @@ func sortCommentRepairs(repairs []Problem, base string, order []string) {
 	})
 }
 
-// repairKeyPos ranks a repair path by its first key segment under the
-// comment base. Alias segments map to their canonical key; anything outside
-// the comment sorts after every key.
 func repairKeyPos(path, base string, pos map[string]int, fallback int) int {
 	rest, ok := strings.CutPrefix(path, base)
 	if !ok {
@@ -548,15 +507,10 @@ func renameKey(m *jq.Obj, from, to string) {
 	}
 }
 
-// repairProblem builds one warning: every NormalizeReview rewrite reports
-// what it did and the exact fix, never touching prose.
 const (
-	// pathDot joins a JSONPath base to a child key.
-	pathDot = "."
-	// pathIndexBase is the decimal radix for array index ranks.
+	pathDot       = "."
 	pathIndexBase = 10
-	// missingRank sorts a repair on a dropped key after surviving siblings.
-	missingRank = 1 << 20
+	missingRank   = 1 << 20
 )
 
 func repairProblem(code, path, message, fix string) Problem {
@@ -577,8 +531,6 @@ func canonicalJSON(v any) string {
 	}
 }
 
-// canonicalObject renders an object with sorted keys so duplicate detection
-// ignores key order.
 func canonicalObject(t *jq.Obj) string {
 	keys := slices.Clone(t.Keys)
 	slices.Sort(keys)
@@ -597,7 +549,6 @@ func canonicalObject(t *jq.Obj) string {
 	return sb.String()
 }
 
-// canonicalArray renders an array in order.
 func canonicalArray(items []any) string {
 	parts := make([]string, len(items))
 	for i, item := range items {
@@ -637,17 +588,12 @@ var (
 	triageOptionalKeys = map[string]bool{"rationale": true}
 )
 
-// MergeRepairs folds the repairs NormalizeReview reported into the checker's
-// problem list in document order, then reapplies the 50-problem cap, which no
-// repair can take from an error. Repairs are warnings; strict promotion happens
-// after this merge.
+// MergeRepairs folds the repairs NormalizeReview reported into the
+// checker's problem list in document order.
 func MergeRepairs(res CheckResult, repairs []Problem, normalized []byte) CheckResult {
 	if len(repairs) == 0 {
 		return res
 	}
-	// Normalized bytes always decode — NormalizeReview built them — but a
-	// caller-supplied mismatch must not fail the merge: every rank then
-	// falls back to insertion order.
 	doc, err := jq.DecodeOrdered(normalized)
 	if err != nil {
 		doc = nil
@@ -663,7 +609,6 @@ type rankedProblem struct {
 	repair  bool
 }
 
-// rankMerge pairs every problem and repair with its document-order rank.
 func rankMerge(res CheckResult, repairs []Problem, doc any) []rankedProblem {
 	items := make([]rankedProblem, 0, len(res.Problems)+len(repairs))
 	for _, p := range res.Problems {
@@ -675,8 +620,6 @@ func rankMerge(res CheckResult, repairs []Problem, doc any) []rankedProblem {
 	return items
 }
 
-// sortRanked orders the merge in document order, repairs before checker
-// problems on the same path.
 func sortRanked(items []rankedProblem) {
 	slices.SortStableFunc(items, func(a, b rankedProblem) int {
 		if c := compareRank(a.rank, b.rank); c != 0 {
@@ -692,7 +635,6 @@ func sortRanked(items []rankedProblem) {
 	})
 }
 
-// capRanked reapplies the 50-problem cap and counts every repair as warned.
 func capRanked(res CheckResult, items []rankedProblem, nrepairs int) CheckResult {
 	merged := make([]Problem, len(items))
 	for i := range items {
@@ -725,7 +667,6 @@ func parsePath(path string) []pathToken {
 	return tokens
 }
 
-// parseIndexToken appends one [n] token and returns the index of ']'.
 func parseIndexToken(path string, i int, tokens *[]pathToken) int {
 	end, ok := indexEnd(path, i)
 	if !ok {
@@ -739,7 +680,6 @@ func parseIndexToken(path string, i int, tokens *[]pathToken) int {
 	return end
 }
 
-// indexEnd finds the ']' closing a digit run opened at i.
 func indexEnd(path string, i int) (int, bool) {
 	j := i + 1
 	for j < len(path) && path[j] >= '0' && path[j] <= '9' {
@@ -751,7 +691,6 @@ func indexEnd(path string, i int) (int, bool) {
 	return i, false
 }
 
-// parseKeyToken appends one dotted key and returns the index before its end.
 func parseKeyToken(path string, i int, tokens *[]pathToken) int {
 	j := i
 	for j < len(path) && path[j] != '.' && path[j] != '[' {
@@ -770,7 +709,6 @@ func docRank(doc any, tokens []pathToken) []int {
 	return rank
 }
 
-// rankToken appends one token's rank and returns the child to descend into.
 func rankToken(cur any, token pathToken, rank *[]int) any {
 	if token.isIdx {
 		return rankIndex(cur, token.index, rank)
@@ -778,7 +716,6 @@ func rankToken(cur any, token pathToken, rank *[]int) any {
 	return rankKey(cur, token.key, rank)
 }
 
-// rankIndex appends one array index rank and returns the element.
 func rankIndex(cur any, index int, rank *[]int) any {
 	arr, ok := cur.([]any)
 	if !ok {
@@ -792,7 +729,6 @@ func rankIndex(cur any, index int, rank *[]int) any {
 	return arr[index]
 }
 
-// rankKey appends one object key rank and returns the value.
 func rankKey(cur any, key string, rank *[]int) any {
 	obj, ok := cur.(*jq.Obj)
 	if !ok {

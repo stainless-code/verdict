@@ -22,8 +22,6 @@ const (
 	wfTunnel        = "HTTP/1.1 200 Connection established\r\n\r\n"
 )
 
-// forgejoWaitHost answers exact argv lines; any other argv fails and is
-// recorded, so a stray call is visible.
 type forgejoWaitHost struct {
 	routes map[string]core.Result
 	calls  []string
@@ -121,8 +119,6 @@ func TestWaitForgejoChecks(t *testing.T) {
 	}
 }
 
-// wfExpectNotFinished fails when an unreadable status answer ever reads as
-// checks that finished or passed.
 func wfExpectNotFinished(t *testing.T, answer core.Result, until string) {
 	t.Helper()
 	snap, err := readForgejoWait(wfHost().set(wfStatusRoute, answer), until)
@@ -134,8 +130,6 @@ func wfExpectNotFinished(t *testing.T, answer core.Result, until string) {
 	}
 }
 
-// TestWaitForgejoUnreadChecks: a statuses read that failed is never green or
-// done, and refuses where the wait is on it.
 func TestWaitForgejoUnreadChecks(t *testing.T) {
 	t.Parallel()
 	for _, answer := range []core.Result{
@@ -157,8 +151,6 @@ func TestWaitForgejoUnreadChecks(t *testing.T) {
 	}
 }
 
-// TestWaitForgejoUnreadChecksDone: the same unreadable lists refuse a wait on
-// the checks being done, with no other reading to fall back on.
 func TestWaitForgejoUnreadChecksDone(t *testing.T) {
 	t.Parallel()
 	for _, answer := range []core.Result{{Stderr: "HTTP 502", ExitCode: 1}, {Stdout: wfTunnel + "HTTP/2 403 \r\n\r\n{}"}} {
@@ -189,8 +181,6 @@ func wfReviewRow(id int, state, at string) string {
 const wfReviewRows = `[{"id":302,"state":"APPROVED","submitted_at":"2026-01-02T00:00:00Z","stale":false,"dismissed":false},` +
 	`{"id":301,"state":"COMMENT","submitted_at":"2026-01-01T00:00:00Z","stale":false,"dismissed":false}]`
 
-// wfReviewBase is a pull request with two submitted reviews and two threads,
-// one of them resolved.
 func wfReviewBase() *forgejoWaitHost {
 	return wfHost().
 		set(wfReviewsRoute, wfList(2, wfReviewRows)).
@@ -223,8 +213,6 @@ func wfMutations() map[string]func(*forgejoWaitHost) {
 	}
 }
 
-// TestWaitForgejoReviewSignalMoves pins what a review wait must see, and that
-// the host's order is not part of the signal.
 func TestWaitForgejoReviewSignalMoves(t *testing.T) {
 	t.Parallel()
 	base, err := readForgejoWait(wfReviewBase(), untilReviewChanged)
@@ -249,8 +237,6 @@ func TestWaitForgejoReviewSignalMoves(t *testing.T) {
 	}
 }
 
-// wfExpectMoved fails when a change to the pull request leaves the review
-// signal exactly as it was.
 func wfExpectMoved(t *testing.T, base *WaitSnapshot, name string, mutate func(*forgejoWaitHost)) {
 	t.Helper()
 	host := wfReviewBase()
@@ -261,8 +247,6 @@ func wfExpectMoved(t *testing.T, base *WaitSnapshot, name string, mutate func(*f
 	}
 }
 
-// TestWaitForgejoReviewReadFailsClosed: a review list, comment list, or draft
-// that cannot be read to its end is a refusal, never an unchanged signal.
 func TestWaitForgejoReviewReadFailsClosed(t *testing.T) {
 	t.Parallel()
 	for name, set := range map[string]func(*forgejoWaitHost){

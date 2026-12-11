@@ -8,11 +8,8 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// RunNext executes the next service: the top-ranked actionable finding plus
-// the command to act on it. It calls the report service directly, so the
-// store reads and failure posture match the report verb while the transport
-// stays out of the domain. The report run carries the request's warnings
-// unchanged: prefs are resolved once, by the adapter.
+// RunNext returns the top-ranked actionable finding plus the command to act
+// on it.
 func RunNext(ctx context.Context, req *core.NextRequest) (*core.NextResponse, *core.RefusalError) {
 	statusF := orDefault(req.Status, statusOpen)
 	resp := &core.NextResponse{

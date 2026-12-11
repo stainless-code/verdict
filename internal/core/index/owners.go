@@ -12,33 +12,25 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// The repository-root path separator every pattern and path uses.
 const pathSeparator = "/"
 
 // GitHub's CODEOWNERS search order: the first file present at the tree wins.
 var codeownersLocations = []string{".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"}
 
-// ownerRule is one parsed pattern and the owners it names.
 type ownerRule struct {
 	re     *regexp.Regexp
 	owners []string
 }
 
-// codeownersFile is one CODEOWNERS blob read at a tree.
 type codeownersFile struct {
 	source      string
 	rules       []ownerRule
 	unsupported int
 }
 
-// codeownersWarning names the pattern shapes the matcher does not evaluate, so
-// a rule that would change ownership on GitHub is never silently ignored.
 const codeownersWarning = "» index: CODEOWNERS has %d rule line(s) the index does not evaluate " +
 	"(negation, escape, or character class); those lines match nothing"
 
-// readCodeowners reads the first CODEOWNERS present at the tree, in GitHub's
-// order, from the git object store rather than the worktree. It returns nil
-// when the tree carries none.
 func (st *state) readCodeowners(
 	ctx context.Context, dir string, entries []treeEntry,
 ) (*codeownersFile, *core.RefusalError) {
@@ -60,7 +52,6 @@ func (st *state) readCodeowners(
 	return &codeownersFile{source: source, rules: rules, unsupported: unsupported}, nil
 }
 
-// codeownersEntry finds the first CODEOWNERS location present at the tree.
 func codeownersEntry(entries []treeEntry) (treeEntry, string, bool) {
 	for _, location := range codeownersLocations {
 		if entry, ok := entryByPath(entries, location); ok {
@@ -70,7 +61,6 @@ func codeownersEntry(entries []treeEntry) (treeEntry, string, bool) {
 	return treeEntry{}, "", false
 }
 
-// entryByPath finds one tree entry by its slash path.
 func entryByPath(entries []treeEntry, p string) (treeEntry, bool) {
 	for _, e := range entries {
 		if e.Path == p {
@@ -80,11 +70,6 @@ func entryByPath(entries []treeEntry, p string) (treeEntry, bool) {
 	return treeEntry{}, false
 }
 
-// parseCodeowners reads one CODEOWNERS body: one pattern and its owners per
-// line, last matching rule wins. An inline `#` starts a comment; a `\#` inside
-// a pattern names a literal `#`. A line whose pattern shape the matcher cannot
-// evaluate is counted and skipped. A pattern with no owners is kept: it is a
-// rule that clears an earlier match's ownership.
 func parseCodeowners(src string) ([]ownerRule, int) {
 	var rules []ownerRule
 	unsupported := 0
@@ -175,8 +160,6 @@ func ownerPatternShape(pattern string) bool {
 		!strings.ContainsAny(pattern, `[]`) && !hasUnknownEscape(pattern)
 }
 
-// hasUnknownEscape reports a backslash escape other than `\#`, the one escape
-// the matcher evaluates as a literal character.
 func hasUnknownEscape(pattern string) bool {
 	for i := 0; i < len(pattern); i++ {
 		if pattern[i] != '\\' {
@@ -191,13 +174,8 @@ func hasUnknownEscape(pattern string) bool {
 	return false
 }
 
-// ownerGlobDoubleStar is the marker [ownerGlob] translates positionally: it
-// crosses segments only in `**/`, `/**`, and `/**/`, and is a plain `*`
-// anywhere else.
 const ownerGlobDoubleStar = "**"
 
-// ownerGlob converts the glob body of one pattern to a regexp fragment. One
-// rune is one literal, so a UTF-8 character reaches the matcher unchanged.
 func ownerGlob(pattern string) string {
 	var sb strings.Builder
 	for i := 0; i < len(pattern); {
@@ -225,8 +203,6 @@ func ownerGlob(pattern string) string {
 	return sb.String()
 }
 
-// ownerDoubleStar translates the `**` run at i: `**/` at a segment start and a
-// trailing `/**` cross segments, and any other pair is a plain `*`.
 func ownerDoubleStar(pattern string, i int) (int, string) {
 	switch {
 	case strings.HasPrefix(pattern[i:], "**/") && (i == 0 || pattern[i-1] == pathSeparator[0]):
@@ -238,8 +214,6 @@ func ownerDoubleStar(pattern string, i int) (int, string) {
 	}
 }
 
-// matchOwners returns the owners of the last rule matching p, or nil when no
-// rule matches.
 func matchOwners(rules []ownerRule, p string) []string {
 	var owners []string
 	for i := range rules {
@@ -250,9 +224,6 @@ func matchOwners(rules []ownerRule, p string) []string {
 	return owners
 }
 
-// ownersAt answers one path's owners at a tree. An absent CODEOWNERS file or a
-// path no rule matches is an empty owner list with the source reported, never
-// an owner named nobody.
 func (st *state) ownersAt(
 	ctx context.Context, dir string, entries []treeEntry, p string,
 ) (*Target, *core.RefusalError) {
@@ -272,8 +243,6 @@ func (st *state) ownersAt(
 	return target, nil
 }
 
-// normalizePath renders one operator-supplied repository path as the slash
-// path the index stores.
 func normalizePath(p string) string {
 	p = strings.TrimPrefix(strings.TrimSpace(filepath.ToSlash(p)), "./")
 	if p == "" {
@@ -286,8 +255,6 @@ func normalizePath(p string) string {
 	return p
 }
 
-// owners executes `index owners`: the CODEOWNERS rule that owns one path at
-// the queried tree.
 func (st *state) owners(ctx context.Context) (*Response, *core.RefusalError) {
 	p := normalizePath(st.req.Path)
 	if p == "" {
@@ -323,7 +290,6 @@ func (st *state) owners(ctx context.Context) (*Response, *core.RefusalError) {
 	}, nil
 }
 
-// ownerLine renders one path's ownership without inventing an owner.
 func ownerLine(target *Target, tree string) string {
 	switch {
 	case target.OwnersSource == "":

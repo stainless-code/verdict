@@ -7,19 +7,13 @@ import (
 )
 
 // CheckBundle normalizes the review bytes, then runs the bundle-level shape
-// check record applies on every path: the normalized review against full.diff
-// with the chunk manifest's names and the optional verification claims. A
-// caller that already normalized for its own use calls [checkNormalized]
-// instead, so the review is normalized once. A missing or unreadable
-// full.diff refuses missing-diff instead of checking an empty diff.
+// check record applies on every path. A missing or unreadable full.diff
+// refuses missing-diff instead of checking an empty diff.
 func CheckBundle(dir string, review []byte) (CheckResult, *core.RefusalError) {
 	normalized, repairs := NormalizeReview(review)
 	return checkNormalized(dir, normalized, repairs)
 }
 
-// checkNormalized checks already normalized review bytes, folding the
-// normalizer's repairs into the result: the caller normalized once and keeps
-// the normalized bytes for its own output.
 func checkNormalized(dir string, normalized []byte, repairs []Problem) (CheckResult, *core.RefusalError) {
 	return checkPhase(dir, normalized, repairs, false)
 }
@@ -53,11 +47,6 @@ func checkPhase(dir string, normalized []byte, repairs []Problem, discovery bool
 	return withPhaseEvidence(dir, normalized, MergeRepairs(CheckReviewInput(normalized, in), repairs, normalized), discovery), nil
 }
 
-// withPhaseEvidence attaches the evidence receipt the bundle bytes support
-// and folds its gaps into the result: the same pass the shared merge runs, so
-// the check path and the stored receipt cannot disagree about what the bundle
-// proves. Translation notes stay with their quote receipts so they can be
-// shown by callers without counting as shape warnings under --strict.
 func withPhaseEvidence(dir string, normalized []byte, res CheckResult, discovery bool) CheckResult {
 	out := phaseEvidenceOf(dir, normalized, discovery)
 	if out.receipt == nil {

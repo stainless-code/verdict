@@ -16,14 +16,7 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestMain pins the git environment every fixture assumes. It also doubles as
-// the replay tests' fake agent: the launcher resolves a symlink to this binary
-// under an agent's name, and [fakeAgentMain] writes the review instead of
-// running the suite.
 func TestMain(m *testing.M) {
-	// A real Linux launch runs this binary as the sandbox's relay; without
-	// the answer its probe fails and claude's cases refuse
-	// review-sandbox-unavailable.
 	if len(os.Args) > 1 && os.Args[1] == egress.RelayFlag {
 		os.Exit(egress.Relay(os.Args[2:], os.Stderr))
 	}
@@ -42,21 +35,17 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// repo builds a hermetic git fixture with pinned identity and dates. Each
-// commit gets the next calendar day, so merge dates and blame are stable.
 type repo struct {
 	t   *testing.T
 	dir string
 	day int
 }
 
-// newRepo creates an empty repository on main.
 func newRepo(t *testing.T) *repo {
 	t.Helper()
 	return newRepoAt(t, t.TempDir())
 }
 
-// newRepoAt creates an empty repository on main in dir.
 func newRepoAt(t *testing.T, dir string) *repo {
 	t.Helper()
 	r := &repo{t: t, dir: dir, day: 1}
@@ -64,14 +53,10 @@ func newRepoAt(t *testing.T, dir string) *repo {
 	return r
 }
 
-// date renders the fixture's next pinned commit date.
 func (r *repo) date() string {
 	return time.Date(2024, 1, r.day, 0, 0, 0, 0, time.UTC).Format(gitDateLayout)
 }
 
-// git runs one git command with the pinned identity and the current date.
-// The host's protected config files are pinned too: a runner's own
-// safe.directory must not decide what the fixture repository contains.
 func (r *repo) git(args ...string) string {
 	r.t.Helper()
 	cmd := exec.CommandContext(r.t.Context(), "git", args...)
@@ -88,7 +73,6 @@ func (r *repo) git(args ...string) string {
 	return string(out)
 }
 
-// write writes one file under the repo.
 func (r *repo) write(name, body string) {
 	r.t.Helper()
 	path := filepath.Join(r.dir, filepath.FromSlash(name))
@@ -100,7 +84,6 @@ func (r *repo) write(name, body string) {
 	}
 }
 
-// commit stages everything and commits it, returning the commit id.
 func (r *repo) commit(msg string) string {
 	r.t.Helper()
 	r.git("add", "-A")
@@ -109,7 +92,6 @@ func (r *repo) commit(msg string) string {
 	return r.head()
 }
 
-// merge lands branch with a real merge commit, returning its id.
 func (r *repo) merge(branch, msg string) string {
 	r.t.Helper()
 	r.git("merge", "--no-ff", branch, "-m", msg)
@@ -117,7 +99,6 @@ func (r *repo) merge(branch, msg string) string {
 	return r.head()
 }
 
-// squash squash-merges branch under msg, returning the squash commit id.
 func (r *repo) squash(branch, msg string) string {
 	r.t.Helper()
 	r.git("merge", "--squash", branch)
@@ -126,20 +107,16 @@ func (r *repo) squash(branch, msg string) string {
 	return r.head()
 }
 
-// switchNew creates and switches to branch.
 func (r *repo) switchNew(branch string) {
 	r.t.Helper()
 	r.git("switch", "-qc", branch)
 }
 
-// switchMain switches back to main.
 func (r *repo) switchMain() {
 	r.t.Helper()
 	r.git("switch", "-q", "main")
 }
 
-// gitAllow runs a git command that may fail, reporting whether it succeeded.
-// Its output is discarded: a caller asks a yes/no question about the fixture.
 func (r *repo) gitAllow(args ...string) bool {
 	r.t.Helper()
 	cmd := exec.CommandContext(r.t.Context(), "git", args...)
@@ -153,13 +130,11 @@ func (r *repo) gitAllow(args ...string) bool {
 	return err == nil
 }
 
-// head resolves HEAD to its full id.
 func (r *repo) head() string {
 	r.t.Helper()
 	return stringTrim(r.git("rev-parse", "HEAD"))
 }
 
-// stringTrim removes trailing line endings from git output.
 func stringTrim(s string) string {
 	for len(s) > 0 && (s[len(s)-1] == '\n' || s[len(s)-1] == '\r') {
 		s = s[:len(s)-1]
@@ -167,7 +142,6 @@ func stringTrim(s string) string {
 	return s
 }
 
-// writeGitConfig writes one GIT_CONFIG_GLOBAL target and returns its path.
 func writeGitConfig(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "gitconfig")
@@ -177,16 +151,8 @@ func writeGitConfig(t *testing.T, body string) string {
 	return path
 }
 
-// userEnv returns the environment snapshot the service resolves the user's
-// protected git config from. The host's system and global files are replaced —
-// the system scope with the null device, the global scope with one empty file
-// per test — so a developer's or a runner's own safe.directory cannot decide
-// the result. A test that sets its own value keeps it: override wins.
 func userEnv(t *testing.T, override map[string]string) map[string]string {
 	t.Helper()
-	// The fixture repository sits in the host temp directory; a temp
-	// directory of its own — TMPDIR, or TMP and TEMP on Windows — keeps a
-	// replay's review snapshots apart from it.
 	tmp := t.TempDir()
 	env := map[string]string{
 		"GIT_CONFIG_SYSTEM": os.DevNull,
@@ -197,7 +163,6 @@ func userEnv(t *testing.T, override map[string]string) map[string]string {
 	return env
 }
 
-// runMine runs the service against r over since..until.
 func runMine(t *testing.T, r *repo, since string) *Data {
 	t.Helper()
 	resp, ref := Run(t.Context(), &Request{

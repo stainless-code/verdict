@@ -1,11 +1,5 @@
 package verifycore
 
-// verify --rerun: replay the commands verify-history.json recorded, offline.
-// A recorded command is untrusted input, so it passes the same gate and
-// sandbox rules as any verify run, runs only on the content it ran on, and
-// never gets a broader posture than the run that recorded it: the record can
-// only narrow what the operator's flags and the base controls allow.
-
 import (
 	"cmp"
 	"context"
@@ -24,12 +18,9 @@ import (
 const (
 	codeNoVerifyHistory = "no-verify-history"
 	codePostureBroader  = "posture-broader"
-	// staleExit is the exit a stale result carries: no command ran, so no
-	// reader can take it for a pass.
-	staleExit = -1
+	staleExit           = -1
 )
 
-// rerun replays every recorded check and reports each one's status.
 func rerun(ctx context.Context, req *Request, dir, now string) (*Response, *core.RefusalError) {
 	st := &state{req: req, warnings: append([]string{}, req.Warnings...)}
 	checks, ref := recordedChecks(dir)
@@ -61,8 +52,6 @@ func rerun(ctx context.Context, req *Request, dir, now string) (*Response, *core
 	}, nil
 }
 
-// fold carries the worst status so far, fail over stale over fresh-pass, with
-// the exit and tail of the check that set it.
 func fold(into, one *core.VerifyData) {
 	rank := map[string]int{core.VerifyFreshPass: 0, core.VerifyStale: 1, core.VerifyFail: 2}
 	if rank[one.Status] < rank[into.Status] || (one.Status == into.Status && one.Status != core.VerifyFreshPass) {
@@ -90,7 +79,6 @@ func checkLine(row *core.VerifyCheck) string {
 	return core.Msgf("» rerun %s: %s", checkName(row.Group), row.Status)
 }
 
-// checkName labels a check in lines and refusals.
 func checkName(group string) string {
 	if group == "" {
 		return "patch.json check"
@@ -108,8 +96,6 @@ func rerunNext(status string) string {
 	return "a recorded proof no longer holds — fix, do not claim"
 }
 
-// recordedChecks lists each check's newest executed run: the patch path
-// first, then the deep groups by id.
 func recordedChecks(dir string) ([]core.VerifyRun, *core.RefusalError) {
 	none := &core.RefusalError{Code: codeNoVerifyHistory, Message: core.Msgf(
 		"%s/%s records no verify run to replay — run verdict verify first", dir, HistoryFile)}
@@ -132,8 +118,6 @@ func recordedChecks(dir string) ([]core.VerifyRun, *core.RefusalError) {
 	return checks, nil
 }
 
-// newestExecuted is each check's newest run that executed, the patch path
-// first.
 func newestExecuted(runs []core.VerifyRun) []core.VerifyRun {
 	var checks []core.VerifyRun
 	seen := map[string]bool{}
@@ -147,9 +131,6 @@ func newestExecuted(runs []core.VerifyRun) []core.VerifyRun {
 	return checks
 }
 
-// replayRefusal holds every recorded command to the run's rules before any of
-// them runs: the budget, the command gate, and a posture no broader than the
-// record's.
 func replayRefusal(req *Request, checks []core.VerifyRun) *core.RefusalError {
 	if _, ref := validationTimeout(req.TimeoutRaw); ref != nil {
 		return ref
@@ -165,9 +146,6 @@ func replayRefusal(req *Request, checks []core.VerifyRun) *core.RefusalError {
 	return broaderEnv(req, checks)
 }
 
-// broaderSockets refuses a replay that would open unix sockets a recorded
-// wrapper kept shut. Only the Linux sandbox reads the allowance, and a run
-// recorded under no sandbox, or the network-only one, had them already.
 func broaderSockets(goos string, req *Request, checks []core.VerifyRun) *core.RefusalError {
 	if goos != goosLinux || !req.Sandbox {
 		return nil
@@ -183,16 +161,10 @@ func broaderSockets(goos string, req *Request, checks []core.VerifyRun) *core.Re
 	return socketsRefusal(&checks[shut])
 }
 
-// keptSocketsShut reports a record whose full sandbox shut unix sockets: one
-// recorded before the field existed counts.
 func keptSocketsShut(c *core.VerifyRun) bool {
 	return isolation(c.SandboxMechanism) == isolationFull && !c.SandboxUnixSockets
 }
 
-// socketsWidened refuses a replayed check whose wrapper took the unix socket
-// allowance its record kept shut. [broaderSockets] read the setting before
-// anything ran; this holds the rules each wrapper actually took, so a setting
-// changed since cannot widen a later check.
 func (st *state) socketsWidened(sb *sandbox) *core.RefusalError {
 	if recorded := st.req.replay; recorded != nil && sb.unixSockets() && keptSocketsShut(recorded) {
 		return socketsRefusal(recorded)
@@ -207,7 +179,6 @@ func socketsRefusal(recorded *core.VerifyRun) *core.RefusalError {
 			"record a new run", checkName(recorded.Group), checkName(recorded.Group))}
 }
 
-// broaderEnv refuses an --env-allowlist name no recorded run passed.
 func broaderEnv(req *Request, checks []core.VerifyRun) *core.RefusalError {
 	if ref := validateEnvNames("--env-allowlist", req.EnvAllowlist); ref != nil {
 		return ref
@@ -222,7 +193,6 @@ func broaderEnv(req *Request, checks []core.VerifyRun) *core.RefusalError {
 	return nil
 }
 
-// broaderSandbox refuses flags that would isolate less than the recorded run.
 func broaderSandbox(req *Request, recorded *core.VerifyRun) *core.RefusalError {
 	requested := 0
 	switch {
@@ -243,7 +213,6 @@ func broaderSandbox(req *Request, recorded *core.VerifyRun) *core.RefusalError {
 			"so nothing ran; pass %s", checkName(recorded.Group), recorded.SandboxMechanism, flags)}
 }
 
-// The isolation levels, loosest first.
 const (
 	isolationNetwork = 1
 	isolationFull    = 2
@@ -267,7 +236,6 @@ func knownMechanism(mechanism string) bool {
 	return false
 }
 
-// replayOne runs one recorded check through the same path that recorded it.
 func replayOne(ctx context.Context, req *Request, dir, now string, recorded *core.VerifyRun,
 ) (*Response, *core.RefusalError) {
 	one := *req
@@ -292,14 +260,11 @@ func replayOne(ctx context.Context, req *Request, dir, now string, recorded *cor
 	one.Group, one.Command = recorded.Group, recorded.Command
 	resp, ref := RunGroup(ctx, &one, dir, now)
 	if ref != nil && ref.Code == codeUnknownGroup {
-		// The bundle was re-planned: the recorded group is gone, not passing.
 		return st.staleCheck(ctx, dir, now, "", "the bundle's plan has no group "+recorded.Group+" any more")
 	}
 	return resp, ref
 }
 
-// replayStale answers a replay whose content moved; done is false outside a
-// replay and when the command should run.
 func (st *state) replayStale(ctx context.Context, commander core.Commander, dir, now, tree string,
 ) (*Response, *core.RefusalError, bool) {
 	if st.req.replay == nil {
@@ -316,8 +281,6 @@ func (st *state) replayStale(ctx context.Context, commander core.Commander, dir,
 	return resp, ref, true
 }
 
-// moved says why a replay's content is not what its record, or the bundle,
-// vouches for; "" when it is.
 func (st *state) moved(ctx context.Context, commander core.Commander, dir, tree string,
 ) (string, *core.RefusalError) {
 	if recorded := st.req.replay; tree != recorded.Tree {
@@ -335,8 +298,6 @@ func (st *state) moved(ctx context.Context, commander core.Commander, dir, tree 
 	return "", nil
 }
 
-// staleCheck records that a replay found its content moved. Nothing ran, and
-// the receipt of the run that did is left as it is.
 func (st *state) staleCheck(ctx context.Context, dir, now, tree, reason string) (*Response, *core.RefusalError) {
 	bundle, ref := openBundle(dir)
 	if ref != nil {
@@ -356,8 +317,6 @@ func (st *state) staleCheck(ctx context.Context, dir, now, tree, reason string) 
 	}, nil
 }
 
-// narrow cuts what the base controls and flags would allow down to what the
-// recorded run had.
 func (st *state) narrow(recorded *core.VerifyRun, env, share []string) (keptEnv, keptShare []string) {
 	return st.narrowEnv(recorded.EnvAllowlist, env), st.narrowShare(recorded.Shared, share)
 }
@@ -390,8 +349,6 @@ func (st *state) narrowShare(recorded, now []string) (kept []string) {
 	return kept
 }
 
-// notePosture records how a replay's wrapper and shares differ from the
-// record's; broader ones were refused or withheld before this.
 func (st *state) notePosture(sb *sandbox) {
 	recorded := st.req.replay
 	if recorded == nil {
@@ -423,7 +380,6 @@ func (st *state) differ(what string) {
 	st.warn("posture differs from the recorded run: " + what)
 }
 
-// hasName matches environment names as the platform does.
 func hasName(names []string, name string) bool {
 	windows := runtime.GOOS == "windows"
 	return slices.ContainsFunc(names, func(n string) bool { return envKey(n, windows) == envKey(name, windows) })

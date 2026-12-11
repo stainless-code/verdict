@@ -88,8 +88,6 @@ func segmentIndirection(seg string) string {
 	}
 	rest := words[i+1:]
 	word := strings.Trim(words[i], "()")
-	// A wrapper's own option grammar decides which later word bash runs, so
-	// after one every expansion refuses rather than being guessed apart.
 	if cmdWrappers[word] {
 		return firstIndirect(rest)
 	}

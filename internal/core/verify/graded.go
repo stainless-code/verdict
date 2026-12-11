@@ -10,13 +10,10 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// minHeadLen is the shortest head sha the graded commit is looked up by.
 const minHeadLen = 7
 
-// GradedTree reads the tree id of the content a bundle grades: the tree
-// fetch-local captured for a local bundle, the head commit's tree otherwise.
-// gap names why it is unknown. err is set only when ctx ended, which stops
-// the run instead of reading as a gap.
+// GradedTree reads the tree id of the content a bundle grades; gap names
+// why it is unknown.
 func GradedTree(ctx context.Context, cmdr core.Commander, root, dir string, local bool, head string,
 ) (tree, gap string, err error) {
 	if local {
@@ -42,8 +39,6 @@ func BundleGradedTree(ctx context.Context, cmdr core.Commander, root, dir string
 	return GradedTree(ctx, cmdr, root, dir, local, readcommon.OpenBundle(dir).Head())
 }
 
-// commitGap names why the graded commit's tree is unknown ("" when it is
-// known).
 func commitGap(head string, err error) string {
 	switch {
 	case errors.Is(err, contenttree.ErrUnresolved):

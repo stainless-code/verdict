@@ -1,10 +1,6 @@
 // Package readycore is the ready verb's domain service: the readiness
 // advisory over live PR state (checks, threads, draft/conflict,
-// description). Advisory runs exit 0; --check exits 0 when the
-// recommendation is review. All gh reads go through the injected
-// commander; the probe stderr stages beside the bundle as an owner-only
-// sidecar. internal/ready owns argv parsing, progress routing, envelope
-// rendering, and exit mapping.
+// description).
 package readycore
 
 import (
@@ -32,9 +28,7 @@ import (
 )
 
 // Request carries the resolved ready invocation: the shared read runtime
-// plus the --check gate flag. Check is the CLI's exit gate alone, so it stays
-// out of the MCP tool schema (`json:"-"`): the MCP tool is the advisory read,
-// like report, and cannot fail an exit.
+// plus the --check gate flag.
 type Request struct { //nolint:govet // field grouping documents the request surface
 	core.ReadRequest
 	WaitFor     string `enum:"build" json:"wait_for"`
@@ -46,8 +40,7 @@ type Request struct { //nolint:govet // field grouping documents the request sur
 }
 
 // Response carries the completed advisory: the envelope fields, the gate
-// outcome, and the typed data profile. Human lines stream live through the
-// runtime progress observer, so the response carries no rendered lines.
+// outcome, and the typed data profile.
 type Response struct { //nolint:govet // field grouping documents the response surface
 	Repo       string
 	Pr         string
@@ -56,11 +49,10 @@ type Response struct { //nolint:govet // field grouping documents the response s
 	Warnings   []string
 	Data       *Data
 	Ready      bool
-	GateFailed bool // --check failed: the recommendation is not review
+	GateFailed bool
 }
 
-// Data is the ready verb's --json data profile. Field order is the published
-// jq construction order.
+// Data is the ready verb's --json data profile.
 type Data struct { //nolint:govet // field order is the published property order
 	Wait             *WaitData
 	Ready            bool
@@ -145,7 +137,6 @@ const (
 	recReview = "review"
 )
 
-// The blocker kinds the reviewer owes rather than the author.
 const (
 	kindProfileWork        = "profile-work"
 	kindCompliancePending  = "compliance-pending"
@@ -154,9 +145,6 @@ const (
 	kindComplianceConflict = "compliance-conflict"
 )
 
-// kindStoreUnreadable is a findings store that exists but cannot be read.
-// record and post refuse the same store, so neither the author nor the review
-// can clear it: an operator restores or removes the file.
 const kindStoreUnreadable = "store-unreadable"
 
 const hashSep = "#"
@@ -198,9 +186,6 @@ func (st *state) warn(msg string) {
 	st.req.Warn(msg)
 }
 
-// human prints one line of the human surface. A blocker quotes a path, a
-// clause, or a check name a stranger chose, and the envelope keeps those raw,
-// so the fold lives here: a newline in a value cannot forge a second line.
 func (st *state) human(line string) {
 	if st.req.Runtime != nil {
 		st.req.Human(untrusted.Line(line))
@@ -237,11 +222,6 @@ func (st *state) runtime() *core.Runtime {
 	return st.req.Runtime
 }
 
-// finish builds the response. The --check gate follows the recommendation, not
-// the blocker list: it guards the review, so a blocker only the review can
-// clear (its own pending check, owed work) must not stop the review from
-// running. Ready keeps its full meaning; a recommendation not set fails the
-// gate.
 func (st *state) finish() *Response {
 	st.emitHuman()
 	next := "nudge the author instead of reviewing"
@@ -346,10 +326,6 @@ func githubLive(ctx context.Context, st *state, dir string) *core.RefusalError {
 	return nil
 }
 
-// applyLive folds the canonical live map into the advisory: the stale
-// warning, the draft/mergeable/state reads, and the unknown-mergeability
-// warning. Both hosts decode onto the same keys first, so this tail runs
-// once for either provider.
 func applyLive(st *state, dir string) {
 	fetched := readcommon.PrField(dir, readyHeadSHA)
 	liveHead := liveString(st.live, keyHeadRefOid)
@@ -476,16 +452,14 @@ func isSpaceByte(c byte) bool {
 	}
 }
 
-// githubChecks tallies the head's checks. A read that did not answer is an
-// error: it must never count as a head with no checks.
 func githubChecks(ctx context.Context, st *state) error {
+	// gh exits non-zero over a failing or pending check, with the list written.
 	stdout, stderr, ok := coreexec.Gh(ctx, st.commander(), "pr", "checks", st.pr, "--repo", st.repo,
 		"--json", "bucket,name,state")
 	if !ok && githubNoChecks(stderr) {
 		return nil
 	}
 	list, read := checkRows(stdout)
-	// gh exits non-zero over a failing or pending check, with the list written.
 	if !read || !ok && len(list) == 0 {
 		return unreadChecks(stderr)
 	}
@@ -504,7 +478,6 @@ func githubNoChecks(stderr string) bool {
 	return strings.Contains(stderr, "no checks reported") || strings.Contains(stderr, "no required checks reported")
 }
 
-// ciReadError is a CI read the advisory cannot trust.
 type ciReadError string
 
 func (e ciReadError) Error() string { return string(e) }
@@ -521,8 +494,6 @@ func unknownChecksBlocker(err error) Blocker {
 	}
 }
 
-// appendCIFailing records the failing-check blocker once the tally is
-// final. Both hosts render the same kind, detail shape, and action.
 func appendCIFailing(st *state, failNames []string) {
 	if st.ciFail > 0 {
 		st.blockers = append(st.blockers, Blocker{
@@ -542,8 +513,6 @@ func countFailBucket(st *state, m map[string]any, failNames []string) []string {
 	return append(failNames, checkName(m))
 }
 
-// checkRows reads one or more pages of check objects. Anything else is not a
-// short list, it is no answer.
 func checkRows(raw string) ([]map[string]any, bool) {
 	docs, err := jq.DecodeSlurp(strings.NewReader(raw))
 	if err != nil || len(docs) == 0 {
@@ -582,8 +551,6 @@ func checkName(m map[string]any) string {
 	return jq.R(v)
 }
 
-// liveThreads counts the review threads through the read and the rule every
-// gate shares.
 func liveThreads(ctx context.Context, st *state) *core.RefusalError {
 	threads, _, err := postcore.HostThreads(ctx, st.commander(), st.env(), st.provider, st.repo, st.pr)
 	if err != nil {
@@ -597,9 +564,6 @@ func liveThreads(ctx context.Context, st *state) *core.RefusalError {
 	return nil
 }
 
-// applyThreadCounts folds an open/malformed thread tally into the
-// advisory: the fail-closed warning and the open-threads blocker. Both
-// hosts count first, so this tail runs once for either provider.
 func applyThreadCounts(st *state, open, malformed int) {
 	if malformed > 0 {
 		st.warn(strconv.Itoa(malformed) + " live thread node(s) carry no readable resolution state " +
@@ -615,10 +579,6 @@ func applyThreadCounts(st *state, open, malformed int) {
 	}
 }
 
-// loadPolicyCompliance evaluates captured requirements for the saved head:
-// blockers fail readiness, pending or unverified work stays unknown, and an
-// absent typed policy invents no blocker for legacy reads. It never appends
-// an outcome or executes a command.
 func loadPolicyCompliance(st *state, dir string) {
 	execution := panelcore.CheckExecution(dir, nil)
 	defer st.retainExecutionGap(execution)
@@ -647,9 +607,6 @@ func loadPolicyCompliance(st *state, dir string) {
 	}
 }
 
-// unreadableStore says why a findings store could not be read. No store yet is
-// no problem: nothing has been recorded, which is no findings, not unknown
-// ones.
 func unreadableStore(err error) string {
 	if err == nil {
 		return ""
@@ -685,9 +642,6 @@ func (st *state) retainCrossClause(execution *panelcore.Execution, rs *config.Ru
 	}
 }
 
-// requiredProfileGaps reads captured profile work readiness must reflect: a
-// deep group without a current validation receipt, and a capped group without
-// usable lens attestation. Reads never execute and never append outcomes.
 func requiredProfileGaps(st *state, dir string) []string {
 	if st.policy == nil || !st.policy.HasPolicy {
 		return nil
@@ -708,10 +662,6 @@ func requiredProfileGaps(st *state, dir string) []string {
 	return gaps
 }
 
-// policyFindings adapts stored entries to the compliance view.
-// policyFindings adapts the stored findings to the compliance view, skipping
-// entries whose quote standing is not verified: an unverified finding never
-// blocks readiness, the same way it never blocks a post.
 func policyFindings(entries []any) []config.FindingView {
 	out := make([]config.FindingView, 0, len(entries))
 	for _, entry := range entries {
@@ -728,10 +678,6 @@ func policyFindings(entries []any) []config.FindingView {
 	return out
 }
 
-// unknownComplianceBlocker names what could not be read. A refused findings
-// store carries its own refusal under its own kind, because neither re-fetching
-// nor reviewing rebuilds it; a capture that does not verify is the fetch's to
-// redo.
 func unknownComplianceBlocker(storeProblem string) Blocker {
 	if storeProblem != "" {
 		return Blocker{
@@ -772,19 +718,12 @@ func computeReadiness(st *state) {
 	}
 }
 
-// reviewerKinds are the blockers only the review side can clear: owed review
-// work, a capture to re-fetch, an exclusion to settle. Nudging the author over
-// them points at the wrong person.
 var reviewerKinds = []string{
 	kindProfileWork, kindCompliancePending, kindReviewInsufficient, kindComplianceUnknown, kindComplianceConflict,
 }
 
-// nobodyKinds are the blockers neither the author nor the review can clear: a
-// signal nobody could read, a findings store record and post refuse. The
-// advice is to wait, so the --check gate fails before the review is spent.
 var nobodyKinds = []string{kindSignalUnknown, kindStoreUnreadable}
 
-// authorOwned reports whether any blocker is the author's to clear.
 func authorOwned(blockers []Blocker) bool {
 	return slices.ContainsFunc(blockers, func(b Blocker) bool {
 		return !nobodyOwned(b) && !slices.Contains(reviewerKinds, b.Kind)
@@ -795,9 +734,6 @@ func nobodyOwned(b Blocker) bool { return slices.Contains(nobodyKinds, b.Kind) }
 
 func signalUnknown(b Blocker) bool { return b.Kind == kindSignalUnknown }
 
-// appendComplianceBlocker makes the captured policy part of readiness: a
-// blocking finding, pending required check, unverified capture, or unreadable
-// store is a blocker, never a pass.
 func appendComplianceBlocker(st *state) {
 	comp := st.policy
 	if comp == nil || !comp.HasPolicy {

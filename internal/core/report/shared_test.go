@@ -9,7 +9,6 @@ import (
 	reportcore "github.com/stainless-code/verdict/internal/core/report"
 )
 
-// revalidatedFinding is a finding a VERIFIED claim citing `npm test` flipped.
 const revalidatedFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,` +
 	`"anchored":true,"body":"Usable body here with enough substance.","suggestion":null,` +
 	`"inBounds":true,"rigor":"walked","severity":"important","category":"bug",` +
@@ -17,18 +16,12 @@ const revalidatedFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"addressed","rationale":"",` +
 	`"history":[{"at":"2026-01-01T00:00:00Z","event":"addressed","actor":"revalidator","note":"npm test","sha":"aaaaaaa"}]}`
 
-// sharedReceipt is a passing verify receipt for `npm test` that shared
-// node_modules into its snapshot.
 const sharedReceipt = `{"schema_version":"2","command":"npm test","tree":"` +
 	`eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","at":"2026-01-01T00:00:00Z",` +
 	`"shared":["node_modules"],"exit":0,"timed_out":false}`
 
 const evidenceSatisfied = "evidence checks satisfied (0 quotes verified, 0/0 hunks receipted, 0/0 spec items checked)"
 
-// TestEvidenceGateNamesTheSharedDirectoriesBehindAVerifiedClaim makes the
-// trust trade-off legible where the gate reports: the receipt behind a
-// VERIFIED claim depended on shared directories, so the evidence detail names
-// them. It is information only: the dimension and the gate still pass.
 func TestEvidenceGateNamesTheSharedDirectoriesBehindAVerifiedClaim(t *testing.T) {
 	req := fixture(t, "["+revalidatedFinding+"]")
 	writeFile(t, ".verdict/state/5101/verify-receipt.json", sharedReceipt)
@@ -42,8 +35,6 @@ func TestEvidenceGateNamesTheSharedDirectoriesBehindAVerifiedClaim(t *testing.T)
 	}
 }
 
-// TestEvidenceGateLeavesASharedReceiptNoClaimUsedUnnamed keeps the note to
-// receipts a VERIFIED claim actually rests on.
 func TestEvidenceGateLeavesASharedReceiptNoClaimUsedUnnamed(t *testing.T) {
 	req := fixture(t, "[]")
 	writeFile(t, ".verdict/state/5101/verify-receipt.json", sharedReceipt)
@@ -52,8 +43,6 @@ func TestEvidenceGateLeavesASharedReceiptNoClaimUsedUnnamed(t *testing.T) {
 	}
 }
 
-// evidenceGate runs the gate at the important tier and returns its evidence
-// dimension and whether the gate failed.
 func evidenceGate(t *testing.T, req core.ReadRequest) (core.GateDimension, bool) {
 	t.Helper()
 	resp, ref := reportcore.Run(context.Background(), &reportcore.Request{

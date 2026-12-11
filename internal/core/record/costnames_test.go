@@ -13,10 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// costNameCase is one --cost-names repair over a temp-dir bundle. want holds
-// the files the pass must leave behind, as literal JSON: the expectation is
-// independent of the repair's own encoder, so a reordering or a dropped
-// count fails even when the names are right.
 type costNameCase struct {
 	files     map[string]string
 	want      map[string]string
@@ -28,9 +24,6 @@ type costNameCase struct {
 	dryRun    bool
 }
 
-// TestNameCostModels pins one repair per cost-record shape: naming,
-// agreement, contradiction, the object shape, unequal counts, dry runs, and
-// the per-chunk pass — each with the exact bytes the file must hold after.
 func TestNameCostModels(t *testing.T) {
 	cases := []costNameCase{
 		{
@@ -294,9 +287,6 @@ func TestNameCostModels(t *testing.T) {
 	}
 }
 
-// runCostNameCase builds one fixture bundle, runs the pass, and asserts the
-// count, the refusal, and the exact bytes left on disk — then proves the
-// second pass changes nothing and does not refuse.
 func runCostNameCase(t *testing.T, tc *costNameCase) {
 	t.Helper()
 	dir := t.TempDir()
@@ -318,8 +308,6 @@ func runCostNameCase(t *testing.T, tc *costNameCase) {
 	}
 }
 
-// checkCostRefusal asserts the refusal the case expects, and that a refusal
-// always carries a message the operator can act on.
 func checkCostRefusal(t *testing.T, tc *costNameCase, named int, ref *core.RefusalError) {
 	t.Helper()
 	checkRefusalCode(t, tc.wantCode, named, ref)
@@ -331,7 +319,6 @@ func checkCostRefusal(t *testing.T, tc *costNameCase, named int, ref *core.Refus
 	}
 }
 
-// checkRefusalCode compares the refusal a case got with the one it expects.
 func checkRefusalCode(t *testing.T, wantCode string, named int, ref *core.RefusalError) {
 	t.Helper()
 	if wantCode == "" {
@@ -351,7 +338,6 @@ func checkRefusalCode(t *testing.T, wantCode string, named int, ref *core.Refusa
 	}
 }
 
-// checkCostFiles compares each file against its literal expectation.
 func checkCostFiles(t *testing.T, dir string, want map[string]string) {
 	t.Helper()
 	for name, body := range want {
@@ -362,8 +348,6 @@ func checkCostFiles(t *testing.T, dir string, want map[string]string) {
 	}
 }
 
-// TestNameCostModelsNoCostFile pins an absent record as nothing to do: the
-// repair never creates a cost file to have something to name.
 func TestNameCostModelsNoCostFile(t *testing.T) {
 	named, _, found, ref := NameCostModels(t.TempDir(), []string{"lead"}, false)
 	if ref != nil {
@@ -377,8 +361,6 @@ func TestNameCostModelsNoCostFile(t *testing.T) {
 	}
 }
 
-// canonical renders JSON the way the comparison needs it: key order dropped,
-// numbers preserved as their source literal.
 func canonical(t *testing.T, body string) string {
 	t.Helper()
 	doc, err := jq.Decode([]byte(body))
@@ -410,8 +392,6 @@ func readCostFile(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// TestNameCostModelsFullyNamedDocument pins a fully named record as a
-// byte-level no-op, so a re-run cannot rewrite a record it did not repair.
 func TestNameCostModelsFullyNamedDocument(t *testing.T) {
 	dir := t.TempDir()
 	body := `{"models":[{"name":"lead","model":"m1","input":1},{"name":"lens-1","model":"m2","input":2}]}`
@@ -423,15 +403,11 @@ func TestNameCostModelsFullyNamedDocument(t *testing.T) {
 	if entries != 2 {
 		t.Fatalf("a no-op on a two-entry record must still report 2 entries, got %d", entries)
 	}
-	// Byte equality, not a decoded comparison: a decoded comparison passes while
-	// the pass re-emits the file as pretty JSON, which a no-op must not do.
 	if got := readCostFile(t, filepath.Join(dir, readcommon.CostFile)); got != body {
 		t.Fatalf("a no-op pass rewrote the file:\n got %s\nwant %s", got, body)
 	}
 }
 
-// TestNameCostModelsRefusesNameOutsidePanel pins a name the panel does not
-// list as a contradiction, not as something to overwrite.
 func TestNameCostModelsRefusesNameOutsidePanel(t *testing.T) {
 	dir := t.TempDir()
 	writeCostFile(t, filepath.Join(dir, readcommon.CostFile),
@@ -442,8 +418,6 @@ func TestNameCostModelsRefusesNameOutsidePanel(t *testing.T) {
 	}
 }
 
-// TestPinnedPanelReadsResolvedDefaults pins the panel source: the resolved
-// defaults a bundle recorded at fetch time, empty when it pinned none.
 func TestPinnedPanelReadsResolvedDefaults(t *testing.T) {
 	dir := t.TempDir()
 	writeCostFile(t, filepath.Join(dir, "run.json"),
@@ -462,9 +436,6 @@ func TestPinnedPanelReadsResolvedDefaults(t *testing.T) {
 	}
 }
 
-// TestWrittenFiles pins the mid-pass failure sentence: an operator resuming a
-// half-written pass needs the files that already landed, not a promise that
-// some were kept.
 func TestWrittenFiles(t *testing.T) {
 	if got := writtenFiles(nil); got != "" {
 		t.Fatalf("a failure before any write must add no clause at all, got %q", got)
@@ -479,9 +450,6 @@ func TestWrittenFiles(t *testing.T) {
 	}
 }
 
-// TestCostNameWarning pins what the pass tells the operator, including the
-// three no-op cases a user can reach: no record, a record with no entries, and
-// entries that already carry their seat's name.
 func TestCostNameWarning(t *testing.T) {
 	cases := []struct {
 		want           string
@@ -502,10 +470,6 @@ func TestCostNameWarning(t *testing.T) {
 	}
 }
 
-// TestNameCostModelsPreservesModTime pins the stamp the measured-usage join
-// reads: the reader attaches the session whose window brackets a cost file's
-// mtime, so a repair that resets it can drop a paid measurement and price the
-// run from its estimate instead.
 func TestNameCostModelsPreservesModTime(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, readcommon.CostFile)
@@ -533,10 +497,6 @@ func TestNameCostModelsPreservesModTime(t *testing.T) {
 	}
 }
 
-// TestNameCostModelsRefusesOversizeRewrite pins the reader's cap at write time:
-// pretty-printing and the added names can grow a near-cap record past the
-// 8 MiB the spend reader accepts, which would turn a successful repair into a
-// record `report --cost` cannot price.
 func TestNameCostModelsRefusesOversizeRewrite(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, readcommon.CostFile)
@@ -554,11 +514,6 @@ func TestNameCostModelsRefusesOversizeRewrite(t *testing.T) {
 	}
 }
 
-// TestPlanCostNamesRefusesOversizeAtPlanTime pins where the cap is checked:
-// planning runs before `record` merges, so a rewrite that would grow the record
-// past the reader's cap must refuse there. Checking at write time let the
-// dry run promise a repair the real run could not make, and let the merge land
-// a findings.json the refusal then left behind.
 func TestPlanCostNamesRefusesOversizeAtPlanTime(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, readcommon.CostFile)
@@ -579,9 +534,6 @@ func TestPlanCostNamesRefusesOversizeAtPlanTime(t *testing.T) {
 	}
 }
 
-// TestPlanCostNamesRefusesOverCapRead pins the read cap on the naming pass:
-// every other cost.json reader refuses input past the cap, so this one must
-// too rather than decoding a file `report --cost` calls unreadable.
 func TestPlanCostNamesRefusesOverCapRead(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, readcommon.CostFile)
@@ -600,10 +552,6 @@ func TestPlanCostNamesRefusesOverCapRead(t *testing.T) {
 	}
 }
 
-// TestPlanCostNamesAcceptsAgreeingScopes pins the false conflict: when the
-// defaults pin nothing, scopes that pin the same panel agree on the one panel
-// that named the run, and every record gets the whole panel regardless of the
-// scope it came from. Refusing them claimed a disagreement that never existed.
 func TestPlanCostNamesAcceptsAgreeingScopes(t *testing.T) {
 	dir := t.TempDir()
 	writeCostFile(t, filepath.Join(dir, readcommon.CostFile), `{"models":[{"input":1},{"input":2}]}`)
@@ -627,8 +575,6 @@ func TestPlanCostNamesAcceptsAgreeingScopes(t *testing.T) {
 	applyAndCheckNames(t, pass.plans, filepath.Join(dir, readcommon.CostFile), "lead", "lens-1")
 }
 
-// applyAndCheckNames applies one planned pass and asserts the record ends up
-// carrying each seat name, in order.
 func applyAndCheckNames(t *testing.T, plans []CostNamePlan, path string, seats ...string) {
 	t.Helper()
 	named, ref := ApplyCostNames(plans, false)
@@ -646,10 +592,6 @@ func applyAndCheckNames(t *testing.T, plans []CostNamePlan, path string, seats .
 	}
 }
 
-// TestNameCostModelsRefusesWhenRecordChangedAfterPlanning pins the write guard:
-// a producer that finishes a cost update between planning and writing would be
-// overwritten by the older snapshot, and the run would still report that no
-// token count changed. The repair refuses and keeps the newer bytes.
 func TestNameCostModelsRefusesWhenRecordChangedAfterPlanning(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, readcommon.CostFile)
@@ -669,8 +611,6 @@ func TestNameCostModelsRefusesWhenRecordChangedAfterPlanning(t *testing.T) {
 	}
 }
 
-// oversizeCostFixture builds a record that fits under the reader's cap and
-// grows past it once every entry takes a name, with the panel that names them.
 func oversizeCostFixture(t *testing.T) (body string, panel []string) {
 	t.Helper()
 	entries := make([]string, 3000)
@@ -694,10 +634,6 @@ func oversizeCostFixture(t *testing.T) (body string, panel []string) {
 	return body, panel
 }
 
-// TestPlanCostNamesRefusesScopedPanel pins the attribution guard: a cost record
-// does not say which scope wrote it, so when the resolved scopes pin panels
-// that differ from the defaults, one pinned list would name another panel's
-// seats. The bare flag refuses; the operator passes the panel that ran.
 func TestPlanCostNamesRefusesScopedPanel(t *testing.T) {
 	dir := t.TempDir()
 	writeCostFile(t, filepath.Join(dir, readcommon.CostFile), `{"models":[{"input":1},{"input":2}]}`)
@@ -714,7 +650,6 @@ func TestPlanCostNamesRefusesScopedPanel(t *testing.T) {
 	} else if !strings.Contains(ref.Message, "web") || !strings.Contains(ref.Message, "lens-9") {
 		t.Fatalf("message = %q, want the scope and its panel named", ref.Message)
 	}
-	// The explicit list is the escape hatch: it attributes the record on purpose.
 	st.req.Flags.CostPanel = []string{"lead", "lens-9"}
 	pass, ref := st.planCostNames(dir)
 	if ref != nil {

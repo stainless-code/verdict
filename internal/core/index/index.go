@@ -1,9 +1,7 @@
 // Package indexcore is the index verb's domain service: it builds a Go,
 // TypeScript, JavaScript, and Python index from a git tree, stores it under
 // .verdict/index/ keyed by tree SHA and content-addressed shards, and answers
-// caller queries. Go files are parsed with go/parser and go/ast; the other
-// languages are read by the lexical scanners in scan_ts.go and scan_py.go.
-// internal/index owns argv parsing, envelope rendering, and exit mapping.
+// caller queries.
 package indexcore
 
 import (
@@ -52,7 +50,6 @@ const (
 	MaxCommitWindow        = 100000
 )
 
-// Shipped index caps.
 const (
 	defaultFiles       = 20000
 	defaultFileBytes   = 1 << 20
@@ -62,7 +59,6 @@ const (
 	defaultRefsPerFile = 5000
 )
 
-// Refusal codes and resolutions this package emits.
 const (
 	codeBadFlags         = "bad-flags"
 	codeIndexCapped      = "index-capped"
@@ -152,7 +148,7 @@ type Data struct { //nolint:govet // field order is the published property order
 	Depth          int
 	Callers        int
 	Unresolved     int
-	Languages      []LangRow // build only
+	Languages      []LangRow
 	Rows           []Row
 	Truncated      int
 	Kept           []string
@@ -232,9 +228,6 @@ type state struct {
 	trust    []string
 }
 
-// limits resolves the caps: the repository's typed index section first, then
-// any injected override.
-//
 //nolint:revive // the cap override matrix reads as one block
 func (st *state) limits() (Limits, *core.RefusalError) {
 	l := DefaultLimits()
@@ -266,7 +259,6 @@ func (st *state) limits() (Limits, *core.RefusalError) {
 	return l, nil
 }
 
-// loadConfigLimits overlays the repository's typed index caps when present.
 func (st *state) loadConfigLimits(l *Limits) *core.RefusalError {
 	raw, err := os.ReadFile(filepath.Join(st.sourceRoot(), config.VerdictDir, "config.json"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -286,7 +278,6 @@ func (st *state) loadConfigLimits(l *Limits) *core.RefusalError {
 	return nil
 }
 
-// applyIndexCaps copies the non-nil typed caps onto l.
 func applyIndexCaps(l *Limits, caps *core.ConfigIndex) {
 	if caps.Files != nil {
 		l.Files = *caps.Files

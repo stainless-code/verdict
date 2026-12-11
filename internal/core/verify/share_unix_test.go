@@ -26,19 +26,12 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// shareBase is the PR base the fixture's controls snapshot is pinned to.
 const shareBase = "abcdef1234567890abcdef1234567890abcdef12"
 
-// shareBundle is the fixture's patch bundle, relative to the checkout.
 const shareBundle = ".verdict/state/5201"
 
-// stubScript is what the fixture installs at node_modules/.bin/stub.
 const stubScript = "#!/bin/sh\necho stub-ran\n"
 
-// shareCheckout makes a fresh checkout the working directory: one committed
-// file, a committed .gitignore that ignores node_modules, an installed
-// node_modules/.bin/stub, and a patch bundle running vcmd whose base
-// configuration is cfg.
 func shareCheckout(t *testing.T, cfg, vcmd string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -64,8 +57,6 @@ func writeShareFile(t *testing.T, path, body string, mode os.FileMode) {
 	}
 }
 
-// writeBaseConfig pins body as the bundle's base-snapshotted
-// .verdict/config.json, as fetch would.
 func writeBaseConfig(t *testing.T, bundleDir, body string) {
 	t.Helper()
 	testkit.WriteFile(t, filepath.Join(bundleDir, "controls", "config.json"), body)
@@ -77,7 +68,6 @@ func writeBaseConfig(t *testing.T, bundleDir, body string) {
 	testkit.WriteFile(t, filepath.Join(bundleDir, "PR.json"), `{"baseRefOid":"`+shareBase+`"}`)
 }
 
-// shareConfig is a base configuration sharing the listed entries.
 func shareConfig(entries ...string) string {
 	quoted := make([]string, 0, len(entries))
 	for _, e := range entries {
@@ -86,8 +76,6 @@ func shareConfig(entries ...string) string {
 	return `{"schema_version":"1","verify":{"share":[` + strings.Join(quoted, ",") + `]}}`
 }
 
-// shareRequest runs the real watchdog and git, with a pinned HOME and
-// account home so the sandbox's credential table stays inside the test.
 func shareRequest(t *testing.T, sandboxed bool) *Request {
 	t.Helper()
 	req := &Request{
@@ -102,8 +90,6 @@ func shareRequest(t *testing.T, sandboxed bool) *Request {
 	return req
 }
 
-// requireHostSandbox keeps the sandboxed leg on the shipped mechanism, never
-// a stub: sandbox-exec on macOS, a working bubblewrap on Linux.
 func requireHostSandbox(t *testing.T) {
 	t.Helper()
 	switch runtime.GOOS {
@@ -122,14 +108,9 @@ func requireHostSandbox(t *testing.T) {
 	}
 }
 
-// shareProbe runs the shared stub, then tries to write into the shared
-// directory and reports which way it went.
 const shareProbe = `node_modules/.bin/stub && if (printf x > node_modules/planted) 2>/dev/null; ` +
 	`then echo WROTE; else echo DENIED; fi`
 
-// TestSandboxedShareRunsTheStubButDeniesWrites is the case verify.share
-// exists for: under --sandbox the command executes a dependency the checkout
-// installed, cannot write into it, and the receipt names what it shared.
 func TestSandboxedShareRunsTheStubButDeniesWrites(t *testing.T) {
 	requireHostSandbox(t)
 	root := shareCheckout(t, shareConfig("node_modules"), shareProbe)
@@ -149,9 +130,6 @@ func TestSandboxedShareRunsTheStubButDeniesWrites(t *testing.T) {
 	requireHumanLine(t, req, "» verified with shared directories: node_modules (read-only under --sandbox)")
 }
 
-// TestUnsandboxedShareLinksTheDirectory proves the unsandboxed shape: the
-// stub runs through the link, the receipt names the share, and removing the
-// snapshot never follows the link into the checkout.
 func TestUnsandboxedShareLinksTheDirectory(t *testing.T) {
 	root := shareCheckout(t, shareConfig("node_modules"), "node_modules/.bin/stub")
 	req := shareRequest(t, false)
@@ -177,7 +155,6 @@ func TestUnsandboxedShareLinksTheDirectory(t *testing.T) {
 	}
 }
 
-// requireHumanLine finds line among the run's streamed human lines.
 func requireHumanLine(t *testing.T, req *Request, line string) {
 	t.Helper()
 	c, ok := req.Progress.(*testkit.Collector)
@@ -186,9 +163,6 @@ func requireHumanLine(t *testing.T, req *Request, line string) {
 	}
 }
 
-// TestShareOfAMissingDirectoryWarnsAndRunsClean keeps a fresh clone usable:
-// an entry the checkout has not installed is skipped with a warning, and the
-// receipt records nothing shared.
 func TestShareOfAMissingDirectoryWarnsAndRunsClean(t *testing.T) {
 	shareCheckout(t, shareConfig(".venv"), "test ! -e .venv")
 	resp, ref := Run(t.Context(), shareRequest(t, false))
@@ -204,11 +178,6 @@ func TestShareOfAMissingDirectoryWarnsAndRunsClean(t *testing.T) {
 	requireSharedRecorded(t, resp, nil)
 }
 
-// TestShareRefusesEntriesThatAreNotIgnoredCheckoutDirectories proves every
-// refusal leaves nothing run and no receipt: an entry that holds tracked
-// content, one git does not ignore, one that resolves outside the checkout
-// or onto tracked content through a link, and the spellings the base
-// configuration itself rejects.
 func TestShareRefusesEntriesThatAreNotIgnoredCheckoutDirectories(t *testing.T) {
 	for _, tc := range []shareRefusalCase{
 		{name: "tracked", entry: "vendor", want: "holds tracked content", plant: plantTrackedVendor},
@@ -277,8 +246,6 @@ func plantLinkOntoTracked(t *testing.T, root string) {
 	mustShareFS(t, os.Symlink("src", filepath.Join(root, "node_modules")))
 }
 
-// TestSweepNeverFollowsASharedLink strands a snapshot holding a share's link
-// and sweeps it: the snapshot goes, the checkout's directory stays whole.
 func TestSweepNeverFollowsASharedLink(t *testing.T) {
 	root := shareCheckout(t, shareConfig("node_modules"), "true")
 	tmp := t.TempDir()
@@ -306,8 +273,6 @@ func requireSharedRecorded(t *testing.T, resp *Response, want []string) {
 	}
 }
 
-// requireStubIntact proves cleanup left the checkout's shared directory as
-// the fixture installed it.
 func requireStubIntact(t *testing.T, root string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(root, "node_modules", ".bin", "stub"))
@@ -327,11 +292,6 @@ func mustShareFS(t *testing.T, err error) {
 	}
 }
 
-// TestBwrapBindsSharesReadOnlyOverTheRoot pins the Linux shape: each share is
-// a read-only bind of the held directory (descriptor 3 onward, in share
-// order) at its place in the reviewed root, after the root's writable bind
-// (a bind before it would be covered) and before the credential masks, which
-// must still win.
 func TestBwrapBindsSharesReadOnlyOverTheRoot(t *testing.T) {
 	root, home, target := gitRoot(t), t.TempDir(), t.TempDir()
 	home, err := filepath.EvalSymlinks(home)
@@ -357,11 +317,6 @@ func TestBwrapBindsSharesReadOnlyOverTheRoot(t *testing.T) {
 	}
 }
 
-// TestShareBindHoldsTheCheckedDirectoryAcrossASwap closes the window between
-// the checks and the bind: once a share is checked, something in the
-// checkout renames the directory away and puts a link to a credential
-// directory in its place. bwrap must still bind the directory that was
-// checked, never what the path names now.
 func TestShareBindHoldsTheCheckedDirectoryAcrossASwap(t *testing.T) {
 	root := shareCheckout(t, shareConfig("node_modules"), "true")
 	checked, err := os.Stat(filepath.Join(root, "node_modules"))
@@ -387,8 +342,6 @@ func TestShareBindHoldsTheCheckedDirectoryAcrossASwap(t *testing.T) {
 	}
 }
 
-// bindSource is the directory the wrapper binds at dest: the inherited
-// descriptor for a descriptor bind, the path for a path bind.
 func bindSource(t *testing.T, sb *sandbox, dest string) os.FileInfo {
 	t.Helper()
 	for i := 0; i+2 < len(sb.prefix); i++ {
@@ -414,9 +367,6 @@ func bindSource(t *testing.T, sb *sandbox, dest string) os.FileInfo {
 	return nil
 }
 
-// TestShareRefusesATrackedDirectoryUnderAnotherCase keeps the tracked check
-// as case-blind as check-ignore: on a case-insensitive filesystem VENDOR is
-// the vendor directory git tracks a file in, so sharing it refuses.
 func TestShareRefusesATrackedDirectoryUnderAnotherCase(t *testing.T) {
 	root := shareCheckout(t, shareConfig("VENDOR"), "touch ran")
 	if _, err := os.Stat(filepath.Join(root, "F")); err != nil {
@@ -432,9 +382,6 @@ func TestShareRefusesATrackedDirectoryUnderAnotherCase(t *testing.T) {
 	}
 }
 
-// TestSandboxRefusesAShareHoldingACredential proves a shared directory that is,
-// holds, or sits in a credential location refuses: bwrap shows it under the
-// snapshot, a name no credential mount covers.
 func TestSandboxRefusesAShareHoldingACredential(t *testing.T) {
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -452,7 +399,6 @@ func TestSandboxRefusesAShareHoldingACredential(t *testing.T) {
 	}
 }
 
-// openShare makes rel below base and holds it open as a share of that name.
 func openShare(t *testing.T, base, rel string) sharedDir {
 	t.Helper()
 	path := filepath.Join(base, filepath.FromSlash(rel))
@@ -463,9 +409,6 @@ func openShare(t *testing.T, base, rel string) sharedDir {
 	return sharedDir{dir: dir, rel: rel, real: path}
 }
 
-// TestBwrapRefusesACredentialLinkSinceReplaced pins what a held launch asks
-// before it starts: a login kept as a link must still be that link, since only
-// where it led was mounted over.
 func TestBwrapRefusesACredentialLinkSinceReplaced(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

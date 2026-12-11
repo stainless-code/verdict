@@ -11,9 +11,6 @@ import (
 	recordcore "github.com/stainless-code/verdict/internal/core/record"
 )
 
-// noisyFindings renders n informational findings whose quote the diff does not
-// carry. Each is one warning-level evidence problem and nothing else, so they
-// fill a capped list without deciding anything themselves.
 func noisyFindings(n int) []string {
 	out := make([]string, n)
 	for i := range out {
@@ -24,8 +21,6 @@ func noisyFindings(n int) []string {
 	return out
 }
 
-// omittedGaps reads the stored receipt's omission count off the record bytes: 0
-// when the key is absent.
 func omittedGaps(t *testing.T, dir string) int {
 	t.Helper()
 	var rec struct {
@@ -39,10 +34,6 @@ func omittedGaps(t *testing.T, dir string) int {
 	return rec.Evidence.GapsOmitted
 }
 
-// TestRecordNoiseNeverHidesMissingSpecChecks proves warnings cannot buy an
-// approval: a review with no spec checklist is withheld for the same reason
-// whether nothing, 49, 50, or 500 warnings come before the missing rows, and
-// the receipt, the warning, and the body all count what the list leaves out.
 func TestRecordNoiseNeverHidesMissingSpecChecks(t *testing.T) {
 	for _, tc := range []noiseCase{
 		{noise: 0, listed: 2, omitted: 0},
@@ -54,7 +45,6 @@ func TestRecordNoiseNeverHidesMissingSpecChecks(t *testing.T) {
 	}
 }
 
-// noiseCase is how much noise one case adds and what the lists then show.
 type noiseCase struct {
 	more    string
 	noise   int
@@ -62,14 +52,11 @@ type noiseCase struct {
 	omitted int
 }
 
-// The two gaps a spec bundle with no checklist carries, in order.
 const (
 	firstSpecGap  = `spec item 1 ("- the record must verify quotes") has no check`
 	secondSpecGap = `spec item 2 ("- the record must receipt every hunk") has no check`
 )
 
-// assertNoiseWithheld records one noisy spec review and pins the decision, the
-// listed gaps, and every overflow count.
 func assertNoiseWithheld(t *testing.T, tc noiseCase) {
 	t.Helper()
 	dir := specStatusBundle(t, evidenceReview(noisyFindings(tc.noise), receiptFragment))
@@ -87,8 +74,6 @@ func assertNoiseWithheld(t *testing.T, tc noiseCase) {
 	assertMoreGaps(t, resp, tc.more)
 }
 
-// assertSpecWithheld proves the missing checklist makes the evidence
-// insufficient and withholds the stored approval for the first missing row.
 func assertSpecWithheld(t *testing.T, dir string, ev *core.EvidenceReceipt) {
 	t.Helper()
 	if want := (core.EvidenceSpec{Total: 2, Min: 80}); !ev.Insufficient || ev.Spec != want {
@@ -100,8 +85,6 @@ func assertSpecWithheld(t *testing.T, dir string, ev *core.EvidenceReceipt) {
 	}
 }
 
-// assertMoreGaps pins the overflow count record's warning and the rendered body
-// carry; an empty want means neither may claim an overflow.
 func assertMoreGaps(t *testing.T, resp *recordcore.Response, want string) {
 	t.Helper()
 	warnings := strings.Join(evidenceLines(resp.Warnings), "\n")
@@ -119,8 +102,6 @@ func assertMoreGaps(t *testing.T, resp *recordcore.Response, want string) {
 	}
 }
 
-// TestCheckNoiseNeverHidesALaterError proves the check counts and lists an
-// error that follows any number of warnings, and says how many it left out.
 func TestCheckNoiseNeverHidesALaterError(t *testing.T) {
 	for _, tc := range []noiseCase{
 		{noise: 0, listed: 1}, {noise: 50, listed: 50, omitted: 1}, {noise: 500, listed: 50, omitted: 451},
@@ -129,8 +110,6 @@ func TestCheckNoiseNeverHidesALaterError(t *testing.T) {
 	}
 }
 
-// assertReceiptGapCounted checks one noisy review that receipts nothing and
-// pins the count, the list, and the overflow around its one error.
 func assertReceiptGapCounted(t *testing.T, tc noiseCase) {
 	t.Helper()
 	res := checkEvidence(t, evidenceReview(noisyFindings(tc.noise), ""), nil)
@@ -144,8 +123,6 @@ func assertReceiptGapCounted(t *testing.T, tc noiseCase) {
 	}
 }
 
-// checkEvidence writes the fixture bundle around review and runs the shared
-// bundle check over it.
 func checkEvidence(t *testing.T, review string, files map[string]string) recordcore.CheckResult {
 	t.Helper()
 	res, ref := recordcore.CheckBundle(evidenceBundle(t, review, files), []byte(review))
@@ -155,8 +132,6 @@ func checkEvidence(t *testing.T, review string, files map[string]string) recordc
 	return res
 }
 
-// wireEvidenceTruncated reads the evidence overflow off the check's JSON, the
-// form a round keeps on disk.
 func wireEvidenceTruncated(t *testing.T, res recordcore.CheckResult) int {
 	t.Helper()
 	raw, err := json.Marshal(res)
@@ -174,8 +149,6 @@ func wireEvidenceTruncated(t *testing.T, res recordcore.CheckResult) int {
 	return wire.Evidence.Truncated
 }
 
-// assertListed proves a capped list holds want entries and still carries the
-// error at path.
 func assertListed(t *testing.T, problems []recordcore.Problem, want int, path, code string) {
 	t.Helper()
 	if len(problems) != want {
@@ -188,9 +161,6 @@ func assertListed(t *testing.T, problems []recordcore.Problem, want int, path, c
 	}
 }
 
-// TestUnmetRowsNeverHideAMissingCheck proves unmet rows, which are errors that
-// leave the evidence sufficient, cannot push out the error that does not: the
-// item nobody checked still decides, and the reason still names the first gap.
 func TestUnmetRowsNeverHideAMissingCheck(t *testing.T) {
 	var bullets strings.Builder
 	rows := make([]string, 60)
@@ -216,9 +186,6 @@ func TestUnmetRowsNeverHideAMissingCheck(t *testing.T) {
 	}
 }
 
-// TestShapeWarningsNeverHideAShapeError proves the shape checker lists an error
-// that follows more warnings than the cap, whether the warnings are its own or
-// the normalizer's repairs, so the refusal names what refused.
 func TestShapeWarningsNeverHideAShapeError(t *testing.T) {
 	var unknown strings.Builder
 	for i := range 60 {
@@ -242,8 +209,6 @@ func TestShapeWarningsNeverHideAShapeError(t *testing.T) {
 	}
 }
 
-// assertShapeErrorListed proves the one shape error at path survives a capped
-// list into the refusal, and the overflow counts everything else left out.
 func assertShapeErrorListed(t *testing.T, res recordcore.CheckResult, path string) {
 	t.Helper()
 	if res.ShapeErrors() != 1 || res.Warnings < 60 {

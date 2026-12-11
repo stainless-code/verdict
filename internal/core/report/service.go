@@ -1,8 +1,5 @@
-// Package reportcore is the report family's domain service: `report`,
-// `next`, and `show` behind typed (ctx, request) → (response, refusal)
-// calls. It owns store reads, ranking, the gate dimensions, and the pure
-// render inputs; internal/report owns argv parsing, stream writes, and exit
-// mapping.
+// Package reportcore is the report family's domain service: report, next,
+// and show behind typed requests and responses.
 package reportcore
 
 import (
@@ -58,57 +55,47 @@ const (
 	dashSpace         = "- "
 )
 
-type state struct { // field grouping documents the loaded dimensions; alignment is irrelevant here
-	execution  *panelcore.Execution
-	truncation *core.Truncation
-	provenance *core.ProvenanceReceipt
-	req        *Request
-	flags      Flags
-	warnings   []string
-	counts     core.ReportCounts
-	cost       *jq.Obj
-	receipts   []any
-	mtd        *core.ReportMTD
-	entries    []any
-	ranked     []readcommon.Ranked
-	// view is the display-filtered ranked set the views render: the
-	// effective display_min_severity withholds below-floor findings
-	// while every gate keeps reading ranked. policy is the typed
-	// run bundle the floor and the gate observations come from.
-	view       []readcommon.Ranked
-	policy     *config.RunState
-	compliance *config.ReadCompliance
-	// decisionCompliance is the same captured policy over the unfiltered
-	// stored findings: the approval decision reads it, compliance keeps the
-	// verdict-eligible view the gate dimension shows.
+type state struct {
+	execution          *panelcore.Execution
+	truncation         *core.Truncation
+	provenance         *core.ProvenanceReceipt
+	req                *Request
+	flags              Flags
+	warnings           []string
+	counts             core.ReportCounts
+	cost               *jq.Obj
+	receipts           []any
+	mtd                *core.ReportMTD
+	entries            []any
+	ranked             []readcommon.Ranked
+	view               []readcommon.Ranked
+	policy             *config.RunState
+	compliance         *config.ReadCompliance
 	decisionCompliance *config.ReadCompliance
-	// specFailures is every spec check the stored record judged failed —
-	// violated or unmet: the decision withholds on it, and the gate fails on
-	// it, so no gate passes while the derived decision withholds.
-	specFailures  []core.SpecFailure
-	approval      *core.ApprovalReceipt
-	requiredGaps  []string
-	panel         []any
-	patch         any
-	orgPack       *core.OrgPackInfo
-	compSamePatch *bool
-	compare       *core.ReportCompare
-	risk          *core.ReportRisk
-	validation    *core.ValidationData
-	judgements    []core.ValidationResult
-	evidence      *evidenceState
-	dir           string
-	now           string
-	headSHA       string
-	baseSHA       string
-	panelSrc      string
-	compPosted    string
-	live          liveState
-	nOpen         int
-	nAllOpen      int
-	gate          bool
-	liveGate      bool
-	compOK        bool
+	specFailures       []core.SpecFailure
+	approval           *core.ApprovalReceipt
+	requiredGaps       []string
+	panel              []any
+	patch              any
+	orgPack            *core.OrgPackInfo
+	compSamePatch      *bool
+	compare            *core.ReportCompare
+	risk               *core.ReportRisk
+	validation         *core.ValidationData
+	judgements         []core.ValidationResult
+	evidence           *evidenceState
+	dir                string
+	now                string
+	headSHA            string
+	baseSHA            string
+	panelSrc           string
+	compPosted         string
+	live               liveState
+	nOpen              int
+	nAllOpen           int
+	gate               bool
+	liveGate           bool
+	compOK             bool
 }
 
 type liveState struct {
@@ -127,9 +114,7 @@ const (
 	liveSkipExplicit  = "skip-explicit"
 )
 
-// Run loads the report dimensions and returns the typed response. It never
-// writes stdout/stderr or exits; artifacts are returned as bytes for the
-// adapter to write.
+// Run loads the report dimensions and returns the typed response.
 func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	flags := normalizeFlags(req)
 	if ref := validateReportFlags(&flags); ref != nil {
@@ -170,10 +155,6 @@ func Run(ctx context.Context, req *Request) (*Response, *core.RefusalError) {
 	return buildResponse(st), nil
 }
 
-// loadCompareState composes --compare when the operator asked for it: the
-// baseline read and the four-bucket classification run before any gate
-// dimension touches the network, so a bad baseline refuses early. A flag that
-// was named with an empty value refuses rather than reading as "off".
 func loadCompareState(st *state) *core.RefusalError {
 	if !st.flags.CompareSet && st.flags.Compare == "" {
 		return nil
@@ -181,11 +162,6 @@ func loadCompareState(st *state) *core.RefusalError {
 	return loadCompare(st)
 }
 
-// specFailuresWithExecution reads the stored record's failing spec checks, and
-// keeps the execution panel's own judgement of them when a cross-checked run
-// graded the review. A `violated` row is a claim about code, so it counts only
-// when the panel found it eligible; an `unmet` row carries no finding and no
-// quote, so no cross-check can agree or disagree with it and it always counts.
 func specFailuresWithExecution(st *state) []core.SpecFailure {
 	failures := reviewdoc.SpecFailuresOfBundle(st.dir)
 	if !st.execution.Active {
@@ -236,10 +212,6 @@ func normalizeFlags(req *Request) Flags {
 	return flags
 }
 
-// validateCategory refuses an unknown category filter in core so direct Go
-// API, MCP, and service callers get the same typed bad-category refusal the
-// CLI adapter already reports as exit 2: a filter typo must never read as a
-// passing gate with zero findings.
 func validateCategory(category string) *core.RefusalError {
 	if category == "" || core.ValidCategory(category) {
 		return nil
@@ -251,9 +223,6 @@ func validateCategory(category string) *core.RefusalError {
 	}
 }
 
-// validateTier refuses an unpublished gate tier in core, so the CLI and Go
-// SDK share one rule: a tier is a published severity or the gate refuses to
-// run, rather than ranking an unknown value past every finding.
 func validateTier(tier string) *core.RefusalError {
 	if tier == "" || core.ValidTier(tier) {
 		return nil
@@ -265,8 +234,6 @@ func validateTier(tier string) *core.RefusalError {
 	}
 }
 
-// validateMaxRisk refuses an unpublished --max-risk level in core so CLI and
-// Go SDK callers fail with bad-flags rather than comparing unknown values.
 func validateMaxRisk(level string) *core.RefusalError {
 	if level == "" || risk.ValidLevel(level) {
 		return nil
@@ -336,8 +303,6 @@ func loadState(ctx context.Context, st *state) *core.RefusalError {
 	return nil
 }
 
-// loadStatePatch reads patch.json, when there is one, and marks what its
-// recorded verify outcome is worth.
 func loadStatePatch(ctx context.Context, st *state) *core.RefusalError {
 	if !isRegular(st.dir + patchSuffix) {
 		return nil
@@ -425,11 +390,6 @@ func loadStateCost(st *state) {
 	st.receipts = res.Receipts
 }
 
-// attachCostMTD attaches the month-to-date block for --cost runs. The
-// ceiling is captured run policy: loadGatePolicy verifies the bundle and
-// fills st.policy, which attachMTD reads, so Run calls this only after
-// loadGatePolicy. A bundle without a verified run keeps st.policy nil and
-// the block stays absent, as before.
 func attachCostMTD(st *state) {
 	if !st.flags.Cost {
 		return
@@ -482,9 +442,6 @@ func loadStateCompleteness(ctx context.Context, st *state) {
 	}
 }
 
-// loadStateOrgPack reads the governing central pack out of the bundle's
-// controls snapshot — the base config pin beside its locked row — so every
-// report names the pack version that governed the run. No pin reads nil.
 func loadStateOrgPack(st *state) {
 	pin := provenance.OrgPackFromBundle(st.dir)
 	if pin.Repo == "" {
@@ -529,9 +486,6 @@ func storeCounts(entries []any) core.ReportCounts {
 	}
 }
 
-// filterCategory narrows entries to one category for the ranked display; an
-// empty filter reads everything. The gate and the counts keep the whole
-// store and apply the category themselves.
 func filterCategory(entries []any, category string) []any {
 	if category == "" {
 		return entries

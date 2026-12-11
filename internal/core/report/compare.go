@@ -21,9 +21,6 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-// Refusal codes for --compare. Every one is registered in core.RefusalCodes
-// so the CLI hint table, the TS client union, and docs/troubleshooting.md
-// carry the same vocabulary.
 const (
 	codeBadCompare        = "bad-compare"
 	codeMissingCompare    = "missing-compare-bundle"
@@ -32,7 +29,6 @@ const (
 	codeUnrecordedCompare = "unrecorded-compare-bundle"
 )
 
-// Compare bucket names: the four labels the human block prints.
 const (
 	bucketNew         = "new"
 	bucketPersisting  = "persisting"
@@ -40,10 +36,6 @@ const (
 	bucketNotReviewed = "not reviewed"
 )
 
-// Compare reasons are the typed rules that place a row. A missing finding
-// reaches resolved only through covered-and-absent or removed-from-diff;
-// every weaker proof names its own not-reviewed reason, so no absent finding
-// can read resolved on an incremental, excluded, unattested, or partial run.
 const (
 	reasonNotInBaseline = "not-in-baseline"
 	reasonInBoth        = "in-both"
@@ -56,9 +48,6 @@ const (
 	reasonPartialReview = "partial-review"
 )
 
-// Bundle files the comparison reads, relative to a bundle directory. They are
-// relative names so every read joins them under one verified, physical
-// directory.
 const (
 	compareFindingsFile  = "findings.json"
 	compareReviewFile    = "review.json"
@@ -76,12 +65,6 @@ const (
 	comparePathSeparator = "/"
 )
 
-// compareScope is what the reported bundle proves about the review that
-// produced it. readDir is the bundle directory with OS ancestors resolved, so
-// confined reads work under a macOS /var or /tmp ancestor symlink; reviewed is
-// the hunk set the reviewer actually saw (the incremental delta when the run
-// was incremental, the full diff otherwise); scopeKnown says the bundle
-// carries enough evidence to prove what that set was.
 type compareScope struct {
 	readDir       string
 	reviewed      map[string][]hunks.Hunk
@@ -94,15 +77,11 @@ type compareScope struct {
 	excludedKnown bool
 }
 
-// repoIdentity is one bundle's repository claim: the project path a local
-// source.json or a review URL names, and the host only a review URL names.
 type repoIdentity struct {
 	project string
 	host    string
 }
 
-// loadCompare reads the baseline bundle, classifies every signature, and
-// returns the typed comparison. It reads local files only.
 func loadCompare(st *state) *core.RefusalError {
 	baselineDir, ref := resolveCompareDir(st, st.flags.Compare)
 	if ref != nil {
@@ -133,9 +112,6 @@ func loadCompare(st *state) *core.RefusalError {
 	return nil
 }
 
-// compareRepo reads one bundle's repository identity. A PR bundle without a
-// URL falls back to the reported positional for the target only, so a real
-// fetched PR and a local bundle in the same repository still match.
 func compareRepo(dir, fallback string) repoIdentity {
 	project := readcommon.BundleProject(dir)
 	if project == "" {
@@ -144,10 +120,6 @@ func compareRepo(dir, fallback string) repoIdentity {
 	return repoIdentity{project: strings.Trim(project, comparePathSeparator), host: readcommon.BundleHost(dir)}
 }
 
-// repoMismatch refuses a comparison across repositories or across hosts. The
-// project must match exactly (a case-folded match could conflate two GitLab
-// projects); the host is only compared when both bundles carry a review URL,
-// because a local bundle names no host.
 func repoMismatch(want string, baseline, target repoIdentity) *core.RefusalError {
 	switch {
 	case baseline.project != "" && target.project != "" && baseline.project != target.project:
@@ -167,20 +139,11 @@ func repoMismatch(want string, baseline, target repoIdentity) *core.RefusalError
 	}
 }
 
-// resolveCompareDir owns the operator's resolution rules: a value naming an
-// existing directory is a bundle path (in the working directory first, then
-// under the repository root); an absolute path or a value carrying a
-// separator is a path and refuses when missing; anything else is a bundle
-// identifier in the same repository state directory, resolved by the same
-// rules as the positional. Trailing separators are stripped before any Lstat,
-// so `<symlink>/` cannot slip past the symlink refusal.
 func resolveCompareDir(st *state, want string) (string, *core.RefusalError) {
 	if strings.TrimSpace(want) == "" {
 		return "", &core.RefusalError{Code: codeBadCompare, Message: "report: --compare names no baseline bundle"}
 	}
 	cleaned := filepath.Clean(want)
-	// An existing directory or file wins whatever its spelling: a bare token
-	// naming a bundle path is still a path, exactly like the positional.
 	if found, state := findComparePath(st, cleaned); state != pathMissing {
 		return checkedComparePath(st, want, found, state)
 	}
@@ -197,7 +160,6 @@ func resolveCompareDir(st *state, want string) (string, *core.RefusalError) {
 	return checkedCompareDir(st, want, dir)
 }
 
-// comparePathState is what one path candidate turned out to be.
 type comparePathState int
 
 const (
@@ -207,10 +169,6 @@ const (
 	pathNonDir
 )
 
-// findComparePath resolves a path spelling: the working directory first, then
-// the repository root for a relative value. A symlink or a non-directory
-// anywhere refuses, so a shadowed name never falls through to another
-// directory.
 func findComparePath(st *state, cleaned string) (string, comparePathState) {
 	candidates := []string{cleaned}
 	if !filepath.IsAbs(cleaned) && st.req.RepoRootPath() != "" {
@@ -224,9 +182,6 @@ func findComparePath(st *state, cleaned string) (string, comparePathState) {
 	return found, state
 }
 
-// mergeCompareCandidate folds one candidate into the resolution: a missing
-// path changes nothing, a symlink always wins, a directory beats a
-// non-directory or an earlier miss, and any other existing path refuses.
 func mergeCompareCandidate(found string, state comparePathState, candidate string) (string, comparePathState) {
 	info, err := os.Lstat(candidate)
 	if err != nil {
@@ -248,8 +203,6 @@ func mergeCompareCandidate(found string, state comparePathState, candidate strin
 	}
 }
 
-// firstNonDir remembers an existing non-directory candidate unless a symlink
-// or a directory already decided the answer.
 func firstNonDir(found string, state comparePathState, candidate string) (string, comparePathState) {
 	if state == pathMissing {
 		return candidate, pathNonDir
@@ -257,8 +210,6 @@ func firstNonDir(found string, state comparePathState, candidate string) (string
 	return found, state
 }
 
-// checkedComparePath refuses a non-directory candidate and returns the
-// verified directory for a real one.
 func checkedComparePath(st *state, want, found string, state comparePathState) (string, *core.RefusalError) {
 	switch state {
 	case pathSymlink:
@@ -273,8 +224,6 @@ func checkedComparePath(st *state, want, found string, state comparePathState) (
 	return "", missingCompare(want)
 }
 
-// checkedCompareDir refuses a resolved directory that is missing, symlinked,
-// not a directory, or reached through a symlink inside the managed state home.
 func checkedCompareDir(st *state, want, dir string) (string, *core.RefusalError) {
 	info, err := os.Lstat(dir)
 	switch {
@@ -293,9 +242,6 @@ func checkedCompareDir(st *state, want, dir string) (string, *core.RefusalError)
 	return dir, nil
 }
 
-// managedSymlinkRefusal refuses a directory under the repository's managed
-// state home when any component of that home is a symlink, matching the gate
-// every bundle write goes through.
 func managedSymlinkRefusal(st *state, dir string) *core.RefusalError {
 	root := st.req.RepoRootPath()
 	rel, ok := managedBundleRel(root, dir)
@@ -308,9 +254,6 @@ func managedSymlinkRefusal(st *state, dir string) *core.RefusalError {
 	return nil
 }
 
-// managedBundleRel names dir relative to the root's managed state home when
-// it is exactly one bundle directory inside it. Paths outside the home, and
-// paths on another volume, carry no managed-bundle claim of their own.
 func managedBundleRel(root, dir string) (string, bool) {
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
@@ -332,8 +275,6 @@ func managedBundleRel(root, dir string) (string, bool) {
 	return rel, true
 }
 
-// looksLikePath reports whether a value was meant as a path: a dot-relative
-// spelling or one carrying a separator. A bare token is a bundle name.
 func looksLikePath(value string) bool {
 	return strings.HasPrefix(value, ".") || strings.ContainsAny(value, `/\`)
 }
@@ -353,16 +294,12 @@ func unsafeCompare(what, why string) *core.RefusalError {
 	}
 }
 
-// sameFile reports whether a and b lead to one file. Neither is held: a match
-// only refuses.
 func sameFile(a, b string) bool {
 	ai, aerr := os.Stat(a)
 	bi, berr := os.Stat(b)
 	return aerr == nil && berr == nil && os.SameFile(ai, bi)
 }
 
-// baselineBundle is the comparison side: the identity-bearing findings, the
-// recorded run metadata, and the repository key the cross-repo guard reads.
 type baselineBundle struct {
 	head       string
 	base       string
@@ -370,16 +307,11 @@ type baselineBundle struct {
 	findings   []any
 }
 
-// readBaseline loads the comparison bundle fail-closed: a missing or
-// non-directory path, a symlinked file, an unrecorded store, and a corrupt
-// store each refuse typed instead of reading as an empty comparison. Reads go
-// through the bundle directory with its OS ancestors resolved.
 func readBaseline(st *state, dir string) (*baselineBundle, *core.RefusalError) {
 	readDir := evalBundleDir(dir)
 	raw, read := readCompareFile(readDir, compareFindingsFile)
 	switch read {
 	case fileOK:
-		// Decoded below.
 	case fileMissing:
 		return nil, &core.RefusalError{
 			Code:    codeUnrecordedCompare,
@@ -415,8 +347,6 @@ func corruptCompare(dir, why string) *core.RefusalError {
 	}
 }
 
-// warnUnkeyed names signatures the comparison could not read, so a bucket
-// count never silently omits a finding the stores carry.
 func (b *baselineBundle) warnUnkeyed(st *state) {
 	missing := 0
 	for _, entry := range b.findings {
@@ -429,8 +359,6 @@ func (b *baselineBundle) warnUnkeyed(st *state) {
 	}
 }
 
-// recordedAt reads the bundle receipt's timestamp: record.json first, then
-// post.json, empty when neither carries one.
 func recordedAt(dir string) string {
 	if value := receiptTimestamp(dir, compareRecordFile, "recorded_at"); value != "" {
 		return value
@@ -438,7 +366,6 @@ func recordedAt(dir string) string {
 	return receiptTimestamp(dir, comparePostFile, "posted_at")
 }
 
-// receiptTimestamp reads one timestamp field off a bundle receipt.
 func receiptTimestamp(dir, file, field string) string {
 	raw, read := readCompareFile(dir, file)
 	if read != fileOK {
@@ -455,9 +382,6 @@ func receiptTimestamp(dir, file, field string) string {
 	return jq.StrOf(m[field])
 }
 
-// fileState is the three-way answer every comparison-bundle read keeps apart:
-// absent is a missing bundle part, unsafe is a symlink or non-regular file,
-// and unreadable is a regular file the read could not return.
 type fileState int
 
 const (
@@ -478,19 +402,11 @@ func evalBundleDir(dir string) string {
 	return dir
 }
 
-// displayCompareDir renders the baseline path for output: repository-relative
-// when it lives under root, native separators normalized to slash form on
-// every OS.
 func displayCompareDir(st *state, dir string) string {
 	shown := readcommon.DisplayPath(st.req.RepoRootPath(), dir)
 	return filepath.ToSlash(filepath.Clean(shown))
 }
 
-// readCompareFile reads one capped file below dir without following a symlink
-// or opening a device. It Lstats first because a missing part must stay
-// distinguishable from an unsafe one, and it keeps
-// [readcommon.ErrSymlinkPath] distinct so a symlinked path refuses as unsafe
-// rather than reading as corrupt.
 func readCompareFile(dir, name string) ([]byte, fileState) {
 	path := filepath.Join(dir, filepath.FromSlash(name))
 	info, err := os.Lstat(path)
@@ -515,9 +431,6 @@ func readCompareFile(dir, name string) ([]byte, fileState) {
 	}
 }
 
-// readConfinedUnsealed is [readcommon.ReadConfined] with the symlink sentinel
-// intact: the shared reader seals its cause at the boundary, and this caller
-// must tell an unsafe path from an unreadable one.
 func readConfinedUnsealed(name string, capBytes int64) ([]byte, error) {
 	root, leaf, err := readcommon.OpenParentWith(name, os.OpenRoot)
 	if err != nil {
@@ -539,9 +452,6 @@ func readConfinedUnsealed(name string, capBytes int64) ([]byte, error) {
 	return raw, nil
 }
 
-// readCompareScope reads what the reported bundle proves about its review.
-// Any doubt about the reviewed diff or the exclusion receipt leaves
-// scopeKnown false, and then no absent finding may read resolved.
 func readCompareScope(st *state) *compareScope {
 	scope := &compareScope{readDir: evalBundleDir(st.dir)}
 	scope.providerPR = isRegular(filepath.Join(scope.readDir, comparePRFile))
@@ -552,9 +462,6 @@ func readCompareScope(st *state) *compareScope {
 	return scope
 }
 
-// readExcludedPaths reads the reported bundle's excluded.json. An absent
-// receipt excludes nothing; an unreadable one proves nothing, so it reports
-// known=false and every absent finding stays not-reviewed.
 func readExcludedPaths(st *state, readDir string) (map[string]bool, bool) {
 	raw, read := readCompareFile(readDir, compareExcludedFile)
 	if read == fileMissing {
@@ -568,8 +475,6 @@ func readExcludedPaths(st *state, readDir string) (map[string]bool, bool) {
 	return excludedPathSet(receipt), true
 }
 
-// parseExcludedReceipt decodes the receipt, reporting false for an unreadable
-// file or a receipt that does not name its schema.
 func parseExcludedReceipt(raw []byte, readable bool) (*core.ExcludedFile, bool) {
 	if !readable {
 		return nil, false
@@ -581,7 +486,6 @@ func parseExcludedReceipt(raw []byte, readable bool) (*core.ExcludedFile, bool) 
 	return &receipt, true
 }
 
-// excludedPathSet is every path and old path the receipt removed.
 func excludedPathSet(receipt *core.ExcludedFile) map[string]bool {
 	out := map[string]bool{}
 	for _, row := range receipt.Excluded {
@@ -595,9 +499,6 @@ func excludedPathSet(receipt *core.ExcludedFile) map[string]bool {
 	return out
 }
 
-// reviewedHunks resolves the hunk set the target's reviewer saw. An
-// incremental run's reviewed set is its delta, never the full PR diff; a
-// missing or unreadable diff snapshot leaves scopeKnown false.
 func reviewedHunks(st *state, scope *compareScope) (map[string][]hunks.Hunk, bool) {
 	if _, err := os.Lstat(filepath.Join(scope.readDir, compareIncremental)); err == nil {
 		raw, state := readCompareFile(scope.readDir, compareIncremental)
@@ -628,22 +529,14 @@ func indexHunks(rows []hunks.Hunk) map[string][]hunks.Hunk {
 	return out
 }
 
-// attestation is the reported bundle's coverage claim: the reviewed line
-// ranges per file, the whole-file claims, the claimed chunk hunks, and the
-// stored receipt that proves every scored hunk was attested.
 type attestation struct {
 	ranges   map[string][]coverage.Range
 	whole    map[string]bool
 	chunks   map[string][]hunks.Hunk
 	complete bool
-	// exempt is true when the complete receipt skipped generated files, so
-	// `complete` proves nothing about those paths.
-	exempt bool
+	exempt   bool
 }
 
-// covers reports whether the reviewer attested the given file line and side.
-// A line-less finding needs a whole-file claim or a complete receipt; a
-// generated path needs a direct claim because the score skips it.
 func (a *attestation) covers(path string, line int, side any) bool {
 	if a.whole[path] {
 		return true
@@ -657,7 +550,6 @@ func (a *attestation) covers(path string, line int, side any) bool {
 	return !a.exempt || !readcommon.Generated(path)
 }
 
-// inRanges reports whether line sits in one attested coverage range.
 func inRanges(ranges []coverage.Range, line int) bool {
 	for _, r := range ranges {
 		if r.Start <= line && line <= r.End {
@@ -667,11 +559,6 @@ func inRanges(ranges []coverage.Range, line int) bool {
 	return false
 }
 
-// loadAttestation reads the reported bundle's attestation. review.json is the
-// authority: when it is absent, a stored receipt for this bundle's current
-// head may stand in; when it is present but unusable, nothing does. A chunked
-// bundle ignores coverage[] and reads only its claimed chunks, matching the
-// evaluator.
 func loadAttestation(st *state, readDir string) attestation {
 	att := attestation{ranges: map[string][]coverage.Range{}, whole: map[string]bool{}, chunks: map[string][]hunks.Hunk{}}
 	review, present := readCompareReview(st, readDir)
@@ -690,10 +577,6 @@ func loadAttestation(st *state, readDir string) attestation {
 	return att
 }
 
-// readCompareReview reads the reported bundle's review.json. present reports
-// whether the file exists at all: absent is the only state a stored receipt
-// may stand in for, while a corrupt, unreadable, or symlinked file is present
-// and attests nothing.
 func readCompareReview(st *state, readDir string) (*jq.Obj, bool) {
 	raw, read := readCompareFile(readDir, compareReviewFile)
 	if read == fileMissing {
@@ -712,7 +595,6 @@ func readCompareReview(st *state, readDir string) (*jq.Obj, bool) {
 	return review, true
 }
 
-// readCoverage folds review.json's coverage[] entries into per-file ranges.
 func (a *attestation) readCoverage(review *jq.Obj) {
 	items, ok := fieldValue(review, coverage.Field).([]any)
 	if !ok {
@@ -723,9 +605,6 @@ func (a *attestation) readCoverage(review *jq.Obj) {
 	}
 }
 
-// readCoverageEntry folds one coverage[] entry into the attestation. An
-// omitted ranges key is a whole-file claim (the evaluator's rule); an explicit
-// null or any other malformed value attests nothing.
 func (a *attestation) readCoverageEntry(item any) {
 	row, ok := item.(*jq.Obj)
 	if !ok || row == nil {
@@ -747,15 +626,11 @@ func (a *attestation) readCoverageEntry(item any) {
 	a.ranges[file] = append(a.ranges[file], ranges...)
 }
 
-// fieldValue reads one key off a decoded object.
 func fieldValue(obj *jq.Obj, key string) any {
 	value, _ := obj.Get(key)
 	return value
 }
 
-// coverageClaim parses one claim's ranges field: an omitted key, an empty
-// string, or "all" is a whole-file claim; a valid range list is that list; an
-// explicit null or anything malformed attests nothing.
 func coverageClaim(raw any, present bool) ([]coverage.Range, bool, bool) {
 	if !present {
 		return nil, true, true
@@ -775,8 +650,6 @@ func coverageClaim(raw any, present bool) ([]coverage.Range, bool, bool) {
 	return ranges, false, true
 }
 
-// readChunks folds the chunked bundle's claimed chunks into reviewed hunks:
-// each claimed chunk attests exactly the hunks its own diff carries.
 func (a *attestation) readChunks(readDir string, review *jq.Obj) {
 	claimed := claimedChunkNames(review)
 	if len(claimed) == 0 {
@@ -798,10 +671,6 @@ func (a *attestation) readChunks(readDir string, review *jq.Obj) {
 	}
 }
 
-// claimedChunkRows reads one manifest chunk's diff when the review claimed the
-// chunk, returning the hunks it attests. The diff path is derived from the
-// chunk name under the bundle's own chunks/ directory, so a manifest can never
-// point the read outside the bundle.
 func claimedChunkRows(readDir string, item any, claimed map[string]bool) []hunks.Hunk {
 	chunk, ok := jq.AsMap(item)
 	if !ok {
@@ -818,7 +687,6 @@ func claimedChunkRows(readDir string, item any, claimed map[string]bool) []hunks
 	return hunks.Parse(string(body))
 }
 
-// claimedChunkNames reads review.json's chunks[] claim set.
 func claimedChunkNames(review *jq.Obj) map[string]bool {
 	items, ok := fieldValue(review, coverage.FieldChunks).([]any)
 	if !ok {
@@ -833,10 +701,6 @@ func claimedChunkNames(review *jq.Obj) map[string]bool {
 	return out
 }
 
-// readReceipt folds the stored receipt for this bundle's current head into the
-// attestation. review.json is absent here, so the receipt is the only claim;
-// it must name the head (or worktree diff) the bundle now carries, match the
-// bundle's chunked or line mode, and prove every scored hunk was attested.
 func (a *attestation) readReceipt(st *state, readDir string) {
 	cov := readStoredCoverage(st.dir, coverageIdentity(st))
 	if isRegular(filepath.Join(readDir, filepath.FromSlash(compareManifestFile))) {
@@ -854,7 +718,6 @@ func (a *attestation) readReceipt(st *state, readDir string) {
 	a.exempt = sum.Exempt > 0
 }
 
-// classifyCompare places every signature in one of the four buckets.
 func classifyCompare(st *state, target *compareScope, baseline *baselineBundle) *core.ReportCompare {
 	out := &core.ReportCompare{
 		New: []core.CompareFinding{}, Persisting: []core.CompareFinding{},
@@ -876,7 +739,6 @@ func classifyCompare(st *state, target *compareScope, baseline *baselineBundle) 
 	return out
 }
 
-// collectPresent fills new and persisting from the reported store.
 func collectPresent(out *core.ReportCompare, current, previous map[string]any) {
 	for sig, entry := range current {
 		if base, ok := previous[sig]; ok {
@@ -887,8 +749,6 @@ func collectPresent(out *core.ReportCompare, current, previous map[string]any) {
 	}
 }
 
-// collectAbsent fills resolved and not-reviewed from the baseline-only
-// signatures.
 func collectAbsent(out *core.ReportCompare, target *compareScope, current, previous map[string]any) {
 	for sig, entry := range previous {
 		if _, ok := current[sig]; ok {
@@ -903,9 +763,6 @@ func collectAbsent(out *core.ReportCompare, target *compareScope, current, previ
 	}
 }
 
-// identityFindings indexes the signature-bearing entries in store order. The
-// first entry wins a duplicate signature, which keeps the read deterministic
-// without refusing a store report already displays.
 func identityFindings(entries []any) map[string]any {
 	out := make(map[string]any, len(entries))
 	for _, entry := range entries {
@@ -921,13 +778,11 @@ func identityFindings(entries []any) map[string]any {
 	return out
 }
 
-// entrySigString reads an entry's full signature.
 func entrySigString(entry any) (string, bool) {
 	sig, ok := readcommon.FieldOf(entry, "sig").(string)
 	return sig, ok && sig != ""
 }
 
-// currentRow renders a new or persisting finding from the reported store.
 func currentRow(sig string, entry any, reason string) core.CompareFinding {
 	return core.CompareFinding{
 		Sig:      sig,
@@ -940,17 +795,12 @@ func currentRow(sig string, entry any, reason string) core.CompareFinding {
 	}
 }
 
-// persistingRow renders a signature present in both stores, naming the
-// severity and status moves in a fixed order.
 func persistingRow(sig string, current, previous any) core.CompareFinding {
 	row := currentRow(sig, current, reasonInBoth)
 	row.Changes = changeNotes(previous, current)
 	return row
 }
 
-// absentRow classifies a baseline-only finding: resolved only when the
-// reported bundle proves the reviewer saw the location and the bug is gone,
-// otherwise not-reviewed with the typed reason that withheld the proof.
 func absentRow(scope *compareScope, sig string, entry any) (bool, core.CompareFinding) {
 	row := currentRow(sig, entry, "")
 	resolved, reason := absentOutcome(scope, &row, entry)
@@ -958,8 +808,6 @@ func absentRow(scope *compareScope, sig string, entry any) (bool, core.CompareFi
 	return resolved, row
 }
 
-// absentOutcome applies the proof rules in order, returning the resolved
-// verdict and the reason that decided it.
 func absentOutcome(scope *compareScope, row *core.CompareFinding, entry any) (bool, string) {
 	path := pointerText(row.Path)
 	if path == "" {
@@ -976,8 +824,6 @@ func absentOutcome(scope *compareScope, row *core.CompareFinding, entry any) (bo
 	case scope.incremental && !fileReviewed:
 		return false, reasonNotInDelta
 	case !fileReviewed && !scope.providerPR:
-		// A local bundle's diff can be path-filtered or range-limited by
-		// construction, so a path missing from it proves nothing.
 		return false, reasonPartialReview
 	case !fileReviewed:
 		return true, reasonRemovedFrom
@@ -985,12 +831,6 @@ func absentOutcome(scope *compareScope, row *core.CompareFinding, entry any) (bo
 	return coveredOutcome(scope, row, entry, path)
 }
 
-// coveredOutcome decides the reviewed-file branches. A line-less finding needs
-// a whole-file or complete attestation and can never read removed-from-diff
-// while its file is still in the diff. An anchor outside every reviewed hunk
-// is the reverted-change proof only on a full provider PR diff; under an
-// incremental delta it means the delta did not touch that line, and a local
-// bundle's narrowed diff proves nothing either way.
 func coveredOutcome(scope *compareScope, row *core.CompareFinding, entry any, path string) (bool, string) {
 	side := readcommon.FieldOf(entry, "side")
 	line := lineValue(row.Line)
@@ -1016,8 +856,6 @@ func coveredOutcome(scope *compareScope, row *core.CompareFinding, entry any, pa
 	return false, reasonUncoveredHunk
 }
 
-// lineInHunks reports whether the finding's own side/time anchor sits inside
-// one reviewed hunk. A line-less finding never matches.
 func lineInHunks(rows []hunks.Hunk, side any, line int) bool {
 	if line <= 0 {
 		return false
@@ -1034,8 +872,6 @@ func lineInHunks(rows []hunks.Hunk, side any, line int) bool {
 	return false
 }
 
-// sideMatches keeps a LEFT/OLD anchor out of NEW hunks and vice versa; an
-// absent or unknown side accepts either.
 func sideMatches(hunkSide, findingSide string) bool {
 	switch strings.ToUpper(findingSide) {
 	case "LEFT", "OLD":
@@ -1047,7 +883,6 @@ func sideMatches(hunkSide, findingSide string) bool {
 	}
 }
 
-// changeNotes names the persisting finding's severity then status move.
 func changeNotes(previous, current any) []string {
 	var out []string
 	from, to := nullableField(previous, "severity"), nullableField(current, "severity")
@@ -1067,7 +902,6 @@ func compareText(value *string) string {
 	return *value
 }
 
-// claimOf reads the finding's claim: the stored body, else its heading.
 func claimOf(entry any) string {
 	if body := fieldText(entry, "body"); body != "" {
 		return body
@@ -1083,7 +917,6 @@ func fieldText(entry any, key string) string {
 	return value
 }
 
-// nullableField renders one nullable string field.
 func nullableField(entry any, key string) *string {
 	value := fieldText(entry, key)
 	if value == "" {
@@ -1099,8 +932,6 @@ func nullableText(value string) *string {
 	return &value
 }
 
-// lineField reads the finding's line as a positive integer, nil when it
-// carries none.
 func lineField(entry any) *int {
 	value, ok := readcommon.NumVal(readcommon.FieldOf(entry, "line"))
 	if !ok || value <= 0 {
@@ -1110,8 +941,6 @@ func lineField(entry any) *int {
 	return &line
 }
 
-// sortCompareRows orders rows by path, then line, then sig: deterministic
-// across map iteration order and stable across runs.
 func sortCompareRows(rows []core.CompareFinding) {
 	slices.SortStableFunc(rows, func(a, b core.CompareFinding) int {
 		if c := strings.Compare(pointerText(a.Path), pointerText(b.Path)); c != 0 {
@@ -1138,8 +967,6 @@ func pointerText(value *string) string {
 	return *value
 }
 
-// compareHuman renders the four-bucket block: one summary line, then each
-// non-empty bucket with one row per finding and its reason.
 func compareHuman(st *state) []string {
 	c := st.compare
 	if c == nil {
@@ -1172,8 +999,6 @@ func compareHuman(st *state) []string {
 	return lines
 }
 
-// compareRowLine renders one bucket row: locator, sig prefix, severity, the
-// typed reason, any persisting move, and the claim on one line.
 func compareRowLine(row *core.CompareFinding) string {
 	locator := "?"
 	if row.Path != nil {

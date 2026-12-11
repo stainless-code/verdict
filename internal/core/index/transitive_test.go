@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// writeTransitiveFixture writes a four-package import chain a ← b ← c ← d with
-// a test in every package, c and d importing each other so the walk meets a
-// cycle, and two tests in c so a cap's count is not the same number at every
-// cap.
 func writeTransitiveFixture(f *fixture) {
 	f.write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	f.write("a/a.go", "package a\n\nfunc Target() {}\n")
@@ -25,9 +21,6 @@ func writeTransitiveFixture(f *fixture) {
 	f.write("d/d_test.go", "package d\n\nimport \"testing\"\n\nfunc TestDeeper(t *testing.T) {\n\tDeeper()\n}\n")
 }
 
-// TestTestsForTransitiveImportDepth proves the reverse import walk: a package's
-// test is transitive-import at the hop count that reaches it, a direct import
-// stays the direct mechanism, and the c↔d cycle terminates.
 func TestTestsForTransitiveImportDepth(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -43,9 +36,6 @@ func TestTestsForTransitiveImportDepth(t *testing.T) {
 	})
 }
 
-// TestTestsForTransitiveScannedLanguages proves the walk reads each scanned
-// language's own import data: a TypeScript and a Python test two package hops
-// out are transitive candidates at depth 2.
 func TestTestsForTransitiveScannedLanguages(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -65,10 +55,6 @@ func TestTestsForTransitiveScannedLanguages(t *testing.T) {
 	})
 }
 
-// TestTestsForPackageImportIsOneHop proves a test whose own package imports the
-// declaring package is a candidate at one hop even though its file imports only
-// `testing`, and that a test naming the declaring package itself keeps the
-// direct mechanism at that same hop.
 func TestTestsForPackageImportIsOneHop(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -88,8 +74,6 @@ func TestTestsForPackageImportIsOneHop(t *testing.T) {
 	assertDepthCap(t, f, "a/a.go", 1, rows, 0, "")
 }
 
-// TestTestsForDepthCapTruncates proves the depth cap bounds the rows and counts
-// the candidates one hop past it instead of dropping them silently.
 func TestTestsForDepthCapTruncates(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -121,9 +105,6 @@ func TestTestsForDepthCapTruncates(t *testing.T) {
 	})
 }
 
-// assertDepthCap queries one path at one depth and asserts the rows it kept,
-// the candidates it hid, and — when line is not empty — the human line naming
-// that count.
 func assertDepthCap(t *testing.T, f *fixture, p string, depth int, rows []TestRow, hid int, line string) {
 	t.Helper()
 	req := f.request(QueryTestsFor, nil)
@@ -142,11 +123,6 @@ func assertDepthCap(t *testing.T, f *fixture, p string, depth int, rows []TestRo
 	}
 }
 
-// TestTestsForSiblingTestKeepsTransitiveCandidate proves a candidate's hop
-// count comes from its own imports, not its directory's shortest distance:
-// adding a sibling that imports the target directly leaves another file's
-// two-hop chain named at depth 2, in Go and in TypeScript, and a one-hop cap
-// counts that file instead of dropping it.
 func TestTestsForSiblingTestKeepsTransitiveCandidate(t *testing.T) {
 	t.Parallel()
 	t.Run("go", func(t *testing.T) {
@@ -204,8 +180,6 @@ func TestTestsForSiblingTestKeepsTransitiveCandidate(t *testing.T) {
 	})
 }
 
-// TestTestsForDepthRefusesOutOfRange proves the depth bound refuses through the
-// service, where every transport passes, not only the CLI parser.
 func TestTestsForDepthRefusesOutOfRange(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

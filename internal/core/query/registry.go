@@ -87,10 +87,6 @@ func loadRegistry(path string, disabled bool, verb string) (registry, string) {
 	if err != nil {
 		return registry{}, verbOrDefault(verb) + ": registry unavailable or corrupt; rebuilding"
 	}
-	// Only the schema version is decoded first: a file from another schema
-	// stores warnings in that schema's shape, so a full decode would fail
-	// before the version could be checked and misreport an expected
-	// upgrade as corruption. A mismatch rebuilds silently.
 	var probe struct {
 		Version string `json:"schema_version"`
 	}
@@ -140,7 +136,6 @@ func openSafeRegistry(root *os.Root, name string) (*os.File, error) {
 		return nil, errUnsafeRegistryFile //nolint:wrapcheck // callers map unsafe leaves to a cache miss.
 	}
 	after, err := root.Lstat(name)
-	// opened is f's, which is open: no file made since has its number.
 	if err != nil || !safeRegistryFile(after) || !os.SameFile(opened, after) {
 		_ = f.Close()
 		return nil, errUnsafeRegistryFile //nolint:wrapcheck // callers map unsafe leaves to a cache miss.
@@ -188,13 +183,8 @@ func safeRegistryDirectory(info os.FileInfo) bool {
 	return info != nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir() && !unsafeRegistryPermissions(info.Mode())
 }
 
-// identityTaken runs once the registry directory's identity is taken and
-// before it is matched again, where a swap lands. It is a seam only because a
-// test cannot otherwise stage one there; nothing else may replace it.
 var identityTaken = func(string) {}
 
-// sameRegistryDirectory reports whether root is the directory info is of,
-// which the caller holds.
 func sameRegistryDirectory(root *os.Root, info os.FileInfo) bool {
 	opened, err := root.Stat(".")
 	return err == nil && hostsandbox.SameFile(opened, info)

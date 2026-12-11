@@ -42,9 +42,6 @@ func assertNoServeWarnings(t *testing.T, warnings []string, verb string) {
 	}
 }
 
-// TestLayerWarningsNameTheCallerVerb proves one layer names the verb it was
-// built for in its warnings, and a layer built without one still names
-// serve: the bundle-cap warning fires either way over the two-bundle fixture.
 func TestLayerWarningsNameTheCallerVerb(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -66,9 +63,6 @@ func TestLayerWarningsNameTheCallerVerb(t *testing.T) {
 	}
 }
 
-// TestServeRefusalSpellingsArePinned pins the four refusal messages a serve
-// layer has always emitted, byte for byte: naming the caller must not move
-// serve's spelling (a space, not a colon, before cost/precision/compare).
 func TestServeRefusalSpellingsArePinned(t *testing.T) {
 	t.Parallel()
 	dir, _ := fixture(t)
@@ -108,10 +102,6 @@ func TestServeRefusalSpellingsArePinned(t *testing.T) {
 	}
 }
 
-// TestRegistryHitRendersTheCallersVerb proves one registry entry per path
-// and scan limits serves every caller: a warm serve scan answers a dashboard
-// lookup from cache (no directory reads through the walk seam) and renders
-// its stored scan warning under dashboard's name.
 func TestRegistryHitRendersTheCallersVerb(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -144,10 +134,6 @@ func TestRegistryHitRendersTheCallersVerb(t *testing.T) {
 	assertNoServeWarnings(t, got.Warnings, "dashboard")
 }
 
-// TestLegacyRegistryRebuildsOnce proves a registry file from an older or
-// newer schema rebuilds silently under schema 2 and then hits: nothing is
-// corrupt, so no caller gains a warning line, and the version bump is what
-// stops an older binary replaying warnings stored in the new form.
 func TestLegacyRegistryRebuildsOnce(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"1", "9"} {
@@ -192,10 +178,6 @@ func testLegacyRegistryRebuildsOnce(t *testing.T, version string) {
 	assertCached(t, &second)
 }
 
-// legacyRegistrySeed renders a registry file from another schema. A
-// schema-1 entry carries its warnings as plain strings, the shape a full
-// decode into the schema-2 form would reject before ever reaching the
-// version check.
 func legacyRegistrySeed(root, version string) string {
 	if version != "1" {
 		return `{"schema_version":"` + version + `","roots":[]}`
@@ -213,8 +195,6 @@ func assertCached(t *testing.T, got *Discovery) {
 	}
 }
 
-// TestDiscoverWarningsNameTheCallerVerb proves a scan names its caller in
-// its limit warning, and defaults to serve.
 func TestDiscoverWarningsNameTheCallerVerb(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

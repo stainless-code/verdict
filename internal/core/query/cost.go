@@ -22,8 +22,6 @@ const (
 )
 
 type costBucket struct {
-	// measured is the rollup's settled spend, exact: the rollup carries the
-	// receipts' own decimal, and a float would round or drift it.
 	measured      *big.Rat
 	runs          int
 	modelRuns     int
@@ -38,8 +36,7 @@ type costBucket struct {
 }
 
 // Cost composes cost records from every served bundle by repository, ISO week,
-// or model. A bad store invalidates aggregate numbers instead of making a
-// smaller sum look complete.
+// or model.
 func (l *Layer) Cost(ctx context.Context, by string) (*View, error) {
 	if !slices.Contains(costDimensions, by) {
 		return nil, &core.RefusalError{Code: "bad-by", Message: core.Msgf(
@@ -51,17 +48,13 @@ func (l *Layer) Cost(ctx context.Context, by string) (*View, error) {
 }
 
 type costAggregate struct { //nolint:govet // the dimension and its measured sum read before the embedded state
-	buckets map[string]*costBucket
-	view    *View
-	by      string
-	// measured is the spend these bundles' receipts settled, summed the way
-	// report --cost sums it, and the receipts that priced it.
+	buckets      map[string]*costBucket
+	view         *View
+	by           string
 	measured     *big.Rat
 	measuredRows int
 	aggregateState
 }
-
-// costBucket is one dimension's summed records.
 
 func (a *costAggregate) addBundle(layer *Layer, root Root, bundle string, known map[string]bool) {
 	dir, ok := a.observeBundle(layer, root, bundle, known)
@@ -73,10 +66,6 @@ func (a *costAggregate) addBundle(layer *Layer, root Root, bundle string, known 
 		a.fail(root, bundle, "corrupt-store", "cost record is unreadable")
 		return
 	}
-	// The receipts join is the one rollup report --cost, the provenance
-	// footer, and the fetch estimate read, so the query layer reads it too: a
-	// bundle whose spend lives only in settled receipts is priced, not
-	// missing.
 	rollup := readcommon.CostRollup(dir)
 	if len(rollup.Warns) > 0 {
 		a.fail(root, bundle, "corrupt-store", strings.Join(rollup.Warns, "; "))
@@ -98,8 +87,6 @@ func (a *costAggregate) addBundle(layer *Layer, root Root, bundle string, known 
 	addMeasured(costBucketFor(a.buckets, label), measured, measuredRows)
 }
 
-// observeBundle resolves one bundle and folds in what the scan saw of it. ok
-// is false when the bundle cannot be read as a store at all.
 func (a *costAggregate) observeBundle(layer *Layer, root Root, bundle string, known map[string]bool) (string, bool) {
 	dir, ok, ref := layer.resolveAmong(root, bundle, known)
 	if ref != nil || !ok {
@@ -114,8 +101,6 @@ func (a *costAggregate) observeBundle(layer *Layer, root Root, bundle string, kn
 	return dir, true
 }
 
-// rollupMeasured reads the measured spend one bundle's rollup joined from its
-// receipts, and how many receipts contributed.
 func rollupMeasured(cost *jq.Obj) (*big.Rat, int) {
 	lit, ok := field(cost, readcommon.KeyMeasuredUSD).(jq.Number)
 	if !ok {
@@ -129,7 +114,6 @@ func rollupMeasured(cost *jq.Obj) (*big.Rat, int) {
 	return usd, rows
 }
 
-// addMeasuredTotal folds one bundle's measured spend into the run's own sum.
 func (a *costAggregate) addMeasuredTotal(usd *big.Rat) {
 	if usd == nil {
 		return
@@ -140,7 +124,6 @@ func (a *costAggregate) addMeasuredTotal(usd *big.Rat) {
 	a.measured.Add(a.measured, usd)
 }
 
-// addMeasured folds one bundle's measured spend into its bucket.
 func addMeasured(bucket *costBucket, usd *big.Rat, rows int) {
 	if rows == 0 || usd == nil {
 		return
@@ -308,10 +291,6 @@ func costRows(buckets map[string]*costBucket, by string) []any {
 	return rows
 }
 
-// addMeasuredKeys carries a settled spend amount on one wire object: absent
-// when no receipt priced it, so a bundle without receipts reads unchanged.
-// The amount is the rollup's own, unrounded: report --cost reports it at the
-// receipts' precision, and display rounding belongs to the human renderer.
 func addMeasuredKeys(obj *jq.Obj, usd *big.Rat, rows int) {
 	if rows == 0 || usd == nil {
 		return

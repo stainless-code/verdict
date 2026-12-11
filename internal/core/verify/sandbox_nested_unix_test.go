@@ -11,10 +11,6 @@ import (
 	"testing"
 )
 
-// TestSandboxGitlinksReadsEveryIndexFormat pins the index reader against
-// real indexes git writes: version 2 and version 4 (prefix-compressed
-// paths), SHA-256 repositories, and `index.skipHash` (a zeroed trailer).
-// Each lists the one gitlink, among ordinary entries that share its prefix.
 func TestSandboxGitlinksReadsEveryIndexFormat(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -36,8 +32,6 @@ func TestSandboxGitlinksReadsEveryIndexFormat(t *testing.T) {
 	}
 }
 
-// gitlinkIndex builds a repository whose index holds the gitlink `lib/sub`
-// among ordinary entries sharing its prefix, and returns the index path.
 func gitlinkIndex(t *testing.T, initArgs, setup []string) string {
 	t.Helper()
 	repo := filepath.Join(t.TempDir(), "repo")
@@ -55,8 +49,6 @@ func gitlinkIndex(t *testing.T, initArgs, setup []string) string {
 	return filepath.Join(repo, ".git", "index")
 }
 
-// TestSandboxGitlinksRefusesASplitIndex keeps a split index, whose entries
-// live partly in a shared file, from being half-read.
 func TestSandboxGitlinksRefusesASplitIndex(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), "repo")
 	gitCommittedRepo(t, repo)
@@ -66,12 +58,6 @@ func TestSandboxGitlinksRefusesASplitIndex(t *testing.T) {
 	}
 }
 
-// TestSandboxArgvHoldsANestedRepository pins the Linux shape for a nested
-// repository with its own `.git` directory (a submodule checked out before
-// git absorbed git directories, or any nested clone): the directories above
-// it are self-bound so none can be renamed, then its `.git` is bound
-// read-only. Before, only `<root>/.git` was bound, and the command could
-// write `libs/sub/.git/hooks` for git to run in that tree.
 func TestSandboxArgvHoldsANestedRepository(t *testing.T) {
 	root := gitRoot(t)
 	gitCommittedRepo(t, filepath.Join(root, "libs", "sub"))
@@ -85,10 +71,6 @@ func TestSandboxArgvHoldsANestedRepository(t *testing.T) {
 	})
 }
 
-// TestSandboxArgvHoldsANonAbsorbedSubmodule reproduces the reported shape
-// with real git: `git submodule add` of a repository already checked out in
-// the tree keeps its `.git` directory in place, so the gitlink path holds a
-// real git directory that `git status` in the superproject enters.
 func TestSandboxArgvHoldsANonAbsorbedSubmodule(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "super")
 	gitCommittedRepo(t, root)
@@ -106,10 +88,6 @@ func TestSandboxArgvHoldsANonAbsorbedSubmodule(t *testing.T) {
 	})
 }
 
-// TestSandboxArgvHoldsAnUnpopulatedSubmodulePath pins the gitlink half: a
-// submodule path not checked out yet is an empty directory, and a `.git`
-// the command created there would make `git status` in the superproject
-// enter it. The directory itself is held read-only; a missing one refuses.
 func TestSandboxArgvHoldsAnUnpopulatedSubmodulePath(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "super")
 	gitCommittedRepo(t, root)
@@ -127,10 +105,6 @@ func TestSandboxArgvHoldsAnUnpopulatedSubmodulePath(t *testing.T) {
 	requireGitRefusal(t, root, "the submodule path "+filepath.Join(phys, "vendor", "lib")+" is missing")
 }
 
-// TestSandboxFollowsANestedGitdirFile pins nested `gitdir:` files on both
-// platforms: the git directory one names under an ordinary in-root name
-// (`meta-sub`) is pinned on Linux and write-denied on macOS, where only
-// `.git`-named paths were denied before.
 func TestSandboxFollowsANestedGitdirFile(t *testing.T) {
 	root := gitRoot(t)
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, "meta-sub"), 0o755))
@@ -149,9 +123,6 @@ func TestSandboxFollowsANestedGitdirFile(t *testing.T) {
 	}
 }
 
-// TestSandboxRefusesASymlinkedNestedGitDir keeps a nested `.git` that is a
-// symlink from being trusted on either platform: only its target could be
-// protected, and the link could be swapped.
 func TestSandboxRefusesASymlinkedNestedGitDir(t *testing.T) {
 	root, elsewhere := gitRoot(t), t.TempDir()
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, "sub"), 0o755))
@@ -161,9 +132,6 @@ func TestSandboxRefusesASymlinkedNestedGitDir(t *testing.T) {
 	requireGitDirsRefusal(t, root, cause)
 }
 
-// physicalPath is path with every symlink resolved (/var -> /private/var on
-// macOS): the nested walk runs on the physical root, so it names nested
-// paths that way.
 func physicalPath(t *testing.T, path string) string {
 	t.Helper()
 	phys, err := filepath.EvalSymlinks(path)
@@ -171,9 +139,6 @@ func physicalPath(t *testing.T, path string) string {
 	return phys
 }
 
-// TestSandboxNestedWalkRefusesPastItsBound fails closed on a tree too large
-// to search: past the directory cap the walk refuses rather than leaving the
-// rest unsearched.
 func TestSandboxNestedWalkRefusesPastItsBound(t *testing.T) {
 	root := gitRoot(t)
 	for i := range 5 {
@@ -193,11 +158,6 @@ func TestSandboxNestedWalkRefusesPastItsBound(t *testing.T) {
 	}
 }
 
-// TestSandboxGitScanIsLinearInSubmodules pins the scan's cost: the ancestry
-// comparisons grow with the entries walked, not with entries times
-// submodule git directories. It counts comparisons instead of timing, so it
-// cannot flake; a longest-prefix search over every known git directory
-// costs hundreds of thousands here.
 func TestSandboxGitScanIsLinearInSubmodules(t *testing.T) {
 	root := gitRoot(t)
 	dotgit := filepath.Join(root, ".git")
@@ -211,20 +171,14 @@ func TestSandboxGitScanIsLinearInSubmodules(t *testing.T) {
 	if ref := scan.run(); ref != nil {
 		t.Fatal(ref)
 	}
-	// Every submodule git directory is pushed once, and popped before the
-	// next sibling is pushed: the stack never holds more than the location
-	// and one submodule (a stack that never pops would reach 301).
 	if scan.pushes != modules || scan.depth != 2 {
 		t.Fatalf("pushes = %d, deepest stack = %d; want %d and 2", scan.pushes, scan.depth, modules)
 	}
-	// About 6 entries per module; allow 4 comparisons each.
 	if limit := modules * 6 * 4; scan.checks > limit {
 		t.Errorf("ancestry comparisons = %d, want at most %d (linear in entries)", scan.checks, limit)
 	}
 }
 
-// writeSubmoduleGitdirs creates n minimal submodule git directories under
-// dotgit/modules, each with a HEAD, a config, and one ref.
 func writeSubmoduleGitdirs(t *testing.T, dotgit string, n int) {
 	t.Helper()
 	for i := range n {
@@ -236,9 +190,6 @@ func writeSubmoduleGitdirs(t *testing.T, dotgit string, n int) {
 	}
 }
 
-// TestSandboxRefusesAHardlinkInANonFanoutObjectsDir pins the fan-out shape:
-// only two lowercase hex digits name a loose-object directory, so a
-// hard-linked file under `objects/abc/` is a control file like any other.
 func TestSandboxRefusesAHardlinkInANonFanoutObjectsDir(t *testing.T) {
 	for _, dir := range []string{"abc", "AB", "zz"} {
 		t.Run(dir, func(t *testing.T) {
@@ -252,11 +203,6 @@ func TestSandboxRefusesAHardlinkInANonFanoutObjectsDir(t *testing.T) {
 	}
 }
 
-// TestSandboxAcceptsARecursiveLocalClone pins nested submodule git
-// directories with real git: a `clone --local` of a superproject whose
-// submodule has its own submodule puts the inner git directory at
-// `.git/modules/mid/modules/leaf`, object payload hard-linked, and the scan
-// must treat it as a git directory too — while its config stays checked.
 func TestSandboxAcceptsARecursiveLocalClone(t *testing.T) {
 	base := t.TempDir()
 	leaf, mid, top, clone := filepath.Join(base, "leaf"), filepath.Join(base, "mid"), filepath.Join(base, "top"),
@@ -281,11 +227,6 @@ func TestSandboxAcceptsARecursiveLocalClone(t *testing.T) {
 	requireGitDirsRefusal(t, clone, cause)
 }
 
-// TestSandboxNestedWalkFollowsASymlinkedRoot pins the walk to the physical
-// root. Reviewed through a symlink (`current -> checkouts/app`), WalkDir saw
-// the root as a link and stopped there, so no nested `.git` was found: bwrap
-// left `libs/sub/.git` and a submodule's `.git` pointer writable, and macOS
-// missed the git directory a nested `gitdir:` file names.
 func TestSandboxNestedWalkFollowsASymlinkedRoot(t *testing.T) {
 	base := t.TempDir()
 	app := filepath.Join(base, "checkouts", "app")
@@ -312,10 +253,6 @@ func TestSandboxNestedWalkFollowsASymlinkedRoot(t *testing.T) {
 	}
 }
 
-// TestSandboxGitDirsReadsNoIndex keeps the index out of the macOS path:
-// Seatbelt's `.git` component rule already denies a `.git` at any
-// submodule path, so a split index or a missing submodule path, which bwrap
-// must refuse, protects nothing there and must not refuse.
 func TestSandboxGitDirsReadsNoIndex(t *testing.T) {
 	t.Run("split index", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "repo")
@@ -338,10 +275,6 @@ func TestSandboxGitDirsReadsNoIndex(t *testing.T) {
 	})
 }
 
-// TestSandboxGitDirsScansARootWithoutGit runs the macOS nested scan even
-// when the root itself has no `.git`: a nested `gitdir:` file can still
-// name an ordinary in-root directory, which used to stay writable because
-// the scan returned before looking.
 func TestSandboxGitDirsScansARootWithoutGit(t *testing.T) {
 	root := t.TempDir()
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, "meta"), 0o755))

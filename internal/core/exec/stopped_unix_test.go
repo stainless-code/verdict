@@ -14,12 +14,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestStoppedMarksOnlyACommandTheContextEnded pins [core.Result.Stopped] on
-// both commanders: set when a cancel ends a running command, unset when the
-// command fails on its own.
-//
-// Break killed: not recording the stop leaves a killed command reading like one
-// that failed by itself.
 func TestStoppedMarksOnlyACommandTheContextEnded(t *testing.T) { //nolint:revive // one assertion over both commanders
 	t.Parallel()
 	for name, cmdr := range map[string]core.Commander{"watchdog": coreexec.Watchdog{}, "runner": coreexec.Runner{}} {
@@ -53,8 +47,6 @@ func TestStoppedMarksOnlyACommandTheContextEnded(t *testing.T) { //nolint:revive
 	}
 }
 
-// TestACallAfterTheContextEndedReportsTheContext pins what core/post relies on
-// for a call that never starts: the error is the context's.
 func TestACallAfterTheContextEndedReportsTheContext(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())

@@ -11,8 +11,6 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
-// twoHunkRepo lands one PR that introduces two bad lines far apart, then a fix
-// that deletes both in one commit, so the fix parses as two hunks.
 func twoHunkRepo(t *testing.T) (r *repo, base, fix string) {
 	t.Helper()
 	r = newRepo(t)
@@ -28,10 +26,6 @@ func twoHunkRepo(t *testing.T) (r *repo, base, fix string) {
 	return r, base, fix
 }
 
-// cancelAfter cancels the run when stop first matches a command, then runs
-// later commands on a context that ignores the cancel: the service's own loop
-// checks, not the killed child, decide whether any more git runs. Every
-// command spawned after the cancel is recorded.
 type cancelAfter struct {
 	inner  core.Commander
 	stop   func(*core.Command) bool
@@ -40,7 +34,6 @@ type cancelAfter struct {
 	fired  bool
 }
 
-// Run delegates to the real runner, canceling once.
 func (c *cancelAfter) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if c.fired {
 		c.after = append(c.after, cmd.Argv)
@@ -57,9 +50,6 @@ func (c *cancelAfter) Run(ctx context.Context, cmd *core.Command) (core.Result, 
 	return c.inner.Run(ctx, cmd)
 }
 
-// twoMarkerRepo puts two added-only seeds in the window, so neither runs a
-// line loop and the seed loop is the only thing between them. The older
-// marker is returned so a test can see whether it started.
 func twoMarkerRepo(t *testing.T) (r *repo, base, older string) {
 	t.Helper()
 	r = newRepo(t)
@@ -72,9 +62,6 @@ func twoMarkerRepo(t *testing.T) (r *repo, base, older string) {
 	return r, base, older
 }
 
-// TestMineCanceledBetweenSeeds proves the seed loop checks the context: the
-// cancel lands while the first added-only seed is read, and the second seed
-// would otherwise run to completion because nothing else checks between them.
 func TestMineCanceledBetweenSeeds(t *testing.T) {
 	t.Parallel()
 	r, base, older := twoMarkerRepo(t)
@@ -100,9 +87,6 @@ func TestMineCanceledBetweenSeeds(t *testing.T) {
 	}
 }
 
-// TestMineCanceledBetweenLines proves the line loop checks the context: the
-// cancel lands after the first hunk's anchor and before the second line's
-// blame is spawned.
 func TestMineCanceledBetweenLines(t *testing.T) {
 	t.Parallel()
 	r, base, _ := twoHunkRepo(t)
@@ -126,16 +110,12 @@ func TestMineCanceledBetweenLines(t *testing.T) {
 	}
 }
 
-// truncatingCommander reports the capture cap on every command.
 type truncatingCommander struct{}
 
-// Run reports a capped stdout.
 func (truncatingCommander) Run(context.Context, *core.Command) (core.Result, error) {
 	return core.Result{StdoutTruncated: true}, nil
 }
 
-// TestMineWindowTooLarge proves a capped commit list refuses by name with the
-// narrowing hint, not as a generic git failure.
 func TestMineWindowTooLarge(t *testing.T) {
 	t.Parallel()
 	rt := &core.Runtime{Commander: truncatingCommander{}}
@@ -149,20 +129,16 @@ func TestMineWindowTooLarge(t *testing.T) {
 	}
 }
 
-// cancelingCommander cancels the run, then reports a failed command.
 type cancelingCommander struct {
 	cancel context.CancelFunc
 	err    error
 }
 
-// Run cancels first so the failure sees a done context.
 func (c cancelingCommander) Run(context.Context, *core.Command) (core.Result, error) {
 	c.cancel()
 	return core.Result{ExitCode: 137, Stderr: "killed\n"}, c.err
 }
 
-// TestGitFailureReportsCancel proves a git step that fails after a cancel
-// reports the cancel code, never a git failure message.
 func TestGitFailureReportsCancel(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -185,6 +161,4 @@ func TestGitFailureReportsCancel(t *testing.T) {
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*cancelAfter) SimulatesProcesses() bool { return true }

@@ -37,8 +37,6 @@ type WaitProbe struct {
 	etag   string
 }
 
-// waitIncompleteError marks a read whose torn or disagreeing state a later
-// observation can complete. It unwraps to the refusal a one-shot read reports.
 type waitIncompleteError struct{ refusal *core.RefusalError }
 
 func (e *waitIncompleteError) Error() string { return e.refusal.Error() }
@@ -47,8 +45,6 @@ func (e *waitIncompleteError) Unwrap() error { return e.refusal }
 
 func incompleteRead() *waitIncompleteError { return &waitIncompleteError{refusal: waitReadFailed()} }
 
-// waitHosts is the implementation side of the pr-wait host table; a test pins
-// its keys to core.PRWaitProviders so the two cannot drift.
 var waitHosts = map[string]func(*WaitProbe, context.Context, *core.ReadRequest, string) (*WaitSnapshot, error){
 	providerGitHub:    (*WaitProbe).github,
 	providerGitLab:    (*WaitProbe).gitlab,
@@ -57,17 +53,12 @@ var waitHosts = map[string]func(*WaitProbe, context.Context, *core.ReadRequest, 
 	providerAzure:     (*WaitProbe).azure,
 }
 
-// waitUnsupported refuses a host with no live reads, naming the ones that have
-// them, before any host command runs.
 func waitUnsupported(provider string) *core.RefusalError {
 	return &core.RefusalError{Code: "provider-unimplemented", Message: core.Msgf("pr-wait has no live reads for %s"+
 		" — supported hosts: %s", provider, strings.Join(core.PRWaitProviders(), ", "))}
 }
 
-// Read reads a complete observation without writing local files. Hosts the
-// table does not carry refuse explicitly, before executing any host command.
-// A [*waitIncompleteError] comes back for a state a retry can complete;
-// everything else is a hard refusal.
+// Read reads a complete observation without writing local files.
 func (p *WaitProbe) Read(ctx context.Context, req *core.ReadRequest, provider, until string) (*WaitSnapshot, error) {
 	read, ok := waitHosts[provider]
 	if !ok {
@@ -158,8 +149,6 @@ func httpStatusCode(statusLine string) string {
 	return fields[1]
 }
 
-// parsePull reads the last answer in one `--include` document, so an interim or
-// tunnel answer in front of it never stands for the host's.
 func (p *WaitProbe) parsePull(raw string) (map[string]any, *core.RefusalError) {
 	head, body := curlauth.FinalResponse(raw)
 	reader := bufio.NewReader(strings.NewReader(head + "\n\n"))
@@ -195,8 +184,6 @@ func waitChecks(checks []map[string]any) (bool, bool, bool) {
 	return tallyChecks(checks, waitCheck)
 }
 
-// tallyChecks folds one host's check classifier over its rollup: every check
-// must be readable, an empty rollup stays pending, and done/green need all.
 func tallyChecks(checks []map[string]any, classify func(map[string]any) (bool, bool, bool)) (bool, bool, bool) {
 	if len(checks) == 0 {
 		return false, false, false

@@ -12,11 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// loadRunPolicy verifies the persisted run bundle for the display
-// floor: a deleted or tampered bundle refuses controls-stale instead
-// of silently rendering everything, a bare bundle without typed evidence
-// renders everything with the gap warned, and a run.json an older verdict
-// wrote refuses bundle-outdated.
 func loadRunPolicy(st *state) *core.RefusalError {
 	rs, ref := config.VerifyRunState(st.dir)
 	if ref != nil {
@@ -30,13 +25,6 @@ func loadRunPolicy(st *state) *core.RefusalError {
 	return nil
 }
 
-// evaluateCompliance evaluates the captured policy twice over the FULL stored
-// finding set before any display filter, so a display floor never hides a
-// blocking finding and a filtered view never greens a gate. The compliance
-// dimension reads the verdict-eligible findings (an unverified finding may not
-// block a gate); the approval decision reads every stored finding, because it
-// has to see the unverified blocker to refuse it. Reads never append an
-// outcome or execute a command.
 func evaluateCompliance(st *state) {
 	if st.policy == nil || st.policy.Resolved == nil {
 		return
@@ -53,8 +41,6 @@ func evaluateCompliance(st *state) {
 	warnCompliance(st, &comp)
 }
 
-// warnCompliance surfaces the captured compliance shortfall beside the
-// rendered review; gate and typed data carry the same verdict.
 func warnCompliance(st *state, comp *config.ReadCompliance) {
 	if n := len(comp.Blockers); n > 0 {
 		st.warn(fmt.Sprintf("compliance: %d open finding(s) violate a captured requirement — approval is blocked", n))
@@ -71,12 +57,6 @@ func warnCompliance(st *state, comp *config.ReadCompliance) {
 	}
 }
 
-// requiredProfileGaps reads the captured profile work report and gate must
-// evaluate: a deep group without a current validation receipt, and a capped
-// group without usable lens attestation. Reads never execute or append.
-// The two gap prefixes the compliance line carries. The standalone profile
-// warnings use the same prefixes to recognize a gap the compliance line has
-// already named, so one missing receipt reads once.
 const (
 	gapPrefixWork = "required work: "
 	gapPrefixLens = "required lens evidence: "
@@ -97,8 +77,6 @@ func requiredProfileGaps(st *state, comp *config.ReadCompliance) []string {
 	return gaps
 }
 
-// readFindingViews adapts the unfiltered stored entries to the compliance
-// view; entries without the finding shape never invent a blocker.
 func readFindingViews(entries []any) []config.FindingView {
 	out := make([]config.FindingView, 0, len(entries))
 	for _, entry := range entries {
@@ -113,20 +91,14 @@ func readFindingViews(entries []any) []config.FindingView {
 	return out
 }
 
-// jqStrOf reads one string field from a stored finding entry.
 func jqStrOf(entry any, key string) string {
 	return jq.StrOf(readcommon.FieldOf(entry, key))
 }
 
-// warnedByCompliance reports whether the compliance line already names this
-// gap: warning it again made one missing receipt read as two defects.
 func warnedByCompliance(st *state, prefixed string) bool {
 	return slices.Contains(st.requiredGaps, prefixed)
 }
 
-// warnLensUsage surfaces incomplete or over-cap lens evidence beside the
-// rendered review: report is a read, so the shortfall is a warning and
-// never a pass, and an absent record reads as unknown.
 func warnLensUsage(st *state) {
 	if st.policy == nil || st.policy.Resolved == nil {
 		return
@@ -140,15 +112,10 @@ func warnLensUsage(st *state) {
 	}
 }
 
-// warnDeepValidation surfaces each deep group's receipt standing beside the
-// rendered review. Report is a read: it never runs a command and never turns
-// a missing or stale receipt into a pass.
 func warnDeepValidation(st *state) {
 	if st.policy == nil || st.policy.Resolved == nil {
 		return
 	}
-	// Same head the compliance pass compared against: a second lookup could
-	// name a different head and the prefixed gaps would stop matching.
 	for _, gap := range verifycore.DeepGaps(st.policy, st.dir, st.headSHA, st.req.RepoRootPath()) {
 		if warnedByCompliance(st, gapPrefixWork+gap) {
 			continue
@@ -157,11 +124,6 @@ func warnDeepValidation(st *state) {
 	}
 }
 
-// applyDisplayFloor derives the filtered view after the gates load: the
-// effective display_min_severity withholds below-floor findings from
-// the rendered view while every gate keeps reading the full ranked
-// set. Unknown severities stay visible; the unset floor views
-// everything.
 func applyDisplayFloor(st *state) {
 	rs := st.policy
 	kept := make([]readcommon.Ranked, 0, len(st.ranked))

@@ -5,14 +5,6 @@ import (
 	"testing"
 )
 
-// TestRedactSecretsHidesOverlappingValues proves two secret-named environment
-// values that overlap are hidden in one pass. The redactor used to chain a
-// `strings.ReplaceAll` per secret, so replacing the shorter value consumed the
-// bytes the longer one needed to match and left its tail — here five bytes of
-// URL_TOKEN's `valueEXTRA` — in the recorded tail, which lands in patch.json.
-// The matching now comes from envsecret.ScrubValues, shared with the launcher's
-// tail scrub, so the overlap cannot be fixed in one copy and missed in the
-// other.
 func TestRedactSecretsHidesOverlappingValues(t *testing.T) {
 	t.Parallel()
 	environ := []string{
@@ -31,10 +23,6 @@ func TestRedactSecretsHidesOverlappingValues(t *testing.T) {
 	}
 }
 
-// TestRedactSecretsKeepsItsOwnPolicy proves the redactor kept the two rules
-// that are policy rather than matching now that the algorithm is shared: only
-// environment variables are collected (an argument secret is the launcher's
-// business) and a value below the 8-character floor is left alone.
 func TestRedactSecretsKeepsItsOwnPolicy(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -69,8 +57,6 @@ func TestRedactSecretsKeepsItsOwnPolicy(t *testing.T) {
 	}
 }
 
-// TestRedactShapes pins shape-based redaction: the recorded tail drops a
-// leaked credential even when no environment value names it.
 func TestRedactShapes(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{
@@ -120,8 +106,6 @@ func TestRedactShapes(t *testing.T) {
 	}
 }
 
-// TestStripControlChars pins the ANSI/control-character strip that keeps a
-// hostile command from rewriting the tail it lands in.
 func TestStripControlChars(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{name: "color", in: "\x1b[31mred\x1b[0m\n", want: "red\n"},
@@ -153,8 +137,6 @@ func TestStripControlChars(t *testing.T) {
 	}
 }
 
-// TestSanitizeTail pins the composition order: control characters first, then
-// environment values, then shapes.
 func TestSanitizeTail(t *testing.T) {
 	environ := []string{"PATH=/bin", "EVAL_PROBE_TOKEN=supersecretvalue123"}
 	in := "\x1b[1mlogin\x1b[0m supersecretvalue123 Authorization: Bearer abcdefgh12345678\r\n"
@@ -164,15 +146,6 @@ func TestSanitizeTail(t *testing.T) {
 	}
 }
 
-// TestSkipOSCReturnsClosingByte pins the helper contract that
-// stripControlChars relies on: the returned index is the byte that closes the
-// OSC string (the backslash of ST, the BEL itself), or the last byte when it
-// never closes.
-//
-// Mutant killed: redact.go:158 ARITHMETIC_BASE (`return j + 1` -> `j - 1`).
-// Through stripControlChars alone that mutant is equivalent (the leftover
-// ESC \ is re-consumed as a two-byte escape), so only the helper contract
-// observes it.
 func TestSkipOSCReturnsClosingByte(t *testing.T) {
 	tests := []struct {
 		name string
@@ -192,15 +165,6 @@ func TestSkipOSCReturnsClosingByte(t *testing.T) {
 	}
 }
 
-// TestFlatOfSqueezesWhitespace pins the documented flatOf contract: newlines,
-// tabs and carriage returns fold to a space, runs squeeze to one, the ends
-// are trimmed.
-//
-// Mutants killed: normalize.go:58 CONDITIONALS_NEGATION (`sb.Len() > 0` ->
-// `<= 0`) and normalize.go:69 CONDITIONALS_NEGATION (lastByte reports "empty"
-// for every non-empty builder): both stop the squeeze, so "a  b" keeps two
-// spaces. Gate-level effect is masked by the re-squeeze in bareOf/adjOf, which
-// is why only a direct test sees it.
 func TestFlatOfSqueezesWhitespace(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{name: "double space", in: "a  b", want: "a b"},
@@ -217,13 +181,6 @@ func TestFlatOfSqueezesWhitespace(t *testing.T) {
 	}
 }
 
-// TestAdjOfReportsDeepNesting pins the bound for both span kinds: nesting up
-// to maxSentinelPasses fully collapses to sentinels; one level deeper is
-// reported so the gate can fail closed.
-//
-// Break killed: replaceSpans returning false unconditionally (manual) — the
-// brace row is not reachable through Check, because the glob arm refuses
-// `${` in command position first, so this is the only test of the brace loop.
 func TestAdjOfReportsDeepNesting(t *testing.T) {
 	nest := func(open, cl string, depth int) string {
 		return strings.Repeat(open, depth) + "x" + strings.Repeat(cl, depth)
@@ -247,9 +204,6 @@ func TestAdjOfReportsDeepNesting(t *testing.T) {
 	}
 }
 
-// TestSanitizeTailRedactsCredentialsSplitByEscapes: an escape sequence inside a
-// credential must not hide it from the redactors and then rejoin it when the
-// escape is stripped.
 func TestSanitizeTailRedactsCredentialsSplitByEscapes(t *testing.T) {
 	environ := []string{"EVAL_PROBE_TOKEN=supersecretvalue123"}
 	for name, in := range map[string]string{
@@ -273,9 +227,6 @@ func requireNoLeak(t *testing.T, in, got string) {
 	}
 }
 
-// TestSanitizeTailRedactsASecretValueCarryingAControlChar: the tail is matched
-// after control characters are stripped, so a value that carries one (a token
-// read from a CRLF file) must still be found in its stripped form.
 func TestSanitizeTailRedactsASecretValueCarryingAControlChar(t *testing.T) {
 	environ := []string{"EVAL_PROBE_TOKEN=secretpart\rvaluerest123"}
 	got := sanitizeTail("boom secretpart\rvaluerest123 done", environ)
@@ -287,16 +238,12 @@ func TestSanitizeTailRedactsASecretValueCarryingAControlChar(t *testing.T) {
 	}
 }
 
-// TestStripControlCharsEndsAnOpenOSCAtTheLineBreak: one stray OSC introducer
-// must not blank the rest of a capture that is sanitized whole.
 func TestStripControlCharsEndsAnOpenOSCAtTheLineBreak(t *testing.T) {
 	in := "\x1b]0;no terminator here\n" + strings.Repeat("y", 50) + "\nlast-line\n"
 	got := stripControlChars(in)
 	if !strings.HasSuffix(got, "last-line\n") || strings.Contains(got, "no terminator") {
 		t.Fatalf("stripControlChars = %q", got)
 	}
-	// The break ends the OSC and goes with it, so a credential the escape was
-	// planted in is rejoined and redacted rather than split across lines.
 	environ := []string{"EVAL_PROBE_TOKEN=secretpartvaluerest123"}
 	for _, split := range []string{"sk-\x1b]0;x\nant-abcdefghijklmnop123 end", "boom secretpart\x1b]0;x\nvaluerest123 done"} {
 		requireNoLeak(t, split, sanitizeTail(split, environ))
@@ -304,8 +251,6 @@ func TestStripControlCharsEndsAnOpenOSCAtTheLineBreak(t *testing.T) {
 			t.Fatalf("sanitizeTail(%q) = %q leaks the split shape", split, got)
 		}
 	}
-	// A stripped form under the 8-byte floor is never added: it would shred
-	// ordinary text.
 	if got := StripControlledSecrets([]string{"abc\rdefg"}); len(got) != 1 {
 		t.Fatalf("StripControlledSecrets(short) = %q, want only the raw form", got)
 	}

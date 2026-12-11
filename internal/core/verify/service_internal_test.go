@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// TestRecordTimeoutMarkerClearsAndReportsFailure pins that an empty marker
-// empties the path and a failed write is returned.
 func TestRecordTimeoutMarkerClearsAndReportsFailure(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -22,7 +20,6 @@ func TestRecordTimeoutMarkerClearsAndReportsFailure(t *testing.T) {
 		t.Fatalf("recordTimeoutMarker: %v", ref)
 	}
 	assertEmpty(t, timeout)
-	// A directory in the marker's place cannot be replaced by the atomic write.
 	if err := os.Remove(timeout); err != nil {
 		t.Fatal(err)
 	}

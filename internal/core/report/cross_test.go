@@ -35,9 +35,6 @@ func pendingCrossEntry(sig, quote string) *jq.Obj {
 		jq.NewObj("quote", quote, "cross", jq.NewObj("execution_id", "execution-A", "expected", []any{"finder-2"}, "checks", []any{})))
 }
 
-// TestPendingCrossFailsGateWithoutLiveExecution proves the cross arm reads the
-// findings, not the execution object: a nil, finished, or retired execution
-// must not hide a finding the captured execution left unresolved.
 func TestPendingCrossFailsGateWithoutLiveExecution(t *testing.T) {
 	cases := []struct {
 		execution *panelcore.Execution
@@ -54,9 +51,6 @@ func TestPendingCrossFailsGateWithoutLiveExecution(t *testing.T) {
 	}
 }
 
-// TestPendingCrossCountsEveryQuoteStatus proves an unverified quote does not
-// exempt a finding from its assigned cross check, and that a tally names
-// itself instead of reading as one finding.
 func TestPendingCrossCountsEveryQuoteStatus(t *testing.T) {
 	assertCrossGateFails(t, nil, 2, pendingCrossEntry("abc", "verified"), pendingCrossEntry("def", "unverified"))
 }

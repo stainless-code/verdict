@@ -1,9 +1,5 @@
 //go:build !windows
 
-// Platform note: the stub glab is a POSIX shell script; the pin and the
-// environment check are OS-independent and covered on every OS by the core
-// package's tests.
-
 package exec_test
 
 import (
@@ -18,9 +14,6 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
-// stubGlab puts a network-dead glab first on this process's PATH (the runner
-// resolves the binary through it, not through the child's env) and returns
-// the file it appends each call's argv to.
 func stubGlab(t *testing.T) string {
 	t.Helper()
 	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "glab.log")
@@ -32,11 +25,6 @@ func stubGlab(t *testing.T) string {
 	return log
 }
 
-// TestPinnedGlabWriteRefusesAnotherAPIHost proves the runner checks the
-// environment glab will inherit: a pinned review POST whose GITLAB_API_HOST
-// (or CI auto-login server) names another server refuses host-mismatch before
-// any spawn, because glab would send it, with the pinned host's token, there.
-// With the variable unset or naming the target, the call runs, pinned.
 func TestPinnedGlabWriteRefusesAnotherAPIHost(t *testing.T) {
 	log := stubGlab(t)
 	post := []string{
@@ -59,12 +47,9 @@ func TestPinnedGlabWriteRefusesAnotherAPIHost(t *testing.T) {
 	}
 }
 
-// checkPinnedGlab runs one pinned glab POST under extra env against the stub
-// and checks it either refused before any spawn or reached the stub pinned.
 func checkPinnedGlab(t *testing.T, post []string, log string, extra []string, refuses bool, name string) {
 	t.Helper()
 	resetLog(t, log)
-	// An explicit env, so the developer's own GITLAB_API_HOST cannot decide a case.
 	env := append([]string{"HOME=" + t.TempDir()}, extra...)
 	ctx := core.WithHost(t.Context(), "gitlab.com")
 	res, err := coreexec.Runner{}.Run(ctx, &core.Command{Argv: post, Env: env, Stdin: strings.NewReader("{}")})
@@ -89,7 +74,6 @@ func resetLog(t *testing.T, log string) {
 	}
 }
 
-// readLog is the stub's call log, "" when it was never called.
 func readLog(t *testing.T, log string) string {
 	t.Helper()
 	raw, err := os.ReadFile(log)
@@ -99,11 +83,6 @@ func readLog(t *testing.T, log string) string {
 	return string(raw)
 }
 
-// TestPortedGlabHostRunsUnpinnedOnlyAsGlabsDefault proves the runner reads the
-// environment glab will inherit for a target host with a port: with GITLAB_HOST
-// naming exactly that authority the stub receives the call with no --hostname
-// and the bare group/project; with it unset, another port, or another host,
-// or with GITLAB_API_HOST elsewhere, the call refuses before any spawn.
 func TestPortedGlabHostRunsUnpinnedOnlyAsGlabsDefault(t *testing.T) {
 	log := stubGlab(t)
 	const host = "gitlab.corp.example:8443"
@@ -128,8 +107,6 @@ func TestPortedGlabHostRunsUnpinnedOnlyAsGlabsDefault(t *testing.T) {
 	}
 }
 
-// checkPortedGlab runs one lookup against the ported host under extra env and
-// checks it refused before any spawn, or reached the stub with no host pin.
 func checkPortedGlab(t *testing.T, lookup []string, log string, extra []string, refuses bool, name string) {
 	t.Helper()
 	resetLog(t, log)
@@ -148,11 +125,6 @@ func checkPortedGlab(t *testing.T, lookup []string, log string, extra []string, 
 	}
 }
 
-// TestPathSpelledGlabIsGatedLikeGlab proves the runner gates a glab spawned by
-// absolute path exactly as it gates the bare name: on a ported host with no
-// matching GITLAB_HOST it refuses before the spawn, and on a pinned host the
-// call still carries --hostname. A literal compare on argv[0] let this one
-// through to glab's default host.
 func TestPathSpelledGlabIsGatedLikeGlab(t *testing.T) {
 	log := stubGlab(t)
 	path, err := osexec.LookPath("glab")
@@ -166,8 +138,6 @@ func TestPathSpelledGlabIsGatedLikeGlab(t *testing.T) {
 	if !errors.As(err, &ref) || ref.Code != core.CodeHostMismatch || readLog(t, log) != "" {
 		t.Errorf("ported host, path-spelled glab: err = %v, glab calls %q; want a host-mismatch refusal and no spawn", err, readLog(t, log))
 	}
-	// The endpoint check keys on the tool too: a pinned call whose API host is
-	// elsewhere refuses, however glab is spelled.
 	elsewhere := append([]string{"GITLAB_API_HOST=gitlab.corp.example"}, env...)
 	_, err = coreexec.Runner{}.Run(core.WithHost(t.Context(), "gitlab.com"), &core.Command{Argv: []string{path, "api", "user"}, Env: elsewhere})
 	if !errors.As(err, &ref) || ref.Code != core.CodeHostMismatch || readLog(t, log) != "" {

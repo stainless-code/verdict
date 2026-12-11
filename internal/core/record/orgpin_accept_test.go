@@ -11,8 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestRecordAcceptsSyncedOrgPin proves record's shared lock gate accepts a
-// correctly synced org pin and records the review.
 func TestRecordAcceptsSyncedOrgPin(t *testing.T) {
 	bundle(t, "local-org-accept", reviewJSON(""))
 	syncRecordOrgPin(t, "v1.0.0")
@@ -26,8 +24,6 @@ func TestRecordAcceptsSyncedOrgPin(t *testing.T) {
 	}
 }
 
-// TestRecordRefusesBumpedOrgPinRef proves the same gate refuses a pin whose ref
-// moved without a re-sync.
 func TestRecordRefusesBumpedOrgPinRef(t *testing.T) {
 	bundle(t, "local-org-bump", reviewJSON(""))
 	syncRecordOrgPin(t, "v1.0.0")
@@ -39,8 +35,6 @@ func TestRecordRefusesBumpedOrgPinRef(t *testing.T) {
 	}
 }
 
-// syncRecordOrgPin vendors one central org pack into the fixture worktree, the
-// way `verdict pack sync` leaves a repository.
 func syncRecordOrgPin(t *testing.T, ref string) {
 	t.Helper()
 	testkit.WriteFile(t, filepath.Join("central", "packs", "org", "pack.json"), recordLockManifest)

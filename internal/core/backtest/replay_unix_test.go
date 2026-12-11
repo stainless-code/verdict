@@ -28,11 +28,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// The launch tests stay unix-only: the fake agent is a POSIX PATH entry — a
-// symlink to this test binary named `claude`, which Windows' LookPath never
-// resolves. Every test that spawns an agent lives in this file.
-
-// The refusal codes a replay row carries verbatim.
 const (
 	agentFailedCode  = "agent-failed"
 	agentMissingCode = "agent-missing"
@@ -46,11 +41,8 @@ const (
 	modeReplayCode   = "replay"
 )
 
-// replayRowPRs is the newest-first PR order twoCandidateRepo mines: #2 merged
-// last, so it is the first candidate replayed.
 var replayRowPRs = []int{2, 1}
 
-// rewriteMine lands the fixture's candidate list after mutate changed it.
 func (f *replayFixture) rewriteMine(t *testing.T, mutate func(*MineDoc)) {
 	t.Helper()
 	doc := f.mine
@@ -60,7 +52,6 @@ func (f *replayFixture) rewriteMine(t *testing.T, mutate func(*MineDoc)) {
 	f.writeMine(t, replayTestRun, &doc)
 }
 
-// editCandidate applies mutate to the mined candidate that names pr.
 func editCandidate(t *testing.T, doc *MineDoc, pr int, mutate func(*Candidate)) {
 	t.Helper()
 	for i := range doc.Candidates {
@@ -72,14 +63,12 @@ func editCandidate(t *testing.T, doc *MineDoc, pr int, mutate func(*Candidate)) 
 	t.Fatalf("the fixture mined no PR #%d", pr)
 }
 
-// repeatCandidates pads the mined list to n rows by repeating the first.
 func repeatCandidates(doc *MineDoc, n int) {
 	for len(doc.Candidates) < n {
 		doc.Candidates = append(doc.Candidates, doc.Candidates[0])
 	}
 }
 
-// runReplayOK expects a completed run.
 func runReplayOK(t *testing.T, req *ReplayRequest) *ReplayResponse {
 	t.Helper()
 	resp, ref := RunReplay(t.Context(), req)
@@ -89,7 +78,6 @@ func runReplayOK(t *testing.T, req *ReplayRequest) *ReplayResponse {
 	return resp
 }
 
-// readTestFile reads one artifact a run wrote.
 func readTestFile(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -99,21 +87,15 @@ func readTestFile(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// bundlePath is one replay bundle under the store.
 func (f *replayFixture) bundlePath(n int) string {
 	return filepath.Join(f.repo.dir, ".verdict", "state", "local-bt-"+strconv.Itoa(n)+"-"+replayTestRun)
 }
 
-// prPath is one candidate's resume record.
 func (f *replayFixture) prPath(n int) string {
 	return filepath.Join(f.repo.dir, ".verdict", "backtest", replayTestRun, "prs",
 		fmt.Sprintf("%03d", n), "replay.json")
 }
 
-// pinnedExe keeps one read-only descriptor to this test binary open from the
-// first launch fixture, so a mid-suite sweep of the Go build workdir under
-// TMPDIR can still materialize the fake agent binary into the test's own
-// TempDir instead of leaving a dangling symlink.
 var pinnedExe = sync.OnceValues(func() (*os.File, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -151,22 +133,11 @@ func materializeFakeBinary(t *testing.T, dst string, src *os.File) {
 	settleForks()
 }
 
-// settleForks makes a just-written executable safe to exec while other tests
-// run in parallel. A fork that began while the file was still open for writing
-// holds a copy of that descriptor until its exec, and executing the file in
-// that window fails with ETXTBSY ("text file busy") on Linux. The runtime
-// holds [syscall.ForkLock] across a spawn until the child has exec'd, so taking
-// it once after the close waits out every such child; a fork that starts later
-// never saw the descriptor. Every test that writes an executable and then runs
-// it calls this between the close and the first exec.
 func settleForks() {
 	syscall.ForkLock.Lock()
 	defer syscall.ForkLock.Unlock()
 }
 
-// plant makes the fake agent the claude the launcher resolves, in mode, with
-// price as the cost it reports (empty writes no cost.json; a comma-separated
-// list prices the launches in order).
 func (f *replayFixture) plant(t *testing.T, mode, price string) {
 	t.Helper()
 	f.pathWithoutAgents(t)
@@ -177,12 +148,6 @@ func (f *replayFixture) plant(t *testing.T, mode, price string) {
 	f.setEnv("GORACE", fakeAgentRace(os.Getenv("GORACE")))
 }
 
-// fakeAgentRace returns the GORACE the fake agent child starts under. The race
-// runtime sleeps atexit_sleep_ms (default 1000) before every process exits, so
-// each launch of this -race test binary cost one idle second whatever the stub
-// did; zero keeps race detection on while the child exits at once. A GORACE the
-// operator already set keeps its other options, and an explicit
-// atexit_sleep_ms of theirs wins.
 func fakeAgentRace(operator string) string {
 	if strings.Contains(operator, "atexit_sleep_ms=") {
 		return operator
@@ -193,8 +158,6 @@ func fakeAgentRace(operator string) string {
 	return operator + " atexit_sleep_ms=0"
 }
 
-// pathWithoutAgents leaves git resolvable and every agent absent: the agent's
-// PATH, and the launcher's lookup of it, name one directory holding git alone.
 func (f *replayFixture) pathWithoutAgents(t *testing.T) {
 	t.Helper()
 	git, err := exec.LookPath("git")
@@ -212,9 +175,6 @@ func (f *replayFixture) pathWithoutAgents(t *testing.T) {
 	f.look = func(name string) (string, error) { return lookPathIn(dir, name) }
 }
 
-// lookPathIn resolves name the way [exec.LookPath] does inside one PATH entry:
-// an executable regular file, followed through symlinks, so a dangling link
-// does not resolve.
 func lookPathIn(dir, name string) (string, error) {
 	path := filepath.Join(dir, name)
 	info, err := os.Stat(path)
@@ -224,7 +184,6 @@ func lookPathIn(dir, name string) (string, error) {
 	return path, nil
 }
 
-// launches counts the agent invocations the fake logged.
 func (f *replayFixture) launches(t *testing.T) int {
 	t.Helper()
 	raw, err := os.ReadFile(f.log)
@@ -237,7 +196,6 @@ func (f *replayFixture) launches(t *testing.T) int {
 	return len(strings.FieldsFunc(string(raw), func(r rune) bool { return r == '\n' }))
 }
 
-// launchLines splits the fake agent's log into its per-launch rows.
 func (f *replayFixture) launchLines(t *testing.T) [][]string {
 	t.Helper()
 	raw, err := os.ReadFile(f.log)
@@ -252,8 +210,6 @@ func (f *replayFixture) launchLines(t *testing.T) [][]string {
 	return out
 }
 
-// candidateHead is the head the miner recorded for one PR: the resolution the
-// replay must check out.
 func (f *replayFixture) candidateHead(t *testing.T, pr int) string {
 	t.Helper()
 	for i := range f.mine.Candidates {
@@ -265,7 +221,6 @@ func (f *replayFixture) candidateHead(t *testing.T, pr int) string {
 	return ""
 }
 
-// storedPR reads one candidate's resume record.
 func storedPR(t *testing.T, f *replayFixture, n int) ReplayPRDoc {
 	t.Helper()
 	var doc ReplayPRDoc
@@ -275,9 +230,6 @@ func storedPR(t *testing.T, f *replayFixture, n int) ReplayPRDoc {
 	return doc
 }
 
-// TestReplayRunsEachCandidateAtItsHistoricalHead proves the replay builds each
-// candidate's own base..head bundle, launches the agent in a detached checkout
-// of that head, records the review, and removes the checkout again.
 func TestReplayRunsEachCandidateAtItsHistoricalHead(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -291,7 +243,6 @@ func TestReplayRunsEachCandidateAtItsHistoricalHead(t *testing.T) {
 	checkReplayCheckouts(t, f)
 }
 
-// checkReplayData compares the envelope rows: newest merge first, priced, ok.
 func checkReplayData(t *testing.T, data *ReplayData) {
 	t.Helper()
 	if data.Mode != modeReplayCode || data.Run != replayTestRun || data.Agent != "claude" {
@@ -311,7 +262,6 @@ func checkReplayData(t *testing.T, data *ReplayData) {
 	}
 }
 
-// checkReplayRow compares one row's position, PR number, bundle, and price.
 func checkReplayRow(t *testing.T, row ReplayPR, n, wantPR int) {
 	t.Helper()
 	if row.N != n || row.PR == nil || *row.PR != wantPR || row.Status != statusOKCode {
@@ -325,8 +275,6 @@ func checkReplayRow(t *testing.T, row ReplayPR, n, wantPR int) {
 	}
 }
 
-// checkHistoricalBundles proves each bundle carries the candidate's own diff,
-// is marked as replay input, and holds the review the record path merged.
 func checkHistoricalBundles(t *testing.T, f *replayFixture) {
 	t.Helper()
 	checkBundleDiff(t, f.bundlePath(1), "b/b.txt", "a/a.txt")
@@ -336,8 +284,6 @@ func checkHistoricalBundles(t *testing.T, f *replayFixture) {
 	checkFindings(t, f.bundlePath(2), "a.txt")
 }
 
-// checkBundleDiff proves one bundle holds want and not unwanted: candidate 1 is
-// the b.txt PR, candidate 2 the a.txt one, and the later fix is in neither.
 func checkBundleDiff(t *testing.T, dir, want, unwanted string) {
 	t.Helper()
 	diff := readTestFile(t, filepath.Join(dir, "full.diff"))
@@ -346,7 +292,6 @@ func checkBundleDiff(t *testing.T, dir, want, unwanted string) {
 	}
 }
 
-// checkMarker proves the marker names this replay and its candidate.
 func checkMarker(t *testing.T, f *replayFixture) {
 	t.Helper()
 	var marker MarkerDoc
@@ -358,7 +303,6 @@ func checkMarker(t *testing.T, f *replayFixture) {
 	}
 }
 
-// checkFindings proves the recorded review anchored on the bundle's own path.
 func checkFindings(t *testing.T, dir, path string) {
 	t.Helper()
 	findings := readTestFile(t, filepath.Join(dir, "findings.json"))
@@ -367,9 +311,6 @@ func checkFindings(t *testing.T, dir, path string) {
 	}
 }
 
-// checkReplayCheckouts proves the clean run left no checkout behind and that
-// each launch ran inside the candidate's own checkout with the bundle as its
-// target.
 func checkReplayCheckouts(t *testing.T, f *replayFixture) {
 	t.Helper()
 	checkNoLeftoverCheckouts(t, f)
@@ -382,8 +323,6 @@ func checkReplayCheckouts(t *testing.T, f *replayFixture) {
 	}
 }
 
-// checkNoLeftoverCheckouts proves git kept no replay worktree and no checkout
-// directory survives under the state directory.
 func checkNoLeftoverCheckouts(t *testing.T, f *replayFixture) {
 	t.Helper()
 	out := f.repo.git("worktree", "list", "--porcelain")
@@ -401,16 +340,12 @@ func checkNoLeftoverCheckouts(t *testing.T, f *replayFixture) {
 	}
 }
 
-// checkLaunch compares one launch's cwd, artifact, and checkout head against
-// the candidate it replayed.
 func checkLaunch(t *testing.T, f *replayFixture, i int, line []string) {
 	t.Helper()
 	wantPR := replayRowPRs[i]
 	if want := ".worktree-bt-" + replayTestRun + "-" + strconv.Itoa(i+1); filepath.Base(line[0]) != want {
 		t.Errorf("launch %d cwd = %q, want the detached checkout %q", i, line[0], want)
 	}
-	// The launch starts in its review snapshot of the checkout, which carries
-	// the bundle at its repository-relative path, so the directive names it so.
 	wantArtifact := ".verdict/state/local-bt-" + strconv.Itoa(i+1) + "-" + replayTestRun + "/review.json"
 	if line[1] != wantArtifact {
 		t.Errorf("launch %d artifact = %q, want %q", i, line[1], wantArtifact)
@@ -427,9 +362,6 @@ func checkLaunch(t *testing.T, f *replayFixture, i int, line []string) {
 	}
 }
 
-// TestReplayLongRunIDsKeepDistinctBundles proves the two longest ids that
-// differ only in their last byte build distinct bundles: at the cap the store
-// truncates nothing, so neither run can land on the other's diff.
 func TestReplayLongRunIDsKeepDistinctBundles(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -450,10 +382,6 @@ func TestReplayLongRunIDsKeepDistinctBundles(t *testing.T) {
 	}
 }
 
-// TestReplayRefusesTheRunIDsThatWouldShareABundle proves the pair whose bundle
-// names differ only past the store's cap is refused before either is built:
-// accepting both would let the second overwrite the first's diff, and resuming
-// the first would report ok against the second's.
 func TestReplayRefusesTheRunIDsThatWouldShareABundle(t *testing.T) {
 	t.Parallel()
 	prefix := strings.Repeat("a", 43)
@@ -468,8 +396,6 @@ func TestReplayRefusesTheRunIDsThatWouldShareABundle(t *testing.T) {
 	}
 }
 
-// TestReplayResumeSkipsRecordedPRs proves a rerun replays nothing that already
-// recorded a review and reports the same rows.
 func TestReplayResumeSkipsRecordedPRs(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -490,8 +416,6 @@ func TestReplayResumeSkipsRecordedPRs(t *testing.T) {
 	}
 }
 
-// TestReplayResumeRefusesAnotherAgentOrPassThrough proves a recorded PR is not
-// silently rewritten when the operator changes what would produce it.
 func TestReplayResumeRefusesAnotherAgentOrPassThrough(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -506,7 +430,6 @@ func TestReplayResumeRefusesAnotherAgentOrPassThrough(t *testing.T) {
 	}
 }
 
-// checkResumeMismatch proves the rerun refuses and names the recorded agent.
 func checkResumeMismatch(t *testing.T, mutate func(*ReplayRequest)) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -521,9 +444,6 @@ func checkResumeMismatch(t *testing.T, mutate func(*ReplayRequest)) {
 	}
 }
 
-// TestReplayResumeRefusesAReminedCandidate proves a stored row is bound to the
-// candidate's resolution: a re-mined head or base refuses run-mismatch instead
-// of resuming the earlier price.
 func TestReplayResumeRefusesAReminedCandidate(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -538,8 +458,6 @@ func TestReplayResumeRefusesAReminedCandidate(t *testing.T) {
 	}
 }
 
-// checkReminedMismatch proves the re-mined resolution refuses and launches
-// nothing.
 func checkReminedMismatch(t *testing.T, mutate func(*Candidate)) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -555,8 +473,6 @@ func checkReminedMismatch(t *testing.T, mutate func(*Candidate)) {
 	}
 }
 
-// TestReplayResumeRedoesALostBundle proves a stored `ok` is not trusted when
-// the recorded bundle or its findings.json is gone: the row is replayed.
 func TestReplayResumeRedoesALostBundle(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -581,8 +497,6 @@ func TestReplayResumeRedoesALostBundle(t *testing.T) {
 	}
 }
 
-// checkRedone proves the row whose artifact vanished launches again and lands a
-// fresh findings.json.
 func checkRedone(t *testing.T, lose func(*testing.T, string)) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -601,8 +515,6 @@ func checkRedone(t *testing.T, lose func(*testing.T, string)) {
 	}
 }
 
-// TestReplayStopsAtMaxReviews proves the cap bounds the number of agent runs
-// and that the stop reason says so.
 func TestReplayStopsAtMaxReviews(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -616,9 +528,6 @@ func TestReplayStopsAtMaxReviews(t *testing.T) {
 	}
 }
 
-// TestReplayStopsWhenTheNextReviewWouldCrossTheBudget proves the projection
-// stops the run before a review that would pass the ceiling, and reports the
-// spend that already happened.
 func TestReplayStopsWhenTheNextReviewWouldCrossTheBudget(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -635,9 +544,6 @@ func TestReplayStopsWhenTheNextReviewWouldCrossTheBudget(t *testing.T) {
 	}
 }
 
-// TestReplayStopsOnTheMedianProjection proves the budget projects the median of
-// the priced reviews, not the largest: 0.1 and 0.5 project 0.3 and let the next
-// review run, while the maximum would stop the walk a row early.
 func TestReplayStopsOnTheMedianProjection(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -655,15 +561,10 @@ func TestReplayStopsOnTheMedianProjection(t *testing.T) {
 	}
 }
 
-// TestReplayWatchdogTimeoutIsAgentTimeout proves --timeout is run's watchdog: a
-// review that outlives it is that candidate's agent-timeout row, and the walk
-// continues.
 func TestReplayWatchdogTimeoutIsAgentTimeout(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
 	f.plant(t, "sleep", "")
-	// Leave room for real Git under parallel race tests so this exercises
-	// the hung agent rather than the snapshot deadline.
 	data := runReplayOK(t, f.request(t, func(r *ReplayRequest) { r.TimeoutRaw = "5" })).Data
 	if data.StopReason != stopCompleteCode || len(data.PRs) != len(replayRowPRs) {
 		t.Fatalf("stop reason = %q rows = %d; want a timeout row per candidate", data.StopReason, len(data.PRs))
@@ -678,9 +579,6 @@ func TestReplayWatchdogTimeoutIsAgentTimeout(t *testing.T) {
 	}
 }
 
-// TestReplayRecordsPerPRFailureAndRetriesIt proves one agent failure is that
-// PR's row, not the run's, that the next invocation retries it, and that both
-// attempts remove their checkout.
 func TestReplayRecordsPerPRFailureAndRetriesIt(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -692,8 +590,6 @@ func TestReplayRecordsPerPRFailureAndRetriesIt(t *testing.T) {
 	checkRetriedRun(t, f, runReplayOK(t, f.request(t, nil)).Data)
 }
 
-// checkFailedRun proves the failed reviews are rows with unknown spend, and
-// that each one's resume record carries the failure for the retry.
 func checkFailedRun(t *testing.T, f *replayFixture, failed *ReplayData) {
 	t.Helper()
 	if failed.StopReason != stopCompleteCode {
@@ -711,8 +607,6 @@ func checkFailedRun(t *testing.T, f *replayFixture, failed *ReplayData) {
 	checkStoredFailure(t, f)
 }
 
-// checkStoredFailure proves the resume record carries the failure and its
-// detail, so the retry knows what to redo.
 func checkStoredFailure(t *testing.T, f *replayFixture) {
 	t.Helper()
 	if stored := storedPR(t, f, 1); stored.Status != agentFailedCode || stored.Detail == "" {
@@ -720,7 +614,6 @@ func checkStoredFailure(t *testing.T, f *replayFixture) {
 	}
 }
 
-// checkFailedRow proves one failure kept its bundle and reported no price.
 func checkFailedRow(t *testing.T, i int, row ReplayPR) {
 	t.Helper()
 	if row.Status != agentFailedCode {
@@ -731,7 +624,6 @@ func checkFailedRow(t *testing.T, i int, row ReplayPR) {
 	}
 }
 
-// checkRetriedRun proves the second invocation re-ran the failed reviews.
 func checkRetriedRun(t *testing.T, f *replayFixture, retried *ReplayData) {
 	t.Helper()
 	if got := f.launches(t); got != 4 {
@@ -744,9 +636,6 @@ func checkRetriedRun(t *testing.T, f *replayFixture, retried *ReplayData) {
 	}
 }
 
-// TestReplayPerPRCheckoutFailureContinues proves a candidate whose head does
-// not resolve is one failed row, with no bundle and no checkout left behind,
-// and the run goes on.
 func TestReplayPerPRCheckoutFailureContinues(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -772,9 +661,6 @@ func TestReplayPerPRCheckoutFailureContinues(t *testing.T) {
 	checkNoLeftoverCheckouts(t, f)
 }
 
-// TestReplayPerPRBundleFailureContinues proves a candidate whose range cannot
-// be resolved is one failed row, that its checkout is removed, and the run goes
-// on.
 func TestReplayPerPRBundleFailureContinues(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -800,15 +686,11 @@ func TestReplayPerPRBundleFailureContinues(t *testing.T) {
 	checkNoLeftoverCheckouts(t, f)
 }
 
-// gitGone answers every command until the replay reaches a `git worktree add`,
-// then reports git missing. A real PATH cannot reach that branch: the root
-// probe already resolved git, so only a git that vanishes mid-run does.
 type gitGone struct {
 	inner core.Commander
 	fired bool
 }
 
-// Run implements core.Commander.
 func (g *gitGone) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if slices.Contains(cmd.Argv, gitWorktree) && slices.Contains(cmd.Argv, gitWorktreeAdd) {
 		g.fired = true
@@ -817,8 +699,6 @@ func (g *gitGone) Run(ctx context.Context, cmd *core.Command) (core.Result, erro
 	return g.inner.Run(ctx, cmd)
 }
 
-// TestReplayMissingGitStopsTheWalk proves a git that disappears mid-run ends
-// the run with the install hint, not a failed row per candidate.
 func TestReplayMissingGitStopsTheWalk(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -836,9 +716,6 @@ func TestReplayMissingGitStopsTheWalk(t *testing.T) {
 	}
 }
 
-// TestReplayCancelReportsTheReplayVerb proves every cancel during a replay
-// names the replay verb, and that a cancel in flight still removes the
-// checkout.
 func TestReplayCancelReportsTheReplayVerb(t *testing.T) {
 	t.Parallel()
 	t.Run("pre-flight", checkCancelBeforeTheWalk)
@@ -848,8 +725,6 @@ func TestReplayCancelReportsTheReplayVerb(t *testing.T) {
 	t.Run("between reviews", checkCancelBetweenReviews)
 }
 
-// checkCancelBeforeTheWalk cancels on the root probe and expects the replay
-// cancel text, not the miner's.
 func checkCancelBeforeTheWalk(t *testing.T) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -863,9 +738,6 @@ func checkCancelBeforeTheWalk(t *testing.T) {
 	checkReplayCancel(t, cmdr, ref)
 }
 
-// checkCancelDuringTheCheckout cancels while git is creating the detached
-// checkout: the half-created tree and its administrative entry are dropped
-// before the cancel is reported.
 func checkCancelDuringTheCheckout(t *testing.T) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -886,8 +758,6 @@ func checkCancelDuringTheCheckout(t *testing.T) {
 	checkNoLeftoverCheckouts(t, f)
 }
 
-// checkCancelDuringTheReview cancels while the agent is running: the launcher
-// reports the cancel, the row never lands, and the checkout is still removed.
 func checkCancelDuringTheReview(t *testing.T) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -903,22 +773,14 @@ func checkCancelDuringTheReview(t *testing.T) {
 	checkNoLeftoverCheckouts(t, f)
 }
 
-// cancelOnceLaunched cancels the run once the agent it spawned has logged its
-// launch, so the cancel lands on a live review. The watch lasts exactly as long
-// as that command: how long the replay takes to reach it, and the child to
-// start, is the machine's business and never fails the test.
 type cancelOnceLaunched struct {
 	inner  core.Commander
 	cancel context.CancelFunc
 	log    string
 }
 
-// SimulatesProcesses forwards the inner commander's answer: this wrapper takes
-// no review-sandbox decision of its own, and one that hid the simulation
-// would send the replay down the host sandbox's path.
 func (c *cancelOnceLaunched) SimulatesProcesses() bool { return !core.StartsHostProcesses(c.inner) }
 
-// Run watches the launch log beside the agent command, then delegates.
 func (c *cancelOnceLaunched) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) == 0 || filepath.Base(cmd.Argv[0]) != "claude" {
 		return c.inner.Run(ctx, cmd)
@@ -931,8 +793,6 @@ func (c *cancelOnceLaunched) Run(ctx context.Context, cmd *core.Command) (core.R
 	return c.inner.Run(ctx, cmd)
 }
 
-// cancelOnLine cancels once path holds a whole line, and gives up only when the
-// command that would write it has returned.
 func cancelOnLine(path string, cancel context.CancelFunc, returned <-chan struct{}) {
 	tick := time.NewTicker(5 * time.Millisecond)
 	defer tick.Stop()
@@ -949,14 +809,11 @@ func cancelOnLine(path string, cancel context.CancelFunc, returned <-chan struct
 	}
 }
 
-// agentRan notes whether the agent launch reached the commander, so a cancel
-// can fire on the first clock read after it.
 type agentRan struct {
 	inner core.Commander
 	ran   bool
 }
 
-// Run records the agent invocation, then delegates.
 func (a *agentRan) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	if len(cmd.Argv) > 0 && filepath.Base(cmd.Argv[0]) == "claude" {
 		a.ran = true
@@ -964,10 +821,6 @@ func (a *agentRan) Run(ctx context.Context, cmd *core.Command) (core.Result, err
 	return a.inner.Run(ctx, cmd)
 }
 
-// checkCancelBeforeTheRecord cancels between the agent's exit and the record
-// step: the launcher's closing clock read is the last seam before the merge, so
-// the cancel lands there. The walk reports the replay's own cancel and no row
-// names the record verb.
 func checkCancelBeforeTheRecord(t *testing.T) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -994,8 +847,6 @@ func checkCancelBeforeTheRecord(t *testing.T) {
 	checkNoLeftoverCheckouts(t, f)
 }
 
-// checkCancelBetweenReviews cancels at the first row's own cleanup: the row
-// lands, the walk reports the cancel, and the checkout is gone.
 func checkCancelBetweenReviews(t *testing.T) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -1016,8 +867,6 @@ func checkCancelBetweenReviews(t *testing.T) {
 	checkNoLeftoverCheckouts(t, f)
 }
 
-// checkReplayCancel proves the commander fired and the refusal is the replay
-// cancel.
 func checkReplayCancel(t *testing.T, cmdr *cancelAfter, ref *core.RefusalError) {
 	t.Helper()
 	if !cmdr.fired {
@@ -1026,7 +875,6 @@ func checkReplayCancel(t *testing.T, cmdr *cancelAfter, ref *core.RefusalError) 
 	checkReplayCancelText(t, ref)
 }
 
-// checkReplayCancelText pins the frozen replay cancel message.
 func checkReplayCancelText(t *testing.T, ref *core.RefusalError) {
 	t.Helper()
 	if ref == nil || ref.Code != canceledCode {
@@ -1037,15 +885,11 @@ func checkReplayCancelText(t *testing.T, ref *core.RefusalError) {
 	}
 }
 
-// pathExists reports whether path is on disk: the cancel test aims at a
-// checkout that exists, so it skips the empty drop before the add.
 func pathExists(path string) bool {
 	_, err := os.Stat(filepath.FromSlash(path))
 	return err == nil
 }
 
-// TestReplayMissingAgentStopsTheRun proves an uninstalled agent ends the run
-// with the launcher's own code instead of failing every candidate in turn.
 func TestReplayMissingAgentStopsTheRun(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -1059,9 +903,6 @@ func TestReplayMissingAgentStopsTheRun(t *testing.T) {
 	}
 }
 
-// TestReplayStopsOnALinkedSeed proves a seed the launch cannot make ends the
-// walk: every later candidate would refuse the same way, so the run reports
-// seed-path-unsafe instead of a failed row per candidate.
 func TestReplayStopsOnALinkedSeed(t *testing.T) {
 	t.Parallel()
 	requireHostSandbox(t)
@@ -1084,8 +925,6 @@ func TestReplayStopsOnALinkedSeed(t *testing.T) {
 	}
 }
 
-// TestReplayStopsOnAnAgentNeedingAnOptIn proves an agent whose review needs
-// an opt-in, which replay has none of, ends the walk with nothing started.
 func TestReplayStopsOnAnAgentNeedingAnOptIn(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -1100,8 +939,6 @@ func TestReplayStopsOnAnAgentNeedingAnOptIn(t *testing.T) {
 	}
 }
 
-// TestReplayStopsOnAnAgentWithAShell proves an agent whose model keeps a
-// shell ends the walk too: replay has no opt-in for it either.
 func TestReplayStopsOnAnAgentWithAShell(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -1116,8 +953,6 @@ func TestReplayStopsOnAnAgentWithAShell(t *testing.T) {
 	}
 }
 
-// TestReplayStopsOnTheSandboxPolicy proves a launch the review sandbox refuses
-// ends the walk: the next candidate would meet the same policy on this host.
 func TestReplayStopsOnTheSandboxPolicy(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -1136,7 +971,6 @@ func TestReplayStopsOnTheSandboxPolicy(t *testing.T) {
 	}
 }
 
-// requireHostSandbox skips where the host cannot sandbox a review.
 func requireHostSandbox(t *testing.T) {
 	t.Helper()
 	switch runtime.GOOS {
@@ -1151,9 +985,6 @@ func requireHostSandbox(t *testing.T) {
 	}
 }
 
-// addProbeTools puts what the sandbox's probe runs behind the fixture's PATH,
-// which holds nothing but git and the planted agents. The sandbox hides /tmp,
-// so links planted in the fixture would not resolve there.
 func addProbeTools(t *testing.T, f *replayFixture) {
 	t.Helper()
 	dirs := []string{f.agentPath()}
@@ -1169,7 +1000,6 @@ func addProbeTools(t *testing.T, f *replayFixture) {
 	f.setEnv("PATH", strings.Join(dirs, string(os.PathListSeparator)))
 }
 
-// plantLinkedPiLogin writes pi's login below home as a link to a sibling.
 func plantLinkedPiLogin(t *testing.T, home string) {
 	t.Helper()
 	agent := filepath.Join(home, ".pi", "agent")
@@ -1184,14 +1014,9 @@ func plantLinkedPiLogin(t *testing.T, home string) {
 	}
 }
 
-// piWithSeeding replays pi through a runner that starts host processes:
-// the fixture's own runner is a simulation, which takes no review-sandbox
-// decision and so seeds no throwaway home.
 func piWithSeeding(f *replayFixture) func(*ReplayRequest) {
 	return func(r *ReplayRequest) {
 		r.Agent = "pi"
-		// pi seeds its home only inside verdict's sandbox, so the host's
-		// runner has to be found beside the planted agent.
 		look := r.LookPath
 		r.LookPath = func(name string) (string, error) {
 			if name == hostsandbox.BwrapTool || name == hostsandbox.SandboxExecPath {
@@ -1203,12 +1028,8 @@ func piWithSeeding(f *replayFixture) func(*ReplayRequest) {
 	}
 }
 
-// realProcesses is the fixture's runner with its simulation flag dropped, so a
-// launch through it is sandboxed and seeded like a host launch.
 type realProcesses struct{ core.Commander }
 
-// TestReplayUnpricedReviewReportsUnknownSpend proves a review that reported no
-// price is unknown spend, never zero dollars.
 func TestReplayUnpricedReviewReportsUnknownSpend(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -1222,25 +1043,18 @@ func TestReplayUnpricedReviewReportsUnknownSpend(t *testing.T) {
 	}
 }
 
-// TestReplayPassThroughReachesTheAgent proves the operator's `--` arguments end
-// up in the agent's own argv: after the row's discovery restriction, so the
-// replay reviews read-only like every other launch, and ahead of the directive.
 func TestReplayPassThroughReachesTheAgent(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
 	f.plant(t, "write", "0.6")
 	runReplayOK(t, f.request(t, func(r *ReplayRequest) { r.PassThrough = []string{"--model", "fast"} }))
 	lines := f.launchLines(t)
-	// The launch starts in its review snapshot of the replay checkout, whose
-	// bundle copy sits at the repository-relative path the grant names.
 	if lines[0][2] != "claude -p --disallowedTools=Bash,PowerShell,LSP --setting-sources=user --strict-mcp-config "+
 		"--permission-mode default --allowedTools=Edit(./.verdict/state/local-bt-1-ra/**/*.json) --model fast" {
 		t.Errorf("agent argv = %q; want the restriction, the bundle grant, then the pass-through", lines[0][2])
 	}
 }
 
-// TestReplayHumanOutput pins the human contract: the plan header, one row per
-// candidate, the stop reason, the spend, and the not-citable footer.
 func TestReplayHumanOutput(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -1259,22 +1073,12 @@ func TestReplayHumanOutput(t *testing.T) {
 	}
 }
 
-// TestReplayPlantIsolatesPathFromHostAgents proves the agent the replay runs
-// is the one resolved through the request's LookPath, never a `claude` that
-// happens to sit on the process PATH. A decoy that exits 1 is the only claude
-// the process PATH can reach (every other entry holding one is scrubbed, so
-// the result does not depend on this machine's installs). It stays serial:
-// the process PATH is what production falls back to when the request's lookup
-// is missing, so the test must own it.
 func TestReplayPlantIsolatesPathFromHostAgents(t *testing.T) {
 	ran := plantHostDecoy(t)
 	t.Run("a dangling planted agent refuses", func(t *testing.T) { checkDanglingPlantRefuses(t, ran) })
 	t.Run("a valid planted agent wins", func(t *testing.T) { checkValidPlantWins(t, ran) })
 }
 
-// plantHostDecoy puts a claude that exits 1 first on the process PATH, scrubs
-// every other claude from it, and returns the marker file the decoy writes
-// when it runs.
 func plantHostDecoy(t *testing.T) string {
 	t.Helper()
 	hostBin := t.TempDir()
@@ -1291,8 +1095,6 @@ func plantHostDecoy(t *testing.T) string {
 	return ran
 }
 
-// checkDanglingPlantRefuses proves a planted claude whose binary is gone
-// refuses agent-missing instead of falling through to the host decoy.
 func checkDanglingPlantRefuses(t *testing.T, ran string) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -1314,7 +1116,6 @@ func checkDanglingPlantRefuses(t *testing.T, ran string) {
 	checkDecoyIdle(t, ran)
 }
 
-// checkValidPlantWins proves the planted claude is the one every launch runs.
 func checkValidPlantWins(t *testing.T, ran string) {
 	t.Helper()
 	f := newReplayFixture(t)
@@ -1331,7 +1132,6 @@ func checkValidPlantWins(t *testing.T, ran string) {
 	checkDecoyIdle(t, ran)
 }
 
-// checkDecoyIdle proves the host decoy never ran.
 func checkDecoyIdle(t *testing.T, ran string) {
 	t.Helper()
 	if _, err := os.Stat(ran); !os.IsNotExist(err) {
@@ -1339,7 +1139,6 @@ func checkDecoyIdle(t *testing.T, ran string) {
 	}
 }
 
-// pathWithoutAgentEntries drops every PATH entry that holds a claude.
 func pathWithoutAgentEntries(path string) string {
 	var keep []string
 	for _, dir := range filepath.SplitList(path) {
@@ -1350,12 +1149,10 @@ func pathWithoutAgentEntries(path string) string {
 	return strings.Join(keep, string(os.PathListSeparator))
 }
 
-// shellQuote single-quotes one path for a sh script.
 func shellQuote(path string) string {
 	return "'" + strings.ReplaceAll(path, "'", "'\\''") + "'"
 }
 
-// agentPath is the PATH the replayed agent inherits.
 func (f *replayFixture) agentPath() string {
 	for _, kv := range f.environ() {
 		if value, ok := strings.CutPrefix(kv, "PATH="); ok {
@@ -1418,12 +1215,6 @@ func TestReplayPlantAlwaysMaterializes(t *testing.T) {
 	}
 }
 
-// TestReplayCheckoutRunsNoRepoCode pins that a replay checks each candidate
-// head out without running any program the repository chose: with every
-// worktree armed — a hooks directory holding the checkout and index hooks,
-// an fsmonitor, a clean/smudge filter and a textconv driver selected for
-// every path, and an external diff — the replay completes and none of them
-// leaves a marker. The checkout writes each file as its blob bytes.
 func TestReplayCheckoutRunsNoRepoCode(t *testing.T) {
 	t.Parallel()
 	f := newReplayFixture(t)
@@ -1436,10 +1227,6 @@ func TestReplayCheckoutRunsNoRepoCode(t *testing.T) {
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*gitGone) SimulatesProcesses() bool { return true }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (*agentRan) SimulatesProcesses() bool { return true }

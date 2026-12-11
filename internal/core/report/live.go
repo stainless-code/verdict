@@ -90,8 +90,6 @@ func (st *state) commander() core.Commander {
 	return commander
 }
 
-// probeUnreachable records a live read that did not happen: the gate reads
-// neutral under --live auto and fails closed under --live strict.
 func probeUnreachable(st *state, detail string) {
 	removeErrFile(st.dir + "/.recheck.err")
 	detail = firstLine(detail)
@@ -127,10 +125,6 @@ func removeErrFile(path string) {
 	_ = storepath.Remove(path)
 }
 
-// completeness compares the stored post's head with the fetched one. It
-// returns the same-patch verdict (nil unless both sides carry a verified patch
-// id), whether the bundle's identity verified at all, whether the heads match,
-// and the posted head.
 func completeness(
 	ctx context.Context, cmdr core.Commander, dir, headSHA, baseSHA string,
 ) (samePatch *bool, patchVerified, reviewed bool, posted string) {
@@ -142,10 +136,6 @@ func completeness(
 	return samePatch, patchVerified, reviewed, posted
 }
 
-// samePatchVerdict compares the reviewed patch id from the byte-bound bundle
-// identity with the one the completed post receipt carries: same is nil
-// unless both are present, and verified is false for a legacy bundle with no
-// verifiable identity, which keeps the SHA comparison (the caller warns).
 func samePatchVerdict(ctx context.Context, cmdr core.Commander, dir, head, base string) (same *bool, verified bool) {
 	reviewed, ok := identity.Verify(ctx, cmdr, dir, head, base)
 	if !ok {
@@ -159,8 +149,6 @@ func samePatchVerdict(ctx context.Context, cmdr core.Commander, dir, head, base 
 	return &match, true
 }
 
-// refetchIncremental marks the hosts whose fetch owns the --base-sha compare:
-// a posted head on one of them advances incrementally.
 var refetchIncremental = map[string]bool{
 	providerGitHub: true,
 	providerGitLab: true,
@@ -178,8 +166,6 @@ func refetchCommand(dir string, req core.ReadRequest, posted string) string {
 	if prov != "" && prov != providerGitHub {
 		providerFlag = " --provider " + prov
 	}
-	// An absent provider marker reads as fetch's GitHub default, which owns
-	// the compare too.
 	if posted != "" && (prov == "" || refetchIncremental[prov]) {
 		return fmt.Sprintf("verdict fetch %s %s%s --base-sha %s",
 			req.Repo, req.Pr, providerFlag, readcommon.ShortSHA(posted))

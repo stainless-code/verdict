@@ -11,8 +11,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit/mdoracle"
 )
 
-// poisonedBundle writes the bundle files the report reads, each string of them
-// holding value.
 func poisonedBundle(t *testing.T, value string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -39,16 +37,12 @@ func poisonedBundle(t *testing.T, value string) string {
 	return dir
 }
 
-// TestStoredTextStaysInertInTheReport puts live Markdown into every stored
-// string the report document, its compare rows, and its preamble read.
 func TestStoredTextStaysInertInTheReport(t *testing.T) {
 	t.Parallel()
 	for _, value := range mdoracle.Poisons() {
 		quiet := mdoracle.Record(t, value, "withheld",
 			map[string]any{"source": "exclusion", "exclusion_id": value, "reason": value, "at": value})
 		open := mdoracle.Record(t, value, "rigor", "reproduced", "reproduction", map[string]any{"path": value})
-		// Every word of a ranked line, the line number included, and one row
-		// that cannot be linked.
 		worded := mdoracle.Record(t, value, "status", value, "rigor", value, "line", value)
 		unlinked := mdoracle.Record(t, value, "line", nil)
 		st := &state{

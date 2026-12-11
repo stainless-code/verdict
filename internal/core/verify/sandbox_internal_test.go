@@ -13,8 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// wantVarRunMount mirrors the host fact the wrapper reads, so a supported
-// platform that symlinks /var/run keeps the literal expectation.
 func wantVarRunMount() []string {
 	if info, err := os.Lstat("/var/run"); err == nil && info.IsDir() {
 		return []string{"--tmpfs", "/var/run"}
@@ -22,9 +20,6 @@ func wantVarRunMount() []string {
 	return nil
 }
 
-// besideReplaced is args where a test's temp directory dir is outside the roots
-// the wrapper mounts over, and nothing under one: the tmpfs there already hides
-// the host's, so no view of it is mounted.
 func besideReplaced(dir string, args ...string) []string {
 	if testenv.InReplacedRoot(dir) {
 		return nil
@@ -32,11 +27,8 @@ func besideReplaced(dir string, args ...string) []string {
 	return args
 }
 
-// wantBwrapArgv is the whole wrapper around binds for a home holding no
-// credential, its view included.
 func wantBwrapArgv(t *testing.T, home string, binds ...string) []string {
 	t.Helper()
-	// The wrapper's own spelling: links resolved, a Windows 8.3 name as written.
 	home, err := hostsandbox.ResolvePath(home)
 	if err != nil {
 		t.Fatal(err)
@@ -52,8 +44,6 @@ func wantBwrapArgv(t *testing.T, home string, binds ...string) []string {
 	)
 }
 
-// TestSandboxArgvRefusesTheFilesystemRoot keeps the writable bind from ever
-// covering the whole host.
 func TestSandboxArgvRefusesTheFilesystemRoot(t *testing.T) {
 	_, ref := bwrapArgv(string(filepath.Separator), sandboxInputs{childEnv: []string{"HOME=" + t.TempDir()}})
 	if ref == nil || ref.Code != codeSandboxUnavailable {
@@ -64,8 +54,6 @@ func TestSandboxArgvRefusesTheFilesystemRoot(t *testing.T) {
 	}
 }
 
-// TestSandboxArgvMasksCredentialFiles pins a file credential behind a
-// read-only /dev/null bind and leaves every missing entry out.
 func TestSandboxArgvMasksCredentialFiles(t *testing.T) {
 	root := gitRoot(t)
 	home := t.TempDir()
@@ -102,8 +90,6 @@ func TestSandboxMechanismRefusesHostsWithoutOne(t *testing.T) {
 	}
 }
 
-// TestSandboxMechanismRoutesLinuxToBwrap keeps --sandbox on bubblewrap: the
-// network-only opt-in is a separate flag and never a fallback.
 func TestSandboxMechanismRoutesLinuxToBwrap(t *testing.T) {
 	root := gitRoot(t)
 	mech, ref := sandboxMechanism("linux", root, homeInputs(t.TempDir()), false)
@@ -115,9 +101,6 @@ func TestSandboxMechanismRoutesLinuxToBwrap(t *testing.T) {
 	}
 }
 
-// TestSandboxMechanismUnshareNetIsAnExplicitOptIn pins the Linux network-only
-// argv: a user namespace mapped to root inside it, then a network namespace,
-// and no bwrap mount flags at all.
 func TestSandboxMechanismUnshareNetIsAnExplicitOptIn(t *testing.T) {
 	mech, ref := sandboxMechanism("linux", t.TempDir(), homeInputs(t.TempDir()), true)
 	if ref != nil {
@@ -138,16 +121,12 @@ func TestSandboxMechanismUnshareNetIsAnExplicitOptIn(t *testing.T) {
 	}
 }
 
-// TestSandboxNetworkOnlyRefusesOtherHosts keeps the Linux opt-in from
-// silently becoming a macOS or Windows mechanism.
 func TestSandboxNetworkOnlyRefusesOtherHosts(t *testing.T) {
 	for _, goos := range []string{"darwin", "windows", "freebsd"} {
 		checkNetworkOnlyRefusal(t, goos)
 	}
 }
 
-// checkNetworkOnlyRefusal asserts one non-Linux host refuses the opt-in with
-// its own name and the Linux mechanism.
 func checkNetworkOnlyRefusal(t *testing.T, goos string) {
 	t.Helper()
 	mech, ref := sandboxMechanism(goos, t.TempDir(), homeInputs(t.TempDir()), true)
@@ -161,15 +140,10 @@ func checkNetworkOnlyRefusal(t *testing.T, goos string) {
 	}
 }
 
-// homeInputs is the minimal mechanism input: a child environment carrying
-// HOME alone, no host snapshot, and no account home.
 func homeInputs(home string) sandboxInputs {
 	return sandboxInputs{childEnv: []string{"HOME=" + home}}
 }
 
-// TestSeatbeltLiteralEscapesQuotesAndBackslashes pins the exact literal for a
-// path Seatbelt would otherwise parse as syntax, and refuses the control
-// characters it cannot represent.
 func TestSeatbeltLiteralEscapesQuotesAndBackslashes(t *testing.T) {
 	got, ref := seatbeltLiteral(`/tmp/a"b(c)\d`)
 	if ref != nil {
@@ -187,8 +161,6 @@ func TestSeatbeltLiteralEscapesQuotesAndBackslashes(t *testing.T) {
 	}
 }
 
-// TestSandboxExecRefusesUnrepresentablePaths keeps a hostile HOME or root from
-// being spliced into the profile.
 func TestSandboxExecRefusesUnrepresentablePaths(t *testing.T) {
 	home := t.TempDir()
 	if _, ref := sandboxExecMechanism(t.TempDir(), homeInputs(home+"\n"), ""); ref == nil ||
@@ -205,8 +177,6 @@ func TestSandboxExecRefusesUnrepresentablePaths(t *testing.T) {
 	}
 }
 
-// TestSandboxVarRunMountSkipsSymlinks proves the second runtime tmpfs is only
-// added for a real directory, never for the symlink most distros ship.
 func TestSandboxVarRunMountSkipsSymlinks(t *testing.T) {
 	cases := []struct {
 		name string
@@ -258,8 +228,6 @@ func TestProbeNamesTheLinuxNamespaceRemedy(t *testing.T) {
 	}
 }
 
-// TestProbeNamesTheUnshareRemedy points a failed network-only probe back at
-// bubblewrap, because unshare cannot provide the mount shape.
 func TestProbeNamesTheUnshareRemedy(t *testing.T) {
 	sb := &sandbox{tool: unshareTool, prefix: []string{unshareTool}}
 	cmdr := &probeCommander{res: core.Result{ExitCode: 1, Stderr: "unshare: unshare failed: Operation not permitted"}}
@@ -288,8 +256,6 @@ func TestProbeKeepsTheNamespaceRemedyOffMacOS(t *testing.T) {
 	}
 }
 
-// TestSandboxChildEnvOverridesPrivateTemp pins the override: the base
-// snapshot's host TMPDIR/TMP/TEMP cannot survive into the macOS child.
 func TestSandboxChildEnvOverridesPrivateTemp(t *testing.T) {
 	sb := &sandbox{env: []string{"TMPDIR=/private/run/tmp", "TMP=/private/run/tmp", "TEMP=/private/run/tmp"}}
 	got := sb.childEnv([]string{"PATH=/bin", "TMPDIR=/host/tmp", "TMP=/host/tmp", "TEMP=/host/tmp", "HOME=/home/eval"})

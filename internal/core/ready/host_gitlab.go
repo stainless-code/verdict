@@ -10,28 +10,20 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// toolGlab is the CLI every GitLab live read goes through.
 const toolGlab = "glab"
 
-// keyPipelineStatus is the pipeline object member carrying its status.
 const keyPipelineStatus = "status"
 
 const providerGitLab = "gitlab"
 
-// gitlabAPIPath renders one MR-scoped REST path. The repo rides as a
-// single URL-encoded segment, so the read needs no project-id lookup.
 func gitlabAPIPath(repo, pr, suffix string) string {
 	return "projects/" + url.PathEscape(repo) + "/merge_requests/" + pr + suffix
 }
 
-// gitlabCommitPath renders one commit read in the MR's project.
 func gitlabCommitPath(repo, sha string) string {
 	return "projects/" + url.PathEscape(repo) + "/repository/commits/" + url.PathEscape(sha)
 }
 
-// gitlabLive reads the live merge request through glab and folds it onto
-// the canonical keys the shared tail applies (isDraft, mergeable,
-// mergeStateStatus, body, state, headRefOid, mergedAt).
 func gitlabLive(ctx context.Context, st *state, dir string) *core.RefusalError {
 	stderr, ref := gitlabReadLive(ctx, st)
 	writeErrFile(st, dir+"/.ready.err", stderr)
@@ -42,9 +34,6 @@ func gitlabLive(ctx context.Context, st *state, dir string) *core.RefusalError {
 	return nil
 }
 
-// gitlabReadLive is the glab read alone, with no bundle directory: `pr-wait`
-// shares it and must write no local file. It returns glab's stderr for the
-// caller that stages it.
 func gitlabReadLive(ctx context.Context, st *state) (string, *core.RefusalError) {
 	stdout, stderr, ok := coreexec.Host(ctx, st.commander(), toolGlab, "api", gitlabAPIPath(st.repo, st.pr, ""))
 	if !ok {
@@ -64,10 +53,6 @@ func gitlabReadLive(ctx context.Context, st *state) (string, *core.RefusalError)
 	return stderr, nil
 }
 
-// gitlabLiveMap folds a merge-request payload onto the advisory's
-// canonical keys: draft, has_conflicts, and detailed_merge_status become
-// the draft/mergeable/mergeState triple, description becomes the body,
-// and the head prefers sha with the diff-refs fallback fetch uses.
 func gitlabLiveMap(m map[string]any) map[string]any {
 	out := map[string]any{
 		keyIsDraft:    gitlabDraft(m),
@@ -142,9 +127,6 @@ func gitlabHead(m map[string]any) string {
 	return ""
 }
 
-// gitlabChecks tallies the merge request's pipelines: a failed or canceled
-// pipeline is one failing check. With no list, a failed head pipeline still
-// names the failure; anything else unread is an error.
 func gitlabChecks(ctx context.Context, st *state) error {
 	stdout, stderr, ok := coreexec.Host(ctx, st.commander(), toolGlab, "api",
 		gitlabAPIPath(st.repo, st.pr, "/pipelines?per_page=100"), "--paginate")
@@ -176,8 +158,6 @@ func countFailPipeline(st *state, m map[string]any, failNames []string) []string
 	return append(failNames, pipelineName(m))
 }
 
-// isFailingPipeline owns the failing-pipeline vocabulary: a failed or
-// canceled pipeline is one failing check.
 func isFailingPipeline(status string) bool {
 	return status == "failed" || status == codeCanceled
 }
@@ -186,8 +166,6 @@ func pipelineName(m map[string]any) string {
 	return "#" + jq.R(jq.Alt(m["id"], "?")) + " " + jq.StrOf(m[keyPipelineStatus])
 }
 
-// headPipelineFail names the failed head pipeline when the pipeline list
-// is empty: the degraded-path signal for a failed head.
 func headPipelineFail(st *state) (string, bool) {
 	v, ok := st.live["head_pipeline"]
 	if !ok || v == nil {
@@ -203,8 +181,6 @@ func headPipelineFail(st *state) (string, bool) {
 	return "head pipeline " + jq.StrOf(m[keyPipelineStatus]), true
 }
 
-// gitlabRootNote returns the first non-system note: the note carrying
-// the discussion's resolution state.
 func gitlabRootNote(m map[string]any) (map[string]any, bool) {
 	for _, n := range jq.Elements(m["notes"]) {
 		nm, ok := n.(map[string]any)

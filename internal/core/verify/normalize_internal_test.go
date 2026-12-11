@@ -2,9 +2,6 @@ package verifycore
 
 import "testing"
 
-// TestIsWordByte pins the word class the sentinel arm shares with gluedSpan:
-// a substitution glued to any of these bytes concatenates into a word bash
-// reads as a tool name.
 func TestIsWordByte(t *testing.T) {
 	t.Parallel()
 	for _, c := range []byte{'a', 'm', 'z', '0', '5', '9', '_'} {
@@ -19,9 +16,6 @@ func TestIsWordByte(t *testing.T) {
 	}
 }
 
-// TestGluedSpan pins the unreduced-span predicate: a surviving `$(`/`${` span
-// glued to a word byte on either side is unreducible and hostile; a span free
-// of word neighbors, arithmetic, and a trailing `$` are not.
 func TestGluedSpan(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -57,8 +51,6 @@ func TestGluedSpan(t *testing.T) {
 	}
 }
 
-// TestSpanClose pins depth matching for both span kinds: the closer is the one
-// that returns depth to zero, and an unterminated span reports -1.
 func TestSpanClose(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

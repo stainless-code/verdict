@@ -30,7 +30,6 @@ func makeRepo(t *testing.T, root, rel string) string {
 	return repo
 }
 
-// TestDiscoveryFixture pins traversal semantics to a literal tree.
 func TestDiscoveryFixture(t *testing.T) {
 	root, symlinkCount := copyDiscoveryFixture(t)
 	got, err := Discover(root, DiscoveryOptions{Depth: 3, Now: discoveryNow()})
@@ -40,8 +39,6 @@ func TestDiscoveryFixture(t *testing.T) {
 	assertDiscoveryFixture(t, &got, root, symlinkCount)
 }
 
-// TestDiscoveryOrderIgnoresReadDirOrder proves the walk sorts each directory,
-// so a filesystem listing entries in another order yields the same roots.
 func TestDiscoveryOrderIgnoresReadDirOrder(t *testing.T) {
 	root, symlinkCount := copyDiscoveryFixture(t)
 	reversed := func(r *os.Root, path string) ([]os.DirEntry, error) {
@@ -56,7 +53,6 @@ func TestDiscoveryOrderIgnoresReadDirOrder(t *testing.T) {
 	assertDiscoveryFixture(t, &got, root, symlinkCount)
 }
 
-// TestDiscoveryCountsSymlinksWithoutFollowing never follows counted links.
 func TestDiscoveryCountsSymlinksWithoutFollowing(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()
@@ -117,7 +113,6 @@ func assertDiscoveryFixture(t *testing.T, got *Discovery, root string, symlinkCo
 	}
 }
 
-// TestRegistryExpiryAndRebuild pins metadata, TTL, and file mode.
 func TestRegistryExpiryAndRebuild(t *testing.T) {
 	root, registryPath, opts, reads := registryExpiryFixture(t)
 	first, err := DiscoverCached(root, opts, registryPath, false, false)
@@ -189,9 +184,6 @@ func assertRegistryMode(t *testing.T, registryPath string) {
 	}
 }
 
-// TestRegistryCorruptIsRebuilt rejects an unparseable registry and rebuilds,
-// warning that it was corrupt: a schema mismatch alone rebuilds silently
-// (TestLegacyRegistryRebuildsOnce), a parse failure is real corruption.
 func TestRegistryCorruptIsRebuilt(t *testing.T) {
 	root := t.TempDir()
 	makeRepo(t, root, ".")
@@ -216,7 +208,6 @@ func TestRegistryCorruptIsRebuilt(t *testing.T) {
 	}
 }
 
-// TestUnsafeRegistryFilesAreRebuilt rejects permissive files and symlinks.
 func TestUnsafeRegistryFilesAreRebuilt(t *testing.T) {
 	t.Run("world-writable", testWorldWritableRegistryIsRebuilt)
 	t.Run("symlink", testSymlinkedRegistryIsRebuilt)
@@ -328,7 +319,6 @@ func assertUnsafeRegistryRebuilt(t *testing.T, got *Discovery) {
 	}
 }
 
-// TestWalkCapsTruncateVisibly requires both caps to report truncation.
 func TestWalkCapsTruncateVisibly(t *testing.T) {
 	root := t.TempDir()
 	makeRepo(t, root, ".")
@@ -350,7 +340,6 @@ func TestWalkCapsTruncateVisibly(t *testing.T) {
 	}
 }
 
-// TestRepositoryCapsAreExact checks both the explicit and default repo caps.
 func TestRepositoryCapsAreExact(t *testing.T) {
 	t.Run("explicit", testExplicitRepositoryCapIsExact)
 	t.Run("default", testDefaultRepositoryCapIsExact)
@@ -385,7 +374,6 @@ func testDefaultRepositoryCapIsExact(t *testing.T) {
 	}
 }
 
-// TestTruncatedDiscoveryMakesInboxPartial nulls totals after a capped scan.
 func TestTruncatedDiscoveryMakesInboxPartial(t *testing.T) {
 	assertTruncatedInbox(t, truncatedDiscoveryLayer(t))
 }
@@ -422,7 +410,6 @@ func assertTruncatedInbox(t *testing.T, layer *Layer) {
 	}
 }
 
-// TestRepeatedDoubleStarPatternIsSkipped bounds the recursive glob matcher.
 func TestRepeatedDoubleStarPatternIsSkipped(t *testing.T) {
 	root := t.TempDir()
 	want := makeRepo(t, root, filepath.Join("a", "b", "c", "d", "e", "f"))
@@ -439,7 +426,6 @@ func TestRepeatedDoubleStarPatternIsSkipped(t *testing.T) {
 	}
 }
 
-// TestWarmRegistryRestartDoesNotReadDirectories pins zero warm walk reads.
 func TestWarmRegistryRestartDoesNotReadDirectories(t *testing.T) {
 	root, registryPath, opts, reads := warmRegistryFixture(t)
 	first, err := DiscoverCached(root, opts, registryPath, false, false)
@@ -469,7 +455,6 @@ func warmRegistryFixture(t *testing.T) (string, string, DiscoveryOptions, *int) 
 	return root, registryPath, opts, &reads
 }
 
-// TestRediscoverKeepsIndependentRegistryRoots retains other cached roots.
 func TestRediscoverKeepsIndependentRegistryRoots(t *testing.T) {
 	workspace := t.TempDir()
 	rootA := makeRepo(t, workspace, "a")
@@ -507,7 +492,6 @@ func rediscoverRootPaths(t *testing.T, rootA, rootB string) []string {
 	return paths
 }
 
-// TestMultiRepoInboxCountsAreLiteralsAndOverrideIsLocal pins local counts.
 func TestMultiRepoInboxCountsAreLiteralsAndOverrideIsLocal(t *testing.T) {
 	data, rootA, rootB := multiRepoInbox(t)
 	assertMultiRepoCounts(t, data)
@@ -572,7 +556,6 @@ func assertMultiRepoRoots(t *testing.T, data map[string]any, rootA, rootB string
 	}
 }
 
-// TestDiscoverCachedNoRegistryLeavesNoFile checks disabled caching.
 func TestDiscoverCachedNoRegistryLeavesNoFile(t *testing.T) {
 	root := t.TempDir()
 	makeRepo(t, root, ".")
@@ -585,7 +568,6 @@ func TestDiscoverCachedNoRegistryLeavesNoFile(t *testing.T) {
 	}
 }
 
-// TestDiscoveryCacheStatusIsInRootsAndInbox shares scan metadata across views.
 func TestDiscoveryCacheStatusIsInRootsAndInbox(t *testing.T) {
 	dir, _ := fixture(t)
 	discovery := Discovery{Cached: true, ScannedAt: discoveryNow()}
@@ -607,7 +589,6 @@ func TestDiscoveryCacheStatusIsInRootsAndInbox(t *testing.T) {
 	}
 }
 
-// TestWrappedMissingDirectoryIsIgnored recognizes wrapped not-exist errors.
 func TestWrappedMissingDirectoryIsIgnored(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "gone"), 0o755); err != nil {

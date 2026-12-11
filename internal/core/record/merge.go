@@ -26,38 +26,36 @@ import (
 )
 
 type state struct { //nolint:govet // field grouping documents the merge dimensions; alignment is irrelevant here
-	confidence   any
-	security     any
-	risk         *core.RiskClaim
-	review       *jq.Obj
-	coverage     *coverage.Summary
-	evidence     *core.EvidenceReceipt
-	diagram      diagram.Result
-	controls     *controls.Snapshot
-	run          *config.RunState
-	kb           *kb.Ctx
-	forces       *core.GlobalForces
-	progress     core.Progress
-	effective    core.Effective
-	minSeverity  string
-	cmd          string
-	repo         string
-	pr           string
-	env          map[string]string
-	now          string
-	findingsFile string
-	marker       string
-	dir          string
-	receipt      *core.ExcludedFile
-	reviewRaw    []byte
-	root         string
-	repoRoot     string
-	anchorHunks  string
-	headShort    string
-	prov         string
-	headFull     string
-	// readTree reads the graded content's tree; tree, treeGap, and treeRead
-	// memoize it for the run (see gradedTree).
+	confidence      any
+	security        any
+	risk            *core.RiskClaim
+	review          *jq.Obj
+	coverage        *coverage.Summary
+	evidence        *core.EvidenceReceipt
+	diagram         diagram.Result
+	controls        *controls.Snapshot
+	run             *config.RunState
+	kb              *kb.Ctx
+	forces          *core.GlobalForces
+	progress        core.Progress
+	effective       core.Effective
+	minSeverity     string
+	cmd             string
+	repo            string
+	pr              string
+	env             map[string]string
+	now             string
+	findingsFile    string
+	marker          string
+	dir             string
+	receipt         *core.ExcludedFile
+	reviewRaw       []byte
+	root            string
+	repoRoot        string
+	anchorHunks     string
+	headShort       string
+	prov            string
+	headFull        string
 	readTree        func() (tree, gap string, err error)
 	tree            string
 	treeGap         string
@@ -85,10 +83,6 @@ type state struct { //nolint:govet // field grouping documents the merge dimensi
 	warnings        []string
 }
 
-// kbThresholds reads the retirement policy the run resolved: the
-// verified typed defaults when the bundle carries them, else the consumed
-// environment names over the built-in floor for a bundle that predates
-// typed evidence.
 func (st *state) kbThresholds() (int, string) {
 	if st.run != nil && st.run.Resolved != nil {
 		return st.run.Resolved.Defaults.Values.KBPolicy()
@@ -104,8 +98,6 @@ func (st *state) warn(msg string) {
 	}
 }
 
-// warnInput emits a merge-time input warning only when the review checker did
-// not already report the same fact as a structured problem.
 func (st *state) warnInput(msg string) {
 	if !st.inputChecked {
 		st.warn(msg)
@@ -165,11 +157,6 @@ func (st *state) validateAndMerge() error {
 	return nil
 }
 
-// finishEntries runs the pass and then the floors, in that order and for two
-// separate reasons: a withheld entry must exist before the moved and section
-// bodies are curated from it, and a floor must read statuses the run's own
-// claims and triage already settled. Floors move severity and history only,
-// never withheld, so they cannot release anything the pass withheld.
 func (st *state) finishEntries() error {
 	if err := st.sealEntries(); err != nil {
 		return err
@@ -380,10 +367,6 @@ func (st *state) validateAnchors() {
 	}
 }
 
-// moveEveryAnchor sends every finding to the body instead of an inline anchor:
-// the provider advertises inline_anchors=false, so the position it would refuse
-// is dropped and the finding kept (keep-biased). The drop reason names the
-// published code, so the body explains its own shape.
 func (st *state) moveEveryAnchor(comments []any) {
 	for _, c := range comments {
 		m, ok := c.(*jq.Obj)
@@ -429,8 +412,6 @@ func (st *state) classifyComment(m *jq.Obj, hs []hunks.Hunk) {
 	st.moved = append(st.moved, moved)
 }
 
-// anchorAbsent reports a finding that carries no usable line: only a
-// document that skipped the checker can reach it.
 func anchorAbsent(m *jq.Obj) bool {
 	for _, key := range []string{fieldLine, fieldStartLine} {
 		if v, has := m.Get(key); has && v != nil && v != false {
@@ -494,8 +475,6 @@ func jqLine(v any) string {
 	return jq.R(v)
 }
 
-// loadHunkRows builds the hunk index from a hunks.tsv snapshot. It is a seam,
-// so a test can count the builds: a merge makes one, whatever it classifies.
 var loadHunkRows = readHunkRows
 
 func readHunkRows(path string) []hunks.Hunk {
@@ -650,8 +629,6 @@ func buildInline(st *state, m *jq.Obj) freshEntry {
 	return freshEntry{entry: entry, kbRaw: jq.Alt(kbc, nil), reproduction: reproduction}
 }
 
-// briefOf validates a comment's optional machine brief against the anchor
-// hunks: a bad part warns and drops, never refuses the merge.
 func briefOf(st *state, m *jq.Obj) *core.Brief {
 	raw, ok := m.Get(fieldBrief)
 	if !ok || jq.Falsey(raw) {
@@ -664,9 +641,6 @@ func briefOf(st *state, m *jq.Obj) *core.Brief {
 	return b
 }
 
-// entryQuoteStatus reads the quote standing the evidence pass stamped on one
-// finding. Only an explicit verified stamp counts: a finding the pass never saw
-// is unverified, never a silent pass.
 func entryQuoteStatus(m *jq.Obj) string {
 	value, _ := m.Get(verificationKey)
 	record, ok := value.(*jq.Obj)
@@ -680,11 +654,6 @@ func entryQuoteStatus(m *jq.Obj) string {
 	return evidence.StatusUnverified
 }
 
-// pickCategory normalizes one comment's category: a published value reads
-// through, absent and null read null (untagged), and an unknown or
-// non-string value warns once and reads null — a taxonomy typo never refuses
-// the review. The merge warning fires only on paths the checker did not
-// already cover, so record reports it once through the checker.
 func pickCategory(st *state, m *jq.Obj, cat any, hasCat bool) any {
 	picked := pick(cat, core.CategoryValues, nil)
 	if hasCat && cat != nil && picked == nil {
@@ -695,8 +664,6 @@ func pickCategory(st *state, m *jq.Obj, cat any, hasCat bool) any {
 	return picked
 }
 
-// pickRigor records the rung and where it came from: a recognized string is
-// the model's, anything absent or unusable is the checker's said default.
 func pickRigor(v any) (any, string) {
 	s, ok := v.(string)
 	if ok && slices.Contains(rigorAllow, s) {
@@ -715,9 +682,6 @@ func optString(v any) *string {
 	return nil
 }
 
-// lensOf reads one comment's optional lens provenance, or "" when the
-// comment spells none. The checker has already refused a malformed value, so
-// a non-string here reads as absent, never as provenance.
 func lensOf(m *jq.Obj) string {
 	v, ok := m.Get(fieldLens)
 	if !ok {
@@ -929,8 +893,6 @@ func mergeFields(st *state, pm, n *jq.Obj) *jq.Obj {
 	return m
 }
 
-// mergeBrief replaces the prior brief with a fresh one and preserves it when
-// the fresh comment carries none; an absent pair writes no key at all.
 func mergeBrief(m, n, pm *jq.Obj) {
 	if nb, ok := n.Get(fieldBrief); ok && !jq.Falsey(nb) {
 		m.Set(fieldBrief, nb)
@@ -941,10 +903,6 @@ func mergeBrief(m, n, pm *jq.Obj) {
 	}
 }
 
-// mergeCategory carries the fresh category onto the merged entry: a present
-// fresh key wins (an explicit null clears the prior label), an absent one
-// preserves the prior value. A fresh unknown value already normalized to a
-// present null, so it clears like an explicit null.
 func mergeCategory(m, n *jq.Obj) {
 	if n.Has(fieldCategory) {
 		nv, _ := n.Get(fieldCategory)
@@ -952,8 +910,6 @@ func mergeCategory(m, n *jq.Obj) {
 	}
 }
 
-// mergeLens carries the fresh lens onto the merged entry: a spelled fresh
-// lens wins, an absent one preserves the prior provenance.
 func mergeLens(m, n *jq.Obj) {
 	if nv, ok := n.Get(fieldLens); ok && nv != nil {
 		m.Set(fieldLens, nv)
@@ -976,10 +932,7 @@ func (st *state) backfill() {
 	}
 }
 
-// BackfillEntry restores the additive fields a store entry predates: an
-// empty kb list, the sig version, and the rigor provenance the field's
-// arrival backfills from the recorded rung. Adopt shares it so handed-off
-// findings carry rigor_source without waiting for a later post merge.
+// BackfillEntry restores the additive fields a store entry predates.
 func BackfillEntry(m *jq.Obj) {
 	if kbv, _ := m.Get(fieldKB); jq.Falsey(kbv) {
 		m.Set(fieldKB, []any{})
@@ -996,13 +949,6 @@ func BackfillEntry(m *jq.Obj) {
 	}
 }
 
-// priorRigorSource guesses the provenance of a store entry written before the
-// field existed. Tool findings never carry model or verified rigor provenance
-// and always backfill to default. The pre-change merge defaulted a missing
-// rigor to pointed, so pointed reads back as the checker's default; any other
-// recognized rung must have come from the review. A model-written pointed is
-// indistinguishable from a default-filled one — the manual states that
-// ambiguity — and reads as default either way.
 func priorRigorSource(m *jq.Obj) string {
 	if src, _ := m.Get("source"); jq.StrOf(src) == "tool" {
 		return rigorSourceDefault

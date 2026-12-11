@@ -16,11 +16,6 @@ import (
 	verifycore "github.com/stainless-code/verdict/internal/core/verify"
 )
 
-// TestCRLFCheckoutReceiptBindsAPRClaim pins the end to end binding on Git
-// for Windows' default, core.autocrlf=true: a PR head commit of LF files is
-// checked out as CRLF, verify's snapshot names its content, and record must
-// grade the PR bundle's VERIFIED claim against that receipt as the head
-// commit's content — not refuse it as a receipt for other content.
 func TestCRLFCheckoutReceiptBindsAPRClaim(t *testing.T) {
 	root, head := crlfCheckout(t)
 	ctx := context.Background()
@@ -46,9 +41,6 @@ func TestCRLFCheckoutReceiptBindsAPRClaim(t *testing.T) {
 	}
 }
 
-// crlfCheckout commits LF files and checks them out again under
-// core.autocrlf=true (set at command scope, after testenv's pinned false), so
-// they are CRLF on disk. It returns the root and the commit.
 func crlfCheckout(t *testing.T) (root, head string) {
 	t.Helper()
 	root = t.TempDir()
@@ -76,7 +68,6 @@ func crlfCheckout(t *testing.T) (root, head string) {
 	return root, head
 }
 
-// autocrlf sets core.autocrlf=true at command scope for the test.
 func autocrlf(t *testing.T) {
 	t.Helper()
 	n, err := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))

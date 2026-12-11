@@ -10,9 +10,6 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
-// hostileGlobalConfig is an operator's ~/.gitconfig that would reshape every
-// line the miner parses: colored diffs, prefixes, the patience algorithm,
-// and signature output.
 const hostileGlobalConfig = `[color]
 	ui = always
 [color "diff"]
@@ -25,8 +22,6 @@ const hostileGlobalConfig = `[color]
 	showSignature = true
 `
 
-// hostileRepoConfig is the same hostile set written into the repository's own
-// config, which the miner still reads and which no environment variable clears.
 var hostileRepoConfig = [][2]string{
 	{"color.ui", "always"},
 	{"color.diff", "always"},
@@ -36,9 +31,6 @@ var hostileRepoConfig = [][2]string{
 	{"log.showSignature", "true"},
 }
 
-// TestMineIgnoresHostileGitConfig proves the artifact is independent of the
-// operator's git setup: a hostile global file and a hostile repository config
-// yield the same mine.json bytes as a clean run.
 func TestMineIgnoresHostileGitConfig(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)
@@ -62,9 +54,6 @@ func TestMineIgnoresHostileGitConfig(t *testing.T) {
 	}
 }
 
-// mineRun runs the service over base..HEAD with an injected environment
-// snapshot and returns the envelope data and the bytes it wrote to mine.json.
-// The snapshot's protected config scopes are the test's own, never the host's.
 func mineRun(t *testing.T, r *repo, since string, env map[string]string) (*Data, []byte) {
 	t.Helper()
 	resp, ref := Run(t.Context(), &Request{

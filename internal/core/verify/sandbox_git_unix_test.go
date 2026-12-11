@@ -18,9 +18,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestSandboxArgvRefusesASymlinkedGitDir keeps the Linux shape from binding
-// only a symlinked `.git`'s target while the link itself stays replaceable in
-// the writable root.
 func TestSandboxArgvRefusesASymlinkedGitDir(t *testing.T) {
 	root, target := t.TempDir(), t.TempDir()
 	mustSandboxFS(t, os.Symlink(target, filepath.Join(root, ".git")))
@@ -36,13 +33,6 @@ func TestSandboxArgvRefusesASymlinkedGitDir(t *testing.T) {
 	}
 }
 
-// TestSandboxGitDirsRefusesADotGitLinkedToAPointerFile pins the macOS
-// refusal for a `.git` that is a symlink to a `gitdir:` file elsewhere in
-// the root: git reads the pointer through the link, but the walk does not,
-// so the git directory it names (`evil`, an ordinary in-root name) would get
-// no write denial. It used to refuse only by accident, when reading
-// `.git/commondir` through the link failed with ENOTDIR; it now refuses by
-// name, like Linux.
 func TestSandboxGitDirsRefusesADotGitLinkedToAPointerFile(t *testing.T) {
 	root := t.TempDir()
 	mustSandboxFS(t, os.Mkdir(filepath.Join(root, "evil"), 0o755))
@@ -51,11 +41,6 @@ func TestSandboxGitDirsRefusesADotGitLinkedToAPointerFile(t *testing.T) {
 	requireGitDirsRefusal(t, root, "the reviewed root's "+filepath.Join(root, ".git")+" is a symlink")
 }
 
-// TestSandboxRefusesASymlinkedCommondir pins the shared refusal for a
-// commondir that is a symlink, on both platforms: the pointer bytes come
-// from the file it names, here a regular file in the writable root, so the
-// command could rewrite it after setup and send git to a common directory
-// nobody protected. Only the link sits in the protected git directory.
 func TestSandboxRefusesASymlinkedCommondir(t *testing.T) {
 	root := t.TempDir()
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, ".git"), 0o755))
@@ -67,21 +52,12 @@ func TestSandboxRefusesASymlinkedCommondir(t *testing.T) {
 	requireGitDirsRefusal(t, root, cause)
 }
 
-// TestSandboxRefusesAnInRootLinkBehindAnOutsideRootLink pins the hop-by-hop
-// walk: `.git` names a git directory through an outside-root symlink whose
-// target is an in-root symlink. Resolving the outside link in one step
-// never recorded the in-root one, so Linux did not refuse it and macOS did
-// not deny it, and the command could repoint it at a directory of its own.
-// Linux now refuses it; macOS write-denies it by its resolved spelling.
 func TestSandboxRefusesAnInRootLinkBehindAnOutsideRootLink(t *testing.T) {
 	root, outside := t.TempDir(), t.TempDir()
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, "real", "gitdir"), 0o755))
 	mustSandboxFS(t, os.Symlink(filepath.Join(root, "real"), filepath.Join(root, "inlink")))
 	mustSandboxFS(t, os.Symlink(filepath.Join(root, "inlink"), filepath.Join(outside, "hop")))
 	writeGitPointer(t, filepath.Join(root, ".git"), "gitdir: "+filepath.Join(outside, "hop", "gitdir")+"\n")
-	// The walk resolves the outside link to its target's physical spelling,
-	// so on a host whose temp directory sits behind a link (/var on macOS)
-	// the in-root link is named under the resolved root.
 	realRoot, err := filepath.EvalSymlinks(root)
 	mustSandboxFS(t, err)
 	inlink := filepath.Join(realRoot, "inlink")
@@ -92,10 +68,6 @@ func TestSandboxRefusesAnInRootLinkBehindAnOutsideRootLink(t *testing.T) {
 	}
 }
 
-// TestSandboxExecRemovesThePrivateDirWhenTheProfileRefuses keeps a profile
-// refusal from leaking the private directory MkdirTemp already created: the
-// deferred cleanup must remove the acquired path, not the named result the
-// refusal return has cleared.
 func TestSandboxExecRemovesThePrivateDirWhenTheProfileRefuses(t *testing.T) {
 	root, tmpBase := t.TempDir(), t.TempDir()
 	writeGitPointer(t, filepath.Join(root, ".git"), "gitdir: .\n")
@@ -109,9 +81,6 @@ func TestSandboxExecRemovesThePrivateDirWhenTheProfileRefuses(t *testing.T) {
 	}
 }
 
-// TestSandboxArgvRefusesAGitDirReachedThroughAnInRootSymlink keeps a
-// `gitdir:` path that crosses a symlink inside the writable root from being
-// bound by its target alone: the link could be replaced, and git follows it.
 func TestSandboxArgvRefusesAGitDirReachedThroughAnInRootSymlink(t *testing.T) {
 	root := t.TempDir()
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, "real", "gitdir"), 0o755))
@@ -121,10 +90,6 @@ func TestSandboxArgvRefusesAGitDirReachedThroughAnInRootSymlink(t *testing.T) {
 		" passes through the symlink "+filepath.Join(root, "link")+" inside the reviewed root")
 }
 
-// TestSandboxArgvRefusesAGitDirLinkedOutsideTheRoot pins the escape where the
-// in-root link points outside the root: the target needs no bind (it is
-// read-only already), but the link itself sits in the writable root, so the
-// command could swap it for a directory with hooks. It refuses.
 func TestSandboxArgvRefusesAGitDirLinkedOutsideTheRoot(t *testing.T) {
 	root, outside := t.TempDir(), t.TempDir()
 	mustSandboxFS(t, os.Symlink(outside, filepath.Join(root, "link")))
@@ -133,9 +98,6 @@ func TestSandboxArgvRefusesAGitDirLinkedOutsideTheRoot(t *testing.T) {
 		" passes through the symlink "+filepath.Join(root, "link")+" inside the reviewed root")
 }
 
-// TestSandboxArgvRefusesACommondirLinkedOutsideTheRoot pins the same escape
-// one pointer further: a commondir that reaches outside the root through an
-// in-root symlink.
 func TestSandboxArgvRefusesACommondirLinkedOutsideTheRoot(t *testing.T) {
 	root, outside := t.TempDir(), t.TempDir()
 	mustSandboxFS(t, os.MkdirAll(filepath.Join(root, ".git"), 0o755))
@@ -145,9 +107,6 @@ func TestSandboxArgvRefusesACommondirLinkedOutsideTheRoot(t *testing.T) {
 		" passes through the symlink "+filepath.Join(root, "shared")+" inside the reviewed root")
 }
 
-// TestSandboxArgvNamesTheRealInspectError keeps a `.git` that cannot be
-// inspected from being reported as missing: a root that is a file fails
-// Lstat with ENOTDIR, and the refusal names that error.
 func TestSandboxArgvNamesTheRealInspectError(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "file-root")
 	mustSandboxFS(t, os.WriteFile(root, []byte("x"), 0o600))
@@ -162,9 +121,6 @@ func TestSandboxArgvNamesTheRealInspectError(t *testing.T) {
 	}
 }
 
-// TestSandboxRefusesARootThatResolvesToTheFilesystemRoot keeps a reviewed root
-// that is a symlink to `/` from making the whole host writable on either
-// platform.
 func TestSandboxRefusesARootThatResolvesToTheFilesystemRoot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "slash")
 	mustSandboxFS(t, os.Symlink("/", root))
@@ -180,9 +136,6 @@ func TestSandboxRefusesARootThatResolvesToTheFilesystemRoot(t *testing.T) {
 	}
 }
 
-// TestSandboxGitPointerRefusesAFIFOWithoutBlocking keeps a named pipe at
-// commondir from hanging setup: it is refused as not a regular file, on both
-// platforms, instead of waiting for a writer.
 func TestSandboxGitPointerRefusesAFIFOWithoutBlocking(t *testing.T) {
 	root := t.TempDir()
 	mustSandboxFS(t, os.Mkdir(filepath.Join(root, ".git"), 0o755))
@@ -193,12 +146,6 @@ func TestSandboxGitPointerRefusesAFIFOWithoutBlocking(t *testing.T) {
 	}
 }
 
-// TestSandboxRefusesAGitDirInsideTheRootUnderAnotherCase pins identity, not
-// spelling, as what decides "inside the root". On a case-insensitive volume
-// `../proberoot` names the root `ProbeRoot`: the lexical check called every
-// such path outside, so Linux pinned only `.git` and macOS denied only
-// `.git`, and the command wrote `meta/git/hooks` and `meta/git/config`
-// through the root's own spelling. Each shape now refuses on both platforms.
 func TestSandboxRefusesAGitDirInsideTheRootUnderAnotherCase(t *testing.T) {
 	t.Run("gitdir through a case alias of the root", func(t *testing.T) {
 		parent, root := caseAliasRoot(t)
@@ -236,8 +183,6 @@ func TestSandboxRefusesAGitDirInsideTheRootUnderAnotherCase(t *testing.T) {
 	})
 }
 
-// caseAliasRoot creates `<parent>/ProbeRoot` and skips unless the volume
-// resolves `<parent>/proberoot` to it.
 func caseAliasRoot(t *testing.T) (string, string) {
 	t.Helper()
 	parent := t.TempDir()
@@ -251,12 +196,6 @@ func caseAliasRoot(t *testing.T) (string, string) {
 	return parent, root
 }
 
-// TestSandboxRefusesAHardlinkedGitControlFile pins the setup check for a
-// second name on a protected git file: Seatbelt denies writes by path and
-// bwrap by mount, so `cfg` hard-linked to `.git/config` would let the command
-// append `core.fsmonitor`, and a link to the `.git` pointer would let it
-// repoint git. A git directory outside the root is checked too: its alias
-// would sit in the writable root all the same.
 func TestSandboxRefusesAHardlinkedGitControlFile(t *testing.T) {
 	t.Run("config", func(t *testing.T) {
 		root := gitRoot(t)
@@ -282,7 +221,6 @@ func TestSandboxRefusesAHardlinkedGitControlFile(t *testing.T) {
 		writeGitPointer(t, hook, "#!/bin/sh\n")
 		mustSandboxFS(t, os.Link(hook, filepath.Join(root, "hook.sh")))
 		writeGitPointer(t, filepath.Join(root, ".git", "commondir"), common+"\n")
-		// The walk reaches the common directory by its physical spelling.
 		realCommon, err := filepath.EvalSymlinks(common)
 		mustSandboxFS(t, err)
 		cause := "the git control file " + filepath.Join(realCommon, "hooks", "pre-commit") + " has another hard link"
@@ -291,9 +229,6 @@ func TestSandboxRefusesAHardlinkedGitControlFile(t *testing.T) {
 	})
 }
 
-// TestSandboxAcceptsHardlinkedGitObjects keeps `git clone --local`
-// checkouts working: their object files are hard-linked by design, and git
-// never executes or configures from them.
 func TestSandboxAcceptsHardlinkedGitObjects(t *testing.T) {
 	root, elsewhere := gitRoot(t), t.TempDir()
 	for _, rel := range []string{"ab/cdef", "pack/pack-1.pack", "info/commit-graph", "info/commit-graphs/graph-1.graph", "info/packs"} {
@@ -310,11 +245,6 @@ func TestSandboxAcceptsHardlinkedGitObjects(t *testing.T) {
 	}
 }
 
-// TestSandboxGitScanContinuesPastAVanishedEntry pins the walk-error policy:
-// an entry that vanishes mid-walk has nothing left to alias, so the scan
-// goes on to the control files after it. It used to stop there, and the
-// caller read the error as "location absent", so a hard-linked `config`
-// later in the walk went unchecked.
 func TestSandboxGitScanContinuesPastAVanishedEntry(t *testing.T) {
 	root := gitRoot(t)
 	dotgit := filepath.Join(root, ".git")
@@ -338,9 +268,6 @@ func TestSandboxGitScanContinuesPastAVanishedEntry(t *testing.T) {
 	}
 }
 
-// TestSandboxGitScanRefusesAnUnreadableDirectory keeps every walk error
-// other than a vanished entry a refusal: a directory in the git location
-// that cannot be listed could hide a hard-linked control file.
 func TestSandboxGitScanRefusesAnUnreadableDirectory(t *testing.T) {
 	root := gitRoot(t)
 	locked := filepath.Join(root, ".git", "info")
@@ -359,10 +286,6 @@ func TestSandboxGitScanRefusesAnUnreadableDirectory(t *testing.T) {
 	requireGitDirsRefusal(t, root, cause)
 }
 
-// TestSandboxRefusesHardlinksInNestedObjectsDirs limits the clone --local
-// exemption to a git directory's own top-level `objects/`: a directory that
-// is merely named `objects` deeper in (under hooks, info, or a worktree's
-// git directory) holds control files like any other.
 func TestSandboxRefusesHardlinksInNestedObjectsDirs(t *testing.T) {
 	for _, rel := range []string{"hooks/objects/pre-commit", "info/objects/exclude", "worktrees/wt/objects/gitdir"} {
 		t.Run(rel, func(t *testing.T) {
@@ -378,12 +301,6 @@ func TestSandboxRefusesHardlinksInNestedObjectsDirs(t *testing.T) {
 	}
 }
 
-// TestSandboxRefusesAControlFileSymlinkedIntoTheRoot pins the symlink half
-// of the location scan: `.git/config -> ../cfg` made git read config the
-// command writes (`core.fsmonitor` then runs on the operator's next git
-// command), and the same for anything under `info/`, or a link whose
-// target does not exist yet (the command could create it). The refusal
-// names the link and its target.
 func TestSandboxRefusesAControlFileSymlinkedIntoTheRoot(t *testing.T) {
 	for _, tc := range []struct{ link, target string }{
 		{"config", "../cfg"},
@@ -405,10 +322,6 @@ func TestSandboxRefusesAControlFileSymlinkedIntoTheRoot(t *testing.T) {
 	}
 }
 
-// TestSandboxAcceptsControlFileSymlinksItCannotReach keeps the shapes the
-// scan allows: a hook (or the whole hooks directory) linked into the tree —
-// the operator's choice, like core.hooksPath — a config linked outside the
-// root, and a symbolic-link HEAD inside the git directory itself.
 func TestSandboxAcceptsControlFileSymlinksItCannotReach(t *testing.T) {
 	t.Run("hook into the tree", func(t *testing.T) {
 		root := gitRoot(t)
@@ -438,7 +351,6 @@ func TestSandboxAcceptsControlFileSymlinksItCannotReach(t *testing.T) {
 	})
 }
 
-// requireGitAccepted asserts both mechanisms accept the root's git layout.
 func requireGitAccepted(t *testing.T, root string) {
 	t.Helper()
 	if _, ref := bwrapArgv(root, homeInputs(t.TempDir())); ref != nil {
@@ -449,10 +361,6 @@ func requireGitAccepted(t *testing.T, root string) {
 	}
 }
 
-// TestSandboxGitScanVisitWalkErrors pins the walk-error policy at the
-// callback itself: a walk error that is "does not exist" (the location, or
-// an entry that vanished) is nothing to alias, and any other walk error
-// refuses, naming the path.
 func TestSandboxGitScanVisitWalkErrors(t *testing.T) {
 	scan := newSandboxGitScanner(sandboxGitRoot{}, "/loc", nil)
 	if ref := scan.visit("/loc/gone", nil, fs.ErrNotExist); ref != nil {
@@ -464,10 +372,6 @@ func TestSandboxGitScanVisitWalkErrors(t *testing.T) {
 	}
 }
 
-// TestSandboxRefusesAHardlinkedAlternatesFile keeps `objects/info/` out of
-// the clone --local exemption except for its caches: `alternates` (which
-// clone copies, never links) redirects where git finds objects, so a second
-// name for it in the tree would let the command repoint object lookup.
 func TestSandboxRefusesAHardlinkedAlternatesFile(t *testing.T) {
 	for _, name := range []string{"alternates", "http-alternates"} {
 		t.Run(name, func(t *testing.T) {
@@ -483,11 +387,6 @@ func TestSandboxRefusesAHardlinkedAlternatesFile(t *testing.T) {
 	}
 }
 
-// TestSandboxRefusesAControlFileReachingAGitDirThroughAnInRootLink pins
-// protection by node, not by resolution: `.git/config -> ../configs/gitconfig`
-// with `configs -> .git` resolves into the git directory, but `configs` is
-// an in-root link the command can swap for a directory of its own, and
-// then it controls the config git reads.
 func TestSandboxRefusesAControlFileReachingAGitDirThroughAnInRootLink(t *testing.T) {
 	root := gitRoot(t)
 	writeGitPointer(t, filepath.Join(root, ".git", "gitconfig"), "[core]\n")
@@ -499,12 +398,6 @@ func TestSandboxRefusesAControlFileReachingAGitDirThroughAnInRootLink(t *testing
 	requireGitDirsRefusal(t, root, cause)
 }
 
-// TestSandboxAcceptsALocalCloneWithASubmodule reproduces the regression on
-// a real repository: `git clone --local` hardlinks the object payload of
-// the clone and of every absorbed submodule git directory
-// (`.git/modules/<name>/objects`, commit-graph included), and the scan must
-// treat each `modules/<name>` as a git directory of its own — payload
-// exempt, `hooks/` links allowed — while its control files stay checked.
 func TestSandboxAcceptsALocalCloneWithASubmodule(t *testing.T) {
 	base := t.TempDir()
 	sub, super, clone := filepath.Join(base, "sub"), filepath.Join(base, "super"), filepath.Join(base, "clone")
@@ -535,8 +428,6 @@ func TestSandboxAcceptsALocalCloneWithASubmodule(t *testing.T) {
 	})
 }
 
-// requireSubmoduleObjectsHardlinked proves the fixture exercises the
-// regression: the submodule git directory's objects really are hard-linked.
 func requireSubmoduleObjectsHardlinked(t *testing.T, gitdir string) {
 	t.Helper()
 	linked := false
@@ -553,17 +444,9 @@ func requireSubmoduleObjectsHardlinked(t *testing.T, gitdir string) {
 	}
 }
 
-// TestSandboxReexposesALinkedWorktreesGitDir pins both shapes on the layout
-// verify really builds: a snapshot made by contenttree in a directory outside
-// the checkout, whose `.git` file names an admin directory in the source
-// checkout's git directory. bwrap binds the root writable, pins its `.git`
-// pointer read-only, and binds the common and admin directories read-only
-// after the private /tmp, parent first; the Seatbelt profile re-allows reads
-// of them and nothing else.
 func TestSandboxReexposesALinkedWorktreesGitDir(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), "repo")
 	gitCommittedRepo(t, repo)
-	// verify names the snapshot by its physical path; so does this test.
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -578,8 +461,6 @@ func TestSandboxReexposesALinkedWorktreesGitDir(t *testing.T) {
 			t.Errorf("RemoveCheckout: %v", err)
 		}
 	})
-	// The pointer walk resolves links, so the dirs carry their physical
-	// spelling (/var is a link on macOS).
 	common, err := filepath.EvalSymlinks(filepath.Join(repo, ".git"))
 	if err != nil {
 		t.Fatal(err)
@@ -593,9 +474,6 @@ func TestSandboxReexposesALinkedWorktreesGitDir(t *testing.T) {
 	requireReadOnlyProfileRules(t, snap, dirs)
 }
 
-// requireSnapshotBinds checks the bwrap mounts after the private ones: the
-// snapshot writable, its `.git` pointer pinned, and the outside git dirs
-// read-only, parent first.
 func requireSnapshotBinds(t *testing.T, snap string, dirs []string) {
 	t.Helper()
 	requireWholeArgv(t, snap, []string{
@@ -606,8 +484,6 @@ func requireSnapshotBinds(t *testing.T, snap string, dirs []string) {
 	})
 }
 
-// requireReadOnlyBindsAfterTmp checks each dir is bound read-only after the
-// private /tmp mount, which would otherwise hide it.
 func requireReadOnlyBindsAfterTmp(t *testing.T, root string, dirs []string) {
 	t.Helper()
 	argv, ref := bwrapArgv(root, homeInputs(t.TempDir()))
@@ -623,8 +499,6 @@ func requireReadOnlyBindsAfterTmp(t *testing.T, root string, dirs []string) {
 	}
 }
 
-// requireReadOnlyProfileRules checks the Seatbelt profile re-allows reads of
-// each dir and never writes.
 func requireReadOnlyProfileRules(t *testing.T, root string, dirs []string) {
 	t.Helper()
 	profile, ref := sandboxExecProfile(&sandboxProfileInputs{
@@ -643,9 +517,6 @@ func requireReadOnlyProfileRules(t *testing.T, root string, dirs []string) {
 	}
 }
 
-// runGit runs git in dir with a pinned environment (testenv.Base: no
-// harness or secret leaks, the repo's fixed git config) plus identity,
-// signing off, and local-path submodules allowed.
 func runGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	argv := append([]string{
@@ -662,7 +533,6 @@ func runGit(t *testing.T, dir string, args ...string) string {
 	return string(out)
 }
 
-// gitCommittedRepo initializes repo (created if missing) with one commit.
 func gitCommittedRepo(t *testing.T, repo string, initArgs ...string) {
 	t.Helper()
 	mustSandboxFS(t, os.MkdirAll(repo, 0o755))

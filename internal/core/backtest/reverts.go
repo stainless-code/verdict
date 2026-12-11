@@ -21,10 +21,6 @@ import (
 	"github.com/stainless-code/verdict/internal/untrusted"
 )
 
-// The reverts mode: one git scan of the window for revert commits, recorded in
-// a tracked ledger beside kb.jsonl so a later `learn --incident` can attach one
-// to the bundle whose review missed it. Nothing here decides a defect: a revert
-// can itself be wrong, so the row is evidence and a human attaches it.
 const (
 	modeReverts        = "reverts"
 	methodReverts      = "revert-log-v1"
@@ -99,8 +95,6 @@ type RevertSkipped struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// revertedShaRe matches the line git writes naming the commit a revert
-// reverses. A body without one reads as an empty list, never a guess.
 var revertedShaRe = regexp.MustCompile(`(?i)^this reverts commit ([0-9a-f]{7,40})`)
 
 // RunReverts runs the reverts mode: resolve the window, count every revert
@@ -153,9 +147,6 @@ func RunReverts(ctx context.Context, req *Request) (resp *RevertsResponse, ref *
 	}, nil
 }
 
-// revertRequest fills the scan's defaults without mutating the caller's
-// request: --since 12mo, and --until's own HEAD default applies inside the
-// window resolver.
 func revertRequest(req *Request) *Request {
 	clone := *req
 	if clone.Since == "" {
@@ -164,7 +155,6 @@ func revertRequest(req *Request) *Request {
 	return &clone
 }
 
-// carryReverts replays the warnings onto the response or the refusal.
 func (st *state) carryReverts(resp **RevertsResponse, ref **core.RefusalError) {
 	if *ref != nil {
 		(*ref).Warnings = st.warnings
@@ -174,8 +164,6 @@ func (st *state) carryReverts(resp **RevertsResponse, ref **core.RefusalError) {
 	}
 }
 
-// scanReverts walks the window newest first and records every revert commit
-// that is not a merge and stays inside the size caps.
 func (st *state) scanReverts(
 	ctx context.Context, since, until Resolution,
 ) ([]RevertRow, []RevertSkipped, *core.RefusalError) {
@@ -197,14 +185,11 @@ func (st *state) scanReverts(
 	return found.rows, found.skipped, nil
 }
 
-// revertFindings accumulates one scan's recorded rows and counted skips.
 type revertFindings struct {
 	rows    []RevertRow
 	skipped []RevertSkipped
 }
 
-// add records one commit's outcome: the row it became, or the reason it was
-// counted instead. A commit that is not a revert contributes neither.
 func (f *revertFindings) add(row *RevertRow, skip *RevertSkipped) {
 	if row != nil {
 		f.rows = append(f.rows, *row)
@@ -214,8 +199,6 @@ func (f *revertFindings) add(row *RevertRow, skip *RevertSkipped) {
 	}
 }
 
-// classifyRevert reads one commit and reports the row it records or the reason
-// it was counted instead.
 func (st *state) classifyRevert(
 	ctx context.Context, c commit,
 ) (*RevertRow, *RevertSkipped, *core.RefusalError) {
@@ -241,8 +224,6 @@ func (st *state) classifyRevert(
 	return &row, nil, nil
 }
 
-// revertsAMerge reports whether the revert undoes a merge: the commit itself
-// is one, or a commit its body names is.
 func (st *state) revertsAMerge(
 	ctx context.Context, parents []string, named []string,
 ) (bool, *core.RefusalError) {
@@ -262,10 +243,6 @@ func (st *state) revertsAMerge(
 	return false, nil
 }
 
-// revertText reads one commit's subject and body. A commit git cannot read is
-// this commit's `unreadable` skip rather than the scan's refusal, so one
-// damaged object never hides a history's reverts. The subject comes back inside
-// the stored cap, so one mass-message commit is a bounded row.
 func (st *state) revertText(
 	ctx context.Context, sha string,
 ) (string, string, *RevertSkipped, *core.RefusalError) {
@@ -282,8 +259,6 @@ func (st *state) revertText(
 	return capped, strings.TrimSpace(body), nil, nil
 }
 
-// revertRow builds one ledger row, applying the binary and width exclusions
-// first.
 func (st *state) revertRow(
 	ctx context.Context, sha, subject string, named []string,
 ) (RevertRow, *RevertSkipped, *core.RefusalError) {
@@ -304,9 +279,6 @@ func (st *state) revertRow(
 	}, nil, nil
 }
 
-// revertStats reads one revert's per-file line counts. A commit git cannot
-// show is `unreadable`; a numstat past the capture cap is `wide-revert`,
-// because the cap is the only evidence left about how wide it was.
 func (st *state) revertStats(
 	ctx context.Context, sha string,
 ) ([]fileStat, *RevertSkipped, *core.RefusalError) {
@@ -327,8 +299,6 @@ func (st *state) revertStats(
 	return parseNumstat(out), nil, nil
 }
 
-// revertExclusion applies the whole-revert exclusions in their published
-// order: binary, then wide.
 func revertExclusion(stats []fileStat) (string, string) {
 	lines := 0
 	for i := range stats {
@@ -343,7 +313,6 @@ func revertExclusion(stats []fileStat) (string, string) {
 	return "", ""
 }
 
-// revertPaths returns the touched paths sorted and de-duplicated.
 func revertPaths(stats []fileStat) []string {
 	paths := make([]string, 0, len(stats))
 	for _, stat := range stats {
@@ -353,7 +322,6 @@ func revertPaths(stats []fileStat) []string {
 	return slices.Compact(paths)
 }
 
-// revertedShas reads the commits a revert's body names as reversed.
 func revertedShas(body string) []string {
 	shas := []string{}
 	for line := range strings.SplitSeq(body, "\n") {
@@ -365,14 +333,11 @@ func revertedShas(body string) []string {
 	return slices.Compact(shas)
 }
 
-// revertLine is one stored row with the bytes it keeps in the ledger.
 type revertLine struct {
 	text string
 	row  RevertRow
 }
 
-// ensureRevertsHome creates the managed directory the ledger and its lock live
-// in, refusing a linked one before either is touched.
 func (st *state) ensureRevertsHome() *core.RefusalError {
 	serr := config.NewLayout(st.root).EnsureStateHome()
 	if serr == nil {
@@ -385,9 +350,6 @@ func (st *state) ensureRevertsHome() *core.RefusalError {
 	return st.refuse(codeBacktestFail, "cannot create "+display(st.root, dir)+detailSep+serr.Error())
 }
 
-// storeReverts lands the window's rows in the ledger: create the directory,
-// take the ledger's lock, upsert under it, and write. The lock covers the whole
-// read-modify-write, so two concurrent scans cannot lose each other's rows.
 func (st *state) storeReverts(rows []RevertRow) (*RevertsArtifacts, []revertLine, *core.RefusalError) {
 	if ref := st.ensureRevertsHome(); ref != nil {
 		return nil, nil, ref
@@ -408,12 +370,6 @@ func (st *state) storeReverts(rows []RevertRow) (*RevertsArtifacts, []revertLine
 	return artifacts, ledger, nil
 }
 
-// lockReverts takes the ledger's exclusive advisory lock, then brings the
-// tracked ignore contract up to date while holding it, exactly as the KB store
-// does: parallel scans serialize the contract instead of racing one atomic
-// rewrite of the same file, and the ignore line is in place before the lock
-// file can appear as worktree dirt. The kernel owns the lock, so a crashed scan
-// leaves nothing stale behind.
 func (st *state) lockReverts() (func(), *core.RefusalError) {
 	file := revertPath(st.root, reverts.File)
 	unlock, err := storelock.Acquire(file, storelock.DefaultWait)
@@ -433,9 +389,6 @@ func (st *state) lockReverts() (func(), *core.RefusalError) {
 	return unlock, nil
 }
 
-// mergeReverts upserts the window's rows into the stored ledger: a commit
-// already stored is replaced and every other row is kept verbatim, so a
-// narrower scan never forgets a wider one.
 func (st *state) mergeReverts(scanned []RevertRow) ([]revertLine, *core.RefusalError) {
 	stored, ref := st.readReverts()
 	if ref != nil {
@@ -455,8 +408,6 @@ func (st *state) mergeReverts(scanned []RevertRow) ([]revertLine, *core.RefusalE
 	return merged, nil
 }
 
-// readReverts reads the stored ledger through the shared validating reader,
-// keeping each row's own bytes.
 func (st *state) readReverts() ([]revertLine, *core.RefusalError) {
 	file := revertPath(st.root, reverts.File)
 	entries, err := reverts.Read(st.root)
@@ -475,9 +426,6 @@ func (st *state) readReverts() ([]revertLine, *core.RefusalError) {
 	return lines, nil
 }
 
-// writeReverts lands the ledger then its note, each atomically, with the lock
-// its caller holds. A ledger past the reader's cap refuses rather than leaving
-// a file no later scan can open.
 func (st *state) writeReverts(ledger []revertLine) (*RevertsArtifacts, *core.RefusalError) {
 	var sb strings.Builder
 	rows := make([]RevertRow, 0, len(ledger))
@@ -503,10 +451,6 @@ func (st *state) writeReverts(ledger []revertLine) (*RevertsArtifacts, *core.Ref
 	return &RevertsArtifacts{Ledger: reverts.File, Note: revertNote}, nil
 }
 
-// revertsNote renders the whole ledger as the reading surface: one section per
-// revert whose only unfenced bytes are the validated short sha and date. The
-// section body is author-controlled, so everything else the row carries is
-// quoted inside the untrusted fence.
 func revertsNote(rows []RevertRow) []byte {
 	var sb strings.Builder
 	sb.WriteString("# Reverts\n\n")
@@ -521,9 +465,6 @@ func revertsNote(rows []RevertRow) []byte {
 	return []byte(sb.String())
 }
 
-// revertQuote renders one revert's stored fields as the fenced body: the
-// machine facts first, then the author's subject last, so the block cap can
-// only ever cut subject text and never the paths a reader came for.
 func revertQuote(row *RevertRow) string {
 	var sb strings.Builder
 	sb.WriteString("reverts: " + revertTargets(row.Reverts) + "\n")
@@ -538,7 +479,6 @@ func revertQuote(row *RevertRow) string {
 	return sb.String()
 }
 
-// revertTargets renders the reverted commits as one line, or "-".
 func revertTargets(shas []string) string {
 	if len(shas) == 0 {
 		return "-"
@@ -546,10 +486,6 @@ func revertTargets(shas []string) string {
 	return strings.Join(shas, ", ")
 }
 
-// humanReverts renders the header, one line per recorded revert, the
-// skipped-by-reason footer, and the pointer at the fenced note. The subject
-// stays out of stdout: it is a stranger's text, and the note is where it is
-// fenced.
 func (st *state) humanReverts(data *RevertsData) {
 	st.humanLine(fmt.Sprintf("backtest reverts  (%s..%s)  %d in window, %d recorded",
 		humanSide(data.Since), humanSide(data.Until), data.Reverts.Window, data.Reverts.Total))
@@ -563,7 +499,6 @@ func (st *state) humanReverts(data *RevertsData) {
 		data.Artifacts.Note + " inside the untrusted fences")
 }
 
-// revertSkipsLine renders the skipped-by-reason footer in reason order.
 func revertSkipsLine(skipped []RevertSkipped) string {
 	if len(skipped) == 0 {
 		return "skipped: none"
@@ -579,7 +514,6 @@ func revertSkipsLine(skipped []RevertSkipped) string {
 	return "skipped: " + strings.Join(parts, ", ")
 }
 
-// revertPath resolves one tracked artifact under the repository root.
 func revertPath(root, rel string) string {
 	return filepath.Join(root, filepath.FromSlash(rel))
 }

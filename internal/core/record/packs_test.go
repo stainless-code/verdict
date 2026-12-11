@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/testkit"
 )
 
-// TestRecordRefusesTamperedPackSnapshot proves a repo pack joins the control
-// inventory: editing the snapshotted pack after fetch refuses controls-stale
-// at record, exactly like any other control file.
 func TestRecordRefusesTamperedPackSnapshot(t *testing.T) {
 	bundle(t, "local-pack", reviewJSON(""))
 	testkit.WriteFile(t, ".verdict/packs/acme/pack.json",

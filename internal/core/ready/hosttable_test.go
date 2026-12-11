@@ -10,9 +10,6 @@ import (
 	"github.com/stainless-code/verdict/internal/core"
 )
 
-// TestHostImplementationsMatchTable fails when a host is advertised without an
-// implementation or implemented without being advertised: the capability table
-// is the one source, and these maps are the code behind it.
 func TestHostImplementationsMatchTable(t *testing.T) {
 	t.Parallel()
 	if got := slices.Sorted(maps.Keys(readyHosts)); !slices.Equal(got, core.ReadyProviders()) {
@@ -23,8 +20,6 @@ func TestHostImplementationsMatchTable(t *testing.T) {
 	}
 }
 
-// TestWaitRequestEnumMatchesTable pins the struct-tag enum (the one reflected
-// into schemas and tool lists) to the table, since a tag cannot be computed.
 func TestWaitRequestEnumMatchesTable(t *testing.T) {
 	t.Parallel()
 	field, ok := reflect.TypeFor[WaitRequest]().FieldByName("Provider")

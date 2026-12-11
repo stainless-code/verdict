@@ -16,18 +16,15 @@ import (
 	"github.com/stainless-code/verdict/internal/readcommon"
 )
 
-// Risk boost weights for the optional risk signal.
 const (
 	riskBoostNone     = 0
 	riskBoostLow      = 1
 	riskBoostMedium   = 2
 	riskBoostHigh     = 3
 	riskBoostCritical = 4
-	// itoaBufSize bounds one itoa scratch buffer: a 64-bit int needs 20.
-	itoaBufSize = 21
+	itoaBufSize       = 21
 )
 
-// diffFinding is one findings.json entry anchored on path, line, and side.
 type diffFinding struct {
 	Path     string
 	Side     string
@@ -69,7 +66,7 @@ func itoa(n int) string {
 
 // Diff composes one bundle's review diff: the parsed full.diff with
 // word-level spans, collapsed gaps, anchored findings, and lanes grouped
-// in risk order. It reads strictly from the confined bundle directory.
+// in risk order.
 func (l *Layer) Diff(ctx context.Context, rootID, bundle string) (*View, error) {
 	root, dir, err := resolveDiffBundle(l, rootID, bundle)
 	if err != nil {
@@ -300,8 +297,6 @@ func numToInt(s string) int {
 	return 0
 }
 
-// loadRiskBoost reads the optional risk level from record or review JSON.
-// It returns a small weight the lane ordering folds in; 0 when absent.
 func loadRiskBoost(dir string) int {
 	for _, name := range riskFiles {
 		if boost := boostFromFile(dir, name); boost != riskBoostNone {
@@ -311,7 +306,6 @@ func loadRiskBoost(dir string) int {
 	return riskBoostNone
 }
 
-// riskFiles are the bundle artifacts that may carry a risk level.
 var riskFiles = []string{"record.json", "review.json", "risk.json"}
 
 func boostFromFile(dir, name string) int {
@@ -393,7 +387,6 @@ func inventoryDiffSources(root Root, bundle, dir string) []Source {
 	return out
 }
 
-// diffArtifacts are the traceability inputs a diff row cites.
 var diffArtifacts = []string{"full.diff", "PR.json", "source.json", "findings.json"}
 
 func diffSource(root Root, bundle, dir, name string) (Source, bool) {
@@ -578,7 +571,6 @@ type laneCounts struct {
 	lensByLane  map[diff.Lane]map[string]int
 }
 
-// countLaneFindings tallies findings per file and lenses per lane.
 func countLaneFindings(files []diff.FileDiff, idx findingIndex) laneCounts {
 	counts := laneCounts{
 		filesByPath: map[string]int{},

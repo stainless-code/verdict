@@ -22,8 +22,6 @@ const recordTestPatch = "9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d9f3c2a1b7d"
 const recordTestDiff = "diff --git a/notes.txt b/notes.txt\nindex 1111111..2222222 100644\n" +
 	"--- a/notes.txt\n+++ b/notes.txt\n@@ -1,3 +1,3 @@\n top\n-old line\n+new line\n bottom\n"
 
-// stampIdentity writes the byte-bound identity for the record fixture
-// diff, so the run stamps a verified patch id.
 func stampIdentity(t *testing.T, slug string) {
 	t.Helper()
 	sum := sha256.Sum256([]byte(recordTestDiff))
@@ -34,8 +32,6 @@ func stampIdentity(t *testing.T, slug string) {
 			`"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`)
 }
 
-// recordStubCommander answers `git patch-id --stable` for the fixture diff
-// and fails anything else exactly like an unavailable git.
 type recordStubCommander struct{}
 
 func (c *recordStubCommander) Run(_ context.Context, cmd *core.Command) (core.Result, error) {
@@ -48,8 +44,6 @@ func (c *recordStubCommander) Run(_ context.Context, cmd *core.Command) (core.Re
 	return core.Result{ExitCode: 1}, errors.New("cannot compute patch id")
 }
 
-// runRecordPatch runs record over the named bundle and returns its
-// record.json.
 func runRecordPatch(t *testing.T, slug string) map[string]any {
 	t.Helper()
 	c := &testkit.Collector{}
@@ -61,8 +55,6 @@ func runRecordPatch(t *testing.T, slug string) map[string]any {
 	return readRecord(t, slug)
 }
 
-// TestRunRecordStampsPatchIdentity proves record.json carries the bundle
-// patch identity when it verifies against the bundle bytes.
 func TestRunRecordStampsPatchIdentity(t *testing.T) {
 	bundle(t, "local-id", reviewJSON(""))
 	stampIdentity(t, "local-id")
@@ -75,8 +67,6 @@ func TestRunRecordStampsPatchIdentity(t *testing.T) {
 	}
 }
 
-// TestRunRecordOmitsPatchIdentityLegacy proves a bundle without identity
-// records neither patch key.
 func TestRunRecordOmitsPatchIdentityLegacy(t *testing.T) {
 	bundle(t, "local-legacy", reviewJSON(""))
 	legacy := runRecordPatch(t, "local-legacy")
@@ -88,8 +78,6 @@ func TestRunRecordOmitsPatchIdentityLegacy(t *testing.T) {
 	}
 }
 
-// TestRunRecordOmitsPatchIdentityStale proves a stale identity never stamps
-// record.json.
 func TestRunRecordOmitsPatchIdentityStale(t *testing.T) {
 	bundle(t, "local-stale", reviewJSON(""))
 	stampIdentity(t, "local-stale")
@@ -104,8 +92,6 @@ func TestRunRecordOmitsPatchIdentityStale(t *testing.T) {
 	}
 }
 
-// TestRunRecordOmitsTamperedPatchIdentity proves a hex-valid patch claim
-// that does not reproduce the raw input is never stamped into record.json.
 func TestRunRecordOmitsTamperedPatchIdentity(t *testing.T) {
 	bundle(t, "local-tampered", reviewJSON(""))
 	stampIdentity(t, "local-tampered")

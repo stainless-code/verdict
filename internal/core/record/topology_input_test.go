@@ -13,8 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// renderTopologyBundle writes a diff bundle with n file sections and returns
-// its directory. One file section per file crosses the 8-file gate at 9.
 func renderTopologyBundle(t *testing.T, files int) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -30,7 +28,6 @@ func renderTopologyBundle(t *testing.T, files int) string {
 	return dir
 }
 
-// topologyState is one merge state over a bundle of files changed files.
 func topologyState(t *testing.T, files int, overview, structural string) *state {
 	t.Helper()
 	return &state{
@@ -42,10 +39,6 @@ func topologyState(t *testing.T, files int, overview, structural string) *state 
 	}
 }
 
-// TestBuildRenderInputTopology proves the body carries the computed topology
-// only when both knobs are on and the bundle crosses the size gate: the body
-// honors the gate strictly, so --overview cannot force a block into a
-// below-threshold PR.
 func TestBuildRenderInputTopology(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

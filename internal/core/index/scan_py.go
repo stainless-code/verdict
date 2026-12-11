@@ -2,23 +2,18 @@ package indexcore
 
 import "strings"
 
-// Token kinds a scanned Python expression can carry.
 const (
 	pyIdent = iota
 	pyPunct
 	pyValue
 )
 
-// The nesting budget of one file: an f-string inside an f-string.
 const pyMaxDepth = 32
 
-// pyTripleLen is the width of a triple quote.
 const pyTripleLen = 3
 
-// pyAliasWidth is the token width of one `name as alias`.
 const pyAliasWidth = 3
 
-// pyToken is one lexical token of a Python source file.
 type pyToken struct {
 	text    string
 	kind    int
@@ -27,8 +22,6 @@ type pyToken struct {
 	logical bool
 }
 
-// pyReserved are the words that can never name a callee or a recorded
-// declaration.
 var pyReserved = map[string]bool{
 	"and": true, "as": true, "assert": true, wordAsync: true, "await": true,
 	"break": true, wordClass: true, "continue": true, wordDef: true, "del": true,
@@ -39,19 +32,16 @@ var pyReserved = map[string]bool{
 	"True": true, "try": true, wordWhile: true, wordWith: true, "yield": true,
 }
 
-// pyStringPrefixes are the case-folded prefixes a string literal can carry.
 var pyStringPrefixes = map[string]bool{
 	"r": true, "b": true, "u": true, "f": true,
 	"rb": true, "br": true, "fr": true, "rf": true,
 }
 
-// pyPuncts are the punctuators the scanner joins, longest form first.
 var pyPuncts = []string{
 	"**=", "//=", ">>=", "<<=", "...", ":=", "->", "**", "//", "==", "!=", "<=",
 	">=", "<<", ">>", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "@=",
 }
 
-// pyLexer tokenizes one Python source file.
 type pyLexer struct {
 	src       []byte
 	tokens    []pyToken
@@ -63,7 +53,6 @@ type pyLexer struct {
 	depth     int
 }
 
-// scanPython extracts one Python file's declarations, imports, and call sites.
 func scanPython(src []byte, buf *fileBuf) {
 	l := &pyLexer{src: src, line: 1, fresh: true}
 	for l.pos < len(src) {
@@ -72,7 +61,6 @@ func scanPython(src []byte, buf *fileBuf) {
 	pyExtract(l.tokens, buf)
 }
 
-// lex reads the next token, or skips trivia.
 func (l *pyLexer) lex() {
 	l.skipSpace()
 	if l.pos >= len(l.src) {
@@ -93,8 +81,6 @@ func (l *pyLexer) lex() {
 	}
 }
 
-// skipSpace consumes whitespace, comments, and line continuations, tracking
-// where a logical line begins.
 func (l *pyLexer) skipSpace() {
 	for l.pos < len(l.src) {
 		switch l.src[l.pos] {
@@ -115,18 +101,14 @@ func (l *pyLexer) skipSpace() {
 	}
 }
 
-// continued reports whether the byte before the cursor is a line
-// continuation, which joins the next line to this statement.
 func (l *pyLexer) continued() bool { return l.pos > 0 && l.src[l.pos-1] == '\\' }
 
-// skipComment consumes one `#` comment.
 func (l *pyLexer) skipComment() {
 	for l.pos < len(l.src) && l.src[l.pos] != '\n' {
 		l.advance(1)
 	}
 }
 
-// advance moves the cursor forward and keeps the line accounting current.
 func (l *pyLexer) advance(n int) {
 	end := min(l.pos+n, len(l.src))
 	for i := l.pos; i < end; i++ {
@@ -138,13 +120,11 @@ func (l *pyLexer) advance(n int) {
 	l.pos = end
 }
 
-// emit appends one token, carrying whether it starts a logical line.
 func (l *pyLexer) emit(kind int, text string, line, col int) {
 	l.tokens = append(l.tokens, pyToken{text: text, kind: kind, line: line, col: col, logical: l.fresh})
 	l.fresh = false
 }
 
-// bracket records one bracket the stream opened or closed.
 func (l *pyLexer) bracket(text string) {
 	switch text {
 	case punctParen, "[", punctBrace:
@@ -156,8 +136,6 @@ func (l *pyLexer) bracket(text string) {
 	}
 }
 
-// lexWord consumes one identifier, or one string literal when the identifier
-// is a string prefix.
 func (l *pyLexer) lexWord(line, col int) {
 	start := l.pos
 	for l.pos < len(l.src) && isIdentPart(l.src[l.pos]) {
@@ -171,8 +149,6 @@ func (l *pyLexer) lexWord(line, col int) {
 	l.emit(pyIdent, word, line, col)
 }
 
-// lexString consumes one string literal, splitting an f-string's `{ … }`
-// interpolations out as code.
 func (l *pyLexer) lexString(prefix string, quote byte, line, col int) {
 	raw := strings.ContainsAny(prefix, "rR")
 	formatted := strings.ContainsAny(prefix, "fF")
@@ -216,16 +192,10 @@ func (l *pyLexer) stringStep(raw, formatted, triple bool, quote byte, line, col 
 	return true
 }
 
-// escapeStep reports whether a backslash hides the byte after it: always
-// outside a raw string, and inside one only before the quote or another
-// backslash.
 func (l *pyLexer) escapeStep(c byte, raw bool, quote byte) bool {
 	return c == '\\' && (!raw || l.next(1) == quote || l.next(1) == '\\')
 }
 
-// braceStep consumes one f-string brace: a doubled pair renders as one literal
-// brace, and a single `{` opens an interpolation. It reports whether the cursor
-// moved.
 func (l *pyLexer) braceStep(formatted bool, line, col int) bool {
 	if !formatted {
 		return false
@@ -243,19 +213,15 @@ func (l *pyLexer) braceStep(formatted bool, line, col int) bool {
 	return true
 }
 
-// doubledBrace reports whether the cursor sits on the `{{` or `}}` escape an
-// f-string renders as one literal brace.
 func (l *pyLexer) doubledBrace() bool {
 	c := l.src[l.pos]
 	return (c == '{' || c == '}') && l.next(1) == c
 }
 
-// triple reports whether three copies of one quote start at the cursor.
 func (l *pyLexer) triple(quote byte) bool {
 	return l.next(0) == quote && l.next(1) == quote && l.next(2) == quote
 }
 
-// next returns the byte one offset ahead, 0 past the end.
 func (l *pyLexer) next(n int) byte {
 	if l.pos+n >= len(l.src) {
 		return 0
@@ -263,8 +229,6 @@ func (l *pyLexer) next(n int) byte {
 	return l.src[l.pos+n]
 }
 
-// interpolation tokenizes one f-string `{ … }` body as code, up to the brace
-// that closes it.
 func (l *pyLexer) interpolation() {
 	if l.depth >= pyMaxDepth {
 		return
@@ -287,7 +251,6 @@ func (l *pyLexer) interpolation() {
 	l.brackets, l.fresh = brackets, fresh
 }
 
-// lexNumber consumes one numeric literal.
 func (l *pyLexer) lexNumber(line, col int) {
 	for l.pos < len(l.src) && (isIdentPart(l.src[l.pos]) || l.src[l.pos] == '.') {
 		l.advance(1)
@@ -295,7 +258,6 @@ func (l *pyLexer) lexNumber(line, col int) {
 	l.emit(pyValue, "", line, col)
 }
 
-// lexPunct consumes one punctuator.
 func (l *pyLexer) lexPunct(line, col int) {
 	text := l.punctText()
 	l.advance(len(text))
@@ -306,7 +268,6 @@ func (l *pyLexer) lexPunct(line, col int) {
 	}
 }
 
-// punctText returns the punctuator at the cursor, longest form first.
 func (l *pyLexer) punctText() string {
 	rest := l.src[l.pos:]
 	for _, form := range pyPuncts {
@@ -317,8 +278,6 @@ func (l *pyLexer) punctText() string {
 	return string(rest[:1])
 }
 
-// pyExtract records the declarations, imports, and call sites of one token
-// stream.
 func pyExtract(tokens []pyToken, buf *fileBuf) {
 	x := &pyExtractor{tokens: tokens, buf: buf, skip: map[int]bool{}}
 	x.declarations()
@@ -326,7 +285,6 @@ func pyExtract(tokens []pyToken, buf *fileBuf) {
 	x.calls()
 }
 
-// pyExtractor walks one token stream.
 type pyExtractor struct {
 	skip   map[int]bool
 	buf    *fileBuf
@@ -334,15 +292,12 @@ type pyExtractor struct {
 	scopes []pyScope
 }
 
-// pyScope is one class or function body a later line can still sit in.
 type pyScope struct {
 	name   string
 	indent int
 	class  bool
 }
 
-// declarations records every `def`, `async def`, and `class` at any indent and
-// qualifies a method by the class that encloses it.
 func (x *pyExtractor) declarations() {
 	for i, t := range x.tokens {
 		if t.kind != pyIdent || !t.logical {
@@ -355,19 +310,16 @@ func (x *pyExtractor) declarations() {
 	}
 }
 
-// closeScopes drops every scope a line at this indent has left.
 func (x *pyExtractor) closeScopes(indent int) {
 	for len(x.scopes) > 0 && x.scopes[len(x.scopes)-1].indent >= indent {
 		x.scopes = x.scopes[:len(x.scopes)-1]
 	}
 }
 
-// pushScope records one class or function body.
 func (x *pyExtractor) pushScope(name string, indent int, class bool) {
 	x.scopes = append(x.scopes, pyScope{name: name, indent: indent, class: class})
 }
 
-// receiver returns the class a method is declared in, or "" for a function.
 func (x *pyExtractor) receiver() string {
 	if n := len(x.scopes); n > 0 && x.scopes[n-1].class {
 		return x.scopes[n-1].name
@@ -375,7 +327,6 @@ func (x *pyExtractor) receiver() string {
 	return ""
 }
 
-// declaration records the declaration one logical line starts with.
 func (x *pyExtractor) declaration(i int) (string, string, bool) {
 	keyword, j := x.declWords(i)
 	if keyword == "" {
@@ -393,8 +344,6 @@ func (x *pyExtractor) declaration(i int) (string, string, bool) {
 	return kind, name, true
 }
 
-// declWords reads the keyword of one logical line and the index of its declared
-// name, or "" when the line declares nothing.
 func (x *pyExtractor) declWords(i int) (string, int) {
 	keyword, j := x.tokens[i].text, i+1
 	if keyword == wordAsync && x.text(j) == wordDef {
@@ -409,7 +358,6 @@ func (x *pyExtractor) declWords(i int) (string, int) {
 	return keyword, j
 }
 
-// imports records every `import` and `from … import` statement.
 func (x *pyExtractor) imports() {
 	for i, t := range x.tokens {
 		if t.kind != pyIdent || !t.logical {
@@ -425,7 +373,6 @@ func (x *pyExtractor) imports() {
 	}
 }
 
-// plainImport records one `import a.b as c` statement and its bindings.
 func (x *pyExtractor) plainImport(i int) {
 	for i < len(x.tokens) {
 		module, name, next, ok := x.importBinding(i)
@@ -440,7 +387,6 @@ func (x *pyExtractor) plainImport(i int) {
 	}
 }
 
-// importBinding reads one `a.b as c` clause item.
 func (x *pyExtractor) importBinding(i int) (string, string, int, bool) {
 	if x.kind(i) != pyIdent || pyReserved[x.text(i)] || x.tokens[i].logical {
 		return "", "", i, false
@@ -456,7 +402,6 @@ func (x *pyExtractor) importBinding(i int) (string, string, int, bool) {
 	return module, name, next, true
 }
 
-// fromImport records one `from … import …` statement and its bindings.
 func (x *pyExtractor) fromImport(i int) {
 	module, next := x.relativeName(i)
 	if module == "" || next >= len(x.tokens) || x.tokens[next].text != wordImport {
@@ -472,7 +417,6 @@ func (x *pyExtractor) fromImport(i int) {
 	}
 }
 
-// dottedName reads one dotted module name and returns the index after it.
 func (x *pyExtractor) dottedName(i int) (string, int) {
 	var parts []string
 	for i < len(x.tokens) {
@@ -489,7 +433,6 @@ func (x *pyExtractor) dottedName(i int) (string, int) {
 	return strings.Join(parts, punctDot), i
 }
 
-// relativeName reads one `from` module: leading dots then a dotted name.
 func (x *pyExtractor) relativeName(i int) (string, int) {
 	dots := 0
 	for i < len(x.tokens) && x.tokens[i].text == punctDot {
@@ -507,8 +450,6 @@ func (x *pyExtractor) relativeName(i int) (string, int) {
 	return module, next
 }
 
-// importedNames reads the names of one `import` clause, following a
-// parenthesized one across lines.
 func (x *pyExtractor) importedNames(i int) ([]string, int) {
 	if x.text(i) == punctParen {
 		if end := x.pair(i); end > 0 {
@@ -518,7 +459,6 @@ func (x *pyExtractor) importedNames(i int) ([]string, int) {
 	return x.nameList(i, len(x.tokens)), i
 }
 
-// nameList reads a comma-separated name list, stopping at a new statement.
 func (x *pyExtractor) nameList(i, end int) []string {
 	var names []string
 	for i < end {
@@ -536,12 +476,10 @@ func (x *pyExtractor) nameList(i, end int) []string {
 	return names
 }
 
-// listSeparator reports whether one token separates two imported names.
 func (x *pyExtractor) listSeparator(i int) bool {
 	return x.text(i) == "," || x.text(i) == punctParen
 }
 
-// nameStep appends one imported name, taking its `as` alias when it has one.
 func (x *pyExtractor) nameStep(names []string, i, end int) ([]string, int) {
 	if i+2 < end && x.text(i+1) == wordAs {
 		return append(names, x.text(i+2)), i + pyAliasWidth
@@ -549,7 +487,6 @@ func (x *pyExtractor) nameStep(names []string, i, end int) ([]string, int) {
 	return append(names, x.text(i)), i + 1
 }
 
-// pair returns the index closing the bracket at open, or -1.
 func (x *pyExtractor) pair(open int) int {
 	depth := 0
 	for i := open; i < len(x.tokens); i++ {
@@ -568,7 +505,6 @@ func (x *pyExtractor) pair(open int) int {
 	return -1
 }
 
-// calls records every call and attribute site.
 func (x *pyExtractor) calls() {
 	for i := range x.tokens {
 		if x.callCallee(i) {
@@ -578,12 +514,10 @@ func (x *pyExtractor) calls() {
 	}
 }
 
-// callCallee reports whether one token is a callee worth recording.
 func (x *pyExtractor) callCallee(i int) bool {
 	return x.kind(i) == pyIdent && !pyReserved[x.text(i)] && !x.skip[i] && x.text(i+1) == punctParen
 }
 
-// callKind classifies one callee as an attribute site or a call.
 func (x *pyExtractor) callKind(i int) string {
 	if x.text(i-1) == punctDot {
 		return KindMethod
@@ -591,7 +525,6 @@ func (x *pyExtractor) callKind(i int) string {
 	return KindCall
 }
 
-// callQualifier returns the token immediately before a dotted call's dot.
 func (x *pyExtractor) callQualifier(i int) string {
 	if x.text(i-1) != punctDot || x.kind(i-2) != pyIdent {
 		return ""
@@ -674,7 +607,6 @@ func (x *pyExtractor) scopeActive(scope, call int) bool {
 	return true
 }
 
-// text returns one token's text, "" outside the stream.
 func (x *pyExtractor) text(i int) string {
 	if i < 0 || i >= len(x.tokens) {
 		return ""
@@ -682,7 +614,6 @@ func (x *pyExtractor) text(i int) string {
 	return x.tokens[i].text
 }
 
-// kind returns one token's kind, -1 outside the stream.
 func (x *pyExtractor) kind(i int) int {
 	if i < 0 || i >= len(x.tokens) {
 		return -1

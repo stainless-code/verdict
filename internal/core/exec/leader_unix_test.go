@@ -18,15 +18,8 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// TestTheLeaderIsUncollectedWhenItsGroupIsSignaled has the process each group
-// signal is for say what its leader is at that moment. A leader still waiting
-// to be collected keeps the group id its own; a collected one reads as nothing,
-// and the signal could then reach a stranger's group.
 func TestTheLeaderIsUncollectedWhenItsGroupIsSignaled(t *testing.T) {
-	// The survivor outlives its leader and asks on the signal that ends it.
 	onSignal := `trap 'ps -o stat= -p "$0" > "$1"; exit 0' TERM; : > "$2"; while :; do sleep 0.05; done`
-	// The orphan sweep sends only SIGKILL, so this one asks while the sweep
-	// is waiting out its grace.
 	duringSweep := `: > "$2"; sleep 1; ps -o stat= -p "$0" > "$1"; sleep 30`
 	for _, tc := range []struct {
 		commander core.Commander
@@ -57,7 +50,6 @@ func TestTheLeaderIsUncollectedWhenItsGroupIsSignaled(t *testing.T) {
 	}
 }
 
-// fireOnceOver cancels once the process the file names is over.
 func fireOnceOver(t *testing.T, ctx *firedContext, file string) {
 	t.Helper()
 	pid := readPid(t, file)
@@ -86,8 +78,6 @@ func wantReturn(t *testing.T, done <-chan error) {
 	}
 }
 
-// requireUncollected requires the state ps gave for the leader to be a
-// zombie's.
 func requireUncollected(t *testing.T, state string) {
 	t.Helper()
 	got, err := os.ReadFile(state)
@@ -96,13 +86,9 @@ func requireUncollected(t *testing.T, state string) {
 	}
 }
 
-// TestCollectWaitsForASignalInFlight is the race between a look at the leader
-// and the group signal that follows it: the leader exits in between, and it
-// must not be collected before the signal is sent.
 func TestCollectWaitsForASignalInFlight(t *testing.T) {
 	proc, leader, stdin := startHeld(t)
 	owner := &canceller{proc: proc}
-	// Held, as [canceller.halt] holds it from its look to its signal.
 	owner.mu.Lock()
 	release := sync.OnceFunc(owner.mu.Unlock)
 	defer release()
@@ -127,7 +113,6 @@ func TestCollectWaitsForASignalInFlight(t *testing.T) {
 	wantReturn(t, collected)
 }
 
-// startHeld starts a held leader that exits when its standard input closes.
 func startHeld(t *testing.T) (*osexec.Cmd, *heldLeader, io.Closer) {
 	t.Helper()
 	proc := osexec.CommandContext(t.Context(), "sh", "-c", "read -r go || :")
@@ -149,8 +134,6 @@ func startHeld(t *testing.T) (*osexec.Cmd, *heldLeader, io.Closer) {
 	return proc, leader, stdin
 }
 
-// TestNoGroupSignalFollowsCollect pins that a hook os/exec calls late sends
-// nothing to a number that may be another group's by then.
 func TestNoGroupSignalFollowsCollect(t *testing.T) {
 	proc, left := startWithSurvivor(t)
 	testenv.Until(t, func() bool { return unreaped(t, proc.Process.Pid) })
@@ -166,7 +149,6 @@ func TestNoGroupSignalFollowsCollect(t *testing.T) {
 		t.Errorf("hook = %v, want os.ErrProcessDone", err)
 	}
 	owner.halt()
-	// The survivor answers only if nothing signaled it.
 	touch(t, left.ask)
 	testenv.Until(t, func() bool {
 		_, err := os.Stat(left.answer)

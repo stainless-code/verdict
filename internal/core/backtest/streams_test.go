@@ -9,9 +9,6 @@ import (
 	coreexec "github.com/stainless-code/verdict/internal/core/exec"
 )
 
-// TestMineResolvesAmbiguousRef proves a --since name that is both a tag and a
-// branch resolves. git prints an ambiguity warning on stderr beside the sha on
-// stdout; the miner must read the sha, not the warning.
 func TestMineResolvesAmbiguousRef(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)
@@ -26,19 +23,14 @@ func TestMineResolvesAmbiguousRef(t *testing.T) {
 	}
 }
 
-// noisyCommander runs each command for real and prepends a warning to its
-// stderr, the way git prints ambiguity and hint lines beside real output.
 type noisyCommander struct{ inner core.Commander }
 
-// Run delegates and adds the warning to the stderr stream only.
 func (c noisyCommander) Run(ctx context.Context, cmd *core.Command) (core.Result, error) {
 	res, err := c.inner.Run(ctx, cmd)
 	res.Stderr = "warning: refname 'amb' is ambiguous.\nhint: noise\n" + res.Stderr
 	return res, err
 }
 
-// TestMineStderrNoiseDoesNotCorruptParses proves warnings on stderr leave the
-// parsed shas, blame lines, and therefore mine.json untouched.
 func TestMineStderrNoiseDoesNotCorruptParses(t *testing.T) {
 	t.Parallel()
 	b, _ := newMergedFixRepo(t)
@@ -58,6 +50,4 @@ func TestMineStderrNoiseDoesNotCorruptParses(t *testing.T) {
 	}
 }
 
-// SimulatesProcesses marks a test double: it starts no host process,
-// so no review launch through it is OS-sandboxed.
 func (noisyCommander) SimulatesProcesses() bool { return true }

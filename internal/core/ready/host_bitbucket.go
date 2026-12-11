@@ -13,32 +13,24 @@ import (
 
 const providerBitbucket = "bitbucket"
 
-// The Bitbucket vocabulary the live reads fold onto the canonical keys.
 const (
-	bitbucketGitCheck = "git_mergeability_check"
-	// bitbucketStatusPage is the page a statuses read requests.
-	bitbucketStatusPage = "/statuses?pagelen=100"
-	// bitbucketMaxCommits bounds the commit reads one statuses list may cost.
-	bitbucketMaxCommits = 10
-	keyStatusKey        = "key"
-	keyStatusState      = "state"
-	keyUser             = "user"
-	// The canonical keys every host's live read folds onto, shared by the tail.
-	keyHeadRefOid = "headRefOid"
-	keyIsDraft    = "isDraft"
-	keyState      = keyStatusState
-	keyMergeable  = "mergeable"
-	keyMergeState = "mergeStateStatus"
-	keyBody       = "body"
-	keyNotes      = "notes"
-	// bitbucketStateFailed is a status or a git check that did not pass.
-	bitbucketStateFailed = "FAILED"
-	// bitbucketStateStopped is a status that was stopped before it finished.
+	bitbucketGitCheck     = "git_mergeability_check"
+	bitbucketStatusPage   = "/statuses?pagelen=100"
+	bitbucketMaxCommits   = 10
+	keyStatusKey          = "key"
+	keyStatusState        = "state"
+	keyUser               = "user"
+	keyHeadRefOid         = "headRefOid"
+	keyIsDraft            = "isDraft"
+	keyState              = keyStatusState
+	keyMergeable          = "mergeable"
+	keyMergeState         = "mergeStateStatus"
+	keyBody               = "body"
+	keyNotes              = "notes"
+	bitbucketStateFailed  = "FAILED"
 	bitbucketStateStopped = "STOPPED"
 )
 
-// bitbucketLive reads the live pull request and folds it onto the canonical
-// keys the shared tail applies.
 func bitbucketLive(ctx context.Context, st *state, dir string) *core.RefusalError {
 	bb, _, stderr, ref := bitbucketReadPull(ctx, st)
 	writeErrFile(st, dir+"/.ready.err", stderr)
@@ -52,9 +44,6 @@ func bitbucketLive(ctx context.Context, st *state, dir string) *core.RefusalErro
 	return nil
 }
 
-// bitbucketReadPull is the pull request read alone, with no bundle directory:
-// `pr-wait` shares it and must write no local file. It returns the host's
-// stderr for the caller that stages it.
 func bitbucketReadPull(
 	ctx context.Context, st *state,
 ) (*postcore.BitbucketPR, postcore.BitbucketPull, string, *core.RefusalError) {
@@ -92,8 +81,6 @@ func cmpFirst(a, b string) string {
 	return b
 }
 
-// bitbucketLiveMap folds one pull request onto the advisory's canonical keys.
-// A state or draft flag the host did not give is no read at all.
 func bitbucketLiveMap(pull *postcore.BitbucketPull) (map[string]any, bool) {
 	state, ok := bitbucket.PullState(pull.Doc)
 	draft, isBool := pull.Doc["draft"].(bool)
@@ -110,9 +97,6 @@ func bitbucketLiveMap(pull *postcore.BitbucketPull) (map[string]any, bool) {
 	}, true
 }
 
-// bitbucketMergeability reads the merge checks and settles the two merge
-// fields. Git mergeability the host could not establish is not a pass: it is
-// a signal nobody could read, and it blocks.
 func bitbucketMergeability(ctx context.Context, st *state, bb *postcore.BitbucketPR) {
 	rows, stderr, err := bb.List(ctx, "/mergeability/checks")
 	if err != nil {
@@ -140,8 +124,6 @@ func bitbucketMergeUnknown(st *state, why string) {
 	})
 }
 
-// bitbucketMergeChecks reads the merge checks: the git check's verdict, whether
-// any check blocks the merge, and why mergeability is unknown when it is.
 func bitbucketMergeChecks(rows []map[string]any) (mergeable string, blocked bool, why string) {
 	git, blocked, why := bitbucketScanChecks(rows)
 	if why != "" {
@@ -151,9 +133,6 @@ func bitbucketMergeChecks(rows []map[string]any) (mergeable string, blocked bool
 	return mergeable, blocked, why
 }
 
-// bitbucketScanChecks finds the one git mergeability check and whether any
-// check blocks. A row it cannot read, or a missing or doubled git check, is
-// the reason the answer cannot settle mergeability.
 func bitbucketScanChecks(rows []map[string]any) (git map[string]any, blocked bool, why string) {
 	var gits []map[string]any
 	for _, row := range rows {
@@ -175,15 +154,12 @@ func bitbucketScanChecks(rows []map[string]any) (git map[string]any, blocked boo
 	return nil, blocked, "the answer carries two git mergeability checks"
 }
 
-// bitbucketCheckRow reads the two facts every merge check must carry.
 func bitbucketCheckRow(row map[string]any) (kind string, blocking, ok bool) {
 	blocking, hasBlocking := row["blocking"].(bool)
 	kind, hasKind := row["type"].(string)
 	return kind, blocking, hasBlocking && hasKind
 }
 
-// bitbucketGitVerdict maps the git check onto the canonical mergeable value.
-// Any answer but a clean pass or a plain conflict is unknown, with its reason.
 func bitbucketGitVerdict(git map[string]any) (mergeable, why string) {
 	status, reason := jq.StrOf(git["status"]), jq.StrOf(git["reason"])
 	switch {
@@ -202,9 +178,6 @@ func cmpPrefix(prefix, value, suffix string) string {
 	return prefix + value + suffix
 }
 
-// bitbucketChecks tallies the head's commit statuses. A read that did not
-// answer, or that cannot be tied to the head, is an error: it must never count
-// as a head with no checks.
 func bitbucketChecks(ctx context.Context, st *state) error {
 	rows, err := bitbucketHeadStatuses(ctx, st)
 	if err != nil {
@@ -236,11 +209,6 @@ func bitbucketHeadStatuses(ctx context.Context, st *state) ([]map[string]any, er
 	return bitbucketStatusesOf(ctx, bb, &pull)
 }
 
-// bitbucketStatusesOf lists the statuses the pull request carries for its
-// head. The list covers every commit pushed to it, so each row is tied to the
-// head by the commit its link names: a whole hash must equal the head, and an
-// abbreviation is resolved to a whole one, never compared as written. A status
-// that cannot be bound makes the read unknown rather than a smaller list.
 func bitbucketStatusesOf(ctx context.Context, bb *postcore.BitbucketPR, pull *postcore.BitbucketPull) ([]map[string]any, error) {
 	if pull.Head == "" {
 		return nil, unreadChecks("the head commit hash could not be resolved")
@@ -252,7 +220,6 @@ func bitbucketStatusesOf(ctx context.Context, bb *postcore.BitbucketPR, pull *po
 	return bitbucketKeepHead(ctx, bb, pull, rows)
 }
 
-// bitbucketKeepHead keeps the rows that belong to the head.
 func bitbucketKeepHead(
 	ctx context.Context, bb *postcore.BitbucketPR, pull *postcore.BitbucketPull, rows []map[string]any,
 ) ([]map[string]any, error) {
@@ -270,12 +237,8 @@ func bitbucketKeepHead(
 	return kept, nil
 }
 
-// bitbucketStatusStates is the host's whole state vocabulary for a status.
 var bitbucketStatusStates = []string{"INPROGRESS", "SUCCESSFUL", bitbucketStateFailed, bitbucketStateStopped}
 
-// bitbucketBindStatus ties one status to the head. A status that names no
-// commit, or a head status whose state is not one the host defines, is no
-// reading: it must never count as a pass, or as no status at all.
 func bitbucketBindStatus(
 	ctx context.Context, bb *postcore.BitbucketPR, pull *postcore.BitbucketPull, row map[string]any, resolved map[string]string,
 ) (bool, error) {
@@ -300,7 +263,6 @@ func bitbucketIsHead(
 	case bitbucket.WholeHash(hash):
 		return hash == pull.Head, nil
 	case !strings.HasPrefix(pull.Head, hash):
-		// A commit whose own prefix is not the head's is another commit.
 		return false, nil
 	}
 	full, seen := resolved[hash]
@@ -317,7 +279,6 @@ func bitbucketIsHead(
 	return full == pull.Head, nil
 }
 
-// bitbucketStatusCommit reads the commit a status names from its link.
 func bitbucketStatusCommit(row map[string]any) (string, bool) {
 	links, _ := jq.AsMap(row["links"])
 	commit, _ := jq.AsMap(links["commit"])

@@ -57,10 +57,6 @@ const openFinding = `{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2
 	`"firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open",` +
 	`"rationale":"","history":[]}`
 
-// TestRunReportData proves the typed report response carries the wire data
-// in shell key order, with items keeping their store key order and locator
-// and rank appended last.
-//
 //nolint:revive // one assertion block per response dimension
 func TestRunReportData(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
@@ -109,10 +105,6 @@ func sarifFindingJSON(kind, severity, sig string) string {
 		`"lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]}`
 }
 
-// TestRunReportArtifacts proves --output/--sarif return bytes instead of
-// writing them, and that the SARIF export carries the 2.1.0 document shape,
-// per-kind rules, result level mapping, locations, and sig fingerprints.
-//
 //nolint:cyclop,gocognit,revive // one assertion block per SARIF dimension
 func TestRunReportArtifacts(t *testing.T) {
 	const (
@@ -225,8 +217,6 @@ func TestRunReportArtifacts(t *testing.T) {
 	}
 }
 
-// TestRunReportCorruptStore proves a corrupt store refuses typed and keeps
-// the warnings accumulated before the refusal.
 func TestRunReportCorruptStore(t *testing.T) {
 	req := fixture(t, "[42]")
 	_, ref := reportcore.Run(context.Background(), &reportcore.Request{
@@ -244,8 +234,6 @@ func TestRunReportCorruptStore(t *testing.T) {
 	}
 }
 
-// TestRunNextEmptyStore proves the empty-store next path is typed, not a
-// report replay artifact.
 func TestRunNextEmptyStore(t *testing.T) {
 	req := fixture(t, "[]")
 	resp, ref := reportcore.RunNext(context.Background(), &core.NextRequest{ReadRequest: req})
@@ -263,8 +251,6 @@ func TestRunNextEmptyStore(t *testing.T) {
 	}
 }
 
-// TestRunNextCorruptStore proves the corrupt store is classified and
-// carries the underlying report refusal with the adapter warnings once.
 func TestRunNextCorruptStore(t *testing.T) {
 	req := fixture(t, "[42]")
 	resp, ref := reportcore.RunNext(context.Background(), &core.NextRequest{
@@ -285,8 +271,6 @@ func TestRunNextCorruptStore(t *testing.T) {
 	}
 }
 
-// TestRunNextBadStatus proves an invalid status never reaches the store and
-// has no report refusal to replay.
 func TestRunNextBadStatus(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
 	resp, ref := reportcore.RunNext(context.Background(), &core.NextRequest{
@@ -301,8 +285,6 @@ func TestRunNextBadStatus(t *testing.T) {
 	}
 }
 
-// TestRunShow proves the show service resolves a short sig and returns the
-// full record with store key order.
 func TestRunShow(t *testing.T) {
 	req := fixture(t, "["+openFinding+"]")
 	resp, ref := reportcore.RunShow(context.Background(), &core.ShowRequest{
@@ -320,7 +302,6 @@ func TestRunShow(t *testing.T) {
 	}
 }
 
-// TestRunShowRefusals proves the missing and unknown sig refusals stay typed.
 func TestRunShowRefusals(t *testing.T) {
 	req := fixture(t, "[]")
 	for name, want := range map[string]string{

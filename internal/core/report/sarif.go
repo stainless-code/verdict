@@ -9,9 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/sarif"
 )
 
-// sarifArtifact builds the --sarif block: the SARIF 2.1.0 finding export
-// with the sig as the partial fingerprint. PrettyOrdered carries the
-// trailing newline the file contract expects.
 func sarifArtifact(st *state) *core.FileArtifact {
 	if st.flags.Sarif == "" {
 		return nil
@@ -87,10 +84,6 @@ func sarifResult(entry any) *jq.Obj {
 	)
 }
 
-// addProvenance carries an ingested finding's tool, rule, and fingerprint into
-// the export under properties: `report --sarif` fed back to
-// `ingest --from sarif` then round-trips the finding instead of relabeling it
-// as verdict's own. A model finding carries none of the three and adds nothing.
 func addProvenance(properties *jq.Obj, entry any) {
 	for _, key := range []string{"tool", "rule_id", "fingerprint"} {
 		if s, ok := readcommon.FieldOf(entry, key).(string); ok && s != "" {
@@ -121,8 +114,6 @@ func sarifLevel(sev any) string {
 	return sarif.LevelForTier(s)
 }
 
-// sarifCategory reads the finding's published category for the SARIF
-// properties block: the label when present, null when untagged.
 func sarifCategory(entry any) any {
 	m, ok := entry.(*jq.Obj)
 	if !ok || m == nil {

@@ -8,10 +8,6 @@ import (
 	"github.com/stainless-code/verdict/internal/overrides"
 )
 
-// renderOverview renders the collapsed file table plus its topology half, or
-// "" when the feature is off or the bundle stays below the size gate. The
-// rows, the gate, and the block all come from internal/diagram, so the report
-// and the posted body read one bundle the same way.
 func renderOverview(st *state) string {
 	show, forced := overviewGate(st)
 	if !show {
@@ -32,8 +28,6 @@ func renderOverview(st *state) string {
 	return strings.Join(lines, newline)
 }
 
-// overviewGate keeps the --overview force apart from the resolved toggle: only
-// the report bypasses the size gate with it.
 func overviewGate(st *state) (show, forced bool) {
 	switch forces := st.req.ForcesOrEmpty(); forces.PublishOverviewForce {
 	case strFalse:

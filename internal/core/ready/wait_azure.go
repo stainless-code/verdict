@@ -12,11 +12,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// azure reads one Azure observation through the same reads `ready` uses: the
-// live pull request (state, head), its policies and statuses, and, for
-// review-changed only, the reviewers and the comment threads. It writes no
-// local file. The merge verdict is not read into the snapshot: nothing waits
-// on it.
 func (*WaitProbe) azure(ctx context.Context, req *core.ReadRequest, until string) (*WaitSnapshot, error) {
 	st := &state{req: &Request{ReadRequest: *req}, repo: req.Repo, pr: req.Pr}
 	read, _, ref := azureReadPull(ctx, st)
@@ -38,10 +33,6 @@ func (*WaitProbe) azure(ctx context.Context, req *core.ReadRequest, until string
 	return snapshot, nil
 }
 
-// azureWaitFillChecks tallies the head's checks into the snapshot. A read that
-// failed refuses only when the wait is for the checks; any other wait carries
-// the checks as unknown. Checks that cannot be tied to the head are unknown
-// too, and never an empty list that reads as no checks.
 func azureWaitFillChecks(ctx context.Context, st *state, snapshot *WaitSnapshot, until string) error {
 	checks, unknown, err := azureHeadChecks(ctx, st)
 	if err != nil {
@@ -63,9 +54,6 @@ func azureWaitFillChecks(ctx context.Context, st *state, snapshot *WaitSnapshot,
 	return nil
 }
 
-// azureWaitCheck classifies one check as terminal, passed, known. A state
-// outside the shared vocabulary stays unknown, so a new one can never read as
-// finished.
 func azureWaitCheck(check map[string]any) (bool, bool, bool) {
 	switch jq.StrOf(check[keyStatusState]) {
 	case azure.CheckPass:
@@ -78,10 +66,6 @@ func azureWaitCheck(check map[string]any) (bool, bool, bool) {
 	return false, false, false
 }
 
-// azureWaitReviews renders the review signal as canonical JSON: every
-// reviewer's vote, and each thread's resolution and comment count. A new vote,
-// comment, reply, or resolution is what moves it. Both lists are sorted,
-// because the API's order is not part of its contract.
 func azureWaitReviews(ctx context.Context, st *state, pr *postcore.AzurePR) (reviews, threads string, ref *core.RefusalError) {
 	voters, err := pr.Reviewers(ctx)
 	if err != nil {

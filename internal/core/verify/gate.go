@@ -1,11 +1,5 @@
-// Package verifycore is the verify domain service: `verify` as a typed
-// (ctx, request) → (response, refusal) call. It owns the allowlist gate,
-// the watchdog spawn through the injected [core.Commander], and the patch
-// outcome write; internal/verify owns argv parsing, stream writes, and exit
-// mapping. The execution model stays `bash -c` (the documented contract):
-// the process runs in its own process group, a timeout kills the whole
-// tree, the exit plus a redacted tail are recorded, and NO_COLOR is
-// inherited per the never-prompts doctrine.
+// Package verifycore is the verify domain service: the allowlist gate, the
+// watchdog spawn, and the patch outcome write.
 package verifycore
 
 import (
@@ -13,11 +7,7 @@ import (
 )
 
 // Check runs the pre-exec allowlist gate over the raw verifyCmd, returning
-// the typed refusal on the first hostile match and nil when clean. The arm
-// order is fixed: mid-word substitution, command-position
-// substitution, an unreadable command word, glob/brace fragmentation, then
-// destructive, credential, and networked classes, then repo escape. The
-// normalized texts are built once and shared by every section.
+// the typed refusal on the first hostile match and nil when clean.
 func Check(raw string) *core.RefusalError {
 	g := normalize(raw)
 	for _, arm := range gateArms {
