@@ -3724,8 +3724,6 @@ VS Code Marketplace and Open VSX once the project has set those registries up.
 Before installing a downloaded `.vsix`, verify the release's signed
 `checksums.txt`, which lists it, and compare the file's SHA-256 with that line
 ([how to verify a release](https://github.com/stainless-code/verdict/blob/main/CONTRIBUTING.md#release-train)).
-The 0.9.0 extension was `stainless-code.verdict`; uninstall it before you install
-`stainless-code.verdict-vscode`, since both register the same commands.
 The extension runs the `verdict` you installed and never downloads one: `verdict.path`, then `VERDICT_BIN`, then the project's own
 `node_modules` install (only with `verdict.useWorkspaceInstall` on, in a
 trusted workspace), then `PATH` (a global npm install's platform binary among
