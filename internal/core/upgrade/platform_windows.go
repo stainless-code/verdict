@@ -17,8 +17,9 @@ const (
 	// errInvalidParameter is ERROR_INVALID_PARAMETER: OpenProcess on a PID
 	// that has already exited.
 	errInvalidParameter syscall.Errno = 87
-	pathUnchangedExit                 = 3
-	waitPollMillis                    = 100
+
+	pathUnchangedExit = 3
+	waitPollMillis    = 100
 )
 
 func writableDir(dir string) bool {
