@@ -23,8 +23,6 @@ const (
 	codeACPBRoot      = "bad-root"
 )
 
-// acpUsageText is `verdict acp --help`: the stdio transport contract, its
-// flags, and the ACP method surface an editor counts on.
 func acpUsageText() string {
 	return "usage: verdict acp [--root <dir>] [--check <tier>] [--max-bundles <n>] [--json]\n" +
 		"  Serve a read-only ACP v1 agent over stdio (JSON-RPC 2.0, one frame per line), for ACP chat clients.\n" +
@@ -52,9 +50,6 @@ func acpUsageText() string {
 		"  naming the refusal code."
 }
 
-// runACP executes `verdict acp [flags]`: parse the transport flags, resolve
-// the served root, and speak ACP until stdin closes. Exit 0 on clean EOF, 3
-// when the root context was canceled, 2 for argv shape, 1 for a start refusal.
 func runACP(ctx context.Context, r *cli.Runner, args []string, version string) int {
 	opts, code, done := parseACPFlags(r, args)
 	if done {
@@ -89,7 +84,6 @@ type acpOptions struct {
 	maxBundles int
 }
 
-// parseACPFlags reads the transport flags left to right.
 func parseACPFlags(r *cli.Runner, args []string) (acpOptions, int, bool) {
 	opts := acpOptions{check: defaultACPCheck, maxBundles: query.DefaultMaxBundles}
 	for i := 0; i < len(args); i++ {
@@ -163,8 +157,6 @@ func applyACPMaxBundles(r *cli.Runner, opts *acpOptions, value string) (int, boo
 	return 0, false
 }
 
-// resolveACPRoot resolves the served root: --root first (clean, absolute,
-// existing directory), then the repository probe every read verb shares.
 func resolveACPRoot(ctx context.Context, given string) (string, *cli.RefusalError) {
 	if given != "" {
 		return resolveGivenACPRoot(given)
@@ -184,8 +176,6 @@ func resolveACPRoot(ctx context.Context, given string) (string, *cli.RefusalErro
 	return abs, nil
 }
 
-// resolveGivenACPRoot validates an explicit --root: absolute, existing,
-// directory.
 func resolveGivenACPRoot(given string) (string, *cli.RefusalError) {
 	abs, err := filepath.Abs(given)
 	if err != nil {

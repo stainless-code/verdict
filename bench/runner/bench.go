@@ -23,8 +23,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// Config is one benchmark run's inputs. Everything an operator can vary is
-// here; everything a run derives from the corpus stays derived.
+// Config is one benchmark run's inputs.
 type Config struct {
 	Render       string
 	Adjudication string
@@ -50,16 +49,12 @@ type Config struct {
 }
 
 const (
-	// benchRepo is the label every corpus verb takes.
-	benchRepo = "acme/bench"
-	// reviewRoot is the ignored state home every corpus bundle lands in,
-	// and reviewConfig is the tracked typed configuration the panel pins.
-	reviewRoot   = ".verdict/state"
-	reviewConfig = ".verdict/config.json"
-	millis       = 1000.0
-	rounding     = 0.5
-	dirPerm      = 0o755
-	// defaultTimeout bounds one sample, so a wedged agent cannot hold the run.
+	benchRepo      = "acme/bench"
+	reviewRoot     = ".verdict/state"
+	reviewConfig   = ".verdict/config.json"
+	millis         = 1000.0
+	rounding       = 0.5
+	dirPerm        = 0o755
 	defaultTimeout = 15 * time.Minute
 )
 
@@ -77,7 +72,6 @@ func (cfg *Config) validate() error {
 	return nil
 }
 
-// validateRequired refuses a run no bundle could be attributed to or produced.
 func (cfg *Config) validateRequired() error {
 	switch {
 	case strings.TrimSpace(cfg.Model) == "":
@@ -88,7 +82,6 @@ func (cfg *Config) validateRequired() error {
 	return nil
 }
 
-// applyDefaults fills what the operator left out; nothing here can fail.
 func (cfg *Config) applyDefaults() {
 	if cfg.Repo == "" {
 		cfg.Repo = benchRepo
@@ -105,7 +98,6 @@ func (cfg *Config) applyDefaults() {
 	cfg.Now = cfg.Now.UTC()
 }
 
-// validateNumbers bounds the counts and budgets a run spends.
 func (cfg *Config) validateNumbers() error {
 	switch {
 	case cfg.Runs < 1:
@@ -125,8 +117,6 @@ func (cfg *Config) validateNumbers() error {
 	return nil
 }
 
-// runner holds one run's derived state: the resolved paths, the grader, and
-// what each sample measured.
 type runner struct {
 	started time.Time
 	grader  grader
@@ -142,7 +132,6 @@ type runner struct {
 	dirty   bool
 }
 
-// loopRecord keeps one loop outcome with its sample identity.
 type loopRecord struct { //nolint:govet // bench order keeps outcome first.
 	out    LoopOutcome
 	slug   string
@@ -157,8 +146,6 @@ func Run(ctx context.Context, cfg *Config) (*Report, error) {
 	return runGraded(ctx, cfg, nil)
 }
 
-// runGraded is Run with the scorer pinned: a nil grader drives the shipped
-// binary, and tests pass a canned one.
 func runGraded(ctx context.Context, cfg *Config, g grader) (*Report, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -200,8 +187,6 @@ func newRunner(ctx context.Context, cfg *Config, g grader) (*runner, error) {
 	return r, r.pinPanel(resolved.Panel)
 }
 
-// resolvePaths settles every path against the invocation directory, before a
-// chdir invalidates a relative one, then fills the derived defaults.
 func resolvePaths(cfg *Config) error {
 	if err := absolutize(cfg); err != nil {
 		return err
@@ -251,8 +236,6 @@ func absolutize(cfg *Config) error {
 	return err
 }
 
-// prepareWork makes the run dir and refuses to reuse one: trend scores every
-// corpus bundle under .verdict/state, so one dir holds one run's bundles.
 func prepareWork(work string) (string, error) {
 	if work == "" {
 		dir, err := os.MkdirTemp("", "verdict-bench-")
@@ -274,7 +257,6 @@ func prepareWork(work string) (string, error) {
 	return work, nil
 }
 
-// runID names the run: the UTC date and model an operator reads first.
 func runID(cfg *Config) string {
 	id := cfg.Now.UTC().Format("2006-01-02") + "-" + slug(cfg.Model)
 	if cfg.Internal {
@@ -283,7 +265,6 @@ func runID(cfg *Config) string {
 	return id
 }
 
-// slug reduces a model id to the bundle-name alphabet.
 func slug(s string) string {
 	var sb strings.Builder
 	for _, r := range strings.ToLower(s) {
@@ -297,9 +278,6 @@ func slug(s string) string {
 	return strings.Trim(sb.String(), "-")
 }
 
-// corpusCase is one checked-in manifest plus the bytes every artifact copies
-// verbatim. A real case also carries the commit pair its bundle stamps, and an
-// empty pair is what tells a seeded case apart: nothing else sets it.
 type corpusCase struct {
 	id       string
 	baseSHA  string
@@ -308,9 +286,6 @@ type corpusCase struct {
 	diff     []byte
 }
 
-// loadCases reads the corpus and validates what the scoring path needs: each
-// manifest through the corpus package's own validator, an id matching its
-// directory, and a diff the ground truth sits on.
 func loadCases(dir string, only []string) ([]corpusCase, int, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -329,8 +304,6 @@ func loadCases(dir string, only []string) ([]corpusCase, int, error) {
 	return cases, len(known), nil
 }
 
-// selectCases reads the selected manifests and refuses a subset the corpus
-// cannot satisfy.
 func selectCases(dir string, known, only []string) ([]corpusCase, error) {
 	if missing := missingCases(only, known); len(missing) > 0 {
 		return nil, jq.NewErrf("unknown case(s) %s: the corpus holds %s", strings.Join(missing, ", "), strings.Join(known, ", "))
@@ -346,7 +319,6 @@ func selectCases(dir string, known, only []string) ([]corpusCase, error) {
 	return cases, nil
 }
 
-// readSelected reads the cases the operator asked for, in corpus order.
 func readSelected(dir string, known, only []string) ([]corpusCase, error) {
 	var cases []corpusCase
 	for _, id := range known {
@@ -362,10 +334,6 @@ func readSelected(dir string, known, only []string) ([]corpusCase, error) {
 	return cases, nil
 }
 
-// readCase reads one case manifest and the diff it grades against. The manifest
-// goes through the corpus package's validator — the same rules the corpus
-// package's own tests enforce — before anything is scheduled, so a malformed
-// case is refused instead of spending a sample and failing at scoring.
 func readCase(dir, id string) (corpusCase, error) {
 	path := filepath.Join(dir, id, caseManifestName)
 	raw, err := os.ReadFile(path)
@@ -405,9 +373,6 @@ func missingCases(only, known []string) []string {
 	return missing
 }
 
-// pinPanel writes the typed repository panel default every real run reads,
-// so a bundle's panel is auditable after the fact. An existing config keeps
-// its other keys; the panel default is the only field the bench owns.
 func (r *runner) pinPanel(panel []string) error {
 	if err := os.MkdirAll(filepath.Dir(reviewConfig), dirPerm); err != nil {
 		return jq.NewErrf("panel: %s", err)
@@ -433,7 +398,6 @@ func (r *runner) pinPanel(panel []string) error {
 	return nil
 }
 
-// run drives every selected sample, then publishes what the tool scored.
 func (r *runner) run(ctx context.Context) (*Report, error) {
 	prefix, nonce, err := r.grader.promptPrefix(ctx)
 	if err != nil {
@@ -450,7 +414,6 @@ func (r *runner) run(ctx context.Context) (*Report, error) {
 	return rep, failure(rep)
 }
 
-// schedule runs the corpus sample by sample until the cap stops it.
 func (r *runner) schedule(ctx context.Context, rep *Report, prefix, nonce string) {
 	for i := range r.cases {
 		if rep.CapHit {
@@ -461,7 +424,6 @@ func (r *runner) schedule(ctx context.Context, rep *Report, prefix, nonce string
 	}
 }
 
-// scheduleCase runs one case's samples, stopping where the cap is reached.
 func (r *runner) scheduleCase(ctx context.Context, rep *Report, i int, prefix, nonce string) {
 	for index := 1; index <= r.cfg.Runs; index++ {
 		if r.capReached() {
@@ -472,14 +434,10 @@ func (r *runner) scheduleCase(ctx context.Context, rep *Report, i int, prefix, n
 	}
 }
 
-// capReached reports whether measured spend has reached -max-usd. The cap
-// stops scheduling, never a sample already running: an agent in flight cannot
-// be un-spent, and cutting it off would leave a half-run sample in the report.
 func (r *runner) capReached() bool {
 	return r.cfg.MaxUSD > 0 && r.spentUSD() >= r.cfg.MaxUSD
 }
 
-// spentUSD is the measured spend of the samples that have finished.
 func (r *runner) spentUSD() float64 {
 	total := 0.0
 	for _, s := range r.spend {
@@ -488,30 +446,22 @@ func (r *runner) spentUSD() float64 {
 	return total
 }
 
-// skipFrom records the cap hit and this case's remaining samples. Later cases
-// are not recorded here: schedule sees CapHit on its next pass and records
-// each of their runs once, which is the only place a case it did not reach is
-// named.
 func (r *runner) skipFrom(rep *Report, caseIndex, run int) {
 	rep.CapHit = true
 	rep.SpentAtCap = roundUSD(r.spentUSD())
 	r.skipRuns(rep, r.cases[caseIndex].id, run, r.cfg.Runs)
 }
 
-// skipCase records every run of one case as not scheduled.
 func (r *runner) skipCase(rep *Report, id string) {
 	r.skipRuns(rep, id, 1, r.cfg.Runs)
 }
 
-// skipRuns records runs first..last of one case as not scheduled.
 func (r *runner) skipRuns(rep *Report, id string, first, last int) {
 	for run := first; run <= last; run++ {
 		rep.Skipped = append(rep.Skipped, SkippedSample{Case: id, Run: run})
 	}
 }
 
-// failure is the run's exit error: the JSON is already written, so a failure
-// costs the exit status, never the evidence.
 func failure(rep *Report) error {
 	if len(rep.Failures) == 0 {
 		return nil
@@ -519,7 +469,6 @@ func failure(rep *Report) error {
 	return jq.NewErrf("%d of %d case runs failed: see failures[] in %s", len(rep.Failures), rep.Samples, rep.RunID)
 }
 
-// caseRun is one sample's artifacts and its measurement.
 type caseRun struct {
 	corpus    *corpusCase
 	dir       string
@@ -535,8 +484,6 @@ func (r *runner) paths(c *corpusCase, index int) *caseRun {
 	return &caseRun{corpus: c, index: index, slug: s, dir: filepath.Join("runs", s)}
 }
 
-// sample produces one review, scores it with the shipped binary, and records
-// the outcome. A failure keeps the sample's evidence and moves on.
 func (r *runner) sample(ctx context.Context, rep *Report, c *corpusCase, index int, prefix, nonce string) {
 	cr := r.paths(c, index)
 	rep.Samples++
@@ -550,8 +497,6 @@ func (r *runner) sample(ctx context.Context, rep *Report, c *corpusCase, index i
 	}
 }
 
-// sampleSpend is one scheduled sample's measured spend: its own est_usd in
-// single-shot mode, every repair round's in loop mode.
 type sampleSpend struct {
 	usd        float64
 	refused    bool
@@ -559,16 +504,11 @@ type sampleSpend struct {
 	incomplete bool
 }
 
-// sampleSpend reads one sample's measured spend from its run directory. A
-// refused sample has no bundle, but the agent still spent: its cost.json is
-// what the rollup has to carry, so this reads the run dir, never the bundle.
 func (r *runner) sampleSpend(cr *caseRun, refused bool) sampleSpend {
 	out := sampleSpend{refused: refused}
 	for _, path := range r.spendPaths(cr) {
 		usd, has, incomplete := costEstimate(path)
 		if !has {
-			// A round with no estimate is unknown spend, not zero: the
-			// sample's total is a lower bound, so it cannot read complete.
 			out.incomplete = true
 			continue
 		}
@@ -579,8 +519,6 @@ func (r *runner) sampleSpend(cr *caseRun, refused bool) sampleSpend {
 	return out
 }
 
-// spendPaths lists the cost records one sample wrote: one file in single-shot
-// mode, one per repair round in loop mode.
 func (r *runner) spendPaths(cr *caseRun) []string {
 	if r.cfg.Loop <= 1 {
 		return []string{filepath.Join(cr.dir, costJSONName)}
@@ -598,8 +536,6 @@ func (r *runner) spendPaths(cr *caseRun) []string {
 	return paths
 }
 
-// measure runs the agent, then the transfer of its output into a scored
-// bundle.
 func (r *runner) measure(ctx context.Context, cr *caseRun, prefix, nonce string) error {
 	if r.cfg.Loop > 1 {
 		return r.measureLoop(ctx, cr, prefix, nonce)
@@ -623,7 +559,6 @@ func (r *runner) measure(ctx context.Context, cr *caseRun, prefix, nonce string)
 	return r.score(ctx, cr, source)
 }
 
-// measureLoop runs the loop, then records the final valid round only.
 func (r *runner) measureLoop(ctx context.Context, cr *caseRun, prefix, nonce string) error {
 	if err := os.MkdirAll(cr.dir, dirPerm); err != nil {
 		return jq.NewErrf("sample dir: %s", err)
@@ -662,7 +597,6 @@ func loopGiveUp(out *LoopOutcome) error {
 		len(out.Attempts), len(last.Dry.Problems))
 }
 
-// scoreLoop assembles the final bundle and scores it.
 func (r *runner) scoreLoop(ctx context.Context, cr *caseRun, source []byte, out *LoopOutcome) error {
 	last := &out.Attempts[len(out.Attempts)-1]
 	bundle := filepath.Join(reviewRoot, cr.slug)
@@ -691,7 +625,6 @@ func (r *runner) scoreLoop(ctx context.Context, cr *caseRun, source []byte, out 
 	return r.collect(cr, data)
 }
 
-// writeLoopBundle lays out the final bundle.
 func (r *runner) writeLoopBundle(ctx context.Context, cr *caseRun, bundle string, source []byte, last *RoundAttempt) error {
 	if err := os.MkdirAll(bundle, dirPerm); err != nil {
 		return jq.NewErrf("bundle: %s", err)
@@ -733,9 +666,6 @@ func (r *runner) writeLoopBundle(ctx context.Context, cr *caseRun, bundle string
 	return r.writeRunState(bundle, base, snap)
 }
 
-// runAgent runs the operator's command under the watchdog: the run dir is the
-// working directory, the prompt is a file it reads, and a non-zero exit or a
-// missing review refuses the sample.
 func (r *runner) runAgent(ctx context.Context, cr *caseRun) error {
 	runCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
 	defer cancel()
@@ -763,9 +693,6 @@ func (r *runner) runAgent(ctx context.Context, cr *caseRun) error {
 	return nil
 }
 
-// agentEnv is the agent's contract: where to read the prompt, where to write
-// the review and its spend record, and where the checkout is. The agent keeps
-// the operator's environment because it authenticates itself.
 func (r *runner) agentEnv(cr *caseRun) []string {
 	return append(os.Environ(),
 		"VERDICT_BENCH_PROMPT="+filepath.Join(cr.dir, promptFile),
@@ -779,8 +706,6 @@ func (r *runner) agentEnv(cr *caseRun) []string {
 	)
 }
 
-// score assembles the bundle, records it, and calibrates it. Every number in
-// the report is the tool's: the runner only decides what goes in.
 func (r *runner) score(ctx context.Context, cr *caseRun, source []byte) error {
 	bundle := filepath.Join(reviewRoot, cr.slug)
 	if err := r.writeBundle(ctx, cr, bundle, source); err != nil {
@@ -808,8 +733,6 @@ func (r *runner) score(ctx context.Context, cr *caseRun, source []byte) error {
 	return r.collect(cr, data)
 }
 
-// adoptPrompts keeps one prompt set per run: a bundle recorded under a
-// different prompts_hash means the tree changed mid-run.
 func (r *runner) adoptPrompts(hash string) error {
 	switch {
 	case hash == "":
@@ -822,8 +745,6 @@ func (r *runner) adoptPrompts(hash string) error {
 	return nil
 }
 
-// collect decodes one calibrate block for the summary and spread, and keeps
-// the block verbatim for the publication.
 func (r *runner) collect(cr *caseRun, data json.RawMessage) error {
 	var cal calibration
 	if err := json.Unmarshal(data, &cal); err != nil {
@@ -842,8 +763,6 @@ func (r *runner) collect(cr *caseRun, data json.RawMessage) error {
 	return nil
 }
 
-// fail keeps the sample's evidence out of .verdict/state and names it in the
-// report.
 func (r *runner) fail(rep *Report, cr *caseRun, err error) {
 	if rmErr := os.RemoveAll(filepath.Join(reviewRoot, cr.slug)); rmErr != nil {
 		err = jq.NewErrf("%s (could not drop the partial bundle: %s)", err, rmErr)
@@ -854,7 +773,6 @@ func (r *runner) fail(rep *Report, cr *caseRun, err error) {
 	})
 }
 
-// roundMillis keeps the published wall clock readable and diff-stable.
 func roundMillis(seconds float64) float64 {
 	return float64(int64(seconds*millis+rounding)) / millis
 }

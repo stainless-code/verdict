@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-#
-#
 
 _verdict_verbs() {
   printf '%s\n' demo fetch post triage report next show verify doctor calibrate fetch-local run loop panel record adopt ingest fix check-tree ready pr-wait gate threads trend risk handoff index journal backtest learn pack extension init skill upgrade uninstall serve dashboard config drain acp lsp

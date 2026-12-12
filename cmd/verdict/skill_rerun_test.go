@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestSkillForceHintRoundTrips proves the --force re-run a refusal names is the
-// command the operator ran: running it reaches the target that refused.
 func TestSkillForceHintRoundTrips(t *testing.T) {
 	for name, tc := range map[string]forceHint{
 		"install agent": {
@@ -36,14 +34,11 @@ func TestSkillForceHintRoundTrips(t *testing.T) {
 	}
 }
 
-// forceHint is one refused command and the one its refusal must name.
 type forceHint struct {
 	want string
 	args []string
 }
 
-// assertForceHintRuns refuses the command over a foreign skill, then runs the
-// command the refusal names.
 func assertForceHintRuns(t *testing.T, tc forceHint) {
 	t.Helper()
 	hermeticEnv(t)
@@ -67,8 +62,6 @@ func assertForceHintRuns(t *testing.T, tc forceHint) {
 	}
 }
 
-// TestSkillForceHintQuotesADir proves a --dir the shell would split comes back
-// as one argument, in the hint and in the re-enter line.
 func TestSkillForceHintQuotesADir(t *testing.T) {
 	hermeticEnv(t)
 	setTestVersion(t)
@@ -85,7 +78,6 @@ func TestSkillForceHintQuotesADir(t *testing.T) {
 	}
 }
 
-// foreignSkill seeds a skill dir no verdict receipt owns.
 func foreignSkill(t *testing.T, target string) {
 	t.Helper()
 	if err := os.MkdirAll(target, 0o755); err != nil {

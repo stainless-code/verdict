@@ -12,18 +12,12 @@ import (
 	"testing"
 )
 
-// The adjudication fixture is a run the real runner produced from the seeded
-// off-by-one case and a review with one keyword miss, two real findings outside
-// the ground truth, and two plain false positives.
 const (
 	adjudicationFixture = "testdata/adjudication-run.json"
 	fixtureRunID        = "2026-11-15-fixture-adjudication"
 
-	// The ground-truth notes of bench/corpus/off-by-one/case.json, quoted here
-	// because a matches-ground-truth rationale must quote the note.
 	noteOffByOne = "loop bound is <= len(xs), so the last read runs one past the slice"
 
-	// quotedRows is the code quote every verdict that raises a figure needs.
 	quotedRows = "the finding says `The loop iterates one index too far`"
 )
 
@@ -33,7 +27,6 @@ func fixtureReport(t *testing.T) *Report {
 	return &rep
 }
 
-// fixtureSig returns the sig the run published for the finding on line.
 func fixtureSig(t *testing.T, rep *Report, line int) string {
 	t.Helper()
 	var cal struct {
@@ -54,7 +47,6 @@ func fixtureSig(t *testing.T, rep *Report, line int) string {
 	return ""
 }
 
-// writeRecord writes one adjudication record and returns its path.
 func writeRecord(t *testing.T, dir, body string) string {
 	t.Helper()
 	path := filepath.Join(dir, "adjudication.json")
@@ -64,12 +56,10 @@ func writeRecord(t *testing.T, dir, body string) string {
 	return path
 }
 
-// recordJSON composes a versioned record from literal entries.
 func recordJSON(runID string, entries ...string) string {
 	return fmt.Sprintf(`{"schema_version":"1","run_id":%q,"entries":[%s]}`, runID, strings.Join(entries, ","))
 }
 
-// entryJSON is one literal record entry.
 func entryJSON(sig, verdict, rationale string, bug *int) string {
 	bugField := ""
 	if bug != nil {
@@ -79,9 +69,6 @@ func entryJSON(sig, verdict, rationale string, bug *int) string {
 		sig, verdict, rationale, bugField)
 }
 
-// adjudicationRecordBody is one record with a verdict of each kind applied to
-// the off-by-one fixture: a keyword miss, a real finding outside the ground
-// truth, and a confirmed false positive.
 func adjudicationRecordBody(t *testing.T, miss, unlisted, confirmed string) string {
 	t.Helper()
 	return recordJSON(fixtureRunID,
@@ -113,7 +100,6 @@ func TestAdjudicationReclassifiesBothFigures(t *testing.T) {
 	}
 }
 
-// checkAdjudicatedCounts pins the tally each verdict contributes.
 func checkAdjudicatedCounts(t *testing.T, adj *Adjudication) {
 	t.Helper()
 	if adj.Entries != 3 || adj.RealUnlisted != 1 || adj.MatchesGroundTruth != 1 || adj.FalsePositives != 1 {
@@ -122,8 +108,6 @@ func checkAdjudicatedCounts(t *testing.T, adj *Adjudication) {
 	}
 }
 
-// checkAdjudicatedRates pins the arithmetic: one real finding over five
-// reported, and the keyword miss as one more bug over two.
 func checkAdjudicatedRates(t *testing.T, adj *Adjudication) {
 	t.Helper()
 	if adj.PrecisionAdjudicated == nil || *adj.PrecisionAdjudicated != 0.6 {
@@ -134,7 +118,6 @@ func checkAdjudicatedRates(t *testing.T, adj *Adjudication) {
 	}
 }
 
-// checkStrictUntouched pins the figures adjudication may not move.
 func checkStrictUntouched(t *testing.T, rep *Report) {
 	t.Helper()
 	var strict trendRates
@@ -146,7 +129,6 @@ func checkStrictUntouched(t *testing.T, rep *Report) {
 	}
 }
 
-// checkRecordIdentity pins the record's published path, run, and digest.
 func checkRecordIdentity(t *testing.T, adj *Adjudication, path string) {
 	t.Helper()
 	if adj.Record != path || adj.RunID != fixtureRunID {
@@ -162,8 +144,6 @@ func checkRecordIdentity(t *testing.T, adj *Adjudication, path string) {
 	}
 }
 
-// refusalCase is one record the run must refuse, with the code and message
-// fragment the operator needs to fix it.
 type refusalCase struct {
 	name   string
 	record string
@@ -180,7 +160,6 @@ func TestAdjudicationRefusals(t *testing.T) {
 	}
 }
 
-// checkRefusal pins one record's typed refusal and the fix it names.
 func checkRefusal(t *testing.T, tc refusalCase, rep *Report) {
 	t.Helper()
 	path := writeRecord(t, t.TempDir(), tc.record)
@@ -196,7 +175,6 @@ func checkRefusal(t *testing.T, tc refusalCase, rep *Report) {
 	}
 }
 
-// adjudicationRefusalCases builds one record per refusal the contract names.
 func adjudicationRefusalCases(t *testing.T, rep *Report) []refusalCase {
 	t.Helper()
 	miss := fixtureSig(t, rep, 42)
@@ -234,8 +212,6 @@ func adjudicationRefusalCases(t *testing.T, rep *Report) []refusalCase {
 	}
 }
 
-// TestAdjudicationRendersThroughTheFlagPath drives the recompute the operator
-// runs: -render with a record, and -out for the adjudicated publication.
 func TestAdjudicationRendersThroughTheFlagPath(t *testing.T) {
 	rep := fixtureReport(t)
 	dir := t.TempDir()
@@ -254,8 +230,6 @@ func TestAdjudicationRendersThroughTheFlagPath(t *testing.T) {
 	checkWrittenMarkdown(t, out)
 }
 
-// checkAdjudicatedMarkdown pins the figures the render prints side by side,
-// the counts, and the keyword-miss row.
 func checkAdjudicatedMarkdown(t *testing.T, md, miss string) {
 	t.Helper()
 	for _, want := range []string{
@@ -271,8 +245,6 @@ func checkAdjudicatedMarkdown(t *testing.T, md, miss string) {
 	}
 }
 
-// checkAdjudicatedPublication pins the written JSON: strict kept, adjudicated
-// added, and the record named.
 func checkAdjudicatedPublication(t *testing.T, out, record string) {
 	t.Helper()
 	written := readJSON[Report](t, out)
@@ -306,8 +278,6 @@ func checkWrittenMarkdown(t *testing.T, out string) {
 	}
 }
 
-// TestAdjudicationAcceptsPaddedCodeQuote proves the visible-rune rule refuses
-// only invisible citations: real code carrying zero-width padding still cites.
 func TestAdjudicationAcceptsPaddedCodeQuote(t *testing.T) {
 	rep := fixtureReport(t)
 	entry := entryJSON(fixtureSig(t, rep, 11), verdictRealUnlisted,
@@ -321,8 +291,6 @@ func TestAdjudicationAcceptsPaddedCodeQuote(t *testing.T) {
 	}
 }
 
-// TestAdjudicationAcceptsPaddedNoteQuote proves the note comparison drops the
-// invisibles it folds away: a quotation carrying one still quotes the note.
 func TestAdjudicationAcceptsPaddedNoteQuote(t *testing.T) {
 	rep := fixtureReport(t)
 	note := strings.Replace(noteOffByOne, "one past", "one \u200bpast", 1)
@@ -337,9 +305,6 @@ func TestAdjudicationAcceptsPaddedNoteQuote(t *testing.T) {
 	}
 }
 
-// TestAdjudicationAbsentWithoutRecord proves a report never borrows the strict
-// figure for an adjudicated one: with no record the block and the section are
-// simply not there.
 func TestAdjudicationAbsentWithoutRecord(t *testing.T) {
 	raw, err := os.ReadFile(adjudicationFixture)
 	if err != nil {

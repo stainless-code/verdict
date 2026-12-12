@@ -23,8 +23,6 @@ func TestSamplingFlagsThreeRepeats(t *testing.T) {
 	}
 }
 
-// TestRemovedRunsFlagIsUnknown pins the dropped `-runs` spelling of
-// `-repeats`: it is a plain undefined flag, with no alias left behind.
 func TestRemovedRunsFlagIsUnknown(t *testing.T) {
 	_, err := parseFlags([]string{"-model", "fixture", "-agent", "true", "-runs", "3"})
 	if err == nil || !strings.Contains(err.Error(), "flag provided but not defined: -runs") {

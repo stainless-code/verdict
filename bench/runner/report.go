@@ -20,8 +20,7 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// Report is the publication JSON: the fields the runbook requires, plus the
-// per-sample blocks they rest on.
+// Report is the publication JSON.
 type Report struct { //nolint:govet // field order is the published property order
 	LoopCost          *LoopCost              `json:"loop_cost,omitempty"`
 	PromptSHA         map[string]string      `json:"prompt_sha256"`
@@ -97,9 +96,7 @@ type BundleRun struct {
 	WallSeconds     float64          `json:"wall_seconds"`
 }
 
-// GroundTruthBug is one manifest bug the report carries, in manifest order, so
-// an adjudication entry's window claim is checked against the run's own ground
-// truth without re-reading the corpus checkout.
+// GroundTruthBug is one manifest bug the report carries, in manifest order.
 type GroundTruthBug struct {
 	Path      string `json:"path"`
 	Note      string `json:"note,omitempty"`
@@ -107,8 +104,7 @@ type GroundTruthBug struct {
 	Line      int    `json:"line"`
 }
 
-// CaseSpread is one case over its samples: the runbook publishes median, min,
-// and max so a reader can see the noise floor.
+// CaseSpread is one case over its samples.
 type CaseSpread struct {
 	Metrics            map[string]Stat `json:"metrics"`
 	Precision          Stat            `json:"precision"`
@@ -126,25 +122,21 @@ type Stat struct {
 	N      int      `json:"n"`
 }
 
-// CostRollup is the spend the run reports: every scheduled sample, scored or
-// refused. The bundle counters stay what they were; measured_usd sums samples.
+// CostRollup is the spend the run reports: every scheduled sample, scored or refused.
 type CostRollup struct {
-	Bundles          int `json:"bundles"`
-	WithEstimate     int `json:"bundles_with_estimate"`
-	Incomplete       int `json:"bundles_incomplete,omitempty"`
-	Samples          int `json:"samples"`
-	SampleEstimates  int `json:"samples_with_estimate"`
-	SampleIncomplete int `json:"samples_incomplete,omitempty"`
-	RefusedSamples   int `json:"refused_samples"`
-	// RefusedUsd is the priced part of RefusedSamples; a refusal with no
-	// est_usd is counted there and contributes nothing here.
-	Usd        float64 `json:"measured_usd"`
-	RefusedUsd float64 `json:"refused_usd"`
-	Measured   bool    `json:"measured"`
+	Bundles          int     `json:"bundles"`
+	WithEstimate     int     `json:"bundles_with_estimate"`
+	Incomplete       int     `json:"bundles_incomplete,omitempty"`
+	Samples          int     `json:"samples"`
+	SampleEstimates  int     `json:"samples_with_estimate"`
+	SampleIncomplete int     `json:"samples_incomplete,omitempty"`
+	RefusedSamples   int     `json:"refused_samples"`
+	Usd              float64 `json:"measured_usd"`
+	RefusedUsd       float64 `json:"refused_usd"`
+	Measured         bool    `json:"measured"`
 }
 
-// Failure is one sample that produced no score. Its evidence stays in the run
-// dir for the operator.
+// Failure is one sample that produced no score.
 type Failure struct {
 	Case     string `json:"case"`
 	Error    string `json:"error"`
@@ -153,8 +145,6 @@ type Failure struct {
 	Run      int    `json:"run"`
 }
 
-// calibration is the calibrate data block's numbers; the block itself is what
-// the report publishes.
 type calibration struct {
 	Recall             *float64            `json:"recall"`
 	FalseDiscoveryRate *float64            `json:"false_discovery_rate"`
@@ -171,8 +161,6 @@ type calibration struct {
 	Missed             int                 `json:"missed"`
 }
 
-// score is one sample's measurement, in memory only: the published form is the
-// calibrate block plus the spread.
 type score struct {
 	slug     string
 	caseID   string
@@ -183,7 +171,6 @@ type score struct {
 	wall     float64
 }
 
-// trendRates is the aggregate the tool computed over every corpus bundle.
 type trendRates struct {
 	Precision          *float64 `json:"precision"`
 	Recall             *float64 `json:"recall"`
@@ -198,14 +185,10 @@ type trendRates struct {
 }
 
 const (
-	minRuns = 3
-	// tolerancePoints is the runbook's same-measurement band: a shift within
-	// it is the same result.
+	minRuns         = 3
 	tolerancePoints = 5
 	round6          = 1e6
-	// floatBits is strconv's float64 width, the precision every metric in the
-	// report is rounded and formatted at.
-	floatBits = 64
+	floatBits       = 64
 )
 
 func (r *runner) newReport() *Report {
@@ -241,8 +224,6 @@ func (r *runner) newReport() *Report {
 	return rep
 }
 
-// finish turns the samples into the publication and writes it. The tool's
-// aggregate is fetched last, so it sees exactly the bundles that recorded.
 func (r *runner) finish(ctx context.Context, rep *Report) error {
 	corpus, err := r.grader.trend(ctx)
 	if err != nil {
@@ -305,8 +286,6 @@ func (r *runner) bundles() []BundleRun {
 	return out
 }
 
-// groundTruthBugs publishes the case's bugs in manifest order: the bug index an
-// adjudication entry names is this array's position.
 func (r *runner) groundTruthBugs(id string) []GroundTruthBug {
 	for i := range r.cases {
 		if r.cases[i].id != id {
@@ -354,12 +333,6 @@ func (r *runner) caseSpread(id string) CaseSpread {
 	return CaseSpread{Case: id, Runs: runs, Precision: stat(precision), Recall: stat(recall), FalseDiscoveryRate: stat(fdr), Metrics: stats}
 }
 
-// cost sums every scheduled sample's est_usd, scored or refused: a sample
-// record refused still burned the tokens it reports, and a rollup that counted
-// only recorded bundles under-reported the run (a pilot that spent 0.242 USD
-// published 0.089). The refused share is kept apart so a reader can see what
-// the failures cost. Nothing here prices a token: spend the agent did not
-// measure stays unmeasured, never zero.
 func (r *runner) cost() CostRollup {
 	roll := CostRollup{Bundles: len(r.scores), Samples: len(r.spend)}
 	for _, s := range r.spend {
@@ -374,9 +347,6 @@ func (r *runner) cost() CostRollup {
 	return roll
 }
 
-// addSample counts one sample's spend, running total and all. Refusals are
-// counted whether or not the agent priced them: a refused sample is a fact
-// about the run, and RefusedUsd is the part of it a reader can add up.
 func (c *CostRollup) addSample(s sampleSpend) {
 	if s.refused {
 		c.RefusedSamples++
@@ -394,15 +364,11 @@ func (c *CostRollup) addSample(s sampleSpend) {
 	}
 }
 
-// bundleSpend reports whether one bundle's cost record is priced, and whether
-// the agent flagged it incomplete.
 func bundleSpend(path string) (bool, bool) {
 	_, ok, incomplete := costEstimate(path)
 	return ok, incomplete
 }
 
-// addBundle counts one recorded bundle's cost record, which is its own tally:
-// the sample counters are what the rollup sums, and these are what it scored.
 func (c *CostRollup) addBundle(ok, incomplete bool) {
 	if !ok {
 		return
@@ -428,8 +394,6 @@ func costEstimate(path string) (float64, bool, bool) {
 	return *rec.EstUSD, true, rec.Incomplete
 }
 
-// citable applies the runbook's publication bar: three samples per case, the
-// whole corpus, no failures, and not an internal pilot.
 func (r *runner) citable(rep *Report) (bool, string) {
 	var reasons []string
 	if rep.Seeded {
@@ -454,7 +418,6 @@ func (r *runner) citable(rep *Report) (bool, string) {
 	return len(reasons) == 0, strings.Join(reasons, "; ")
 }
 
-// loopSummaries converts stored outcomes.
 func (r *runner) loopSummaries() []LoopSummary {
 	out := make([]LoopSummary, 0, len(r.loops))
 	for i := range r.loops {
@@ -465,7 +428,6 @@ func (r *runner) loopSummaries() []LoopSummary {
 	return out
 }
 
-// fixRates aggregates per-code resolution.
 func (r *runner) fixRates() []FixRate {
 	outs := make([]*LoopOutcome, 0, len(r.loops))
 	for i := range r.loops {
@@ -474,7 +436,6 @@ func (r *runner) fixRates() []FixRate {
 	return fixRatesFromOutcomes(outs)
 }
 
-// loopCost sums every attempt spend.
 func (r *runner) loopCost() LoopCost {
 	outs := make([]*LoopOutcome, 0, len(r.loops))
 	for i := range r.loops {
@@ -500,7 +461,6 @@ func (rep *Report) write(out string) error {
 	return nil
 }
 
-// stat summarizes one rate across samples.
 func stat(vals []*float64) Stat {
 	kept := make([]float64, 0, len(vals))
 	for _, v := range vals {
@@ -520,8 +480,6 @@ func stat(vals []*float64) Stat {
 	return Stat{N: len(kept), Median: &median, Min: &kept[0], Max: &kept[len(kept)-1]}
 }
 
-// render prints the shape of the run an operator needs before opening the
-// JSON: per-case rates, the tool's aggregate, the spend, and the failures.
 func (r *runner) render(w io.Writer, rep *Report) {
 	fmt.Fprintf(w, "bench: %s, %d case(s) x %d run(s), panel %s\n",
 		rep.Agent.Model, rep.Corpus.Cases, rep.Agent.Runs, strings.Join(rep.Panel, "+"))
@@ -581,7 +539,6 @@ func (r *runner) renderTotals(w io.Writer, rep *Report) {
 	}
 }
 
-// skippedList names at most four unscheduled samples, then counts the rest.
 func skippedList(skipped []SkippedSample) string {
 	const shown = 4
 	parts := make([]string, 0, shown+1)
@@ -594,14 +551,10 @@ func skippedList(skipped []SkippedSample) string {
 	return strings.Join(parts, ", ")
 }
 
-// roundUSD trims a spend figure to the six decimals a report publishes.
 func roundUSD(usd float64) float64 {
 	return math.Round(usd*round6) / round6
 }
 
-// budgetReasons names both ways a run can be uncitable for its budget: a
-// sample the cap kept from running, and spend that reached the cap with nothing
-// left to skip.
 func budgetReasons(rep *Report) []string {
 	var reasons []string
 	if rep.CapHit {
@@ -613,10 +566,6 @@ func budgetReasons(rep *Report) []string {
 	return reasons
 }
 
-// atBudget reports whether a run's known spend reached the budget cap. Known
-// spend is a lower bound, so requiring the rollup to be measured would publish
-// a run that is already at the cap with one unpriced sample; zero known spend
-// can never reach a positive cap, so the bound needs no other guard.
 func atBudget(rep *Report) bool {
 	return rep.BudgetUSD != nil && rep.Cost.Usd >= *rep.BudgetUSD
 }

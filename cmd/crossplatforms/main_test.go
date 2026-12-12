@@ -33,8 +33,6 @@ func shippedPlatforms(t *testing.T) []string {
 	return pairs
 }
 
-// TestRunPrintsEveryShippedPlatform compares run's stdout with the contract
-// rows.
 func TestRunPrintsEveryShippedPlatform(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
@@ -47,7 +45,6 @@ func TestRunPrintsEveryShippedPlatform(t *testing.T) {
 	}
 }
 
-// TestPrintPlatformsRefusesEmptyMatrix fails an empty matrix without output.
 func TestPrintPlatformsRefusesEmptyMatrix(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer

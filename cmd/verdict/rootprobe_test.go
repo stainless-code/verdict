@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// gitInitRepo seeds a real checkout with a nested subdirectory to invoke from.
 func gitInitRepo(t *testing.T) (root, sub string) {
 	t.Helper()
 	root = t.TempDir()
@@ -27,8 +26,6 @@ func gitInitRepo(t *testing.T) (root, sub string) {
 	return root, sub
 }
 
-// assertNoSubdirVerdict checks the resolved root was honored: nothing may be
-// written under the invocation directory.
 func assertNoSubdirVerdict(t *testing.T, sub string) {
 	t.Helper()
 	if _, err := os.Stat(filepath.Join(sub, ".verdict")); !errors.Is(err, fs.ErrNotExist) {
@@ -36,9 +33,6 @@ func assertNoSubdirVerdict(t *testing.T, sub string) {
 	}
 }
 
-// TestCheckedOutSubdirScaffoldsAtRoot pins the resolved-root contract: from a
-// real repository subdirectory init writes the scaffold at the Git root and
-// nothing under the subdirectory.
 func TestCheckedOutSubdirScaffoldsAtRoot(t *testing.T) {
 	hermeticEnv(t)
 	root, sub := gitInitRepo(t)
@@ -54,9 +48,6 @@ func TestCheckedOutSubdirScaffoldsAtRoot(t *testing.T) {
 	assertNoSubdirVerdict(t, sub)
 }
 
-// TestSubdirInitSeesExistingRootConfig pins that the root scaffold is the one
-// inspected: with a config already at the Git root, a subdirectory init must
-// ask for consent instead of previewing "create" and overwriting it blind.
 func TestSubdirInitSeesExistingRootConfig(t *testing.T) {
 	hermeticEnv(t)
 	root, sub := gitInitRepo(t)

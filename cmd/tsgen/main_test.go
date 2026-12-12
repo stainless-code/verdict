@@ -21,8 +21,6 @@ func seed(t *testing.T, root, body string) {
 	}
 }
 
-// TestRenderRefusalCodes pins the generated union: one sorted entry per
-// exact code, closed with a semicolon and no trailing blank line.
 func TestRenderRefusalCodes(t *testing.T) {
 	t.Parallel()
 	got := string(renderRefusalCodes([]string{"zeta", "alpha"}))
@@ -37,8 +35,6 @@ func TestRenderRefusalCodes(t *testing.T) {
 	}
 }
 
-// TestRenderRefusalCodesQuotesSafely proves a code carrying a quote cannot
-// break out of the generated string literal.
 func TestRenderRefusalCodesQuotesSafely(t *testing.T) {
 	t.Parallel()
 	got := string(renderRefusalCodes([]string{`we"ird`}))
@@ -54,8 +50,6 @@ func runCapture(t *testing.T, args ...string) (code int, stdout, stderr string) 
 	return code, out.String(), errs.String()
 }
 
-// TestRunRejectsStaleGeneratedFile covers the drift gate's failing half: a
-// checked-in file that no longer matches the table fails with the fix.
 func TestRunRejectsStaleGeneratedFile(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -69,8 +63,6 @@ func TestRunRejectsStaleGeneratedFile(t *testing.T) {
 	}
 }
 
-// TestRunWritesThenChecks covers the writing half: -write renders the union,
-// and the same invocation as a check then passes.
 func TestRunWritesThenChecks(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -94,7 +86,6 @@ func TestRunWritesThenChecks(t *testing.T) {
 	}
 }
 
-// TestRunRejectsStrayArguments keeps the command's usage error honest.
 func TestRunRejectsStrayArguments(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer

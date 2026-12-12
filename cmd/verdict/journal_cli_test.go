@@ -131,9 +131,6 @@ func assertCLIVerbsAndChain(t *testing.T, sum *journalcore.Summary) {
 		t.Fatalf("verbs = [%s %s %s], want [fetch-local record record]",
 			sum.Steps[0].Verb, sum.Steps[1].Verb, sum.Steps[2].Verb)
 	}
-	// Writing review.json directly between fetch-local and record #1 is an
-	// out-of-band edit (1 chain break on step 1), while record #1 -> record #2
-	// has no break.
 	if len(sum.ChainBreaks) != 1 || sum.ChainBreaks[0].Step != sum.Steps[1].Step || len(sum.Unfinished) != 0 {
 		t.Fatalf("breaks=%+v unfinished=%+v, want single break on step %s", sum.ChainBreaks, sum.Unfinished, sum.Steps[1].Step)
 	}

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -256,7 +255,6 @@ else
   good "trend --help makes no local-bundle refusal claim (it rolls them up)"
 fi
 
-# A captured clause blocks approval, while comments keep the finding visible.
 mkdir -p "$EVAL_SANDBOX/.verdict"
 cat > "$EVAL_SANDBOX/.verdict/config.json" <<'EOF'
 {"schema_version":"1","requirements":{"block_clauses":[{"name":"critical-block","threshold":"critical","paths":["**"]}],"require_checks":["no-open-above-block"]}}

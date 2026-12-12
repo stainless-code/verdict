@@ -16,30 +16,17 @@ import (
 	"github.com/stainless-code/verdict/internal/testenv"
 )
 
-// signalChildProbeBudget is the child's root-probe budget: longer than
-// [testenv.Until]'s bound, so the parent's wait decides the outcome.
 const signalChildProbeBudget = time.Minute
 
-// TestSignalChild is the child half of TestShutdownSignalsCancelTheVerb: it
-// runs the real front door and exits with its code. It is inert in a normal
-// suite run.
 func TestSignalChild(t *testing.T) {
 	if os.Getenv(envSignalChild) == "" {
 		t.Skip("child half of TestShutdownSignalsCancelTheVerb")
 	}
-	// The shipped five seconds for the child's git must not decide the test: a
-	// loaded machine that starts it later refuses the verb before it reaches
-	// the host call the parent waits for, while the code is right.
 	readcommon.RepoRootBudgetForTest(signalChildProbeBudget)
 	code := run([]string{"fetch", "o/r", "1", "--json"}, os.Stdout, os.Stderr, os.Getenv, os.ReadFile)
 	os.Exit(code)
 }
 
-// TestShutdownSignalsCancelTheVerb pins GO-CLI-05 end to end: SIGINT and
-// SIGTERM mid-verb cancel the root context, so the verb exits 3 with the
-// `canceled` envelope instead of dying to the default signal action (SIGTERM
-// used to kill the process outright, leaving a verify tree orphaned and no
-// envelope on stdout).
 func TestShutdownSignalsCancelTheVerb(t *testing.T) {
 	t.Run("SIGINT", func(t *testing.T) { t.Parallel(); assertSignalCancels(t, syscall.SIGINT) })
 	t.Run("SIGTERM", func(t *testing.T) { t.Parallel(); assertSignalCancels(t, syscall.SIGTERM) })

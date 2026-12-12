@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// The checkout's own settings file is not JSON, so a verb that reads it says
-// so. Every verb that takes a settings path is here, plus the MCP transport.
 func TestARelativeHomeReadsNoSettingsFromTheWorkingDirectory(t *testing.T) {
 	for _, home := range []string{"", ".", "rel"} {
 		for _, argv := range [][]string{
@@ -37,7 +35,6 @@ func leavesCheckoutSettingsUnread(t *testing.T, home string, argv []string) {
 	for _, at := range []string{".config", "rel/.config"} {
 		plant(t, filepath.Join(at, "verdict", "settings.json"), "{")
 	}
-	// No git, gh or agent to reach.
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("USERPROFILE", "")
@@ -60,8 +57,6 @@ func plant(t *testing.T, path, body string) {
 	}
 }
 
-// A HOME that names no settings file drops the operator's limits too, so it
-// is never silent.
 func TestAHomeThatNamesNoSettingsWarns(t *testing.T) {
 	const dropped = "so no personal settings are read, spend limits and privacy exclusions included: " +
 		"set HOME to your home directory\n"
@@ -83,7 +78,6 @@ func TestAHomeThatNamesNoSettingsWarns(t *testing.T) {
 	}
 }
 
-// Windows shells set USERPROFILE, not HOME; elsewhere an unset HOME is no home.
 func TestEnvMapHomeWhenUnset(t *testing.T) {
 	got := envMap(func(k string) string {
 		if k == "USERPROFILE" {

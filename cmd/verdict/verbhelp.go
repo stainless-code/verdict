@@ -12,7 +12,7 @@ func verbUsage(verb string) string {
 		case line == "  "+verb || strings.HasPrefix(line, "  "+verb+" "):
 			in = true
 		case !strings.HasPrefix(line, "   "):
-			in = false // the next header, the global sections, or the end
+			in = false
 		}
 		if in {
 			out.WriteString(line + "\n")

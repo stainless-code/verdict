@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -52,8 +51,6 @@ echo "evals-stub-gh: network disabled ($*)" >&2
 exit 1
 EOF
 chmod +x "$EVAL_STUBBIN/gh"
-# The stub answers a call pinned to github.com only: a review write pinned to
-# any other host, in either --hostname spelling or twice, must fail.
 for wrong in "api --hostname other.example" "api --hostname=other.example" "api --hostname github.com --hostname other.example"; do
   status=0
   # shellcheck disable=SC2086 # the leading words are a deliberate argv prefix
@@ -319,8 +316,6 @@ mk_head 4428 "$HEADB"
 printf '[]' | eval_write_findings 4428
 mk_identity 4428 "$HEADB"
 mk_posted 4428 "$HEADA" "$(real_patch 4428)"
-# The reviewed head moved with the patch, so the bundle needs the receipt for
-# the head it holds: a gate mode grades the receipt, not the patch alone.
 eval_write_record_evidence 4428
 run_review gate acme/app 4428 --require-head --coverage warn --json
 if [ "$EVAL_STATUS" -eq 0 ] && grep -q "same patch reviewed at ${HEADB:0:7} (posted ${HEADA:0:7})" "$EVAL_ERR"; then

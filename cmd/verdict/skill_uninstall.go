@@ -18,7 +18,6 @@ type skillUninstallFlags struct {
 	dry    bool
 }
 
-//
 //nolint:revive // the uninstall route nests the single and argv arms
 func runSkillUninstall(ctx context.Context, r *cli.Runner, args []string, env map[string]string, root string) int {
 	flags, code, done := parseSkillUninstallFlags(r, args)
@@ -68,7 +67,6 @@ func runSkillUninstall(ctx context.Context, r *cli.Runner, args []string, env ma
 	return cli.ExitOK
 }
 
-//
 //nolint:cyclop,revive // the flag switch is the parser; splitting it hides the grammar
 func parseSkillUninstallFlags(r *cli.Runner, args []string) (skillUninstallFlags, int, bool) {
 	var f skillUninstallFlags

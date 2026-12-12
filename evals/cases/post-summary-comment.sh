@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Contract eval: post --summary comment|off (default off) via real CLI against fake gh.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

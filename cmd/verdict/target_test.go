@@ -13,8 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/target"
 )
 
-// TestSplitCommandPairEndsAtFlag pins that a flag before the pair means the
-// pair is absent (inference may fill it), instead of being read as a repo.
 func TestSplitCommandPairEndsAtFlag(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -36,8 +34,6 @@ func TestSplitCommandPairEndsAtFlag(t *testing.T) {
 	}
 }
 
-// targetCheckout seeds a git checkout whose origin is acme/app on GitHub, on
-// branch fix-x, optionally recording that branch as PR 12's head.
 func targetCheckout(t *testing.T, recorded bool) {
 	t.Helper()
 	hermeticEnv(t)
@@ -73,8 +69,6 @@ func runEnvelope(t *testing.T, args ...string) (int, targetEnvelope) {
 	return code, env
 }
 
-// assertTargetRefusal checks the human shape of the usage-class refusal: the
-// typed error naming the verb's args, then the verb's own usage line.
 func assertTargetRefusal(t *testing.T, derr, verb string) {
 	t.Helper()
 	if !strings.Contains(derr, "error: ") || !strings.Contains(derr, "verdict "+verb+" ") ||
@@ -94,10 +88,6 @@ func outsideACheckout(t *testing.T) {
 	t.Chdir(t.TempDir())
 }
 
-// TestMissingTargetRefusesAsUsageClass pins the one behavior of every pair
-// verb that names no resolvable target, inside a checkout that records no
-// bundle for its branch and outside any checkout alike: exit 2, the typed
-// refusal plus the verb's usage line, and under --json the envelope.
 func TestMissingTargetRefusesAsUsageClass(t *testing.T) {
 	for name, setup := range map[string]func(*testing.T){
 		"checkout without a recorded bundle": checkoutWithoutBundle,
@@ -123,8 +113,6 @@ func checkMissingTarget(t *testing.T) {
 	}
 }
 
-// TestCheckoutRefusalNamesTheBranch keeps the branch and the exact args in the
-// message a checkout produces.
 func TestCheckoutRefusalNamesTheBranch(t *testing.T) {
 	targetCheckout(t, false)
 	_, _, derr := runCapture(t, []string{"report"})
@@ -133,8 +121,6 @@ func TestCheckoutRefusalNamesTheBranch(t *testing.T) {
 	}
 }
 
-// TestInferredTargetReachesTheVerbAndIsEchoed pins that inference supplies the
-// pair the verb runs on, and that the human surface says so on stderr.
 func TestInferredTargetReachesTheVerbAndIsEchoed(t *testing.T) {
 	targetCheckout(t, true)
 	_, env := runEnvelope(t, "report", "--json")
@@ -147,8 +133,6 @@ func TestInferredTargetReachesTheVerbAndIsEchoed(t *testing.T) {
 	}
 }
 
-// TestURLTargetReachesTheVerbAndIsEchoed pins the pasted-URL form end to end
-// through the front door, including the echo and a typed refusal.
 func TestURLTargetReachesTheVerbAndIsEchoed(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())
@@ -174,8 +158,6 @@ func TestURLTargetReachesTheVerbAndIsEchoed(t *testing.T) {
 	}
 }
 
-// TestFetchLocalKeepsItsOwnSyntax pins that the local verb never reads a URL
-// or an inferred pair: its second positional is a bundle name.
 func TestFetchLocalKeepsItsOwnSyntax(t *testing.T) {
 	targetCheckout(t, true)
 	code, _, derr := runCapture(t, []string{"fetch-local"})
@@ -184,8 +166,6 @@ func TestFetchLocalKeepsItsOwnSyntax(t *testing.T) {
 	}
 }
 
-// TestRepoOnlyVerbsStopAtAFlag pins that a flag before the repo means the repo
-// is absent for trend and risk, so the flag survives and origin fills the repo.
 func TestRepoOnlyVerbsStopAtAFlag(t *testing.T) {
 	t.Parallel()
 	for _, verb := range []string{"trend", "risk"} {
@@ -200,8 +180,6 @@ func TestRepoOnlyVerbsStopAtAFlag(t *testing.T) {
 	}
 }
 
-// TestRepoOnlyVerbFlagFirstInfersOrigin runs the verbs through the front door
-// in a checkout: the flag is kept and the echo names the origin's repository.
 func TestRepoOnlyVerbFlagFirstInfersOrigin(t *testing.T) {
 	targetCheckout(t, false)
 	_, env := runEnvelope(t, "trend", "--json")
@@ -214,8 +192,6 @@ func TestRepoOnlyVerbFlagFirstInfersOrigin(t *testing.T) {
 	}
 }
 
-// TestThreadsResolveKeepsItsSubverb pins that the subverb sitting where the
-// repo would is put back after the pair behind it is resolved.
 func TestThreadsResolveKeepsItsSubverb(t *testing.T) {
 	targetCheckout(t, true)
 	for _, tc := range []struct {
@@ -262,9 +238,6 @@ func TestUsageLineNamesTheVerbsOwnEntry(t *testing.T) {
 	}
 }
 
-// TestNoJSONShapesTheTargetRefusal pins that --no-json (a global force) is
-// applied before the target refusal renders, so a JSON default in the
-// environment does not turn it into an envelope.
 func TestNoJSONShapesTheTargetRefusal(t *testing.T) {
 	targetCheckout(t, false)
 	t.Setenv("REVIEW_OUTPUT_FORMAT", "json")
@@ -274,7 +247,6 @@ func TestNoJSONShapesTheTargetRefusal(t *testing.T) {
 	}
 }
 
-// TestNoJSONKeepsTheTargetEcho pins the echo under the same override.
 func TestNoJSONKeepsTheTargetEcho(t *testing.T) {
 	targetCheckout(t, true)
 	t.Setenv("REVIEW_OUTPUT_FORMAT", "json")
@@ -284,8 +256,6 @@ func TestNoJSONKeepsTheTargetEcho(t *testing.T) {
 	}
 }
 
-// TestTalksToHost pins which verbs may ask the host for a branch's pull
-// request: only those that already read it, and drain only with --post.
 func TestTalksToHost(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -318,8 +288,6 @@ func TestTalksToHost(t *testing.T) {
 	}
 }
 
-// TestHostFlagCheckersCoverEveryHostVerb pins the flag checkers to the verbs
-// that may ask the host, so none starts asking without a pre-lookup check.
 func TestHostFlagCheckersCoverEveryHostVerb(t *testing.T) {
 	t.Parallel()
 	want := []string{"drain"}
@@ -337,8 +305,6 @@ func TestHostFlagCheckersCoverEveryHostVerb(t *testing.T) {
 	}
 }
 
-// TestPrArgFollowsTheVerbsUsageLine pins the number placeholder a refusal
-// names to the one the verb's own usage entry spells.
 func TestPrArgFollowsTheVerbsUsageLine(t *testing.T) {
 	t.Parallel()
 	for verb, want := range map[string]string{
@@ -364,9 +330,6 @@ func TestMissingTargetNamesTheVerbsOwnNumberArgument(t *testing.T) {
 	}
 }
 
-// TestURLProviderEqualsFlagPassesTheFlagCheck pins the documented URL spelling
-// `--provider=<name>`: the verb's own flag check runs before the URL's
-// provider is resolved, so it must see the spaced form every verb accepts.
 func TestURLProviderEqualsFlagPassesTheFlagCheck(t *testing.T) {
 	hermeticEnv(t)
 	t.Setenv("PATH", t.TempDir())
@@ -377,9 +340,6 @@ func TestURLProviderEqualsFlagPassesTheFlagCheck(t *testing.T) {
 	}
 }
 
-// TestFlagRefusalFollowsTheFinalOutputMode pins that a host verb's flag
-// refusal renders after the global flags apply: the last of --json and
-// --no-json decides, so no envelope reaches stdout here.
 func TestFlagRefusalFollowsTheFinalOutputMode(t *testing.T) {
 	targetCheckout(t, false)
 	code, out, derr := runCapture(t, []string{"pr-wait", "acme/app", "12", "--json", "--no-json", "--frobnicate"})
@@ -392,8 +352,6 @@ func TestFlagRefusalFollowsTheFinalOutputMode(t *testing.T) {
 	}
 }
 
-// TestCancelSurvivesUnreadableSettings pins that a canceled target resolution
-// exits 3 with the cancel refusal even when the settings file is corrupt.
 func TestCancelSurvivesUnreadableSettings(t *testing.T) {
 	hermeticEnv(t)
 	writeCorruptSettings(t)

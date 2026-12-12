@@ -1,9 +1,6 @@
 // Command bench runs the review corpus benchmark: one agent, every checked-in
 // case, scored by the shipped binary.
 //
-// It is a dev tool. Nothing under bench/ is compiled into the shipped binary,
-// which is why `make size` does not move.
-//
 //	go run ./bench/runner -model <id> -agent '<command>' [-repeats 3] [-panel p]
 //	    [-cases a,b] [-internal] [-out path] [-workdir dir] [-timeout 15m]
 //	    [-max-usd n]
@@ -115,8 +112,6 @@ func splitCSV(s string) []string {
 	return out
 }
 
-// moduleRoot finds the checkout: the runner reads the corpus, the prompt files,
-// and the built binary from it.
 func moduleRoot() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -136,8 +131,6 @@ func moduleRoot() (string, error) {
 
 type usageError struct{ error }
 
-// renderConfig settles the recompute path: a record needs a report to
-// reclassify, and -out only ever writes an adjudicated publication.
 func renderConfig(cfg *Config) (Config, error) {
 	if cfg.Render == "" {
 		return Config{}, jq.NewErr("-adjudication reclassifies a published report: pass it with -render <report>")
@@ -145,8 +138,6 @@ func renderConfig(cfg *Config) (Config, error) {
 	return *cfg, cfg.validateRender()
 }
 
-// validateRender bounds the recompute path: a record is what makes the
-// adjudicated figures exist, and the report a reader checks must survive.
 func (cfg *Config) validateRender() error {
 	if cfg.Adjudication == "" {
 		if cfg.Out != "" {
@@ -163,8 +154,6 @@ func (cfg *Config) validateRender() error {
 	return nil
 }
 
-// samePath compares two optional paths by their absolute form, so a relative
-// -out that resolves onto the input is still refused.
 func samePath(a, b string) bool {
 	if a == "" || b == "" {
 		return false

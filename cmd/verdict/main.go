@@ -1,14 +1,5 @@
 // Command verdict is the only front door: it owns every verb, every usage
-// error, and the arity matrix. A missing verb fails with the full usage block
-// on stderr and exit 2 before any settings, store, or network read. A pair
-// verb with a missing repo/pr pair first goes through target resolution
-// (internal/target): a pasted URL, the origin remote and a recorded bundle, or
-// (for a verb that already talks to the host) the host's own answer fill it
-// in; when nothing can, the typed target-unresolved refusal exits 2 with the
-// verb's usage line. That refusal reads the settings file only to choose its
-// rendering (an unreadable file falls back to defaults), and it never costs a
-// host call for a verb with mistyped flags. main is thin: it parses, builds
-// the runner, delegates to run(), and exits once — only main calls [os.Exit].
+// error, and the arity matrix.
 package main
 
 import (
@@ -44,21 +35,16 @@ import (
 	"github.com/stainless-code/verdict/internal/threads"
 )
 
-// version is the release version injected at link time by GoReleaser
-// (-X main.version={{.Version}}); empty for source builds, which read
-// package.json at runtime instead (see versionOf).
 var version string
 
 const envHome = "HOME"
 
 const (
-	verbSkill  = "skill"
-	verbDoctor = "doctor"
-	verbACP    = "acp"
-	verbLSP    = "lsp"
-	// verbMCP is the stdio tool transport, served before argument parsing.
-	verbMCP = "mcp"
-	// verbDashboard is the terminal dashboard transport.
+	verbSkill     = "skill"
+	verbDoctor    = "doctor"
+	verbACP       = "acp"
+	verbLSP       = "lsp"
+	verbMCP       = "mcp"
 	verbDashboard = "dashboard"
 )
 
@@ -67,7 +53,6 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, os.Getenv, os.ReadFile))
 }
 
-//
 //nolint:revive // the hidden transport dispatch adds one branch to the front door
 func run(args []string, stdout, stderr *os.File, getenv func(string) string, readFile func(string) ([]byte, error)) int {
 	if code, ok := dispatchHidden(args, stderr); ok {
@@ -111,14 +96,6 @@ func run(args []string, stdout, stderr *os.File, getenv func(string) string, rea
 	return dispatch(cmd, r, &tgt, root, env, forces, args, stderr, readFile)
 }
 
-// gateInvocation runs the checks that stop an invocation before its verb: the
-// target refusal of a pair verb that names no resolvable target (a usage-class
-// failure, rendered with the settings applied when they read and the
-// defaults when they do not), the arity gate for every other verb, the
-// preference read, the global forces (so --no-json and --color shape every
-// message below), any other target refusal, and the echo of a derived target.
-// verb is the name the usage line is looked up under. done reports that code
-// is the exit status.
 func gateInvocation(
 	r *cli.Runner, verb string, tgt *target.Resolved, forces *cli.GlobalForces, env map[string]string,
 	readFile func(string) ([]byte, error), stderr *os.File,
@@ -133,8 +110,6 @@ func gateInvocation(
 	return settleInvocation(r, tgt, forces, env, readFile, stderr)
 }
 
-// settleInvocation reads the preferences, applies the global forces, then
-// renders any other target refusal or echoes a derived target.
 func settleInvocation(
 	r *cli.Runner, tgt *target.Resolved, forces *cli.GlobalForces, env map[string]string,
 	readFile func(string) ([]byte, error), stderr *os.File,
@@ -156,10 +131,6 @@ func settleInvocation(
 	return 0, false
 }
 
-// refuseEarly renders a target refusal that must not be replaced by a
-// settings failure: target-unresolved as the usage-class failure it is (exit
-// 2, the typed envelope under --json, the verb's usage line in human mode) and
-// a cancel as exit 3. Unreadable settings fall back to the defaults.
 func refuseEarly(
 	r *cli.Runner, verb string, ref *core.RefusalError, forces *cli.GlobalForces,
 	env map[string]string, readFile func(string) ([]byte, error), stderr *os.File,
@@ -175,8 +146,6 @@ func refuseEarly(
 	return code
 }
 
-// usageVerbFor names the usage entry a verb's invocation is documented under:
-// the threads subverb has its own line.
 func usageVerbFor(cmd, repo string) string {
 	if cmd == cmdThreads && repo == subverbResolve {
 		return threadsResolve
@@ -184,9 +153,6 @@ func usageVerbFor(cmd, repo string) string {
 	return cmd
 }
 
-// usageLine is the first line of the verb's usage entry that takes the target
-// (a verb may document a flag-only form first, as report --html does), as one
-// `usage:` line.
 func usageLine(verb string) string {
 	for line := range strings.SplitSeq(verbUsage(verb), "\n") {
 		if strings.Contains(line, "<owner/repo>") {
@@ -202,7 +168,6 @@ func handleMetaFlags(args []string, stdout *os.File, readFile func(string) ([]by
 		return true
 	}
 	if len(args) > 0 && args[0] == "--version" {
-		// --version prefers the linked release version over package.json at runtime (see versionOf).
 		if v := strings.TrimPrefix(version, "v"); v != "" {
 			fmt.Fprintln(stdout, v)
 			return true
@@ -250,7 +215,6 @@ type readHandler func(context.Context, *cli.Runner, []string, readcommon.Request
 
 const cmdFetchLocal = "fetch-local"
 
-// The host-talking verbs, named once for the tables and the target gate.
 const (
 	cmdFetch  = "fetch"
 	cmdReady  = "ready"
@@ -261,33 +225,19 @@ const (
 const (
 	cmdThreads     = "threads"
 	subverbResolve = "resolve"
-	// threadsResolve names the subverb the way hosts tables and usage do.
 	threadsResolve = cmdThreads + " " + subverbResolve
 )
 
-// flagPrefix starts every flag token; a positional never does.
 const flagPrefix = "-"
 
 const cmdDemo = "demo"
 
-// repoFreeVerbs run without a resolvable repository root: doctor exists to
-// report why the probe cannot answer (a missing git is a warning row), skill
-// only writes the embedded payload into agent directories, and demo reads a
-// public pull request by URL with no checkout at all (its local form refuses
-// not-a-repo itself, naming both invocation shapes). They keep a cwd-relative
-// posture instead of refusing not-a-repo.
 var repoFreeVerbs = map[string]bool{verbDoctor: true, verbSkill: true, cmdDemo: true}
 
-// shutdownSignalContext is the root context of every long-running entry point:
-// SIGINT and SIGTERM cancel it (GO-CLI-05). SIGKILL cannot be caught, so
-// SIGTERM (kill, docker stop, systemd) is the second catchable shutdown signal.
 func shutdownSignalContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
 
-// dispatch runs the verb against the resolved target. The target's host rides
-// on the context, so every gh and glab call the verb makes names it
-// (core.PinHostArgv) and the environment's default host cannot redirect one.
 func dispatch(
 	cmd string, r *cli.Runner, tgt *target.Resolved, root string, env map[string]string,
 	forces *cli.GlobalForces, args []string, stderr *os.File,
@@ -358,9 +308,6 @@ func dispatchVerb(
 	})
 }
 
-// resolveRepoRoot resolves the reviewed repository root for one verb. A probe
-// failure refuses not-a-repo, except for the repo-free verbs, which keep the
-// cwd-relative posture so they can still report or install.
 func resolveRepoRoot(ctx context.Context, r *cli.Runner, cmd string) (root string, code int, ok bool) {
 	root, err := readcommon.RepoRoot(ctx)
 	if err == nil {
@@ -384,7 +331,6 @@ func splitCommand(args []string) (cmd, repo, pr string, rest []string) {
 		return cmd, "", "", args
 	}
 	if arityOf(cmd) == arityRepo {
-		// A flag first means the repo is absent, exactly as for the pair verbs.
 		if len(args) > 0 && !strings.HasPrefix(args[0], flagPrefix) {
 			repo, args = args[0], args[1:]
 		}
@@ -394,16 +340,10 @@ func splitCommand(args []string) (cmd, repo, pr string, rest []string) {
 	return cmd, repo, pr, rest
 }
 
-// noPositionalPair reports the invocations whose arguments are never a repo/pr
-// pair: the HTML surface, the bare verbs, the verbs with one optional
-// positional, and the local backtest miner.
 func noPositionalPair(cmd string, args []string) bool {
 	return htmlInvocation(cmd, args) || arityOf(cmd) == arityBare || arityOf(cmd) == arityOptional
 }
 
-// splitPositionals reads the repo/pr pair from the leading non-flag tokens: a
-// flag before the pair ends it (the pair is then absent, and target inference
-// may supply it), and "--" ends everything.
 func splitPositionals(args []string) (repo, pr string, rest []string) {
 	for i, a := range args {
 		if a == flagSeparator || (i < 2 && strings.HasPrefix(a, flagPrefix)) {
@@ -531,8 +471,6 @@ func envMap(getenv func(string) string) map[string]string {
 	return env
 }
 
-// cliVersion prefers the linked release version over package.json at runtime,
-// the same rule --version follows.
 func cliVersion(root string, readFile func(string) ([]byte, error)) string {
 	if v := strings.TrimPrefix(version, "v"); v != "" {
 		return v
@@ -562,10 +500,6 @@ func invocationArityUsage(cmd, repo, pr string, args []string) bool {
 	return arityUsage(cmd, repo, pr) && !htmlInvocation(cmd, args)
 }
 
-// resolveTarget turns the split positionals into the verb's target: a pasted
-// pull request URL, or the pair inferred from the origin remote and a recorded
-// bundle. It runs only for the verbs that take a repo/pr pair and never for
-// fetch-local, whose second positional is a bundle name.
 func resolveTarget(cmd, repo, pr string, rest []string, env map[string]string, getenv func(string) string) target.Resolved {
 	if !takesTarget(cmd, rest) {
 		return target.Resolved{Repo: repo, Pr: pr, Rest: rest}
@@ -576,11 +510,6 @@ func resolveTarget(cmd, repo, pr string, rest []string, env map[string]string, g
 	return runResolver(cmd, repo, pr, rest, env, getenv)
 }
 
-// resolveSubverb resolves `threads resolve <owner/repo> <pr>`: the subverb sits
-// where the repo would, so the pair behind it is resolved and the subverb is
-// put back in the shifted shape the verb reads (subverb, repo, then the pr
-// first in rest). Threads resolve takes no --provider, so the verb name carries
-// the subverb to keep the flag from being injected.
 func resolveSubverb(first string, rest []string, env map[string]string, getenv func(string) string) target.Resolved {
 	repo, pr, tail := splitSubverb(first, rest)
 	got := runResolver(threadsResolve, repo, pr, tail, env, getenv)
@@ -591,16 +520,8 @@ func resolveSubverb(first string, rest []string, env map[string]string, getenv f
 	return got
 }
 
-// hostEnv are the variables that decide where glab sends a call, and which
-// host verdict maps a URL or remote to: GITLAB_HOST maps a self-hosted URL or
-// remote to GitLab and is glab's default host, the rest move or override the
-// server glab reaches. The target check and post's host gate compare them with
-// the target's host (core.GlabDefaultConflict), so envMap carries them to
-// every verb, writes included; glab itself inherits the process environment.
 var hostEnv = []string{"GITLAB_HOST", "GITLAB_API_HOST", "GITLAB_REPO", "GLAB_ENABLE_CI_AUTOLOGIN", "GITLAB_CI", "CI_SERVER_FQDN"}
 
-// runResolver reads hostEnv beside the environment map (a caller that built it
-// without envMap still resolves) and runs the shared resolver.
 func runResolver(verb, repo, pr string, rest []string, env map[string]string, getenv func(string) string) target.Resolved {
 	targetEnv := maps.Clone(env)
 	for _, name := range hostEnv {
@@ -616,9 +537,6 @@ func runResolver(verb, repo, pr string, rest []string, env map[string]string, ge
 	})
 }
 
-// prArgFor is how the verb's own usage line spells its number argument
-// (`<pr>`, `<pr|local-name>`, `<local-slug|pr>`), so a refusal names the
-// arguments the way the usage line does.
 func prArgFor(verb string) string {
 	fields := strings.Fields(usageLine(verb))
 	if at := slices.Index(fields, "<owner/repo>"); at >= 0 && at+1 < len(fields) && strings.HasPrefix(fields[at+1], "<") {
@@ -627,18 +545,10 @@ func prArgFor(verb string) string {
 	return "<pr>"
 }
 
-// splitSubverb reads the pair and flags behind the threads subverb, which the
-// front door's own split saw as (subverb, first, rest).
 func splitSubverb(first string, rest []string) (repo, pr string, tail []string) {
 	return splitPositionals(append(nonEmpty(first), rest...))
 }
 
-// checkHostFlags validates the flags of a verb that may ask the host for its
-// target, before any git or host call, so a mistyped flag is a plain usage
-// error and never a lookup followed by one. The check first runs silently; only
-// a failure renders, through the same output mode the verb would have used (the
-// readable settings, else the defaults, then the global flags), and reports
-// the verb's own error exactly as the verb would.
 func checkHostFlags(
 	r *cli.Runner, forces *cli.GlobalForces, env map[string]string, readFile func(string) ([]byte, error),
 	cmd, repo, pr string, rest []string,
@@ -657,10 +567,6 @@ func checkHostFlags(
 	return check(r, args)
 }
 
-// hostFlagCheck picks the flag checker and the flag arguments of a verb that
-// may ask the host; ok is false for any other invocation. A URL invocation's
-// "--provider=x" is spaced first, because the URL's provider is resolved only
-// after the check.
 func hostFlagCheck(cmd, repo, pr string, rest []string) (check func(*cli.Runner, []string) (int, bool), args []string, ok bool) {
 	if !takesTarget(cmd, rest) {
 		return nil, nil, false
@@ -677,10 +583,6 @@ func hostFlagCheck(cmd, repo, pr string, rest []string) (check func(*cli.Runner,
 	return check, args, ok && talksToHost(verb, args)
 }
 
-// prepareRender settles how an early refusal renders: the readable settings,
-// else the defaults (a corrupt file never replaces the refusal), then the
-// global flags, so the last of --json and --no-json decides the output mode.
-// failed reports a global flag that itself refused, with its exit code.
 func prepareRender(
 	r *cli.Runner, forces *cli.GlobalForces, env map[string]string, readFile func(string) ([]byte, error),
 ) (code int, failed bool) {
@@ -695,9 +597,6 @@ func prepareRender(
 	return 0, false
 }
 
-// hostFlagCheckers is each host-talking verb's own flag validation. A test
-// pins it to hostVerbs and drain, so a verb cannot start asking the host
-// without one.
 var hostFlagCheckers = map[string]func(*cli.Runner, []string) (int, bool){
 	cmdFetch:       fetch.CheckFlags,
 	cmdPRWait:      prwait.CheckFlags,
@@ -714,14 +613,10 @@ func nonEmpty(s string) []string {
 	return []string{s}
 }
 
-// hostVerbs always read the host as part of their work, so asking it which
-// pull request a branch heads costs them nothing new. Every other pair verb
-// is offline, and drain only reaches the host with --post.
 var hostVerbs = map[string]bool{
 	cmdFetch: true, cmdPRWait: true, cmdReady: true, cmdThreads: true, threadsResolve: true,
 }
 
-// talksToHost reports whether verb, with these flags, reads the host anyway.
 func talksToHost(verb string, rest []string) bool {
 	if verb == cmdDrain {
 		at := slices.Index(rest, flagSeparator)
@@ -733,8 +628,6 @@ func talksToHost(verb string, rest []string) bool {
 	return hostVerbs[verb]
 }
 
-// takesTarget reports the known verbs whose positionals are `<owner/repo> <pr>`
-// (or `<owner/repo>` alone for the repo-only verbs).
 func takesTarget(cmd string, rest []string) bool {
 	if cmd == "" || cmd == cmdFetchLocal || noPositionalPair(cmd, rest) {
 		return false

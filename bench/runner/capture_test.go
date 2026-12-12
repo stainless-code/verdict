@@ -9,11 +9,6 @@ import (
 	"github.com/stainless-code/verdict/internal/config"
 )
 
-// TestProducedCaptureBindsAndStillRefusesDeletion pins the producer contract
-// the shipped record verb relies on: every bundle the runner writes carries a
-// run.json that verifies against its controls snapshot, states plainly that
-// the bench capture is untrusted, and still refuses controls-stale once that
-// run.json is deleted.
 func TestProducedCaptureBindsAndStillRefusesDeletion(t *testing.T) {
 	cfg := shippedFixture(t)
 	if _, err := Run(context.Background(), cfg); err != nil {
@@ -25,8 +20,6 @@ func TestProducedCaptureBindsAndStillRefusesDeletion(t *testing.T) {
 	}
 }
 
-// assertBoundUntrusted requires a produced capture that verifies, binds its
-// inputs, and never claims a trusted source the bench does not have.
 func assertBoundUntrusted(t *testing.T, dir string) {
 	t.Helper()
 	rs, ref := config.VerifyRunState(dir)
@@ -41,9 +34,6 @@ func assertBoundUntrusted(t *testing.T, dir string) {
 	}
 }
 
-// assertDeletionRefused requires controls-stale once the produced run.json is
-// gone: the capture the gate verified must stay the thing that authenticates
-// the bundle.
 func assertDeletionRefused(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.Remove(filepath.Join(dir, "run.json")); err != nil {
@@ -54,7 +44,6 @@ func assertDeletionRefused(t *testing.T, dir string) {
 	}
 }
 
-// captureDirs lists the produced bundles that carry a typed capture.
 func captureDirs(t *testing.T, workDir string) []string {
 	t.Helper()
 	dirs, err := filepath.Glob(filepath.Join(workDir, ".verdict", "state", "*"))

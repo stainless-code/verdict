@@ -11,28 +11,23 @@ import (
 	"github.com/stainless-code/verdict/internal/cli"
 )
 
-// scanBundleArtifacts names every file a scan bundle carries beside the diff.
 var scanBundleArtifacts = []string{
 	"source.json", "full.diff", "full.raw.diff", "toc.txt", "roles.txt",
 	"hunks.tsv", "excluded.json", "run.json", "provenance.json",
 	"identity.json", "lenses.txt",
 }
 
-// scanExclusions is the excluded.json receipt a scan writes.
 type scanExclusions struct {
 	Defaults []string        `json:"defaults"`
 	Excluded []scanExclusion `json:"excluded"`
 }
 
-// scanExclusion is one withheld path with the rule and reason that withheld it.
 type scanExclusion struct {
 	Path   string `json:"path"`
 	RuleID string `json:"rule_id"`
 	Reason string `json:"reason"`
 }
 
-// row renders one exclusion's rule and reason, or the empty string when the
-// path is not receipted at all.
 func (s scanExclusions) row(path string) string {
 	for _, e := range s.Excluded {
 		if e.Path == path {
@@ -42,83 +37,68 @@ func (s scanExclusions) row(path string) string {
 	return ""
 }
 
-// scanPreviewFile is one selected file in the --preview payload.
 type scanPreviewFile struct {
 	Path string `json:"path"`
 }
 
-// scanPreviewData is the preview block a scan answers with.
 type scanPreviewData struct {
 	Included      []scanPreviewFile `json:"included"`
 	Excluded      []scanExclusion   `json:"excluded"`
 	IncludedBytes int               `json:"included_bytes"`
 }
 
-// scanPreviewPayload is the --preview --json envelope.
 type scanPreviewPayload struct {
 	Data struct {
 		Preview scanPreviewData `json:"preview"`
 	} `json:"data"`
 }
 
-// scanChunk is one ordered chunk in the chunk manifest.
 type scanChunk struct {
 	Name  string `json:"name"`
 	Bytes int64  `json:"bytes"`
 }
 
-// scanChunkManifest is the manifest a chunked scan writes.
 type scanChunkManifest struct {
 	Chunks     []scanChunk `json:"chunks"`
 	ChunkCount int         `json:"chunk_count"`
 }
 
-// scanSarifText is a SARIF message.
 type scanSarifText struct {
 	Text string `json:"text"`
 }
 
-// scanSarifArtifact is a SARIF artifact location.
 type scanSarifArtifact struct {
 	URI string `json:"uri"`
 }
 
-// scanSarifRegion is the line range a SARIF result anchors to.
 type scanSarifRegion struct {
 	StartLine int `json:"startLine"`
 }
 
-// scanSarifPhysical is one SARIF physical location.
 type scanSarifPhysical struct {
 	ArtifactLocation scanSarifArtifact `json:"artifactLocation"`
 	Region           scanSarifRegion   `json:"region"`
 }
 
-// scanSarifLocation is one SARIF location entry.
 type scanSarifLocation struct {
 	PhysicalLocation scanSarifPhysical `json:"physicalLocation"`
 }
 
-// scanSarifResult is one SARIF result.
 type scanSarifResult struct {
 	RuleID    string              `json:"ruleId"`
 	Message   scanSarifText       `json:"message"`
 	Locations []scanSarifLocation `json:"locations"`
 }
 
-// scanSarifRun is one SARIF run.
 type scanSarifRun struct {
 	Results []scanSarifResult `json:"results"`
 }
 
-// scanSarif is the SARIF document a scan report exports.
 type scanSarif struct {
 	Version string         `json:"version"`
 	Runs    []scanSarifRun `json:"runs"`
 }
 
-// scanWrite writes one fixture file, creating its parent directories: writeIn
-// writes only into directories the caller already made.
 func scanWrite(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -127,9 +107,6 @@ func scanWrite(t *testing.T, path, body string) {
 	writeIn(t, path, body)
 }
 
-// scanRepo seeds a committed checkout with no uncommitted changes, so every
-// --scan run below reviews files no git diff names. The secret documents are
-// committed on purpose: the withholding floor is a path rule, not a diff rule.
 func scanRepo(t *testing.T) string {
 	t.Helper()
 	hermeticEnv(t)
@@ -149,12 +126,10 @@ func scanRepo(t *testing.T) string {
 	return root
 }
 
-// scanBundle names the local bundle a --scan run writes.
 func scanBundle(root, name string) string {
 	return filepath.Join(root, ".verdict", "state", "local-"+name)
 }
 
-// mustRead returns one file's bytes, failing the test if it cannot.
 func mustRead(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -164,7 +139,6 @@ func mustRead(t *testing.T, path string) string {
 	return string(raw)
 }
 
-// requireContains fails unless text carries every want, naming what was read.
 func requireContains(t *testing.T, label, text string, wants ...string) {
 	t.Helper()
 	for _, want := range wants {
@@ -174,7 +148,6 @@ func requireContains(t *testing.T, label, text string, wants ...string) {
 	}
 }
 
-// requireAbsent fails if text carries any banned fragment.
 func requireAbsent(t *testing.T, label, text string, banned ...string) {
 	t.Helper()
 	for _, bad := range banned {
@@ -184,7 +157,6 @@ func requireAbsent(t *testing.T, label, text string, banned ...string) {
 	}
 }
 
-// requireFile pins one file's exact contents.
 func requireFile(t *testing.T, path, want string) {
 	t.Helper()
 	if got := mustRead(t, path); got != want {
@@ -192,8 +164,6 @@ func requireFile(t *testing.T, path, want string) {
 	}
 }
 
-// assertScanBundleArtifacts proves the bundle carries every artifact the
-// downstream verbs read.
 func assertScanBundleArtifacts(t *testing.T, bundle string) {
 	t.Helper()
 	for _, name := range scanBundleArtifacts {
@@ -203,8 +173,6 @@ func assertScanBundleArtifacts(t *testing.T, bundle string) {
 	}
 }
 
-// TestScanDirectoryReviewsACommittedTree proves the core promise: a directory
-// scan builds a reviewable bundle from a clean tree, needing no git diff.
 func TestScanDirectoryReviewsACommittedTree(t *testing.T) {
 	root := scanRepo(t)
 	if got := runOne(t, "fetch-local", "acme/app", "dir", "--scan", "app"); got.code != cli.ExitOK {
@@ -221,7 +189,6 @@ func TestScanDirectoryReviewsACommittedTree(t *testing.T) {
 	requireFile(t, filepath.Join(bundle, "hunks.tsv"), "app/main.go\tNEW\t1\t3\napp/util.go\tNEW\t1\t3\n")
 }
 
-// TestScanFileReviewsExactlyThatPath proves a file operand selects one file.
 func TestScanFileReviewsExactlyThatPath(t *testing.T) {
 	root := scanRepo(t)
 	if got := runOne(t, "fetch-local", "acme/app", "one", "--scan", "app/util.go"); got.code != cli.ExitOK {
@@ -232,9 +199,6 @@ func TestScanFileReviewsExactlyThatPath(t *testing.T) {
 	requireAbsent(t, "full.diff", diff, "app/main.go", "docs/readme.md")
 }
 
-// TestScanWithholdsBuiltInSecrets proves the withholding floor applies to a
-// scan exactly as it does to a diff: the paths are withheld from the reviewed
-// bytes and receipted as default:secret, whatever the tree holds.
 func TestScanWithholdsBuiltInSecrets(t *testing.T) {
 	root := scanRepo(t)
 	if got := runOne(t, "fetch-local", "acme/app", "all", "--scan", "."); got.code != cli.ExitOK {
@@ -246,7 +210,6 @@ func TestScanWithholdsBuiltInSecrets(t *testing.T) {
 	assertSecretReceipts(t, bundle)
 }
 
-// assertSecretReceipts pins the excluded.json rows and the toc beside them.
 func assertSecretReceipts(t *testing.T, bundle string) {
 	t.Helper()
 	var receipt scanExclusions
@@ -264,9 +227,6 @@ func assertSecretReceipts(t *testing.T, bundle string) {
 	requireContains(t, "toc.txt", mustRead(t, filepath.Join(bundle, "toc.txt")), "- .env (default:secret")
 }
 
-// TestScanPreviewWritesNoBundle proves --preview stops before every write: the
-// state tree does not exist afterwards, while the payload names the withheld
-// secrets with their rule.
 func TestScanPreviewWritesNoBundle(t *testing.T) {
 	root := scanRepo(t)
 	got := runOne(t, "fetch-local", "acme/app", "preview", "--scan", ".", "--preview", "--json")
@@ -289,7 +249,6 @@ func TestScanPreviewWritesNoBundle(t *testing.T) {
 	}
 }
 
-// assertPreviewExcluded pins one withheld path in the preview payload.
 func assertPreviewExcluded(t *testing.T, preview scanPreviewData, path string) {
 	t.Helper()
 	for _, e := range preview.Excluded {
@@ -308,9 +267,6 @@ func assertPreviewExcluded(t *testing.T, preview scanPreviewData, path string) {
 	t.Errorf("preview does not report %s as excluded: included=%v", path, included)
 }
 
-// TestScanRefusesUnsafeOperands proves every operand failure is fail-closed:
-// an escape, a symlink (inside or escaping), a managed directory, and a missing
-// path each refuse bad-scan with the text that says why.
 func TestScanRefusesUnsafeOperands(t *testing.T) {
 	root := scanRepo(t)
 	outside := scanLinkFixture(t, root)
@@ -332,8 +288,6 @@ func TestScanRefusesUnsafeOperands(t *testing.T) {
 	}
 }
 
-// scanLinkFixture plants the inside and escaping links the operand cases read,
-// returning the directory the escaping one targets.
 func scanLinkFixture(t *testing.T, root string) string {
 	t.Helper()
 	outside := t.TempDir()
@@ -347,7 +301,6 @@ func scanLinkFixture(t *testing.T, root string) string {
 	return outside
 }
 
-// assertScanOperandRefusal runs one selector and pins the envelope it answers.
 func assertScanOperandRefusal(t *testing.T, operand, want string) {
 	t.Helper()
 	got := runOne(t, "fetch-local", "acme/app", "bad", "--scan", operand, "--json")
@@ -370,8 +323,6 @@ func assertScanOperandRefusal(t *testing.T, operand, want string) {
 	}
 }
 
-// TestScanRefusesSecondSelector proves --scan cannot share the invocation with
-// a second source or a pathspec filter: each is a usage refusal.
 func TestScanRefusesSecondSelector(t *testing.T) {
 	scanRepo(t)
 	flags := []struct {
@@ -392,7 +343,6 @@ func TestScanRefusesSecondSelector(t *testing.T) {
 	}
 }
 
-// assertSecondSelectorRefusal pins one mutually-exclusive combination.
 func assertSecondSelectorRefusal(t *testing.T, args []string) {
 	t.Helper()
 	full := append([]string{"fetch-local", "acme/app", "clash"}, args...)
@@ -405,10 +355,6 @@ func assertSecondSelectorRefusal(t *testing.T, args []string) {
 	}
 }
 
-// TestFailedScanRerunNeverLeavesUnfilteredBytes proves the scan stages its diff
-// in memory: a refusal between the scan and the exclusion filter leaves the
-// bundle's filtered full.diff byte-identical, never an unfiltered copy holding
-// the secret documents the filter withholds.
 func TestFailedScanRerunNeverLeavesUnfilteredBytes(t *testing.T) {
 	root := scanRepo(t)
 	if got := runOne(t, "fetch-local", "acme/app", "guard", "--scan", "."); got.code != cli.ExitOK {
@@ -418,8 +364,6 @@ func TestFailedScanRerunNeverLeavesUnfilteredBytes(t *testing.T) {
 	filtered := mustRead(t, filepath.Join(bundle, "full.diff"))
 	requireAbsent(t, "the first full.diff", filtered, "DATABASE_PASSWORD", "BEGIN PRIVATE KEY")
 
-	// A malformed trusted-base config refuses after the scan has synthesized its
-	// diff and before the exclusion filter runs.
 	scanWrite(t, filepath.Join(root, ".verdict", "config.json"), "{not json\n")
 	gitIn(t, root, "add", "-f", ".verdict/config.json")
 	gitIn(t, root, "commit", "-qm", "broken config")
@@ -433,9 +377,6 @@ func TestFailedScanRerunNeverLeavesUnfilteredBytes(t *testing.T) {
 		"DATABASE_PASSWORD", "BEGIN PRIVATE KEY")
 }
 
-// TestScanChunkSplitsAnOverCapTree proves a scan flows into the shipped chunk
-// gate: an over-cap synthesized diff slices on file boundaries, the manifest
-// caps it, and the ordered chunks concatenate back to full.diff byte for byte.
 func TestScanChunkSplitsAnOverCapTree(t *testing.T) {
 	root := scanRepo(t)
 	writeScanChunkTree(t, root)
@@ -445,7 +386,6 @@ func TestScanChunkSplitsAnOverCapTree(t *testing.T) {
 	assertScanChunks(t, scanBundle(root, "chunked"))
 }
 
-// writeScanChunkTree writes six files whose synthesized diff passes the cap.
 func writeScanChunkTree(t *testing.T, root string) {
 	t.Helper()
 	var body strings.Builder
@@ -459,8 +399,6 @@ func writeScanChunkTree(t *testing.T, root string) {
 	}
 }
 
-// assertScanChunks pins the manifest's chunk count, per-chunk bytes, and the
-// byte-identical concatenation back to full.diff.
 func assertScanChunks(t *testing.T, bundle string) {
 	t.Helper()
 	manifest := mustRead(t, filepath.Join(bundle, "chunks", "manifest.json"))
@@ -484,9 +422,6 @@ func assertScanChunks(t *testing.T, bundle string) {
 	}
 }
 
-// TestScanBundleFlowsThroughRecordReportGate proves a scan bundle is an
-// ordinary local bundle downstream: record writes the store, report renders it
-// and exports SARIF, and gate composes a passing verdict from it.
 func TestScanBundleFlowsThroughRecordReportGate(t *testing.T) {
 	root := scanRepo(t)
 	if got := runOne(t, "fetch-local", "acme/app", "flow", "--scan", "app"); got.code != cli.ExitOK {
@@ -500,8 +435,6 @@ func TestScanBundleFlowsThroughRecordReportGate(t *testing.T) {
 	assertScanGate(t)
 }
 
-// writeScanReview writes the review the scan bundle's diff can attest: both
-// files covered and receipted, so the coverage and evidence floors pass.
 func writeScanReview(t *testing.T, bundle string) {
 	t.Helper()
 	writeIn(t, filepath.Join(bundle, "review.json"), `{"schema_version":"1","summary":"one finding",`+
@@ -513,7 +446,6 @@ func writeScanReview(t *testing.T, bundle string) {
 		`{"hunk":"app/util.go\tNEW\t1\t3","quote":"package main"}],"spec_checks":[]}`+"\n")
 }
 
-// assertScanRecord pins the store the review lands in.
 func assertScanRecord(t *testing.T, bundle string) {
 	t.Helper()
 	if got := runOne(t, "record", "acme/app", "local-flow", "--json"); got.code != cli.ExitOK {
@@ -523,7 +455,6 @@ func assertScanRecord(t *testing.T, bundle string) {
 	requireContains(t, "record.json", rec, `"findings": 1`, `"status": "local"`)
 }
 
-// assertScanReport pins the human-facing projection of the recorded finding.
 func assertScanReport(t *testing.T) {
 	t.Helper()
 	report := runOne(t, "report", "acme/app", "local-flow", "--json")
@@ -533,7 +464,6 @@ func assertScanReport(t *testing.T) {
 	requireContains(t, "report envelope", report.out, "configurable")
 }
 
-// assertScanSarif pins the SARIF document's shape and the location it anchors.
 func assertScanSarif(t *testing.T) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "scan.sarif")
@@ -554,7 +484,6 @@ func assertScanSarif(t *testing.T) {
 	assertSarifLocation(t, result)
 }
 
-// assertSarifLocation pins the artifact path and the line the result anchors.
 func assertSarifLocation(t *testing.T, result scanSarifResult) {
 	t.Helper()
 	loc := result.Locations[0].PhysicalLocation
@@ -563,7 +492,6 @@ func assertSarifLocation(t *testing.T, result scanSarifResult) {
 	}
 }
 
-// assertScanGate pins the passing gate over the scan bundle.
 func assertScanGate(t *testing.T) {
 	t.Helper()
 	gate := runOne(t, "gate", "acme/app", "local-flow", "--max-severity", "critical", "--json")
@@ -573,9 +501,6 @@ func assertScanGate(t *testing.T) {
 	requireContains(t, "gate envelope", gate.out, `"passed": true`)
 }
 
-// TestScanFlowsThroughAnUnbornRepository proves a scan needs no commit at all:
-// a fresh `git init` with files and no HEAD builds, records, reports, exports
-// SARIF, and gates over the empty base it recorded.
 func TestScanFlowsThroughAnUnbornRepository(t *testing.T) {
 	hermeticEnv(t)
 	root := t.TempDir()
@@ -608,7 +533,6 @@ func TestScanFlowsThroughAnUnbornRepository(t *testing.T) {
 	requireContains(t, "gate envelope", gate.out, `"passed": true`)
 }
 
-// writeUnbornReview writes a one-file review the scan can attest.
 func writeUnbornReview(t *testing.T, bundle string) {
 	t.Helper()
 	writeIn(t, filepath.Join(bundle, "review.json"), `{"schema_version":"1","summary":"one file",`+

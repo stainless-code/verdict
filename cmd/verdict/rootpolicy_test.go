@@ -18,8 +18,6 @@ const (
 	dirtyPanel        = "dirty-worktree-lens"
 )
 
-// gitIn runs one git command in dir with a fixed identity and no system
-// config, so the fixture is reproducible on any machine.
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
@@ -35,7 +33,6 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// writeIn writes one fixture file, failing the test if it cannot.
 func writeIn(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
@@ -48,9 +45,6 @@ const (
 	dirtyPolicy     = `{"schema_version":"1","defaults":{"max_bytes":999999,"panel":["dirty-worktree-lens"]}}` + "\n"
 )
 
-// commitRootPolicy seeds a checkout whose committed root config carries the
-// distinctive policy and returns that commit's SHA, so callers compare the
-// captured base against the commit rather than the working tree.
 func commitRootPolicy(t *testing.T, root string) string {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(root, ".verdict"), 0o755); err != nil {
@@ -63,16 +57,12 @@ func commitRootPolicy(t *testing.T, root string) string {
 	return gitIn(t, root, "rev-parse", "HEAD")
 }
 
-// dirtyRootPolicy overwrites the root config and a tracked file after the
-// base commit: the reviewed base is the commit, not the working tree.
 func dirtyRootPolicy(t *testing.T, root string) {
 	t.Helper()
 	writeIn(t, filepath.Join(root, ".verdict", "config.json"), dirtyPolicy)
 	writeIn(t, filepath.Join(root, "app.txt"), "base\nchange\n")
 }
 
-// gitRepo seeds a real checkout with a committed root policy, a dirty working
-// tree, and a nested subdirectory to invoke the verbs from.
 func gitRepo(t *testing.T) (root, sub, baseSHA string) {
 	t.Helper()
 	root = t.TempDir()
@@ -86,8 +76,6 @@ func gitRepo(t *testing.T) (root, sub, baseSHA string) {
 	return root, sub, baseSHA
 }
 
-// assertRunJSONWithCommittedPolicy reads the captured bundle's run.json and
-// checks the base commit, trust flag, and both committed distinct values.
 func assertRunJSONWithCommittedPolicy(t *testing.T, bundle, baseSHA string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(bundle, "run.json"))
@@ -123,8 +111,6 @@ func assertRunJSONWithCommittedPolicy(t *testing.T, bundle, baseSHA string) {
 	}
 }
 
-// assertBundleAtRoot checks the artifact set landed at the Git root and that
-// nothing was written under the invocation directory.
 func assertBundleAtRoot(t *testing.T, sub, bundle string) {
 	t.Helper()
 	for _, name := range []string{"run.json", "full.diff", "source.json"} {
@@ -137,10 +123,6 @@ func assertBundleAtRoot(t *testing.T, sub, bundle string) {
 	}
 }
 
-// TestSubdirFetchLocalBindsCommittedRootPolicy pins the successful-subdir
-// policy binding end to end: from a nested checkout directory, the real
-// fetch-local verb anchors every artifact at the Git root and captures the
-// committed base policy — not the dirty working-tree config and not the cwd.
 func TestSubdirFetchLocalBindsCommittedRootPolicy(t *testing.T) {
 	hermeticEnv(t)
 	root, sub, baseSHA := gitRepo(t)
@@ -163,8 +145,6 @@ func TestSubdirFetchLocalBindsCommittedRootPolicy(t *testing.T) {
 	}
 }
 
-// explainFrom runs config --explain and asserts the reported values are the
-// committed ones, never the dirty working-tree policy.
 func explainFrom(t *testing.T, where string) invocation {
 	t.Helper()
 	got := runOne(t, "config", "acme/app", "demo", "--explain")
@@ -184,9 +164,6 @@ func explainFrom(t *testing.T, where string) invocation {
 	return got
 }
 
-// TestSubdirConfigExplainReadsRootCapturedPolicy pins the read side: config
-// --explain from the same nested directory against the captured bundle
-// reports the committed distinctive values, and the root agrees.
 func TestSubdirConfigExplainReadsRootCapturedPolicy(t *testing.T) {
 	hermeticEnv(t)
 	root, sub, _ := gitRepo(t)

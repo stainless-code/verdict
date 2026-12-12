@@ -12,8 +12,6 @@ func testEnv(values map[string]string) func(string) string {
 	return func(key string) string { return values[key] }
 }
 
-// TestMCPConfigPreview proves the default prints the host snippet and writes
-// nothing.
 func TestMCPConfigPreview(t *testing.T) {
 	t.Chdir(t.TempDir())
 	home := t.TempDir()
@@ -33,9 +31,6 @@ func TestMCPConfigPreview(t *testing.T) {
 	}
 }
 
-// TestMCPConfigWrite proves --write creates the cursor config, a second run
-// keeps it, and the human status names the outcome.
-//
 //nolint:revive // the create/keep matrix reads as one assertion block
 func TestMCPConfigWrite(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -73,9 +68,6 @@ func TestMCPConfigWrite(t *testing.T) {
 	}
 }
 
-// TestMCPConfigJSON proves --json prints one envelope with the snippet, path,
-// and preview flags, and never prompts.
-//
 //nolint:revive // envelope assertions read as one block
 func TestMCPConfigJSON(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -115,7 +107,6 @@ func TestMCPConfigJSON(t *testing.T) {
 	}
 }
 
-// TestMCPConfigUsage proves a missing agent is a usage error.
 func TestMCPConfigUsage(t *testing.T) {
 	out, errOut := mcpTempFiles(t)
 	if code := run([]string{"mcp", "config", "--write"}, out, errOut, os.Getenv, os.ReadFile); code != 2 {
@@ -129,7 +120,6 @@ func TestMCPConfigUsage(t *testing.T) {
 	}
 }
 
-// TestMCPConfigReadOnlySnippet proves --read-only lands in the printed entry.
 func TestMCPConfigReadOnlySnippet(t *testing.T) {
 	t.Chdir(t.TempDir())
 	env := testEnv(map[string]string{"HOME": t.TempDir()})
@@ -143,7 +133,6 @@ func TestMCPConfigReadOnlySnippet(t *testing.T) {
 	}
 }
 
-// TestMCPConfigWriteUpdatesOwned proves --write upgrades a verdict-owned entry.
 func TestMCPConfigWriteUpdatesOwned(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -168,9 +157,6 @@ func TestMCPConfigWriteUpdatesOwned(t *testing.T) {
 	}
 }
 
-// TestMCPConfigRetiredFlagIsUnknown proves --operator is gone from `mcp config`
-// too: a usage error, nothing printed, nothing written.
-//
 //nolint:revive // the two-argv matrix reads as one assertion block
 func TestMCPConfigRetiredFlagIsUnknown(t *testing.T) {
 	dir := t.TempDir()
@@ -194,7 +180,6 @@ func TestMCPConfigRetiredFlagIsUnknown(t *testing.T) {
 	}
 }
 
-// TestMCPConfigPrintOnlyWriteRefuses proves print-only hosts refuse --write.
 func TestMCPConfigPrintOnlyWriteRefuses(t *testing.T) {
 	t.Chdir(t.TempDir())
 	env := testEnv(map[string]string{"HOME": t.TempDir()})

@@ -14,32 +14,15 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// grader is the shipped binary's scoring surface: the corpus verbs the runbook
-// drives by hand, plus the prompt dump the agent prompt is built from.
-//
-// Every number the report publishes comes back through it, so a runner change
-// cannot quietly invent a rate.
 type grader interface {
 	version(ctx context.Context) (string, error)
-	// promptPrefix renders the trusted half of an agent prompt: the shipped
-	// prompt files and the tool-generated trust boundary, cut at the first
-	// fence so a case can append its own. The nonce is the run's.
 	promptPrefix(ctx context.Context) (prefix, nonce string, err error)
-	// record validates one bundle's review.json and writes findings.json,
-	// returning the warnings the tool reported.
 	record(ctx context.Context, slug string) ([]string, error)
-	// dryRun validates one bundle without writing and preserves raw streams.
 	dryRun(ctx context.Context, slug string) (DryRunResult, error)
-	// calibrate scores one bundle against the case manifest and returns the
-	// envelope's data block verbatim.
 	calibrate(ctx context.Context, slug string) (json.RawMessage, error)
-	// trend returns the aggregate data.corpus block for every corpus bundle
-	// under .review.
 	trend(ctx context.Context) (json.RawMessage, error)
 }
 
-// envelope is the published JSON envelope every corpus verb writes: data on
-// success, a typed error on refusal, warnings either way.
 type envelope struct {
 	Error    *envelopeError  `json:"error"`
 	Data     json.RawMessage `json:"data"`
@@ -51,7 +34,6 @@ type envelopeError struct {
 	Message string `json:"message"`
 }
 
-// tool drives the shipped binary as a child process.
 type tool struct {
 	bin  string
 	repo string
@@ -59,8 +41,6 @@ type tool struct {
 	work string
 }
 
-// promptPrefix renders the trusted half once per run, from a scratch
-// repository the binary needs for a bundle.
 func (t tool) promptPrefix(ctx context.Context) (string, string, error) {
 	dir := filepath.Join(t.work, prefixDir)
 	if err := seedPrefixRepo(ctx, t.root, dir); err != nil {
@@ -85,9 +65,6 @@ func (t tool) promptPrefix(ctx context.Context) (string, string, error) {
 	return prefix[:boundary] + string(workflow) + prefix[boundary:], nonce, nil
 }
 
-// renderDump asks the binary for the prompt it would send: the assembled
-// handoff and the trust boundary naming a fresh nonce. The four operator
-// prompt files are pull-only, so promptPrefix adds the review workflow below.
 func (t tool) renderDump(ctx context.Context) (string, error) {
 	env, err := t.json(ctx, "fetch-local", t.repo, prefixName, "--show-prompts")
 	if err != nil {
@@ -105,8 +82,6 @@ func (t tool) renderDump(ctx context.Context) (string, error) {
 	return data.Dump, nil
 }
 
-// seedPrefixRepo writes the shipped prompt files into a throwaway repository
-// with one tracked change, which is all `fetch-local` needs to render a dump.
 func seedPrefixRepo(ctx context.Context, root, dir string) error {
 	if err := copyPrompts(root, dir); err != nil {
 		return err
@@ -138,8 +113,6 @@ const (
 	gitDisplayName = "verdict bench"
 )
 
-// gitIn returns a git runner scoped to dir, with an identity and no signing so
-// an operator's global config cannot break the scratch commit.
 func gitIn(dir string) func(context.Context, ...string) error {
 	return func(ctx context.Context, argv ...string) error {
 		full := append([]string{
@@ -158,8 +131,6 @@ func gitIn(dir string) func(context.Context, ...string) error {
 	}
 }
 
-// inDir runs fn with the process working directory moved to dir: the prompt
-// renderer reads its prompt files from there and a child process inherits it.
 func inDir[T any](dir string, fn func() (T, error)) (T, error) {
 	var zero T
 	wd, err := os.Getwd()
@@ -206,9 +177,6 @@ func (t tool) trend(ctx context.Context) (json.RawMessage, error) {
 	return data.Corpus, nil
 }
 
-// json runs one --json verb and decodes its envelope. A non-zero exit, a
-// typed refusal, or an unreadable envelope is an error: the runner reports a
-// refusal as the case's failure instead of scoring around it.
 func (t tool) json(ctx context.Context, argv ...string) (envelope, error) {
 	full := append([]string{t.bin}, argv...)
 	full = append(full, jsonFlag)
@@ -231,18 +199,12 @@ func (t tool) json(ctx context.Context, argv ...string) (envelope, error) {
 	return env, nil
 }
 
-// toolEnv is the environment for the shipped binary: the operator's PATH and
-// HOME, minus every knob that could change a run, so the same corpus grades
-// the same way on every machine.
 func toolEnv() []string {
 	return withoutPrefixes([]string{
 		"REVIEW_", "GH_", "GITHUB_", "VERDICT_BENCH_", "BENCH_", "GIT_",
 	})
 }
 
-// withoutPrefixes filters the inherited environment: GIT_DIR and the review
-// knobs would otherwise redirect git or reshape a scoring run from the
-// operator's shell.
 func withoutPrefixes(drop []string) []string {
 	env := os.Environ()
 	kept := make([]string, 0, len(env))
@@ -265,7 +227,6 @@ func hasAnyPrefix(name string, prefixes []string) bool {
 	return false
 }
 
-// excerpt keeps a child's error stream readable inside one report line.
 func excerpt(s string) string {
 	s = strings.TrimSpace(strings.Join(strings.Fields(s), " "))
 	const limit = 240

@@ -18,10 +18,6 @@ const (
 	jsonNullValue       = "null"
 )
 
-// renderPublication re-renders a published report, applying one adjudication
-// record when the operator names it. Nothing here launches an agent: it reads
-// the JSON, reclassifies, and writes the Markdown (and, with -out, the
-// adjudicated report beside it).
 func renderPublication(cfg *Config, w io.Writer) error {
 	rep, err := readPublication(cfg.Render)
 	if err != nil {
@@ -41,8 +37,6 @@ func renderPublication(cfg *Config, w io.Writer) error {
 	return nil
 }
 
-// applyRecord lifts one record onto the report; an empty path leaves the
-// publication strict-only.
 func applyRecord(rep *Report, path string) error {
 	if path == "" {
 		return nil
@@ -55,7 +49,6 @@ func applyRecord(rep *Report, path string) error {
 	return nil
 }
 
-// readPublication parses the JSON a run wrote.
 func readPublication(path string) (*Report, error) {
 	raw, err := jq.CappedOperatorFile(path, maxPublicationBytes)
 	if err != nil {
@@ -131,9 +124,6 @@ func renderMetricTable(out *strings.Builder, rep *Report) {
 		recordedValue(m.CostUSD), m.CostN, m.Samples, recordedValue(m.LatencyS), m.LatencyN, m.Samples)
 }
 
-// renderAdjudication prints the two figures side by side: the strict rate the
-// run measured and the rate its record reclassifies to. Without a record the
-// section is absent, so a report never borrows the strict value for it.
 func renderAdjudication(out *strings.Builder, rep *Report) {
 	adj := rep.Adjudication
 	if adj == nil {
@@ -153,9 +143,6 @@ func renderAdjudication(out *strings.Builder, rep *Report) {
 	renderKeywordMisses(out, adj.KeywordMisses)
 }
 
-// renderKeywordMisses lists every finding a record called the ground-truth
-// defect the keywords missed: the case whose vocabulary the next corpus
-// version widens.
 func renderKeywordMisses(out *strings.Builder, misses []KeywordMiss) {
 	fmt.Fprintf(out, "\n### Keyword misses\n\n%d finding(s) named a ground-truth bug the case's keywords missed.\n\n", len(misses))
 	if len(misses) == 0 {

@@ -11,8 +11,6 @@ import (
 	skillfs "github.com/stainless-code/verdict"
 )
 
-// skillTreeHash folds every relative path and its bytes into one digest.
-//
 //nolint:revive // fixture hashing walks the tree
 func skillTreeHash(t *testing.T, root string) string {
 	t.Helper()
@@ -40,8 +38,6 @@ func skillTreeHash(t *testing.T, root string) string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
-// TestSkillShowServesProcedurePayload pins the on-disk source of a served
-// prompt: the checkout's procedure file, not an installed skill copy.
 func TestSkillShowServesProcedurePayload(t *testing.T) {
 	hermeticEnv(t)
 	setTestVersion(t)
@@ -55,8 +51,6 @@ func TestSkillShowServesProcedurePayload(t *testing.T) {
 	}
 }
 
-// TestSkillShowPath pins the byte-identical path read and its one refusal.
-//
 //nolint:cyclop,revive // the test walks the path matrix
 func TestSkillShowPath(t *testing.T) {
 	hermeticEnv(t)
@@ -110,8 +104,6 @@ func wantSkillMD(t *testing.T) []byte {
 	return body
 }
 
-// TestSkillStatusCommand pins the read-only drift report and its exit codes.
-//
 //nolint:cyclop,gocognit,revive // the test walks the status matrix
 func TestSkillStatusCommand(t *testing.T) {
 	hermeticEnv(t)
@@ -193,7 +185,6 @@ func TestSkillStatusCommand(t *testing.T) {
 	}
 }
 
-// TestSkillStatusAgentsAndDetect pins argv order and the --detect reader.
 func TestSkillStatusAgentsAndDetect(t *testing.T) {
 	hermeticEnv(t)
 	setTestVersion(t)
@@ -218,8 +209,6 @@ func TestSkillStatusAgentsAndDetect(t *testing.T) {
 	}
 }
 
-// TestSkillInstallRepeatableAgents pins one install per named agent.
-//
 //nolint:cyclop,revive // the test walks the repeatable-agent matrix
 func TestSkillInstallRepeatableAgents(t *testing.T) {
 	hermeticEnv(t)
@@ -255,8 +244,6 @@ func TestSkillInstallRepeatableAgents(t *testing.T) {
 	}
 }
 
-// TestSkillUninstallCommand pins dry-run, the real run, and the kept file.
-//
 //nolint:cyclop,revive // the test walks the uninstall matrix
 func TestSkillUninstallCommand(t *testing.T) {
 	hermeticEnv(t)
@@ -307,8 +294,6 @@ func TestSkillUninstallCommand(t *testing.T) {
 	}
 }
 
-// TestSkillUninstallNoReceiptAndForce pins the foreign refusal and --force.
-//
 //nolint:revive // the test walks the force matrix
 func TestSkillUninstallNoReceiptAndForce(t *testing.T) {
 	hermeticEnv(t)
