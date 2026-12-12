@@ -42,7 +42,6 @@ const GATE_DATA = { passed: false, dimensions: [] };
 const GATE_WARNINGS = ["gate read the stored bundle only"];
 const GATE_NEXT = "address or triage the open findings, then re-run gate";
 
-// Every call path whose exit 1 means "the verdict is no", not "refused".
 const GATE_PATHS = [
   {
     label: 'run("gate")',
@@ -83,8 +82,6 @@ function runFake(mode, verb = "report", args = [], opts = {}, env = {}) {
   });
 }
 
-// One-off refusal fakes live in a temp dir each; collect them and remove
-// them once the file's tests have run.
 const refusalDirs = [];
 after(() => {
   for (const dir of refusalDirs) {
@@ -334,7 +331,6 @@ describe("unit: fake binary exit paths", () => {
         "try: run the fetch/record step named above first, then re-run",
       );
       assert.ok(Array.isArray(error.warnings));
-      // No optional fields: the getters fall back to empty/zero.
       assert.deepEqual(error.problems, []);
       assert.deepEqual(error.candidates, []);
       assert.equal(error.problems_truncated, 0);
@@ -650,13 +646,11 @@ describe("unit: fake binary exit paths", () => {
         assert.ok(error instanceof VerdictGateError);
         assert.ok(!(error instanceof VerdictRefusalError));
         assert.ok(!(error instanceof VerdictSchemaError));
-        // The envelope rides along intact: verb, data, warnings, next.
         assert.equal(error.envelope.verb, path.verb);
         assert.deepEqual(error.envelope.data, GATE_DATA);
         assert.deepEqual(error.envelope.warnings, GATE_WARNINGS);
         assert.equal(error.envelope.next, GATE_NEXT);
         assert.equal(error.envelope.error, null);
-        // ... and is reachable without reaching into it.
         assert.equal(error.verb, path.verb);
         assert.deepEqual(error.data, GATE_DATA);
         assert.deepEqual(error.warnings, GATE_WARNINGS);
@@ -730,7 +724,6 @@ describe("unit: fake binary exit paths", () => {
       JSON.stringify({ name: pkg }),
     );
     writeFileSync(join(binDir, exe), "");
-    // A verdict on PATH too: the installed package must win over it.
     const decoy = join(root, "decoy");
     mkdirSync(decoy);
     writeFileSync(join(decoy, exe), "");
@@ -1155,8 +1148,6 @@ describe("integration: real binary", () => {
       assert.equal(receipt.group, group);
       assert.equal(receipt.inputs_sha256, run.inputs_sha256);
       assert.equal(receipt.reviewed_head, head);
-      // The receipt certifies content: the tree the command ran on, which is
-      // the reviewed commit's tree.
       assert.equal(receipt.tree, git("rev-parse", `${head}^{tree}`));
       assert.equal(env.data.tree, receipt.tree);
       assert.equal(receipt.repo_root, realpathSync(dir));

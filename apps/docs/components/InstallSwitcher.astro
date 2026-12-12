@@ -404,7 +404,6 @@ const tabs: Tab[] = [
         }
       };
 
-      // Scroll the tab bar itself, never the page, so the chosen tab stays visible.
       const reveal = (tab: HTMLElement) => {
         const strip = tab.parentElement;
         if (!strip || strip.scrollWidth <= strip.clientWidth) return;
@@ -489,7 +488,6 @@ const tabs: Tab[] = [
         },
       );
 
-      // Keep several switchers on one page (and other tabs) in step.
       window.addEventListener(CHANGE, (event) => {
         const id = (event as CustomEvent<string>).detail;
         if (ids.includes(id)) select(id, false);

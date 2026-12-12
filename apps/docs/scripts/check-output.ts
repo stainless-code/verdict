@@ -113,7 +113,6 @@ const scan = (dir: string): void => {
   }
 };
 scan(contentDir);
-// The three content landings publish at `/<tab>` from `0N-<tab>/index.mdx`.
 for (const entry of readdirSync(contentDir, { withFileTypes: true })) {
   if (!entry.isDirectory()) {
     continue;

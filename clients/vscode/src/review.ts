@@ -1,5 +1,3 @@
-// Run a review: verdict's preview and estimate first, the operator's yes, then
-// fetch, run and record. Every figure shown is verdict's.
 import * as vscode from "vscode";
 import type { VerdictClient } from "../../ts/src/client.js";
 import { VerdictRefusalError } from "../../ts/src/errors.js";
@@ -17,7 +15,6 @@ interface Target {
   pr: boolean;
 }
 
-// The refusals a --consent-over-budget re-run answers.
 const OVER_BUDGET = ["budget-exceeded", "spend-capped", "budget-unknown"];
 
 export class Reviewer implements vscode.Disposable {

@@ -1,5 +1,3 @@
-// Nothing may start after the extension let go of it. The editor and the
-// language client are stand-ins; the dashboard's server is a real process.
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import {
   chmodSync,

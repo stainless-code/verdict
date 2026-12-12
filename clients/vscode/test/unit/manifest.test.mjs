@@ -1,4 +1,3 @@
-// The promises that live in the manifest and the source tree.
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

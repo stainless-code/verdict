@@ -96,9 +96,6 @@ function paren(type) {
   return type.includes(" | ") ? `(${type})` : type;
 }
 
-// declaresShape reports whether a node describes its own value shape. An anyOf
-// on such a node constrains which of those properties must appear rather than
-// offering alternative shapes.
 function declaresShape(node) {
   return (
     node.type !== undefined ||

@@ -128,7 +128,6 @@ test("a fix patch previews, and nothing offers or applies it", async ({
   );
   assert.ok(tabs.includes("Fix patch: local-seeded"), tabs.join("\n"));
   assert.equal(ui.find(/^Apply the fix patch/), undefined);
-  // The server refuses the write too, whatever the editor offers.
   await assert.rejects(
     api.sessions.execute(node.session, "verdict.applyPatch", [
       { root: node.row.root, bundle: node.row.bundle },
@@ -173,7 +172,6 @@ test("a lens pack can still be tested", async () => {
       .getDiagnostics(expect)
       .some((d) => /unknown rule id absent/.test(d.message)),
   );
-  // The route a server quick fix takes.
   writeFileSync(pack("evals", "case", "expect.json"), '{"rules":["gone"]}');
   await vscode.commands.executeCommand(
     "verdict.internal.codeAction",

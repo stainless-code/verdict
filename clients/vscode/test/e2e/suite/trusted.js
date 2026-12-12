@@ -1,4 +1,3 @@
-// Every feature of the extension, in the order an operator meets them.
 const { execFileSync } = require("node:child_process");
 const { join } = require("node:path");
 const { mkdirSync, writeFileSync, rmSync } = require("node:fs");
@@ -47,7 +46,6 @@ test("4. declining the estimate starts nothing", async ({ ui }) => {
   assert.match(dialog.detail, /Files: 1 reviewed/);
   assert.match(dialog.detail, /Estimated cost: unknown/);
   assert.match(dialog.detail, /Agent: stub/);
-  // The user setting is listed; the workspace's two opt-ins never apply.
   assert.match(
     dialog.detail,
     /Opted in by your settings: --allow-agent-tooling$/m,
@@ -136,7 +134,6 @@ test("2. diagnostics, hover and quick fixes come from verdict lsp", async () => 
       titles.join("\n"),
     );
   }
-  // The server offers verify only for a finding with a check to run.
   assert.ok(!titles.some((t) => /verdict: verify/.test(t)), titles.join("\n"));
 });
 
@@ -290,7 +287,6 @@ test("6. review threads list, jump to the code, and resolve with verdict's reaso
   const threads = async () =>
     (await h.walk(api.threads)).filter((r) => r.node.kind === "thread");
   const listed = await threads();
-  // The resolved thread is verdict's to leave out.
   assert.deepEqual(
     listed.map((r) => r.node.entry.thread.id),
     ["PRRT_kwDOacme", "PRRT_human", "PRRT_forged"],
@@ -326,7 +322,6 @@ test("7. the dashboard is verdict serve in a webview, and stops with it", async 
       t.url.startsWith(`http://127.0.0.1:${port}/`),
     ),
   );
-  // The session cookie the exchange set is what authorizes this request.
   const health = await h.until(
     "an authorized API call from the frame",
     async () => {
@@ -420,7 +415,6 @@ test("8. Apply edits the buffer, and a moved file is refused", async ({
   const patched = base.replace("new line", "kept line");
   ui.answer(patchDialog, "Apply");
   const { row, session } = await findingIn(api, FIXED);
-  // The route a server quick fix takes.
   await vscode.commands.executeCommand(
     "verdict.internal.codeAction",
     session.folder.uri.toString(),
@@ -486,8 +480,6 @@ test("8. Discard closes its own preview of two files, no other", async ({
       "verdict.previewFixPatch",
       await findingIn(api, FIXED),
     );
-  // Left unanswered, so it stays open; pinned, so the next one does not take
-  // its place.
   await preview();
   assert.equal(shown().length, 1, JSON.stringify(ui.seen));
   await vscode.commands.executeCommand("workbench.action.keepEditor");
