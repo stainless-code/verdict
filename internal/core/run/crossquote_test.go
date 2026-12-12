@@ -3,6 +3,7 @@ package run
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stainless-code/verdict/internal/evidence"
@@ -77,6 +78,49 @@ func TestCrossQuoteProblemLocatesQuote(t *testing.T) {
 				t.Fatalf("problems = %+v, want one %s saying %q", problems, tc.code, tc.want)
 			}
 		})
+	}
+}
+
+func TestCrossRowEvidenceLengthBoundaries(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		evidence string
+		want     int
+	}{
+		{name: "nine characters", evidence: strings.Repeat("x", 9), want: 1},
+		{name: "ten characters", evidence: strings.Repeat("x", 10)},
+		{name: "nine wide runes", evidence: strings.Repeat("é", 9), want: 1},
+		{name: "ten wide runes", evidence: strings.Repeat("é", 10)},
+		{name: "five hundred characters", evidence: strings.Repeat("x", 500)},
+		{name: "five hundred one characters", evidence: strings.Repeat("x", 501), want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkCrossEvidence(t, tc.evidence, tc.want)
+		})
+	}
+}
+
+func checkCrossEvidence(t *testing.T, text string, want int) {
+	t.Helper()
+	row := jq.NewObj("verdict", "insufficient", "evidence", text)
+	problems := crossRowProblems(evidence.IndexDiff(nil), "$.results[0]", row)
+	if len(problems) != want {
+		t.Fatalf("problems = %+v, want %d", problems, want)
+	}
+	if want == 0 {
+		return
+	}
+	problem := problems[0]
+	if problem.Path != "$.results[0].evidence" {
+		t.Errorf("path = %q, want the evidence path", problem.Path)
+	}
+	if problem.Code != "out-of-range" {
+		t.Errorf("code = %q, want out-of-range", problem.Code)
+	}
+	if problem.Message != "evidence must be a string of 10–500 characters" {
+		t.Errorf("message = %q, want the 10-500 character bounds", problem.Message)
 	}
 }
 

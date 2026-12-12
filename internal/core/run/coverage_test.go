@@ -64,6 +64,87 @@ func TestRequireCoverageCountsOmittedRangeErrors(t *testing.T) {
 	}
 }
 
+func TestWithCoverageAddsGateTruncatedAndOmitted(t *testing.T) {
+	t.Parallel()
+	dir := bundleDir(repairFixture(t))
+	review := []byte(`{"coverage":[` + strings.Repeat(`{"file":"notes.txt","ranges":["1-2"]},`, 59) +
+		`{"file":"notes.txt","ranges":["1-2"]}]}`)
+	check := recordcore.CheckResult{
+		Evidence:  &recordcore.EvidenceCheck{Errors: 3},
+		Errors:    3,
+		Truncated: 7,
+		Problems: []core.Problem{{
+			Path: "$.summary", Code: core.ProblemCodeBadEnum, Level: core.ProblemLevelWarning,
+			Message: "one earlier warning",
+		}},
+	}
+	got := withCoverage(dir, review, check)
+	if got.Errors != 63 || got.Truncated != 18 || len(got.Problems) != 50 {
+		t.Errorf("errors %d, truncated %d, listed %d; want 63, 18 (7 kept + 10 gate-omitted + 1 list-omitted) and 50",
+			got.Errors, got.Truncated, len(got.Problems))
+	}
+}
+
+func TestCoverageRefusalNeedsOnlyTheCoverageErrorAndNoEvidenceErrors(t *testing.T) {
+	t.Parallel()
+	coverageProblem := core.Problem{
+		Path: "$.coverage", Code: core.ProblemCodeCoverageIncomplete, Level: core.ProblemLevelError,
+		Message: "coverage gap: notes.txt unattested",
+	}
+	otherProblem := core.Problem{
+		Path: "$.summary", Code: core.ProblemCodeBadEnum, Level: core.ProblemLevelError,
+		Message: "summary is broken",
+	}
+	for name, tc := range map[string]struct {
+		check      *recordcore.CheckResult
+		wantCode   string
+		wantSuffix string
+	}{
+		"zero evidence errors keeps the coverage refusal": {
+			check: &recordcore.CheckResult{
+				Evidence: &recordcore.EvidenceCheck{}, Errors: 1, Problems: []core.Problem{coverageProblem},
+			},
+			wantCode: "coverage-incomplete", wantSuffix: "coverage gap: notes.txt unattested",
+		},
+		"no evidence keeps the coverage refusal": {
+			check: &recordcore.CheckResult{
+				Errors: 1, Problems: []core.Problem{coverageProblem},
+			},
+			wantCode: "coverage-incomplete", wantSuffix: "coverage gap: notes.txt unattested",
+		},
+		"evidence errors suppress the coverage refusal": {
+			check: &recordcore.CheckResult{
+				Evidence: &recordcore.EvidenceCheck{Errors: 1}, Errors: 1, Problems: []core.Problem{coverageProblem},
+			},
+		},
+		"a second error is not only coverage": {
+			check: &recordcore.CheckResult{
+				Errors: 2, Problems: []core.Problem{coverageProblem, otherProblem},
+			},
+		},
+		"no problems": {check: &recordcore.CheckResult{Evidence: &recordcore.EvidenceCheck{}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkCoverageRefusal(t, tc.check, tc.wantCode, tc.wantSuffix)
+		})
+	}
+}
+
+func checkCoverageRefusal(t *testing.T, check *recordcore.CheckResult, wantCode, wantSuffix string) {
+	t.Helper()
+	ref := coverageRefusal(*check, "")
+	if wantCode == "" {
+		if ref != nil {
+			t.Fatalf("refusal = %v, want none", ref)
+		}
+		return
+	}
+	if ref == nil || ref.Code != wantCode || !strings.HasSuffix(ref.Message, wantSuffix) {
+		t.Fatalf("refusal = %v, want %s ending %q", ref, wantCode, wantSuffix)
+	}
+}
+
 func TestCoverageIncompleteGapJoinsTheCappedList(t *testing.T) {
 	t.Parallel()
 	dir := bundleDir(repairFixture(t))

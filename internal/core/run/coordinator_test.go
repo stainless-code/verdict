@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stainless-code/verdict/internal/config"
 	"github.com/stainless-code/verdict/internal/core"
 	"github.com/stainless-code/verdict/internal/evidence"
 	"github.com/stainless-code/verdict/internal/jq"
@@ -973,6 +974,254 @@ func checkAllFailed(t *testing.T, tc *allFailedCase) {
 	if tc.want != "" && (ref == nil || ref.Code != tc.want) {
 		t.Fatalf("refusal = %v, want %s", ref, tc.want)
 	}
+}
+
+func TestCoordinatorStartRefusesCaptureBeforeSpend(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	captured := &config.RunState{Resolved: &config.Resolved{Defaults: config.ResolvedDefaults{
+		Values: config.EffectiveDefaults{Finders: 3},
+	}}}
+	c := &coordinator{st: &state{req: &core.RunRequest{}}, dir: dir}
+	ref := c.start(t.Context(), captured)
+	if ref == nil || ref.Code != "bad-flags" ||
+		ref.Message != "captured finders must be 1 or 2; re-fetch the bundle" {
+		t.Fatalf("start refusal = %v, want the capture refusal bad-flags", ref)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "launcher.json")); !os.IsNotExist(err) {
+		t.Errorf("launcher.json stat = %v, want no manifest published after a refused capture", err)
+	}
+}
+
+func TestValidateAggregateNeverApprovesARefusal(t *testing.T) {
+	req, commander := completedExecution(t)
+	dir := commander.dir
+	base := readPhaseObject(t, filepath.Join(dir, "review.json"))
+	for _, tc := range []validateAggregateCase{
+		{
+			name:   "happy aggregate reaches the gate aggregated",
+			mutate: func(*jq.Obj) {},
+		},
+		{
+			name: "bundle check refusal propagates",
+			mutate: func(review *jq.Obj) {
+				review.Set("suppressed", "not-an-array")
+			},
+			wantCode: "bad-suppression", wantMessage: "suppressed must be an array",
+		},
+		{
+			name:            "coverage refusal propagates",
+			requireCoverage: true,
+			mutate: func(review *jq.Obj) {
+				review.Delete("coverage")
+			},
+			wantCode: "coverage-incomplete", wantMessage: msgNoCoverage,
+		},
+		{
+			name: "shape refusal propagates", mutate: bogusSeverityFinding,
+			wantCode: "bad-review-input", wantMessage: "problem(s)",
+		},
+		{
+			name: "insufficient evidence refusal propagates",
+			mutate: func(review *jq.Obj) {
+				review.Delete("receipts")
+			},
+			wantCode: "review-insufficient", wantMessage: "evidence error(s)",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkValidateAggregate(t, req, dir, base, tc)
+		})
+	}
+}
+
+type validateAggregateCase struct {
+	mutate          func(*jq.Obj)
+	name            string
+	wantCode        string
+	wantMessage     string
+	requireCoverage bool
+}
+
+func bogusSeverityFinding(review *jq.Obj) {
+	findings := jq.Elements(readcommon.FieldOf(review, "findings"))
+	finding, ok := findings[0].(*jq.Obj)
+	if !ok {
+		return
+	}
+	cloned := finding.Clone()
+	cloned.Set("severity", "bogus")
+	rows := append([]any(nil), findings...)
+	rows[0] = cloned
+	review.Set("findings", rows)
+}
+
+func checkValidateAggregate(t *testing.T, req *core.RunRequest, dir string, base *jq.Obj, tc validateAggregateCase) {
+	t.Helper()
+	review := base.Clone()
+	tc.mutate(review)
+	local := *req
+	local.RequireCoverage = tc.requireCoverage
+	c := &coordinator{
+		st: &state{req: &local}, dir: dir, review: review, failures: []any{},
+		response: &core.RunResponse{
+			Repo: req.Repo, Pr: req.Pr,
+			Data: &core.RunData{Agent: "claude", Bundle: dir},
+		},
+	}
+	ref := c.validateAggregate()
+	if tc.wantCode == "" {
+		assertAggregateAccepted(t, c, ref)
+		return
+	}
+	assertAggregateRefused(t, c, ref, tc)
+}
+
+func assertAggregateAccepted(t *testing.T, c *coordinator, ref *core.RefusalError) {
+	t.Helper()
+	if ref != nil {
+		t.Fatalf("validateAggregate refused: %v", ref)
+	}
+	if want := "record the review with verdict record acme/app local-supersede"; c.response.Next != want {
+		t.Fatalf("next = %q, want %q once the aggregate passes every refusal", c.response.Next, want)
+	}
+}
+
+func assertAggregateRefused(t *testing.T, c *coordinator, ref *core.RefusalError, tc validateAggregateCase) {
+	t.Helper()
+	if ref == nil || ref.Code != tc.wantCode || !strings.Contains(ref.Message, tc.wantMessage) {
+		t.Fatalf("refusal = %v, want %s containing %q", ref, tc.wantCode, tc.wantMessage)
+	}
+	if c.response.Next != "" {
+		t.Errorf("next = %q, want no aggregation behind a refusal", c.response.Next)
+	}
+}
+
+func TestRecordDiscoveriesKeepsTheLastResponse(t *testing.T) {
+	t.Parallel()
+	respA := &core.RunResponse{Repo: "a"}
+	respB := &core.RunResponse{Repo: "b"}
+	t.Run("last non-nil wins", func(t *testing.T) {
+		t.Parallel()
+		checkRecordDiscoveries(t, []*core.RunResponse{respA, nil, respB}, respB)
+	})
+	t.Run("trailing nil keeps the earlier response", func(t *testing.T) {
+		t.Parallel()
+		checkRecordDiscoveries(t, []*core.RunResponse{respA, nil}, respA)
+	})
+	t.Run("only nil leaves none", func(t *testing.T) {
+		t.Parallel()
+		checkRecordDiscoveries(t, []*core.RunResponse{nil, nil}, nil)
+	})
+}
+
+func checkRecordDiscoveries(t *testing.T, responses []*core.RunResponse, want *core.RunResponse) {
+	t.Helper()
+	outcomes := make([]discoveryOutcome, len(responses))
+	for i, resp := range responses {
+		outcomes[i].response = resp
+	}
+	c := &coordinator{reviews: make([]*jq.Obj, len(responses)), failures: []any{}}
+	if ref := c.recordDiscoveries(outcomes, make([]bool, len(responses))); ref != nil {
+		t.Fatalf("recordDiscoveries refused: %v", ref)
+	}
+	if c.response != want {
+		t.Errorf("response = %+v, want %+v", c.response, want)
+	}
+}
+
+func driftedSnapshot(t *testing.T, dir string) executionSnapshot {
+	t.Helper()
+	writeUnder(t, dir, "full.diff", fixtureDiff)
+	return executionSnapshot{"full.diff": strings.Repeat("0", 64)}
+}
+
+func TestCheckpointReturnsTheCheckRefusalBeforePhaseLinks(t *testing.T) {
+	t.Parallel()
+	t.Run("drifted snapshot refusal wins over clean links", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		c := &coordinator{dir: dir, snapshot: driftedSnapshot(t, dir)}
+		clean := t.TempDir()
+		writeUnder(t, clean, "review.json", "{}\n")
+		ref := c.checkpoint(clean)()
+		if ref == nil || ref.Code != "stale-review-artifact" ||
+			ref.Message != "execution snapshot changed: full.diff" {
+			t.Fatalf("checkpoint refusal = %v, want the snapshot drift refusal", ref)
+		}
+	})
+	t.Run("clean snapshot still rejects unsafe phase links", func(t *testing.T) {
+		t.Parallel()
+		c := &coordinator{dir: t.TempDir(), snapshot: executionSnapshot{}}
+		ref := c.checkpoint(filepath.Join(t.TempDir(), "missing-phase"))()
+		if ref == nil || ref.Code != "agent-record-failed" ||
+			ref.Message != "phase contains an unsafe artifact" {
+			t.Fatalf("checkpoint refusal = %v, want the unsafe phase links refusal", ref)
+		}
+	})
+}
+
+func TestMergeCrossReturnsFatalOtherwiseChecksDrift(t *testing.T) {
+	t.Parallel()
+	t.Run("fatal outcome reaches the caller", func(t *testing.T) {
+		t.Parallel()
+		c := &coordinator{
+			st: &state{req: &core.RunRequest{}}, dir: t.TempDir(),
+			snapshot: executionSnapshot{}, binding: jq.NewObj(), failures: []any{},
+		}
+		fatal := &core.RefusalError{Code: "agent-record-failed", Message: "cross launch broke"}
+		ref := c.mergeCross(t.Context(), []crossOutcome{{ref: fatal}})
+		if ref != fatal {
+			t.Fatalf("mergeCross refusal = %v, want the fatal outcome %v", ref, fatal)
+		}
+	})
+	t.Run("clean outcomes still face the snapshot check", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		c := &coordinator{
+			st: &state{req: &core.RunRequest{}}, dir: dir,
+			snapshot: driftedSnapshot(t, dir), binding: jq.NewObj(), failures: []any{},
+		}
+		ref := c.mergeCross(t.Context(), []crossOutcome{{}})
+		if ref == nil || ref.Code != "stale-review-artifact" ||
+			ref.Message != "execution snapshot changed: full.diff" {
+			t.Fatalf("mergeCross refusal = %v, want the snapshot drift refusal", ref)
+		}
+	})
+}
+
+func recordCrossOutcome(t *testing.T, outcomeRef *core.RefusalError, blockManifest bool) *core.RefusalError {
+	t.Helper()
+	dir := t.TempDir()
+	if blockManifest {
+		if err := os.Mkdir(filepath.Join(dir, "launcher.json"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &coordinator{
+		st: &state{req: &core.RunRequest{}}, dir: dir,
+		record: jq.NewObj("schema_version", "2"), binding: jq.NewObj(), failures: []any{},
+	}
+	return c.recordCross([]crossOutcome{{ref: outcomeRef}})
+}
+
+func TestRecordCrossPersistRefusalWinsOverOutcome(t *testing.T) {
+	t.Parallel()
+	outcomeRef := &core.RefusalError{Code: "outcome-refused", Message: "the cross outcome broke"}
+	t.Run("persist failure is the refusal", func(t *testing.T) {
+		t.Parallel()
+		ref := recordCrossOutcome(t, outcomeRef, true)
+		if ref == nil || ref.Code != "agent-record-failed" ||
+			ref.Message != "cannot write execution artifact: launcher.json" {
+			t.Fatalf("recordCross refusal = %v, want the persist failure", ref)
+		}
+	})
+	t.Run("persist success keeps the outcome refusal", func(t *testing.T) {
+		t.Parallel()
+		if ref := recordCrossOutcome(t, outcomeRef, false); ref != outcomeRef {
+			t.Fatalf("recordCross refusal = %v, want the outcome refusal %v", ref, outcomeRef)
+		}
+	})
 }
 
 // SimulatesProcesses marks a test double: it starts no host process,
