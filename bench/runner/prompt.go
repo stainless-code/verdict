@@ -13,9 +13,6 @@ import (
 	"github.com/stainless-code/verdict/internal/jq"
 )
 
-// The agent prompt is the shipped one: the trusted half is whatever the binary
-// renders for `fetch-local --show-prompts`, and each case appends one nonce
-// fence per bundle file.
 const (
 	prefixName       = "prefix"
 	prefixDir        = "prompt-prefix"
@@ -43,8 +40,6 @@ const (
 	controlsDirName  = "controls"
 )
 
-// promptFiles are the four trusted files every agent prompt opens with, in
-// the order the tool concatenates them.
 var promptFiles = []string{"PROCEDURE.md", "prompts/system.md", "prompts/review.md"}
 
 // fenceLine matches the tool's untrusted-region header. The prompt files quote
@@ -52,9 +47,6 @@ var promptFiles = []string{"PROCEDURE.md", "prompts/system.md", "prompts/review.
 // needs a real hex nonce and a whole line.
 var fenceLine = regexp.MustCompile(`^<<<UNTRUSTED nonce=[0-9a-f]{16} source=\S+>>>$`)
 
-// splitTrustedPrefix cuts a rendered dump at its first fence: everything before
-// it is trusted instruction, and its nonce is the one the tool put in the
-// boundary text.
 func splitTrustedPrefix(dump string) (string, string, error) {
 	offset := 0
 	for line := range strings.SplitSeq(dump, "\n") {
@@ -70,8 +62,6 @@ func splitTrustedPrefix(dump string) (string, string, error) {
 	return "", "", jq.NewErr("prompt dump: no untrusted fence to cut at")
 }
 
-// fence wraps one bundle file the way the tool does, adding the newline a file
-// without one needs before the closing marker.
 func fence(nonce, source string, body []byte) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, fenceHeader, nonce, source)
@@ -83,9 +73,6 @@ func fence(nonce, source string, body []byte) string {
 	return sb.String()
 }
 
-// toolFreeBanner opens every derived bench prompt. It carries the tool-free
-// contract — including the no-tools statement every adapter inherits — so a
-// sample never has to infer it from the tool-bearing workflow below.
 const toolFreeBanner = `# Bench tool-free contract
 
 This is a single-shot bench sample. You have no tools: no shell, no file
@@ -98,8 +85,6 @@ final message must be exactly one review.json document and nothing else.
 
 `
 
-// toolFreeSteps replaces the tool-bearing workflow steps with their read-only
-// form.
 const (
 	toolFreeCheckout = "2. **Read the fenced bundle.** The prompt already carries everything you may read: " +
 		"the fenced metadata and diff below the trust boundary. Do not run `verdict fetch`, `verdict ready`, " +
@@ -126,9 +111,6 @@ const (
 	toolFreeCoverageTail = "   A partial attestation warns once"
 )
 
-// toToolFreePrefix derives the tool-free bench prompt from the rendered
-// trusted prefix. The shipped workflow stays the source of truth; the bench
-// keeps no second copy.
 func toToolFreePrefix(prefix string) (string, error) {
 	out := prefix
 	var err error
@@ -152,7 +134,6 @@ func toToolFreePrefix(prefix string) (string, error) {
 	return toolFreeBanner + out, nil
 }
 
-// replaceRange swaps the span from start up to (not including) end.
 func replaceRange(s, start, end, repl string) (string, error) {
 	i := strings.Index(s, start)
 	if i < 0 {
@@ -165,7 +146,6 @@ func replaceRange(s, start, end, repl string) (string, error) {
 	return s[:i] + repl + s[i+len(start)+j:], nil
 }
 
-// replaceOnce swaps one anchored sentence.
 func replaceOnce(s, old, repl, anchor string) (string, error) {
 	if !strings.Contains(s, old) {
 		return "", jq.NewErrf("transform anchor missing: %s", anchor)
@@ -173,15 +153,11 @@ func replaceOnce(s, old, repl, anchor string) (string, error) {
 	return strings.Replace(s, old, repl, 1), nil
 }
 
-// hashPrompt pins what one sample read: the shipped bytes and the derived
-// bytes together, so either side moving changes the pin.
 func hashPrompt(shipped, prompt string) string {
 	sum := sha256.Sum256([]byte(shipped + "\x00" + prompt))
 	return hex.EncodeToString(sum[:])
 }
 
-// assemblePrompt renders one case's prompt: the trusted prefix, the bundle
-// meta, then the diff the review is scored against.
 func assemblePrompt(prefix, nonce string, source, diff []byte) string {
 	var sb strings.Builder
 	sb.WriteString(prefix)
@@ -210,8 +186,6 @@ func copyPrompts(root, destRoot string) error {
 	return nil
 }
 
-// shaHexLen is a git sha's length: the synthetic shas must look like a real
-// head and base to every reader downstream.
 const shaHexLen = 40
 
 // caseSource stamps the commit pair a bundle records. A real case names the

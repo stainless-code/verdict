@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(dirname "$0")"
 # shellcheck source=../lib/common.sh

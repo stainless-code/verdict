@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# index callers: the Go index builds from a tree, answers exact and lexical
-# call sites, warns when the queried tree is stale, and refuses a truncated
-# shard. Stdlib parsing only; no network.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -74,8 +70,6 @@ assert_file_grep "human output names both call sites" "$EVAL_OUT" '^a/a.go:6 cal
 assert_file_grep "human output names the lexical site" "$EVAL_OUT" '^b/b.go:6 call (lexical)$'
 assert_file_nogrep "the non-importing same-named local is absent" "$EVAL_OUT" '^c/c.go:'
 
-# One new commit makes HEAD's tree unindexed: the old tree still answers, marks
-# itself stale, and warns with both tree ids.
 (
   cd "$EVAL_SANDBOX" || exit 99
   printf 'package a\n\nfunc Target() {}\n\nfunc Caller() {\n\tTarget()\n}\n\nfunc Second() {\n\tTarget()\n}\n' >a/a.go
@@ -90,9 +84,6 @@ assert_json_field "the answer is marked stale" true '.data.index.stale'
 assert_json_field "the stale warning is in warnings" "1" \
   '[.warnings[] | select(test("built for .*HEAD is"))] | length'
 
-# A truncated shard refuses instead of reading as an empty index. Truncate
-# every shard: the store also holds the old tree's shards, which a HEAD build
-# never reads, and find's order differs per filesystem.
 find "$EVAL_SANDBOX/.verdict/index/shards" -name '*.json' -exec sh -c 'head -c 5 /dev/zero >"$1"' _ {} \;
 run_review index build --json
 assert_exit "truncated shard refuses" 1

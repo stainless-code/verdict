@@ -1,16 +1,9 @@
 #!/usr/bin/env bash
-#
-# The release's TypeScript client: compiled without any credential, taken by the
-# release only as the files its sources compile to and before anything that
-# cannot be undone, and published by a release run that installs and compiles
-# nothing itself.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
 . "$HERE/../lib/common.sh"
 
-# A copy root holds only what the stages read; every tool they would launch is a
-# stub that logs its argv and which tokens it was handed.
 COPY="$EVAL_SANDBOX/client-release"
 LOG="$COPY/calls.log"
 mkdir -p "$COPY/scripts" "$COPY/release" "$COPY/bin" "$COPY/node_modules/.bin" "$COPY/vsix" \
@@ -50,11 +43,8 @@ stub "$COPY/bin/gh" gh "case \"\$*\" in
 esac"
 stub "$COPY/bin/goreleaser" goreleaser
 stub "$COPY/bin/bun" bun
-# No version is on the registry, so the npm stage publishes.
 stub "$COPY/bin/npm" npm
 stub "$COPY/node_modules/.bin/changeset" changeset
-# The compiler writes what the sources compile to; $COPY/tsc-extra makes it
-# write one file more.
 stub "$COPY/clients/ts/node_modules/.bin/tsc" tsc "out=''
 while [ \$# -gt 0 ]; do
   if [ \"\$1\" = --outDir ]; then out=\"\$2\"; fi
@@ -97,8 +87,6 @@ run_stage() { # $1 = stage, $2... = extra environment
   set -e
 }
 
-# Leg 1 — the client is compiled without any credential, into the directory the
-# job uploads, and nothing is written to GitHub.
 BUILT="$COPY/built"
 run_stage client VERDICT_CLIENT_DIR="$BUILT"
 assert_exit "the client stage builds" 0
@@ -110,15 +98,12 @@ assert_file_grep "the compiler install held no credential" "$LOG" \
 assert_file_grep "the compiler held no credential" "$LOG" "^tsc -p clients/ts/tsconfig\.json --outDir $BUILT \[\]\$" -E
 assert_file_nogrep "the client stage writes and publishes nowhere" "$LOG" '^(gh|git|npm|publish-npm) ' -E
 
-# Leg 2 — a compiler output the release would refuse fails the build job first.
 : >"$COPY/tsc-extra"
 run_stage client VERDICT_CLIENT_DIR="$COPY/surprised"
 assert_exit "an unexpected compiled file fails the build" 1
 assert_file_grep "the refusal names the directory" "$EVAL_ERR" "$COPY/surprised"
 rm "$COPY/tsc-extra"
 
-# Leg 3 — the release takes the directory only when it holds exactly those
-# regular files, and neither pushes the tag nor publishes otherwise.
 variant() { # $1 = name; leaves a copy of the good directory
   rm -rf "${COPY:?}/$1"
   cp -R "$BUILT" "$COPY/$1"
@@ -156,8 +141,6 @@ assert_exit "the whole release refuses a bad client first" 1
 assert_file_nogrep "nothing was tagged, released or published" "$LOG" \
   '^(changeset|git( -c [^ ]+)* push|gh|publish-npm|goreleaser release) ' -E
 
-# Leg 4 — the whole release run, as the release job starts it, publishes the
-# handed-over client and runs no package manager or compiler.
 printf '%s\trefs/tags/v9.9.9^{}\n' "$HEAD_SHA" >"$COPY/tagged"
 : >"$COPY/body"
 run_stage all VERDICT_CLIENT_DIR="$BUILT"

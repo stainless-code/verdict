@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# GitLab is a shipped fetch+post host: fetch builds the whole MR bundle through
-# `glab` reads, and `post --dry-run` renders the same discussions a real post
-# would write. Every glab call is a registered stub argv, so the case fails the
-# moment the product shells something the stub does not model.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -25,7 +20,6 @@ hoststub_route glab "api projects/4242/merge_requests/$PR/diffs --paginate" "$FI
 hoststub_route glab "mr diff $PR -R acme/app --raw" "$FIX/full.diff"
 hoststub_route glab "api projects/4242/merge_requests/$PR/notes?per_page=100&page=1" "$FIX/notes.json"
 hoststub_route glab "api projects/4242/merge_requests/$PR/discussions?per_page=100&page=1" "$FIX/discussions.json"
-# post pins every call to the host its bundle was fetched from (gitlab.example).
 hoststub_route glab "api --hostname gitlab.example projects/acme%2Fapp/merge_requests/$PR" "$FIX/MR.json"
 
 run_review fetch acme/app "$PR" --provider gitlab --json
@@ -85,7 +79,6 @@ assert_file_eq "every glab call is a registered argv in order" "$FIX/expected-ar
 assert_eq "the dry run adds one live-SHA read" 7 "$(hoststub_count glab)"
 hoststub_assert_all_routed
 
-# Exercise the real CLI against a host that accepts one discussion, then fails.
 export RECOVERY_STATE="$EVAL_SANDBOX/recovery"
 mkdir -p "$RECOVERY_STATE"
 mv "$EVAL_STUBBIN/glab" "$EVAL_STUBBIN/glab-read"
@@ -131,7 +124,6 @@ chmod +x "$EVAL_STUBBIN/glab"
 eval_write_review "$PR" <<'EOF'
 {"schema_version":"1","body":"> ⚠️ Two issues.","approved":false,"comments":[{"path":"notes.txt","line":2,"body":"First recovery finding needs a fix."},{"path":"notes.txt","line":2,"body":"Second recovery finding needs a fix."}]}
 EOF
-# Existing fetched findings are unrelated to this recovery scenario.
 printf '[]\n' >"$DIR/inline.json"
 printf '[]\n' >"$DIR/reviews.json"
 printf '[]\n' >"$DIR/findings.json"

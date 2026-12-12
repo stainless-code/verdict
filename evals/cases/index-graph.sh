@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-#
-# index graph: tests-for, co-changed, and owners answer from the built index
-# and the git objects, not the worktree. Candidate tests cover all four via
-# kinds with their import hops (a depth-2 transitive hit, and --depth 1 hiding
-# and counting it), co-change rows carry literal counts and jaccard with an
-# echoed window, the CODEOWNERS last match wins, an uncommitted CODEOWNERS edit
-# changes nothing, and a co-changed query on a checkout with no index store
-# writes nothing at all. No network.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -118,8 +110,6 @@ assert_json_field "owners kind" "owners" '.data.kind'
 assert_json_field "last matching rule wins" "@go-owner" '[.data.target.owners[]] | join(",")'
 assert_json_field "owners source" ".github/CODEOWNERS" '.data.target.owners_source'
 
-# An uncommitted edit to the worktree copy changes nothing: owners read the
-# tree's blob.
 printf '* @worktree\n' >"$EVAL_SANDBOX/.github/CODEOWNERS"
 run_review index owners a/a.go --json
 assert_exit "owners after a worktree edit exits 0" 0
@@ -141,7 +131,6 @@ assert_exit "human co-changed exits 0" 0
 assert_file_grep "human names the first partner" "$EVAL_OUT" '^b/b_test.go 3 commit(s) jaccard 0.75$'
 assert_file_grep "human names the second partner" "$EVAL_OUT" '^c/c_test.go 2 commit(s) jaccard 0.5$'
 
-# The window cache is deterministic bytes: deleting it and re-running writes
 # the same file.
 # awk drains find's output; `head -n 1` exits early and pipefail would abort on
 # find's SIGPIPE (STA-378).
@@ -174,8 +163,6 @@ run_review index owners nope.go --json
 assert_exit "an unknown owner path refuses" 1
 assert_refusal "owners names the refusal code" "bad-flags"
 
-# A query creates nothing: with no .verdict at all, co-changed answers from git
-# and leaves the checkout as it found it.
 rm -rf "$EVAL_SANDBOX/.verdict"
 run_review index co-changed a/a.go --json
 assert_exit "co-changed without an index store exits 0" 0

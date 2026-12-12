@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -127,11 +126,6 @@ if cmp -s "$EVAL_SANDBOX/cman-concat.diff" "$BUNDLE/full.diff"; then
 else
   bad "chunk concat differs from full.diff"
 fi
-# Every chunk payload lists its sections in the order its manifest entry names
-# them: chunk membership follows the semantic file order (package, then
-# implementation and test stem), so the payload is the checklist, not the diff's
-# own order. Each section is carried byte-identically; chunk-coverage grades the
-# hunks and chunk-envelope the fenced assembly.
 order_bad=0
 while IFS= read -r cname; do
   [ -n "$cname" ] || continue
@@ -228,7 +222,6 @@ fi
 (
   cd "$EVAL_SANDBOX" || exit 99
   git checkout -q -- $CMAN_FILES
-  # One line over the cap: the single-file input that cannot be sliced.
   awk 'BEGIN{for(i=0;i<16000;i++) printf "base %06d padding padding padding padding ", i; print ""}' > cman-huge.txt
   git add cman-huge.txt
   git commit -qm cman-huge-base 2>/dev/null || true

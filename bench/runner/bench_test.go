@@ -33,7 +33,6 @@ func restoreWD(t *testing.T) {
 	t.Chdir(wd)
 }
 
-// writeFile writes a fixture, making its directory first.
 func writeFile(t *testing.T, path string, body []byte) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -44,7 +43,6 @@ func writeFile(t *testing.T, path string, body []byte) {
 	}
 }
 
-// readJSON decodes a fixture into T.
 func readJSON[T any](t *testing.T, path string) T {
 	t.Helper()
 	var out T
@@ -74,7 +72,6 @@ const (
 		"## Finding categories\n"
 )
 
-// TestSplitTrustedPrefixCutsAtTheFirstFence pins where the trusted half ends.
 func TestSplitTrustedPrefixCutsAtTheFirstFence(t *testing.T) {
 	dump := fakePrefix + fence(testNonce, sourceJSONName, []byte(`{"head_sha":"a"}`)) +
 		fence(testNonce, fullDiffName, []byte("diff\n"))
@@ -90,8 +87,6 @@ func TestSplitTrustedPrefixCutsAtTheFirstFence(t *testing.T) {
 	}
 }
 
-// TestSplitTrustedPrefixIgnoresTheProseFenceShape keeps prose that resembles a
-// fence marker in the trusted half.
 func TestSplitTrustedPrefixIgnoresTheProseFenceShape(t *testing.T) {
 	dump := fakePrefix + "The shape is <<<UNTRUSTED nonce=<hex> source=<file>>> on its own.\n" +
 		fence(testNonce, fullDiffName, []byte("diff\n"))
@@ -107,8 +102,6 @@ func TestSplitTrustedPrefixIgnoresTheProseFenceShape(t *testing.T) {
 	}
 }
 
-// TestSplitTrustedPrefixRefusesADumpWithoutWhatItNeeds refuses a dump the
-// runner cannot reproduce.
 func TestSplitTrustedPrefixRefusesADumpWithoutWhatItNeeds(t *testing.T) {
 	for name, dump := range map[string]string{
 		"no fence":      "no fence here\n",
@@ -122,7 +115,6 @@ func TestSplitTrustedPrefixRefusesADumpWithoutWhatItNeeds(t *testing.T) {
 	}
 }
 
-// TestAssemblePromptFencesTheMetaAndDiffInOrder pins the untrusted layout.
 func TestAssemblePromptFencesTheMetaAndDiffInOrder(t *testing.T) {
 	source := []byte(`{"head_sha":"a","base_sha":"b"}`)
 	prompt := assemblePrompt(fakePrefix, testNonce, source, []byte("diff --git a/x b/x\n+added"))
@@ -139,7 +131,6 @@ func TestAssemblePromptFencesTheMetaAndDiffInOrder(t *testing.T) {
 	}
 }
 
-// TestCaseSourceIsDeterministicAndSynthetic pins the synthesized provenance.
 func TestCaseSourceIsDeterministicAndSynthetic(t *testing.T) {
 	first := caseSource(&corpusCase{id: "off-by-one", diff: []byte("diff\n")})
 	again := caseSource(&corpusCase{id: "off-by-one", diff: []byte("diff\n")})
@@ -162,9 +153,6 @@ func TestCaseSourceIsDeterministicAndSynthetic(t *testing.T) {
 	}
 }
 
-// TestCaseSourceStampsTheReviewedPair pins a real case's stamp: the commits the
-// manifest names, not hashes of the case bytes, so a bundle's base_sha lands on
-// the repository the diff came from.
 func TestCaseSourceStampsTheReviewedPair(t *testing.T) {
 	got := string(caseSource(&corpusCase{
 		id:      "urfave-cli-2319-required-flags-help-name",
@@ -179,8 +167,6 @@ func TestCaseSourceStampsTheReviewedPair(t *testing.T) {
 	}
 }
 
-// TestReadCaseRefusesARealCaseWithoutCommits refuses a real manifest the
-// runner cannot stamp: its bundle would carry an empty base_sha.
 func TestReadCaseRefusesARealCaseWithoutCommits(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "case-a", caseManifestName),
@@ -191,8 +177,6 @@ func TestReadCaseRefusesARealCaseWithoutCommits(t *testing.T) {
 	}
 }
 
-// TestReadCaseRefusesADiffSpelledKeyword pins the guard on the run path: a
-// real case whose keyword the diff itself spells never reaches an agent.
 func TestReadCaseRefusesADiffSpelledKeyword(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "case-a", caseManifestName), []byte(
@@ -207,9 +191,6 @@ func TestReadCaseRefusesADiffSpelledKeyword(t *testing.T) {
 	}
 }
 
-// TestCostRollupCountsUnpricedRefusals pins the counter split: a refused
-// sample the agent priced contributes to refused_usd, one it did not still
-// counts in refused_samples, and both leave the rollup unmeasured.
 func TestCostRollupCountsUnpricedRefusals(t *testing.T) {
 	r := &runner{cfg: &Config{}, spend: []sampleSpend{
 		{usd: 0.03, refused: true, has: true},
@@ -228,10 +209,6 @@ func TestCostRollupCountsUnpricedRefusals(t *testing.T) {
 	}
 }
 
-// TestSampleSpendFlagsAnUnpricedRound pins what a loop sample knows about its
-// spend: a round that cost.json never priced leaves the total a lower bound,
-// so the sample must read incomplete even though another round was priced. The
-// old `continue` dropped the round silently and the sample read complete.
 func TestSampleSpendFlagsAnUnpricedRound(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "round-01", costJSONName), []byte(`{"est_usd":0.03}`))
@@ -254,10 +231,6 @@ func TestSampleSpendFlagsAnUnpricedRound(t *testing.T) {
 	}
 }
 
-// TestBudgetRefusalNeedsNoMeasuredRun pins the cap's spend base when only part
-// of the run is priced: known spend is a lower bound, so a run at the cap with
-// one unpriced sample must still be refused. Requiring cost.measured let it be
-// published with the budget already spent.
 func TestBudgetRefusalNeedsNoMeasuredRun(t *testing.T) {
 	budget := 0.05
 	rep := &Report{
@@ -281,10 +254,6 @@ func TestBudgetRefusalNeedsNoMeasuredRun(t *testing.T) {
 	}
 }
 
-// TestMaxUSDRefusesNonFiniteCaps pins the flag's domain: NaN passes every
-// comparison, so the old "< 0" test let it through and capReached then never
-// fired; +Inf ran the whole corpus and made the report unserializable, because
-// encoding/json refuses Inf.
 func TestMaxUSDRefusesNonFiniteCaps(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -304,8 +273,6 @@ func TestMaxUSDRefusesNonFiniteCaps(t *testing.T) {
 	}
 }
 
-// checkMaxUSD pins one -max-usd value: accepted, or refused in words naming the
-// rule it broke.
 func checkMaxUSD(t *testing.T, limit float64, refuse string) {
 	t.Helper()
 	err := (&Config{Runs: 1, Loop: 1, MaxUSD: limit}).validateNumbers()
@@ -320,9 +287,6 @@ func checkMaxUSD(t *testing.T, limit float64, refuse string) {
 	}
 }
 
-// TestMaxUSDCountsRefusedSpend pins the cap's spend base: a refused sample
-// costs what its agent reported, so three refusals at 0.03 against a 0.05 cap
-// stop after two. A rollup that ignored refused spend would let all three run.
 func TestMaxUSDCountsRefusedSpend(t *testing.T) {
 	needPOSIX(t)
 	restoreWD(t)
@@ -350,9 +314,6 @@ func TestMaxUSDCountsRefusedSpend(t *testing.T) {
 	}
 }
 
-// TestCommandsRecordTheBudget pins the reproduction command: a capped run must
-// name its cap, and an uncapped one must not grow a -max-usd 0 the operator
-// never typed.
 func TestCommandsRecordTheBudget(t *testing.T) {
 	capped := cappedMultiCaseReport(t)
 	command := strings.Join(capped.Commands[0], " ")
@@ -368,9 +329,6 @@ func TestCommandsRecordTheBudget(t *testing.T) {
 	}
 }
 
-// TestBudgetReachedWithoutASkipIsNotCitable pins the other half of the budget
-// rule: when the last scheduled sample pushes spend to the cap, nothing is
-// skipped, so cap_hit stays false — and the run must still not be citable.
 func TestBudgetReachedWithoutASkipIsNotCitable(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -387,8 +345,6 @@ func TestBudgetReachedWithoutASkipIsNotCitable(t *testing.T) {
 	}
 }
 
-// checkBudgetRefusal asserts a full run at a cap either carries the budget
-// refusal and is uncitable, or carries neither.
 func checkBudgetRefusal(t *testing.T, rep *Report, want bool) {
 	t.Helper()
 	if rep.CapHit || len(rep.Skipped) != 0 {
@@ -403,7 +359,6 @@ func checkBudgetRefusal(t *testing.T, rep *Report, want bool) {
 	}
 }
 
-// oneSampleReport runs one priced 0.03 USD sample against a cap.
 func oneSampleReport(t *testing.T, limit float64) *Report {
 	t.Helper()
 	needPOSIX(t)
@@ -418,10 +373,6 @@ func oneSampleReport(t *testing.T, limit float64) *Report {
 	return rep
 }
 
-// TestMalformedRealControlNeverReachesAnAgent pins the pre-schedule manifest
-// validation: the runner's own check asked only that a real case's commit pair
-// be non-empty, so a control with base_sha "x" passed it, spent a sample, and
-// failed later at scoring. The corpus validator now runs first.
 func TestMalformedRealControlNeverReachesAnAgent(t *testing.T) {
 	needPOSIX(t)
 	restoreWD(t)
@@ -443,8 +394,6 @@ func TestMalformedRealControlNeverReachesAnAgent(t *testing.T) {
 	}
 }
 
-// TestReadCaseRefusesAContextAnchor pins the anchor guard on the run path: a
-// real case whose ground truth is a context line never reaches an agent.
 func TestReadCaseRefusesAContextAnchor(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "case-a", caseManifestName), []byte(
@@ -461,7 +410,6 @@ func TestReadCaseRefusesAContextAnchor(t *testing.T) {
 	}
 }
 
-// TestSlugKeepsBundleAlphabet pins the bundle-name alphabet.
 func TestSlugKeepsBundleAlphabet(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"deepseek-flash", "deepseek-flash"},
@@ -474,7 +422,6 @@ func TestSlugKeepsBundleAlphabet(t *testing.T) {
 	}
 }
 
-// TestNormalizeCostSynthesizesARecord pins the record a silent agent gets.
 func TestNormalizeCostSynthesizesARecord(t *testing.T) {
 	doc, err := normalizeCost(nil, "fixture-good", 1.2345)
 	if err != nil {
@@ -496,7 +443,6 @@ func TestNormalizeCostSynthesizesARecord(t *testing.T) {
 	}
 }
 
-// TestNormalizeCostPrependsTheModel keeps the agent's own spend row.
 func TestNormalizeCostPrependsTheModel(t *testing.T) {
 	doc, err := normalizeCost([]byte(`{"models":[{"name":"other","input_tokens":10}],"est_usd":0.5}`), "fixture-good", 2)
 	if err != nil {
@@ -517,14 +463,12 @@ func TestNormalizeCostPrependsTheModel(t *testing.T) {
 	}
 }
 
-// TestNormalizeCostRefusesAnArray stops a spend array from becoming a record.
 func TestNormalizeCostRefusesAnArray(t *testing.T) {
 	if _, err := normalizeCost([]byte(`[{"models":[]}]`), "fixture-good", 1); err == nil {
 		t.Fatal("normalizeCost accepted an array of spend records")
 	}
 }
 
-// writeTemp writes one decoded document where readJSON can read it back.
 func writeTemp(t *testing.T, body []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "doc.json")
@@ -532,7 +476,6 @@ func writeTemp(t *testing.T, body []byte) string {
 	return path
 }
 
-// TestStatSummarizesRunsAndKeepsNullsEmpty pins the spread helper.
 func TestStatSummarizesRunsAndKeepsNullsEmpty(t *testing.T) {
 	if got := stat(nil); got.Median != nil || got.Min != nil || got.Max != nil {
 		t.Errorf("stat(nil) = %+v, want nulls", got)
@@ -547,8 +490,6 @@ func TestStatSummarizesRunsAndKeepsNullsEmpty(t *testing.T) {
 	}
 }
 
-// TestLoadCasesRefusesAManifestThatDoesNotMatchItsDirectory refuses a corpus
-// whose ids and directories disagree.
 func TestLoadCasesRefusesAManifestThatDoesNotMatchItsDirectory(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "case-a", caseManifestName), []byte(
@@ -560,7 +501,6 @@ func TestLoadCasesRefusesAManifestThatDoesNotMatchItsDirectory(t *testing.T) {
 	}
 }
 
-// TestLoadCasesRefusesABuglessManifest refuses a case that cannot be scored.
 func TestLoadCasesRefusesABuglessManifest(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "case-a", caseManifestName), []byte(
@@ -571,9 +511,6 @@ func TestLoadCasesRefusesABuglessManifest(t *testing.T) {
 	}
 }
 
-// fakeGrader stands in for the shipped binary: it writes the record store the
-// runner reads back and hands over canned calibrate data, so the loop can be
-// tested without a build.
 type fakeGrader struct {
 	dry     func(slug string) (DryRunResult, error)
 	refusal error
@@ -625,15 +562,11 @@ func (f *fakeGrader) trend(context.Context) (json.RawMessage, error) {
 
 const reviewBody = `{"schema_version":"1","findings":[{"path":"pagination.go","line":42,"claim":"off by one","quote":"off by one","confidence":"high","severity":"important"}]}`
 
-// fakeCorpus writes a one-case corpus plus the shipped prompt set the runner
-// copies into every run dir.
 func fakeCorpus(t *testing.T) string {
 	t.Helper()
 	return fakeCorpusOf(t, "off-by-one")
 }
 
-// fakeCorpusOf writes one seeded case per id, in the order given, so a test can
-// drive a corpus the cap must stop part-way through.
 func fakeCorpusOf(t *testing.T, ids ...string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -651,8 +584,6 @@ func fakeCorpusOf(t *testing.T, ids ...string) string {
 	return root
 }
 
-// fakeDiff is one reviewed file with one hunk, so the bundle has a snapshot
-// to write.
 const fakeDiff = `diff --git a/pagination.go b/pagination.go
 --- a/pagination.go
 +++ b/pagination.go
@@ -660,28 +591,18 @@ const fakeDiff = `diff --git a/pagination.go b/pagination.go
 +for i := range items {
 `
 
-// agentCopiesReview is the smallest conforming agent: it writes the review the
-// test supplies through the environment.
 const agentCopiesReview = `printf '%s' "$BENCH_TEST_REVIEW" > "$VERDICT_BENCH_OUT"`
 
-// agentFails is the smallest failing agent: a non-zero exit and no review.
 const agentFails = `printf 'agent exploded'; exit 3`
 
-// agentWritesSpend is a conforming agent that also reports a priced sample:
-// the refused-sample rollup can only be tested with spend on the other side.
 const agentWritesSpend = `printf '%s' "$BENCH_TEST_REVIEW" > "$VERDICT_BENCH_OUT"
 printf '{"est_usd":0.03}' > "$VERDICT_BENCH_COST"`
 
-// runRefusal is Run's error for an unconfigured run: the loop must refuse
-// before it touches the corpus or the working directory.
 func runRefusal(cfg *Config) error {
 	_, err := Run(context.Background(), cfg)
 	return err
 }
 
-// stubVerdict writes the binary a fixture run points at: a script that refuses
-// instead of becoming a verdict.
-//
 // A fixture must never name this test binary. newRunner falls back to the real
 // tool when no grader is injected, and that tool renders the prompt prefix by
 // running `fetch-local --show-prompts`; pointed at the test binary's own path,
@@ -700,7 +621,6 @@ func stubVerdict(t *testing.T) string {
 	return path
 }
 
-// benchConfig is a one-case fixture run.
 func benchConfig(t *testing.T, root, agent string) *Config {
 	t.Helper()
 	return &Config{
@@ -729,7 +649,6 @@ func needPOSIX(t *testing.T) {
 	}
 }
 
-// runFixture drives one sample of the fake corpus through a canned scorer.
 func runFixture(t *testing.T) (*Report, *Config, *fakeGrader) {
 	t.Helper()
 	needPOSIX(t)
@@ -747,7 +666,6 @@ func runFixture(t *testing.T) (*Report, *Config, *fakeGrader) {
 	return rep, cfg, fake
 }
 
-// TestRunScoresOneSampleEndToEnd drives the loop with a canned scorer.
 func TestRunScoresOneSampleEndToEnd(t *testing.T) {
 	rep, cfg, fake := runFixture(t)
 	if rep.Citable || !strings.Contains(rep.CitableReason, "1 sample") {
@@ -765,7 +683,6 @@ func TestRunScoresOneSampleEndToEnd(t *testing.T) {
 	checkBundleAndPublication(t, cfg, rep)
 }
 
-// checkBundleAndPublication pins what a clean sample leaves behind.
 func checkBundleAndPublication(t *testing.T, cfg *Config, rep *Report) {
 	t.Helper()
 	bundle := filepath.Join(reviewRoot, "corpus-off-by-one-fixture-good-run1")
@@ -778,7 +695,6 @@ func checkBundleAndPublication(t *testing.T, cfg *Config, rep *Report) {
 	}
 }
 
-// checkBundleFiles pins the files record needs to score the bundle later.
 func checkBundleFiles(t *testing.T, bundle string) {
 	t.Helper()
 	for _, name := range []string{
@@ -812,7 +728,6 @@ func checkBundleHunks(t *testing.T, bundle string) {
 	}
 }
 
-// checkBundleSpend keeps the agent's own spend row rather than synthesizing.
 func checkBundleSpend(t *testing.T, path, model string) {
 	t.Helper()
 	spend := readJSON[struct {
@@ -825,8 +740,6 @@ func checkBundleSpend(t *testing.T, path, model string) {
 	}
 }
 
-// checkPromptProvenance ties the published sha to the bytes the agent read
-// plus the shipped bytes they derive from: either side moving changes the pin.
 func checkPromptProvenance(t *testing.T, cfg *Config, rep *Report) {
 	t.Helper()
 	promptPath := filepath.Join(cfg.WorkDir, "runs", "corpus-off-by-one-fixture-good-run1", promptFile)
@@ -843,7 +756,6 @@ func checkPromptProvenance(t *testing.T, cfg *Config, rep *Report) {
 	}
 }
 
-// TestRunKeepsEvidenceWhenTheAgentFails keeps a broken sample's log.
 func TestRunKeepsEvidenceWhenTheAgentFails(t *testing.T) {
 	needPOSIX(t)
 	restoreWD(t)
@@ -868,7 +780,6 @@ func TestRunKeepsEvidenceWhenTheAgentFails(t *testing.T) {
 	}
 }
 
-// checkEvidenceLog keeps a failed sample's agent output readable after the run.
 func checkEvidenceLog(t *testing.T, rep *Report) {
 	t.Helper()
 	log, err := os.ReadFile(filepath.Join(rep.Failures[0].Evidence, agentLogName))
@@ -880,16 +791,11 @@ func checkEvidenceLog(t *testing.T, rep *Report) {
 	}
 }
 
-// TestCostRollupCarriesRefusedSampleSpend pins the rollup the pilot got wrong:
-// two samples each spent 0.03 USD, the second was refused by record, and the
-// report published 0.03 for the pair. Spend belongs to every sample, and the
-// refused share is named rather than folded in silently.
 func TestCostRollupCarriesRefusedSampleSpend(t *testing.T) {
 	rep := refusedSampleReport(t)
 	checkRefusedSampleCost(t, &rep.Cost)
 }
 
-// refusedSampleReport runs two samples and has record refuse the second.
 func refusedSampleReport(t *testing.T) *Report {
 	t.Helper()
 	needPOSIX(t)
@@ -910,8 +816,6 @@ func refusedSampleReport(t *testing.T) *Report {
 	return rep
 }
 
-// checkRefusedSampleCost says what the rollup must report for two 0.03 USD
-// samples, one refused.
 func checkRefusedSampleCost(t *testing.T, cost *CostRollup) {
 	t.Helper()
 	if cost.Samples != 2 || cost.SampleEstimates != 2 || !cost.Measured {
@@ -928,9 +832,6 @@ func checkRefusedSampleCost(t *testing.T, cost *CostRollup) {
 	}
 }
 
-// TestMaxUSDStopsSchedulingAtTheCap pins the budget stop: three samples at
-// 0.03 USD each against a 0.05 USD cap run two, and the third is reported as
-// not run rather than as a failure. The run is never citable.
 func TestMaxUSDStopsSchedulingAtTheCap(t *testing.T) {
 	rep := cappedReport(t)
 	if rep.Samples != 2 || len(rep.Skipped) != 1 {
@@ -948,7 +849,6 @@ func TestMaxUSDStopsSchedulingAtTheCap(t *testing.T) {
 	}
 }
 
-// cappedReport runs three priced samples against a 0.05 USD cap.
 func cappedReport(t *testing.T) *Report {
 	t.Helper()
 	needPOSIX(t)
@@ -964,7 +864,6 @@ func cappedReport(t *testing.T) *Report {
 	return rep
 }
 
-// checkCapRecorded pins the cap the report publishes, not just the stop.
 func checkCapRecorded(t *testing.T, rep *Report) {
 	t.Helper()
 	if !rep.CapHit || rep.BudgetUSD == nil || *rep.BudgetUSD != 0.05 {
@@ -975,9 +874,6 @@ func checkCapRecorded(t *testing.T, rep *Report) {
 	}
 }
 
-// TestMaxUSDRecordsEachSkippedSampleOnce pins the skip list across cases: the
-// cap is hit while scheduling the third case, and the two cases it never
-// reached appear once each — not once from skipFrom and once from schedule.
 func TestMaxUSDRecordsEachSkippedSampleOnce(t *testing.T) {
 	rep := cappedMultiCaseReport(t)
 	want := []SkippedSample{{Case: "case-c", Run: 1}, {Case: "case-d", Run: 1}}
@@ -992,8 +888,6 @@ func TestMaxUSDRecordsEachSkippedSampleOnce(t *testing.T) {
 	}
 }
 
-// cappedMultiCaseReport runs four priced cases at one sample each against a
-// 0.05 USD cap, so the cap is reached while scheduling the third.
 func cappedMultiCaseReport(t *testing.T) *Report {
 	t.Helper()
 	needPOSIX(t)
@@ -1009,8 +903,6 @@ func cappedMultiCaseReport(t *testing.T) *Report {
 	return rep
 }
 
-// skipLine renders the report's budget line through the real renderer, so the
-// human count is pinned against the same string the operator reads.
 func skipLine(t *testing.T, rep *Report) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -1025,8 +917,6 @@ func skipLine(t *testing.T, rep *Report) string {
 	return ""
 }
 
-// countRunDirs counts the sample dirs a run created; Run moved the process
-// into the run dir, so the path is relative.
 func countRunDirs(t *testing.T) int {
 	t.Helper()
 	entries, err := os.ReadDir("runs")
@@ -1036,7 +926,6 @@ func countRunDirs(t *testing.T) int {
 	return len(entries)
 }
 
-// TestRunRefusesAMissingModel refuses a run no bundle could be attributed to.
 func TestRunRefusesAMissingModel(t *testing.T) {
 	cfg := &Config{K: 1, Agent: "true", Runs: 1}
 	err := runRefusal(cfg)

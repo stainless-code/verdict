@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# index languages: TypeScript, JavaScript, and Python files are scanned
-# alongside Go, every file publishes its language, and a lexical language
-# resolves only inside its own directory. No network.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -66,8 +65,6 @@ for a in "$@"; do
   prev="$a"
 done
 printf '\n' >> "${FAKE_COSIGN_LOG:-/dev/null}"
-# Mirrors cosign: a claim only matches when the pinned value is passed, so a
-# dropped --certificate-github-workflow-trigger fails every leg here.
 if [ "$trigger" != "${FAKE_CERT_TRIGGER:-push}" ]; then
   echo "Error: no matching CertificateIdentity found, reason: certificate's workflow trigger claim does not match" >&2
   exit 1

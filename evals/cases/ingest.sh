@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# Static-analysis ingestion: competitor-neutral SARIF 2.1.0 over --from sarif,
-# from a file and from stdin, with typed skips, snippet verification, dedupe,
-# refusals, the report --sarif round trip, and the gate reading the result.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -14,8 +10,6 @@ PR=4411
 eval_mk_bundle "$PR"
 bundle_dir="$EVAL_SANDBOX/.verdict/state/$PR"
 
-# The trusted exclusion control names an in-repo path the diff filter removed:
-# a scanner still reports it, and ingest records it withheld, never posted.
 cat > "$bundle_dir/excluded.json" <<'EOF'
 {
   "schema_version": "1",
@@ -188,8 +182,6 @@ else
   bad "ingest data mismatch: $(jq -c '.data' <"$EVAL_OUT" 2>/dev/null)"
 fi
 
-# Every unanchorable result is published with a typed reason, deduplicated by
-# (reason, tool, rule, path, line), and never stored at line 0.
 if [ "$(jq -r '[.data.skipped[] | "\(.reason) \(.path) \(.line)"] | sort | join("; ")' <"$EVAL_OUT")" \
   = "no-location  0; out-of-diff notes.txt 40; path-escapes-repo ../etc/passwd 1; path-escapes-repo file://localhost/etc/passwd 1" ]; then
   good "skipped[] carries the typed reasons, paths, and lines (authority-bearing file:// refused)"
@@ -224,15 +216,12 @@ else
   bad "URI-form entries did not anchor: $(jq -c '[.[] | select(.fingerprint == "fp-windows" or .fingerprint == "fp-file-uri")]' "$bundle_dir/findings.json")"
 fi
 
-# The repeated result folded by signature: 8 results, one signature duplicate,
-# one withheld, four skipped, three merged.
 if [ "$(jq 'length' "$bundle_dir/findings.json")" = "4" ]; then
   good "duplicate result deduped by the stable finding signature"
 else
   bad "expected 4 stored findings, got $(jq 'length' "$bundle_dir/findings.json")"
 fi
 
-# Idempotent re-ingest from stdin.
 EVAL_STATUS=0
 (cd "$EVAL_SANDBOX" && PATH="$EVAL_STUBBIN:$PATH" "$EVAL_CLI" ingest acme/app "$PR" --from sarif - --json < "$sarif1" > "$EVAL_OUT" 2> "$EVAL_ERR") || EVAL_STATUS=$?
 assert_exit "--from sarif - stdin re-ingest exits 0" 0
@@ -246,8 +235,6 @@ else
   bad "re-ingest not idempotent: $(jq -c '.data' <"$EVAL_OUT")"
 fi
 
-# Modified result with the same fingerprint updates in place, and a stale
-# snippet is refused instead of re-pointed.
 sarif2="$EVAL_SANDBOX/scan2.sarif"
 jq '(.runs[0].results[] | select(.ruleId == "go.sec.sql")) |= (.level = "error" | .message.text = "SQL query built from untrusted input, now gated.")' \
   "$sarif1" > "$sarif2"
@@ -277,7 +264,6 @@ else
   bad "snippet mismatch handling: $(jq -c '.data.skipped' <"$EVAL_OUT")"
 fi
 
-# report and trend surface the ingested findings beside model ones.
 run_review report acme/app "$PR" --json
 assert_exit "report exits 0" 0
 if [ "$(jq -r '.data.counts.by_source.tool' <"$EVAL_OUT")" = "3" ] \
@@ -296,7 +282,6 @@ else
   bad "trend by_source mismatch: $(jq -c '.data.by_source' <"$EVAL_OUT")"
 fi
 
-# Round trip: report --sarif fed back through --from sarif adds nothing.
 run_review report acme/app "$PR" --sarif "$EVAL_SANDBOX/roundtrip.sarif" --json
 assert_exit "report --sarif exits 0" 0
 assert_file_grep "report SARIF carries verdict sigs" "$EVAL_SANDBOX/roundtrip.sarif" '"verdict/sig"'
@@ -313,15 +298,11 @@ else
   bad "round-trip mismatch: $(jq -c '.data' <"$EVAL_OUT")"
 fi
 
-# Gate reads the ingested store: the open critical tool finding fails it, the
-# withheld one does not count.
 eval_write_record_evidence "$PR"
 run_review gate acme/app "$PR" --max-severity critical --live skip --coverage warn
 assert_exit "gate fails on the ingested critical finding" 1
 assert_file_grep "gate names the ingested finding" "$EVAL_OUT" "1 open finding(s) at-or-above critical"
 
-# Refusals: unsupported source, the removed --sarif spelling, missing source, malformed, wrong version,
-# oversize stdin, symlinked path. Nothing above wrote through any of them.
 run_review ingest acme/app "$PR" --from yaml "$sarif1" --json
 if [ "$EVAL_STATUS" -ne 0 ] && [ "$(jq -r '.error.code // empty' <"$EVAL_OUT")" = "bad-from" ]; then
   good "unsupported --from format refuses with bad-from"

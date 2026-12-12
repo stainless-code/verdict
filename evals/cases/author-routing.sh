@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# fetch author fingerprint: the advisory author.json. A PR whose body and commits
-# carry a harness fingerprint lands {schema_version, agent, model, confidence,
-# evidence[]} beside the bundle and names it under data.artifacts; the reviewed
-# diff is untouched, nothing warns or blocks, and a fetch that matches no signal
-# writes no file (dropping an earlier claim). No network.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -21,7 +15,6 @@ unset REVIEW_BUDGET_USD REVIEW_MODEL REVIEW_PANEL || true
 EVAL_FIXTURE_HEAD="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 BUNDLE="$EVAL_SANDBOX/.verdict/state/4701"
 
-# The reviewed change and the github origin the provider is inferred from.
 (
   cd "$EVAL_SANDBOX" || exit 99
   git init -q -b main
@@ -42,8 +35,6 @@ index 1111111..2222222 100644
 +func Save() { _ = 1 }
 EOF
 
-# A PR a coding harness opened: the body carries the generated-with line and the
-# commit carries the trailer naming the model.
 cat >"$EVAL_SANDBOX/canned-PR.json" <<EOF
 {"state":"OPEN","headRefOid":"$EVAL_FIXTURE_HEAD","baseRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","title":"Harden the retry budget","body":"## Summary\n\nRetries stop at three per host.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)","headRefName":"sebastian/harden-retry-budget","author":{"login":"teammate"},"files":[{"path":"a/save.go","additions":1,"deletions":1}],"additions":1,"deletions":1,"commits":[{"oid":"a1b2c3d4e5f60718293a4b5c6d7e8f9012345678","messageHeadline":"fetch: cap retries at three","messageBody":"The budget path retried without limit.\n\nCo-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>"}]}
 EOF
@@ -78,8 +69,6 @@ assert_file_grep "the human surface names the fingerprint" "$EVAL_ERR" \
   '^» author: claude \(high confidence\) from 2 signal\(s\) -> .verdict/state/4701/author.json$' "-E"
 assert_json_field "an advisory fingerprint warns about nothing" 0 '.warnings | length'
 
-# Advisory means the review is what it was: the same diff, the same file count,
-# and a next step that never routes on the fingerprint.
 assert_file_eq "the reviewed diff is unchanged" "$EVAL_SANDBOX/canned.diff" "$BUNDLE/full.diff"
 assert_json_field "the reviewed file count is unchanged" 1 '.data.files'
 assert_json_field "the next step feeds the diff, not the fingerprint" "false" \
@@ -89,8 +78,6 @@ assert_json_field "the next step suggests a reviewer from another family" "true"
 assert_file_grep "the human next step carries the same suggestion" "$EVAL_ERR" \
   'next: .*author looks like claude \(high\); a reviewer from another model family is suggested$' "-E"
 
-# A PR carrying no published signal writes no fingerprint, and the earlier claim
-# does not survive the rerun: absent means unknown, never human.
 cat >"$EVAL_SANDBOX/canned-PR.json" <<EOF
 {"state":"OPEN","headRefOid":"$EVAL_FIXTURE_HEAD","baseRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","title":"Harden the retry budget","body":"Retries stop at three per host.\n\nCo-authored-by: Alice <alice@example.com>","headRefName":"sebastian/harden-retry-budget","author":{"login":"teammate"},"files":[{"path":"a/save.go","additions":1,"deletions":1}],"additions":1,"deletions":1,"commits":[{"oid":"a1b2c3d4e5f60718293a4b5c6d7e8f9012345678","messageHeadline":"fetch: cap retries at three","messageBody":"The budget path retried without limit."}]}
 EOF

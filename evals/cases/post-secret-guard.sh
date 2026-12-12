@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -12,8 +11,6 @@ reviews_posts_since() {
   printf '%s' "$n"
 }
 
-# A live stub: the refusal leg must prove zero calls, so every argv is logged
-# and the review POST answers a plausible payload.
 STUB_SAVED="$EVAL_SANDBOX/gh-stub-orig"
 cp "$EVAL_STUBBIN/gh" "$STUB_SAVED"
 restore_stub() { cp "$STUB_SAVED" "$EVAL_STUBBIN/gh"; }
@@ -51,8 +48,6 @@ exit 1
 EOF
 chmod +x "$EVAL_STUBBIN/gh"
 
-# One AWS key id in a finding body: the fixture value is fake and the shape is
-# what the scan recognizes.
 PR=4411
 eval_mk_bundle "$PR"
 eval_write_review "$PR" <<'EOF'
@@ -122,7 +117,6 @@ assert_json_field "post.json records the shape the override let through" "aws-ac
   '.secret_shapes_allowed | join(",")' "$EVAL_SANDBOX/.verdict/state/$PR/post.json"
 assert_eq "the overridden post reached the host once" "1" "$(reviews_posts_since "$m")"
 
-# A review with no secret shape is untouched: no warning, no receipt field.
 PR=4412
 eval_mk_bundle "$PR"
 eval_write_review "$PR" <<'EOF'

@@ -33,8 +33,6 @@ assert_exit 'trusted exclusions fetch' 0
 BUNDLE=.verdict/state/local-silence
 if cmp -s expected.raw.diff "$BUNDLE/full.raw.diff"; then good 'raw bytes preserved'; else bad 'raw bytes changed'; fi
 assert_eq 'ignore receipt' ignore:1 "$(jq -r '.excluded[] | select(.path=="vendor/gen.go") | .rule_id' "$BUNDLE/excluded.json")"
-# STA-478: .env is the built-in secret floor, not a policy default, so it
-# outranks the ignore file even at the trusted base.
 assert_eq 'secret receipt' default:secret "$(jq -r '.excluded[] | select(.path=="vendor/.env") | .rule_id' "$BUNDLE/excluded.json")"
 assert_eq 'secret reason' secret-builtin "$(jq -r '.excluded[] | select(.path=="vendor/.env") | .reason' "$BUNDLE/excluded.json")"
 assert_eq 'attribute receipt' 'attribute:*.gen.go' "$(jq -r '.excluded[] | select(.path=="types.gen.go") | .rule_id' "$BUNDLE/excluded.json")"
@@ -47,10 +45,6 @@ assert_file_grep 'sensitive path survives exclusion' "$BUNDLE/sensitive.txt" 've
 assert_eq 'base exclusions use no host calls' 0 "$(wc -l < "$EVAL_STUBLOG" | tr -d ' ')"
 assert_file_grep 'TOC names receipt' "$BUNDLE/toc.txt" 'vendor/gen.go (ignore:1,'
 cat "$BUNDLE"/chunks/*.diff > concatenated.diff
-# Chunks pack in semantic file order (package directory, then implementation and
-# test pairs), not diff order, so the ordered concatenation no longer equals
-# `full.diff`. The invariant is per section: every file section is carried
-# exactly once, byte for byte, and the preamble is unchanged.
 if python3 - "$BUNDLE/full.diff" concatenated.diff <<'PY'
 import hashlib
 import sys
@@ -91,7 +85,6 @@ assert_exit 'run overrides fetch' 0
 OVERRIDES=.verdict/state/local-overrides
 assert_file_grep 'CLI negation overrides base ignore' "$OVERRIDES/full.diff" 'b/vendor/gen.go'
 assert_file_grep 'no defaults disables attributes' "$OVERRIDES/full.diff" 'b/types.gen.go'
-# STA-478: no negation, and no --no-default-excludes, re-includes a secret.
 assert_file_nogrep 'secret path survives a CLI negation' "$OVERRIDES/full.diff" 'b/vendor/.env'
 assert_eq 'secret floor receipt under negation' default:secret "$(jq -r '.excluded[]|select(.path=="vendor/.env")|.rule_id' "$OVERRIDES/excluded.json")"
 assert_eq 'CLI exclusion receipt' cli:3 "$(jq -r '.excluded[]|select(.path=="notes.txt")|.rule_id' "$OVERRIDES/excluded.json")"

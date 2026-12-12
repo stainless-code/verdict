@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-#
-# Ready, pr-wait, and thread resolve on Bitbucket Cloud, which has no CLI: every
-# read is one `curl` against the reserved host, and every call is a registered
-# stub argv, so the case fails the moment the product shells something the stub
-# does not model. Ready reads the pull request, its merge checks, its statuses,
-# and its comments; a status of an older commit never counts. Resolve checks the
-# signed-in account by uuid and writes one POST.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

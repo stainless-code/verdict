@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# pack list: the three layers resolve in precedence order, an authorized
-# downward override succeeds, an undeclared one refuses pack-conflict, and a
-# missing org path refuses bad-pack. Reads local files only; no host calls.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -17,8 +13,6 @@ export GIT_AUTHOR_NAME=verdict-test
 export GIT_AUTHOR_EMAIL=test@verdict.invalid
 export GIT_COMMITTER_NAME=verdict-test
 export GIT_COMMITTER_EMAIL=test@verdict.invalid
-# GO_HASH is the first 12 hex digits of the shipped verdict/go pack tree hash;
-# a manifest edit moves it, so it pins the curated pack the layer ships.
 GO_HASH="0df05aa03881"
 export HOME="$EVAL_SANDBOX/home"
 mkdir -p "$HOME/.config/verdict"
@@ -76,8 +70,6 @@ assert_file_grep "human line names a curated pack" "$EVAL_OUT" '^builtin  verdic
 assert_file_grep "human line names the org layer" "$EVAL_OUT" '^org      acme/org@2.0.0  source=dir:org-packs  sha256:f9bde8f8e6cd  lenses=scan  rules=no-secrets$'
 assert_file_grep "human line names the repo layer" "$EVAL_OUT" '^repo     acme/repo@0.1.0  source=.verdict/packs/repo  sha256:3807d265381c  lenses=scan,style  rules=repo-style  drift=pack-lock-missing$'
 
-# An undeclared override of a built-in lens refuses pack-conflict and names
-# the exact declaration to add.
 (
   cd "$EVAL_SANDBOX" || exit 99
   printf '%s' '{"schema_version":"1","name":"acme/repo","version":"0.1.0","lenses":[{"id":"perf"}]}' >.verdict/packs/repo/pack.json
@@ -89,7 +81,6 @@ assert_refusal "undeclared override keeps the envelope contract" "pack-conflict"
 assert_json_field "refusal names the replace entry" "1" \
   '[.error.message | select(contains("replace") and contains("verdict/builtin"))] | length'
 
-# Declaring the lower pack authorizes the same override.
 (
   cd "$EVAL_SANDBOX" || exit 99
   printf '%s' '{"schema_version":"1","name":"acme/repo","version":"0.1.0","replace":["verdict/builtin"],"lenses":[{"id":"perf"}]}' >.verdict/packs/repo/pack.json
@@ -100,8 +91,6 @@ assert_envelope "authorized override envelope"
 assert_json_field "repo row still declares perf" "perf" \
   '.data.packs[] | select(.name == "acme/repo") | .lenses | join(",")'
 
-# A listed org path that carries no pack refuses bad-pack instead of reading
-# as an empty layer.
 printf '{"packs":["absent"]}\n' >"$HOME/.config/verdict/settings.json"
 run_review pack list --json
 assert_exit "missing org path refuses" 1

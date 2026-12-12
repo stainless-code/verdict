@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-#
-#
-#   D3  no case is documented twice.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

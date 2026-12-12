@@ -98,7 +98,6 @@ else
   bad "print snippets miss the --read-only argv"
 fi
 
-# --operator is gone: an unknown flag, nothing printed, nothing written.
 set +e
 "$EVAL_CLI" mcp config --agent claude --operator >"$EVAL_SANDBOX/p-out.txt" 2>"$EVAL_SANDBOX/p-err.txt"
 st=$?

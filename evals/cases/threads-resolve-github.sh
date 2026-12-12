@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-#
-# Thread resolve on GitHub: the default closes the self-authored addressed
-# thread, a dry run writes nothing, a second run reads its own result, a human
-# thread named with --thread refuses, a forged-marker thread refuses with
-# --thread and skips by default, an unreadable login refuses before any write,
-# and calibrate sees the resolved state on a follow-up fixture read.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -20,9 +14,6 @@ RECEIPT="$DIR/threads-resolve.json"
 
 hoststub_init gh
 hoststub_prove_dead gh
-# The calibrate join's GraphQL query is multi-line, so it cannot be an exact
-# hoststub route; this stub matches the five argv shapes and logs every call
-# in the same format, so the resolve write is still compared literally.
 cat >"$EVAL_STUBBIN/gh" <<STUB
 #!/usr/bin/env bash
 set -uo pipefail

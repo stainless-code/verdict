@@ -1,9 +1,4 @@
 #!/bin/bash
-#
-#
-#
-#
-#
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,7 +33,6 @@ die() {
   exit 1
 }
 
-# client_files prints the files the client's sources compile to, under $1.
 client_files() {
   local src name
   for src in clients/ts/src/*.ts; do
@@ -62,7 +56,6 @@ require_client() {
   done <<<"$want"
 }
 
-# remote_tag_commit prints the commit origin's $TAG names, or nothing.
 remote_tag_commit() {
   local sha
   sha="$(git ls-remote --tags origin "refs/tags/$TAG^{}" | awk 'NR == 1 { print $1 }')"
@@ -276,9 +269,6 @@ prepare_notes() {
   [ -s "$NOTES_FILE" ] || die "scripts/release-notes.mjs produced no notes for $VERSION"
 }
 
-# live_body prints the published release body. A missing release dies here: a
-# body stage with nothing to attach a changelog to is a broken run, not a
-# no-op.
 live_body() {
   local out
   if out="$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.body // ""' 2>&1)"; then
@@ -293,12 +283,6 @@ live_body() {
   die "gh api release $TAG failed: $out"
 }
 
-# stage_release_body makes the published body the rendered notes and proves
-# it by reading the release back. GoReleaser publishes the assets, but its body
-# path is not dependable: release 0.5.0 went out with a one-byte body while the
-# notes file held 15.9 kB and every step reported success, so the publisher
-# asserts the artifact it can read instead of trusting the pipe that feeds it.
-# An equal body is left untouched, which makes a re-run idempotent.
 stage_release_body() {
   local live want
   detect_release
@@ -447,7 +431,6 @@ stage_client() {
   node clients/ts/scripts/gen-ts-types.mjs --check
   without_secrets bun install --cwd clients/ts --frozen-lockfile --ignore-scripts
   without_secrets clients/ts/node_modules/.bin/tsc -p clients/ts/tsconfig.json --outDir "$VERDICT_CLIENT_DIR"
-  # Graded here too, so a source layout the release would refuse fails first.
   require_client
 }
 
@@ -459,7 +442,6 @@ stage_client() {
 # for an OIDC token.
 stage_vsix() {
   local remote
-  # This runs before the tag exists, so an untagged version is packaged too.
   remote="$(remote_tag_commit)"
   if [ -n "$remote" ] && [ "$remote" != "$(git rev-parse HEAD)" ]; then
     echo "release: $TAG was released from another commit; no $VSIX to package"
@@ -475,7 +457,6 @@ stage_vsix() {
   fi
 }
 
-# verify_vsix proves the .vsix in $1 is the one this commit's release signed.
 # It pins the commit checked out here, not the release's own commit.txt.
 verify_vsix() {
   local checksums bundle identity issuer trigger want got
@@ -501,11 +482,8 @@ verify_vsix() {
   echo "release: $VSIX matches the signed $checksums"
 }
 
-# stage_registries publishes the .vsix the release carries to each registry that
-# has a token: VSCE_PAT for the VS Code Marketplace, OVSX_PAT for Open VSX.
 stage_registries() {
   local failed=""
-  # A Version-PR run reaches this job with a version nobody released.
   if [ "$(remote_tag_commit)" != "$(git rev-parse HEAD)" ]; then
     echo "release: $TAG is not the checked-out commit; no extension to publish"
     return 0
@@ -532,12 +510,10 @@ stage_registries() {
   [ -z "$failed" ] || die "publishing $VSIX failed on:$failed"
 }
 
-# without_oidc hides a job's identity from a step that must not use it.
 without_oidc() {
   env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN "$@"
 }
 
-# without_secrets runs a build step that needs none of the release's credentials.
 without_secrets() {
   without_oidc env -u VSCE_PAT -u OVSX_PAT -u GH_TOKEN -u GITHUB_TOKEN -u TAP_GITHUB_TOKEN "$@"
 }

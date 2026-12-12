@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# `verdict dashboard`'s headless contract: --once draws one plain-text frame
-# from a real bundle (the Overview by default, any tab with --tab; exit 0,
-# 80x24 off a terminal, no escape byte), [repo] narrows the portfolio, the
-# live view refuses without a terminal (dashboard-no-tty, as an envelope
-# under --json), --once has no --json form, and no store moves.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -11,7 +6,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 git -C "$EVAL_SANDBOX" init -q
 eval_mk_bundle 4232
-# One open critical finding and one addressed one: the totals the frame shows.
 jq -cn '[range(2) as $i | {
   kind: "inline", path: "notes.txt", side: "RIGHT", line: ($i + 1), anchored: true,
   body: "A finding body with enough substance to stand.", suggestion: null,

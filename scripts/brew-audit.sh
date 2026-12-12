@@ -1,5 +1,4 @@
 #!/bin/sh
-#
 set -eu
 
 FORMULA="${1:?usage: brew-audit.sh <formula.rb>}"

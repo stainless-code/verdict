@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -78,7 +77,6 @@ if grep -q "fix: ${CRIT:0:8} \\[critical\\] app.txt:2 (pass 1/3" "$EVAL_OUT"; th
 else
   bad "pass line: $(head -c 300 "$EVAL_OUT")"
 fi
-# The finding body is the reviewer's text: it prints one tagged line per line.
 if grep -q "readiness:" "$EVAL_OUT" && grep -q "^finding:$" "$EVAL_OUT" \
   && grep -q "^  | Critical boundary bug" "$EVAL_OUT" \
   && grep -q "anchors: app.txt:2-2" "$EVAL_OUT" && grep -q "instructions:" "$EVAL_OUT" \
@@ -199,8 +197,6 @@ if [ "$EVAL_STATUS" -eq 0 ] \
 else
   bad "PR bundle gave exit $EVAL_STATUS code '$(jq -r '.error.code // empty' <"$EVAL_OUT" 2>/dev/null || true)'"
 fi
-# A checkout on any other commit would patch, diff, and commit against the
-# wrong tree, so the bundle's reviewed head binds every mode.
 eval_pin_head "$PR" "dddddddddddddddddddddddddddddddddddddddd"
 run_review fix acme/app "$PR" --json
 code="$(jq -r '.error.code // empty' <"$EVAL_OUT" 2>/dev/null || true)"

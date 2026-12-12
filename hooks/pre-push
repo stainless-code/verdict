@@ -16,7 +16,6 @@ if [ -t 0 ]; then
   exit 0
 fi
 
-# git hands over one line per pushed ref: local-ref local-sha remote-ref remote-sha.
 refs="$(cat)"
 
 range_paths() {

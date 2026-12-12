@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-#
-# fetch-local --scan: a diff-free review of files rather than a git change.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -17,8 +15,6 @@ unset REVIEW_BUDGET_USD REVIEW_MODEL || true
 STATE="$EVAL_SANDBOX/.verdict/state"
 TREE="$EVAL_SANDBOX/tree"
 
-# A committed, clean tree: every scan below reviews files no git diff names,
-# which is exactly the property --scan exists for.
 (
   cd "$EVAL_SANDBOX" || exit 99
   git init -q 2>/dev/null || true
@@ -49,8 +45,6 @@ else
   bad "the fixture tree is dirty, so the scans would not prove a zero-diff run"
 fi
 
-# Preview first: nothing exists under .verdict yet, so the zero-write claim is
-# about a run that had no state home at all.
 run_review fetch-local acme/app pv --scan tree --preview --json
 assert_exit "a scan preview succeeds" 0
 assert_envelope "scan preview"
@@ -68,7 +62,6 @@ else
 fi
 assert_stream_nogrep "a scan preview writes no done line" "$EVAL_ERR" '^done:'
 
-# A directory operand reviews every regular file beneath it, as added files.
 run_review fetch-local acme/app dir --scan tree --json
 assert_exit "a directory scan succeeds on a clean tree" 0
 assert_envelope "directory scan"
@@ -92,7 +85,6 @@ for artifact in full.diff hunks.tsv toc.txt roles.txt source.json run.json prove
   fi
 done
 
-# A file operand selects exactly that file.
 run_review fetch-local acme/app one --scan tree/app/util.go --json
 assert_exit "a file scan succeeds" 0
 ONEB="$STATE/local-one"
@@ -111,8 +103,6 @@ assert_file_grep "the scanned file is reviewed" "$LINKB/full.diff" '^diff --git 
 assert_file_nogrep "a linked worktree's .git file never reaches full.diff" "$LINKB/full.diff" \
   'gitdir|host/checkout' "-E"
 
-# The withholding floor is a path rule: it applies to a scan exactly as it
-# does to a diff, and its receipt names the built-in rule.
 run_review fetch-local acme/app all --scan tree --json
 assert_exit "a full-tree scan succeeds" 0
 ALLB="$STATE/local-all"
@@ -127,7 +117,6 @@ assert_file_grep "toc.txt receipts the withheld env document" "$ALLB/toc.txt" \
 assert_file_grep "the safe files stay in the review" "$ALLB/full.diff" '^diff --git a/tree/app/util\.go' "-E"
 assert_file_grep "sensitive.txt still flags the secret-adjacent paths" "$ALLB/sensitive.txt" 'tree/\.env' "-E"
 
-# Every selector failure is fail-closed.
 OUTSIDE="$(mktemp -d "${TMPDIR:-/tmp}/verdict-scan-outside.XXXXXX")"
 trap 'rm -rf "$OUTSIDE"' EXIT
 printf 'outside\n' >"$OUTSIDE/outside.txt"
@@ -173,8 +162,6 @@ assert_json_field "the intermediate-link refusal names the link" true \
   '.error.message | test("is a symlink")'
 rm -f "$TREE/linkdir"
 
-# --scan is a selector of its own: it cannot combine with a diff source, an
-# isolated checkout, or a pathspec filter.
 for clash in "--staged" "--range HEAD~1..HEAD" "--base HEAD" "--worktree" "-- tree/app/main.go"; do
   # shellcheck disable=SC2086 # clash is a deliberate argv fragment
   run_review fetch-local acme/app clash --json --scan tree $clash
@@ -184,8 +171,6 @@ for clash in "--staged" "--range HEAD~1..HEAD" "--base HEAD" "--worktree" "-- tr
     '.error.message | test("mutually exclusive")'
 done
 
-# Over the cap, --chunk slices the synthesized diff on file boundaries exactly
-# like a fetched diff, and the ordered chunks concatenate back to full.diff.
 mkdir -p "$EVAL_SANDBOX/big"
 i=1
 while [ "$i" -le 6 ]; do
@@ -224,8 +209,6 @@ for name in $(jq -r '.chunks[].name' <"$MAN"); do
   fi
 done
 
-# Downstream: a scan bundle is an ordinary local bundle. record stores the
-# review, report renders it and exports SARIF, and gate composes a pass.
 cat >"$DIRB/review.json" <<'EOF'
 {"schema_version":"1","summary":"one finding on the scanned file",
  "findings":[{"path":"tree/app/main.go","line":3,"side":"RIGHT",
@@ -258,8 +241,6 @@ assert_json_field "the gate envelope reports a pass" true '.data.passed'
 assert_json_field "the gate's coverage dimension keys to the scan's own diff" pass \
   '.data.dimensions[] | select(.id=="coverage") | .status'
 
-# A repository with no commit yet: --scan needs neither a commit nor a diff,
-# and the whole local pipeline reads the bundle it builds.
 UNBORN="$EVAL_SANDBOX/unborn"
 mkdir -p "$UNBORN/app"
 printf 'package main\n\nfunc main() {}\n' >"$UNBORN/app/main.go"
@@ -296,8 +277,6 @@ run_unborn gate acme/app local-fresh --max-severity critical --json
 assert_exit "gate passes a bundle with no base commit" 0
 assert_json_field "the unborn gate reports a pass" true '.data.passed'
 
-# The explicit head-controls opt-out is a second base-less shape: the snapshot
-# is stamped head, and the bundle still records no commit to verify against.
 run_unborn fetch-local acme/app fresh-head --scan app --allow-head-controls --json
 assert_exit "a scan with --allow-head-controls in an unborn repository succeeds" 0
 HEADB="$UNBORN/.verdict/state/local-fresh-head"

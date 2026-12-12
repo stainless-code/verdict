@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 # The release job's checkout persists no credential, so the tag push answers
 # git's credential request from GITHUB_TOKEN in the environment: the tag lands
 # on the repository the workflow runs for, named by URL, git is handed the token
@@ -14,13 +13,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
 . "$HERE/../lib/common.sh"
 
-# A copy root holds only what the tag stage reads, as a real repository with a
-# local bare remote; git is a wrapper that logs its argv, serves the release URL
-# from that remote and refuses any other network URL, and on a push also asks
-# real git what the credential config would answer for github.com and for
-# another host, as an HTTPS remote would. The operator's global config is not
-# read; a system config, which the job's earlier steps could write, redirects
-# any push to the release remote to a second bare remote.
 COPY="$EVAL_SANDBOX/tag-push"
 REMOTE="$EVAL_SANDBOX/tag-push-remote.git"
 ELSEWHERE="$EVAL_SANDBOX/tag-push-elsewhere.git"
@@ -73,7 +65,6 @@ done
 exec "$REAL_GIT" "\${args[@]}"
 STUB
 chmod +x "$COPY/bin/git"
-# changeset git-tag makes the local tag at HEAD.
 printf '#!/usr/bin/env bash\ngit rev-parse -q --verify refs/tags/v9.9.9 >/dev/null || git tag v9.9.9\n' >"$COPY/node_modules/.bin/changeset"
 chmod +x "$COPY/node_modules/.bin/changeset"
 
@@ -86,8 +77,6 @@ run_tag() { # $@ = extra environment
   "$REAL_GIT" -C "$REMOTE" tag -d v9.9.9 >/dev/null 2>&1 || true
   "$REAL_GIT" -C "$ELSEWHERE" tag -d v9.9.9 >/dev/null 2>&1 || true
   set +e
-  # The harness reads no system config; this case plants one, as a step with
-  # sudo on a hosted runner could.
   env -u GITHUB_TOKEN -u GIT_CONFIG_COUNT -u GIT_CONFIG_NOSYSTEM PATH="$COPY/bin:$PATH" VERDICT_CLIENT_DIR="$COPY/client" \
     VERDICT_VSIX_DIR="$COPY/vsix" GITHUB_REPOSITORY="$SLUG" \
     GIT_CONFIG_GLOBAL="$EVAL_SANDBOX/tag-push-global.gitconfig" GIT_CONFIG_SYSTEM="$SYSTEM_CONFIG" "$@" \
@@ -99,9 +88,6 @@ run_tag() { # $@ = extra environment
 remote_tag() { "$REAL_GIT" -C "$1" rev-parse -q --verify 'refs/tags/v9.9.9^{commit}' 2>/dev/null || true; }
 PUSH='^git -c core\.hooksPath=/dev/null push https://github\.com/'"${SLUG//./\\.}"'\.git refs/tags/v9\.9\.9$'
 
-# Leg 1 — with GITHUB_TOKEN, the tag reaches the release repository and git was
-# handed the token by the helper, from the environment, for github.com alone.
-# The planted hook and the system config's redirect were not followed.
 run_tag GITHUB_TOKEN="$SECRET"
 assert_exit "the tag stage succeeds with GITHUB_TOKEN set" 0
 assert_eq "the tag is on the release remote at HEAD" "$HEAD_SHA" "$(remote_tag "$REMOTE")"
@@ -121,9 +107,6 @@ assert_eq "the token is in no file of the remote" "" "$(grep -rl -- "$SECRET" "$
 assert_eq "git config persists no credential helper" "" \
   "$("$REAL_GIT" -C "$COPY" config --local --get-all credential.helper 2>/dev/null || true)"
 
-# Leg 2 — a URL rewrite in the checkout's config or in the environment's would
-# redirect even an explicit URL: the push is refused before git asks for a
-# credential.
 "$REAL_GIT" -C "$COPY" config url.https://github.example.invalid/.insteadOf https://github.com/
 run_tag GITHUB_TOKEN="$SECRET"
 assert_exit "an insteadOf in the checkout's config refuses the push" 1
@@ -137,14 +120,10 @@ run_tag GITHUB_TOKEN="$SECRET" GIT_CONFIG_COUNT=1 \
 assert_exit "a pushInsteadOf in the environment refuses the push" 1
 assert_eq "that push never ran either" "" "$(grep ' push ' "$LOG" || true)"
 
-# Leg 3 — GITHUB_REPOSITORY names the repository the tag goes to: empty, the
-# push is refused rather than sent to origin.
 run_tag GITHUB_TOKEN="$SECRET" GITHUB_REPOSITORY=
 assert_exit "an empty GITHUB_REPOSITORY refuses the push" 1
 assert_eq "no push ran without a repository" "" "$(grep ' push ' "$LOG" || true)"
 
-# Leg 4 — a local run has no GITHUB_TOKEN: the same push, and git is given no
-# helper, so it keeps whatever credentials it already has.
 run_tag
 assert_exit "the tag stage succeeds without GITHUB_TOKEN" 0
 assert_eq "the tag is on the release remote again" "$HEAD_SHA" "$(remote_tag "$REMOTE")"

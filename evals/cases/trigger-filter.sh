@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# Trigger gate: ready --filter reads the closed trigger predicates from the
-# trusted base snapshot, refuses filtered-out before any host call, and records
-# both decisions in run.json. A PR that touches a protected path runs.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh

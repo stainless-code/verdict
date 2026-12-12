@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-#
-# Ready, pr-wait, and thread resolve on Azure DevOps, which has no review CLI:
-# every read and write is one `az rest` call against the organization, and every
-# call is a registered stub argv, so the case fails the moment the product
-# shells something the stub does not model. Ready reads the pull request, the
-# newest iteration, the head's statuses, the blocking policy evaluations, and
-# the threads; an approved build only counts once a status for the newest
-# iteration vouches for it, and a review-style policy is never CI. Resolve checks
-# the signed-in account by id and writes one PATCH, its body staged in a private
-# file.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -26,8 +16,6 @@ BASE="$ORG/acme/_apis/git/repositories/app/pullRequests/$PR"
 READ="rest --method get --resource 499b84ac-1321-427f-aa17-267ca6975798 --url"
 PATCH="rest --method patch --resource 499b84ac-1321-427f-aa17-267ca6975798 --url"
 export AZURE_DEVOPS_ORG="$ORG"
-# No token ever reaches verdict: `az` holds the login. A planted value proves
-# none of it rides an argv.
 export AZURE_DEVOPS_EXT_PAT="eval-secret-pat"
 
 hoststub_init az

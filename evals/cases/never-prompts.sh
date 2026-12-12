@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 #
-#
 # Watchdog: every CLI run below goes through watchdog_review, which backgrounds
 # the command with explicit stdin and polls with kill -0 plus a ps zombie arm
 # (a reaped-but-unwaited child reads alive under kill -0; without the ps arm a
@@ -156,7 +155,6 @@ else
 fi
 
 PR=6101
-# verify runs a command only in a snapshot of a git checkout's content.
 (cd "$EVAL_SANDBOX" && { [ -d .git ] || git init -q; })
 mkdir -p "$EVAL_SANDBOX/.verdict/state/$PR"
 jq -n '{"verifyCmd":"read -r line || true"}' > "$EVAL_SANDBOX/.verdict/state/$PR/patch.json"
@@ -175,7 +173,6 @@ else
   bad "proof missing from patch.json"
 fi
 
-# --- H6: hang-trap — held-open pipe as stdin (never EOF, never data) ---
 mkfifo "$EVAL_SANDBOX/stdin-pipe"
 # O_RDWR open never blocks and never delivers EOF: a regressed bare `read`
 # would block here until the watchdog fires.

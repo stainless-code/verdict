@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -28,7 +27,6 @@ eval-err.txt
 case-results.txt
 EOF
   fi
-  # One line over the cap: the single-file input that cannot be sliced.
   awk 'BEGIN{for(i=0;i<16000;i++) printf "base %06d padding padding padding padding ", i; print ""}' > chunkbig.txt
   printf 'alpha\nbeta\ngamma\n' > chunksmall.txt
   git add chunkbig.txt chunksmall.txt .gitignore
@@ -40,8 +38,6 @@ EOF
 )
 
 KNOB="$EVAL_SANDBOX/.verdict/config.json"
-# knob_config writes the typed repository chunk default (the whole
-# config the trusted-base read sees), so every case states one file.
 knob_config() { printf '{"schema_version":"1","defaults":{"chunk":%s}}\n' "$1" >"$KNOB"; }
 
 run_review fetch-local acme/app chunkbig

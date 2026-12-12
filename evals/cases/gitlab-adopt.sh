@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# Adopt hands a local review's findings to a GitLab bundle. The re-anchor reads
-# the hunks the fetch stored, so the handoff shells nothing — the fetch itself
-# goes through the network-dead `glab` stub — while a bundle on a host verdict
-# cannot post to still refuses typed, naming that host.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -68,7 +63,6 @@ assert_json_field "the covered anchor holds" true '.[0].anchored' "$DIR/findings
 assert_json_field "the drifted anchor clears" false '.[1].anchored' "$DIR/findings.json"
 assert_eq "the handoff shells no glab" "$fetch_calls" "$(hoststub_count glab)"
 
-# Forgejo ships a submit path, so adopt hands findings to it like GitHub.
 FORGEJO_PR=8
 FORGEJO_DIR="$EVAL_SANDBOX/.verdict/state/$FORGEJO_PR"
 cp -R "$DIR" "$FORGEJO_DIR"
@@ -82,7 +76,6 @@ assert_json_field "the bundle keeps its forgejo marker" forgejo '.provider' "$FO
 assert_json_field "the forgejo handoff stamp lands" adopted '.[0].history[-1].event' "$FORGEJO_DIR/findings.json"
 assert_json_field "the forgejo history names the source" "from adopt1" '.[0].history[-1].note' "$FORGEJO_DIR/findings.json"
 
-# A bundle on a host verdict cannot post to has nowhere for the findings to go.
 REFUSE_PR=9
 REFUSE_DIR="$EVAL_SANDBOX/.verdict/state/$REFUSE_PR"
 cp -R "$DIR" "$REFUSE_DIR"

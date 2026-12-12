@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -38,9 +37,6 @@ HEAD_A="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 HEAD_C="cccccccccccccccccccccccccccccccccccccccc"
 HEAD_D="dddddddddddddddddddddddddddddddddddddddd"
 
-# live_mk_post stores the publication receipt a completed post leaves: the head
-# it published at plus the evidence receipt its merge computed, so the always-on
-# evidence dimension grades a recorded review instead of an absent receipt.
 live_mk_post() {
   local pr="$1" head="$2"
   jq -n --arg h "$head" --argjson e "$(eval_evidence_receipt "$EVAL_SANDBOX/.verdict/state/$pr" "$head")" \
@@ -224,8 +220,6 @@ cat > "$EVAL_SANDBOX/.verdict/state/$PR/PR.json" <<EOF
 EOF
 printf '[]' | eval_write_findings "$PR"
 live_mk_post "$PR" "$HEAD_A"
-# A provider bundle reads its own host: keep glab network-dead so the read
-# fails the way an offline operator sees it, with no real host call.
 cat > "$EVAL_STUBBIN/glab" <<'EOF'
 #!/usr/bin/env bash
 echo "evals-stub-glab: network disabled" >&2

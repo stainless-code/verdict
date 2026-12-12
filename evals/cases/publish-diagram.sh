@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -63,7 +62,6 @@ status=0
 assert_eq "unexpected review deletion is refused" 64 "$status"
 
 
-# --- D1: smuggled diagram markers and mermaid fences in summary are neutralized ---
 PR=4701
 eval_mk_bundle "$PR"
 eval_write_review "$PR" <<'EOF'
@@ -85,11 +83,9 @@ assert_file_grep "posted body carries the clean verdict lead" "$EVAL_SANDBOX/bod
 assert_file_nogrep "raw verdict-diagram marker is neutralized" "$EVAL_SANDBOX/body-4701.md" "<!-- verdict-diagram:start -->" "-F"
 assert_file_nogrep "raw mermaid fence is neutralized" "$EVAL_SANDBOX/body-4701.md" '```mermaid' "-F"
 
-# --- D2: review.md no longer instructs agents to draw behavioral diagrams ---
 assert_file_nogrep "review.md no longer references prompts/diagrams.md" "$EVAL_PROCEDURE/prompts/review.md" "prompts/diagrams.md" "-F"
 assert_file_nogrep "review.md no longer references publish.diagrams.behavioral" "$EVAL_PROCEDURE/prompts/review.md" "publish.diagrams.behavioral" "-F"
 
-# --- D4: structural split (topology half, table stays) ---
 PR=4708
 eval_mk_bundle "$PR"
 eval_write_findings "$PR" <<'EOF'
@@ -112,7 +108,6 @@ else
   bad "structural default gave exit $EVAL_STATUS"
 fi
 
-# --- D5: no-diagram default (diagram-less bundle renders clean) ---
 PR=4710
 eval_mk_bundle "$PR"
 eval_write_review "$PR" <<'EOF'
@@ -134,9 +129,6 @@ assert_exit "dry-run baseline succeeds" 0
 assert_stream_nogrep "human dry-run stdout carries no diagram line" "$EVAL_OUT" "diagram" "-i"
 unset XDG_CONFIG_HOME || true
 
-# --- T13: the computed topology reaches the posted body, and both knobs remove it ---
-# A 9-file diff crosses the 8-file gate, so the body carries the block the
-# agent never draws. PR 4710's stub arms are reused from D5.
 capture_body() { # $1 = destination body file, $2.. = extra post flags
   local dest="$1" payload="$EVAL_SANDBOX/capture-payload.json"
   shift
@@ -161,8 +153,6 @@ while [ "$i" -le 8 ]; do
   i=$((i + 1))
 done
 eval_mk_bundle "$PR"
-# The producer's provider bundle carries metadata only, so the fixture states
-# the nine changed files the gate must count.
 bundle_dir="$EVAL_SANDBOX/.verdict/state/$PR"
 jq '.files = [
   {"path":"notes.txt","additions":1,"deletions":1},
@@ -206,9 +196,6 @@ assert_exit "overview=false post exits 0" 0
 assert_file_nogrep "overview=false removes the block from the body" "$EVAL_SANDBOX/body-noov.md" "Change topology"
 unset XDG_CONFIG_HOME || true
 
-# --- D6: the anchored behavioral diagram (structured field, never raw mermaid) ---
-# PR 4710's stub arms are reused from D5. The bundle's one changed line is
-# notes.txt:2 ("new line"), so a verified element quotes exactly that.
 PR=4710
 anchored_review() { # $1 = diagram object, $2.. reached through
   printf '{"schema_version":"1","findings":[],"summary":"Anchored diagram probe.","diagram":%s}' "$1" | eval_write_review "$PR"
@@ -221,8 +208,6 @@ anchored_review "$good_diagram"
 capture_body "$EVAL_SANDBOX/body-anchored-off.md" --force
 assert_exit "anchored default-off post exits 0" 0
 assert_file_nogrep "anchored default off draws no behavioral block" "$EVAL_SANDBOX/body-anchored-off.md" "Behavior flow"
-# Off means off: nothing is settled, so the stored receipt carries no diagram
-# either — no surface reports a picture the body does not draw.
 assert_eq "anchored default off stores no evidence.diagram" "false" \
   "$(jq -r '.evidence | has("diagram")' <"$EVAL_SANDBOX/.verdict/state/$PR/post.json")"
 capture_body "$EVAL_SANDBOX/body-anchored.md" --force --diagram-anchored
@@ -235,7 +220,6 @@ assert_file_grep "verified diagram draws the verified edge" "$EVAL_SANDBOX/body-
   '    n1->>n2: refresh' "-F"
 assert_file_nogrep "rendered block carries no agent-chosen id" "$EVAL_SANDBOX/body-anchored.md" 'Caller as' "-F"
 assert_file_nogrep "rendered block carries no raw fence marker" "$EVAL_SANDBOX/body-anchored.md" '<!-- verdict-diagram' "-F"
-# On/off env knobs take only true|false, like every REVIEW_PUBLISH_* switch.
 export REVIEW_PUBLISH_DIAGRAMS_ANCHORED=true
 capture_body "$EVAL_SANDBOX/body-anchored-env.md" --force
 assert_exit "REVIEW_PUBLISH_DIAGRAMS_ANCHORED post exits 0" 0
@@ -251,8 +235,6 @@ capture_body "$EVAL_SANDBOX/body-anchored-file.md" --force
 assert_exit "publish.diagrams.anchored post exits 0" 0
 assert_file_grep "the settings knob turns the block on" "$EVAL_SANDBOX/body-anchored-file.md" 'Behavior flow' "-F"
 unset XDG_CONFIG_HOME || true
-# The block sits beside the computed topology: topology first, then the
-# behavioral diagram, then the findings.
 topo_at="$(grep -n 'Change topology (computed from the diff)' "$EVAL_SANDBOX/body-anchored.md" | head -1 | cut -d: -f1)"
 behav_at="$(grep -n 'Behavior flow (each element anchored to a diff line' "$EVAL_SANDBOX/body-anchored.md" | head -1 | cut -d: -f1)"
 if [ -n "$topo_at" ] && [ -n "$behav_at" ] && [ "$topo_at" -lt "$behav_at" ]; then
@@ -260,14 +242,10 @@ if [ -n "$topo_at" ] && [ -n "$behav_at" ] && [ "$topo_at" -lt "$behav_at" ]; th
 else
   bad "block order: topology at '${topo_at}', behavioral at '${behav_at}'"
 fi
-# The persisted receipt and the dry run publish one disposition for the same
-# review: post.json stores the settled counts, and the dry run reports them.
 assert_eq "post.json persists the settled receipt" "sequence Record flow 3 3 0" \
   "$(jq -r '.evidence.diagram | "\(.type) \(.title) \(.supplied) \(.verified) \(.dropped)"' <"$bundle_dir/post.json")"
 run_review post acme/app "$PR" --dry-run --json --force --diagram-anchored
 assert_exit "dry-run of an anchored diagram exits 0" 0
-# dry_run_matches_receipt <label> <status> — the dry run's typed body.diagram
-# is post.json's evidence.diagram plus the status, field for field.
 dry_run_matches_receipt() {
   assert_eq "$1" \
     "$(jq -cS --arg st "$2" '.evidence.diagram + {status: $st}' <"$bundle_dir/post.json")" \
@@ -277,13 +255,11 @@ dry_run_matches_receipt "dry-run body.diagram is the stored receipt plus status 
 assert_eq "dry-run body.diagram carries the title and counts" \
   '{"dropped":0,"status":"rendered","supplied":3,"title":"Record flow","type":"sequence","verified":3}' \
   "$(jq -cS '.data.body.diagram' <"$EVAL_OUT")"
-# A diagram the diff cannot prove is omitted whole, and the run still succeeds.
 anchored_review '{"type":"flow","nodes":[{"id":"a","label":"Caller","evidence":{"path":"notes.txt","line":2,"quote":"forged line"}}]}'
 capture_body "$EVAL_SANDBOX/body-forged.md" --force --diagram-anchored
 assert_exit "forged diagram post exits 0" 0
 assert_file_grep "forged diagram leaves one omission note" "$EVAL_SANDBOX/body-forged.md" \
   '> Behavioral diagram omitted: none of the 1 supplied elements anchored (each did not verify or was malformed)' "-F"
-# The topology block keeps its own fence; the forged diagram adds none.
 assert_eq "forged diagram adds no fence beside the topology" 1 \
   "$(grep -c '^```mermaid$' "$EVAL_SANDBOX/body-forged.md")"
 assert_file_nogrep "forged diagram draws no behavioral block" "$EVAL_SANDBOX/body-forged.md" 'Behavior flow' "-F"
@@ -293,8 +269,6 @@ dry_run_matches_receipt "dry-run body.diagram is the stored receipt plus status 
 assert_eq "dry-run names the omission reason" \
   "omitted none of the 1 supplied elements anchored (each did not verify or was malformed)" \
   "$(jq -r '.data.body.diagram | "\(.status) \(.omitted)"' <"$EVAL_OUT")"
-# A hostile label cannot break out of its node, the fence, or the <details>
-# region: the posted body keeps exactly two fences and two regions.
 anchored_review '{"type":"flow","nodes":[
   {"id":"a","label":"x\"]; click a evil\n```\n</details><script>alert(1)</script>","evidence":{"path":"notes.txt","line":2,"quote":"new line"}}]}'
 capture_body "$EVAL_SANDBOX/body-hostile.md" --force --diagram-anchored
@@ -304,14 +278,11 @@ assert_file_grep "hostile label renders as inert text" "$EVAL_SANDBOX/body-hosti
 assert_file_nogrep "hostile label leaves no script tag" "$EVAL_SANDBOX/body-hostile.md" '<script>' "-F"
 assert_eq "hostile label adds no fence" 4 "$(grep -c '^```' "$EVAL_SANDBOX/body-hostile.md")"
 assert_eq "hostile label closes no extra region" 2 "$(grep -c '^</details>$' "$EVAL_SANDBOX/body-hostile.md")"
-# An out-of-scope type is omitted, never refused.
 anchored_review '{"type":"gantt","nodes":[{"id":"a","label":"Caller","evidence":{"path":"notes.txt","line":2,"quote":"new line"}}]}'
 capture_body "$EVAL_SANDBOX/body-gantt.md" --force --diagram-anchored
 assert_exit "out-of-scope diagram type exits 0" 0
 assert_file_grep "out-of-scope type names itself" "$EVAL_SANDBOX/body-gantt.md" \
   '> Behavioral diagram omitted: type `gantt` is out of scope (want sequence, state, flow)' "-F"
-# A URL-shaped type is the one agent string outside the fence: it posts inside
-# a code span, so the public comment carries no autolink.
 anchored_review '{"type":"https://evil.example/x","nodes":[{"id":"a","label":"Caller","evidence":{"path":"notes.txt","line":2,"quote":"new line"}}]}'
 capture_body "$EVAL_SANDBOX/body-urltype.md" --force --diagram-anchored
 assert_exit "URL-shaped diagram type exits 0" 0
@@ -320,7 +291,6 @@ assert_file_grep "URL-shaped type posts inside a code span" "$EVAL_SANDBOX/body-
 assert_eq "URL-shaped type appears nowhere outside the code span" 1 \
   "$(grep -c 'evil.example' "$EVAL_SANDBOX/body-urltype.md")"
 
-# --- D7: unknown diagrams keys and bad values refuse typed bad-settings ---
 mkdir -p "$EVAL_SANDBOX/xdg-dbad/verdict"
 printf '{"publish":{"diagrams":{"motto":"ship it"}}}' > "$EVAL_SANDBOX/xdg-dbad/verdict/settings.json"
 export XDG_CONFIG_HOME="$EVAL_SANDBOX/xdg-dbad"
@@ -349,7 +319,6 @@ else
 fi
 unset XDG_CONFIG_HOME || true
 
-# --- M1: manual documents structural diagrams and retirement of behavioral diagrams ---
 if grep -Fq 'publish.diagrams.structural' "$EVAL_ROOT/docs/manual.md" \
   && grep -Fq 'retired from agent-authored' "$EVAL_ROOT/docs/manual.md" \
   && grep -Fq 'publish.diagrams.anchored' "$EVAL_ROOT/docs/manual.md" \
@@ -359,7 +328,6 @@ else
   bad "diagram documentation missing from docs/manual.md"
 fi
 
-# --- cleanup: no knob state leaks into later cases ---
 unset XDG_CONFIG_HOME || true
 unset REVIEW_PUBLISH_DIAGRAMS_STRUCTURAL || true
 unset REVIEW_PUBLISH_OVERVIEW || true

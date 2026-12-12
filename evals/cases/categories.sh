@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -61,7 +60,6 @@ eval_write_review "$PR" <<'EOF'
 {"path":"notes.txt","line":2,"side":"RIGHT","body":"Untagged observation here with enough substance.","rigor":"pointed","severity":"informational"}]}
 EOF
 
-# 2. post --dry-run keeps the categories, and sigs ignore them.
 m="$(mark)"
 run_review post acme/app "$PR" --dry-run --json
 assert_exit "post --dry-run exits 0" 0
@@ -97,7 +95,6 @@ else
   bad "sigs moved when the categories were removed"
 fi
 
-# 3-4. report filter, check gate, and the bad-category usage error.
 SEC_SIG="$(jq -r '.[0].sig' "$DRY")"
 eval_write_findings "$PR" <<EOF
 [{"kind":"inline","path":"notes.txt","side":"RIGHT","line":2,"anchored":true,"body":"Security boundary bug here with enough substance.","suggestion":null,"inBounds":true,"rigor":"walked","severity":"critical","category":"security","sig":"$SEC_SIG","sig_version":"1","firstSeen":"aaaaaaa","lastSeen":"aaaaaaa","status":"open","rationale":"","history":[]},
@@ -129,8 +126,6 @@ run_review report acme/app "$PR" --category nope --json
 assert_exit "report --category nope exits 2" 2
 assert_file_grep "filter typo is bad-category" "$EVAL_ERR" "bad-category"
 
-# 5. calibrate joins per-category precision; a zero denominator reads null.
-# The thread bodies end in the finding marker, as post sends them.
 jq -n --arg sec "Security boundary bug here with enough substance." \
   --arg secsig "$SEC_SIG" \
   --arg sty "Style nit here with enough substance to keep." \
@@ -162,7 +157,6 @@ else
   bad "calibrate network legs: $(( $(mark) - m )), want 3"
 fi
 
-# 6. trend carries the map on the rollup and the per-bundle row.
 run_review trend acme/app --rules --json
 assert_exit "trend --json exits 0" 0
 if jq -e --arg pr "$PR" '.data.per_bundle[] | select(.bundle == $pr) | .by_category.security == 1' <"$EVAL_OUT" >/dev/null; then

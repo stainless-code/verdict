@@ -49,9 +49,6 @@ if [ "$schema_bad" -eq 0 ]; then
   good "every checked-in case.json validates against schemas/corpus.schema.json"
 fi
 
-# corpus_sampling prints the corpus_run.json bench/runner writes for a single
-# k=1 sample: every corpus bundle carries one, and a bundle without it was
-# written by an older runner and refuses bundle-outdated.
 corpus_sampling() {
   jq -n --arg run "$1" '{latency_s:null,run_id:$run,severity_weights:{critical:25,important:5,informational:1},k:1,repeats:1,sample:1}'
 }
@@ -66,15 +63,12 @@ for case_dir in "$EVAL_ROOT"/bench/corpus/*/; do
     model="$(jq -r '.model' "$agent")"
     slug="corpus-${case_id}-${model}"
     dir="$EVAL_SANDBOX/.verdict/state/$slug"
-    # The corpus bundle is a typed capture like any other: the producer
-    # pins the controls and run evidence, the case supplies the artifacts.
     eval_mk_bundle "$slug"
     jq --arg r "acme/bench" '.repo = $r' "$dir/source.json" >"$dir/source.json.tmp"
     mv "$dir/source.json.tmp" "$dir/source.json"
     cp "$case_dir/case.json" "$dir/corpus.json"
     corpus_sampling "$slug" >"$dir/corpus_run.json"
     cp "$case_dir/full.diff" "$dir/full.diff"
-    # The generic producer's hunk cache describes notes.txt, not this corpus patch.
     rm -f "$dir/hunks.tsv"
     jq '.review' "$agent" | eval_write_review_at "$dir/review.json"
     jq -r '.panel[]' "$agent" >"$dir/panel"

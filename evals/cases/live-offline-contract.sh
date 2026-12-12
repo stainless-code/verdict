@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -36,9 +35,6 @@ set_mode() { printf '%s' "$1" > "$EVAL_SANDBOX/recheck-mode"; }
 HEAD_A="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 HEAD_D="dddddddddddddddddddddddddddddddddddddddd"
 
-# live_mk_post stores the publication receipt a completed post leaves: the head
-# it published at plus the evidence receipt its merge computed, so the always-on
-# evidence dimension grades a recorded review instead of an absent receipt.
 live_mk_post() {
   local pr="$1" head="$2"
   jq -n --arg h "$head" --argjson e "$(eval_evidence_receipt "$EVAL_SANDBOX/.verdict/state/$pr" "$head")" \

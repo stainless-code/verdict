@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -45,9 +44,6 @@ status=0
 "$EVAL_STUBBIN/gh" api repos/acme/app/pulls/4701/reviews --method DELETE >/dev/null 2>&1 || status=$?
 assert_eq "unexpected review deletion is refused" 64 "$status"
 
-# Four findings on one changed line: a critical and an important that carry a
-# brief, an important with none, and an informational that carries one. Only the
-# first two may render the copy-me block.
 eval_mk_bundle "$PR"
 eval_write_review "$PR" <<'EOF'
 {"schema_version":"1","body":"> ⚠️ Findings require attention.","approved":false,"comments":[
@@ -68,8 +64,6 @@ capture_body() { # $1 = destination body file, $2.. = extra post flags
   if [ -f "$payload" ]; then jq -r '.body // empty' "$payload" >"$dest"; fi
 }
 
-# section_of prints the numbered finding block whose text carries the needle,
-# so a prompt block can be attributed to the finding it belongs to.
 section_of() { # $1 = body file, $2 = claim needle
   awk -v needle="$2" '
     /^[0-9]+\. / {
@@ -118,14 +112,9 @@ else
   bad "informational finding lost its details block"
 fi
 
-# The fenced prompt body is escaped data: no raw closing tag and no live
-# mention can reach the posted text.
 assert_file_grep "hostile closing tag is entity-escaped" "$default_body" '&lt;/details>' "-F"
 assert_file_nogrep "mention stays neutralized in the prompt" "$default_body" '@alice' "-F"
 
-# publish.fix_prompt: false omits the blocks, and the rest of the body is the
-# default body with exactly those blocks subtracted (the review marker's
-# payload hash necessarily moves with the body, so that one line is normalized).
 mkdir -p "$EVAL_SANDBOX/xdg-off/verdict"
 printf '{"publish":{"fix_prompt":false}}' >"$EVAL_SANDBOX/xdg-off/verdict/settings.json"
 export XDG_CONFIG_HOME="$EVAL_SANDBOX/xdg-off"

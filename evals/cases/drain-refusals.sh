@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# drain refuses bad drafts, truncated feeds, and the unshipped post flag.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -61,10 +60,6 @@ chmod +x "$EVAL_STUBBIN/gh"
 export DRAIN_PAGE="$EVAL_SANDBOX/page.json" DRAIN_QUERY
 cat >"$EVAL_STUBBIN/claude" <<'AGENT'
 #!/usr/bin/env bash
-# The drafting launch runs in the OS review sandbox, which lets the agent
-# write only its snapshot (the bundle copy at its relative path), TMPDIR, and
-# its own state: the draft goes where a real agent writes it, and the log line
-# to the agent's own output.
 echo "stub-agent $*" >&2
 case "${DRAIN_AGENT_MODE:-}" in
   bad-key) digest="$(jq -r .plan_digest .verdict/state/7/drain.json)";

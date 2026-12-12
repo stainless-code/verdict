@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# Forgejo has no CLI of its own: fetch shells `curl` with the API token. Every
-# curl call is a registered stub argv against a reserved `.invalid` host, so a
-# fetch that reached the network could not resolve and could not produce the
-# fixture bundle this case asserts.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -18,7 +13,6 @@ TOKEN="eval-token"
 CONFIG="header = \"Authorization: token $TOKEN\""
 DIR="$EVAL_SANDBOX/.verdict/state/$PR"
 PULL="https://forgejo.invalid/api/v1/repos/acme/app/pulls/$PR"
-# The review walk reads headers: its total says where the list ends.
 REVIEWS_PAGE="$EVAL_SANDBOX/reviews-page.http"
 {
   printf 'HTTP/2 200 \r\nx-total-count: 1\r\n\r\n'

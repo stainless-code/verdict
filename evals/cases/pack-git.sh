@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# pack add <https-url>: a stand-in git on PATH answers the hermetic clone with
-# a pack tree, so the real CLI, vendor, lock, and pack list path run without a
-# network or a real remote. Local files only; no host calls.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -81,7 +77,6 @@ chmod +x "$EVAL_STUBBIN/git"
 
 stub_before="$(wc -l <"$EVAL_STUBLOG" | tr -d ' ')"
 
-# The real pack add path runs against the stand-in clone.
 run_review pack add "$URL"
 assert_exit "pack add against the stand-in git" 0
 assert_file_grep "the human row names the resolved commit" "$EVAL_OUT" \
@@ -98,7 +93,6 @@ assert_json_field "the lock records the integrity sig" "$SIG" \
 assert_eq "the clone metadata is not vendored" "absent" \
   "$([ -e "$EVAL_SANDBOX/.verdict/packs/lenses/.git" ] && echo present || echo absent)"
 
-# The stand-in saw the hermetic clone argv and scrubbed environment.
 assert_file_grep "the stand-in git receives clone" "$GIT_LOG" '^ARG clone$'
 assert_file_grep "the clone carries --depth=1" "$GIT_LOG" '^ARG --depth=1$'
 assert_file_grep "the clone carries --no-tags" "$GIT_LOG" '^ARG --no-tags$'
@@ -109,7 +103,6 @@ assert_file_grep "the clone disables terminal prompts" "$GIT_LOG" '^ENV GIT_TERM
 assert_file_grep "the clone HOME is the scratch tree" "$GIT_LOG" '^ENV HOME=.*verdict-pack-.*/home$'
 assert_file_nogrep "the caller HOME does not reach git" "$GIT_LOG" "ENV HOME=$HOME" -F
 
-# pack list reads the vendored tree and the pinned lock.
 run_review pack list --json
 assert_exit "pack list after the stand-in clone" 0
 assert_json_field "the repo row names its vendored tree" ".verdict/packs/lenses" \

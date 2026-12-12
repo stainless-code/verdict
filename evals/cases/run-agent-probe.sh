@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# STA-440: a binary-name clash is settled by a help probe before a launch. The
-# two `fx` stubs below derive every answer from argv: the agent answers its own
-# ask --help and writes the directive's review, while the JSON viewer prints the
-# wrong identity. No model, no secret, no host.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -61,7 +56,6 @@ export PATH="$AGENTBIN:$PATH"
 
 eval_mk_bundle "$LOCAL"
 
-# --- --print renders argv and spawns nothing, so it cannot probe -------------
 : >"$STUB_LOG"
 run_review run acme/app "$LOCAL" --finders 1 --agent fx --print --json -- --model M
 assert_exit "fx --print renders" 0
@@ -73,9 +67,6 @@ if [ -s "$STUB_LOG" ]; then
   exit 1
 fi
 
-# --- the real agent passes the probe and records it before the launch --------
-# fx declares no state paths, so in the OS review sandbox its launch could not
-# write the case's log; this leg grades the probe, so the review opts out.
 : >"$STUB_LOG"
 run_review run acme/app "$LOCAL" --finders 1 --agent fx --allow-agent-tooling --allow-agent-shell --allow-unsandboxed-review --json -- --model M
 assert_exit "fx launches after a matching probe" 0
@@ -88,9 +79,6 @@ assert_json_field "launcher.json records the passing probe" "true" \
 assert_file_grep "the probe ran first" "$STUB_LOG" '^argc=2 argv=ask --help$'
 assert_file_grep "the launch followed it" "$STUB_LOG" '^argc=4 argv=ask --model M Review acme/app'
 
-# --- a different fx refuses before starting any agent -----------------------
-# fx is not verified for the Linux review sandbox's network, which refuses
-# ahead of the probe, so this leg opts out like the one above.
 cat >"$AGENTBIN/fx" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail

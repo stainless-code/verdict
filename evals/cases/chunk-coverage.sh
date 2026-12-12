@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -77,7 +76,6 @@ EOF
     > "$dir/chunks/manifest.json"
 }
 
-# mkcovlocal <slug> — same two-chunk shape as a local bundle for record.
 mkcovlocal() { # $1 = local slug (without the local- prefix)
   local slug="$1" dir="$EVAL_SANDBOX/.verdict/state/local-$1"
   local total="" b1="" b2=""

@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-#
-# STA-476: `verdict demo` is the zero-config first impression, so it is graded
-# end to end: a public GitHub pull request read over the anonymous API when gh
-# is not signed in, the caller's own working tree otherwise, one auto-detected
-# agent, one record, and the rendered review — all inside a disposable temp
-# directory that never touches the checkout.
-#
-# Every leg is offline. `gh` answers `auth status` with "not signed in" and
-# refuses everything else; the five anonymous reads are exact registered curl
-# argv; the agent is evals/fixtures/run-agent/agent-stub.sh copied onto PATH as
-# `claude`, which writes the one review.json the artifact contract asks for.
-# The case also grades the three-way read-only promise: no write-shaped argv
-# reached a host stub, no artifact landed in the repository, and no `.verdict`
-# directory appeared there.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -34,7 +20,6 @@ mkdir -p "$TMPROOT" "$AGENTBIN"
 # macOS reaches TMPDIR through /var, a link.
 TMPROOT_PHYSICAL="$(cd "$TMPROOT" && pwd -P)"
 export TMPDIR="$TMPROOT"
-# The demo must not answer an eval prompt; NO_COLOR keeps the bytes stable.
 export NO_COLOR=1
 
 if [ ! -f "$STUB_AGENT_SRC" ]; then
@@ -42,15 +27,10 @@ if [ ! -f "$STUB_AGENT_SRC" ]; then
 fi
 cp "$STUB_AGENT_SRC" "$AGENTBIN/claude"
 chmod +x "$AGENTBIN/claude"
-# The review runs in the OS review sandbox, which lets claude write only its
-# snapshot, its private TMPDIR, and its own data paths: its config directory
-# lives in the case's sandbox, and the stub's argv log in its debug directory.
 export CLAUDE_CONFIG_DIR="$EVAL_SANDBOX/claude-config"
 mkdir -p "$CLAUDE_CONFIG_DIR/debug"
 export STUB_AGENT_LOG="$CLAUDE_CONFIG_DIR/debug/agent-argv.log"
 
-# MINBIN carries only the tools the CLI itself shells, for the agent-missing
-# leg: the point is that no agent binary resolves, not that verdict loses git.
 MINBIN="$EVAL_SANDBOX/minbin"
 mkdir -p "$MINBIN"
 for tool in git jq sed grep cat dirname mkdir date env uname sh bash; do
@@ -59,8 +39,6 @@ for tool in git jq sed grep cat dirname mkdir date env uname sh bash; do
   ln -sf "$found" "$MINBIN/$tool"
 done
 
-# routes registers the five anonymous reads. `gh auth status --no-refresh` is
-# the only gh call the demo ever makes, and it answers "not signed in" so the
 # case grades the public path. Every curl route leads with --disable: a
 # ~/.curlrc must never be able to add a header to an anonymous read. The reads
 # use -sSfL (not -sfL) so curl keeps its own error line on stderr, which is the
@@ -75,8 +53,6 @@ routes() {
   hoststub_route curl "--disable -sSfL $API/comments?per_page=100&page=1" "$FIX/comments.json"
 }
 
-# demo_run <path> [env assignments...] -- <args...> runs one CLI call from the
-# fixture repository with the case's PATH plus the given extras.
 demo_run() {
   local path="$1" dir="$2"
   shift 2
@@ -91,20 +67,16 @@ demo_run() {
   return 0
 }
 
-# temp_dirs lists the disposable directories the case's temp root holds.
 temp_dirs() {
   find "$TMPROOT" -maxdepth 1 -type d -name 'verdict-demo-*' 2>/dev/null | wc -l | tr -d ' '
 }
 
 eval_fixture_repo "$REPO"
-# The fixture checkout is dirty on purpose (its uncommitted change is the local
-# review target), so the URL leg proves the run changed nothing by comparing.
 dirt_before="$(git -C "$REPO" status --porcelain)"
 routes
 hoststub_prove_dead curl
 routes
 
-# --- 1. a public pull request, anonymously -----------------------------------
 demo_run "$EVAL_STUBBIN:$AGENTBIN:$PATH" "$REPO" "$URL"
 assert_exit "public PR demo" 0
 assert_file_grep "the review body carries the agent's finding" "$EVAL_OUT" 'notes.txt:2'
@@ -124,7 +96,6 @@ else
   good "the URL run wrote nothing in the checkout"
 fi
 
-# --- 2. the same run as one envelope -----------------------------------------
 demo_run "$EVAL_STUBBIN:$AGENTBIN:$PATH" "$REPO" "$URL" --json
 assert_exit "public PR demo --json" 0
 assert_envelope "demo envelope"
@@ -151,7 +122,6 @@ else
   good "the printed bundle dir is gone"
 fi
 
-# --- 3. the caller's own dirty working tree ----------------------------------
 printf 'top\nnew line\nbottom\n' >"$REPO/notes.txt"
 demo_run "$EVAL_STUBBIN:$AGENTBIN:$PATH" "$REPO" --json
 assert_exit "local demo on a dirty tree" 0
@@ -167,7 +137,6 @@ else
   good "the local run wrote nothing in the checkout"
 fi
 
-# --- 4. a clean tree falls back to the last commit ---------------------------
 git -C "$REPO" -c user.email=eval@example.com -c user.name=eval -c commit.gpgsign=false \
   commit -qam eval-dirty
 demo_run "$EVAL_STUBBIN:$AGENTBIN:$PATH" "$REPO" --json
@@ -176,9 +145,6 @@ assert_json_field "the clean tree reviews the last commit" git '.data.fetched_vi
 assert_file_grep "the last commit's change reached the review" "$EVAL_OUT" 'notes.txt:2'
 assert_eq "the clean-tree run wrote nothing in the checkout" "" "$(git -C "$REPO" status --porcelain)"
 
-# --- 5. no agent installed ---------------------------------------------------
-# Human mode on purpose: the two-line guide is the human error line, and JSON
-# mode would put it in the envelope instead of on stderr.
 calls_before="$(hoststub_count curl)"
 demo_run "$MINBIN" "$REPO"
 assert_exit "demo without an agent" 1
@@ -189,7 +155,6 @@ assert_file_grep "the guide names the --agent escape hatch" "$EVAL_ERR" 'pass --
 assert_eq "the agent-missing leg leaves no temp dir" 0 "$(temp_dirs)"
 assert_eq "the agent-missing leg calls no host" "$calls_before" "$(hoststub_count curl)"
 
-# --- 6. --keep leaves the artifacts ------------------------------------------
 demo_run "$EVAL_STUBBIN:$AGENTBIN:$PATH" "$REPO" --keep --json
 assert_exit "local demo --keep" 0
 assert_json_field "the kept run says so" true '.data.kept'
@@ -209,7 +174,6 @@ done
 assert_file_grep "the kept run names the directory" "$EVAL_ERR" 'demo bundle kept at'
 rm -rf "$KEPT"
 
-# --- 7. the refusals ---------------------------------------------------------
 demo_run "$EVAL_STUBBIN:$AGENTBIN:$PATH" "$REPO" 'not-a-url' --json
 assert_exit "a non-URL positional" 1
 assert_refusal "a non-URL positional" bad-target
@@ -238,12 +202,6 @@ assert_refusal "an unknown agent" unknown-agent
 demo_run "$EVAL_STUBBIN:$AGENTBIN:$PATH" "$REPO" "$URL" --bogus --json
 assert_exit "an unknown flag" 2
 
-# --- 8. the public read's one real failure -----------------------------------
-# A different pull request, so the route registered here is the argv the stub
-# sees: the anonymous hourly cap is the failure a public reader actually hits,
-# and the refusal has to name the remedy instead of only the status. The fixture
-# is the line a real `curl -sSfL` prints, so the classification is graded on
-# production text and not on a hand-written message.
 printf 'curl: (22) The requested URL returned error: 403\n' >"$EVAL_SANDBOX/rate-limit.txt"
 hoststub_route curl "--disable -sSfL https://api.github.com/repos/acme/app/pulls/99" \
   "$EVAL_SANDBOX/rate-limit.txt" 1
@@ -257,8 +215,6 @@ assert_json_field "the refusal names the anonymous cap" true \
 assert_json_field "the refusal names the remedy" true \
   '.error.message | contains("gh auth login")'
 
-# A 404 is a missing or private pull request, not a quota problem: the refusal
-# must not send the operator off to wait for an hourly cap that will not reset.
 printf 'curl: (22) The requested URL returned error: 404\n' >"$EVAL_SANDBOX/not-found.txt"
 hoststub_route curl "--disable -sSfL https://api.github.com/repos/acme/app/pulls/98" \
   "$EVAL_SANDBOX/not-found.txt" 1
@@ -269,16 +225,11 @@ assert_json_field "the 404 refusal names the missing-or-private cause" true \
   '.error.message | contains("missing or private")'
 assert_json_field "the 404 refusal carries no quota advice" false \
   '.error.message | contains("capped at")'
-# The failure happened after the temp dir existed, so the cleanup contract is
-# proved here too, not only on the success legs.
 assert_eq "a mid-run refusal leaves no temp dir" 0 "$(temp_dirs)"
 
-# --- 9. read-only, proved from the stubs' own log ----------------------------
 hoststub_assert_all_routed
 hoststub_argv_log curl "$EVAL_SANDBOX/curl-argvs.txt"
 hoststub_argv_log gh "$EVAL_SANDBOX/gh-argvs.txt"
-# A write-shaped argv is one that names a method, a body, or a mutating gh
-# subcommand. The pattern is one grep -E so no operand can lose a space.
 WRITE_SHAPED='-X (POST|PATCH|PUT|DELETE)|--request|--data|(^| )-d |(^| )-F |--form|pr (comment|review|merge)|api (-X|--method)'
 assert_file_nogrep "no curl call was a write" "$EVAL_SANDBOX/curl-argvs.txt" "$WRITE_SHAPED" -E
 assert_file_nogrep "no gh call was a write" "$EVAL_SANDBOX/gh-argvs.txt" "$WRITE_SHAPED" -E
@@ -290,7 +241,6 @@ fi
 assert_eq "every gh call in the whole case is the active-account login probe" \
   "$(grep -c . "$EVAL_SANDBOX/gh-argvs.txt" || true)" \
   "$(grep -c '^auth status --hostname github.com --active --no-refresh$' "$EVAL_SANDBOX/gh-argvs.txt" || true)"
-# --disable leads every anonymous read, so a ~/.curlrc cannot add a header.
 assert_eq "every curl call disables curlrc first" \
   "$(grep -c . "$EVAL_SANDBOX/curl-argvs.txt" || true)" \
   "$(grep -c '^--disable ' "$EVAL_SANDBOX/curl-argvs.txt" || true)"

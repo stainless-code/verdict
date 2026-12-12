@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -43,8 +42,6 @@ for a in "$@"; do
   prev="$a"
 done
 printf '\n' >> "${FAKE_COSIGN_LOG:-/dev/null}"
-# Mirrors cosign: a claim only matches when the pinned value is passed, so a
-# dropped --certificate-github-workflow-trigger fails every leg here.
 if [ "$trigger" != "${FAKE_CERT_TRIGGER:-push}" ]; then
   echo "Error: no matching CertificateIdentity found, reason: certificate's workflow trigger claim does not match" >&2
   exit 1
@@ -275,8 +272,6 @@ else
   bad "local archive without commit.txt exit $EVAL_STATUS"
 fi
 
-# A cache outlives the release it was filled from. The planted copy is a
-# well-formed archive, so only the checksum keeps its binary out.
 ARCHIVE_CACHE="$CASE/archive-cache"
 cached="$ARCHIVE_CACHE/verdict_1.2.3_linux_amd64.tar.gz"
 mkdir -p "$ARCHIVE_CACHE" "$CASE/stale"

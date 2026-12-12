@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// Publish the npm tree: regenerate it, then `npm publish` each platform
-// package in contract order and the wrapper last. --dry-run (or
-// PUBLISH_DRY_RUN=1) appends --dry-run so nothing reaches the registry.
-// --require-client (or PUBLISH_REQUIRE_CLIENT=1) refuses to generate a wrapper
-// without the built TS client, which is what scripts/release.sh passes: a
-// published version cannot be fixed by a later build.
-// --skip-existing makes a re-run after a partial publish resume: versions the
-// registry already serves are skipped, the rest keep the same order.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,7 +48,6 @@ function npmPublish(pkgDir, extraArgs) {
   }
 }
 
-// npmPublished reports whether name@version is already on the registry.
 function npmPublished(name, version) {
   const child = spawnSync(npmBin(), ["view", `${name}@${version}`, "version"], {
     encoding: "utf8",

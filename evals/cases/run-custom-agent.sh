@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-#
-# STA-440: a run agent can also come from the operator's own settings file.
-# The stub agent below is generated in the sandbox, defined only under
-# XDG_CONFIG_HOME, and derives everything it does from the argv the launcher
-# hands it: a subcommand, the prompt flag immediately before the directive,
-# and the review path quoted in that directive. No model, no secret, no host.
-#
-# The second half pins the trust boundary: a repo-local .verdict/config.json
-# carrying an `agents` key does not define an agent for run, and a collision
-# with a shipped name in the prefs file refuses bad-settings.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -21,9 +11,6 @@ LAUNCHER="$DIR/launcher.json"
 SETTINGS_DIR="$SANDBOX/xdg/verdict"
 SETTINGS="$SETTINGS_DIR/settings.json"
 AGENTBIN="$SANDBOX/custombin"
-# The launch runs in the OS review sandbox, which lets the agent write only
-# its snapshot, a private TMPDIR, and the state paths its prefs row declares
-# (state_locations), so its argv log lives there, under a case-owned HOME.
 export HOME="$SANDBOX/home"
 STUB_LOG="$HOME/.custom-agent/custom-agent.log"
 mkdir -p "$SETTINGS_DIR" "$AGENTBIN" "$HOME/.custom-agent"
@@ -36,9 +23,6 @@ write_settings() {
 
 write_settings '{"agents":{"local":{"binary":"custom-agent","args":["exec"],"prompt_flag":"-p","model_flag":"--model","install":"install custom-agent","state_locations":[".custom-agent"],"egress_hosts":["api.example.test"]}}}'
 
-# The stub is a cooperating agent, not a recording of one expected argv: it
-# refuses a wrong subcommand or a prompt flag that is not immediately before
-# the directive, then writes only the review file the directive names.
 cat >"$AGENTBIN/custom-agent" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -90,7 +74,6 @@ export PATH="$AGENTBIN:$PATH"
 
 eval_mk_bundle "$LOCAL"
 
-# --- --print: the custom row renders the exact argv and spawns nothing -------
 run_review run acme/app "$LOCAL" --finders 1 --agent local --print --json -- --model test-model
 assert_exit "a prefs-defined agent prints" 0
 assert_envelope "custom agent --print"
@@ -102,7 +85,6 @@ assert_json_field "--print puts the prompt flag before the directive" \
 assert_json_field "--print keeps the directive last" "true" \
   '.data.argv[-1] | startswith("Review acme/app local change local-custom")'
 
-# --- the launch: one process, provenance marked as prefs, one review ---------
 run_review run acme/app "$LOCAL" --finders 1 --agent local --json -- --model test-model
 assert_exit "a prefs-defined agent needs the tooling opt-in" 1
 assert_refusal "prefs agent without the opt-in" "agent-runs-code"
@@ -128,7 +110,6 @@ assert_file_grep "the directive arrived last" "$STUB_LOG" \
 assert_file_grep "the agent wrote no extra argument" "$STUB_LOG" '^argc=5$'
 assert_stream_nogrep "run made no host call" "$EVAL_STUBLOG" "stub-gh"
 
-# --- the missing-binary refusal carries the definition's install hint --------
 MINBIN="$SANDBOX/minbin"
 mkdir -p "$MINBIN"
 for tool in git jq sed grep cat dirname mkdir date env; do
@@ -149,7 +130,6 @@ assert_refusal "missing custom binary" "agent-missing"
 assert_json_field "the refusal names the prefs install hint" "true" \
   '.error.message | contains("install custom-agent")'
 
-# --- discovery and the prefs-only boundary ----------------------------------
 run_review run acme/app "$LOCAL" --finders 1 --agent nope --json
 assert_exit "an unknown name refuses" 1
 assert_refusal "unknown custom name" "unknown-agent"

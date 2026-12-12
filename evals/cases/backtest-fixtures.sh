@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# backtest fixtures: the offline known-defect scorer, pinned through the binary.
-# No model, no network, no host CLI.
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -93,7 +89,6 @@ assert_refusal "unknown fixture" fixtures-invalid
 assert_file_grep "unknown fixture names valid ids" "$EVAL_OUT" "valid ids: fx1, fx2, fx3, fx4, fx5"
 assert_file_eq "unknown fixture leaves report untouched" "$EVAL_SANDBOX/report.filtered.json" "$REPORT"
 
-# --recordings scores live runs without replacing the shipped calibration set.
 mkdir -p "$EVAL_SANDBOX/live/fx1/recordings"
 cp "$EVAL_SANDBOX/bench/quality/fx1/recordings/vr-sta440b-bench.json" \
   "$EVAL_SANDBOX/bench/quality/fx1/recordings/vr-sta440b-bench.meta.json" \
@@ -108,7 +103,6 @@ run_review backtest fixtures --recordings live
 assert_file_grep "human calibration still 8/8" "$EVAL_OUT" "calibration: 8/8 rows reproduced"
 cp "$REPORT" "$EVAL_SANDBOX/report.live.json"
 
-# A sidecar that names another fixture is refused, not silently rescored.
 mkdir -p "$EVAL_SANDBOX/bad-meta/fx1/recordings"
 cp "$EVAL_SANDBOX/live/fx1/recordings/vr-sta440b-bench.json" \
   "$EVAL_SANDBOX/bad-meta/fx1/recordings/"
@@ -121,7 +115,6 @@ assert_file_grep "sidecar mismatch names both ids" "$EVAL_OUT" \
 assert_file_eq "mismatched sidecar leaves report untouched" \
   "$EVAL_SANDBOX/report.live.json" "$REPORT"
 
-# An infra error makes a recording unscored: it leaves every rate denominator.
 jq '.infra_error = "agent failed to start"' \
   "$EVAL_SANDBOX/bench/quality/fx1/recordings/vr-sta440b-haiku.meta.json" \
   >"$EVAL_SANDBOX/infra-meta.json"
@@ -143,7 +136,6 @@ assert_exit "infra-error human exits 0" 0
 assert_file_grep "human N is the scored count" "$EVAL_OUT" \
   "mean: 0.1200  union: 0.4000 (N=5, 5 known defects)"
 
-# A zero-hit hand score still needs a scored run before it can pass.
 jq '.infra_error = "agent failed to start"' \
   "$EVAL_SANDBOX/bench/quality/fx1/recordings/vr-sta440b-bench.meta.json" \
   >"$EVAL_SANDBOX/infra-empty-meta.json"

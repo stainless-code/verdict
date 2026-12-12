@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -177,8 +176,6 @@ cat >"$FRAMES" <<'EOF'
 {"jsonrpc":"2.0","id":2,"method":"tools/list"}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"triage","arguments":{"repo":"acme/app","pr":"5101","sig":"deadbeef","status":"wont-fix","rationale":"eval write posture rationale","dryRun":true}}}
 EOF
-# --operator is gone: the one write-posture flag is --read-only, so the old
-# spelling is a usage error with nothing served.
 run_mcp_input "$FRAMES" --operator
 if [ "$EVAL_STATUS" -eq 2 ] && [ ! -s "$MCP_OUT" ] && grep -q -- "unknown flag '--operator' for mcp" "$MCP_ERR"; then
   good "--operator is an unknown flag (exit 2, nothing served)"

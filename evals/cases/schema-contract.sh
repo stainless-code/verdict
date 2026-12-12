@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -114,8 +113,6 @@ check "S3 report --cost envelope" "$ENV" "$EVAL_OUT"
 jq '.data' <"$EVAL_OUT" > "$DATA" 2>/dev/null || echo "null" > "$DATA"
 check "S3 report --cost data profile" "$ENV#/\$defs/reportData" "$DATA"
 
-# S3b: the gate verb publishes its own envelope, so the reportGate definition
-# is exercised by a live run, and a gating report carries it inside data.
 PR=4950
 eval_mk_bundle "$PR"
 eval_write_findings "$PR" <<'EOF'
@@ -172,9 +169,6 @@ else
 fi
 check "S4 findings.dryrun.json" "$SCH/findings.schema.json" "$EVAL_SANDBOX/.verdict/state/$PR/findings.dryrun.json"
 
-# mint one; this pins the writer's shape instead (review passthrough stays open
-# for GitHub's object, provenance rides the same triple the record writer and
-# both post envelopes emit).
 cat > "$EVAL_SANDBOX/s5-post.json" <<'EOF'
 {"schema_version":"1","review":{"id":123,"html_url":"https://github.com/acme/app/pull/9#pullrequestreview-1"},"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","posted_at":"2026-11-02T00:00:00Z","confidence":5,"security_summary":"Nothing executable.","tool_version":"1.2.3","prompts_hash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","model":null}
 EOF
@@ -202,7 +196,6 @@ if [ "$(( stub_now - stub_pre_post ))" = "1" ] \
 else
   bad "S7 unexpected network attempts around the dry-run post leg"
 fi
-# S8: finding categories ride the review, findings, and report data schemas.
 PR=4952
 eval_mk_bundle "$PR"
 eval_write_findings "$PR" <<'EOF'

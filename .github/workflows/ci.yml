@@ -436,17 +436,10 @@ jobs:
       - name: Fuzz every target (FUZZTIME each)
         shell: bash
         run: make fuzz
-        # internal/archtest fails when a fuzz target in the tree is missing
-        # from FUZZ_TARGETS, so a new parser cannot wait for someone to
-        # remember this lane exists.
 
   bench:
     name: ⏱️ Bench (nightly)
     needs: changes
-    # Schedule-only, like fuzz: five runs of every benchmark in the tree is
-    # runner time a pull request does not pay for. Advisory in the gate rather
-    # than required, because a schedule-only lane reports `skipped` on the
-    # pushes the gate also grades.
     if: needs.changes.outputs.full == 'true' && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -464,9 +457,6 @@ jobs:
       - name: Run every benchmark (BENCHTIME each, BENCHCOUNT runs)
         shell: bash
         run: make bench 2>&1 | tee bench.txt
-        # internal/archtest fails when `make bench` stops scanning ./... with
-        # -bench=., so a new benchmark cannot wait for someone to remember this
-        # lane exists.
 
       - name: Upload the benchmark output (kept on a failed run)
         if: ${{ !cancelled() }}
@@ -529,17 +519,9 @@ jobs:
       - name: Run offline contract evals (built binary)
         shell: bash
         env:
-          # The Linux lane must grade the containment legs, not the refusal
-          # fallback; a broken bubblewrap install fails here instead.
           EVAL_REQUIRE_SANDBOX: "1"
-        # Builds bin/verdict, asserts it is executable (the suite fails here
-        # rather than silently grading nothing), then runs every case
-        # against it via $EVAL_CLI. Same hermeticity locally and here
-        # (stub gh first on PATH, fixtures in a temp sandbox, tree-clean
         # assertion). The sandbox TMPDIR carries a space on purpose: that is
         # the shape an unquoted expansion or an unencoded file:// URL breaks
-        # on (STA-379), and the whole suite therefore grades it. macOS keeps
-        # its own `.../T/...` shape.
         run: |
           spaced="$RUNNER_TEMP/eval space dir"
           mkdir -p "$spaced"
@@ -548,12 +530,6 @@ jobs:
       - name: Prove the run --agent recipe case ran
         shell: bash
         run: |
-          # docs/ci-and-tests.md ships the agent-launch recipe, and one
-          # offline case grades it: the "agent" is a committed stub, so this
-          # lane needs no model, no secret, and no network. `make evals`
-          # already ran the case; re-reading the summary fails the lane when
-          # the case was deleted, renamed, or skipped, instead of leaving CI
-          # green about a recipe nobody exercised.
           test -f evals/fixtures/run-agent/agent-stub.sh
           jq -e '[.cases[] | select(.name == "run-agent" and .status == "PASS")] | length == 1' \
             evals/results/summary.json
@@ -562,9 +538,6 @@ jobs:
       - name: Prove the verify sandbox containment case ran
         shell: bash
         run: |
-          # A refusal-only pass would keep the lane green without proving
-          # isolation, so the Linux job re-reads the summary and fails when
-          # the case was deleted, renamed, or skipped.
           jq -e '[.cases[] | select(.name == "verify-sandbox" and .status == "PASS")] | length == 1' \
             evals/results/summary.json
           echo "evals: verify-sandbox PASS (bubblewrap containment legs, Linux)"
@@ -614,26 +587,14 @@ jobs:
       - name: Run offline contract evals (built binary)
         shell: bash
         env:
-          # The macOS lane must grade the sandbox-exec network legs, not the
-          # refusal fallback; a broken sandbox-exec fails here instead.
           EVAL_REQUIRE_SANDBOX: "1"
         run: make evals
-        # Builds bin/verdict, asserts it is executable (the suite fails here
-        # rather than silently grading nothing), then runs every case
-        # against it via $EVAL_CLI. Same hermeticity locally and here
-        # (stub gh first on PATH, fixtures in a temp sandbox, tree-clean
         # assertion). macOS runners shell out with bash 3.2, which doubles
         # as the suite's 3.2-compat bar.
 
       - name: Prove the run --agent recipe case ran
         shell: bash
         run: |
-          # docs/ci-and-tests.md ships the agent-launch recipe, and one
-          # offline case grades it: the "agent" is a committed stub, so this
-          # lane needs no model, no secret, and no network. `make evals`
-          # already ran the case; re-reading the summary fails the lane when
-          # the case was deleted, renamed, or skipped, instead of leaving CI
-          # green about a recipe nobody exercised.
           test -f evals/fixtures/run-agent/agent-stub.sh
           jq -e '[.cases[] | select(.name == "run-agent" and .status == "PASS")] | length == 1' \
             evals/results/summary.json
@@ -642,9 +603,6 @@ jobs:
       - name: Prove the verify sandbox containment case ran
         shell: bash
         run: |
-          # A refusal-only pass would keep the lane green without proving
-          # isolation, so the macOS job re-reads the summary and fails when
-          # the case was deleted, renamed, or skipped.
           jq -e '[.cases[] | select(.name == "verify-sandbox" and .status == "PASS")] | length == 1' \
             evals/results/summary.json
           echo "evals: verify-sandbox PASS (sandbox-exec network legs, macOS)"
@@ -724,9 +682,6 @@ jobs:
           GOBIN="${{ runner.temp }}/grbin" go install "github.com/goreleaser/goreleaser/v2@v2.19.0"
           echo "${{ runner.temp }}/grbin" >> "$GITHUB_PATH"
 
-      # Snapshot archives, the TS client build, the npm tree (fake npm records
-      # argv, publishes nothing), the tap formula, `npm pack` content checks,
-      # and the contract tests. Uploads nothing; needs no secrets.
       - name: Snapshot the whole release train (publishes nothing)
         shell: bash
         run: make release-dry-run
@@ -814,8 +769,6 @@ jobs:
           bun run test
           bun run package
 
-      # The oldest editor engines.vscode admits and a current one, each trusted
-      # and in Restricted Mode, against this commit's binary.
       - name: End-to-end in VS Code
         shell: bash
         env:
@@ -837,9 +790,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # The runner's rustup installs exactly what rust-toolchain.toml pins: the
-      # channel, clippy, rustfmt, and the wasm32-wasip2 target Zed compiles
-      # extensions for.
       - name: Install the pinned Rust toolchain
         shell: bash
         working-directory: clients/zed

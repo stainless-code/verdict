@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# pack add + verdict.lock: a repo pack with no lock refuses pack-lock-missing
-# at fetch, add vendors and pins it, a re-add replaces the tree and reports
-# old -> new, adding from inside .verdict/packs refuses, pack list reports
-# drift, and a drifted lock refuses at fetch. Local files only; no host calls.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -43,14 +38,12 @@ stub_before="$(wc -l <"$EVAL_STUBLOG" | tr -d ' ')"
   printf 'top\nnew line\nbottom\n' >notes.txt
 )
 
-# A repo pack with no lock entry refuses before a review runs.
 run_review fetch-local acme/app lock-missing --json
 assert_exit "fetch-local refuses a repo pack with no lock" 1
 assert_refusal "missing lock keeps the envelope contract" "pack-lock-missing"
 assert_json_field "missing lock names the pack" "1" \
   '[.error.message | select(contains("acme/lenses"))] | length'
 
-# pack add validates the source, vendors it, and writes the strict lock.
 run_review pack add src-packs/lenses
 assert_exit "pack add vendors and locks" 0
 assert_file_grep "pack add prints the added row" "$EVAL_OUT" \
@@ -62,7 +55,6 @@ assert_json_field "lock records the source" "dir:src-packs/lenses" '.packs[0].so
 assert_json_field "lock records the tree hash" "$HASH_V1" '.packs[0].hash' "$EVAL_SANDBOX/.verdict/verdict.lock"
 assert_json_field "lock records the integrity sig" "$SIG_V1" '.packs[0].sig' "$EVAL_SANDBOX/.verdict/verdict.lock"
 
-# Re-adding replaces the tree and reports old -> new.
 printf 'perf body v2\n' >"$EVAL_SANDBOX/src-packs/lenses/lenses/perf.md"
 run_review pack add src-packs/lenses
 assert_exit "re-add replaces the pack" 0
@@ -72,14 +64,12 @@ assert_json_field "lock moves to the new hash" "$HASH_V2" '.packs[0].hash' "$EVA
 assert_json_field "lock moves to the new sig" "$SIG_V2" '.packs[0].sig' "$EVAL_SANDBOX/.verdict/verdict.lock"
 assert_file_grep "the vendored body is the replacement" "$EVAL_SANDBOX/.verdict/packs/lenses/lenses/perf.md" '^perf body v2$'
 
-# A source inside the vendored tree refuses instead of copying onto itself.
 run_review pack add .verdict/packs/lenses --json
 assert_exit "add from inside .verdict/packs refuses" 1
 assert_refusal "already-vendored source keeps the envelope contract" "bad-pack"
 assert_json_field "already-vendored refusal says so" "1" \
   '[.error.message | select(contains("already vendored"))] | length'
 
-# A URL credential refuses before the clone and never reaches the output.
 lock_sum="$(shasum -a 256 "$EVAL_SANDBOX/.verdict/verdict.lock" | cut -d' ' -f1)"
 TOKEN=ghp_SUPERSECRET_C5A2
 run_review pack add "https://oauth2:$TOKEN@host/acme/packs.git" --json
@@ -90,7 +80,6 @@ assert_json_field "credential refusal masks the source" "1" \
 assert_stream_nogrep "the token is not on stdout" "$EVAL_OUT" "$TOKEN"
 assert_stream_nogrep "the token is not on stderr" "$EVAL_ERR" "$TOKEN"
 
-# A token-only userinfo and a second @ are the same credential class.
 run_review pack add "https://$TOKEN@host/acme/packs.git" --json
 assert_exit "token-only source refuses" 1
 assert_refusal "token-only refusal keeps the envelope contract" "bad-pack-source"
@@ -107,7 +96,6 @@ assert_json_field "second-at refusal masks the source" "1" \
 assert_stream_nogrep "the second-at token is not on stdout" "$EVAL_OUT" "$TOKEN"
 assert_stream_nogrep "the second-at token is not on stderr" "$EVAL_ERR" "$TOKEN"
 
-# A (re-check): a one-slash scheme is a mangled URL, not a directory.
 TOKEN_A=S3CRET_ONESLASH_C5A4
 run_review pack add "https:/user:$TOKEN_A@host/acme/packs.git" --json
 assert_exit "one-slash scheme source refuses" 1
@@ -119,7 +107,6 @@ assert_json_field "one-slash refusal hints the allowlist" "1" \
 assert_stream_nogrep "the one-slash token is not on stdout" "$EVAL_OUT" "$TOKEN_A"
 assert_stream_nogrep "the one-slash token is not on stderr" "$EVAL_ERR" "$TOKEN_A"
 
-# B (re-check): git percent-decodes the ssh user, so %3A is a password.
 TOKEN_B=TOKSECRET_SSH_C5A4
 run_review pack add "ssh://user%3A$TOKEN_B@host/acme/packs.git" --json
 assert_exit "percent-colon ssh source refuses" 1
@@ -129,7 +116,6 @@ assert_json_field "percent-colon ssh refusal masks the source" "1" \
 assert_stream_nogrep "the percent-colon ssh token is not on stdout" "$EVAL_OUT" "$TOKEN_B"
 assert_stream_nogrep "the percent-colon ssh token is not on stderr" "$EVAL_ERR" "$TOKEN_B"
 
-# The scp spelling of the same escape refuses too.
 run_review pack add "user%3A$TOKEN_B@host:acme/packs.git" --json
 assert_exit "percent-colon scp source refuses" 1
 assert_refusal "percent-colon scp refusal keeps the envelope contract" "bad-pack-source"
@@ -141,7 +127,6 @@ assert_stream_nogrep "the percent-colon scp token is not on stderr" "$EVAL_ERR" 
 assert_eq "refused sources leave the lock untouched" "$lock_sum" \
   "$(shasum -a 256 "$EVAL_SANDBOX/.verdict/verdict.lock" | cut -d' ' -f1)"
 
-# Commit the locked pack: fetch resolves it at base and uses it.
 (
   cd "$EVAL_SANDBOX" || exit 99
   git add -A .verdict/packs .verdict/verdict.lock
@@ -153,7 +138,6 @@ assert_exit "fetch-local accepts a matching lock" 0
 assert_file_grep "the locked pack reaches the bundle" \
   "$EVAL_SANDBOX/.verdict/state/local-lock-ok/lenses.txt" '^# lens pack acme/lenses@1.0.0 .* sha256:'"$HASH_V2"
 
-# A hand-edited lock hash shows as drift and refuses at fetch.
 (
   cd "$EVAL_SANDBOX" || exit 99
   sed -i.bak "s/$HASH_V2/0000000000000000000000000000000000000000000000000000000000000000/" .verdict/verdict.lock
@@ -179,8 +163,6 @@ assert_refusal "drift keeps the envelope contract" "pack-lock-drift"
 assert_json_field "drift names the recorded hash" "1" \
   '[.error.message | select(contains("0000000000000000000000000000000000000000000000000000000000000000"))] | length'
 
-# A' (re-check): the one-slash source as a hand-written lock row refuses
-# instead of listing, on both pack list surfaces.
 cp "$EVAL_SANDBOX/.verdict/verdict.lock" "$EVAL_SANDBOX/lock.bak"
 TOKEN_LOCK=S3CRET_LOCKROW_C5A4
 BAD_SRC="git:https:/user:$TOKEN_LOCK@host/x.git@cccccccccccccccccccccccccccccccccccccccc"

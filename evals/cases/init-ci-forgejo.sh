@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-#
-# `verdict init --ci forgejo`: the generated Forgejo Actions workflow, its
-# overwrite guard, the --print shapes, the agent/key wiring, and the documented
-# anchors. Every host tool call is stubbed network-dead; init makes none.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -20,7 +16,6 @@ SC_LOG="$EVAL_SANDBOX/ci-forgejo-shellcheck.txt"
 : >"$SC_LOG"
 stub_before="$(wc -l <"$EVAL_STUBLOG" | tr -d ' ')"
 
-# ci_repo makes one clean repo sandbox with an initial commit.
 ci_repo() { # $1 = dir
   mkdir -p "$1"
   (
@@ -34,7 +29,6 @@ ci_repo() { # $1 = dir
   )
 }
 
-# ci_init runs the CLI in dir, capturing EVAL_STATUS/EVAL_OUT/EVAL_ERR.
 ci_init() { # $1 = dir, rest = init argv
   local dir="$1"
   shift

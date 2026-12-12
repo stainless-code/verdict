@@ -1,7 +1,4 @@
 #!/bin/sh
-# Reads changed paths on stdin and prints `full=true|false`: a change whose
-# every path is docs-site, changeset, changelog, or issue-template plumbing
-# skips the Go, eval, installer, and client lanes.
 set -eu
 
 full=false

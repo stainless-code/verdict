@@ -26,7 +26,6 @@ var toolCallMarks = []string{
 	"invoke name=",
 }
 
-// looksLikeToolCall reports tool-call markup in an adapter log.
 func looksLikeToolCall(log string) bool {
 	lower := strings.ToLower(log)
 	for _, mark := range toolCallMarks {
@@ -37,7 +36,6 @@ func looksLikeToolCall(log string) bool {
 	return false
 }
 
-// validJSONFile reports a review file the adapter actually produced.
 func validJSONFile(path string) bool {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -65,7 +63,6 @@ func (r *runner) failureKind(cr *caseRun) string {
 	return adapterToolCallKind
 }
 
-// latestRoundDir names the highest round dir under the sample dir.
 func latestRoundDir(dir string) string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

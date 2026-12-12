@@ -1,19 +1,4 @@
 #!/usr/bin/env bash
-#
-# STA-300: `verdict run --agent` is a shipped recipe, so it is graded as one:
-# single-finder opt-out plus the default finder topology against a real bundle by
-# the shipped agent table, writing exactly one fresh review.json, then handed
-# to `record` (local bundle) and `post --dry-run` (PR bundle) unchanged.
-#
-# The "agent" is evals/fixtures/run-agent/agent-stub.sh copied onto PATH as
-# `claude`: a cooperating script with no model, no credential, and no host. It
-# reads the review path out of the launcher's own directive, so a directive
-# that stopped naming its artifact fails here. Every leg stays offline; the
-# only intercepted gh call in the whole case is the PR dry-run's head lookup.
-#
-# The recipe's honesty is graded too: docs/ci-and-tests.md must claim exactly
-# "not older than the launch" at one-second granularity, never "written by this
-# agent", and must say `run` never posts.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -33,9 +18,6 @@ PR_DIR="$SANDBOX/.verdict/state/$PR"
 LAUNCHER="$LOCAL_DIR/launcher.json"
 SECRET="sk-ant-eval-redact-0001"
 
-# The stub stands in for a shipped agent: the launcher resolves the name
-# through its own table, so PATH carries `claude` and nothing in the launcher
-# needs to know it is a script.
 if [ ! -f "$STUB_SRC" ]; then
   bail "the committed stub agent is missing: $STUB_SRC"
 fi
@@ -44,17 +26,10 @@ mkdir -p "$AGENTBIN"
 cp "$STUB_SRC" "$AGENTBIN/claude"
 chmod +x "$AGENTBIN/claude"
 export PATH="$AGENTBIN:$PATH"
-# Every review launch runs in the OS review sandbox, which lets the agent
-# write only its snapshot, its private TMPDIR, and its own data paths: the
-# stub's argv log lives in claude's debug directory, relocated into the
-# sandbox by CLAUDE_CONFIG_DIR so the case never touches the real ~/.claude.
 export CLAUDE_CONFIG_DIR="$SANDBOX/claude-state"
 mkdir -p "$CLAUDE_CONFIG_DIR/debug"
 export STUB_AGENT_LOG="$CLAUDE_CONFIG_DIR/debug/agent-argv.log"
 
-# A PATH carrying only the tools the launcher itself needs, for the
-# agent-missing leg: the point is that no agent binary resolves, not that the
-# CLI loses git.
 MINBIN="$SANDBOX/minbin"
 mkdir -p "$MINBIN"
 for tool in git jq sed grep cat dirname mkdir date env; do
@@ -63,9 +38,6 @@ for tool in git jq sed grep cat dirname mkdir date env; do
   ln -sf "$found" "$MINBIN/$tool"
 done
 
-# run_cli_path <PATH> <args...> — one CLI call with an explicit PATH, still
-# from the sandbox root so the repository root resolves as it does for
-# run_review.
 run_cli_path() {
   local path="$1"
   shift
@@ -80,7 +52,6 @@ run_cli_path() {
   return 0
 }
 
-# run_cli_in <dir> <args...> — one CLI call from a produced context repo.
 run_cli_in() {
   local dir="$1"
   shift
@@ -95,8 +66,6 @@ run_cli_in() {
   return 0
 }
 
-# spawns counts the agent processes the stub itself recorded. A leg that should
-# not launch anything leaves the count where it was.
 spawns() {
   if [ -f "$STUB_AGENT_LOG" ]; then
     grep -c '^cwd=' "$STUB_AGENT_LOG" 2>/dev/null || true
@@ -105,9 +74,6 @@ spawns() {
   fi
 }
 
-# The two bundles come from the real producer, so every later verb reads the
-# artifact a fetch writes: one local bundle (handoff: record) and one PR bundle
-# (handoff: post).
 eval_mk_bundle "$LOCAL"
 eval_mk_bundle "$PR"
 for dir in "$LOCAL_DIR" "$PR_DIR"; do
@@ -118,11 +84,6 @@ for dir in "$LOCAL_DIR" "$PR_DIR"; do
   fi
 done
 
-# --- the directive's handoff is the one the fetch producer wrote -------------
-# The expectation is the bundle's own procedure.md, written by `fetch-local`
-# (`eval_mk_bundle`). Parsing the path out of the rendered directive means a
-# renamed read line names a file that is not there; nothing plants bytes at
-# the parsed path. The fetched file itself starts with the embedded core.
 EXPECTED_PROCEDURE="$LOCAL_DIR/procedure.md"
 run_review skill show prompts/handoff/role-method.md
 assert_exit "skill show the embedded core builds the handoff expectation" 0
@@ -144,7 +105,6 @@ else
   bad "--print directive named '$named_procedure', not the fetched embedded handoff"
 fi
 
-# --- --print: the escape hatch renders the command and does nothing else -----
 before_spawns="$(spawns)"
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --print --json -- --model opus
 assert_exit "--print exits 0 without launching" 0
@@ -169,9 +129,6 @@ assert_file_grep "--print (human) renders the exact argv" "$EVAL_OUT" \
   "claude -p --disallowedTools=Bash,PowerShell,LSP --setting-sources=user --strict-mcp-config --permission-mode default '--allowedTools=Edit(./.verdict/state/local-launch/**/*.json)' --model opus 'Review acme/app local change local-launch" "-F"
 assert_eq "--print (human) launched no agent process" "$before_spawns" "$(spawns)"
 
-# --- --allow-shell renders the row's own argv --------------------------------
-# Discovery is read-only by default; the flag is the operator's opt-out, and it
-# renders exactly what the launch would spawn.
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --print --json --allow-shell -- --model opus
 assert_exit "--allow-shell renders" 0
 assert_json_field "--allow-shell drops the discovery restriction" "true" \
@@ -181,10 +138,6 @@ assert_json_field "--allow-shell keeps the review flags, the review grant and th
   '.data.argv[:9] | join(" ")'
 assert_eq "--allow-shell launched no agent process" "$before_spawns" "$(spawns)"
 
-# --- the handed spec: the directive names context the real producer wrote ---
-# The bundle comes from fetch-local --context, never from planting a file at
-# the path the directive names. Only the file names are parsed out of the
-# rendered prompt, so a directive that drops context.txt names fewer files.
 CTX_REPO="$SANDBOX/context-repo"
 mkdir -p "$CTX_REPO"
 git -C "$CTX_REPO" init -q
@@ -225,7 +178,6 @@ jq -r '.data.argv[-1] | [scan("`([^`]+)`") | .[0] | split("/") | last] | unique[
 assert_file_nogrep "--print directive omits context.txt when the bundle has none" \
   "$NOCTX_FILES" '^context\.txt$' -x
 
-# --- the launch: one process, one fresh artifact, one provenance record ------
 export STUB_AGENT_MODE=write
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --json -- --model opus
 assert_exit "launch exits 0 when the agent writes review.json" 0
@@ -262,16 +214,9 @@ assert_file_grep "the directive arrived whole as the last argument" "$STUB_AGENT
 assert_file_grep "the directive named the one artifact to write" "$STUB_AGENT_LOG" \
   '^arg\[9\]=.*Write .verdict/state/local-launch/review.json FIRST with '
 assert_file_grep "nothing follows the directive" "$STUB_AGENT_LOG" '^argc=10$'
-# The review runs in a disposable snapshot of the reviewed tree, never in the
-# checkout; the review it writes there comes back to the bundle.
 assert_file_nogrep "the agent never ran in the repository root" "$STUB_AGENT_LOG" "cwd=$SANDBOX" "-Fx"
 assert_file_grep "the agent ran in a review snapshot" "$STUB_AGENT_LOG" '^cwd=.*/verdict-snapshot-[^/]*/[^/]*$'
 
-# --- the operator's own tool set never drops the shell denial ---------------
-# The denial is unconditional on review launches: claude's --tools replaces the
-# tool set, yet the row's restriction still rides beside it, and only
-# --allow-shell drops it. The tool flag decides the write grant's question, so
-# verdict's scoped grant is dropped.
 rm -f "$STUB_AGENT_LOG"
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --json -- --tools Read
 assert_exit "a pass-through tool flag still launches" 0
@@ -304,7 +249,6 @@ else
 fi
 assert_stream_nogrep "the launcher itself made no host call" "$EVAL_STUBLOG" "stub-gh"
 
-# --- the handoff: record reads the launched review unchanged -----------------
 launched_sum="$(shasum "$LOCAL_DIR/review.json")"
 run_review record acme/app "$LOCAL" --json
 assert_exit "record accepts the review the launcher accepted" 0
@@ -317,7 +261,6 @@ else
 fi
 assert_stream_nogrep "record made no host call either" "$EVAL_STUBLOG" "stub-gh"
 
-# --- the PR handoff: post --dry-run accepts it, and nothing is submitted -----
 run_review run acme/app "$PR" --finders 1 --agent claude --json
 assert_exit "launch on a PR bundle exits 0" 0
 assert_json_field "the PR launch hands off to post" \
@@ -337,9 +280,6 @@ else
   bad "the dry run left a post.json behind"
 fi
 
-# --- typed refusals: every way the launch fails is named, and nothing runs ---
-# The leftover is stamped in the past so the leg grades "older than the launch"
-# on every filesystem, never a same-second race.
 touch -t 202001010000 "$LOCAL_DIR/review.json"
 export STUB_AGENT_MODE=none
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --json
@@ -389,7 +329,6 @@ assert_exit "a missing bundle refuses instead of fetching" 1
 assert_refusal "missing bundle" "missing-bundle"
 assert_eq "no refusal launched an agent process" "$before_spawns" "$(spawns)"
 
-# --- the provenance record redacts secrets the child really received --------
 export ANTHROPIC_API_KEY="$SECRET"
 export STUB_AGENT_MODE=write
 run_review run acme/app "$LOCAL" --finders 1 --agent claude --json \
@@ -404,16 +343,6 @@ assert_file_grep "the child received the real credential" "$STUB_AGENT_LOG" \
   "^arg\\[[0-9]+\\]=$SECRET$" "-E"
 unset ANTHROPIC_API_KEY
 
-# --- the same credential, echoed by the child, must not reach the record ----
-# The leg above cannot catch the leak this case exists for: the stub wrote its
-# argv to a log file, so the credential never entered the child's stream, and
-# the value also sat in the environment where the old scrub found it. Here the
-# credential is argument-only (no variable holds it) and the stub echoes its
-# argv to stdout - a cooperating agent, a stray debug print, or a model
-# repeating its prompt all do this. launcher.json is the provenance record, so
-# the tail it carries must hide the operand; .run.out is the child's raw stream
-# (docs/manual.md, "Child environment"), kept for debugging and written 0600
-# because it can hold exactly these bytes, so the receipt proof lives there.
 ARG_SECRET="sk-ant-eval-argonly-0002"
 export STUB_AGENT_LOG=/dev/stdout
 export STUB_AGENT_MODE=write
@@ -448,7 +377,6 @@ run_review record acme/app local-two --dry-run --json
 assert_exit "missing cross receipt refuses approval" 0
 assert_json_field "missing bound receipt is insufficient" "true" '.data.approval.insufficient'
 
-# --- the shipped recipe: docs claim no more than the launcher proves ---------
 if [ -f "$RECIPE" ]; then
   good "docs/ci-and-tests.md exists"
 else
@@ -472,8 +400,6 @@ for anchor in \
   fi
 done
 
-# The lane that runs the case must prove it ran: a case deleted, renamed, or
-# skipped would otherwise leave CI green about a recipe nobody exercised.
 evals_job="$(awk '/^  evals:$/ { inside = 1 } inside && /^  evals-macos:$/ { exit } inside' "$WORKFLOW")"
 printf '%s\n' "$evals_job" >"$SANDBOX/evals-job.txt"
 assert_file_grep "CI proves the run --agent case passed" "$SANDBOX/evals-job.txt" \

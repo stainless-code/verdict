@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# Ready advises on GitLab merge requests through `glab`: a draft MR with a
-# conflict and a failed pipeline reports all three blockers, and a clean MR
-# reports ready. Every glab call is a registered stub argv, so the case
-# fails the moment the product shells something the stub does not model.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -15,7 +10,6 @@ FIX="$EVAL_ROOT/evals/fixtures/gitlab"
 
 hoststub_init glab
 hoststub_prove_dead glab
-# PR 7: blocked (draft + conflict + failed pipeline).
 hoststub_route glab "mr view 7 -R acme/app -F json" "$FIX/MR.json"
 hoststub_route glab "api projects/acme%2Fapp --jq .id" "$FIX/project-id.txt"
 hoststub_route glab "api projects/4242/merge_requests/7/diffs --paginate" "$FIX/diffs.json"
@@ -25,7 +19,6 @@ hoststub_route glab "api projects/4242/merge_requests/7/discussions?per_page=100
 hoststub_route glab "api projects/acme%2Fapp/merge_requests/7" "$FIX/MR-ready-blocked.json"
 hoststub_route glab "api projects/acme%2Fapp/merge_requests/7/pipelines?per_page=100 --paginate" "$FIX/pipelines-blocked.json"
 hoststub_route glab "api projects/acme%2Fapp/merge_requests/7/discussions?per_page=100 --paginate" "$FIX/discussions-resolved.json"
-# PR 8: clean.
 hoststub_route glab "mr view 8 -R acme/app -F json" "$FIX/MR8.json"
 hoststub_route glab "api projects/4242/merge_requests/8/diffs --paginate" "$FIX/diffs.json"
 hoststub_route glab "mr diff 8 -R acme/app --raw" "$FIX/full.diff"

@@ -8,7 +8,6 @@ eval_seed_base
 run_review learn --rule "Never return nil without an error" --scope "*.go" --id nil-err --json >/dev/null
 run_review learn --rule "Always close response bodies" --scope "*.go" --id close-body --json >/dev/null
 
-# Leg 1: legacy bundle without kb-recall.json leaves recall columns unmeasured.
 mkdir -p "$EVAL_SANDBOX/.verdict/state/401"
 printf '[]\n' >"$EVAL_SANDBOX/.verdict/state/401/findings.json"
 
@@ -28,7 +27,6 @@ else
   bad "unexpected unmeasured text output: $(cat "$EVAL_OUT")"
 fi
 
-# Leg 2: measured bundles where nil-err is recalled twice and never cited, while close-body is recalled twice and cited once addressed.
 cat >"$EVAL_SANDBOX/.verdict/state/401/kb-recall.json" <<'EOF'
 [{"id":"nil-err"},{"id":"close-body"}]
 EOF

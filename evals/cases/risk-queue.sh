@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -8,8 +7,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 BODY='> ✅ Clean review summary with enough length to satisfy record validation.'
 STATE="$EVAL_SANDBOX/.verdict/state"
 
-# tree_sum renders every state file's path and digest, so a write shows up as a
-# difference between the readings around a pure read.
 tree_sum() {
   (
     cd "$EVAL_SANDBOX" || exit 99
@@ -17,7 +14,6 @@ tree_sum() {
   )
 }
 
-# mk_claimed <bundle> <level> records a clean store carrying one risk claim.
 mk_claimed() {
   eval_mk_bundle "$1"
   printf '%s\n' "{
@@ -36,15 +32,11 @@ mk_claimed() {
   assert_exit "record the claimed-$2 bundle" 0
 }
 
-# mk_merged <bundle> <state> pins a produced bundle's host state, so the
-# default filter has a merged and a closed bundle to skip.
 mk_merged() {
   jq --arg s "$2" '.state = $s' "$STATE/$1/PR.json" >"$STATE/$1/PR.json.tmp"
   mv "$STATE/$1/PR.json.tmp" "$STATE/$1/PR.json"
 }
 
-# The queue's nine shapes. Every produced bundle carries full.diff from the
-# fixture and no impact.json until leg 5 backfills one.
 eval_mk_bundle local-critical
 printf '%s\n' "{
   \"schema_version\": \"1\",
@@ -108,8 +100,6 @@ mk_merged 15 MERGED
 eval_mk_bundle 16
 mk_merged 16 CLOSED
 
-# 1) The default run: seven live bundles ordered worst band first, the merged
-# and closed bundles skipped with a count, and unmeasured reach warned about.
 before="$(tree_sum)"
 run_review risk acme/app --json
 assert_exit "risk --json succeeds" 0
@@ -157,8 +147,6 @@ assert_json_field "the follow-up backfills a local bundle through fetch-local" \
 after="$(tree_sum)"
 assert_eq "the queue leaves every bundle byte-identical" "$before" "$after"
 
-# 2) Human mode renders the header, one row per bundle, the skipped count, and
-# the follow-up.
 run_review risk acme/app
 assert_exit "human risk succeeds" 0
 assert_file_grep "human header tallies the queue" "$EVAL_OUT" \
@@ -171,7 +159,6 @@ assert_file_grep "human mode names the skipped bundles" "$EVAL_OUT" \
 assert_file_grep "human mode prints the follow-up" "$EVAL_OUT" \
   '^next: verdict fetch-local acme/app critical --index origin/main$'
 
-# 3) --status all keeps merged and closed bundles and drops the skipped line.
 run_review risk acme/app --status all --json
 assert_exit "risk --status all succeeds" 0
 assert_json_field "--status all counts every bundle" "9" '.data.bundles'
@@ -180,8 +167,6 @@ assert_json_field "--status all keeps the merged and closed states" "merged clos
 assert_json_field "--status all warns nothing about skips" "0" \
   '[.warnings[] | select(contains("not open"))] | length'
 
-# 4) --limit bounds the rows and carries the response-cap receipt while the
-# tallies keep describing the whole queue.
 run_review risk acme/app --limit 2 --json
 assert_exit "risk --limit 2 succeeds" 0
 assert_json_field "two rows published" "2" '.data.rows | length'
@@ -192,8 +177,6 @@ run_review risk acme/app --limit 2
 assert_exit "human risk --limit succeeds" 0
 assert_file_grep "human mode counts the hidden rows" "$EVAL_OUT" '^limit: 2 shown, 5 hidden$'
 
-# 5) A backfilled impact.json measures reach: the warning goes away and the
-# top bundle wears the published 37 the score formula gives its components.
 for bundle in local-critical local-important local-high local-low local-unclaimed 13 18 15 16; do
   printf '%s\n' '{"sources":["index:tree"],"stale":false,"symbols":{"count":1},"callers":{"count":1}}' \
     >"$STATE/$bundle/impact.json"
@@ -210,7 +193,6 @@ assert_json_field "backfilled reach does not reorder the queue" \
   "local-critical local-important local-high 13 18 local-unclaimed local-low" \
   '[.data.rows[].bundle] | join(" ")'
 
-# 6) The MCP tool serves the same data as the CLI envelope.
 FRAMES="$EVAL_SANDBOX/risk-frames.jsonl"
 MCP_OUT="$EVAL_SANDBOX/risk-mcp-out.jsonl"
 cat >"$FRAMES" <<'EOF'
@@ -233,7 +215,6 @@ jq -S '.data | del(.generated_at)' <"$EVAL_OUT" >"$EVAL_SANDBOX/risk-cli.json"
 assert_file_eq "mcp risk serves the CLI's data" \
   "$EVAL_SANDBOX/risk-cli.json" "$EVAL_SANDBOX/risk-mcp.json"
 
-# 7) Usage errors stay argv-shaped: the queue takes one repo and two flags.
 run_review risk acme/app --status weird
 assert_exit "unknown --status returns exit 2" 2
 assert_file_grep "the --status refusal names the choices" "$EVAL_ERR" \
@@ -249,9 +230,6 @@ assert_exit "a bare risk returns exit 2" 2
 assert_file_grep "the usage lists the queue's flags" "$EVAL_ERR" \
   '^  risk <owner/repo> \[--status open\|all\] \[--limit <n, default 50, max 200>\] \[--json\]$'
 
-# 8) The band decides before the score: a critical bundle at 28 outranks a low
-# bundle at 41. Equal band and score fall back to the bundle name, and the two
-# twins are created out of lexical order so the run cannot pass by insertion.
 eval_mk_bundle local-noreach
 printf '%s\n' "{
   \"schema_version\": \"1\",
@@ -323,11 +301,6 @@ assert_json_field "equal band and score fall back to the bundle name" "true" \
 assert_json_field "the unindexed bundles are counted, not silently zeroed" "1" \
   '[.warnings[] | select(test("^risk: 3 bundle\\(s\\) carry no usable impact.json"))] | length'
 
-# 9) The follow-up is a command that runs: the store adds the local- prefix
-# itself, so a suggestion echoing local- back would refuse the slug before it
-# captured anything. Dropping the backfilled reach puts the top row back on the
-# unmeasured path, and the replay happens in its own fixture so the store the
-# earlier legs asserted stays untouched.
 rm -f "$STATE/local-critical/impact.json"
 run_review risk acme/app --json
 assert_exit "risk before the follow-up replay succeeds" 0
@@ -338,8 +311,6 @@ SUGGEST_ROOT="$(eval_fixture_scratch)/follow-up"
 mkdir -p "$SUGGEST_ROOT"
 set -- $SUGGESTED
 shift
-# The redirects sit on the subshell, so they resolve in the sandbox while the
-# command itself runs from the follow-up fixture.
 set +e
 (
   cd "$SUGGEST_ROOT" || exit 99
@@ -364,9 +335,6 @@ else
   bad "the suggested follow-up captured nothing"
 fi
 
-# 10) A bundle home that is there and will not list refuses instead of reading
-# as "no bundles": a file where .verdict/state belongs is a store fault, and
-# the refusal names the path.
 BROKEN_ROOT="$(eval_fixture_scratch)/broken-store"
 mkdir -p "$BROKEN_ROOT/.verdict"
 printf 'not a directory\n' >"$BROKEN_ROOT/.verdict/state"

@@ -65,8 +65,6 @@ case "$directive" in
 esac
 printf '%s\n' "$PWD" >>"$EVAL_AGENT_LOG"
 mkdir -p "$(dirname "$artifact")"
-# One inline finding on the historical line, with the Basis line the record
-# pass computes, so the recorded review warns about nothing.
 cat >"$artifact" <<'JSON'
 {"schema_version":"1",
  "summary":"> Basis: 0 0 1 0 0 0 0 This line deserves a second look.",

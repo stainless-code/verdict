@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-#
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/common.sh
@@ -51,9 +50,6 @@ else
   bad "m1recall1 exit $EVAL_STATUS (both files?)"
 fi
 
-# The manifest carries the ranked learnings first, then every builtin pack
-# rule whose globs match the changed .ts file; kb.txt cites the same ids in the
-# same order.
 man_ids="$(jq -r '.[].id' "$EVAL_SANDBOX/.verdict/state/local-m1recall1/kb-recall.json" 2>/dev/null | tr '\n' ',' || true)"
 txt_ids="$(sed -n 's/^# \([a-z0-9-]*\) — .*/\1/p' "$EVAL_SANDBOX/.verdict/state/local-m1recall1/kb.txt" 2>/dev/null | tr '\n' ',' || true)"
 case "$man_ids" in

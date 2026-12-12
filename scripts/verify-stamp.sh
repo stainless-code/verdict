@@ -1,19 +1,4 @@
 #!/bin/sh
-# A local "this exact commit passed the full pre-push bar" record, so
-# `hooks/pre-push` does not repeat a suite that just went green.
-#
-#   verify-stamp.sh clean          exit 0 when the working tree is clean
-#   verify-stamp.sh write [sha]    record HEAD (refuses a dirty tree, or a HEAD
-#                                  that is not `sha` when one is given)
-#   verify-stamp.sh check <sha>... exit 0 only when EVERY sha has a valid stamp
-#                                  whose tree matches and the tree is clean;
-#                                  prints `<sha> <epoch>` per sha
-#
-# The stamp is one `<sha> <tree> <epoch>` line per verified commit in
-# `<git-dir>/verdict-verified`: inside .git, never committed, per worktree.
-# Any line that is not exactly that shape is ignored. Callers: `make
-# verify-stamp` (runs scripts/prepush-checks.sh first), the factory ladder after
-# a green t2, and hooks/pre-push (`check`).
 set -eu
 
 usage() { echo "usage: verify-stamp.sh clean | write [sha] | check <sha>..." >&2; exit 2; }
@@ -33,7 +18,6 @@ is_hex() {
   [ "${#1}" -eq 40 ] || [ "${#1}" -eq 64 ]
 }
 
-# stamped_at <sha>: print the epoch of a valid stamp for sha, else fail.
 stamped_at() {
   want="$1"
   tree="$(git rev-parse --verify --quiet "$want^{tree}")" || return 1
