@@ -251,6 +251,103 @@ func TestMonthlyExceedsExact(t *testing.T) {
 	}
 }
 
+func parseAmountText(lit string) (string, bool) {
+	got, ok := spend.ParseAmount(lit)
+	if got == nil {
+		return "", ok
+	}
+	return got.RatString(), ok
+}
+
+func TestParseAmountBoundsExact(t *testing.T) {
+	// 1 followed by 63 zeros is 64 characters; one more zero crosses the cap.
+	lit64 := "1" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "000"
+	lit65 := "1" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000"
+	cases := []struct {
+		lit  string
+		want string
+		ok   bool
+	}{
+		{lit: "0", want: "0", ok: true},
+		{lit: "-1", ok: false},
+		{lit: "1e3", want: "1000", ok: true},
+		{lit: "1.5e2", want: "150", ok: true},
+		{lit: "1e-3", want: "1/1000", ok: true},
+		{lit: "1e-12", want: "1/1000000000000", ok: true},
+		{lit: "1e-13", ok: false},
+		{lit: "1e12", want: "1000000000000", ok: true},
+		{lit: "1e13", ok: false},
+		{lit: "1e99999999999999999999", ok: false},
+		{lit: lit64, want: lit64, ok: true},
+		{lit: lit65, ok: false},
+	}
+	for _, tc := range cases {
+		gotText, ok := parseAmountText(tc.lit)
+		if ok != tc.ok || gotText != tc.want {
+			t.Errorf("ParseAmount(%q) = %s, %t; want %s, %t", tc.lit, gotText, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestMTDZeroCostRecordIsKnownZero(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
+	writeCost(t, root, "42", `[{"at":"2026-05-02T12:00:00Z","est_usd":0}]`)
+	got := spend.AggregateMTD(stateDirOf(root), now)
+	if got.KnownUSD != "0" || got.KnownCount != 1 || got.UnknownCount != 0 {
+		t.Fatalf("zero cost MTD = %+v, want known 0 count 1 unknown 0", got)
+	}
+}
+
+func TestMTDRecordedCostBeforeMeasuredOwnerCounts(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 5, 15, 13, 0, 0, 0, time.UTC)
+	writeLedger(t, root, "42", `[{"at":"2026-05-15T12:00:00Z","execution_id":"exec-e","scope":"invocation",`+
+		`"invocation_id":"exec-e@1","projected_usd":2,"priced_by":"measured"}]`)
+	writeCost(t, root, "42", `[{"at":"2026-05-15T11:00:00Z","execution_id":"exec-e","est_usd":7},`+
+		`{"at":"2026-05-15T12:00:00Z","execution_id":"exec-e","est_usd":9}]`)
+	// The 11:00 record predates its measured owner, so it counts; the 12:00
+	// record is owned by that owner, so only the measured 2 joins the 7.
+	got := spend.AggregateMTD(stateDirOf(root), now)
+	if got.KnownUSD != "9" || got.KnownCount != 2 || got.UnknownCount != 0 {
+		t.Fatalf("ownership-gate MTD = %+v, want known 9 count 2 (7 before + measured 2)", got)
+	}
+}
+
+func TestMTDManifestChunkOutsideGlobCounts(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 5, 15, 12, 0, 0, 0, time.UTC)
+	dir := filepath.Join(root, ".verdict", "state", "42")
+	if err := os.MkdirAll(filepath.Join(dir, "chunks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile("cost.json", `[{"at":"2026-05-02T12:00:00Z","est_usd":1}]`)
+	writeFile(filepath.Join("chunks", "alpha.cost.json"), `[{"at":"2026-05-02T12:00:00Z","est_usd":2}]`)
+	writeFile(filepath.Join("chunks", "manifest.json"), `{"chunks":[{"name":"alpha"}]}`)
+	got := spend.AggregateMTD(stateDirOf(root), now)
+	if got.KnownUSD != "3" || got.KnownCount != 2 || got.UnknownCount != 0 {
+		t.Fatalf("manifest-chunk MTD = %+v, want known 3 count 2 (cost.json 1 + manifest chunk 2)", got)
+	}
+}
+
+func TestReadBundleFilePresentAndMissing(t *testing.T) {
+	root := t.TempDir()
+	writeBundleFiles(t, root, map[string]string{"hello.txt": "literal-bytes"})
+	dir := filepath.Join(root, ".verdict", "state", "42")
+	if got := spend.ReadBundleFile(dir, "hello.txt"); string(got) != "literal-bytes" {
+		t.Fatalf("present bundle file = %q, want %q", got, "literal-bytes")
+	}
+	if got := spend.ReadBundleFile(dir, "missing.txt"); got != nil {
+		t.Fatalf("missing bundle file = %q, want nil", got)
+	}
+}
+
 func writeBundleFiles(t *testing.T, root string, files map[string]string) {
 	t.Helper()
 	dir := filepath.Join(root, ".verdict", "state", "42")
