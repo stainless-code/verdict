@@ -108,8 +108,9 @@ func TestProjectionAllUnknownIsNeverZeroSubtotal(t *testing.T) {
 }
 
 func TestProjectionZeroUSDAndZeroTokensAreKnown(t *testing.T) {
-	// One phase carries all three zeros, so a mutant rejecting any one of
-	// them turns this known $0-with-zero-usage phase into bad usage.
+	// A phase priced at $0 whose usage counts are zero is known free work,
+	// distinct from an unpriced phase and from missing usage, so it stays
+	// in the known subtotal rather than being refused or dropped.
 	p := phase("free", new(0.0))
 	p.InputTokens = new(int64(0))
 	p.OutputTokens = new(int64(0))
@@ -177,7 +178,7 @@ func TestDecodePhaseTokenNumbersZero(t *testing.T) {
 func TestDecodePhaseTokenNumbersBad(t *testing.T) {
 	bad := []string{
 		`[{"execution_id":"execution-A","launch_id":"one","finder":"finder-1","phase":"discovery","usd":1,"input_tokens":-1,"output_tokens":0}]`,
-		`[{"execution_id":"execution-A","launch_id":"one","finder":"finder-1","phase":"discovery","usd":1,"input_tokens":1.5,"output_tokens":0}]`,
+		`[{"execution_id":"execution-A","launch_id":"one","finder":"finder-1","phase":"discovery","usd":1,"input_tokens":1.5,"output_tokens":7}]`,
 	}
 	for _, raw := range bad {
 		phases, code := DecodePhases([]byte(raw), "execution-A")

@@ -263,9 +263,6 @@ func TestParseAmountBoundsExact(t *testing.T) {
 	// 1 followed by 63 zeros is 64 characters; one more zero crosses the cap.
 	lit64 := "1" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "000"
 	lit65 := "1" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000000000" + "0000"
-	if len(lit64) != 64 || len(lit65) != 65 {
-		t.Fatalf("fixture lengths = %d/%d, want 64/65", len(lit64), len(lit65))
-	}
 	cases := []struct {
 		lit  string
 		want string
